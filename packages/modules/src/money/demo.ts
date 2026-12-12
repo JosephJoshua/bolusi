@@ -25,8 +25,10 @@ import type { MoneyCategory } from './categories.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
   CASH_ACCOUNT,
+  DEPOSIT_DOCUMENT_KIND,
   DEFAULT_CASH_OUT_LIMIT,
   DEPOSIT_SETTLING_KINDS,
+  isCashOut,
   MONEY_CONFLICT_KEY,
   movesOut,
   paymentAccountRef,
@@ -91,7 +93,11 @@ export interface DemoMoneyLedger {
     readonly provider?: PaymentProvider | undefined;
     /** Cash handed over, for the change. */
     readonly tendered?: number | null | undefined;
+    /** Paid from this customer's deposit ("Titipan"). */
+    readonly depositOf?: string | undefined;
   }): void;
+  /** What a customer has left with the store as a deposit, as `customerTerms` reads it. */
+  depositLeft(customerId: string): number;
   /** What a document charges once it is settled (a servisan handed back). */
   recordCharge(charge: {
     readonly document: MoneyDocument;
@@ -451,6 +457,21 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     return [...byDocument.values()].filter((row) => !Number.isNaN(row.since) && row.balance !== 0);
   };
 
+  /** Payments out of a deposit, by entry id: whose deposit paid. */
+  const spentFrom = new Map<string, string>();
+  const depositLeft = (customerId: string): number =>
+    entries
+      .filter((e) => e.voidedAt === null)
+      .reduce((left, e) => {
+        if (e.documentKind === DEPOSIT_DOCUMENT_KIND && e.documentId === customerId) {
+          if (e.kind === 'payment_received') return left + e.amount;
+          if (e.kind === 'refund_paid') return left - e.amount;
+        }
+        return e.kind === 'payment_received' && spentFrom.get(e.id) === customerId
+          ? left - e.amount
+          : left;
+      }, 0);
+
   const documentMoney = (documentId: string): DocumentMoney | null => {
     const mine = entries.filter((e) => e.documentId === documentId);
     if (mine.length === 0) return null;
@@ -500,12 +521,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
 
   return {
     documentMoney,
+    depositLeft,
     qrisAccount: () => (qris === undefined ? CASH_ACCOUNT : `account:${qris.id}`),
     recordDepositKasbon: ({ id, depositId, amount, account }) => {
       missingDeposit(depositId);
       add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
     },
-    recordPayment: ({ id, document: doc, account, amount, at, provider, tendered }) => {
+    recordPayment: ({ id, document: doc, account, amount, at, provider, tendered, depositOf }) => {
+      if (depositOf !== undefined) spentFrom.set(id, depositOf);
       add({
         id,
         kind: 'payment_received',
@@ -549,7 +572,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             .filter(
               (e) =>
                 e.kind === 'cash_moved' &&
-                e.subKind === input['kind'] &&
+                e.subKind !== null &&
+                isCashOut(e.subKind) &&
                 inDrawer(e) === input['drawer'] &&
                 e.voidedBy === null &&
                 e.createdAt >= from,
@@ -611,6 +635,22 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                 balance: null,
                 ...moved((e) => accountEffect(e, `account:${row.id}`)),
               })),
+          ]);
+        }
+        case 'depositsHeld': {
+          const held = [
+            ...new Set(
+              entries.flatMap((e) =>
+                e.documentKind === DEPOSIT_DOCUMENT_KIND && e.documentId !== null
+                  ? [e.documentId]
+                  : [],
+              ),
+            ),
+          ]
+            .map((customerId) => depositLeft(customerId))
+            .filter((left) => left > 0);
+          return page([
+            { total: held.reduce((sum, left) => sum + left, 0), customers: held.length },
           ]);
         }
         case 'openBalances':
@@ -1048,6 +1088,8 @@ export function demoCountConflicts(options: {
     readonly authors?: readonly string[];
     /** What the nota says, for a store cost flagged by the nota check. */
     readonly nota?: ConflictRow['nota'];
+    /** For a change flagged for arriving late, when its phone had last synced before. */
+    readonly deviceSyncedAt?: number;
   }[];
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
@@ -1069,6 +1111,7 @@ export function demoCountConflicts(options: {
     acknowledgementOpId: null,
     authors: flag.authors ?? [],
     nota: flag.nota ?? null,
+    deviceSyncedAt: flag.deviceSyncedAt ?? null,
   }));
   const query = (async (
     name: string,

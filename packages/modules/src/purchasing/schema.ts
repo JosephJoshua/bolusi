@@ -45,7 +45,11 @@ export interface PurchasingOrderLinesTable {
   itemId: string;
   /** The part's name when it was ordered, as the supplier was told. */
   itemName: string;
+  /** Always pieces. */
   qty: number;
+  /** The pack it was ordered in, a whole number of them; null when ordered by the piece. */
+  packName: string | null;
+  packSize: number | null;
 }
 
 export interface PurchasingReceiptsTable {
@@ -114,9 +118,14 @@ export interface PurchasingBillLinesTable {
   itemId: string;
   /** The part's name as the bill was entered. */
   itemName: string;
+  /** In packs of `packSize` pieces; 1 = pieces. */
   qty: number;
-  /** Whole rupiah per piece. */
+  /** Whole rupiah for one of `qty`: a piece, or a pack. */
   unitPrice: number;
+  /** The pack the line was written in, as it was named then; null for pieces. */
+  packName: string | null;
+  /** Pieces in each of `qty`: 1 for pieces. */
+  packSize: number;
 }
 
 /**
@@ -211,6 +220,10 @@ export interface PurchasingCreditsTable {
   note: string | null;
   createdBy: string;
   createdAt: number;
+  /** When an owner voided it (`purchasing.supplier_credit_voided`); null while it stands. */
+  voidedAt: number | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 /** Money a supplier gave back out of the store's credit with them. */

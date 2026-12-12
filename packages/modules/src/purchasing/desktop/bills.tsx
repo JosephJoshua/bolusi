@@ -42,12 +42,18 @@ import {
   billDraftOf,
   billCheckKey,
   billLineHint,
+  billLinePiecesText,
+  billLineQtyLabel,
+  billLinePriceLabel,
+  billLineText,
+  billLineUnits,
   draftTotal,
   dueText,
   linePrice,
   notaText,
   removeBillLine,
   setBillLine,
+  setBillLineUnit,
   type BillDraft,
   type BilledDay,
 } from '../bills/bill-form.js';
@@ -434,12 +440,7 @@ function BillBody({
             >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-body text-text">{line.name}</span>
-                <span className="tabular text-small text-text-muted">
-                  {tp('purchasing.bill.linePrice', {
-                    qty: line.qty,
-                    price: formatMoney(line.unitPrice),
-                  })}
-                </span>
+                <span className="tabular text-small text-text-muted">{billLineText(line)}</span>
                 {hints[i] === null ? null : (
                   <span className="text-small font-semibold text-warning">{hints[i]}</span>
                 )}
@@ -797,6 +798,8 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
           <ul className="mt-3 flex flex-col" data-testid={`${testId}.lines`}>
             {draft.lines.map((line) => {
               const price = linePrice(line);
+              const units = billLineUnits(line);
+              const pieces = billLinePiecesText(line);
               return (
                 <li
                   key={line.itemId}
@@ -814,10 +817,22 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
                       data-testid={`${testId}.line.${line.itemId}.remove`}
                     />
                   </div>
+                  {units.length === 0 ? null : (
+                    <Segmented
+                      label={tp('purchasing.form.qty')}
+                      options={units}
+                      value={line.inPacks ? 'pack' : 'piece'}
+                      onChange={(unit) =>
+                        setDraft(setBillLineUnit(draft, line.itemId, unit === 'pack'))
+                      }
+                      size="sm"
+                      testId={`${testId}.line.${line.itemId}.unit`}
+                    />
+                  )}
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="w-40">
                       <QtyField
-                        label={tp('purchasing.form.qty')}
+                        label={billLineQtyLabel(line)}
                         value={line.qty}
                         onChange={(qty) => setDraft(setBillLine(draft, line.itemId, { qty }))}
                         min={1}
@@ -827,7 +842,7 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
                     </div>
                     <div className="w-52">
                       <PriceField
-                        label={tp('purchasing.bill.price')}
+                        label={billLinePriceLabel(line)}
                         value={line.price}
                         onChange={(text) =>
                           setDraft(setBillLine(draft, line.itemId, { price: text }))
@@ -840,6 +855,14 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
                       {price === null ? '' : formatMoney(line.qty * price)}
                     </span>
                   </div>
+                  {pieces === null ? null : (
+                    <p
+                      className="tabular text-small text-text-muted"
+                      data-testid={`${testId}.line.${line.itemId}.pieces`}
+                    >
+                      {pieces}
+                    </p>
+                  )}
                 </li>
               );
             })}

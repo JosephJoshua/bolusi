@@ -11,7 +11,7 @@ import { DRAWER_KIND } from './constants.js';
 import { shiftDay } from './day-records.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { dayStart } from './kas.js';
-import type { MoneyPositionRow } from './queries.js';
+import type { DepositsHeldRow, MoneyPositionRow } from './queries.js';
 import { useMoneyQuery } from './runtime.js';
 
 export const POSITION_PERIODS = ['today', 'week', 'month'] as const;
@@ -80,18 +80,40 @@ export function positionLines(rows: readonly MoneyPositionRow[]): {
   };
 }
 
+/** Posisi kas as read: the places, and the customers' deposits held inside their money. */
+export interface PositionsRead {
+  /** The rows as the query gives them; `positionLines` words them for a phone's rows. */
+  readonly rows: readonly MoneyPositionRow[];
+  /** Null when no customer has a deposit left: nothing is said then. */
+  readonly deposits: DepositsHeldRow | null;
+}
+
 export interface MoneyPositions {
   readonly period: PositionPeriod;
   readonly setPeriod: (period: PositionPeriod) => void;
-  /** The rows as the query gives them; `positionLines` words them for a phone's rows. */
-  readonly query: QueryState<readonly MoneyPositionRow[]>;
+  readonly query: QueryState<PositionsRead>;
+}
+
+/** "3 pelanggan": the row beside what they left; the hint says it is not extra money. */
+export function depositsLabel(deposits: DepositsHeldRow): string {
+  return tm('money.positions.depositsHeld', { count: deposits.customers });
 }
 
 export function useMoneyPositions(now: () => number, again = 0): MoneyPositions {
   const [period, setPeriod] = useState<PositionPeriod>('today');
   const { from, to } = periodRange(period, now());
   const query = useMoneyQuery(
-    async (rt) => (await rt.query('moneyPositions', { from, to })).rows,
+    async (rt): Promise<PositionsRead> => {
+      const [positions, held] = await Promise.all([
+        rt.query('moneyPositions', { from, to }),
+        rt.query('depositsHeld', {}),
+      ]);
+      const deposits = held.rows[0] ?? null;
+      return {
+        rows: positions.rows,
+        deposits: deposits === null || deposits.total === 0 ? null : deposits,
+      };
+    },
     `positions:${String(from)}:${String(to)}:${String(again)}`,
   );
   return { period, setPeriod, query };

@@ -31,6 +31,10 @@ export interface ApprovalSubjectLine {
 export interface ApprovalSubject {
   readonly label: string;
   readonly lines: readonly ApprovalSubjectLine[];
+  /** Whom the record is for (a sale's customer); null or absent when it names nobody. */
+  readonly customer?: string | null;
+  /** What the record's customer still owes on it now (a sale's bon); absent when none is read. */
+  readonly owed?: number;
 }
 
 export interface ApprovalKind<Input = never> {

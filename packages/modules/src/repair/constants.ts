@@ -358,6 +358,8 @@ export const REPAIR_CONFLICT_KEY = {
   cancelFeeLow: 'repair_ticket.cancel_fee_low',
   /** Not two devices: the server flags an accessory taken off intake's list. */
   accessoryRemoved: 'repair_ticket.accessory_removed',
+  /** Not two devices: a warranty claim made in time that reached the server after it ended. */
+  claimArrivedLate: 'repair_ticket.claim_arrived_late',
 } as const;
 
 /** The servisan decisions an owner may hand out through an approval request (approval-kinds.ts). */
@@ -371,4 +373,8 @@ export const REPAIR_APPROVAL_KIND = {
   cancelFee: 'repair.cancelFee',
   /** The same once it is charged: the bill comes down to the fee, counted as a refund is. */
   cancelFeeCharged: 'repair.cancelFeeCharged',
+  /** A permit: a repaired phone at Rp 0 may go home free (Serah terima gratis). */
+  freeHandover: 'repair.freeHandover',
+  /** A handover taken back by a manager, when the bill is beyond their cancel limit. */
+  undoHandover: 'repair.undoHandover',
 } as const;

@@ -20,7 +20,7 @@
     "titleAttention": "Something needs a look",
     "titlePhotosPending": "Photos and videos aren’t synced yet",
     "screenTitle": "Sync status",
-    "savedHere": "{count, plural, one {# change is saved on this phone and will be synced automatically.} other {# changes are saved on this phone and will be synced automatically.}}",
+    "savedHere": "Changes are saved on this phone and will be synced automatically.",
     "changesLabel": "Changes",
     "photosLabel": "Photos & videos",
     "waitingCount": "{count} not synced yet"
@@ -62,7 +62,7 @@
     "retry": "Send photos again"
   },
   "pc": {
-    "savedHere": "{count, plural, one {# change is saved on this computer and will be synced automatically.} other {# changes are saved on this computer and will be synced automatically.}}",
+    "savedHere": "Changes are saved on this computer and will be synced automatically.",
     "offline": "Changes are saved on this computer and synced when it is online.",
     "mediaFailed": "{count, plural, one {# photo couldn’t be sent. It’s safe on this computer.} other {# photos couldn’t be sent. They’re safe on this computer.}}",
     "rejectedExplain": "These changes didn’t count. Each one says why.",

@@ -48,7 +48,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(rowWith(page, 'Perlu diperiksa')).toBeVisible();
     await shoot(page, `${size}-01-list`);
     await rowWith(page, SHORT).click();
-    await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Terlambat');
+    // "Terlambat" is said once, by the banner; the chip names the stage.
+    await expect(page.getByTestId('inventory.transfer.lateHint')).toContainText('Terlambat');
+    await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Sebagian sampai');
     await shoot(page, `${size}-02-detail`);
   });
 }
@@ -90,7 +92,7 @@ test('an owner voids an arrival recorded by mistake, and the transfer waits agai
   await shoot(page, 'phone-11-void-arrival');
   await page.getByTestId('inventory.voidArrival.primary').last().click();
   await expect(toast).toContainText('Penerimaan dibatalkan.');
-  await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Terlambat');
+  await expect(page.getByTestId('inventory.transfer.lateHint')).toContainText('Terlambat');
   await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
   const timeline = page.getByTestId('inventory.transfer.timeline').first();
   await expect(timeline).toContainText('Penerimaan dibatalkan');

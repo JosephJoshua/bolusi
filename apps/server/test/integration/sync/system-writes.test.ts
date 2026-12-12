@@ -215,6 +215,7 @@ function orderedAndBilled(deviceId: string): OpSpec[] {
     {
       type: 'purchasing.bill_recorded',
       entityType: 'purchasing_bill',
+      schemaVersion: 2,
       entityId: id(0x40),
       timestamp: T0 + 3,
       payload: {

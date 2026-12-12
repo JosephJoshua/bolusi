@@ -1,0 +1,146 @@
+// "Titipan uang" on the PC: a customer leaves money from their pane in Pelanggan, buys from it in
+// Jual ("Titipan" beside cash), and an owner hands back what is left. Each step is checked against
+// the layout rules at the counter sizes. Screenshots go to e2e/artifacts/deposits/.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
+
+import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
+import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
+
+const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
+const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'deposits');
+const LADDER = Object.values(desktopType).map((style) => style.size);
+const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
+
+let app: ElectronApplication;
+let page: Page;
+
+test.afterEach(async () => {
+  await app
+    .evaluate(({ app: electronApp }) => setImmediate(() => electronApp.exit(0)))
+    .catch(() => undefined);
+  await app.close().catch(() => undefined);
+});
+
+async function check(name: string): Promise<void> {
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`) });
+  await expectCleanLayout(
+    page,
+    {
+      ladder: LADDER,
+      fontScale: 1,
+      minTarget: 24,
+      primaryFill: themeVariables()['--b-primary'] ?? '',
+      skip: [],
+    },
+    name,
+  );
+}
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`a deposit is taken, spent at Jual and handed back at ${String(width)}×${String(height)}`, async () => {
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await page.getByTestId('repair.desk.board').waitFor();
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload();
+    await page.getByTestId('repair.desk.board').waitFor();
+    const size = `${String(width)}x${String(height)}`;
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
+
+    // ── Left with the store, from the customer's pane ──────────────────────────────────────────
+    await page.getByTestId('nav.customers').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yohanis');
+    await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+    const fact = page.getByTestId('sales.desk.customers.pane.deposit');
+    await expect(fact).toBeVisible();
+    // The list carries each deposit in its own column, and narrows to those who left one.
+    await page.getByTestId('sales.desk.customers.search').fill('');
+    await page.getByTestId('sales.desk.customers.shown').getByText('Ada titipan').click();
+    const listed = page.getByTestId('sales.desk.customers.table').getByRole('row');
+    await expect(listed).toHaveCount(2);
+    await expect(listed.nth(1)).toContainText('Rp\u00a0150.000');
+    await check(`list-deposits-${size}`);
+    await page.getByTestId('sales.desk.customers.shown').getByText('Semua').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yohanis');
+    await listed.nth(1).click();
+    await check(`pane-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.deposit.take').click();
+    await page.getByTestId('sales.desk.deposit.pay.line0.methods.cash').click();
+    await page.getByTestId('sales.desk.deposit.pay.line0.amount').fill('200000');
+    await check(`take-${size}`);
+    await page.getByRole('button', { name: 'Simpan titipan Rp 200.000' }).click();
+    await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);
+    await expect(fact).toContainText('350.000');
+    await check(`pane-left-${size}`);
+
+    // ── Posisi kas names the customers' money inside the drawers ───────────────────────────────
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    await expect(page.getByTestId('money.desk.positions.deposits.total')).toHaveText(
+      'Rp\u00a0350.000',
+    );
+    await check(`positions-${size}`);
+    await page.getByTestId('nav.customers').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yohanis');
+    await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+
+    // ── Spent at Jual ──────────────────────────────────────────────────────────────────────────
+    await page.getByTestId('sales.desk.customers.pane.sell').click();
+    await page
+      .locator('[data-testid^="sales.desk.sell.row."][data-testid$=".add"]')
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.sell.cart.pay.line0.methods.customer_deposits').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.pay.line0.depositLeft')).toBeVisible();
+    await check(`checkout-${size}`);
+
+    // ── Handed back ────────────────────────────────────────────────────────────────────────────
+    await page.getByTestId('nav.customers').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yohanis');
+    await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+    await page.getByTestId('sales.desk.customers.pane.deposit.back').click();
+    await expect(page.getByTestId('sales.desk.deposit.back')).toBeVisible();
+    await page.getByTestId('sales.desk.deposit.back.reason').fill('Diambil pelanggan');
+    await check(`give-back-${size}`);
+    await page.getByRole('button', { name: 'Kembalikan Rp 350.000' }).click();
+    await expect(page.getByTestId('sales.desk.deposit.back')).toHaveCount(0);
+    await expect(page.getByTestId('sales.desk.customers.pane.deposit')).toContainText('Tidak ada');
+
+    // ── Laporan › Neraca owes customers' deposits on a line of their own ──────────────────────
+    await page.getByTestId('nav.reports').click();
+    await page.getByRole('tab', { name: 'Neraca' }).click();
+    await expect(page.getByTestId('desktop.reports.table.debts')).toContainText(
+      'Titipan pelanggan',
+    );
+    await page.getByTestId('desktop.reports.table.debts').scrollIntoViewIfNeeded();
+    await check(`neraca-${size}`);
+  });
+}

@@ -66,6 +66,8 @@ export interface ConflictRow {
   readonly authors: readonly string[];
   /** What a store cost's nota says, for a nota check; null for every other conflict. */
   readonly nota: { readonly totalRp: number | null; readonly date: string | null } | null;
+  /** For a change flagged for arriving late: when its device had last synced before; else null. */
+  readonly deviceSyncedAt: number | null;
 }
 
 export async function listConflictsHandler(
@@ -92,6 +94,7 @@ export async function listConflictsHandler(
       'acknowledgementOpId',
       'authorsJson',
       'notaJson',
+      'deviceSyncedAt',
     ])
     // Scope comes from `qctx` — which the runtime minted — and NEVER from the input or the cursor.
     // This is what makes an unsigned cursor safe (query/cursor.ts).
@@ -147,6 +150,7 @@ export async function listConflictsHandler(
     acknowledgementOpId: row.acknowledgementOpId,
     authors: row.authorsJson === null ? [] : (JSON.parse(row.authorsJson) as string[]),
     nota: row.notaJson === null ? null : (JSON.parse(row.notaJson) as ConflictRow['nota']),
+    deviceSyncedAt: row.deviceSyncedAt === null ? null : Number(row.deviceSyncedAt),
   }));
 
   return { rows, nextCursor };

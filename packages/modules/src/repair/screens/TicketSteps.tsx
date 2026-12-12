@@ -6,7 +6,6 @@
 import { formatMoney, t } from '@bolusi/i18n';
 import {
   color,
-  ConfirmSheet,
   Fact,
   FactGrid,
   Icon,
@@ -35,12 +34,7 @@ import { WORK_PHOTOS_MAX, type WorkPhotoStage } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
 import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
-import {
-  type ActionRunner,
-  type BulkOutcome,
-  type BulkRow,
-  type DiscardGuard,
-} from '../../screen-kit/index.js';
+import { type BulkOutcome, type BulkRow, type DiscardGuard } from '../../screen-kit/index.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
 
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
@@ -492,11 +486,16 @@ export function UndoHandoverStep({
   ticketId,
   stale,
   onDone,
+  onAsked,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'repair.undoHandover',
-}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
-  const { runner, reason, setReason, complete, submit } = useUndoHandover(ticketId, onDone);
+}: StepProps & {
+  readonly onAsked: () => void;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const { runner, reason, setReason, complete, submit, asking, askedBecause, submitLabel } =
+    useUndoHandover(ticketId, onDone, onAsked);
   const discard = useDiscardConfirm({
     dirty: stale === null && complete,
     onRegisterDiscardGuard,
@@ -508,8 +507,8 @@ export function UndoHandoverStep({
       chrome={chrome}
       title={tn('repair.undoHandover.title')}
       onBack={() => discard.requestLeave(onCancel)}
-      primaryLabel={tn('repair.action.undoHandover')}
-      primaryVariant="destructive"
+      primaryLabel={submitLabel}
+      primaryVariant={asking ? 'primary' : 'destructive'}
       onPrimary={submit}
       primaryDisabled={!complete}
       primaryHint={tn('repair.hint.reason')}
@@ -523,6 +522,11 @@ export function UndoHandoverStep({
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
         {tn('repair.undoHandover.explain')}
       </Text>
+      {askedBecause === null ? null : (
+        <Text style={[repairStyles.caption, styles.consequence]} testID={`${testID}.asks`}>
+          {askedBecause}
+        </Text>
+      )}
       <TextInput
         label={tn('repair.undoHandover.reason')}
         value={reason}
@@ -691,37 +695,57 @@ export function MarkLostStep({
 // ── Buka lagi (owners) ────────────────────────────────────────────────────────────────────────
 
 /**
- * Take a cancel back, once confirmed over the servisan's page: the bill it removes and the status
- * it returns to. Not destructive, so the answer is a plain primary; a refusal shows on the page.
+ * Take a cancel back, with why: the bill it removes and the status it returns to. Not destructive,
+ * so the answer is a plain primary.
  */
-export function ReopenCancelledSheet({
+export function ReopenCancelledStep({
+  chrome,
   ticket,
-  runner,
+  stale,
   onDone,
   onCancel,
+  onRegisterDiscardGuard,
   testID = 'repair.reopenCancelled',
-}: {
+}: Omit<StepProps, 'ticketId'> & {
   readonly ticket: TicketDetailRow;
-  readonly runner: ActionRunner;
-  readonly onDone: () => void;
-  readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { explain, submit } = useReopenCancelled(ticket, onDone, runner);
+  const { runner, explain, reason, setReason, complete, submit } = useReopenCancelled(
+    ticket,
+    onDone,
+  );
+  const discard = useDiscardConfirm({
+    dirty: stale === null && complete,
+    onRegisterDiscardGuard,
+    testID,
+  });
   return (
-    <ConfirmSheet
+    <FlowScreen
+      chrome={chrome}
       title={tn('repair.reopen.title')}
-      message={explain}
-      confirmLabel={tn('repair.action.reopenCancelled')}
-      tone="primary"
-      onConfirm={() => {
-        onCancel();
-        submit();
-      }}
-      cancelLabel={t('core.action.back')}
-      onCancel={onCancel}
+      onBack={() => discard.requestLeave(onCancel)}
+      primaryLabel={tn('repair.action.reopenCancelled')}
+      onPrimary={submit}
+      primaryDisabled={!complete}
+      primaryHint={tn('repair.hint.reason')}
+      overlay={discard.overlay}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
       testID={testID}
-    />
+    >
+      <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
+        {explain}
+      </Text>
+      <TextInput
+        label={tn('repair.reopen.reason')}
+        value={reason}
+        onChangeText={setReason}
+        multiline
+        testID={`${testID}.reason`}
+      />
+    </FlowScreen>
   );
 }
 

@@ -14,6 +14,7 @@ import {
   type ApprovalSubject,
 } from '../approvals/kinds.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
+import { documentBalance } from '../money/rules.js';
 import {
   cancelSaleHandler,
   cancelSaleInput,
@@ -23,9 +24,12 @@ import {
 import {
   MAX_SELL_PRICE,
   SALES_APPROVAL_KIND,
+  SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
   SALES_SALE_ENTITY,
 } from './constants.js';
+import { cashRoundingAt } from './cash-rounding.js';
+import { salePaketsWithItems } from './paket.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { returnedFrom } from './rules.js';
 import type { SalesDatabase } from './schema.js';
@@ -78,7 +82,7 @@ export const salesApprovalKinds: ApprovalKinds = {
   }),
   /**
    * "Batalkan penjualan" asked by the counter: approving cancels the sale, as the approver, an owner
-   * or a Manajer within their refund limit. Worth the sale's total.
+   * or a Manajer within their refund limit. Worth what it still gives back.
    */
   [SALES_APPROVAL_KIND.cancel]: approvalKind({
     id: SALES_APPROVAL_KIND.cancel,
@@ -89,10 +93,21 @@ export const salesApprovalKinds: ApprovalKinds = {
     askPermission: SALES_PERMISSION.sell,
     fits: () => true,
     target: (input) => ({ entityType: SALES_SALE_ENTITY, entityId: input.saleId }),
-    amount: async (db, scope, input) =>
-      (await standingSale(db, scope, input.saleId))?.total ?? null,
-    basis: async (db, scope, input) =>
-      (await standingSale(db, scope, input.saleId)) === null ? null : `${input.saleId}|standing`,
+    // What the cancel still gives back, as its rule holds the canceller's limit to: the total less
+    // what returns already gave back.
+    amount: async (db, scope, input) => {
+      const sale = await standingSale(db, scope, input.saleId);
+      if (sale === null) return null;
+      const sales = db as unknown as Kysely<SalesDatabase>;
+      return sale.total - (await returnedFrom(sales, scope, input.saleId)).amount;
+    },
+    // A return since the ask changes what the cancel gives back.
+    basis: async (db, scope, input) => {
+      if ((await standingSale(db, scope, input.saleId)) === null) return null;
+      const sales = db as unknown as Kysely<SalesDatabase>;
+      const returned = (await returnedFrom(sales, scope, input.saleId)).amount;
+      return `${input.saleId}|standing|${String(returned)}`;
+    },
     subject: (db, scope, input) => saleSubject(db, scope, input.saleId, []),
   }),
   /**
@@ -147,7 +162,17 @@ async function returnable(
     }
   }
   return {
-    amount: returnAmount({ total: sale.total, lines }, before.pieces, input.lines),
+    amount: returnAmount(
+      {
+        total: sale.total,
+        lines,
+        pakets: await salePaketsWithItems(sales, scope.tenantId, input.saleId, sale.soldAt, lines),
+      },
+      before.pieces,
+      input.lines,
+      await cashRoundingAt(sales, scope.tenantId, scope.storeId, Date.now()),
+      before.amount,
+    ),
     returnedBefore: before.amount,
   };
 }
@@ -166,28 +191,48 @@ async function saleSubject(
   const sales = db as unknown as Kysely<SalesDatabase>;
   const sale = await sales
     .selectFrom('salesSales')
-    .select('saleNumber')
+    .select(['saleNumber', 'customerId'])
     .where('id', '=', saleId)
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .executeTakeFirst();
   if (sale === undefined) return null;
-  const lines = await sales
-    .selectFrom('salesSaleLines')
-    .select(['itemId', 'name'])
-    .where('saleId', '=', saleId)
-    .where('tenantId', '=', scope.tenantId)
-    .execute();
-  return saleSubjectOf(sale.saleNumber, lines, asked);
+  const [lines, customer, balance] = await Promise.all([
+    sales
+      .selectFrom('salesSaleLines')
+      .select(['itemId', 'name'])
+      .where('saleId', '=', saleId)
+      .where('tenantId', '=', scope.tenantId)
+      .execute(),
+    sale.customerId === null
+      ? Promise.resolve(undefined)
+      : sales
+          .selectFrom('repairCustomers')
+          .select('name')
+          .where('id', '=', sale.customerId)
+          .where('tenantId', '=', scope.tenantId)
+          .executeTakeFirst(),
+    // What is still owed on bon: the approver reads how much of the amount only lowers it.
+    documentBalance(db as unknown as Parameters<typeof documentBalance>[0], scope.storeId, {
+      kind: SALES_DOCUMENT_KIND,
+      id: saleId,
+    }),
+  ]);
+  return saleSubjectOf(sale.saleNumber, lines, asked, {
+    customer: customer?.name ?? null,
+    owed: Math.max(0, balance),
+  });
 }
 
 async function standingSale(db: Kysely<never>, scope: ApprovalScope, saleId: string) {
   const row = await (db as unknown as Kysely<SalesDatabase>)
     .selectFrom('salesSales')
-    .select(['total', 'cancelledAt'])
+    .select(['total', 'soldAt', 'cancelledAt'])
     .where('id', '=', saleId)
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .executeTakeFirst();
-  return row === undefined || row.cancelledAt !== null ? null : { total: Number(row.total) };
+  return row === undefined || row.cancelledAt !== null
+    ? null
+    : { total: Number(row.total), soldAt: Number(row.soldAt) };
 }

@@ -68,7 +68,11 @@ export interface DemoPayOptions {
 
 const DAY = 86_400_000;
 
-export { DEMO_FAR_CLOCK_ID } from './attendance-demo.js';
+export {
+  DEMO_FAR_CLOCK_ID,
+  DEMO_TIME_OFF_CLOCK_ID,
+  demoTimeOffReached,
+} from './attendance-demo.js';
 
 export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   subscribe: (listener: () => void) => () => void;

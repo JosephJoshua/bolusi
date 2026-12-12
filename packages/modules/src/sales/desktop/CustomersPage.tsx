@@ -14,6 +14,7 @@ import {
   PageHeader,
   SearchField,
   Section,
+  Segmented,
   StatePanel,
   TextField,
   listPaneGrid,
@@ -48,12 +49,19 @@ import {
   customerSaleLine,
   customerSearch,
   customerSheet,
+  customersShown,
+  BON_MODES,
+  BON_MODE_LABEL,
+  CUSTOMERS_SHOWN_NONE,
+  customersShownOptions,
+  CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
   useCustomers,
   useCustomerEditForm,
   useCustomerTermsForm,
   type CustomerColumn,
+  type CustomersShown,
 } from '../customer-page.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
 import {
@@ -68,10 +76,12 @@ import {
 import type { NamedBalance } from '../../money/kas.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
+import { depositAccess } from '../customer-deposit.js';
+import { DepositDialog } from './CustomerDeposit.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 
 import { tsales, type SalesKey } from '../i18n.js';
-import type { PriceCategoryRow } from '../queries.js';
+import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
 /** A pane row that opens what it names: the whole line is the target. */
@@ -89,6 +99,8 @@ export interface CustomersPageProps {
   readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
   /** The customer shown as the page opens (a sale's buyer). */
   readonly openCustomerId?: string | undefined;
+  /** Starts a sale to the customer at Jual; absent where this PC does not sell. */
+  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
 }
 
 function nameOf(categories: readonly PriceCategoryRow[], categoryId: string): string {
@@ -101,6 +113,7 @@ export function CustomersPage({
   onOpenTicket,
   onOpenSale,
   openCustomerId,
+  onSell,
 }: CustomersPageProps): React.JSX.Element {
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
@@ -112,7 +125,13 @@ export function CustomersPage({
   );
   const [selectedId, setSelectedId] = useState<string | null>(openCustomerId ?? null);
   const how = useMemo(() => customerSearch(), []);
-  const all = query.status === 'ready' ? query.data : null;
+  const [which, setWhich] = useState<CustomersShown>('all');
+  const everyone = query.status === 'ready' ? query.data : null;
+  const all = useMemo(
+    () => (everyone === null ? null : customersShown(everyone, which)),
+    [everyone, which],
+  );
+  const choices = customersShownOptions(everyone, which);
   const shown = useMemo(
     () => (all === null ? { rows: [], total: 0 } : viewRows(all, view, how, synonyms)),
     [all, view, how, synonyms],
@@ -176,6 +195,16 @@ export function CustomersPage({
           ),
       },
       {
+        id: 'deposit',
+        header: tsales('sales.customerList.col.deposit'),
+        enableSorting: true,
+        meta: { track: '136px', align: 'end' },
+        cell: ({ row }) =>
+          row.original.deposit === 0 ? null : (
+            <span className="tabular">{formatMoney(row.original.deposit)}</span>
+          ),
+      },
+      {
         id: 'lastAt',
         header: tsales('sales.customerList.col.lastAt'),
         enableSorting: true,
@@ -212,7 +241,21 @@ export function CustomersPage({
               columns={columns}
               lockedColumns={['name']}
               getRowId={(row) => row.id}
-              filtered={false}
+              filtered={which !== 'all'}
+              lead={
+                choices.length > 1 ? (
+                  <Segmented
+                    label={tsales('sales.customerList.shown')}
+                    options={choices.map((value) => ({
+                      value,
+                      label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
+                    }))}
+                    value={which}
+                    onChange={setWhich}
+                    testId={`${testId}.shown`}
+                  />
+                ) : undefined
+              }
               download={
                 all === null
                   ? null
@@ -220,7 +263,10 @@ export function CustomersPage({
                       Promise.resolve(viewRows(all, everyRow(view), how, synonyms).rows),
                     )
               }
-              onResetFilters={() => setView(changeView(view, { text: '' }))}
+              onResetFilters={() => {
+                setWhich('all');
+                setView(changeView(view, { text: '' }));
+              }}
               selectedId={selectedId}
               onSelect={(row) => setSelectedId(row.id)}
               empty={
@@ -229,7 +275,9 @@ export function CustomersPage({
                   title={
                     all !== null && all.length > 0
                       ? t('core.status.noMatches')
-                      : tsales('sales.customerList.empty')
+                      : everyone !== null && everyone.length > 0
+                        ? tsales(CUSTOMERS_SHOWN_NONE[which])
+                        : tsales('sales.customerList.empty')
                   }
                 />
               }
@@ -237,7 +285,7 @@ export function CustomersPage({
                 query.status === 'error' ? (
                   <StatePanel
                     icon={SearchX}
-                    title={t('core.errors.UNEXPECTED')}
+                    title={tsales('sales.customers.loadFailed')}
                     action={
                       <Button
                         label={t('core.action.retry')}
@@ -260,6 +308,7 @@ export function CustomersPage({
                 onClose={() => setSelectedId(null)}
                 onOpenTicket={onOpenTicket}
                 onOpenSale={onOpenSale}
+                onSell={onSell}
               />
             </div>
           )}
@@ -275,12 +324,14 @@ function CustomerPane({
   onClose,
   onOpenTicket,
   onOpenSale,
+  onSell,
 }: {
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
   readonly onClose: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
+  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
 }): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const query = useCustomer(customerId, retry);
@@ -296,7 +347,10 @@ function CustomerPane({
   const money = useCustomerMoneyRuntime();
   // The debts as the payment opened on them: a payment saved drops what it paid off the list.
   const [paying, setPaying] = useState<readonly NamedBalance[] | null>(null);
-  const [task, setTask] = useState<'none' | 'category' | 'bon' | 'edit'>('none');
+  const [task, setTask] = useState<
+    'none' | 'category' | 'bon' | 'edit' | 'depositTake' | 'depositBack'
+  >('none');
+  const deposits = depositAccess(useRepairRuntime().hasPermission);
   const { note, say } = useDoneNote<SalesKey>((key) => tsales(key));
   const pane = `${testId}.pane`;
 
@@ -328,9 +382,29 @@ function CustomerPane({
                   {row.phone === null ? null : (
                     <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
                   )}
-                  <p className="text-small text-text-muted">
-                    {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
-                  </p>
+                  {/* Money they owe is taken below; otherwise the likeliest next step is selling,
+                      at the end of the line that says how long they have been a customer. */}
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    <p className="text-small text-text-muted">
+                      {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
+                    </p>
+                    {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
+                      <Button
+                        variant="primary"
+                        className="ml-auto"
+                        label={tsales('sales.customerList.sell')}
+                        onClick={() =>
+                          onSell({
+                            id: row.id,
+                            name: row.name,
+                            phone: row.phone,
+                            categoryId: row.categoryId,
+                          })
+                        }
+                        data-testid={`${pane}.sell`}
+                      />
+                    ) : null}
+                  </div>
                 </div>
                 {edit.canEdit ? (
                   <Button
@@ -385,7 +459,20 @@ function CustomerPane({
                     />
                     <Fact
                       label={tsales('sales.customerList.bon')}
-                      value={bonLimitText(row)}
+                      value={
+                        <>
+                          {bonLimitText(row)}
+                          {/* Under the limit it is over, not far below at the debts. */}
+                          {bonOver(row) === null ? null : (
+                            <span
+                              className="mt-1 block text-small font-semibold text-warning"
+                              data-testid={`${pane}.owes`}
+                            >
+                              {bonOver(row)}
+                            </span>
+                          )}
+                        </>
+                      }
                       action={
                         form.canSetBon ? (
                           <Button
@@ -403,9 +490,64 @@ function CustomerPane({
                       wide
                       testId={`${pane}.bon`}
                     />
+                    {/* Money is left only by someone the store can reach. */}
+                    {(row.phone ?? '').trim() !== '' && (row.deposit > 0 || deposits.take) ? (
+                      <Fact
+                        label={tsales('sales.deposit.label')}
+                        value={
+                          row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')
+                        }
+                        action={
+                          <span className="flex flex-wrap justify-end gap-x-3">
+                            {row.deposit > 0 && deposits.giveBack ? (
+                              <Button
+                                variant="text"
+                                label={tsales('sales.deposit.giveBack')}
+                                onClick={() => {
+                                  say(null);
+                                  setTask('depositBack');
+                                }}
+                                data-testid={`${pane}.deposit.back`}
+                              />
+                            ) : null}
+                            {deposits.take ? (
+                              <Button
+                                variant="text"
+                                label={tsales(
+                                  row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
+                                )}
+                                onClick={() => {
+                                  say(null);
+                                  setTask('depositTake');
+                                }}
+                                data-testid={`${pane}.deposit.take`}
+                              />
+                            ) : null}
+                          </span>
+                        }
+                        wide
+                        testId={`${pane}.deposit`}
+                      />
+                    ) : null}
                   </FactGrid>
                   {owedRows.length === 0 ? null : (
-                    <Section title={tsales('sales.customerList.owed')} testId={`${pane}.owed`}>
+                    <Section
+                      title={tsales('sales.customerList.owed')}
+                      action={
+                        bill === null ? undefined : (
+                          <Button
+                            label={tsales('sales.customerList.sendBill')}
+                            variant="text"
+                            edge="end"
+                            onClick={() =>
+                              window.open(whatsAppUrl(bill.number, bill.text), '_blank', 'noopener')
+                            }
+                            data-testid={`${pane}.sendBill`}
+                          />
+                        )
+                      }
+                      testId={`${pane}.owed`}
+                    >
                       <ul className="divide-y divide-border">
                         {owedRows.length > 1 ? (
                           <li className="flex items-start gap-4 py-2">
@@ -434,7 +576,7 @@ function CustomerPane({
                                   {line.detail}
                                 </span>
                               </span>
-                              <span className="tabular whitespace-nowrap text-body text-text">
+                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
                                 {formatMoney(debt.balance)}
                               </span>
                             </>
@@ -463,45 +605,18 @@ function CustomerPane({
                           );
                         })}
                       </ul>
-                      {bonOver(row) === null ? null : (
-                        <p
-                          className="text-small font-semibold text-warning"
-                          data-testid={`${pane}.owes`}
-                        >
-                          {bonOver(row)}
-                        </p>
-                      )}
-                      {/* Sending the bill and taking the money, side by side under what is owed. */}
-                      {bill === null && !canTake ? null : (
-                        <div className="flex flex-wrap gap-2">
-                          {bill === null ? null : (
-                            <Button
-                              label={tsales('sales.customerList.sendBill')}
-                              variant="secondary"
-                              className="flex-1"
-                              onClick={() =>
-                                window.open(
-                                  whatsAppUrl(bill.number, bill.text),
-                                  '_blank',
-                                  'noopener',
-                                )
-                              }
-                              data-testid={`${pane}.sendBill`}
-                            />
-                          )}
-                          {canTake ? (
-                            <Button
-                              label={tsales('sales.customerList.pay')}
-                              className="flex-1"
-                              onClick={() => {
-                                say(null);
-                                setPaying(owedRows);
-                              }}
-                              data-testid={`${pane}.pay`}
-                            />
-                          ) : null}
-                        </div>
-                      )}
+                      {canTake ? (
+                        <Button
+                          label={tsales('sales.customerList.pay')}
+                          variant="primary"
+                          className="self-end"
+                          onClick={() => {
+                            say(null);
+                            setPaying(owedRows);
+                          }}
+                          data-testid={`${pane}.pay`}
+                        />
+                      ) : null}
                     </Section>
                   )}
                   <PastRepairs
@@ -574,6 +689,18 @@ function CustomerPane({
                   />
                 </MoneyRuntimeProvider>
               )}
+              {task === 'depositTake' || task === 'depositBack' ? (
+                <DepositDialog
+                  mode={task === 'depositTake' ? 'take' : 'back'}
+                  customer={row}
+                  left={row.deposit}
+                  onClose={() => setTask('none')}
+                  onDone={() => {
+                    say(task === 'depositTake' ? 'sales.deposit.taken' : 'sales.deposit.givenBack');
+                    setTask('none');
+                  }}
+                />
+              ) : null}
               {task === 'edit' ? (
                 <EditDialog
                   row={row}
@@ -714,37 +841,44 @@ function BonDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const start = row.ownBonLimit === null ? '' : String(row.ownBonLimit);
   return (
     <TaskDialog
       title={tsales('sales.customerList.bonTitle')}
-      description={categoryBonText(row, categories)}
       runner={form.runner}
-      dirty={form.bonDigits !== start}
+      dirty={form.bonDirty}
       discard={discard()}
       onClose={onClose}
       submitLabel={tsales('sales.customerList.save')}
+      submitDisabled={!form.bonReady || !form.bonDirty}
       onSubmit={() => form.saveBon(onDone)}
-      secondary={
-        row.ownBonLimit === null
-          ? undefined
-          : {
-              label: tsales('sales.customerList.bonUseCategory'),
-              onClick: () => form.clearBon(onDone),
-              testId: `${testId}.bon.useCategory`,
-            }
-      }
       testId={`${testId}.bon`}
     >
-      <MoneyField
-        label={tsales('sales.customerList.bonField', { name: row.name })}
-        value={form.bonDigits === '' ? null : Number(form.bonDigits)}
-        onChange={(value) => form.setBonDigits(value === null ? '' : String(value))}
-        max={MAX_BON_LIMIT}
-        prefix={tsales('sales.amount.currency')}
-        autoFocus
-        data-testid={`${testId}.bon.amount`}
-      />
+      <div className="flex flex-col gap-3">
+        <Segmented
+          label={tsales('sales.customerList.bonTitle')}
+          options={BON_MODES.map((value) => ({ value, label: tsales(BON_MODE_LABEL[value]) }))}
+          value={form.bonMode}
+          onChange={form.setBonMode}
+          testId={`${testId}.bon.mode`}
+        />
+        {/* What their category gives, so "Ikut kategori" says what it means. */}
+        {form.bonMode !== 'category' ? null : (
+          <p className="text-body text-text-muted" data-testid={`${testId}.bon.categoryBon`}>
+            {categoryBonText(row, categories)}
+          </p>
+        )}
+        {form.bonMode !== 'own' ? null : (
+          <MoneyField
+            label={tsales('sales.customerList.bonField', { name: row.name })}
+            value={form.bonDigits === '' ? null : Number(form.bonDigits)}
+            onChange={(value) => form.setBonDigits(value === null ? '' : String(value))}
+            max={MAX_BON_LIMIT}
+            prefix={tsales('sales.amount.currency')}
+            autoFocus
+            data-testid={`${testId}.bon.amount`}
+          />
+        )}
+      </div>
     </TaskDialog>
   );
 }

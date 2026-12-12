@@ -23,7 +23,7 @@ import {
   type NamedBalance,
 } from '../kas.js';
 import { rupiah } from '../payment-entry.js';
-import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
+import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { canSimulateQris } from '../qris.js';
 import {
   reduceAmountError,
@@ -83,11 +83,14 @@ export function CountCashDialog({
   onClose,
   now,
   cartsLeft = 0,
+  onOpenSell,
 }: TaskProps & {
   /** The page's clock: a check left open today is taken up again. */
   readonly now: () => number;
   /** Carts still at Jual on this PC (sales' `cartsLeft`): a sale there is not in the drawer yet. */
   readonly cartsLeft?: number | undefined;
+  /** Opens Jual, where the carts are; absent where this place cannot. */
+  readonly onOpenSell?: (() => void) | undefined;
 }): React.JSX.Element {
   const {
     runner,
@@ -134,6 +137,17 @@ export function CountCashDialog({
         <Banner
           tone="warning"
           message={tm('money.count.cartsLeft', { count: cartsLeft })}
+          action={
+            onOpenSell === undefined ? undefined : (
+              <Button
+                label={tm('money.count.openSell')}
+                size="sm"
+                variant="secondary"
+                onClick={onOpenSell}
+                data-testid={`${testId}.openSell`}
+              />
+            )
+          }
           className="mb-1"
         />
       ) : null}
@@ -148,7 +162,9 @@ export function CountCashDialog({
           {/* Saved when it was checked: the figure stays as it was counted then. */}
           {view.keptAt === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${testId}.keptAt`}>
-              {tm('money.count.keptAt', { time: formatTime(view.keptAt) })}
+              {tm(view.mayRecount ? 'money.count.keptAtOpen' : 'money.count.keptAt', {
+                time: formatTime(view.keptAt),
+              })}
             </p>
           )}
         </div>
@@ -398,12 +414,18 @@ function ReceiptTile({
 
 export function SettleCountDialog({
   count,
+  drawer,
   onDone,
   onClose,
-}: TaskProps & { readonly count: CashCountRow }): React.JSX.Element {
-  const { runner, reason, setReason, live, countedBy, hint, submit } = useSettleCount(
+}: TaskProps & {
+  readonly count: CashCountRow;
+  /** Another drawer than this PC's, when the count is of one. */
+  readonly drawer?: DrawerRow | undefined;
+}): React.JSX.Element {
+  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
     count,
     onDone,
+    drawer,
   );
   const sum = settleSum(live);
   const testId = 'money.desk.settle';
@@ -421,6 +443,12 @@ export function SettleCountDialog({
       hint={hint}
       testId={testId}
     >
+      {/* Another drawer than this PC's leads, so the difference is settled on the right one. */}
+      {drawerName === null ? null : (
+        <p className="text-body text-text" data-testid={`${testId}.drawer`}>
+          {drawerName}
+        </p>
+      )}
       <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
         {sum.lines.map((line) => (
           <AmountLine

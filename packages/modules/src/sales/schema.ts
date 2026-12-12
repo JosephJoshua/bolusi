@@ -50,6 +50,20 @@ export interface SalesCustomerBonLimitsTable {
   setAt: number;
 }
 
+/**
+ * One category's bon limit as a list save set it, keyed by the op: what a customer in it could owe
+ * from `setAt` on, so a sale on bon is judged by the limit in force when it was made.
+ */
+export interface SalesCategoryBonLimitsTable {
+  id: string;
+  tenantId: string;
+  categoryId: string;
+  /** Integer IDR. */
+  bonLimit: number;
+  setBy: string;
+  setAt: number;
+}
+
 /** One item's price for one category on the business's list now: its latest set in the history. */
 export interface SalesPricesTable {
   tenantId: string;
@@ -112,12 +126,14 @@ export interface SalesSalesTable {
   customerId: string | null;
   /** The category its prices came from; Umum's is the tenant id. */
   categoryId: string;
-  /** Integer IDR: what was charged, the sum of its lines less the discount. */
+  /** Integer IDR: what was charged, the sum of its lines less the discount, with its rounding. */
   total: number;
   /** Integer IDR taken off the lines; 0 when sold at the list. */
   discount: number;
   /** Integer IDR left owing on bon when it was rung up; 0 when paid in full. */
   bon: number;
+  /** Integer IDR a sale paid all in cash was rounded by ("Pembulatan"); negative rounds down. */
+  rounding: number;
   /** Why it was discounted; null without a discount. */
   discountReason: string | null;
   /** Pieces sold, across its lines. */
@@ -146,6 +162,38 @@ export interface SalesSaleLinesTable {
   qty: number;
   /** Integer IDR a piece. */
   unitPrice: number;
+}
+
+/** A paket a sale applied ("Paket"), as it stood then: its saving came off the sale's total. */
+export interface SalesSalePaketsTable {
+  saleId: string;
+  tenantId: string;
+  storeId: string;
+  position: number;
+  paketId: string;
+  name: string;
+  count: number;
+  /** Integer IDR one paket saved. */
+  saving: number;
+}
+
+/**
+ * "Paket": a few items sold together at one price, business-wide. Every setting, keyed by its op, so
+ * a sale reads the paket as it stood when it was made.
+ */
+export interface SalesPaketVersionsTable {
+  id: string;
+  tenantId: string;
+  paketId: string;
+  name: string;
+  /** JSON `[{ itemId, qty }]`. */
+  items: string;
+  /** Integer IDR for the whole paket. */
+  price: number;
+  /** 1 once taken off the list. */
+  archived: number;
+  setBy: string;
+  setAt: number;
 }
 
 /** "Retur barang": pieces brought back from one sale, and what of the sale came off for them. */
@@ -184,6 +232,20 @@ export interface SalesWarrantiesTable {
   categoryId: string;
   /** 0: none from then on. */
   days: number;
+  setBy: string;
+  setAt: number;
+}
+
+/**
+ * "Pembulatan tunai": the step one store rounds a sale paid all in cash to, every setting keyed by
+ * its op, so a sale reads the step in force when it was made. None yet: the default step.
+ */
+export interface SalesCashRoundingTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** Rp: 0 rounds nothing. */
+  step: number;
   setBy: string;
   setAt: number;
 }
@@ -242,6 +304,7 @@ export interface SalesDatabase {
   salesPriceCategories: SalesPriceCategoriesTable;
   salesCustomerCategories: SalesCustomerCategoriesTable;
   salesCustomerBonLimits: SalesCustomerBonLimitsTable;
+  salesCategoryBonLimits: SalesCategoryBonLimitsTable;
   salesPrices: SalesPricesTable;
   salesStorePrices: SalesStorePricesTable;
   salesPriceHistory: SalesPriceHistoryTable;
@@ -254,6 +317,9 @@ export interface SalesDatabase {
   salesWarranties: SalesWarrantiesTable;
   salesWarrantyClaims: SalesWarrantyClaimsTable;
   salesOrderWords: SalesOrderWordsTable;
+  salesCashRounding: SalesCashRoundingTable;
+  salesPaketVersions: SalesPaketVersionsTable;
+  salesSalePakets: SalesSalePaketsTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */

@@ -41,6 +41,8 @@ export interface UsedPartsSectionProps {
   readonly flagUnreturned: boolean;
   /** A take or put-back landed, in words for the pane's banner. */
   readonly onDone: (message: string) => void;
+  /** Opens a part on its Barang page; without it the part's name only reads. */
+  readonly onOpenPart?: ((itemId: string) => void) | undefined;
   readonly testId?: string | undefined;
 }
 
@@ -56,6 +58,7 @@ export function UsedPartsSection({
   takeable,
   flagUnreturned,
   onDone,
+  onOpenPart,
   testId = 'inventory.desk.used',
 }: UsedPartsSectionProps): React.JSX.Element | null {
   const [task, setTask] = useState<Task>({ kind: 'none' });
@@ -107,7 +110,18 @@ export function UsedPartsSection({
                         data-testid={`${testId}.part.${part.itemId}`}
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-body font-semibold text-text">{part.name}</p>
+                          {onOpenPart === undefined ? (
+                            <p className="text-body font-semibold text-text">{part.name}</p>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onOpenPart(part.itemId)}
+                              className="rounded-xs text-left text-body font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                              data-testid={`${testId}.open.${part.itemId}`}
+                            >
+                              {part.name}
+                            </button>
+                          )}
                           <p className="text-small text-text-muted">
                             {ti('inventory.use.out', { count: part.out })}
                           </p>

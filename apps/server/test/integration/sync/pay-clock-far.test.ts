@@ -1,6 +1,7 @@
 // `pay:clock_far` (owner decision 2026-12-10): a clock in or out whose signed place lies far from
 // the store's spot is accepted and flagged for the owner; one near it, one with no place (a PC) and
-// one at a store with no spot set are not. Real Postgres, the production modules.
+// one at a store with no spot set are not. `pay:clock_time_off`: a clock that reaches the server more
+// than 15 minutes from the time its device stamped is flagged too. Real Postgres, the production modules.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { PAY_CONFLICT_KEY, PAY_OP } from '@bolusi/modules/pay';
@@ -55,7 +56,7 @@ function same(world: ChainWorld) {
 }
 
 /** A counter PC and a phone of one store, and the tenant's system device that records conflicts. */
-async function store(seed: number) {
+async function store(seed: number, now = T0 + 3_600_000) {
   const pc = makeWorld(seed, serverCryptoPort);
   const pcChain = new ChainBuilder(pc, serverCryptoPort, T0);
   await seedWorld(db, pc, { lastSeq: 1, lastHash: pcChain.genesis().hash });
@@ -77,7 +78,7 @@ async function store(seed: number) {
     .execute();
   await db.updateTable('users').set({ isSystem: true }).where('id', '=', pc.userId).execute();
   const sign: SystemSigner = (hash) => serverCryptoPort.sign(hash, system.secretKey);
-  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => T0 + 3_600_000 });
+  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => now });
   const deps: OplogPipelineDeps = {
     forTenant: base.forTenant,
     crypto: base.serverCrypto,
@@ -152,11 +153,11 @@ function clocked(
   };
 }
 
-async function flagged(): Promise<string[]> {
+async function flagged(key: string = PAY_CONFLICT_KEY.clockFar): Promise<string[]> {
   const rows = await db
     .selectFrom('conflicts')
     .select(['entityId', 'severity', 'entityType'])
-    .where('conflictKey', '=', PAY_CONFLICT_KEY.clockFar)
+    .where('conflictKey', '=', key)
     .execute();
   expect(rows.every((row) => row.severity === 'significant')).toBe(true);
   expect(rows.every((row) => row.entityType === 'pay_attendance')).toBe(true);
@@ -180,4 +181,37 @@ test('at a store with no spot set nothing is judged', async () => {
   const s = await store(7402);
   await s.pushPhone([clocked(s.phone, 0x50, { lat: 1.5, lng: 120.1, accuracyMeters: 10 })]);
   expect(await flagged()).toEqual([]);
+});
+
+/** A clock with no place, stamped (and its photo taken) at `at` by the device's clock. */
+function clockedAt(world: ChainWorld, n: number, at: number): OpSpec {
+  const spec = clocked(world, n, null);
+  const payload = spec.payload as { photo: Record<string, unknown> };
+  return {
+    ...spec,
+    timestamp: at,
+    payload: { ...payload, photo: { ...payload.photo, capturedAt: at } },
+  };
+}
+
+test('a clock stamped long before it reached the server is accepted and flagged', async () => {
+  // The server receives these at 09.10. The phone set back an hour stamps 08.05 on its clock in; one
+  // stamped 09.02 is fine. (A clock set forward is refused as ahead of the server's.)
+  const s = await store(7403, T0 + 70 * 60_000);
+  // The phone last synced at 09.00: it was online, so its 08.05 is its clock, not the network.
+  await db
+    .updateTable('devices')
+    .set({ lastSyncAt: BigInt(T0 + 60 * 60_000) })
+    .where('id', '=', s.phone.deviceId)
+    .execute();
+  await s.pushPhone([clockedAt(s.phone, 0x60, T0 + 5 * 60_000)]);
+  await s.pushPc([clockedAt(s.pc, 0x61, T0 + 62 * 60_000)]);
+  expect(await flagged(PAY_CONFLICT_KEY.clockTimeOff)).toEqual([id(0x60)]);
+  // The record keeps when the phone had last synced before, for the owner to weigh.
+  const [record] = await db
+    .selectFrom('conflicts')
+    .select('deviceSyncedAt')
+    .where('conflictKey', '=', PAY_CONFLICT_KEY.clockTimeOff)
+    .execute();
+  expect(Number(record?.deviceSyncedAt)).toBe(T0 + 60 * 60_000);
 });

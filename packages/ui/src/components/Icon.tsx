@@ -89,6 +89,8 @@ export const ICON_GLYPHS = Object.freeze({
   staff: 'account-group-outline',
   /** Someone no longer active at the store (Gaji keeps them while their pay is settled). */
   former: 'account-off-outline',
+  /** Jual: who the cart is sold to, in place of a "Pelanggan" caption. */
+  customer: 'account-outline',
   /** Settings: a business list someone edits (intake options). */
   list: 'format-list-bulleted',
   /** Settings: a money setting (cancel fees). */
@@ -155,6 +157,8 @@ export const ICON_GLYPHS = Object.freeze({
   hold: 'pause-circle-outline',
   /** A buyer's message read into the cart ("Isi dari pesan"). */
   order: 'message-text-outline',
+  /** A few items sold together at one price ("Paket"). */
+  paket: 'gift-outline',
   /** Perlu dicek: what waits on an owner or Manajer. */
   attention: 'clipboard-alert-outline',
   /** Beranda: the owner's saved charts. */

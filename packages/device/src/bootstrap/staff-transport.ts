@@ -16,6 +16,7 @@ import {
 } from '@bolusi/schemas';
 import {
   ApprovalPinError,
+  PasswordChangeError,
   StaffAdminError,
   type StaffAdminFailure,
   type StaffAdminPort,
@@ -215,6 +216,16 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       return json.data;
     },
 
+    async changePassword({ actingUserId, currentPassword, newPassword }) {
+      await call(
+        actingUserId,
+        'POST',
+        '/v1/auth/password',
+        { currentPassword, newPassword },
+        passwordRefusal,
+      );
+    },
+
     async clearApprovalPin({ actingUserId, targetUserId, pin }) {
       await call(
         actingUserId,
@@ -256,6 +267,13 @@ async function codeOf(response: Response): Promise<unknown> {
 }
 
 /** The api/00 §7 error envelope's code, mapped to what the owner can do about it. */
+/** A password change's refusal: a wrong current password, else as any staff change. */
+async function passwordRefusal(response: Response): Promise<Error> {
+  const code = await codeOf(response.clone());
+  if (code === 'AUTH_INVALID_CREDENTIALS') return new PasswordChangeError('wrongPassword');
+  return new PasswordChangeError(await failureOf(response));
+}
+
 async function failureOf(response: Response): Promise<StaffAdminFailure> {
   const json = (await response.json().catch(() => null)) as {
     readonly error?: { readonly code?: unknown };

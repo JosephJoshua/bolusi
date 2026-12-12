@@ -7,6 +7,7 @@
  *
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
+import { DEMO_LOST_SETTLEMENT_ID, DEMO_VOIDED_ARRIVAL_ID } from '../inventory/transfers/demo.js';
 import { awaitedPart } from './awaited-part.js';
 import {
   cleanShopWords,
@@ -30,9 +31,12 @@ import { markFresh } from '@bolusi/ui/fresh';
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
+import type { ApprovalRow } from '../approvals/queries.js';
 import { DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
+  INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+  INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
   INVENTORY_COST_ENTITY,
   INVENTORY_PERMISSION,
 } from '../inventory/constants.js';
@@ -49,7 +53,7 @@ import {
   demoMoneyLedger,
   demoQris,
 } from '../money/demo.js';
-import { MONEY_CONFLICT_KEY } from '../money/constants.js';
+import { MONEY_CONFLICT_KEY, depositDocument } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
 import {
@@ -95,14 +99,21 @@ import {
   PAY_EMPLOYEE_ENTITY,
   PAY_PERMISSION,
 } from '../pay/constants.js';
-import { DEMO_FAR_CLOCK_ID, demoPayRuntime } from '../pay/demo.js';
+import {
+  DEMO_FAR_CLOCK_ID,
+  DEMO_TIME_OFF_CLOCK_ID,
+  demoPayRuntime,
+  demoTimeOffReached,
+} from '../pay/demo.js';
 import {
   SALES_APPROVAL_KIND,
+  SALES_CONFLICT_KEY,
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
+  SALES_RETURN_ENTITY,
   SALES_SALE_ENTITY,
 } from '../sales/constants.js';
-import { demoSalesPort, type DemoCustomer } from '../sales/demo.js';
+import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -925,6 +936,23 @@ function seedTickets(): TicketDetailRow[] {
         repairTypes: ['chargingPort'],
         hoursAgo: 5 * 24 + 4,
         extraPhotos: [photoRow('before:m18')],
+      }),
+      // Repaired at Rp 0 for a regular customer: it goes home free only with an owner's yes.
+      ticket({
+        id: 't-13',
+        number: 'K7Q-0010',
+        customer: 'Paulus Rumbiak',
+        phone: '0812-7788-9900',
+        brand: 'Samsung',
+        model: 'Galaxy A14',
+        color: 'Hitam',
+        complaint: 'HP lambat',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines: [line('labour', 'Update software', 0)],
+        repairTypes: ['software'],
+        hoursAgo: 26,
+        extraPhotos: [photoRow('before:m3'), photoRow('after:m5')],
       }),
     ].map(withTotals),
   );
@@ -1964,10 +1992,16 @@ export function demoRepairRuntime(
       notify();
       return printSettings;
     },
-    returnDevice: (input) => {
+    returnDevice: async (input) => {
       const t = find(String(input['ticketId']));
       if (freeHandoverNeedsOwner(t) && !permitted.has(P.warrantyException)) {
-        throw REPAIR_REFUSALS.refuse('freeHandoverOwnerOnly');
+        // Unless an owner approved letting it go free, for the servisan as it stands.
+        const asked = (await approvals.query('approvalRequests', { targetId: t.id })) as {
+          readonly rows: readonly ApprovalRow[];
+        };
+        if (!asked.rows.some((row) => row.kind === 'repair.freeHandover' && row.openPermit)) {
+          throw REPAIR_REFUSALS.refuse('freeHandoverOwnerOnly');
+        }
       }
       const paidNow = ((input['payments'] as { amount: number }[] | undefined) ?? []).reduce(
         (sum, payment) => sum + payment.amount,
@@ -2479,6 +2513,31 @@ export function demoRepairRuntime(
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
+      // A glass written off as lost on the boat, and an arrival counted in on the wrong Kiriman.
+      {
+        entryId: DEMO_LOST_SETTLEMENT_ID,
+        detectedAt: now - 8 * 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.transferLost,
+        entityType: INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.manager.userId],
+      },
+      {
+        entryId: DEMO_VOIDED_ARRIVAL_ID,
+        detectedAt: now - 29 * 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.transferArrivalVoided,
+        entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.manager.userId],
+      },
+      // A return made at the counter while the internet was down, before its days ran out, that
+      // reached the server after.
+      {
+        entryId: DEMO_LATE_RETURN_ID,
+        detectedAt: now - 2 * 60 * 60 * 1000,
+        conflictKey: SALES_CONFLICT_KEY.returnArrivedLate,
+        entityType: SALES_RETURN_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+        deviceSyncedAt: now - 52 * 60 * 60 * 1000,
+      },
       // Today's fuel was recorded above what its nota says.
       {
         entryId: DEMO_COST_ENTRY_ID,
@@ -2501,6 +2560,15 @@ export function demoRepairRuntime(
         conflictKey: PAY_CONFLICT_KEY.clockFar,
         entityType: PAY_ATTENDANCE_ENTITY,
         authors: ['u-yosua'],
+      },
+      // Siti's phone, set back an hour, stamped 07.58 on her clock in yesterday; it reached the
+      // server at 09.06.
+      {
+        entryId: DEMO_TIME_OFF_CLOCK_ID,
+        detectedAt: demoTimeOffReached(now),
+        conflictKey: PAY_CONFLICT_KEY.clockTimeOff,
+        entityType: PAY_ATTENDANCE_ENTITY,
+        authors: ['u-siti'],
       },
       // A delivery that brought a part in over its order.
       {
@@ -2564,7 +2632,7 @@ export function demoRepairRuntime(
     const t = tickets.find((candidate) => candidate.id === String(input['ticketId']));
     return t === undefined
       ? null
-      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length].join('|');
+      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length, t.customerId].join('|');
   };
   const approvals = demoApprovals({
     kinds: {
@@ -2639,6 +2707,18 @@ export function demoRepairRuntime(
         basis: ticketBasis,
         apply: (input) => commands['changeCancelFee']!(input),
       },
+      // A handover taken back beyond a manager's cancel limit: counted as the bill.
+      'repair.undoHandover': {
+        permission: P.cancel,
+        commandPermission: P.cancel,
+        amount: (input) => {
+          const money = ledger.documentMoney(String(input['ticketId']));
+          return money === null ? 0 : money.charged - money.reduced;
+        },
+        targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
+        apply: (input) => commands['undoHandover']!(input),
+      },
       // The same once charged: the bill comes down to the fee, as the ledger takes it off.
       'repair.cancelFeeCharged': {
         permission: P.cancel,
@@ -2668,6 +2748,19 @@ export function demoRepairRuntime(
         },
       },
       // A permit: approving changes nothing until the counter hands the phone over.
+      // A repaired phone at Rp 0 let go free: worth what the list asks for its repairs.
+      'repair.freeHandover': {
+        permission: P.warrantyException,
+        commandPermission: P.warrantyException,
+        amount: (input) => {
+          const t = find(String(input['ticketId']));
+          return prices.listPrice({ brand: t.deviceBrand, model: t.deviceModel }, t.repairTypes);
+        },
+        targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
+        apply: () => null,
+        permit: true,
+      },
       'repair.payLater': {
         permission: MONEY_PERMISSION.extendCredit,
         commandPermission: MONEY_PERMISSION.extendCredit,
@@ -2974,6 +3067,16 @@ export function demoRepairRuntime(
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
+        depositLeft: (customerId) => ledger.depositLeft(customerId),
+        openDeposit: ({ customerId, amount }) => {
+          ledger.recordPayment({
+            id: `m-deposit-${customerId}`,
+            document: depositDocument(customerId),
+            account: CASH_ACCOUNT,
+            amount,
+            at: HARNESS_NOW - 3 * 24 * 60 * 60 * 1000,
+          });
+        },
         repairOwed: (customerId) =>
           tickets
             .filter((t) => t.customerId === customerId)
@@ -2998,6 +3101,7 @@ export function demoRepairRuntime(
               account: payment.account,
               amount: payment.amount,
               tendered: payment.tendered ?? null,
+              ...(payment.depositOf === undefined ? {} : { depositOf: payment.depositOf }),
               // Paid at the sale: stamped with it, as the core stamps a sale's unit.
               at: HARNESS_NOW,
             });

@@ -23,6 +23,7 @@ import {
   CASH_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
   DEPOSIT_SETTLING_KINDS,
+  DEPOSIT_DOCUMENT_KIND,
   DRAWER_KIND,
   MONEY_APPROVAL_KIND,
   MONEY_ENTRY_ENTITY,
@@ -33,6 +34,7 @@ import {
   hasCategory,
   type CashMoveKind,
   type CategoryKind,
+  CASH_OUT_KINDS,
   isCashOut,
   PAYOUT_DIRECTION,
   paymentAccountIdOf,
@@ -40,8 +42,14 @@ import {
   type MoneyAccountKind,
   type PaymentAccountKind,
 } from './constants.js';
+import { depositThatPaid } from './deposits.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
-import type { MoneyDocument, MoneyDocumentSource, MoneyDocumentSources } from './documents.js';
+import type {
+  DocumentLookup,
+  MoneyDocument,
+  MoneyDocumentSource,
+  MoneyDocumentSources,
+} from './documents.js';
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
 import { isOpenCheck, type OpenCheckFacts } from './count-checks.js';
 import type { MoneyDatabase } from './schema.js';
@@ -112,6 +120,10 @@ export const MONEY_REFUSALS = defineRefusals(
     'aboveLoan',
     'openingRecorded',
     'loanHasPayments',
+    // A customer's deposit ("Titipan").
+    'notDepositCustomer',
+    'aboveDeposit',
+    'depositSpent',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -258,6 +270,14 @@ export async function documentBalance(
     .where('documentId', '=', document.id)
     .executeTakeFirst();
   return Number(row?.balance ?? 0);
+}
+
+/**
+ * What a customer still has with a store as a deposit ("Titipan"): paid in, less what paid their
+ * sales and what was given back, as the lines of their deposit document say.
+ */
+export async function depositLeft(db: Db, storeId: string, customerId: string): Promise<number> {
+  return -(await documentBalance(db, storeId, { kind: DEPOSIT_DOCUMENT_KIND, id: customerId }));
 }
 
 /** The total of one kind of record on a document. */
@@ -715,15 +735,15 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
 }
 
 /**
- * What one person took out of a drawer as one kind of cash-out between `from` and `before`, not
- * counting cancelled ones: what a drawer's limit is held to over a store day.
+ * What one person took out of a drawer between `from` and `before` for the owner and as store
+ * costs together (`CASH_OUT_KINDS`), not counting cancelled ones: what a drawer's limit is held to
+ * over a store day.
  */
 export async function cashedOut(
   db: Db,
   storeId: string,
   move: {
     readonly userId: string;
-    readonly kind: string;
     readonly drawer: string;
     readonly from: number;
     readonly before: number;
@@ -734,7 +754,7 @@ export async function cashedOut(
     .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
     .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_moved')
-    .where('subKind', '=', move.kind)
+    .where('subKind', 'in', CASH_OUT_KINDS)
     .where('createdBy', '=', move.userId)
     .where('voidedBy', 'is', null)
     .where((eb) =>
@@ -750,9 +770,9 @@ export async function cashedOut(
 
 /**
  * Cash out for the owner or a store cost is held to the drawer's limit over a store day (a bank
- * deposit is not, `CASH_OUT_KINDS`): what this person took out of that drawer as that kind that
- * day, this one with it, so
- * splitting a sum into smaller ones does not get past it. The day is the op's own, stretched to the
+ * deposit is not, `CASH_OUT_KINDS`): what this person took out of that drawer that day, for the
+ * owner and as costs together (owner decision 2026-12-12), this one with it, so splitting a sum
+ * into smaller ones or across the two kinds does not get past it. The day is the op's own, stretched to the
  * day the server received it, so a clock set back counts today's too. A store owner records any
  * cash-out themselves, proven by their approval PIN on a shared device. Above it, an owner approved the counter's
  * request for exactly this record beforehand (`MONEY_APPROVAL_KIND.cashOut`, a permit on the entry
@@ -777,7 +797,6 @@ async function requireCashOutAllowed(
   const received = ctx.receivedAt ?? op.timestamp;
   const earlier = await cashedOut(ctx.db, storeOf(op), {
     userId: op.userId,
-    kind: move.kind,
     drawer: move.drawer,
     from: storeDayBounds(Math.min(op.timestamp, received)).start,
     before: storeDayBounds(Math.max(op.timestamp, received)).end,
@@ -1130,17 +1149,53 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     await requireWithinLimit(op, ctx, MONEY_PERMISSION.refund, takenOff);
   };
 
+  /**
+   * A payment out of a customer's deposit ("Titipan"): only for a document that customer is the
+   * customer of, and never more than they have left with this store as the op stands. Two phones
+   * offline that each spend the same money: the second is refused here, and the sale stays owed.
+   */
+  async function requireDepositSpend(
+    db: Db,
+    op: SignedOperation,
+    found: { source: MoneyDocumentSource; lookup: DocumentLookup },
+    payment: { depositOf: string | undefined; amount: number; tendered: number | null },
+  ) {
+    const customer =
+      (await found.source.customer?.(db as unknown as Kysely<never>, found.lookup)) ?? null;
+    if (payment.depositOf === undefined || customer === null || customer !== payment.depositOf) {
+      throw refuse('notDepositCustomer', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'depositOf', issue: 'not the customer of this document' },
+      });
+    }
+    if (payment.tendered !== null) {
+      throw refuse('tenderedTooLow', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'tendered', issue: 'only cash is handed over' },
+      });
+    }
+    const left = await depositLeft(db, storeOf(op), customer);
+    if (payment.amount > left) {
+      throw refuse('aboveDeposit', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'amount', issue: `at most ${Math.max(0, left)}` },
+      });
+    }
+  }
+
   const paymentReceivedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
-    const { document, account, amount, reference, tendered, replaces, provider } = payloadOf<{
-      document: MoneyDocument;
-      account: string;
-      amount: number;
-      reference: string | null;
-      tendered: number | null;
-      replaces?: string;
-      provider?: string;
-    }>(op);
+    const { document, account, amount, reference, tendered, replaces, provider, depositOf } =
+      payloadOf<{
+        document: MoneyDocument;
+        account: string;
+        amount: number;
+        reference: string | null;
+        tendered: number | null;
+        replaces?: string;
+        provider?: string;
+        depositOf?: string;
+      }>(op);
     // Only the server records what a provider confirmed (qris/service.ts), signed by the tenant's
     // system device and never through these rules: a device naming a provider claims a check the
     // owner would then skip.
@@ -1152,10 +1207,26 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }
     await requireFreshEntry(db, op);
     const { source, lookup } = await requireDocument(db, op, document);
-    const kind = await requireAccount(db, op, account);
-    const drawer = isDrawerKind(kind);
+    if (account === SYSTEM_ACCOUNT.customerDeposits) {
+      if (replaces !== undefined) {
+        throw refuse('replacementNotFound', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'replaces', issue: 'a deposit payment replaces none' },
+        });
+      }
+      await requireDepositSpend(db, op, { source, lookup }, { depositOf, amount, tendered });
+    } else if (depositOf !== undefined) {
+      throw refuse('notDepositCustomer', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'depositOf', issue: 'only a deposit payment names one' },
+      });
+    }
+    const kind =
+      account === SYSTEM_ACCOUNT.customerDeposits ? null : await requireAccount(db, op, account);
+    const drawer = kind !== null && isDrawerKind(kind);
     if (drawer) await requireDrawerUse(ctx, op, account);
     if (
+      kind !== null &&
       !drawer &&
       referenceRequired(kind as PaymentAccountKind) &&
       (reference === null || reference.trim() === '')
@@ -1237,6 +1308,15 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
             details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
           });
         }
+      }
+    }
+    // Money left as a deposit that already paid a sale stays: cancelling it would leave the
+    // customer having spent money the store never had.
+    if (entry.documentKind === DEPOSIT_DOCUMENT_KIND && entry.documentId !== null) {
+      if ((await depositLeft(db, storeOf(op), entry.documentId)) < Number(entry.amount)) {
+        throw refuse('depositSpent', {
+          details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+        });
       }
     }
     const takenOff = await voidCounted(
@@ -1374,6 +1454,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     await requireFreshEntry(db, op);
     const { source, lookup } = await requireDocument(db, op, document);
     const store = storeOf(op);
+    // Back to a deposit only on a document a deposit paid: the money goes back where it came from.
+    if (
+      account === SYSTEM_ACCOUNT.customerDeposits &&
+      (await depositThatPaid(db, store, document)) === null
+    ) {
+      throw refuse('notDepositCustomer', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'account', issue: 'no deposit paid this document' },
+      });
+    }
     // An account the customer paid this document through gives it back, even one since
     // deactivated or no longer shared with this store; any other is one this store may use.
     if (!(await paidThroughOnDocument(db, store, document, account))) {
@@ -1390,6 +1480,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         code: 'VALIDATION_FAILED',
         details: { field: 'amount', issue: `at most ${Math.max(0, paidIn - refunded)}` },
       });
+    }
+    // A deposit gives back only what is left of it: what paid a sale already left.
+    if (document.kind === DEPOSIT_DOCUMENT_KIND) {
+      const left = await depositLeft(db, store, document.id);
+      if (amount > left) {
+        throw refuse('aboveDeposit', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'amount', issue: `at most ${Math.max(0, left)}` },
+        });
+      }
     }
     const counterRefusal = await (async () => {
       if (!(await chargedInFull(db, source, document, lookup))) {

@@ -34,6 +34,13 @@ test('the header search finds a servisan and an item, and opens each in its plac
     .filter({ hasText: 'Tempered glass' })
     .first();
   await expect(item).toBeVisible();
+  // A Jasa has no stock: its hit says Jasa.
+  await expect(
+    page
+      .getByTestId(/^everywhere\.hit\./)
+      .filter({ hasText: 'Pasang tempered glass' })
+      .first(),
+  ).toContainText('Jasa');
   await shoot(page, 'items');
   await item.click();
   await expect(page.getByTestId('inventory.part.timeline').first()).toBeVisible();

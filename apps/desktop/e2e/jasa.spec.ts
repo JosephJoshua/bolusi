@@ -93,11 +93,12 @@ for (const [width, height] of [
     await expect(page.getByTestId('inventory.desk.part.count')).toHaveCount(0);
     await check(`item-${size}`);
 
-    if (width < 1280) {
+    // The setup actions fold into one menu when the toolbar is too narrow for them.
+    if (await page.getByTestId('inventory.desk.categories').isVisible()) {
+      await page.getByTestId('inventory.desk.categories').click();
+    } else {
       await page.getByTestId('inventory.desk.more').click();
       await page.getByRole('menuitem', { name: 'Atur kategori' }).click();
-    } else {
-      await page.getByTestId('inventory.desk.categories').click();
     }
     await expect(page.getByTestId('inventory.desk.categories.table')).toContainText('Jasa');
     await check(`categories-${size}`);

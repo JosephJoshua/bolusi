@@ -39,6 +39,41 @@ function readyOr<T>(query: QueryState<T>): T | null {
   return query.status === 'ready' ? query.data : null;
 }
 
+/** Another drawer's difference waiting to be settled. */
+export interface OtherDifference {
+  readonly drawer: DrawerRow;
+  readonly count: CashCountRow;
+}
+
+/**
+ * Every active drawer's counted difference still to settle, for whoever settles them; `except` is
+ * the drawer shown on its own (this device's). A store visit lists them all (`except` null).
+ */
+export function useDrawerDifferences(
+  except: string | null,
+  nonce = '',
+): readonly OtherDifference[] {
+  const runtime = useMoneyRuntime();
+  const maySettle = runtime.hasPermission(MONEY_PERMISSION.adjustCash);
+  const found = useMoneyQuery(
+    async (rt) => {
+      if (!maySettle) return [];
+      const rows = (await rt.query('drawers', {})).rows.filter(
+        (row) => row.active && row.ref !== except,
+      );
+      const waiting: OtherDifference[] = [];
+      for (const row of rows) {
+        const book = (await rt.query('cashDrawer', { drawer: row.ref })).rows[0];
+        const count = book === undefined ? null : differenceToSettle(book.counts);
+        if (count !== null) waiting.push({ drawer: row, count });
+      }
+      return waiting;
+    },
+    `differences:${String(except)}:${String(maySettle)}${nonce}`,
+  );
+  return readyOr(found) ?? [];
+}
+
 export interface KasDay {
   /** The drawer this device takes cash into, and the others this person may switch to. */
   readonly cash: CashDrawer;
@@ -55,6 +90,11 @@ export interface KasDay {
   /** The business's categories, for naming costs and other income. */
   readonly categories: MoneyCategoryLists;
   readonly open: OpenBalances<NamedBalance>;
+  /**
+   * The store's other drawers whose latest count still waits to be settled, for whoever settles:
+   * Perlu dicek counts them all, so Kas shows them all, without switching this device's drawer.
+   */
+  readonly otherDifferences: readonly OtherDifference[];
   /** The latest count's difference an owner still has to settle. */
   readonly difference: CashCountRow | null;
   /** Today's count, when the drawer was counted today. */
@@ -119,6 +159,9 @@ export function useKasDay(now: () => number): KasDay {
     );
   }, `open${again}`);
 
+  const maySettle = can(MONEY_PERMISSION.adjustCash);
+  const others = useDrawerDifferences(cash.ref, again);
+
   const categories = useMoneyCategories();
   const drawer = readyOr(drawerQuery);
   const todayEntries = readyOr(entries) ?? [];
@@ -135,13 +178,14 @@ export function useKasDay(now: () => number): KasDay {
     categories,
     open: splitOpenBalances(readyOr(balances) ?? []),
     difference: drawer === null ? null : differenceToSettle(drawer.counts),
+    otherDifferences: others,
     counted: drawer === null ? null : countToday(drawer.counts, now()),
     retry: () => setNonce((n) => n + 1),
     may: {
       read: can(MONEY_PERMISSION.read),
       count: can(MONEY_PERMISSION.countCash),
       move: can(MONEY_PERMISSION.moveCash),
-      settle: can(MONEY_PERMISSION.adjustCash),
+      settle: maySettle,
       // Who counts blind does not see the drawer's figure here either, or the count would copy it.
       seeExpected: seesExpected(can, (permission) => runtime.limitOf(permission)),
       receive: can(MONEY_PERMISSION.receive),

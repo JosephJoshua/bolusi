@@ -54,8 +54,8 @@ import { ReceiveStep } from './ReceiveStep.js';
 import { SupplierRefundStep } from './RefundStep.js';
 import { SupplierForm, SupplierList, SupplierPickStep } from './SupplierScreens.js';
 import { SupplierPage } from './SupplierPage.js';
-import { ReturnDetail, ReturnForm, SettleReturnStep } from './ReturnScreens.js';
-import type { ReturnDetailRow } from '../returns/queries.js';
+import { ReturnDetail, ReturnForm, SettleReturnStep, VoidCreditStep } from './ReturnScreens.js';
+import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
 import {
   EMPTY_RETURN,
   addReturnLine,
@@ -119,6 +119,11 @@ type View =
   | { readonly kind: 'returnSupplier' }
   | { readonly kind: 'returnSupplierForm' }
   | { readonly kind: 'returnSettle'; readonly row: ReturnDetailRow }
+  | {
+      readonly kind: 'returnVoidCredit';
+      readonly row: ReturnDetailRow;
+      readonly credit: ReturnCreditRow;
+    }
   | { readonly kind: 'suppliers' }
   | { readonly kind: 'supplierPage'; readonly supplierId: string }
   | { readonly kind: 'restock' }
@@ -163,6 +168,7 @@ function shownRecord(view: View): string | null {
     case 'gudangVoid':
       return view.gudang.id;
     case 'returnSettle':
+    case 'returnVoidCredit':
       return view.row.id;
     default:
       return null;
@@ -304,6 +310,7 @@ export function PurchasingSurface({
           setView({ kind: 'returnForm' });
           return;
         case 'returnSettle':
+        case 'returnVoidCredit':
           setView({ kind: 'return', returnId: view.row.id });
           return;
         case 'billForm': {
@@ -527,6 +534,7 @@ export function PurchasingSurface({
         hideBack={split}
         onBack={leaveRecord}
         onSettle={(row) => setView({ kind: 'returnSettle', row })}
+        onVoidCredit={(row, credit) => setView({ kind: 'returnVoidCredit', row, credit })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -625,6 +633,16 @@ export function PurchasingSurface({
             chrome={chrome}
             row={view.row}
             onDone={() => openReturn(view.row.id, 'purchasing.return.done.settled')}
+            onCancel={() => setView({ kind: 'return', returnId: view.row.id })}
+          />
+        );
+      case 'returnVoidCredit':
+        return (
+          <VoidCreditStep
+            chrome={chrome}
+            row={view.row}
+            credit={view.credit}
+            onDone={() => openReturn(view.row.id, 'purchasing.return.done.creditVoided')}
             onCancel={() => setView({ kind: 'return', returnId: view.row.id })}
           />
         );
@@ -812,7 +830,7 @@ export function PurchasingSurface({
             chrome={chrome}
             name={view.name}
             onDone={(itemId, name) => {
-              setDraft((now) => addLine(now, { id: itemId, name }));
+              setDraft((now) => addLine(now, { id: itemId, name, pack: null }));
               setView({ kind: 'form' });
             }}
             onCancel={() => setView({ kind: 'pick' })}

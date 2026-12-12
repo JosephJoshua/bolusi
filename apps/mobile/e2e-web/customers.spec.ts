@@ -41,6 +41,10 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await expect(page.getByTestId('sales.customers.page.category').first()).toContainText('Reseller');
 
   await tap(page, 'sales.customers.page.bon.change');
+  // Their category's limit, their own, or none: the amount is asked only for their own.
+  await expect(page.getByTestId('sales.customers.bon.categoryBon').first()).toBeVisible();
+  await shoot(page, 'bon-category');
+  await tap(page, 'sales.customers.bon.mode.own');
   await page.getByTestId('sales.customers.bon.amount.field').first().fill('750000');
   await shoot(page, 'bon');
   await tap(page, 'sales.customers.bon.primary');
@@ -55,7 +59,9 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await tap(page, 'sales.customers.page.edit');
   await page.getByTestId('sales.customers.edit.name.field').first().fill('Yohanis Wenda Kogoya');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('');
-  await expect(page.getByText('Nomor HP wajib diisi.')).toBeVisible();
+  await expect(
+    page.getByText('Nomor HP tidak dapat dikosongkan. Tulis nomor HP pelanggan.'),
+  ).toBeVisible();
   await shoot(page, 'edit');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('0812-4455-6677');
   await tap(page, 'sales.customers.edit.primary');
@@ -80,10 +86,11 @@ test('an owner sees what a customer still owes and takes it from their page', as
   await expect(page.getByTestId('sales.customers.page.sendBill').first()).toBeVisible();
 
   await tap(page, 'sales.customers.page.bon.change');
+  await tap(page, 'sales.customers.bon.mode.own');
   await page.getByTestId('sales.customers.bon.amount.field').first().fill('300000');
   await tap(page, 'sales.customers.bon.primary');
   await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText(
-    'Melebihi batas bon Rp\u00a0300.000.',
+    'Lewat Rp\u00a050.000 dari batas bon.',
   );
   await shoot(page, 'page-over');
 
@@ -157,4 +164,71 @@ test('a purchase opens its sale, and a sale in Riwayat opens its buyer', async (
   await shoot(page, 'sale-customer');
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await expect(page.getByTestId('sales.history.sale.facts').first()).toBeVisible();
+});
+
+test('a sale still owing on bon says when it falls due and takes its payment', async ({ page }) => {
+  await openList(page, 'counter');
+  await page.getByTestId('sell.sections.history').filter({ visible: true }).first().click();
+  const bonSale = page.getByTestId(/^sales\.history\.row\./).filter({ hasText: 'J-DEMO-B' });
+  for (let day = 0; day < 20 && (await bonSale.count()) === 0; day += 1) {
+    await page.getByTestId('sales.history.previous').filter({ visible: true }).first().click();
+  }
+  await bonSale.first().click();
+  await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText(/jatuh tempo/i);
+  const primary = page.getByTestId('sales.history.sale.primary').first();
+  await expect(primary).toHaveText('Terima pembayaran');
+  await page.getByTestId('sales.history.sale.bon').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'sale-bon-due');
+  await primary.click();
+  await expect(page.getByTestId('sales.history.sale.pay.owed').first()).toContainText('350.000');
+  await page.getByRole('radio', { name: 'Tunai' }).first().click();
+  await tap(page, 'sales.history.sale.pay.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pembayaran bon diterima.',
+  );
+  await expect(page.getByTestId('sales.history.sale.primary')).toHaveCount(0);
+  await shoot(page, 'sale-bon-paid');
+});
+
+test('a customer who owes nothing is sold to straight from their page', async ({ page }) => {
+  await openList(page, 'owner');
+  const row = page
+    .getByTestId(/^sales\.customers\.row\./)
+    .filter({ hasNotText: 'Belum lunas' })
+    .first();
+  const name = (await row.locator('text=/\\S/').first().textContent())?.trim() ?? '';
+  await row.click();
+  const primary = page.getByTestId('sales.customers.page.primary').first();
+  await expect(primary).toHaveText('Jual ke pelanggan ini');
+  await shoot(page, 'page-sell');
+  await primary.click();
+  // Jual opens with them as the buyer.
+  await expect(page.getByTestId('sales.sell.customer').first()).toContainText(name);
+  await shoot(page, 'sell-to');
+});
+
+test('selling to a customer holds a cart already filled for someone else', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await page.getByTestId('sales.sell.search.field').first().fill('tempered a14');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Reseller', { exact: true }).first().click();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
+
+  await tap(page, 'sell.sections.customers');
+  await page.getByTestId('sales.customers.search.field').first().fill('yohanis');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await tap(page, 'sales.customers.page.primary');
+  // Yohanis gets an empty cart; the other customer's waits in the held list.
+  await expect(page.getByTestId('sales.sell.customer').first()).toContainText('Yohanis');
+  await expect(page.getByTestId('sales.sell.heldOpen').first()).toBeVisible();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
 });

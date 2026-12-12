@@ -147,7 +147,7 @@ import {
   UndoHandoverStep,
   ReleaseDeviceStep,
   MarkLostStep,
-  ReopenCancelledSheet,
+  ReopenCancelledStep,
   ChangeCancelFeeStep,
   DownPaymentStep,
   WaitForPartsStep,
@@ -196,6 +196,8 @@ export interface TicketDetailProps {
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   /** Opens a linked servisan: the one a claim is on, or a claim on this one. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  /** Opens a part taken for it on its Barang page; without it the part's name only reads. */
+  readonly onOpenPart?: ((itemId: string) => void) | undefined;
   /** Hardware back closes an open step back to the ticket before it leaves the ticket. */
   readonly onRegisterStepBack?: ((back: StepBack | null) => void) | undefined;
   /** Leaving the surface (header sync chip, lock) asks the open step first, like back does. */
@@ -216,6 +218,7 @@ export function TicketDetail({
   onOpenSyncStatus,
   onStartClaim,
   onOpenTicket,
+  onOpenPart,
   onRegisterStepBack,
   onRegisterDiscardGuard,
   testID = 'repair.ticket',
@@ -354,6 +357,7 @@ export function TicketDetail({
       return (
         <UndoHandoverStep
           {...stepProps}
+          onAsked={asked}
           onDone={() => {
             closeStep();
             setDone(tn('repair.done.handoverUndone'));
@@ -383,9 +387,18 @@ export function TicketDetail({
           }}
         />
       );
-    // Confirmed in a sheet over the page (below), not a step of its own.
     case 'reopenCancelled':
-      break;
+      if (ticket === undefined) break;
+      return (
+        <ReopenCancelledStep
+          {...stepProps}
+          ticket={ticket}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.reopen.done'));
+          }}
+        />
+      );
     case 'changeCancelFee':
       if (ticket === undefined) break;
       return (
@@ -700,15 +713,7 @@ export function TicketDetail({
       banner={banner}
       pageBanner={rejectedBanner ?? undefined}
       overlay={
-        step.kind === 'reopenCancelled' && ticket !== undefined ? (
-          <ReopenCancelledSheet
-            ticket={ticket}
-            runner={runner}
-            onCancel={closeStep}
-            onDone={() => setDone(tn('repair.reopen.done'))}
-            testID={`${testID}.reopenCancelled`}
-          />
-        ) : moreOpen && ticket !== undefined ? (
+        moreOpen && ticket !== undefined ? (
           <Sheet
             title={tn('repair.action.more')}
             closeLabel={t('core.action.close')}
@@ -1201,6 +1206,7 @@ export function TicketDetail({
                     flagUnreturned={row.outcome === 'cancelled'}
                     onTake={() => setStep({ kind: 'takePart' })}
                     onPutBack={(part) => setStep({ kind: 'putBackPart', part })}
+                    onOpenPart={onOpenPart}
                     testID={`${testID}.parts`}
                   />
                 </InventoryRuntimeProvider>

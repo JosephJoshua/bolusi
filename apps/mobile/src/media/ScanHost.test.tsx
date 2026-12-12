@@ -4,7 +4,7 @@ import { act } from 'react';
 import { View } from 'react-native';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { fire, render, type RenderResult } from '../../../../packages/ui/test/render.js';
+import { fire, render, textsIn, type RenderResult } from '../../../../packages/ui/test/render.js';
 
 import { useScanHost, type ScanHost, type ScanPlatform } from './ScanHost.js';
 import { ScanScreen } from './ScanScreen.js';
@@ -41,6 +41,9 @@ function mount(platform: ScanPlatform | null): { readonly host: () => ScanHost }
         syncChip={null}
         avatar={null}
         onBack={host.surface.onBack}
+        onTyped={host.surface.onTyped}
+        refused={host.surface.refused}
+        digits={host.surface.digits}
       />
     );
   }
@@ -126,5 +129,28 @@ describe('the code scanner', () => {
   test('without a camera the screens get no scan to offer', () => {
     const { host } = mount(null);
     expect(host().scanCode).toBeUndefined();
+  });
+
+  test('a code typed by hand ends the scan, unless the screen takes no such code', async () => {
+    const camera = fakeCamera();
+    const { host } = mount(camera.platform);
+    let result: string | null | undefined;
+    await act(async () => {
+      void host().scanCode!({
+        accept: (code) => code.startsWith('35'),
+        refused: 'Not an IMEI',
+        digits: true,
+      }).then((code) => (result = code));
+    });
+    await settle();
+    act(() => fire(mounted!.get('scan-typed.field'), 'onChangeText', '8991234'));
+    act(() => fire(mounted!.get('scan-use-typed'), 'onPress'));
+    expect(textsIn(mounted!.get('scan-typed.error')).join(' ')).toContain('Not an IMEI');
+    expect(result).toBeUndefined();
+    act(() => fire(mounted!.get('scan-typed.field'), 'onChangeText', ' 356789012345678 '));
+    act(() => fire(mounted!.get('scan-use-typed'), 'onPress'));
+    await settle();
+    expect(result).toBe('356789012345678');
+    expect(mounted!.query('scan-screen')).toBeNull();
   });
 });

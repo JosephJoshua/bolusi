@@ -23,6 +23,8 @@ export type { TranslationValues } from './t.js';
 export { hasKey, t } from './t.js';
 
 export {
+  errorAboveRetry,
+  translateLoadError,
   translateErrorCode,
   translateFailure,
   translateOpType,

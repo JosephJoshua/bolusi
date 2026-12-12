@@ -17,6 +17,7 @@ import {
   saleReturnedApplier,
   warrantyClaimedApplier,
   warrantySetApplier,
+  cashRoundingSetApplier,
   orderWordLearnedApplier,
   customerBonLimitSetApplier,
   customerCategorySetApplier,
@@ -46,6 +47,10 @@ import {
   SALES_STORE_PRICES_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
+  SALES_CASH_ROUNDING_ENTITY,
+  CASH_ROUNDING_STEPS,
+  MAX_CASH_ROUNDING,
+  type CashRoundingStep,
   SALES_ORDER_WORD_ENTITY,
   MAX_WARRANTY_DAYS,
   MAX_ORDER_WORDS,
@@ -60,6 +65,7 @@ import {
   warrantyClaimedRule,
   warrantyClaimWhole,
   warrantySetRule,
+  cashRoundingSetRule,
   orderWordLearnedRule,
   saleCancelWhole,
   saleSoldWhole,
@@ -69,8 +75,10 @@ import {
   priceCategoriesSetRule,
   pricesSetRule,
   storePricesSetRule,
+  paketSetRule,
 } from './rules.js';
 import type { SalesDatabase } from './schema.js';
+import { paketDeclaration, zSalePakets } from './paket.js';
 
 export const zBonLimit = z.number().int().min(0).max(MAX_BON_LIMIT);
 export const zCategoryName = z.string().trim().min(1).max(MAX_CATEGORY_NAME);
@@ -86,11 +94,20 @@ const zCategoryTerms = z
  * The whole list: Umum, then the others in order. A category left out is archived and its
  * customers buy at Umum again.
  */
-export const priceCategoriesSetPayload = z
+const priceCategoriesSetPayloadV1 = z
   .object({
     umum: zCategoryTerms,
     others: z.array(zCategoryTerms.extend({ id: zUuid }).strict()).max(MAX_PRICE_CATEGORIES - 1),
   })
+  .strict();
+
+/**
+ * v2 names the list it was edited from: `basis` is when that list was saved (Umum's `updatedAt`),
+ * null when none was ever saved. A save made from an older list than the newest is refused, so a
+ * phone that was offline never undoes another device's categories.
+ */
+export const priceCategoriesSetPayload = priceCategoriesSetPayloadV1
+  .extend({ basis: z.number().int().nonnegative().nullable() })
   .strict();
 export type PriceCategoriesSetPayload = z.infer<typeof priceCategoriesSetPayload>;
 
@@ -162,6 +179,14 @@ export const zSaleLine = z
  * A sale as rung up: its number, the customer (null for Umum) and the category its prices came
  * from, each item once, and the total. Its money and stock moves are ops of their own, naming it.
  */
+/** What a sale paid all in cash was rounded by: at most half the largest step either way. */
+export const saleRecordedRounding = z
+  .number()
+  .int()
+  .min(-MAX_CASH_ROUNDING / 2)
+  .max(MAX_CASH_ROUNDING / 2)
+  .default(0);
+
 export const saleRecordedPayload = z
   .object({
     saleNumber: z.string().min(1).max(30),
@@ -185,6 +210,13 @@ export const saleRecordedPayload = z
      * document, paid back from Kas later. 0 when paid in full.
      */
     bon: z.number().int().min(0).default(0),
+    /**
+     * "Pembulatan": what a sale paid all in cash was rounded by to the store's step, already in the
+     * total; negative rounds down. 0 when not rounded.
+     */
+    rounding: saleRecordedRounding,
+    /** "Paket": the pakets the lines made up; each one's saving is already off the total. */
+    pakets: zSalePakets,
   })
   .strict()
   .refine((payload) => payload.bon <= payload.total, {
@@ -225,6 +257,20 @@ export const saleReturnedPayload = z
   })
   .strict();
 export type SaleReturnedPayload = z.infer<typeof saleReturnedPayload>;
+
+/** "Pembulatan tunai": the step a store rounds a cash sale to from now on. Id = the store id. */
+export const cashRoundingSetPayload = z
+  .object({
+    step: z.union(
+      CASH_ROUNDING_STEPS.map((step) => z.literal(step)) as unknown as [
+        z.ZodLiteral<CashRoundingStep>,
+        z.ZodLiteral<CashRoundingStep>,
+        ...z.ZodLiteral<CashRoundingStep>[],
+      ],
+    ),
+  })
+  .strict();
+export type CashRoundingSetPayload = z.infer<typeof cashRoundingSetPayload>;
 
 /** One item category's warranty, in days from the sale; null for none. Id = the category id. */
 export const warrantySetPayload = z
@@ -299,9 +345,13 @@ const saleOfReturn: OperationUnit['key'] = (op) => {
 };
 
 export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<SalesDatabase>>> = {
+  ...paketDeclaration(paketSetRule),
   [SALES_OP.priceCategoriesSet]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: priceCategoriesSetPayload,
+    payloadByVersion: { 1: priceCategoriesSetPayloadV1 },
+    // A list saved without naming the list it was edited from could undo another device's save.
+    minPushVersion: 2,
     scope: 'tenant',
     reversal: 'Superseded by the next sales.price_categories_set.',
     apply: priceCategoriesSetApplier,
@@ -441,6 +491,18 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setPrices,
     read: P.read,
     entityType: SALES_WARRANTY_ENTITY,
+  },
+  [SALES_OP.cashRoundingSet]: {
+    schemaVersion: 1,
+    payload: cashRoundingSetPayload,
+    reversal: 'Reversed by setting the earlier step again.',
+    apply: cashRoundingSetApplier,
+    rule: cashRoundingSetRule,
+    // The store's own setting, beside what it charges apart from the list.
+    permission: P.setStorePrices,
+    read: P.read,
+    entityType: SALES_CASH_ROUNDING_ENTITY,
+    places: SALE_PLACES,
   },
   [SALES_OP.orderWordLearned]: {
     schemaVersion: 1,

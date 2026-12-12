@@ -38,6 +38,7 @@ import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
   ATTENTION_SECTION_COPY,
+  VISIT_DECIDES,
   attentionCount,
   attentionEmpty,
   attentionGroups,
@@ -78,11 +79,16 @@ export interface AttentionPageProps {
   readonly onOpenList: (list: AttentionCount) => void;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
+  readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
+  /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
+  readonly onOpenPart?: ((itemId: string) => void) | undefined;
   /**
    * Another store's Perlu dicek, opened from this PC (a store visit): every request is answered in
-   * its dialog, naming its servisan, and what is worked off in the store's other places only reads.
+   * its dialog, naming its servisan; its owner decisions open where they are made, and the rest,
+   * worked on with hands at the store, only counts.
    */
   readonly visiting?: boolean | undefined;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
@@ -97,8 +103,10 @@ export function AttentionPage({
   refused,
   onOpenList,
   onOpenOrder,
+  onOpenCustomer,
   onOpenSyncStatus,
   onStartClaim,
+  onOpenPart,
   heldWork,
   servisan = true,
   visiting = false,
@@ -213,6 +221,8 @@ export function AttentionPage({
           key,
           count: attentionCount(key, loaded, refused),
         })).filter((list) => list.count > 0);
+  // On a store visit the owner's decisions open; the rest stay with the store's own devices.
+  const atStore = visiting ? lists.filter((list) => !VISIT_DECIDES.has(list.key)) : [];
   const flaggedRows =
     current === null
       ? []
@@ -344,6 +354,8 @@ export function AttentionPage({
                             (visiting || answersInPlace(item.request.request))
                           )
                             setDeciding(item.request);
+                          // A customer's bon is followed up on their page.
+                          else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
                           // Another store's servisan is worked on its own devices.
                           else if (!(visiting && item.section === 'wrongGrades')) setOpen(item);
                         }}
@@ -382,20 +394,9 @@ export function AttentionPage({
                     <span className="shrink-0 text-small font-semibold text-text-muted">
                       {tn('repair.attention.elsewhere')}
                     </span>
-                    {lists.map((list) =>
-                      visiting ? (
-                        // Another store's lists are worked off on its own devices: counted only.
-                        <span
-                          key={list.key}
-                          className="flex min-h-8 shrink-0 items-center gap-2 text-body text-text"
-                          data-testid={`${TEST_ID}.list.${list.key}`}
-                        >
-                          {tn(ATTENTION_COUNT_KEY[list.key])}
-                          <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
-                            {list.count}
-                          </span>
-                        </span>
-                      ) : (
+                    {lists
+                      .filter((list) => !visiting || VISIT_DECIDES.has(list.key))
+                      .map((list) => (
                         <button
                           key={list.key}
                           type="button"
@@ -409,7 +410,29 @@ export function AttentionPage({
                             {list.count}
                           </span>
                         </button>
-                      ),
+                      ))}
+                    {atStore.length === 0 ? null : (
+                      // Worked on with hands at that store, on its own devices: said once, counted only.
+                      <span
+                        className="flex shrink-0 items-center gap-6 text-body text-text-muted"
+                        data-testid={`${TEST_ID}.atStore`}
+                      >
+                        <span className="text-small font-semibold">
+                          {tn('repair.attention.atStore')}
+                        </span>
+                        {atStore.map((list) => (
+                          <span
+                            key={list.key}
+                            className="flex min-h-8 items-center gap-2"
+                            data-testid={`${TEST_ID}.list.${list.key}`}
+                          >
+                            {tn(ATTENTION_COUNT_KEY[list.key])}
+                            <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold">
+                              {list.count}
+                            </span>
+                          </span>
+                        ))}
+                      </span>
                     )}
                   </nav>
                 )}
@@ -467,13 +490,16 @@ export function AttentionPage({
                   ticketId={
                     shownOpen.section === 'requests'
                       ? shownOpen.request.request.targetId
-                      : shownOpen.ticket.ticket.id
+                      : shownOpen.section === 'wrongGrades'
+                        ? shownOpen.ticket.ticket.id
+                        : ''
                   }
                   answerRequestId={shownOpen.section === 'requests' ? shownOpen.id : undefined}
                   now={now}
                   onClose={close}
                   onOpenSyncStatus={onOpenSyncStatus}
                   onStartClaim={onStartClaim}
+                  onOpenPart={onOpenPart}
                 />
               )}
             </div>

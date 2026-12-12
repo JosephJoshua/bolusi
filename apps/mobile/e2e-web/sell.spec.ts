@@ -375,6 +375,10 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   // The list says the sale still owes on bon before it is opened.
   const saleRow = page.getByTestId(/^sales\.history\.row\.[^.]+$/).first();
   await expect(saleRow).toContainText('Bon Rp 20.000');
+  // The day's rows scroll inside the room above the tabs, never under them.
+  const list = await page.getByTestId('sales.history.list').first().boundingBox();
+  const dock = await page.getByTestId('sales.history.dock').first().boundingBox();
+  expect(list!.y + list!.height).toBeLessThanOrEqual(dock!.y + 1);
   await shoot(page, 'history-bon-row');
   await saleRow.click();
   await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText('Rp 20.000');
@@ -397,9 +401,21 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   });
   await invoice.close();
   await shoot(page, 'history-invoice-printed');
+  // A return lowers the bon first: the form shows that part apart from what goes back.
+  await tap(page, 'sales.history.sale.returnOpen');
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.return.worth').first()).toBeVisible();
+  await expect(page.getByTestId('sales.history.sale.return.reduces').first()).toBeVisible();
+  await page.getByTestId('sales.history.sale.return.reduces').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'return-bon');
 });
 
-test('a customer whose bon is past due gets no new bon until it is paid', async ({ page }) => {
+test('a customer whose bon is past due gets no new bon until it is paid, paid from the checkout', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
   await tap(page, 'shell-tabs.sell');
@@ -417,6 +433,20 @@ test('a customer whose bon is past due gets no new bon until it is paid', async 
   await expect(page.getByTestId('sales.sell.checkout.bon.toggle')).toHaveCount(0);
   await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
   await shoot(page, 'bon-overdue');
+
+  // The cashier takes the old bon there and then, and the sale goes on with bon open again.
+  await tap(page, 'sales.sell.checkout.bon.payOld');
+  await expect(page.getByTestId('sales.sell.payBon.owed').first()).toContainText('350.000');
+  await page.getByRole('radio', { name: 'Tunai' }).first().click();
+  await shoot(page, 'bon-overdue-pay');
+  await tap(page, 'sales.sell.payBon.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pembayaran bon diterima.',
+  );
+  await expect(page.getByTestId('sales.sell.checkout.bon.overdue')).toHaveCount(0);
+  await expect(page.getByTestId('sales.sell.checkout.bon.toggle').first()).toBeVisible();
+  await page.getByTestId('sales.sell.checkout.bon.toggle').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'bon-overdue-paid');
 });
 
 test('an owner may still give bon past its due date, warned', async ({ page }) => {
@@ -503,16 +533,12 @@ test('the counter asks to cancel a sale and waits for the approval', async ({ pa
     'Minta persetujuan',
   );
   await tap(page, 'sales.history.sale.cancel.primary');
-  await expect(page.getByTestId('sales.history.sale.cancel.status').first()).toContainText(
-    'Menunggu persetujuan pembatalan.',
-  );
-  await expect(page.getByTestId('sales.history.sale.cancel.primary')).toHaveCount(0);
-  await shoot(page, 'cancel-waiting');
-  // The sale itself says it is waiting too.
-  await tap(page, 'sales.history.sale.cancel.back');
+  // Asked: back on the sale, which says it is waiting; nothing more is asked or returned meanwhile.
   await expect(page.getByTestId('sales.history.sale.cancelStatus').first()).toContainText(
     'Menunggu persetujuan pembatalan.',
   );
+  await expect(page.getByTestId('sales.history.sale.cancelOpen')).toHaveCount(0);
+  await expect(page.getByTestId('sales.history.sale.returnOpen')).toHaveCount(0);
   await shoot(page, 'cancel-waiting-sale');
 });
 
@@ -650,6 +676,126 @@ test('an owner sets each item category’s warranty in Pengaturan', async ({ pag
   await expect(save).toBeDisabled();
 });
 
+test('an owner picks the step this store rounds a cash sale to', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-cash-rounding');
+  const save = page.getByTestId('sales.rounding.primary').first();
+  await expect(save).toBeDisabled();
+  await tap(page, 'sales.rounding.step.500');
+  await shoot(page, 'cash-rounding');
+  await save.click();
+  await expect(page.getByText('Pembulatan tunai disimpan.').first()).toBeVisible();
+  await expect(save).toBeDisabled();
+});
+
+test('a sale paid all in cash rounds to the store step, and the receipt and Riwayat show it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.cart.pay');
+  // Rp 1.270 off a round price leaves ...8.730: paid in cash it rounds down to ...8.700.
+  await tap(page, 'sales.sell.checkout.discount.open');
+  await fill(page, 'sales.sell.checkout.discount.amount', '1270');
+  await fill(page, 'sales.sell.checkout.discount.reason', 'Pelanggan tetap');
+  await expect(page.getByTestId('sales.sell.checkout.rounding')).toHaveCount(0);
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await expect(page.getByTestId('sales.sell.checkout.rounding').first()).toContainText('−Rp 30');
+  await expect(page.getByTestId('sales.sell.checkout.total').first()).toContainText('8.700');
+  await page.getByTestId('sales.sell.checkout.items').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'cash-rounding-cart');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.rounding').first()).toContainText('Rp 30');
+  await shoot(page, 'cash-rounding-history');
+});
+
+test('a paket puts its items in the cart and its saving comes off the total', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sales.sell.paketsOpen');
+  await expect(page.getByTestId('sales.sell.pakets.paket-hp-baru').first()).toBeVisible();
+  await shoot(page, 'paket-pick');
+  await tap(page, 'sales.sell.pakets.paket-hp-baru');
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toContainText('2');
+  await tap(page, 'sales.sell.cart.pay');
+  const row = page.getByTestId('sales.sell.checkout.paket.paket-hp-baru').first();
+  await expect(row).toContainText('Paket HP baru');
+  await expect(row).toContainText('−Rp 10.000');
+  await page.getByTestId('sales.sell.checkout.items').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'paket-cart');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.paket.0').first()).toContainText('Rp 10.000');
+  await shoot(page, 'paket-history');
+  // One piece of the paket back: its saving no longer holds, and the return says so.
+  await tap(page, 'sales.history.sale.returnOpen');
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+    .first()
+    .click();
+  const note = page.getByTestId('sales.history.sale.return.paketBroken').first();
+  await expect(note).toContainText('Potongan Paket HP baru Rp 10.000 tidak berlaku');
+  await note.scrollIntoViewIfNeeded();
+  await shoot(page, 'paket-return');
+});
+
+test('an owner makes a paket of two items at one price in Pengaturan', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-pakets');
+  await expect(page.getByTestId('sales.pakets.row.paket-hp-baru').first()).toBeVisible();
+  await shoot(page, 'pakets-list');
+  await tap(page, 'sales.pakets.add');
+  await fill(page, 'sales.pakets.edit.name', 'Paket charger');
+  for (const name of ['Charger', 'Konektor']) {
+    await tap(page, 'sales.pakets.edit.addItem');
+    await fill(page, 'sales.pakets.edit.pick.search', name);
+    await page
+      .getByTestId(/^sales\.pakets\.edit\.pick\.choice\.[^.]+$/)
+      .filter({ hasText: name })
+      .first()
+      .click();
+  }
+  await expect(page.getByTestId(/^sales\.pakets\.edit\.item\.[^.]+$/)).toHaveCount(2);
+  await fill(page, 'sales.pakets.edit.price', '1000');
+  await expect(page.getByTestId('sales.pakets.edit.priceLine').first()).toContainText('hemat');
+  await shoot(page, 'paket-form');
+  await tap(page, 'sales.pakets.edit.primary');
+  await expect(page.getByText('Paket disimpan.').first()).toBeVisible();
+  await expect(page.getByText('Paket charger').first()).toBeVisible();
+});
+
 test('the counter picks this phone’s Bluetooth receipt printer and prints a sample on it', async ({
   page,
 }) => {
@@ -714,6 +860,9 @@ test('the counter swaps a faulty tempered glass under warranty, and finds a past
   await tap(page, 'sales.history.previous');
   await fill(page, 'sales.history.search', 'j-demo-1');
   await expect(page.getByTestId('sales.history.byNumber').first()).toContainText('J-DEMO-1');
+  // Listed like the day's sales, with its amount; the other day's stepper is gone.
+  await expect(page.getByTestId('sales.history.byNumber').first()).toContainText('Rp');
+  await expect(page.getByTestId('sales.history.previous')).toHaveCount(0);
   await shoot(page, 'by-number');
   await tap(page, 'sales.history.byNumber');
   await expect(page.getByTestId('sales.history.sale.claims').first()).toBeVisible();
@@ -832,4 +981,17 @@ test('an owner adds an item Barang does not have yet from Jual, prices it, and i
     'Holder HP motor masuk keranjang.',
   );
   await shoot(page, 'add-new-in-cart');
+});
+
+test('the counter scans a barcode and its item goes in the cart', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  // The demo camera reads the Redmi battery's barcode.
+  await tap(page, 'sales.sell.scan');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'masuk keranjang',
+  );
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
+  await shoot(page, 'scanned');
 });

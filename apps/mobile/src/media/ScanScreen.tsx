@@ -1,9 +1,12 @@
 // The scanner surface: the viewfinder fills the screen with a frame to aim the code into and one
-// line saying what to do. A scan needs no button: the first code the camera reads ends it.
+// line saying what to do. A scan needs no button: the first code the camera reads ends it. A code
+// the camera cannot read (a worn label) is typed under the viewfinder instead.
 import { t } from '@bolusi/i18n';
 import {
   AppShell,
+  Button,
   LoadingState,
+  TextInput,
   UnauthorizedState,
   border,
   color,
@@ -12,7 +15,7 @@ import {
   type,
   Text,
 } from '@bolusi/ui';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { ScanScreenState } from './ScanHost.js';
@@ -26,6 +29,12 @@ export interface ScanScreenProps {
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   readonly onBack: () => void;
+  /** A typed code; false when it is not a code this scan takes. */
+  readonly onTyped: (code: string) => boolean;
+  /** What a refused typed code is told; the scanner's own line when the screen gave none. */
+  readonly refused?: string | undefined;
+  /** Typing opens the number pad. */
+  readonly digits?: boolean | undefined;
 }
 
 export function ScanScreen({
@@ -35,7 +44,14 @@ export function ScanScreen({
   syncChip,
   avatar,
   onBack,
+  onTyped,
+  refused: refusedText,
+  digits = false,
 }: ScanScreenProps): React.JSX.Element {
+  const [typed, setTyped] = useState('');
+  const [refused, setRefused] = useState(false);
+  const scanning = state.kind === 'scanning';
+  const use = () => setRefused(!onTyped(typed));
   return (
     <AppShell
       title={t('media.scan.title')}
@@ -44,6 +60,16 @@ export function ScanScreen({
       backLabel={t('core.action.back')}
       syncChip={syncChip}
       avatar={avatar}
+      bottomAction={
+        scanning ? (
+          <Button
+            label={t('media.scan.useTyped')}
+            disabled={typed.trim() === ''}
+            onPress={use}
+            testID="scan-use-typed"
+          />
+        ) : undefined
+      }
       testID="scan-screen"
     >
       {state.kind === 'permission_pending' ? (
@@ -60,13 +86,34 @@ export function ScanScreen({
         <View style={styles.viewfinder} testID="scan-viewfinder">
           {preview}
           <View style={styles.overlay} pointerEvents="none">
-            <View style={styles.frame} />
+            {/* A dark edge around the light one, so the frame shows on a bright or a pale view. */}
+            <View style={styles.frameEdge}>
+              <View style={styles.frame} />
+            </View>
             <Text style={styles.hint} testID="scan-hint">
               {hint ?? t('media.scan.hint')}
             </Text>
           </View>
         </View>
       )}
+      {scanning ? (
+        <View style={styles.typed}>
+          <TextInput
+            label={t('media.scan.typeLabel')}
+            value={typed}
+            onChangeText={(next) => {
+              setTyped(next);
+              setRefused(false);
+            }}
+            autoCorrect={false}
+            autoCapitalize="characters"
+            keyboardType={digits ? 'number-pad' : undefined}
+            errorMessage={refused ? (refusedText ?? t('media.scan.typedRefused')) : undefined}
+            onSubmitEditing={use}
+            testID="scan-typed"
+          />
+        </View>
+      ) : null}
     </AppShell>
   );
 }
@@ -90,13 +137,20 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   // Wide rather than square: most codes on parts are 1D barcodes; a QR code fits too.
-  frame: {
+  frameEdge: {
     width: '80%',
     aspectRatio: 1.6,
+    borderWidth: border.hairline * 2,
+    borderColor: color.overlay,
+    borderRadius: radius.md + border.hairline * 2,
+  },
+  frame: {
+    flex: 1,
     borderWidth: border.hairline * 3,
     borderColor: color.surface,
     borderRadius: radius.md,
   },
+  typed: { marginTop: space.md },
   hint: {
     ...type.bodySm,
     color: color.text,

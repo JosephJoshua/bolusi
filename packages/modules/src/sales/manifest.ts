@@ -7,6 +7,7 @@ import {
   salesReturnLinesTable,
   salesReturnsTable,
   salesPriceHistoryTable,
+  salesCategoryBonLimitsTable,
   salesSaleLinesTable,
   salesSalesTable,
   salesStorePriceHistoryTable,
@@ -16,6 +17,9 @@ import {
   salesPricesTable,
   salesStorePricesTable,
   salesWarrantiesTable,
+  salesCashRoundingTable,
+  salesPaketVersionsTable,
+  salesSalePaketsTable,
   salesWarrantyClaimsTable,
   salesOrderWordsTable,
 } from './applier.js';
@@ -45,6 +49,8 @@ import {
   setStorePricesInput,
   setWarrantiesHandler,
   setWarrantiesInput,
+  setCashRoundingHandler,
+  setCashRoundingInput,
   claimWarrantyHandler,
   claimWarrantyInput,
   learnOrderWordsHandler,
@@ -54,6 +60,7 @@ import { SALES_MODULE_ID, SALES_PERMISSION, SALES_TABLE } from './constants.js';
 import { SALES_OPERATIONS } from './operations.js';
 import {
   bonOverLimitQuery,
+  arrivedLateQuery,
   bonOverdueQuery,
   customerTermsQuery,
   itemPricesQuery,
@@ -67,9 +74,12 @@ import {
   daySalesQuery,
   saleByNumberQuery,
   warrantiesQuery,
+  cashRoundingQuery,
+  paketsQuery,
   orderWordsQuery,
 } from './queries.js';
 import { SALES_REFUSALS } from './rules.js';
+import { setPaketHandler, setPaketInput } from './paket.js';
 import type { SalesDatabase } from './schema.js';
 
 export const SALES_PERMISSIONS = {
@@ -146,6 +156,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.priceCategories]: salesPriceCategoriesTable,
       [SALES_TABLE.customerCategories]: salesCustomerCategoriesTable,
       [SALES_TABLE.customerBonLimits]: salesCustomerBonLimitsTable,
+      [SALES_TABLE.categoryBonLimits]: salesCategoryBonLimitsTable,
       [SALES_TABLE.prices]: salesPricesTable,
       [SALES_TABLE.storePrices]: salesStorePricesTable,
       [SALES_TABLE.priceHistory]: salesPriceHistoryTable,
@@ -158,6 +169,9 @@ export const salesModuleManifest = {
       [SALES_TABLE.warranties]: salesWarrantiesTable,
       [SALES_TABLE.warrantyClaims]: salesWarrantyClaimsTable,
       [SALES_TABLE.orderWords]: salesOrderWordsTable,
+      [SALES_TABLE.cashRounding]: salesCashRoundingTable,
+      [SALES_TABLE.paketVersions]: salesPaketVersionsTable,
+      [SALES_TABLE.salePakets]: salesSalePaketsTable,
     },
   },
 
@@ -221,6 +235,16 @@ export const salesModuleManifest = {
       input: setWarrantiesInput,
       handler: setWarrantiesHandler,
     },
+    setPaket: {
+      permission: P.setPrices,
+      input: setPaketInput,
+      handler: setPaketHandler,
+    },
+    setCashRounding: {
+      permission: P.setStorePrices,
+      input: setCashRoundingInput,
+      handler: setCashRoundingHandler,
+    },
     claimWarranty: {
       permission: P.sell,
       input: claimWarrantyInput,
@@ -236,6 +260,7 @@ export const salesModuleManifest = {
   queries: {
     priceCategories: priceCategoriesQuery,
     bonOverLimit: bonOverLimitQuery,
+    arrivedLate: arrivedLateQuery,
     bonOverdue: bonOverdueQuery,
     customerTerms: customerTermsQuery,
     itemPrices: itemPricesQuery,
@@ -250,6 +275,8 @@ export const salesModuleManifest = {
     customer: customerQuery,
     customerSales: customerSalesQuery,
     warranties: warrantiesQuery,
+    cashRounding: cashRoundingQuery,
+    pakets: paketsQuery,
     saleByNumber: saleByNumberQuery,
     orderWords: orderWordsQuery,
   },

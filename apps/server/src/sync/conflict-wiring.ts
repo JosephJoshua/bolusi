@@ -46,14 +46,21 @@ import type { CryptoPort } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { SystemSigner } from '../oplog/system-op.js';
-import { INVENTORY_INTO_RUSAK, INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
+import {
+  INVENTORY_INTO_RUSAK,
+  INVENTORY_STOCK_LOWERED,
+  INVENTORY_TRANSFER_ARRIVAL_VOIDED,
+  INVENTORY_TRANSFER_LOST,
+} from './inventory-conflicts.js';
 import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
-import { PAY_CLOCK_FAR } from './pay-conflicts.js';
+import { PAY_CLOCK_FAR, PAY_CLOCK_TIME_OFF } from './pay-conflicts.js';
 import { PURCHASING_BILL_REPRICED, PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
+import { SALES_CLAIM_ARRIVED_LATE, SALES_RETURN_ARRIVED_LATE } from './sales-conflicts.js';
 import {
   REPAIR_ACCESSORY_REMOVED,
   REPAIR_BELOW_LIST,
   REPAIR_CANCEL_FEE_LOW,
+  REPAIR_CLAIM_ARRIVED_LATE,
   REPAIR_NO_REPAIR_TYPE,
 } from './repair-conflicts.js';
 
@@ -178,15 +185,21 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       MONEY_CHANGED_AFTER_COUNT,
       INVENTORY_STOCK_LOWERED,
       INVENTORY_INTO_RUSAK,
+      INVENTORY_TRANSFER_LOST,
+      INVENTORY_TRANSFER_ARRIVAL_VOIDED,
       // One op carries one flag: a correction that leaves the price below the list and removes an
       // accessory is flagged below the list, the graver of the two.
       REPAIR_BELOW_LIST,
       REPAIR_ACCESSORY_REMOVED,
       REPAIR_NO_REPAIR_TYPE,
       REPAIR_CANCEL_FEE_LOW,
+      REPAIR_CLAIM_ARRIVED_LATE,
+      SALES_RETURN_ARRIVED_LATE,
+      SALES_CLAIM_ARRIVED_LATE,
       PURCHASING_ORDER_OVER,
       PURCHASING_BILL_REPRICED,
       PAY_CLOCK_FAR,
+      PAY_CLOCK_TIME_OFF,
     ],
     systemIdentity,
   };

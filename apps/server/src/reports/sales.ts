@@ -36,7 +36,7 @@ async function soldBy(
     const lines = await db
       .selectFrom('salesSaleLines as l')
       .innerJoin('salesSales as s', 's.id', 'l.saleId')
-      .select(['l.saleId', 'l.itemId', 'l.qty', 'l.unitPrice', 's.discount'])
+      .select(['l.saleId', 'l.itemId', 'l.qty', 'l.unitPrice', 's.total'])
       .where('s.storeId', 'in', [...moneyIds])
       .where('s.cancelledAt', 'is', null)
       .where('s.soldAt', '>=', String(period.fromMs))
@@ -48,7 +48,13 @@ async function soldBy(
     for (const line of lines) sales.set(line.saleId, [...(sales.get(line.saleId) ?? []), line]);
     for (const saleLines of sales.values()) {
       const values = saleLines.map((line) => line.qty * Number(line.unitPrice));
-      const shares = discountShares(Number(saleLines[0]!.discount), values);
+      // What the sale took off its lines (discount, paket savings, cash rounding) is shared out, so
+      // each part counts what was charged for it, as Laba rugi does.
+      const off = values.reduce((sum, value) => sum + value, 0) - Number(saleLines[0]!.total);
+      const shares =
+        off >= 0
+          ? discountShares(off, values)
+          : discountShares(-off, values).map((share) => -share);
       saleLines.forEach((line, index) => {
         const one = at(line.itemId);
         one.pieces += line.qty;

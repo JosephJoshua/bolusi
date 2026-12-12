@@ -1,6 +1,11 @@
 // The staff fetch adapter: the wire the server's user endpoints expect, made as the acting owner on
 // the device bearer, and the closed failure set the screens explain. `fetch` is injected.
-import { askingDecision, StaffAdminError, staffAdminFailure } from '@bolusi/core';
+import {
+  askingDecision,
+  passwordChangeFailure,
+  StaffAdminError,
+  staffAdminFailure,
+} from '@bolusi/core';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createFetchStaffAdmin } from './staff-transport.js';
@@ -375,5 +380,31 @@ describe('an owner’s decision from a shared device', () => {
       .catch((e: unknown) => e);
     expect(ask).not.toHaveBeenCalled();
     expect(staffAdminFailure(error)).toBe('denied');
+  });
+
+  test('a password change posts both passwords as the person, and tells a wrong current one', async () => {
+    const doFetch = vi.fn(async () => jsonResponse(200, { userId: 'u-owner' }));
+    await admin(doFetch as unknown as typeof fetch).changePassword({
+      actingUserId: 'u-owner',
+      currentPassword: 'sandi-lama-2025',
+      newPassword: 'kata sandi baru saya',
+    });
+    expect(sent(doFetch)).toMatchObject({
+      url: 'https://api.example.com/v1/auth/password',
+      method: 'POST',
+      body: { currentPassword: 'sandi-lama-2025', newPassword: 'kata sandi baru saya' },
+    });
+    expect(sent(doFetch).headers['X-Acting-User']).toBe('u-owner');
+
+    const refuse = (status: number, code: string) =>
+      admin(
+        vi.fn(async () =>
+          jsonResponse(status, { error: { code, message: 'x' } }),
+        ) as unknown as typeof fetch,
+      )
+        .changePassword({ actingUserId: 'u-owner', currentPassword: 'a', newPassword: 'b' })
+        .catch((e: unknown) => passwordChangeFailure(e));
+    expect(await refuse(401, 'AUTH_INVALID_CREDENTIALS')).toBe('wrongPassword');
+    expect(await refuse(429, 'RATE_LIMITED')).toBe('rateLimited');
   });
 });

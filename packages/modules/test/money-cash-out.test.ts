@@ -136,8 +136,11 @@ describe('the limit is for a day of cash-outs', () => {
       'money.refusal.cashOutNeedsApproval',
     );
     await h.money('moveCash', take('withdrawal', 200_000), h.cashierId);
-    // Each kind keeps its own total, and each person.
-    await h.money('moveCash', take('expense', 400_000), h.cashierId);
+    // A store cost counts in the same day's total as cash for the owner; each person has their own.
+    await refused(
+      h.money('moveCash', take('expense', 100_000, { receipt: h.photo(3) }), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
     await h.money('moveCash', take('withdrawal', 300_000), h.managerId);
     // A new store day starts again.
     h.advance(DAY);
@@ -156,14 +159,13 @@ describe('the limit is for a day of cash-outs', () => {
     // Above the limit, twice in a day, with no approval: the bank statement checks a deposit.
     await h.money('moveCash', take('deposit', 900_000, { account }), h.cashierId);
     await h.money('moveCash', take('deposit', 900_000, { account }), h.cashierId);
-    // The day's withdrawals and costs still have the whole limit.
-    await h.money('moveCash', take('withdrawal', DEFAULT_CASH_OUT_LIMIT), h.cashierId);
-    await h.money('moveCash', take('expense', DEFAULT_CASH_OUT_LIMIT), h.cashierId);
-    const today = async (kind: string) =>
-      (await h!.moneyQuery('cashedOutToday', { kind, drawer: 'cash', at: h!.now() }, h!.cashierId))
-        .rows[0] as { total: number };
-    expect((await today('withdrawal')).total).toBe(DEFAULT_CASH_OUT_LIMIT);
-    expect((await today('expense')).total).toBe(DEFAULT_CASH_OUT_LIMIT);
+    // The day's withdrawals and costs still have the whole limit, shared between them.
+    await h.money('moveCash', take('withdrawal', 200_000), h.cashierId);
+    await h.money('moveCash', take('expense', DEFAULT_CASH_OUT_LIMIT - 200_000), h.cashierId);
+    const today = (
+      await h.moneyQuery('cashedOutToday', { drawer: 'cash', at: h.now() }, h.cashierId)
+    ).rows[0] as { total: number };
+    expect(today.total).toBe(DEFAULT_CASH_OUT_LIMIT);
   });
 
   test('the form asks the owner by the day’s total, as the rule judges', () => {

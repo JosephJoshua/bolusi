@@ -80,12 +80,12 @@ for (const [width, height] of [
       .first()
       .click();
     await expect(page.getByTestId('inventory.desk.parts')).toBeVisible();
-    // Below 1280 px the setup actions sit in one menu.
-    if (width < 1280) {
+    // The setup actions fold into one menu when the toolbar is too narrow for them.
+    if (await page.getByTestId('inventory.desk.olsera').isVisible()) {
+      await page.getByTestId('inventory.desk.olsera').click();
+    } else {
       await page.getByTestId('inventory.desk.more').click();
       await page.getByRole('menuitem', { name: 'Impor dari Olsera' }).click();
-    } else {
-      await page.getByTestId('inventory.desk.olsera').click();
     }
     await expect(page.getByTestId('inventory.desk.olsera.pick')).toBeVisible();
     await check(`pick-${size}`);

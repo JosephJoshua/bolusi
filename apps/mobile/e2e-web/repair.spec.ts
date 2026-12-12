@@ -13,7 +13,7 @@ import type { Page } from '@playwright/test';
 import { expect, shoot as check, test } from './qa';
 import { toServisan } from './shell.js';
 
-type Role = 'owner' | 'counter' | 'technician' | 'storeOwner';
+type Role = 'owner' | 'counter' | 'technician' | 'storeOwner' | 'manager';
 
 async function open(page: Page, role: Role): Promise<void> {
   await page.goto(`/?screen=repair&state=${role}`);
@@ -348,6 +348,54 @@ test('handover takes the rest of the bill, then the photo and the signature', as
   await skipSlip(page);
   await expect(page.getByTestId('repair.ticket.photos.strip.signature')).toBeVisible();
   await shoot(page, 'handover-done');
+});
+
+test('the counter asks an owner to let a free repair go home, with why', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-13');
+  await tap(page, 'repair.ticket.action.handover');
+  await expect(page.getByTestId('repair.handover.primaryHint')).toHaveText(
+    'Servisan gratis. Tulis alasan, lalu minta persetujuan.',
+  );
+  await expect(page.getByTestId('repair.handover.askFree')).toBeDisabled();
+  await fill(page, 'repair.handover.freeReason', 'Pelanggan tetap, update gratis');
+  await page.waitForTimeout(300);
+  await shoot(page, 'free-handover-ask');
+  await tap(page, 'repair.handover.askFree');
+  await expect(page.getByTestId('repair.handover.primaryHint')).toHaveText(
+    'Menunggu persetujuan pemilik toko.',
+  );
+  await expect(page.getByTestId('repair.handover.askFree')).toHaveCount(0);
+  await shoot(page, 'free-handover-waiting');
+});
+
+test('a Manajer taking back a handover past their cancel limit asks the owner', async ({
+  page,
+}) => {
+  await open(page, 'manager');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-4');
+  await tap(page, 'repair.ticket.action.handover');
+  await payCash(page);
+  await fill(page, 'repair.handover.pay.line0.tendered', '15000');
+  await tickHandoverChecks(page);
+  await tap(page, 'repair.handover.photo.press');
+  await tap(page, 'repair.handover.signature.press');
+  await tap(page, 'repair.handover.primary');
+  await skipSlip(page);
+  await tap(page, 'repair.ticket.action.undoHandover');
+  // A Rp 115.000 bill is past Maria's Rp 50.000 cancel limit: the step asks instead.
+  await expect(page.getByTestId('repair.undoHandover.asks')).toHaveText(
+    'Melebihi batas Anda, jadi perlu persetujuan.',
+  );
+  await fill(page, 'repair.undoHandover.reason', 'Salah servisan');
+  await expect(page.getByTestId('repair.undoHandover.primary')).toHaveText('Minta persetujuan');
+  await page.waitForTimeout(300);
+  await shoot(page, 'undo-handover-asks');
+  await tap(page, 'repair.undoHandover.primary');
+  await expect(page.getByTestId('repair.ticket.status')).toBeVisible();
+  await shoot(page, 'undo-handover-asked');
 });
 
 test('the counter goes through the checks with the customer; anything not ticked needs a note', async ({
@@ -1476,6 +1524,10 @@ test('taking a part asks how many right under the part picked', async ({ page })
   await expect(page.getByTestId('repair.ticket.parts.cost')).toHaveCount(0);
   await page.getByTestId('repair.ticket.parts').scrollIntoViewIfNeeded();
   await shoot(page, 'parts-with-cost');
+  // The part's name opens its page in Barang.
+  await page.locator('[data-testid^="repair.ticket.parts.open."]').first().click();
+  await expect(page.getByTestId('inventory.part')).toContainText('Speaker buzzer');
+  await shoot(page, 'parts-open-item');
 });
 
 // QA round F: cancelling is found under "Lainnya" too, and a count that is off says why.
@@ -1553,7 +1605,7 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await expect(page.getByText('HP ditandai sudah ditemukan.')).toBeVisible();
 });
 
-test('an owner reopens a cancelled servisan still in the store (Buka lagi), after a confirm', async ({
+test('an owner reopens a cancelled servisan still in the store (Buka lagi), with why', async ({
   page,
 }) => {
   await open(page, 'owner');
@@ -1567,13 +1619,17 @@ test('an owner reopens a cancelled servisan still in the store (Buka lagi), afte
   await page.waitForTimeout(600);
   await shoot(page, 'reopen-offered');
   await tap(page, 'repair.ticket.action.reopenCancelled');
-  // A confirm over the page that names the bill it removes and where the servisan goes back to.
-  await expect(page.getByTestId('repair.ticket.reopenCancelled.message')).toContainText(
+  // A step that names the bill it removes and where the servisan goes back to, and asks why.
+  await expect(page.getByTestId('repair.reopenCancelled.explain')).toContainText(
     /Tagihan pembatalan Rp.50\.000 dihapus dan status servisan menjadi Dikerjakan\./,
   );
+  await expect(page.getByTestId('repair.reopenCancelled.primary')).toBeDisabled();
   await page.waitForTimeout(600);
-  await shoot(page, 'reopen-confirm');
-  await tap(page, 'repair.ticket.reopenCancelled.confirm');
+  await shoot(page, 'reopen-step');
+  await fill(page, 'repair.reopenCancelled.reason', 'Pelanggan jadi servis');
+  await page.waitForTimeout(300);
+  await shoot(page, 'reopen-reason');
+  await tap(page, 'repair.reopenCancelled.primary');
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Servisan dibuka lagi.',
   );

@@ -58,6 +58,11 @@ export interface MoneyDocumentSource {
    * delivered document is then a debt or owed back, even when its charge was never recorded.
    */
   delivered(db: Kysely<never>, lookup: DocumentLookup): Promise<boolean>;
+  /**
+   * The customer the document is for, whose deposit ("Titipan") may pay it; null, or absent, when
+   * no deposit may (an anonymous sale, a cart before it is rung up, a servisan).
+   */
+  customer?(db: Kysely<never>, lookup: DocumentLookup): Promise<string | null>;
 }
 
 /** The registered sources, by document kind. */

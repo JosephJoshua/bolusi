@@ -7,6 +7,8 @@ import { FuzzyIndex } from '@bolusi/core';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
 import { catalogKeys } from './device-models.js';
+import type { RecordedRepairType } from './intake-options.js';
+import { listedRow } from './listed-quote.js';
 import { modelNumbersMatch } from './price-rows.js';
 import { priceDocument, type PriceModel, type PriceRow } from './prices.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
@@ -91,6 +93,9 @@ function demoPart(
   return { id, name, code: null, categoryId: null, fits, archived: false, onHand, rusak: 0, cost };
 }
 
+/** A repair as a servisan records it, as far as the list prices it. */
+type ListedType = Pick<RecordedRepairType, 'item' | 'grade'>;
+
 /** The demo's price list: its queries and commands, merged into the repair demo's. */
 export function demoPrices({
   now,
@@ -105,6 +110,10 @@ export function demoPrices({
   /** The business's part grades in its list's order; a row with no grade comes after them. */
   readonly gradeOrder: () => readonly string[];
 }): {
+  readonly listPrice: (
+    device: { readonly brand: string; readonly model: string },
+    types: readonly ListedType[],
+  ) => number;
   readonly queries: Record<string, (input: Input) => Page<unknown>>;
   readonly commands: Record<string, (input: Input) => unknown>;
 } {
@@ -201,6 +210,31 @@ export function demoPrices({
   };
 
   return {
+    /** What the list asks for these repairs on this phone now, as the rules' floor reads it. */
+    listPrice: (
+      device: { readonly brand: string; readonly model: string },
+      types: readonly ListedType[],
+    ): number => {
+      const keys = new Set(catalogKeys(device.brand, device.model).filter((k) => k !== ''));
+      const fitting = prices
+        .filter((p) =>
+          p.models.some((model) =>
+            catalogKeys(model.brand, model.model).some((key) => keys.has(key)),
+          ),
+        )
+        .map(row);
+      return types.reduce((sum, type) => {
+        const grade = type.grade?.item ?? null;
+        const own = listedRow(fitting, type.item, grade);
+        const cheapest = fitting
+          .filter((r) => r.repairType === type.item)
+          .reduce<number | null>(
+            (low, r) => (low === null || r.amount < low ? r.amount : low),
+            null,
+          );
+        return sum + (own?.amount ?? (grade === null ? (cheapest ?? 0) : 0));
+      }, 0);
+    },
     queries: {
       priceList: (input) => {
         const text = String(input['text'] ?? '').trim();

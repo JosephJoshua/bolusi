@@ -20,7 +20,9 @@
     "supplierWordsKept": "Supplier’s nota wording kept",
     "receiptVoided": "Delivery receipt voided",
     "gudangPaid": "Payment to Gudang",
-    "gudangPaymentVoided": "Payment to Gudang cancelled"
+    "gudangPaymentVoided": "Payment to Gudang cancelled",
+    "returnSettlementVoided": "Return result voided",
+    "supplierCreditVoided": "Supplier credit voided"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -38,6 +40,7 @@
     "partArchived": "A part on this order is archived. Remove it from the order first.",
     "billNotFound": "This bill is not in this store.",
     "billVoid": "This bill has been voided.",
+    "wrongPack": "This pack size does not match the part or its order.",
     "orderOtherSupplier": "This order is from another supplier.",
     "orderNotPlaced": "This order is still a draft, so it cannot be billed yet.",
     "billNumberNotThisDevice": "This bill number is not from this device.",
@@ -61,7 +64,11 @@
     "moneyNotRecorded": "This payment is saved only together with its money in Kas.",
     "receiptNotFound": "This delivery is not in this store.",
     "receiptVoided": "This delivery has already been voided.",
-    "notAGudang": "This store is not a Gudang. Pick one of the business’s Gudangs."
+    "notAGudang": "This store is not a Gudang. Pick one of the business’s Gudangs.",
+    "creditNotFound": "This supplier credit isn’t in this store.",
+    "creditVoided": "This supplier credit is already voided.",
+    "creditRefunded": "The supplier already paid this credit back, so it cannot be voided.",
+    "settlementNotCredit": "This return result isn’t a credit."
   },
   "stage": {
     "draft": "Draft",
@@ -76,7 +83,8 @@
     "line": "{n}. {name}: {qty} pcs",
     "note": "Note: {note}",
     "thanks": "Thank you.",
-    "sendFailed": "WhatsApp isn’t installed on this device."
+    "sendFailed": "WhatsApp isn’t installed on this device.",
+    "linePack": "{n}. {name}: {packs} {pack} ({qty} pcs)"
   },
   "action": {
     "place": "Order",
@@ -125,7 +133,8 @@
     "returnOver": "Return the extra",
     "receiptVoidedTitle": "Receipt voided",
     "voidedBadge": "Voided",
-    "voidReason": "Reason: {reason}"
+    "voidReason": "Reason: {reason}",
+    "packQty": "{packs} {pack} ({qty} pcs)"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -388,7 +397,13 @@
     "listEmptyOverdue": "No bill is overdue.",
     "statusLate": "Overdue",
     "statusOpen": "Unpaid",
-    "paidToCredit": "The payments on this bill became supplier credit."
+    "paidToCredit": "The payments on this bill became supplier credit.",
+    "unitPiece": "Piece",
+    "unitPack": "{pack} of {size}",
+    "packPrice": "Price per {pack}",
+    "packPieces": "{qty} {pack} = {pieces} pieces",
+    "linePacked": "{qty} {pack} × {price} · {pieces} pieces",
+    "packQty": "Number of {pack}"
   },
   "pay": {
     "title": "Pay supplier",
@@ -463,7 +478,8 @@
     "settleAction": "Record outcome",
     "done": {
       "sent": "Return sent. Stock is lowered.",
-      "settled": "Outcome recorded."
+      "settled": "Outcome recorded.",
+      "creditVoided": "Credit voided."
     },
     "form": {
       "title": "New return",
@@ -510,7 +526,13 @@
     },
     "pickPart": "Pick a part",
     "pickOne": "Pick a return to see it.",
-    "overReason": "Over order {order}"
+    "overReason": "Over order {order}",
+    "voidCredit": "Void credit",
+    "voidCreditTitle": "Void credit",
+    "voidCreditHint": "The return result is voided too and the parts count as at the supplier again. Record it again with the right credit.",
+    "creditVoided": "Credit {amount} voided",
+    "creditRecorded": "Recorded by {name}, {date}",
+    "creditVoidedBy": "Voided by {name}, {date}"
   },
   "receiptVoid": {
     "choice": "{when} · {count} items",

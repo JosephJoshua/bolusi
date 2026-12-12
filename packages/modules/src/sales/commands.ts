@@ -32,6 +32,7 @@ import {
   SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
+  SALES_CASH_ROUNDING_ENTITY,
   WARRANTY_SINK_KIND,
 } from './constants.js';
 import {
@@ -42,6 +43,8 @@ import {
   zBonLimit,
   zCategoryName,
   warrantySetPayload,
+  cashRoundingSetPayload,
+  saleRecordedRounding,
   zSaleDiscount,
   type SaleDiscount,
 } from './operations.js';
@@ -53,12 +56,23 @@ import {
   saleCustomersQuery,
   saleItemsQuery,
   saleQuery,
+  cashRoundingQuery,
+  paketsQuery,
 } from './queries.js';
 import { orderWordKey } from './order-words.js';
+import {
+  linesHoldPakets,
+  paketSaving,
+  paketsSaving,
+  zCartPakets,
+  type SalePaket,
+} from './paket.js';
 import { returnAmount } from './returns.js';
 
 export const setPriceCategoriesInput = z
   .object({
+    /** The `savedAt` of the list this edit was made from (`priceCategoriesBasisOf`). */
+    basis: z.number().int().nonnegative().nullable(),
     umum: z
       .object({
         name: zCategoryName,
@@ -100,7 +114,7 @@ export function setPriceCategoriesHandler(
         type: SALES_OP.priceCategoriesSet,
         entityType: SALES_PRICE_CATEGORIES_ENTITY,
         entityId: ctx.tenantId,
-        payload: { umum: input.umum, others },
+        payload: { umum: input.umum, others, basis: input.basis },
       }),
     ],
     result: { categoryIds: others.map((category) => category.id) },
@@ -238,6 +252,13 @@ export const recordSaleInput = z
     payments: z.array(zPaymentInput).max(MAX_PAYMENTS),
     /** Left owing on bon by the named customer; the payments cover the rest. */
     bon: z.number().int().min(0).default(0),
+    /**
+     * "Pembulatan": what a sale paid all in cash rounds by to the store's step (cash-rounding.ts);
+     * the payments cover the rounded total. 0 otherwise.
+     */
+    rounding: saleRecordedRounding,
+    /** The pakets the cart makes up (paket.ts `applyPakets`): their saving comes off the total. */
+    pakets: zCartPakets,
   })
   .strict();
 export type RecordSaleInput = z.input<typeof recordSaleInput>;
@@ -254,10 +275,12 @@ interface PricedSale {
     readonly qty: number;
     readonly unitPrice: number;
   }[];
-  /** What it comes to, the discount taken off. */
+  /** What it comes to, the pakets' saving and the discount taken off. */
   readonly total: number;
   /** Its Jasa items, which leave no stock. */
   readonly services: ReadonlySet<string>;
+  /** The pakets applied, each with what one saved at these prices. */
+  readonly pakets: readonly SalePaket[];
 }
 
 /** The cart at the customer's category price here, one line per item. */
@@ -266,6 +289,7 @@ async function priceSale(
     readonly customerId: string | null;
     readonly lines: z.output<typeof zSaleLines>;
     readonly discount: SaleDiscount | null;
+    readonly pakets: z.output<typeof zCartPakets>;
   },
   ctx: CommandContext,
 ): Promise<PricedSale> {
@@ -298,9 +322,47 @@ async function priceSale(
     return { itemId, name: name.slice(0, MAX_SALE_LINE_NAME), qty, unitPrice };
   });
   const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  const pakets = await pricePakets(input.pakets, lines, ctx);
+  const net = gross - paketsSaving(pakets);
   const off = input.discount?.amount ?? 0;
-  if (off >= gross) throw invalid('discount', 'the discount is the whole sale');
-  return { categoryId, lines, total: gross - off, services };
+  if (off >= net) throw invalid('discount', 'the discount is the whole sale');
+  return { categoryId, lines, total: net - off, services, pakets };
+}
+
+/** The cart's pakets as the list has them now, each saving at the sale's own prices. */
+async function pricePakets(
+  asked: z.output<typeof zCartPakets>,
+  lines: PricedSale['lines'],
+  ctx: CommandContext,
+): Promise<SalePaket[]> {
+  if (asked.length === 0) return [];
+  const listed = new Map(
+    (await ctx.query(paketsQuery, { withArchived: false })).rows.map((row) => [row.id, row]),
+  );
+  const pakets = asked.map(({ paketId, count }) => {
+    const paket = listed.get(paketId);
+    if (paket === undefined) throw invalid('pakets', `paket ${paketId} not on the list`);
+    const saving = paketSaving(
+      paket,
+      (itemId) => lines.find((line) => line.itemId === itemId)?.unitPrice ?? null,
+    );
+    if (saving === null) throw invalid('pakets', `paket ${paketId} costs more than its items`);
+    return { paket, count, saving };
+  });
+  if (
+    !linesHoldPakets(
+      lines,
+      pakets.map(({ paket, count }) => ({ items: paket.items, count })),
+    )
+  ) {
+    throw invalid('pakets', 'the cart lacks a paket item');
+  }
+  return pakets.map(({ paket, count, saving }) => ({
+    paketId: paket.id,
+    name: paket.name,
+    count,
+    saving,
+  }));
 }
 
 /** What a cart opened for a QR payment has been paid so far, as this device's ledger holds it. */
@@ -318,6 +380,7 @@ export const openCheckoutInput = z
     customerId: zUuid.nullable(),
     lines: zSaleLines,
     discount: zSaleDiscount.nullable().default(null),
+    pakets: zCartPakets,
   })
   .strict();
 export type OpenCheckoutInput = z.input<typeof openCheckoutInput>;
@@ -375,7 +438,13 @@ export async function recordSaleHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ saleId: string; saleNumber: string; total: number }>> {
   requireStore(ctx, 'lines');
-  const { categoryId, lines, total, services } = await priceSale(input, ctx);
+  const priced = await priceSale(input, ctx);
+  const { categoryId, lines, services, pakets } = priced;
+  // Rounding is for a sale paid here and now in cash: never one a QR or bon had a share of.
+  if (input.rounding !== 0 && (input.checkoutId !== null || input.bon > 0)) {
+    throw invalid('rounding', 'only a sale paid all in cash');
+  }
+  const total = priced.total + input.rounding;
   const checkout =
     input.checkoutId === null
       ? undefined
@@ -415,6 +484,8 @@ export async function recordSaleHandler(
         discount: input.discount,
         total,
         bon: input.bon,
+        rounding: input.rounding,
+        pakets,
       }),
       // Jasa leaves no stock.
       ...lines
@@ -434,6 +505,7 @@ export async function recordSaleHandler(
           amount: payment.amount,
           reference: payment.reference,
           tendered: payment.tendered,
+          ...(payment.depositOf === undefined ? {} : { depositOf: payment.depositOf }),
         }),
       ),
       saleOp(SALES_OP.saleSettled, {}),
@@ -599,7 +671,8 @@ export async function returnSaleHandler(
       throw invalid('lines', 'more than is left to return');
     }
   }
-  const amount = returnAmount(sale, before, input.lines);
+  const { step } = (await ctx.query(cashRoundingQuery, {})).rows[0]!;
+  const amount = returnAmount(sale, before, input.lines, step, sale.returnedAmount);
   const services = new Set(sale.lines.filter((line) => line.service).map((line) => line.itemId));
   const returnId = ctx.newId();
   const sink = { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber };
@@ -646,6 +719,28 @@ export function setWarrantiesHandler(
         payload: { days: one.days },
       }),
     ),
+    result: null,
+  });
+}
+
+export const setCashRoundingInput = z.object({ step: cashRoundingSetPayload.shape.step }).strict();
+export type SetCashRoundingInput = z.input<typeof setCashRoundingInput>;
+
+/** "Pembulatan tunai": this store's step from now on. */
+export function setCashRoundingHandler(
+  input: z.output<typeof setCashRoundingInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<null>> {
+  requireStore(ctx, 'step');
+  return Promise.resolve({
+    ops: [
+      ctx.op({
+        type: SALES_OP.cashRoundingSet,
+        entityType: SALES_CASH_ROUNDING_ENTITY,
+        entityId: ctx.storeId!,
+        payload: { step: input.step },
+      }),
+    ],
     result: null,
   });
 }

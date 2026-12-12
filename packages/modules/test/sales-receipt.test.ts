@@ -32,6 +32,8 @@ const sale: ReceiptSale = {
   total: 910_000,
   discount: 0,
   discountReason: null,
+  rounding: 0,
+  pakets: [],
   bon: 0,
   payments: [
     { method: 'QRIS BCA', amount: 410_000, tendered: null },
@@ -45,7 +47,10 @@ describe('receiptDocument', () => {
     const doc = receiptDocument(sale, header);
     expect(doc.meta.map((field) => field.label)).toEqual(['No. struk', 'Tanggal', 'Kasir']);
     expect(doc.meta[0]?.value).toBe('J-K7Q-0042');
-    expect(doc.footer).toEqual(['Terima kasih.']);
+    expect(doc.footer).toEqual([
+      'Barang dapat dikembalikan dalam 7 hari dengan struk ini.',
+      'Terima kasih.',
+    ]);
     expect(doc.items[0]).toEqual({
       name: 'Tempered glass 9D Samsung Galaxy A14',
       detail: '2 x Rp 380.000',

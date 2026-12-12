@@ -76,6 +76,12 @@ export const PURCHASING_OP = {
   returnSent: 'purchasing.return_sent',
   returnSettled: 'purchasing.return_settled',
   supplierCredited: 'purchasing.supplier_credited',
+  /**
+   * A credit note entered wrong, voided by an owner with why, with the settlement it closed parts
+   * with: those parts are out at the supplier again, to settle with the right credit.
+   */
+  returnSettlementVoided: 'purchasing.return_settlement_voided',
+  supplierCreditVoided: 'purchasing.supplier_credit_voided',
   gudangPaid: 'purchasing.gudang_paid',
   gudangPaymentVoided: 'purchasing.gudang_payment_voided',
   /** Money a supplier gave back out of the store's credit with them, into a drawer or a bank. */
@@ -134,6 +140,8 @@ export type OrderStage = (typeof ORDER_STAGES)[number];
  */
 export const MAX_ORDER_LINES = 500;
 export const MAX_LINE_QTY = 10_000;
+/** Pieces on one bill line written in packs (`qty` packs of `packSize`). */
+export const MAX_LINE_PIECES = 100_000;
 export const MAX_SUPPLIER_NAME = 120;
 export const MAX_SUPPLIER_PHONE = 30;
 export const MAX_PURCHASING_NOTE = 500;

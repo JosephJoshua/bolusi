@@ -12,6 +12,7 @@ import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
 import { REPAIR_OP } from '../src/repair/constants.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { reopenTarget } from '../src/repair/flows.js';
+import { historyEntry } from '../src/repair/labels.js';
 import { reopenExplain } from '../src/repair/work-steps.js';
 
 import {
@@ -80,7 +81,7 @@ describe('Buka lagi: an owner takes a cancel back', () => {
       { ticketId, fee: 10_000, reason: 'Sudah dicek' },
       h.storeOwnerId,
     );
-    await h.run('reopenCancelled', { ticketId }, h.storeOwnerId);
+    await h.run('reopenCancelled', { ticketId, reason: 'Pelanggan jadi servis' }, h.storeOwnerId);
 
     const ticket = await ticketOf(h, ticketId);
     expect(ticket).toMatchObject({
@@ -93,11 +94,13 @@ describe('Buka lagi: an owner takes a cancel back', () => {
       cancelledAt: null,
       readyAt: null,
     });
-    // The history keeps the cancel and says it was taken back, and by whom.
+    // The history keeps the cancel and says it was taken back, by whom and why.
     expect(ticket.events.at(-1)).toMatchObject({
       kind: REPAIR_OP.ticketReopened,
       actorId: h.storeOwnerId,
+      detail: { reason: 'Pelanggan jadi servis' },
     });
+    expect(historyEntry(ticket.events.at(-1)!).detail).toContain('Pelanggan jadi servis');
     // Work goes on as before, and a later cancel charges its own fee, not the earlier change.
     await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(2)] }, h.technicianId);
     await cancel(h, ticketId, 0);
@@ -108,14 +111,22 @@ describe('Buka lagi: an owner takes a cancel back', () => {
     const h = await harness(6111);
     const received = await opened(h);
     await cancel(h, received);
-    await h.run('reopenCancelled', { ticketId: received }, h.storeOwnerId);
+    await h.run(
+      'reopenCancelled',
+      { ticketId: received, reason: 'Pelanggan jadi servis' },
+      h.storeOwnerId,
+    );
     expect(await ticketOf(h, received)).toMatchObject({ outcome: 'received', readyAt: null });
 
     const waiting = await opened(h);
     await h.run('startWork', { ticketId: waiting, beforePhotos: [h.photo(3)] }, h.technicianId);
     await h.run('markWaitingForParts', { ticketId: waiting, note: 'LCD' }, h.technicianId);
     await cancel(h, waiting);
-    await h.run('reopenCancelled', { ticketId: waiting }, h.storeOwnerId);
+    await h.run(
+      'reopenCancelled',
+      { ticketId: waiting, reason: 'Pelanggan jadi servis' },
+      h.storeOwnerId,
+    );
     expect(await ticketOf(h, waiting)).toMatchObject({
       outcome: 'waiting_for_parts',
       outcomeNote: 'LCD',
@@ -126,7 +137,11 @@ describe('Buka lagi: an owner takes a cancel back', () => {
     await h.run('markRepaired', { ticketId: repaired, afterPhotos: [h.photo(5)] }, h.technicianId);
     const ready = (await ticketOf(h, repaired)).readyAt as number;
     await cancel(h, repaired);
-    await h.run('reopenCancelled', { ticketId: repaired }, h.storeOwnerId);
+    await h.run(
+      'reopenCancelled',
+      { ticketId: repaired, reason: 'Pelanggan jadi servis' },
+      h.storeOwnerId,
+    );
     // Ready since it was repaired, so "Belum diambil" counts from then, not from the cancel.
     expect(await ticketOf(h, repaired)).toMatchObject({ outcome: 'repaired', readyAt: ready });
   });
@@ -141,14 +156,22 @@ describe('Buka lagi: an owner takes a cancel back', () => {
     expect(reopenExplain(before)).toBe(
       'Tagihan pembatalan Rp\u00A050.000 dihapus dan status servisan menjadi Dikerjakan.',
     );
-    await h.run('reopenCancelled', { ticketId: working }, h.storeOwnerId);
+    await h.run(
+      'reopenCancelled',
+      { ticketId: working, reason: 'Pelanggan jadi servis' },
+      h.storeOwnerId,
+    );
     // Waiting for a part, then cancelled again without a fee: the second Buka lagi returns there.
     await h.run('markWaitingForParts', { ticketId: working, note: 'LCD' }, h.technicianId);
     await cancel(h, working, 0);
     const again = await ticketOf(h, working);
     expect(reopenTarget(again)).toBe('waiting_for_parts');
     expect(reopenExplain(again)).toBe('Status servisan menjadi Tunggu sparepart.');
-    await h.run('reopenCancelled', { ticketId: working }, h.storeOwnerId);
+    await h.run(
+      'reopenCancelled',
+      { ticketId: working, reason: 'Pelanggan jadi servis' },
+      h.storeOwnerId,
+    );
     expect((await ticketOf(h, working)).outcome).toBe('waiting_for_parts');
 
     const received = await opened(h);
@@ -161,41 +184,63 @@ describe('Buka lagi: an owner takes a cancel back', () => {
     const ticketId = await opened(h);
     await cancel(h, ticketId);
     for (const userId of [h.cashierId, h.technicianId, h.managerId]) {
-      expect(await codeOf(h.run('reopenCancelled', { ticketId }, userId))).toBe(
-        'PERMISSION_DENIED',
-      );
+      expect(
+        await codeOf(
+          h.run('reopenCancelled', { ticketId, reason: 'Pelanggan jadi servis' }, userId),
+        ),
+      ).toBe('PERMISSION_DENIED');
     }
-    await h.run('reopenCancelled', { ticketId }, h.ownerId);
+    await h.run('reopenCancelled', { ticketId, reason: 'Pelanggan jadi servis' }, h.ownerId);
   });
 
   test('only a cancelled phone still in the store, never handed over', async () => {
     const h = await harness(6131);
     const working = await opened(h);
-    expect(await refusal(h.run('reopenCancelled', { ticketId: working }, h.storeOwnerId))).toBe(
-      'repair.refusal.notCancelled',
-    );
+    expect(
+      await refusal(
+        h.run(
+          'reopenCancelled',
+          { ticketId: working, reason: 'Pelanggan jadi servis' },
+          h.storeOwnerId,
+        ),
+      ),
+    ).toBe('repair.refusal.notCancelled');
 
     const returned = await opened(h);
     await cancel(h, returned, 0);
     await h.run('returnDevice', (await paidHandover(h, returned)) as never, h.cashierId);
-    expect(await refusal(h.run('reopenCancelled', { ticketId: returned }, h.storeOwnerId))).toBe(
-      'repair.refusal.returned',
-    );
+    expect(
+      await refusal(
+        h.run(
+          'reopenCancelled',
+          { ticketId: returned, reason: 'Pelanggan jadi servis' },
+          h.storeOwnerId,
+        ),
+      ),
+    ).toBe('repair.refusal.returned');
     // A handover taken back was handed over once: it goes home again, it is not worked on again.
     await h.run('undoHandover', { ticketId: returned, reason: 'Salah servisan' }, h.storeOwnerId);
-    expect(await refusal(h.run('reopenCancelled', { ticketId: returned }, h.storeOwnerId))).toBe(
-      'repair.refusal.handedOverBefore',
-    );
+    expect(
+      await refusal(
+        h.run(
+          'reopenCancelled',
+          { ticketId: returned, reason: 'Pelanggan jadi servis' },
+          h.storeOwnerId,
+        ),
+      ),
+    ).toBe('repair.refusal.handedOverBefore');
   });
 
   test('an older phone that still thinks it is cancelled cannot take it back twice', async () => {
     const h = await harness(6141);
     const ticketId = await opened(h);
     await cancel(h, ticketId);
-    await h.run('reopenCancelled', { ticketId }, h.storeOwnerId);
-    expect(await refusal(h.run('reopenCancelled', { ticketId }, h.storeOwnerId))).toBe(
-      'repair.refusal.notCancelled',
-    );
+    await h.run('reopenCancelled', { ticketId, reason: 'Pelanggan jadi servis' }, h.storeOwnerId);
+    expect(
+      await refusal(
+        h.run('reopenCancelled', { ticketId, reason: 'Pelanggan jadi servis' }, h.storeOwnerId),
+      ),
+    ).toBe('repair.refusal.notCancelled');
   });
 });
 
@@ -231,7 +276,11 @@ test('a handover that crossed a Buka lagi offline: the first to reach the server
     (await paidHandover(counter, ticketId)) as never,
     counter.cashierId,
   );
-  await owner.run('reopenCancelled', { ticketId }, owner.storeOwnerId);
+  await owner.run(
+    'reopenCancelled',
+    { ticketId, reason: 'Pelanggan jadi servis' },
+    owner.storeOwnerId,
+  );
   await push(counter);
   await push(owner);
   for (const h of [owner, counter, other]) await pull(h);
@@ -242,4 +291,35 @@ test('a handover that crossed a Buka lagi offline: the first to reach the server
       location: 'returned',
     });
   }
+});
+
+test('Buka lagi or a fee change dated as the cancel or before it is refused', async () => {
+  const { first: owner, server, push, refused } = await judgedStore(6311, open);
+  const ticketId = await opened(owner);
+  await cancel(owner, ticketId, 25_000);
+  await push(owner);
+  const cancelledAt = (await owner.ownOps()).find(
+    (op) => op.type === REPAIR_OP.ticketCancelled,
+  )!.timestamp;
+  await owner.run(
+    'changeCancelFee',
+    { ticketId, fee: 10_000, reason: 'Sudah dicek' },
+    owner.storeOwnerId,
+  );
+  await owner.run(
+    'reopenCancelled',
+    { ticketId, reason: 'Pelanggan jadi servis' },
+    owner.storeOwnerId,
+  );
+  const ops = await owner.ownOps();
+  for (const type of [REPAIR_OP.cancelFeeChanged, REPAIR_OP.ticketReopened]) {
+    const op = ops.find((one) => one.type === type)!;
+    expect(op.timestamp).toBeGreaterThan(cancelledAt);
+    await expect(server.checkRule({ ...op, timestamp: cancelledAt })).rejects.toMatchObject({
+      message: expect.stringContaining('dated before the cancel') as unknown,
+    });
+  }
+  // Dated after it, they stand.
+  await push(owner);
+  expect(refused).toStrictEqual([]);
 });

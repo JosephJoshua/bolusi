@@ -32,9 +32,14 @@ import {
   type IntakeOptionList,
   type StorePlaces,
 } from '@bolusi/modules/repair/desktop';
+import { InventoryRuntimeProvider } from '@bolusi/modules/inventory/desktop';
 import {
   managesPriceCategories,
   managesWarranties,
+  managesCashRounding,
+  managesPakets,
+  CashRoundingSettings,
+  PaketsSettings,
   PriceCategoriesSettings,
   WarrantiesSettings,
   ReceiptPrintSettings,
@@ -93,6 +98,8 @@ type SettingsPageKey =
   | 'moneyBooks'
   | 'priceCategories'
   | 'warranties'
+  | 'cashRounding'
+  | 'pakets'
   | 'searchWords'
   | `options.${IntakeOptionList}`
   | 'computer';
@@ -132,6 +139,8 @@ export function SettingsPage({
   const sales = useMemo(() => salesRuntimeOf(runtime), [runtime]);
   const priceCategories = sales !== null && managesPriceCategories(sales);
   const warranties = sales !== null && managesWarranties(sales);
+  const cashRounding = sales !== null && managesCashRounding(sales);
+  const pakets = sales !== null && managesPakets(sales) && runtime.inventory !== undefined;
   const { staff, staffPins, devices, aiLimits } = access;
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
@@ -215,6 +224,10 @@ export function SettingsPage({
           ...(warranties
             ? [{ value: 'warranties' as const, label: tsales('sales.warranty.title') }]
             : []),
+          ...(pakets ? [{ value: 'pakets' as const, label: tsales('sales.pakets.title') }] : []),
+          ...(cashRounding
+            ? [{ value: 'cashRounding' as const, label: tsales('sales.rounding.title') }]
+            : []),
         ],
       },
       {
@@ -256,6 +269,8 @@ export function SettingsPage({
     books,
     priceCategories,
     warranties,
+    cashRounding,
+    pakets,
     words,
     locale,
   ]);
@@ -341,13 +356,15 @@ function Page({
   readonly sales: SalesRuntime | null;
   readonly onDirtyChange: (dirty: boolean) => void;
   readonly onOpenSetup: (() => void) | undefined;
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const runtime = useRepairRuntime();
   switch (page) {
     case 'account':
       return (
         <AccountPanel
           person={person}
           changePin={access.changePin}
+          changePassword={access.changePassword}
           approvalPin={
             access.approvalPin === undefined ? undefined : (
               <ApprovalPinCard person={person} {...access.approvalPin} />
@@ -397,6 +414,20 @@ function Page({
       return (
         <SalesRuntimeProvider runtime={sales}>
           <PriceCategoriesSettings onDirtyChange={onDirtyChange} />
+        </SalesRuntimeProvider>
+      );
+    case 'pakets':
+      return runtime.inventory === undefined ? null : (
+        <InventoryRuntimeProvider runtime={runtime.inventory}>
+          <SalesRuntimeProvider runtime={sales}>
+            <PaketsSettings onDirtyChange={onDirtyChange} />
+          </SalesRuntimeProvider>
+        </InventoryRuntimeProvider>
+      );
+    case 'cashRounding':
+      return (
+        <SalesRuntimeProvider runtime={sales}>
+          <CashRoundingSettings onDirtyChange={onDirtyChange} />
         </SalesRuntimeProvider>
       );
     case 'warranties':

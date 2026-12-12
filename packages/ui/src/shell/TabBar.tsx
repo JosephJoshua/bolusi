@@ -9,9 +9,9 @@
  * edge (`useTabsAsRail`, `RailFrame`): the bottom is left to each pane's own action, and a list and
  * the record beside it never both draw the tabs.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Text } from '../text.js';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { Icon, type IconName } from '../components/Icon.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
@@ -38,6 +38,25 @@ export interface TabBarProps<K extends string> {
  * panes do, so a label at a large font still has room around it.
  */
 export const RAIL_WIDTH = 80;
+
+/** A bold caption letter's width, as a share of the font size: a little over most words' average. */
+const BOLD_LETTER = 0.65;
+
+/**
+ * How far the bottom tabs' labels may grow with the system font: as far as every tab's longest word
+ * still fits beside the others in `width`, so a label wraps between words and never inside one.
+ * Worked out from the words, not measured, so it holds from the first frame on every screen.
+ */
+export function barLabelMaxScale(labels: readonly string[], width: number): number {
+  const letters = labels.reduce(
+    (sum, label) => sum + Math.max(0, ...label.split(/\s+/).map((word) => word.length)),
+    0,
+  );
+  const room = width - 2 * space.xs - labels.length * 2 * space.xs;
+  if (letters === 0) return 1;
+  const fits = room / (letters * BOLD_LETTER * type.caption.fontSize);
+  return Math.max(1, Math.floor(fits * 20) / 20);
+}
 
 export function railWidth(textScale: number): number {
   return Math.round(RAIL_WIDTH * textScale);
@@ -114,6 +133,20 @@ const styles = StyleSheet.create({
   barTab: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: touch.min },
   // Each tab is as wide as its label in bold, chosen or not, so picking a tab moves nothing.
   boldWidth: { height: 0, marginTop: -space.xs, opacity: 0, overflow: 'hidden' },
+  // One word of a label in bold, out of the flow and unseen: its width is the least the tab may
+  // shrink to, so a label wraps between words and never inside one.
+  // A clipped spot of no size, so the wide row inside it never widens the screen.
+  measurer: { position: 'absolute', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' },
+  measureRow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: 10000,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    opacity: 0,
+  },
+  wordWidth: { flexShrink: 0 },
   railTabs: { gap: space.xs },
   railTab: {
     flex: 1,
@@ -143,14 +176,56 @@ export function TabBar<K extends string>({
   testID = 'ui.tabBar',
 }: TabBarProps<K>): React.JSX.Element {
   const rail = variant === 'rail';
-  const { textScale } = useViewport();
+  const { textScale, width } = useViewport();
+  // Along the bottom: each tab's widest word in bold, as measured.
+  const [words, setWords] = useState<Readonly<Record<string, number>>>({});
+  const wordsOf = (label: string) => label.split(/\s+/).filter((word) => word !== '');
+  const widest = (label: string) => Math.max(0, ...wordsOf(label).map((word) => words[word] ?? 0));
+  const floors = tabs.map((tab) =>
+    Math.max(touch.min, Math.ceil(widest(tab.label)) + 2 * space.xs),
+  );
+  // Along the bottom the labels grow with the system font only as far as their words still fit
+  // side by side, one word a line at most.
+  const maxScale = rail
+    ? undefined
+    : barLabelMaxScale(
+        tabs.map((tab) => tab.label),
+        Math.min(width, size.contentMax),
+      );
+  // Measured again whenever the text is (a new font size remounts it), so the latest width stands.
+  const measureWord = (word: string) => (event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width;
+    setWords((was) => (was[word] === width ? was : { ...was, [word]: width }));
+  };
   return (
     <View
       style={rail ? [styles.rail, { width: railWidth(textScale) }] : styles.bar}
       testID={testID}
     >
+      {rail ? null : (
+        <View
+          style={styles.measurer}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
+          <View style={styles.measureRow}>
+            {[...new Set(tabs.flatMap((tab) => wordsOf(tab.label)))].map((word) => (
+              <Text
+                key={word}
+                style={[styles.label, styles.labelSelected, styles.wordWidth]}
+                maxFontSizeMultiplier={maxScale}
+                onLayout={measureWord(word)}
+              >
+                {word}
+              </Text>
+            ))}
+          </View>
+        </View>
+      )}
       <View style={rail ? styles.railTabs : styles.tabs} accessibilityRole="tablist">
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const chosen = tab.key === selected;
           return (
             <Pressable
@@ -162,15 +237,22 @@ export function TabBar<K extends string>({
               style={({ pressed }) => [
                 styles.tab,
                 rail ? styles.railTab : styles.barTab,
+                rail ? null : { minWidth: floors[index] },
                 pressed && styles.pressed,
               ]}
               testID={`${testID}.${tab.key}`}
             >
               <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
-              <Text style={[styles.label, chosen && styles.labelSelected]}>{tab.label}</Text>
+              <Text
+                style={[styles.label, chosen && styles.labelSelected]}
+                maxFontSizeMultiplier={maxScale}
+              >
+                {tab.label}
+              </Text>
               {rail ? null : (
                 <Text
                   style={[styles.label, styles.labelSelected, styles.boldWidth]}
+                  maxFontSizeMultiplier={maxScale}
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
                   aria-hidden

@@ -21,6 +21,8 @@ import type { Kysely } from 'kysely';
 import { defineRefusals, type OpRule } from '@bolusi/core';
 import { storeMonth, type SignedOperation } from '@bolusi/schemas';
 
+import { CLOCK_PHOTO_MAX_AGE_MS, CLOCK_PHOTO_MAX_AHEAD_MS } from './attendance.js';
+
 import {
   CASH_ACCOUNT,
   DRAWER_KIND,
@@ -93,6 +95,8 @@ export const PAY_REFUSALS = defineRefusals('pay', [
   'taxNotAsSet',
   'yearNotSettled',
   'notOwnPhoto',
+  // A clock's photo is taken for that clock: not an old one, nor one another clock used.
+  'stalePhoto',
 ] as const);
 const { refuse } = PAY_REFUSALS;
 
@@ -261,13 +265,38 @@ export const storeCommissionSetRule: Rule = async (op) => {
   });
 };
 
-/** A clock carries a photo taken by whoever clocks, on that device: nobody clocks with another's. */
-export const clockedRule: Rule = async (op) => {
-  const photo = payloadOf<{ photo: { userId: string; deviceId: string } }>(op).photo;
-  if (photo.userId === op.userId && photo.deviceId === op.deviceId) return;
-  throw refuse('notOwnPhoto', {
+/**
+ * A clock carries a photo taken for it, by whoever clocks, on that device: nobody clocks with
+ * another's, with an old one, or with one an earlier clock used.
+ */
+export const clockedRule: Rule = async (op, ctx) => {
+  const photo = payloadOf<{
+    photo: { mediaId: string; userId: string; deviceId: string; capturedAt: number };
+  }>(op).photo;
+  if (photo.userId !== op.userId || photo.deviceId !== op.deviceId) {
+    throw refuse('notOwnPhoto', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'photo', issue: 'taken by someone else or on another device' },
+    });
+  }
+  const age = op.timestamp - photo.capturedAt;
+  const used = await ctx.db
+    .selectFrom('payAttendance')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('userId', '=', op.userId)
+    .where('id', '<>', op.entityId)
+    .where('photoJson', 'like', `%"mediaId":"${photo.mediaId}"%`)
+    .executeTakeFirst();
+  if (age <= CLOCK_PHOTO_MAX_AGE_MS && age >= -CLOCK_PHOTO_MAX_AHEAD_MS && used === undefined) {
+    return;
+  }
+  throw refuse('stalePhoto', {
     code: 'VALIDATION_FAILED',
-    details: { field: 'photo', issue: 'taken by someone else or on another device' },
+    details: {
+      field: 'photo',
+      issue: used === undefined ? 'taken too long before' : 'used before',
+    },
   });
 };
 
@@ -371,6 +400,8 @@ export const advanceSettledRule: Rule = async (op, ctx) => {
       details: { field: 'payoutId', issue: 'only an installment off a payout names one' },
     });
   }
+  // Nobody records paying back, or writing off, their own kasbon: the cash would be theirs to say.
+  requireOther(op, payload.userId);
   if (payload.via === WRITTEN_OFF) {
     if (!(await ctx.holdsPermission(op.userId, PAY_PERMISSION.manage))) {
       throw refuse('writeOffOwners', {
@@ -412,6 +443,7 @@ export const advanceVoidedRule: Rule = async (op, { db }) => {
   if (advance.voidedAt !== null) {
     throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
   }
+  requireOther(op, advance.userId);
   // Only while nothing has come back off it: then the balance still holds all of it.
   const { balance } = await advanceBalance(db, scopeOf(op), advance.userId);
   if (balance < Number(advance.amount)) {
@@ -426,7 +458,7 @@ export const advanceVoidedRule: Rule = async (op, { db }) => {
 export const repaymentVoidedRule: Rule = async (op, { db }) => {
   const repayment = await db
     .selectFrom('payRepayments')
-    .select(['via', 'payoutId', 'createdAt', 'voidedAt'])
+    .select(['userId', 'via', 'payoutId', 'createdAt', 'voidedAt'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -440,6 +472,7 @@ export const repaymentVoidedRule: Rule = async (op, { db }) => {
   if (repayment.voidedAt !== null) {
     throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
   }
+  requireOther(op, repayment.userId);
   if (repayment.via === SALARY_REPAYMENT) {
     // An installment goes only with its payout, cancelled first in the same command.
     const payout = await db
@@ -477,18 +510,22 @@ export function payableMonth(month: string, at: number): boolean {
   return index <= now && index >= now - 2;
 }
 
-/** A person's monthly salary at the store now: their latest terms, or 0 with none. */
+/** A person's monthly salary for a payout: their terms as of it or now, the higher; 0 with none. */
 export async function currentSalary(db: Db, op: SignedOperation, userId: string): Promise<number> {
-  const row = await db
-    .selectFrom('payTerms')
-    .select(['salary'])
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
-    .where('userId', '=', userId)
-    .orderBy('setAt', 'desc')
-    .orderBy('id', 'desc')
-    .executeTakeFirst();
-  return row === undefined ? 0 : Number(row.salary);
+  const salaryOf = async (asOf: number | null): Promise<number> => {
+    let query = db
+      .selectFrom('payTerms')
+      .select(['salary'])
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('userId', '=', userId);
+    if (asOf !== null) query = query.where('setAt', '<=', asOf);
+    const row = await query.orderBy('setAt', 'desc').orderBy('id', 'desc').executeTakeFirst();
+    return row === undefined ? 0 : Number(row.salary);
+  };
+  // A payout made offline before a pay cut reached the store stands at the salary it was paid on;
+  // one stamped before a raise it was already paid at (a slow phone clock) stands at the raise.
+  return Math.max(await salaryOf(op.timestamp), await salaryOf(null));
 }
 
 export const paidRule: Rule = async (op, ctx) => {
@@ -637,7 +674,7 @@ export const paidRule: Rule = async (op, ctx) => {
 export const payoutVoidedRule: Rule = async (op, { db }) => {
   const payout = await db
     .selectFrom('payPayouts')
-    .select(['account', 'createdAt', 'voidedAt'])
+    .select(['userId', 'account', 'createdAt', 'voidedAt'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -651,6 +688,7 @@ export const payoutVoidedRule: Rule = async (op, { db }) => {
   if (payout.voidedAt !== null) {
     throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
   }
+  requireOther(op, payout.userId);
   await requireDrawerOpen(db, op, payout.account, Number(payout.createdAt), PAY_PAYOUT_ENTITY);
 };
 

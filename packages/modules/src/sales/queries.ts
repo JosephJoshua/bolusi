@@ -18,7 +18,7 @@ import { stockHere } from '../inventory/queries.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
 import { userNames } from '../shared/user-names.js';
-import { SYSTEM_ACCOUNT } from '../money/constants.js';
+import { DEPOSIT_DOCUMENT_KIND, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import {
   DAY_MS,
@@ -28,11 +28,21 @@ import {
   SALE_NUMBER_PREFIX,
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
+  type CashRoundingStep,
 } from './constants.js';
 import { loadPrices, ownPrice, priceKey } from './pricing.js';
 import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
+import { cashRoundingAt } from './cash-rounding.js';
+import { claimDeadline, returnDeadline } from './arrived-late.js';
+import {
+  paketsAt,
+  salePaketsWithItems,
+  type Paket,
+  type PaketItem,
+  type SalePaket,
+} from './paket.js';
 import { learnedItems, orderWordKey, type LearnedWord } from './order-words.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -45,12 +55,19 @@ export interface PriceCategoryRow {
   readonly bonLimit: number;
   /** Days a sale's bon may stay unpaid before it is overdue. */
   readonly bonDays: number;
+  /** When the list holding this row was saved; null for Umum before the list was ever saved. */
+  readonly savedAt: number | null;
+}
+
+/** The list version a save edits from: Umum's `savedAt`, which every save writes. */
+export function priceCategoriesBasisOf(rows: readonly PriceCategoryRow[]): number | null {
+  return rows.find((row) => row.isUmum)?.savedAt ?? null;
 }
 
 async function listCategories(qctx: Qctx): Promise<PriceCategoryRow[]> {
   const rows = await qctx.db
     .selectFrom('salesPriceCategories')
-    .select(['id', 'name', 'bonLimit', 'bonDays'])
+    .select(['id', 'name', 'bonLimit', 'bonDays', 'updatedAt'])
     .where('tenantId', '=', qctx.tenantId)
     .where('archived', '=', 0)
     .orderBy('position')
@@ -61,10 +78,18 @@ async function listCategories(qctx: Qctx): Promise<PriceCategoryRow[]> {
     isUmum: row.id === qctx.tenantId,
     bonLimit: Number(row.bonLimit),
     bonDays: Number(row.bonDays),
+    savedAt: Number(row.updatedAt),
   }));
   if (listed.some((row) => row.isUmum)) return listed;
   return [
-    { id: qctx.tenantId, name: null, isUmum: true, bonLimit: 0, bonDays: DEFAULT_BON_DAYS },
+    {
+      id: qctx.tenantId,
+      name: null,
+      isUmum: true,
+      bonLimit: 0,
+      bonDays: DEFAULT_BON_DAYS,
+      savedAt: null,
+    },
     ...listed,
   ];
 }
@@ -100,6 +125,8 @@ export interface CustomerTermsRow {
   readonly bonOverdue: number;
   /** When the oldest bon still open falls due; null when nothing is owed. */
   readonly bonDueAt: number | null;
+  /** Money they left with this store ("Titipan") still unspent; 0 for none. */
+  readonly deposit: number;
 }
 
 export const customerTermsInput = z
@@ -144,6 +171,7 @@ export async function customerTermsHandler(
     limitOf.set(row.customerId, row.bonLimit === null ? null : Number(row.bonLimit));
   }
   const open = await bonOpenOf(qctx, storeId, input.customerIds);
+  const deposits = await depositsOf(qctx, storeId, input.customerIds);
   const rows = input.customerIds.map((customerId) => {
     // A category taken off the list since puts its customers back at Umum.
     const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
@@ -164,9 +192,37 @@ export async function customerTermsHandler(
               .filter((sale) => dueAt(sale) <= input.now!)
               .reduce((sum, sale) => sum + sale.owed, 0),
       bonDueAt: sales.length === 0 ? null : Math.min(...sales.map(dueAt)),
+      deposit: deposits.get(customerId) ?? 0,
     };
   });
   return { rows, nextCursor: null };
+}
+
+/**
+ * What each customer (all of this store's when null) has left with it as a deposit: the receivable
+ * on their deposit document, paid in less what paid their sales or went back (money/rules.ts
+ * `depositLeft` reads one the same way). Only those with something left.
+ */
+export async function depositsOf(
+  qctx: Qctx,
+  storeId: string,
+  customerIds: readonly string[] | null,
+): Promise<ReadonlyMap<string, number>> {
+  const db = qctx.db as unknown as Kysely<MoneyDatabase>;
+  let query = db
+    .selectFrom('moneyLines')
+    .select(['documentId', sql<string | number>`COALESCE(SUM(credit - debit), 0)`.as('left')])
+    .where('storeId', '=', storeId)
+    .where('account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
+    .groupBy('documentId');
+  if (customerIds !== null) query = query.where('documentId', 'in', [...customerIds]);
+  const left = new Map<string, number>();
+  for (const row of await query.execute()) {
+    const amount = Number(row.left);
+    if (row.documentId !== null && amount > 0) left.set(row.documentId, amount);
+  }
+  return left;
 }
 
 interface OpenBon {
@@ -218,6 +274,7 @@ async function bonOpenOf(
 
 export interface BonOverLimitRow {
   readonly customerId: string;
+  readonly name: string;
   readonly bonOwed: number;
   readonly bonLimit: number;
 }
@@ -234,11 +291,39 @@ export async function bonOverLimitHandler(
     const page = await customerTermsHandler({ customerIds: owing.slice(at, at + 500) }, qctx);
     for (const row of page.rows) {
       if (row.bonOwed > row.bonLimit) {
-        rows.push({ customerId: row.customerId, bonOwed: row.bonOwed, bonLimit: row.bonLimit });
+        rows.push({
+          customerId: row.customerId,
+          name: '',
+          bonOwed: row.bonOwed,
+          bonLimit: row.bonLimit,
+        });
       }
     }
   }
-  return { rows, nextCursor: null };
+  return { rows: await withNames(qctx, rows), nextCursor: null };
+}
+
+/** Each customer's name, as Perlu dicek lists them. */
+async function withNames<Row extends { readonly customerId: string; readonly name: string }>(
+  qctx: Qctx,
+  rows: readonly Row[],
+): Promise<Row[]> {
+  if (rows.length === 0) return [];
+  const names = new Map(
+    (
+      await qctx.db
+        .selectFrom('repairCustomers')
+        .select(['id', 'name'])
+        .where('tenantId', '=', qctx.tenantId)
+        .where(
+          'id',
+          'in',
+          rows.map((row) => row.customerId),
+        )
+        .execute()
+    ).map((row) => [row.id, row.name]),
+  );
+  return rows.map((row) => ({ ...row, name: names.get(row.customerId) ?? '' }));
 }
 
 export const bonOverLimitQuery = {
@@ -254,6 +339,7 @@ export const bonOverLimitQuery = {
 
 export interface BonOverdueRow {
   readonly customerId: string;
+  readonly name: string;
   readonly bonOverdue: number;
   readonly bonDueAt: number;
 }
@@ -275,6 +361,7 @@ export async function bonOverdueHandler(
       if (row.bonOverdue > 0 && row.bonDueAt !== null) {
         rows.push({
           customerId: row.customerId,
+          name: '',
           bonOverdue: row.bonOverdue,
           bonDueAt: row.bonDueAt,
         });
@@ -282,7 +369,7 @@ export async function bonOverdueHandler(
     }
   }
   rows.sort((a, b) => a.bonDueAt - b.bonDueAt);
-  return { rows, nextCursor: null };
+  return { rows: await withNames(qctx, rows), nextCursor: null };
 }
 
 export const bonOverdueQuery = {
@@ -712,11 +799,18 @@ export interface SaleRow {
   readonly customerName: string | null;
   readonly customerPhone: string | null;
   readonly categoryId: string;
-  /** What was charged: the lines less the discount. */
+  /** What was charged: the lines less the discount, with its rounding. */
   readonly total: number;
   /** Taken off the lines; 0 without a discount. */
   readonly discount: number;
   readonly discountReason: string | null;
+  /** "Pembulatan" of a sale paid all in cash; negative rounds down, 0 when none. */
+  readonly rounding: number;
+  /**
+   * "Paket": the pakets its lines made up, each with what one saved (already off the total) and its
+   * items as they stood when it sold.
+   */
+  readonly pakets: readonly (SalePaket & { readonly items: readonly PaketItem[] })[];
   /** Left owing on bon when it was rung up; 0 when paid in full. */
   readonly bon: number;
   readonly pieces: number;
@@ -767,6 +861,13 @@ async function saleHandler(
     .where('tenantId', '=', qctx.tenantId)
     .orderBy('position')
     .execute();
+  const pakets = await salePaketsWithItems(
+    qctx.db,
+    qctx.tenantId,
+    input.saleId,
+    Number(sale.soldAt),
+    lines.map((line) => ({ itemId: line.itemId, unitPrice: Number(line.unitPrice) })),
+  );
   const customer =
     sale.customerId === null
       ? undefined
@@ -869,6 +970,8 @@ async function saleHandler(
         total: Number(sale.total),
         discount: Number(sale.discount),
         discountReason: sale.discountReason,
+        rounding: Number(sale.rounding),
+        pakets,
         bon: Number(sale.bon),
         pieces: Number(sale.pieces),
         soldBy: sale.soldBy,
@@ -963,16 +1066,7 @@ async function daySalesHandler(
 ): Promise<QueryPage<DaySaleRow>> {
   const sales = await qctx.db
     .selectFrom('salesSales')
-    .select([
-      'id',
-      'saleNumber',
-      'soldAt',
-      'customerId',
-      'soldBy',
-      'total',
-      'pieces',
-      'cancelledAt',
-    ])
+    .select(SALE_ROW_COLUMNS)
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('soldAt', '>=', input.from)
@@ -981,8 +1075,38 @@ async function daySalesHandler(
     .orderBy('id', 'desc')
     .limit(DAY_SALES_LIMIT + 1)
     .execute();
-  const shown = sales.slice(0, DAY_SALES_LIMIT);
-  if (shown.length === 0) return { rows: [], nextCursor: null };
+  return {
+    rows: await saleRows(sales.slice(0, DAY_SALES_LIMIT), qctx),
+    nextCursor: sales.length > DAY_SALES_LIMIT ? 'more' : null,
+  };
+}
+
+const SALE_ROW_COLUMNS = [
+  'id',
+  'saleNumber',
+  'soldAt',
+  'customerId',
+  'soldBy',
+  'total',
+  'pieces',
+  'cancelledAt',
+] as const;
+
+/** Sales as the Riwayat list shows them: items, customer, seller and what came back. */
+async function saleRows(
+  shown: readonly {
+    readonly id: string;
+    readonly saleNumber: string;
+    readonly soldAt: number | string;
+    readonly customerId: string | null;
+    readonly soldBy: string;
+    readonly total: number | string;
+    readonly pieces: number | string;
+    readonly cancelledAt: number | string | null;
+  }[],
+  qctx: Qctx,
+): Promise<DaySaleRow[]> {
+  if (shown.length === 0) return [];
   const ids = shown.map((sale) => sale.id);
   const customerIds = [
     ...new Set(shown.flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId]))),
@@ -1023,21 +1147,18 @@ async function daySalesHandler(
     itemNames.set(line.saleId, list);
   }
   const customerName = new Map(customers.map((row) => [row.id, row.name]));
-  return {
-    rows: shown.map((sale) => ({
-      id: sale.id,
-      saleNumber: sale.saleNumber,
-      soldAt: Number(sale.soldAt),
-      customerName: sale.customerId === null ? null : (customerName.get(sale.customerId) ?? null),
-      sellerName: names.get(sale.soldBy) ?? null,
-      total: Number(sale.total),
-      pieces: Number(sale.pieces),
-      itemNames: itemNames.get(sale.id) ?? [],
-      cancelled: sale.cancelledAt !== null,
-      returned: returnedOf.get(sale.id) ?? 0,
-    })),
-    nextCursor: sales.length > DAY_SALES_LIMIT ? 'more' : null,
-  };
+  return shown.map((sale) => ({
+    id: sale.id,
+    saleNumber: sale.saleNumber,
+    soldAt: Number(sale.soldAt),
+    customerName: sale.customerId === null ? null : (customerName.get(sale.customerId) ?? null),
+    sellerName: names.get(sale.soldBy) ?? null,
+    total: Number(sale.total),
+    pieces: Number(sale.pieces),
+    itemNames: itemNames.get(sale.id) ?? [],
+    cancelled: sale.cancelledAt !== null,
+    returned: returnedOf.get(sale.id) ?? 0,
+  }));
 }
 
 export const daySalesQuery = {
@@ -1147,6 +1268,88 @@ export const warrantiesQuery = {
   handler: warrantiesHandler,
 } as const;
 
+export const cashRoundingInput = z.object({}).strict();
+
+/** "Pembulatan tunai": the step this store rounds a sale paid all in cash to now. */
+async function cashRoundingHandler(
+  _input: z.output<typeof cashRoundingInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly step: CashRoundingStep }>> {
+  const step = await cashRoundingAt(qctx.db, qctx.tenantId, qctx.storeId ?? '', NOW);
+  return { rows: [{ step }], nextCursor: null };
+}
+
+export const cashRoundingQuery = {
+  name: 'cashRounding',
+  permission: SALES_PERMISSION.read,
+  input: cashRoundingInput,
+  handler: cashRoundingHandler,
+} as const;
+
+// ── pakets ("Paket": a few items at one price) ───────────────────────────────────────────────────
+
+export interface PaketItemRow {
+  readonly itemId: string;
+  readonly qty: number;
+  /** As the business's list names it now. */
+  readonly name: string;
+  /** The stock here; null for Jasa, which keeps none. */
+  readonly onHand: number | null;
+}
+
+export interface PaketRow extends Paket {
+  readonly items: readonly PaketItemRow[];
+  /** Taken off the list: no sale applies it. */
+  readonly archived: boolean;
+}
+
+export const paketsInput = z
+  .object({
+    /** Also those taken off the list, for the owner's settings. */
+    withArchived: z.boolean().default(false),
+  })
+  .strict();
+
+/** The business's pakets as they stand now, by name, each item with its name and stock here. */
+async function paketsHandler(
+  input: z.output<typeof paketsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<PaketRow>> {
+  const all = [...(await paketsAt(qctx.db, qctx.tenantId, null, NOW)).values()].filter(
+    (paket) => input.withArchived || !paket.archived,
+  );
+  const itemIds = [...new Set(all.flatMap((paket) => paket.items.map((item) => item.itemId)))];
+  const items = new Map<string, SaleItemRow>();
+  for (let at = 0; at < itemIds.length; at += MAX_SALE_LINES) {
+    const page = await saleItemsHandler({ itemIds: itemIds.slice(at, at + MAX_SALE_LINES) }, qctx);
+    for (const row of page.rows) items.set(row.id, row);
+  }
+  const stock = await stockHere(qctx, itemIds);
+  return {
+    rows: all
+      .map((paket) => ({
+        ...paket,
+        items: paket.items.map((item) => {
+          const row = items.get(item.itemId);
+          return {
+            ...item,
+            name: row?.name ?? '',
+            onHand: row?.service === true ? null : (stock.get(item.itemId) ?? 0),
+          };
+        }),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'id') || a.id.localeCompare(b.id)),
+    nextCursor: null,
+  };
+}
+
+export const paketsQuery = {
+  name: 'pakets',
+  permission: SALES_PERMISSION.read,
+  input: paketsInput,
+  handler: paketsHandler,
+} as const;
+
 export const saleByNumberInput = z
   .object({ saleNumber: z.string().trim().min(1).max(30) })
   .strict();
@@ -1158,18 +1361,15 @@ export const saleByNumberInput = z
 async function saleByNumberHandler(
   input: z.output<typeof saleByNumberInput>,
   qctx: Qctx,
-): Promise<QueryPage<{ readonly id: string; readonly soldAt: number }>> {
+): Promise<QueryPage<DaySaleRow>> {
   const row = await qctx.db
     .selectFrom('salesSales')
-    .select(['id', 'soldAt'])
+    .select(SALE_ROW_COLUMNS)
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('saleNumber', '=', input.saleNumber.toUpperCase())
     .executeTakeFirst();
-  return {
-    rows: row === undefined ? [] : [{ id: row.id, soldAt: Number(row.soldAt) }],
-    nextCursor: null,
-  };
+  return { rows: await saleRows(row === undefined ? [] : [row], qctx), nextCursor: null };
 }
 
 export const saleByNumberQuery = {
@@ -1218,4 +1418,111 @@ export const orderWordsQuery = {
   permission: SALES_PERMISSION.sell,
   input: orderWordsInput,
   handler: orderWordsHandler,
+} as const;
+
+// ── arrivedLate (returns and warranty claims that reached the server after their deadline) ──────
+// The server flags them (sales/arrived-late.ts); Perlu dicek names each with its sale, the deadline
+// it was made by and who made it.
+
+export interface ArrivedLateSaleRow {
+  /** The return's or the claim's id, which its flag names. */
+  readonly id: string;
+  readonly kind: 'return' | 'claim';
+  readonly saleId: string;
+  readonly saleNumber: string;
+  /** For a claim, the item claimed on; null for a return. */
+  readonly itemName: string | null;
+  /** When it was made, by the phone's clock. */
+  readonly at: number;
+  /** The deadline it was made by: the return days' or the warranty's end. */
+  readonly deadline: number | null;
+  readonly byName: string | null;
+}
+
+export const arrivedLateInput = z
+  .object({
+    returnIds: z.array(zUuid).max(500),
+    claimIds: z.array(zUuid).max(500),
+  })
+  .strict();
+
+export async function arrivedLateHandler(
+  input: z.output<typeof arrivedLateInput>,
+  qctx: Qctx,
+): Promise<QueryPage<ArrivedLateSaleRow>> {
+  const storeId = qctx.storeId ?? '';
+  const returns =
+    input.returnIds.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('salesReturns as r')
+          .innerJoin('salesSales as s', 's.id', 'r.saleId')
+          .select(['r.id', 'r.saleId', 's.saleNumber', 'r.returnedAt as at', 'r.returnedBy as by'])
+          .where('r.tenantId', '=', qctx.tenantId)
+          .where('r.storeId', '=', storeId)
+          .where('r.id', 'in', input.returnIds)
+          .execute();
+  const claims =
+    input.claimIds.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('salesWarrantyClaims as c')
+          .innerJoin('salesSales as s', 's.id', 'c.saleId')
+          .select([
+            'c.id',
+            'c.saleId',
+            'c.itemId',
+            's.saleNumber',
+            'c.claimedAt as at',
+            'c.claimedBy as by',
+          ])
+          .where('c.tenantId', '=', qctx.tenantId)
+          .where('c.storeId', '=', storeId)
+          .where('c.id', 'in', input.claimIds)
+          .execute();
+  const names = await userNames(
+    qctx.db,
+    [...returns, ...claims].map((row) => row.by),
+  );
+  const db = qctx.db as unknown as Kysely<SalesDatabase>;
+  const rows: ArrivedLateSaleRow[] = [];
+  for (const row of returns) {
+    rows.push({
+      id: row.id,
+      kind: 'return',
+      saleId: row.saleId,
+      saleNumber: row.saleNumber,
+      itemName: null,
+      at: Number(row.at),
+      deadline: await returnDeadline(db, qctx.tenantId, row.saleId),
+      byName: names.get(row.by) ?? null,
+    });
+  }
+  for (const row of claims) {
+    const line = await qctx.db
+      .selectFrom('salesSaleLines')
+      .select('name')
+      .where('saleId', '=', row.saleId)
+      .where('itemId', '=', row.itemId)
+      .where('tenantId', '=', qctx.tenantId)
+      .executeTakeFirst();
+    rows.push({
+      id: row.id,
+      kind: 'claim',
+      saleId: row.saleId,
+      saleNumber: row.saleNumber,
+      itemName: line?.name ?? null,
+      at: Number(row.at),
+      deadline: await claimDeadline(db, qctx.tenantId, row.saleId, row.itemId),
+      byName: names.get(row.by) ?? null,
+    });
+  }
+  return { rows, nextCursor: null };
+}
+
+export const arrivedLateQuery = {
+  name: 'arrivedLate',
+  permission: SALES_PERMISSION.read,
+  input: arrivedLateInput,
+  handler: arrivedLateHandler,
 } as const;

@@ -66,8 +66,10 @@ export interface OlseraImport {
   readonly shown: readonly PlanLine[];
   /** Units to import: new items and stock here. */
   readonly importing: number;
-  /** What the import will do, in words: the confirm's message and the result's second line. */
+  /** What the import will do, in words: the confirm's message. */
   readonly consequences: string;
+  /** The result's line under "N barang diimpor": the same, less the new items the title counts. */
+  readonly afterImport: string;
   /** Where the Olsera categories go, counted: "4 baru, 1 sudah ada". */
   readonly categorySummary: string;
   readonly progress: { readonly done: number; readonly total: number } | null;
@@ -137,7 +139,7 @@ function lineInputs(line: PlanLine, categoryId: string | null): ImportItemsInput
 }
 
 /** "25 barang baru, stok 2 barang di toko ini. 3 kategori baru. 4 dilewati, 3 perlu dicek." */
-function consequencesOf(plan: ImportPlan): string {
+function consequencesOf(plan: ImportPlan, imported = false): string {
   const newCategories = plan.categories.filter(
     (source) =>
       source.choice.kind === 'new' &&
@@ -151,7 +153,7 @@ function consequencesOf(plan: ImportPlan): string {
   const n = (count: number) => formatNumber(count);
   return [
     [
-      add > 0 ? ti('inventory.olsera.will.add', { count: n(add) }) : null,
+      add > 0 && !imported ? ti('inventory.olsera.will.add', { count: n(add) }) : null,
       here > 0 ? ti('inventory.olsera.will.here', { count: n(here) }) : null,
     ],
     [
@@ -415,6 +417,7 @@ export function useOlseraImport(): OlseraImport {
     shown,
     importing: plan === null ? 0 : plan.counts.add + plan.counts.here,
     consequences: plan === null ? '' : consequencesOf(plan),
+    afterImport: plan === null ? '' : consequencesOf(plan, true),
     categorySummary: plan === null ? '' : categorySummaryOf(plan),
     progress,
     result,

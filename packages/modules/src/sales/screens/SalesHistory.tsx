@@ -23,7 +23,7 @@ import {
   type,
 } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
 import { dayStart } from '../../money/kas.js';
@@ -48,11 +48,16 @@ import {
   useSearchedSales,
 } from '../history.js';
 import { tsales } from '../i18n.js';
+import { paketsSaving } from '../paket.js';
+import { paketLabel } from '../paket-copy.js';
 import { useSaleReceipt } from '../receipt-actions.js';
+import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
+import { useMoneyRuntime } from '../../money/runtime.js';
+import { CustomerPayStep } from './CustomerPayStep.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
 import { pickedLine, returnByLine, useSaleReturn, type SaleReturn } from '../sale-return.js';
-import type { SaleClaimRow, SaleReturnRow } from '../queries.js';
+import type { DaySaleRow, SaleClaimRow, SaleReturnRow } from '../queries.js';
 import { claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
@@ -99,6 +104,21 @@ export function SalesHistorySurface({
   const history = useSalesDay(now, day, setDay);
   const rows = useSearchedSales(history.all, text);
   const elsewhere = useSaleByNumber(text, history.all);
+  const found = rows.length === 0 && elsewhere !== null;
+  const saleRow = (row: DaySaleRow, when: string, rowTestID: string) => (
+    <AmountRow
+      key={row.id}
+      label={saleItemsLine(row)}
+      detail={`${row.saleNumber} · ${saleRowDetail(row, when)}`}
+      detailWide
+      flag={saleFlag(row, history.owed.get(row.id) ?? 0)}
+      value={row.total}
+      tone={row.cancelled ? 'struck' : undefined}
+      onPress={() => setOpened(row.id)}
+      freshId={row.id}
+      testID={rowTestID}
+    />
+  );
 
   useEffect(() => {
     onRegisterStep?.(
@@ -142,15 +162,18 @@ export function SalesHistorySurface({
           testID={testID}
         />
       </View>
-      <DayStepper
-        label={history.dayLabel}
-        previousLabel={tsales('sales.history.previousDay')}
-        nextLabel={tsales('sales.history.nextDay')}
-        onPrevious={history.previous}
-        onNext={history.next}
-        testID={testID}
-      />
-      {history.summary === null ? null : (
+      {/* A sale found by its number from another day: the day shown says nothing about it. */}
+      {found ? null : (
+        <DayStepper
+          label={history.dayLabel}
+          previousLabel={tsales('sales.history.previousDay')}
+          nextLabel={tsales('sales.history.nextDay')}
+          onPrevious={history.previous}
+          onNext={history.next}
+          testID={testID}
+        />
+      )}
+      {found || history.summary === null ? null : (
         <Text style={styles.summary} testID={`${testID}.summary`}>
           {history.summary}
         </Text>
@@ -162,16 +185,11 @@ export function SalesHistorySurface({
         testID={testID}
       >
         {({ more }) =>
-          rows.length === 0 && elsewhere !== null ? (
-            // A receipt number from another day: opened straight from the search.
-            <View style={styles.bleed}>
+          found && elsewhere !== null ? (
+            // A receipt number from another day: the same row as the day's, with its date.
+            <View>
               <Rows>
-                <ListRow
-                  primaryText={tsales('sales.history.byNumber', { number: elsewhere.saleNumber })}
-                  secondaryText={formatDateTime(elsewhere.soldAt)}
-                  onPress={() => setOpened(elsewhere.id)}
-                  testID={`${testID}.byNumber`}
-                />
+                {saleRow(elsewhere, formatDateTime(elsewhere.soldAt), `${testID}.byNumber`)}
               </Rows>
             </View>
           ) : history.all.length === 0 ? (
@@ -179,29 +197,22 @@ export function SalesHistorySurface({
           ) : rows.length === 0 ? (
             <EmptyState title={tsales('sales.history.noMatches')} testID={`${testID}.noMatches`} />
           ) : (
-            <View>
+            // The slot under the search does not scroll: the day's rows scroll in what is left of
+            // it, clipped above the tabs.
+            <ScrollView
+              style={styles.list}
+              contentContainerStyle={styles.listContent}
+              testID={`${testID}.list`}
+            >
               <Rows>
-                {rows.map((row) => (
-                  <AmountRow
-                    key={row.id}
-                    label={saleItemsLine(row)}
-                    detail={`${row.saleNumber} · ${saleRowDetail(row, formatTime(row.soldAt))}`}
-                    detailWide
-                    flag={saleFlag(row, history.owed.get(row.id) ?? 0)}
-                    value={row.total}
-                    tone={row.cancelled ? 'struck' : undefined}
-                    onPress={() => setOpened(row.id)}
-                    freshId={row.id}
-                    testID={`${testID}.row.${row.id}`}
-                  />
-                ))}
+                {rows.map((row) => saleRow(row, formatTime(row.soldAt), `${testID}.row.${row.id}`))}
               </Rows>
               {more ? (
                 <Text style={styles.muted} testID={`${testID}.more`}>
                   {tsales('sales.history.more')}
                 </Text>
               ) : null}
-            </View>
+            </ScrollView>
           )
         }
       </QueryView>
@@ -209,7 +220,7 @@ export function SalesHistorySurface({
   );
 }
 
-export type SaleStep = 'cancel' | 'return' | 'claim';
+export type SaleStep = 'cancel' | 'return' | 'claim' | 'pay';
 
 /** One sale as it was rung up: its lines, its payments, and the receipt again. */
 export function SaleDetailStep({
@@ -243,6 +254,22 @@ export function SaleDetailStep({
   const claim = useWarrantyClaim(saleId, now());
   const sale = receipt.sale;
   const change = sale === null ? 0 : receiptChange(sale);
+  const canTake = takesPayments(useMoneyRuntime().hasPermission);
+  // "Terima pembayaran" for what is still owed on its bon, the page's main step while it is.
+  const takesBon =
+    canTake && receipt.bonLeft > 0 && receipt.customerId !== null && cancel.cancelled === null;
+  if (over === 'pay' && sale !== null && takesBon) {
+    return (
+      <SaleBonPayStep
+        chrome={chrome}
+        customerId={receipt.customerId!}
+        customerName={sale.customerName ?? ''}
+        saleId={saleId}
+        onBack={() => onOver(null)}
+        testID={`${testID}.pay`}
+      />
+    );
+  }
   if (over === 'cancel' && sale !== null && cancel.status !== 'cancelled') {
     return (
       <CancelSaleStep
@@ -275,6 +302,12 @@ export function SaleDetailStep({
   }
   const giveBack = cancel.giveBack;
   const cashBack = giveBack !== null && giveBack.cashTotal > 0;
+  const dueText =
+    receipt.bonDueAt === null
+      ? undefined
+      : tsales(receipt.bonDueAt < now() ? 'sales.customerList.overdue' : 'sales.customerList.due', {
+          date: formatDate(receipt.bonDueAt),
+        });
   return (
     <FlowScreen
       chrome={chrome}
@@ -284,9 +317,11 @@ export function SaleDetailStep({
       primaryLabel={
         cashBack
           ? tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) })
-          : undefined
+          : takesBon
+            ? tsales('sales.customerList.pay')
+            : undefined
       }
-      onPrimary={cashBack ? cancel.giveCashBack : undefined}
+      onPrimary={cashBack ? cancel.giveCashBack : takesBon ? () => onOver('pay') : undefined}
       busy={cancel.runner.busy}
       errorCode={cancel.runner.errorCode ?? giveBackGoods.withdraw.runner.errorCode}
       onClearError={() => {
@@ -367,21 +402,38 @@ export function SaleDetailStep({
                   testID={`${testID}.line.${String(index)}`}
                 />
               ))}
+              {sale.discount === 0 && sale.rounding === 0 && sale.pakets.length === 0 ? null : (
+                <AmountRow
+                  label={tsales('sales.receipt.subtotal')}
+                  value={sale.total + paketsSaving(sale.pakets) + sale.discount - sale.rounding}
+                  testID={`${testID}.subtotal`}
+                />
+              )}
+              {sale.pakets.map((paket, at) => (
+                <AmountRow
+                  key={String(at)}
+                  label={paketLabel(paket)}
+                  value={-paket.saving * paket.count}
+                  signed
+                  testID={`${testID}.paket.${String(at)}`}
+                />
+              ))}
               {sale.discount === 0 ? null : (
-                <>
-                  <AmountRow
-                    label={tsales('sales.receipt.subtotal')}
-                    value={sale.total + sale.discount}
-                    testID={`${testID}.subtotal`}
-                  />
-                  <AmountRow
-                    label={tsales('sales.receipt.discount')}
-                    detail={sale.discountReason ?? undefined}
-                    value={-sale.discount}
-                    signed
-                    testID={`${testID}.discount`}
-                  />
-                </>
+                <AmountRow
+                  label={tsales('sales.receipt.discount')}
+                  detail={sale.discountReason ?? undefined}
+                  value={-sale.discount}
+                  signed
+                  testID={`${testID}.discount`}
+                />
+              )}
+              {sale.rounding === 0 ? null : (
+                <AmountRow
+                  label={tsales('sales.receipt.rounding')}
+                  value={sale.rounding}
+                  signed
+                  testID={`${testID}.rounding`}
+                />
               )}
               <AmountRow
                 label={tsales('sales.receipt.total')}
@@ -412,6 +464,7 @@ export function SaleDetailStep({
               {sale.bon > 0 ? (
                 <AmountRow
                   label={tsales('sales.receipt.bon')}
+                  detail={receipt.bonPaid.length === 0 ? dueText : undefined}
                   value={sale.bon}
                   testID={`${testID}.bon`}
                 />
@@ -430,6 +483,7 @@ export function SaleDetailStep({
               {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
                 <AmountRow
                   label={tsales('sales.history.detail.bonLeft')}
+                  detail={dueText}
                   value={receipt.bonLeft}
                   strong
                   testID={`${testID}.bonLeft`}
@@ -460,7 +514,10 @@ export function SaleDetailStep({
                 testID={`${testID}.claimOpen`}
               />
             ) : null}
-            {giveBackGoods.status === 'unavailable' || giveBackGoods.status === 'waiting' ? null : (
+            {/* While a cancel is asked, nothing is returned from it: the answer comes first. */}
+            {giveBackGoods.status === 'unavailable' ||
+            giveBackGoods.status === 'waiting' ||
+            cancel.status === 'waiting' ? null : (
               <TextButton
                 label={tsales('sales.return.action')}
                 onPress={() => onOver('return')}
@@ -481,6 +538,39 @@ export function SaleDetailStep({
         </>
       )}
     </FlowScreen>
+  );
+}
+
+/** "Terima pembayaran" for what one sale still owes on bon, through the screen's own Kas. */
+function SaleBonPayStep({
+  chrome,
+  customerId,
+  customerName,
+  saleId,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly customerId: string;
+  readonly customerName: string;
+  readonly saleId: string;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const owed = useCustomerBonOwed(customerId, customerName);
+  return (
+    <CustomerPayStep
+      chrome={chrome}
+      owed={
+        owed.status === 'ready'
+          ? { status: 'ready', data: owed.data.filter((row) => row.documentId === saleId) }
+          : owed
+      }
+      money={null}
+      doneNote={tsales('sales.bon.oldPaid')}
+      onDone={onBack}
+      testID={testID}
+    />
   );
 }
 
@@ -513,7 +603,7 @@ function CancelSaleStep({
         waiting ? undefined : own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')
       }
       primaryVariant={own ? 'destructive' : 'primary'}
-      onPrimary={waiting ? undefined : cancel.run}
+      onPrimary={waiting ? undefined : () => cancel.run(onBack)}
       primaryDisabled={empty}
       primaryHint={tsales('sales.cancel.reasonHint')}
       busy={cancel.runner.busy}
@@ -568,7 +658,8 @@ function ReturnSaleStep({
       }
       onPrimary={waiting ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
-      primaryHint={tsales('sales.return.reasonHint')}
+      // Names only what is still missing: with a reason written, the pieces.
+      primaryHint={returnHint(sale)}
       busy={sale.runner.busy || sale.withdraw.runner.busy}
       errorCode={sale.runner.errorCode ?? sale.withdraw.runner.errorCode}
       onClearError={() => {
@@ -662,13 +753,45 @@ function ReturnSaleStep({
         )}
       </View>
       <View style={styles.returnTotal}>
-        <Text style={styles.returnTotalLabel}>{tsales('sales.return.amount')}</Text>
-        <Text style={styles.returnTotalAmount} testID={`${testID}.amount`}>
-          {formatMoney(sale.amount)}
-        </Text>
+        {sale.paketNote === null ? null : (
+          <Text style={styles.paketNote} testID={`${testID}.paketBroken`}>
+            {sale.paketNote}
+          </Text>
+        )}
+        {/* The last line is what the counter acts on; any lines above it explain it. */}
+        {sale.totals.map((total, index) => (
+          <View key={total.key} style={styles.returnTotalRow}>
+            <Text
+              style={
+                index === sale.totals.length - 1 ? styles.returnTotalLabel : styles.returnPartLabel
+              }
+            >
+              {total.label}
+            </Text>
+            <Text
+              style={
+                index === sale.totals.length - 1
+                  ? styles.returnTotalAmount
+                  : styles.returnPartAmount
+              }
+              testID={`${testID}.${total.key}`}
+            >
+              {formatMoney(total.amount)}
+            </Text>
+          </View>
+        ))}
       </View>
     </FlowScreen>
   );
+}
+
+/** What the return still needs before it can go: the pieces, the reason, or both. */
+function returnHint(sale: Pick<SaleReturn, 'lines' | 'reason'>): string {
+  const picked = sale.lines.some((line) => line.qty > 0);
+  const reasoned = sale.reason.trim() !== '';
+  if (picked && !reasoned) return tsales('sales.return.reasonOnlyHint');
+  if (!picked && reasoned) return tsales('sales.return.pickHint');
+  return tsales('sales.return.reasonHint');
 }
 
 /** The returns already taken off a sale: who, when, why, which pieces and how much. */
@@ -953,16 +1076,23 @@ const styles = StyleSheet.create({
   askedLine: { ...type.body, color: color.text, paddingVertical: space.sm },
   // Rows run edge to edge, their text in line with the screen's.
   bleed: { marginHorizontal: -space.lg },
+  // A scroller clips what reaches past it: widened through the gutter and padded back, as List does.
+  list: { flex: 1, marginHorizontal: -space.lg },
+  listContent: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   returnLine: { paddingVertical: space.sm, gap: space.xs },
   returnTotal: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.border,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     paddingVertical: space.md,
+    gap: space.xs,
   },
+  // At a large font an amount that no longer fits beside its label moves under it, to the right.
+  returnTotalRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
-  returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600' },
+  returnPartLabel: { ...type.body, color: color.textMuted },
+  paketNote: { ...type.caption, color: color.textMuted },
+  returnPartAmount: { ...type.body, color: color.textMuted, marginLeft: 'auto' },
+  returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600', marginLeft: 'auto' },
   cancelled: {
     marginTop: space.md,
     padding: space.md,

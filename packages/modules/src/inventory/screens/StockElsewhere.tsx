@@ -14,7 +14,13 @@ export function StockElsewhereSection({
   onAsk,
   testID,
 }: {
-  readonly part: { readonly id: string; readonly name: string; readonly onHand: number };
+  readonly part: {
+    readonly id: string;
+    readonly name: string;
+    readonly onHand: number;
+    /** A Jasa keeps no stock: nothing to list or ask for. */
+    readonly service: boolean;
+  };
   /** Opens Minta barang filled for that store; absent where this place cannot open it. */
   readonly onAsk?: ((ask: StockAsk) => void) | undefined;
   readonly testID: string;

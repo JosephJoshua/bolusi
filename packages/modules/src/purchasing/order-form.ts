@@ -7,6 +7,7 @@ import type { PickOption } from '../screen-kit/pick-options.js';
 import { parseRupiah } from '../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, buysParts, type OrderStage } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
+import type { ItemPack } from '../inventory/item-pack.js';
 import {
   stillToCome,
   type OrderDetailRow,
@@ -18,8 +19,24 @@ import {
 export interface DraftLine {
   readonly itemId: string;
   readonly name: string;
+  /** In `pack`s when `inPacks`, else in pieces. */
   readonly qty: number;
+  /** The part's "Satuan beli" (or the one the order was written in); null when it has none. */
+  readonly pack: ItemPack | null;
+  /** Whether `qty` counts `pack`s. */
+  readonly inPacks: boolean;
 }
+
+/** Lines counted in pieces (a Tanya AI draft), as the form holds them. */
+export function linesInPieces(
+  lines: readonly { readonly itemId: string; readonly name: string; readonly qty: number }[],
+): readonly DraftLine[] {
+  return lines.map((line) => ({ ...line, pack: null, inPacks: false }));
+}
+
+/** The pieces a draft line orders. */
+export const linePieces = (line: Pick<DraftLine, 'qty' | 'pack' | 'inPacks'>): number =>
+  line.qty * (line.inPacks && line.pack !== null ? line.pack.size : 1);
 
 export interface OrderDraft {
   readonly supplierId: string | null;
@@ -48,25 +65,95 @@ export function draftOf(order: OrderDetailRow): OrderDraft {
   return {
     supplierId: order.supplierId,
     note: order.note ?? '',
-    lines: order.lines.map((line) => ({ itemId: line.itemId, name: line.name, qty: line.qty })),
+    lines: order.lines.map((line) => ({
+      itemId: line.itemId,
+      name: line.name,
+      qty: line.inPack === null ? line.qty : line.qty / line.inPack.size,
+      pack: line.inPack ?? line.itemPack,
+      inPacks: line.inPack !== null,
+    })),
   };
 }
 
-const clampQty = (qty: number): number => Math.min(MAX_LINE_QTY, Math.max(1, Math.round(qty)));
+/** A line's count within what an order holds: at most MAX_LINE_QTY pieces, in packs too. */
+const clampQty = (qty: number, line: Pick<DraftLine, 'pack' | 'inPacks'>): number =>
+  Math.min(
+    line.inPacks && line.pack !== null ? Math.floor(MAX_LINE_QTY / line.pack.size) : MAX_LINE_QTY,
+    Math.max(1, Math.round(qty)),
+  );
 
 /** A part added; one already on the order gets one more instead of a second line. */
-export function addLine(draft: OrderDraft, item: { id: string; name: string }): OrderDraft {
+export function addLine(
+  draft: OrderDraft,
+  item: { readonly id: string; readonly name: string; readonly pack: ItemPack | null },
+): OrderDraft {
   const at = draft.lines.findIndex((line) => line.itemId === item.id);
   if (at >= 0) return setQty(draft, item.id, draft.lines[at]!.qty + 1);
   if (draft.lines.length >= MAX_ORDER_LINES) return draft;
-  return { ...draft, lines: [...draft.lines, { itemId: item.id, name: item.name, qty: 1 }] };
+  // A part the supplier sells in packs is ordered in packs unless switched.
+  const line = { itemId: item.id, name: item.name, qty: 1, pack: item.pack };
+  return { ...draft, lines: [...draft.lines, { ...line, inPacks: item.pack !== null }] };
+}
+
+/** The line switched between pieces and packs, keeping about the same pieces. */
+export function setLineUnit(draft: OrderDraft, itemId: string, inPacks: boolean): OrderDraft {
+  return {
+    ...draft,
+    lines: draft.lines.map((line) => {
+      if (line.itemId !== itemId || line.pack === null || line.inPacks === inPacks) return line;
+      const qty = inPacks ? line.qty / line.pack.size : line.qty * line.pack.size;
+      return { ...line, inPacks, qty: clampQty(Math.max(1, qty), { pack: line.pack, inPacks }) };
+    }),
+  };
+}
+
+/** "Jumlah", or "Jumlah Pak" while the line counts packs. */
+export function lineQtyLabel(line: Pick<DraftLine, 'pack' | 'inPacks'>): string {
+  return line.inPacks && line.pack !== null
+    ? tp('purchasing.bill.packQty', { pack: line.pack.name })
+    : tp('purchasing.form.qty');
+}
+
+/** "3 Pak = 30 pcs" while the line counts packs; null in pieces. */
+export function linePiecesText(line: Pick<DraftLine, 'qty' | 'pack' | 'inPacks'>): string | null {
+  if (!line.inPacks || line.pack === null) return null;
+  return tp('purchasing.bill.packPieces', {
+    qty: line.qty,
+    pack: line.pack.name,
+    pieces: linePieces(line),
+  });
+}
+
+/** "Satuan" or "Pak isi 10": the line's choice, offered only for a part with a pack. */
+export function lineUnits(
+  line: Pick<DraftLine, 'pack'>,
+): readonly { readonly value: 'piece' | 'pack'; readonly label: string }[] {
+  if (line.pack === null) return [];
+  return [
+    { value: 'piece', label: tp('purchasing.bill.unitPiece') },
+    {
+      value: 'pack',
+      label: tp('purchasing.bill.unitPack', { pack: line.pack.name, size: line.pack.size }),
+    },
+  ];
+}
+
+/** An ordered line's count: "3 Pak (30 pcs)" when ordered in packs, else "30 pcs". */
+export function orderedQtyText(line: Pick<OrderLineRow, 'qty' | 'inPack'>): string {
+  return line.inPack === null
+    ? tp('purchasing.order.qty', { qty: line.qty })
+    : tp('purchasing.order.packQty', {
+        packs: line.qty / line.inPack.size,
+        pack: line.inPack.name,
+        qty: line.qty,
+      });
 }
 
 export function setQty(draft: OrderDraft, itemId: string, qty: number): OrderDraft {
   return {
     ...draft,
     lines: draft.lines.map((line) =>
-      line.itemId === itemId ? { ...line, qty: clampQty(qty) } : line,
+      line.itemId === itemId ? { ...line, qty: clampQty(qty, line) } : line,
     ),
   };
 }
@@ -97,7 +184,11 @@ export function orderInput(draft: OrderDraft, place: boolean) {
   return {
     supplierId: draft.supplierId ?? '',
     note: draft.note.trim() === '' ? null : draft.note.trim(),
-    lines: draft.lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+    lines: draft.lines.map((line) => ({
+      itemId: line.itemId,
+      qty: linePieces(line),
+      inPack: line.inPacks ? line.pack : null,
+    })),
     place,
   };
 }
@@ -247,12 +338,24 @@ export function receiveLines<L extends Pick<OrderLineRow, 'itemId' | 'name' | 'q
   };
 }
 
-export function receiveHint(line: Pick<OrderLineRow, 'qty' | 'received'>, count: number): string {
+export function receiveHint(
+  line: Pick<OrderLineRow, 'qty' | 'received'> & { readonly inPack?: ItemPack | null },
+  count: number,
+): string {
   const extra = line.received + count - line.qty;
   if (extra > 0) return tp('purchasing.receive.over', { extra });
+  // Ordered in packs, the count still arrives in pieces: both are named.
+  const qty =
+    line.inPack == null
+      ? String(line.qty)
+      : tp('purchasing.order.packQty', {
+          packs: line.qty / line.inPack.size,
+          pack: line.inPack.name,
+          qty: line.qty,
+        });
   return line.received === 0
-    ? tp('purchasing.receive.ordered', { qty: line.qty })
-    : tp('purchasing.receive.orderedSoFar', { qty: line.qty, received: line.received });
+    ? tp('purchasing.receive.ordered', { qty })
+    : tp('purchasing.receive.orderedSoFar', { qty, received: line.received });
 }
 
 /** One event in an order's history, as phone and PC draw it (`Timeline`). */

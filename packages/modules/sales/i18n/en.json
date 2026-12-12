@@ -11,9 +11,11 @@
     "checkoutOpened": "Cart opened for QRIS",
     "saleReturned": "Goods returned",
     "warrantySet": "Warranty set",
+    "cashRoundingSet": "Cash rounding set",
     "warrantyClaimed": "Warranty claim",
     "orderWordLearned": "Buyer’s words matched",
-    "serviceTakenBack": "Service taken back"
+    "serviceTakenBack": "Service taken back",
+    "paketSet": "Paket set"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -32,6 +34,7 @@
     "noPrice": "The item has no sell price yet.",
     "wrongPrice": "The price does not match the store’s sell price.",
     "wrongTotal": "The sale total does not add up.",
+    "wrongRounding": "The cash rounding does not match the store’s setting.",
     "saleNotFound": "The sale is not in this store.",
     "alreadySettled": "This sale is already paid in full.",
     "notCharged": "The sale is not charged in full.",
@@ -58,7 +61,9 @@
     "pastWarranty": "This item’s warranty is over.",
     "notThisClaim": "The stock move does not match the warranty claim.",
     "notTakenBack": "A return or cancel must bring its items back and take their charge off.",
-    "notSold": "A sale must take each of its items out of stock."
+    "notSold": "A sale must take each of its items out of stock.",
+    "wrongPaket": "A paket on the sale does not match the paket list.",
+    "staleCategories": "The price category list was changed on another device. Open the latest list and make your change again."
   },
   "category": {
     "umum": "Umum"
@@ -94,7 +99,7 @@
     "bonDaysUnit": "days",
     "bonDaysHint": "Past this, the bon goes to Perlu dicek and the customer gets no new bon.",
     "bonDaysInvalid": "Enter 1 to 365 days.",
-    "bonDaysShort": "Bon\u00a0{days}\u00a0days"
+    "bonDaysShort": "Bon {days} days"
   },
   "discard": {
     "title": "Leave without saving?",
@@ -144,10 +149,12 @@
   "sell": {
     "title": "Sell",
     "search": "Search item or phone model",
+    "searchShort": "Item, phone model",
     "customer": "Customer",
     "anyone": "Walk-in, no name",
     "pickCustomer": "Pick",
     "changeCustomer": "Change",
+    "sellToWaits": "Finish this cart first, then pick {name} as the customer.",
     "buysAt": "{category} prices",
     "inCart": "{count} in cart",
     "add": "Add {name}",
@@ -159,6 +166,9 @@
     "notInBarang": "“{name}” is not in Barang yet.",
     "addToBarang": "Add to Barang",
     "newItemAdded": "{name} is in the cart.",
+    "scan": "Scan barcode",
+    "scanAdded": "{name} is in the cart.",
+    "newItemNext": "Next",
     "stock": "Stock {stock}",
     "service": "Jasa",
     "addShort": "Add",
@@ -166,12 +176,13 @@
   },
   "checkout": {
     "changeLine": "Change {amount}",
+    "qrLine": "Pay by QRIS. Change the method below.",
     "title": "Payment",
     "items": "Items",
     "addMore": "Add items",
     "qty": "Quantity",
     "remove": "Remove",
-    "each": "{price} each",
+    "each": "{price}\u00a0each",
     "total": "Total",
     "payment": "Paid with",
     "noPrice": "No {category} price yet. Ask an owner to set it in Items.",
@@ -212,6 +223,7 @@
     "new": "New sale"
   },
   "customers": {
+    "loadFailed": "The customer list could not be loaded.",
     "title": "Pick customer",
     "search": "Search name or phone",
     "anyone": "Walk-in, no name",
@@ -238,7 +250,12 @@
   "customerList": {
     "title": "Customers",
     "search": "Search name or phone",
+    "searchShort": "Name or phone number",
     "empty": "No customers yet",
+    "showAll": "All",
+    "showOwing": "Owing",
+    "noneOwing": "Every customer has paid up.",
+    "shown": "Show",
     "repairs": "{count} repairs",
     "purchases": "{count} purchases",
     "col": {
@@ -248,7 +265,8 @@
       "repairs": "Repairs",
       "purchases": "Purchases",
       "lastAt": "Last visit",
-      "owed": "Unpaid"
+      "owed": "Unpaid",
+      "deposit": "Deposit"
     },
     "since": "Since {date}",
     "category": "Price category",
@@ -259,7 +277,9 @@
     "bought": "Purchases",
     "chooseCategory": "Price category",
     "bonTitle": "Credit limit",
-    "bonUseCategory": "Use the category limit",
+    "bonModeNone": "No bon",
+    "bonModeOwn": "Own limit",
+    "bonModeCategory": "Category limit",
     "save": "Save",
     "categorySaved": "Price category changed.",
     "bonSaved": "Credit limit changed.",
@@ -279,21 +299,25 @@
       "keep": "Stay here"
     },
     "edit": "Change name or number",
-    "editTitle": "Name and phone number",
+    "editTitle": "Edit customer",
     "editSaved": "Customer details changed.",
     "phoneKept": "The number can be changed but not removed.",
     "owed": "Unpaid",
     "owedTotal": "Total",
     "pay": "Take payment",
+    "sell": "Sell to this customer",
     "paid": "Payment taken.",
     "owedRepair": "Servisan {number}",
     "owedSale": "Bon {number}",
     "nothingOwed": "Everything is paid.",
-    "bonOver": "Over the bon limit of {limit}.",
+    "bonOver": "{amount} over the bon limit.",
     "owedShort": "Unpaid {amount}",
     "due": "Due {date}",
     "overdue": "Overdue since {date}",
-    "sendBill": "Send bill"
+    "sendBill": "Send bill",
+    "showDeposit": "With deposit",
+    "noneDeposit": "No customer has a deposit.",
+    "depositShort": "Deposit {amount}"
   },
   "receipt": {
     "bon": "Bon",
@@ -305,6 +329,7 @@
     "change": "Change",
     "refund": "Refunded",
     "lineDetail": "{qty} x {price}",
+    "returnPolicy": "Goods may be returned within {days} days with this receipt.",
     "thanks": "Thank you.",
     "messageTitle": "Receipt {number} from {store}",
     "messageLine": "{name}\n{detail} = {amount}",
@@ -332,6 +357,7 @@
     "openSettings": "Open settings",
     "subtotal": "Subtotal",
     "discount": "Discount",
+    "rounding": "Rounding",
     "bluetoothHint": "Sale receipts from this phone print straight on the Bluetooth printer picked here. If none is picked, they go through the phone’s print dialog.",
     "bluetoothNone": "This phone prints receipts through the print dialog.",
     "bluetoothNearby": "Bluetooth printers",
@@ -354,8 +380,10 @@
     "limit": "Bon limit {amount}",
     "raise": "An owner can raise the bon limit on the customer’s page.",
     "paidNow": "Paid now {amount}",
-    "overdue": "Bon of {amount} is past due. Settle it before giving new bon.",
-    "overdueAllowed": "Bon of {amount} is past due. A new bon can still be given and goes to Perlu dicek."
+    "overdue": "Bon of {amount} is past due. A new bon can be given once it is paid.",
+    "overdueAllowed": "Bon of {amount} is past due. A new bon will wait in Perlu dicek.",
+    "payOld": "Settle bon",
+    "oldPaid": "Bon payment received."
   },
   "history": {
     "bonOwed": "On bon {amount}",
@@ -391,7 +419,6 @@
     },
     "andMore": "{name} and {count} more",
     "summary": "{count} sales · {amount}",
-    "byNumber": "Sale {number}",
     "openSale": "Open the sale"
   },
   "discount": {
@@ -419,7 +446,7 @@
     "title": "Cancel sale",
     "action": "Cancel sale",
     "reason": "Reason",
-    "hint": "The items go back into stock and the money goes back to the customer. This can’t be undone.",
+    "hint": "Goods go back to stock. The money is given back to the customer in the next step. This cannot be undone.",
     "ask": "Ask for approval",
     "waiting": "Waiting for the cancel to be approved.",
     "rejected": "Cancel turned down: {note}",
@@ -433,6 +460,7 @@
     "reasonHint": "Write why the sale is cancelled."
   },
   "return": {
+    "paketBroken": "The {amount} off for {name} no longer applies: it is no longer whole.",
     "title": "Return goods",
     "action": "Return goods",
     "hint": "Damaged items go to Rusak, the rest back into stock.",
@@ -441,7 +469,11 @@
     "damaged": "Damaged",
     "reason": "Reason",
     "reasonHint": "Pick the items and write why they came back.",
-    "amount": "Given back",
+    "pickHint": "Pick the items that came back.",
+    "reasonOnlyHint": "Write why they came back.",
+    "amount": "Money given back",
+    "worth": "Return value",
+    "reducesBon": "Lowers the bon",
     "ask": "Ask for approval",
     "waiting": "Waiting for the return to be approved.",
     "rejected": "Return turned down: {note}",
@@ -457,6 +489,56 @@
     "none": "Everything on this sale has been returned.",
     "approvalTitleOf": "Return of {count} items from {number}",
     "byAsked": "Asked by {asker}, approved by {name}"
+  },
+  "paket": {
+    "times": "{name} ×{count}",
+    "open": "Paket",
+    "pickTitle": "Pick a paket",
+    "pickHint": "The paket price applies once all its items are in the cart.",
+    "row": "{name} off",
+    "notOffered": "Not offered at {category} prices",
+    "added": "{name} added to the cart."
+  },
+  "pakets": {
+    "title": "Paket",
+    "summary": "Several items at one price",
+    "hint": "Several items sold together at one price. Once all its items are in the cart, the paket price applies by itself.",
+    "empty": "No paket yet.",
+    "add": "Add paket",
+    "newTitle": "New paket",
+    "editTitle": "Edit paket",
+    "name": "Paket name",
+    "namePlaceholder": "For example: New phone paket",
+    "items": "In the paket",
+    "addItem": "Add item",
+    "pickItem": "Pick an item",
+    "qtyOf": "How many {name}",
+    "remove": "Remove",
+    "price": "Paket price",
+    "normal": "Normal price {normal}",
+    "saving": "Normal price {normal} · saves {saving}",
+    "noPrice": "{name} has no Umum price yet.",
+    "nameMissing": "Enter the paket name.",
+    "needItems": "A paket holds 2 items at least.",
+    "priceMissing": "Enter the paket price.",
+    "tooHigh": "The paket price must be below its normal price ({amount}).",
+    "save": "Save",
+    "saved": "Paket saved.",
+    "archive": "Archive paket",
+    "restore": "Put back on the list",
+    "archivedNote": "Paket archived.",
+    "restoredNote": "Paket back on the list.",
+    "archived": "Archived",
+    "full": "A paket holds at most {max} items."
+  },
+  "rounding": {
+    "title": "Cash rounding",
+    "summary": "Cash sale totals are rounded",
+    "hint": "A sale paid entirely in cash is rounded to the nearest step. QRIS, transfers and bon are not rounded.",
+    "none": "No rounding",
+    "detail": "Cash, to the nearest {step}",
+    "save": "Save",
+    "saved": "Cash rounding saved."
   },
   "warranty": {
     "title": "Warranty",
@@ -511,6 +593,7 @@
     "said": "Read as: {said}",
     "saidColour": "Read as: {said}, {colour}",
     "learned": "Same as an earlier order",
+    "overStock": "{stock}, less than ordered",
     "notFound": "Item not found",
     "leftOut": "Left out",
     "change": "Change",
@@ -543,6 +626,11 @@
     "total": "Total: {amount}",
     "thanks": "Thank you."
   },
+  "approval": {
+    "customer": "Customer: {name}",
+    "reduces": "Lowers the bon by {amount}",
+    "refunds": "Given back to the customer {amount}"
+  },
   "invoice": {
     "print": "Print invoice",
     "printed": "Invoice printed.",
@@ -572,5 +660,27 @@
     "issuedBy": "Issued by",
     "copyStore": "Store copy",
     "copyBuyer": "Buyer copy"
+  },
+  "deposit": {
+    "label": "Deposit left",
+    "none": "None",
+    "take": "Take a deposit",
+    "add": "Add",
+    "giveBack": "Give back",
+    "title": "Take a deposit",
+    "amountHint": "Enter the amount left with the store.",
+    "save": "Save deposit {amount}",
+    "saveEmpty": "Save deposit",
+    "taken": "Deposit taken.",
+    "backTitle": "Give the deposit back",
+    "backAmount": "Amount given back",
+    "backReason": "Reason",
+    "backSave": "Give back {amount}",
+    "backSaveEmpty": "Give the deposit back",
+    "backAmountHint": "Enter the amount given back.",
+    "backTooMuch": "More than the deposit left, {amount}.",
+    "backReasonHint": "Write the reason.",
+    "backCash": "Given back in cash from the drawer.",
+    "givenBack": "Deposit given back."
   }
 }

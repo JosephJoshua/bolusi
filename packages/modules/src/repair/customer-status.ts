@@ -41,7 +41,8 @@ const numOrNull = (value: number | string | null): number | null =>
 
 /**
  * When the page stops showing the servisan: a while after its warranty ends, or after the phone went
- * home when it has none. Null while the phone is in the store.
+ * home when it has none. Null while the phone is in the store. Pass no repair types for a servisan
+ * that has no warranty (cancelled).
  */
 export function statusPageEndsAt(
   repairTypes: readonly Pick<RecordedRepairType, 'warrantyDays'>[],
@@ -49,6 +50,20 @@ export function statusPageEndsAt(
 ): number | null {
   if (returnedAt === null) return null;
   return (warrantyUntil(repairTypes, returnedAt) ?? returnedAt) + STATUS_PAGE_GRACE_MS;
+}
+
+/** A phone let go of (Lepas HP) or lost: the page ends a while after that, as with no warranty. */
+function closedPageEndsAt(
+  ticket: { readonly location: string; readonly updatedAt: number | string },
+  events: readonly { readonly kind: string; readonly at: number | string }[],
+): number | null {
+  if (ticket.location !== 'released' && ticket.location !== 'lost') return null;
+  const closing = events
+    .filter(
+      (event) => event.kind === REPAIR_OP.deviceReleased || event.kind === REPAIR_OP.deviceLost,
+    )
+    .at(-1);
+  return num(closing?.at ?? ticket.updatedAt) + STATUS_PAGE_GRACE_MS;
 }
 
 export type CustomerStatusRead =
@@ -97,7 +112,8 @@ export async function readCustomerStatus(
   // A handover an owner took back leaves the first handover's time on the record (the warranty
   // counts from it once the phone goes home again), but the phone is in the store.
   const returnedAt = ticket.location === 'in_store' ? null : numOrNull(ticket.returnedAt);
-  const endsAt = statusPageEndsAt(repairTypes, returnedAt);
+  // Only a repaired phone carries a warranty that keeps the page up.
+  const endsAt = statusPageEndsAt(ticket.outcome === 'repaired' ? repairTypes : [], returnedAt);
   if (endsAt !== null && now > endsAt) return { kind: 'ended' };
 
   const [events, proposals, settings] = await Promise.all([
@@ -124,6 +140,9 @@ export async function readCustomerStatus(
       .where('storeId', '=', lookup.storeId)
       .executeTakeFirst(),
   ]);
+
+  const closedEndsAt = closedPageEndsAt(ticket, events);
+  if (closedEndsAt !== null && now > closedEndsAt) return { kind: 'ended' };
 
   // A slip taken back never happened, as far as the customer is concerned.
   const undone = new Set(

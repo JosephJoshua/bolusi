@@ -41,12 +41,19 @@ async function arrived(seed: number) {
     a.storeOwnerId,
   )) as { transferId: string };
   let seq = 1;
-  for (const op of await a.ownOps()) {
-    const declared = inventoryModule.operations[op.type];
-    if (op.storeId === null || declared?.otherStore?.(op.payload) === b.storeId) {
-      await b.deliverPulled(op, seq++);
+  let gudangSeq = 1;
+  const seen = new Set<string>();
+  /** Brings `from`'s ops that reach `to` down to it, each once. */
+  const sync = async (from: RepairHarness, to: RepairHarness) => {
+    for (const op of await from.ownOps()) {
+      const declared = inventoryModule.operations[op.type];
+      const reaches = op.storeId === null || declared?.otherStore?.(op.payload) === to.storeId;
+      if (!reaches || seen.has(`${to.storeId}:${op.id}`)) continue;
+      seen.add(`${to.storeId}:${op.id}`);
+      await to.deliverPulled(op, to === b ? seq++ : gudangSeq++);
     }
-  }
+  };
+  await sync(a, b);
   await b.runInventory(
     'receiveTransfer',
     { transferId, lines: [{ itemId: lcd, qty: 4 }], note: null },
@@ -71,7 +78,7 @@ async function arrived(seed: number) {
   const account = async () =>
     (await b.purchasingQuery('gudangAccount', { gudangId: a.storeId }, b.ownerId))
       .rows[0] as GudangAccountDetailRow;
-  return { a, b, lcd, transferId, priced, account };
+  return { a, b, lcd, transferId, priced, account, sync };
 }
 
 describe('what a store owes its Gudang', () => {
@@ -123,16 +130,14 @@ describe('what a store owes its Gudang', () => {
     expect(after.payments[0]).toMatchObject({ voidReason: 'Salah ketik' });
   });
 
-  test('parts sent back to the Gudang lower what is owed, at the cost frozen as they left', async () => {
-    const { a, b, lcd, priced, account } = await arrived(7604);
+  test('parts sent back to the Gudang lower what is owed as the Gudang takes them in, at the cost frozen as they left', async () => {
+    const { a, b, lcd, priced, account, sync } = await arrived(7604);
     await priced(138_000);
     const { transferId: back } = (await b.runInventory(
       'sendTransfer',
-      { toStoreId: a.storeId, note: 'Salah tipe', lines: [{ itemId: lcd, qty: 1 }] },
+      { toStoreId: a.storeId, note: 'Salah tipe', lines: [{ itemId: lcd, qty: 2 }] },
       b.storeOwnerId,
     )) as { transferId: string };
-    // Until the server freezes the send's cost, it lowers nothing.
-    expect(await account()).toMatchObject({ received: 552_000, returned: 0, owed: 552_000 });
     const sent = (await b.ownOps()).find((op) => op.type === 'inventory.stock_sent')!;
     await b.deliverPulled(
       {
@@ -147,14 +152,65 @@ describe('what a store owes its Gudang', () => {
       } as SignedOperation,
       100,
     );
+    // Parts on their way lower nothing: they may yet come back, or be lost.
+    expect(await account()).toMatchObject({ received: 552_000, returned: 0, owed: 552_000 });
+
+    // The Gudang counts one in: only that one is credited.
+    await sync(b, a);
+    await a.runInventory(
+      'receiveTransfer',
+      { transferId: back, lines: [{ itemId: lcd, qty: 1 }], note: null },
+      a.storeOwnerId,
+    );
+    await sync(a, b);
     const now = await account();
     expect(now).toMatchObject({ received: 552_000, returned: 138_000, owed: 414_000 });
     expect(now.arrivals).toContainEqual(
       expect.objectContaining({ transferId: back, amount: -138_000, sentBack: true }),
     );
 
-    // A Kiriman cancelled before it arrived lowers nothing.
-    await b.runInventory('cancelTransfer', { transferId: back, reason: 'Batal' }, b.storeOwnerId);
+    // The other one settled back onto the store's shelf lowers nothing.
+    await b.runInventory(
+      'settleTransfer',
+      { transferId: back, reason: null, lines: [{ itemId: lcd, outcome: 'back', qty: 1 }] },
+      b.storeOwnerId,
+    );
+    expect(await account()).toMatchObject({ returned: 138_000, owed: 414_000 });
+
+    // A voided arrival at the Gudang takes its credit away again.
+    const arrivalId = (
+      await b.db
+        .selectFrom('inventoryTransferArrivals')
+        .select('id')
+        .where('transferId', '=', back)
+        .executeTakeFirstOrThrow()
+    ).id;
+    await a.runInventory(
+      'voidTransferArrival',
+      { transferId: back, arrivalId, reason: 'Salah hitung' },
+      a.storeOwnerId,
+    );
+    await sync(a, b);
+    expect(await account()).toMatchObject({ returned: 0, owed: 552_000 });
+  });
+
+  test('parts lost on the way back to the Gudang lower nothing', async () => {
+    const { a, b, lcd, priced, account } = await arrived(7606);
+    await priced(138_000);
+    const { transferId: back } = (await b.runInventory(
+      'sendTransfer',
+      { toStoreId: a.storeId, note: null, lines: [{ itemId: lcd, qty: 1 }] },
+      b.storeOwnerId,
+    )) as { transferId: string };
+    await b.runInventory(
+      'settleTransfer',
+      {
+        transferId: back,
+        reason: 'Hilang di kapal',
+        lines: [{ itemId: lcd, outcome: 'lost', qty: 1 }],
+      },
+      b.storeOwnerId,
+    );
     expect(await account()).toMatchObject({ returned: 0, owed: 552_000 });
   });
 

@@ -51,6 +51,7 @@ import {
 } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
 import { MAX_NOTA_WORD, notaWord } from './nota-match.js';
+import { zItemPack } from '../inventory/item-pack.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
 
 const zQty = z.number().int().min(1).max(MAX_LINE_QTY);
@@ -77,9 +78,15 @@ const zOrderLines = z
       .object({
         itemId: zUuidV7,
         name: z.string().trim().min(1).max(MAX_LINE_NAME),
+        /** Always pieces. */
         qty: zQty,
+        /** Ordered in this pack ("Satuan beli"): `qty` is a whole number of them. Absent = pieces. */
+        inPack: zItemPack.optional(),
       })
-      .strict(),
+      .strict()
+      .refine((line) => line.inPack === undefined || line.qty % line.inPack.size === 0, {
+        message: 'not whole packs',
+      }),
   )
   .min(1)
   .max(MAX_ORDER_LINES)

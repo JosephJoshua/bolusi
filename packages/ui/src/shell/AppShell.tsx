@@ -34,6 +34,7 @@ import { useStamp } from '../motion.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
 import { RevealProvider, useKeyboardLift, useRevealingScroll } from './keyboard.js';
 import { ScrollLockContext } from './scroll-lock.js';
+import { useViewport } from '../viewport.js';
 import {
   ShellBannerProvider,
   ShellTabsProvider,
@@ -159,6 +160,9 @@ const styles = StyleSheet.create({
   },
   titleRoot: { ...type.title, color: color.text, flex: 1 },
   titleDetail: { ...type.heading, color: color.text, flex: 1 },
+  // A record name that would take three lines at heading size ("Softcase Apple iPhone 13 Hitam" at
+  // large text) steps down one size, so the header stays two lines at most.
+  titleDetailLong: { ...type.bodyBold, color: color.text, flex: 1 },
   titleWithChip: {
     flex: 1,
     flexDirection: 'row',
@@ -249,6 +253,17 @@ function StampedTitle({
   );
 }
 
+/**
+ * Whether a detail title would need a third line at heading size beside the back button, sync chip
+ * and avatar. An estimate (an average glyph is about 0.55 of the font size), so the size is settled
+ * before the first frame rather than jumping after a measurement.
+ */
+export function detailTitleTooLong(title: string, width: number, textScale: number): boolean {
+  const room = width - 3 * touch.min - 2 * space.md;
+  const perLine = Math.max(1, Math.floor(room / (0.55 * type.heading.fontSize * textScale)));
+  return title.length > 2 * perLine;
+}
+
 export function AppShell({
   title,
   titleVariant: titleVariantProp,
@@ -272,6 +287,13 @@ export function AppShell({
   // A screen whose state has no action passes `null`: no empty bar is drawn for it.
   const hasAction = bottomAction !== undefined && bottomAction !== null && bottomAction !== false;
   const titleVariant = titleVariantProp ?? (onBack === undefined ? 'root' : 'detail');
+  const viewport = useViewport();
+  const titleStyle =
+    titleVariant === 'root'
+      ? styles.titleRoot
+      : detailTitleTooLong(title, viewport.width, viewport.textScale)
+        ? styles.titleDetailLong
+        : styles.titleDetail;
   const [locks, setLocks] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
   const scrollLock = useMemo(
@@ -336,24 +358,12 @@ export function AppShell({
                     testID={`${testID}.title`}
                   />
                 ) : titleChip === undefined || titleChip === null ? (
-                  <Text
-                    testID={`${testID}.title`}
-                    style={[
-                      titleVariant === 'root' ? styles.titleRoot : styles.titleDetail,
-                      ...titleEdges,
-                    ]}
-                  >
+                  <Text testID={`${testID}.title`} style={[titleStyle, ...titleEdges]}>
                     {title}
                   </Text>
                 ) : (
                   <View style={[styles.titleWithChip, ...titleEdges]}>
-                    <Text
-                      testID={`${testID}.title`}
-                      style={[
-                        titleVariant === 'root' ? styles.titleRoot : styles.titleDetail,
-                        styles.titleBesideChip,
-                      ]}
-                    >
+                    <Text testID={`${testID}.title`} style={[titleStyle, styles.titleBesideChip]}>
                       {title}
                     </Text>
                     {titleChip}

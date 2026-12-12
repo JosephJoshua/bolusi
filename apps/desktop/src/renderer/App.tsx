@@ -545,10 +545,15 @@ function LiveCounter({
                 if (needsApprovalPin(error)) throw error;
                 return 'unavailable';
               }),
+            // So is Pajak's settings.
             tax: (settings) =>
-              client
-                .call<'saved' | ChartsFailure>('assistant.tax', userId, settings)
-                .catch((): ChartsFailure => 'unavailable'),
+              retryAfterDecision(
+                () => client.call<'saved' | ChartsFailure>('assistant.tax', userId, settings),
+                (about) => askDecision.current(about),
+              ).catch((error: unknown): ChartsFailure => {
+                if (needsApprovalPin(error)) throw error;
+                return 'unavailable';
+              }),
           }
         : undefined,
     [canSeeOverview, client, userId],
@@ -795,6 +800,10 @@ function useSettingsAccess(
       : undefined;
     return {
       changePin: (currentPin, newPin) => call<void>('session.changePin', currentPin, newPin),
+      changePassword: tenantAdmin
+        ? (currentPassword, newPassword) =>
+            call<void>('account.changePassword', currentPassword, newPassword)
+        : undefined,
       staffPins:
         canUnlock || canReset
           ? {
@@ -923,6 +932,8 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
   const settings = useMemo(
     (): SettingsAccess => ({
       approvalPin: approval,
+      // The demo keeps no password: the main owner's change is always taken.
+      changePassword: person.role === 'owner' ? () => Promise.resolve() : undefined,
       staff: demoStaffFor(person),
       devices: demoDevicesFor(person),
       aiLimits: demoAiLimitsFor(person),

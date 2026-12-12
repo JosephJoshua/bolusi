@@ -314,11 +314,11 @@ export function emitProvisionOutput(
 ): void {
   ports.write(`tenant provisioned: ${result.tenantId}\n`);
   ports.write(`owner user:         ${result.ownerUserId}\n`);
-  // The one-time PASSWORD keeps its stdout path deliberately: it is a bootstrap credential the
-  // operator must type into a login form within minutes, it is single-use, and it is rotated by
-  // using it. That is a different risk profile from a long-lived tenant signing key, and 02's
-  // provisioning flow specifies it shown once.
+  // The owner's starting PASSWORD keeps its stdout path deliberately: the operator types it into a
+  // login form within minutes, and 02's provisioning flow specifies it shown once. It stays valid
+  // until the owner changes it (Settings, "Ganti kata sandi"), so the output says to do that.
   ports.write(`ONE-TIME PASSWORD (store securely, shown once): ${result.oneTimePassword}\n`);
+  ports.write('Change it after the first sign-in: Settings, "Ganti kata sandi".\n');
 
   if (options.printKey) {
     ports.write(

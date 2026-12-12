@@ -107,14 +107,29 @@ function statusHint(status: PublicRepairStatus): string | null {
   }
 }
 
+/**
+ * Whether the servisan ended cancelled: cancelled now, or handed back after a cancel that was not
+ * taken back (Buka lagi) and followed by a repair.
+ */
+function endedCancelled(status: PublicRepairStatus): boolean {
+  if (status.status === 'cancelled') return true;
+  if (status.status !== 'returned') return false;
+  const last = status.steps.filter((s) => s.step === 'cancelled' || s.step === 'repaired').at(-1);
+  return last?.step === 'cancelled';
+}
+
+/** A warranty covers only a phone that was repaired and went home or will: not one cancelled, let go of or lost. */
+function hasWarranty(status: PublicRepairStatus): boolean {
+  return status.status !== 'released' && status.status !== 'lost' && !endedCancelled(status);
+}
+
 function moneyOf(status: PublicRepairStatus): CustomerPageView['money'] {
   if (status.status === 'released' || status.status === 'lost') return null;
   const { total, paid } = status.money;
   const rows: CustomerPageRow[] = [
     {
       label: tn(
-        status.status === 'cancelled' ||
-          (status.status === 'returned' && status.steps.some((s) => s.step === 'cancelled'))
+        endedCancelled(status)
           ? 'repair.customerPage.money.cancelFee'
           : 'repair.customerPage.money.total',
       ),
@@ -160,11 +175,15 @@ export function customerPageView(status: PublicRepairStatus): CustomerPageView {
       amount: formatSignedMoney(line.amount),
     })),
     money: moneyOf(status),
-    warranty: status.repairTypes.map((type) =>
-      warrantyLine({ ...type, needsVideo: false }, status.returnedAt),
-    ),
+    warranty: hasWarranty(status)
+      ? status.repairTypes.map((type) =>
+          warrantyLine({ ...type, needsVideo: false }, status.returnedAt),
+        )
+      : [],
     warrantyNote:
-      status.returnedAt === null && status.repairTypes.some((type) => type.warrantyDays > 0)
+      hasWarranty(status) &&
+      status.returnedAt === null &&
+      status.repairTypes.some((type) => type.warrantyDays > 0)
         ? tn('repair.warranty.fromPickup')
         : null,
     whatsAppUrl: number === null ? null : whatsAppUrl(number, greeting),

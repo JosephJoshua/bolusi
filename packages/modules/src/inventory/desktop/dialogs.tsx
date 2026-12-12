@@ -14,6 +14,7 @@ import { productName } from '../product-options.js';
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 import type { ItemDetailRow, ItemFitRow, ItemMinimumRow, ItemRow } from '../queries.js';
 import { useMinimumForm } from '../minimum.js';
+import { useItemPackForm } from '../item-pack-form.js';
 import { ModelsPicker, QtyField, ValuePicker } from './fields.js';
 
 export function discardCopy(): DiscardCopy {
@@ -37,6 +38,8 @@ export interface PartDialogProps {
   readonly onClose: () => void;
   /** Saved; a new item opens beside the list, or joins the order it was added from. */
   readonly onDone: (itemId: string, name: string) => void;
+  /** The save button's label where another step follows (Jual's price: "Lanjut"). */
+  readonly saveLabel?: string | undefined;
 }
 
 /**
@@ -50,6 +53,7 @@ export function PartDialog({
   name,
   onClose,
   onDone,
+  saveLabel,
 }: PartDialogProps): React.JSX.Element {
   const form = useItemForm({ part, optionOf, categoryId, name });
   const { optionField } = form;
@@ -95,7 +99,7 @@ export function PartDialog({
       dirty={form.dirty}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={ti('inventory.action.save')}
+      submitLabel={saveLabel ?? ti('inventory.action.save')}
       onSubmit={() => save(false)}
       // Added from an order's search, the one item goes back to the order: no "Tambah lagi".
       secondary={
@@ -266,6 +270,7 @@ export function PartDialog({
           label={ti('inventory.form.barcode')}
           value={draft.barcode}
           onChange={(event) => set({ barcode: event.target.value })}
+          hint={form.barcodeNote ?? undefined}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.preventDefault();
           }}
@@ -503,6 +508,57 @@ export function MinimumDialog({
         autoFocus
         error={form.error}
         data-testid={`${testId}.value`}
+      />
+    </TaskDialog>
+  );
+}
+
+/** A part's "Satuan beli": the pack the supplier sells it in, or none. */
+export function ItemPackDialog({
+  part,
+  onClose,
+  onDone,
+}: {
+  readonly part: Pick<ItemRow, 'id' | 'name' | 'pack'>;
+  readonly onClose: () => void;
+  readonly onDone: (removed: boolean) => void;
+}): React.JSX.Element {
+  const form = useItemPackForm(part.id, part.pack, onDone);
+  const testId = 'inventory.desk.pack';
+  return (
+    <TaskDialog
+      title={ti('inventory.pack.label')}
+      description={part.name}
+      runner={form.runner}
+      dirty={form.dirty}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti('inventory.pack.save')}
+      onSubmit={form.save}
+      size="sm"
+      remove={
+        form.canRemove
+          ? { label: ti('inventory.pack.remove'), onClick: form.remove, testId: `${testId}.remove` }
+          : undefined
+      }
+      testId={testId}
+    >
+      <TextField
+        label={ti('inventory.pack.name')}
+        value={form.name}
+        onChange={(event) => form.setName(event.target.value)}
+        error={form.nameError}
+        data-testid={`${testId}.name`}
+      />
+      <TextField
+        label={ti('inventory.pack.size')}
+        hint={form.preview}
+        value={form.size}
+        onChange={(event) => form.setSize(event.target.value)}
+        inputMode="numeric"
+        autoFocus
+        error={form.sizeError}
+        data-testid={`${testId}.size`}
       />
     </TaskDialog>
   );

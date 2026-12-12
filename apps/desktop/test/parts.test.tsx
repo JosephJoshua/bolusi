@@ -233,6 +233,34 @@ describe('parts on the PC', () => {
     ).toBeTruthy();
   });
 
+  it('notes a barcode another item already has, and keeps saving', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    fireEvent.click(byTestId('inventory.desk.add'));
+    await screen.findByTestId('inventory.desk.form');
+    fireEvent.change(byTestId('inventory.desk.form.name'), {
+      target: { value: 'Baterai Redmi 9 KW' },
+    });
+    fireEvent.change(byTestId('inventory.desk.form.barcode'), {
+      target: { value: '6941059648208' },
+    });
+    expect(
+      await screen.findByText(/^Barcode ini juga digunakan Baterai .*Redmi 9.*\. Saat dipindai/),
+    ).toBeTruthy();
+    // A barcode nobody has: no note.
+    fireEvent.change(byTestId('inventory.desk.form.barcode'), { target: { value: '1234567890' } });
+    await waitFor(() => expect(screen.queryByText(/juga digunakan Baterai/)).toBeNull());
+    fireEvent.change(byTestId('inventory.desk.form.barcode'), {
+      target: { value: '6941059648208' },
+    });
+    await screen.findByText(/juga digunakan Baterai/);
+    fireEvent.click(byTestId('inventory.desk.form.submit'));
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
+    await waitFor(() =>
+      expect(byTestId('inventory.desk.part.name').textContent).toBe('Baterai Redmi 9 KW'),
+    );
+  });
+
   it('builds a name from a category and keeps it for "Tambah lagi"', async () => {
     await renderApp(OWNER);
     await openParts();

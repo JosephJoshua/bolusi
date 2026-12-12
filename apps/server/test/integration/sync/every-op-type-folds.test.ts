@@ -298,10 +298,12 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId,
       payload,
     });
+    // v2: a line may be written in packs.
     const billOp = (type: string, entityId: string, payload: Record<string, unknown>): OpSpec => ({
       type,
       entityType: 'purchasing_bill',
       entityId,
+      schemaVersion: type === 'purchasing.bill_voided' ? 1 : 2,
       payload,
     });
     // v2: the money side is recorded first, and the payment requires it.
@@ -651,6 +653,19 @@ function journey(world: ChainWorld): OpSpec[] {
           note: null,
         },
       },
+      // The credit note was wrong: voided with its result, so that part is out at the supplier again.
+      {
+        type: 'purchasing.return_settlement_voided',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x634),
+        payload: { reason: 'Nominal salah' },
+      },
+      {
+        type: 'purchasing.supplier_credit_voided',
+        entityType: 'purchasing_credit',
+        entityId: id(0x634),
+        payload: { reason: 'Nominal salah' },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that
@@ -938,7 +953,7 @@ function journey(world: ChainWorld): OpSpec[] {
         input: line,
         amount: 10_000,
         reason: 'Langganan',
-        basis: 'received|in_store|650000|1',
+        basis: `received|in_store|650000|1|${customer}`,
       },
     });
     const answered = (type: string, n: number, userId = world.userId): OpSpec => ({
@@ -1160,7 +1175,9 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'sales_price_categories',
       entityId: world.tenantId,
       storeId: null,
+      schemaVersion: 2,
       payload: {
+        basis: null,
         umum: { name: 'Umum', bonLimit: 0 },
         others: [
           { id: id(0x900), name: 'Reseller', bonLimit: 500_000 },
@@ -1381,7 +1398,7 @@ function journey(world: ChainWorld): OpSpec[] {
         input: { ticketId: ticket, amount: 80_000, reason: 'Salah ketik', reference: null },
         amount: 20_000,
         reason: 'Salah ketik',
-        basis: `repaired|in_store|600000|3|${id(0x402)}`,
+        basis: `repaired|in_store|600000|3|${customer}|${id(0x402)}`,
       },
     },
     {
@@ -1878,7 +1895,8 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'repair.ticket_reopened',
       entityType: 'repair_ticket',
       entityId: cancelledTicket,
-      payload: {},
+      schemaVersion: 2,
+      payload: { reason: 'Pelanggan jadi servis' },
     },
     {
       type: 'repair.ticket_cancelled',
@@ -1933,6 +1951,25 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'auth_session',
       entityId: id(6),
       payload: { reason: 'manual_lock' },
+    },
+    // The store rounds a sale paid all in cash to Rp 500 from now on.
+    {
+      type: 'sales.cash_rounding_set',
+      entityType: 'sales_cash_rounding',
+      entityId: world.storeId,
+      payload: { step: 500 },
+    },
+    // Two of the LCD as a paket at one price, for the whole business.
+    {
+      type: 'sales.paket_set',
+      entityType: 'sales_paket',
+      entityId: id(0x9a0),
+      payload: {
+        name: 'Paket LCD',
+        items: [{ itemId: part, qty: 2 }],
+        price: 750_000,
+        archived: false,
+      },
     },
     // A month of warranty on accessories, in force when the sale below is made.
     {
@@ -2210,6 +2247,14 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'sales_sale',
       entityId: id(0x962),
       payload: { itemId: id(0x961), qty: 1 },
+    },
+    // Bought by the supplier in packs of 10: a nota may be written in packs.
+    {
+      type: 'inventory.item_pack_set',
+      entityType: 'inventory_item',
+      entityId: id(8),
+      storeId: null,
+      payload: { pack: { name: 'Pak', size: 10 } },
     },
     // Harga kirim, a Gudang's, pushed while the test makes this store one (GUDANG_OPS): a markup
     // on the LCD category, and an owner's price on the settled transfer's line.

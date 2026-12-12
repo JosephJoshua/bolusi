@@ -12,7 +12,8 @@
  *   a `ChipRow`, so a long set keeps one line's height; the edge with more fades, and the picked
  *   option is scrolled into sight.
  * - `sections`, a place's sections (Jual, Riwayat, Pelanggan): `fill` while they share one row, and
- *   the `scroll` row once a large font would stack them, so they never take more than one line.
+ *   the compact `scroll` row once a large font would stack them, so they never take more than one
+ *   line, and a place's few sections still fit whole rather than one half under the fade.
  * - `inline`, a few short options beside a label (a condition check's state): a plain row sized to
  *   its options whose pills never shrink; the caller stacks it under its label when it does not fit.
  *
@@ -82,6 +83,8 @@ const styles = StyleSheet.create({
   compactLabel: { fontSize: type.caption.fontSize, fontWeight: '600' },
   inlineRow: { flexDirection: 'row', gap: touch.gap, flexShrink: 0 },
   inlineOption: { flexShrink: 0 },
+  growRow: { flexGrow: 1 },
+  growOption: { flexGrow: 1, flexShrink: 0 },
 });
 
 export function SegmentedControl<V extends string>(
@@ -99,7 +102,9 @@ export function SegmentedControl<V extends string>(
       size={size}
       testID={testID}
       beyondOneRow={
-        layout === 'sections' ? () => <PillRow {...props} layout="scroll" /> : undefined
+        layout === 'sections'
+          ? () => <PillRow {...props} layout="scroll" size="compact" grow />
+          : undefined
       }
     />
   );
@@ -112,8 +117,13 @@ function PillRow<V extends string>({
   layout,
   size = 'regular',
   bleed = false,
+  grow = false,
   testID = 'ui.segmented',
-}: SegmentedControlProps<V> & { readonly layout: 'scroll' | 'inline' }): React.JSX.Element {
+}: SegmentedControlProps<V> & {
+  readonly layout: 'scroll' | 'inline';
+  /** The pills share out the row's spare width, so a few sections still span it like cells. */
+  readonly grow?: boolean;
+}): React.JSX.Element {
   const compact = size === 'compact';
   const inline = layout === 'inline';
   const items = options.map((option) => {
@@ -133,6 +143,7 @@ function PillRow<V extends string>({
         style={[
           compact ? styles.compactOption : styles.option,
           inline ? styles.inlineOption : null,
+          grow ? styles.growOption : null,
           {
             backgroundColor: selected ? color.primary : color.surface,
             borderColor: selected ? color.primary : color.border,
@@ -165,7 +176,12 @@ function PillRow<V extends string>({
     );
   }
   return (
-    <ChipRow bleed={bleed} contentStyle={styles.row} accessibilityRole="radiogroup" testID={testID}>
+    <ChipRow
+      bleed={bleed}
+      contentStyle={[styles.row, grow ? styles.growRow : null]}
+      accessibilityRole="radiogroup"
+      testID={testID}
+    >
       {items}
     </ChipRow>
   );

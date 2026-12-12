@@ -19,6 +19,7 @@ import {
   SettleCountStep,
   VoidPaymentStep,
   type CashCountRow,
+  type DrawerRow,
   type MoneyEntryRow,
   targetOf,
   tm,
@@ -58,7 +59,11 @@ type KasView =
   | { readonly kind: 'board' }
   | { readonly kind: 'count' }
   | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
-  | { readonly kind: 'settle'; readonly count: CashCountRow }
+  | {
+      readonly kind: 'settle';
+      readonly count: CashCountRow;
+      readonly drawer?: DrawerRow | undefined;
+    }
   | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'reduce'; readonly target: MoneyTarget }
   | { readonly kind: 'refund'; readonly target: MoneyTarget }
@@ -72,6 +77,8 @@ export interface KasHomeProps {
   readonly now: () => number;
   /** Carts still at Jual on this phone, named at Tutup kas. */
   readonly cartsLeft?: number | undefined;
+  /** Opens Jual, where the carts are; absent where this place cannot. */
+  readonly onOpenSell?: (() => void) | undefined;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   /** Published while a step is open, so hardware back closes it; null on the board. */
@@ -84,8 +91,8 @@ export interface KasHomeProps {
   /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
   readonly open?: PlaceOpen<CostPrefill> | null | undefined;
   /**
-   * Another store's Kas, opened from this phone (a store visit): its payments to check and where its
-   * money sits, nothing of a drawer.
+   * Another store's Kas, opened from this phone (a store visit): its differences to settle, its
+   * records, its payments to check and where its money sits, nothing of a drawer.
    */
   readonly visiting?: boolean | undefined;
   /** The place's lasting banner (another store open). */
@@ -102,6 +109,7 @@ export function KasHome({
   runtime,
   now,
   cartsLeft = 0,
+  onOpenSell,
   syncChip,
   avatar,
   onRegisterSurfaceNav,
@@ -260,6 +268,11 @@ export function KasHome({
             chrome={{ syncChip, avatar, banner }}
             now={now}
             onChecks={() => setView({ kind: 'checks' })}
+            onSettle={(count, drawer) => setView({ kind: 'settle', count, drawer })}
+            onHistory={() => {
+              setHistoryDay(null);
+              toHistory();
+            }}
           />
         ) : (
           <KasBoard
@@ -267,7 +280,7 @@ export function KasHome({
             now={now}
             onCount={() => setView({ kind: 'count' })}
             onMove={() => setView({ kind: 'move' })}
-            onSettle={(count) => setView({ kind: 'settle', count })}
+            onSettle={(count, drawer) => setView({ kind: 'settle', count, drawer })}
             onReceive={(balance) => setView({ kind: 'receive', balance })}
             onRefund={(balance) => setView({ kind: 'refund', target: targetOf(balance) })}
             onHistory={() => {
@@ -291,6 +304,7 @@ export function KasHome({
             chrome={stepChrome}
             now={now}
             cartsLeft={cartsLeft}
+            onOpenSell={onOpenSell}
             onRegisterDiscardGuard={registerGuard}
             onDone={toBoard}
             onCancel={toBoard}
@@ -311,6 +325,7 @@ export function KasHome({
           <SettleCountStep
             chrome={stepChrome}
             count={view.count}
+            drawer={view.drawer}
             onRegisterDiscardGuard={registerGuard}
             onDone={toBoard}
             onCancel={toBoard}

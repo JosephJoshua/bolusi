@@ -39,7 +39,8 @@
     "itemSold": "Barang terjual",
     "itemSaleReversed": "Barang kembali dari penjualan",
     "itemWarrantySwapped": "Ganti barang garansi",
-    "barcodeAssigned": "Barcode toko diberikan"
+    "barcodeAssigned": "Barcode toko diberikan",
+    "itemPackSet": "Satuan beli diatur"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -172,6 +173,8 @@
     "editName": "Ubah nama",
     "useAutoName": "Gunakan nama otomatis",
     "barcode": "Barcode (opsional)",
+    "barcodeUsed": "Barcode ini juga digunakan {name}. Saat dipindai, pilih salah satunya.",
+    "barcodeUsedMany": "Barcode ini juga digunakan {name} dan {count} barang lain. Saat dipindai, pilih salah satunya.",
     "scan": "Pindai",
     "tags": "Label (opsional)",
     "addTag": "Tambah label",
@@ -492,7 +495,7 @@
     },
     "action": {
       "receive": "Terima barang",
-      "settle": "Selesaikan",
+      "settle": "Catat yang belum sampai",
       "cancel": "Batalkan kiriman",
       "more": "Lainnya"
     },
@@ -599,6 +602,7 @@
     "failed": "Modal sparepart belum dapat dibaca."
   },
   "opname": {
+    "loadFailed": "Daftar barang belum dapat dimuat.",
     "section": "Stok opname",
     "scope": {
       "all": "Semua barang",
@@ -721,8 +725,8 @@
     "approve": {
       "action": "Setujui",
       "title": "Setujui opname",
-      "missingAsZero": "Anggap 0",
-      "missingAsZeroCaption": "{count} barang yang belum dihitung masih memiliki stok. Jika tidak dipilih, stok barang tersebut tetap.",
+      "missingAsZero": "Jadikan 0 stok yang belum dihitung",
+      "missingAsZeroCaption": "{count} barang belum dihitung tetapi masih memiliki stok. Jika aktif, stoknya menjadi 0.",
       "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
       "adjustNone": "Tidak ada selisih. Stok tetap.",
       "note": "Catatan (opsional)",
@@ -1132,20 +1136,24 @@
   },
   "label": {
     "action": "Cetak label",
-    "title": "Cetak label barcode",
-    "lead": "Label 40 × 30 mm di printer label Gudang.",
+    "title": "Cetak label",
+    "lead": "Label 40 × 30 mm di printer label komputer ini.",
     "parts": "Barang",
     "addPart": "Tambah barang",
     "noParts": "Cari barang atau pindai barcode-nya.",
     "newCode": "Belum ada barcode · kode baru {code}",
     "code": "Barcode {code}",
     "tooLong": "Barcode terlalu panjang untuk label ini",
+    "noPrice": "belum ada harga jual",
+    "withPrice": "Cetak harga",
+    "withPriceHint": "Label rak dengan harga Umum di toko ini.",
     "remove": "Hapus",
     "preview": "Contoh label",
     "printer": "Printer label",
     "printerSearch": "Cari printer",
     "noPrinters": "Belum ada printer terpasang di PC ini.",
     "pickParts": "Pilih barang terlebih dahulu.",
+    "priceFirst": "Ada barang yang belum ada harga jualnya. Atur harganya, atau cetak tanpa harga.",
     "noneFit": "Barcode barang ini tidak muat di label.",
     "pickPrinter": "Pilih printer label terlebih dahulu.",
     "footer": "Barang tanpa barcode diberi kode toko saat dicetak.",
@@ -1176,5 +1184,23 @@
     "warehouse": "{store} (Gudang)",
     "ask": "Minta",
     "retry": "Coba lagi"
+  },
+  "pack": {
+    "label": "Satuan beli",
+    "none": "Dibeli per satuan",
+    "value": "{name} isi {size}",
+    "source": "Stok dan penjualan tetap dihitung per satuan.",
+    "edit": "Ubah",
+    "defaultName": "Dus",
+    "name": "Nama satuan beli",
+    "size": "Isi (satuan)",
+    "hint": "Stok dan penjualan tetap dihitung per satuan.",
+    "nameMissing": "Isi nama kemasan.",
+    "badSize": "Isi minimal 2, paling banyak 10.000.",
+    "save": "Simpan",
+    "remove": "Hapus satuan beli",
+    "saved": "Satuan beli disimpan.",
+    "removed": "Satuan beli dihapus.",
+    "preview": "1 {name} = {size} satuan"
   }
 }

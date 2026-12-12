@@ -11,7 +11,9 @@ import { Section } from '../../screen-kit/screens/views.js';
 import { acceptsRupiahText, parseRupiah } from '../../shared/rupiah.js';
 import { MAX_SELL_PRICE } from '../constants.js';
 import { tsales } from '../i18n.js';
+import { roundingText } from '../cash-rounding.js';
 import { discountStatusLine } from '../sale-discount.js';
+import { paketLabel } from '../paket-copy.js';
 import type { Sale } from '../sale.js';
 
 /** "Beri diskon" under the cart's total, while no discount is open. */
@@ -122,25 +124,51 @@ export function DiscountSection({
   );
 }
 
-/** "Subtotal" and "Diskon" rows above the total, once a discount comes off. */
+/** "Subtotal", each paket's saving, "Diskon" and "Pembulatan" above the total, once any applies. */
 export function DiscountRows({
   sale,
   testID,
 }: {
-  readonly sale: Pick<Sale, 'gross' | 'discount'>;
+  readonly sale: Pick<Sale, 'gross' | 'discount' | 'rounding' | 'roundingStep' | 'pakets'>;
   readonly testID: string;
 }): React.JSX.Element | null {
-  if (sale.discount.applied === 0 || sale.gross === null) return null;
+  if (
+    (sale.discount.applied === 0 && sale.rounding === 0 && sale.pakets.length === 0) ||
+    sale.gross === null
+  ) {
+    return null;
+  }
   return (
     <View style={styles.rows}>
       <View style={styles.row} testID={`${testID}.subtotal`}>
         <Text style={styles.rowLabel}>{tsales('sales.receipt.subtotal')}</Text>
         <Text style={styles.rowAmount}>{formatMoney(sale.gross)}</Text>
       </View>
-      <View style={styles.row} testID={`${testID}.discount`}>
-        <Text style={styles.rowLabel}>{tsales('sales.receipt.discount')}</Text>
-        <Text style={styles.rowAmount}>{`−${formatMoney(sale.discount.applied)}`}</Text>
-      </View>
+      {sale.pakets.map((paket) => (
+        <View key={paket.paketId} style={styles.row} testID={`${testID}.paket.${paket.paketId}`}>
+          <View style={styles.rowText}>
+            <Text style={styles.rowLabel}>{paketLabel(paket)}</Text>
+          </View>
+          <Text style={styles.rowAmount}>{`−${formatMoney(paket.saving * paket.count)}`}</Text>
+        </View>
+      ))}
+      {sale.discount.applied > 0 ? (
+        <View style={styles.row} testID={`${testID}.discount`}>
+          <Text style={styles.rowLabel}>{tsales('sales.receipt.discount')}</Text>
+          <Text style={styles.rowAmount}>{`−${formatMoney(sale.discount.applied)}`}</Text>
+        </View>
+      ) : null}
+      {sale.rounding !== 0 ? (
+        <View style={styles.row} testID={`${testID}.rounding`}>
+          <View style={styles.rowText}>
+            <Text style={styles.rowLabel}>{tsales('sales.receipt.rounding')}</Text>
+            <Text style={styles.rowDetail}>
+              {tsales('sales.rounding.detail', { step: formatMoney(sale.roundingStep) })}
+            </Text>
+          </View>
+          <Text style={styles.rowAmount}>{roundingText(sale.rounding)}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -154,6 +182,8 @@ const styles = StyleSheet.create({
     borderTopColor: color.border,
   },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
+  rowText: { flexShrink: 1 },
+  rowDetail: { ...type.caption, color: color.textMuted },
   rowLabel: { ...type.body, color: color.textMuted },
   rowAmount: { ...type.body, color: color.text, ...numeric },
   gap: { marginTop: space.md },

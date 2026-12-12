@@ -30,6 +30,7 @@ export type AttentionTarget =
   | { readonly place: 'items'; readonly open: ItemsOpenTarget }
   | { readonly place: 'kas' }
   | { readonly place: 'sell' }
+  | { readonly place: 'customer'; readonly customerId: string }
   | { readonly place: 'syncStatus' };
 
 const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
@@ -41,11 +42,8 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   transfersLate: { place: 'items', open: { section: 'transfers' } },
   opnameWaiting: { place: 'items', open: { section: 'opname', show: 'waiting' } },
   opnameUnapplied: { place: 'items', open: { section: 'opname', show: 'unapplied' } },
-  // Kas lists what each customer still owes and takes it back.
-  bonOverLimit: { place: 'kas' },
   // Jual lists them, to save each as its sale.
   lostCarts: { place: 'sell' },
-  bonOverdue: { place: 'kas' },
   // Kas shows the count and settles it.
   kasDifference: { place: 'kas' },
   refused: { place: 'syncStatus' },
@@ -67,7 +65,8 @@ export interface AttentionHomeProps {
   readonly onOpenedRequest?: () => void;
   /**
    * Another store's Perlu dicek, opened from this phone (a store visit): every request is answered
-   * here, and what is worked off in its other places only reads, since those are its own devices'.
+   * here, its owner decisions open where they are made, and the rest, which needs hands at the
+   * store, only counts.
    */
   readonly visiting?: boolean | undefined;
   /** The place's lasting banner (another store open). */
@@ -153,12 +152,16 @@ export function AttentionHome({
             ? undefined
             : (ticketId) => onOpen({ place: 'repair', open: { kind: 'ticket', ticketId } })
         }
-        onOpenList={visiting ? undefined : (list) => onOpen(LIST_TARGET[list])}
+        onOpenList={(list) => onOpen(LIST_TARGET[list])}
+        visiting={visiting}
         onOpenOrder={
           visiting
             ? undefined
             : (orderId) =>
                 onOpen({ place: 'items', open: { section: 'orders', orders: 'done', orderId } })
+        }
+        onOpenCustomer={
+          visiting ? undefined : (customerId) => onOpen({ place: 'customer', customerId })
         }
         onOpenSyncStatus={onOpenSyncStatus}
         heldWork={heldWork}

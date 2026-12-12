@@ -116,3 +116,25 @@ export function translateOpType(type: string, values?: TranslationValues): strin
   });
   return t(FALLBACK_OP_TYPE_KEY);
 }
+
+/**
+ * An error message to show above a retry button: without its last sentence when that sentence only
+ * repeats the button ("Terjadi kesalahan. Coba lagi." over "Coba lagi").
+ */
+export function errorAboveRetry(message: string, retryLabel: string): string {
+  const echo = ` ${retryLabel}.`;
+  return message.endsWith(echo) && message.length > echo.length
+    ? message.slice(0, message.length - echo.length + 1).trimEnd()
+    : message;
+}
+
+/**
+ * Why a screen's data did not load. A code with its own copy says it; anything else names what
+ * failed (`loadFailed`, e.g. "Daftar karyawan belum dapat dimuat.") instead of the generic
+ * "Terjadi kesalahan.", which says nothing about what broke.
+ */
+export function translateLoadError(code: string, loadFailed: string): string {
+  return code !== 'UNEXPECTED' && hasKey(`core.errors.${code}`, DEFAULT_LOCALE)
+    ? translateErrorCode(code)
+    : loadFailed;
+}

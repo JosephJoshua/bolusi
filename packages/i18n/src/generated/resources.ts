@@ -24,6 +24,7 @@ const source = {
         signInAgain: 'Masuk lagi',
       },
       status: {
+        loadFailed: 'Halaman ini belum dapat dimuat.',
         loading: 'Memuat…',
         empty: 'Belum ada data',
         saved: 'Tersimpan',
@@ -104,6 +105,7 @@ const source = {
         CHUNKS_MISSING: 'Sebagian foto belum sampai. Aplikasi akan mengirim sisanya.',
         HASH_MISMATCH: 'Foto rusak saat dikirim. Aplikasi akan mencoba lagi.',
         MIME_MISMATCH: 'Berkas foto tidak cocok dengan jenisnya. Ambil foto baru.',
+        CAMERA_UNAVAILABLE: 'Kamera tidak dapat dibuka di perangkat ini. Tutup, lalu coba lagi.',
         STORAGE_ERROR: 'Server gagal menyimpan foto. Aplikasi akan mencoba lagi.',
         LOCAL_CORRUPT: 'Foto ini rusak dan tidak dapat dikirim. Ambil foto baru.',
         AUTH_TOKEN_MISSING: 'Masuk kembali untuk melanjutkan pengiriman foto.',
@@ -269,7 +271,7 @@ const source = {
         pick: 'Pilih toko',
         here: 'Perangkat ini',
         visitHint: 'Di toko lain Anda hanya dapat menyetujui dan memeriksa.',
-        visiting: 'Anda membuka {store}, hanya untuk dilihat.',
+        visiting: 'Anda membuka {store} dari perangkat ini.',
         back: 'Ke toko saya',
         offline: 'Belum terhubung ke internet. Toko lain dapat dibuka setelah terhubung.',
         failed: 'Toko ini belum dapat dibuka. Coba lagi.',
@@ -422,6 +424,7 @@ const source = {
         deviceChangesTransferred: 'Perubahan dipindah ke HP baru',
       },
       staff: {
+        loadFailed: 'Daftar karyawan belum dapat dimuat.',
         title: 'Karyawan',
         add: 'Tambah karyawan',
         addTitle: 'Karyawan baru',
@@ -431,7 +434,7 @@ const source = {
         roles: 'Jabatan',
         rolesHint: 'Dapat memilih lebih dari satu.',
         roleHint: {
-          cashier: 'Menerima HP, mengatur harga, dan menyerahkan HP ke pelanggan',
+          cashier: 'Menerima dan menyerahkan HP, menjual barang, dan memegang kas',
           technician: 'Mengerjakan servisan, termasuk foto sebelum dan sesudah',
           manager: 'Pekerjaan kasir dan teknisi, ditambah diskon dan pengembalian dana terbatas',
           staff: 'Hanya menulis catatan',
@@ -581,6 +584,7 @@ const source = {
         idleLocked: 'Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan.',
       },
       limits: {
+        loadFailed: 'Batas wewenang belum dapat dimuat.',
         title: 'Batas wewenang',
         settingsSummary: 'Diskon, pengembalian dana, bayar nanti, selisih stok, dan kasbon',
         formTitle: 'Batas {role}',
@@ -645,7 +649,33 @@ const source = {
           needsApprovalPin: 'Belum disetujui. Perubahan ini perlu PIN persetujuan Anda.',
         },
       },
+      password: {
+        title: 'Ganti kata sandi',
+        cardTitle: 'Kata sandi akun',
+        summary: 'Untuk mendaftarkan HP atau komputer baru.',
+        current: 'Kata sandi saat ini',
+        new: 'Kata sandi baru',
+        repeat: 'Ulangi kata sandi baru',
+        hint: 'Minimal 10 karakter.',
+        problem: {
+          currentMissing: 'Isi kata sandi saat ini.',
+          tooShort: 'Minimal 10 karakter.',
+          tooLong: 'Maksimal 128 karakter.',
+          unchanged: 'Gunakan kata sandi yang berbeda dari yang saat ini.',
+          mismatch: 'Tidak sama. Ketik ulang kata sandi baru.',
+        },
+        failure: {
+          wrongPassword: 'Kata sandi saat ini salah.',
+          offline:
+            'Perlu internet untuk mengganti kata sandi. Hubungkan perangkat ini, lalu ulangi.',
+          rateLimited: 'Terlalu banyak percobaan. Coba lagi nanti.',
+          unexpected: 'Kata sandi belum diganti. Coba lagi sebentar lagi.',
+        },
+        done: 'Kata sandi sudah diganti',
+        doneBody: 'Gunakan kata sandi baru saat mendaftarkan perangkat berikutnya.',
+      },
       roles: {
+        loadFailed: 'Daftar jabatan belum dapat dimuat.',
         title: 'Jabatan karyawan',
         settingsSummary: 'Atur hak setiap jabatan',
         intro: 'Pilih apa saja yang boleh dilakukan jabatan ini.',
@@ -791,6 +821,7 @@ const source = {
         risky: 'Berisiko',
       },
       stores: {
+        loadFailed: 'Daftar toko belum dapat dimuat.',
         title: 'Toko & Gudang',
         settingsSummary: 'Tambah toko atau Gudang, dan ubah namanya',
         lead: 'Untuk menggunakan toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.',
@@ -1399,7 +1430,8 @@ const source = {
             stock: 'Persediaan barang',
             gudangOwed: 'Piutang ke toko',
             suppliers: 'Utang usaha (supplier)',
-            deposits: 'DP pelanggan',
+            deposits: 'DP servisan dan penjualan',
+            customerDeposits: 'Titipan pelanggan',
             gudang: 'Utang ke Gudang',
             equipment: 'Peralatan',
             loans: 'Pinjaman',
@@ -1433,7 +1465,8 @@ const source = {
           },
           debt: {
             suppliers: 'Utang ke supplier',
-            deposits: 'DP pelanggan belum terpakai',
+            deposits: 'DP servisan dan penjualan belum terpakai',
+            customerDeposits: 'Titipan pelanggan',
             gudang: 'Utang ke Gudang',
             loans: 'Pinjaman',
           },
@@ -1566,7 +1599,7 @@ const source = {
         titleAttention: 'Ada yang perlu diperiksa',
         titlePhotosPending: 'Foto & video belum disinkronkan',
         screenTitle: 'Status data',
-        savedHere: '{count} perubahan disimpan di HP ini dan akan disinkronkan otomatis.',
+        savedHere: 'Perubahan disimpan di HP ini dan akan disinkronkan otomatis.',
         changesLabel: 'Perubahan',
         photosLabel: 'Foto & video',
         waitingCount: '{count} belum disinkronkan',
@@ -1606,7 +1639,7 @@ const source = {
         retry: 'Kirim ulang foto',
       },
       pc: {
-        savedHere: '{count} perubahan disimpan di komputer ini dan akan disinkronkan otomatis.',
+        savedHere: 'Perubahan disimpan di komputer ini dan akan disinkronkan otomatis.',
         offline: 'Perubahan disimpan di komputer ini dan disinkronkan saat ada internet.',
         mediaFailed: '{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.',
         rejectedExplain: 'Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.',
@@ -1667,7 +1700,13 @@ const source = {
         refusedBody: 'Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.',
       },
       upload: { persistentFailure: '{count} foto belum sampai ke server.' },
-      scan: { title: 'Pindai kode', hint: 'Arahkan kamera ke barcode atau kode QR.' },
+      scan: {
+        title: 'Pindai kode',
+        hint: 'Arahkan kamera ke barcode atau kode QR.',
+        typeLabel: 'Atau ketik kodenya',
+        useTyped: 'Gunakan kode',
+        typedRefused: 'Kode ini bukan yang diminta di sini.',
+      },
       video: {
         start: 'Mulai rekam',
         stop: 'Selesai rekam',
@@ -1799,6 +1838,7 @@ export const resources = {
           signInAgain: 'Sign in again',
         },
         status: {
+          loadFailed: 'This page could not be loaded.',
           loading: 'Loading…',
           empty: 'Nothing here yet',
           saved: 'Saved',
@@ -1882,6 +1922,8 @@ export const resources = {
           CHUNKS_MISSING: 'Part of the photo hasn’t arrived. The app will send the rest.',
           HASH_MISMATCH: 'The photo was damaged while sending. The app will try again.',
           MIME_MISMATCH: 'The photo file doesn’t match its type. Take a new photo.',
+          CAMERA_UNAVAILABLE:
+            'The camera could not be opened on this device. Close this, then try again.',
           STORAGE_ERROR: 'The server couldn’t save the photo. The app will try again.',
           LOCAL_CORRUPT:
             'This photo is damaged on this device and can’t be sent. Take a new photo.',
@@ -2044,7 +2086,7 @@ export const resources = {
           pick: 'Choose a store',
           here: 'This device',
           visitHint: 'Other stores: approvals and checks only.',
-          visiting: 'You opened {store}, to view only.',
+          visiting: 'You opened {store} from this device.',
           back: 'My store',
           offline: 'Not connected to the internet. Other stores open once connected.',
           failed: 'This store could not be opened. Try again.',
@@ -2199,6 +2241,7 @@ export const resources = {
           deviceChangesTransferred: 'Changes moved to a new phone',
         },
         staff: {
+          loadFailed: 'The staff list could not be loaded.',
           title: 'Staff',
           add: 'Add staff',
           addTitle: 'New staff member',
@@ -2208,7 +2251,7 @@ export const resources = {
           roles: 'Role',
           rolesHint: 'You can pick more than one.',
           roleHint: {
-            cashier: 'Take in devices, set prices and hand devices back',
+            cashier: 'Take in and hand back devices, sell items and run the cash drawer',
             technician: 'Work on repairs, including before and after photos',
             manager: 'Cashier and technician work, plus limited discounts and refunds',
             staff: 'Notes only',
@@ -2357,6 +2400,7 @@ export const resources = {
           idleLocked: 'Locked after a while unused. Unsaved intakes are kept.',
         },
         limits: {
+          loadFailed: 'The limits could not be loaded.',
           title: 'Limits',
           settingsSummary: 'Discounts, refunds, pay later, stock loss and kasbon',
           formTitle: '{role} limits',
@@ -2421,7 +2465,32 @@ export const resources = {
             needsApprovalPin: 'Not approved. This change needs your approval PIN.',
           },
         },
+        password: {
+          title: 'Change password',
+          cardTitle: 'Account password',
+          summary: 'For registering a new phone or computer.',
+          current: 'Current password',
+          new: 'New password',
+          repeat: 'Repeat the new password',
+          hint: 'At least 10 characters.',
+          problem: {
+            currentMissing: 'Enter the current password.',
+            tooShort: 'At least 10 characters.',
+            tooLong: 'At most 128 characters.',
+            unchanged: 'Use a password different from the current one.',
+            mismatch: 'Not the same. Type the new password again.',
+          },
+          failure: {
+            wrongPassword: 'The current password is wrong.',
+            offline: 'Changing the password needs internet. Connect this device, then try again.',
+            rateLimited: 'Too many attempts. Try again later.',
+            unexpected: 'The password has not changed. Try again in a moment.',
+          },
+          done: 'Password changed',
+          doneBody: 'Use the new password the next time a device is registered.',
+        },
         roles: {
+          loadFailed: 'The roles could not be loaded.',
           title: 'Staff roles',
           settingsSummary: 'Choose what each role can do',
           intro: 'Choose what this role can do.',
@@ -2566,6 +2635,7 @@ export const resources = {
           risky: 'Risky',
         },
         stores: {
+          loadFailed: 'The store list could not be loaded.',
           title: 'Stores & Gudang',
           settingsSummary: 'Add a store or Gudang, and rename them',
           lead: 'To use a new store, sign in as an owner on a new device, then pick that store.',
@@ -3169,7 +3239,8 @@ export const resources = {
               stock: 'Inventory',
               gudangOwed: 'Owed by stores',
               suppliers: 'Accounts payable',
-              deposits: 'Customer deposits',
+              deposits: 'Repair and sale down payments',
+              customerDeposits: 'Customer deposits',
               gudang: 'Owed to the Gudang',
               equipment: 'Equipment',
               loans: 'Loans',
@@ -3203,7 +3274,8 @@ export const resources = {
             },
             debt: {
               suppliers: 'Owed to suppliers',
-              deposits: 'Customer down payments not yet used',
+              deposits: 'Unused repair and sale down payments',
+              customerDeposits: 'Customer deposits',
               gudang: 'Owed to the Gudang',
               loans: 'Loans',
             },
@@ -3339,8 +3411,7 @@ export const resources = {
           titleAttention: 'Something needs a look',
           titlePhotosPending: 'Photos and videos aren’t synced yet',
           screenTitle: 'Sync status',
-          savedHere:
-            '{count, plural, one {# change is saved on this phone and will be synced automatically.} other {# changes are saved on this phone and will be synced automatically.}}',
+          savedHere: 'Changes are saved on this phone and will be synced automatically.',
           changesLabel: 'Changes',
           photosLabel: 'Photos & videos',
           waitingCount: '{count} not synced yet',
@@ -3382,8 +3453,7 @@ export const resources = {
           retry: 'Send photos again',
         },
         pc: {
-          savedHere:
-            '{count, plural, one {# change is saved on this computer and will be synced automatically.} other {# changes are saved on this computer and will be synced automatically.}}',
+          savedHere: 'Changes are saved on this computer and will be synced automatically.',
           offline: 'Changes are saved on this computer and synced when it is online.',
           mediaFailed:
             '{count, plural, one {# photo couldn’t be sent. It’s safe on this computer.} other {# photos couldn’t be sent. They’re safe on this computer.}}',
@@ -3455,7 +3525,13 @@ export const resources = {
           persistentFailure:
             '{count, plural, one {# photo hasn’t reached the server.} other {# photos haven’t reached the server.}}',
         },
-        scan: { title: 'Scan code', hint: 'Point the camera at a barcode or QR code.' },
+        scan: {
+          title: 'Scan code',
+          hint: 'Point the camera at a barcode or QR code.',
+          typeLabel: 'Or type the code',
+          useTyped: 'Use this code',
+          typedRefused: 'This is not the code asked for here.',
+        },
         video: {
           start: 'Start recording',
           stop: 'Stop recording',

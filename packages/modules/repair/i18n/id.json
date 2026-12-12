@@ -253,7 +253,9 @@
     "payLaterWaiting": "Menunggu persetujuan pemilik toko.",
     "payLaterRejected": "Ditolak {name}.",
     "payLaterRejectedNote": "Ditolak {name}: {note}",
-    "title": "Serah terima HP"
+    "title": "Serah terima HP",
+    "freeReason": "Alasan",
+    "free": "Serah terima gratis"
   },
   "intake": {
     "discard": "Buang",
@@ -473,7 +475,10 @@
     "cancelLimit": "Anda dapat memotong biaya sampai {amount}.",
     "downPaymentWithEarlier": "Bersama perubahan DP sebelumnya, totalnya {amount}.",
     "handoverQris": "Tunggu pembayaran QRIS masuk. Pastikan internet aktif.",
-    "handoverQrOpen": "Batalkan QR yang belum dibayar terlebih dahulu."
+    "handoverQrOpen": "Batalkan QR yang belum dibayar terlebih dahulu.",
+    "freeAsk": "Servisan gratis. Tulis alasan, lalu minta persetujuan.",
+    "freeAskNow": "Servisan gratis. Minta persetujuan pemilik toko.",
+    "freeWaiting": "Menunggu persetujuan pemilik toko."
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",
@@ -836,6 +841,7 @@
     "repairTypeTerms": "Jenis servisan ini sudah diubah pemilik. Pilih kembali jenis servisan.",
     "intakePhotoMissing": "Foto semua sisi HP yang diminta terlebih dahulu.",
     "notCancelled": "Servisan ini tidak dibatalkan.",
+    "beforeCancel": "Perubahan ini bertanggal sebelum servisan dibatalkan. Periksa tanggal dan jam HP, lalu coba lagi.",
     "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
     "priceBelowCharged": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",
     "undoChangedSince": "Servisan ini sudah berubah sejak itu, jadi tidak dapat dibatalkan.",
@@ -1064,7 +1070,11 @@
     "reduceCharge": "Potongan tagihan",
     "cancelWaiting": "Menunggu pembatalan",
     "answer": "Jawab permintaan",
-    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}). Minta persetujuan pemilik toko."
+    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}). Minta persetujuan pemilik toko.",
+    "undoHandover": "Tagihan servisan",
+    "undoHandoverAfter": "Penyerahan HP dibatalkan. Setelah disetujui, HP tercatat kembali di toko dan pembayaran tetap tercatat.",
+    "freeHandover": "Harga daftar yang digratiskan",
+    "freeHandoverAfter": "Setelah disetujui, kasir dapat menyerahkan HP tanpa biaya."
   },
   "basics": {
     "title": "Lengkapi data toko",
@@ -1087,7 +1097,7 @@
   },
   "undoHandover": {
     "title": "Batalkan penyerahan?",
-    "explain": "HP tercatat kembali di toko dan pembayaran tetap tercatat. Jika pembayaran tercatat di servisan yang salah, batalkan di Kas.",
+    "explain": "HP kembali tercatat di toko dan pembayaran tetap ada. Jika pembayaran masuk ke servisan yang salah, batalkan di Kas.",
     "reason": "Alasan pembatalan"
   },
   "changed": {
@@ -1125,6 +1135,7 @@
     "today": "Hari ini {time}",
     "yesterday": "Kemarin {time}",
     "elsewhere": "Juga menunggu",
+    "atStore": "Diselesaikan di perangkat toko",
     "uncollected": "HP belum diambil",
     "belowZero": "Stok minus",
     "partlyReceived": "Belanja diterima sebagian",
@@ -1212,7 +1223,6 @@
     },
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
-    "bonOverLimit": "Pelanggan lewat batas bon",
     "lostCarts": "Sudah dibayar QRIS, belum disimpan",
     "kasDifference": "Selisih kas belum diselesaikan",
     "notaMismatch": {
@@ -1253,11 +1263,46 @@
       "value": "{amount}/pcs"
     },
     "transfersLate": "Kiriman terlambat",
-    "bonOverdue": "Bon pelanggan lewat jatuh tempo",
     "clockFar": {
-      "title": "Absen jauh dari toko",
+      "title": "Absen perlu dicek",
       "photo": "Foto absen",
-      "photoHint": "Foto absen · ketuk untuk memperbesar"
+      "photoHint": "Foto absen · ketuk untuk memperbesar",
+      "timeOff": "{minutes} menit",
+      "timeOffNote": "Jam di HP tidak cocok dengan waktu diterima",
+      "reachedAt": "Diterima"
+    },
+    "transferLost": {
+      "title": "Hilang dalam Kiriman",
+      "value": "{count} hilang",
+      "recordedAt": "Dicatat hilang"
+    },
+    "arrivalVoided": {
+      "title": "Kiriman batal diterima",
+      "value": "{count} batal masuk",
+      "receivedBy": "Diterima oleh",
+      "cancelledBy": "Dibatalkan oleh"
+    },
+    "arrivedLate": {
+      "title": "Sampai setelah batas waktu",
+      "return": "Retur",
+      "claim": "Klaim garansi",
+      "offline": "{span} tanpa internet",
+      "minutes": "{count} menit",
+      "hours": "{count} jam",
+      "days": "{count} hari",
+      "note": "Sampai {span} setelah batas waktu.",
+      "clockBack": "Jam HP mundur: dibuat setelah sinkron terakhir.",
+      "noteNoDeadline": "Dibuat tepat waktu menurut jam HP, sampai di server sesudah batas.",
+      "madeAt": "Dibuat (jam HP)",
+      "deadline": "Batas waktu",
+      "arrivedAt": "Diterima server",
+      "syncedAt": "Sinkron terakhir"
+    },
+    "bon": {
+      "title": "Bon perlu ditagih",
+      "late": "Lewat jatuh tempo {days} hari",
+      "dueToday": "Jatuh tempo hari ini",
+      "overLimit": "Melebihi batas bon {limit}"
     }
   },
   "bulk": {
@@ -1466,6 +1511,7 @@
     "title": "Buka lagi servisan?",
     "explain": "Status servisan menjadi {status}.",
     "explainFee": "Tagihan pembatalan {amount} dihapus dan status servisan menjadi {status}.",
+    "reason": "Alasan",
     "done": "Servisan dibuka lagi."
   },
   "sheet": {

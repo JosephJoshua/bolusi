@@ -6,6 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  errorAboveRetry,
+  translateLoadError,
   formatDuration,
   formatRelative,
   getI18nInstance,
@@ -125,6 +127,29 @@ describe('missing keys (07-i18n §6)', () => {
 });
 
 describe('derived error and rejection copy (07-i18n §4.2, §4.3)', () => {
+  it('above a retry button, an error does not say "Coba lagi" twice', () => {
+    initI18n({ locale: 'id' });
+    expect(errorAboveRetry(translateErrorCode('UNEXPECTED'), t('core.action.retry'))).toBe(
+      'Terjadi kesalahan.',
+    );
+    // Other advice stays: only the sentence the button repeats goes.
+    expect(errorAboveRetry('Coba lagi dalam 5 menit.', 'Coba lagi')).toBe(
+      'Coba lagi dalam 5 menit.',
+    );
+    expect(errorAboveRetry('Coba lagi.', 'Coba lagi')).toBe('Coba lagi.');
+  });
+
+  it('a load that failed for no named reason says what did not load', () => {
+    initI18n({ locale: 'id' });
+    const what = 'Daftar karyawan belum dapat dimuat.';
+    expect(translateLoadError('UNEXPECTED', what)).toBe(what);
+    expect(translateLoadError('NOT_A_REAL_CODE', what)).toBe(what);
+    // A code with its own copy already says what happened.
+    expect(translateLoadError('PERMISSION_DENIED', what)).toBe(
+      translateErrorCode('PERMISSION_DENIED'),
+    );
+  });
+
   it('derives the key from the code — no mapping table', () => {
     initI18n({ locale: 'id' });
     expect(translateErrorCode('ROLE_IN_USE')).toBe(t('core.errors.ROLE_IN_USE'));

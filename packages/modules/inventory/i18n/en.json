@@ -39,7 +39,8 @@
     "itemSold": "Item sold",
     "itemSaleReversed": "Goods back from a sale",
     "itemWarrantySwapped": "Warranty swap",
-    "barcodeAssigned": "Shop barcode given"
+    "barcodeAssigned": "Shop barcode given",
+    "itemPackSet": "Buying unit set"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -172,6 +173,8 @@
     "editName": "Edit name",
     "useAutoName": "Use the built name",
     "barcode": "Barcode (optional)",
+    "barcodeUsed": "{name} also has this barcode. A scan asks which one.",
+    "barcodeUsedMany": "{name} and {count} other items also have this barcode. A scan asks which one.",
     "scan": "Scan",
     "tags": "Tags (optional)",
     "addTag": "Add tag",
@@ -492,7 +495,7 @@
     },
     "action": {
       "receive": "Receive",
-      "settle": "Settle",
+      "settle": "Record what did not arrive",
       "cancel": "Cancel transfer",
       "more": "More"
     },
@@ -599,6 +602,7 @@
     "failed": "Part costs could not be read."
   },
   "opname": {
+    "loadFailed": "The item list could not be loaded.",
     "section": "Stock take",
     "scope": {
       "all": "All items",
@@ -721,8 +725,8 @@
     "approve": {
       "action": "Approve",
       "title": "Approve stock take",
-      "missingAsZero": "Count as 0",
-      "missingAsZeroCaption": "{count} uncounted items still have stock. Without this, their stock stays.",
+      "missingAsZero": "Set uncounted stock to 0",
+      "missingAsZeroCaption": "{count} items were not counted but still have stock. When on, their stock becomes 0.",
       "adjust": "{count} items are set to what was counted.",
       "adjustNone": "No differences. Stock stays.",
       "note": "Note (optional)",
@@ -1132,20 +1136,24 @@
   },
   "label": {
     "action": "Print labels",
-    "title": "Print barcode labels",
-    "lead": "40 × 30 mm labels on the Gudang label printer.",
+    "title": "Print labels",
+    "lead": "40 × 30 mm labels on this computer’s label printer.",
     "parts": "Items",
     "addPart": "Add item",
     "noParts": "Search for an item or scan its barcode.",
     "newCode": "No barcode yet · new code {code}",
     "code": "Barcode {code}",
     "tooLong": "Barcode too long for this label",
+    "noPrice": "no sell price yet",
+    "withPrice": "Print the price",
+    "withPriceHint": "Shelf labels with this store’s Umum price.",
     "remove": "Remove",
     "preview": "Label preview",
     "printer": "Label printer",
     "printerSearch": "Search printers",
     "noPrinters": "No printer is installed on this PC yet.",
     "pickParts": "Choose an item first.",
+    "priceFirst": "Some parts have no sell price yet. Set their price, or print without prices.",
     "noneFit": "These barcodes do not fit on the label.",
     "pickPrinter": "Choose the label printer first.",
     "footer": "Items without a barcode get a shop code when printed.",
@@ -1176,5 +1184,23 @@
     "warehouse": "{store} (warehouse)",
     "ask": "Ask",
     "retry": "Try again"
+  },
+  "pack": {
+    "label": "Buying unit",
+    "none": "Bought by the piece",
+    "value": "{name} of {size}",
+    "source": "Stock and sales stay in pieces.",
+    "edit": "Change",
+    "defaultName": "Box",
+    "name": "Buying unit name",
+    "size": "Pieces in it",
+    "hint": "Stock and sales stay in pieces.",
+    "nameMissing": "Enter the pack name.",
+    "badSize": "At least 2, at most 10,000.",
+    "save": "Save",
+    "remove": "Remove buying unit",
+    "saved": "Buying unit saved.",
+    "removed": "Buying unit removed.",
+    "preview": "1 {name} = {size} pieces"
   }
 }

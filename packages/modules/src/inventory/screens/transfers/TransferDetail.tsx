@@ -292,7 +292,8 @@ export function TransferDetail({
   }
 
   function renderTransfer(row: TransferDetailRow): React.JSX.Element {
-    const stage = transferChip(row, now());
+    // The late banner above says "terlambat" once, unless the over warning took its place.
+    const stage = transferChip(row, now(), overWarning(row) === null);
     const history = transferHistory(row);
     return (
       <View testID={`${testID}.content`}>

@@ -92,7 +92,10 @@
     "loanNotFound": "Pinjaman ini tidak ada atau sudah dibatalkan.",
     "aboveLoan": "Cicilan pokok lebih besar dari sisa pinjaman.",
     "openingRecorded": "Saldo awal rekening ini sudah dicatat. Batalkan dulu yang lama.",
-    "loanHasPayments": "Pinjaman ini sudah ada pembayarannya. Batalkan pembayarannya dulu."
+    "loanHasPayments": "Pinjaman ini sudah ada pembayarannya. Batalkan pembayarannya dulu.",
+    "notDepositCustomer": "Titipan hanya dapat digunakan untuk penjualan ke pelanggan yang menitipkannya.",
+    "aboveDeposit": "Melebihi sisa titipan pelanggan ini.",
+    "depositSpent": "Titipan ini sudah digunakan untuk belanja, jadi tidak dapat dibatalkan."
   },
   "method": {
     "cash": "Tunai",
@@ -100,9 +103,11 @@
     "ownerFunds": "Uang pribadi pemilik",
     "fromSalary": "Dipotong dari gaji",
     "writtenOff": "Dihapus pemilik",
+    "customerDeposits": "Titipan",
     "otherAccount": "Akun lain"
   },
   "pay": {
+    "depositLeft": "Sisa titipan {amount}",
     "amount": "Jumlah",
     "tendered": "Uang diterima",
     "change": "Kembalian",
@@ -115,6 +120,7 @@
     "remaining": "Sisa {amount}",
     "overpaid": "Lebih {amount}. Kurangi jumlah terlebih dahulu.",
     "problem": {
+      "deposit": "Melebihi sisa titipan ({amount}).",
       "pick": "Pilih metode pembayaran terlebih dahulu.",
       "method": "Metode ini tidak lagi tersedia. Pilih metode lain.",
       "tendered": "Uang diterima kurang dari jumlah yang dibayar."
@@ -186,11 +192,13 @@
     "recount": "Hitung ulang",
     "recountHint": "Ada selisih. Hitung sekali lagi jika ragu, atau simpan.",
     "cartsLeft": "Masih ada {count} keranjang di Jual pada perangkat ini. Selesaikan atau hapus sebelum menutup kas.",
+    "openSell": "Buka Jual",
     "save": "Simpan hitungan",
     "hint": "Hitung uang di laci, lalu isi jumlahnya.",
     "reason": "Alasan",
     "reasonHint": "Tulis alasan terlebih dahulu.",
-    "keptAt": "Dihitung {time} · tidak dapat diubah"
+    "keptAt": "Dihitung {time} · tidak dapat diubah",
+    "keptAtOpen": "Dihitung {time}"
   },
   "move": {
     "drawerUntouched": "Uang di laci tidak berubah.",
@@ -211,8 +219,8 @@
     "hintCategory": "Pilih kategori.",
     "inDrawer": "Laci: {drawer}",
     "ask": "Minta persetujuan",
-    "askHint": "{kind} hari ini {total}, melebihi batas {amount}. Perlu persetujuan pemilik.",
-    "askBlocked": "{kind} hari ini {total}, melebihi batas {amount}. Minta pemilik toko mencatatnya.",
+    "askHint": "Uang keluar hari ini {total}, melebihi batas {amount}. Perlu persetujuan pemilik.",
+    "askBlocked": "Uang keluar hari ini {total}, melebihi batas {amount}. Minta pemilik toko mencatatnya.",
     "receipt": "Foto nota",
     "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
     "hintReceipt": "Ambil foto nota.",
@@ -232,7 +240,7 @@
   },
   "receive": {
     "title": "Terima pembayaran",
-    "owed": "Belum dibayar",
+    "owed": "Belum lunas",
     "save": "Terima {amount}",
     "saveEmpty": "Terima pembayaran",
     "hint": "Isi jumlah yang dibayar, maksimal sisa tagihan.",
@@ -316,7 +324,7 @@
   },
   "methods": {
     "title": "Metode pembayaran",
-    "listTitle": "QRIS, EDC, dan transfer",
+    "listTitle": "Nontunai",
     "summary": "QRIS, EDC, dan rekening transfer",
     "add": "Tambah metode",
     "addTitle": "Tambah metode",
@@ -527,7 +535,10 @@
     "accountsHint": "Lihat saldo rekening di aplikasi bank.",
     "still": "Tidak ada",
     "place": "Laci atau rekening",
-    "openHint": "Laci, QRIS, EDC, dan transfer"
+    "openHint": "Laci, QRIS, EDC, dan transfer",
+    "deposits": "Titipan pelanggan",
+    "depositsHeld": "{count} pelanggan",
+    "depositsHint": "Sudah termasuk dalam uang di laci dan rekening."
   },
   "checks": {
     "title": "Cocokkan mutasi",
@@ -536,8 +547,8 @@
     "matched": "Cocok",
     "notFound": "Tidak ada",
     "flaggedBy": "Ditandai oleh {name}",
-    "doneMatched": "{title}: cocok.",
-    "doneMissing": "{title}: tidak ada di mutasi.",
+    "doneMatched": "{title} ditandai cocok.",
+    "doneMissing": "{title} ditandai tidak ada di mutasi.",
     "takenBy": "Diterima oleh {name}",
     "depositedBy": "Disetor oleh {name}",
     "none": "Semua pembayaran nontunai sudah dicocokkan.",

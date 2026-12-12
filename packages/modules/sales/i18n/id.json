@@ -11,9 +11,11 @@
     "checkoutOpened": "Keranjang dibuka untuk QRIS",
     "saleReturned": "Barang diretur",
     "warrantySet": "Garansi diatur",
+    "cashRoundingSet": "Pembulatan tunai diatur",
     "warrantyClaimed": "Klaim garansi",
     "orderWordLearned": "Kata pembeli dicocokkan",
-    "serviceTakenBack": "Jasa dikembalikan"
+    "serviceTakenBack": "Jasa dikembalikan",
+    "paketSet": "Paket diatur"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -32,6 +34,7 @@
     "noPrice": "Barang belum memiliki harga jual.",
     "wrongPrice": "Harga tidak sesuai dengan harga jual toko.",
     "wrongTotal": "Total penjualan tidak sesuai.",
+    "wrongRounding": "Pembulatan tunai tidak sesuai dengan pengaturan toko.",
     "saleNotFound": "Penjualan tidak ditemukan di toko ini.",
     "alreadySettled": "Penjualan ini sudah lunas.",
     "notCharged": "Penjualan belum ditagih penuh.",
@@ -58,7 +61,9 @@
     "pastWarranty": "Masa garansi barang ini sudah lewat.",
     "notThisClaim": "Perpindahan stok tidak sesuai dengan klaim garansi.",
     "notTakenBack": "Retur atau pembatalan harus mengembalikan barangnya dan menghapus tagihannya.",
-    "notSold": "Penjualan harus mengeluarkan setiap barangnya dari stok."
+    "notSold": "Penjualan harus mengeluarkan setiap barangnya dari stok.",
+    "wrongPaket": "Paket pada penjualan tidak sesuai dengan daftar paket.",
+    "staleCategories": "Daftar kategori harga sudah diubah di perangkat lain. Buka daftar terbaru, lalu ulangi perubahan Anda."
   },
   "category": {
     "umum": "Umum"
@@ -94,7 +99,7 @@
     "bonDaysUnit": "hari",
     "bonDaysHint": "Lewat dari ini, bon masuk Perlu dicek dan pelanggan tidak dapat bon baru.",
     "bonDaysInvalid": "Isi 1 sampai 365 hari.",
-    "bonDaysShort": "Bon\u00a0{days}\u00a0hari"
+    "bonDaysShort": "Bon {days} hari"
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",
@@ -144,10 +149,12 @@
   "sell": {
     "title": "Jual",
     "search": "Cari barang atau tipe HP",
+    "searchShort": "Barang, tipe HP",
     "customer": "Pelanggan",
     "anyone": "Umum, tanpa nama",
     "pickCustomer": "Pilih",
     "changeCustomer": "Ganti",
+    "sellToWaits": "Selesaikan keranjang ini dulu, lalu pilih {name} sebagai pelanggan.",
     "buysAt": "Harga {category}",
     "inCart": "{count} di keranjang",
     "add": "Tambah {name}",
@@ -159,6 +166,9 @@
     "notInBarang": "“{name}” belum ada di Barang.",
     "addToBarang": "Tambah ke Barang",
     "newItemAdded": "{name} masuk keranjang.",
+    "scan": "Pindai barcode",
+    "scanAdded": "{name} masuk keranjang.",
+    "newItemNext": "Lanjut",
     "stock": "Stok {stock}",
     "service": "Jasa",
     "addShort": "Tambah",
@@ -166,12 +176,13 @@
   },
   "checkout": {
     "changeLine": "Kembalian {amount}",
+    "qrLine": "Bayar dengan QRIS. Ganti metode di bawah.",
     "title": "Pembayaran",
     "items": "Barang",
     "addMore": "Tambah barang",
     "qty": "Jumlah",
     "remove": "Hapus",
-    "each": "{price} / pcs",
+    "each": "{price}\u00a0per\u00a0pcs",
     "total": "Total",
     "payment": "Dibayar dengan",
     "noPrice": "Belum ada harga {category}. Minta pemilik mengisinya di Barang.",
@@ -212,6 +223,7 @@
     "new": "Penjualan baru"
   },
   "customers": {
+    "loadFailed": "Daftar pelanggan belum dapat dimuat.",
     "title": "Pilih pelanggan",
     "search": "Cari nama atau nomor HP",
     "anyone": "Umum, tanpa nama",
@@ -238,7 +250,12 @@
   "customerList": {
     "title": "Pelanggan",
     "search": "Cari nama atau no. HP",
+    "searchShort": "Nama atau no. HP",
     "empty": "Belum ada pelanggan",
+    "showAll": "Semua",
+    "showOwing": "Belum lunas",
+    "noneOwing": "Semua pelanggan sudah lunas.",
+    "shown": "Tampilkan",
     "repairs": "{count} servisan",
     "purchases": "{count} pembelian",
     "col": {
@@ -248,7 +265,8 @@
       "repairs": "Servisan",
       "purchases": "Pembelian",
       "lastAt": "Terakhir datang",
-      "owed": "Belum lunas"
+      "owed": "Belum lunas",
+      "deposit": "Titipan"
     },
     "since": "Sejak {date}",
     "category": "Kategori harga",
@@ -259,7 +277,9 @@
     "bought": "Pembelian",
     "chooseCategory": "Kategori harga",
     "bonTitle": "Batas bon",
-    "bonUseCategory": "Ikuti batas kategori",
+    "bonModeNone": "Tanpa bon",
+    "bonModeOwn": "Khusus",
+    "bonModeCategory": "Ikut kategori",
     "save": "Simpan",
     "categorySaved": "Kategori harga diubah.",
     "bonSaved": "Batas bon diubah.",
@@ -279,21 +299,25 @@
       "keep": "Tetap di sini"
     },
     "edit": "Ubah nama atau nomor",
-    "editTitle": "Nama dan nomor HP",
+    "editTitle": "Ubah pelanggan",
     "editSaved": "Data pelanggan diubah.",
-    "phoneKept": "Nomor HP wajib diisi.",
+    "phoneKept": "Nomor HP tidak dapat dikosongkan. Tulis nomor HP pelanggan.",
     "owed": "Belum lunas",
     "owedTotal": "Total",
     "pay": "Terima pembayaran",
+    "sell": "Jual ke pelanggan ini",
     "paid": "Pembayaran diterima.",
     "owedRepair": "Servisan {number}",
     "owedSale": "Bon {number}",
     "nothingOwed": "Semua sudah lunas.",
-    "bonOver": "Melebihi batas bon {limit}.",
+    "bonOver": "Lewat {amount} dari batas bon.",
     "owedShort": "Belum lunas {amount}",
     "due": "Jatuh tempo {date}",
     "overdue": "Lewat jatuh tempo {date}",
-    "sendBill": "Kirim tagihan"
+    "sendBill": "Kirim tagihan",
+    "showDeposit": "Ada titipan",
+    "noneDeposit": "Tidak ada pelanggan dengan titipan.",
+    "depositShort": "Titipan {amount}"
   },
   "receipt": {
     "bon": "Bon",
@@ -305,6 +329,7 @@
     "change": "Kembalian",
     "refund": "Dikembalikan",
     "lineDetail": "{qty} x {price}",
+    "returnPolicy": "Barang dapat dikembalikan dalam {days} hari dengan struk ini.",
     "thanks": "Terima kasih.",
     "messageTitle": "Struk {number} dari {store}",
     "messageLine": "{name}\n{detail} = {amount}",
@@ -332,6 +357,7 @@
     "openSettings": "Buka pengaturan",
     "subtotal": "Subtotal",
     "discount": "Diskon",
+    "rounding": "Pembulatan",
     "bluetoothHint": "Struk penjualan dari HP ini langsung dicetak di printer Bluetooth yang dipilih. Jika belum ada printer yang dipilih, struk dicetak lewat dialog cetak HP.",
     "bluetoothNone": "HP ini mencetak struk lewat dialog cetak.",
     "bluetoothNearby": "Printer Bluetooth",
@@ -354,8 +380,10 @@
     "limit": "Batas bon {amount}",
     "raise": "Pemilik dapat menaikkan batas bon di halaman pelanggan.",
     "paidNow": "Dibayar sekarang {amount}",
-    "overdue": "Bon {amount} sudah lewat jatuh tempo. Lunasi terlebih dahulu agar dapat memberi bon baru.",
-    "overdueAllowed": "Bon {amount} sudah lewat jatuh tempo. Bon baru tetap dapat diberikan dan masuk Perlu dicek."
+    "overdue": "Bon {amount} lewat jatuh tempo. Bon baru dapat diberikan setelah lunas.",
+    "overdueAllowed": "Bon {amount} lewat jatuh tempo. Bon baru akan menunggu di Perlu dicek.",
+    "payOld": "Lunasi bon",
+    "oldPaid": "Pembayaran bon diterima."
   },
   "history": {
     "bonOwed": "Bon {amount}",
@@ -391,7 +419,6 @@
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}",
-    "byNumber": "Penjualan {number}",
     "openSale": "Buka penjualan"
   },
   "discount": {
@@ -419,7 +446,7 @@
     "title": "Batalkan penjualan",
     "action": "Batalkan penjualan",
     "reason": "Alasan",
-    "hint": "Barang kembali ke stok dan uang dikembalikan ke pelanggan. Langkah ini tidak dapat dibatalkan.",
+    "hint": "Barang kembali ke stok. Uangnya dikembalikan ke pelanggan di langkah berikutnya. Langkah ini tidak dapat dibatalkan.",
     "ask": "Minta persetujuan",
     "waiting": "Menunggu persetujuan pembatalan.",
     "rejected": "Pembatalan ditolak: {note}",
@@ -433,6 +460,7 @@
     "reasonHint": "Tulis alasan pembatalan."
   },
   "return": {
+    "paketBroken": "Potongan {name} {amount} tidak berlaku karena paketnya tidak utuh lagi.",
     "title": "Retur barang",
     "action": "Retur barang",
     "hint": "Barang yang rusak masuk ke Rusak, yang lain kembali ke stok.",
@@ -441,7 +469,11 @@
     "damaged": "Rusak",
     "reason": "Alasan",
     "reasonHint": "Pilih barang dan tulis alasan retur.",
-    "amount": "Dikembalikan",
+    "pickHint": "Pilih barang yang diretur.",
+    "reasonOnlyHint": "Tulis alasan retur.",
+    "amount": "Uang dikembalikan",
+    "worth": "Nilai retur",
+    "reducesBon": "Mengurangi bon",
     "ask": "Minta persetujuan",
     "waiting": "Menunggu persetujuan retur.",
     "rejected": "Retur ditolak: {note}",
@@ -457,6 +489,56 @@
     "none": "Semua barang penjualan ini sudah diretur.",
     "approvalTitleOf": "Retur {count} barang dari {number}",
     "byAsked": "Diminta {asker}, disetujui {name}"
+  },
+  "paket": {
+    "times": "{name} ×{count}",
+    "open": "Paket",
+    "pickTitle": "Pilih paket",
+    "pickHint": "Harga paket berlaku jika semua barangnya ada di keranjang.",
+    "row": "Potongan {name}",
+    "notOffered": "Tidak berlaku untuk harga {category}",
+    "added": "{name} masuk keranjang."
+  },
+  "pakets": {
+    "title": "Paket",
+    "summary": "Beberapa barang dengan satu harga",
+    "hint": "Beberapa barang dijual bersama dengan satu harga. Saat semua barangnya ada di keranjang, harga paket berlaku otomatis.",
+    "empty": "Belum ada paket.",
+    "add": "Tambah paket",
+    "newTitle": "Paket baru",
+    "editTitle": "Ubah paket",
+    "name": "Nama paket",
+    "namePlaceholder": "Contoh: Paket HP baru",
+    "items": "Isi paket",
+    "addItem": "Tambah barang",
+    "pickItem": "Pilih barang",
+    "qtyOf": "Jumlah {name}",
+    "remove": "Hapus",
+    "price": "Harga paket",
+    "normal": "Harga normal {normal}",
+    "saving": "Harga normal {normal} · hemat {saving}",
+    "noPrice": "{name} belum memiliki harga Umum.",
+    "nameMissing": "Isi nama paket.",
+    "needItems": "Isi paket minimal 2 barang.",
+    "priceMissing": "Isi harga paket.",
+    "tooHigh": "Harga paket harus di bawah harga normalnya ({amount}).",
+    "save": "Simpan",
+    "saved": "Paket disimpan.",
+    "archive": "Arsipkan paket",
+    "restore": "Aktifkan lagi",
+    "archivedNote": "Paket diarsipkan.",
+    "restoredNote": "Paket aktif lagi.",
+    "archived": "Diarsipkan",
+    "full": "Paket berisi paling banyak {max} barang."
+  },
+  "rounding": {
+    "title": "Pembulatan tunai",
+    "summary": "Total penjualan tunai dibulatkan",
+    "hint": "Penjualan yang dibayar seluruhnya tunai dibulatkan ke kelipatan terdekat. QRIS, transfer, dan bon tidak dibulatkan.",
+    "none": "Tanpa pembulatan",
+    "detail": "Tunai, kelipatan {step} terdekat",
+    "save": "Simpan",
+    "saved": "Pembulatan tunai disimpan."
   },
   "warranty": {
     "title": "Garansi",
@@ -511,6 +593,7 @@
     "said": "Dibaca: {said}",
     "saidColour": "Dibaca: {said}, {colour}",
     "learned": "Sama seperti pesanan sebelumnya",
+    "overStock": "{stock}, kurang dari pesanan",
     "notFound": "Barang tidak ditemukan",
     "leftOut": "Tidak dimasukkan",
     "change": "Ganti",
@@ -543,6 +626,11 @@
     "total": "Total: {amount}",
     "thanks": "Terima kasih."
   },
+  "approval": {
+    "customer": "Pelanggan: {name}",
+    "reduces": "Mengurangi bon {amount}",
+    "refunds": "Dikembalikan ke pelanggan {amount}"
+  },
   "invoice": {
     "print": "Cetak faktur",
     "printed": "Faktur dicetak.",
@@ -572,5 +660,27 @@
     "issuedBy": "Hormat kami",
     "copyStore": "Untuk toko",
     "copyBuyer": "Untuk pembeli"
+  },
+  "deposit": {
+    "label": "Sisa titipan",
+    "none": "Tidak ada",
+    "take": "Terima titipan",
+    "add": "Tambah",
+    "giveBack": "Kembalikan",
+    "title": "Terima titipan",
+    "amountHint": "Isi jumlah yang dititipkan.",
+    "save": "Simpan titipan {amount}",
+    "saveEmpty": "Simpan titipan",
+    "taken": "Titipan diterima.",
+    "backTitle": "Kembalikan titipan",
+    "backAmount": "Jumlah dikembalikan",
+    "backReason": "Alasan",
+    "backSave": "Kembalikan {amount}",
+    "backSaveEmpty": "Kembalikan titipan",
+    "backAmountHint": "Isi jumlah yang dikembalikan.",
+    "backTooMuch": "Melebihi sisa titipan {amount}.",
+    "backReasonHint": "Tulis alasannya.",
+    "backCash": "Dikembalikan tunai dari laci.",
+    "givenBack": "Titipan dikembalikan."
   }
 }

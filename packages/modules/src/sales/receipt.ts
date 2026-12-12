@@ -4,7 +4,10 @@
 import type { PrintHeader, ReceiptDocument } from '@bolusi/core';
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
 
+import { RETURN_DAYS } from './constants.js';
 import { tsales } from './i18n.js';
+import { paketsSaving, type SalePaket } from './paket.js';
+import { paketLabel } from './paket-copy.js';
 
 /** A payment as the receipt names it. */
 export interface ReceiptPayment {
@@ -25,10 +28,14 @@ export interface ReceiptSale {
     readonly qty: number;
     readonly unitPrice: number;
   }[];
-  /** What the customer paid: the lines less the discount. */
+  /** What the customer paid: the lines less the discount, with its rounding. */
   readonly total: number;
   /** Taken off the whole sale; 0 when none. */
   readonly discount: number;
+  /** "Pembulatan" of a sale paid all in cash; 0 when none. */
+  readonly rounding: number;
+  /** "Paket": the pakets its lines made up, each saving already off the total. */
+  readonly pakets: readonly Pick<SalePaket, 'name' | 'count' | 'saving'>[];
   /** Why, for the store's own record; the customer's receipt leaves it off. */
   readonly discountReason: string | null;
   /** Left owing on bon; 0 when paid in full. */
@@ -97,12 +104,27 @@ function lineDetail(line: ReceiptSale['lines'][number]): string {
   return tsales('sales.receipt.lineDetail', { qty: line.qty, price: formatMoney(line.unitPrice) });
 }
 
-/** "Subtotal" and "Diskon" before the total, on a discounted sale; the minus is plain ASCII. */
+/**
+ * "Subtotal", then each paket, "Diskon" and "Pembulatan" where the sale has them, before the total;
+ * signs are plain ASCII for the printer.
+ */
 function discountRows(sale: ReceiptSale): { label: string; amount: string }[] {
-  if (sale.discount === 0) return [];
+  if (sale.discount === 0 && sale.rounding === 0 && sale.pakets.length === 0) return [];
+  const subtotal = sale.total + paketsSaving(sale.pakets) + sale.discount - sale.rounding;
   return [
-    { label: tsales('sales.receipt.subtotal'), amount: formatMoney(sale.total + sale.discount) },
-    { label: tsales('sales.receipt.discount'), amount: `-${formatMoney(sale.discount)}` },
+    { label: tsales('sales.receipt.subtotal'), amount: formatMoney(subtotal) },
+    ...paketRows(sale.pakets),
+    ...(sale.discount === 0
+      ? []
+      : [{ label: tsales('sales.receipt.discount'), amount: `-${formatMoney(sale.discount)}` }]),
+    ...(sale.rounding === 0
+      ? []
+      : [
+          {
+            label: tsales('sales.receipt.rounding'),
+            amount: `${sale.rounding < 0 ? '-' : '+'}${formatMoney(Math.abs(sale.rounding))}`,
+          },
+        ]),
   ];
 }
 
@@ -134,7 +156,10 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
       })),
       ...backRows(sale),
     ],
-    footer: [tsales('sales.receipt.thanks')],
+    footer: [
+      tsales('sales.receipt.returnPolicy', { days: RETURN_DAYS }),
+      tsales('sales.receipt.thanks'),
+    ],
   };
 }
 
@@ -162,6 +187,17 @@ export function receiptMessage(sale: ReceiptSale, storeName: string): string {
     ),
     ...backRows(sale).map((row) => `${row.label}: ${row.amount}`),
     '',
+    tsales('sales.receipt.returnPolicy', { days: RETURN_DAYS }),
     tsales('sales.receipt.thanks'),
   ].join('\n');
+}
+
+/** Each paket a sale applied and what it took off, for the receipt and the invoice. */
+export function paketRows(
+  pakets: readonly Pick<SalePaket, 'name' | 'count' | 'saving'>[],
+): { label: string; amount: string }[] {
+  return pakets.map((paket) => ({
+    label: paketLabel(paket),
+    amount: `-${formatMoney(paket.saving * paket.count)}`,
+  }));
 }

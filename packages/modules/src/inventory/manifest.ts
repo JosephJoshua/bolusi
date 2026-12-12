@@ -33,6 +33,7 @@ import {
   withdrawStockRequestInput,
 } from './transfers/requests.js';
 import { assignBarcodesHandler, assignBarcodesInput } from './barcode-assign.js';
+import { setItemPackHandler, setItemPackInput } from './item-pack.js';
 import {
   priceTransferLineHandler,
   priceTransferLineInput,
@@ -159,6 +160,7 @@ import {
   listTransfersQuery,
   nextTransferNumberQuery,
 } from './transfers/queries.js';
+import { flaggedTransferRecordsQuery } from './transfers/flags.js';
 
 export const INVENTORY_PERMISSIONS = {
   [INVENTORY_PERMISSION.read]: {
@@ -430,6 +432,11 @@ export function inventoryModuleManifest(
         input: assignBarcodesInput,
         handler: assignBarcodesHandler,
       },
+      setItemPack: {
+        permission: INVENTORY_PERMISSION.manageItems,
+        input: setItemPackInput,
+        handler: setItemPackHandler,
+      },
       setMarkup: {
         permission: INVENTORY_PERMISSION.setShippingPrice,
         input: setMarkupInput,
@@ -513,6 +520,7 @@ export function inventoryModuleManifest(
       requestedParts: requestedPartsQuery,
       getStockRequest: getStockRequestQuery,
       getTransfer: getTransferQuery,
+      flaggedTransferRecords: flaggedTransferRecordsQuery,
       nextTransferNumber: nextTransferNumberQuery,
       receivedStock: receivedStockQuery,
       movementsById: movementsByIdQuery,

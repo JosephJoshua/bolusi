@@ -17,6 +17,8 @@ import {
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_ENTITY,
+  SALES_CASH_ROUNDING_ENTITY,
+  SALES_PAKET_ENTITY,
 } from './constants.js';
 import type {
   PriceCategoriesSetPayload,
@@ -29,6 +31,7 @@ import type {
   OrderWordLearnedPayload,
   WarrantyClaimedPayload,
   WarrantySetPayload,
+  CashRoundingSetPayload,
 } from './operations.js';
 import { orderWordKey } from './order-words.js';
 import type { SalesDatabase } from './schema.js';
@@ -82,6 +85,21 @@ export const salesCustomerBonLimitsTable: ProjectionTableManifest = {
   primaryKey: ['id'],
   entityType: SALES_CUSTOMER_ENTITY,
   entityIdColumn: 'customer_id',
+  projectionVersion: 1,
+};
+
+export const salesCategoryBonLimitsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    category_id: 'text',
+    bon_limit: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id', 'category_id'],
+  entityType: SALES_PRICE_CATEGORIES_ENTITY,
+  entityIdColumn: 'tenant_id',
   projectionVersion: 1,
 };
 
@@ -160,6 +178,7 @@ export const salesSalesTable: ProjectionTableManifest = {
     total: 'integer',
     discount: 'integer',
     bon: 'integer',
+    rounding: 'integer',
     discount_reason: 'text',
     pieces: 'integer',
     sold_by: 'text',
@@ -187,6 +206,41 @@ export const salesSaleLinesTable: ProjectionTableManifest = {
   primaryKey: ['sale_id', 'item_id'],
   entityType: SALES_SALE_ENTITY,
   entityIdColumn: 'sale_id',
+  projectionVersion: 1,
+};
+
+export const salesSalePaketsTable: ProjectionTableManifest = {
+  columns: {
+    sale_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    position: 'integer',
+    paket_id: 'text',
+    name: 'text',
+    count: 'integer',
+    saving: 'integer',
+  },
+  primaryKey: ['sale_id', 'position'],
+  entityType: SALES_SALE_ENTITY,
+  entityIdColumn: 'sale_id',
+  projectionVersion: 1,
+};
+
+export const salesPaketVersionsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    paket_id: 'text',
+    name: 'text',
+    items: 'text',
+    price: 'integer',
+    archived: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_PAKET_ENTITY,
+  entityIdColumn: 'paket_id',
   projectionVersion: 1,
 };
 
@@ -235,6 +289,21 @@ export const salesWarrantiesTable: ProjectionTableManifest = {
   primaryKey: ['id'],
   entityType: SALES_WARRANTY_ENTITY,
   entityIdColumn: 'category_id',
+  projectionVersion: 1,
+};
+
+export const salesCashRoundingTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    step: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_CASH_ROUNDING_ENTITY,
+  entityIdColumn: 'store_id',
   projectionVersion: 1,
 };
 
@@ -322,6 +391,17 @@ export const priceCategoriesSetApplier: Applier = async (db, op) => {
       updatedBy: op.userId,
       updatedAt: op.timestamp,
     };
+    await db
+      .insertInto('salesCategoryBonLimits')
+      .values({
+        id: op.id,
+        tenantId: op.tenantId,
+        categoryId: category.id,
+        bonLimit: category.bonLimit,
+        setBy: op.userId,
+        setAt: op.timestamp,
+      })
+      .execute();
     if (existing.has(category.id)) {
       await db
         .updateTable('salesPriceCategories')
@@ -533,6 +613,8 @@ export const saleRecordedApplier: Applier = async (db, op) => {
       total: payload.total,
       discount: payload.discount?.amount ?? 0,
       bon: payload.bon ?? 0,
+      // An op from before rounding carries none.
+      rounding: payload.rounding ?? 0,
       discountReason: payload.discount?.reason ?? null,
       pieces: payload.lines.reduce((sum, line) => sum + line.qty, 0),
       soldBy: op.userId,
@@ -556,6 +638,25 @@ export const saleRecordedApplier: Applier = async (db, op) => {
       })),
     )
     .execute();
+  // An op from before pakets carries none.
+  const pakets = payload.pakets ?? [];
+  if (pakets.length > 0) {
+    await db
+      .insertInto('salesSalePakets')
+      .values(
+        pakets.map((paket, position) => ({
+          saleId: op.entityId,
+          tenantId: op.tenantId,
+          storeId,
+          position,
+          paketId: paket.paketId,
+          name: paket.name,
+          count: paket.count,
+          saving: paket.saving,
+        })),
+      )
+      .execute();
+  }
 };
 
 /**
@@ -630,6 +731,22 @@ export const warrantySetApplier: Applier = async (db, op) => {
       tenantId: op.tenantId,
       categoryId: op.entityId,
       days: days ?? 0,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+/** "Pembulatan tunai": a store's step from now on, kept beside the earlier ones. */
+export const cashRoundingSetApplier: Applier = async (db, op) => {
+  const { step } = payloadOf<CashRoundingSetPayload>(op);
+  await db
+    .insertInto('salesCashRounding')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: op.entityId,
+      step,
       setBy: op.userId,
       setAt: op.timestamp,
     })

@@ -44,6 +44,9 @@ interface DemoCredit {
   readonly billId: string | null;
   readonly amount: number;
   readonly reference: string | null;
+  readonly createdAt: number;
+  voidedAt: number | null;
+  voidReason: string | null;
 }
 
 export interface DemoReturnsOptions {
@@ -182,6 +185,9 @@ export function demoReturns(options: DemoReturnsOptions) {
         billId: credit.billId ?? null,
         amount: credit.amount,
         reference: credit.reference ?? null,
+        createdAt: at,
+        voidedAt: null,
+        voidReason: null,
       });
     }
     return { settlementId: id };
@@ -189,7 +195,7 @@ export function demoReturns(options: DemoReturnsOptions) {
 
   return {
     /** Credit notes, which lower what the store owes the supplier like a payment does. */
-    creditParts: (): readonly PaymentPart[] => credits,
+    creditParts: (): readonly PaymentPart[] => credits.filter((credit) => credit.voidedAt === null),
     queries: {
       listReturns: (input: Input) => {
         const query = listReturnsInput.parse(input);
@@ -222,6 +228,11 @@ export function demoReturns(options: DemoReturnsOptions) {
               billId: credit.billId,
               billNumber: credit.billId === null ? null : options.billNumber(credit.billId),
               reference: credit.reference,
+              voidedAt: credit.voidedAt,
+              voidReason: credit.voidReason,
+              voidedByName: credit.voidedAt === null ? null : options.userName(),
+              createdByName: options.userName(),
+              createdAt: credit.createdAt,
             })),
           nextCursor: null,
         }),
@@ -229,6 +240,18 @@ export function demoReturns(options: DemoReturnsOptions) {
     commands: {
       sendReturn: (input: Input) => send(input),
       settleReturn: (input: Input) => Promise.resolve(settle(input)),
+      // The credit and the settlement it closed parts with go together: the parts are out again.
+      voidSupplierCredit: (input: Input) => {
+        const credit = credits.find((c) => c.id === input['creditId'] && c.voidedAt === null);
+        if (credit === undefined) {
+          return Promise.reject(new DomainError('ENTITY_NOT_FOUND', { field: 'creditId' }));
+        }
+        credit.voidedAt = options.clock();
+        credit.voidReason = String(input['reason'] ?? '');
+        const at = settlements.findIndex((s) => s.id === credit.id);
+        if (at !== -1) settlements.splice(at, 1);
+        return Promise.resolve({ creditId: credit.id });
+      },
     },
     /** One return still with the supplier, and one the supplier refused, for the preview. */
     seed: async (

@@ -58,6 +58,17 @@ import type {
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { warrantyDaysAt } from './warranty-days.js';
+import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
+import {
+  linesHoldPakets,
+  paketItemsProblem,
+  paketSaving,
+  paketVersionsSince,
+  paketsSaving,
+  salePaketsWithItems,
+  type PaketSetPayload,
+  type SalePaket,
+} from './paket.js';
 
 type Rule = OpRule<SalesDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -80,6 +91,8 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'noPrice',
   'wrongPrice',
   'wrongTotal',
+  'wrongRounding',
+  'wrongPaket',
   'saleNotFound',
   'alreadySettled',
   'notCharged',
@@ -108,6 +121,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'notThisClaim',
   'notTakenBack',
   'notSold',
+  'staleCategories',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -115,14 +129,17 @@ function payloadOf<T>(op: SignedOperation): T {
   return op.payload as unknown as T;
 }
 
-export const priceCategoriesSetRule: Rule = async (op) => {
+export const priceCategoriesSetRule: Rule = async (op, { db }) => {
   if (op.entityId !== op.tenantId) {
     throw refuse('otherBusiness', {
       code: 'VALIDATION_FAILED',
       details: { field: 'entityId', issue: 'not this business' },
     });
   }
-  const { umum, others } = payloadOf<PriceCategoriesSetPayload>(op);
+  // A v1 list (before `basis`) is no longer accepted from a push (minPushVersion 2).
+  const { umum, others, basis } = payloadOf<
+    Omit<PriceCategoriesSetPayload, 'basis'> & Partial<Pick<PriceCategoriesSetPayload, 'basis'>>
+  >(op);
   const ids = others.map((category) => category.id);
   if (new Set(ids).size !== ids.length || ids.includes(op.tenantId)) {
     throw refuse('listedTwice', {
@@ -137,7 +154,24 @@ export const priceCategoriesSetRule: Rule = async (op) => {
       details: { field: 'others', issue: 'two categories share a name' },
     });
   }
+  if (basis !== undefined && basis !== (await priceCategoriesBasis(db, op.tenantId))) {
+    throw refuse('staleCategories', {
+      code: 'INVALID_TRANSITION',
+      details: { field: 'basis', issue: 'the list was saved again since this one was read' },
+    });
+  }
 };
+
+/** When the category list was last saved (Umum's row, listed in every save); null if never. */
+export async function priceCategoriesBasis(db: Db, tenantId: string): Promise<number | null> {
+  const umum = await db
+    .selectFrom('salesPriceCategories')
+    .select('updatedAt')
+    .where('id', '=', tenantId)
+    .where('tenantId', '=', tenantId)
+    .executeTakeFirst();
+  return umum === undefined ? null : Number(umum.updatedAt);
+}
 
 interface StoreCustomer {
   readonly id: string;
@@ -287,6 +321,17 @@ export const storePricesSetRule: Rule = async (op, { db }) => {
   const { prices } = payloadOf<StorePricesSetPayload>(op);
   await requireItems(db, op, prices);
   await requireCategories(db, op, prices);
+};
+
+/** "Pembulatan tunai" is each store's own: set at that store. */
+export const cashRoundingSetRule: Rule = (op) => {
+  if (op.entityId !== op.storeId) {
+    throw refuse('otherStore', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'entityId', issue: 'not this store' },
+    });
+  }
+  return Promise.resolve();
 };
 
 // ── sales ──────────────────────────────────────────────────────────────────────────────────────
@@ -486,12 +531,13 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   // Each item at its category's price here as it stood when the sale was made: a price changed
   // since does not refuse it, and a sale stamped earlier only finds the prices of that time. A
   // phone offline since it last synced may still sell at any price that stood since then, as it
-  // had not heard of the change (Joseph 2026-12-10).
+  // had not heard of the change (Joseph 2026-12-10); so too a paket and the rounding step.
+  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
   const readings = await pricesSince(
     db,
     { tenantId: op.tenantId, storeId: op.storeId },
     itemIds,
-    Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
+    since,
     op.timestamp,
   );
   for (const line of payload.lines) {
@@ -508,19 +554,59 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
       });
     }
   }
-  const total =
+  // An op from before pakets carries none.
+  const pakets = payload.pakets ?? [];
+  await requirePaketsHeld(db, op, payload.lines, pakets, since);
+  const beforeRounding =
     payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
+    paketsSaving(pakets) -
     (payload.discount?.amount ?? 0);
+  // An op from before rounding carries none. Rounded only to a step the store had then, and only
+  // a sale paid in cash at the counter: neither a bon nor a QR cart is rounded.
+  const rounding = payload.rounding ?? 0;
+  if (rounding !== 0 && (payload.bon > 0 || checkout !== undefined)) {
+    throw refuse('wrongRounding', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'rounding', issue: 'only a sale paid in cash is rounded' },
+    });
+  }
+  if (
+    rounding !== 0 &&
+    !(await cashRoundingSince(db, op.tenantId, op.storeId ?? '', since, op.timestamp)).some(
+      (step) => roundingAllowed(beforeRounding, rounding, step),
+    )
+  ) {
+    throw refuse('wrongRounding', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'rounding', issue: `not to this store's step` },
+    });
+  }
+  const total = beforeRounding + rounding;
   if (total !== payload.total) {
     throw refuse('wrongTotal', {
       code: 'VALIDATION_FAILED',
       details: { field: 'total', issue: `expected ${String(total)}` },
     });
   }
-  // An op from before discounts carries none at all.
-  if (payload.discount != null) await requireDiscountAllowed(op, ctx, payload.discount.amount);
+  // An op from before discounts carries none at all. Weighed against the cart before its cash
+  // rounding, as the discount was asked for.
+  if (payload.discount != null) {
+    await requireDiscountAllowed(
+      op,
+      ctx,
+      payload.discount.amount,
+      beforeRounding + payload.discount.amount,
+    );
+  }
   if (payload.bon > 0)
-    await requireBonAllowed(db, op, payload.customerId, payload.categoryId, payload.bon);
+    await requireBonAllowed(
+      db,
+      op,
+      payload.customerId,
+      payload.categoryId,
+      payload.bon,
+      Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
+    );
   // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
   // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
   if (checkout !== undefined && total !== Number(checkout.total)) {
@@ -539,8 +625,65 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
 };
 
 /**
- * Bon is for a named customer with a phone number, up to their bon limit as it stood when the sale
- * was made: their own limit, else their category's. What they already owe is not judged here: two
+ * "Paket": each one the sale names stood on the list when it was made, under that name, its items
+ * are in the sale as many times as it was applied, and it saved what its items came to at the
+ * sale's prices less its price then.
+ */
+async function requirePaketsHeld(
+  db: Db,
+  op: Parameters<Rule>[0],
+  lines: readonly { readonly itemId: string; readonly qty: number; readonly unitPrice: number }[],
+  pakets: readonly SalePaket[],
+  since: number,
+): Promise<void> {
+  if (pakets.length === 0) return;
+  const wrong = (issue: string): never => {
+    throw refuse('wrongPaket', { code: 'VALIDATION_FAILED', details: { field: 'pakets', issue } });
+  };
+  // Any version standing since the phone last synced, as it knew it.
+  const versions = await paketVersionsSince(
+    db as unknown as Kysely<SalesDatabase>,
+    op.tenantId,
+    pakets.map((one) => one.paketId),
+    since,
+    op.timestamp,
+  );
+  const priceOf = (itemId: string): number | null =>
+    lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
+  const held = pakets.map((one) => {
+    const standing = (versions.get(one.paketId) ?? []).filter((paket) => !paket.archived);
+    if (standing.length === 0) return wrong(`${one.paketId} not on the list`);
+    const fits = standing.find(
+      (paket) =>
+        paket.name === one.name &&
+        paketSaving(paket, priceOf) === one.saving &&
+        linesHoldPakets(lines, [{ items: paket.items, count: one.count }]),
+    );
+    if (fits === undefined) return wrong(`${one.paketId} is not as it stood`);
+    return { items: fits.items, count: one.count };
+  });
+  if (!linesHoldPakets(lines, held)) wrong('the sale lacks a paket item');
+}
+
+/**
+ * A paket's items are on the business's list and none is taken off it; taking the paket itself off
+ * the list is always allowed, even once one of its items is.
+ */
+export const paketSetRule: Rule = async (op, { db }) => {
+  const { items, archived } = op.payload as unknown as PaketSetPayload;
+  if (archived) return;
+  const problem = await paketItemsProblem(db, op.tenantId, items);
+  if (problem !== null) {
+    throw refuse('wrongPaket', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'items', issue: problem },
+    });
+  }
+};
+
+/**
+ * Bon is for a named customer with a phone number, up to their bon limit as the phone knew it
+ * (`bonLimitAt`): their own limit, else their category's. What they already owe is not judged here: two
  * phones may each sell within the limit offline, so a customer over it is counted on read and shown
  * in Perlu dicek instead of refusing a sale whose goods have already gone.
  */
@@ -550,6 +693,8 @@ async function requireBonAllowed(
   customerId: string | null,
   categoryId: string,
   bon: number,
+  /** When the selling phone last synced, or the sale's own time. */
+  knownFrom: number,
 ): Promise<void> {
   if (customerId === null) {
     throw refuse('bonNeedsCustomer', {
@@ -558,7 +703,7 @@ async function requireBonAllowed(
     });
   }
   requirePhone(await requireCustomer(db, { ...op, entityId: customerId }), 'bon');
-  const limit = await bonLimitAt(db, op, customerId, categoryId);
+  const limit = await bonLimitAt(db, op, customerId, categoryId, knownFrom);
   if (bon > limit) {
     throw refuse('bonOverLimit', {
       code: 'VALIDATION_FAILED',
@@ -567,42 +712,77 @@ async function requireBonAllowed(
   }
 }
 
-/** A customer's bon limit as it stood at the op: their own when set, else their category's. */
+/**
+ * Of a history newest first, the entries in force at some time from `from` on: every change since,
+ * and the one standing at `from`. `standing` says whether one stood at `from` at all.
+ */
+function inForceSince<T extends { readonly setAt: number | string }>(
+  newestFirst: readonly T[],
+  from: number,
+): { readonly rows: readonly T[]; readonly standing: boolean } {
+  const at = newestFirst.findIndex((row) => Number(row.setAt) <= from);
+  return at === -1
+    ? { rows: newestFirst, standing: false }
+    : { rows: newestFirst.slice(0, at + 1), standing: true };
+}
+
+/**
+ * The most a customer could owe on bon by what the selling phone knew: any limit in force from when
+ * it last synced up to the sale, their own when set, else their category's. A phone offline has not
+ * heard of a limit lowered meanwhile, as for prices (Joseph 2026-12-10); a sale stamped earlier only
+ * finds the limits of that time.
+ */
 async function bonLimitAt(
   db: Db,
   op: SignedOperation,
   customerId: string,
   categoryId: string,
+  from: number,
 ): Promise<number> {
-  const own = await db
-    .selectFrom('salesCustomerBonLimits')
-    .select('bonLimit')
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
-    .where('customerId', '=', customerId)
-    .where('setAt', '<=', op.timestamp)
-    .orderBy('setAt', 'desc')
-    .orderBy('id', 'desc')
-    .limit(1)
-    .executeTakeFirst();
-  if (own !== undefined && own.bonLimit !== null) return Number(own.bonLimit);
-  const category = await db
-    .selectFrom('salesPriceCategories')
-    .select('bonLimit')
-    .where('tenantId', '=', op.tenantId)
-    .where('id', '=', categoryId)
-    .executeTakeFirst();
-  return Number(category?.bonLimit ?? 0);
+  const own = inForceSince(
+    await db
+      .selectFrom('salesCustomerBonLimits')
+      .select(['bonLimit', 'setAt'])
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('customerId', '=', customerId)
+      .where('setAt', '<=', op.timestamp)
+      .orderBy('setAt', 'desc')
+      .orderBy('id', 'desc')
+      .execute(),
+    from,
+  );
+  const limits = own.rows.flatMap((row) => (row.bonLimit === null ? [] : [Number(row.bonLimit)]));
+  // Their category's applies whenever they had no limit of their own.
+  if (!own.standing || own.rows.some((row) => row.bonLimit === null)) {
+    const category = inForceSince(
+      await db
+        .selectFrom('salesCategoryBonLimits')
+        .select(['bonLimit', 'setAt'])
+        .where('tenantId', '=', op.tenantId)
+        .where('categoryId', '=', categoryId)
+        .where('setAt', '<=', op.timestamp)
+        .orderBy('setAt', 'desc')
+        .orderBy('id', 'desc')
+        .execute(),
+      from,
+    );
+    limits.push(...category.rows.map((row) => Number(row.bonLimit)));
+  }
+  return Math.max(0, ...limits);
 }
 
 /**
  * A discount is the seller's own within their price drop limit (owners have none), or an
- * approver's: a request this seller asked for this very sale, approved for at least as much.
+ * approver's: a request this seller asked for this very sale, approved for at least as much, and
+ * weighed against a cart no bigger than the one rung up (goods taken off after the approval would
+ * make the same discount a larger share).
  */
 async function requireDiscountAllowed(
   op: SignedOperation,
   ctx: Pick<Parameters<Rule>[1], 'db' | 'withinLimit'>,
   amount: number,
+  gross: number,
 ): Promise<void> {
   if (await ctx.withinLimit(op.userId, SALES_PERMISSION.discount, amount)) return;
   const permits = (await approvedPermitInputs(ctx.db as unknown as Kysely<never>, {
@@ -611,8 +791,14 @@ async function requireDiscountAllowed(
     kind: SALES_APPROVAL_KIND.discount,
     targetId: op.entityId,
     requestedBy: op.userId,
-  })) as readonly { readonly discount?: number }[];
-  if (permits.some((permit) => (permit.discount ?? 0) >= amount)) return;
+  })) as readonly { readonly discount?: number; readonly total?: number }[];
+  if (
+    permits.some(
+      (permit) => (permit.discount ?? 0) >= amount && (permit.total ?? Infinity) <= gross,
+    )
+  ) {
+    return;
+  }
   throw refuse('discountOverLimit', {
     code: 'PERMISSION_DENIED',
     details: { permissionId: SALES_PERMISSION.discount, issue: `above the limit for ${amount}` },
@@ -686,6 +872,31 @@ export const saleSettledRule: Rule = async (op, { db }) => {
       code: 'VALIDATION_FAILED',
       details: { field: 'payments', issue: 'the sale is not paid in full' },
     });
+  } // A rounded sale was paid all in cash at the counter: no rounding on a transfer, QRIS or EDC.
+  const rounded = await db
+    .selectFrom('salesSales')
+    .select('rounding')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (Number(rounded?.rounding ?? 0) !== 0) {
+    const accounts = await (db as unknown as Kysely<MoneyDatabase>)
+      .selectFrom('moneyEntries')
+      .select('account')
+      .distinct()
+      .where('storeId', '=', store)
+      .where('kind', '=', 'payment_received')
+      .where('documentKind', '=', document.kind)
+      .where('documentId', '=', document.id)
+      .execute();
+    for (const { account } of accounts) {
+      if (account === null || !(await isDrawerAccount(money, op, account))) {
+        throw refuse('wrongRounding', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'rounding', issue: 'only a sale paid in cash is rounded' },
+        });
+      }
+    }
   }
 };
 
@@ -1029,7 +1240,25 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
       details: { permissionId: SALES_PERMISSION.returnLate },
     });
   }
-  const amount = returnAmount({ total: sale.total, lines }, before.pieces, payload.lines);
+  // Its money rounded to a step the store had since the phone last synced.
+  const steps = await cashRoundingSince(
+    db,
+    op.tenantId,
+    op.storeId ?? '',
+    Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
+    op.timestamp,
+  );
+  const pakets = await salePaketsWithItems(db, op.tenantId, payload.saleId, sale.soldAt, lines);
+  const amounts = steps.map((step) =>
+    returnAmount(
+      { total: sale.total, lines, pakets },
+      before.pieces,
+      payload.lines,
+      step,
+      before.amount,
+    ),
+  );
+  const amount = amounts.includes(payload.amount) ? payload.amount : amounts[0]!;
   if (payload.amount !== amount) {
     throw refuse('wrongReturnAmount', {
       code: 'VALIDATION_FAILED',

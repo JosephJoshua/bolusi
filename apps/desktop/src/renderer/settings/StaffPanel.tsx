@@ -166,7 +166,7 @@ export function StaffPanel({
         <StatePanel
           icon={CircleAlert}
           tone="danger"
-          title={t('core.errors.UNEXPECTED')}
+          title={t('auth.staff.loadFailed')}
           action={
             <Button
               label={t('core.action.retry')}

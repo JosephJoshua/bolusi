@@ -21,6 +21,7 @@ import {
   DRAWER_KIND,
   MONEY_PERMISSION,
   PAYOUT_KINDS,
+  DEPOSIT_DOCUMENT_KIND,
   SYSTEM_ACCOUNT,
   type CashMoveKind,
   type EntryKind,
@@ -486,21 +487,20 @@ export const drawerForMoveQuery = {
 } as const;
 
 /**
- * What the reader took out of a drawer today as one kind of cash-out, so the form asks a store owner
+ * What the reader took out of a drawer today, for the owner and as costs, so the form asks a store owner
  * by the day's total, as the rule judges it (rules.ts `requireCashOutAllowed`).
  */
 export const cashedOutTodayQuery = {
   name: 'cashedOutToday',
   permission: MONEY_PERMISSION.moveCash,
-  input: z.object({ kind: z.string().min(1), drawer: z.string().min(1), at: zMsEpoch }).strict(),
+  input: z.object({ drawer: z.string().min(1), at: zMsEpoch }).strict(),
   handler: async (
-    input: { readonly kind: string; readonly drawer: string; readonly at: number },
+    input: { readonly drawer: string; readonly at: number },
     qctx: Qctx,
   ): Promise<QueryPage<{ readonly total: number }>> => {
     const day = storeDayBounds(input.at);
     const total = await cashedOut(qctx.db, storeOf(qctx), {
       userId: qctx.userId,
-      kind: input.kind,
       drawer: input.drawer,
       from: day.start,
       before: day.end,
@@ -742,6 +742,47 @@ export function createMoneyPositionsQuery(payouts: MoneyPayoutSources) {
       moneyPositionsHandler(input, qctx, hiddenPayoutKinds(payouts, qctx)),
   } as const;
 }
+
+// ── depositsHeld (customers' deposits the store holds) ───────────────────────────────────────
+
+export const depositsHeldInput = z.object({}).strict();
+
+export interface DepositsHeldRow {
+  /** What the store holds for customers, already inside its drawers' and accounts' money. */
+  readonly total: number;
+  /** How many customers have something left. */
+  readonly customers: number;
+}
+
+/**
+ * The customers' deposits this store holds: the receivable on every deposit document, paid in
+ * less what paid sales or went back (as `depositLeft` in rules.ts reads one customer's).
+ */
+async function depositsHeldHandler(
+  _input: z.output<typeof depositsHeldInput>,
+  qctx: Qctx,
+): Promise<QueryPage<DepositsHeldRow>> {
+  const left = await qctx.db
+    .selectFrom('moneyLines')
+    .select(['documentId', sql<string | number>`COALESCE(SUM(credit - debit), 0)`.as('left')])
+    .where('storeId', '=', storeOf(qctx))
+    .where('account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
+    .groupBy('documentId')
+    .execute();
+  const held = left.map((row) => Number(row.left)).filter((amount) => amount > 0);
+  return {
+    rows: [{ total: held.reduce((sum, amount) => sum + amount, 0), customers: held.length }],
+    nextCursor: null,
+  };
+}
+
+export const depositsHeldQuery = {
+  name: 'depositsHeld',
+  permission: MONEY_PERMISSION.read,
+  input: depositsHeldInput,
+  handler: depositsHeldHandler,
+} as const;
 
 // ── moneyCategories (the business's lists of costs and other income) ──────────────────────────
 

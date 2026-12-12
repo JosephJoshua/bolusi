@@ -17,6 +17,7 @@ import {
 } from '@bolusi/ui-web';
 import {
   CircleCheck,
+  Gift,
   MessageSquareText,
   PauseCircle,
   Plus,
@@ -35,6 +36,7 @@ import { BonPanel } from './BonPanel.js';
 import { OrderFillDialog } from './OrderFillDialog.js';
 import { PriceDialog } from './ItemPrices.js';
 import { PartDialog } from '../../inventory/desktop/dialogs.js';
+import { useScanSell } from '../scan-sell.js';
 import { useNewItem } from '../new-item.js';
 import { useOrderFill } from '../order-fill.js';
 import { DiscountPanel, DiscountRows } from './DiscountPanel.js';
@@ -43,6 +45,9 @@ import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
 import { QrisDialog } from '../../money/desktop/QrisDialog.js';
+import { useMoneyRuntime } from '../../money/runtime.js';
+import { takesPayments } from '../customer-owed.js';
+import { BonPayDialog } from './BonPayDialog.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import {
   ActionError,
@@ -52,6 +57,7 @@ import {
 } from '../../screen-kit/desktop/index.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
 import { heldLines, heldWhen, paidLines } from '../held.js';
+import { paketItemsText } from '../paket-settings.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
@@ -59,11 +65,13 @@ import {
   saleHintKey,
   saleNextStep,
   useSale,
+  useSellTo,
   useNewCustomer,
   useSaleCustomers,
   type CartPick,
   type Sale,
   type SaleDraftKeeping,
+  type SellTo,
 } from '../sale.js';
 
 const testId = 'sales.desk.sell';
@@ -78,6 +86,8 @@ export interface SalePageProps {
   readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
   readonly onOpenPrinterSettings?: (() => void) | undefined;
+  /** A sale to start for a customer picked on their page (`useSellTo`). */
+  readonly sellTo?: SellTo | null | undefined;
 }
 
 export function SalePage({
@@ -86,15 +96,19 @@ export function SalePage({
   receiptPrinter = null,
   documentPrinter = null,
   onOpenPrinterSettings,
+  sellTo = null,
 }: SalePageProps): React.JSX.Element {
   const sale = useSale(keeping);
+  useSellTo(sale, sellTo);
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);
+  const scanSell = useScanSell(sale);
   // An item not in Barang yet: its form with the name searched for, then its price.
   const [addingItem, setAddingItem] = useState<string | null>(null);
   const [pricing, setPricing] = useState<{ itemId: string; name: string } | null>(null);
   const [viewingHeld, setViewingHeld] = useState(false);
   const [readingOrder, setReadingOrder] = useState(false);
+  const [pickingPaket, setPickingPaket] = useState(false);
   const [text, setText] = useState('');
   const typed = text.trim();
   const settled = useSettledValue(typed);
@@ -126,6 +140,15 @@ export function SalePage({
             ref={searchRef}
             value={text}
             onChange={setText}
+            // A USB scanner types the code and presses Enter: the one item it names goes in the cart.
+            onEnter={() => {
+              // Cleared at once, so a second scan does not type onto the first; put back if not added.
+              const code = text;
+              setText('');
+              void scanSell.addByCode(code).then((added) => {
+                if (!added) setText((now) => (now === '' ? code : now));
+              });
+            }}
             placeholder={tsales('sales.sell.search')}
             label={t('core.action.search')}
             clearLabel={t('core.action.clearSearch')}
@@ -134,6 +157,17 @@ export function SalePage({
             className="w-full max-w-[520px]"
             testId={`${testId}.search`}
           />
+          {sale.paketList.length > 0 ? (
+            // An icon with its name as the tooltip: the bar keeps room for the search at 1024.
+            <span className="ml-3 shrink-0">
+              <IconButton
+                icon={Gift}
+                label={tsales('sales.paket.open')}
+                onClick={() => setPickingPaket(true)}
+                data-testid={`${testId}.paketsOpen`}
+              />
+            </span>
+          ) : null}
           {fill.available ? (
             <Button
               label={tsales('sales.order.open')}
@@ -271,9 +305,11 @@ export function SalePage({
       />
       {picking ? <CustomerDialog sale={sale} onClose={() => setPicking(false)} /> : null}
       {viewingHeld ? <HeldDialog sale={sale} onClose={() => setViewingHeld(false)} /> : null}
+      {pickingPaket ? <PaketDialog sale={sale} onClose={() => setPickingPaket(false)} /> : null}
       {addingItem === null ? null : (
         <PartDialog
           name={addingItem}
+          saveLabel={newItem.priceList === null ? undefined : tsales('sales.sell.newItemNext')}
           onClose={() => setAddingItem(null)}
           onDone={(itemId, name) => {
             setAddingItem(null);
@@ -508,6 +544,8 @@ function CartPane({
   const pane = `${testId}.cart`;
   const [clearing, setClearing] = useState(false);
   const [discounting, setDiscounting] = useState(false);
+  const [payingOld, setPayingOld] = useState(false);
+  const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const next = saleNextStep(sale);
   const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
   if (sale.done !== null) {
@@ -630,7 +668,7 @@ function CartPane({
             <DiscountRows sale={sale} testId={pane} />
             <div
               className={
-                sale.discount.applied > 0
+                sale.discount.applied > 0 || sale.rounding !== 0
                   ? 'flex items-baseline justify-between border-t border-border py-3'
                   : 'flex items-baseline justify-between py-3'
               }
@@ -640,7 +678,7 @@ function CartPane({
                 {tsales('sales.checkout.total')}
               </span>
               <span className="tabular text-title font-semibold text-text">
-                {sale.total === null ? '…' : formatMoney(sale.total)}
+                {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
               </span>
             </div>
             <DiscountPanel
@@ -650,7 +688,19 @@ function CartPane({
               onClose={() => setDiscounting(false)}
               testId={`${pane}.discount`}
             />
-            <BonPanel sale={sale} testId={`${pane}.bon`} />
+            <BonPanel
+              sale={sale}
+              onPayBon={canTake && sale.customer !== null ? () => setPayingOld(true) : null}
+              testId={`${pane}.bon`}
+            />
+            {payingOld && sale.customer !== null ? (
+              <BonPayDialog
+                customerId={sale.customer.id}
+                customerName={sale.customer.name}
+                saleId={null}
+                onClose={() => setPayingOld(false)}
+              />
+            ) : null}
             {sale.total !== null && sale.total > sale.bon.applied ? (
               <div className="pb-3">
                 <p className="mb-2 text-small font-semibold text-text">
@@ -663,6 +713,7 @@ function CartPane({
                   onChange={sale.payment.setLines}
                   newKey={sale.payment.newKey}
                   qris={sale.payment.qris}
+                  deposit={sale.payment.deposit}
                   testId={`${pane}.pay`}
                 />
               </div>
@@ -726,6 +777,57 @@ function CartPane({
  * The carts to carry on with: those paid by QR that their device lost, first, then those held on
  * this PC. A click carries on with one.
  */
+/** "Paket": each paket on the list, with its price; a click puts its items in the cart. */
+function PaketDialog({
+  sale,
+  onClose,
+}: {
+  readonly sale: Sale;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const dialog = `${testId}.pakets`;
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tsales('sales.paket.pickTitle')}
+      closeLabel={t('core.action.close')}
+      size="md"
+      testId={dialog}
+    >
+      <p className="mb-2 text-small text-text-muted">{tsales('sales.paket.pickHint')}</p>
+      <ul className="-mx-3 flex flex-col">
+        {sale.paketList.map((paket) => (
+          <li key={paket.id} className="border-b border-border last:border-b-0">
+            <button
+              type="button"
+              onClick={() => {
+                sale.addPaket(paket);
+                onClose();
+              }}
+              className="flex w-full items-start gap-4 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              data-testid={`${dialog}.${paket.id}`}
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-body font-semibold text-text">{paket.name}</span>
+                <span className="text-small text-text-muted">{paketItemsText(paket.items)}</span>
+                {sale.paketOffered(paket) ? null : (
+                  <span className="text-small font-semibold text-warning">
+                    {tsales('sales.paket.notOffered', { category: sale.categoryName })}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 text-right text-body font-semibold tabular-nums text-text">
+                {formatMoney(paket.price)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
+}
+
 function HeldDialog({
   sale,
   onClose,

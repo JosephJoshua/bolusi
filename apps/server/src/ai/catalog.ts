@@ -571,6 +571,12 @@ export async function standingBills(
       .where('createdAt', '<', String(beforeMs))
       .where(supplier);
     if (table === 'purchasingPayments') query = query.where('voidedAt', 'is', null);
+    // A credit note voided by then no longer lowers what was owed.
+    else {
+      query = query.where((eb) =>
+        eb.or([eb('voidedAt', 'is', null), eb('voidedAt', '>=', String(beforeMs))]),
+      );
+    }
     return query.groupBy(['storeId', 'supplierId', 'billId']).execute();
   };
   const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];
@@ -708,7 +714,8 @@ async function owedByStore(
     .where('voidedAt', 'is', null)
     .where('createdAt', '<', String(args.beforeMs))
     .groupBy(['storeId', 'gudangId']);
-  // Parts a store sent back to a Gudang lower what it owes it, at the cost frozen as they left.
+  // Parts a store sent back to a Gudang lower what it owes it, at the cost frozen as they left, as
+  // far as the Gudang took them in: pieces settled back, lost on the way or still travelling do not.
   let back = db
     .selectFrom('inventoryTransfers as t')
     .innerJoin('inventoryMovements as m', (join) =>
@@ -720,18 +727,34 @@ async function owedByStore(
     )
     .innerJoin('inventoryCosts as c', 'c.movementId', 'm.id')
     .select([
+      't.id as transferId',
       't.storeId',
       't.toStoreId as gudangId',
-      sql<string>`COALESCE(SUM(-m.qty * c.unit_cost), 0)`.as('amount'),
+      'm.itemId',
+      sql<string>`SUM(-m.qty)`.as('pieces'),
+      sql<string>`SUM(-m.qty * c.unit_cost)`.as('amount'),
     ])
-    .where('t.cancelledAt', 'is', null)
     .where('t.sentAt', '<', String(args.beforeMs))
     .where('t.toStoreId', 'in', [...args.gudangs])
-    .groupBy(['t.storeId', 't.toStoreId']);
+    .groupBy(['t.id', 't.storeId', 't.toStoreId', 'm.itemId']);
   if (args.debtors !== null) {
     came = came.where('a.storeId', 'in', [...args.debtors]);
     paid = paid.where('storeId', 'in', [...args.debtors]);
     back = back.where('t.storeId', 'in', [...args.debtors]);
+  }
+  const backRows = await back.execute();
+  const taken = new Map<string, number>();
+  if (backRows.length > 0) {
+    const rows = await db
+      .selectFrom('inventoryTransferArrivalLines as l')
+      .innerJoin('inventoryTransferArrivals as a', 'a.id', 'l.arrivalId')
+      .select(['l.transferId', 'l.itemId', sql<string>`SUM(l.qty)`.as('qty')])
+      .where('a.voidedAt', 'is', null)
+      .where('a.at', '<', String(args.beforeMs))
+      .where('l.transferId', 'in', [...new Set(backRows.map((row) => row.transferId))])
+      .groupBy(['l.transferId', 'l.itemId'])
+      .execute();
+    for (const row of rows) taken.set(`${row.transferId} ${row.itemId}`, Number(row.qty));
   }
   const accounts = new Map<string, { storeId: string; owed: number }>();
   const add = (storeId: string, gudangId: string, value: number) => {
@@ -742,7 +765,17 @@ async function owedByStore(
   };
   for (const row of await came.execute()) add(row.storeId, row.gudangId, Number(row.amount));
   for (const row of await paid.execute()) add(row.storeId, row.gudangId, -Number(row.amount));
-  for (const row of await back.execute()) add(row.storeId, row.gudangId, -Number(row.amount));
+  for (const row of backRows) {
+    const pieces = Number(row.pieces);
+    const value = Number(row.amount);
+    const credited = Math.min(pieces, taken.get(`${row.transferId} ${row.itemId}`) ?? 0);
+    if (pieces <= 0 || credited <= 0) continue;
+    add(
+      row.storeId,
+      row.gudangId,
+      -(credited === pieces ? value : Math.round((value * credited) / pieces)),
+    );
+  }
   const owed = new Map<string, number>();
   for (const { storeId, owed: value } of accounts.values()) {
     if (args.side === 'owed' && value <= 0) continue;

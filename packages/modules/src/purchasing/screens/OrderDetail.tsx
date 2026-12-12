@@ -51,6 +51,7 @@ import {
   receiptItemsLine,
   showsReceived,
   type OrderMove,
+  orderedQtyText,
 } from '../order-form.js';
 import { wholeParts } from '../payments/pay-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
@@ -401,7 +402,7 @@ export function OrderDetail({
                               received: line.received,
                               qty: line.qty,
                             })
-                          : tp('purchasing.order.qty', { qty: line.qty })}
+                          : orderedQtyText(line)}
                       </Text>
                     </View>
                   ))}

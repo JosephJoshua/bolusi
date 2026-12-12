@@ -15,6 +15,7 @@ import {
   List,
   ListRow,
   Rows,
+  SegmentedControl,
   Text,
   TextButton,
   TextInput,
@@ -54,12 +55,19 @@ import {
   customerSaleLine,
   customerSearch,
   customerSheet,
+  customersShown,
+  BON_MODES,
+  BON_MODE_LABEL,
+  CUSTOMERS_SHOWN_NONE,
+  customersShownOptions,
+  CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
   useCustomers,
   useCustomerEditForm,
   useCustomerTermsForm,
   type CustomerColumn,
+  type CustomersShown,
 } from '../customer-page.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
 import {
@@ -67,17 +75,18 @@ import {
   owedLine,
   owedTotal,
   takesPayments,
-  useCustomerMoneyRuntime,
   useCustomerBill,
+  useCustomerMoneyRuntime,
   useCustomerOwed,
 } from '../customer-owed.js';
-import { MoneyRuntimeProvider } from '../../money/runtime.js';
-import { ReceiveDebtStep } from '../../money/screens/KasSteps.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
+import { CustomerPayStep } from './CustomerPayStep.js';
+import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
+import { depositAccess } from '../customer-deposit.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
-import type { PriceCategoryRow } from '../queries.js';
+import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 import type { NamedBalance } from '../../money/kas.js';
 
 export interface CustomersSurfaceProps {
@@ -97,12 +106,16 @@ export interface CustomersSurfaceProps {
     | undefined;
   /** Published while a customer or one of its steps is open; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
+  /** Starts a sale to the customer at Jual; absent where this device does not sell. */
+  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
 type Shown =
   | { readonly kind: 'list' }
   | { readonly kind: 'pay'; readonly id: string }
+  | { readonly kind: 'depositTake'; readonly id: string }
+  | { readonly kind: 'depositBack'; readonly id: string }
   | { readonly kind: 'customer'; readonly id: string }
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
@@ -126,6 +139,7 @@ export function CustomersSurface({
   documentPrinter = null,
   open = null,
   onRegisterStep,
+  onSell,
   testID = 'sales.customers',
 }: CustomersSurfaceProps): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({ kind: 'list' });
@@ -188,6 +202,9 @@ export function CustomersSurface({
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
+          onDepositTake={() => setShown({ kind: 'depositTake', id: shown.id })}
+          onDepositBack={() => setShown({ kind: 'depositBack', id: shown.id })}
+          onSell={onSell}
           onOpenTicket={onOpenTicket}
           onOpenSale={(saleId) => setShown({ kind: 'sale', id: shown.id, saleId, over: null })}
           now={now}
@@ -215,6 +232,24 @@ export function CustomersSurface({
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.pay`}
+        />
+      );
+    case 'depositTake':
+      return (
+        <DepositTakeStep
+          chrome={chrome}
+          customerId={shown.id}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.depositTake`}
+        />
+      );
+    case 'depositBack':
+      return (
+        <DepositBackStep
+          chrome={chrome}
+          customerId={shown.id}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.depositBack`}
         />
       );
     case 'edit':
@@ -257,10 +292,16 @@ function CustomerList({
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
   const [text, setText] = useState('');
+  const [which, setWhich] = useState<CustomersShown>('all');
   const query = useCustomers(retry);
   const { limit, more } = useRowsShown(text);
   const how = useMemo(() => customerSearch(), []);
-  const all = query.status === 'ready' ? query.data : null;
+  const everyone = query.status === 'ready' ? query.data : null;
+  const all = useMemo(
+    () => (everyone === null ? null : customersShown(everyone, which)),
+    [everyone, which],
+  );
+  const choices = customersShownOptions(everyone, which);
   const shown = useMemo(
     () =>
       all === null
@@ -315,11 +356,13 @@ function CustomerList({
       case 'ready':
         if (query.data.length === 0)
           return { kind: 'empty', empty: { title: tsales('sales.customerList.empty') } };
+        if (all !== null && all.length === 0)
+          return { kind: 'empty', empty: { title: tsales(CUSTOMERS_SHOWN_NONE[which]) } };
         if (shown !== null && shown.rows.length === 0)
           return { kind: 'empty', empty: { title: t('core.status.noMatches') } };
         return { kind: 'ready', items: shown?.rows ?? [] };
     }
-  }, [query, shown, place.onOpenSyncStatus]);
+  }, [query, all, shown, which, place.onOpenSyncStatus]);
 
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
@@ -343,12 +386,29 @@ function CustomerList({
         value={text}
         onChangeText={setText}
         placeholder={tsales('sales.customerList.search')}
+        shortPlaceholder={tsales('sales.customerList.searchShort')}
         clearLabel={t('core.action.clearSearch')}
         actions={[]}
         download={download}
-        narrowed={text.trim() !== ''}
+        narrowed={text.trim() !== '' || which !== 'all'}
         testID={testID}
       />
+      {/* Who still owes or has a deposit, a press away: only once anyone does. */}
+      {choices.length > 1 ? (
+        <View style={styles.shown}>
+          <SegmentedControl
+            size="compact"
+            layout="scroll"
+            options={choices.map((value) => ({
+              value,
+              label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
+            }))}
+            value={which}
+            onChange={setWhich}
+            testID={`${testID}.shown`}
+          />
+        </View>
+      ) : null}
       <List
         state={listState}
         keyExtractor={(row) => row.id}
@@ -373,21 +433,32 @@ const CustomerListRowView = memo(function CustomerListRowView({
   readonly testID: string;
 }): React.JSX.Element {
   const details = customerRowDetails(row, categories);
+  // The money that matters sits beside the name: what they owe first, else what they left.
+  const aside =
+    row.owed > 0
+      ? { value: row.owed, label: tsales('sales.customerList.owed'), spoken: 'owedShort' as const }
+      : row.deposit > 0
+        ? {
+            value: row.deposit,
+            label: tsales('sales.customerList.col.deposit'),
+            spoken: 'depositShort' as const,
+          }
+        : null;
   return (
     <RecordRow
       title={row.name}
       trailing={
-        row.owed > 0 ? (
+        aside === null ? undefined : (
           <View style={styles.owedAside}>
-            <Amount value={row.owed} />
-            <Text style={styles.owedLabel}>{tsales('sales.customerList.owed')}</Text>
+            <Amount value={aside.value} />
+            <Text style={styles.owedLabel}>{aside.label}</Text>
           </View>
-        ) : undefined
+        )
       }
       spoken={
-        row.owed > 0
-          ? tsales('sales.customerList.owedShort', { amount: formatMoney(row.owed) })
-          : undefined
+        aside === null
+          ? undefined
+          : tsales(`sales.customerList.${aside.spoken}`, { amount: formatMoney(aside.value) })
       }
       chip={null}
       details={details === '' ? null : details}
@@ -408,6 +479,9 @@ function CustomerPage({
   onBon,
   onEdit,
   onPay,
+  onDepositTake,
+  onDepositBack,
+  onSell,
   onOpenTicket,
   onOpenSale,
   now,
@@ -421,6 +495,9 @@ function CustomerPage({
   readonly onBon: () => void;
   readonly onEdit: () => void;
   readonly onPay: () => void;
+  readonly onDepositTake: () => void;
+  readonly onDepositBack: () => void;
+  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
   readonly now: () => number;
@@ -442,8 +519,27 @@ function CustomerPage({
       account
       title={title}
       onBack={onBack}
-      primaryLabel={canTake && owedRows.length > 0 ? tsales('sales.customerList.pay') : undefined}
-      onPrimary={canTake && owedRows.length > 0 ? onPay : undefined}
+      // Money they owe is taken first; otherwise the likeliest next step is selling to them.
+      primaryLabel={
+        canTake && owedRows.length > 0
+          ? tsales('sales.customerList.pay')
+          : found !== null && onSell !== undefined
+            ? tsales('sales.customerList.sell')
+            : undefined
+      }
+      onPrimary={
+        canTake && owedRows.length > 0
+          ? onPay
+          : found !== null && onSell !== undefined
+            ? () =>
+                onSell({
+                  id: found.id,
+                  name: found.name,
+                  phone: found.phone,
+                  categoryId: found.categoryId,
+                })
+            : undefined
+      }
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
@@ -468,6 +564,8 @@ function CustomerPage({
               onBon={onBon}
               onEdit={canEdit ? onEdit : undefined}
               owedRows={owedRows}
+              onDepositTake={onDepositTake}
+              onDepositBack={onDepositBack}
               onOpenTicket={onOpenTicket}
               onOpenSale={onOpenSale}
               now={now}
@@ -489,6 +587,8 @@ function CustomerBody({
   onBon,
   onEdit,
   owedRows,
+  onDepositTake,
+  onDepositBack,
   onOpenTicket,
   onOpenSale,
   now: clock,
@@ -503,12 +603,17 @@ function CustomerBody({
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
   readonly owedRows: readonly NamedBalance[];
+  readonly onDepositTake: () => void;
+  readonly onDepositBack: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
   readonly now: () => number;
   readonly testID: string;
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
+  const deposits = depositAccess(useRepairRuntime().hasPermission);
+  // Money is left only by someone the store can reach.
+  const reachable = (row.phone ?? '').trim() !== '';
   const bill = useCustomerBill(row, owedRows);
   const [billFailed, setBillFailed] = useState(false);
   const sendBill = (): void => {
@@ -565,7 +670,40 @@ function CustomerBody({
           action={canSetBon ? change(onBon, 'bon') : undefined}
           wide
           testID={`${testID}.bon`}
-        />
+        >
+          {/* Under the limit it is over, not far below at the debts. */}
+          {bonOver(row) === null ? null : (
+            <Text style={styles.warning} testID={`${testID}.owes`}>
+              {bonOver(row)}
+            </Text>
+          )}
+        </Fact>
+        {reachable && (row.deposit > 0 || deposits.take) ? (
+          <Fact
+            label={tsales('sales.deposit.label')}
+            value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
+            action={
+              <View style={styles.depositActions}>
+                {row.deposit > 0 && deposits.giveBack ? (
+                  <TextButton
+                    label={tsales('sales.deposit.giveBack')}
+                    onPress={onDepositBack}
+                    testID={`${testID}.deposit.back`}
+                  />
+                ) : null}
+                {deposits.take ? (
+                  <TextButton
+                    label={tsales(row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take')}
+                    onPress={onDepositTake}
+                    testID={`${testID}.deposit.take`}
+                  />
+                ) : null}
+              </View>
+            }
+            wide
+            testID={`${testID}.deposit`}
+          />
+        ) : null}
       </FactGrid>
       {owedRows.length === 0 ? null : (
         <Section
@@ -614,11 +752,6 @@ function CustomerBody({
               );
             })}
           </Rows>
-          {bonOver(row) === null ? null : (
-            <Text style={styles.warning} testID={`${testID}.owes`}>
-              {bonOver(row)}
-            </Text>
-          )}
           {billFailed ? (
             <Text style={styles.billProblem} testID={`${testID}.sendBillFailed`}>
               {tsales('sales.receipt.sendFailed')}
@@ -661,7 +794,7 @@ function CustomerBody({
   );
 }
 
-/** "Terima bayaran": one payment over everything they owe here, oldest first. */
+/** "Terima pembayaran" from their page: everything they owe here, servisan included. */
 function PayStep({
   chrome,
   customerId,
@@ -677,43 +810,14 @@ function PayStep({
   const name = customer.status === 'ready' && customer.data !== null ? customer.data.name : '';
   const owed = useCustomerOwed(customerId, name);
   const money = useCustomerMoneyRuntime();
-  const { say } = useDoneNote();
-  const debts = owed.status === 'ready' && name !== '' ? owed.data : null;
-  // Read once as the step opens: a payment saved here drops what it paid off the list.
-  const [taken, setTaken] = useState<typeof debts>(null);
-  useEffect(() => {
-    if (taken === null && debts !== null) setTaken(debts);
-  }, [taken, debts]);
-  if (taken === null || taken.length === 0) {
-    return (
-      <FlowScreen
-        chrome={chrome}
-        title={tsales('sales.customerList.pay')}
-        onBack={onDone}
-        busy={taken === null}
-        errorCode={null}
-        onClearError={() => undefined}
-        testID={testID}
-      >
-        {taken === null ? null : (
-          <Text style={styles.muted}>{tsales('sales.customerList.nothingOwed')}</Text>
-        )}
-      </FlowScreen>
-    );
-  }
   return (
-    <MoneyRuntimeProvider runtime={money}>
-      <ReceiveDebtStep
-        chrome={chrome}
-        balances={taken}
-        onDone={() => {
-          say(tsales('sales.customerList.paid'));
-          onDone();
-        }}
-        onCancel={onDone}
-        testID={testID}
-      />
-    </MoneyRuntimeProvider>
+    <CustomerPayStep
+      chrome={chrome}
+      owed={name === '' ? { status: 'loading' } : owed}
+      money={money}
+      onDone={onDone}
+      testID={testID}
+    />
   );
 }
 
@@ -862,36 +966,41 @@ function TermsStep({
       onBack={onDone}
       primaryLabel={tsales('sales.customerList.save')}
       onPrimary={() => form.saveBon(done(tsales('sales.customerList.bonSaved')))}
+      primaryDisabled={!form.bonReady || !form.bonDirty}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      {row === null ? null : (
-        <Text style={styles.note} testID={`${testID}.categoryBon`}>
-          {categoryBonText(row, categories)}
-        </Text>
-      )}
-      <TextInput
-        label={tsales('sales.customerList.bonField', { name: row?.name ?? '' })}
-        value={groupedRupiah(form.bonDigits)}
-        onChangeText={(text) => {
-          if (acceptsRupiahText(text, MAX_BON_LIMIT)) form.setBonDigits(text);
-        }}
-        keyboardType="number-pad"
-        prefix={tsales('sales.amount.currency')}
-        testID={`${testID}.amount`}
-      />
-      {row !== null && row.ownBonLimit !== null ? (
-        <View style={styles.clear}>
-          <TextButton
-            label={tsales('sales.customerList.bonUseCategory')}
-            onPress={() => form.clearBon(done(tsales('sales.customerList.bonSaved')))}
-            edge="start"
-            testID={`${testID}.useCategory`}
+      <View style={styles.fields}>
+        <SegmentedControl
+          options={BON_MODES.map((value) => ({
+            value,
+            label: tsales(BON_MODE_LABEL[value]),
+          }))}
+          value={form.bonMode}
+          onChange={form.setBonMode}
+          testID={`${testID}.mode`}
+        />
+        {/* What their category gives, so "Ikut kategori" says what it means. */}
+        {row === null || form.bonMode !== 'category' ? null : (
+          <Text style={styles.muted} testID={`${testID}.categoryBon`}>
+            {categoryBonText(row, categories)}
+          </Text>
+        )}
+        {form.bonMode !== 'own' ? null : (
+          <TextInput
+            label={tsales('sales.customerList.bonField', { name: row?.name ?? '' })}
+            value={groupedRupiah(form.bonDigits)}
+            onChangeText={(text) => {
+              if (acceptsRupiahText(text, MAX_BON_LIMIT)) form.setBonDigits(text);
+            }}
+            keyboardType="number-pad"
+            prefix={tsales('sales.amount.currency')}
+            testID={`${testID}.amount`}
           />
-        </View>
-      ) : null}
+        )}
+      </View>
     </FlowScreen>
   );
 }
@@ -900,12 +1009,19 @@ const styles = StyleSheet.create({
   owedAside: { alignItems: 'flex-end' },
   owedLabel: { ...type.caption, color: color.textMuted },
   body: { gap: space.lg },
+  shown: { marginTop: space.xs, marginBottom: space.md },
   phone: { ...type.bodyBold, color: color.text },
   muted: { ...type.body, color: color.textMuted },
   since: { ...type.bodySm, color: color.textMuted },
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
-  warning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
+  warning: { ...type.caption, color: color.warning, marginTop: space.xs },
+  depositActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    columnGap: space.md,
+  },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

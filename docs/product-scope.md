@@ -239,8 +239,9 @@ silent edits, and each one names who did it and what it was before.
   approved, Kas offers to record exactly the approved kind, amount and drawer
   (and a deposit's bank account), once, and only to the person who asked
   (2026-12-01). A Manajer cannot approve it. The limit is per store day (WIT)
-  (2026-12-08): what one person took out of that drawer as that kind that day,
-  the new one with it, so splitting a sum does not get past it. "Setor ke bank"
+  (2026-12-08): what one person took out of that drawer that day, for the owner
+  and as costs together (2026-12-12), the new one with it, so splitting a sum
+  or spreading it over the two kinds does not get past it. "Setor ke bank"
   is not limited (2026-12-09): Cocokkan mutasi checks it, it needs no approval
   and does not count toward the other cash-outs' day.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
@@ -798,14 +799,23 @@ Agreed with the owner on 2026-12-09.
   supplier still on the list), each up to its minimum less what suppliers are
   already sending, drafts included. Parts never ordered are listed apart to add
   by hand. Nothing goes to a supplier until a draft is sent.
-- **Built (barcode labels):** only at a Gudang, from the counter PC, on one
+- **Built (barcode labels):** at a Gudang, and at a store (Joseph 2026-12-11), from the counter PC, on one
   40×30 mm thermal label printer that takes TSPL (we chose the Xprinter
   XP-365B, USB, 203 dpi). "Cetak label" on Barang, on ticked parts and on a
   part's pane: copies per part, a preview, the label printer kept apart from the
   slip printer. A part with a factory barcode prints that code; one without gets
   the shop's code (`20` + 14 digits worked out from its id, so PCs offline agree),
   recorded as it prints, which every store can then scan. The server takes only
-  that code, only at a Gudang, only on a part with no barcode.
+  that code, only on a part with no barcode. "Cetak harga" adds the item's Umum price
+  at this store as a shelf label; it starts on at a store and off at a Gudang.
+- **Built (Satuan beli, Joseph 2026-12-11: buy by the box, sell by the piece):** a
+  part may have one supplier pack ("Dus" of 12), set on its pane by whoever keeps
+  the part list. A supplier nota line for it may be written in packs: count and
+  price per pack, the line keeping the pack as written. Stock, sales, counts and
+  costs stay in pieces (a pack's price spread over its pieces, with the ongkir).
+  An order line may be ordered in whole packs: it still counts pieces, and the
+  WhatsApp message to the supplier says "3 Pak (30 pcs)". Deliveries are counted
+  in pieces.
 
 ## Stock opname (2026-11-28)
 
@@ -1113,7 +1123,14 @@ checked by the server, and the whole sale works offline.
   sale, one without a phone, or one bon above the limit; several offline sales that add up past
   it are counted on read and listed in Perlu dicek ("Pelanggan lewat batas bon") for owners and
   Manajer. What is owed is the sale's open balance in Kas, paid back there under the customer's
-  name. The receipt, WhatsApp text and Riwayat show the Bon line. "Batalkan penjualan" in
+  name. The receipt, WhatsApp text and Riwayat show the Bon line. "Titipan uang" (2026-12-12):
+  a named customer with a phone leaves money with one store from their page (any method), and
+  it pays their later sales there as the "Titipan" method, never past what is left; the server
+  refuses it for anyone else's sale and for more than is left as of the op (offline overspend
+  stays owed). It sits on a per-customer deposit document on `receivable`, so it is never
+  "Lebih bayar". Giving it back is a cash refund needing the refund permission and limit; a
+  deposit already spent cannot be cancelled; a returned item paid from it may go back to it.
+  "Batalkan penjualan" in
   Riwayat takes a sale back with a reason until the paid drawer is counted (any count after
   the sale; any drawer when nothing was paid in cash). Owners, and Manajer within their refund
   limit, do it after a confirm; others ask one of them. The pieces go back to stock and the
@@ -1134,6 +1151,20 @@ checked by the server, and the whole sale works offline.
   barang baru" when a Jual search finds nothing: the item form with the name typed, then the
   price list they may set, then the cart; without a price list to set, it goes in unpriced and
   the sale waits for an owner's price.
+- **Cash rounding ("Pembulatan tunai", Joseph 2026-12-11):** a sale paid all in cash,
+  with no QR or bon in it, rounds to the nearest step the store owner picks (Rp 50, 100,
+  500 or 1.000, or none; default Rp 100). The rounding is part of the total and shows as
+  its own line on the cart, struk, Faktur and Riwayat. The server checks it against the
+  store's step as it stood at the sale.
+- **Paket (Joseph 2026-12-11):** the main owner sets pakets for the whole business in
+  Pengaturan > Paket: a name, its items (exact items, each with a count, two pieces at
+  least) and one price below the items at Umum. At Jual a "Paket" button puts a paket's
+  items in the cart; whenever the cart holds a paket's items, its saving (the items at the
+  customer's prices less the paket price) comes off before any discount, the larger saving
+  first, with no discount permission needed. A paket whose items cost less alone at the
+  customer's category (Reseller) is not applied. Stock, returns (pro-rata) and reports see
+  only the items; each paket shows as its own line on the cart, struk, Faktur and Riwayat.
+  The server checks each paket as it stood at the sale, its items and its saving.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
@@ -1245,12 +1276,17 @@ Agreed with the owner on 2026-12-10.
 
 - **Absen:** everyone clocks in and out on the store's phone or PC with a photo of
   themselves (front camera), from the account menu. The photo must be their own, taken
-  on that device.
+  on that device for that clock: one taken more than 5 minutes before, or one an earlier
+  clock used, is refused.
 - **Place as evidence:** where the device knows its place (the phone asks once, in
   context, and waits a few seconds), the signed op carries it. The server compares it
   with the store's spot: farther than 300 m beyond the fix's own accuracy goes to Perlu
-  dicek ("Absen jauh dari toko"). A clock is never refused for its place, and a clock
+  dicek ("Absen perlu dicek"). A clock is never refused for its place, and a clock
   without one (a PC, location off) is recorded and never flagged.
+- **Phone time as evidence:** late is counted from the time the device stamps, so a clock
+  that reaches the server more than 15 minutes after that time (a phone clock set back, or
+  one offline) also goes to Perlu dicek with both times ("Jam di HP tidak cocok"). A clock ahead of the server is
+  refused at push.
 - **Late:** the owner sets a start time and the spot per store ("Jam masuk dan lokasi
   toko"; the spot is pasted from a map or taken from the phone at the store). A first
   clock in more than 10 minutes after the start time is late, counted from the start time.

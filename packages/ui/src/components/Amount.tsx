@@ -11,6 +11,7 @@ import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
 
 import { Text } from '../text.js';
 import { color, numeric, space, touch, type } from '../tokens.js';
+import { useViewport } from '../viewport.js';
 import { FreshGlow } from './FreshGlow.js';
 
 /** `struck`: a record that no longer counts (a cancelled payment). */
@@ -92,6 +93,9 @@ interface AmountRowBase {
   readonly testID: string;
 }
 
+/** The text size from which every amount row puts its amount under its label. */
+export const STACK_AMOUNT_SCALE = 1.6;
+
 export function AmountRow({
   label,
   detail,
@@ -112,6 +116,9 @@ export function AmountRow({
 }: AmountRowProps): React.JSX.Element {
   // A footer takes the row's whole width under the label and amount, so the detail goes with it.
   const below = detailWide || footer !== undefined;
+  // At a very large font every row's amount goes under its label, so a list reads one way whatever
+  // each amount's width; below that, only an amount with no room beside the label moves.
+  const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
   const shown =
     typeof value === 'string' ? value : signed ? formatSignedMoney(value) : formatMoney(value);
   const detailText =
@@ -143,7 +150,7 @@ export function AmountRow({
       {freshId === undefined ? null : <FreshGlow id={freshId} />}
       {/* The amount sits level with the label's first line, however far the detail wraps. */}
       <View style={styles.rowContent}>
-        <View style={styles.rowText}>
+        <View style={[styles.rowText, stacked && styles.rowTextStacked]}>
           <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
           {below ? null : (
             <>
@@ -155,7 +162,7 @@ export function AmountRow({
         </View>
         {valueDetail === undefined || valueDetail === null || valueDetail === '' ? (
           <Text
-            style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
+            style={[strong ? styles.strong : styles.rowValue, styles.valueEnd, toneStyle(tone)]}
             testID={`${testID}.value`}
           >
             {shown}
@@ -232,10 +239,20 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   pressed: { backgroundColor: color.surfaceAlt },
-  rowContent: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  // When the label's fair share and the amount no longer fit side by side (a long amount at a
+  // large font), the amount moves under the label, to the right, and the label takes the width.
+  rowContent: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    columnGap: space.md,
+    rowGap: space.xs,
+  },
   // The label keeps a fair share of a narrow row: a value in words ("Kurang Rp 5.000") wraps at
   // its spaces instead of squeezing the label to a few letters a line at a large font.
-  rowText: { flex: 1, minWidth: '45%' },
+  rowText: { flex: 1, minWidth: '55%' },
+  rowTextStacked: { minWidth: '100%' },
   // Level with the amount, on the label's first line.
   action: { alignSelf: 'flex-start' },
   rowWithFooter: { flexWrap: 'wrap', rowGap: space.xs },
@@ -248,7 +265,7 @@ const styles = StyleSheet.create({
   // Its own line across the row; the row's gap already sets it off.
   rowDetailWide: { marginTop: 0 },
   below: { width: '100%' },
-  valueStack: { flexShrink: 1, alignItems: 'flex-end' },
+  valueStack: { flexShrink: 1, alignItems: 'flex-end', marginLeft: 'auto' },
   valueDetail: {
     ...type.caption,
     ...numeric,
@@ -264,4 +281,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'right',
   },
+  // On the label's line or, when it moved under it, at the row's end.
+  valueEnd: { marginLeft: 'auto' },
 });

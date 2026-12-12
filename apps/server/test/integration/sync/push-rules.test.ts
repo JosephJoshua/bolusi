@@ -771,7 +771,24 @@ describe('Bayar nanti', () => {
       .set({ outcome: 'repaired' })
       .where('id', '=', TICKET)
       .execute();
-    const permit = async (id: string, amount: number) =>
+    // What the permit was approved against: the servisan as it stands (repair rules'
+    // ticketApprovalBasis), so a permit for another state, price or customer has lapsed.
+    const standing = async () => {
+      const t = await db
+        .selectFrom('repairTickets')
+        .select(['outcome', 'location', 'quoteTotal', 'customerId'])
+        .where('id', '=', TICKET)
+        .executeTakeFirstOrThrow();
+      const lines = await db
+        .selectFrom('repairQuoteLines')
+        .select(db.fn.countAll<number>().as('count'))
+        .where('ticketId', '=', TICKET)
+        .executeTakeFirstOrThrow();
+      return [t.outcome, t.location, Number(t.quoteTotal), Number(lines.count), t.customerId].join(
+        '|',
+      );
+    };
+    const permit = async (id: string, amount: number, basis?: string) =>
       db
         .insertInto('approvalRequests')
         .values({
@@ -784,7 +801,7 @@ describe('Bayar nanti', () => {
           inputJson: JSON.stringify({ ticketId: TICKET }),
           amount: BigInt(amount),
           reason: 'Gajian Jumat',
-          basis: 'x',
+          basis: basis ?? (await standing()),
           requestedBy: world.userId,
           requestedAt: BigInt(NOW),
           status: 'approved',
@@ -822,6 +839,11 @@ describe('Bayar nanti', () => {
     const first = await push(world, [charge, handover()]);
     expect(first.results.map((r) => r.status)).toEqual(['accepted', 'rejected']);
     expect(first.results[1]).toMatchObject({ reason: 'repair.refusal.unpaidOwnerOnly' });
+
+    // Enough, but approved for the servisan as it was before: lapsed.
+    await permit('01920000-0000-7000-8000-0000000e0d12', 650_000, 'received|in_store|650000|1|x');
+    const stale = await push(world, [handover()]);
+    expect(stale.results[0]).toMatchObject({ reason: 'repair.refusal.unpaidOwnerOnly' });
 
     await permit('01920000-0000-7000-8000-0000000e0d11', 650_000);
     const second = await push(world, [handover()]);

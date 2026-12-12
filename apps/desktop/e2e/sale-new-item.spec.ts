@@ -89,7 +89,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.addNew').click();
     await expect(page.getByTestId('inventory.desk.form.another')).toHaveCount(0);
     await check(`form-${size}`);
-    await page.getByTestId('inventory.desk.form').getByRole('button', { name: 'Simpan' }).click();
+    await page.getByTestId('inventory.desk.form').getByRole('button', { name: 'Lanjut' }).click();
     const prices = page.getByTestId('sales.desk.prices.form');
     await expect(prices).toContainText('Holder HP motor.');
     await prices.locator('input').first().fill('45000');
@@ -99,5 +99,20 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.cart')).toContainText('Holder HP motor');
     await expect(page.getByTestId('sales.desk.sell.cart')).toContainText('45.000');
     await check(`cart-${size}`);
+
+    // A customer who owes nothing is sold to from their page: the cart in hand is held, and theirs
+    // starts empty.
+    await page.getByTestId('nav.customers').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yohanis');
+    await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+    await expect(page.getByTestId('sales.desk.customers.pane.sell')).toHaveText(
+      'Jual ke pelanggan ini',
+    );
+    await check(`customer-sell-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.sell').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Yohanis');
+    await expect(page.getByTestId('sales.desk.sell.cart')).not.toContainText('Holder HP motor');
+    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toBeVisible();
+    await check(`sell-to-${size}`);
   });
 }

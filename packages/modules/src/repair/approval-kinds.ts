@@ -1,6 +1,6 @@
 // The servisan decisions an owner may hand out through an approval request (approvals/kinds.ts):
 // a price drop, a cancel (with its fee), a cancelled servisan's lower fee (before and after it is
-// charged) and a down payment fix.
+// charged), a down payment fix and a handover taken back.
 // Approving runs the same command the owner would, as the owner, so its rules (a manager's limit
 // included) judge it as if they had done it at the counter. "Bayar nanti" is a permit instead:
 // approved, the counter lets the phone go unpaid at handover (`requirePaid`). A request depends on
@@ -23,6 +23,8 @@ import {
   correctDownPaymentHandler,
   correctDownPaymentInput,
   replacedPayment,
+  undoHandoverHandler,
+  undoHandoverInput,
 } from './commands.js';
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, REPAIR_TICKET_ENTITY } from './constants.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
@@ -32,8 +34,10 @@ import {
   cancelledFeeBilled,
   cancelBasisOf,
   cancelledFeeBasis,
+  freeHandoverListPrice,
   handoverDebt,
   ticketApprovalBasis,
+  ticketBilled,
   ticketDiscounts,
 } from './rules.js';
 import type { RepairDatabase } from './schema.js';
@@ -113,7 +117,8 @@ async function chargedFeeCut(
   return billed === null ? null : Math.max(0, billed - input.fee);
 }
 
-const payLaterInput = z.object({ ticketId: z.string().min(1) }).strict();
+/** A permit's input: the servisan it lets go. */
+const ticketInput = z.object({ ticketId: z.string().min(1) }).strict();
 
 export const repairApprovalKinds: ApprovalKinds = {
   /** A price line that lowers the price (a discount), applied as the approver's. */
@@ -228,12 +233,32 @@ export const repairApprovalKinds: ApprovalKinds = {
     },
   }),
   /**
+   * A handover taken back by a manager: counted, like a cancel, as the bill it puts back in play
+   * (what was charged less what was taken off), held to their cancel limit.
+   */
+  [REPAIR_APPROVAL_KIND.undoHandover]: approvalKind({
+    id: REPAIR_APPROVAL_KIND.undoHandover,
+    input: undoHandoverInput,
+    handler: undoHandoverHandler,
+    commandPermission: REPAIR_PERMISSION.cancel,
+    permission: REPAIR_PERMISSION.cancel,
+    // Only someone who takes handovers back asks: a manager beyond their limit.
+    askPermission: REPAIR_PERMISSION.cancel,
+    fits: () => true,
+    target: ticketTarget,
+    amount: (db, scope, input) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      return ticketBilled(at.db, at.ref);
+    },
+    basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
+  }),
+  /**
    * Letting the phone go unpaid at handover, up to what is left to pay now: a permit the counter
    * uses with the customer there, so nothing happens when it is approved.
    */
   [REPAIR_APPROVAL_KIND.payLater]: approvalKind({
     id: REPAIR_APPROVAL_KIND.payLater,
-    input: payLaterInput,
+    input: ticketInput,
     commandPermission: MONEY_PERMISSION.extendCredit,
     permission: MONEY_PERMISSION.extendCredit,
     askPermission: REPAIR_PERMISSION.handover,
@@ -242,6 +267,24 @@ export const repairApprovalKinds: ApprovalKinds = {
     amount: (db, scope, input) => {
       const at = ticketRef(db, scope, input.ticketId);
       return handoverDebt(at.db, at.ref);
+    },
+    basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
+  }),
+  /**
+   * Letting a repaired phone at Rp 0 go home free (Serah terima gratis): a permit the counter uses
+   * at handover, worth what the price list asks for its repairs, for the approver to read.
+   */
+  [REPAIR_APPROVAL_KIND.freeHandover]: approvalKind({
+    id: REPAIR_APPROVAL_KIND.freeHandover,
+    input: ticketInput,
+    commandPermission: REPAIR_PERMISSION.warrantyException,
+    permission: REPAIR_PERMISSION.warrantyException,
+    askPermission: REPAIR_PERMISSION.handover,
+    fits: () => true,
+    target: ticketTarget,
+    amount: (db, scope, input) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      return freeHandoverListPrice(at.db, at.ref);
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
   }),

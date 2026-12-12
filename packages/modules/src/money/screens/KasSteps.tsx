@@ -49,7 +49,7 @@ import {
 } from '../kas.js';
 import { digitsOf, digitsText, rupiah } from '../payment-entry.js';
 import { canSimulateQris } from '../qris.js';
-import type { CashCountRow } from '../queries.js';
+import type { CashCountRow, DrawerRow } from '../queries.js';
 import {
   reduceAmountError,
   reduceHint,
@@ -169,12 +169,15 @@ export function CountCashStep({
   testID = 'money.count',
   onRegisterDiscardGuard,
   cartsLeft = 0,
+  onOpenSell,
 }: StepProps & {
   /** The screen's clock: a check left open today is taken up again. */
   readonly now: () => number;
   readonly testID?: string | undefined;
   /** Carts still at Jual on this device (sales' `cartsLeft`): a sale there is not in the drawer yet. */
   readonly cartsLeft?: number | undefined;
+  /** Opens Jual, where the carts are; absent where this place cannot. */
+  readonly onOpenSell?: (() => void) | undefined;
 }): React.JSX.Element {
   const {
     runner,
@@ -201,15 +204,6 @@ export function CountCashStep({
       onPrimary={submit}
       primaryDisabled={amount === null || noteMissing}
       primaryHint={tm(noteMissing ? 'money.count.reasonHint' : 'money.count.hint')}
-      secondary={
-        view.mayRecount
-          ? {
-              label: tm('money.count.recount'),
-              onPress: recount,
-              testID: `${testID}.recount`,
-            }
-          : undefined
-      }
       question={view.mayRecount ? tm('money.count.recountHint') : undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -221,6 +215,8 @@ export function CountCashStep({
           <Banner
             variant="warning"
             message={tm('money.count.cartsLeft', { count: cartsLeft })}
+            actionLabel={onOpenSell === undefined ? undefined : tm('money.count.openSell')}
+            onAction={onOpenSell}
             testID={`${testID}.cartsLeft`}
           />
         </View>
@@ -233,11 +229,27 @@ export function CountCashStep({
             strong
             testID={`${testID}.countedValue`}
           />
-          {/* Saved when it was checked: the figure stays as it was counted then. */}
-          {view.keptAt === null ? null : (
-            <Text style={styles.kept} testID={`${testID}.keptAt`}>
-              {tm('money.count.keptAt', { time: formatTime(view.keptAt) })}
-            </Text>
+          {/* Saved when it was checked, and counting again sits beside it, so the bar keeps its
+              one action. */}
+          {view.keptAt === null && !view.mayRecount ? null : (
+            <View style={styles.keptRow}>
+              <Text style={styles.kept} testID={`${testID}.keptAt`}>
+                {view.keptAt === null
+                  ? ''
+                  : tm(view.mayRecount ? 'money.count.keptAtOpen' : 'money.count.keptAt', {
+                      time: formatTime(view.keptAt),
+                    })}
+              </Text>
+              {view.mayRecount ? (
+                <TextButton
+                  label={tm('money.count.recount')}
+                  icon="retry"
+                  edge="end"
+                  onPress={recount}
+                  testID={`${testID}.recount`}
+                />
+              ) : null}
+            </View>
           )}
         </View>
       ) : (
@@ -506,17 +518,21 @@ export function ReceiptThumb({
 export function SettleCountStep({
   chrome,
   count,
+  drawer,
   onDone,
   onCancel,
   testID = 'money.settle',
   onRegisterDiscardGuard,
 }: StepProps & {
   readonly count: CashCountRow;
+  /** Another drawer than this phone's, when the count is of one. */
+  readonly drawer?: DrawerRow | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, reason, setReason, live, countedBy, hint, submit } = useSettleCount(
+  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
     count,
     onDone,
+    drawer,
   );
   const sum = settleSum(live);
   const leave = useStepLeave(
@@ -540,6 +556,12 @@ export function SettleCountStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {/* Another drawer than this phone's leads, so the difference is settled on the right one. */}
+      {drawerName === null ? null : (
+        <Text style={styles.drawerName} testID={`${testID}.drawer`}>
+          {drawerName}
+        </Text>
+      )}
       <Text style={styles.muted}>{countedBy}</Text>
       <View style={styles.sum}>
         {sum.lines.map((line) => (
@@ -925,7 +947,14 @@ const styles = StyleSheet.create({
   cartsLeft: { marginBottom: space.lg },
   textAction: { alignItems: 'flex-start', marginLeft: -space.sm },
   sum: { marginTop: space.lg, gap: space.sm },
-  kept: { ...type.bodySm, color: color.textMuted },
+  kept: { ...type.bodySm, color: color.textMuted, flex: 1 },
+  // The saved time wraps beside the link, which keeps the end, under the figure it redoes.
+  keptRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+  },
   // When the amount does not fit beside its label (a large font, "Kurang Rp 199.000"), it moves
   // under the label, still at the right edge.
   line: {
@@ -965,5 +994,6 @@ const styles = StyleSheet.create({
   throughNote: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   fact: { ...type.body, color: color.text },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
+  drawerName: { ...type.body, color: color.text, marginTop: space.sm },
   heading: { ...type.heading, color: color.text },
 });

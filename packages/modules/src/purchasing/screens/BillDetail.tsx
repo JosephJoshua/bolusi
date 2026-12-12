@@ -36,7 +36,7 @@ import {
 import { useVoidBill } from '../actions.js';
 import { MAX_PURCHASING_NOTE, PURCHASING_PERMISSION } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { billCheckKey, billLineHint, dueText, notaText } from '../bills/bill-form.js';
+import { billCheckKey, billLineHint, billLineText, dueText, notaText } from '../bills/bill-form.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
 import { billChip, paymentLine, wholeParts } from '../payments/pay-form.js';
@@ -215,12 +215,7 @@ export function BillDetail({
                 {/* The name takes the full width; the price and the line's amount share the line under it. */}
                 <Text style={styles.lineName}>{line.name}</Text>
                 <View style={styles.lineMoney}>
-                  <Text style={styles.linePrice}>
-                    {tp('purchasing.bill.linePrice', {
-                      qty: line.qty,
-                      price: formatMoney(line.unitPrice),
-                    })}
-                  </Text>
+                  <Text style={styles.linePrice}>{billLineText(line)}</Text>
                   <Text style={styles.lineAmount}>{formatMoney(line.amount)}</Text>
                 </View>
                 {hints[i] === null ? null : (

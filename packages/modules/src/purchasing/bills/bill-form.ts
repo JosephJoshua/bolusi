@@ -1,11 +1,18 @@
 // What the bill form holds, on the phone and the PC alike: the same lines and prices, the same
 // payment terms, the same checks before saving and the same input to the commands. Pure.
-import { formatDate, keepCodeWhole } from '@bolusi/i18n';
+import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
-import { MAX_BILL_CHARGES, MAX_LINE_QTY, MAX_ORDER_LINES, MAX_UNIT_PRICE } from '../constants.js';
+import {
+  MAX_BILL_CHARGES,
+  MAX_LINE_PIECES,
+  MAX_LINE_QTY,
+  MAX_ORDER_LINES,
+  MAX_UNIT_PRICE,
+} from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderDetailRow, OrderFilter, ReceiptCostRow } from '../queries.js';
+import type { ItemPack } from '../../inventory/item-pack.js';
 import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from './queries.js';
 
 /** Belanja's lists: the running orders, the done ones, the bills (for whoever reads them) and returns. */
@@ -14,10 +21,19 @@ export type BelanjaTab = OrderFilter | 'bills' | 'returns';
 export interface BillDraftLine {
   readonly itemId: string;
   readonly name: string;
+  /** In `pack`s when `inPacks`, else in pieces. */
   readonly qty: number;
-  /** The price per piece as typed ("350.000"). */
+  /** The price of one of `qty` as typed ("350.000"): a piece, or a pack. */
   readonly price: string;
+  /** The part's "Satuan beli" (or the one the bill was written in); null when it has none. */
+  readonly pack: ItemPack | null;
+  /** Whether `qty` and `price` count `pack`s. */
+  readonly inPacks: boolean;
 }
+
+/** The pieces a draft line brings. */
+export const draftPieces = (line: Pick<BillDraftLine, 'qty' | 'pack' | 'inPacks'>): number =>
+  line.qty * (line.inPacks && line.pack !== null ? line.pack.size : 1);
 
 /** Days to pay after the nota's date, as suppliers give them; 0 is paid at once. */
 export const BILL_TERMS = [0, 14, 30] as const;
@@ -124,6 +140,8 @@ export function dueOnOf(draft: BillDraft, now: number): number | null {
 export function billDraftFromOrder(
   order: OrderDetailRow,
   costs: readonly Pick<ReceiptCostRow, 'itemId' | 'unitCost'>[] = [],
+  /** Each part's "Satuan beli", so a line can switch to packs. */
+  packs: ReadonlyMap<string, ItemPack> = new Map(),
 ): BillDraft {
   const typedPrice = (itemId: string): string => {
     const prices = new Set(costs.filter((cost) => cost.itemId === itemId).map((c) => c.unitCost));
@@ -135,12 +153,41 @@ export function billDraftFromOrder(
     supplierId: order.supplierId,
     orderId: order.id,
     orderNumber: order.orderNumber,
-    lines: order.lines.map((line) => ({
-      itemId: line.itemId,
-      name: line.name,
-      qty: line.received > 0 ? line.received : line.qty,
-      price: typedPrice(line.itemId),
-    })),
+    lines: order.lines.map((line) => {
+      const pieces = line.received > 0 ? line.received : line.qty;
+      const current = packs.get(line.itemId) ?? null;
+      // A pack the part has since changed from would count the nota's packs at the old size: the
+      // line starts in pieces, offering the part's pack as it is now.
+      const ordered =
+        line.inPack !== null && (current === null || current.size === line.inPack.size)
+          ? line.inPack
+          : null;
+      const pack = ordered ?? current;
+      // Ordered in packs, and whole packs came: the nota likely counts them the same way.
+      if (ordered !== null && pieces % ordered.size === 0) {
+        const piece = parseRupiah(typedPrice(line.itemId), MAX_UNIT_PRICE);
+        const packPrice = piece === null ? null : piece * ordered.size;
+        return {
+          itemId: line.itemId,
+          name: line.name,
+          qty: pieces / ordered.size,
+          price:
+            packPrice === null || packPrice > MAX_UNIT_PRICE
+              ? ''
+              : groupedRupiah(String(packPrice)),
+          pack: ordered,
+          inPacks: true,
+        };
+      }
+      return {
+        itemId: line.itemId,
+        name: line.name,
+        qty: pieces,
+        price: typedPrice(line.itemId),
+        pack,
+        inPacks: false,
+      };
+    }),
   };
 }
 
@@ -174,20 +221,78 @@ export function billDraftOf(bill: BillDetailRow, now: number): BillDraft {
       name: line.name,
       qty: line.qty,
       price: groupedRupiah(String(line.unitPrice)),
+      pack: line.pack ?? line.itemPack,
+      inPacks: line.pack !== null,
     })),
   };
 }
 
-const clampQty = (qty: number): number => Math.min(MAX_LINE_QTY, Math.max(1, Math.round(qty)));
+/** A line's count within what a bill holds: MAX_LINE_QTY of its unit, MAX_LINE_PIECES pieces. */
+const clampQty = (qty: number, line: Pick<BillDraftLine, 'pack' | 'inPacks'>): number =>
+  Math.min(
+    line.inPacks && line.pack !== null
+      ? Math.min(MAX_LINE_QTY, Math.floor(MAX_LINE_PIECES / line.pack.size))
+      : MAX_LINE_QTY,
+    Math.max(1, Math.round(qty)),
+  );
 
 /** A part added; one already on the bill gets one more instead of a second line. */
-export function addBillLine(draft: BillDraft, item: { id: string; name: string }): BillDraft {
+export function addBillLine(
+  draft: BillDraft,
+  item: { readonly id: string; readonly name: string; readonly pack: ItemPack | null },
+): BillDraft {
   const at = draft.lines.findIndex((line) => line.itemId === item.id);
   if (at >= 0) return setBillLine(draft, item.id, { qty: draft.lines[at]!.qty + 1 });
   if (draft.lines.length >= MAX_ORDER_LINES) return draft;
+  // A part the supplier sells in packs is billed in packs unless switched.
   return {
     ...draft,
-    lines: [...draft.lines, { itemId: item.id, name: item.name, qty: 1, price: '' }],
+    lines: [
+      ...draft.lines,
+      {
+        itemId: item.id,
+        name: item.name,
+        qty: 1,
+        price: '',
+        pack: item.pack,
+        inPacks: item.pack !== null,
+      },
+    ],
+  };
+}
+
+/**
+ * The line switched between pieces and packs. The count and the price follow, so the line still
+ * says the same pieces and the same amount when they divide evenly; otherwise the price is cleared
+ * to be typed again.
+ */
+export function setBillLineUnit(draft: BillDraft, itemId: string, inPacks: boolean): BillDraft {
+  return {
+    ...draft,
+    lines: draft.lines.map((line) => {
+      if (line.itemId !== itemId || line.pack === null || line.inPacks === inPacks) return line;
+      const { size } = line.pack;
+      const price = linePrice(line);
+      if (inPacks) {
+        const qty = Math.max(1, Math.round(line.qty / size));
+        return {
+          ...line,
+          inPacks,
+          qty,
+          price:
+            price === null || qty * size !== line.qty ? '' : groupedRupiah(String(price * size)),
+        };
+      }
+      // More pieces than a line of pieces holds stays in packs, never cut short.
+      if (line.qty * size > MAX_LINE_QTY) return line;
+      const qty = line.qty * size;
+      return {
+        ...line,
+        inPacks,
+        qty,
+        price: price === null || price % size !== 0 ? '' : groupedRupiah(String(price / size)),
+      };
+    }),
   };
 }
 
@@ -203,7 +308,7 @@ export function setBillLine(
         ? line
         : {
             ...line,
-            ...(change.qty === undefined ? {} : { qty: clampQty(change.qty) }),
+            ...(change.qty === undefined ? {} : { qty: clampQty(change.qty, line) }),
             ...(change.price === undefined ? {} : { price: change.price }),
           },
     ),
@@ -254,6 +359,7 @@ export function billInput(draft: BillDraft, now: number) {
       itemId: line.itemId,
       qty: line.qty,
       unitPrice: linePrice(line) ?? 0,
+      pack: line.inPacks ? line.pack : null,
     })),
   };
 }
@@ -288,7 +394,7 @@ export function notaText(bill: {
 
 /** What a billed part needs checked against its order, or null when it matches. */
 export function billLineHint(
-  line: Pick<BillLineRow, 'qty' | 'ordered' | 'received' | 'billedElsewhere'>,
+  line: Pick<BillLineRow, 'pieces' | 'ordered' | 'received' | 'billedElsewhere'>,
 ): string | null {
   const check = billLineCheck(line);
   if (check === null) return null;
@@ -299,7 +405,7 @@ export function billLineHint(
 
 /** What the bill as a whole needs checked: parts not arrived, not ordered, or both; null when none. */
 export function billCheckKey(
-  lines: readonly Pick<BillLineRow, 'qty' | 'ordered' | 'received' | 'billedElsewhere'>[],
+  lines: readonly Pick<BillLineRow, 'pieces' | 'ordered' | 'received' | 'billedElsewhere'>[],
 ): PurchasingKey | null {
   const kinds = new Set(
     lines.map((line) => billLineCheck(line)?.kind).filter((k) => k !== undefined),
@@ -307,4 +413,62 @@ export function billCheckKey(
   if (kinds.size === 0) return null;
   if (kinds.size > 1) return 'purchasing.bill.checkBoth';
   return kinds.has('notOrdered') ? 'purchasing.bill.checkOrdered' : 'purchasing.bill.checkArrived';
+}
+
+// ── a line written in packs ────────────────────────────────────────────────────────────────────
+
+export type BillLineUnit = 'piece' | 'pack';
+
+/** "Satuan" or "Pak isi 10": the line's choice, offered only for a part with a pack. */
+export function billLineUnits(
+  line: Pick<BillDraftLine, 'pack'>,
+): readonly { readonly value: BillLineUnit; readonly label: string }[] {
+  if (line.pack === null) return [];
+  return [
+    { value: 'piece', label: tp('purchasing.bill.unitPiece') },
+    {
+      value: 'pack',
+      label: tp('purchasing.bill.unitPack', { pack: line.pack.name, size: line.pack.size }),
+    },
+  ];
+}
+
+/** "Harga satuan", or "Harga per Pak" while the line counts packs. */
+export function billLinePriceLabel(line: Pick<BillDraftLine, 'pack' | 'inPacks'>): string {
+  return line.inPacks && line.pack !== null
+    ? tp('purchasing.bill.packPrice', { pack: line.pack.name })
+    : tp('purchasing.bill.price');
+}
+
+/** "Jumlah", or "Jumlah Pak" while the line counts packs. */
+export function billLineQtyLabel(line: Pick<BillDraftLine, 'pack' | 'inPacks'>): string {
+  return line.inPacks && line.pack !== null
+    ? tp('purchasing.bill.packQty', { pack: line.pack.name })
+    : tp('purchasing.form.qty');
+}
+
+/** "2 Pak = 20 satuan" while the line counts packs; null in pieces. */
+export function billLinePiecesText(
+  line: Pick<BillDraftLine, 'qty' | 'pack' | 'inPacks'>,
+): string | null {
+  if (!line.inPacks || line.pack === null) return null;
+  return tp('purchasing.bill.packPieces', {
+    qty: line.qty,
+    pack: line.pack.name,
+    pieces: draftPieces(line),
+  });
+}
+
+/** A recorded line's count and price: "2 Pak × Rp 100.000 · 20 satuan", or "3 × Rp 15.000". */
+export function billLineText(
+  line: Pick<BillLineRow, 'qty' | 'unitPrice' | 'pack' | 'pieces'>,
+): string {
+  return line.pack === null
+    ? tp('purchasing.bill.linePrice', { qty: line.qty, price: formatMoney(line.unitPrice) })
+    : tp('purchasing.bill.linePacked', {
+        qty: line.qty,
+        pack: line.pack.name,
+        price: formatMoney(line.unitPrice),
+        pieces: line.pieces,
+      });
 }

@@ -1,12 +1,20 @@
 // The posting rules: which ledger accounts each money record debits and credits. This is the one
 // place bookkeeping is decided, so the counter never sees a journal and every entry balances by
 // construction. A later accounting module reads `money_lines`; it never re-derives them.
-import { CASH_ACCOUNT, SYSTEM_ACCOUNT, type CashMoveKind, type EntryKind } from './constants.js';
+import {
+  CASH_ACCOUNT,
+  DEPOSIT_DOCUMENT_KIND,
+  SYSTEM_ACCOUNT,
+  type CashMoveKind,
+  type EntryKind,
+} from './constants.js';
 
 export interface Posting {
   readonly account: string;
   readonly debit: number;
   readonly credit: number;
+  /** The document this line is on, when not the record's own (the deposit a sale is paid from). */
+  readonly document?: { readonly kind: string; readonly id: string };
 }
 
 /** The fields of a record its posting depends on. */
@@ -21,6 +29,22 @@ export interface PostingInput {
   readonly subKind: string | null;
   /** The drawer a cash move or adjustment touches; the main drawer when absent. */
   readonly drawer?: string | null;
+  /** The customer whose deposit a payment or refund through `customerDeposits` moves money from or to. */
+  readonly depositOf?: string | null;
+}
+
+/**
+ * The deposit side of a payment or refund through a customer's deposit: the customer's own deposit
+ * document on `receivable`, so its balance is the money they still have with the store.
+ */
+function depositSide(input: PostingInput): Pick<Posting, 'account' | 'document'> {
+  if (input.account !== SYSTEM_ACCOUNT.customerDeposits)
+    return { account: input.account ?? CASH_ACCOUNT };
+  if (input.depositOf == null) throw new Error('postingsFor: a deposit payment names no customer');
+  return {
+    account: SYSTEM_ACCOUNT.receivable,
+    document: { kind: DEPOSIT_DOCUMENT_KIND, id: input.depositOf },
+  };
 }
 
 const dr = (account: string, amount: number): Posting => ({ account, debit: amount, credit: 0 });
@@ -58,9 +82,9 @@ export function postingsFor(input: PostingInput): Posting[] {
     case 'charge_reduced':
       return [dr(account ?? SYSTEM_ACCOUNT.revenueAdjustment, amount), cr(receivable, amount)];
     case 'payment_received':
-      return [dr(account ?? CASH_ACCOUNT, amount), cr(receivable, amount)];
+      return [{ ...depositSide(input), debit: amount, credit: 0 }, cr(receivable, amount)];
     case 'refund_paid':
-      return [dr(receivable, amount), cr(account ?? CASH_ACCOUNT, amount)];
+      return [dr(receivable, amount), { ...depositSide(input), debit: 0, credit: amount }];
     case 'cash_moved':
       return cashMove(input.subKind as CashMoveKind, amount, account, drawer);
     case 'cash_counted':
@@ -90,5 +114,5 @@ export function postingsFor(input: PostingInput): Posting[] {
 
 /** A void reverses a record's lines exactly. */
 export function reversalOf(postings: readonly Posting[]): Posting[] {
-  return postings.map((p) => ({ account: p.account, debit: p.credit, credit: p.debit }));
+  return postings.map((p) => ({ ...p, debit: p.credit, credit: p.debit }));
 }

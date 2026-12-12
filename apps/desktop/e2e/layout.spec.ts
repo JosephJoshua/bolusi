@@ -213,8 +213,9 @@ for (const [width, height] of [
           await page.getByTestId('money.desk.count').getByRole('button', { name: 'Tutup' }).click();
           await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
           await page.getByTestId('money.desk.kas.count').click();
-          await expect(page.getByTestId('money.desk.count.keptAt')).toContainText(
-            'tidak dapat diubah',
+          // While counting again is offered, the saved figure says only when it was counted.
+          await expect(page.getByTestId('money.desk.count.keptAt')).toHaveText(
+            /^Dihitung \d{2}\.\d{2}$/,
           );
           await check(`kas-count-kept-${size}`);
           await page.getByTestId('money.desk.count').getByRole('button', { name: 'Tutup' }).click();
@@ -405,17 +406,49 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.history.sale.cancel.reason').fill('Salah ukuran');
     await check(`jual-cancel-ask-${size}`);
     await page.getByTestId('sales.desk.history.sale.cancel.primary').click();
-    await expect(page.getByTestId('sales.desk.history.sale.cancel.status')).toContainText(
-      'Menunggu',
-    );
-    await check(`jual-cancel-waiting-${size}`);
-    await page.getByTestId('sales.desk.history.sale.cancel.close').click();
-    // The sale itself says it is waiting, in place of the cancel button.
+    // Asked: the dialog closes, and the sale says it is waiting in place of the cancel button;
+    // nothing is returned from it meanwhile.
+    await expect(page.getByTestId('sales.desk.history.sale.cancel')).toHaveCount(0);
+    await expect(page.getByTestId('sales.desk.history.sale.returnOpen')).toHaveCount(0);
     await expect(page.getByTestId('sales.desk.history.sale.cancelStatus')).toContainText(
       'Menunggu',
     );
     await expect(page.getByTestId('sales.desk.history.sale.cancelOpen')).toHaveCount(0);
     await check(`jual-cancel-waiting-sale-${size}`);
+    await page.getByTestId('sales.desk.history.sale.close').click();
+    // Today's sale by its number from yesterday: the found sale alone, with its amount.
+    // The number column (J-<device code>-<counter>) runs into the items column's first word.
+    const number =
+      /J-[A-Z0-9]+-\d+(?=[A-Z][a-z])/.exec((await sold.textContent()) ?? '')?.[0] ?? '';
+    expect(number).not.toBe('');
+    await page.getByTestId('sales.desk.history.previous').click();
+    await page.getByTestId('sales.desk.history.search').fill(number);
+    await expect(page.getByTestId('sales.desk.history.byNumber')).toContainText(number);
+    await expect(page.getByTestId('sales.desk.history.byNumber.total')).toContainText('Rp');
+    await expect(page.getByTestId('sales.desk.history.table')).toHaveCount(0);
+    await check(`jual-by-number-${size}`);
+    await page.getByTestId('sales.desk.history.search').fill('');
+    await page.getByTestId('sales.desk.history.today').click();
+    // The Reseller's sale on bon: a return lowers the bon first, and only the rest goes back.
+    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 });
+    await page
+      .getByTestId('sales.desk.history.table')
+      .getByRole('row')
+      .filter({ hasText: 'Bon Rp 20.000' })
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.history.sale.returnOpen').click();
+    await page
+      .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+      .first()
+      .click();
+    await expect(page.getByTestId('sales.desk.history.sale.return.reduces')).toContainText(
+      'Rp 20.000',
+    );
+    // Behind the dialog the narrow sale pane wraps "Pelanggan: Benny Kambu", its name a link in
+    // the sentence, not an action left on its own.
+    await check(`jual-return-bon-${size}`, ['stranded-action']);
+    await page.getByTestId('sales.desk.history.sale.return.close').click();
     await page.getByTestId('sales.desk.history.sale.close').click();
 
     // Pelanggan: Yakobus, just added, leads the list with what he bought; a Kasir reads his
@@ -506,6 +539,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.category.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.category')).toContainText('Grosir');
     await page.getByTestId('sales.desk.customers.pane.bon.change').click();
+    await page.getByTestId('sales.desk.customers.bon.mode.own').click();
     await page.getByTestId('sales.desk.customers.bon.amount').fill('750000');
     await check(`pelanggan-bon-${size}`);
     await page.getByTestId('sales.desk.customers.bon.submit').click();
@@ -524,10 +558,11 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.search').fill('elias');
     await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
     await page.getByTestId('sales.desk.customers.pane.bon.change').click();
+    await page.getByTestId('sales.desk.customers.bon.mode.own').click();
     await page.getByTestId('sales.desk.customers.bon.amount').fill('300000');
     await page.getByTestId('sales.desk.customers.bon.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.owes')).toContainText(
-      'Melebihi batas bon Rp\u00a0300.000.',
+      'Lewat Rp\u00a050.000 dari batas bon.',
     );
     await check(`pelanggan-over-${size}`);
     // Each bon says when it falls due, and the bill goes to them on WhatsApp.
@@ -689,6 +724,17 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('tagihan Rp');
     await check(`perlu-dicek-bill-repriced-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // A return made while the internet was down that reached the server after its days ran out.
+    await page.getByRole('tab', { name: /Sampai setelah batas waktu/ }).click();
+    await page.getByTestId('repair.desk.attention.arrivedLates').waitFor();
+    await check(`perlu-dicek-arrived-late-${size}`);
+    await page.locator('[data-testid^="repair.desk.attention.arrivedLates.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
+      'Sinkron terakhir',
+    );
+    await check(`perlu-dicek-arrived-late-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Another store opened from here (a store visit): every place to read, a banner with the way
     // back, its requests answered in their dialog, and nothing of its own counter's work.
     await page.getByTestId('desktop.stores').click();
@@ -696,6 +742,9 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Servis Ponsel Maju Abepura Kotaraja' }).click();
     await page.getByTestId('desktop.stores.banner').waitFor();
     await page.getByTestId('repair.desk.attention').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.atStore')).toContainText(
+      'Diselesaikan di perangkat toko',
+    );
     await check(`perlu-dicek-visit-${size}`);
     await page.getByTestId('nav.repair').click();
     await page.getByTestId('repair.desk.board').waitFor();
@@ -723,6 +772,9 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas').waitFor();
     await expect(page.getByTestId('money.desk.kas.count')).toHaveCount(0);
     await check(`kas-visit-${size}`);
+    // Its records stay open on a visit: a cash move is cancelled from there.
+    await page.getByRole('tab', { name: 'Riwayat' }).click();
+    await check(`kas-visit-history-${size}`);
     await page.getByTestId('desktop.stores.back').click();
     await expect(page.getByTestId('desktop.stores.banner')).toHaveCount(0);
     // Posisi kas: every drawer and account, as an owner reads it.
@@ -1190,6 +1242,13 @@ for (const [width, height] of [
     await check(`warranties-${size}`);
     await page.getByTestId('sales.desk.warranties.save').click();
     await expect(page.getByText('Garansi disimpan.').first()).toBeVisible();
+    // Pembulatan tunai: the step this store rounds a sale paid all in cash to.
+    await page.getByRole('button', { name: 'Pembulatan tunai', exact: true }).first().click();
+    await expect(page.getByTestId('sales.desk.rounding.save')).toBeDisabled();
+    await page.getByTestId('sales.desk.rounding.step.500').click();
+    await check(`cash-rounding-${size}`);
+    await page.getByTestId('sales.desk.rounding.save').click();
+    await expect(page.getByText('Pembulatan tunai disimpan.').first()).toBeVisible();
 
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page
@@ -1858,6 +1917,9 @@ for (const [width, height] of [
     await expect(supplierRow).toBeVisible();
     await check(`supplier-archive-before-${size}`);
     await supplierRow.click();
+    // A bill of theirs is past its due date, so paying it leads the page, before ordering more.
+    await expect(page.getByTestId('purchasing.desk.supplier.payOverdue')).toBeVisible();
+    await check(`supplier-page-overdue-${size}`);
     // The supplier's page first; its details are one press further.
     await page.getByTestId('purchasing.desk.supplier.edit').click();
     await expect(page.getByTestId('purchasing.desk.supplierForm.archive')).toBeVisible();
@@ -1889,6 +1951,8 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.suppliers.row.sup-1').click();
     const supplierPage = page.getByTestId('purchasing.desk.supplier');
     await expect(supplierPage.getByTestId('purchasing.desk.supplier.orders')).toBeVisible();
+    // A dialog is a screen of its own: the page's toast from before does not show under it.
+    await expect(page.getByText('Uang dari supplier dicatat.')).toHaveCount(0);
     await check(`supplier-page-${size}`);
     await supplierPage.locator('[data-testid^="purchasing.desk.supplier.bill."]').first().click();
     await expect(supplierPage).toHaveCount(0);
@@ -1923,7 +1987,7 @@ for (const [width, height] of [
     await page.getByTestId('inventory.desk.search').fill('a14 original');
     await page
       .getByTestId('inventory.desk.parts')
-      .getByRole('row', { name: /LCD Samsung Galaxy A14/ })
+      .getByRole('row', { name: /LCD Samsung Galaxy A14.*Original/ })
       .first()
       .click();
     const sentLine = page
@@ -1934,5 +1998,60 @@ for (const [width, height] of [
     await sentLine.click();
     await expect(page.getByTestId('inventory.desk.transfer.number')).toContainText('TR-');
     await check(`part-history-transfer-${size}`);
+  });
+}
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`a wrong supplier credit note is voided at ${String(width)}×${String(height)}`, async () => {
+    test.setTimeout(120_000);
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await page.getByTestId('repair.desk.board').waitFor();
+    const size = `${String(width)}x${String(height)}`;
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Belanja', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('purchasing.desk.views.returns').click();
+    const returns = page.getByTestId('purchasing.desk.returns');
+    await returns.getByRole('row').filter({ hasText: 'Di supplier' }).first().click();
+    await page.getByTestId('purchasing.desk.return.settle').click();
+    await page.getByTestId('purchasing.desk.returnSettle.outcome.credited').click();
+    await page.getByTestId('purchasing.desk.returnSettle.amount').fill('2500000');
+    await page.getByTestId('purchasing.desk.returnSettle.submit').click();
+    const pane = page.getByTestId('purchasing.desk.return');
+    await expect(pane.getByTestId('purchasing.desk.return.stage')).toContainText('Selesai');
+    await pane.getByTestId('purchasing.desk.return.history').scrollIntoViewIfNeeded();
+    await check(`return-credit-${size}`);
+
+    // The credit note was typed ten times too big: voided with why, the parts are out again.
+    await pane.locator('[data-testid^="purchasing.desk.return.voidCredit."]').first().click();
+    await page
+      .getByTestId('purchasing.desk.voidCredit.reason')
+      .fill('Salah ketik, seharusnya 250.000');
+    await check(`return-credit-void-${size}`);
+    await page.getByTestId('purchasing.desk.voidCredit.submit').click();
+    await expect(pane.getByTestId('purchasing.desk.return.stage')).toContainText('Di supplier');
+    await expect(pane.getByTestId('purchasing.desk.return.history')).toContainText(
+      'Alasan: Salah ketik, seharusnya 250.000',
+    );
+    await pane
+      .locator('[data-testid^="purchasing.desk.return.voidedCredit."]')
+      .scrollIntoViewIfNeeded();
+    await check(`return-credit-voided-${size}`);
   });
 }

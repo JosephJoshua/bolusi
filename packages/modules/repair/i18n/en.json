@@ -253,7 +253,9 @@
     "payLaterWaiting": "Waiting for the store owner’s approval.",
     "payLaterRejected": "Rejected by {name}.",
     "payLaterRejectedNote": "Rejected by {name}: {note}",
-    "title": "Phone pickup"
+    "title": "Phone pickup",
+    "freeReason": "Reason",
+    "free": "Free handover"
   },
   "intake": {
     "discard": "Discard intake",
@@ -473,7 +475,10 @@
     "cancelLimit": "You can cut the fee by up to {amount}.",
     "downPaymentWithEarlier": "With earlier DP changes, that’s {amount} in total.",
     "handoverQris": "Waiting for the QRIS payment. Check the internet is on.",
-    "handoverQrOpen": "Cancel the unpaid QR first."
+    "handoverQrOpen": "Cancel the unpaid QR first.",
+    "freeAsk": "Free repair. Write why, then ask for approval.",
+    "freeAskNow": "Free repair. Ask the store owner to approve.",
+    "freeWaiting": "Waiting for the store owner to approve."
   },
   "discardPhotos": {
     "title": "Leave without saving?",
@@ -838,6 +843,7 @@
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
     "priceBelowCharged": "The new total is below the bill already recorded. Use Lower the bill instead.",
     "notCancelled": "This repair isn’t cancelled.",
+    "beforeCancel": "This change is dated before the servisan was cancelled. Check the phone’s date and time, then try again.",
     "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
     "undoNotYours": "Only the person who made this change can undo it.",
     "undoExpired": "This change was too long ago to undo.",
@@ -1064,7 +1070,11 @@
     "reduceCharge": "Taken off the bill",
     "cancelWaiting": "Cancel waiting",
     "answer": "Answer request",
-    "overDiscountLimit": "Over your discount limit ({amount}), so it needs the store owner’s approval."
+    "overDiscountLimit": "Over your discount limit ({amount}), so it needs the store owner’s approval.",
+    "undoHandover": "Servisan bill",
+    "undoHandoverAfter": "The handover is taken back. Once approved, the phone is back in the store and payments stay recorded.",
+    "freeHandover": "List price given free",
+    "freeHandoverAfter": "Once approved, the counter may hand the phone over free."
   },
   "basics": {
     "title": "Finish the store details",
@@ -1125,6 +1135,7 @@
     "today": "Today {time}",
     "yesterday": "Yesterday {time}",
     "elsewhere": "Also waiting",
+    "atStore": "Settled on the store’s own devices",
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
@@ -1212,7 +1223,6 @@
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
-    "bonOverLimit": "Customers over their bon limit",
     "lostCarts": "Paid by QRIS, sale not saved",
     "kasDifference": "Cash differences to settle",
     "notaMismatch": {
@@ -1253,11 +1263,46 @@
       "value": "{amount}/pc"
     },
     "transfersLate": "Late transfers",
-    "bonOverdue": "Customer bon past due",
     "clockFar": {
-      "title": "Clocked far from the store",
+      "title": "Clocks to check",
       "photo": "Attendance photo",
-      "photoHint": "Attendance photo · tap to enlarge"
+      "photoHint": "Attendance photo · tap to enlarge",
+      "timeOff": "{minutes} min",
+      "timeOffNote": "The phone’s time does not match when it arrived",
+      "reachedAt": "Received"
+    },
+    "transferLost": {
+      "title": "Lost in transfer",
+      "value": "{count} lost",
+      "recordedAt": "Recorded lost"
+    },
+    "arrivalVoided": {
+      "title": "Transfer arrivals voided",
+      "value": "{count} not in",
+      "receivedBy": "Received by",
+      "cancelledBy": "Voided by"
+    },
+    "arrivedLate": {
+      "title": "Arrived after the deadline",
+      "return": "Return",
+      "claim": "Warranty claim",
+      "offline": "{span} offline",
+      "minutes": "{count} min",
+      "hours": "{count} h",
+      "days": "{count} days",
+      "note": "Arrived {span} after the deadline.",
+      "clockBack": "Phone clock set back: made after its last sync.",
+      "noteNoDeadline": "Made in time by the phone’s clock, reached the server after the deadline.",
+      "madeAt": "Made (phone time)",
+      "deadline": "Deadline",
+      "arrivedAt": "Server received",
+      "syncedAt": "Last synced"
+    },
+    "bon": {
+      "title": "Bon to collect",
+      "late": "{days} days past due",
+      "dueToday": "Due today",
+      "overLimit": "Above the bon limit of {limit}"
     }
   },
   "bulk": {
@@ -1466,6 +1511,7 @@
     "title": "Reopen servisan?",
     "explain": "The servisan goes back to {status}.",
     "explainFee": "The cancellation bill of {amount} is removed and the servisan goes back to {status}.",
+    "reason": "Reason",
     "done": "Servisan reopened."
   },
   "sheet": {

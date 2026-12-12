@@ -53,6 +53,7 @@ async function setup() {
     credit = 0,
     documentId: string | null = null,
     entryId?: string,
+    documentKind = 'repair_ticket',
   ) =>
     h.idb.db
       .insertInto('moneyLines')
@@ -66,7 +67,7 @@ async function setup() {
         debit: String(debit),
         credit: String(credit),
         documentId,
-        documentKind: documentId === null ? null : 'repair_ticket',
+        documentKind: documentId === null ? null : documentKind,
       })
       .execute();
   const payment = (storeId: string, at: number, amount: number, account: string | null = null) =>
@@ -681,6 +682,65 @@ test('Penjualan takes a sale’s discount off its parts by their value, as Laba 
   expect(items!.total!.values[income]).toBe(130_000);
 });
 
+test('Penjualan takes a paket’s saving and the cash rounding off its parts too', async () => {
+  const { p, storeA, report } = await setup();
+  const glass = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A15');
+  const cable = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Kabel data');
+  const saleId = uuidv7(NOV15);
+  // 150.000 of lines, 20.000 off, a paket saving 10.000, rounded up by 30: 120.030 taken.
+  await h.idb.db
+    .insertInto('salesSales')
+    .values({
+      id: saleId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleNumber: 'J-0001',
+      customerId: null,
+      categoryId: uuidv7(NOV15 + 1),
+      total: '120030',
+      discount: '20000',
+      rounding: 30,
+      pieces: 5,
+      soldBy: p.ownerUserId,
+      soldAt: String(NOV15),
+    })
+    .execute();
+  for (const [position, itemId, qty, price] of [
+    [0, glass, 4, 25_000],
+    [1, cable, 1, 50_000],
+  ] as const) {
+    await h.idb.db
+      .insertInto('salesSaleLines')
+      .values({
+        saleId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        position,
+        itemId,
+        name: '',
+        qty,
+        unitPrice: String(price),
+      })
+      .execute();
+  }
+  const sales = await report(p.ownerUserId, {
+    report: 'sales',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [items] = sales.body.tables;
+  const income = items!.columns.findIndex((column) => column.id === 'income') - 1;
+  // All 29.970 taken off is shared by value: what the parts count adds up to what was charged.
+  expect(Object.fromEntries(items!.rows.map((row) => [row.key, row.values[income]]))).toStrictEqual(
+    {
+      [glass]: 80_020,
+      [cable]: 40_010,
+    },
+  );
+  expect(items!.total!.values[income]).toBe(120_030);
+});
+
 test("Servisan counts each technician's work, income and parts at cost, and each repair type", async () => {
   const { p, storeA, manager, line, report } = await setup();
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Samsung A55');
@@ -1132,7 +1192,7 @@ test('Neraca counts a store paying a Gudang ahead of its goods as Harta', async 
   expect(debts!.rows.find((row) => row.term === 'debt.gudang')?.values[0] ?? 0).toBe(0);
 });
 
-test('Neraca holds money, what customers owe, kasbon and stock against bills and DP', async () => {
+test('Neraca holds money, what customers owe, kasbon and stock against bills, DP and deposits', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, manager, line, report } = await setup();
   const ticket = uuidv7(NOV15 - 3);
@@ -1145,6 +1205,10 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   // A DP of 100.000 on a servisan not charged yet: the store owes it back until then.
   await line(storeA, 'cash', NOV15, 100_000);
   await line(storeA, 'receivable', NOV15, 0, 100_000, deposit);
+  // A regular leaves 75.000 to buy from later (Titipan): the store holds it for them.
+  const regular = uuidv7(NOV15 - 1);
+  await line(storeA, 'cash', NOV15, 75_000);
+  await line(storeA, 'receivable', NOV15, 0, 75_000, regular, undefined, 'customer_deposit');
   // Kasbon of 50.000 from the drawer.
   await line(storeA, 'staff_advances', NOV15, 50_000);
   await line(storeA, 'cash', NOV15, 0, 50_000);
@@ -1160,20 +1224,21 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   const [assets, debts, equity] = owner.body.tables;
   expect(assets!.snapshot).toBe(true);
   expect(assets!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
-    ['asset.money', 250_000, 0],
+    ['asset.money', 325_000, 0],
     ['asset.receivable', 300_000, 0],
     ['asset.advances', 50_000, 0],
     // Ten at 100.000, bought in October.
     ['asset.stock', 1_000_000, 1_000_000],
   ]);
-  expect(assets!.total).toMatchObject({ term: 'assetsTotal', values: [1_600_000] });
+  expect(assets!.total).toMatchObject({ term: 'assetsTotal', values: [1_675_000] });
   expect(debts!.rows.map((row) => [row.term, row.values[0]])).toStrictEqual([
     ['debt.suppliers', 0],
     ['debt.deposits', 100_000],
+    ['debt.customerDeposits', 75_000],
   ]);
   expect(equity!.rows.map((row) => [row.term, row.values[0]])).toStrictEqual([
-    ['assetsTotal', 1_600_000],
-    ['debtsTotal', -100_000],
+    ['assetsTotal', 1_675_000],
+    ['debtsTotal', -175_000],
   ]);
   expect(equity!.total).toMatchObject({
     term: 'equity.owner',
@@ -1190,21 +1255,22 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   });
   const [accounts] = trial.body.tables;
   expect(accounts!.rows.map((row) => [row.term ?? row.label, row.values])).toStrictEqual([
-    ['acct.cash', [250_000, 0]],
+    ['acct.cash', [325_000, 0]],
     ['acct.receivable', [300_000, 0]],
     ['acct.advances', [50_000, 0]],
     ['acct.stock', [1_000_000, 0]],
     ['acct.deposits', [0, 100_000]],
+    ['acct.customerDeposits', [0, 75_000]],
     ['line.revenue', [0, 500_000]],
     ['acct.opening', [0, 1_000_000]],
   ]);
-  expect(accounts!.total!.values).toStrictEqual([1_600_000, 1_600_000]);
+  expect(accounts!.total!.values).toStrictEqual([1_675_000, 1_675_000]);
 
   // The reports agree where they meet: Arus kas ends with the money Neraca holds, and Perbandingan
   // toko's profit is Laba rugi's laba bersih.
   const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
   const flows = (await report(p.ownerUserId, { report: 'cashflow', ...november })).body.tables[0];
-  expect(flows!.total!.values[0]).toBe(250_000);
+  expect(flows!.total!.values[0]).toBe(325_000);
   const profit = (await report(p.ownerUserId, { report: 'profit', ...november })).body.tables[0];
   const stores = (await report(p.ownerUserId, { report: 'stores', ...november })).body.tables[0]!;
   const profitAt = stores.columns.findIndex((column) => column.id === 'profit') - 1;
@@ -1488,6 +1554,13 @@ test('Tutup bulan keeps a month as it was closed, and the first open month shows
   expect(flows.total!.values[0]).toBe(850_000);
   // Every store together is kept too.
   expect(await netProfit({ from: '2026-10-01', to: '2026-10-31' })).toBe(300_000);
+  // The kept figures were counted with the owner's reads: a Manajer, who reads no buy prices,
+  // gets the live report counted as them, not the owner's profit, stock value and debts.
+  for (const kind of ['profit', 'balance', 'cashflow'] as const) {
+    const theirs = (await report(manager, { report: kind, ...october })).body.tables;
+    const owners = (await report(p.ownerUserId, { report: kind, ...october })).body.tables;
+    expect(theirs).not.toEqual(owners);
+  }
 
   // 10 December: November closes with its correction; October can no longer open, November can.
   h.clock.set(Date.UTC(2026, 11, 10, 1));
@@ -1528,8 +1601,10 @@ test('Tutup bulan keeps a month as it was closed, and the first open month shows
 });
 
 test('Pajak counts each month’s omzet and its PPh final once tax is on, for the whole business', async () => {
-  h.clock.set(Date.UTC(2026, 2, 3, 1));
+  // The business started in January.
+  h.clock.set(Date.UTC(2026, 0, 1, 1));
   const { p, storeA, storeB, manager, line, report } = await setup();
+  h.clock.set(Date.UTC(2026, 2, 3, 1));
   const sold = async (storeId: string, at: number, amount: number) => {
     const entryId = uuidv7(at + 11);
     await line(storeId, 'cash', at, amount, 0, null, entryId);
@@ -1539,14 +1614,15 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   await sold(storeB, Date.UTC(2026, 1, 10, 2), 250_000_000);
   await sold(storeA, Date.UTC(2026, 1, 20, 2), 50_000_000);
   const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
-  const set = async (userId: string, settings: unknown) =>
+  /** Changed from the shared store device, proven with the approval PIN (a decision session). */
+  const set = async (userId: string, settings: unknown, decides = true) =>
     (
       await h.app.request('http://srv.test/v1/ai/reports/tax', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${device.token}`,
-          ...(await asPerson(h, device.token, userId)),
+          ...(await asPerson(h, device.token, userId, { decides })),
         },
         body: JSON.stringify({ settings }),
       })
@@ -1561,6 +1637,8 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   expect(await set(manager, { form: 'person', pkp: false })).toBe(403);
   expect((await report(manager, year)).body.tax?.canChange).toBe(false);
 
+  // Signed in with the PIN this shared device checks is no proof: the app asks for the approval PIN.
+  expect(await set(p.ownerUserId, { form: 'person', pkp: false }, false)).toBe(403);
   // An individual: the year's first Rp 500 juta is free, counted from January, every store together.
   expect(await set(p.ownerUserId, { form: 'person', pkp: false })).toBe(200);
   const person = await report(p.ownerUserId, { ...year, storeId: storeA });
@@ -1582,6 +1660,25 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   expect(pt.tax?.settings).toEqual({ form: 'personalPt', pkp: true });
   expect(pt.tables[0]!.total!.values).toEqual([600_000_000, 600_000_000, 3_000_000]);
 
+  // January closed as an individual's keeps its tax when the settings change after.
+  expect(await set(p.ownerUserId, { form: 'person', pkp: false })).toBe(200);
+  const closing = await h.app.request('http://srv.test/v1/ai/reports/month', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${device.token}`,
+      ...(await asPerson(h, device.token, p.ownerUserId, { decides: true })),
+    },
+    body: JSON.stringify({ month: '2026-01', action: 'close' }),
+  });
+  expect(closing.status).toBe(200);
+  expect(await set(p.ownerUserId, { form: 'personalPt', pkp: true, finalUntil: 2030 })).toBe(200);
+  const kept = (await report(p.ownerUserId, year)).body.tables[0]!;
+  expect(kept.rows.map((row) => [row.key, ...row.values])).toEqual([
+    ['2026-01', 300_000_000, 0, 0],
+    ['2026-02', 300_000_000, 300_000_000, 1_500_000],
+  ]);
+
   // Off again: nothing counted; every change is in the audit.
   expect(await set(p.ownerUserId, null)).toBe(200);
   expect((await report(p.ownerUserId, year)).body.tables).toEqual([]);
@@ -1590,5 +1687,5 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
     .select('action')
     .where('entityType', '=', 'tax_settings')
     .execute();
-  expect(audit).toHaveLength(4);
+  expect(audit).toHaveLength(6);
 });

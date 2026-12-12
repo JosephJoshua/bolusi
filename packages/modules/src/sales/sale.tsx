@@ -12,9 +12,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
 import { useCashDrawer } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
+import { cashRounding } from './cash-rounding.js';
 import {
   newPaymentLine,
   paymentEntry,
+  pickedAccount,
+  rupiah,
+  type PaymentDeposit,
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
@@ -24,7 +28,12 @@ import type { PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { phoneInvalid } from '../repair/contact.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
-import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
+import {
+  useActionRunner,
+  useToast,
+  type ActionRunner,
+  type QueryState,
+} from '../screen-kit/index.js';
 
 import { MAX_HELD_CARTS, type CartDraft, type SalesDraft } from './cart-draft.js';
 import { paidCartOf, type PaidCart } from './held.js';
@@ -41,6 +50,7 @@ import {
   type CategoryPrice,
   type CustomerTermsRow,
   type LostCartRow,
+  type PaketRow,
   type PriceCategoryRow,
   type SaleCustomerRow,
 } from './queries.js';
@@ -53,6 +63,7 @@ import {
 } from './sale-discount.js';
 import type { CartPick } from './order-match.js';
 import { bonState, NO_BON, type BonDraft, type BonState } from './sale-bon.js';
+import { applyPakets, paketSaving, paketsSaving, type SalePaket } from './paket.js';
 
 /** One item in the cart as the counter picked it. */
 export interface CartLine {
@@ -101,8 +112,22 @@ export interface Sale {
   /** More than Umum on the list: only then is the category worth showing. */
   readonly hasCategories: boolean;
   readonly lines: readonly PricedLine[];
-  /** The cart at its prices, before any discount; null while a line has no price yet. */
+  /** The cart at its prices, before pakets and any discount; null while a line has no price yet. */
   readonly gross: number | null;
+  /**
+   * "Paket": the pakets the cart's lines make up (paket.ts `applyPakets`), each with what one saves;
+   * their saving comes off before the discount.
+   */
+  readonly pakets: readonly SalePaket[];
+  /** The business's pakets on the list, to put one's items in the cart at once. */
+  readonly paketList: readonly PaketRow[];
+  /** Puts a paket's items in the cart, added to what is there. */
+  readonly addPaket: (paket: PaketRow) => void;
+  /**
+   * Whether a paket comes off at this customer's prices: its items cost more alone than it does.
+   * True while the prices are read.
+   */
+  readonly paketOffered: (paket: PaketRow) => boolean;
   /** An amount off the whole sale, the seller's own or approved. */
   readonly discount: SaleDiscount;
   /** Bon for the named customer: part or all of the sale left owing, within their limit. */
@@ -115,8 +140,15 @@ export interface Sale {
   /** The cart holds as many lines as a sale may. */
   readonly full: boolean;
   readonly pieces: number;
-  /** What the customer pays: the lines less the discount. Null while a line has no price yet. */
+  /** What the sale comes to: the lines less pakets and the discount. Null while a line has no price yet. */
   readonly total: number | null;
+  /**
+   * "Pembulatan": paid all in cash here and now, what the total rounds by to the store's step
+   * (cash-rounding.ts); the customer pays the total with it. 0 otherwise.
+   */
+  readonly rounding: number;
+  /** The store's step for it, Rp; 0 rounds nothing. */
+  readonly roundingStep: number;
   /** Lines with no price in the customer's category: the sale waits until an owner sets one. */
   readonly unpriced: readonly PricedLine[];
   readonly payment: {
@@ -133,6 +165,8 @@ export interface Sale {
     readonly qrisPort: QrisPort | undefined;
     /** Test mode: whoever manages the methods may have Xendit pay a QR. */
     readonly canSimulate: boolean;
+    /** The customer's deposit ("Titipan"), offered as a method while something is left. */
+    readonly deposit: PaymentDeposit | null;
     /**
      * The QR line to show next, when showing it is all that is left to do: the cart's main button
      * then shows it. Null otherwise.
@@ -177,6 +211,8 @@ export interface SaleDraftKeeping {
 }
 
 const NO_ACCOUNTS: readonly PaymentAccountRow[] = [];
+const NO_PAKETS: readonly PaketRow[] = [];
+const NO_SALE_PAKETS: readonly SalePaket[] = [];
 
 interface CheckoutOpened {
   readonly id: string;
@@ -246,6 +282,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   };
   const [showing, setShowing] = useState<string | null>(null);
 
+  const roundingRead = useSalesQuery(
+    async (rt) => (await rt.query('cashRounding', {})).rows[0]?.step ?? 0,
+    'cashRounding',
+  );
+  const roundingStep = roundingRead.status === 'ready' ? roundingRead.data : 0;
+
   const categories = useSalesQuery(
     async (rt) => (await rt.query('priceCategories', {})).rows as readonly PriceCategoryRow[],
     'priceCategories',
@@ -267,7 +309,18 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const categoryId = termsNow?.categoryId ?? customer?.categoryId ?? umum?.id ?? null;
   const category = categoryRows.find((row) => row.id === categoryId) ?? umum;
 
-  const ids = cart.map((line) => line.itemId);
+  const paketRead = useSalesQuery(
+    async (rt) => (await rt.query('pakets', {})).rows as readonly PaketRow[],
+    'pakets',
+  );
+  const paketList = paketRead.status === 'ready' ? paketRead.data : NO_PAKETS;
+  // The cart's items, and every paket's: whether a paket is offered at this customer's prices.
+  const ids = [
+    ...new Set([
+      ...cart.map((line) => line.itemId),
+      ...paketList.flatMap((paket) => paket.items.map((item) => item.itemId)),
+    ]),
+  ];
   const idsKey = [...ids].sort().join(',');
   const prices = useSalesQuery(
     async (rt) =>
@@ -289,11 +342,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
 
   const read = lastPrices.current;
   const lines: readonly PricedLine[] = cart.map((line) => {
-    const known = read.get(line.itemId);
-    const unitPrice =
-      known === undefined
-        ? null
-        : (known.find((price) => price.categoryId === categoryId)?.price ?? null);
+    const unitPrice = priceIn(read, line.itemId, categoryId);
     return { ...line, unitPrice, amount: unitPrice === null ? null : unitPrice * line.qty };
   });
 
@@ -303,14 +352,17 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     pricesRead && unpriced.length === 0
       ? lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
       : null;
+  const pakets = gross === null ? NO_SALE_PAKETS : applyPakets(lines, paketList);
+  const net = gross === null ? null : gross - paketsSaving(pakets);
   const discount = useSaleDiscount({
     draft: discountDraft,
     onDraft: setDiscountDraft,
-    gross,
+    gross: net,
     cartId: mintCartId,
     knownCartId: cartId,
   });
-  const total = gross === null ? null : gross - discount.applied;
+  const total = net === null ? null : net - discount.applied;
+  const paketsSent = pakets.map(({ paketId, count }) => ({ paketId, count }));
   const discountReady = ['none', 'own', 'approved'].includes(discount.status);
   const appliedDiscount =
     discount.applied > 0 ? { amount: discount.applied, reason: discountDraft.reason.trim() } : null;
@@ -358,14 +410,35 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     newId: () => money.newId(),
     untouched: typedLines === null,
   });
-  const paymentLines = qris.lines;
+  // Paid all in cash, here and now: never with a QR or bon in it.
+  const allCash =
+    checkout === null &&
+    paidByQr === 0 &&
+    bonNow.applied === 0 &&
+    qris.lines.length > 0 &&
+    qris.lines.every((line) => pickedAccount(line.account, accounts) === cash.ref);
+  const rounding =
+    allCash && total !== null && discountReady ? cashRounding(total, roundingStep) : 0;
+  // A line still at what was due before rounding follows the rounded figure.
+  const paymentLines =
+    rounding === 0
+      ? qris.lines
+      : qris.lines.map((line) =>
+          rupiah(line.amount) === due ? { ...line, amount: String(due + rounding) } : line,
+        );
+  // "Titipan": what the customer left with this store pays like any method, up to what is left.
+  const deposit: PaymentDeposit | null =
+    customer !== null && termsNow !== null && termsNow.deposit > 0
+      ? { customerId: customer.id, left: termsNow.deposit }
+      : null;
   const entry = paymentEntry(
-    due - qris.pending,
+    due + rounding - qris.pending,
     paymentLines,
     accounts,
     cash.ref,
     qris.qrAccounts,
     qris.blocking,
+    deposit,
   );
   const heldByQr = paidByQr > 0 || qris.pending > 0 || qris.blocking > 0;
   const qrProblems = Object.entries(entry.problems);
@@ -523,6 +596,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
           customerId: customer?.id ?? null,
           lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
           discount: appliedDiscount,
+          pakets: paketsSent,
         }),
       )
       .then((opened) => {
@@ -548,6 +622,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             discount: appliedDiscount,
             payments,
             bon: bonNow.applied,
+            rounding,
+            pakets: paketsSent,
           }),
         )
         .then((result) => {
@@ -566,6 +642,29 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         });
     });
   };
+
+  const addLines: Sale['addLines'] = (picked) =>
+    setCart((all) => {
+      let next = [...all];
+      for (const { pick, qty } of picked) {
+        const at = next.findIndex((line) => line.itemId === pick.itemId);
+        if (at >= 0) {
+          const line = next[at]!;
+          next[at] = { ...line, qty: Math.min(MAX_SALE_QTY, line.qty + qty) };
+        } else if (next.length < MAX_SALE_LINES) {
+          next = [
+            ...next,
+            {
+              itemId: pick.itemId,
+              name: pick.name,
+              qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)),
+              onHand: pick.onHand,
+            },
+          ];
+        }
+      }
+      return next;
+    });
 
   const setQty = (itemId: string, qty: number): void =>
     setCart((all) =>
@@ -587,6 +686,14 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     hasCategories: categoryRows.length > 1,
     lines,
     gross,
+    pakets,
+    paketList,
+    paketOffered: (paket) => {
+      if (!paket.items.every((item) => read.has(item.itemId))) return true;
+      const saving = paketSaving(paket, (itemId) => priceIn(read, itemId, categoryId));
+      return saving !== null && saving > 0;
+    },
+    addPaket: (paket) => addLines(paket.items.map((item) => ({ pick: item, qty: item.qty }))),
     discount,
     bon: {
       ...bonNow,
@@ -608,33 +715,14 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         if (all.length >= MAX_SALE_LINES) return all;
         return [...all, { itemId: pick.itemId, name: pick.name, qty: 1, onHand: pick.onHand }];
       }),
-    addLines: (picked) =>
-      setCart((all) => {
-        let next = [...all];
-        for (const { pick, qty } of picked) {
-          const at = next.findIndex((line) => line.itemId === pick.itemId);
-          if (at >= 0) {
-            const line = next[at]!;
-            next[at] = { ...line, qty: Math.min(MAX_SALE_QTY, line.qty + qty) };
-          } else if (next.length < MAX_SALE_LINES) {
-            next = [
-              ...next,
-              {
-                itemId: pick.itemId,
-                name: pick.name,
-                qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)),
-                onHand: pick.onHand,
-              },
-            ];
-          }
-        }
-        return next;
-      }),
+    addLines,
     setQty,
     remove: (itemId) => setCart((all) => all.filter((line) => line.itemId !== itemId)),
     full: cart.length >= MAX_SALE_LINES,
     pieces,
     total,
+    rounding,
+    roundingStep,
     unpriced,
     payment: {
       lines: paymentLines,
@@ -648,6 +736,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       nextQr,
       qrisPort: money.qris,
       canSimulate: canSimulateQris(runtime.hasPermission),
+      deposit,
     },
     heldByQr,
     accounts,
@@ -858,4 +947,51 @@ export function saleNextStep(sale: Sale): {
     return { label: tm('money.qris.show'), run: () => sale.payment.qris.show(qr), disabled: false };
   }
   return { label: tsales('sales.checkout.save'), run: sale.submit, disabled: !sale.ready };
+}
+
+/**
+ * A sale to start for a customer picked elsewhere (their page). `nonce` is when it was asked
+ * (`Date.now()`): each is taken once, so a screen mounted again with the same request starts nothing.
+ */
+export interface SellTo {
+  readonly nonce: number;
+  readonly customer: SaleCustomerRow;
+}
+
+const sellToTaken = new Set<number>();
+
+/**
+ * Takes `sellTo` into the cart once: the customer becomes the buyer. A cart already filled for
+ * anyone else (a walk-in too) is held first, or, while it is being paid or with no room to hold it,
+ * left as it is with a note why; `onTaken` runs either way (the screen shows its cart).
+ */
+export function useSellTo(sale: Sale, sellTo: SellTo | null, onTaken?: () => void): void {
+  const toast = useToast();
+  useEffect(() => {
+    if (sellTo === null || sellToTaken.has(sellTo.nonce)) return;
+    sellToTaken.add(sellTo.nonce);
+    onTaken?.();
+    if (sale.done !== null) sale.startNew();
+    else if (sale.lines.length > 0 && sale.customer?.id !== sellTo.customer.id) {
+      // Being paid, or no room to hold it: the cart stays as it is, and says why the customer waits.
+      if (!sale.canHold) {
+        toast?.({
+          message: tsales('sales.sell.sellToWaits', { name: sellTo.customer.name }),
+          tone: 'neutral',
+        });
+        return;
+      }
+      sale.hold();
+    }
+    sale.setCustomer(sellTo.customer);
+  }, [sale, sellTo, onTaken, toast]);
+}
+
+/** An item's price in a category, from the prices read; null when unread or unset there. */
+function priceIn(
+  read: ReadonlyMap<string, readonly CategoryPrice[]>,
+  itemId: string,
+  categoryId: string | null,
+): number | null {
+  return read.get(itemId)?.find((price) => price.categoryId === categoryId)?.price ?? null;
 }

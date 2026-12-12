@@ -26,6 +26,7 @@ import {
   SalesRuntimeProvider,
   tsales,
   type SaleDraftKeeping,
+  type SellTo,
 } from '@bolusi/modules/sales/desktop';
 import {
   GajiPage,
@@ -74,7 +75,7 @@ import {
   tp,
   type BelanjaTab,
 } from '@bolusi/modules/purchasing/desktop';
-import { buysParts, type OrderDraft } from '@bolusi/modules/purchasing';
+import { buysParts, linesInPieces, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
   IntakePage,
@@ -169,7 +170,8 @@ type Page =
   | { readonly kind: 'parts' }
   | { readonly kind: 'priceCheck' }
   // Selling over the counter: the items, the cart and the payment.
-  | { readonly kind: 'sell' }
+  // `sellTo`: a customer's page started a sale to them.
+  | { readonly kind: 'sell'; readonly sellTo?: SellTo | undefined }
   | {
       readonly kind: 'salesHistory';
       /** A sale opened from a customer's page, shown on its day. */
@@ -596,10 +598,8 @@ function CounterPages({
         // Jual lists them, to save each as its sale.
         go({ kind: 'sell' });
         return;
-      case 'bonOverLimit':
-      case 'bonOverdue':
       case 'kasDifference':
-        // Kas lists what each customer still owes and settles the drawer's difference.
+        // Kas settles the drawer's difference.
         go({ kind: 'kas' });
         return;
       case 'refused':
@@ -717,6 +717,13 @@ function CounterPages({
     if (ordersFilter === 'bills' || ordersFilter === 'returns') setOrdersFilter('open');
     go({ kind: 'purchasing', orderId });
   };
+  // A part taken for a servisan opens on its Barang page, where this person may open Barang.
+  const openPartPage = showsParts
+    ? (itemId: string): void => {
+        setOpenPart({ itemId });
+        go({ kind: 'parts' });
+      }
+    : undefined;
   const openHit = (hit: SearchHit): void => {
     if (hit.kind === REPAIR_DOCUMENT_KIND) openTicket(hit.id);
     else if (hit.kind === SALES_DOCUMENT_KIND) openSaleRecord(hit);
@@ -1094,7 +1101,7 @@ function CounterPages({
                         draft: {
                           supplierId: draft.supplierId,
                           note: '',
-                          lines: draft.lines,
+                          lines: linesInPieces(draft.lines),
                           aiTurnId: from?.aiTurnId ?? null,
                         },
                       },
@@ -1132,6 +1139,7 @@ function CounterPages({
               receiptPrinter={saleReceipts}
               documentPrinter={documentPrinter}
               onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+              sellTo={page.sellTo ?? null}
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
@@ -1154,6 +1162,11 @@ function CounterPages({
             key={page.customerId ?? 'list'}
             place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
             openCustomerId={page.customerId}
+            onSell={
+              showsSale
+                ? (customer) => go({ kind: 'sell', sellTo: { nonce: Date.now(), customer } })
+                : undefined
+            }
             onOpenSale={(saleId, soldAt) => go({ kind: 'salesHistory', open: { saleId, soldAt } })}
             onOpenTicket={(ticketId) => {
               setSelectedTicketId(ticketId);
@@ -1224,8 +1237,14 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenCustomer={
+            showsSalesRecords && sales !== null
+              ? (customerId) => go({ kind: 'customers', customerId })
+              : undefined
+          }
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startClaim}
+          onOpenPart={openPartPage}
           visiting={visiting}
           heldWork={settings.staff?.heldWork}
         />
@@ -1235,6 +1254,7 @@ function CounterPages({
         <KasPage
           now={Date.now}
           cartsLeft={cartsLeft(salesKeeping?.restored ?? null)}
+          onOpenSell={showsSale ? () => go({ kind: 'sell' }) : undefined}
           open={page.open}
           visiting={visiting}
           onPositions={landsOnKas}
@@ -1314,6 +1334,7 @@ function CounterPages({
                 : 'claim'
           }
           onStartClaim={startClaim}
+          onOpenPart={openPartPage}
           onOpenSyncStatus={onOpenSyncStatus}
           onCheckPhones={() => setPage({ kind: 'check' })}
         />

@@ -36,7 +36,7 @@ import { cashOutAsk, cashOutRequest } from './cash-out.js';
 import { drawerLabel, useCashDrawer } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { rupiah } from './payment-entry.js';
-import type { CashCountRow } from './queries.js';
+import type { CashCountRow, DrawerRow } from './queries.js';
 import { receiptEmpty, receiptFill, receiptNote } from './receipt-scan.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 
@@ -216,15 +216,16 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
     to: to?.ref ?? null,
     category,
   });
-  // What this person already took out of this drawer as this kind today: the limit is for the day.
+  // What this person already took out of this drawer today, for the owner and as costs together:
+  // the limit is for the day.
   const drawerRef = cash.current?.ref ?? CASH_ACCOUNT;
   const takenToday = useMoneyQuery(
     async (rt) =>
       isCashOut(kind)
-        ? ((await rt.query('cashedOutToday', { kind, drawer: drawerRef, at: Date.now() })).rows[0]
+        ? ((await rt.query('cashedOutToday', { drawer: drawerRef, at: Date.now() })).rows[0]
             ?.total ?? 0)
         : 0,
-    `cashedOutToday:${kind}:${drawerRef}`,
+    `cashedOutToday:${isCashOut(kind)}:${drawerRef}`,
   );
   const ask = cashOutAsk(
     runtime,
@@ -427,12 +428,15 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
   };
 }
 
-/** Settling a count that came out different, as the latest copy of that count has it. */
-export function useSettleCount(count: CashCountRow, onDone: () => void) {
+/**
+ * Settling a count that came out different, as the latest copy of that count has it: of this
+ * device's drawer, or of `other` when it is another drawer's, which the dialog then names.
+ */
+export function useSettleCount(count: CashCountRow, onDone: () => void, other?: DrawerRow) {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const cash = useCashDrawer();
-  const drawer = useDrawer(cash.ref);
+  const drawer = useDrawer(other?.ref ?? cash.ref);
   const [reason, setReason] = useState('');
   const { live, open } = settleState(drawer.status === 'ready' ? drawer.data.counts : null, count);
   const counter = runtime.nameOf(live.countedBy);
@@ -452,6 +456,8 @@ export function useSettleCount(count: CashCountRow, onDone: () => void) {
     live,
     open,
     counter,
+    /** Another drawer than this device's, named on a line of its own; null for its own. */
+    drawerName: other === undefined ? null : drawerLabel(other),
     /** Who counted and when, the name and the date each kept whole. */
     countedBy:
       counter === null

@@ -59,9 +59,11 @@ const CAPTURE_SIZE = Platform.OS === 'android' ? { pictureSize: '2048x1536' } : 
 function CameraPreview({
   publish,
   facing,
+  unavailable,
 }: {
   readonly publish: (camera: CameraCapturePort | null) => void;
   readonly facing: 'back' | 'front';
+  readonly unavailable: (() => void) | undefined;
 }): React.JSX.Element {
   const view = useRef<CameraView | null>(null);
 
@@ -84,10 +86,12 @@ function CameraPreview({
         if (instance === null) return;
         publish(createExpoCameraCapture((options) => instance.takePictureAsync(options)));
       }}
-      // A mount error means there is no usable camera on this device right now. Unpublishing drops
-      // the host back to `warming_up`, which renders no shutter — the honest "you cannot shoot" —
-      // rather than a live-looking button over a dead preview.
-      onMountError={() => publish(null)}
+      // A mount error means there is no usable camera on this device right now (a phone with no
+      // front camera for "Absen"). The host says so, with no shutter, rather than spin for ever.
+      onMountError={() => {
+        publish(null);
+        unavailable?.();
+      }}
     />
   );
 }
@@ -116,8 +120,8 @@ export function createExpoCapturePlatform(): CapturePlatform {
       const response = await Camera.requestCameraPermissionsAsync();
       return response.granted;
     },
-    renderPreview: (publish, facing = 'back') => (
-      <CameraPreview publish={publish} facing={facing} />
+    renderPreview: (publish, facing = 'back', unavailable) => (
+      <CameraPreview publish={publish} facing={facing} unavailable={unavailable} />
     ),
     // `expo-image` per design-system §7 ("required for media thumbnails on 2GB RAM" — it downsamples
     // to layout size). `contain` so the review frame shows the whole photo that was taken: a `cover`

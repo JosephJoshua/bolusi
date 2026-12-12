@@ -14,22 +14,28 @@ import {
 import { newPinPadKey } from '@bolusi/device/models/pin/new-pin';
 import { Avatar, Button, Card, Dialog, PinPad, SettingsPanel } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
-import { CircleCheck, KeyRound } from 'lucide-react';
+import { CircleCheck, KeyRound, Lock } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 
 import type { CounterPerson } from '../Counter.js';
+import { ChangePasswordDialog } from './ChangePassword.js';
 
 export function AccountPanel({
   person,
   changePin,
+  changePassword,
   approvalPin,
 }: {
   readonly person: CounterPerson;
   readonly changePin: ((currentPin: string, newPin: string) => Promise<void>) | undefined;
+  /** The account password, for the main owner; REJECTS with a `PasswordChangeError`. */
+  readonly changePassword?:
+    ((currentPassword: string, newPassword: string) => Promise<void>) | undefined;
   /** The approval PIN's card, for someone who makes decisions (approval-pin.tsx). */
   readonly approvalPin?: ReactNode;
 }): React.JSX.Element {
   const [changing, setChanging] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   return (
     <SettingsPanel title={t('auth.pc.settings.account')} testId="desktop.settings.account">
       <Card>
@@ -66,6 +72,32 @@ export function AccountPanel({
         </Card>
       )}
       {approvalPin}
+      {changePassword === undefined ? null : (
+        <Card>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-alt text-text-muted">
+                <Lock size={18} aria-hidden />
+              </span>
+              <div className="flex min-w-0 flex-col">
+                <p className="text-body font-semibold text-text">{t('auth.password.cardTitle')}</p>
+                <p className="text-small text-text-muted">{t('auth.password.summary')}</p>
+              </div>
+            </div>
+            <Button
+              label={t('auth.password.title')}
+              onClick={() => setChangingPassword(true)}
+              data-testid="desktop.settings.changePassword"
+            />
+          </div>
+        </Card>
+      )}
+      {changingPassword && changePassword !== undefined ? (
+        <ChangePasswordDialog
+          onChange={changePassword}
+          onClose={() => setChangingPassword(false)}
+        />
+      ) : null}
       {changing && changePin !== undefined ? (
         <ChangePinDialog person={person} changePin={changePin} onClose={() => setChanging(false)} />
       ) : null}

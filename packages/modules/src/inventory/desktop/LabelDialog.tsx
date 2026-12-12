@@ -1,6 +1,7 @@
-// Cetak label on the counter PC at a Gudang: the parts and how many labels of each, a preview of the
-// label as the printer draws it, and the label printer. The rules live in label-form.tsx.
-import { Banner, IconButton } from '@bolusi/ui-web';
+// Cetak label on the counter PC: the parts and how many labels of each, with the price for a shelf
+// label, a preview of the label as the printer draws it, and the label printer. The rules live in
+// label-form.tsx.
+import { Banner, IconButton, Switch } from '@bolusi/ui-web';
 import { X } from 'lucide-react';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
@@ -27,7 +28,7 @@ export function LabelDialog({
 }): React.JSX.Element {
   const form = useLabelForm(printer, start, onDone);
   const testId = 'inventory.desk.labels';
-  const preview = form.shown === null ? null : lineLayout(form.shown);
+  const preview = form.shown === null ? null : lineLayout(form.shown, form.withPrice);
   return (
     <TaskDialog
       title={ti('inventory.label.title')}
@@ -79,6 +80,13 @@ export function LabelDialog({
         </div>
 
         <div className="flex flex-col gap-6">
+          <Switch
+            label={ti('inventory.label.withPrice')}
+            caption={ti('inventory.label.withPriceHint')}
+            checked={form.withPrice}
+            onChange={form.setWithPrice}
+            testId={`${testId}.withPrice`}
+          />
           {preview === null ? null : (
             <div>
               <p className="mb-2 text-small font-semibold text-text">
@@ -132,7 +140,7 @@ function Line({
           onChange={(copies) => form.setCopies(line.itemId, copies)}
           min={1}
           max={MAX_LABEL_COPIES}
-          hint={labelLineCaption(line)}
+          hint={labelLineCaption(line, form.withPrice)}
           testId={`${testId}.line.${line.itemId}.copies`}
         />
       </div>
@@ -169,8 +177,12 @@ function LabelPreview({
       width={layout.width * 0.85}
       height={layout.height * 0.85}
       role="img"
-      aria-label={`${layout.lines.map((line) => line.text).join(' ')} ${bar.text}`}
+      aria-label={[...layout.lines.map((line) => line.text), layout.price?.text ?? '', bar.text]
+        .filter((text) => text !== '')
+        .join(' ')}
       className="rounded-md border border-border bg-white"
+      // The printer's own fonts in label dots, not the app's type: the layout check leaves it out.
+      data-qa-ignore=""
       data-testid={testId}
     >
       <g fill="#000" fontFamily="ui-monospace, Consolas, monospace" fontSize={layout.charHeight}>
@@ -185,6 +197,18 @@ function LabelPreview({
             {line.text}
           </text>
         ))}
+        {layout.price === null ? null : (
+          <text
+            x={layout.price.x}
+            y={layout.price.y + layout.price.charHeight - 5}
+            textLength={layout.price.text.length * layout.price.charWidth}
+            lengthAdjust="spacingAndGlyphs"
+            fontSize={layout.price.charHeight}
+            fontWeight={700}
+          >
+            {layout.price.text}
+          </text>
+        )}
         {rects}
         <text
           x={layout.width / 2}

@@ -136,6 +136,7 @@
     "deviceChangesTransferred": "Changes moved to a new phone"
   },
   "staff": {
+    "loadFailed": "The staff list could not be loaded.",
     "title": "Staff",
     "add": "Add staff",
     "addTitle": "New staff member",
@@ -145,7 +146,7 @@
     "roles": "Role",
     "rolesHint": "You can pick more than one.",
     "roleHint": {
-      "cashier": "Take in devices, set prices and hand devices back",
+      "cashier": "Take in and hand back devices, sell items and run the cash drawer",
       "technician": "Work on repairs, including before and after photos",
       "manager": "Cashier and technician work, plus limited discounts and refunds",
       "staff": "Notes only",
@@ -285,6 +286,7 @@
     "idleLocked": "Locked after a while unused. Unsaved intakes are kept."
   },
   "limits": {
+    "loadFailed": "The limits could not be loaded.",
     "title": "Limits",
     "settingsSummary": "Discounts, refunds, pay later, stock loss and kasbon",
     "formTitle": "{role} limits",
@@ -351,7 +353,32 @@
       "needsApprovalPin": "Not approved. This change needs your approval PIN."
     }
   },
+  "password": {
+    "title": "Change password",
+    "cardTitle": "Account password",
+    "summary": "For registering a new phone or computer.",
+    "current": "Current password",
+    "new": "New password",
+    "repeat": "Repeat the new password",
+    "hint": "At least 10 characters.",
+    "problem": {
+      "currentMissing": "Enter the current password.",
+      "tooShort": "At least 10 characters.",
+      "tooLong": "At most 128 characters.",
+      "unchanged": "Use a password different from the current one.",
+      "mismatch": "Not the same. Type the new password again."
+    },
+    "failure": {
+      "wrongPassword": "The current password is wrong.",
+      "offline": "Changing the password needs internet. Connect this device, then try again.",
+      "rateLimited": "Too many attempts. Try again later.",
+      "unexpected": "The password has not changed. Try again in a moment."
+    },
+    "done": "Password changed",
+    "doneBody": "Use the new password the next time a device is registered."
+  },
   "roles": {
+    "loadFailed": "The roles could not be loaded.",
     "title": "Staff roles",
     "settingsSummary": "Choose what each role can do",
     "intro": "Choose what this role can do.",
@@ -496,6 +523,7 @@
     "risky": "Risky"
   },
   "stores": {
+    "loadFailed": "The store list could not be loaded.",
     "title": "Stores & Gudang",
     "settingsSummary": "Add a store or Gudang, and rename them",
     "lead": "To use a new store, sign in as an owner on a new device, then pick that store.",
@@ -1109,7 +1137,8 @@
         "stock": "Inventory",
         "gudangOwed": "Owed by stores",
         "suppliers": "Accounts payable",
-        "deposits": "Customer deposits",
+        "deposits": "Repair and sale down payments",
+        "customerDeposits": "Customer deposits",
         "gudang": "Owed to the Gudang",
         "equipment": "Equipment",
         "loans": "Loans"
@@ -1143,7 +1172,8 @@
       },
       "debt": {
         "suppliers": "Owed to suppliers",
-        "deposits": "Customer down payments not yet used",
+        "deposits": "Unused repair and sale down payments",
+        "customerDeposits": "Customer deposits",
         "gudang": "Owed to the Gudang",
         "loans": "Loans"
       },

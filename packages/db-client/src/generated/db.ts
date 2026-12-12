@@ -61,6 +61,7 @@ export interface Conflicts {
   authorsJson: string | null;
   conflictKey: string;
   detectedAt: number;
+  deviceSyncedAt: number | null;
   entityId: string;
   entityType: string;
   id: string | null;
@@ -140,6 +141,8 @@ export interface InventoryItems {
   id: string | null;
   name: string;
   nameAuto: number;
+  packName: string | null;
+  packSize: number | null;
   productId: string | null;
   tenantId: string;
   updatedAt: number;
@@ -735,6 +738,8 @@ export interface PurchasingBillLines {
   billId: string;
   itemId: string;
   itemName: string;
+  packName: string | null;
+  packSize: Generated<number>;
   position: number;
   qty: number;
   tenantId: string;
@@ -775,6 +780,9 @@ export interface PurchasingCredits {
   storeId: string;
   supplierId: string;
   tenantId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface PurchasingGudangPayments {
@@ -809,6 +817,8 @@ export interface PurchasingOrderLines {
   itemId: string;
   itemName: string;
   orderId: string;
+  packName: string | null;
+  packSize: number | null;
   position: number;
   qty: number;
   tenantId: string;
@@ -1191,6 +1201,24 @@ export interface RolesDirectory {
   scopeType: string;
 }
 
+export interface SalesCashRounding {
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  step: number;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesCategoryBonLimits {
+  bonLimit: number;
+  categoryId: string;
+  id: string;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
 export interface SalesCheckouts {
   cartJson: string | null;
   customerId: string | null;
@@ -1228,6 +1256,18 @@ export interface SalesOrderWords {
   id: string | null;
   itemId: string;
   said: string;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface SalesPaketVersions {
+  archived: number;
+  id: string | null;
+  items: string;
+  name: string;
+  paketId: string;
+  price: number;
   setAt: number;
   setBy: string;
   tenantId: string;
@@ -1296,6 +1336,17 @@ export interface SalesSaleLines {
   unitPrice: number;
 }
 
+export interface SalesSalePakets {
+  count: number;
+  name: string;
+  paketId: string;
+  position: number;
+  saleId: string;
+  saving: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesSales {
   bon: Generated<number>;
   cancelledAt: number | null;
@@ -1307,6 +1358,7 @@ export interface SalesSales {
   discountReason: string | null;
   id: string | null;
   pieces: number;
+  rounding: Generated<number>;
   saleNumber: string;
   settledAt: number | null;
   settledBy: string | null;
@@ -1518,16 +1570,20 @@ export interface DB {
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   rolesDirectory: RolesDirectory;
+  salesCashRounding: SalesCashRounding;
+  salesCategoryBonLimits: SalesCategoryBonLimits;
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesOrderWords: SalesOrderWords;
+  salesPaketVersions: SalesPaketVersions;
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
   salesPrices: SalesPrices;
   salesReturnLines: SalesReturnLines;
   salesReturns: SalesReturns;
   salesSaleLines: SalesSaleLines;
+  salesSalePakets: SalesSalePakets;
   salesSales: SalesSales;
   salesStorePriceHistory: SalesStorePriceHistory;
   salesStorePrices: SalesStorePrices;

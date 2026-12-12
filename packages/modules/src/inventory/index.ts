@@ -28,6 +28,7 @@ export {
   type StockProfitEach,
 } from './stock-profit.js';
 export { countLowersStock, INVENTORY_REFUSALS, movesIntoRusak } from './rules.js';
+export { settlesLost } from './transfers/flags.js';
 export { itemSearchSource } from './search.js';
 export {
   COST_RECEIPTS_SHOWN,

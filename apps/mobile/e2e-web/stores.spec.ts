@@ -47,6 +47,30 @@ test('an owner opens another store, answers its request in place, and comes back
   await page.keyboard.press('Escape');
 });
 
+test('Perlu dicek of another store opens its owner decisions; the rest stays with its devices', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('stores.switch').click();
+  await page.getByTestId('stores.store.store-sentani').click();
+  await expect(visiting(page)).toBeVisible();
+  // Work needing hands at the store is gathered under one title, after what the owner decides.
+  const atStore = page.getByTestId('attention.atStore');
+  await atStore.scrollIntoViewIfNeeded();
+  await expect(atStore).toContainText('Diselesaikan di perangkat toko');
+  await expect(atStore.getByTestId('attention.list.kasDifference')).toHaveCount(0);
+  await shoot(page, 'phone-visiting-lists');
+  // A Selisih kas is the owner's to settle: it opens Kas there.
+  await page.getByTestId('attention.list.kasDifference').click();
+  await expect(page.getByTestId('money.kas.differences')).toBeVisible();
+  await expect(page.getByTestId('money.kas.history')).toBeVisible();
+  await shoot(page, 'phone-visiting-kas-differences');
+  // Settled from the visit, as on the store's own Kas.
+  await page.locator('[data-testid^="money.kas.difference."]').first().click();
+  await expect(page.getByTestId('money.settle')).toBeVisible();
+  await shoot(page, 'phone-visiting-settle');
+});
+
 test('Kas of another store shows its checks and where its money sits, no drawer', async ({
   page,
 }) => {

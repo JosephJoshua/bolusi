@@ -55,8 +55,14 @@ export const SHELL_ROUTES = [
   'priceCategories',
   // "Garansi": each item category's warranty days, from Settings.
   'warranties',
+  // "Pembulatan tunai": the step this store rounds a cash sale to, from Settings.
+  'cashRounding',
+  // "Paket": a few items sold together at one price, from Settings.
+  'pakets',
   'searchWords',
   'renameDevice',
+  // "Ganti kata sandi": the main owner's account password, from Settings.
+  'changePassword',
   'devices',
   // "Batas biaya AI": the owner's monthly AI limits, from Settings.
   'aiLimits',
@@ -219,8 +225,11 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'moneyBooks') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'priceCategories') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'warranties') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'cashRounding') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'pakets') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'searchWords') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'renameDevice') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'changePassword') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'devices') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'aiLimits') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'ownPay') return { kind: 'shellRoute', route: 'settings' };

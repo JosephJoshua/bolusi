@@ -30,11 +30,13 @@ import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import {
   CountDialog,
   MinimumDialog,
+  ItemPackDialog,
   OpeningCostDialog,
   PartDialog,
   RusakDialog,
 } from './dialogs.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
+import { packLine } from '../item-pack-form.js';
 import { optionValue } from '../product-options.js';
 import { PartCostSection } from './PartCost.js';
 import { ProductOptionsSection } from './ProductOptions.js';
@@ -67,6 +69,7 @@ type Task =
   | 'count'
   | 'archive'
   | 'minimum'
+  | 'pack'
   | 'opening'
   | 'labels'
   | { readonly ask: StockAsk }
@@ -218,7 +221,8 @@ export function PartPane({
                   className="mt-2 flex items-start gap-3"
                   data-testid="inventory.desk.part.minimum"
                 >
-                  <div>
+                  {/* Its Ubah lines up with the Satuan beli's below. */}
+                  <div className="w-56">
                     <p className="tabular text-body text-text">{minimumLines(minimum).value}</p>
                     <p className="text-small text-text-muted">{minimumLines(minimum).source}</p>
                   </div>
@@ -236,6 +240,24 @@ export function PartPane({
                   ) : null}
                 </div>
               )}
+              <div className="mt-2 flex items-start gap-3" data-testid="inventory.desk.part.pack">
+                <div className="w-56">
+                  <p className="text-body text-text">{packLine(row.pack)}</p>
+                  <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
+                </div>
+                {canManage && !row.archived ? (
+                  <Button
+                    label={ti('inventory.pack.edit')}
+                    variant="text"
+                    onClick={() => {
+                      say(null);
+                      setTask('pack');
+                    }}
+                    disabled={runner.busy}
+                    data-testid="inventory.desk.part.pack.edit"
+                  />
+                ) : null}
+              </div>
               {below || low || row.archived ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {below ? (
@@ -479,6 +501,17 @@ export function PartPane({
             onDone={() => {
               setTask('none');
               setDone(ti('inventory.opening.done'));
+            }}
+          />
+        );
+      case 'pack':
+        return (
+          <ItemPackDialog
+            part={row}
+            onClose={() => setTask('none')}
+            onDone={(removed) => {
+              setTask('none');
+              setDone(ti(removed ? 'inventory.pack.removed' : 'inventory.pack.saved'));
             }}
           />
         );

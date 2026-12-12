@@ -5,12 +5,41 @@ import { DomainError } from '@bolusi/core';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_SERVICES } from '../inventory/demo-services.js';
-import { DAY_MS, DEFAULT_BON_DAYS, SALES_PERMISSION } from './constants.js';
+import { DAY_MS, DEFAULT_BON_DAYS, DEFAULT_CASH_ROUNDING, SALES_PERMISSION } from './constants.js';
 import { learnedItems, orderWordKey } from './order-words.js';
-import type { CategoryPrice, LostCartRow, PriceCategoryRow, SaleRow } from './queries.js';
+import { paketSaving, paketsSaving, type PaketItem, type SalePaket } from './paket.js';
+import {
+  priceCategoriesBasisOf,
+  type CategoryPrice,
+  type LostCartRow,
+  type PaketRow,
+  type PriceCategoryRow,
+  type DaySaleRow,
+  type SaleRow,
+} from './queries.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 
 type Input = Readonly<Record<string, unknown>>;
+
+/** A return made offline before its days ran out that reached the server after: Perlu dicek lists it. */
+export const DEMO_LATE_RETURN_ID = '01920000-0000-7000-8000-00000000a7e1';
+const HOUR = 60 * 60 * 1000;
+
+/** A recorded demo sale as Riwayat lists it. */
+function dayRow(sale: SaleRow): DaySaleRow {
+  return {
+    id: sale.id,
+    saleNumber: sale.saleNumber,
+    soldAt: sale.soldAt,
+    customerName: sale.customerName,
+    sellerName: sale.sellerName,
+    total: sale.total,
+    pieces: sale.pieces,
+    itemNames: sale.lines.map((line) => line.name),
+    cancelled: sale.cancelled !== null,
+    returned: sale.returnedAmount,
+  };
+}
 
 export interface DemoSalesDeps {
   /** The business, whose id Umum carries. */
@@ -38,6 +67,10 @@ export interface DemoSalesDeps {
   readonly owedOn?: ((saleId: string) => number) | undefined;
   /** What a customer's servisan still owe in Kas, beside bon on Pelanggan. */
   readonly repairOwed?: ((customerId: string) => number) | undefined;
+  /** Money a regular left with the store before the preview ("Titipan"), taken in cash. */
+  readonly openDeposit?: ((deposit: { customerId: string; amount: number }) => void) | undefined;
+  /** What a customer left with the store as a deposit ("Titipan") and has not spent. */
+  readonly depositLeft?: ((customerId: string) => number) | undefined;
   /** A reseller's bon from before the preview, charged in Kas as the sale would have been. */
   readonly openBon?: ((sale: DemoOpeningBon) => void) | undefined;
   /** The first item named with `prefix`, with its stock, for the cart a phone lost. */
@@ -61,6 +94,9 @@ export interface DemoSalesDeps {
   readonly swap?:
     ((itemId: string, qty: number, claim: { id: string; label: string }) => void) | undefined;
 }
+
+/** What the preview's regular left with the store ("Titipan"). */
+export const DEMO_DEPOSIT = 150_000;
 
 /** The cart a phone lost after its customer paid by QR. */
 export const DEMO_LOST_CART_ID = 's-paid-demo';
@@ -92,6 +128,7 @@ export interface DemoSale {
     readonly account: string;
     readonly amount: number;
     readonly tendered?: number | null | undefined;
+    readonly depositOf?: string | undefined;
   }[];
 }
 
@@ -109,15 +146,30 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   subject: (input: Input) => ApprovalSubject | null;
 } {
   let categories: PriceCategoryRow[] = [
-    { id: deps.tenantId, name: 'Umum', isUmum: true, bonLimit: 0, bonDays: DEFAULT_BON_DAYS },
+    {
+      id: deps.tenantId,
+      name: 'Umum',
+      isUmum: true,
+      bonLimit: 0,
+      bonDays: DEFAULT_BON_DAYS,
+      savedAt: 1,
+    },
     {
       id: 'c-reseller',
       name: 'Reseller',
       isUmum: false,
       bonLimit: 2_000_000,
       bonDays: DEFAULT_BON_DAYS,
+      savedAt: 1,
     },
-    { id: 'c-grosir', name: 'Grosir', isUmum: false, bonLimit: 5_000_000, bonDays: 14 },
+    {
+      id: 'c-grosir',
+      name: 'Grosir',
+      isUmum: false,
+      bonLimit: 5_000_000,
+      bonDays: 14,
+      savedAt: 1,
+    },
   ];
   let minted = 0;
   let sales = 0;
@@ -126,6 +178,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   // Sales rung up, as the `sale` query reads them.
   const recorded = new Map<string, SaleRow>();
   // Warranty days by item category: glass a week, chargers a month, cases none.
+  let roundingStep: number = DEFAULT_CASH_ROUNDING;
   const warranties = new Map<string, number>([
     ['cat-tg', 7],
     ['cat-chg', 30],
@@ -260,6 +313,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         total: bon.total,
         discount: 0,
         discountReason: null,
+        rounding: 0,
+        pakets: [],
         bon: bon.total,
         pieces: 10,
         soldBy: 'u-siti',
@@ -285,6 +340,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       });
       deps.openBon?.(bon);
     });
+  // The longest-standing customer at Umum with a number left Rp 150.000 with the store, to buy
+  // from as they need.
+  const depositor = (deps.customers?.() ?? [])
+    .filter((row) => demoCategoryOf(row.id) !== 'c-reseller' && (row.phone ?? '') !== '')
+    .sort((a, b) => a.createdAt - b.createdAt)[0];
+  if (depositor !== undefined) {
+    deps.openDeposit?.({ customerId: depositor.id, amount: DEMO_DEPOSIT });
+  }
   // A cart a phone lost after its customer paid by QR 25 minutes ago: a tempered glass and a
   // charger, at Umum.
   const lostCart = ((): LostCartRow | null => {
@@ -317,6 +380,43 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     deps.paidCart?.(lostCart);
   }
 
+  // "Paket": a new phone's glass and case together, Rp 10.000 under the two at Umum.
+  const pakets = new Map<string, PaketRow>();
+  ((): void => {
+    const picked = ['Tempered glass 9D', 'Softcase']
+      .map((prefix) => deps.itemNamed?.(prefix) ?? null)
+      .filter((item) => item !== null);
+    if (picked.length < 2) return;
+    const umum = picked.reduce(
+      (sum, item) =>
+        sum + (pricesOf(item.id).find((price) => price.categoryId === deps.tenantId)?.price ?? 0),
+      0,
+    );
+    pakets.set('paket-hp-baru', {
+      id: 'paket-hp-baru',
+      name: 'Paket HP baru',
+      items: picked.map((item) => ({
+        itemId: item.id,
+        qty: 1,
+        name: item.name,
+        onHand: item.onHand,
+      })),
+      price: umum - 10_000,
+      archived: false,
+    });
+  })();
+  /** A paket's items with their stock now. */
+  const paketRow = (paket: PaketRow): PaketRow => ({
+    ...paket,
+    items: paket.items.map((item) => {
+      const now = deps.itemNamed?.(item.name) ?? null;
+      return {
+        ...item,
+        onHand: deps.isService?.(item.itemId) === true ? null : (now?.onHand ?? item.onHand),
+      };
+    }),
+  });
+
   return {
     subject: (input) => {
       const sale = recorded.get(String(input['saleId']));
@@ -324,7 +424,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       const asked = Array.isArray(input['lines'])
         ? (input['lines'] as { itemId: string; qty: number; damaged?: boolean }[])
         : [];
-      return saleSubjectOf(sale.saleNumber, sale.lines, asked);
+      return saleSubjectOf(sale.saleNumber, sale.lines, asked, {
+        customer: sale.customerName,
+        owed: sale.bon,
+      });
     },
     query: (name, input) => {
       if (name === 'priceCategories')
@@ -365,22 +468,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           rows: [...recorded.values()]
             .filter((sale) => sale.soldAt >= from && sale.soldAt < to)
             .sort((a, b) => b.soldAt - a.soldAt)
-            .map((sale) => ({
-              id: sale.id,
-              saleNumber: sale.saleNumber,
-              soldAt: sale.soldAt,
-              customerName: sale.customerName,
-              sellerName: sale.sellerName,
-              total: sale.total,
-              pieces: sale.pieces,
-              itemNames: sale.lines.map((line) => line.name),
-              cancelled: sale.cancelled !== null,
-              returned: sale.returnedAmount,
-            })),
+            .map(dayRow),
           nextCursor: null,
         });
       }
       const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
+      const nameOf = (customerId: string): string =>
+        everyone().find((one) => one.id === customerId)?.name ?? '';
       // Bon still owed on this customer's sales: what Kas says each sale owes, so paying it
       // back from Pelanggan or Kas lowers it.
       const owedOn = (saleId: string): number =>
@@ -417,6 +511,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               : Math.min(
                   ...openBon(customerId).map((sale) => sale.soldAt + category.bonDays * DAY_MS),
                 ),
+          deposit: deps.depositLeft?.(customerId) ?? 0,
         };
       };
       if (name === 'customers') {
@@ -430,6 +525,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             bonOwed: termsOf(row.id).bonOwed,
             owed: termsOf(row.id).bonOwed + (deps.repairOwed?.(row.id) ?? 0),
             bonLimit: termsOf(row.id).bonLimit,
+            deposit: termsOf(row.id).deposit,
             repairs: row.repairs ?? 0,
             purchases: bought.length,
             lastAt: Math.max(
@@ -461,6 +557,27 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             : [lostCart];
         return Promise.resolve({ rows, nextCursor: null });
       }
+      if (name === 'arrivedLate') {
+        if (!deps.hasPermission(SALES_PERMISSION.read)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const now = deps.now?.() ?? Date.now();
+        const rows = (input['returnIds'] as readonly string[]).includes(DEMO_LATE_RETURN_ID)
+          ? [
+              {
+                id: DEMO_LATE_RETURN_ID,
+                kind: 'return',
+                saleId: 's-demo-late-return',
+                saleNumber: 'J-K7Q-0019',
+                itemName: null,
+                at: now - 30 * HOUR,
+                deadline: now - 20 * HOUR,
+                byName: 'Siti Rahayu',
+              },
+            ]
+          : [];
+        return Promise.resolve({ rows, nextCursor: null });
+      }
       if (name === 'bonOverdue') {
         const owing = new Set(sold.map((sale) => sale.customerId));
         return Promise.resolve({
@@ -469,7 +586,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               if (customerId === null) return [];
               const terms = termsOf(customerId);
               return terms.bonOverdue > 0 && terms.bonDueAt !== null
-                ? [{ customerId, bonOverdue: terms.bonOverdue, bonDueAt: terms.bonDueAt }]
+                ? [
+                    {
+                      customerId,
+                      name: nameOf(customerId),
+                      bonOverdue: terms.bonOverdue,
+                      bonDueAt: terms.bonDueAt,
+                    },
+                  ]
                 : [];
             })
             .sort((a, b) => a.bonDueAt - b.bonDueAt),
@@ -482,6 +606,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           rows: [...owing]
             .map((customerId) => ({
               customerId,
+              name: customerId === null ? '' : nameOf(customerId),
               bonOwed: bonOwedOf(customerId),
               bonLimit: termsOf(customerId).bonLimit,
             }))
@@ -533,6 +658,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'pakets') {
+        return Promise.resolve({
+          rows: [...pakets.values()]
+            .filter((paket) => input['withArchived'] === true || !paket.archived)
+            .map(paketRow)
+            .sort((a, b) => a.name.localeCompare(b.name)),
+          nextCursor: null,
+        });
+      }
+      if (name === 'cashRounding') {
+        return Promise.resolve({ rows: [{ step: roundingStep }], nextCursor: null });
+      }
       if (name === 'warranties') {
         return Promise.resolve({
           rows: (deps.categories?.() ?? [])
@@ -562,7 +699,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const wanted = String(input['saleNumber']).trim().toUpperCase();
         const sale = [...recorded.values()].find((one) => one.saleNumber === wanted);
         return Promise.resolve({
-          rows: sale === undefined ? [] : [{ id: sale.id, soldAt: sale.soldAt }],
+          rows: sale === undefined ? [] : [dayRow(sale)],
           nextCursor: null,
         });
       }
@@ -618,7 +755,23 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       };
       const discountOf = (): { amount: number; reason: string } | null =>
         (input['discount'] as { amount: number; reason: string } | null | undefined) ?? null;
-      const totalOf = (): number => grossOf() - (discountOf()?.amount ?? 0);
+      const paketsOf = (): (SalePaket & { items: PaketItem[] })[] => {
+        const customerId = input['customerId'] as string | null;
+        const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
+        const priceOf = (itemId: string): number | null =>
+          pricesOf(itemId).find((price) => price.categoryId === categoryId)?.price ?? null;
+        return (
+          (input['pakets'] as readonly { paketId: string; count: number }[] | undefined) ?? []
+        ).flatMap(({ paketId, count }) => {
+          const paket = pakets.get(paketId);
+          const saving = paket === undefined ? null : paketSaving(paket, priceOf);
+          return paket === undefined || saving === null
+            ? []
+            : [{ paketId, name: paket.name, count, saving, items: [...paket.items] }];
+        });
+      };
+      const totalOf = (): number =>
+        grossOf() - paketsSaving(paketsOf()) - (discountOf()?.amount ?? 0);
       if (name === 'openCheckout') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -652,6 +805,34 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
         deps.notify();
         return Promise.resolve({ saleId: sale.id });
+      }
+      if (name === 'setPaket') {
+        if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const paketId = (input['paketId'] as string | null) ?? `paket-${String(pakets.size + 1)}`;
+        const items = input['items'] as readonly { itemId: string; qty: number }[];
+        pakets.set(paketId, {
+          id: paketId,
+          name: String(input['name']).trim(),
+          items: items.map((item) => ({
+            ...item,
+            name: deps.itemName?.(item.itemId) ?? item.itemId,
+            onHand: null,
+          })),
+          price: Number(input['price']),
+          archived: input['archived'] === true,
+        });
+        deps.notify();
+        return Promise.resolve({ paketId });
+      }
+      if (name === 'setCashRounding') {
+        if (!deps.hasPermission(SALES_PERMISSION.setStorePrices)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        roundingStep = Number(input['step']);
+        deps.notify();
+        return Promise.resolve(null);
       }
       if (name === 'setWarranties') {
         if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
@@ -712,7 +893,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
         const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
-        const amount = returnAmount(sale, before, lines);
+        const amount = returnAmount(sale, before, lines, roundingStep, sale.returnedAmount);
         const returnId = `return-${sale.id}-${String(sale.returns.length + 1)}`;
         deps.cancel?.({ id: sale.id, saleNumber: sale.saleNumber, total: amount });
         recorded.set(sale.id, {
@@ -746,7 +927,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
-        const total = totalOf();
+        const rounding = Number(input['rounding'] ?? 0);
+        const total = totalOf() + rounding;
         const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
         const opened = checkoutId === null ? undefined : checkouts.get(checkoutId);
         if (opened === undefined) sales += 1;
@@ -774,6 +956,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           total,
           discount: discountOf()?.amount ?? 0,
           discountReason: discountOf()?.reason ?? null,
+          rounding,
+          pakets: paketsOf(),
           bon: Number(input['bon'] ?? 0),
           pieces: lines.reduce((sum, line) => sum + line.qty, 0),
           soldBy: 'u-siti',
@@ -833,9 +1017,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (!deps.hasPermission(SALES_PERMISSION.manageCategories)) {
         return Promise.reject(new DomainError('PERMISSION_DENIED'));
       }
+      if (input['basis'] !== priceCategoriesBasisOf(categories)) {
+        return Promise.reject(new DomainError('INVALID_TRANSITION'));
+      }
       const umum = input['umum'] as DraftRow;
       const others = input['others'] as readonly DraftRow[];
       const ids = others.map((row) => row.id ?? `c-new-${String(++minted)}`);
+      const savedAt = (priceCategoriesBasisOf(categories) ?? 0) + 1;
       categories = [
         {
           id: deps.tenantId,
@@ -843,6 +1031,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           isUmum: true,
           bonLimit: umum.bonLimit,
           bonDays: umum.bonDays ?? DEFAULT_BON_DAYS,
+          savedAt,
         },
         ...others.map((row, i) => ({
           id: ids[i]!,
@@ -850,6 +1039,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           isUmum: false,
           bonLimit: row.bonLimit,
           bonDays: row.bonDays ?? DEFAULT_BON_DAYS,
+          savedAt,
         })),
       ];
       deps.notify();

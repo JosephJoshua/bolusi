@@ -52,6 +52,7 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'billNotFound',
     'billVoid',
     'orderOtherSupplier',
+    'wrongPack',
     'orderNotPlaced',
     'billNumberNotThisDevice',
     'billNumberUsed',
@@ -74,6 +75,10 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'moreThanOut',
     'creditNotAllowed',
     'creditMissing',
+    'creditNotFound',
+    'creditVoided',
+    'creditRefunded',
+    'settlementNotCredit',
     // Paying a Gudang (gudang/rules.ts).
     'notAGudang',
   ] as const,

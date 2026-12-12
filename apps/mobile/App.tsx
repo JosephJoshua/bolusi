@@ -42,9 +42,13 @@ import { KasHome } from './src/screens/money/KasHome.js';
 import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js';
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
 import { WarrantiesRoute } from './src/screens/sales/WarrantiesRoute.js';
+import { CashRoundingRoute } from './src/screens/sales/CashRoundingRoute.js';
+import { PaketsRoute } from './src/screens/sales/PaketsRoute.js';
 import {
   managesPriceCategories,
   managesWarranties,
+  managesCashRounding,
+  managesPakets,
   parseSalesDraft,
   receiptPrinter,
   SALES_MODULE_ID,
@@ -122,6 +126,7 @@ import {
 } from './src/screens/assistant/ReportsScreen.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
+import { ChangePasswordScreen } from './src/screens/settings/ChangePasswordScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
 import { SettingsScreen } from './src/screens/settings/SettingsScreen.js';
 import { DeviceSetupRoute } from './src/screens/setup/DeviceSetupRoute.js';
@@ -219,7 +224,7 @@ import {
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
 import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/screens';
-import { buysParts, opensPurchasing } from '@bolusi/modules/purchasing';
+import { buysParts, linesInPieces, opensPurchasing } from '@bolusi/modules/purchasing';
 import {
   ORDER_RECORD_KIND,
   purchasingSearchSources,
@@ -407,6 +412,12 @@ export interface AppProps {
    * REJECTS with a `StaffAdminError`. Absent for everyone else, and then the action is absent too.
    */
   readonly onRenameDevice?: ((name: string) => Promise<void>) | undefined;
+  /**
+   * Change the account password (Settings › security), for the main owner, who registers devices
+   * with it. Online only; REJECTS with a `PasswordChangeError`. Absent for everyone else.
+   */
+  readonly onChangePassword?:
+    ((currentPassword: string, newPassword: string) => Promise<void>) | undefined;
   /**
    * Settings › Perangkat (owner decision 2026-11-25): the store's devices and blocking a lost one, for
    * someone who may block devices here. Online only. Absent for everyone else, and then the row too.
@@ -1130,6 +1141,8 @@ export default function App(props: AppProps): React.JSX.Element {
   );
   const canManagePriceCategories = salesRuntime !== null && managesPriceCategories(salesRuntime);
   const canManageWarranties = salesRuntime !== null && managesWarranties(salesRuntime);
+  const canManageCashRounding = salesRuntime !== null && managesCashRounding(salesRuntime);
+  const canManagePakets = salesRuntime !== null && managesPakets(salesRuntime);
   const currentUser = useMemo(() => {
     if (props.session === null) return null;
     const found = (props.users ?? []).find((user) => user.id === props.session?.userId);
@@ -1418,6 +1431,15 @@ export default function App(props: AppProps): React.JSX.Element {
     ],
     [props.repair, salesRuntime, itemsRuntime, homeTabs],
   );
+  // A part taken for a servisan opens on its Barang page; back returns to the servisan.
+  const openPart = useCallback(
+    (itemId: string): void => {
+      askNonce.current += 1;
+      setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', part: itemId } });
+      selectTab('items', 'repair');
+    },
+    [selectTab],
+  );
   const openHit = useCallback(
     (hit: SearchHit): void => {
       setSearching(false);
@@ -1577,6 +1599,12 @@ export default function App(props: AppProps): React.JSX.Element {
       }
       askNonce.current += 1;
       const nonce = askNonce.current;
+      if (target.place === 'customer') {
+        // Pelanggan, under Jual, opens on them.
+        setCustomerOpen({ nonce, customerId: target.customerId });
+        selectTab('sell', 'attention');
+        return;
+      }
       if (target.place === 'repair') setRepairOpen({ nonce, target: target.open });
       else setItemsOpen({ nonce, target: target.open });
       selectTab(target.place, 'attention');
@@ -1740,6 +1768,9 @@ export default function App(props: AppProps): React.JSX.Element {
         syncChip={modalSyncChip}
         avatar={<View testID="scan-no-avatar" />}
         onBack={scanning.onBack}
+        onTyped={scanning.onTyped}
+        refused={scanning.refused}
+        digits={scanning.digits}
       />
     ) : filming !== null ? (
       <VideoScreen
@@ -2010,6 +2041,11 @@ export default function App(props: AppProps): React.JSX.Element {
                         onOpenSwitcher={() => setSwitching(true)}
                         onOpenChangePin={() => setRoute('changePin')}
                         onOpenApprovalPin={props.onOpenApprovalPin}
+                        onOpenChangePassword={
+                          props.onChangePassword === undefined
+                            ? undefined
+                            : () => setRoute('changePassword')
+                        }
                         onRenameDevice={
                           props.onRenameDevice === undefined
                             ? undefined
@@ -2204,6 +2240,28 @@ export default function App(props: AppProps): React.JSX.Element {
                                     },
                                   ]
                                 : []),
+                              ...(canManagePakets && props.repair?.inventory !== undefined
+                                ? [
+                                    {
+                                      icon: 'paket' as const,
+                                      title: tsales('sales.pakets.title'),
+                                      summary: tsales('sales.pakets.summary'),
+                                      onOpen: () => setRoute('pakets'),
+                                      testID: 'settings-pakets',
+                                    },
+                                  ]
+                                : []),
+                              ...(canManageCashRounding
+                                ? [
+                                    {
+                                      icon: 'list' as const,
+                                      title: tsales('sales.rounding.title'),
+                                      summary: tsales('sales.rounding.summary'),
+                                      onOpen: () => setRoute('cashRounding'),
+                                      testID: 'settings-cash-rounding',
+                                    },
+                                  ]
+                                : []),
                             ],
                           },
                           {
@@ -2301,6 +2359,31 @@ export default function App(props: AppProps): React.JSX.Element {
                       />
                     );
                   }
+                  if (
+                    shellZone.route === 'pakets' &&
+                    salesRuntime !== null &&
+                    props.repair?.inventory !== undefined
+                  ) {
+                    return (
+                      <PaketsRoute
+                        runtime={salesRuntime}
+                        inventory={props.repair.inventory}
+                        syncChip={routeSyncChip}
+                        onClose={backToSettings}
+                        onRegisterSurfaceNav={registerSurfaceNav}
+                      />
+                    );
+                  }
+                  if (shellZone.route === 'cashRounding' && salesRuntime !== null) {
+                    return (
+                      <CashRoundingRoute
+                        runtime={salesRuntime}
+                        syncChip={routeSyncChip}
+                        onClose={backToSettings}
+                        onRegisterSurfaceNav={registerSurfaceNav}
+                      />
+                    );
+                  }
                   if (shellZone.route === 'warranties' && salesRuntime !== null) {
                     return (
                       <WarrantiesRoute
@@ -2387,7 +2470,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       newOrder: {
                                         supplierId: draft.supplierId,
                                         note: '',
-                                        lines: draft.lines,
+                                        lines: linesInPieces(draft.lines),
                                         aiTurnId: from?.aiTurnId ?? null,
                                       },
                                     },
@@ -2444,6 +2527,17 @@ export default function App(props: AppProps): React.JSX.Element {
                       <RenameDeviceScreen
                         current={props.deviceInfo.deviceName}
                         onRename={props.onRenameDevice}
+                        onClose={() => setRoute('settings')}
+                      />
+                    );
+                  }
+                  if (
+                    shellZone.route === 'changePassword' &&
+                    props.onChangePassword !== undefined
+                  ) {
+                    return (
+                      <ChangePasswordScreen
+                        onChange={props.onChangePassword}
                         onClose={() => setRoute('settings')}
                       />
                     );
@@ -2648,6 +2742,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           avatar={placeAvatar}
                           open={repairOpen}
                           onReturn={returnFromRepair}
+                          onOpenPart={homeTabs.includes('items') ? openPart : undefined}
                         />
                       );
                       if (homeTabs.length === 1 && showsRepair) return repairHome;
@@ -2828,6 +2923,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           runtime={moneyRuntime}
                                           now={props.clock ?? systemClock.now}
                                           cartsLeft={cartsLeft(parseSalesDraft(deviceSales))}
+                                          onOpenSell={() => selectTab('sell')}
                                           syncChip={homeSyncChip}
                                           avatar={storeAvatar}
                                           visiting={visiting}
@@ -3099,6 +3195,8 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'moneyBooks',
   'priceCategories',
   'warranties',
+  'cashRounding',
+  'pakets',
   'searchWords',
   'deviceSetup',
 ]);

@@ -1,5 +1,5 @@
-// Barcode labels (product-scope.md, "Gudang"; owner decision 2026-12-09): printed only at a Gudang,
-// on one 40×30 mm thermal label printer that speaks TSPL (the Xprinter XP-365B and TSC printers).
+// Barcode labels (product-scope.md, "Gudang"; owner decisions 2026-12-09 and 2026-12-11): printed at
+// a Gudang, and at a store as shelf labels with the price, on a 40×30 mm thermal label printer that speaks TSPL (the Xprinter XP-365B and TSC printers).
 // A part with a factory barcode gets a label of that code; one without gets the shop's own code,
 // worked out from its id so two PCs printing it offline agree. The label is laid out here once:
 // the PC sends it as TSPL text and the dialog draws the same layout as its preview.
@@ -20,6 +20,17 @@ export const LABEL_NAME_LINES = 3;
 const NAME_TOP = 10;
 const BARCODE_TOP = NAME_TOP + LABEL_NAME_LINES * (CHAR_H + 2) + 12;
 const BARCODE_HEIGHT = 96;
+/** A shelf label: two lines of name, the price in font "4" (24 × 32 dots), a shorter barcode. */
+const PRICED_NAME_LINES = 2;
+const PRICE_CHAR_W = 24;
+const PRICE_CHAR_H = 32;
+/** A price too long for font "4" (Rp 10 juta and up) prints in font "3". */
+const SMALL_PRICE_CHAR_W = 16;
+const SMALL_PRICE_CHAR_H = 24;
+const PRICE_TOP = NAME_TOP + PRICED_NAME_LINES * (CHAR_H + 2) + 8;
+// 2 mm (16 dots) between the price and the bars, so the scanner sees a clear quiet zone.
+const PRICED_BARCODE_TOP = PRICE_TOP + PRICE_CHAR_H + 16;
+const PRICED_BARCODE_HEIGHT = 80;
 /** A thin bar of 2 dots (0.25 mm) scans from any counter scanner; 1 dot only when nothing else fits. */
 const WIDE_MODULE = 2;
 const QUIET_DOTS = 10;
@@ -112,8 +123,8 @@ function labelText(text: string): string {
     .trim();
 }
 
-/** The name in up to three lines of 24, broken between words; "..." where it runs on. */
-export function labelNameLines(name: string): readonly string[] {
+/** The name in up to three lines of 24 (or `most`), broken between words; "..." where it runs on. */
+export function labelNameLines(name: string, most: number = LABEL_NAME_LINES): readonly string[] {
   const words = labelText(name)
     .split(' ')
     .filter((word) => word.length > 0);
@@ -144,10 +155,10 @@ export function labelNameLines(name: string): readonly string[] {
     }
   }
   if (line !== '') push();
-  if (lines.length <= LABEL_NAME_LINES) return lines;
-  const kept = lines.slice(0, LABEL_NAME_LINES);
-  const last = kept[LABEL_NAME_LINES - 1] ?? '';
-  kept[LABEL_NAME_LINES - 1] = `${last.slice(0, LABEL_NAME_COLUMNS - 3).trimEnd()}...`;
+  if (lines.length <= most) return lines;
+  const kept = lines.slice(0, most);
+  const last = kept[most - 1] ?? '';
+  kept[most - 1] = `${last.slice(0, LABEL_NAME_COLUMNS - 3).trimEnd()}...`;
   return kept;
 }
 
@@ -156,6 +167,8 @@ export interface LabelJob {
   readonly name: string;
   readonly barcode: string;
   readonly copies: number;
+  /** A shelf label's price as it prints ("Rp 35.000"); null or absent for none. */
+  readonly price?: string | null | undefined;
 }
 
 /** Where everything sits on a label, in printer dots: the preview draws this too. */
@@ -165,6 +178,16 @@ export interface LabelLayout {
   readonly charWidth: number;
   readonly charHeight: number;
   readonly lines: readonly { readonly x: number; readonly y: number; readonly text: string }[];
+  /** A shelf label's price, centred in the larger font that fits; null without one. */
+  readonly price: {
+    readonly x: number;
+    readonly y: number;
+    readonly text: string;
+    /** TSPL font "4", or "3" for a price too long for it. */
+    readonly font: '3' | '4';
+    readonly charWidth: number;
+    readonly charHeight: number;
+  } | null;
   readonly barcode: {
     readonly x: number;
     readonly y: number;
@@ -177,33 +200,74 @@ export interface LabelLayout {
   };
 }
 
-/** The label of one part; null when its code cannot be printed or does not fit. */
-export function labelLayout(name: string, barcode: string): LabelLayout | null {
+/**
+ * The price centred in font "4", or in font "3" (16 × 24 dots) when font "4" would run off the
+ * label: a price is never cut short, which would print a tenth of it.
+ */
+function priceFont(text: string): {
+  readonly x: number;
+  readonly font: '3' | '4';
+  readonly charWidth: number;
+  readonly charHeight: number;
+} {
+  const big = text.length * PRICE_CHAR_W <= LABEL_W - 2 * MARGIN;
+  const charWidth = big ? PRICE_CHAR_W : SMALL_PRICE_CHAR_W;
+  return {
+    x: Math.max(0, Math.floor((LABEL_W - text.length * charWidth) / 2)),
+    font: big ? '4' : '3',
+    charWidth,
+    charHeight: big ? PRICE_CHAR_H : SMALL_PRICE_CHAR_H,
+  };
+}
+
+/** A price as a label prints it: plain ASCII, the space after "Rp" an ordinary one. */
+export function labelPriceText(text: string): string {
+  return labelText(text);
+}
+
+/**
+ * The label of one part, with its price when given (a shelf label); null when its code cannot be
+ * printed or does not fit.
+ */
+export function labelLayout(
+  name: string,
+  barcode: string,
+  price: string | null = null,
+): LabelLayout | null {
   const encoded = encodeCode128(barcode);
   if (encoded === null) return null;
   const room = LABEL_W - 2 * QUIET_DOTS;
   const module = encoded.modules * WIDE_MODULE <= room ? WIDE_MODULE : 1;
   if (encoded.modules * module > room) return null;
   const width = encoded.modules * module;
+  const priceText = price === null ? null : labelPriceText(price);
+  const barTop = priceText === null ? BARCODE_TOP : PRICED_BARCODE_TOP;
+  const barHeight = priceText === null ? BARCODE_HEIGHT : PRICED_BARCODE_HEIGHT;
   return {
     width: LABEL_W,
     height: LABEL_H,
     charWidth: CHAR_W,
     charHeight: CHAR_H,
-    lines: labelNameLines(name).map((text, i) => ({
-      x: MARGIN,
-      y: NAME_TOP + i * (CHAR_H + 2),
-      text,
-    })),
+    lines: labelNameLines(name, priceText === null ? LABEL_NAME_LINES : PRICED_NAME_LINES).map(
+      (text, i) => ({ x: MARGIN, y: NAME_TOP + i * (CHAR_H + 2), text }),
+    ),
+    price:
+      priceText === null
+        ? null
+        : {
+            ...priceFont(priceText),
+            y: PRICE_TOP,
+            text: priceText,
+          },
     barcode: {
       x: Math.floor((LABEL_W - width) / 2),
-      y: BARCODE_TOP,
-      height: BARCODE_HEIGHT,
+      y: barTop,
+      height: barHeight,
       module,
       widths: encoded.widths,
       tspl: encoded.tspl,
       text: barcode,
-      textY: BARCODE_TOP + BARCODE_HEIGHT + 6,
+      textY: barTop + barHeight + 6,
     },
   };
 }
@@ -220,11 +284,15 @@ export function labelsTspl(jobs: readonly LabelJob[]): string {
     'REFERENCE 0,0',
   ];
   for (const job of jobs) {
-    const layout = labelLayout(job.name, job.barcode);
+    const layout = labelLayout(job.name, job.barcode, job.price ?? null);
     if (layout === null || job.copies < 1) continue;
     out.push('CLS');
     for (const line of layout.lines) {
       out.push(`TEXT ${String(line.x)},${String(line.y)},"2",0,1,1,"${line.text}"`);
+    }
+    if (layout.price !== null) {
+      const price = layout.price;
+      out.push(`TEXT ${String(price.x)},${String(price.y)},"${price.font}",0,1,1,"${price.text}"`);
     }
     const bar = layout.barcode;
     out.push(

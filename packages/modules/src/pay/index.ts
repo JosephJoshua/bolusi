@@ -73,6 +73,6 @@ export {
   type ClockPlace,
   type Spot,
 } from './attendance.js';
-export { clockFar } from './attendance-check.js';
+export { clockFar, clockTimeOff } from './attendance-check.js';
 export type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
 export type { ClockInput, SetAttendanceInput } from './commands.js';
