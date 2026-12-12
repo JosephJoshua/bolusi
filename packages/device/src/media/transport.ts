@@ -77,7 +77,25 @@ export interface MediaClientTransport extends MediaTransportPort {
 }
 
 export function createFetchMediaTransport(config: MediaTransportConfig): MediaClientTransport {
-  const doFetch = config.fetchImpl ?? fetch;
+  const send = config.fetchImpl ?? fetch;
+  /**
+   * A request that got no answer (no signal, a connection cut mid-body) fails as a network-class
+   * error (`code: null`), as api/03 §8 reads it: the drain records the item failed and backs off
+   * instead of the error leaving its pass with the item still marked uploading.
+   */
+  async function networked<T>(request: () => Promise<T>): Promise<T> {
+    try {
+      return await request();
+    } catch (error) {
+      if (error instanceof MediaTransportError) throw error;
+      throw new MediaTransportError(error instanceof Error ? error.message : String(error), {
+        code: null,
+        status: null,
+      });
+    }
+  }
+  const doFetch = (input: string, init: RequestInit): Promise<Response> =>
+    networked(() => send(input, init));
   /** Ids whose last download only the person's session allowed. */
   const personReads = new Set<string>();
 
@@ -101,7 +119,7 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaCl
       headers: { ...(init.headers ?? {}), ...(await authHeaders()) },
     });
     if (!response.ok) throw await toTransportError(response);
-    return (await response.json()) as T;
+    return networked(() => response.json() as Promise<T>);
   }
 
   return {
@@ -164,7 +182,7 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaCl
       } else {
         personReads.delete(mediaId);
       }
-      return new Uint8Array(await response.arrayBuffer());
+      return new Uint8Array(await networked(() => response.arrayBuffer()));
     },
 
     personRead: (mediaId) => personReads.has(mediaId),
