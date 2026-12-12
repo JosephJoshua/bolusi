@@ -155,7 +155,7 @@ export function AmountRow({
         </View>
         {valueDetail === undefined || valueDetail === null || valueDetail === '' ? (
           <Text
-            style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
+            style={[strong ? styles.strong : styles.rowValue, styles.valueEnd, toneStyle(tone)]}
             testID={`${testID}.value`}
           >
             {shown}
@@ -232,10 +232,19 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   pressed: { backgroundColor: color.surfaceAlt },
-  rowContent: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  // When the label's fair share and the amount no longer fit side by side (a long amount at a
+  // large font), the amount moves under the label, to the right, and the label takes the width.
+  rowContent: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    columnGap: space.md,
+    rowGap: space.xs,
+  },
   // The label keeps a fair share of a narrow row: a value in words ("Kurang Rp 5.000") wraps at
   // its spaces instead of squeezing the label to a few letters a line at a large font.
-  rowText: { flex: 1, minWidth: '45%' },
+  rowText: { flex: 1, minWidth: '55%' },
   // Level with the amount, on the label's first line.
   action: { alignSelf: 'flex-start' },
   rowWithFooter: { flexWrap: 'wrap', rowGap: space.xs },
@@ -248,7 +257,7 @@ const styles = StyleSheet.create({
   // Its own line across the row; the row's gap already sets it off.
   rowDetailWide: { marginTop: 0 },
   below: { width: '100%' },
-  valueStack: { flexShrink: 1, alignItems: 'flex-end' },
+  valueStack: { flexShrink: 1, alignItems: 'flex-end', marginLeft: 'auto' },
   valueDetail: {
     ...type.caption,
     ...numeric,
@@ -264,4 +273,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'right',
   },
+  // On the label's line or, when it moved under it, at the row's end.
+  valueEnd: { marginLeft: 'auto' },
 });
