@@ -1230,8 +1230,14 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
     await check(`time-limits-${size}`);
-    // The owners' equipment, loans and bank balances, a loan's detail and a new piece of equipment.
-    await page.getByRole('button', { name: 'Peralatan dan pinjaman', exact: true }).first().click();
+    // The owners' equipment, loans and bank balances sit in Kas under Posisi kas, not in Settings:
+    // a loan's detail and a new piece of equipment.
+    await expect(
+      page.getByRole('button', { name: 'Peralatan dan pinjaman', exact: true }),
+    ).toHaveCount(0);
+    await page.getByTestId('nav.kas').click();
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    await page.getByTestId('money.desk.books.equipment').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('money.desk.books.equipment')).toBeVisible();
     await check(`books-${size}`);
     await page.getByTestId('money.desk.books.loans').getByText('KUR BRI').first().click();
@@ -1242,6 +1248,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('money.desk.bookForm')).toBeVisible();
     await check(`books-form-${size}`);
     await page.keyboard.press('Escape');
+    await page.getByTestId('nav.settings').click();
     // This PC: the slip printer, then the receipt printer and its roll.
     await page.getByTestId('desktop.settings.nav.computer').click();
     await page.getByTestId('sales.desk.receiptPrinter').scrollIntoViewIfNeeded();

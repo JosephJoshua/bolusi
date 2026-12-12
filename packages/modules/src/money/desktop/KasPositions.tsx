@@ -8,6 +8,8 @@ import { useState } from 'react';
 
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
 
+import { KasBooks } from './Books.js';
+
 import { tm } from '../i18n.js';
 import {
   PERIOD_LABEL,
@@ -21,7 +23,14 @@ const ROW = 'grid w-full items-center gap-x-4 px-4';
 const NOW_GRID = `${ROW} grid-cols-[minmax(200px,1fr)_minmax(140px,auto)]`;
 const FLOW_GRID = `${ROW} grid-cols-[minmax(200px,1fr)_repeat(2,minmax(140px,auto))]`;
 
-export function KasPositions({ now }: { readonly now: () => number }): React.JSX.Element {
+export function KasPositions({
+  now,
+  books = false,
+}: {
+  readonly now: () => number;
+  /** The owners' equipment and loans under where the money sits: what else they have and owe. */
+  readonly books?: boolean | undefined;
+}): React.JSX.Element {
   const testId = 'money.desk.positions';
   const [nonce, setNonce] = useState(0);
   const { period, setPeriod, query } = useMoneyPositions(now, nonce);
@@ -136,6 +145,7 @@ export function KasPositions({ now }: { readonly now: () => number }): React.JSX
             );
           }}
         </QueryPanel>
+        {books ? <KasBooks now={now} /> : null}
       </div>
     </div>
   );

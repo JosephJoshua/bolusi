@@ -6,10 +6,8 @@
 import { localeNameKey, localeOptions } from '@bolusi/device/models/settings/model';
 import { getLocale, t, type Locale } from '@bolusi/i18n';
 import {
-  BooksSettings,
   MoneyCategoriesSettings,
   PaymentMethodsSettings,
-  keepsBooks,
   managesCategories,
   managesPaymentMethods,
   tm,
@@ -95,7 +93,6 @@ type SettingsPageKey =
   | 'slip'
   | 'paymentMethods'
   | 'moneyCategories'
-  | 'moneyBooks'
   | 'priceCategories'
   | 'warranties'
   | 'cashRounding'
@@ -160,7 +157,6 @@ export function SettingsPage({
   const money = useMoneyRuntime();
   const methods = useMemo(() => managesPaymentMethods(money), [money]);
   const categories = useMemo(() => managesCategories(money), [money]);
-  const books = useMemo(() => keepsBooks(money), [money]);
   const words = useMemo(() => managesSearchWords(runtime.searchWords), [runtime]);
   const sales = useMemo(() => salesRuntimeOf(runtime), [runtime]);
   const priceCategories = sales !== null && managesPriceCategories(sales);
@@ -174,6 +170,7 @@ export function SettingsPage({
     const all: readonly SectionNavGroup<SettingsPageKey>[] = [
       {
         key: 'you',
+        part: t('core.settings.you'),
         title: null,
         items: [{ value: 'account', label: t('auth.pc.settings.account') }],
       },
@@ -207,6 +204,7 @@ export function SettingsPage({
       },
       {
         key: 'repair',
+        part: t('core.settings.business'),
         title: tn('repair.board.title'),
         items: [
           ...(repair.cancelFees
@@ -222,6 +220,7 @@ export function SettingsPage({
       },
       {
         key: 'money',
+        part: t('core.settings.business'),
         title: tm('money.kas.title'),
         items: [
           ...(methods
@@ -230,11 +229,11 @@ export function SettingsPage({
           ...(categories
             ? [{ value: 'moneyCategories' as const, label: tm('money.categories.title') }]
             : []),
-          ...(books ? [{ value: 'moneyBooks' as const, label: tm('money.book.title') }] : []),
         ],
       },
       {
         key: 'sales',
+        part: t('core.settings.business'),
         title: tsales('sales.settings.section'),
         items: [
           ...(priceCategories
@@ -251,6 +250,7 @@ export function SettingsPage({
       },
       {
         key: 'intake',
+        part: t('core.settings.business'),
         title: tn('repair.options.title'),
         items: repair.intakeOptions
           ? INTAKE_OPTION_LISTS.map((list) => ({
@@ -261,7 +261,8 @@ export function SettingsPage({
       },
       {
         key: 'business',
-        title: t('core.settings.business'),
+        part: t('core.settings.business'),
+        title: t('core.settings.storesAndDevices'),
         items: [
           // Adding a store or a Gudang is the main owner's alone too.
           ...(staff?.tenantAdmin === true
@@ -280,6 +281,7 @@ export function SettingsPage({
       },
       {
         key: 'computer',
+        part: t('core.settings.thisDevice'),
         title: null,
         items: [{ value: 'computer', label: t('auth.pc.settings.thisPc') }],
       },
@@ -289,6 +291,7 @@ export function SettingsPage({
       .map((group) => ({
         ...group,
         title: scope === 'staff' ? null : group.title,
+        part: scope === 'staff' ? undefined : group.part,
         items: group.items.filter((item) => STAFF_PAGES.has(item.value) === (scope === 'staff')),
       }))
       .filter((group) => group.items.length > 0);
@@ -301,7 +304,6 @@ export function SettingsPage({
     repair,
     methods,
     categories,
-    books,
     priceCategories,
     warranties,
     cashRounding,
@@ -453,8 +455,6 @@ function Page({
       return <PaymentMethodsSettings />;
     case 'moneyCategories':
       return <MoneyCategoriesSettings />;
-    case 'moneyBooks':
-      return <BooksSettings />;
     case 'priceCategories':
       return (
         <SalesRuntimeProvider runtime={sales}>

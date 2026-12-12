@@ -153,6 +153,7 @@ export function SettingsScreen({
       }
       testID="settings-screen"
     >
+      <Part title={t('core.settings.you')} first testID="settings-part-you" />
       {/* Who these settings are for: the PIN rows below are this person's. */}
       <View style={styles.who} testID="settings-who">
         <Text style={styles.whoName}>{currentUser.name}</Text>
@@ -188,47 +189,6 @@ export function SettingsScreen({
         )}
       </Section>
 
-      {onOpenStores === undefined && onOpenDevices === undefined ? null : (
-        // The business's stores and devices; its people are in Tim.
-        <Section title={t('core.settings.business')} testID="settings-section-business">
-          {onOpenStores === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="store" />}
-              primaryText={t('auth.stores.title')}
-              secondaryText={t('auth.stores.settingsSummary')}
-              onPress={onOpenStores}
-              testID="settings-stores"
-            />
-          )}
-          {onOpenDevices === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="phoneDevice" />}
-              primaryText={t('auth.devices.title')}
-              secondaryText={t('auth.devices.settingsSummary')}
-              onPress={onOpenDevices}
-              testID="settings-devices"
-            />
-          )}
-        </Section>
-      )}
-
-      {modules
-        .filter((module) => module.rows.length > 0)
-        .map((module) => (
-          <Section key={module.testID} title={module.section} testID={module.testID}>
-            {module.rows.map((row) => (
-              <ListRow
-                key={row.testID}
-                leading={<RowIcon name={row.icon} />}
-                primaryText={row.title}
-                secondaryText={row.summary}
-                onPress={row.onOpen}
-                testID={row.testID}
-              />
-            ))}
-          </Section>
-        ))}
-
       {/*
         The testID carries the locale `t()` is actually resolving in (read from the i18next instance,
         not the prop), so a device test can tell when the copy and the state disagree. It wraps a
@@ -251,6 +211,54 @@ export function SettingsScreen({
         </Section>
       </View>
 
+      {/* The business's setup, for whoever may change some of it: staff see only Saya and this phone. */}
+      {onOpenStores !== undefined ||
+      onOpenDevices !== undefined ||
+      modules.some((module) => module.rows.length > 0) ? (
+        <Part title={t('core.settings.business')} testID="settings-part-business" />
+      ) : null}
+      {modules
+        .filter((module) => module.rows.length > 0)
+        .map((module) => (
+          <Section key={module.testID} title={module.section} testID={module.testID}>
+            {module.rows.map((row) => (
+              <ListRow
+                key={row.testID}
+                leading={<RowIcon name={row.icon} />}
+                primaryText={row.title}
+                secondaryText={row.summary}
+                onPress={row.onOpen}
+                testID={row.testID}
+              />
+            ))}
+          </Section>
+        ))}
+
+      {onOpenStores === undefined && onOpenDevices === undefined ? null : (
+        // The business's stores and devices; its people are in Tim.
+        <Section title={t('core.settings.storesAndDevices')} testID="settings-section-business">
+          {onOpenStores === undefined ? null : (
+            <ListRow
+              leading={<RowIcon name="store" />}
+              primaryText={t('auth.stores.title')}
+              secondaryText={t('auth.stores.settingsSummary')}
+              onPress={onOpenStores}
+              testID="settings-stores"
+            />
+          )}
+          {onOpenDevices === undefined ? null : (
+            <ListRow
+              leading={<RowIcon name="phoneDevice" />}
+              primaryText={t('auth.devices.title')}
+              secondaryText={t('auth.devices.settingsSummary')}
+              onPress={onOpenDevices}
+              testID="settings-devices"
+            />
+          )}
+        </Section>
+      )}
+
+      <Part title={t('core.settings.thisDevice')} testID="settings-part-device" />
       <Section
         title={t('core.settings.notifications')}
         // Said once, under the title: muting is the phone's own, so this opens the app's
@@ -348,6 +356,28 @@ export function SettingsScreen({
   );
 }
 
+/** A part of Settings (Saya, Usaha, Perangkat ini): a heading over its sections. */
+function Part({
+  title,
+  first = false,
+  testID,
+}: {
+  readonly title: string;
+  /** Right under the header: no rule above it. */
+  readonly first?: boolean | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Text
+      style={[styles.part, first ? styles.partFirst : null]}
+      accessibilityRole="header"
+      testID={testID}
+    >
+      {title}
+    </Text>
+  );
+}
+
 /** A titled group of rows. Rows run edge to edge; the title lines up with the screen gutter. */
 function Section({
   title,
@@ -411,8 +441,17 @@ const NOTIFICATION_KEY = {
 const PLATFORM_NAME = { android: 'Android', ios: 'iOS', windows: 'Windows' } as const;
 
 const styles = StyleSheet.create({
+  part: {
+    ...type.title,
+    color: color.text,
+    marginTop: space['2xl'],
+    paddingTop: space.lg,
+    borderTopWidth: 1,
+    borderTopColor: color.border,
+  },
+  partFirst: { marginTop: space.sm, paddingTop: 0, borderTopWidth: 0 },
   who: { paddingTop: space.sm },
-  whoName: { ...type.title, color: color.text },
+  whoName: { ...type.bodyBold, color: color.text },
   whoMeta: { ...type.bodySm, color: color.textMuted },
   section: { marginTop: space.xl },
   sectionTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },

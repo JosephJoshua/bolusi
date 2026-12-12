@@ -169,10 +169,17 @@ describe('the screen title and section headers are distinct, correct labels (§1
         onOpenSync={vi.fn()}
       />,
     );
-    expect(lineText(owner, 'settings-section-business')).toBe(t('core.settings.business'));
+    expect(lineText(owner, 'settings-section-business')).toBe(t('core.settings.storesAndDevices'));
     fire(owner.get('settings-devices'), 'onPress');
     expect(onOpenDevices).toHaveBeenCalledTimes(1);
     expect(renderSettings(ENROLLED).query('settings-devices')).toBeNull();
+  });
+
+  test('settings fall into Saya, Usaha and Perangkat ini; staff with nothing to set up see no Usaha', () => {
+    const staff = renderSettings(ENROLLED);
+    expect(lineText(staff, 'settings-part-you')).toBe(t('core.settings.you'));
+    expect(lineText(staff, 'settings-part-device')).toBe(t('core.settings.thisDevice'));
+    expect(staff.query('settings-part-business')).toBeNull();
   });
 
   test('the three section headers are mutually distinct (no two sections share a label)', () => {

@@ -1,19 +1,10 @@
 /**
- * Peralatan dan pinjaman in the PC's Settings: the owners' equipment, loans and starting bank
- * balances, as the phone lists them (money/screens/Books), over the same lists and forms
+ * Peralatan dan pinjaman on the PC's Kas › Posisi kas, under where the money sits: the owners'
+ * equipment, loans and starting bank balances, as the phone lists them (money/screens/Books), over the same lists and forms
  * (book-forms.tsx). An entry opens in a dialog with its details; it is cancelled, never edited.
  */
 import { t } from '@bolusi/i18n';
-import {
-  Banner,
-  Button,
-  Fact,
-  FactGrid,
-  Section,
-  Segmented,
-  SettingsPanel,
-  TextField,
-} from '@bolusi/ui-web';
+import { Banner, Button, Fact, FactGrid, Section, Segmented, TextField } from '@bolusi/ui-web';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
@@ -43,7 +34,7 @@ type Open =
 
 type Books = NonNullable<ReturnType<typeof useBooks>>;
 
-export function BooksSettings({
+export function KasBooks({
   now = Date.now,
 }: {
   /** The time worn-down equipment is read at. */
@@ -63,7 +54,7 @@ export function BooksSettings({
   };
   const entryOf = (id: string) => books?.entries.find((entry) => entry.id === id);
   return (
-    <SettingsPanel title={tm('money.book.title')} testId={testId}>
+    <div className="flex flex-col gap-6" data-testid={testId}>
       {notice === null ? null : (
         <Banner
           tone="success"
@@ -168,7 +159,7 @@ export function BooksSettings({
           onVoid={(id) => show({ kind: 'void', id })}
         />
       )}
-    </SettingsPanel>
+    </div>
   );
 }
 

@@ -52,6 +52,9 @@
     "deviceName": "Phone name",
     "store": "Store",
     "business": "Business",
+    "you": "You",
+    "thisDevice": "This device",
+    "storesAndDevices": "Stores and devices",
     "appVersion": "App version",
     "deviceId": "Device ID",
     "team": "Store team"

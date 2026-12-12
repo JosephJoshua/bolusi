@@ -14,7 +14,7 @@ export {
   recordsCosts,
 } from '../kas.js';
 export { MoneyCategoriesSettings } from './MoneyCategories.js';
-export { BooksSettings } from './Books.js';
+export { KasBooks } from './Books.js';
 export { QrisDialog, type QrisDialogProps } from './QrisDialog.js';
 export { forgetShownQrs, useQrisCheckout, type QrisCheckout } from '../qris-hooks.js';
 export { newPaymentLine, paymentEntry, type PaymentLine } from '../payment-entry.js';

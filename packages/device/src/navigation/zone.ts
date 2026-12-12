@@ -227,7 +227,6 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'receiptPrinter') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'paymentMethods') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'moneyCategories') return { kind: 'shellRoute', route: 'settings' };
-      if (zone.route === 'moneyBooks') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'priceCategories') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'warranties') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'cashRounding') return { kind: 'shellRoute', route: 'settings' };

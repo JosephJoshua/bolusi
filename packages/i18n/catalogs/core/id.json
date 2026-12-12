@@ -52,6 +52,9 @@
     "deviceName": "Nama HP",
     "store": "Toko",
     "business": "Usaha",
+    "you": "Saya",
+    "thisDevice": "Perangkat ini",
+    "storesAndDevices": "Toko dan perangkat",
     "appVersion": "Versi aplikasi",
     "deviceId": "ID perangkat",
     "team": "Tim toko"

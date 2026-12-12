@@ -2187,17 +2187,6 @@ export default function App(props: AppProps): React.JSX.Element {
                                     },
                                   ]
                                 : []),
-                              ...(canKeepBooks
-                                ? [
-                                    {
-                                      icon: 'list' as const,
-                                      title: tm('money.book.title'),
-                                      summary: tm('money.book.summary'),
-                                      onOpen: () => setRoute('moneyBooks'),
-                                      testID: 'settings-money-books',
-                                    },
-                                  ]
-                                : []),
                             ],
                           },
                           {
@@ -2372,7 +2361,10 @@ export default function App(props: AppProps): React.JSX.Element {
                         runtime={moneyRuntime}
                         now={props.clock ?? systemClock.now}
                         syncChip={routeSyncChip}
-                        onClose={backToSettings}
+                        // Peralatan dan pinjaman opens from Kas, so it closes back there.
+                        onClose={
+                          shellZone.route === 'moneyBooks' ? () => setRoute('home') : backToSettings
+                        }
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />
                     );
@@ -2949,6 +2941,11 @@ export default function App(props: AppProps): React.JSX.Element {
                                           onRegisterSurfaceNav={registerKasNav}
                                           open={kasOpen}
                                           openDocument={kasDocuments}
+                                          onOpenBooks={
+                                            canKeepBooks && !visiting
+                                              ? () => setRoute('moneyBooks')
+                                              : undefined
+                                          }
                                         />
                                       </ShellTabsProvider>
                                     </View>

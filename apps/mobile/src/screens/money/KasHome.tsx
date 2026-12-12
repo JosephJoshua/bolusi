@@ -77,6 +77,8 @@ export interface KasHomeProps {
   readonly banner?: ReactNode;
   /** Opens the servisan or sale a Riwayat record was for, in its own place. */
   readonly openDocument?: DocumentOpener | undefined;
+  /** Peralatan dan pinjaman, for whoever keeps them: a route of its own, back to Kas. */
+  readonly onOpenBooks?: (() => void) | undefined;
 }
 
 export function KasHome({
@@ -91,6 +93,7 @@ export function KasHome({
   visiting = false,
   banner,
   openDocument,
+  onOpenBooks,
 }: KasHomeProps): React.JSX.Element {
   const [view, setView] = useState<KasView>({ kind: 'board' });
   const historyFilter = useListFilterStep();
@@ -173,6 +176,7 @@ export function KasHome({
             }}
             onChecks={() => setView({ kind: 'checks' })}
             onPositions={() => setView({ kind: 'positions' })}
+            onBooks={onOpenBooks}
             notice={boardNotice}
             onClearNotice={() => setBoardNotice(null)}
           />
