@@ -133,14 +133,19 @@ export function SalePage({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  const otherCount = sale.paidCarts.length + sale.held.length;
   const otherCarts =
-    sale.paidCarts.length > 0 && sale.held.length > 0
-      ? tsales('sales.held.bothCount', { count: sale.paidCarts.length + sale.held.length })
-      : sale.paidCarts.length > 0
-        ? tsales('sales.paid.openCount', { count: sale.paidCarts.length })
-        : sale.held.length > 0
-          ? tsales('sales.held.openCount', { count: sale.held.length })
-          : null;
+    otherCount === 0
+      ? null
+      : {
+          count: otherCount,
+          label:
+            sale.paidCarts.length > 0 && sale.held.length > 0
+              ? tsales('sales.held.bothCount', { count: otherCount })
+              : sale.paidCarts.length > 0
+                ? tsales('sales.paid.openCount', { count: otherCount })
+                : tsales('sales.held.openCount', { count: otherCount }),
+        };
 
   return (
     <div className="flex min-h-0 flex-1" data-testid={testId}>
@@ -191,12 +196,16 @@ export function SalePage({
           ) : null}
           {otherCarts === null ? null : (
             // Paid and held carts open the same list: one button, so the bar never squeezes the search.
+            // Below 1280 the words leave and the count stays, with the words as its name and tooltip.
             <Button
-              label={otherCarts}
+              label={otherCarts.label}
               icon={sale.paidCarts.length > 0 ? QrCode : PauseCircle}
               variant="secondary"
               onClick={() => setViewingHeld(true)}
-              className="ml-3 shrink-0"
+              className="ml-3 shrink-0 max-xl:[&>span]:hidden"
+              trailing={<b className="tabular font-semibold xl:hidden">{otherCarts.count}</b>}
+              title={otherCarts.label}
+              aria-label={otherCarts.label}
               data-testid={`${testId}.heldOpen`}
             />
           )}

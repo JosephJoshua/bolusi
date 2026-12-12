@@ -312,7 +312,10 @@ for (const [width, height] of [
       .first()
       .click();
     // The cart in hand was held in its place: two held and the paid one, behind one button.
-    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toHaveText('Keranjang lain (3)');
+    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toHaveAttribute(
+      'aria-label',
+      'Keranjang lain (3)',
+    );
     await page.getByTestId('sales.desk.sell.cart.clear').click();
     await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
     // A cart another device lost after its QR was paid: carried on with here, it only saves.
@@ -323,7 +326,10 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.cart.save').click();
     await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
     // Saved, the paid cart leaves the list: only the held ones are left.
-    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toHaveText('Ditahan (2)');
+    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toHaveAttribute(
+      'aria-label',
+      'Ditahan (2)',
+    );
     await page.getByTestId('sales.desk.sell.cart.new').click();
     // A Reseller takes goods on bon: part paid in cash, the rest owed under their name.
     await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
