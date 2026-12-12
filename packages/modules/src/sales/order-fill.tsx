@@ -18,6 +18,7 @@ import {
 
 import { MAX_SALE_QTY } from './constants.js';
 import { tsales } from './i18n.js';
+import { overStock } from './pick-stock.js';
 import { matchOrder, wordsToLearn, type FoundItem, type OrderFillLine } from './order-match.js';
 import type { LearnedWord } from './order-words.js';
 import { useSalesRuntime } from './runtime.js';
@@ -134,7 +135,7 @@ export function useOrderFill(sale: Pick<Sale, 'customer' | 'addLines'>): OrderFi
           },
           () => `${source}:${String((nextKey.current += 1))}`,
         );
-        if (live.current) setLines((all) => [...all, ...matched]);
+        if (live.current) setLines((all) => [...all, ...attentionFirst(matched)]);
       } finally {
         if (live.current) setMatching((n) => n - 1);
       }
@@ -323,4 +324,29 @@ export function orderApplyLabel(fill: Pick<OrderFill, 'pieces' | 'lines' | 'read
   return skipped > 0
     ? tsales('sales.order.applySkip', { count: fill.pieces, skipped })
     : tsales('sales.order.apply', { count: fill.pieces });
+}
+
+/** How a line ranks for a look: nothing picked first, then more than stock, then the rest. */
+function attentionRank(line: OrderFillLine): number {
+  if (line.pick === null) return 0;
+  return overStock({ qty: line.qty, onHand: line.pick.onHand }) ? 1 : 2;
+}
+
+/**
+ * A reading's lines with the ones to look at on top: nothing found, then more than stock; the rest
+ * in the buyer's order. Sorted once as they are read, so a line never moves while it is changed.
+ */
+export function attentionFirst(lines: readonly OrderFillLine[]): readonly OrderFillLine[] {
+  return lines
+    .map((line, index) => ({ line, index }))
+    .sort((a, b) => attentionRank(a.line) - attentionRank(b.line) || a.index - b.index)
+    .map(({ line }) => line);
+}
+
+/** "2 baris melebihi stok.": said over the button, so a short line is not filled in unseen. */
+export function orderOverStockNote(fill: Pick<OrderFill, 'lines'>): string | null {
+  const over = fill.lines.filter(
+    (line) => line.pick !== null && overStock({ qty: line.qty, onHand: line.pick.onHand }),
+  ).length;
+  return over === 0 ? null : tsales('sales.order.overStockNote', { count: over });
 }

@@ -328,7 +328,8 @@ for (const [width, height] of [
     await expect(
       page.locator('[data-testid$=".remove"][data-testid^="sales.desk.sell.cart.line."]'),
     ).toHaveCount(0);
-    await expect(page.getByTestId('sales.desk.sell.cart.hold')).toBeDisabled();
+    await expect(page.getByTestId('sales.desk.sell.cart.hold')).toHaveCount(0);
+    await expect(page.getByTestId('sales.desk.sell.cart.clear')).toHaveCount(0);
     await check(`jual-paid-cart-${size}`);
     await page.getByTestId('sales.desk.sell.cart.save').click();
     await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
@@ -841,6 +842,13 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.order.read').click();
     const orderLines = page.getByTestId(/^sales\.desk\.sell\.order\.line\.[^.]+$/);
     await expect(orderLines).toHaveCount(4);
+    // The lines to look at lead: nothing found first, then more than stock, said over the button.
+    await expect(orderLines.first()).toContainText('kabel lightning');
+    await expect(orderLines.nth(1)).toContainText('kurang dari pesanan');
+    await expect(page.getByTestId('sales.desk.sell.order.overStockNote')).toHaveText(
+      '1 baris melebihi stok, tetap dimasukkan.',
+    );
+    await expect(page.getByTestId('sales.desk.sell.order.apply')).toContainText('lewati 1 baris');
     await check(`jual-order-read-${size}`);
     await orderLines
       .nth(1)
@@ -853,6 +861,7 @@ for (const [width, height] of [
       .filter({ hasText: 'Hitam' })
       .first()
       .click();
+    await expect(page.getByTestId('sales.desk.sell.order.overStockNote')).toHaveCount(0);
     await page.getByTestId('sales.desk.sell.order.apply').click();
     await expect(page.getByTestId('sales.desk.sell.order')).toBeHidden();
     await check(`jual-order-filled-${size}`);
