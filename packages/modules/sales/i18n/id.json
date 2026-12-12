@@ -166,6 +166,8 @@
     "notInBarang": "“{name}” belum ada di Barang.",
     "addToBarang": "Tambah ke Barang",
     "newItemAdded": "{name} masuk keranjang.",
+    "scan": "Pindai barcode",
+    "scanAdded": "{name} masuk keranjang.",
     "newItemNext": "Lanjut",
     "stock": "Stok {stock}",
     "service": "Jasa",

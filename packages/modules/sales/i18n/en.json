@@ -166,6 +166,8 @@
     "notInBarang": "“{name}” is not in Barang yet.",
     "addToBarang": "Add to Barang",
     "newItemAdded": "{name} is in the cart.",
+    "scan": "Scan barcode",
+    "scanAdded": "{name} is in the cart.",
     "newItemNext": "Next",
     "stock": "Stock {stock}",
     "service": "Jasa",

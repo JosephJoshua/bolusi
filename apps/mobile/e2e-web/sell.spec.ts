@@ -972,3 +972,16 @@ test('an owner adds an item Barang does not have yet from Jual, prices it, and i
   );
   await shoot(page, 'add-new-in-cart');
 });
+
+test('the counter scans a barcode and its item goes in the cart', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  // The demo camera reads the Redmi battery's barcode.
+  await tap(page, 'sales.sell.scan');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'masuk keranjang',
+  );
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
+  await shoot(page, 'scanned');
+});

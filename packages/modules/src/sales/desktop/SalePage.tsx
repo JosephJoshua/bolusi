@@ -36,6 +36,7 @@ import { BonPanel } from './BonPanel.js';
 import { OrderFillDialog } from './OrderFillDialog.js';
 import { PriceDialog } from './ItemPrices.js';
 import { PartDialog } from '../../inventory/desktop/dialogs.js';
+import { useScanSell } from '../scan-sell.js';
 import { useNewItem } from '../new-item.js';
 import { useOrderFill } from '../order-fill.js';
 import { DiscountPanel, DiscountRows } from './DiscountPanel.js';
@@ -101,6 +102,7 @@ export function SalePage({
   useSellTo(sale, sellTo);
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);
+  const scanSell = useScanSell(sale);
   // An item not in Barang yet: its form with the name searched for, then its price.
   const [addingItem, setAddingItem] = useState<string | null>(null);
   const [pricing, setPricing] = useState<{ itemId: string; name: string } | null>(null);
@@ -138,6 +140,15 @@ export function SalePage({
             ref={searchRef}
             value={text}
             onChange={setText}
+            // A USB scanner types the code and presses Enter: the one item it names goes in the cart.
+            onEnter={() => {
+              // Cleared at once, so a second scan does not type onto the first; put back if not added.
+              const code = text;
+              setText('');
+              void scanSell.addByCode(code).then((added) => {
+                if (!added) setText((now) => (now === '' ? code : now));
+              });
+            }}
             placeholder={tsales('sales.sell.search')}
             label={t('core.action.search')}
             clearLabel={t('core.action.clearSearch')}
