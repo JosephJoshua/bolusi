@@ -152,8 +152,12 @@ export class PersonStore<DB> {
       const wanted = new Set(
         visit !== null ? reads : reads.filter((read) => deps.deviceHolds?.(read) !== true),
       );
-      // A visit also holds the store's own records every device of it reads (its conflicts).
-      const records = new Set(visit === null ? [] : storeRecordTypes(deps.operations));
+      // A visit also holds the store's records (its conflicts), and so does a person who reads more
+      // than the device: a conflict is read with the changes it names, so theirs are the device's
+      // and those about what only they read, held whole in place of the device's.
+      const records = new Set(
+        visit === null && wanted.size === 0 ? [] : storeRecordTypes(deps.operations),
+      );
       const recordKinds = new Set([...records].map((type) => deps.operations.entityTypeFor(type)));
       const recordTables = new Set<string>();
       for (const module of deps.projections.modules()) {

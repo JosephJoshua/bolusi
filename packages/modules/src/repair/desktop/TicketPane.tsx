@@ -167,6 +167,8 @@ export interface TicketPaneProps {
   readonly onOpenSyncStatus?: (() => void) | undefined;
   /** Starts a warranty claim's intake from this servisan; without it the claim is not offered. */
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
+  /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
+  readonly onOpenPart?: ((itemId: string) => void) | undefined;
   /** Opens a linked servisan: the one a claim is on, or a claim on this one. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** Just opened by an intake: offers its slip at once, as the customer is still at the counter. */
@@ -186,6 +188,7 @@ export function TicketPane({
   onClose,
   onOpenSyncStatus,
   onStartClaim,
+  onOpenPart,
   onOpenTicket,
   answerRequestId,
 }: TicketPaneProps): React.JSX.Element {
@@ -1052,6 +1055,7 @@ export function TicketPane({
           }
           flagUnreturned={row.outcome === 'cancelled'}
           onDone={setDone}
+          onOpenPart={onOpenPart}
           testId="repair.desk.ticket.parts"
         />
       </InventoryRuntimeProvider>

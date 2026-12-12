@@ -21,7 +21,12 @@
 // is `deps.onConflictSurfaced`'s default (deps.ts), and `sendDeviceAlert` fires from BOTH the
 // revocation hook (app.ts → revocationHooks) and the anomaly hook (`deps.onDeviceAnomaly`, fired
 // post-commit by the push pipeline). They receive a `PushDeliveryDeps` built once in `resolveDeps`.
-import { allowanceCovers, PLATFORM_PERMISSION } from '@bolusi/core';
+import {
+  allowanceCovers,
+  PLATFORM_OP,
+  PLATFORM_PERMISSION,
+  type ReadScopeRegistry,
+} from '@bolusi/core';
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { approvalKinds } from '@bolusi/modules';
 import { APPROVAL_ENTITY, APPROVAL_OP, decisionNeeds } from '@bolusi/modules/approvals';
@@ -52,6 +57,7 @@ import {
 } from './payload.js';
 import type { PushPort } from './port.js';
 import { invalidateFromTickets, scheduleReceiptPoll, type ReceiptScheduler } from './receipts.js';
+import { deviceReadSet } from '../sync/read-set.js';
 
 /** api/02-auth §... permission a `device`-category recipient's user must hold (api/04-push §3). */
 const DEVICE_READ = 'auth.device_read';
@@ -115,18 +121,58 @@ interface Recipient {
   readonly locale: string | null;
 }
 
+/** A store's device with its token: what its read set is worked out from. */
+interface StoreRecipient extends Recipient {
+  readonly storeId: string | null;
+  readonly personalUserId: string | null;
+}
+
 /** Active devices with a registered token whose pull scope covers an op with `opStoreId`
  *  (api/01-sync §4.3): a tenant-wide op (`opStoreId = null`) reaches every device; a store op
  *  reaches only that store's devices. Store-less/system devices do NOT match a specific store. */
-async function scopedRecipients(db: TenantDb, opStoreId: string | null): Promise<Recipient[]> {
+async function scopedRecipients(db: TenantDb, opStoreId: string | null): Promise<StoreRecipient[]> {
   let q = db
     .selectFrom('pushTokens as pt')
     .innerJoin('devices as d', 'd.id', 'pt.deviceId')
     .leftJoin('userPrefs as up', 'up.userId', 'pt.userId')
-    .select(['pt.deviceId as deviceId', 'pt.expoPushToken as token', 'up.locale as locale'])
+    .select([
+      'pt.deviceId as deviceId',
+      'pt.expoPushToken as token',
+      'up.locale as locale',
+      'd.storeId as storeId',
+      'd.personalUserId as personalUserId',
+    ])
     .where('d.status', '=', 'active');
   if (opStoreId !== null) q = q.where('d.storeId', '=', opStoreId);
   return q.execute();
+}
+
+/** The read permissions of the changes a conflict is about (the pull sends it with them alone). */
+async function conflictReads(
+  db: TenantDb,
+  conflictId: string,
+  readScope: ReadScopeRegistry,
+): Promise<readonly string[]> {
+  const detection = await db
+    .selectFrom('operations')
+    .select('payload')
+    .where('type', '=', PLATFORM_OP.conflictDetected)
+    .where('entityId', '=', conflictId)
+    .executeTakeFirst();
+  const payload = detection?.payload as { opAId?: string; opBId?: string } | undefined;
+  const ids = [payload?.opAId, payload?.opBId].filter((id): id is string => id !== undefined);
+  if (ids.length === 0) return [];
+  const subjects = await db
+    .selectFrom('operations')
+    .select('type')
+    .where('id', 'in', ids)
+    .execute();
+  const reads = new Set<string>();
+  for (const { type } of subjects) {
+    const read = readScope.readPermissionFor(type);
+    if (typeof read === 'string') reads.add(read);
+  }
+  return [...reads];
 }
 
 /** Build outgoing messages from recipients + a per-recipient composer. */
@@ -221,11 +267,20 @@ export async function sendSyncWake(
 export async function sendConflictSurfaced(
   deps: PushDeliveryDeps,
   conflict: SurfacedConflict,
+  readScope: ReadScopeRegistry,
 ): Promise<void> {
   try {
-    const recipients = await deps.forTenant(conflict.tenantId, (db) =>
-      scopedRecipients(db, conflict.storeId),
-    );
+    const recipients = await deps.forTenant(conflict.tenantId, async (db) => {
+      // Only to devices that may read the changes it is about: the same devices its record syncs to.
+      const needed = await conflictReads(db, conflict.conflictId, readScope);
+      const all = await scopedRecipients(db, conflict.storeId);
+      const kept: Recipient[] = [];
+      for (const r of all) {
+        const reads = new Set(await deviceReadSet(db, conflict.tenantId, r, readScope));
+        if (needed.every((read) => reads.has(read))) kept.push(r);
+      }
+      return kept;
+    });
     const messages = outgoing(recipients, (r) =>
       composeConflict(conflict.conflictId, resolveLocale(localeRow(r))),
     );

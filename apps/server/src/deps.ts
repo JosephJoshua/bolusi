@@ -412,6 +412,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
   // The push port (api/04-push §7). Default is `unconfiguredPushPort` (throws on use — never a
   // silent no-op, task 134); main.ts overrides it with the production `ExpoPushSender` and tests
   // bind `FakePushPort`. `pushDelivery` bundles it with everything the fanout triggers need.
+  const readScope = overrides.readScope ?? serverModuleRegistry.operations;
   const pushPort = overrides.pushPort ?? unconfiguredPushPort;
   const pushDelivery: PushDeliveryDeps = overrides.pushDelivery ?? {
     forTenant,
@@ -436,7 +437,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
   const onConflictSurfaced: ServerDeps['onConflictSurfaced'] =
     overrides.onConflictSurfaced ??
     ((conflict: SurfacedConflict) => {
-      deliveryDispatcher.dispatch(() => sendConflictSurfaced(pushDelivery, conflict));
+      deliveryDispatcher.dispatch(() => sendConflictSurfaced(pushDelivery, conflict, readScope));
       return Promise.resolve();
     });
   const onDeviceAnomaly: ServerDeps['onDeviceAnomaly'] =
@@ -497,7 +498,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     serverCrypto,
     newOpLogId,
     opRegistry,
-    readScope: overrides.readScope ?? serverModuleRegistry.operations,
+    readScope,
     projections: overrides.projections ?? serverModuleRegistry.projections,
     pokeHub: overrides.pokeHub ?? new InProcessPokeHub(),
     tenantPushQueue: overrides.tenantPushQueue ?? createTenantQueue(),

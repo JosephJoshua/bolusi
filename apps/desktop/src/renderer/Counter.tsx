@@ -720,6 +720,13 @@ function CounterPages({
     if (ordersFilter === 'bills' || ordersFilter === 'returns') setOrdersFilter('open');
     go({ kind: 'purchasing', orderId });
   };
+  // A part taken for a servisan opens on its Barang page, where this person may open Barang.
+  const openPartPage = showsParts
+    ? (itemId: string): void => {
+        setOpenPart({ itemId });
+        go({ kind: 'parts' });
+      }
+    : undefined;
   const openHit = (hit: SearchHit): void => {
     if (hit.kind === REPAIR_DOCUMENT_KIND) openTicket(hit.id);
     else if (hit.kind === SALES_DOCUMENT_KIND) openSaleRecord(hit);
@@ -1229,6 +1236,7 @@ function CounterPages({
           }
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startClaim}
+          onOpenPart={openPartPage}
           visiting={visiting}
           heldWork={settings.staff?.heldWork}
         />
@@ -1318,6 +1326,7 @@ function CounterPages({
                 : 'claim'
           }
           onStartClaim={startClaim}
+          onOpenPart={openPartPage}
           onOpenSyncStatus={onOpenSyncStatus}
           onCheckPhones={() => setPage({ kind: 'check' })}
         />

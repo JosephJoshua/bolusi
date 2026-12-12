@@ -8,12 +8,16 @@
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import {
   operationFromSignedCoreJcs,
+  PLATFORM_ENTITY,
+  PLATFORM_OP,
   readPermissionsOf,
+  storeRecordTypes,
   typesReadWith,
   visitTypes,
   type VisitScopeRegistry,
 } from '@bolusi/core';
 import type { DeviceInfo, PullRequest, PullResponse, SignedOperation } from '@bolusi/schemas';
+import { sql, type RawBuilder } from 'kysely';
 
 import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
 
@@ -125,6 +129,22 @@ async function deviceSnapshot(db: TenantDb): Promise<DeviceInfo[]> {
   }));
 }
 
+/**
+ * Whether the pulled row, a conflict's detection or its acknowledgement (both keyed by the conflict
+ * id), is about a change of one of `types`: either change the detection names.
+ */
+function conflictAbout(types: readonly string[]): RawBuilder<boolean> {
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM operations AS d
+    JOIN operations AS s
+      ON s.id IN ((d.payload->>'opAId')::uuid, (d.payload->>'opBId')::uuid)
+    WHERE d.tenant_id = operations.tenant_id
+      AND d.type = ${PLATFORM_OP.conflictDetected}
+      AND d.entity_id = operations.entity_id
+      AND s.type IN (${sql.join(types)})
+  )`;
+}
+
 export async function runPull(
   deps: PullDeps,
   identity: PullIdentity,
@@ -158,15 +178,30 @@ export async function runPull(
       deps.readScope,
       readPermissionsOf(deps.readScope).filter((read) => !allowed.has(read)),
     );
+    // A conflict is read with what it is about: one about a change its reader may not see is never
+    // sent (it would name the change and who made it). A person at the device's own store reads the
+    // device's share and theirs beyond it.
+    const reads = new Set(
+      person !== undefined && visit === undefined
+        ? [...readSet, ...(await deviceReadSet(db, identity.tenantId, readDevice, deps.readScope))]
+        : readSet,
+    );
+    const unseen = typesReadWith(
+      deps.readScope,
+      readPermissionsOf(deps.readScope).filter((read) => !reads.has(read)),
+    );
     // A person pull is the same stream cut to the person's extra reads: only types read with one of
-    // them, so nothing the device already holds (or every device reads) comes twice. A visit's is cut
-    // to what they read in the store visited, which the device holds none of.
+    // them, so nothing the device already holds (or every device reads) comes twice, and the store's
+    // conflicts the person may read, which the person store holds whole in place of the device's.
+    // A visit's is cut to what they read in the store visited, which the device holds none of.
     const only =
       person === undefined
         ? undefined
         : visit !== undefined
           ? visitTypes(deps.readScope, readSet)
-          : typesReadWith(deps.readScope, readSet);
+          : readSet.length === 0
+            ? []
+            : [...typesReadWith(deps.readScope, readSet), ...storeRecordTypes(deps.readScope)];
     // A catch-up pull asks for older ops of newly readable types only, up to where its normal pull
     // already is. What it asks for is still limited to what the device may read now.
     const backfill =
@@ -201,10 +236,27 @@ export async function runPull(
               ]),
             )
             .$if(hidden.length > 0, (qb) => qb.where('type', 'not in', hidden))
+            .$if(unseen.length > 0, (qb) =>
+              qb.where((eb) =>
+                eb.or([
+                  eb('entityType', '<>', PLATFORM_ENTITY.conflict),
+                  eb.not(conflictAbout(unseen)),
+                ]),
+              ),
+            )
             .$if(only !== undefined, (qb) => qb.where('type', 'in', only ?? []))
+            // A catch-up brings the conflicts about what became readable with the changes they name.
             .$if(backfill !== undefined, (qb) =>
               qb
-                .where('type', 'in', backfill?.types ?? [])
+                .where((eb) =>
+                  eb.or([
+                    eb('type', 'in', backfill?.types ?? []),
+                    eb.and([
+                      eb('entityType', '=', PLATFORM_ENTITY.conflict),
+                      conflictAbout(backfill?.types ?? []),
+                    ]),
+                  ]),
+                )
                 .where('serverSeq', '<=', String(backfill?.through ?? 0)),
             )
             .orderBy('serverSeq')

@@ -61,10 +61,13 @@ export function KasPositions({
 export function KasPositionsBody({
   now,
   onBack,
+  first = true,
   testID,
 }: {
   readonly now: () => number;
   readonly onBack: () => void;
+  /** Whether it leads the screen; false under another section, which then leads. */
+  readonly first?: boolean | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const [nonce, setNonce] = useState(0);
@@ -92,7 +95,11 @@ export function KasPositionsBody({
           <View>
             {/* The cash in each drawer now leads; the period below moves only the flows. */}
             {drawers.length === 0 ? null : (
-              <Section first title={tm('money.positions.drawers')} testID={`${testID}.drawers`}>
+              <Section
+                first={first}
+                title={tm('money.positions.drawers')}
+                testID={`${testID}.drawers`}
+              >
                 <Rows>
                   {drawers.map((drawer) => (
                     <AmountRow
@@ -106,7 +113,7 @@ export function KasPositionsBody({
               </Section>
             )}
             <Section
-              first={drawers.length === 0}
+              first={first && drawers.length === 0}
               title={tm('money.positions.period')}
               testID={`${testID}.flows`}
             >

@@ -49,6 +49,7 @@ import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
   ATTENTION_SECTION_COPY,
+  VISIT_DECIDES,
   attentionCount,
   attentionEmpty,
   attentionGroups,
@@ -84,8 +85,13 @@ export interface AttentionListProps {
   /** A servisan holding parts in another Kualitas than agreed, opened on its notice. */
   /** Absent where the servisan is not open from here (another store's): its row only reads. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
-  /** Absent where those lists are not open from here (another store's): the counts only read. */
+  /** Absent where those lists are not open from here: the counts only read. */
   readonly onOpenList?: ((list: AttentionCount) => void) | undefined;
+  /**
+   * Another store's Perlu dicek (a store visit): its lists of owner decisions open, and the rest,
+   * worked on with hands at that store, only count, saying so.
+   */
+  readonly visiting?: boolean | undefined;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
@@ -103,6 +109,7 @@ export function AttentionList({
   onOpenRequest,
   onOpenTicket,
   onOpenList,
+  visiting = false,
   onOpenOrder,
   onOpenCustomer,
   onOpenSyncStatus,
@@ -387,6 +394,9 @@ export function AttentionList({
             key,
             count: attentionCount(key, attention, refused),
           })).filter((list) => list.count > 0);
+          // On a store visit the owner's decisions open; the rest stay with the store's devices.
+          const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.key));
+          const atStore = lists.filter((list) => visiting && !VISIT_DECIDES.has(list.key));
           return (
             <>
               <ActionErrorBanner
@@ -512,19 +522,40 @@ export function AttentionList({
                   </Section>
                 );
               })}
-              {lists.length === 0 ? null : (
+              {opens.length === 0 ? null : (
                 <Section
                   first={groups.length === 0}
                   title={tn('repair.attention.elsewhere')}
                   testID={`${testID}.lists`}
                 >
                   <Rows style={bleedMargins(bleed)}>
-                    {lists.map((list) => (
+                    {opens.map((list) => (
                       <CountRow
                         key={list.key}
                         label={tn(ATTENTION_COUNT_KEY[list.key])}
                         count={list.count}
                         onPress={onOpenList === undefined ? undefined : () => onOpenList(list.key)}
+                        testID={`${testID}.list.${list.key}`}
+                      />
+                    ))}
+                  </Rows>
+                </Section>
+              )}
+              {atStore.length === 0 ? null : (
+                // Worked on with hands at that store: said once, the rows muted and counted only.
+                <Section
+                  first={groups.length === 0 && opens.length === 0}
+                  title={tn('repair.attention.atStore')}
+                  testID={`${testID}.atStore`}
+                >
+                  <Rows style={bleedMargins(bleed)}>
+                    {atStore.map((list) => (
+                      <CountRow
+                        key={list.key}
+                        label={tn(ATTENTION_COUNT_KEY[list.key])}
+                        count={list.count}
+                        muted
+                        onPress={undefined}
                         testID={`${testID}.list.${list.key}`}
                       />
                     ))}
@@ -791,11 +822,14 @@ function FlaggedPhoto({
 /** What else waits, with how many: the number is the news, so it leads in weight. */
 function CountRow({
   label,
+  muted = false,
   count,
   onPress,
   testID,
 }: {
   readonly label: string;
+  /** Counted only, for work done elsewhere: label and number step back. */
+  readonly muted?: boolean | undefined;
   readonly count: number;
   /** Absent: the count only reads (its list is not open from here). */
   readonly onPress: (() => void) | undefined;
@@ -816,8 +850,8 @@ function CountRow({
         { backgroundColor: pressed ? color.surfaceAlt : color.surface },
       ]}
     >
-      <Text style={styles.countLabel}>{label}</Text>
-      <Text style={styles.count} testID={`${testID}.count`}>
+      <Text style={[styles.countLabel, muted && styles.mutedText]}>{label}</Text>
+      <Text style={[styles.count, muted && styles.mutedText]} testID={`${testID}.count`}>
         {String(count)}
       </Text>
     </Pressable>
@@ -887,6 +921,8 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   countLabel: { ...type.bodySm, color: color.text, flex: 1 },
+  // Counted only (work done on the store's own devices): it steps back from what opens.
+  mutedText: { color: color.textMuted },
   // The number is the news, so it leads in weight, on its label's line and size.
   count: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
 });

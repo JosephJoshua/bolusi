@@ -1135,6 +1135,7 @@
     "today": "Today {time}",
     "yesterday": "Yesterday {time}",
     "elsewhere": "Also waiting",
+    "atStore": "Settled on the store’s own devices",
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",

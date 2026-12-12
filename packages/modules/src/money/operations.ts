@@ -483,6 +483,8 @@ export function createMoneyOperations(
       entityType: MONEY_ENTRY_ENTITY,
     },
     [MONEY_OP.cashMoveVoided]: {
+      // An owner's decision on a record, made visiting another store too: no drawer is touched.
+      anyStore: true,
       schemaVersion: 1,
       payload: paymentVoidedPayload,
       reversal: 'Not reversible: record the cash move again if it was real.',
@@ -540,6 +542,8 @@ export function createMoneyOperations(
       read: MONEY_PERMISSION.read,
     },
     [MONEY_OP.cashAdjusted]: {
+      // Settling a counted Selisih kas is the owner's decision, made visiting another store too.
+      anyStore: true,
       ...entry,
       schemaVersion: 3,
       minPushVersion: 3,
