@@ -115,6 +115,9 @@ export interface ItemForm {
   ) => Promise<{ readonly itemId: string; readonly name: string } | undefined>;
 }
 
+/** Eight or more digits, as a scanner reads a factory barcode: a code, never an item's name. */
+const SCANNED_CODE = /^\d{8,}$/;
+
 export function useItemForm({
   part,
   optionOf = null,
@@ -127,7 +130,7 @@ export function useItemForm({
   readonly optionOf?: ItemDetailRow | null | undefined;
   /** For a new item: the category the list was showing, so it starts there. */
   readonly categoryId?: string | null | undefined;
-  /** For a new item: the name searched for and not found, typed in already. */
+  /** For a new item: the name searched for and not found, typed in already (a scanned code fills the barcode). */
   readonly name?: string | undefined;
 }): ItemForm {
   const runtime = useInventoryRuntime();
@@ -137,8 +140,10 @@ export function useItemForm({
   const [draft, setDraft] = useState<ItemDraft>(() => {
     if (optionOf === null) {
       const start = draftOf(part, startCategory);
-      return part === undefined && startName.trim() !== ''
-        ? { ...start, name: startName.trim(), nameAuto: false }
+      const searched = startName.trim();
+      if (part === undefined && SCANNED_CODE.test(searched)) return { ...start, barcode: searched };
+      return part === undefined && searched !== ''
+        ? { ...start, name: searched, nameAuto: false }
         : start;
     }
     const field = optionOf.category === null ? null : stockedField(optionOf.category);

@@ -18,6 +18,8 @@ export const SearchField = forwardRef<
     readonly shortcut?: string | undefined;
     /** Enter or ArrowDown: go on to the results, such as the first row of the table under it. */
     readonly onPick?: (() => void) | undefined;
+    /** Enter only, such as a barcode scanner that types a code and presses Enter. */
+    readonly onEnter?: (() => void) | undefined;
     /** Takes the keyboard when it appears, such as the search a dialog opens on. */
     readonly autoFocus?: boolean | undefined;
     readonly className?: string | undefined;
@@ -32,6 +34,7 @@ export const SearchField = forwardRef<
     clearLabel,
     shortcut,
     onPick,
+    onEnter,
     autoFocus,
     className,
     testId,
@@ -57,6 +60,9 @@ export const SearchField = forwardRef<
           if (event.key === 'Escape' && value !== '') {
             event.stopPropagation();
             onChange('');
+          } else if (event.key === 'Enter' && onEnter !== undefined) {
+            event.preventDefault();
+            onEnter();
           } else if ((event.key === 'Enter' || event.key === 'ArrowDown') && onPick !== undefined) {
             event.preventDefault();
             onPick();

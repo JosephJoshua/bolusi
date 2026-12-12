@@ -118,6 +118,8 @@ export const SALES_KEYS = [
   'sales.sell.notInBarang',
   'sales.sell.addToBarang',
   'sales.sell.newItemAdded',
+  'sales.sell.scan',
+  'sales.sell.scanAdded',
   'sales.sell.newItemNext',
   'sales.checkout.title',
   'sales.checkout.items',
