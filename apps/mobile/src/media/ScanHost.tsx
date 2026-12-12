@@ -26,6 +26,11 @@ export interface ScanSurface {
   readonly hint: string | undefined;
   readonly preview: ReactNode;
   readonly onBack: () => void;
+  /**
+   * A code typed by hand (a worn label, a camera that will not focus): ends the scan with it, or
+   * false when the screen that asked takes no such code.
+   */
+  readonly onTyped: (code: string) => boolean;
 }
 
 export interface ScanHost {
@@ -89,9 +94,19 @@ export function useScanHost(platform: ScanPlatform | null): ScanHost {
     [scanning, platform, onCode],
   );
 
+  const onTyped = useCallback(
+    (code: string): boolean => {
+      const typed = code.trim();
+      if (typed === '' || !(accept.current?.(typed) ?? true)) return false;
+      settle(typed);
+      return true;
+    },
+    [settle],
+  );
+
   const surface = useMemo<ScanSurface | null>(
-    () => (state === null ? null : { state, hint, preview, onBack: () => settle(null) }),
-    [state, hint, preview, settle],
+    () => (state === null ? null : { state, hint, preview, onBack: () => settle(null), onTyped }),
+    [state, hint, preview, settle, onTyped],
   );
 
   return { scanCode: platform === null ? undefined : scanCode, surface };
