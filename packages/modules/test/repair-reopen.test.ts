@@ -154,7 +154,7 @@ describe('Buka lagi: an owner takes a cancel back', () => {
     const before = await ticketOf(h, working);
     expect(reopenTarget(before)).toBe('in_repair');
     expect(reopenExplain(before)).toBe(
-      'Tagihan pembatalan Rp\u00A050.000 dihapus dan status servisan menjadi Dikerjakan.',
+      'Biaya pembatalan Rp\u00A050.000 dihapus dan status servisan menjadi Dikerjakan.',
     );
     await h.run(
       'reopenCancelled',

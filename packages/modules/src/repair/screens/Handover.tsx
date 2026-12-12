@@ -44,6 +44,7 @@ import {
 } from '../flows.js';
 import {
   DownPaymentRows,
+  useStackedRows,
   FlowScreen,
   Section,
   PhotoThumb,
@@ -84,6 +85,7 @@ export function Handover({
   onDraftChange,
   testID = 'repair.handover',
 }: HandoverProps): React.JSX.Element {
+  const stackedRows = useStackedRows();
   const runtime = useRepairRuntime();
   // Read once: a draft is this ticket's only when the shell kept it for this ticket.
   const [restored] = useState(() => (restoredDraft?.ticketId === ticketId ? restoredDraft : null));
@@ -243,8 +245,20 @@ export function Handover({
                     </Text>
                     {/* What the customer signs for: the cancellation fee, never the repair price. A
                   ticket cancelled before fees existed charged nothing. */}
-                    <View style={[repairStyles.row, styles.total]}>
-                      <Text style={[styles.totalLabel, repairStyles.rowText]}>
+                    <View
+                      style={[
+                        repairStyles.row,
+                        stackedRows && repairStyles.rowStacked,
+                        styles.total,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.totalLabel,
+                          repairStyles.rowText,
+                          stackedRows && repairStyles.rowTextStacked,
+                        ]}
+                      >
                         {tn(
                           shown.outcome === 'cancelled'
                             ? 'repair.cancel.fee'
