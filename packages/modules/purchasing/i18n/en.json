@@ -449,7 +449,7 @@
       "open": "With supplier",
       "settled": "Settled"
     },
-    "parts": "{count} items",
+    "parts": "{count} pcs",
     "progress": "{open} of {sent} still with the supplier",
     "sent": "Sent {date}",
     "reasonLine": "Reason: {reason}",
@@ -471,7 +471,7 @@
       "credited": "Credited"
     },
     "history": "Outcomes",
-    "historyTitle": "{outcome}: {count} items",
+    "historyTitle": "{outcome}: {count} pcs",
     "creditLine": "Credit {amount}",
     "creditBill": "Lowers {bill}",
     "creditHeld": "Held as supplier credit",

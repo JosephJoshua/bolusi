@@ -449,7 +449,7 @@
       "open": "Di supplier",
       "settled": "Selesai"
     },
-    "parts": "{count} barang",
+    "parts": "{count} pcs",
     "progress": "{open} dari {sent} masih di supplier",
     "sent": "Dikirim {date}",
     "reasonLine": "Alasan: {reason}",
@@ -471,7 +471,7 @@
       "credited": "Dikredit"
     },
     "history": "Hasil retur",
-    "historyTitle": "{outcome}: {count} barang",
+    "historyTitle": "{outcome}: {count} pcs",
     "creditLine": "Kredit {amount}",
     "creditBill": "Mengurangi {bill}",
     "creditHeld": "Disimpan sebagai kredit supplier",

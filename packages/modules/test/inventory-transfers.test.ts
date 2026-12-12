@@ -469,10 +469,10 @@ describe('settling what did not arrive', () => {
       settled.map((entry) =>
         entry.key.endsWith(':lost')
           ? [
-              'Dicatat hilang: 1 barang',
+              'Dicatat hilang: 1 pcs',
               'LCD Redmi Note 10 + frame\u00a0×\u00a01\nSatu pecah di jalan',
             ]
-          : ['Kembali ke stok: 1 barang', 'LCD Redmi Note 10 + frame\u00a0×\u00a01'],
+          : ['Kembali ke stok: 1 pcs', 'LCD Redmi Note 10 + frame\u00a0×\u00a01'],
       ),
     );
     expect(settled).toHaveLength(2);

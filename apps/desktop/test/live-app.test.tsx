@@ -514,7 +514,10 @@ describe('the PC over the offline core', () => {
     const hold = await screen.findByTestId('sales.desk.sell.cart.hold');
     await waitFor(() => expect((hold as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(hold);
-    await screen.findByTestId('sales.desk.sell.heldOpen');
+    const carts = (await screen.findByTestId('sales.desk.sell.heldOpen')).getAttribute(
+      'aria-label',
+    );
+    expect(carts).toMatch(/\(\d+\)$/);
     await waitFor(() =>
       expect(JSON.stringify(core.state.session?.deviceDrafts?.['sales'])).toContain('held-'),
     );
@@ -522,7 +525,10 @@ describe('the PC over the offline core', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Servisan' }));
     await onBoard();
     fireEvent.click(screen.getByRole('button', { name: 'Jual' }));
-    expect((await screen.findByTestId('sales.desk.sell.heldOpen')).textContent).toContain('1');
+    // The held cart is still there: the button counts the same carts as before leaving.
+    expect((await screen.findByTestId('sales.desk.sell.heldOpen')).getAttribute('aria-label')).toBe(
+      carts,
+    );
   });
 
   it("prices a held cart at its customer's category now, not the one they had when it was held", async () => {

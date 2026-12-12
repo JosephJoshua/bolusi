@@ -486,7 +486,7 @@ describe('voiding a Kiriman arrival', () => {
       tone: 'danger',
     });
     expect(entries.find((entry) => entry.key === arrivalId)).toMatchObject({
-      title: 'Diterima: 5 barang',
+      title: 'Diterima: 5 pcs',
       badge: 'Dibatalkan',
     });
     expect(transferMoreMoves(voidedRow, owner)).toEqual([]);

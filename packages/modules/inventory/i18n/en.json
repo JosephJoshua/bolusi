@@ -482,7 +482,7 @@
       "line": "{name} × {qty}",
       "backCount": "{count} back in stock",
       "lostCount": "{count} lost",
-      "entry": "{label}: {count} items",
+      "entry": "{label}: {count} pcs",
       "arrivalVoided": "Receipt voided",
       "voidedBadge": "Voided",
       "voidReason": "Reason: {reason}"
@@ -1096,7 +1096,7 @@
       "overAsked": "{name}: {count} were asked for. Send at most {count}.",
       "nothingMoves": "Stock moves once {store} sends it.",
       "onlyHere": "Only {count} in stock here",
-      "waiting": "Waited for by {tickets}",
+      "waiting": "Waited for by servisan {tickets}",
       "waitingMany": "Waited for by {count} servisan"
     },
     "detail": {

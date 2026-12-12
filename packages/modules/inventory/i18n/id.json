@@ -482,7 +482,7 @@
       "line": "{name} × {qty}",
       "backCount": "{count} kembali ke stok",
       "lostCount": "{count} hilang",
-      "entry": "{label}: {count} barang",
+      "entry": "{label}: {count} pcs",
       "arrivalVoided": "Penerimaan dibatalkan",
       "voidedBadge": "Dibatalkan",
       "voidReason": "Alasan: {reason}"
@@ -1096,7 +1096,7 @@
       "overAsked": "{name} diminta {count}. Kirim paling banyak {count}.",
       "nothingMoves": "Stok berpindah setelah {store} mengirimnya.",
       "onlyHere": "Stok di sini hanya {count}",
-      "waiting": "Ditunggu {tickets}",
+      "waiting": "Ditunggu servisan {tickets}",
       "waitingMany": "Ditunggu {count} servisan"
     },
     "detail": {
