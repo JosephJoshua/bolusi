@@ -1,0 +1,137 @@
+// The app's places and their sections, for the PC sidebar and the phone's tabs alike: which a person
+// sees, in what order, from what they may do and the kind of store the device is at. Both shells
+// draw from this one map, so a place or section cannot show on one and be missing on the other.
+import type { StoreKind } from '@bolusi/schemas';
+
+import {
+  opensOpname,
+  opensParts,
+  opensPriceCheck,
+  opensTransfers,
+} from '../inventory/constants.js';
+import { opensKas } from '../money/kas.js';
+import { opensAttendance, opensPay } from '../pay/access.js';
+import { opensPurchasing } from '../purchasing/constants.js';
+import { opensSale, opensSalesRecords } from '../sales/sale-access.js';
+import { opensAttention } from './flows.js';
+import { placesAt } from './places.js';
+
+type Permissions = { hasPermission(permissionId: string): boolean };
+
+/** Each place's sections, in the order they show. */
+export interface PlaceSections {
+  /** Beranda: the cards, and Laporan. */
+  readonly beranda: 'summary' | 'reports';
+  readonly attention: never;
+  /** Jual: the counter, the day's sales (Riwayat), and Pelanggan. */
+  readonly sell: 'sale' | 'history' | 'customers';
+  /** Servisan: the board, and Daftar harga. */
+  readonly repair: 'board' | 'prices';
+  /** Kas: the drawer, Gaji, and Absensi. */
+  readonly kas: 'kas' | 'pay' | 'attendance';
+  /** Barang: Stok, Cek harga, Belanja, Kiriman and Stok opname. */
+  readonly items: 'stock' | 'prices' | 'orders' | 'transfers' | 'opname';
+}
+
+export type PlaceKey = keyof PlaceSections;
+
+export type Place = {
+  readonly [K in PlaceKey]: { readonly key: K; readonly sections: readonly PlaceSections[K][] };
+}[PlaceKey];
+
+export interface PlaceMapInput {
+  /** The person's runtime: what they may do, with each module's port where the build has it. */
+  readonly runtime: Permissions & {
+    readonly money: Permissions;
+    readonly inventory?: Permissions | undefined;
+    readonly purchasing?: Permissions | undefined;
+    readonly pay?: Permissions | undefined;
+    readonly sales?: Permissions | undefined;
+  };
+  readonly storeKind: StoreKind;
+  /** Another store is open from this device, to read. */
+  readonly visiting: boolean;
+  /** Beranda's figures can be read on this device (the person reads them and a server is set). */
+  readonly overview: boolean;
+}
+
+/** The places this person sees, in order, each with the sections they see in it. */
+export function placeMap({
+  runtime,
+  storeKind,
+  visiting,
+  overview,
+}: PlaceMapInput): readonly Place[] {
+  const places = placesAt(storeKind);
+  const { inventory, purchasing, pay, sales } = runtime;
+  // Selling needs the items and the drawer's ledger; a visit only reads the store's sales.
+  const sells =
+    places.counter &&
+    !visiting &&
+    sales !== undefined &&
+    inventory !== undefined &&
+    opensSale(sales);
+  const readsSales =
+    places.counter && sales !== undefined && inventory !== undefined && opensSalesRecords(sales);
+  // Barang is for whoever reads the store's items; its other sections build on that.
+  const items = inventory !== undefined && opensParts(inventory) ? inventory : undefined;
+  const all: Place[] = [
+    // Laporan sits beside the cards, for whoever reads Beranda; a visit reads the other store only.
+    { key: 'beranda', sections: overview && !visiting ? ['summary', 'reports'] : [] },
+    // Perlu dicek is one list with no sections; it shows for whoever answers requests.
+    { key: 'attention', sections: [] },
+    {
+      key: 'sell',
+      sections: [
+        ...(sells ? (['sale'] as const) : []),
+        ...(readsSales ? (['history', 'customers'] as const) : []),
+      ],
+    },
+    { key: 'repair', sections: places.servisan ? ['board', 'prices'] : [] },
+    {
+      key: 'kas',
+      sections: [
+        // A pure Gudang keeps no drawer; a visiting owner reads the other store's.
+        ...((places.counter || visiting) && opensKas(runtime.money) ? (['kas'] as const) : []),
+        ...(pay !== undefined && opensPay(pay) ? (['pay'] as const) : []),
+        ...(pay !== undefined && opensAttendance(pay) ? (['attendance'] as const) : []),
+      ],
+    },
+    {
+      key: 'items',
+      sections:
+        items === undefined
+          ? []
+          : [
+              'stock',
+              ...(opensPriceCheck(items, sales ?? null) ? (['prices'] as const) : []),
+              ...(opensPurchasing(items, purchasing) ? (['orders'] as const) : []),
+              ...(opensTransfers(items) ? (['transfers'] as const) : []),
+              ...(opensOpname(items) ? (['opname'] as const) : []),
+            ],
+    },
+  ];
+  return all.filter((place) =>
+    place.key === 'attention' ? opensAttention(runtime) : place.sections.length > 0,
+  );
+}
+
+/** Whether the map shows a place, or one section of it. */
+export function shows<K extends PlaceKey>(
+  map: readonly Place[],
+  key: K,
+  section?: PlaceSections[K],
+): boolean {
+  const place = map.find((one) => one.key === key);
+  if (place === undefined) return false;
+  return section === undefined || (place.sections as readonly string[]).includes(section);
+}
+
+/** The sections the map shows in a place, none when the place is not shown. */
+export function sectionsOf<K extends PlaceKey>(
+  map: readonly Place[],
+  key: K,
+): readonly PlaceSections[K][] {
+  const place = map.find((one) => one.key === key);
+  return place === undefined ? [] : (place.sections as readonly PlaceSections[K][]);
+}

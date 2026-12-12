@@ -4,10 +4,6 @@
 // here, the person menu, the sync status) comes in as props.
 import { t } from '@bolusi/i18n';
 import {
-  opensParts,
-  opensOpname,
-  opensPriceCheck,
-  opensTransfers,
   InventoryRuntimeProvider,
   NO_FILTER,
   PART_SORTABLE,
@@ -21,17 +17,9 @@ import {
   ti,
   type KirimanView,
 } from '@bolusi/modules/inventory/desktop';
-import {
-  KasPage,
-  MoneyRuntimeProvider,
-  opensKas,
-  recordsCosts,
-  tm,
-} from '@bolusi/modules/money/desktop';
+import { KasPage, MoneyRuntimeProvider, recordsCosts, tm } from '@bolusi/modules/money/desktop';
 import {
   CustomersPage,
-  opensSale,
-  opensSalesRecords,
   receiptPrinter,
   SalePage,
   SalesHistoryPage,
@@ -45,15 +33,15 @@ import {
   ClockDialog,
   OwnPayDialog,
   PayRuntimeProvider,
-  opensAttendance,
   opensClock,
   opensOwnPay,
-  opensPay,
   tpay,
 } from '@bolusi/modules/pay/desktop';
 import {
   keptIntakeDraft,
+  placeMap,
   placesAt,
+  shows,
   REPAIR_DOCUMENT_KIND,
   startedByOther,
 } from '@bolusi/modules/repair';
@@ -82,7 +70,6 @@ import {
 import type { CostPrefill } from '@bolusi/modules/money';
 import {
   OrdersPage,
-  opensPurchasing,
   PurchasingRuntimeProvider,
   tp,
   type BelanjaTab,
@@ -100,7 +87,6 @@ import {
   onQueue,
   moneyRuntimeOf,
   landsOnBeranda,
-  opensAttention,
   payRuntimeOf,
   salesRuntimeOf,
   deskDocumentPrinter,
@@ -380,12 +366,17 @@ function CounterPages({
   const ownDraft = restoredDraft !== null && startedBy === null;
   // Whoever answers requests starts on Perlu dicek, as on the phone.
   const repair = useRepairRuntime();
-  const showsAttention = opensAttention(repair);
+  // The places and sections this person sees, from the map the phone's tabs draw from too.
+  const placesShown = useMemo(
+    () => placeMap({ runtime: repair, storeKind, visiting, overview: overview !== undefined }),
+    [repair, storeKind, visiting, overview],
+  );
+  const showsAttention = shows(placesShown, 'attention');
   // A Gudang takes no servisan, and a pure Gudang keeps no drawer.
   const places = placesAt(storeKind);
-  const showsRepair = places.servisan;
+  const showsRepair = shows(placesShown, 'repair');
   const inventory = repair.inventory;
-  const showsParts = inventory !== undefined && opensParts(inventory);
+  const showsParts = shows(placesShown, 'items');
   // Where a person lands when no other place is theirs: Servisan, or Barang at a Gudang.
   const firstPlace: Page = showsRepair
     ? { kind: 'board' }
@@ -450,16 +441,15 @@ function CounterPages({
   });
   // Belanja, for whoever orders from suppliers; it picks parts from the same list.
   const purchasing = repair.purchasing;
-  const showsPurchasing = opensPurchasing(inventory, purchasing);
+  const showsPurchasing = shows(placesShown, 'items', 'orders');
   const [ordersFilter, setOrdersFilter] = useState<BelanjaTab>('open');
   // Kiriman, for whoever sends or receives parts between the business's stores.
-  const showsTransfers = showsParts && opensTransfers(inventory);
+  const showsTransfers = shows(placesShown, 'items', 'transfers');
   const [transfersFilter, setTransfersFilter] = useState<KirimanView>('open');
   // Stock opname, for whoever counts the stock or runs and approves the store's counts.
-  const showsOpname = showsParts && inventory !== undefined && opensOpname(inventory);
+  const showsOpname = shows(placesShown, 'items', 'opname');
   // Cek harga, for whoever may see sell prices as well as the stock.
-  const showsPriceCheck =
-    showsParts && inventory !== undefined && opensPriceCheck(inventory, sales);
+  const showsPriceCheck = shows(placesShown, 'items', 'prices');
   // Barang has sections when there is more than the stock to show.
   const itemSections = showsPriceCheck || showsPurchasing || showsTransfers || showsOpname;
   // Stok, Belanja and Kiriman sit under Barang, which is no page of its own: its crumb only names the place.
@@ -467,12 +457,11 @@ function CounterPages({
   // Daftar harga sits under Servisan beside the board, for everyone who reads servisan.
   const repairTrail = [{ key: 'repair', label: tn('repair.board.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
-  const showsKas = (places.counter || visiting) && opensKas(money);
+  const showsKas = shows(placesShown, 'kas', 'kas');
   // Jual, for whoever may sell, wherever the store keeps a counter.
-  const showsSale =
-    places.counter && !visiting && sales !== null && inventory !== undefined && opensSale(sales);
+  const showsSale = shows(placesShown, 'sell', 'sale');
   // Riwayat penjualan and Pelanggan, for whoever reads the store's sales.
-  const showsSalesRecords = places.counter && sales !== null && opensSalesRecords(sales);
+  const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // A cart left open at Jual (an idle lock, a restart) is where the counter carries on.
   const cartOpen = showsSale && (salesKeeping?.restored?.current?.lines.length ?? 0) > 0;
   const [chosen, setPage] = useState<Page>(() =>
@@ -493,14 +482,14 @@ function CounterPages({
         : firstPlace;
   // Gaji sits under Kas, for whoever reads pay or keeps kasbon; without the drawer it is Kas alone.
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
-  const showsPay = pay !== null && opensPay(pay);
+  const showsPay = shows(placesShown, 'kas', 'pay');
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
   const [ownPayOpen, setOwnPayOpen] = useState(false);
   // Absen for whoever works at this store; Absensi under Kas for owners and Manajer.
   const showsClock = pay !== null && opensClock(pay) && !visiting;
   const [clockOpen, setClockOpen] = useState(false);
-  const showsAttendance = pay !== null && opensAttendance(pay);
+  const showsAttendance = shows(placesShown, 'kas', 'attendance');
   const kasTrail = [{ key: 'kas', label: tm('money.kas.title') }];
   const sellTrail = [{ key: 'sell', label: tsales('sales.sell.title') }];
   // Settings asks before it is left with unsaved changes.
@@ -1240,14 +1229,14 @@ function CounterPages({
                 : openSaleRecord(document),
           }}
         />
-      ) : page.kind === 'pay' && showsPay ? (
+      ) : page.kind === 'pay' && showsPay && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
           <GajiPage
             now={Date.now}
             place={showsKas ? { title: tpay('pay.place.title'), trail: kasTrail } : undefined}
           />
         </PayRuntimeProvider>
-      ) : page.kind === 'attendance' && showsAttendance ? (
+      ) : page.kind === 'attendance' && showsAttendance && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
           <AttendancePage now={Date.now} trail={showsKas ? kasTrail : undefined} />
         </PayRuntimeProvider>

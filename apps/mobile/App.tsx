@@ -45,8 +45,6 @@ import { WarrantiesRoute } from './src/screens/sales/WarrantiesRoute.js';
 import {
   managesPriceCategories,
   managesWarranties,
-  opensSale,
-  opensSalesRecords,
   parseSalesDraft,
   receiptPrinter,
   SALES_MODULE_ID,
@@ -176,13 +174,16 @@ import {
   REPAIR_MODULE_ID,
   keptIntakeDraft,
   landsOnBeranda,
-  opensAttention,
   parseIntakeDraft,
   parseRepairDraft,
+  placeMap,
   placesAt,
+  sectionsOf,
+  shows,
   repairAbilities,
   repairSettingsAccess,
   startedByOther,
+  type PlaceKey,
   type RepairDraft,
 } from '@bolusi/modules/repair';
 import {
@@ -204,7 +205,6 @@ import {
   opensOwnPay,
   ClockScreen,
   opensClock,
-  opensPay,
   PayRuntimeProvider,
   tpay,
   type PayRuntime,
@@ -213,12 +213,11 @@ import {
   keepsBooks,
   managesCategories,
   managesPaymentMethods,
-  opensKas,
   recordsCosts,
   type CostPrefill,
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
-import { MOVEMENT_RECORD, opensParts, opensTransfers } from '@bolusi/modules/inventory';
+import { MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
 import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/screens';
 import { buysParts, opensPurchasing } from '@bolusi/modules/purchasing';
 import {
@@ -1099,15 +1098,25 @@ export default function App(props: AppProps): React.JSX.Element {
       (userId) => users.find((user) => user.id === userId)?.name ?? null,
     );
   }, [props.repair, props.users]);
-  // A Gudang takes no servisan, and a pure Gudang keeps no drawer.
-  const places = placesAt(props.deviceInfo.storeKind);
   // Another store open from here: every place it keeps, to read. The runtime offers no action a
   // visit refuses, so the screens leave out what only that store's own devices may do.
   const visiting = props.stores?.visiting != null;
-  const showsRepair = props.repair !== undefined && places.servisan;
+  // The places and sections this person sees, from the map the PC's sidebar draws from too.
+  const placesShown = useMemo(
+    () =>
+      props.repair === undefined
+        ? []
+        : placeMap({
+            runtime: props.repair,
+            storeKind: props.deviceInfo.storeKind,
+            visiting,
+            overview: props.overview !== undefined,
+          }),
+    [props.repair, props.deviceInfo.storeKind, visiting, props.overview],
+  );
+  const showsRepair = shows(placesShown, 'repair');
   // Kas is a tab for whoever counts the drawer or reads the store's money, or keeps pay.
-  const showsDrawer = places.counter && moneyRuntime !== null && opensKas(moneyRuntime);
-  const showsKas = showsDrawer || (payRuntime !== null && opensPay(payRuntime));
+  const showsDrawer = shows(placesShown, 'kas', 'kas');
   // A store cost Tanya AI drafted opens on Kas's cost form: only for whoever records costs.
   const recordsCost = moneyRuntime !== null && recordsCosts(moneyRuntime);
   // "Gaji saya": for everyone paid here, where the device can ask the server.
@@ -1138,7 +1147,7 @@ export default function App(props: AppProps): React.JSX.Element {
 
   // Barang is a tab for whoever may read the store's items; Belanja sits inside it for buyers.
   const itemsRuntime = props.repair?.inventory;
-  const showsItems = itemsRuntime !== undefined && opensParts(itemsRuntime);
+  const showsItems = shows(placesShown, 'items');
   // A stock opname's paper sheet and a sale's invoice print through the same dialog as the slips.
   const documentPrinter = useMemo(
     () => (props.repair === undefined ? null : phoneDocumentPrinter(props.repair)),
@@ -1150,45 +1159,16 @@ export default function App(props: AppProps): React.JSX.Element {
     [props.repair],
   );
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
-  const showsAttention = props.repair !== undefined && opensAttention(props.repair);
-  // Jual, for whoever may sell, wherever the store keeps a counter.
-  const showsSell =
-    places.counter &&
-    !visiting &&
-    salesRuntime !== null &&
-    itemsRuntime !== undefined &&
-    moneyRuntime !== null &&
-    opensSale(salesRuntime);
-  // On a visit Jual holds the store's sales and customers to read.
-  const showsSalesRecords =
-    visiting &&
-    places.counter &&
-    salesRuntime !== null &&
-    itemsRuntime !== undefined &&
-    moneyRuntime !== null &&
-    opensSalesRecords(salesRuntime);
+  const showsAttention = shows(placesShown, 'attention');
+  // Jual, for whoever may sell, wherever the store keeps a counter; on a visit, its records to read.
+  const showsSell = shows(placesShown, 'sell', 'sale');
+  const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
-  const showsBeranda = props.overview !== undefined && !visiting;
+  const showsBeranda = shows(placesShown, 'beranda');
   // Beranda's sections: the cards (Ringkasan), and Laporan.
   const [berandaSection, setBerandaSection] = useState<BerandaSection>('summary');
   const berandaSections = <BerandaSections value={berandaSection} onChange={setBerandaSection} />;
-  const showsVisitKas = visiting && moneyRuntime !== null && opensKas(moneyRuntime);
-  const homeTabs: readonly HomeTab[] = visiting
-    ? [
-        ...(showsAttention ? (['attention'] as const) : []),
-        ...(showsSalesRecords ? (['sell'] as const) : []),
-        ...(showsRepair ? (['repair'] as const) : []),
-        ...(showsVisitKas ? (['kas'] as const) : []),
-        ...(showsItems ? (['items'] as const) : []),
-      ]
-    : [
-        ...(showsBeranda ? (['beranda'] as const) : []),
-        ...(showsAttention ? (['attention'] as const) : []),
-        ...(showsSell ? (['sell'] as const) : []),
-        ...(showsRepair ? (['repair'] as const) : []),
-        ...(showsKas ? (['kas'] as const) : []),
-        ...(showsItems ? (['items'] as const) : []),
-      ];
+  const homeTabs: readonly HomeTab[] = placesShown.map((place) => place.key);
   // The stores this person may open, read once per store visits; a Beranda card of another store
   // opens its Kas once the visit has landed.
   const afterVisit = useRef<(() => void) | null>(null);
@@ -2815,7 +2795,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           banner={visitBanner}
                                           onRegisterSurfaceNav={registerKasNav}
                                           pay={payRuntime}
-                                          showsDrawer={showsDrawer}
+                                          sections={sectionsOf(placesShown, 'kas')}
                                           onOpenSyncStatus={openSyncStatus}
                                           open={kasOpen}
                                           openDocument={kasDocuments}
@@ -2837,6 +2817,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           onOpenSyncStatus={openSyncStatus}
                                           onRegisterSurfaceNav={registerItemsNav}
                                           open={itemsOpen}
+                                          sections={sectionsOf(placesShown, 'items')}
                                         />
                                       </ShellTabsProvider>
                                     </View>
@@ -3024,7 +3005,7 @@ function sameMediaRef(a: NoteDraft['mediaRef'], b: NoteDraft['mediaRef']): boole
 }
 
 /** The home surface's tabs, shown when the person may see Kas. */
-type HomeTab = 'beranda' | 'attention' | 'sell' | 'repair' | 'kas' | 'items';
+type HomeTab = PlaceKey;
 
 /** A place's tab: its name, read at render so it follows the language, and its icon. */
 /** The home tabs; Kas without the drawer is Gaji alone, as on the PC. */
