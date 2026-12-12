@@ -418,7 +418,9 @@ test('the owner blocks a lost PC from Perangkat; it erases itself and asks to be
 });
 
 test('the owner adds a cashier with a first PIN, and changes their own PIN, on the PC alone', async () => {
-  await counter.getByTestId('nav.settings').click();
+  // Karyawan is Tim's.
+  await openPlace(counter, 'Tim');
+  await counter.getByTestId('nav.team').click();
   await counter.getByTestId('desktop.settings.nav.staff').click();
   await counter.getByTestId('desktop.settings.staff.add').click();
   await counter.getByTestId('desktop.staff.add.name').fill('Maria Kambu');

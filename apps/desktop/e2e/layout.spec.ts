@@ -1055,8 +1055,8 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
 
-    // The owner's Gaji under Kas: the people, a technician's pay open beside them, and paying him.
-    await openPlace(page, 'Kas');
+    // The owner's Gaji in Tim: the people, a technician's pay open beside them, and paying him.
+    await openPlace(page, 'Tim');
     await page
       .getByRole('navigation')
       .getByRole('button', { name: 'Gaji', exact: true })
@@ -1157,8 +1157,8 @@ for (const [width, height] of [
     await expect(page.getByRole('menuitem', { name: 'Gaji saya' })).toHaveCount(0);
     await page.keyboard.press('Escape');
 
-    // Absensi under Kas: who came late this month, each day's clocks, one day opened, the setting.
-    await openPlace(page, 'Kas');
+    // Absensi in Tim: who came late this month, each day's clocks, one day opened, the setting.
+    await openPlace(page, 'Tim');
     await page
       .getByRole('navigation')
       .getByRole('button', { name: 'Absensi', exact: true })
@@ -1921,7 +1921,7 @@ for (const [width, height] of [
     // A Manajer's kasbon above their limit waits for an owner, and whoever asked takes it back.
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Maria Kogoya' }).click();
-    await nav('Gaji', 'Kas');
+    await nav('Gaji', 'Tim');
     await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
     await page.getByRole('button', { name: 'Beri kasbon', exact: true }).first().click();
     await page.getByTestId('pay.desk.kasbon.amount').fill('2000000');
@@ -1950,7 +1950,7 @@ for (const [width, height] of [
     await expect(giveKasbon).toBeVisible();
 
     // A Manajer reads Absensi too (owner decision 2026-12-11); the start time stays the owners'.
-    await nav('Absensi', 'Kas');
+    await nav('Absensi', 'Tim');
     await expect(page.getByTestId('pay.attendance.desk.table')).toBeVisible();
     await expect(page.getByTestId('pay.attendance.desk.set')).toHaveCount(0);
     await check(`attendance-manager-${size}`);
