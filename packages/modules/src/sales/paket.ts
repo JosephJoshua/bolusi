@@ -340,3 +340,55 @@ export function paketDeclaration(
     },
   };
 }
+
+/**
+ * The pakets a sale applied, each with its items as they stood when it sold: of the paket's settings
+ * up to then, the newest that has the name and saving the sale recorded at its line prices, else the
+ * newest then. Read the same on the phone and the server, so a return is judged alike on both.
+ */
+export async function salePaketsWithItems(
+  db: Pick<Kysely<SalesDatabase>, 'selectFrom'>,
+  tenantId: string,
+  saleId: string,
+  soldAt: number,
+  lines: readonly { readonly itemId: string; readonly unitPrice: number }[],
+): Promise<(SalePaket & { readonly items: readonly PaketItem[] })[]> {
+  const applied = await db
+    .selectFrom('salesSalePakets')
+    .select(['paketId', 'name', 'count', 'saving'])
+    .where('saleId', '=', saleId)
+    .where('tenantId', '=', tenantId)
+    .orderBy('position')
+    .execute();
+  if (applied.length === 0) return [];
+  const rows = await db
+    .selectFrom('salesPaketVersions')
+    .select(['paketId', 'name', 'items', 'price'])
+    .where('tenantId', '=', tenantId)
+    .where(
+      'paketId',
+      'in',
+      applied.map((one) => one.paketId),
+    )
+    .where('setAt', '<=', soldAt)
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .execute();
+  const priceOf = (itemId: string): number | null =>
+    lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
+  return applied.map((one) => {
+    const saving = Number(one.saving);
+    const versions = rows.filter((row) => row.paketId === one.paketId).map(paketOf);
+    const match =
+      versions.find(
+        (version) => version.name === one.name && paketSaving(version, priceOf) === saving,
+      ) ?? versions[0];
+    return {
+      paketId: one.paketId,
+      name: one.name,
+      count: Number(one.count),
+      saving,
+      items: match?.items ?? [],
+    };
+  });
+}

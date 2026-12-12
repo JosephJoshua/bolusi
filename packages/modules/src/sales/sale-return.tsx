@@ -6,6 +6,8 @@
 // cancel (sale-cancel.tsx).
 import { useEffect, useRef, useState } from 'react';
 
+import { formatMoney } from '@bolusi/i18n';
+
 import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
@@ -20,7 +22,7 @@ import {
   SALES_PERMISSION,
 } from './constants.js';
 import type { SaleReturnRow, SaleRow } from './queries.js';
-import { returnAmount, returnSplit, withinReturnDays } from './returns.js';
+import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
@@ -56,6 +58,8 @@ export interface SaleReturn {
    * what only lowers the bon and what goes back to the customer.
    */
   readonly totals: readonly ReturnTotal[];
+  /** A paket these pieces leave no longer whole: its saving stops, so the refund is smaller. */
+  readonly paketNote: string | null;
   /** Past the return days: only an owner takes it, so a Manajer asks too. */
   readonly late: boolean;
   readonly reason: string;
@@ -262,7 +266,12 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
           new Map(sale.lines.map((line) => [line.itemId, line.returned])),
           chosen,
           step,
+          sale.returnedAmount,
         );
+  const broken =
+    sale === null
+      ? { names: [], saving: 0 }
+      : paketsBroken(sale, new Map(sale.lines.map((line) => [line.itemId, line.returned])), chosen);
   const late = sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS);
   const status =
     sale === null
@@ -283,6 +292,13 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     setDamaged: (itemId, damaged) => set(itemId, { damaged }),
     amount,
     totals: returnTotals(amount, owed),
+    paketNote:
+      broken.saving === 0
+        ? null
+        : tsales('sales.return.paketBroken', {
+            name: broken.names.join(', '),
+            amount: formatMoney(broken.saving),
+          }),
     late,
     reason: asked?.reason ?? reason,
     setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),

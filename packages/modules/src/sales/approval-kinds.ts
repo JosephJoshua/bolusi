@@ -29,6 +29,7 @@ import {
   SALES_SALE_ENTITY,
 } from './constants.js';
 import { cashRoundingAt } from './cash-rounding.js';
+import { salePaketsWithItems } from './paket.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { returnedFrom } from './rules.js';
 import type { SalesDatabase } from './schema.js';
@@ -162,10 +163,15 @@ async function returnable(
   }
   return {
     amount: returnAmount(
-      { total: sale.total, lines },
+      {
+        total: sale.total,
+        lines,
+        pakets: await salePaketsWithItems(sales, scope.tenantId, input.saleId, sale.soldAt, lines),
+      },
       before.pieces,
       input.lines,
       await cashRoundingAt(sales, scope.tenantId, scope.storeId, Date.now()),
+      before.amount,
     ),
     returnedBefore: before.amount,
   };
@@ -221,10 +227,12 @@ async function saleSubject(
 async function standingSale(db: Kysely<never>, scope: ApprovalScope, saleId: string) {
   const row = await (db as unknown as Kysely<SalesDatabase>)
     .selectFrom('salesSales')
-    .select(['total', 'cancelledAt'])
+    .select(['total', 'soldAt', 'cancelledAt'])
     .where('id', '=', saleId)
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .executeTakeFirst();
-  return row === undefined || row.cancelledAt !== null ? null : { total: Number(row.total) };
+  return row === undefined || row.cancelledAt !== null
+    ? null
+    : { total: Number(row.total), soldAt: Number(row.soldAt) };
 }
