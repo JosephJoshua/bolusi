@@ -19,6 +19,7 @@ export const NOTES_KEYS = [
   'notes.editor.titleField',
   'notes.editor.bodyField',
   'notes.editor.titleRequired',
+  'notes.editor.editTitle',
   'notes.confirm.archive',
   'notes.badge.archived',
   'notes.filter.showArchived',

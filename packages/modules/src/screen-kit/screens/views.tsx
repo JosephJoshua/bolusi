@@ -1,7 +1,7 @@
 // Screen pieces every module's phone screens share: the four read states around a query, the
 // banner for a refused action, a captioned section and the full-screen step of a flow. React Native
 // only, so this lives under a `screens/` path (the platform-free boundary).
-import { t, translateErrorCode, translateFailure } from '@bolusi/i18n';
+import { t, translateFailure, translateLoadError } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -77,7 +77,7 @@ export function QueryView<TData>({
       }
       return (
         <ErrorState
-          title={translateErrorCode(query.code)}
+          title={translateLoadError(query.code, t('core.status.loadFailed'))}
           errorCode={query.code}
           detailsLabel={t('core.status.supportDetails')}
           retryLabel={t('core.action.retry')}
@@ -376,7 +376,11 @@ export function Section({
           )}
         </Text>
         {/* A TextButton's padding is hit area: its text lines up with the content's right edge. */}
-        {action === undefined ? null : <View style={styles.sectionAction}>{action}</View>}
+        {action === undefined ? null : (
+          <View style={styles.sectionAction}>
+            <View style={styles.sectionActionHit}>{action}</View>
+          </View>
+        )}
       </View>
       {children}
     </View>
@@ -404,7 +408,10 @@ const styles = StyleSheet.create({
   // Room for the compact action's 36 dp beside the title; without one the title adds no padding.
   sectionHeaderAction: { minHeight: size.control },
   // Its own text still wraps rather than running off the edge when even a line alone is too narrow.
-  sectionAction: { marginRight: -space.sm, marginLeft: 'auto', flexShrink: 1 },
+  sectionAction: { marginLeft: 'auto', flexShrink: 1 },
+  // The padded hit area overhangs both sides, so the row lays out only the label: the title and the
+  // label share a line for as long as their text fits beside each other.
+  sectionActionHit: { marginHorizontal: -space.sm },
   sectionTitle: { ...type.heading, color: color.text, flexShrink: 1 },
 });
 

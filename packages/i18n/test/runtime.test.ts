@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   errorAboveRetry,
+  translateLoadError,
   formatDuration,
   formatRelative,
   getI18nInstance,
@@ -136,6 +137,17 @@ describe('derived error and rejection copy (07-i18n §4.2, §4.3)', () => {
       'Coba lagi dalam 5 menit.',
     );
     expect(errorAboveRetry('Coba lagi.', 'Coba lagi')).toBe('Coba lagi.');
+  });
+
+  it('a load that failed for no named reason says what did not load', () => {
+    initI18n({ locale: 'id' });
+    const what = 'Daftar karyawan belum dapat dimuat.';
+    expect(translateLoadError('UNEXPECTED', what)).toBe(what);
+    expect(translateLoadError('NOT_A_REAL_CODE', what)).toBe(what);
+    // A code with its own copy already says what happened.
+    expect(translateLoadError('PERMISSION_DENIED', what)).toBe(
+      translateErrorCode('PERMISSION_DENIED'),
+    );
   });
 
   it('derives the key from the code — no mapping table', () => {

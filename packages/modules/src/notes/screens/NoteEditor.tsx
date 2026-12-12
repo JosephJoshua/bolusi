@@ -175,7 +175,7 @@ function EditNoteLoader({
     <AppShell
       // Plain views + text inputs, no List — scroll so a raised font scale cannot clip (task 206).
       scrollable
-      title={t('core.action.edit')}
+      title={tn('notes.editor.editTitle')}
       titleVariant="detail"
       onBack={onCancel}
       backLabel={t('core.action.back')}
@@ -399,7 +399,7 @@ function EditorForm({
     <AppShell
       // Plain views + text inputs, no List — scroll so a raised font scale cannot clip (task 206).
       scrollable
-      title={mode === 'create' ? tn('notes.action.new') : t('core.action.edit')}
+      title={mode === 'create' ? tn('notes.action.new') : tn('notes.editor.editTitle')}
       titleVariant="detail"
       onBack={requestCancel}
       // OVERLAY slot, not children: this screen is `scrollable`, and inside a ScrollView the

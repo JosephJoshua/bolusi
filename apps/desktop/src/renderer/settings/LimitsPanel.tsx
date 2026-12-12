@@ -145,7 +145,7 @@ export function LimitsPanel({
         <StatePanel
           icon={CircleAlert}
           tone="danger"
-          title={t('core.errors.UNEXPECTED')}
+          title={t('auth.limits.loadFailed')}
           action={
             <Button
               label={t('core.action.retry')}

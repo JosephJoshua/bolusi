@@ -538,6 +538,7 @@ export const INVENTORY_KEYS = [
   'inventory.useCost.offline',
   'inventory.useCost.failed',
   'inventory.opname.section',
+  'inventory.opname.loadFailed',
   'inventory.opname.scope.all',
   'inventory.opname.scope.unknown',
   'inventory.opname.progress',

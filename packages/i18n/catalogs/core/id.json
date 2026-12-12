@@ -19,6 +19,7 @@
     "signInAgain": "Masuk lagi"
   },
   "status": {
+    "loadFailed": "Halaman ini belum dapat dimuat.",
     "loading": "Memuat…",
     "empty": "Belum ada data",
     "saved": "Tersimpan",

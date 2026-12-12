@@ -173,7 +173,7 @@ export function RolesPanel({
         <StatePanel
           icon={CircleAlert}
           tone="danger"
-          title={t('core.errors.UNEXPECTED')}
+          title={t('auth.roles.loadFailed')}
           action={
             <Button
               label={t('core.action.retry')}
