@@ -816,6 +816,7 @@
     "repairTypesNotYours": "Only the counter or a technician can change the repair type.",
     "claimNotReturned": "A warranty claim is only for a phone that was repaired and collected.",
     "claimOfClaim": "Open the claim from the original repair, not from another claim.",
+    "claimStillOpen": "This phone is still in the store for an earlier warranty claim. Finish that claim first.",
     "claimWithTypes": "A warranty claim uses the repair types of the original repair.",
     "warrantyEnded": "The warranty has ended. Only an owner can open this claim.",
     "claimChargeOwnerOnly": "Warranty claims are free. Only an owner can charge for one.",

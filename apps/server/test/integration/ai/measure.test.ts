@@ -131,7 +131,14 @@ async function ticket(
     .execute();
 }
 
-async function payment(tenantId: string, storeId: string, by: string, at: number, amount: number) {
+async function payment(
+  tenantId: string,
+  storeId: string,
+  by: string,
+  at: number,
+  amount: number,
+  account: string | null = null,
+) {
   await h.idb.db
     .insertInto('moneyEntries')
     .values({
@@ -140,6 +147,7 @@ async function payment(tenantId: string, storeId: string, by: string, at: number
       storeId,
       kind: 'payment_received',
       amount: String(amount),
+      account,
       createdAt: String(at),
       createdBy: by,
     })
@@ -260,6 +268,8 @@ test('payments add up without voided ones; the counter may not ask', async () =>
   const { p, storeA, device, manager, cashier } = await setup();
   await payment(p.tenantId, storeA, cashier, NOV30, 150_000);
   await payment(p.tenantId, storeA, cashier, NOV30 + HOUR, 50_000);
+  // A sale paid from a customer's Titipan brings no new money in.
+  await payment(p.tenantId, storeA, cashier, NOV30 + HOUR, 85_000, 'customer_deposits');
   await h.idb.db
     .updateTable('moneyEntries')
     .set({ voidedAt: String(NOV30 + 2 * HOUR), voidedBy: p.ownerUserId })

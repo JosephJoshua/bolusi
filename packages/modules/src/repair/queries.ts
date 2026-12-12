@@ -199,7 +199,12 @@ export interface TicketDetailRow extends TicketSummaryRow {
   /** That servisan, with the types and pickup its warranty counts from. */
   readonly claimOf: ClaimedTicket | null;
   /** The warranty claims opened on this servisan, oldest first. */
-  readonly claims: readonly { readonly id: string; readonly ticketNumber: string }[];
+  readonly claims: readonly {
+    readonly id: string;
+    readonly ticketNumber: string;
+    /** The claim still has the phone in the store, so no other claim opens meanwhile. */
+    readonly inStore: boolean;
+  }[];
   /** The code of the customer's status link (status-link.ts); null on servisan made before it. */
   readonly statusCode: string | null;
   readonly intakePhotos: readonly IntakePhotoAngle[];
@@ -934,7 +939,7 @@ export async function getTicketHandler(
           .executeTakeFirst();
   const claims = await qctx.db
     .selectFrom('repairTickets')
-    .select(['id', 'ticketNumber'])
+    .select(['id', 'ticketNumber', 'location'])
     .where('claimOfTicketId', '=', input.ticketId)
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId)
@@ -1018,7 +1023,11 @@ export async function getTicketHandler(
                 repairTypes: parseJson<RecordedRepairType[]>(claimed.repairTypesJson, []),
                 returnedAt: claimed.returnedAt === null ? null : Number(claimed.returnedAt),
               },
-        claims,
+        claims: claims.map(({ id, ticketNumber, location }) => ({
+          id,
+          ticketNumber,
+          inStore: location === 'in_store',
+        })),
         intakePhotos: intakePhotoAngles(detail.intakePhotosJson),
         createdBy: detail.createdBy,
         createdByName: names.get(detail.createdBy) ?? null,

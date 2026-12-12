@@ -21,7 +21,7 @@ import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
-import { measureRows, standingBills } from '../ai/catalog.js';
+import { NOT_THROUGH_DEPOSITS, measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
 import { uuidv7 } from '../uuidv7.js';
@@ -184,6 +184,7 @@ async function paymentsByMethod(
     ])
     .where('e.storeId', 'in', [...storeIds])
     .where('e.kind', '=', 'payment_received')
+    .where(NOT_THROUGH_DEPOSITS)
     .where('e.voidedAt', 'is', null)
     .where('e.createdAt', '>=', String(period.fromMs))
     .where('e.createdAt', '<', String(period.beforeMs))
