@@ -65,6 +65,7 @@ import {
   paketSaving,
   paketVersionsSince,
   paketsSaving,
+  salePaketsWithItems,
   type PaketSetPayload,
   type SalePaket,
 } from './paket.js';
@@ -1247,8 +1248,15 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
     Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
     op.timestamp,
   );
+  const pakets = await salePaketsWithItems(db, op.tenantId, payload.saleId, sale.soldAt, lines);
   const amounts = steps.map((step) =>
-    returnAmount({ total: sale.total, lines }, before.pieces, payload.lines, step),
+    returnAmount(
+      { total: sale.total, lines, pakets },
+      before.pieces,
+      payload.lines,
+      step,
+      before.amount,
+    ),
   );
   const amount = amounts.includes(payload.amount) ? payload.amount : amounts[0]!;
   if (payload.amount !== amount) {

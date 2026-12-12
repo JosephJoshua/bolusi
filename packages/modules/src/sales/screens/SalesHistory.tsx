@@ -753,6 +753,11 @@ function ReturnSaleStep({
         )}
       </View>
       <View style={styles.returnTotal}>
+        {sale.paketNote === null ? null : (
+          <Text style={styles.paketNote} testID={`${testID}.paketBroken`}>
+            {sale.paketNote}
+          </Text>
+        )}
         {/* The last line is what the counter acts on; any lines above it explain it. */}
         {sale.totals.map((total, index) => (
           <View key={total.key} style={styles.returnTotalRow}>
@@ -1085,6 +1090,7 @@ const styles = StyleSheet.create({
   returnTotalRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
   returnPartLabel: { ...type.body, color: color.textMuted },
+  paketNote: { ...type.caption, color: color.textMuted },
   returnPartAmount: { ...type.body, color: color.textMuted, marginLeft: 'auto' },
   returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600', marginLeft: 'auto' },
   cancelled: {

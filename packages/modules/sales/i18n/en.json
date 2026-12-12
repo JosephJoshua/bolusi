@@ -456,6 +456,7 @@
     "reasonHint": "Write why the sale is cancelled."
   },
   "return": {
+    "paketBroken": "The {amount} off for {name} no longer applies: it is no longer whole.",
     "title": "Return goods",
     "action": "Return goods",
     "hint": "Damaged items go to Rusak, the rest back into stock.",

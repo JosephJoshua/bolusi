@@ -7,7 +7,7 @@ import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_SERVICES } from '../inventory/demo-services.js';
 import { DAY_MS, DEFAULT_BON_DAYS, DEFAULT_CASH_ROUNDING, SALES_PERMISSION } from './constants.js';
 import { learnedItems, orderWordKey } from './order-words.js';
-import { paketSaving, paketsSaving, type SalePaket } from './paket.js';
+import { paketSaving, paketsSaving, type PaketItem, type SalePaket } from './paket.js';
 import {
   priceCategoriesBasisOf,
   type CategoryPrice,
@@ -754,7 +754,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       };
       const discountOf = (): { amount: number; reason: string } | null =>
         (input['discount'] as { amount: number; reason: string } | null | undefined) ?? null;
-      const paketsOf = (): SalePaket[] => {
+      const paketsOf = (): (SalePaket & { items: PaketItem[] })[] => {
         const customerId = input['customerId'] as string | null;
         const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
         const priceOf = (itemId: string): number | null =>
@@ -766,7 +766,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           const saving = paket === undefined ? null : paketSaving(paket, priceOf);
           return paket === undefined || saving === null
             ? []
-            : [{ paketId, name: paket.name, count, saving }];
+            : [{ paketId, name: paket.name, count, saving, items: [...paket.items] }];
         });
       };
       const totalOf = (): number =>
@@ -892,7 +892,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
         const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
-        const amount = returnAmount(sale, before, lines, roundingStep);
+        const amount = returnAmount(sale, before, lines, roundingStep, sale.returnedAmount);
         const returnId = `return-${sale.id}-${String(sale.returns.length + 1)}`;
         deps.cancel?.({ id: sale.id, saleNumber: sale.saleNumber, total: amount });
         recorded.set(sale.id, {

@@ -36,7 +36,13 @@ import type { SalesDatabase } from './schema.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingAt } from './cash-rounding.js';
 import { claimDeadline, returnDeadline } from './arrived-late.js';
-import { paketsAt, type Paket, type SalePaket } from './paket.js';
+import {
+  paketsAt,
+  salePaketsWithItems,
+  type Paket,
+  type PaketItem,
+  type SalePaket,
+} from './paket.js';
 import { learnedItems, orderWordKey, type LearnedWord } from './order-words.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -800,8 +806,11 @@ export interface SaleRow {
   readonly discountReason: string | null;
   /** "Pembulatan" of a sale paid all in cash; negative rounds down, 0 when none. */
   readonly rounding: number;
-  /** "Paket": the pakets its lines made up, each with what one saved; already off the total. */
-  readonly pakets: readonly SalePaket[];
+  /**
+   * "Paket": the pakets its lines made up, each with what one saved (already off the total) and its
+   * items as they stood when it sold.
+   */
+  readonly pakets: readonly (SalePaket & { readonly items: readonly PaketItem[] })[];
   /** Left owing on bon when it was rung up; 0 when paid in full. */
   readonly bon: number;
   readonly pieces: number;
@@ -852,13 +861,13 @@ async function saleHandler(
     .where('tenantId', '=', qctx.tenantId)
     .orderBy('position')
     .execute();
-  const pakets = await qctx.db
-    .selectFrom('salesSalePakets')
-    .select(['paketId', 'name', 'count', 'saving'])
-    .where('saleId', '=', input.saleId)
-    .where('tenantId', '=', qctx.tenantId)
-    .orderBy('position')
-    .execute();
+  const pakets = await salePaketsWithItems(
+    qctx.db,
+    qctx.tenantId,
+    input.saleId,
+    Number(sale.soldAt),
+    lines.map((line) => ({ itemId: line.itemId, unitPrice: Number(line.unitPrice) })),
+  );
   const customer =
     sale.customerId === null
       ? undefined
@@ -962,12 +971,7 @@ async function saleHandler(
         discount: Number(sale.discount),
         discountReason: sale.discountReason,
         rounding: Number(sale.rounding),
-        pakets: pakets.map((paket) => ({
-          paketId: paket.paketId,
-          name: paket.name,
-          count: Number(paket.count),
-          saving: Number(paket.saving),
-        })),
+        pakets,
         bon: Number(sale.bon),
         pieces: Number(sale.pieces),
         soldBy: sale.soldBy,

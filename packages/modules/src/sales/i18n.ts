@@ -378,6 +378,7 @@ export const SALES_KEYS = [
   'sales.claim.reasonLine',
   'sales.history.openSale',
   'sales.return.title',
+  'sales.return.paketBroken',
   'sales.return.action',
   'sales.return.hint',
   'sales.return.sold',

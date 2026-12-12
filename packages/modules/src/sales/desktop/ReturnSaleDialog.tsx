@@ -33,6 +33,15 @@ export function ReturnSaleDialog({
           {/* The amount stays in view however long the list of items is: labels left, amounts in
               one right-aligned column, so the lines read as a sum. */}
           <span className="mr-auto grid grid-cols-[auto_auto] items-baseline gap-x-3">
+            {/* Why the refund is smaller, right over it. */}
+            {sale.paketNote === null ? null : (
+              <span
+                className="col-span-2 max-w-[360px] pb-1 text-small text-text-muted"
+                data-testid={`${testId}.paketBroken`}
+              >
+                {sale.paketNote}
+              </span>
+            )}
             {sale.totals.map((total, index) => {
               const last = index === sale.totals.length - 1;
               return (

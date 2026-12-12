@@ -456,6 +456,7 @@
     "reasonHint": "Tulis alasan pembatalan."
   },
   "return": {
+    "paketBroken": "Potongan {name} {amount} tidak berlaku karena paketnya tidak utuh lagi.",
     "title": "Retur barang",
     "action": "Retur barang",
     "hint": "Barang yang rusak masuk ke Rusak, yang lain kembali ke stok.",
