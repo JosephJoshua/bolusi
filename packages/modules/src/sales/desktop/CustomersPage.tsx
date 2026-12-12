@@ -484,38 +484,35 @@ function CustomerPane({
                       <Fact
                         label={tsales('sales.deposit.label')}
                         value={
-                          <>
-                            {row.deposit > 0
-                              ? formatMoney(row.deposit)
-                              : tsales('sales.deposit.none')}
-                            {row.deposit > 0 && deposits.giveBack ? (
-                              <span className="mt-1 block">
-                                <Button
-                                  variant="text"
-                                  edge="start"
-                                  label={tsales('sales.deposit.giveBack')}
-                                  onClick={() => {
-                                    say(null);
-                                    setTask('depositBack');
-                                  }}
-                                  data-testid={`${pane}.deposit.back`}
-                                />
-                              </span>
-                            ) : null}
-                          </>
+                          row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')
                         }
                         action={
-                          deposits.take ? (
-                            <Button
-                              variant="text"
-                              label={tsales('sales.deposit.take')}
-                              onClick={() => {
-                                say(null);
-                                setTask('depositTake');
-                              }}
-                              data-testid={`${pane}.deposit.take`}
-                            />
-                          ) : undefined
+                          <span className="flex flex-wrap justify-end gap-x-3">
+                            {row.deposit > 0 && deposits.giveBack ? (
+                              <Button
+                                variant="text"
+                                label={tsales('sales.deposit.giveBack')}
+                                onClick={() => {
+                                  say(null);
+                                  setTask('depositBack');
+                                }}
+                                data-testid={`${pane}.deposit.back`}
+                              />
+                            ) : null}
+                            {deposits.take ? (
+                              <Button
+                                variant="text"
+                                label={tsales(
+                                  row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
+                                )}
+                                onClick={() => {
+                                  say(null);
+                                  setTask('depositTake');
+                                }}
+                                data-testid={`${pane}.deposit.take`}
+                              />
+                            ) : null}
+                          </span>
                         }
                         wide
                         testId={`${pane}.deposit`}
@@ -685,6 +682,7 @@ function CustomerPane({
                 <DepositDialog
                   mode={task === 'depositTake' ? 'take' : 'back'}
                   customer={row}
+                  left={row.deposit}
                   onClose={() => setTask('none')}
                   onDone={() => {
                     say(task === 'depositTake' ? 'sales.deposit.taken' : 'sales.deposit.givenBack');

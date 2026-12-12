@@ -9,12 +9,11 @@ import { StyleSheet, View } from 'react-native';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { tm } from '../../money/i18n.js';
 import { digitsText } from '../../money/payment-entry.js';
-import { RefundStep } from '../../money/screens/KasSteps.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
-import { depositTarget, useDepositTake } from '../customer-deposit.js';
+import { backHint, useDepositGiveBack, useDepositTake } from '../customer-deposit.js';
 import { useCustomer } from '../customer-page.js';
 import { tsales } from '../i18n.js';
 
@@ -63,78 +62,107 @@ function TakeStep({ chrome, customerId, onDone, testID }: DepositStepProps): Rea
       testID={testID}
     >
       {name === null ? null : <Text style={styles.heading}>{name}</Text>}
-      <Text style={styles.muted}>{tsales('sales.deposit.explain')}</Text>
       <View style={styles.gap}>
-        <TextInput
-          label={tsales('sales.deposit.amount')}
-          prefix={tm('money.pay.currency')}
-          value={digitsText(form.digits)}
-          onChangeText={form.setDigits}
-          keyboardType="number-pad"
-          selectTextOnFocus
-          testID={`${testID}.amount`}
+        <PaymentLines
+          lines={form.lines}
+          entry={form.entry}
+          accounts={form.accounts}
+          onChange={form.setLines}
+          newKey={form.newKey}
+          testID={`${testID}.pay`}
         />
       </View>
-      {form.amount > 0 ? (
-        <View style={styles.gap}>
-          <PaymentLines
-            lines={form.lines}
-            entry={form.entry}
-            accounts={form.accounts}
-            onChange={form.setLines}
-            newKey={form.newKey}
-            testID={`${testID}.pay`}
-          />
-        </View>
-      ) : null}
     </FlowScreen>
   );
 }
 
-/** "Kembalikan titipan": what is left goes back, as any refund does. */
-export function DepositBackStep({
-  chrome,
-  customerId,
-  onDone,
-  testID,
-}: DepositStepProps): React.JSX.Element {
+/** "Kembalikan titipan": what is left, or part of it, back in cash with why. */
+export function DepositBackStep(props: DepositStepProps): React.JSX.Element {
   const money = useCustomerMoneyRuntime();
+  return (
+    <MoneyRuntimeProvider runtime={money}>
+      <BackStep {...props} />
+    </MoneyRuntimeProvider>
+  );
+}
+
+function BackStep({ chrome, customerId, onDone, testID }: DepositStepProps): React.JSX.Element {
   const { say } = useDoneNote();
   const customer = useCustomer(customerId);
   const row = customer.status === 'ready' ? customer.data : null;
-  if (row === null) {
-    return (
-      <FlowScreen
-        chrome={chrome}
-        title={tsales('sales.deposit.giveBack')}
-        onBack={onDone}
-        busy
-        errorCode={null}
-        onClearError={() => undefined}
-        testID={testID}
-      >
-        {null}
-      </FlowScreen>
-    );
-  }
+  const form = useDepositGiveBack(customerId, row?.deposit ?? 0, () => {
+    say(tsales('sales.deposit.givenBack'));
+    onDone();
+  });
   return (
-    <MoneyRuntimeProvider runtime={money}>
-      <RefundStep
-        chrome={chrome}
-        target={depositTarget(row)}
-        onDone={() => {
-          say(tsales('sales.deposit.givenBack'));
-          onDone();
-        }}
-        onCancel={onDone}
-        testID={testID}
-      />
-    </MoneyRuntimeProvider>
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.deposit.backTitle')}
+      onBack={onDone}
+      primaryLabel={
+        form.amount > 0
+          ? tsales('sales.deposit.backSave', { amount: formatMoney(form.amount) })
+          : tsales('sales.deposit.backSaveEmpty')
+      }
+      onPrimary={form.submit}
+      primaryDisabled={form.problem !== null}
+      primaryHint={backHint(form) ?? undefined}
+      busy={row === null || form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      {row === null ? null : (
+        <>
+          <Text style={styles.heading}>{row.name}</Text>
+          <View style={styles.left}>
+            <Text style={styles.leftLabel}>{tsales('sales.deposit.label')}</Text>
+            <Text style={styles.leftValue} testID={`${testID}.left`}>
+              {formatMoney(form.left)}
+            </Text>
+          </View>
+          <View style={styles.gap}>
+            <TextInput
+              label={tsales('sales.deposit.backAmount')}
+              prefix={tm('money.pay.currency')}
+              value={digitsText(form.digits)}
+              onChangeText={form.setDigits}
+              keyboardType="number-pad"
+              selectTextOnFocus
+              errorMessage={
+                form.problem === 'tooMuch'
+                  ? tsales('sales.deposit.backTooMuch', { amount: formatMoney(form.left) })
+                  : undefined
+              }
+              testID={`${testID}.amount`}
+            />
+            <Text style={styles.muted}>{tsales('sales.deposit.backCash')}</Text>
+          </View>
+          <View style={styles.gap}>
+            <TextInput
+              label={tsales('sales.deposit.backReason')}
+              value={form.reason}
+              onChangeText={form.setReason}
+              testID={`${testID}.reason`}
+            />
+          </View>
+        </>
+      )}
+    </FlowScreen>
   );
 }
 
 const styles = StyleSheet.create({
   heading: { ...type.title, color: color.text },
-  muted: { ...type.body, color: color.textMuted, marginTop: space.xs },
+  left: {
+    marginTop: space.md,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+  },
+  leftLabel: { ...type.body, color: color.textMuted },
+  leftValue: { ...type.bodyBold, color: color.text },
+  muted: { ...type.caption, color: color.textMuted, marginTop: space.xs },
   gap: { marginTop: space.lg },
 });

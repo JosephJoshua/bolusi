@@ -1122,7 +1122,14 @@ checked by the server, and the whole sale works offline.
   sale, one without a phone, or one bon above the limit; several offline sales that add up past
   it are counted on read and listed in Perlu dicek ("Pelanggan lewat batas bon") for owners and
   Manajer. What is owed is the sale's open balance in Kas, paid back there under the customer's
-  name. The receipt, WhatsApp text and Riwayat show the Bon line. "Batalkan penjualan" in
+  name. The receipt, WhatsApp text and Riwayat show the Bon line. "Titipan uang" (2026-12-12):
+  a named customer with a phone leaves money with one store from their page (any method), and
+  it pays their later sales there as the "Titipan" method, never past what is left; the server
+  refuses it for anyone else's sale and for more than is left as of the op (offline overspend
+  stays owed). It sits on a per-customer deposit document on `receivable`, so it is never
+  "Lebih bayar". Giving it back is a cash refund needing the refund permission and limit; a
+  deposit already spent cannot be cancelled; a returned item paid from it may go back to it.
+  "Batalkan penjualan" in
   Riwayat takes a sale back with a reason until the paid drawer is counted (any count after
   the sale; any drawer when nothing was paid in cash). Owners, and Manajer within their refund
   limit, do it after a confirm; others ask one of them. The pieces go back to stock and the

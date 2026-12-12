@@ -657,18 +657,25 @@
     "copyBuyer": "Untuk pembeli"
   },
   "deposit": {
-    "label": "Titipan uang",
-    "left": "Titipan {amount}",
+    "label": "Sisa titipan",
     "none": "Tidak ada",
     "take": "Terima titipan",
-    "giveBack": "Kembalikan titipan",
+    "add": "Tambah",
+    "giveBack": "Kembalikan",
     "title": "Terima titipan",
-    "amount": "Jumlah titipan",
     "amountHint": "Isi jumlah yang dititipkan.",
     "save": "Simpan titipan {amount}",
     "saveEmpty": "Simpan titipan",
     "taken": "Titipan diterima.",
-    "givenBack": "Titipan dikembalikan.",
-    "explain": "Uang yang dititipkan dapat digunakan untuk belanja di toko ini atau diambil kembali."
+    "backTitle": "Kembalikan titipan",
+    "backAmount": "Jumlah dikembalikan",
+    "backReason": "Alasan",
+    "backSave": "Kembalikan {amount}",
+    "backSaveEmpty": "Kembalikan titipan",
+    "backAmountHint": "Isi jumlah yang dikembalikan.",
+    "backTooMuch": "Melebihi sisa titipan {amount}.",
+    "backReasonHint": "Tulis alasannya.",
+    "backCash": "Dikembalikan tunai dari laci.",
+    "givenBack": "Titipan dikembalikan."
   }
 }

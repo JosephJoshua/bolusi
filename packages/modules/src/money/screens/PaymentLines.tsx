@@ -38,6 +38,7 @@ import {
   pickedAccount,
   paidByQr,
   paymentMethods,
+  rupiah,
   DEPOSIT_METHOD,
   type PaymentDeposit,
   type PaymentEntry,
@@ -147,6 +148,12 @@ export function PaymentLines({
                 onChange={(picked) =>
                   set(line.key, {
                     account: picked,
+                    // From the deposit, never more than is left of it.
+                    ...(picked === DEPOSIT_METHOD && deposit !== null
+                      ? (rupiah(line.amount) ?? 0) > deposit.left
+                        ? { amount: String(deposit.left) }
+                        : {}
+                      : {}),
                     tendered: '',
                     reference: '',
                     qr: undefined,

@@ -657,18 +657,25 @@
     "copyBuyer": "Buyer copy"
   },
   "deposit": {
-    "label": "Deposit",
-    "left": "Deposit {amount}",
+    "label": "Deposit left",
     "none": "None",
     "take": "Take a deposit",
-    "giveBack": "Give the deposit back",
+    "add": "Add",
+    "giveBack": "Give back",
     "title": "Take a deposit",
-    "amount": "Deposit amount",
     "amountHint": "Enter the amount left with the store.",
     "save": "Save deposit {amount}",
     "saveEmpty": "Save deposit",
     "taken": "Deposit taken.",
-    "givenBack": "Deposit given back.",
-    "explain": "Money left with the store pays for purchases here or is taken back later."
+    "backTitle": "Give the deposit back",
+    "backAmount": "Amount given back",
+    "backReason": "Reason",
+    "backSave": "Give back {amount}",
+    "backSaveEmpty": "Give the deposit back",
+    "backAmountHint": "Enter the amount given back.",
+    "backTooMuch": "More than the deposit left, {amount}.",
+    "backReasonHint": "Write the reason.",
+    "backCash": "Given back in cash from the drawer.",
+    "givenBack": "Deposit given back."
   }
 }
