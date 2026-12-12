@@ -171,6 +171,7 @@ export const MONEY_KEYS = [
   'money.refusal.referenceRequired',
   'money.refusal.replacementNotFound',
   'money.refusal.refundAboveCredit',
+  'money.refusal.refundAwaitsOwner',
   'money.refusal.notCharged',
   'money.refusal.refundAbovePaid',
   'money.refusal.paymentRefunded',

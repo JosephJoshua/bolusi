@@ -153,6 +153,12 @@ repair cancelled, so cancelling is an owner decision, as in the old system.
 - **Owners see every cancel:** a "Dibatalkan" view on the board, for owners
   only, lists each cancel with who, when, reason and fee, and flags a fee that
   differs from the store's.
+- **Money paid after a cancel waits for an owner (2026-12-12):** a counter that
+  was offline can hand over and take the bill of a servisan an owner already
+  cancelled. The cancel stands and the payment is kept, which leaves the
+  servisan overpaid. The server flags that payment to Perlu dicek ("Dibayar
+  setelah batal"), and until an owner marks it checked only
+  someone with the refund permission gives that servisan's money back.
 - **Discounts are owners' too:** any line that lowers a price (a discount, or a
   negative adjustment) needs an owner, at intake or later. Counter staff and
   technicians can still raise a price or propose a part or labour; the counter
@@ -1134,8 +1140,10 @@ checked by the server, and the whole sale works offline.
   Riwayat takes a sale back with a reason until the paid drawer is counted (any count after
   the sale; any drawer when nothing was paid in cash). Owners, and Manajer within their refund
   limit, do it after a confirm; others ask one of them. The pieces go back to stock and the
-  sale's charge comes off, so what was paid waits as money to give back: cash from the sale
-  ("Kembalikan tunai"), QRIS, EDC or transfer by an owner from Kas. A cancelled sale stays in
+  sale's charge comes off, so what was paid waits as money to give back: QRIS, EDC or
+  transfer by an owner from Kas. Cash goes back from its drawer in the same confirm when the
+  person may refund (2026-12-12); "Kembalikan tunai" on the sale stays for a decided request
+  and for anything that step could not hand back. A cancelled sale stays in
   Riwayat, marked, and leaves the day's takings, reports and the customer's purchases.
   "Retur barang" in Riwayat takes some pieces of a sale back with a reason: each goes to stock,
   or to Rusak when damaged, and its share of the total (after any discount) comes off the sale

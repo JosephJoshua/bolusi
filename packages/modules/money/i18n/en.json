@@ -48,6 +48,7 @@
     "alreadyVoided": "This payment is already cancelled.",
     "replacementNotFound": "Its replacement payment wasn’t found.",
     "refundAboveCredit": "That’s more than the customer overpaid. Ask an owner.",
+    "refundAwaitsOwner": "A payment on this repair must be checked by an owner first. Ask an owner.",
     "notCharged": "The bill isn’t recorded yet. Ask an owner to give the money back.",
     "refundAbovePaid": "That’s more than the customer paid.",
     "paymentRefunded": "That money was already given back to the customer, so the payment can’t be cancelled.",
