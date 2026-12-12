@@ -1018,6 +1018,8 @@ for (const [width, height] of [
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.check')).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-${size}`);
     // An overdue bill, partly paid, and the dialog that pays the rest.
     await page.getByTestId('purchasing.desk.billFilter.overdue').click();
@@ -1027,6 +1029,10 @@ for (const [width, height] of [
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.payments')).toBeVisible();
+    // The click lands on the row's nota line, which ends in "…" where the fonts run wide: its
+    // tooltip would sit over the row in the shot. The pointer leaves the table first.
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-paid-part-${size}`);
     await page.getByTestId('purchasing.desk.bill.pay').click();
     await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
