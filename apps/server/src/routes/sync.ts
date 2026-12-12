@@ -190,9 +190,10 @@ export function createSyncRouter(deps: ServerDeps) {
         const device = requireDevice(c);
         const body = c.req.valid('json');
         const t = deps.now();
+        const deviceKey = `person-pin-device:${device.deviceId}`;
         enforce(
           deps.identityRateStore.hit(
-            `person-pin-device:${device.deviceId}`,
+            deviceKey,
             IDENTITY_LIMITS.personPinPerDevice.limit,
             IDENTITY_LIMITS.personPinPerDevice.windowMs,
             t,
@@ -234,6 +235,8 @@ export function createSyncRouter(deps: ServerDeps) {
           IDENTITY_LIMITS.personPinFailPerUserDevice.windowMs,
           t,
         );
+        // A right PIN guessed nothing: a busy counter where staff take turns all day never locks.
+        deps.identityRateStore.refund(deviceKey, IDENTITY_LIMITS.personPinPerDevice.windowMs, t);
         const result: PersonSessionResponse = await deps.forTenant(device.tenantId, async (db) => {
           const session = await mintPersonSession(db, {
             tenantId: device.tenantId,
@@ -262,9 +265,10 @@ export function createSyncRouter(deps: ServerDeps) {
         const device = requireDevice(c);
         const body = c.req.valid('json');
         const t = deps.now();
+        const deviceKey = `person-pin-device:${device.deviceId}`;
         enforce(
           deps.identityRateStore.hit(
-            `person-pin-device:${device.deviceId}`,
+            deviceKey,
             IDENTITY_LIMITS.personPinPerDevice.limit,
             IDENTITY_LIMITS.personPinPerDevice.windowMs,
             t,
@@ -293,6 +297,7 @@ export function createSyncRouter(deps: ServerDeps) {
             });
           },
         );
+        deps.identityRateStore.refund(deviceKey, IDENTITY_LIMITS.personPinPerDevice.windowMs, t);
         return c.json(result);
       })
       .delete('/person-session', async (c) => {
