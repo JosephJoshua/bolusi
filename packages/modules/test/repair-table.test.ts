@@ -1,4 +1,5 @@
 // The servisan table's facets and sorts, as pure rules: one meaning for a queue and for search.
+import { storeTime } from '@bolusi/schemas';
 import { describe, expect, test } from 'vitest';
 
 import type { TicketSummaryRow } from '../src/repair/queries.js';
@@ -14,7 +15,7 @@ import {
   tableSort,
 } from '../src/repair/table.js';
 
-const NOW = new Date(2026, 9, 27, 15, 30).getTime();
+const NOW = storeTime(2026, 10, 27, 15, 30);
 
 function row(overrides: Partial<TicketSummaryRow>): TicketSummaryRow {
   return {
@@ -54,8 +55,8 @@ describe('servisan table rules', () => {
     expect(presetRange('last7', NOW)).toEqual({ from: '2026-10-21', to: '2026-10-27' });
     expect(presetRange('thisMonth', NOW)).toEqual({ from: '2026-10-01', to: '2026-10-27' });
     const { from, before } = dayRangeBounds({ from: '2026-10-27', to: '2026-10-27' });
-    expect(from).toBe(new Date(2026, 9, 27).getTime());
-    expect(before).toBe(new Date(2026, 9, 28).getTime());
+    expect(from).toBe(storeTime(2026, 10, 27));
+    expect(before).toBe(storeTime(2026, 10, 28));
   });
 
   test('a queue filter keeps the queue and adds only the facets it can use', () => {

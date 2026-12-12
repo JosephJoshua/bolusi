@@ -22,9 +22,9 @@
     "opnameApproved": "Stok opname disetujui",
     "opnameRejected": "Stok opname dibatalkan",
     "opnameStockAdjusted": "Stok disesuaikan dari stok opname",
-    "stockDamaged": "Sparepart dipindah ke Rusak",
-    "rusakRestored": "Sparepart dikembalikan dari Rusak",
-    "stockReturned": "Sparepart diretur ke supplier",
+    "stockDamaged": "Barang dipindah ke Rusak",
+    "rusakRestored": "Barang dikembalikan dari Rusak",
+    "stockReturned": "Barang diretur ke supplier",
     "minimumSet": "Stok minimum diubah",
     "openingCostSet": "Modal awal diisi",
     "transferArrivalVoided": "Penerimaan kiriman dibatalkan",
@@ -49,7 +49,7 @@
     "serviceNoStock": "Jasa tidak memiliki stok.",
     "serviceKindFixed": "Barang tidak dapat dipindah antara Jasa dan barang berstok.",
     "servicePart": "Kategori Jasa tidak dapat berisi sparepart.",
-    "rusakNeedsProof": "Sparepart rusak perlu catatan atau foto.",
+    "rusakNeedsProof": "Barang rusak perlu catatan atau foto.",
     "moreThanTaken": "Jumlah melebihi yang diambil untuk servisan ini.",
     "wrongUse": "Data servisan tidak cocok. Coba lagi.",
     "categoryNotFound": "Kategori ini tidak ada.",
@@ -61,7 +61,7 @@
     "transferMismatch": "Data kiriman tidak sesuai.",
     "transferCancelled": "Kiriman ini sudah dibatalkan toko pengirim.",
     "sameStore": "Pilih toko lain sebagai tujuan.",
-    "notOnTransfer": "Sparepart ini tidak ada di kiriman.",
+    "notOnTransfer": "Barang ini tidak ada di kiriman.",
     "moreThanSent": "Jumlah melebihi yang dikirim.",
     "nothingToCancel": "Kiriman ini tidak dapat dibatalkan karena sebagian sudah diterima.",
     "nothingToSettle": "Jumlah melebihi yang belum sampai.",
@@ -90,19 +90,19 @@
     "overStockLossLimit": "Selisih melebihi batas Anda. Minta persetujuan pemilik.",
     "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan.",
     "notCounted": "Harga modal awal hanya untuk stok hasil hitung.",
-    "openingCostTaken": "Sparepart ini sudah memiliki modal di toko ini.",
+    "openingCostTaken": "Barang ini sudah memiliki modal di toko ini.",
     "stockMovedOn": "Sebagian barang ini sudah terpakai atau dipindahkan, jadi penerimaannya tidak dapat dibatalkan.",
-    "notReversed": "Sparepart dari penerimaan ini belum dikeluarkan dari stok.",
+    "notReversed": "Barang dari penerimaan ini belum dikeluarkan dari stok.",
     "alreadyVoided": "Penerimaan ini sudah dibatalkan.",
-    "priceAfterArrival": "Harga kirim tidak dapat diubah karena sparepart ini sudah diterima dengan harganya.",
-    "costFromSender": "Harga sparepart ini mengikuti harga dari toko pengirim.",
+    "priceAfterArrival": "Harga kirim tidak dapat diubah karena barang ini sudah diterima dengan harganya.",
+    "costFromSender": "Harga barang ini mengikuti harga dari toko pengirim.",
     "arrivalBeforeSent": "Perkiraan tiba tidak boleh sebelum tanggal kirim.",
     "requestNotFound": "Permintaan barang ini tidak ditemukan.",
     "requestClosed": "Permintaan ini sudah dijawab atau dibatalkan.",
     "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya.",
     "barcodeNotShops": "Kode ini bukan barcode toko untuk barang ini.",
     "hasBarcode": "Barang ini sudah memiliki barcode.",
-    "notInStock": "Belum semua sparepart masuk ke stok."
+    "notInStock": "Belum semua barang masuk ke stok."
   },
   "list": {
     "requested": "{count} sudah diminta",
@@ -452,7 +452,7 @@
       "emptyAll": "Belum ada kiriman antar toko.",
       "to": "Ke {store}",
       "from": "Dari {store}",
-      "parts": "{count} sparepart",
+      "parts": "{count} barang",
       "progress": "{arrived} dari {sent} sampai",
       "progressUnit": "sampai",
       "pick": "Pilih kiriman untuk melihat detailnya.",
@@ -471,7 +471,7 @@
       "sent": "Dikirim {date} oleh {name}",
       "sentAt": "Dikirim {date}",
       "cancelled": "Dibatalkan {date} oleh {name}",
-      "lines": "Sparepart",
+      "lines": "Barang",
       "arrivedOf": "{arrived} dari {sent} sampai",
       "missing": "{count} belum sampai",
       "extra": "Lebih {count}",
@@ -482,7 +482,7 @@
       "line": "{name} × {qty}",
       "backCount": "{count} kembali ke stok",
       "lostCount": "{count} hilang",
-      "entry": "{label}: {count} sparepart",
+      "entry": "{label}: {count} pcs",
       "arrivalVoided": "Penerimaan dibatalkan",
       "voidedBadge": "Dibatalkan",
       "voidReason": "Alasan: {reason}"
@@ -502,22 +502,22 @@
     },
     "cancel": {
       "title": "Batalkan kiriman ini?",
-      "message": "Semua sparepart kembali ke stok toko ini."
+      "message": "Semua barang kembali ke stok toko ini."
     },
     "form": {
-      "title": "Kirim sparepart",
+      "title": "Kirim barang",
       "store": "Toko tujuan",
       "noStores": "Belum ada toko lain di usaha ini.",
       "pickStore": "Pilih toko tujuan",
       "storeSearchHint": "Cari nama toko",
-      "lines": "Sparepart",
-      "addPart": "Tambah sparepart",
-      "noParts": "Belum ada sparepart.",
+      "lines": "Barang",
+      "addPart": "Tambah barang",
+      "noParts": "Belum ada barang.",
       "remove": "Hapus",
       "qty": "Jumlah",
       "note": "Catatan (opsional)",
       "send": "Kirim",
-      "pickFirst": "Pilih toko tujuan dan sparepart terlebih dahulu.",
+      "pickFirst": "Pilih toko tujuan dan barang terlebih dahulu.",
       "stockLeaves": "Stok toko ini langsung berkurang."
     },
     "receive": {
@@ -544,7 +544,7 @@
       "overCaption": "Dikurangi dari stok toko ini"
     },
     "done": {
-      "sent": "Sparepart dikirim.",
+      "sent": "Barang dikirim.",
       "received": "Barang masuk ke stok.",
       "cancelled": "Kiriman dibatalkan.",
       "settled": "Kiriman diselesaikan.",
@@ -576,14 +576,14 @@
     "voidArrival": {
       "action": "Batalkan penerimaan terakhir",
       "title": "Batalkan penerimaan",
-      "hint": "Stok toko ini berkurang {count} dan kiriman kembali menunggu sparepart ini.",
+      "hint": "Stok toko ini berkurang {count} dan kiriman kembali menunggu barang ini.",
       "reason": "Alasan",
       "reasonFirst": "Tulis alasan terlebih dahulu.",
       "confirm": "Batalkan penerimaan"
     }
   },
   "pick": {
-    "title": "Pilih sparepart",
+    "title": "Pilih barang",
     "searchHint": "Cari nama atau kode",
     "clear": "Hapus pencarian",
     "scan": "Pindai",
@@ -778,7 +778,7 @@
         "count": "Jumlah",
         "rusak": "Rusak"
       },
-      "instruction": "Tulis jumlah yang ada di toko, 0 jika tidak ada. Sparepart rusak ditulis di kolom Rusak.",
+      "instruction": "Tulis jumlah yang ada di toko, 0 jika tidak ada. Barang rusak ditulis di kolom Rusak.",
       "countedBy": "Dihitung oleh",
       "typedBy": "Diketik oleh",
       "type": "Ketik dari lembar",
@@ -799,7 +799,7 @@
       "goOn": "Lanjut ke barang berikutnya",
       "rusak": "Jumlah rusak",
       "rusakAdd": "Hitung yang rusak",
-      "rusakHint": "Sparepart rusak yang disimpan terpisah."
+      "rusakHint": "Barang rusak yang disimpan terpisah."
     },
     "unapplied": {
       "mine": "{count} perubahan stok belum diterapkan.",
@@ -858,13 +858,13 @@
       "title": "Pindah ke Rusak",
       "save": "Pindahkan",
       "action": "Pindah ke Rusak",
-      "done": "Sparepart dipindah ke Rusak."
+      "done": "Barang dipindah ke Rusak."
     },
     "fromRusak": {
       "title": "Kembalikan ke stok",
       "save": "Kembalikan",
       "action": "Kembalikan dari Rusak",
-      "done": "Sparepart dikembalikan ke stok."
+      "done": "Barang dikembalikan ke stok."
     }
   },
   "many": {
@@ -1063,7 +1063,7 @@
   },
   "request": {
     "section": "Permintaan",
-    "new": "Minta sparepart",
+    "new": "Minta barang",
     "qty": "{count} pcs",
     "asked": "Diminta {date} oleh {name}",
     "closed": {
@@ -1078,20 +1078,20 @@
       "declined": "Ditolak",
       "withdrawn": "Dibatalkan"
     },
-    "emptyList": "Belum ada permintaan sparepart.",
+    "emptyList": "Belum ada permintaan barang.",
     "searchShort": "Cari permintaan",
     "pick": "Pilih permintaan untuk melihat detailnya.",
     "form": {
-      "title": "Minta sparepart",
+      "title": "Minta barang",
       "store": "Minta dari",
       "pickStore": "Pilih toko",
       "fillLow": "Isi dari Hampir habis",
-      "noneLow": "Tidak ada sparepart yang hampir habis.",
-      "filled": "{count} sparepart ditambahkan.",
+      "noneLow": "Tidak ada barang yang hampir habis.",
+      "filled": "{count} barang ditambahkan.",
       "onHand": "Stok di sini {count}",
       "send": "Kirim permintaan",
       "pickStoreFirst": "Pilih toko terlebih dahulu.",
-      "addPartFirst": "Tambah sparepart terlebih dahulu.",
+      "addPartFirst": "Tambah barang terlebih dahulu.",
       "notAsked": "{name} tidak ada di permintaan. Hapus dari Kiriman ini.",
       "overAsked": "{name} diminta {count}. Kirim paling banyak {count}.",
       "nothingMoves": "Stok berpindah setelah {store} mengirimnya.",
@@ -1100,7 +1100,7 @@
       "waitingMany": "Ditunggu {count} servisan"
     },
     "detail": {
-      "lines": "Sparepart",
+      "lines": "Barang",
       "line": "Stok di sini {onHand}",
       "lineOut": "Diminta {qty}",
       "reason": "Alasan: {reason}",
@@ -1111,13 +1111,13 @@
       "asked": "Diminta {qty}"
     },
     "action": {
-      "send": "Kirim sparepart",
+      "send": "Kirim barang",
       "decline": "Tolak",
       "withdraw": "Batalkan permintaan"
     },
     "withdraw": {
       "title": "Batalkan permintaan ini?",
-      "message": "{store} tidak lagi diminta mengirim sparepart ini."
+      "message": "{store} tidak lagi diminta mengirim barang ini."
     },
     "decline": {
       "title": "Tolak permintaan",

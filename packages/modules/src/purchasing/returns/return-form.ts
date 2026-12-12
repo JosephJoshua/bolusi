@@ -211,7 +211,7 @@ export function returnChip(row: Pick<ReturnRow, 'open'>): {
     : { key: 'purchasing.return.stage.settled', icon: 'check', tone: 'success' };
 }
 
-/** "3 sparepart" once settled; "2 dari 3 masih di supplier" while some are out. */
+/** "3 pcs" once settled; "2 dari 3 masih di supplier" while some are out. */
 export function returnProgress(row: Pick<ReturnRow, 'sent' | 'open'>): string {
   return row.open === 0
     ? tp('purchasing.return.parts', { count: row.sent })

@@ -103,7 +103,7 @@ export const PURCHASING_CONFLICT_KEY = {
 
 export const PURCHASING_PERMISSION = {
   /**
-   * "Belanja sparepart": keep suppliers and order parts from them. Receiving what arrives is
+   * "Belanja barang": keep suppliers and order parts from them. Receiving what arrives is
    * `inventory.receive`, so a Kasir counts a delivery in without ordering (owner decision 2026-12-01).
    */
   buy: 'purchasing.buy',

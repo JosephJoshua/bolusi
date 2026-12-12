@@ -5,6 +5,7 @@
 // The file is written here, without a spreadsheet library: one worksheet of inline strings, a
 // header row that stays in sight with Excel's filter on it, and number formats for rupiah, counts
 // and dates. fflate zips it, on Hermes as in a browser.
+import { STORE_UTC_OFFSET_MS, storeClock } from '@bolusi/schemas';
 import { strToU8, zipSync } from 'fflate';
 
 /** What a cell holds; a column's kind decides how Excel shows and sorts it. */
@@ -68,17 +69,18 @@ export async function readEveryPage<T>(
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-/** The file's name: the list and when it was taken, `Barang 2026-12-09 14.05.xlsx`. */
-export function sheetFileName(title: string, at: Date): string {
+/** The file's name: the list and when it was taken on the store's clock, `Barang 2026-12-09 14.05.xlsx`. */
+export function sheetFileName(title: string, at: number): string {
   const two = (n: number): string => String(n).padStart(2, '0');
-  const day = `${String(at.getFullYear())}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  const clock = storeClock(at);
+  const day = `${String(clock.year)}-${two(clock.month)}-${two(clock.day)}`;
   const safe =
     title
       .replace(/[\\/:*?"<>|]+/g, ' ')
       .trim()
       .slice(0, 80)
       .trim() || 'Bolusi';
-  return `${safe} ${day} ${two(at.getHours())}.${two(at.getMinutes())}.xlsx`;
+  return `${safe} ${day} ${two(clock.hours)}.${two(clock.minutes)}.xlsx`;
 }
 
 // Characters of width one indent takes.
@@ -134,18 +136,9 @@ function columnName(index: number): string {
 const EXCEL_EPOCH_DAYS = 25569; // 1970-01-01 as an Excel serial day
 const DAY_MS = 86_400_000;
 
-/** A moment as an Excel serial in this device's time zone, as the screen shows it. */
+/** A moment as an Excel serial on the store's clock, as the screen shows it. */
 function serialOfTime(ms: number): number {
-  const at = new Date(ms);
-  const local = Date.UTC(
-    at.getFullYear(),
-    at.getMonth(),
-    at.getDate(),
-    at.getHours(),
-    at.getMinutes(),
-    at.getSeconds(),
-  );
-  return local / DAY_MS + EXCEL_EPOCH_DAYS;
+  return (ms + STORE_UTC_OFFSET_MS) / DAY_MS + EXCEL_EPOCH_DAYS;
 }
 
 function serialOfDay(day: string): number | null {

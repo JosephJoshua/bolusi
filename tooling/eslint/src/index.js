@@ -312,6 +312,39 @@ export default tseslint.config(
     },
   },
   {
+    // Calendar days and clock times are the store's (WIT), whatever time zone a device's clock is
+    // set to: `Date`'s local getters and setters follow the device instead, and a PC left on WIB
+    // showed clock-ins two hours early beside late minutes counted in WIT.
+    name: 'bolusi/store-clock',
+    files: ['**/*.{ts,tsx,js,jsx,mjs,cjs}'],
+    ignores: ['**/*.test.{ts,tsx,js}', '**/test/**', '**/e2e/**', '**/e2e-web/**', 'tooling/**'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...[
+          'getFullYear',
+          'getMonth',
+          'getDate',
+          'getDay',
+          'getHours',
+          'getMinutes',
+          'getTimezoneOffset',
+          'setFullYear',
+          'setMonth',
+          'setDate',
+          'setHours',
+          'setMinutes',
+          'toLocaleDateString',
+          'toLocaleTimeString',
+        ].map((property) => ({
+          property,
+          message:
+            'Read and build dates on the store clock: storeClock, storeTime, storeDayBounds or storeDayOf from @bolusi/schemas (UTC getters only on an instant already moved by the store offset).',
+        })),
+      ],
+    },
+  },
+  {
     name: 'bolusi/app-typed',
     files: [
       'apps/server/src/**/*.ts',

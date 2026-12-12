@@ -1,6 +1,8 @@
 // Number, currency, date formatting (07-i18n §5). This module is the single formatting
 // authority: UI code never calls `Intl` directly, and the shared ESLint config fails any
 // `new Intl.` outside this package. All inputs are ms-epoch integers or integer IDR.
+import { STORE_UTC_OFFSET_MS } from '@bolusi/schemas';
+
 import { getLocale } from './instance.js';
 import { INTL_LOCALE_TAG, type Locale } from './locale.js';
 import { t } from './t.js';
@@ -50,7 +52,12 @@ function dateFormatFor(locale: Locale): Intl.DateTimeFormat {
   const tag = tagFor(locale);
   let format = dateFormats.get(tag);
   if (format === undefined) {
-    format = new Intl.DateTimeFormat(tag, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    format = new Intl.DateTimeFormat(tag, {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
     dateFormats.set(tag, format);
   }
   return format;
@@ -60,7 +67,12 @@ function timeFormatFor(locale: Locale): Intl.DateTimeFormat {
   const tag = tagFor(locale);
   let format = timeFormats.get(tag);
   if (format === undefined) {
-    format = new Intl.DateTimeFormat(tag, { hour: '2-digit', minute: '2-digit', hour12: false });
+    format = new Intl.DateTimeFormat(tag, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'UTC',
+    });
     timeFormats.set(tag, format);
   }
   return format;
@@ -73,7 +85,11 @@ function timeFormatFor(locale: Locale): Intl.DateTimeFormat {
  * the next line whole instead of leaving "Rp" behind. The dot-matrix printer folds both back to ASCII.
  */
 export function formatMoney(amountIdr: number): string {
-  return moneyFormat.format(amountIdr).replace(/\s+/, '\u00A0').replace(/^-/, MINUS);
+  // `+ 0` turns -0 (a negated zero: `-paid` with nothing paid) into 0, which Intl prints unsigned.
+  return moneyFormat
+    .format(amountIdr + 0)
+    .replace(/\s+/, '\u00A0')
+    .replace(/^-/, MINUS);
 }
 
 /** A change in money: `+Rp 5.000` or `−Rp 5.000`. Zero has no sign. */
@@ -193,14 +209,23 @@ export function formatShortAmount(value: number): string {
   return formatNumber(Math.round(value));
 }
 
-/** ms-epoch → `14/07/2026`. Day-first in both locales (§5.2). Device timezone, no conversion. */
-export function formatDate(msEpoch: number): string {
-  return dateFormatFor(getLocale()).format(msEpoch).replace(NBSP, ' ');
+/**
+ * Dates and times read on the store's clock (WIT), whatever time zone the device's own clock is
+ * set to: the same day and hour the store day, Kas day and late minutes are counted in. The
+ * formatters work in UTC on the instant moved by the store's offset, which every engine supports.
+ */
+function onStoreClock(msEpoch: number): number {
+  return msEpoch + STORE_UTC_OFFSET_MS;
 }
 
-/** ms-epoch → `14.30` (id) / `14:30` (en). 24-hour clock (§5.2). */
+/** ms-epoch → `14/07/2026`, on the store's clock. Day-first in both locales (§5.2). */
+export function formatDate(msEpoch: number): string {
+  return dateFormatFor(getLocale()).format(onStoreClock(msEpoch)).replace(NBSP, ' ');
+}
+
+/** ms-epoch → `14.30` (id) / `14:30` (en), on the store's clock. 24-hour clock (§5.2). */
 export function formatTime(msEpoch: number): string {
-  return timeFormatFor(getLocale()).format(msEpoch).replace(NBSP, ' ');
+  return timeFormatFor(getLocale()).format(onStoreClock(msEpoch)).replace(NBSP, ' ');
 }
 
 /** ms-epoch → `14/07/2026 14.30` (§5.2). */

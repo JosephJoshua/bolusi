@@ -182,7 +182,7 @@ describe('sending', () => {
     }
   });
 
-  test('a cashier without "Kirim sparepart antar toko" cannot send', async () => {
+  test('a cashier without "Kirim barang antar toko" cannot send', async () => {
     const { a, b } = await twoStores(7303);
     const lcd = await addItem(a, 'LCD A', 3);
     await expectRefused(
@@ -469,10 +469,10 @@ describe('settling what did not arrive', () => {
       settled.map((entry) =>
         entry.key.endsWith(':lost')
           ? [
-              'Dicatat hilang: 1 sparepart',
+              'Dicatat hilang: 1 pcs',
               'LCD Redmi Note 10 + frame\u00a0×\u00a01\nSatu pecah di jalan',
             ]
-          : ['Kembali ke stok: 1 sparepart', 'LCD Redmi Note 10 + frame\u00a0×\u00a01'],
+          : ['Kembali ke stok: 1 pcs', 'LCD Redmi Note 10 + frame\u00a0×\u00a01'],
       ),
     );
     expect(settled).toHaveLength(2);

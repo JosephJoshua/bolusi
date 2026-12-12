@@ -22,7 +22,7 @@ export interface SummaryRow {
 export interface SummaryLook {
   readonly key: string;
   readonly store: string;
-  /** "Pengembalian dana Rp 750.000", "Hanya 2 servisan masuk", "1 sparepart hampir habis". */
+  /** "Pengembalian dana Rp 750.000", "Hanya 2 servisan masuk", "1 barang hampir habis". */
   readonly text: string;
   /**
    * The quieter line under it: the store, then the usual day when there is one ("Toko Sentani ·

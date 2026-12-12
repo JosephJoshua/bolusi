@@ -21,3 +21,46 @@ export function storeDayOf(at: number): string {
 export function storeMonth(at: number): string {
   return storeDayOf(at).slice(0, 7);
 }
+
+/** The store's wall clock at `at`: the parts a device would read off its own clock set to WIT. */
+export interface StoreClock {
+  readonly year: number;
+  /** 1–12. */
+  readonly month: number;
+  /** 1–31. */
+  readonly day: number;
+  /** 0 Sunday – 6 Saturday. */
+  readonly weekday: number;
+  readonly hours: number;
+  readonly minutes: number;
+}
+
+/**
+ * Reads `at` on the store's clock. Every calendar figure a screen shows or computes comes from here
+ * (or `storeTime`), never from `Date`'s local getters, which follow the device's own time zone.
+ */
+export function storeClock(at: number): StoreClock {
+  const shifted = new Date(at + STORE_UTC_OFFSET_MS);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    weekday: shifted.getUTCDay(),
+    hours: shifted.getUTCHours(),
+    minutes: shifted.getUTCMinutes(),
+  };
+}
+
+/**
+ * The instant the store's clock reads `year-month-day hours:minutes`. Out-of-range parts roll over
+ * as `Date.UTC` does (day 0 is the previous month's last day, day 32 the next month's first).
+ */
+export function storeTime(
+  year: number,
+  month: number,
+  day: number,
+  hours = 0,
+  minutes = 0,
+): number {
+  return Date.UTC(year, month - 1, day, hours, minutes) - STORE_UTC_OFFSET_MS;
+}

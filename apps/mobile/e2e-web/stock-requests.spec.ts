@@ -48,7 +48,8 @@ test('a request asked of this store is sent as a Kiriman, short parts and all', 
   await shoot(page, 'phone-02-incoming');
   await tap(page, 'inventory.request.send');
   await expect(page.getByTestId('inventory.send.answers')).toContainText(
-    'Permintaan Toko Manokwari, 20/07',
+    // Store time: the request was asked on 21/07 at the store, as its detail says.
+    'Permintaan Toko Manokwari, 21/07',
   );
   // Fewer than asked because this store has no more: the line says so.
   await expect(page.getByTestId('inventory.send')).toContainText(
@@ -57,7 +58,7 @@ test('a request asked of this store is sent as a Kiriman, short parts and all', 
   await expect(page.locator('[data-testid^="inventory.send.line."]').first()).toBeVisible();
   await shoot(page, 'phone-03-send');
   await page.getByText('Kirim', { exact: true }).last().click();
-  await expect(toast(page)).toContainText('Sparepart dikirim.');
+  await expect(toast(page)).toContainText('Barang dikirim.');
   await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Dalam perjalanan');
 
   // Back from the new Kiriman lands on the requests it came from.
@@ -89,9 +90,9 @@ test('a request is filled from Hampir habis and sent to another store', async ({
   await tap(page, 'inventory.requests.new');
   await expect(page.getByText('Pilih toko terlebih dahulu.')).toBeVisible();
   await tap(page, 'inventory.ask.store.store-jayapura');
-  await expect(page.getByText('Tambah sparepart terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tambah barang terlebih dahulu.')).toBeVisible();
   await tap(page, 'inventory.ask.fillLow');
-  await expect(toast(page)).toContainText('sparepart ditambahkan');
+  await expect(toast(page)).toContainText('barang ditambahkan');
   // A part a waiting servisan named comes first, saying which servisan waits.
   await expect(page.locator('[data-testid^="inventory.ask.line."]').first()).toContainText(
     /Ditunggu\sK7Q-\u2060?0010/,

@@ -30,7 +30,7 @@ export interface PickPartStepProps {
   readonly chrome: ScreenChrome;
   /** Parts already picked, marked so a second tap reads as "one more". */
   readonly picked: ReadonlySet<string>;
-  /** The step's title ("Pilih sparepart"). */
+  /** The step's title ("Pilih barang"). */
   readonly title: string;
   readonly onPick: (item: ItemRow) => void;
   readonly onCancel: () => void;

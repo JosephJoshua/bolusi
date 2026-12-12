@@ -110,7 +110,7 @@ describe('suppliers', () => {
     expect(rows.map((row) => row.name)).toEqual(['Sumber Jaya']);
   });
 
-  test('staff without "Belanja sparepart" cannot add suppliers; only receivers see the list', async () => {
+  test('staff without "Belanja barang" cannot add suppliers; only receivers see the list', async () => {
     const h = await harness(7102);
     await expectRefused(
       h.purchasing('addSupplier', { name: 'Toko A', phone: null, note: null }, h.cashierId),

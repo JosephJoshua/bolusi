@@ -63,6 +63,7 @@ import { tsales } from '../i18n.js';
 import {
   qtyInCart,
   saleHintKey,
+  checkoutLine,
   saleNextStep,
   useSale,
   useSellTo,
@@ -132,6 +133,20 @@ export function SalePage({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  const otherCount = sale.paidCarts.length + sale.held.length;
+  const otherCarts =
+    otherCount === 0
+      ? null
+      : {
+          count: otherCount,
+          label:
+            sale.paidCarts.length > 0 && sale.held.length > 0
+              ? tsales('sales.held.bothCount', { count: otherCount })
+              : sale.paidCarts.length > 0
+                ? tsales('sales.paid.openCount', { count: otherCount })
+                : tsales('sales.held.openCount', { count: otherCount }),
+        };
+
   return (
     <div className="flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -154,7 +169,7 @@ export function SalePage({
             clearLabel={t('core.action.clearSearch')}
             shortcut="/"
             autoFocus
-            className="w-full max-w-[520px]"
+            className="w-full min-w-[260px] max-w-[520px]"
             testId={`${testId}.search`}
           />
           {sale.paketList.length > 0 ? (
@@ -169,35 +184,31 @@ export function SalePage({
             </span>
           ) : null}
           {fill.available ? (
-            <Button
-              label={tsales('sales.order.open')}
-              icon={MessageSquareText}
-              variant="secondary"
-              onClick={() => setReadingOrder(true)}
-              className="ml-3 shrink-0"
-              data-testid={`${testId}.orderOpen`}
-            />
+            // An icon with its name as the tooltip, like Paket: the search keeps its room.
+            <span className="ml-3 shrink-0">
+              <IconButton
+                icon={MessageSquareText}
+                label={tsales('sales.order.open')}
+                onClick={() => setReadingOrder(true)}
+                data-testid={`${testId}.orderOpen`}
+              />
+            </span>
           ) : null}
-          {sale.paidCarts.length > 0 ? (
+          {otherCarts === null ? null : (
+            // Paid and held carts open the same list: one button, so the bar never squeezes the search.
+            // Below 1280 the words leave and the count stays, with the words as its name and tooltip.
             <Button
-              label={tsales('sales.paid.openCount', { count: sale.paidCarts.length })}
-              icon={QrCode}
+              label={otherCarts.label}
+              icon={sale.paidCarts.length > 0 ? QrCode : PauseCircle}
               variant="secondary"
               onClick={() => setViewingHeld(true)}
-              className="ml-3 shrink-0"
-              data-testid={`${testId}.paidOpen`}
-            />
-          ) : null}
-          {sale.held.length > 0 ? (
-            <Button
-              label={tsales('sales.held.openCount', { count: sale.held.length })}
-              icon={PauseCircle}
-              variant="secondary"
-              onClick={() => setViewingHeld(true)}
-              className="ml-3 shrink-0"
+              className="ml-3 shrink-0 max-xl:[&>span]:hidden"
+              trailing={<b className="tabular font-semibold xl:hidden">{otherCarts.count}</b>}
+              title={otherCarts.label}
+              aria-label={otherCarts.label}
               data-testid={`${testId}.heldOpen`}
             />
-          ) : null}
+          )}
         </PageHeader>
         <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
           {sale.full ? (
@@ -755,6 +766,12 @@ function CartPane({
           errorCode={sale.discount.runner.errorCode}
           onDismiss={sale.discount.runner.clearError}
         />
+        {/* What is paid now (or the change to give), where the button is pressed. */}
+        {checkoutLine(sale) === undefined ? null : (
+          <p className="tabular text-body font-semibold text-text" data-testid={`${pane}.due`}>
+            {checkoutLine(sale)}
+          </p>
+        )}
         <p className="text-small text-text-muted" data-testid={`${pane}.hint`}>
           {tsales(saleHintKey(sale))}
         </p>

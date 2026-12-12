@@ -1,6 +1,7 @@
 // The decisions behind the repair phone screens: which actions a ticket offers, and how an intake
 // draft becomes an `openTicket` input. Both are checked against the real runtime, so a button the
 // screens show never leads to a refusal the commands would give.
+import { storeTime } from '@bolusi/schemas';
 import { limitOfAllowance } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
@@ -774,14 +775,14 @@ describe('money and dates', () => {
   });
 
   test('ready dates land at the end of the store day', () => {
-    const now = new Date(2026, 9, 25, 9, 30).getTime();
-    expect(readyAtFor('0', now)).toBe(new Date(2026, 9, 25, 17, 0).getTime());
-    expect(readyAtFor('3', now)).toBe(new Date(2026, 9, 28, 17, 0).getTime());
+    const now = storeTime(2026, 10, 25, 9, 30);
+    expect(readyAtFor('0', now)).toBe(storeTime(2026, 10, 25, 17, 0));
+    expect(readyAtFor('3', now)).toBe(storeTime(2026, 10, 28, 17, 0));
     // An owner-added choice is just more days.
-    expect(readyAtFor('14', now)).toBe(new Date(2026, 10, 8, 17, 0).getTime());
+    expect(readyAtFor('14', now)).toBe(storeTime(2026, 11, 8, 17, 0));
     // Taken in after five, "today" is still later than now.
-    const evening = new Date(2026, 9, 25, 18, 10).getTime();
-    expect(readyAtFor('0', evening)).toBe(new Date(2026, 9, 25, 20, 0).getTime());
+    const evening = storeTime(2026, 10, 25, 18, 10);
+    expect(readyAtFor('0', evening)).toBe(storeTime(2026, 10, 25, 20, 0));
     expect(readyAtFor('unknown', now)).toBeNull();
   });
 });
@@ -1052,7 +1053,7 @@ describe('intake draft', () => {
       ready: '1',
     };
     expect(stepProblems(draft, 'review', options)).toEqual([]);
-    const now = new Date(2026, 9, 25, 9, 30).getTime();
+    const now = storeTime(2026, 10, 25, 9, 30);
     const input = toOpenTicketInput(draft, options, now, [], 'cash');
     expect(input.checklist).toEqual([
       { item: 'screen', label: 'LCD', state: 'ok', note: '' },
@@ -1064,7 +1065,7 @@ describe('intake draft', () => {
       ['p-imei', 'Stiker IMEI'],
     ]);
     // "Tomorrow" is not offered any more, so the store's only choice stands.
-    expect(input.estimatedReadyAt).toBe(new Date(2026, 10, 1, 17, 0).getTime());
+    expect(input.estimatedReadyAt).toBe(storeTime(2026, 11, 1, 17, 0));
   });
 
   test('a retained draft round-trips, and a malformed one restores nothing', async () => {

@@ -122,6 +122,10 @@ behind adapters. Node tests do not establish native performance or correctness.
   which follows the transfer records. The open session ends before the bind, and
   sync restarts under the new device as soon as the bind succeeds. Synced changes a
   restored server lost are not re-sent.
+- Every date and time a screen shows or computes is store time (WIT, UTC+9), whatever the
+  device's own time zone: formatters in `@bolusi/i18n` format on the store clock, and day math
+  uses `storeClock`, `storeTime`, `storeDayBounds` and `storeDayOf` from `@bolusi/schemas`.
+  Lint (`bolusi/store-clock`) refuses `Date`'s local getters and setters outside tests.
 - Money uses integer IDR. Stock receipt, consumption, shipment, and payment are
   distinct events; business modules need direct tests for their effects.
 - Preserve evidence integrity and keep credential/PIN material out of projections,

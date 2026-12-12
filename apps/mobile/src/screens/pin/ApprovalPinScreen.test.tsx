@@ -35,6 +35,7 @@ function port(answers: readonly DecisionOpening[], set = vi.fn(() => Promise.res
       Promise.resolve(pin === '' ? 'failed' : (queue.shift() ?? 'failed')),
     ),
     set,
+    isSet: vi.fn(() => Promise.resolve({ set: true })),
   } satisfies ApprovalPinPort;
 }
 
@@ -88,6 +89,23 @@ describe('asked by a decision', () => {
     expect(p.open).toHaveBeenLastCalledWith('418273');
     // Approved, the step closes itself without waiting on a press.
     expect(onDone).toHaveBeenCalledWith(true);
+  });
+
+  test('none set yet is said as the pad opens, before any PIN is typed', async () => {
+    const p = { ...port([]), isSet: vi.fn(() => Promise.resolve({ set: false })) };
+    const screen = render(
+      <ApprovalPinScreen
+        mode="ask"
+        person={PERSON}
+        port={p}
+        proofKinds={['current', 'password']}
+        owners={[]}
+        onDone={vi.fn()}
+      />,
+    );
+    await flush();
+    expect(screen.get('approval-ask-create')).toBeTruthy();
+    expect(p.open).not.toHaveBeenCalled();
   });
 
   test('saved but no session opened (offline) returns to the PIN without approving', async () => {
