@@ -34,6 +34,7 @@ import {
   hasCategory,
   type CashMoveKind,
   type CategoryKind,
+  CASH_OUT_KINDS,
   isCashOut,
   PAYOUT_DIRECTION,
   paymentAccountIdOf,
@@ -734,15 +735,15 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
 }
 
 /**
- * What one person took out of a drawer as one kind of cash-out between `from` and `before`, not
- * counting cancelled ones: what a drawer's limit is held to over a store day.
+ * What one person took out of a drawer between `from` and `before` for the owner and as store
+ * costs together (`CASH_OUT_KINDS`), not counting cancelled ones: what a drawer's limit is held to
+ * over a store day.
  */
 export async function cashedOut(
   db: Db,
   storeId: string,
   move: {
     readonly userId: string;
-    readonly kind: string;
     readonly drawer: string;
     readonly from: number;
     readonly before: number;
@@ -753,7 +754,7 @@ export async function cashedOut(
     .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
     .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_moved')
-    .where('subKind', '=', move.kind)
+    .where('subKind', 'in', CASH_OUT_KINDS)
     .where('createdBy', '=', move.userId)
     .where('voidedBy', 'is', null)
     .where((eb) =>
@@ -769,9 +770,9 @@ export async function cashedOut(
 
 /**
  * Cash out for the owner or a store cost is held to the drawer's limit over a store day (a bank
- * deposit is not, `CASH_OUT_KINDS`): what this person took out of that drawer as that kind that
- * day, this one with it, so
- * splitting a sum into smaller ones does not get past it. The day is the op's own, stretched to the
+ * deposit is not, `CASH_OUT_KINDS`): what this person took out of that drawer that day, for the
+ * owner and as costs together (owner decision 2026-12-12), this one with it, so splitting a sum
+ * into smaller ones or across the two kinds does not get past it. The day is the op's own, stretched to the
  * day the server received it, so a clock set back counts today's too. A store owner records any
  * cash-out themselves, proven by their approval PIN on a shared device. Above it, an owner approved the counter's
  * request for exactly this record beforehand (`MONEY_APPROVAL_KIND.cashOut`, a permit on the entry
@@ -796,7 +797,6 @@ async function requireCashOutAllowed(
   const received = ctx.receivedAt ?? op.timestamp;
   const earlier = await cashedOut(ctx.db, storeOf(op), {
     userId: op.userId,
-    kind: move.kind,
     drawer: move.drawer,
     from: storeDayBounds(Math.min(op.timestamp, received)).start,
     before: storeDayBounds(Math.max(op.timestamp, received)).end,

@@ -239,8 +239,9 @@ silent edits, and each one names who did it and what it was before.
   approved, Kas offers to record exactly the approved kind, amount and drawer
   (and a deposit's bank account), once, and only to the person who asked
   (2026-12-01). A Manajer cannot approve it. The limit is per store day (WIT)
-  (2026-12-08): what one person took out of that drawer as that kind that day,
-  the new one with it, so splitting a sum does not get past it. "Setor ke bank"
+  (2026-12-08): what one person took out of that drawer that day, for the owner
+  and as costs together (2026-12-12), the new one with it, so splitting a sum
+  or spreading it over the two kinds does not get past it. "Setor ke bank"
   is not limited (2026-12-09): Cocokkan mutasi checks it, it needs no approval
   and does not count toward the other cash-outs' day.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
