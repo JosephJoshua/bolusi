@@ -13,6 +13,7 @@ import {
   AI_FILTERS,
   AI_MEASURES,
   MeasureReq,
+  storeDayOf,
   type AiBreakdown,
   type AiFilter,
   type AiDraft,
@@ -539,5 +540,5 @@ ${JSON.stringify(results)}`,
 
 /** A store day (WIT) as `YYYY-MM-DD`. */
 export function storeDay(at: number): string {
-  return new Date(at + 9 * 3_600_000).toISOString().slice(0, 10);
+  return storeDayOf(at);
 }
