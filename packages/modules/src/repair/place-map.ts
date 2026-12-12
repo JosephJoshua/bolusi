@@ -23,14 +23,14 @@ export interface PlaceSections {
   /** Beranda: Perlu dicek for whoever answers requests, the cards, and Laporan. */
   readonly beranda: 'attention' | 'summary' | 'reports';
   readonly attention: never;
-  /** Jual: the counter, the day's sales (Riwayat), and Pelanggan. */
-  readonly sell: 'sale' | 'history' | 'customers';
+  /** Jual: the counter, Cek harga, the day's sales (Riwayat), and Pelanggan. */
+  readonly sell: 'sale' | 'prices' | 'history' | 'customers';
   /** Servisan: the board, and Daftar harga. */
   readonly repair: 'board' | 'prices';
   /** Kas: the drawer. */
   readonly kas: 'kas';
-  /** Barang: Stok, Cek harga, Belanja, Kiriman and Stok opname. */
-  readonly items: 'stock' | 'prices' | 'orders' | 'transfers' | 'opname';
+  /** Barang: Stok, Belanja, Kiriman and Stok opname. */
+  readonly items: 'stock' | 'orders' | 'transfers' | 'opname';
   /** Tim: Absensi, Gaji, and Karyawan (the people, their PINs, Jabatan and Batas wewenang). */
   readonly team: 'attendance' | 'pay' | 'staff';
 }
@@ -95,6 +95,10 @@ export function placeMap({
       key: 'sell',
       sections: [
         ...(sells ? (['sale'] as const) : []),
+        // Cek harga answers a customer at the counter: a store's, beside selling.
+        ...(places.counter && items !== undefined && opensPriceCheck(items, sales ?? null)
+          ? (['prices'] as const)
+          : []),
         ...(readsSales ? (['history', 'customers'] as const) : []),
       ],
     },
@@ -113,7 +117,6 @@ export function placeMap({
           ? []
           : [
               'stock',
-              ...(opensPriceCheck(items, sales ?? null) ? (['prices'] as const) : []),
               ...(opensPurchasing(items, purchasing) ? (['orders'] as const) : []),
               ...(opensTransfers(items) ? (['transfers'] as const) : []),
               ...(opensOpname(items) ? (['opname'] as const) : []),

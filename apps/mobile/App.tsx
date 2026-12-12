@@ -1184,9 +1184,6 @@ export default function App(props: AppProps): React.JSX.Element {
   // it is a tab of the home surface; the tab bar names it Beranda when it sits inside.
   const attentionInBeranda = sectionsOf(placesShown, 'beranda').includes('attention');
   const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
-  // Jual, for whoever may sell, wherever the store keeps a counter; on a visit, its records to read.
-  const showsSell = shows(placesShown, 'sell', 'sale');
-  const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
   const showsBeranda = shows(placesShown, 'beranda');
   // Beranda's sections: the cards (Ringkasan), and Laporan.
@@ -2901,7 +2898,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       </ShellTabsProvider>
                                     </View>
                                   ) : null}
-                                  {(showsSell || showsSalesRecords) &&
+                                  {shows(placesShown, 'sell') &&
                                   sellOpened &&
                                   props.repair !== undefined &&
                                   salesRuntime !== null &&
@@ -2925,7 +2922,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           keeping={salesKeeping}
                                           receiptPrinter={saleReceipts}
                                           documentPrinter={documentPrinter}
-                                          sells={showsSell}
+                                          sections={sectionsOf(placesShown, 'sell')}
                                         />
                                       </ShellTabsProvider>
                                     </View>

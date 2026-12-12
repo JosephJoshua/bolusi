@@ -464,9 +464,9 @@ function CounterPages({
   // Stock opname, for whoever counts the stock or runs and approves the store's counts.
   const showsOpname = shows(placesShown, 'items', 'opname');
   // Cek harga, for whoever may see sell prices as well as the stock.
-  const showsPriceCheck = shows(placesShown, 'items', 'prices');
+  const showsPriceCheck = shows(placesShown, 'sell', 'prices');
   // Barang has sections when there is more than the stock to show.
-  const itemSections = showsPriceCheck || showsPurchasing || showsTransfers || showsOpname;
+  const itemSections = showsPurchasing || showsTransfers || showsOpname;
   // Stok, Belanja and Kiriman sit under Barang, which is no page of its own: its crumb only names the place.
   const itemsTrail = [{ key: 'items', label: ti('inventory.list.title') }];
   // Daftar harga sits under Servisan beside the board, for everyone who reads servisan.
@@ -529,6 +529,48 @@ function CounterPages({
       });
     }
   };
+  const sellItems = [
+    ...(showsSale
+      ? [
+          {
+            key: 'sell',
+            label: tsales('sales.sell.title'),
+            icon: ShoppingBag,
+            active: page.kind === 'sell',
+            onSelect: () => go({ kind: 'sell' }),
+          },
+        ]
+      : []),
+    ...(showsPriceCheck
+      ? [
+          {
+            key: 'priceCheck',
+            label: ti('inventory.priceCheck.section'),
+            icon: Tags,
+            active: page.kind === 'priceCheck',
+            onSelect: () => go({ kind: 'priceCheck' }),
+          },
+        ]
+      : []),
+    ...(showsSalesRecords
+      ? [
+          {
+            key: 'salesHistory',
+            label: tsales('sales.history.title'),
+            icon: History,
+            active: page.kind === 'salesHistory',
+            onSelect: () => go({ kind: 'salesHistory' }),
+          },
+          {
+            key: 'customers',
+            label: tsales('sales.customerList.title'),
+            icon: Users,
+            active: page.kind === 'customers',
+            onSelect: () => go({ kind: 'customers' }),
+          },
+        ]
+      : []),
+  ];
   const teamItems = [
     ...(showsAttendance
       ? [
@@ -893,43 +935,18 @@ function CounterPages({
                   },
                 ]
               : []),
-            // Jual, with Riwayat (the store's sales by day) and Pelanggan, as on the phone.
-            ...(showsSale || showsSalesRecords
+            // Jual: the counter, Cek harga, Riwayat (the store's sales by day) and Pelanggan, as on
+            // the phone. One of them alone is a single row named Jual.
+            ...(sellItems.length > 1
               ? [
                   {
                     key: 'sellPlace',
                     label: tsales('sales.sell.title'),
                     icon: ShoppingBag,
-                    items: [
-                      ...(showsSale
-                        ? [
-                            {
-                              key: 'sell',
-                              label: tsales('sales.sell.title'),
-                              icon: ShoppingBag,
-                              active: page.kind === 'sell',
-                              onSelect: () => go({ kind: 'sell' }),
-                            },
-                          ]
-                        : []),
-                      {
-                        key: 'salesHistory',
-                        label: tsales('sales.history.title'),
-                        icon: History,
-                        active: page.kind === 'salesHistory',
-                        onSelect: () => go({ kind: 'salesHistory' }),
-                      },
-                      {
-                        key: 'customers',
-                        label: tsales('sales.customerList.title'),
-                        icon: Users,
-                        active: page.kind === 'customers',
-                        onSelect: () => go({ kind: 'customers' }),
-                      },
-                    ],
+                    items: sellItems,
                   },
                 ]
-              : []),
+              : sellItems.map((item) => ({ ...item, label: tsales('sales.sell.title') }))),
             // Servisan, with its price list: a shop's alone.
             ...(showsRepair
               ? [
@@ -1011,17 +1028,6 @@ function CounterPages({
                           active: page.kind === 'parts',
                           onSelect: () => go({ kind: 'parts' }),
                         },
-                        ...(showsPriceCheck
-                          ? [
-                              {
-                                key: 'priceCheck',
-                                label: ti('inventory.priceCheck.section'),
-                                icon: Tags,
-                                active: page.kind === 'priceCheck',
-                                onSelect: () => go({ kind: 'priceCheck' }),
-                              },
-                            ]
-                          : []),
                         ...(showsPurchasing
                           ? [
                               {
@@ -1211,7 +1217,7 @@ function CounterPages({
         <InventoryRuntimeProvider runtime={inventory}>
           <SalesRuntimeProvider runtime={sales}>
             <PriceCheckPage
-              place={{ title: ti('inventory.priceCheck.section'), trail: itemsTrail }}
+              place={{ title: ti('inventory.priceCheck.section'), trail: sellTrail }}
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>

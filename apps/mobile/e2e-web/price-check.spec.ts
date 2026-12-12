@@ -11,8 +11,9 @@ const tap = (page: Page, testID: string) => page.getByTestId(testID).first().cli
 async function openPrices(page: Page): Promise<void> {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=owner');
-  await tap(page, 'shell-tabs.items');
-  await tap(page, 'items.sections.prices');
+  // Cek harga is Jual's: a customer's question at the counter.
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sell.sections.prices');
 }
 
 test('a product shows each colour’s stock and every category’s price', async ({ page }) => {

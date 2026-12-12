@@ -54,10 +54,10 @@ describe('placeMap', () => {
   test('an owner at a store sees every place and section, Perlu dicek first in Beranda', () => {
     expect(mapOf('owner')).toEqual({
       beranda: ['attention', 'summary', 'reports'],
-      sell: ['sale', 'history', 'customers'],
+      sell: ['sale', 'prices', 'history', 'customers'],
       repair: ['board', 'prices'],
       kas: ['kas'],
-      items: ['stock', 'prices', 'orders', 'transfers', 'opname'],
+      items: ['stock', 'orders', 'transfers', 'opname'],
       team: ['attendance', 'pay', 'staff'],
     });
     expect(Object.keys(mapOf('owner'))).toEqual([
@@ -72,10 +72,10 @@ describe('placeMap', () => {
 
   test('a Kasir works the counter: Jual, Servisan, the drawer and Barang, nothing to decide', () => {
     expect(mapOf('cashier')).toEqual({
-      sell: ['sale', 'history', 'customers'],
+      sell: ['sale', 'prices', 'history', 'customers'],
       repair: ['board', 'prices'],
       kas: ['kas'],
-      items: ['stock', 'prices', 'orders', 'transfers'],
+      items: ['stock', 'orders', 'transfers'],
     });
   });
 
@@ -95,7 +95,7 @@ describe('placeMap', () => {
   test('a pure Gudang keeps no Servisan, drawer or Jual', () => {
     expect(mapOf('owner', { storeKind: 'warehouse_only' })).toEqual({
       beranda: ['attention', 'summary', 'reports'],
-      items: ['stock', 'prices', 'orders', 'transfers', 'opname'],
+      items: ['stock', 'orders', 'transfers', 'opname'],
       team: ['attendance', 'pay', 'staff'],
     });
   });
@@ -105,7 +105,7 @@ describe('placeMap', () => {
     expect(map.beranda).toBeUndefined();
     // Perlu dicek stands alone on a visit, where Beranda does not show.
     expect(map.attention).toEqual([]);
-    expect(map.sell).toEqual(['history', 'customers']);
+    expect(map.sell).toEqual(['prices', 'history', 'customers']);
     expect(map.kas?.[0]).toBe('kas');
     // Colleagues' records are the home store's.
     expect(map.team).toEqual(['attendance', 'pay']);
