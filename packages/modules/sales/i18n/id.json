@@ -182,7 +182,7 @@
     "addMore": "Tambah barang",
     "qty": "Jumlah",
     "remove": "Hapus",
-    "each": "{price}\u00a0/\u2060\u00a0pcs",
+    "each": "{price}\u00a0per\u00a0pcs",
     "total": "Total",
     "payment": "Dibayar dengan",
     "noPrice": "Belum ada harga {category}. Minta pemilik mengisinya di Barang.",

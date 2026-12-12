@@ -182,7 +182,7 @@
     "addMore": "Add items",
     "qty": "Quantity",
     "remove": "Remove",
-    "each": "{price} each",
+    "each": "{price}\u00a0each",
     "total": "Total",
     "payment": "Paid with",
     "noPrice": "No {category} price yet. Ask an owner to set it in Items.",
