@@ -458,6 +458,8 @@ export const SALES_KEYS = [
   'sales.hint.loading',
   'sales.hint.noPrice',
   'sales.hint.pick',
+  'sales.hint.depositOver',
+  'sales.hint.overpaid',
   'sales.hint.payment',
   'sales.hint.ready',
   'sales.hint.readyBon',

@@ -176,7 +176,7 @@
   },
   "checkout": {
     "changeLine": "Kembalian {amount}",
-    "qrLine": "Bayar {amount} dengan QRIS.",
+    "qrLine": "{amount} lewat {method}",
     "dueLine": "Total {amount}",
     "dueNowLine": "Dibayar sekarang {amount}",
     "title": "Pembayaran",
@@ -195,6 +195,8 @@
   },
   "hint": {
     "bonEmpty": "Isi jumlah bon.",
+    "depositOver": "Kurangi jumlah dari titipan.",
+    "overpaid": "Pembayaran melebihi total. Kurangi jumlahnya.",
     "bonTooLarge": "Bon tidak boleh lebih dari sisa yang harus dibayar.",
     "bonOverRoom": "Bon melebihi sisa batas bon pelanggan.",
     "empty": "Keranjang masih kosong.",

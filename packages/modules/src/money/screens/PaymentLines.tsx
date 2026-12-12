@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   // The text, not the hit box, lines up with the line above.
   strayActions: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -space.sm },
   remaining: { marginTop: -space.md },
-  remainingText: { ...type.bodySm, color: color.textMuted },
+  remainingText: { ...type.bodySm, fontWeight: '600', color: color.warning },
   overpaid: { ...type.bodySm, color: color.danger, marginTop: -space.md },
   problem: { ...type.bodySm, color: color.danger },
   // The text, not the hit box, lines up with the fields above.

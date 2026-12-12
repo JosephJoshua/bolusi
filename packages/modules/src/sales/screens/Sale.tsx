@@ -1240,7 +1240,12 @@ function dueLine(sale: Sale): string | undefined {
   if (sale.total === null) return undefined;
   const now = sale.total + sale.rounding - sale.bon.applied;
   const amount = formatMoney(now);
-  if (sale.payment.nextQr !== null) return tsales('sales.checkout.qrLine', { amount });
+  const qrLine = sale.payment.lines.find((line) => line.key === sale.payment.nextQr);
+  if (qrLine !== undefined) {
+    const method =
+      sale.accounts.find((account) => `account:${account.id}` === qrLine.account)?.name ?? 'QRIS';
+    return tsales('sales.checkout.qrLine', { amount, method });
+  }
   return sale.bon.applied > 0
     ? tsales('sales.checkout.dueNowLine', { amount })
     : tsales('sales.checkout.dueLine', { amount });

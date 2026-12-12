@@ -315,7 +315,7 @@ export function PaymentLines({
             {tm('money.pay.overpaid', { amount: formatMoney(entry.overpaid) })}
           </p>
         ) : entry.remaining > 0 ? (
-          <p className="text-small text-text-muted" data-testid={`${testId}.remaining`}>
+          <p className="text-small font-semibold text-warning" data-testid={`${testId}.remaining`}>
             {tm('money.pay.remaining', { amount: formatMoney(entry.remaining) })}
           </p>
         ) : null}
