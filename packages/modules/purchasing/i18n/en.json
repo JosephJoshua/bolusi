@@ -52,13 +52,13 @@
     "paymentVoided": "This payment was already cancelled.",
     "drawerSettled": "A drawer count after this payment was already settled, so it can’t be cancelled any more.",
     "returnNotFound": "This return was not found in this store.",
-    "returnMismatch": "The parts do not match this return.",
+    "returnMismatch": "The items do not match this return.",
     "returnNumberNotThisDevice": "This return number does not belong to this device.",
     "returnNumberUsed": "This return number is already used.",
     "returnOtherSupplier": "This return belongs to another supplier.",
-    "notOnReturn": "This part is not on this return.",
+    "notOnReturn": "This item is not on this return.",
     "moreThanOut": "That is more than is still with the supplier.",
-    "creditNotAllowed": "Only whoever records supplier bills can credit returned parts.",
+    "creditNotAllowed": "Only whoever records supplier bills can credit returned items.",
     "creditMissing": "This credit note does not match a credited settlement of this return.",
     "aboveCredit": "That is more than this supplier’s credit.",
     "moneyNotRecorded": "This payment is saved only together with its money in Kas.",
@@ -105,7 +105,7 @@
     "new": "New order",
     "emptyOpen": "No open orders yet.",
     "emptyDone": "No finished orders yet.",
-    "parts": "Parts: {count}",
+    "parts": "Items: {count}",
     "progress": "{received} of {ordered} received",
     "progressUnit": "received",
     "pickOrder": "Pick an order to see its details.",
@@ -113,7 +113,7 @@
   },
   "order": {
     "title": "Order",
-    "lines": "Parts",
+    "lines": "Items",
     "receipts": "History",
     "created": "Created {date}",
     "ordered": "Ordered {date}",
@@ -152,19 +152,19 @@
     "editTitle": "Edit draft",
     "supplier": "Supplier",
     "noSuppliers": "No suppliers yet. Add one first.",
-    "addPart": "Add part",
-    "noParts": "No parts yet.",
+    "addPart": "Add item",
+    "noParts": "No items yet.",
     "remove": "Remove",
     "qty": "Quantity",
     "decrease": "Decrease",
     "increase": "Increase",
     "note": "Note for the supplier",
-    "pickFirst": "Pick a supplier and the parts first.",
+    "pickFirst": "Pick a supplier and the items first.",
     "supplierFirst": "Pick a supplier first.",
-    "partsFirst": "Add parts first."
+    "partsFirst": "Add items first."
   },
   "pick": {
-    "title": "Pick a part"
+    "title": "Pick an item"
   },
   "receive": {
     "title": "Receive parts",
@@ -283,7 +283,7 @@
     "col": {
       "order": "Order",
       "supplier": "Supplier",
-      "parts": "Parts",
+      "parts": "Items",
       "stage": "Status"
     },
     "close": "Close order",
@@ -333,7 +333,7 @@
     "noDue": "No terms",
     "nota": "Invoice {ref}, {date}",
     "notaDate": "Invoice {date}",
-    "lines": "Parts",
+    "lines": "Items",
     "price": "Unit price",
     "lineAmount": "{qty} × {price} = {amount}",
     "charges": "Shipping & other charges",
@@ -449,11 +449,11 @@
       "open": "With supplier",
       "settled": "Settled"
     },
-    "parts": "{count} parts",
+    "parts": "{count} items",
     "progress": "{open} of {sent} still with the supplier",
     "sent": "Sent {date}",
     "reasonLine": "Reason: {reason}",
-    "lines": "Parts",
+    "lines": "Items",
     "lineSent": "{qty} from {place}",
     "line": {
       "replaced": "Replaced {qty}",
@@ -471,7 +471,7 @@
       "credited": "Credited"
     },
     "history": "Outcomes",
-    "historyTitle": "{outcome}: {count} parts",
+    "historyTitle": "{outcome}: {count} items",
     "creditLine": "Credit {amount}",
     "creditBill": "Lowers {bill}",
     "creditHeld": "Held as supplier credit",
@@ -484,18 +484,18 @@
     "form": {
       "title": "New return",
       "supplier": "Supplier",
-      "parts": "Parts",
-      "addPart": "Add part",
-      "noParts": "No parts yet.",
+      "parts": "Items",
+      "addPart": "Add item",
+      "noParts": "No items yet.",
       "from": "Taken from",
       "held": "{qty} in {place}",
       "noneHere": "None in this store",
       "qty": "Quantity",
       "reason": "Reason for the return",
-      "leaves": "The parts leave stock as soon as the return is sent.",
+      "leaves": "The items leave stock as soon as the return is sent.",
       "send": "Send return",
       "pickSupplier": "Pick a supplier first.",
-      "pickParts": "Add a part first.",
+      "pickParts": "Add an item first.",
       "notHere": "That is more than the store holds.",
       "needReason": "Fill in the reason first."
     },
@@ -508,9 +508,9 @@
       "outcome": "What did the supplier do?",
       "open": "{count} still with the supplier",
       "replacedHint": "The replacements go into stock.",
-      "refusedHint": "The parts go back into stock.",
-      "refusedRusakHint": "The parts go back to Damaged.",
-      "refusedBothHint": "The parts go back where they came from, Stock or Damaged.",
+      "refusedHint": "The items go back into stock.",
+      "refusedRusakHint": "The items go back to Damaged.",
+      "refusedBothHint": "The items go back where they came from, Stock or Damaged.",
       "creditedHint": "The credit lowers a bill, or is held for the next one.",
       "amount": "Credit amount",
       "against": "Credit goes to",
@@ -524,12 +524,12 @@
       "tooMany": "That is more than is still with the supplier.",
       "needAmount": "Fill in the credit amount first."
     },
-    "pickPart": "Pick a part",
+    "pickPart": "Pick an item",
     "pickOne": "Pick a return to see it.",
     "overReason": "Over order {order}",
     "voidCredit": "Void credit",
     "voidCreditTitle": "Void credit",
-    "voidCreditHint": "The return result is voided too and the parts count as at the supplier again. Record it again with the right credit.",
+    "voidCreditHint": "The return result is voided too and the items count as at the supplier again. Record it again with the right credit.",
     "creditVoided": "Credit {amount} voided",
     "creditRecorded": "Recorded by {name}, {date}",
     "creditVoidedBy": "Voided by {name}, {date}"
@@ -566,8 +566,8 @@
     "received": "Shipments received",
     "returned": "Sent back",
     "paid": "Paid",
-    "unpriced": "{count, plural, one {# part has} other {# parts have}} no shipping price yet. The owner sets it at the Gudang.",
-    "unpricedLine": "{count, plural, one {# part} other {# parts}} without a price yet",
+    "unpriced": "{count, plural, one {# item has} other {# items have}} no shipping price yet. The owner sets it at the Gudang.",
+    "unpricedLine": "{count, plural, one {# item} other {# items}} without a price yet",
     "sentBackLine": "Sent back {date}",
     "arrivedLine": "Received {date}",
     "pay": "Pay the Gudang",
@@ -577,7 +577,7 @@
     "aboveOwed": "More than is unpaid. The rest comes off the next bill.",
     "voidHint": "The Gudang bill goes up by this amount again, and the money goes back to {source}.",
     "voidHintOwner": "The Gudang bill goes up by this amount again, and the money goes back to the owner.",
-    "about": "Shipping price of the parts received, less what was sent back and what was paid."
+    "about": "Shipping price of the items received, less what was sent back and what was paid."
   },
   "restock": {
     "action": "Order what runs low",
@@ -599,7 +599,7 @@
     "saveInto": "Save to {count} draft orders",
     "saveOne": "Add to the order draft",
     "doneInto": "{count} draft orders saved.",
-    "archivedRemoved": "{count} archived parts were taken off the drafts."
+    "archivedRemoved": "{count} archived items were taken off the drafts."
   },
   "supplierPage": {
     "owed": "Unpaid",

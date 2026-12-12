@@ -22,9 +22,9 @@
     "opnameApproved": "Stock opname approved",
     "opnameRejected": "Stock opname cancelled",
     "opnameStockAdjusted": "Stock set by stock opname",
-    "stockDamaged": "Parts moved to Rusak",
-    "rusakRestored": "Parts moved back from Rusak",
-    "stockReturned": "Parts returned to supplier",
+    "stockDamaged": "Items moved to Rusak",
+    "rusakRestored": "Items moved back from Rusak",
+    "stockReturned": "Items returned to supplier",
     "minimumSet": "Minimum stock changed",
     "openingCostSet": "Opening cost set",
     "transferArrivalVoided": "Transfer arrival voided",
@@ -49,7 +49,7 @@
     "serviceNoStock": "Jasa has no stock.",
     "serviceKindFixed": "An item cannot move between Jasa and stocked goods.",
     "servicePart": "A Jasa category cannot hold spareparts.",
-    "rusakNeedsProof": "A damaged part needs a note or a photo.",
+    "rusakNeedsProof": "A damaged item needs a note or a photo.",
     "moreThanTaken": "That is more than this repair took.",
     "wrongUse": "The repair details don’t match. Try again.",
     "categoryNotFound": "This category doesn’t exist.",
@@ -61,7 +61,7 @@
     "transferMismatch": "The shipment details do not match.",
     "transferCancelled": "The sending store has cancelled this shipment.",
     "sameStore": "Choose another store to send to.",
-    "notOnTransfer": "This part is not on the shipment.",
+    "notOnTransfer": "This item is not on the shipment.",
     "moreThanSent": "That is more than was sent.",
     "nothingToCancel": "This shipment can no longer be cancelled because some of it has arrived.",
     "nothingToSettle": "That is more than is still missing.",
@@ -90,19 +90,19 @@
     "overStockLossLimit": "The difference is above your limit. Ask an owner to approve.",
     "adjustmentMismatch": "The adjustment does not match the count.",
     "notCounted": "An opening cost is only for counted stock.",
-    "openingCostTaken": "This part already has a buy price at this store.",
+    "openingCostTaken": "This item already has a buy price at this store.",
     "stockMovedOn": "Some of these items were already used or moved, so the receipt cannot be voided.",
-    "notReversed": "The parts from this receipt have not been taken out of stock.",
+    "notReversed": "The items from this receipt have not been taken out of stock.",
     "alreadyVoided": "This receipt has already been voided.",
-    "priceAfterArrival": "The shipping price can no longer change: this part has already arrived with its price.",
-    "costFromSender": "This part is priced by the store that sent it.",
+    "priceAfterArrival": "The shipping price can no longer change: this item has already arrived with its price.",
+    "costFromSender": "This item is priced by the store that sent it.",
     "arrivalBeforeSent": "The expected arrival cannot be before the day it was sent.",
     "requestNotFound": "This stock request was not found.",
     "requestClosed": "This request was already answered or withdrawn.",
     "requestMismatch": "This Kiriman does not match its request.",
     "barcodeNotShops": "This code is not the shop barcode for this item.",
     "hasBarcode": "This item already has a barcode.",
-    "notInStock": "Not every part has come into stock."
+    "notInStock": "Not every item has come into stock."
   },
   "list": {
     "requested": "{count} already requested",
@@ -452,7 +452,7 @@
       "emptyAll": "No transfers between stores yet.",
       "to": "To {store}",
       "from": "From {store}",
-      "parts": "{count} parts",
+      "parts": "{count} items",
       "progress": "{arrived} of {sent} arrived",
       "progressUnit": "arrived",
       "pick": "Pick a transfer to see it.",
@@ -471,7 +471,7 @@
       "sent": "Sent {date} by {name}",
       "sentAt": "Sent {date}",
       "cancelled": "Cancelled {date} by {name}",
-      "lines": "Parts",
+      "lines": "Items",
       "arrivedOf": "{arrived} of {sent} arrived",
       "missing": "{count} not arrived",
       "extra": "{count} extra",
@@ -482,7 +482,7 @@
       "line": "{name} × {qty}",
       "backCount": "{count} back in stock",
       "lostCount": "{count} lost",
-      "entry": "{label}: {count} parts",
+      "entry": "{label}: {count} items",
       "arrivalVoided": "Receipt voided",
       "voidedBadge": "Voided",
       "voidReason": "Reason: {reason}"
@@ -502,22 +502,22 @@
     },
     "cancel": {
       "title": "Cancel this transfer?",
-      "message": "Every part goes back into this store’s stock."
+      "message": "Every item goes back into this store’s stock."
     },
     "form": {
-      "title": "Send parts",
+      "title": "Send items",
       "store": "To store",
       "noStores": "This business has no other store yet.",
       "pickStore": "Pick a store",
       "storeSearchHint": "Search store name",
-      "lines": "Parts",
-      "addPart": "Add part",
-      "noParts": "No parts yet.",
+      "lines": "Items",
+      "addPart": "Add item",
+      "noParts": "No items yet.",
       "remove": "Remove",
       "qty": "Quantity",
       "note": "Note (optional)",
       "send": "Send",
-      "pickFirst": "Pick the store and the parts first.",
+      "pickFirst": "Pick the store and the items first.",
       "stockLeaves": "This store’s stock goes down at once."
     },
     "receive": {
@@ -544,7 +544,7 @@
       "overCaption": "Taken off this store’s stock"
     },
     "done": {
-      "sent": "Parts sent.",
+      "sent": "Items sent.",
       "received": "Added to stock.",
       "cancelled": "Transfer cancelled.",
       "settled": "Transfer settled.",
@@ -576,14 +576,14 @@
     "voidArrival": {
       "action": "Void last arrival",
       "title": "Void receipt",
-      "hint": "This store’s stock goes down by {count} and the transfer waits for these parts again.",
+      "hint": "This store’s stock goes down by {count} and the transfer waits for these items again.",
       "reason": "Reason",
       "reasonFirst": "Write a reason first.",
       "confirm": "Void arrival"
     }
   },
   "pick": {
-    "title": "Pick a part",
+    "title": "Pick an item",
     "searchHint": "Search name or code",
     "clear": "Clear search",
     "scan": "Scan",
@@ -778,7 +778,7 @@
         "count": "Count",
         "rusak": "Damaged"
       },
-      "instruction": "Write how many are in the store, 0 if none. Damaged parts go in the Damaged column.",
+      "instruction": "Write how many are in the store, 0 if none. Damaged items go in the Damaged column.",
       "countedBy": "Counted by",
       "typedBy": "Typed in by",
       "type": "Type from a sheet",
@@ -799,7 +799,7 @@
       "goOn": "Go on to the next item",
       "rusak": "Damaged pieces",
       "rusakAdd": "Count damaged pieces",
-      "rusakHint": "Damaged parts kept apart."
+      "rusakHint": "Damaged items kept apart."
     },
     "unapplied": {
       "mine": "{count} stock changes not applied yet.",
@@ -858,13 +858,13 @@
       "title": "Move to Rusak",
       "save": "Move",
       "action": "Move to Rusak",
-      "done": "Parts moved to Rusak."
+      "done": "Items moved to Rusak."
     },
     "fromRusak": {
       "title": "Back to stock",
       "save": "Move back",
       "action": "Back from Rusak",
-      "done": "Parts moved back to stock."
+      "done": "Items moved back to stock."
     }
   },
   "many": {
@@ -1063,7 +1063,7 @@
   },
   "request": {
     "section": "Requests",
-    "new": "Ask for parts",
+    "new": "Ask for items",
     "qty": "{count} pcs",
     "asked": "Requested {date} by {name}",
     "closed": {
@@ -1082,16 +1082,16 @@
     "searchShort": "Search requests",
     "pick": "Pick a request to see its details.",
     "form": {
-      "title": "Ask for parts",
+      "title": "Ask for items",
       "store": "Request from",
       "pickStore": "Pick a store",
       "fillLow": "Fill from Running low",
-      "noneLow": "No parts are running low.",
-      "filled": "{count} parts added.",
+      "noneLow": "No items are running low.",
+      "filled": "{count} items added.",
       "onHand": "{count} in stock here",
       "send": "Send request",
       "pickStoreFirst": "Pick a store first.",
-      "addPartFirst": "Add a part first.",
+      "addPartFirst": "Add an item first.",
       "notAsked": "{name} is not on the request. Remove it from this Kiriman.",
       "overAsked": "{name}: {count} were asked for. Send at most {count}.",
       "nothingMoves": "Stock moves once {store} sends it.",
@@ -1100,7 +1100,7 @@
       "waitingMany": "Waited for by {count} servisan"
     },
     "detail": {
-      "lines": "Parts",
+      "lines": "Items",
       "line": "In stock here {onHand}",
       "lineOut": "Requested {qty}",
       "reason": "Reason: {reason}",
@@ -1111,13 +1111,13 @@
       "asked": "Asked {qty}"
     },
     "action": {
-      "send": "Send parts",
+      "send": "Send items",
       "decline": "Decline",
       "withdraw": "Withdraw request"
     },
     "withdraw": {
       "title": "Withdraw this request?",
-      "message": "{store} will no longer be asked to send these parts."
+      "message": "{store} will no longer be asked to send these items."
     },
     "decline": {
       "title": "Decline request",

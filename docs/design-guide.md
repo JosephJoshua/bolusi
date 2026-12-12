@@ -355,6 +355,7 @@ words where staff really say them. Do not coin forms like "tersinkron".
 | Customer / owner / staff        | pelanggan / pemilik / karyawan                 | user, owner                                  |
 | Role (Kasir, Teknisi, Manajer)  | jabatan                                        | tugas, role                                  |
 | Parts                           | sparepart                                      | part, suku cadang                            |
+| Stocked goods                   | barang (sparepart only for a servisan)         | sparepart                                    |
 | Stock count                     | stok opname                                    | stock opname                                 |
 | Supplier                        | supplier                                       | pemasok                                      |
 | Purchase order                  | pesanan                                        | order, PO                                    |

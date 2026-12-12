@@ -70,7 +70,7 @@ export interface TransferDetailProps {
   readonly onVoidArrival: (transfer: TransferDetailRow, arrival: TransferArrivalRow) => void;
   /** Note how it travels (the sender). */
   readonly onTrack: (transfer: TransferDetailRow) => void;
-  /** What the last step did ("Sparepart dikirim."), shown until dismissed. */
+  /** What the last step did ("Barang dikirim."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
   /** Beside the list on a wide screen: the list is in view, so there is no back arrow. */

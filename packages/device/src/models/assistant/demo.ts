@@ -365,7 +365,7 @@ const DEMO_SUMMARY: SummaryRes = {
 const DEMO_SUMMARY_ANSWER = [
   'Perlu dilihat:',
   '- Toko Sorong Kota: hanya 2 servisan masuk, biasanya sekitar 9.',
-  '- Toko Sorong Kota: 1 sparepart hampir habis.',
+  '- Toko Sorong Kota: 1 barang hampir habis.',
   '- Toko Abepura: pengembalian dana Rp\u00a0750.000, biasanya paling banyak Rp\u00a0300.000.',
   '- Toko Abepura: 2 servisan terlambat.',
   '',

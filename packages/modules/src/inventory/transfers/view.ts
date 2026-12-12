@@ -153,7 +153,7 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
       .filter((part) => part !== null)
       .join(' · ');
   type Lines = readonly { readonly name: string; readonly qty: number }[];
-  // A short title ("Diterima: 6 sparepart"); the parts and any note read below it.
+  // A short title ("Diterima: 6 barang"); the parts and any note read below it.
   const title = (label: string, lines: Lines) =>
     ti('inventory.transfer.detail.entry', {
       label,

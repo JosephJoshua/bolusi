@@ -104,7 +104,7 @@ test('an owner voids an arrival recorded by mistake, and the transfer waits agai
 test('an owner sends parts to another store', async ({ page }) => {
   await openTransfers(page);
   await tap(page, 'inventory.transfers.new');
-  await expect(page.getByText('Pilih toko tujuan dan sparepart terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih toko tujuan dan barang terlebih dahulu.')).toBeVisible();
   await tap(page, 'inventory.send.store.store-jayapura');
   await tap(page, 'inventory.send.addPart');
   await page.locator('[data-testid^="inventory.send.pick.choice."]').first().click();
@@ -112,7 +112,7 @@ test('an owner sends parts to another store', async ({ page }) => {
   await shoot(page, 'phone-05-send');
   await page.getByText('Kirim', { exact: true }).last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Sparepart dikirim.',
+    'Barang dikirim.',
   );
   await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Dalam perjalanan');
   await expect(page.getByTestId('inventory.transfer.cancel')).toBeVisible();
