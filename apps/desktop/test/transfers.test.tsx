@@ -22,7 +22,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
-import { onBoard } from './desk.js';
+import { onBoard, openPlace } from './desk.js';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -58,6 +58,7 @@ async function switchTo(name: string): Promise<void> {
 }
 
 async function openTransfers(): Promise<void> {
+  await openPlace('Barang');
   fireEvent.click(await screen.findByRole('button', { name: 'Kiriman' }));
   await screen.findByTestId('inventory.desk.transfers.table');
 }
@@ -77,6 +78,7 @@ describe('Kiriman on the PC', () => {
     await openRow('Dari Toko Manokwari');
 
     await switchTo('Budi Santoso');
+    await openPlace('Barang');
     expect(screen.queryByRole('button', { name: 'Kiriman' })).toBeNull();
   });
 

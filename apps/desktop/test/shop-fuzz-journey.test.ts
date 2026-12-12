@@ -35,7 +35,16 @@ import {
   type Row,
 } from './journey-kit.js';
 
-const rig = new JourneyRig();
+// A shop's day runs here in two minutes, so its two devices sync far more often than any real
+// phone; production's per-device caps would put them in a minute's backoff. The books are what
+// this checks, not the caps (those have their own tests).
+const rig = new JourneyRig({
+  deviceRateLimits: {
+    perRoutePerMinute: 6_000,
+    realtimePerMinute: 600,
+    aggregatePerMinute: 30_000,
+  },
+});
 
 beforeAll(() => rig.start(), 120_000);
 afterAll(() => rig.close());

@@ -85,7 +85,7 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 | Batalkan                | open; never handed over; fee below the store's (a finished phone's price) counts against the limit | open, never handed over                    |
 | Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed                           | same                                       |
 | Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim; no limit                        | same                                       |
-| Ubah biaya batal        | cancelled; fee not below what was charged                                                          | cancelled + cancel permission              |
+| Ubah biaya batal        | cancelled; fee not below what was charged; only a lower fee counts against a limit                 | cancelled + cancel permission              |
 | Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only                          | same (Belum diambil)                       |
 | HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason                                | same                                       |
 | Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited                      | same                                       |

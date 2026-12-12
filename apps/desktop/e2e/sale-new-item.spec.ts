@@ -16,6 +16,8 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { openPlace } from './sidebar.js';
+
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'sale-new-item');
 const LADDER = Object.values(desktopType).map((style) => style.size);
@@ -70,6 +72,7 @@ for (const [width, height] of [
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     // An owner opens on Perlu dicek, Beranda's first section; the cards are under Ringkasan.
+    await openPlace(page, 'Beranda');
     await page.getByTestId('nav.beranda').click();
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
 
@@ -102,6 +105,7 @@ for (const [width, height] of [
 
     // A customer who owes nothing is sold to from their page: the cart in hand is held, and theirs
     // starts empty.
+    await openPlace(page, 'Jual');
     await page.getByTestId('nav.customers').click();
     await page.getByTestId('sales.desk.customers.search').fill('yohanis');
     await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();

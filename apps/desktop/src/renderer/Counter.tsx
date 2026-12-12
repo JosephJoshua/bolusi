@@ -830,6 +830,7 @@ function CounterPages({
                   {
                     key: 'berandaPlace',
                     label: t('auth.charts.title'),
+                    icon: LayoutDashboard,
                     items: [
                       ...(attentionInBeranda
                         ? [
@@ -891,6 +892,7 @@ function CounterPages({
                   {
                     key: 'sellPlace',
                     label: tsales('sales.sell.title'),
+                    icon: ShoppingBag,
                     items: [
                       ...(showsSale
                         ? [
@@ -927,6 +929,7 @@ function CounterPages({
                   {
                     key: 'repairPlace',
                     label: tn('repair.board.title'),
+                    icon: Wrench,
                     items: [
                       {
                         key: 'repair',
@@ -964,7 +967,7 @@ function CounterPages({
             // Kas: the drawer, with Gaji for whoever reads pay or keeps kasbon and Absensi for
             // owners and Manajer. One of them alone is a single item.
             ...(kasItems.length > 1
-              ? [{ key: 'kasPlace', label: tm('money.kas.title'), items: kasItems }]
+              ? [{ key: 'kasPlace', label: tm('money.kas.title'), icon: Banknote, items: kasItems }]
               : kasItems),
             // Barang: the stock, with Belanja for whoever buys from suppliers and Kiriman for
             // whoever sends or receives parts between stores.
@@ -984,6 +987,7 @@ function CounterPages({
                     {
                       key: 'items',
                       label: ti('inventory.list.title'),
+                      icon: Package,
                       items: [
                         {
                           key: 'parts',
