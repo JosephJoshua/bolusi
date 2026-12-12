@@ -250,6 +250,15 @@ export class HarnessServer {
      * syncs with (`harness-serve-lane.mjs`): the app's changes carry its wall clock.
      */
     readonly wallClock?: boolean;
+    /**
+     * The server's per-device request caps instead of production's. Only for a journey that runs a
+     * shop's day in minutes, whose devices sync far faster than any real phone.
+     */
+    readonly deviceRateLimits?: {
+      readonly perRoutePerMinute: number;
+      readonly realtimePerMinute: number;
+      readonly aggregatePerMinute: number;
+    };
   }): Promise<HarnessServer> {
     if (options?.productionAuth === true && options.testAuthSeam === true) {
       throw new Error(
@@ -325,6 +334,9 @@ export class HarnessServer {
       // is the enable-switch — with it, `detectConflicts` is built from SERVER_MODULES; without it,
       // detection stays undefined and pushes proceed unchecked (the honest v0 default).
       ...(options?.systemKeyStore === undefined ? {} : { systemKeyStore: options.systemKeyStore }),
+      ...(options?.deviceRateLimits === undefined
+        ? {}
+        : { deviceRateLimits: options.deviceRateLimits }),
       ...(options?.onConflictSurfaced === undefined
         ? {}
         : { onConflictSurfaced: options.onConflictSurfaced }),

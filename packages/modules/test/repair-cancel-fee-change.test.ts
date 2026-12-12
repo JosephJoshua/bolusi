@@ -394,6 +394,38 @@ test('lowering then raising a charged fee keeps the servisan and Kas in step', a
   await expectBalancedBooks(h);
 });
 
+test('a repaired servisan already charged has no fee to change, so Ubah biaya cuts nothing', async () => {
+  const h = await openRepairHarness(901);
+  open.push(h);
+  const { ticketId } = (await h.run('openTicket', intake(h), h.cashierId)) as { ticketId: string };
+  await h.run('startWork', { ticketId, beforePhotos: [h.photo(1)] }, h.technicianId);
+  await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(2)] }, h.technicianId);
+  await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+  await h.run('undoHandover', { ticketId, reason: 'Salah servisan' }, h.storeOwnerId);
+  // Charged and not cancelled: the fee change used to become a plain cut off the repair's bill.
+  await expectRefused(
+    h.run('changeCancelFee', { ticketId, fee: 5_000, reason: 'x' }, h.ownerId),
+    'repair.refusal.notCancelled',
+  );
+});
+
+test('a manager may raise the fee an owner set on a cancelled finished phone', async () => {
+  const h = await openRepairHarness(902);
+  open.push(h);
+  const { ticketId } = (await h.run('openTicket', intake(h), h.cashierId)) as { ticketId: string };
+  await h.run('startWork', { ticketId, beforePhotos: [h.photo(1)] }, h.technicianId);
+  await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(2)] }, h.technicianId);
+  // The owner lets the customer off almost all of a finished repair's price, beyond a manager's limit.
+  await h.run('cancelTicket', { ticketId, reason: 'Batal', fee: 5_000 }, h.storeOwnerId);
+  // Putting some of it back lets the customer off less, so no limit stands in the way.
+  await h.run('changeCancelFee', { ticketId, fee: 7_000, reason: 'Cek tambahan' }, h.managerId);
+  expect((await ticketOf(h, ticketId)).cancelFee).toBe(7_000);
+  await expectRefused(
+    h.run('changeCancelFee', { ticketId, fee: 6_000, reason: 'Kenal' }, h.managerId),
+    'repair.refusal.overLimit',
+  );
+});
+
 test('a manager cuts a charged bill only within the refund limit, as Kurangi tagihan', async () => {
   const { h, ticketId } = await chargedCancel(898);
   // 70 000 to 0 takes 70 000 off the bill: beyond the manager's refund limit.

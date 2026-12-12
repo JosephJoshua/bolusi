@@ -87,7 +87,14 @@ import { zAccountRef } from '../money/operations.js';
 import { documentMoneyQuery, type DocumentMoney } from '../money/queries.js';
 import { refundSplit } from '../money/rules.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
-import { REPAIR_REFUSALS, checkDownPayment, requireOpen, requireProposal } from './rules.js';
+import {
+  REPAIR_REFUSALS,
+  checkDownPayment,
+  invalidTransition,
+  requireNotClosed,
+  requireOpen,
+  requireProposal,
+} from './rules.js';
 import { STATUS_NONCE_BYTES, statusCodeFor, statusNonceFrom } from './status-link.js';
 import { formatTicketNumber } from './ticket-number.js';
 import {
@@ -741,6 +748,17 @@ export async function changeCancelFeeHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ ticketId: string }>> {
   const ticket = await loadTicket(ctx, input.ticketId);
+  // Held here too: once charged, a lower fee is only a cut off the charge, which money's rules
+  // judge as any Kurangi tagihan and would take on a servisan that is not cancelled.
+  requireNotClosed(ticket, REPAIR_OP.cancelFeeChanged);
+  if (ticket.outcome !== 'cancelled') {
+    throw invalidTransition(
+      ticket,
+      REPAIR_OP.cancelFeeChanged,
+      'notCancelled',
+      'the servisan is not cancelled',
+    );
+  }
   const money = await ticketMoney(ctx, ticket.id);
   const document = ticketDocument(ticket.id, ticket.ticketNumber);
   const feeOp = (fee: number) =>
