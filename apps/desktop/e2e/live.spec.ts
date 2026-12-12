@@ -435,6 +435,8 @@ test('the owner adds a cashier with a first PIN, and changes their own PIN, on t
   await counter.getByTestId('desktop.resetPin.finish').click();
   await expect(counter.getByTestId('desktop.settings.staff')).toContainText('Maria Kambu');
 
+  // Their own PIN is in Pengaturan.
+  await counter.getByTestId('nav.settings').click();
   await counter.getByTestId('desktop.settings.nav.account').click();
   await counter.getByTestId('desktop.settings.changePin').click();
   await counter.keyboard.type(lane.credentials.pin);
