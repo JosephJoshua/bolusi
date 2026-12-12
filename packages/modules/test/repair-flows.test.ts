@@ -4,6 +4,7 @@
 import { storeTime } from '@bolusi/schemas';
 import { limitOfAllowance } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
+import { mulberry32 } from '@bolusi/test-support';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { PAY_PERMISSION } from '../src/pay/constants.js';
@@ -63,6 +64,7 @@ import { DEFAULT_INTAKE_OPTIONS } from '../src/repair/intake-options.js';
 import { decodeScreenLock } from '../src/repair/screen-lock.js';
 
 import { cancelDrop, standardCancelFee } from '../src/repair/queries.js';
+import { cancelFeeRequest } from '../src/repair/cancel-fee-ask.js';
 
 const OPTIONS = DEFAULT_INTAKE_OPTIONS;
 import {
@@ -165,6 +167,8 @@ async function perform(
   action: TicketAction,
   ticketId: string,
   userId: string,
+  /** Run the command itself, never the approval request a limited person's screen sends. */
+  direct = false,
 ) {
   const price = { ticketId, kind: 'part', description: 'Baterai', amount: 150_000, reason: 'drop' };
   switch (action) {
@@ -187,12 +191,15 @@ async function perform(
       return harness.run('markWaitingForParts', { ticketId, note: '' }, userId);
     case 'markRepaired':
       return harness.run('markRepaired', { ticketId, afterPhotos: [harness.photo(12)] }, userId);
-    case 'assign':
-      return harness.run(
-        'assignTechnician',
-        { ticketId, technicianId: harness.technician2Id },
-        userId,
-      );
+    case 'assign': {
+      // The picker offers whoever does not hold it already.
+      const ticket = (await harness.query('getTicket', { ticketId }, userId)).rows[0];
+      const technicianId =
+        ticket.technicianId === harness.technician2Id
+          ? harness.technicianId
+          : harness.technician2Id;
+      return harness.run('assignTechnician', { ticketId, technicianId }, userId);
+    }
     case 'changePrice':
       return harness.run('changeQuote', { ...price, customerAgreed: true }, userId);
     case 'proposePrice':
@@ -219,7 +226,8 @@ async function perform(
         input.fee,
         discountsStanding(ticket.quoteLines),
       );
-      return asksApproval(can.cancel, limitOf(harness, userId, REPAIR_PERMISSION.cancel), counted)
+      return !direct &&
+        asksApproval(can.cancel, limitOf(harness, userId, REPAIR_PERMISSION.cancel), counted)
         ? harness.approvals(
             'requestApproval',
             { kind: 'repair.cancel', input, reason: 'no parts' },
@@ -228,7 +236,12 @@ async function perform(
         : harness.run('cancelTicket', input, userId);
     }
     case 'correctDetails':
-      return harness.run('correctTicketDetails', { ticketId, complaint: 'Layar bergaris' }, userId);
+      // A form saves only a change, so each correction writes something new.
+      return harness.run(
+        'correctTicketDetails',
+        { ticketId, complaint: `Layar bergaris ${harness.now()}` },
+        userId,
+      );
     case 'undoHandover': {
       // A limited Manajer takes back only a bill within their cancel limit; past it the same step
       // asks an owner to, as useUndoHandover decides it.
@@ -238,7 +251,7 @@ async function perform(
       ).rows[0];
       const billed = money === undefined ? 0 : money.charged - money.reduced;
       const limit = limitOf(harness, userId, REPAIR_PERMISSION.cancel);
-      return limit !== null && billed > limit
+      return !direct && limit !== null && billed > limit
         ? harness.approvals(
             'requestApproval',
             { kind: 'repair.undoHandover', input, reason: 'Salah servisan' },
@@ -246,8 +259,44 @@ async function perform(
           )
         : harness.run('undoHandover', input, userId);
     }
-    case 'changeCancelFee':
-      return harness.run('changeCancelFee', { ticketId, fee: 7_000, reason: 'Biaya cek' }, userId);
+    case 'changeCancelFee': {
+      // Once charged, the bill (not the stored fee) is what a change must move.
+      const ticket = (await harness.query('getTicket', { ticketId }, userId)).rows[0];
+      const money = (
+        await harness.moneyQuery('documentMoney', { kind: 'repair.ticket', id: ticketId }, userId)
+      ).rows[0];
+      const billed =
+        money === undefined || money.charged === 0
+          ? ticket.cancelFee
+          : money.charged - money.reduced;
+      const fee = billed === 7_000 ? 5_000 : 7_000;
+      // A limited Manajer asks past their limit, as useChangeCancelFee decides it.
+      const fees = (await harness.query('cancelFees', {}, userId)).rows[0];
+      const ask = direct
+        ? null
+        : cancelFeeRequest(
+            ticket,
+            { charged: money?.charged ?? 0, reduced: money?.reduced ?? 0 },
+            billed ?? 0,
+            fee,
+            {
+              cancel: limitOf(harness, userId, REPAIR_PERMISSION.cancel),
+              refund: limitOf(harness, userId, MONEY_PERMISSION.refund),
+            },
+            {
+              standard: standardCancelFee(ticket, fees),
+              finished: finishedRepair(ticket),
+              quoteTotal: ticket.quoteTotal,
+            },
+          );
+      return ask !== null
+        ? harness.approvals(
+            'requestApproval',
+            { ...ask, input: { ...ask.input, reason: 'Biaya cek' }, reason: 'Biaya cek' },
+            userId,
+          )
+        : harness.run('changeCancelFee', { ticketId, fee, reason: 'Biaya cek' }, userId);
+    }
     case 'reopenCancelled':
       return harness.run('reopenCancelled', { ticketId, reason: 'Pelanggan jadi servis' }, userId);
     case 'markLost':
@@ -499,6 +548,141 @@ describe('ticket actions', () => {
       alternative: null,
       more: ['reopen'],
     });
+  });
+});
+
+describe('servisan walks', () => {
+  // The matrix above reaches each state by one path. A servisan in a shop gets there by many:
+  // cancelled after it was finished, opened again, handed over and taken back, a price change
+  // waiting while parts are awaited. Random walks over what the screens offer check, at every step
+  // and for every person, that what is offered is accepted and what is not offered is refused, and
+  // that the record never stands where the machine has no state (handed over unpaid, say).
+  const ALL: readonly TicketAction[] = [
+    'decidePrice',
+    'claim',
+    'start',
+    'resume',
+    'reopen',
+    'waitForParts',
+    'markRepaired',
+    'assign',
+    'changePrice',
+    'proposePrice',
+    'handover',
+    'correctDetails',
+    'undoHandover',
+    'reopenCancelled',
+    'markLost',
+    'cancel',
+    'changeCancelFee',
+  ];
+  const ONE_COMMAND: readonly TicketAction[] = ['start', 'resume', 'reopen'];
+  const same = (a: TicketAction, b: TicketAction): boolean =>
+    a === b || (ONE_COMMAND.includes(a) && ONE_COMMAND.includes(b));
+  // A Manajer differs from an owner only by limits; the matrix checks it on the limited actions.
+  const LIMITED: ReadonlySet<TicketAction> = new Set(['cancel', 'undoHandover']);
+
+  test('every step along random paths is offered exactly when its command accepts it', async () => {
+    h = await openRepairHarness(Number(process.env.WALK_SEED ?? 4301));
+    const harness = h;
+    const prng = mulberry32(Number(process.env.WALK_SEED ?? 4301));
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(prng() * items.length)]!;
+    const people = new Map([
+      [harness.cashierId, 'cashier'],
+      [harness.technicianId, 'technician'],
+      [harness.technician2Id, 'technician 2'],
+      [harness.storeOwnerId, 'store owner'],
+      [harness.managerId, 'manager'],
+    ]);
+    const problems: string[] = [];
+    let steps = 0;
+    for (let walk = 0; walk < Number(process.env.WALKS ?? 6); walk += 1) {
+      const { ticketId } = (await harness.run(
+        'openTicket',
+        intake(harness),
+        harness.cashierId,
+      )) as {
+        ticketId: string;
+      };
+      const path: string[] = [];
+      for (let step = 0; step < 14; step += 1) {
+        // Now and then the day turns, so the handover's undo window closes on some paths.
+        if (prng() < 0.08) {
+          harness.advance(HANDOVER_UNDO_WINDOW_MS + 1);
+          path.push('day passes');
+        }
+        const offeredTo = new Map<string, TicketAction[]>();
+        for (const userId of people.keys()) {
+          const row = (await harness.query('getTicket', { ticketId }, userId)).rows[0];
+          offeredTo.set(
+            userId,
+            ticketActions(row, abilitiesOf(harness, userId), userId, harness.now()),
+          );
+        }
+        // Not offered must be refused: one person per step, every action they were not offered.
+        const prober = pick([...people.keys()]);
+        const probed = (await harness.query('getTicket', { ticketId }, prober)).rows[0];
+        for (const action of ALL) {
+          if (prober === harness.managerId && !LIMITED.has(action)) continue;
+          if (offeredTo.get(prober)!.some((o) => same(o, action))) continue;
+          // Taking a finished phone is accepted but not offered: no work is left to take over, and
+          // Buka (reopen) takes it with the work (ticketActions).
+          if (action === 'claim' && probed.outcome === 'repaired') continue;
+          // The command itself: an approval ask may be sent for a step the servisan no longer
+          // allows, and approving it runs that command, which refuses it then.
+          const accepted = await perform(harness, action, ticketId, prober, true).then(
+            () => true,
+            () => false,
+          );
+          if (accepted) {
+            problems.push(
+              `${path.join(' > ')} :: ${people.get(prober)} not offered ${action}, accepted`,
+            );
+            break;
+          }
+        }
+        // Then take one offered step, which must be accepted.
+        const choices = [...offeredTo].flatMap(([userId, actions]) =>
+          // Lost is final; keep it rare so walks go on.
+          actions.filter((a) => a !== 'markLost' || prng() < 0.15).map((a) => [userId, a] as const),
+        );
+        if (choices.length === 0) break;
+        const [userId, action] = pick(choices);
+        const ok = await perform(harness, action, ticketId, userId).then(
+          () => null,
+          (error: unknown) => String(error),
+        );
+        path.push(`${people.get(userId)} ${action}`);
+        steps += 1;
+        // Asking again while the first ask waits is refused by name; the page shows the waiting ask.
+        if (ok !== null && !ok.includes('alreadyAsked')) {
+          problems.push(`${path.join(' > ')} :: offered, refused: ${ok}`);
+        }
+
+        // The record stands only where the machine has a state.
+        const ticket = (await harness.query('getTicket', { ticketId }, harness.storeOwnerId))
+          .rows[0];
+        const money = (
+          await harness.moneyQuery(
+            'documentMoney',
+            { kind: 'repair.ticket', id: ticketId },
+            harness.storeOwnerId,
+          )
+        ).rows[0];
+        if (ticket.location === 'returned' && !['repaired', 'cancelled'].includes(ticket.outcome)) {
+          problems.push(`${path.join(' > ')} :: handed over while ${ticket.outcome}`);
+        }
+        // A handover settles the bill; a fee raised after pickup is owed on purpose (changeCancelFee).
+        if (action === 'handover' && money !== undefined && money.balance > 0) {
+          problems.push(`${path.join(' > ')} :: handed over owing ${money.balance}`);
+        }
+        if (ticket.pendingProposals < 0) problems.push(`${path.join(' > ')} :: proposals < 0`);
+        if (problems.length > 0) break;
+      }
+      if (problems.length > 0) break;
+    }
+    expect(problems).toEqual([]);
+    expect(steps).toBeGreaterThanOrEqual(40);
   });
 });
 
