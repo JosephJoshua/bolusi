@@ -88,7 +88,7 @@ export function ChangePasswordDialog({
           <>
             <Button label={t('core.action.back')} onClick={onClose} disabled={busy} />
             <Button
-              label={t('core.action.save')}
+              label={t('auth.password.title')}
               variant="primary"
               onClick={save}
               busy={busy}

@@ -831,6 +831,9 @@ export function saleHintKey(
   if (sale.total < sale.payment.paidByQr) return 'sales.hint.belowPaid';
   const problems = Object.values(sale.payment.entry.problems);
   if (problems.includes('pick')) return 'sales.hint.pick';
+  if (problems.includes('deposit')) return 'sales.hint.depositOver';
+  // Too much in: taking some off, not filling more in, is what is left to do.
+  if (sale.payment.entry.overpaid > 0) return 'sales.hint.overpaid';
   return problems.includes('qr') ? 'sales.hint.showQr' : 'sales.hint.payment';
 }
 

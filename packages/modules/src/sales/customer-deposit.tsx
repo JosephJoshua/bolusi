@@ -13,7 +13,9 @@ import { useCashDrawer } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
 import {
   newPaymentLine,
+  NO_METHOD,
   paymentEntry,
+  pickedAccount,
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
@@ -80,11 +82,14 @@ export function useDepositTake(customerId: string, onDone: (amount: number) => v
   const hint =
     input !== null
       ? null
-      : amount <= 0
-        ? tsales('sales.deposit.amountHint')
-        : problems.includes('pick')
-          ? tm('money.pay.problem.pick')
-          : tm('money.receive.hint');
+      : // The method comes first: before it is picked there is no amount to fill in.
+        lines.some((line) => pickedAccount(line.account, accountRows) === NO_METHOD)
+        ? tm('money.pay.problem.pick')
+        : amount <= 0
+          ? tsales('sales.deposit.amountHint')
+          : problems.includes('pick')
+            ? tm('money.pay.problem.pick')
+            : tm('money.receive.hint');
   return {
     amount,
     accounts: accountRows,

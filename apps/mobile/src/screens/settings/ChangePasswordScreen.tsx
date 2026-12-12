@@ -93,7 +93,7 @@ export function ChangePasswordScreen({
           />
         ) : (
           <Button
-            label={t('core.action.save')}
+            label={t('auth.password.title')}
             onPress={save}
             busy={busy}
             testID="change-password-save"

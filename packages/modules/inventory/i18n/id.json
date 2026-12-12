@@ -496,6 +496,7 @@
     "action": {
       "receive": "Terima barang",
       "settle": "Catat yang belum sampai",
+      "settleOver": "Selesaikan kiriman",
       "cancel": "Batalkan kiriman",
       "more": "Lainnya"
     },

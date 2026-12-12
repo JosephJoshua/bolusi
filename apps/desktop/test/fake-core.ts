@@ -35,6 +35,8 @@ export class FakeCore {
     // The server's lists a signed-in owner's screens read: none waiting unless a test says so.
     'heldWork.list': () => [],
     'staff.unsyncedDevices': () => [],
+    // The business's Gudangs, read where Belanja lists what the store owes them: none.
+    'purchasing.gudangs': () => [],
   };
   private readonly listeners = new Set<() => void>();
   /** The seeded repair data the core's repair calls answer from; a test can change it directly. */

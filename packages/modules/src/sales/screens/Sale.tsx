@@ -1081,10 +1081,7 @@ function CheckoutStep({
           ? tsales('sales.checkout.changeLine', {
               amount: formatMoney(sale.payment.entry.change),
             })
-          : // The main button shows a QR: why, when the method sits below the fold.
-            sale.payment.nextQr !== null
-            ? tsales('sales.checkout.qrLine')
-            : undefined
+          : dueLine(sale)
       }
       primaryHint={tsales(saleHintKey(sale))}
       busy={sale.runner.busy || sale.discount.runner.busy}
@@ -1144,18 +1141,19 @@ function CheckoutStep({
                 <View style={[styles.names, stacked && styles.namesStacked]}>
                   {/* Never cut, as in the list: the model tells two items apart. */}
                   <Text style={styles.lineName}>{line.name}</Text>
-                  {line.unitPrice === null ? null : (
-                    <Text style={[styles.details, styles.each]}>
-                      {line.onHand === null
-                        ? formatMoney(line.unitPrice)
-                        : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
-                    </Text>
-                  )}
                 </View>
                 <Text style={styles.lineAmount} testID={`${testID}.line.${line.itemId}.amount`}>
                   {line.amount === null ? '' : formatMoney(line.amount)}
                 </Text>
               </View>
+              {/* Under the name and amount, the row's whole width: beside the amount it broke. */}
+              {line.unitPrice === null ? null : (
+                <Text style={[styles.details, styles.each]}>
+                  {line.onHand === null
+                    ? formatMoney(line.unitPrice)
+                    : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
+                </Text>
+              )}
               {sale.locked ? (
                 <Text style={styles.details} testID={`${testID}.line.${line.itemId}.qtyText`}>
                   {tsales('sales.checkout.qtyLocked', { qty: line.qty })}
@@ -1245,6 +1243,25 @@ function CheckoutStep({
       ) : null}
     </FlowScreen>
   );
+}
+
+/**
+ * What the customer pays now, over the save, so the amount and (for a QR) the way it is taken are
+ * read where the button is pressed, never scrolled away above it.
+ */
+function dueLine(sale: Sale): string | undefined {
+  if (sale.total === null) return undefined;
+  const now = sale.total + sale.rounding - sale.bon.applied;
+  const amount = formatMoney(now);
+  const qrLine = sale.payment.lines.find((line) => line.key === sale.payment.nextQr);
+  if (qrLine !== undefined) {
+    const method =
+      sale.accounts.find((account) => `account:${account.id}` === qrLine.account)?.name ?? 'QRIS';
+    return tsales('sales.checkout.qrLine', { amount, method });
+  }
+  return sale.bon.applied > 0
+    ? tsales('sales.checkout.dueNowLine', { amount })
+    : tsales('sales.checkout.dueLine', { amount });
 }
 
 function DoneStep({

@@ -96,7 +96,12 @@ function placeOf(card: OverviewCard): CardPlace | null {
  * The parts with no buy price, most pieces first as the server lists them; a folded row ("Lainnya")
  * counts toward `more` with the ones past the first few.
  */
-function unpricedOf(card: OverviewCard, opens: boolean, home: string | null): UnpricedParts | null {
+function unpricedOf(
+  card: OverviewCard,
+  opens: boolean,
+  home: string | null,
+  elsewhere: readonly string[],
+): UnpricedParts | null {
   if (card.id !== 'profit' || card.aside?.by !== 'item' || card.aside.total === 0) return null;
   const named = card.aside.rows.filter((row) => row.key !== '' && row.key !== AI_REST_ROW_KEY);
   const folded = card.aside.rows.length - named.length;
@@ -115,9 +120,11 @@ function unpricedOf(card: OverviewCard, opens: boolean, home: string | null): Un
         });
   const note = opens
     ? null
-    : home === null
-      ? t('auth.overview.profit.named', { parts: list })
-      : t('auth.overview.profit.pick', { store: home, parts: list });
+    : elsewhere.length > 0
+      ? t('auth.overview.profit.at', { stores: elsewhere.join(', '), parts: list })
+      : home === null
+        ? t('auth.overview.profit.named', { parts: list })
+        : t('auth.overview.profit.pick', { store: home, parts: list });
   return { parts, more, opens, note };
 }
 
@@ -317,7 +324,16 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
             : store !== null
               ? t('auth.overview.open.kasAt', { store: store.name })
               : t(`auth.overview.open.${place}`),
-        unpriced: unpricedOf(card, here, home),
+        unpriced: unpricedOf(
+          card,
+          here,
+          home,
+          // Counted only in other stores: choosing this device's would show nothing to price.
+          card.asideStoreIds === undefined ||
+            (res.deviceStoreId !== null && card.asideStoreIds.includes(res.deviceStoreId))
+            ? []
+            : card.asideStoreIds.flatMap((id) => stores.get(id) ?? []),
+        ),
       };
     }),
   };
