@@ -116,6 +116,7 @@ import {
 import {
   ActionErrorBanner,
   DownPaymentRows,
+  useStackedRows,
   CatalogPhoto,
   DeviceSpecs,
   Fact,
@@ -223,6 +224,7 @@ export function TicketDetail({
   onRegisterDiscardGuard,
   testID = 'repair.ticket',
 }: TicketDetailProps): React.JSX.Element {
+  const stackedRows = useStackedRows();
   const {
     runtime,
     can,
@@ -1310,8 +1312,14 @@ export function TicketDetail({
             </View>
           );
         })}
-        <View style={[repairStyles.row, styles.total]}>
-          <Text style={[cancelled ? styles.notCharged : styles.totalLabel, repairStyles.rowText]}>
+        <View style={[repairStyles.row, stackedRows && repairStyles.rowStacked, styles.total]}>
+          <Text
+            style={[
+              cancelled ? styles.notCharged : styles.totalLabel,
+              repairStyles.rowText,
+              stackedRows && repairStyles.rowTextStacked,
+            ]}
+          >
             {tn('repair.price.total')}
           </Text>
           <RollingText
@@ -1330,9 +1338,15 @@ export function TicketDetail({
           // The repair price stays as quiet history; the number that leads is what the customer
           // owes, the same fee the board and the handover show (Rp 0 when none was set).
           <>
-            <View style={[repairStyles.row, styles.owed]}>
-              {/* Named as the bill "Ubah tagihan" changes, so the row and its link say it once. */}
-              <Text style={[styles.totalLabel, repairStyles.rowText]}>
+            <View style={[repairStyles.row, stackedRows && repairStyles.rowStacked, styles.owed]}>
+              {/* Named as its link "Ubah biaya pembatalan" names it, so the row and its link say it once. */}
+              <Text
+                style={[
+                  styles.totalLabel,
+                  repairStyles.rowText,
+                  stackedRows && repairStyles.rowTextStacked,
+                ]}
+              >
                 {tn('repair.cancelFee.title')}
               </Text>
               <Text
