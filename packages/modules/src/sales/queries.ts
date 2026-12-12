@@ -1031,16 +1031,7 @@ async function daySalesHandler(
 ): Promise<QueryPage<DaySaleRow>> {
   const sales = await qctx.db
     .selectFrom('salesSales')
-    .select([
-      'id',
-      'saleNumber',
-      'soldAt',
-      'customerId',
-      'soldBy',
-      'total',
-      'pieces',
-      'cancelledAt',
-    ])
+    .select(SALE_ROW_COLUMNS)
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('soldAt', '>=', input.from)
@@ -1049,8 +1040,38 @@ async function daySalesHandler(
     .orderBy('id', 'desc')
     .limit(DAY_SALES_LIMIT + 1)
     .execute();
-  const shown = sales.slice(0, DAY_SALES_LIMIT);
-  if (shown.length === 0) return { rows: [], nextCursor: null };
+  return {
+    rows: await saleRows(sales.slice(0, DAY_SALES_LIMIT), qctx),
+    nextCursor: sales.length > DAY_SALES_LIMIT ? 'more' : null,
+  };
+}
+
+const SALE_ROW_COLUMNS = [
+  'id',
+  'saleNumber',
+  'soldAt',
+  'customerId',
+  'soldBy',
+  'total',
+  'pieces',
+  'cancelledAt',
+] as const;
+
+/** Sales as the Riwayat list shows them: items, customer, seller and what came back. */
+async function saleRows(
+  shown: readonly {
+    readonly id: string;
+    readonly saleNumber: string;
+    readonly soldAt: number | string;
+    readonly customerId: string | null;
+    readonly soldBy: string;
+    readonly total: number | string;
+    readonly pieces: number | string;
+    readonly cancelledAt: number | string | null;
+  }[],
+  qctx: Qctx,
+): Promise<DaySaleRow[]> {
+  if (shown.length === 0) return [];
   const ids = shown.map((sale) => sale.id);
   const customerIds = [
     ...new Set(shown.flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId]))),
@@ -1091,21 +1112,18 @@ async function daySalesHandler(
     itemNames.set(line.saleId, list);
   }
   const customerName = new Map(customers.map((row) => [row.id, row.name]));
-  return {
-    rows: shown.map((sale) => ({
-      id: sale.id,
-      saleNumber: sale.saleNumber,
-      soldAt: Number(sale.soldAt),
-      customerName: sale.customerId === null ? null : (customerName.get(sale.customerId) ?? null),
-      sellerName: names.get(sale.soldBy) ?? null,
-      total: Number(sale.total),
-      pieces: Number(sale.pieces),
-      itemNames: itemNames.get(sale.id) ?? [],
-      cancelled: sale.cancelledAt !== null,
-      returned: returnedOf.get(sale.id) ?? 0,
-    })),
-    nextCursor: sales.length > DAY_SALES_LIMIT ? 'more' : null,
-  };
+  return shown.map((sale) => ({
+    id: sale.id,
+    saleNumber: sale.saleNumber,
+    soldAt: Number(sale.soldAt),
+    customerName: sale.customerId === null ? null : (customerName.get(sale.customerId) ?? null),
+    sellerName: names.get(sale.soldBy) ?? null,
+    total: Number(sale.total),
+    pieces: Number(sale.pieces),
+    itemNames: itemNames.get(sale.id) ?? [],
+    cancelled: sale.cancelledAt !== null,
+    returned: returnedOf.get(sale.id) ?? 0,
+  }));
 }
 
 export const daySalesQuery = {
@@ -1308,18 +1326,15 @@ export const saleByNumberInput = z
 async function saleByNumberHandler(
   input: z.output<typeof saleByNumberInput>,
   qctx: Qctx,
-): Promise<QueryPage<{ readonly id: string; readonly soldAt: number }>> {
+): Promise<QueryPage<DaySaleRow>> {
   const row = await qctx.db
     .selectFrom('salesSales')
-    .select(['id', 'soldAt'])
+    .select(SALE_ROW_COLUMNS)
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('saleNumber', '=', input.saleNumber.toUpperCase())
     .executeTakeFirst();
-  return {
-    rows: row === undefined ? [] : [{ id: row.id, soldAt: Number(row.soldAt) }],
-    nextCursor: null,
-  };
+  return { rows: await saleRows(row === undefined ? [] : [row], qctx), nextCursor: null };
 }
 
 export const saleByNumberQuery = {
