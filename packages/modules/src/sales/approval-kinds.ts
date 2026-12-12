@@ -14,7 +14,7 @@ import {
   type ApprovalSubject,
 } from '../approvals/kinds.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
-import { documentBalance } from '../money/rules.js';
+import { documentBalance, takenOffDocument } from '../money/rules.js';
 import {
   cancelSaleHandler,
   cancelSaleInput,
@@ -31,6 +31,7 @@ import {
 import { cashRoundingAt } from './cash-rounding.js';
 import { salePaketsWithItems } from './paket.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
+import { salesMoneyDocument } from './money-document.js';
 import { returnedFrom } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -63,6 +64,24 @@ async function saleRecorded(db: Kysely<never>, scope: ApprovalScope, saleId: str
     .where('storeId', '=', scope.storeId)
     .executeTakeFirst();
   return row !== undefined;
+}
+
+/** The sale's own money document, for counting what a step takes off it with what came off before. */
+const moneySources = { [SALES_DOCUMENT_KIND]: salesMoneyDocument };
+
+/**
+ * What taking `amount` off a sale counts against a refund limit, as money's charge reduction counts
+ * it: with everything already taken off the sale and given back on it, so a big refund cannot be
+ * cut into returns each within the limit.
+ */
+function takenOffSale(db: Kysely<never>, scope: ApprovalScope, saleId: string, amount: number) {
+  return takenOffDocument(
+    db as never,
+    moneySources,
+    { ...scope, at: Number.MAX_SAFE_INTEGER },
+    { kind: SALES_DOCUMENT_KIND, id: saleId },
+    { reduced: amount },
+  );
 }
 
 export const salesApprovalKinds: ApprovalKinds = {
@@ -101,6 +120,13 @@ export const salesApprovalKinds: ApprovalKinds = {
       const sales = db as unknown as Kysely<SalesDatabase>;
       return sale.total - (await returnedFrom(sales, scope, input.saleId)).amount;
     },
+    counted: async (db, scope, input) => {
+      const sale = await standingSale(db, scope, input.saleId);
+      if (sale === null) return 0;
+      const sales = db as unknown as Kysely<SalesDatabase>;
+      const left = sale.total - (await returnedFrom(sales, scope, input.saleId)).amount;
+      return takenOffSale(db, scope, input.saleId, left);
+    },
     // A return since the ask changes what the cancel gives back.
     basis: async (db, scope, input) => {
       if ((await standingSale(db, scope, input.saleId)) === null) return null;
@@ -124,6 +150,10 @@ export const salesApprovalKinds: ApprovalKinds = {
     fits: () => true,
     target: (input) => ({ entityType: SALES_SALE_ENTITY, entityId: input.saleId }),
     amount: async (db, scope, input) => (await returnable(db, scope, input))?.amount ?? null,
+    counted: async (db, scope, input) => {
+      const found = await returnable(db, scope, input);
+      return found === null ? 0 : takenOffSale(db, scope, input.saleId, found.amount);
+    },
     // Another return of the same sale since the ask changes what these pieces are worth.
     basis: async (db, scope, input) => {
       const found = await returnable(db, scope, input);

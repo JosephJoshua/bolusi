@@ -12,6 +12,7 @@ import approvalsId from '../approvals/i18n/id.json' with { type: 'json' };
 import { withdrawCopy } from '../src/approvals/decide.js';
 import { approvalKindKey } from '../src/approvals/i18n.js';
 import { approvalKinds } from '../src/index.js';
+import type { ApprovalRow } from '../src/approvals/queries.js';
 import { registerApprovalsCatalog } from '../src/approvals/i18n.js';
 import { describeRepairApproval } from '../src/repair/approval-copy.js';
 import { repairModule } from '../src/repair/manifest.js';
@@ -19,6 +20,7 @@ import { cancelFeeRequest } from '../src/repair/cancel-fee-ask.js';
 import { cancelRoom } from '../src/repair/queries.js';
 import { tn } from '../src/repair/i18n.js';
 import { repairAbilities, ticketActions } from '../src/repair/flows.js';
+import { holdsStep, standingAsk } from '../src/approvals/standing.js';
 import {
   accessoriesBack,
   intake,
@@ -456,33 +458,37 @@ describe('an ask for a step the servisan no longer allows', () => {
   });
 
   test('the servisan page stops offering a step already asked of someone else', async () => {
-    h = await openRepairHarness(9516);
-    const ticketId = await openTicket(h);
-    await ask(h, 'repair.cancel', { ticketId, reason: 'Batal' }, h.cashierId);
+    const at = await openRepairHarness(9516);
+    h = at;
+    const ticketId = await openTicket(at);
+    await ask(at, 'repair.cancel', { ticketId, reason: 'Batal' }, at.cashierId);
+    const point = at.runtime.commands.enforcementPoint;
+    const identity = (userId: string) => ({
+      tenantId: at.tenantId,
+      storeId: at.storeId,
+      deviceId: at.deviceId,
+      userId,
+    });
+    const limitOf = (userId: string) => (id: string) =>
+      limitOfAllowance(point.allowance(identity(userId), id));
     const waitingFor = async (userId: string) =>
-      (await h.approvalsQuery('approvalRequests', { targetId: ticketId }, userId)).rows
-        .filter((row) => row.status === 'waiting' && !row.canDecide)
+      (await at.approvalsQuery('approvalRequests', { targetId: ticketId }, userId)).rows
+        .filter((row) => holdsStep(row, limitOf(userId)))
         .map((row) => row.kind);
-    const row = await ticket(h, ticketId);
-    const point = h.runtime.commands.enforcementPoint;
-    const can = (userId: string) => {
-      const identity = {
-        tenantId: h!.tenantId,
-        storeId: h!.storeId,
-        deviceId: h!.deviceId,
-        userId,
-      };
-      return repairAbilities(
-        (id) => point.hasPermission(identity, id),
-        (id) => limitOfAllowance(point.allowance(identity, id)),
-      );
-    };
+    const row = await ticket(at, ticketId);
     const offered = (userId: string, asks: readonly string[]) =>
-      ticketActions(row, can(userId), userId, h!.now(), null, asks);
-    expect(offered(h.cashierId, await waitingFor(h.cashierId))).not.toContain('cancel');
-    expect(offered(h.cashierId, [])).toContain('cancel');
+      ticketActions(
+        row,
+        repairAbilities((id) => point.hasPermission(identity(userId), id), limitOf(userId)),
+        userId,
+        at.now(),
+        null,
+        asks,
+      );
+    expect(offered(at.cashierId, await waitingFor(at.cashierId))).not.toContain('cancel');
+    expect(offered(at.cashierId, [])).toContain('cancel');
     // Whoever may answer it still cancels from the page.
-    expect(offered(h.storeOwnerId, await waitingFor(h.storeOwnerId))).toContain('cancel');
+    expect(offered(at.storeOwnerId, await waitingFor(at.storeOwnerId))).toContain('cancel');
   });
 });
 
@@ -1148,4 +1154,40 @@ test('every approval kind has a name in both catalogs, as Persetujuan lists it',
     expect(approvalsId.kind, kind).toHaveProperty(key);
     expect(approvalsEn.kind, kind).toHaveProperty(key);
   }
+});
+
+describe('the ask a step stands on', () => {
+  const row = (patch: Partial<ApprovalRow>): ApprovalRow =>
+    ({
+      id: 'r',
+      kind: 'sales.return',
+      status: 'waiting',
+      mine: false,
+      canDecide: false,
+      counted: 50_000,
+      limitedBy: 'money.refund',
+      ...patch,
+    }) as ApprovalRow;
+  const noLimit = () => null;
+
+  test('another’s waiting ask holds the step for whoever cannot answer it', () => {
+    const theirs = row({ id: 'theirs' });
+    expect(standingAsk([theirs], 'sales.return', noLimit)?.id).toBe('theirs');
+    // An owner who may answer it is not held.
+    expect(standingAsk([row({ canDecide: true })], 'sales.return', noLimit)).toBeNull();
+    // A Manajer whose limit it is beyond is.
+    expect(
+      standingAsk([row({ id: 'big', canDecide: true })], 'sales.return', () => 30_000)?.id,
+    ).toBe('big');
+  });
+
+  test('one’s own waiting ask comes first, then another’s, then one’s own answered one', () => {
+    const rejected = row({ id: 'mine-old', mine: true, status: 'rejected' });
+    const theirs = row({ id: 'theirs' });
+    expect(standingAsk([rejected, theirs], 'sales.return', noLimit)?.id).toBe('theirs');
+    expect(standingAsk([rejected], 'sales.return', noLimit)?.id).toBe('mine-old');
+    const waiting = row({ id: 'mine', mine: true });
+    expect(standingAsk([theirs, waiting], 'sales.return', noLimit)?.id).toBe('mine');
+    expect(standingAsk([theirs], 'sales.cancel', noLimit)).toBeNull();
+  });
 });

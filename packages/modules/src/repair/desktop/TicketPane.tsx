@@ -229,7 +229,8 @@ export function TicketPane({
     offersClaim: onStartClaim !== undefined,
     reviewLink,
     uncollectedLimit: limitDays,
-    waitingAsks: query.status === 'ready' ? waitingKinds(query.data.approvals) : [],
+    waitingAsks:
+      query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
   });
   const stale = openStepStale(step, ticket, can, runtime.userId, now(), limitDays);
 

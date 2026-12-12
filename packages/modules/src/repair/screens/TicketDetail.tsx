@@ -629,7 +629,8 @@ export function TicketDetail({
     offersClaim: onStartClaim !== undefined,
     reviewLink,
     uncollectedLimit: limitDays,
-    waitingAsks: query.status === 'ready' ? waitingKinds(query.data.approvals) : [],
+    waitingAsks:
+      query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
   });
   // A cancel asked of an owner holds the work: no next step is pushed until it is answered, and an
   // owner who may answer gets the answer as the bottom action.

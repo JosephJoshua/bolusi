@@ -3,6 +3,7 @@
 // screens show never leads to a refusal the commands would give.
 import { storeTime } from '@bolusi/schemas';
 import { limitOfAllowance } from '@bolusi/core';
+import { holdsStep } from '../src/approvals/standing.js';
 import { initI18n } from '@bolusi/i18n';
 import { mulberry32 } from '@bolusi/test-support';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
@@ -614,7 +615,9 @@ describe('servisan walks', () => {
             .approvalsQuery('approvalRequests', { targetId: ticketId }, userId)
             .then(
               (page) =>
-                page.rows.filter((r) => r.status === 'waiting' && !r.canDecide).map((r) => r.kind),
+                page.rows
+                  .filter((r) => holdsStep(r, (id) => limitOf(harness, userId, id)))
+                  .map((r) => r.kind),
               () => [],
             );
           offeredTo.set(
