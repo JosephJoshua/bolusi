@@ -431,7 +431,7 @@
     "rejected": "{name} menolak mengembalikan {amount}.",
     "rejectedNote": "{name} menolak mengembalikan {amount}: {note}",
     "confirmTitle": "Kembalikan {amount}?",
-    "confirmMessage": "{amount} diberikan ke {name} melalui {method}.",
+    "confirmMessage": "Diberikan ke {name} melalui {method}.",
     "keep": "Periksa lagi",
     "titleDeposit": "Kembalikan titipan",
     "depositLeft": "Sisa titipan"

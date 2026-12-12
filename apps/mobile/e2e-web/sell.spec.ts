@@ -582,7 +582,7 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
   await shoot(page, 'return');
   await primary.click();
   await expect(page.getByTestId('sales.history.sale.return.confirm.message').first()).toContainText(
-    'diberikan melalui',
+    'Uang tunai',
   );
   await shoot(page, 'return-confirm');
   await tap(page, 'sales.history.sale.return.confirm.confirm');
@@ -792,11 +792,9 @@ test('an owner makes a paket of two items at one price in Pengaturan', async ({ 
   }
   await expect(page.getByTestId(/^sales\.pakets\.edit\.item\.[^.]+$/)).toHaveCount(2);
   await fill(page, 'sales.pakets.edit.price', '1000');
-  await expect(page.getByTestId('sales.pakets.edit.priceLine').first()).toContainText('hemat');
   // Rp 1.000 for a charger and a connector is far below their normal price: said, then asked.
-  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText(
-    'di bawah harga normal',
-  );
+  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText('lebih murah');
+  await page.getByTestId('sales.pakets.edit.steep').first().scrollIntoViewIfNeeded();
   await shoot(page, 'paket-form');
   await tap(page, 'sales.pakets.edit.primary');
   await expect(page.getByTestId('sales.pakets.edit.steepConfirm.message').first()).toContainText(

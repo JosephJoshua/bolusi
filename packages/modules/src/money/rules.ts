@@ -41,7 +41,7 @@ import {
   type MoneyAccountKind,
   type PaymentAccountKind,
 } from './constants.js';
-import { depositThatPaid } from './deposits.js';
+import { depositSpentUnseen, depositThatPaid } from './deposits.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type {
   DocumentLookup,
@@ -1151,12 +1151,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
 
   /**
    * A payment out of a customer's deposit ("Titipan"): only for a document that customer is the
-   * customer of, and never more than they have left with this store as the op stands. Two phones
-   * offline that each spend the same money: the second is refused here, and the sale stays owed.
+   * customer of, and never more than they had left as the spending phone knew it: what is left now,
+   * plus what other phones spent that reached the server after this one last synced. Two phones
+   * offline that each spend the same money both stand, as their goods have gone; the deposit then
+   * reads below zero, which the customer owes (Kas lists it, Perlu dicek counts it over their bon
+   * limit). On the device itself (no sync time) only what is left counts.
    */
   async function requireDepositSpend(
     db: Db,
     op: SignedOperation,
+    deviceSyncedAt: number | null,
     found: { source: MoneyDocumentSource; lookup: DocumentLookup },
     payment: { depositOf: string | undefined; amount: number; tendered: number | null },
   ) {
@@ -1174,7 +1178,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'tendered', issue: 'only cash is handed over' },
       });
     }
-    const left = await depositLeft(db, storeOf(op), customer);
+    const unseen =
+      deviceSyncedAt === null
+        ? 0
+        : await depositSpentUnseen(
+            db as unknown as Parameters<typeof depositSpentUnseen>[0],
+            op,
+            customer,
+            Math.min(deviceSyncedAt, op.timestamp),
+          );
+    const left = (await depositLeft(db, storeOf(op), customer)) + unseen;
     if (payment.amount > left) {
       throw refuse('aboveDeposit', {
         code: 'VALIDATION_FAILED',
@@ -1214,7 +1227,13 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
           details: { field: 'replaces', issue: 'a deposit payment replaces none' },
         });
       }
-      await requireDepositSpend(db, op, { source, lookup }, { depositOf, amount, tendered });
+      await requireDepositSpend(
+        db,
+        op,
+        ctx.deviceSyncedAt ?? null,
+        { source, lookup },
+        { depositOf, amount, tendered },
+      );
     } else if (depositOf !== undefined) {
       throw refuse('notDepositCustomer', {
         code: 'VALIDATION_FAILED',

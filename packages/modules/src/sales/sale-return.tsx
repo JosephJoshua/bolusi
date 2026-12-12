@@ -88,7 +88,11 @@ export interface SaleReturn {
    */
   readonly backBy: readonly ReturnBackLine[];
   /** What the confirm says before an own return takes the pieces and gives the money; else null. */
-  readonly confirming: { readonly title: string; readonly message: string } | null;
+  readonly confirming: {
+    readonly title: string;
+    readonly message: string;
+    readonly confirmLabel: string;
+  } | null;
   readonly confirm: () => void;
   readonly keep: () => void;
 }
@@ -124,12 +128,17 @@ export function returnTotals(amount: number, owed: number): readonly ReturnTotal
 }
 
 /** The return's button: what it does, and the money it gives back with it. */
-export function returnActionLabel(sale: Pick<SaleReturn, 'status' | 'backBy'>): string {
+export function returnActionLabel(
+  sale: Pick<SaleReturn, 'status' | 'backBy'>,
+  /** False where the amount stands beside the button already (the PC footer). */
+  withAmount = true,
+): string {
   if (sale.status !== 'own') return tsales('sales.return.ask');
   const now = sale.backBy.filter((line) => line.now).reduce((sum, line) => sum + line.amount, 0);
-  return now > 0
+  if (now === 0) return tsales('sales.return.action');
+  return withAmount
     ? tsales('sales.return.actionMoney', { amount: formatMoney(now) })
-    : tsales('sales.return.action');
+    : tsales('sales.return.actionGive');
 }
 
 /** What an own return says before it takes the pieces back and gives the money. */
@@ -137,7 +146,7 @@ export function returnConfirm(
   pieces: number,
   backBy: readonly ReturnBackLine[],
   reducesBon: number,
-): { readonly title: string; readonly message: string } {
+): { readonly title: string; readonly message: string; readonly confirmLabel: string } {
   const now = backBy.filter((line) => line.now);
   const later = backBy.filter((line) => !line.now);
   const refunds = backBy.reduce((sum, line) => sum + line.amount, 0);
@@ -148,7 +157,12 @@ export function returnConfirm(
         : tsales('sales.return.confirmTitle', { count: pieces }),
     message: [
       ...now.map((line) =>
-        tsales('sales.return.confirmNow', { amount: formatMoney(line.amount), method: line.label }),
+        tsales(
+          line.key === SYSTEM_ACCOUNT.customerDeposits
+            ? 'sales.return.confirmDeposit'
+            : 'sales.return.confirmNow',
+          { amount: formatMoney(line.amount) },
+        ),
       ),
       ...later.map((line) =>
         tsales('sales.return.confirmLater', { amount: formatMoney(line.amount) }),
@@ -157,6 +171,7 @@ export function returnConfirm(
         ? [tsales('sales.return.confirmBon', { amount: formatMoney(reducesBon) })]
         : []),
     ].join(' '),
+    confirmLabel: tsales(now.length > 0 ? 'sales.return.actionGive' : 'sales.return.confirm'),
   };
 }
 

@@ -431,7 +431,7 @@
     "rejected": "{name} turned down giving back {amount}.",
     "rejectedNote": "{name} turned down giving back {amount}: {note}",
     "confirmTitle": "Give back {amount}?",
-    "confirmMessage": "{amount} goes to {name} through {method}.",
+    "confirmMessage": "Given to {name} through {method}.",
     "keep": "Check again",
     "titleDeposit": "Give back deposit",
     "depositLeft": "Deposit left"

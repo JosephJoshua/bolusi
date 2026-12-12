@@ -394,6 +394,8 @@ export const SALES_KEYS = [
   'sales.return.confirmTitleMoney',
   'sales.return.confirmTitle',
   'sales.return.confirmNow',
+  'sales.return.confirmDeposit',
+  'sales.return.actionGive',
   'sales.return.confirmLater',
   'sales.return.confirmBon',
   'sales.return.confirm',

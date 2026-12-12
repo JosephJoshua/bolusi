@@ -673,7 +673,7 @@ function ReturnSaleStep({
           <ConfirmSheet
             title={sale.confirming.title}
             message={sale.confirming.message}
-            confirmLabel={tsales('sales.return.confirm')}
+            confirmLabel={sale.confirming.confirmLabel}
             tone="primary"
             onConfirm={sale.confirm}
             cancelLabel={tsales('sales.return.keep')}

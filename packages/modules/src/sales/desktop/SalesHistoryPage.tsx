@@ -292,7 +292,8 @@ export function SalesHistoryPage({
                   disabled={history.next === null}
                   data-testid={`${testId}.next`}
                 />
-                {history.summary === null ? null : (
+                {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
+                {history.summary === null || selected !== null ? null : (
                   <span
                     className="tabular ml-2 text-body text-text-muted"
                     data-testid={`${testId}.summary`}
@@ -413,9 +414,13 @@ function SalePane({
                 saleWhoLine(sale)
               ) : (
                 <>
-                  {sale.sellerName === null
-                    ? null
-                    : `${tsales('sales.receipt.seller')}: ${sale.sellerName} · `}
+                  {/* The buyer on a line of their own, so a narrow pane never leaves the name alone. */}
+                  {sale.sellerName === null ? null : (
+                    <>
+                      {`${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
+                      <br />
+                    </>
+                  )}
                   {`${tsales('sales.receipt.customer')}: `}
                   {/* The buyer's name opens their page in Pelanggan. */}
                   <button

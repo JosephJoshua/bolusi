@@ -114,13 +114,46 @@ for (const [width, height] of [
 
     // ── Spent at Jual ──────────────────────────────────────────────────────────────────────────
     await page.getByTestId('sales.desk.customers.pane.sell').click();
+    // A Rp 350.000 charger: the deposit pays it whole.
     await page
-      .locator('[data-testid^="sales.desk.sell.row."][data-testid$=".add"]')
+      .locator('[data-testid^="sales.desk.sell.row."]:not([data-testid$=".add"])')
+      .filter({ hasText: 'Charger Robot 10W' })
       .first()
+      .locator('[data-testid$=".add"]')
       .click();
     await page.getByTestId('sales.desk.sell.cart.pay.line0.methods.customer_deposits').click();
     await expect(page.getByTestId('sales.desk.sell.cart.pay.line0.depositLeft')).toBeVisible();
     await check(`checkout-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await page.getByTestId('sales.desk.sell.cart.new').click();
+
+    // ── Returned: the piece comes back and its money goes back onto the deposit ────────────────
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Riwayat penjualan', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.history.table').getByRole('row').nth(1).click();
+    await page.getByTestId('sales.desk.history.sale.returnOpen').click();
+    await page
+      .locator(
+        '[data-testid^="sales.desk.history.sale.return.line."][data-testid$=".qty.increase"]',
+      )
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.history.sale.return.reason').fill('Salah pilih');
+    await expect(page.getByTestId('sales.desk.history.sale.return.backBy')).toContainText(
+      'Titipan pelanggan',
+    );
+    await check(`return-${size}`);
+    await page.getByTestId('sales.desk.history.sale.return.primary').click();
+    await expect(page.getByTestId('sales.desk.history.sale.return.confirm')).toContainText(
+      'masuk kembali ke titipan',
+    );
+    await check(`return-confirm-${size}`);
+    await page.getByTestId('sales.desk.history.sale.return.confirm.confirm').click();
+    await expect(page.getByTestId('sales.desk.history.sale.returns')).toContainText('Salah pilih');
+    await check(`returned-${size}`);
 
     // ── Handed back ────────────────────────────────────────────────────────────────────────────
     await page.getByTestId('nav.customers').click();

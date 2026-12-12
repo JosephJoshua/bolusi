@@ -159,27 +159,34 @@ export function usePaketForm(paket: PaketRow | null): PaketForm {
   const steep =
     priceError === null && normal !== null && price !== null && (normal - price) * 2 > normal
       ? tsales('sales.pakets.steep', {
-          percent: Math.round(((normal - price) / normal) * 100),
+          normal: formatMoney(normal),
+          // Floored: Rp 1.000 for Rp 650.000 is 99% off, never "100%".
+          percent: Math.floor(((normal - price) / normal) * 100),
         })
       : null;
   const unpriced = pricesKnown ? priced.find((item) => item.price === null) : undefined;
   const priceLine =
-    unpriced !== undefined
-      ? { text: tsales('sales.pakets.noPrice', { name: unpriced.name }), tone: 'warning' as const }
-      : normal === null || items.length === 0
-        ? null
-        : price !== null && price > 0 && price < normal
-          ? {
-              text: tsales('sales.pakets.saving', {
-                normal: formatMoney(normal),
-                saving: formatMoney(normal - price),
-              }),
-              tone: 'muted' as const,
-            }
-          : {
-              text: tsales('sales.pakets.normal', { normal: formatMoney(normal) }),
-              tone: 'muted' as const,
-            };
+    steep !== null
+      ? null
+      : unpriced !== undefined
+        ? {
+            text: tsales('sales.pakets.noPrice', { name: unpriced.name }),
+            tone: 'warning' as const,
+          }
+        : normal === null || items.length === 0
+          ? null
+          : price !== null && price > 0 && price < normal
+            ? {
+                text: tsales('sales.pakets.saving', {
+                  normal: formatMoney(normal),
+                  saving: formatMoney(normal - price),
+                }),
+                tone: 'muted' as const,
+              }
+            : {
+                text: tsales('sales.pakets.normal', { normal: formatMoney(normal) }),
+                tone: 'muted' as const,
+              };
 
   const sameItems =
     paket !== null &&

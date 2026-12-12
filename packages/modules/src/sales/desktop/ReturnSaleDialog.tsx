@@ -32,7 +32,7 @@ export function ReturnSaleDialog({
         <>
           {/* The amount stays in view however long the list of items is: labels left, amounts in
               one right-aligned column, so the lines read as a sum. */}
-          <span className="mr-auto grid grid-cols-[auto_auto] items-baseline gap-x-3">
+          <span className="mr-auto grid min-w-0 grid-cols-[minmax(0,auto)_auto] items-baseline gap-x-3">
             {/* Why the refund is smaller, right over it. */}
             {sale.paketNote === null ? null : (
               <span
@@ -49,8 +49,8 @@ export function ReturnSaleDialog({
                   <span
                     className={
                       last
-                        ? 'whitespace-nowrap text-small text-text'
-                        : 'whitespace-nowrap text-small text-text-muted'
+                        ? 'text-small text-text'
+                        : 'text-small text-text-muted'
                     }
                   >
                     {total.label}
@@ -76,7 +76,7 @@ export function ReturnSaleDialog({
           />
           {waiting ? null : (
             <Button
-              label={returnActionLabel(sale)}
+              label={returnActionLabel(sale, false)}
               variant="primary"
               disabled={!sale.ready}
               busy={sale.runner.busy}
@@ -93,7 +93,7 @@ export function ReturnSaleDialog({
           open
           title={sale.confirming.title}
           message={sale.confirming.message}
-          confirmLabel={tsales('sales.return.confirm')}
+          confirmLabel={sale.confirming.confirmLabel}
           cancelLabel={tsales('sales.return.keep')}
           closeLabel={t('core.action.close')}
           onConfirm={sale.confirm}
