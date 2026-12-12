@@ -132,6 +132,12 @@ export const MONEY_CONFLICT_KEY = {
    * looked (owner decision 2026-12-12).
    */
   paidAfterCancel: 'money.paid_after_cancel',
+  /**
+   * A count that shows less of a difference than the count before it, which was off and unsettled:
+   * a blind check counted again to the figure it showed, or a shortfall counted away later. An
+   * owner checks the drawer.
+   */
+  countRedone: 'money.count_redone',
 } as const;
 
 /** A nota dated more than this many store days before its cost is flagged as old. */

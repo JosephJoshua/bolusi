@@ -328,6 +328,8 @@ Agreed with the owner after reviewing what the repair release still lacks.
   never extends it. A later price rise on a claim also needs an owner. The server
   judges whether the warranty still runs by when it receives the claim, not the
   phone's clock, so a free claim taken offline that syncs after the end needs an owner.
+  While a claim still has the phone in the store, no second claim opens on that
+  servisan; the next one waits until the phone has gone home.
 - **Ownership video:** taken by the counter at intake when a chosen type needs it. It
   shows the customer saying on camera that the phone is theirs. Up to 60 seconds at
   720p (about 2 Mbit/s: MP4, or WebM from a PC whose browser engine cannot record MP4); it uploads in the
@@ -489,10 +491,13 @@ book for repairs and starts the store's money ledger.
   Only the latest count is settled (a later count finds an unsettled difference
   again), and for exactly the difference it shows when the owner settles. A
   blind count that came out off may be counted once more; the first checked
-  figure is saved with it and shown to the owner as Hitungan pertama. A
-  count made before a settlement and synced after already includes it. On the
-  phone this lives in a Kas tab beside Servisan, for whoever counts the drawer
-  or reads the store's money.
+  figure is saved with it and shown to the owner as Hitungan pertama. A count
+  that shows less of a difference than an unsettled one before it (counted
+  again to the figure the check showed, or counted away later) goes to Perlu
+  dicek ("Selisih kas berkurang tanpa diselesaikan") for an owner to check the
+  drawer. A count made before a settlement and synced after already
+  includes it. On the phone this lives in a Kas tab beside Servisan, for
+  whoever counts the drawer or reads the store's money.
 - **Real books behind it:** every money record posts balanced double-entry lines
   in one ledger the stock and purchasing work also posts to. Owners see plain
   views for now (money in by method, the drawer, the unpaid list); accountant

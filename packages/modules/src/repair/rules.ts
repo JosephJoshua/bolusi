@@ -132,6 +132,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'repairTypesNotYours',
     'claimNotReturned',
     'claimOfClaim',
+    'claimStillOpen',
     'claimWithTypes',
     'warrantyEnded',
     'claimChargeOwnerOnly',
@@ -1189,6 +1190,8 @@ export interface ClaimedServisan {
   readonly deviceImei: string | null;
   readonly deviceBrand: string;
   readonly deviceModel: string;
+  /** Whether a claim on it still has the phone in the store. */
+  readonly claimInStore: boolean;
 }
 
 /** What a new claim brings: who and which phone, what it picks, and what it costs. */
@@ -1242,6 +1245,8 @@ export function claimProblem(
   ) {
     return { reason: 'claimOtherPhone', owner: false };
   }
+  // The phone is in the store once: its claim there is finished or cancelled and collected first.
+  if (original.claimInStore) return { reason: 'claimStillOpen', owner: false };
   if (claim.total > 0) return { reason: 'claimChargeOwnerOnly', owner: true };
   const until = warrantyUntil(original.repairTypes, original.returnedAt);
   // Signed between pickup and the warranty's end, by the phone's time: a claim taken offline in time
@@ -1280,9 +1285,19 @@ async function requireClaimable(
     .where('storeId', '=', storeOf(op))
     .executeTakeFirst();
   if (original === undefined) throw notFound(REPAIR_TICKET_ENTITY, claimOf);
+  const inStore = await db
+    .selectFrom('repairTickets')
+    .select('id')
+    .where('claimOfTicketId', '=', claimOf)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .where('location', '=', 'in_store')
+    .where('id', '!=', op.entityId)
+    .executeTakeFirst();
   const problem = claimProblem(
     {
       ...original,
+      claimInStore: inStore !== undefined,
       returnedAt: original.returnedAt === null ? null : Number(original.returnedAt),
       repairTypes: JSON.parse(original.repairTypesJson) as RecordedRepairType[],
     },
