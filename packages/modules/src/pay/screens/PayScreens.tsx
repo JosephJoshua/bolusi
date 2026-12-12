@@ -38,7 +38,8 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { ta } from '../../approvals/i18n.js';
 
-import { kasbonOf, useOwnPay, usePersonPay, type PayAbilities, type PayUndo } from '../forms.js';
+import type { PayAbilities } from '../access.js';
+import { kasbonOf, useOwnPay, usePersonPay, type PayUndo } from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { KasbonStatement, PayStatement } from '../queries.js';
 import {

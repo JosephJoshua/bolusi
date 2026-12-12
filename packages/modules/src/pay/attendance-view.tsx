@@ -21,27 +21,10 @@ import {
   type Spot,
 } from './attendance.js';
 import type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
-import { PAY_PERMISSION } from './constants.js';
+import { setsAttendance } from './access.js';
 import { tpay } from './i18n.js';
 import { usePayQuery, usePayRuntime } from './runtime.js';
 import { monthText } from './statement-view.js';
-
-type Permissions = { hasPermission(permissionId: string): boolean };
-
-/** Whether "Absen" shows: for whoever clocks in at this store. */
-export function opensClock(runtime: Permissions): boolean {
-  return runtime.hasPermission(PAY_PERMISSION.clock);
-}
-
-/** Whether "Absensi" shows: for owners and Manajer, who see everyone's clocks. */
-export function opensAttendance(runtime: Permissions): boolean {
-  return runtime.hasPermission(PAY_PERMISSION.attendance);
-}
-
-/** Whether this person sets the start time and the store's spot. */
-export function setsAttendance(runtime: Permissions): boolean {
-  return runtime.hasPermission(PAY_PERMISSION.manage);
-}
 
 // ── one person's day ───────────────────────────────────────────────────────────────────────────
 

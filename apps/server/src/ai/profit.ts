@@ -19,6 +19,7 @@ import {
   foldCost,
   heldBefore,
   NO_STOCK_PROFIT,
+  shareOf,
   stockProfitOfItem,
   type CostFold,
 } from '@bolusi/modules/inventory';
@@ -528,6 +529,8 @@ export interface HeldPart {
   readonly average: number | null;
   /** What the usable pieces were worth then, to the rupiah, or null while it has no cost here. */
   readonly worth: number | null;
+  /** What all its pieces were worth then, usable and in Rusak, to the rupiah (0 with no cost). */
+  readonly value: number;
   /** When pieces last left for use, sale or another store; if they never did, when it first came. */
   readonly quietSince: number;
 }
@@ -564,7 +567,7 @@ export async function heldParts(
   return touched.flatMap((row) => {
     const costed = folds.get(row.storeId)?.get(row.itemId);
     if (costed === undefined) return [];
-    const { held, average, usable } = heldBefore(costed.rows, costed.fold, beforeMs);
+    const { held, average, usable, value } = heldBefore(costed.rows, costed.fold, beforeMs);
     const stock = held.get('stock') ?? 0;
     const rusak = held.get('rusak') ?? 0;
     if (stock === 0 && rusak === 0) return [];
@@ -576,8 +579,132 @@ export async function heldParts(
         rusak,
         average,
         worth: usable,
+        value,
         quietSince: Number(row.quietSince),
       },
     ];
   });
+}
+
+/**
+ * What the stores owed suppliers just before `beforeMs` for parts already counted in whose bill was
+ * not recorded yet: each delivery's pieces past what the order's standing bills billed by then, at
+ * the worth they added to the stock (their typed price, or the average they came in at). Bills pay
+ * an order's earliest deliveries first. Neraca holds it as Utang, so goods bought on credit never
+ * read as the owner's until the nota comes.
+ */
+export async function unbilledDeliveries(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+): Promise<number> {
+  if (storeIds.length === 0) return 0;
+  const received = await db
+    .selectFrom('purchasingReceipts as r')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.useId', '=', 'r.id')
+        .on('m.useKind', '=', 'purchase_receipt')
+        .on('m.kind', '=', 'received'),
+    )
+    .select(['r.tenantId', 'r.storeId', 'r.orderId', 'm.id', 'm.itemId', 'm.qty', 'm.at'])
+    .where('r.storeId', 'in', [...storeIds])
+    .where('m.at', '<', String(beforeMs))
+    .where((eb) => eb.or([eb('r.voidedAt', 'is', null), eb('r.voidedAt', '>=', String(beforeMs))]))
+    .orderBy('m.at', 'desc')
+    .orderBy('m.id', 'desc')
+    .execute();
+  const first = received[0];
+  if (first === undefined) return 0;
+  const billed = await db
+    .selectFrom('purchasingBills as b')
+    .innerJoin('purchasingBillLines as l', 'l.billId', 'b.id')
+    .select(['b.orderId', 'l.itemId', sql<string>`SUM(l.qty * l.pack_size)`.as('pieces')])
+    .where('b.storeId', 'in', [...storeIds])
+    .where('b.status', '=', 'open')
+    .where('b.billedOn', '<', String(beforeMs))
+    .where('b.orderId', 'is not', null)
+    .groupBy(['b.orderId', 'l.itemId'])
+    .execute();
+  const key = (orderId: string, itemId: string) => `${orderId}:${itemId}`;
+  const billedPieces = new Map(
+    billed.map((row) => [key(row.orderId!, row.itemId), Number(row.pieces)] as const),
+  );
+  // Pieces per order and part, and the newest deliveries first: those are the ones not billed yet.
+  const receivedPieces = new Map<string, number>();
+  for (const row of received) {
+    const k = key(row.orderId, row.itemId);
+    receivedPieces.set(k, (receivedPieces.get(k) ?? 0) + Number(row.qty));
+  }
+  const needed = new Map<string, Set<string>>();
+  for (const row of received) need(needed, row.storeId, row.itemId);
+  const folds = await foldsOf(db, first.tenantId, needed);
+  const unbilled = new Map(
+    [...receivedPieces].map(([k, pieces]) => [k, pieces - (billedPieces.get(k) ?? 0)] as const),
+  );
+  let owed = 0;
+  for (const row of received) {
+    const k = key(row.orderId, row.itemId);
+    const left = unbilled.get(k) ?? 0;
+    if (left <= 0) continue;
+    const qty = Number(row.qty);
+    const pieces = Math.min(left, qty);
+    unbilled.set(k, left - pieces);
+    const worth = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
+    if (worth !== null) owed += pieces === qty ? worth : shareOf(worth, pieces, qty);
+  }
+  return owed;
+}
+
+/**
+ * What the parts the stores sent back to suppliers were worth when they left, for the pieces whose
+ * return was not settled yet just before `beforeMs`: no longer on a shelf or in Rusak, not yet a
+ * credit, a replacement or back. Neraca holds them as Harta, so a return never reads as a loss.
+ */
+export async function partsOutOnReturns(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+): Promise<number> {
+  if (storeIds.length === 0) return 0;
+  const sent = await db
+    .selectFrom('purchasingReturns as r')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.useId', '=', 'r.id')
+        .onRef('m.storeId', '=', 'r.storeId')
+        .on('m.useKind', '=', 'supplier_return')
+        .on('m.kind', '=', 'sent'),
+    )
+    .select(['r.tenantId', 'r.storeId', 'r.id as returnId', 'm.id', 'm.itemId', 'm.qty'])
+    .where('r.storeId', 'in', [...storeIds])
+    .where('m.at', '<', String(beforeMs))
+    .execute();
+  const first = sent[0];
+  if (first === undefined) return 0;
+  const settled = await db
+    .selectFrom('purchasingReturnSettlementLines as l')
+    .innerJoin('purchasingReturnSettlements as s', 's.id', 'l.settlementId')
+    .select(['s.returnId', 'l.itemId', sql<string>`SUM(l.qty)`.as('pieces')])
+    .where('s.storeId', 'in', [...storeIds])
+    .where('s.at', '<', String(beforeMs))
+    .groupBy(['s.returnId', 'l.itemId'])
+    .execute();
+  const key = (returnId: string, itemId: string) => `${returnId}:${itemId}`;
+  const done = new Map(settled.map((row) => [key(row.returnId, row.itemId), Number(row.pieces)]));
+  const needed = new Map<string, Set<string>>();
+  for (const row of sent) need(needed, row.storeId, row.itemId);
+  const folds = await foldsOf(db, first.tenantId, needed);
+  let out = 0;
+  for (const row of sent) {
+    const k = key(row.returnId, row.itemId);
+    const qty = Math.abs(Number(row.qty));
+    const settledHere = Math.min(done.get(k) ?? 0, qty);
+    done.set(k, (done.get(k) ?? 0) - settledHere);
+    const open = qty - settledHere;
+    if (open <= 0) continue;
+    const left = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
+    if (left !== null) out += open === qty ? -left : shareOf(-left, open, qty);
+  }
+  return out;
 }

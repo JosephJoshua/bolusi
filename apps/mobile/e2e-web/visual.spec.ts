@@ -912,7 +912,8 @@ test('Tanya AI: a store cost asked for is drafted, and opens filled on Kas to ch
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner-ai');
-  await page.getByTestId('shell-tabs.beranda').first().click();
+  // Owners land on Perlu dicek, Beranda's first section; Tanya AI asks from Ringkasan.
+  await page.getByTestId('beranda-sections.summary').first().click();
   await page.getByTestId('beranda-ask').click();
   await page
     .getByTestId('assistant-composer.field')
@@ -935,7 +936,8 @@ test('Tanya AI: a supplier order asked for is drafted, and opens filled on Belan
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner-ai');
-  await page.getByTestId('shell-tabs.beranda').first().click();
+  // Owners land on Perlu dicek, Beranda's first section; Tanya AI asks from Ringkasan.
+  await page.getByTestId('beranda-sections.summary').first().click();
   await page.getByTestId('beranda-ask').click();
   await page
     .getByTestId('assistant-composer.field')
@@ -962,7 +964,8 @@ test('Tanya AI: a message to a customer is written, and opens in WhatsApp on the
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner-ai');
-  await page.getByTestId('shell-tabs.beranda').first().click();
+  // Owners land on Perlu dicek, Beranda's first section; Tanya AI asks from Ringkasan.
+  await page.getByTestId('beranda-sections.summary').first().click();
   await page.getByTestId('beranda-ask').click();
   await page
     .getByTestId('assistant-composer.field')
