@@ -1723,7 +1723,9 @@ export interface StaffDepartures {
   id: Generated<string>;
   leftAt: Int8;
   returnedAt: Int8 | null;
+  rightsChanged: Generated<boolean>;
   roleIds: string[];
+  rolePermissions: Json | null;
   storeId: string;
   tenantId: string;
   userId: string;

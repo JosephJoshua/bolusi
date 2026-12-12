@@ -61,21 +61,28 @@ export function heldLine(group: HeldWorkGroup, readAt: number): AttentionLine {
     on: group.deviceName ?? tn('repair.attention.heldWork.unnamedDevice'),
     note: heldSummary(group),
     meta: tn(
-      group.rolesChanged === true
-        ? 'repair.attention.heldWork.rolesChanged'
-        : 'repair.attention.heldWork.left',
+      group.rightsChanged === true
+        ? 'repair.attention.heldWork.rightsChanged'
+        : group.rolesChanged === true
+          ? 'repair.attention.heldWork.rolesChanged'
+          : 'repair.attention.heldWork.left',
       { time: attentionTime(group.leftAt, readAt) },
     ),
     tone: 'text',
   };
 }
 
-/** Where the group's changes came from, and before what: their leaving or their role change. */
+/**
+ * Where the group's changes came from, and before what: their leaving, their role change, or the
+ * owner's edit of what their role may do.
+ */
 export function heldMade(group: HeldWorkGroup, readAt: number): string {
   return tn(
-    group.rolesChanged === true
-      ? 'repair.attention.heldWork.madeBeforeRoles'
-      : 'repair.attention.heldWork.made',
+    group.rightsChanged === true
+      ? 'repair.attention.heldWork.madeBeforeRights'
+      : group.rolesChanged === true
+        ? 'repair.attention.heldWork.madeBeforeRoles'
+        : 'repair.attention.heldWork.made',
     { device: heldLine(group, readAt).on ?? '', name: group.userName },
   );
 }

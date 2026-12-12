@@ -2,8 +2,10 @@
 // The owner moves the Kasir to another job from their phone while the counter PC is offline and
 // she is still selling there. The sale she made with her old role happened: the glass left and the
 // cash is in the drawer. It must not vanish when the PC syncs, as it did: it waits for the owner
-// in Perlu dicek, like a leaver's work, and once taken in the drawer and the shelf read true.
+// in Perlu dicek, like a leaver's work, and once taken in the drawer and the shelf read true. The
+// same holds when the owner, instead, takes selling away from the Kasir role itself.
 import { sql } from 'kysely';
+import { abilitiesOf, permissionsFor } from '@bolusi/modules';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import {
@@ -25,10 +27,19 @@ afterAll(() => rig.close());
 const PIN = '135790';
 const PRICE = 25_000;
 
-test('a sale made offline before the owner changed the Kasir’s role waits for the owner and stands', async () => {
-  const { lane, running } = rig;
+interface Shop {
+  readonly counter: Awaited<ReturnType<JourneyRig['openDevice']>>;
+  readonly phone: Awaited<ReturnType<JourneyRig['openDevice']>>;
+  readonly cashier: string;
+  readonly itemId: string;
+  readonly roles: readonly { id: string; key: string; permissionIds: readonly string[] }[];
+}
+
+/** A counter PC with a Kasir and a priced glass on the shelf, and the owner's phone. */
+async function openShop(name: string, counterName: string, phoneName: string): Promise<Shop> {
+  const { lane } = rig;
   const owner = lane.ownerUserId;
-  const counter = await rig.openDevice('PC Kasir');
+  const counter = await rig.openDevice(counterName);
   await signIn(counter, owner, lane.pin);
   await settle(counter);
   await counter.call('approvalPin.set', owner, OWNER_APPROVAL, {
@@ -36,15 +47,17 @@ test('a sale made offline before the owner changed the Kasir’s role waits for 
     password: lane.oneTimePassword,
   });
   expect(await approve(counter)).toBe('opened');
-  const staff = await counter.call<{ roles: { id: string; key: string }[] }>('staff.list', owner);
-  const roleId = (key: string) => staff.roles.find((role) => role.key === key)!.id;
+  const staff = await counter.call<{
+    roles: { id: string; key: string; permissionIds: readonly string[] }[];
+  }>('staff.list', owner);
+  const cashierRole = staff.roles.find((role) => role.key === 'cashier')!.id;
   const { userId: cashier } = await counter.call<{ userId: string }>('staff.create', owner, {
-    name: 'Maria Kambu',
-    roleIds: [roleId('cashier')],
+    name,
+    roleIds: [cashierRole],
   });
   await counter.call('session.resetPin', owner, cashier, PIN);
   const { itemId } = (await act(counter, 'inventory')('addItem', {
-    name: 'Tempered glass 9D',
+    name: `Tempered glass ${name}`,
     code: null,
     fits: [],
   })) as { itemId: string };
@@ -57,53 +70,102 @@ test('a sale made offline before the owner changed the Kasir’s role waits for 
   });
   await settle(counter);
 
-  const phone = await rig.openDevice('HP Pemilik');
+  const phone = await rig.openDevice(phoneName);
   await waitForPeople(phone);
   await settle(phone);
   await signIn(phone, owner, lane.pin);
   await settle(phone);
   expect(await approve(phone)).toBe('opened');
+  return { counter, phone, cashier, itemId, roles: staff.roles };
+}
 
-  // The counter loses the internet; the Kasir sells a glass for cash.
-  await switchTo(counter, cashier, PIN);
-  await counter.setOnline(false);
-  await act(counter, 'sales')('recordSale', {
+/** The Kasir sells one glass for cash on the counter while it is offline. */
+async function sellOffline(shop: Shop): Promise<void> {
+  await switchTo(shop.counter, shop.cashier, PIN);
+  await shop.counter.setOnline(false);
+  await act(shop.counter, 'sales')('recordSale', {
     customerId: null,
-    lines: [{ itemId, qty: 1 }],
+    lines: [{ itemId: shop.itemId, qty: 1 }],
     payments: [{ account: 'cash', amount: PRICE, tendered: PRICE }],
   });
-  // Meanwhile the owner moves her to the bench.
-  await phone.call('staff.update', owner, cashier, { roleIds: [roleId('technician')] });
-  await settle(phone);
-  await counter.setOnline(true);
-  await settle(counter);
+}
 
-  // Refused as her new role, but kept for the owner, named as a role change.
-  const groups = await phone.call<
-    {
-      deviceId: string;
-      userId: string;
-      storeId: string;
-      rolesChanged?: boolean;
-      changes: unknown[];
-    }[]
-  >('heldWork.list', owner);
-  expect(groups).toHaveLength(1);
-  expect(groups[0]).toMatchObject({ userId: cashier, rolesChanged: true });
+interface HeldGroup {
+  readonly deviceId: string;
+  readonly userId: string;
+  readonly storeId: string;
+  readonly rolesChanged?: boolean;
+  readonly rightsChanged?: boolean;
+  readonly changes: readonly unknown[];
+}
 
-  const group = groups[0]!;
-  await phone.call('heldWork.decide', owner, group, 'accept');
-  await settle(phone);
-  await settle(counter);
-  await settle(phone);
-
-  // The sale stands: one glass gone, its cash in the drawer.
-  const db = running.server.db;
+/** The owner takes the held group in; the drawer then holds `cash` and the shelf `onHand`. */
+async function takeIn(shop: Shop, group: HeldGroup, cash: number, onHand: number) {
+  const owner = rig.lane.ownerUserId;
+  console.log(
+    'DECIDE',
+    JSON.stringify(await shop.phone.call('heldWork.decide', owner, group, 'accept')),
+  );
+  await settle(shop.phone);
+  await settle(shop.counter);
+  await settle(shop.phone);
   const books = await sql<{ cash: string | null }>`
     SELECT sum(debit - credit) FILTER (WHERE account = 'cash')::text AS cash
-    FROM money_lines WHERE tenant_id = ${lane.tenantId}
-  `.execute(db);
-  expect(Number(books.rows[0]!.cash)).toBe(PRICE);
-  const item = (await read(phone, 'inventory', 'getItem', { itemId }))[0]!;
-  expect(Number(item['onHand'])).toBe(9);
+    FROM money_lines WHERE tenant_id = ${rig.lane.tenantId}
+  `.execute(rig.running.server.db);
+  expect(Number(books.rows[0]!.cash)).toBe(cash);
+  const item = (await read(shop.phone, 'inventory', 'getItem', { itemId: shop.itemId }))[0]!;
+  expect(Number(item['onHand'])).toBe(onHand);
+}
+
+test('a sale made offline before the owner changed the Kasir’s role waits for the owner and stands', async () => {
+  const owner = rig.lane.ownerUserId;
+  const shop = await openShop('Maria Kambu', 'PC Kasir', 'HP Pemilik');
+  await sellOffline(shop);
+  // Meanwhile the owner moves her to the bench.
+  const technician = shop.roles.find((role) => role.key === 'technician')!.id;
+  await shop.phone.call('staff.update', owner, shop.cashier, { roleIds: [technician] });
+  await settle(shop.phone);
+  await shop.counter.setOnline(true);
+  await settle(shop.counter);
+
+  // Refused as her new role, but kept for the owner, named as a role change.
+  const groups = await shop.phone.call<HeldGroup[]>('heldWork.list', owner);
+  expect(groups).toHaveLength(1);
+  expect(groups[0]).toMatchObject({ userId: shop.cashier, rolesChanged: true });
+  expect(groups[0]!.rightsChanged).not.toBe(true);
+
+  // The sale stands: one glass gone, its cash in the drawer.
+  await takeIn(shop, groups[0]!, PRICE, 9);
+}, 300_000);
+
+test('a sale made offline before the owner took selling from the Kasir role waits for the owner and stands', async () => {
+  const owner = rig.lane.ownerUserId;
+  const shop = await openShop('Yohana Rumbiak', 'PC Kasir 2', 'HP Pemilik 2');
+  await sellOffline(shop);
+  // Meanwhile the owner edits the Kasir role itself: it may no longer sell.
+  const role = shop.roles.find((r) => r.key === 'cashier')!;
+  const on = new Set(abilitiesOf(role.permissionIds));
+  on.delete('salesSell');
+  on.delete('salesDiscount');
+  await shop.phone.call('staff.updateRole', owner, role.id, {
+    permissionIds: permissionsFor(on),
+  });
+  await settle(shop.phone);
+  await shop.counter.setOnline(true);
+  await settle(shop.counter);
+
+  // Refused under the role as it is now, but kept for the owner, named as a rights change.
+  const groups = await shop.phone.call<HeldGroup[]>('heldWork.list', owner);
+  expect(groups).toHaveLength(1);
+  expect(groups[0]).toMatchObject({ userId: shop.cashier, rightsChanged: true });
+  expect(groups[0]!.rolesChanged).not.toBe(true);
+
+  // Taken in by the rights the role had when she sold: the first test's sale and this one.
+  await takeIn(shop, groups[0]!, 2 * PRICE, 9);
+
+  // Put the role back as it was for any later test.
+  await shop.phone.call('staff.updateRole', owner, role.id, {
+    permissionIds: permissionsFor(abilitiesOf(role.permissionIds)),
+  });
 }, 300_000);

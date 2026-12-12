@@ -22,6 +22,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
 import { openPlace } from './sidebar.js';
+import { shoot } from './shoot.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
 const LADDER = Object.values(desktopType).map((style) => style.size);
@@ -39,7 +40,7 @@ test.afterEach(async () => {
 
 async function check(name: string, allow: readonly LayoutRule[] = []): Promise<void> {
   await page.waitForTimeout(250);
-  await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`) });
+  await shoot(page, { path: path.join(ARTIFACTS, `${name}.png`) });
   // The title bar's own controls end at the right, past room for the caption buttons only, on
   // every page and whatever the window's geometry says.
   const barEnd = await page.evaluate(() => {

@@ -270,7 +270,9 @@ export function createHeldWorkRouter(deps: ServerDeps) {
               userName: person.name,
               storeId: first.storeId,
               leftAt: ending?.leftAt ?? first.opAt,
-              rolesChanged: ending !== null && ending.returnedAt === ending.leftAt,
+              rolesChanged:
+                ending !== null && ending.returnedAt === ending.leftAt && !ending.rightsChanged,
+              rightsChanged: ending?.rightsChanged === true,
               changes: held.map((row) => ({
                 id: row.id,
                 type: row.type,

@@ -40,6 +40,8 @@ export const zHeldWorkGroup = z.object({
   leftAt: zMsEpoch,
   /** They still work there: the owner changed their roles at `leftAt`, not let them go. */
   rolesChanged: z.boolean().optional(),
+  /** They still work there with the same roles: the owner took rights from one of them at `leftAt`. */
+  rightsChanged: z.boolean().optional(),
   changes: z.array(zHeldChange).min(1),
 });
 export type HeldWorkGroup = z.infer<typeof zHeldWorkGroup>;
