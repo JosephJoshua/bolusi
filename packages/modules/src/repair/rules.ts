@@ -1898,9 +1898,13 @@ export const cancelFeeChangedRule: Rule = async (op, ctx) => {
       details: { field: 'fee', issue: 'the fee is already this' },
     });
   }
-  const basis = await cancelBasis(ctx.db, op, ticket);
-  const counted = cancelDrop(basis, fee, await discountsStanding(ctx.db, op));
-  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, counted);
+  // Only a lower fee lets the customer off more: raising it counts against no limit, so a Manajer
+  // may put back what an owner's cancel left off.
+  if (fee < (ticket.cancelFee ?? 0)) {
+    const basis = await cancelBasis(ctx.db, op, ticket);
+    const counted = cancelDrop(basis, fee, await discountsStanding(ctx.db, op));
+    await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, counted);
+  }
   // Once charged, the fee is what was charged: a lower bill is a cut off the charge (money's
   // charge_reduced, judged by its own limit), never a lower fee, so fee and ledger never part.
   const charged = await documentTotal(

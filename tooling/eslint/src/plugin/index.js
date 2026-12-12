@@ -18,6 +18,7 @@ import permissionModulePrefix from './rules/permission-module-prefix.js';
 import reactOnlyInTsx from './rules/react-only-in-tsx.js';
 import refusalsInRules from './rules/refusals-in-rules.js';
 import runtimeEmissionAllowlist from './rules/runtime-emission-allowlist.js';
+import testStoreDay from './rules/test-store-day.js';
 const plugin = {
   meta: {
     name: 'eslint-plugin-bolusi',
@@ -44,6 +45,7 @@ const plugin = {
     'refusals-in-rules': refusalsInRules,
     'no-clock-in-handlers': noClockInHandlers,
     'runtime-emission-allowlist': runtimeEmissionAllowlist,
+    'test-store-day': testStoreDay,
   },
 };
 export default plugin;

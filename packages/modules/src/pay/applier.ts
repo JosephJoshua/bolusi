@@ -16,7 +16,7 @@ import {
   PAY_ATTENDANCE_ENTITY,
   PAY_STORE_ENTITY,
 } from './constants.js';
-import { clockPlaceOf, type Spot } from './attendance.js';
+import { LATE_GRACE_MINUTES, clockPlaceOf, type Spot } from './attendance.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 import { BPJS_PROGRAMMES, type BpjsProgramme, type BpjsRates } from './bpjs.js';
@@ -534,7 +534,12 @@ export const clockedApplier: Applier = async (db, op) => {
 };
 
 export const attendanceSetApplier: Applier = async (db, op) => {
-  const payload = payloadOf<{ startMinutes: number | null; spot: Spot | null }>(op);
+  // Version 1 had no grace: its start time kept the default.
+  const payload = payloadOf<{
+    startMinutes: number | null;
+    graceMinutes?: number;
+    spot: Spot | null;
+  }>(op);
   await db
     .insertInto('payStoreAttendance')
     .values({
@@ -542,6 +547,7 @@ export const attendanceSetApplier: Applier = async (db, op) => {
       tenantId: op.tenantId,
       storeId: op.entityId,
       startMinutes: payload.startMinutes,
+      graceMinutes: payload.graceMinutes ?? LATE_GRACE_MINUTES,
       latE6: payload.spot?.latE6 ?? null,
       lngE6: payload.spot?.lngE6 ?? null,
       setBy: op.userId,

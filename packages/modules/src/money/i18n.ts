@@ -614,6 +614,7 @@ export const MONEY_KEYS = [
   'money.method.fromSalary',
   'money.method.writtenOff',
   'money.method.customerDeposits',
+  'money.method.customerDepositsLeft',
   'money.method.otherAccount',
   'money.refusal.checkedByOwner',
   'money.refusal.receiptUsed',

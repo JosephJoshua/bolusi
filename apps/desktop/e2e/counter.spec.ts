@@ -12,6 +12,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { openPlace } from './sidebar.js';
+
 // A fresh profile for this file, so a setting saved by an earlier run (the sidebar left expanded)
 // never changes the layout these tests measure. Restarts within the file keep it.
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'bolusi-e2e-'));
@@ -202,29 +204,38 @@ for (const [width, height] of [
 ] as const) {
   test(`the board fits a ${String(width)}×${String(height)} screen, with and without a servisan open`, async () => {
     await page.setViewportSize({ width, height });
+    // The board lays itself out again after the window changes size (its columns and page follow
+    // the room there is), so each measure is of the settled layout: polled, not read once.
     const fits = async (paneOpen: boolean): Promise<void> => {
       const table = page.getByTestId('repair.desk.board.table');
-      const overflow = await table.evaluate((grid) =>
-        [...grid.querySelectorAll('[role="row"]')].some(
-          (row) => row.scrollWidth > row.clientWidth + 1,
-        ),
-      );
-      expect(overflow).toBe(false);
+      await expect
+        .poll(() =>
+          table.evaluate((grid) =>
+            [...grid.querySelectorAll('[role="row"]')].some(
+              (row) => row.scrollWidth > row.clientWidth + 1,
+            ),
+          ),
+        )
+        .toBe(false);
       // Customer names show in full; only free text such as a complaint may be cut.
-      const cutNames = await table.evaluate((grid) => {
-        const headers = [...grid.querySelectorAll('[role="columnheader"]')];
-        const column = headers.findIndex((header) => header.textContent?.trim() === 'Pelanggan');
-        return [...grid.querySelectorAll('[role="row"]')]
-          .slice(1)
-          .map((row) => row.children[column]?.querySelector('.truncate'))
-          .filter((name) => name != null && name.scrollWidth > name.clientWidth)
-          .map((name) => name!.textContent);
-      });
-      expect(cutNames).toEqual([]);
+      await expect
+        .poll(() =>
+          table.evaluate((grid) => {
+            const headers = [...grid.querySelectorAll('[role="columnheader"]')];
+            const column = headers.findIndex(
+              (header) => header.textContent?.trim() === 'Pelanggan',
+            );
+            return [...grid.querySelectorAll('[role="row"]')]
+              .slice(1)
+              .map((row) => row.children[column]?.querySelector('.truncate'))
+              .filter((name) => name != null && name.scrollWidth > name.clientWidth)
+              .map((name) => name!.textContent);
+          }),
+        )
+        .toEqual([]);
       // The queues stay on one line: past the edge they scroll, and that edge fades.
       const views = page.getByTestId('repair.desk.board.views');
-      const tabsBox = (await views.boundingBox())!;
-      expect(tabsBox.height).toBeLessThan(48);
+      await expect.poll(async () => (await views.boundingBox())!.height).toBeLessThan(48);
       const scrolls = await views.evaluate((tabs) => tabs.scrollWidth > tabs.clientWidth + 1);
       await expect(page.getByTestId('repair.desk.board.views.fade.end')).toHaveCount(
         scrolls ? 1 : 0,
@@ -232,7 +243,9 @@ for (const [width, height] of [
       await expect(page.getByTestId('repair.desk.board.views.active')).toBeInViewport({ ratio: 1 });
       // Every filter shows whole: none runs under the toolbar's faded edge.
       const filters = page.getByTestId('repair.desk.board.table.filters').locator('> div').first();
-      expect(await filters.evaluate((row) => row.scrollWidth <= row.clientWidth + 1)).toBe(true);
+      await expect
+        .poll(() => filters.evaluate((row) => row.scrollWidth <= row.clientWidth + 1))
+        .toBe(true);
       if (paneOpen) {
         // The servisan sits beside the table, never over part of it (its pane shows the total).
         const tableBox = (await table.boundingBox())!;
@@ -244,9 +257,11 @@ for (const [width, height] of [
         });
       }
       // Only the table and the pane scroll; the window never does, so paging stays in reach.
-      expect(
-        await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight),
-      ).toBe(true);
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight),
+        )
+        .toBe(true);
       await expect(page.getByTestId('repair.desk.board.table.pagination')).toBeInViewport({
         ratio: 1,
       });
@@ -748,6 +763,7 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await openPlace(page, 'Barang');
   await page
     .getByRole('navigation')
     .getByRole('button', { name: 'Stok opname', exact: true })
@@ -914,6 +930,7 @@ test('the owner raises the prices shown on the sheet, checks them, and saves', a
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await openPlace(page, 'Servisan');
   await page.getByTestId('nav.prices').click();
   await expect(page.getByTestId('repair.desk.prices.grid')).toBeVisible();
   const amount = page.getByTestId('repair.desk.prices.grid.cell.0.amount');
@@ -945,6 +962,7 @@ test('the owner raises the prices shown on the sheet, checks them, and saves', a
 
 test('the counter reads a price by phone, a repair type a tab, its grades side by side', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
+  await openPlace(page, 'Servisan');
   await page.getByTestId('nav.prices').click();
   const table = page.getByTestId('repair.desk.prices.table');
   const types = page.getByTestId('repair.desk.prices.types');
@@ -987,6 +1005,7 @@ test('the counter reads a price by phone, a repair type a tab, its grades side b
   // A store owner opens one price of a line to set what the store charges.
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
+  await openPlace(page, 'Servisan');
   await page.getByTestId('nav.prices').click();
   await page.getByTestId('repair.desk.prices.price.p-10').hover();
   await page.waitForTimeout(400);
@@ -1078,6 +1097,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   await expect(tab).toHaveCount(0);
 
   // The minimum is set on the price list, behind Lainnya.
+  await openPlace(page, 'Servisan');
   await page.getByTestId('nav.prices').click();
   const more = page.getByTestId('repair.desk.prices.more');
   await more.click();
@@ -1137,6 +1157,7 @@ test('the owner fills the list from repairs it has no price for yet', async () =
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await openPlace(page, 'Servisan');
   await page.getByTestId('nav.prices').click();
   await expect(page.getByTestId('repair.desk.prices.gaps.banner')).toBeVisible();
   await page.waitForTimeout(400);

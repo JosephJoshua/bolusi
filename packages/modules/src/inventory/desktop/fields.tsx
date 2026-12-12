@@ -222,6 +222,7 @@ export function QtyField({
   max,
   hint,
   autoFocus,
+  labelHidden,
   testId,
 }: {
   readonly label: string;
@@ -231,13 +232,15 @@ export function QtyField({
   readonly max: number;
   readonly hint?: string | undefined;
   readonly autoFocus?: boolean | undefined;
+  /** The label read out only, where the row already shows what is counted. */
+  readonly labelHidden?: boolean | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   const id = useId();
   const select = useSelectOnFocus<HTMLInputElement>({});
   const clamp = (n: number): number => Math.min(max, Math.max(min, n));
   return (
-    <FieldFrame id={id} label={label} hint={hint}>
+    <FieldFrame id={id} label={label} hint={hint} labelHidden={labelHidden}>
       <div className="flex items-center gap-2">
         <IconButton
           icon={Minus}
