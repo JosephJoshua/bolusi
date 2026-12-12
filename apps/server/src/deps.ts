@@ -30,7 +30,7 @@ import type { AiGateway } from './ai/gateway.js';
 import type { QrisConfig } from './qris/service.js';
 import { HandoffRelay } from './handoff/relay.js';
 import { createDbVerifyToken } from './auth/verify-token.js';
-import { noblePasswordKdf, type PasswordKdf } from './crypto/index.js';
+import { argon2PasswordKdf, type PasswordKdf } from './crypto/index.js';
 import type { AppEnv } from './env.js';
 import { InMemoryWindowLimitStore, type WindowLimitStore } from './identity/rate-limits.js';
 import { RevocationHooks } from './identity/revocation.js';
@@ -486,7 +486,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     verifyToken: overrides.verifyToken ?? createDbVerifyToken(authDirectory, now),
     identityRateStore: overrides.identityRateStore ?? new InMemoryWindowLimitStore(),
     revocationHooks: overrides.revocationHooks ?? new RevocationHooks(),
-    passwordKdf: overrides.passwordKdf ?? noblePasswordKdf,
+    passwordKdf: overrides.passwordKdf ?? argon2PasswordKdf,
     perIpStore: overrides.perIpStore ?? new InMemoryRateLimitStore(),
     perDeviceStore: overrides.perDeviceStore ?? new InMemoryRateLimitStore(),
     loginIpPerMinute: overrides.loginIpPerMinute ?? DEFAULT_LOGIN_IP_PER_MINUTE,
