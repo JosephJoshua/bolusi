@@ -1744,6 +1744,7 @@ export default function App(props: AppProps): React.JSX.Element {
         state={scanning.state}
         hint={scanning.hint}
         preview={scanning.preview}
+        onTyped={scanning.onTyped}
         syncChip={modalSyncChip}
         avatar={<View testID="scan-no-avatar" />}
         onBack={scanning.onBack}

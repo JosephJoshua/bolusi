@@ -32,7 +32,10 @@
   },
   "scan": {
     "title": "Scan code",
-    "hint": "Point the camera at a barcode or QR code."
+    "hint": "Point the camera at a barcode or QR code.",
+    "typeLabel": "Type the code",
+    "use": "Use code",
+    "typedRefused": "This is not the code wanted here."
   },
   "video": {
     "start": "Start recording",

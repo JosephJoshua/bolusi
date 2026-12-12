@@ -1673,7 +1673,13 @@ const source = {
         refusedBody: 'Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.',
       },
       upload: { persistentFailure: '{count} foto belum sampai ke server.' },
-      scan: { title: 'Pindai kode', hint: 'Arahkan kamera ke barcode atau kode QR.' },
+      scan: {
+        title: 'Pindai kode',
+        hint: 'Arahkan kamera ke barcode atau kode QR.',
+        typeLabel: 'Ketik kode',
+        use: 'Gunakan kode',
+        typedRefused: 'Kode ini bukan yang dicari di sini.',
+      },
       video: {
         start: 'Mulai rekam',
         stop: 'Selesai rekam',
@@ -3466,7 +3472,13 @@ export const resources = {
           persistentFailure:
             '{count, plural, one {# photo hasn’t reached the server.} other {# photos haven’t reached the server.}}',
         },
-        scan: { title: 'Scan code', hint: 'Point the camera at a barcode or QR code.' },
+        scan: {
+          title: 'Scan code',
+          hint: 'Point the camera at a barcode or QR code.',
+          typeLabel: 'Type the code',
+          use: 'Use code',
+          typedRefused: 'This is not the code wanted here.',
+        },
         video: {
           start: 'Start recording',
           stop: 'Stop recording',

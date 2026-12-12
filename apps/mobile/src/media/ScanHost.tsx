@@ -25,6 +25,11 @@ export interface ScanSurface {
   /** What to aim at, when the screen that asked says; the scanner's own line otherwise. */
   readonly hint: string | undefined;
   readonly preview: ReactNode;
+  /**
+   * A code typed by hand, for a barcode the camera cannot read (worn, curved, too small): ends the
+   * scan with it as a read would. False when the screen that asked does not take a code like it.
+   */
+  readonly onTyped: (code: string) => boolean;
   readonly onBack: () => void;
 }
 
@@ -89,9 +94,19 @@ export function useScanHost(platform: ScanPlatform | null): ScanHost {
     [scanning, platform, onCode],
   );
 
+  const onTyped = useCallback(
+    (code: string): boolean => {
+      const typed = code.trim();
+      if (typed === '' || !(accept.current?.(typed) ?? true)) return false;
+      settle(typed);
+      return true;
+    },
+    [settle],
+  );
+
   const surface = useMemo<ScanSurface | null>(
-    () => (state === null ? null : { state, hint, preview, onBack: () => settle(null) }),
-    [state, hint, preview, settle],
+    () => (state === null ? null : { state, hint, preview, onTyped, onBack: () => settle(null) }),
+    [state, hint, preview, onTyped, settle],
   );
 
   return { scanCode: platform === null ? undefined : scanCode, surface };

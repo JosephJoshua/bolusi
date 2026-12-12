@@ -38,6 +38,7 @@ function mount(platform: ScanPlatform | null): { readonly host: () => ScanHost }
         state={host.surface.state}
         hint={host.surface.hint}
         preview={host.surface.preview}
+        onTyped={host.surface.onTyped}
         syncChip={null}
         avatar={null}
         onBack={host.surface.onBack}
@@ -121,6 +122,29 @@ describe('the code scanner', () => {
     await settle();
     expect(mounted!.query('scan-unauthorized')).not.toBeNull();
     expect(mounted!.query('scan-viewfinder')).toBeNull();
+  });
+
+  test('a code typed by hand ends it, unless it is not one the screen takes', async () => {
+    const camera = fakeCamera(false);
+    const { host } = mount(camera.platform);
+    let result: string | null | undefined;
+    await act(async () => {
+      void host().scanCode!({ accept: (code) => /^\d{15}$/.test(code) }).then(
+        (code) => (result = code),
+      );
+    });
+    await settle();
+    // The camera was refused, yet the code can still be typed.
+    fire(mounted!.get('scan-typed.field'), 'onChangeText', 'ABC');
+    fire(mounted!.get('scan-use'), 'onPress');
+    await settle();
+    expect(result).toBeUndefined();
+    expect(mounted!.query('scan-typed.error')).not.toBeNull();
+    fire(mounted!.get('scan-typed.field'), 'onChangeText', ' 356789104455660 ');
+    fire(mounted!.get('scan-use'), 'onPress');
+    await settle();
+    expect(result).toBe('356789104455660');
+    expect(mounted!.query('scan-screen')).toBeNull();
   });
 
   test('without a camera the screens get no scan to offer', () => {
