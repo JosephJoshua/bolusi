@@ -20,6 +20,7 @@ const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 import { expectCleanLayout, type LayoutRule } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
 import { openPlace } from './sidebar.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
@@ -62,12 +63,8 @@ async function check(name: string, allow: readonly LayoutRule[] = []): Promise<v
   );
 }
 
-for (const [width, height] of [
-  [1024, 520],
-  [1366, 768],
-  [1920, 1080],
-] as const) {
-  test(`the main screens keep the layout rules at ${String(width)}×${String(height)}`, async () => {
+for (const [width, height] of LAYOUT_WALK_SIZES) {
+  test(layoutWalkTitle(width, height), async () => {
     // One walk through every main screen, each checked and shot: longer than one screen's test.
     test.setTimeout(300_000);
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };

@@ -6,6 +6,7 @@
 // part on bon, and takes the bon back later; a buyer brings the softcase back and the owner gives
 // its share back in cash. The drawer counts out blind to the rupiah, and Barang, Kas, the sale and
 // the server's books must tell the same story.
+import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
@@ -62,9 +63,9 @@ const BON = SALE_B_TOTAL - SALE_B_CASH;
 const RETURNED = 33_000;
 const AT_CLOSING = FLOAT - BOXES * BOX_PRICE + SALE_P_TOTAL + SALE_B_CASH + BON - RETURNED;
 
+/** Today on the store's clock (WIT), as a bill's date is kept. */
 function storeDay(): number {
-  const now = new Date();
-  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return storeDayBounds(Date.now()).start;
 }
 
 test('boxes in, pieces and a Paket out, rounded cash, bon and a return tell one story', async () => {
