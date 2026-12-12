@@ -1277,6 +1277,47 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   expect(theirs.body.tables).toStrictEqual([]);
 });
 
+test('Neraca holds Rusak parts at their cost beside the usable stock', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
+  // Two of the ten set aside as Rusak in November: still the store's, at what they cost, until a
+  // count writes them off or a supplier takes them back.
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'moved',
+      qty: 2,
+      place: 'rusak',
+      fromPlace: 'stock',
+      at: String(NOV15),
+      userId: p.ownerUserId,
+    })
+    .execute();
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const [assets, , equity] = (await report(p.ownerUserId, { report: 'balance', ...november })).body
+    .tables;
+  expect(assets!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['asset.money', 0, 0],
+    ['asset.stock', 800_000, 1_000_000],
+    ['asset.rusak', 200_000, 0],
+  ]);
+  // Setting parts aside earns and loses nothing: what the owner has is as it was.
+  expect(equity!.total).toMatchObject({ values: [1_000_000], before: [1_000_000] });
+  const profit = (await report(p.ownerUserId, { report: 'profit', ...november })).body.tables[0];
+  expect(profit?.total?.values[0] ?? 0).toBe(0);
+  const [trial] = (await report(p.ownerUserId, { report: 'accountant', ...november })).body.tables;
+  expect(trial!.rows.map((row) => [row.term ?? row.label, row.values])).toStrictEqual([
+    ['acct.stock', [800_000, 0]],
+    ['acct.rusak', [200_000, 0]],
+    ['acct.opening', [0, 1_000_000]],
+  ]);
+});
+
 test('Pembukuan reads the owners’ equipment, loans and starting balances in every report', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, report } = await setup();

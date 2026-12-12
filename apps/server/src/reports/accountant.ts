@@ -72,6 +72,7 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
     { key: 'receivable', label: '', term: 'acct.receivable', balance: asset('asset.receivable') },
     { key: 'advances', label: '', term: 'acct.advances', balance: asset('asset.advances') },
     { key: 'stock', label: '', term: 'acct.stock', balance: asset('asset.stock') },
+    { key: 'rusak', label: '', term: 'acct.rusak', balance: asset('asset.rusak') },
     { key: 'equipment', label: '', term: 'acct.equipment', balance: asset('asset.equipment') },
     { key: 'gudangOwed', label: '', term: 'acct.gudangOwed', balance: asset('asset.gudang') },
     { key: 'suppliers', label: '', term: 'acct.suppliers', balance: -debt('debt.suppliers') },

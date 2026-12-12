@@ -140,6 +140,8 @@ export const REPORT_TERMS = [
   'asset.receivable',
   'asset.advances',
   'asset.stock',
+  /** Damaged parts set aside as Rusak: still worth their cost until written off or returned. */
+  'asset.rusak',
   'asset.equipment',
   'asset.gudang',
   'debt.suppliers',
@@ -174,6 +176,7 @@ export const REPORT_TERMS = [
   'acct.receivable',
   'acct.advances',
   'acct.stock',
+  'acct.rusak',
   'acct.equipment',
   'acct.gudangOwed',
   'acct.suppliers',

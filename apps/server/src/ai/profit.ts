@@ -528,6 +528,8 @@ export interface HeldPart {
   readonly average: number | null;
   /** What the usable pieces were worth then, to the rupiah, or null while it has no cost here. */
   readonly worth: number | null;
+  /** What all its pieces were worth then, usable and in Rusak, to the rupiah (0 with no cost). */
+  readonly value: number;
   /** When pieces last left for use, sale or another store; if they never did, when it first came. */
   readonly quietSince: number;
 }
@@ -564,7 +566,7 @@ export async function heldParts(
   return touched.flatMap((row) => {
     const costed = folds.get(row.storeId)?.get(row.itemId);
     if (costed === undefined) return [];
-    const { held, average, usable } = heldBefore(costed.rows, costed.fold, beforeMs);
+    const { held, average, usable, value } = heldBefore(costed.rows, costed.fold, beforeMs);
     const stock = held.get('stock') ?? 0;
     const rusak = held.get('rusak') ?? 0;
     if (stock === 0 && rusak === 0) return [];
@@ -576,6 +578,7 @@ export async function heldParts(
         rusak,
         average,
         worth: usable,
+        value,
         quietSince: Number(row.quietSince),
       },
     ];

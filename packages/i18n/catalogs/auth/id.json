@@ -1135,6 +1135,7 @@
         "receivable": "Piutang pelanggan",
         "advances": "Piutang karyawan (kasbon)",
         "stock": "Persediaan barang",
+        "rusak": "Persediaan barang rusak",
         "gudangOwed": "Piutang ke toko",
         "suppliers": "Utang usaha (supplier)",
         "deposits": "DP pelanggan",
@@ -1166,6 +1167,7 @@
         "receivable": "Bayar nanti belum lunas",
         "advances": "Kasbon karyawan",
         "stock": "Nilai stok",
+        "rusak": "Nilai stok Rusak",
         "gudang": "Piutang dari toko",
         "equipment": "Peralatan (setelah penyusutan)"
       },

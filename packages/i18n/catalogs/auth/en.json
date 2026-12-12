@@ -1135,6 +1135,7 @@
         "receivable": "Accounts receivable",
         "advances": "Staff advances",
         "stock": "Inventory",
+        "rusak": "Damaged inventory",
         "gudangOwed": "Owed by stores",
         "suppliers": "Accounts payable",
         "deposits": "Customer deposits",
@@ -1166,6 +1167,7 @@
         "receivable": "Pay later still owed",
         "advances": "Staff advances",
         "stock": "Stock value",
+        "rusak": "Rusak stock value",
         "gudang": "Owed by stores",
         "equipment": "Equipment (after depreciation)"
       },

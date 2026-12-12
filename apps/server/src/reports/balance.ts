@@ -78,7 +78,11 @@ export async function standingAt(
   const at = Math.min(period.beforeMs, scope.nowMs);
   const ledger = await ledgerAt(db, ids, at);
   const customers = await receivablesAt(db, ids, at);
-  const stock = (await heldParts(db, ids, at)).reduce((sum, part) => sum + (part.worth ?? 0), 0);
+  const held = await heldParts(db, ids, at);
+  const stock = held.reduce((sum, part) => sum + (part.worth ?? 0), 0);
+  // Rusak pieces still cost what they cost until a count writes them off or a supplier takes them
+  // (stock-profit.ts): Harta, apart from the usable stock.
+  const rusak = held.reduce((sum, part) => sum + part.value - (part.worth ?? 0), 0);
   const bills = (await standingBills(db, ids, at)).reduce((sum, bill) => sum + bill.owed, 0);
   // Worn down to the end of the last day shown, as Laba rugi counts it, so the two agree all day.
   const worn = (await equipmentOf(db, ids, at)).reduce(
@@ -104,6 +108,7 @@ export async function standingAt(
       ['asset.receivable', customers.owed],
       ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
       ['asset.stock', stock],
+      ['asset.rusak', rusak],
       // Equipment at what it cost, less what it has worn down so far.
       ['asset.equipment', (ledger.get(SYSTEM_ACCOUNT.equipment) ?? 0) - worn],
       // Owed to the stores' Gudang, plus what the stores paid other Gudangs ahead of their goods.
