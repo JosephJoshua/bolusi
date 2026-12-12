@@ -451,6 +451,11 @@ test('the owner adds a cashier with a first PIN, and changes their own PIN, on t
   await counter.getByTestId('switcher.person').filter({ hasText: 'Maria Kambu' }).click();
   await counter.keyboard.type('135790');
   await expect(counter.getByTestId('desktop.shell')).toBeVisible();
+  // Her first PIN of the day asks for Absen masuk; it can wait.
+  const ask = counter.getByTestId('pay.desk.clockAsk');
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Nanti' }).click();
+  await expect(ask).toBeHidden();
 });
 
 /** The owner's approval PIN, made the first time an owner's decision asks for it. */
