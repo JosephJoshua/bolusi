@@ -496,6 +496,7 @@
     "action": {
       "receive": "Receive",
       "settle": "Record what did not arrive",
+      "settleOver": "Settle this transfer",
       "cancel": "Cancel transfer",
       "more": "More"
     },
