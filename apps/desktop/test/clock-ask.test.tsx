@@ -34,9 +34,14 @@ it('asks once a day whoever signed in with a PIN and has not clocked in, and ope
   // The session the PC started with was not opened by a PIN here: nobody is asked.
   expect(screen.queryByTestId('pay.desk.clockAsk')).toBeNull();
 
-  // Yosua has not clocked in today (demo); his PIN opens the PC.
+  // Yosua owns the store and sets the attendance rules: his PIN opens the PC, he is not asked.
   noteSignIn('u-yosua');
   await switchTo('Yosua Wonda');
+  expect(screen.queryByTestId('pay.desk.clockAsk')).toBeNull();
+
+  // Siti has not clocked in today (demo); her PIN opens the PC.
+  noteSignIn('u-siti');
+  await switchTo('Siti Rahayu');
   const ask = await screen.findByTestId('pay.desk.clockAsk');
   expect(ask.textContent).toContain('Belum absen hari ini');
   fireEvent.click(within(ask).getByRole('button', { name: 'Absen masuk' }));
@@ -44,8 +49,8 @@ it('asks once a day whoever signed in with a PIN and has not clocked in, and ope
   fireEvent.keyDown(clock, { key: 'Escape' });
   await waitFor(() => expect(screen.queryByTestId('pay.desk.clock')).toBeNull());
 
-  // Asked once a day: back to him later, nothing more.
+  // Asked once a day: back to her later, nothing more.
   await switchTo('Andi Pratama');
-  await switchTo('Yosua Wonda');
+  await switchTo('Siti Rahayu');
   expect(screen.queryByTestId('pay.desk.clockAsk')).toBeNull();
 });

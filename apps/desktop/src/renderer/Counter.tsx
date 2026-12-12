@@ -1410,8 +1410,8 @@ function CounterPages({
           <ClockDialog now={Date.now} onClose={() => setClockOpen(false)} />
         </PayRuntimeProvider>
       ) : null}
-      {/* Asked once a day of whoever signs in here without having clocked in. */}
-      {showsClock && pay !== null && !clockOpen ? (
+      {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup. */}
+      {showsClock && pay !== null && !clockOpen && page.kind !== 'setup' ? (
         <PayRuntimeProvider runtime={pay}>
           <ClockAsk key={person.userId} now={Date.now} onClock={() => setClockOpen(true)} />
         </PayRuntimeProvider>

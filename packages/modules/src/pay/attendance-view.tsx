@@ -407,8 +407,9 @@ export function noteSignIn(userId: string): void {
 
 /**
  * "Belum absen hari ini": asked once a store day of whoever signs in with their PIN (noteSignIn)
- * and has not clocked in yet,
- * on the device they use. "Nanti" or clocking in both end it for the day; the menu's Absen stays.
+ * and has not clocked in yet, on the device they use. Not asked of whoever sets the attendance
+ * rules (the owner runs payroll, not a shift). "Nanti" or clocking in both end it for the day;
+ * the menu's Absen stays.
  */
 export function useClockAsk(now: () => number): {
   readonly ask: boolean;
@@ -425,7 +426,11 @@ export function useClockAsk(now: () => number): {
   const clockedIn =
     today.status === 'ready' && today.data.clocks.some((clock) => clock.userId === runtime.userId);
   const ask =
-    signedIn.has(runtime.userId) && today.status === 'ready' && !clockedIn && !askedToday.has(key);
+    signedIn.has(runtime.userId) &&
+    !setsAttendance(runtime) &&
+    today.status === 'ready' &&
+    !clockedIn &&
+    !askedToday.has(key);
   const answered = (): void => {
     askedToday.add(key);
     setAnswers((n) => n + 1);
