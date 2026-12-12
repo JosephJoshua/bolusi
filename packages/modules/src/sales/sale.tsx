@@ -15,6 +15,7 @@ import { useCashDrawer } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
 import { cashRounding } from './cash-rounding.js';
 import {
+  DEPOSIT_METHOD,
   newPaymentLine,
   paymentEntry,
   pickedAccount,
@@ -803,6 +804,23 @@ export function checkoutLine(sale: Sale): string | undefined {
     : tsales('sales.checkout.dueLine', { amount });
 }
 
+/**
+ * What saving does, in words that hold for how it is paid: money into Kas only when some comes in
+ * (a sale paid from the customer's Titipan or on bon takes none), and the bon when there is one.
+ */
+function readyHintKey(sale: Pick<Sale, 'payment' | 'bon'>): SalesKey {
+  let intoKas = sale.payment.paidByQr;
+  let fromDeposit = 0;
+  for (const payment of sale.payment.entry.payments) {
+    if (payment.account === DEPOSIT_METHOD) fromDeposit += payment.amount;
+    else intoKas += payment.amount;
+  }
+  const onBon = sale.bon.status === 'ok';
+  if (intoKas > 0) return onBon ? 'sales.hint.readyBon' : 'sales.hint.ready';
+  if (fromDeposit > 0) return onBon ? 'sales.hint.readyDepositBon' : 'sales.hint.readyDeposit';
+  return onBon ? 'sales.hint.readyAllBon' : 'sales.hint.ready';
+}
+
 export function saleHintKey(
   sale: Pick<Sale, 'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon'>,
 ): SalesKey {
@@ -837,7 +855,7 @@ export function saleHintKey(
     if (sale.payment.paidByQr > sale.total) return 'sales.hint.paidTwice';
     // Paid in full by QR already (a cart carried on, or paid here): nothing more is taken.
     if (sale.payment.paidByQr === sale.total) return 'sales.hint.paidByQr';
-    return sale.bon.status === 'ok' ? 'sales.hint.readyBon' : 'sales.hint.ready';
+    return readyHintKey(sale);
   }
   // A QR the customer can still pay: it is paid, or cancelled, before anything else.
   if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
