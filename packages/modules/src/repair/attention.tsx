@@ -424,8 +424,8 @@ function paidAfterCancelRow(change: CountChange, readAt: number): FlaggedRow {
 }
 
 /**
- * A drawer counted again to exactly its figure after a first count that was off: the count as a
- * cash row reads it (its first figure under it), and that the drawer is worth counting.
+ * A count that shows less of a difference than the unsettled one before it: the count as a cash
+ * row reads it (a first figure under it, when it has one), and that the drawer is worth checking.
  */
 function countRedoneRow(change: CountChange, readAt: number): FlaggedRow {
   const row = cashRow(change, readAt);

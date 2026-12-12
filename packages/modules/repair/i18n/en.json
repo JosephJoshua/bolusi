@@ -1231,8 +1231,8 @@
       "note": "Set the cancel fee or give the money back on the repair. The counter cannot give it back yet."
     },
     "countRedone": {
-      "title": "Cash counted twice",
-      "note": "Matched only on the second count. Check the drawer."
+      "title": "Cash difference shrank unsettled",
+      "note": "The count before it was off and not settled. Check the drawer."
     },
     "notaMismatch": {
       "title": "Costs their nota does not match",

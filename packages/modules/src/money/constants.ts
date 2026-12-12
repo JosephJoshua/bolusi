@@ -133,9 +133,9 @@ export const MONEY_CONFLICT_KEY = {
    */
   paidAfterCancel: 'money.paid_after_cancel',
   /**
-   * A blind count that came out off at its check and was then counted again to exactly what the
-   * drawer should hold. The check showed that figure, so the second count may be the screen's
-   * rather than the drawer's: an owner counts the drawer to be sure.
+   * A count that shows less of a difference than the count before it, which was off and unsettled:
+   * a blind check counted again to the figure it showed, or a shortfall counted away later. An
+   * owner checks the drawer.
    */
   countRedone: 'money.count_redone',
 } as const;

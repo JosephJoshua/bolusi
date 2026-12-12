@@ -491,10 +491,11 @@ book for repairs and starts the store's money ledger.
   Only the latest count is settled (a later count finds an unsettled difference
   again), and for exactly the difference it shows when the owner settles. A
   blind count that came out off may be counted once more; the first checked
-  figure is saved with it and shown to the owner as Hitungan pertama. Since the
-  check shows what the drawer should hold, a second count that lands exactly on
-  it goes to Perlu dicek ("Tutup kas dihitung dua kali") for an owner to check
-  the drawer. A count made before a settlement and synced after already
+  figure is saved with it and shown to the owner as Hitungan pertama. A count
+  that shows less of a difference than an unsettled one before it (counted
+  again to the figure the check showed, or counted away later) goes to Perlu
+  dicek ("Selisih kas berkurang tanpa diselesaikan") for an owner to check the
+  drawer. A count made before a settlement and synced after already
   includes it. On the phone this lives in a Kas tab beside Servisan, for
   whoever counts the drawer or reads the store's money.
 - **Real books behind it:** every money record posts balanced double-entry lines

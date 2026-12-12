@@ -368,28 +368,6 @@ export async function countExpected(
   return Number(row?.balance ?? 0);
 }
 
-/**
- * Whether this accepted count follows a blind check that was off and lands exactly on what the
- * drawer should hold (`MONEY_CONFLICT_KEY.countRedone`). Asked on the server, after the count is in
- * the records.
- */
-export async function countRedoneToMatch(db: Db, op: SignedOperation): Promise<boolean> {
-  const { firstCounted } = op.payload as { firstCounted?: number | null };
-  if ((firstCounted ?? null) === null || op.storeId === null) return false;
-  const count = await db
-    .selectFrom('moneyEntries')
-    .select(['id', 'amount', 'drawer', 'createdAt'])
-    .where('id', '=', op.entityId)
-    .where('kind', '=', 'cash_counted')
-    .executeTakeFirst();
-  if (count === undefined) return false;
-  const expected = await countExpected(db, op.storeId, count.drawer ?? CASH_ACCOUNT, {
-    id: count.id,
-    createdAt: Number(count.createdAt),
-  });
-  return Number(count.amount) === expected;
-}
-
 /** A drawer's latest count, as a new count of it is judged against. */
 interface LatestCount extends OpenCheckFacts {
   readonly id: string;
@@ -440,6 +418,33 @@ async function latestCount(
     difference: counted - (await countExpected(db, storeId, drawer, { id: row.id, createdAt })),
     settled: settled !== undefined,
   };
+}
+
+/**
+ * Whether this accepted count shows less of a difference than the drawer's count before it, which
+ * was off and which no owner settled (`MONEY_CONFLICT_KEY.countRedone`). An unsettled difference
+ * is still in the book, so an honest count finds it again; one that comes out nearer, or exact,
+ * means cash moved without a record or the count is the screen's figure and not the drawer's.
+ * That covers a blind check counted again in the form and a fresh count made later. Asked on the
+ * server, after the count is in the records.
+ */
+export async function countShrankUnsettled(db: Db, op: SignedOperation): Promise<boolean> {
+  if (op.storeId === null) return false;
+  const count = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'amount', 'drawer', 'createdAt'])
+    .where('id', '=', op.entityId)
+    .where('kind', '=', 'cash_counted')
+    .executeTakeFirst();
+  if (count === undefined) return false;
+  const drawer = count.drawer ?? CASH_ACCOUNT;
+  const createdAt = Number(count.createdAt);
+  const before = await latestCount(db, op.storeId, drawer, createdAt, count.id);
+  if (before === null || before.settled || before.difference === 0) return false;
+  const difference =
+    Number(count.amount) -
+    (await countExpected(db, op.storeId, drawer, { id: count.id, createdAt }));
+  return before.difference < 0 ? difference > before.difference : difference < before.difference;
 }
 
 /**

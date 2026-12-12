@@ -6,7 +6,7 @@
 // because a phone that was offline when it took a cash payment sends it late quite properly.
 import { paidAfterCancel } from '@bolusi/modules';
 import {
-  countRedoneToMatch,
+  countShrankUnsettled,
   DRAWER_CHANGING_OPS,
   MONEY_CONFLICT_KEY,
   MONEY_OP,
@@ -69,10 +69,10 @@ export const MONEY_PAID_AFTER_CANCEL: InvariantCheck = {
 };
 
 /**
- * `money:count_redone`: a blind count that was off when checked, then counted again to exactly what
- * the drawer should hold (modules money/rules.ts `countRedoneToMatch`). The check shows the
- * drawer's figure, so a second count that matches it proves nothing by itself; the count stands,
- * and an owner counts the drawer.
+ * `money:count_redone`: a count that shows less of a difference than the count before it, which was
+ * off and never settled by an owner (modules money/rules.ts `countShrankUnsettled`): a blind check
+ * counted again to the figure it had just shown, or a shortfall counted away later. The count
+ * stands, and an owner checks the drawer.
  */
 export const MONEY_COUNT_REDONE: InvariantCheck = {
   name: 'money:count_redone',
@@ -80,5 +80,5 @@ export const MONEY_COUNT_REDONE: InvariantCheck = {
   conflictKey: MONEY_CONFLICT_KEY.countRedone,
   severity: 'significant',
   fires: (db, op) =>
-    countRedoneToMatch(db as unknown as Parameters<typeof countRedoneToMatch>[0], op),
+    countShrankUnsettled(db as unknown as Parameters<typeof countShrankUnsettled>[0], op),
 };
