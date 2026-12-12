@@ -162,16 +162,16 @@ test('a counter cash-out above the limit is refused, and one within it accepted'
   expect(results).toEqual([accepted, refusedAboveLimit, refusedAboveLimit, accepted]);
 });
 
-test('cash-outs of a kind add up over the store day, so a split one is refused', async () => {
+test('cash-outs add up over the store day whatever their kind, so a split one is refused', async () => {
   const { world, builder } = await cashier(7103);
   const results = await push(world, builder, [
     [20, { kind: 'withdrawal', amount: 300_000 }],
     [21, { kind: 'withdrawal', amount: 300_000 }],
     [22, { kind: 'withdrawal', amount: 200_000 }],
-    // A store cost has its own day total.
+    // A store cost counts toward the same day total.
     [23, { kind: 'expense', amount: 400_000 }],
   ]);
-  expect(results).toEqual([accepted, refusedAboveLimit, accepted, accepted]);
+  expect(results).toEqual([accepted, refusedAboveLimit, accepted, refusedAboveLimit]);
 });
 
 test('a cash-out dated back to yesterday still counts today’s', async () => {
