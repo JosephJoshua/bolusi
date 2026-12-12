@@ -34,15 +34,15 @@ jobs:
       # The web app the server serves (the customer's status page): it must build for production.
       - run: pnpm --filter @bolusi/web build
 
-  # Every vitest suite, split across four runners by file. The server and sync chaos suites are most
-  # of the time, so one runner took about 17 minutes.
+  # Every vitest suite, split across six runners by file. The server and sync chaos suites are most
+  # of the time: on one runner it took about 17 minutes, on four the busiest still took 8.
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
         image: mirror.gcr.io/postgres:16-alpine
@@ -74,7 +74,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec tsc -b
-      - run: pnpm exec vitest run --shard=${{ matrix.shard }}/4
+      - run: pnpm exec vitest run --shard=${{ matrix.shard }}/6
       - name: Verify database types
         if: matrix.shard == 1
         run: |
