@@ -436,7 +436,7 @@
     "confirmMessage": "Diberikan ke {name} melalui {method}.",
     "keep": "Periksa lagi",
     "titleDeposit": "Kembalikan titipan",
-    "depositLeft": "Sisa titipan"
+    "depositLeft": "Saldo titipan"
   },
   "reduce": {
     "limit": "Batas potongan Anda {amount}.",

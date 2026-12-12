@@ -436,7 +436,7 @@
     "confirmMessage": "Given to {name} through {method}.",
     "keep": "Check again",
     "titleDeposit": "Give back deposit",
-    "depositLeft": "Deposit left"
+    "depositLeft": "Deposit balance"
   },
   "reduce": {
     "limit": "Your limit for lowering a bill is {amount}.",

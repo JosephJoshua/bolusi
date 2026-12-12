@@ -54,7 +54,7 @@ test('a customer leaves money, buys from it, and an owner hands back the rest', 
   // Part from the deposit; the rest would follow in another method.
   await fill(page, 'sales.sell.checkout.pay.line0.amount', '50000');
   await expect(page.getByTestId('sales.sell.checkout.pay.line0.depositLeft').first()).toContainText(
-    'Sisa titipan',
+    'Saldo titipan',
   );
   await page.getByTestId('sales.sell.checkout.pay').first().scrollIntoViewIfNeeded();
   await shoot(page, 'checkout');

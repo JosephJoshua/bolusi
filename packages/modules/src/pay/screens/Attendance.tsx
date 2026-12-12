@@ -692,20 +692,22 @@ function AttendanceSettingStep({
           errorMessage={form.hereNote === null ? undefined : tpay(form.hereNote)}
           testID={`${testID}.spot`}
         />
-        <Text style={styles.caption}>
-          {tpay('pay.attendance.spotLine', { distance: distanceText(FAR_METERS) })}
-        </Text>
-        {form.mapUrl === null ? null : (
-          <View style={styles.mapLink}>
+        {/* What the spot does, and the spot on a map beside it to check it is the store. */}
+        <View style={styles.spotRow}>
+          <Text style={[styles.caption, styles.spotText]}>
+            {tpay('pay.attendance.spotLine', { distance: distanceText(FAR_METERS) })}
+          </Text>
+          {form.mapUrl === null ? null : (
             <TextButton
               label={tpay('pay.attendance.seeMap')}
               onPress={() => {
                 if (form.mapUrl !== null) void Linking.openURL(form.mapUrl);
               }}
+              edge="end"
               testID={`${testID}.map`}
             />
-          </View>
-        )}
+          )}
+        </View>
       </View>
     </FlowScreen>
   );
@@ -758,5 +760,6 @@ const styles = StyleSheet.create({
   },
   field: { marginTop: space.md },
   spotField: { marginTop: space.md, gap: space.xs },
-  mapLink: { alignItems: 'flex-start', marginLeft: -space.sm },
+  spotRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  spotText: { flexShrink: 1, flexGrow: 1 },
 });
