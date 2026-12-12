@@ -1230,6 +1230,10 @@
       "title": "Dibayar setelah batal",
       "note": "Atur biaya pembatalan atau kembalikan uangnya di servisan. Kasir belum dapat mengembalikannya."
     },
+    "countRedone": {
+      "title": "Selisih kas berkurang tanpa diselesaikan",
+      "note": "Selisih hitungan sebelumnya belum diselesaikan. Periksa uang di laci."
+    },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
       "total": "Total nota {amount}, selisih {gap}",
