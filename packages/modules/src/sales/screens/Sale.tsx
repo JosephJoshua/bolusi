@@ -1182,19 +1182,6 @@ function CheckoutStep({
             </View>
           ))}
         </Rows>
-        {/* With the items it empties, never at the foot of the page: there it sat against
-            "Simpan penjualan", one slip of a thumb away from saving the cart instead. */}
-        {sale.lines.length > 0 && !sale.heldByQr ? (
-          <View style={styles.clear}>
-            <TextButton
-              label={tsales('sales.checkout.clear')}
-              tone="danger"
-              onPress={() => setClearing(true)}
-              edge="start"
-              testID={`${testID}.clearCart`}
-            />
-          </View>
-        ) : null}
         <DiscountRows sale={sale} testID={testID} />
         <View style={styles.totalRow} testID={`${testID}.total`}>
           <Text style={styles.totalLabel}>{tsales('sales.checkout.total')}</Text>
@@ -1208,6 +1195,19 @@ function CheckoutStep({
           onOpen={() => setDiscounting(true)}
           testID={`${testID}.discount`}
         />
+        {/* Closing the cart's section, apart from each line's "Hapus" and never at the foot of
+            the page: there it sat against "Simpan penjualan", one slip from saving the cart. */}
+        {sale.lines.length > 0 && !sale.heldByQr ? (
+          <View style={styles.clear}>
+            <TextButton
+              label={tsales('sales.checkout.clear')}
+              tone="danger"
+              onPress={() => setClearing(true)}
+              edge="start"
+              testID={`${testID}.clearCart`}
+            />
+          </View>
+        ) : null}
       </Section>
       <DiscountSection
         sale={sale}
@@ -1393,7 +1393,7 @@ const styles = StyleSheet.create({
   totalLabel: { ...type.bodyBold, color: color.text },
   totalAmount: { ...type.heading, color: color.text, ...numeric },
   clear: {
-    marginTop: space.xs,
+    marginTop: space.md,
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
