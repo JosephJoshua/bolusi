@@ -3,15 +3,15 @@
  * handing back what is left (sales/customer-deposit.tsx), on the Kas the customer pays into.
  */
 import { formatMoney } from '@bolusi/i18n';
-import { TextField } from '@bolusi/ui-web';
+import { useMemo } from 'react';
 
-import { MAX_AMOUNT } from '../../money/constants.js';
+import { depositDocument } from '../../money/constants.js';
+import { RefundDialog } from '../../money/desktop/KasDialogs.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
-import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
-import { backHint, useDepositGiveBack, useDepositTake } from '../customer-deposit.js';
+import { useDepositTake } from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
 
 interface DepositDialogProps {
@@ -19,7 +19,8 @@ interface DepositDialogProps {
   /** What is left of their deposit. */
   readonly left: number;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  /** With the amount taken or given back, for the done note. */
+  readonly onDone: (amount: number) => void;
 }
 
 const testId = 'sales.desk.deposit';
@@ -31,7 +32,7 @@ const discard = (): DiscardCopy => ({
   keep: tsales('sales.customerList.discard.keep'),
 });
 
-/** "Terima titipan" or "Kembalikan titipan", over the customer's Kas. */
+/** "Terima titipan", or "Kembalikan titipan" through the Kas refund, over the customer's Kas. */
 export function DepositDialog({
   mode,
   ...props
@@ -78,57 +79,17 @@ function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JS
   );
 }
 
-function BackDialog({ customer, left, onClose, onDone }: DepositDialogProps): React.JSX.Element {
-  const form = useDepositGiveBack(customer.id, left, onDone);
+function BackDialog({ customer, onClose, onDone }: DepositDialogProps): React.JSX.Element {
+  const target = useMemo(
+    () => ({ document: depositDocument(customer.id), customer: customer.name }),
+    [customer.id, customer.name],
+  );
   return (
-    <TaskDialog
-      title={tsales('sales.deposit.backTitle')}
-      description={customer.name}
-      runner={form.runner}
-      dirty={form.dirty}
-      discard={discard()}
+    <RefundDialog
+      target={target}
+      onDone={(amount) => onDone(amount)}
+      onAsked={onClose}
       onClose={onClose}
-      submitLabel={
-        form.amount > 0
-          ? tsales('sales.deposit.backSave', { amount: formatMoney(form.amount) })
-          : tsales('sales.deposit.backSaveEmpty')
-      }
-      submitDisabled={form.problem !== null}
-      hint={backHint(form)}
-      onSubmit={form.submit}
-      testId={`${testId}.back`}
-    >
-      <div className="flex flex-col gap-4">
-        <p className="flex flex-wrap justify-between gap-x-3 text-body">
-          <span className="text-text-muted">{tsales('sales.deposit.label')}</span>
-          <span className="tabular font-semibold text-text" data-testid={`${testId}.back.left`}>
-            {formatMoney(form.left)}
-          </span>
-        </p>
-        <div>
-          <MoneyField
-            label={tsales('sales.deposit.backAmount')}
-            value={form.amount > 0 ? form.amount : null}
-            onChange={(value) => form.setDigits(value === null ? '' : String(value))}
-            max={MAX_AMOUNT}
-            prefix={tsales('sales.amount.currency')}
-            error={
-              form.problem === 'tooMuch'
-                ? tsales('sales.deposit.backTooMuch', { amount: formatMoney(form.left) })
-                : undefined
-            }
-            autoFocus
-            data-testid={`${testId}.back.amount`}
-          />
-          <p className="mt-1 text-small text-text-muted">{tsales('sales.deposit.backCash')}</p>
-        </div>
-        <TextField
-          label={tsales('sales.deposit.backReason')}
-          value={form.reason}
-          onChange={(event) => form.setReason(event.target.value)}
-          data-testid={`${testId}.back.reason`}
-        />
-      </div>
-    </TaskDialog>
+    />
   );
 }

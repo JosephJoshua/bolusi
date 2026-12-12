@@ -671,16 +671,7 @@
     "amountHint": "Enter the amount left with the store.",
     "save": "Save deposit {amount}",
     "saveEmpty": "Save deposit",
-    "taken": "Deposit taken.",
-    "backTitle": "Give the deposit back",
-    "backAmount": "Amount given back",
-    "backReason": "Reason",
-    "backSave": "Give back {amount}",
-    "backSaveEmpty": "Give the deposit back",
-    "backAmountHint": "Enter the amount given back.",
-    "backTooMuch": "More than the deposit left, {amount}.",
-    "backReasonHint": "Write the reason.",
-    "backCash": "Given back in cash from the drawer.",
-    "givenBack": "Deposit given back."
+    "taken": "Deposit of {amount} taken.",
+    "givenBack": "{amount} given back to the customer."
   }
 }

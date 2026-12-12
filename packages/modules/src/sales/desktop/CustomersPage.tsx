@@ -351,7 +351,7 @@ function CustomerPane({
     'none' | 'category' | 'bon' | 'edit' | 'depositTake' | 'depositBack'
   >('none');
   const deposits = depositAccess(useRepairRuntime().hasPermission);
-  const { note, say } = useDoneNote<SalesKey>((key) => tsales(key));
+  const { note, say } = useDoneNote<string>((text) => text);
   const pane = `${testId}.pane`;
 
   return (
@@ -673,7 +673,7 @@ function CustomerPane({
                   onClose={() => setTask('none')}
                   onDone={() => {
                     setTask('none');
-                    say('sales.customerList.categorySaved');
+                    say(tsales('sales.customerList.categorySaved'));
                   }}
                 />
               ) : null}
@@ -683,7 +683,7 @@ function CustomerPane({
                     balances={paying}
                     onDone={() => {
                       setPaying(null);
-                      say('sales.customerList.paid');
+                      say(tsales('sales.customerList.paid'));
                     }}
                     onClose={() => setPaying(null)}
                   />
@@ -695,8 +695,15 @@ function CustomerPane({
                   customer={row}
                   left={row.deposit}
                   onClose={() => setTask('none')}
-                  onDone={() => {
-                    say(task === 'depositTake' ? 'sales.deposit.taken' : 'sales.deposit.givenBack');
+                  onDone={(amount) => {
+                    say(
+                      tsales(
+                        task === 'depositTake' ? 'sales.deposit.taken' : 'sales.deposit.givenBack',
+                        {
+                          amount: formatMoney(amount),
+                        },
+                      ),
+                    );
                     setTask('none');
                   }}
                 />
@@ -708,7 +715,7 @@ function CustomerPane({
                   onClose={() => setTask('none')}
                   onDone={() => {
                     setTask('none');
-                    say('sales.customerList.editSaved');
+                    say(tsales('sales.customerList.editSaved'));
                   }}
                 />
               ) : null}
@@ -720,7 +727,7 @@ function CustomerPane({
                   onClose={() => setTask('none')}
                   onDone={() => {
                     setTask('none');
-                    say('sales.customerList.bonSaved');
+                    say(tsales('sales.customerList.bonSaved'));
                   }}
                 />
               ) : null}

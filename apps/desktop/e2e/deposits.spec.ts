@@ -127,11 +127,17 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.search').fill('yohanis');
     await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
     await page.getByTestId('sales.desk.customers.pane.deposit.back').click();
-    await expect(page.getByTestId('sales.desk.deposit.back')).toBeVisible();
-    await page.getByTestId('sales.desk.deposit.back.reason').fill('Diambil pelanggan');
+    const back = page.getByTestId('money.desk.refund');
+    await expect(back).toBeVisible();
+    await page.getByTestId('money.desk.refund.amount').fill('350000');
+    await page.getByTestId('money.desk.refund.reason').fill('Diambil pelanggan');
     await check(`give-back-${size}`);
     await page.getByRole('button', { name: 'Kembalikan Rp 350.000' }).click();
-    await expect(page.getByTestId('sales.desk.deposit.back')).toHaveCount(0);
+    await expect(page.getByTestId('money.desk.refund.confirm')).toContainText('Yohanis Wenda');
+    await check(`give-back-confirm-${size}`);
+    await page.getByTestId('money.desk.refund.confirm.confirm').click();
+    await expect(back).toHaveCount(0);
+    await expect(page.getByText('Rp 350.000 dikembalikan ke pelanggan.')).toBeVisible();
     await expect(page.getByTestId('sales.desk.customers.pane.deposit')).toContainText('Tidak ada');
 
     // ── Laporan › Neraca owes customers' deposits on a line of their own ──────────────────────
