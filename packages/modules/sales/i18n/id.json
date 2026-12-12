@@ -176,7 +176,9 @@
   },
   "checkout": {
     "changeLine": "Kembalian {amount}",
-    "qrLine": "Bayar dengan QRIS. Ganti metode di bawah.",
+    "qrLine": "Bayar {amount} dengan QRIS.",
+    "dueLine": "Total {amount}",
+    "dueNowLine": "Dibayar sekarang {amount}",
     "title": "Pembayaran",
     "items": "Barang",
     "addMore": "Tambah barang",
@@ -658,7 +660,7 @@
     "copyBuyer": "Untuk pembeli"
   },
   "deposit": {
-    "label": "Sisa titipan",
+    "label": "Titipan",
     "none": "Tidak ada",
     "take": "Terima titipan",
     "add": "Tambah",

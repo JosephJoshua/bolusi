@@ -176,7 +176,9 @@
   },
   "checkout": {
     "changeLine": "Change {amount}",
-    "qrLine": "Pay by QRIS. Change the method below.",
+    "qrLine": "Pay {amount} by QRIS.",
+    "dueLine": "Total {amount}",
+    "dueNowLine": "Paid now {amount}",
     "title": "Payment",
     "items": "Items",
     "addMore": "Add items",
@@ -658,7 +660,7 @@
     "copyBuyer": "Buyer copy"
   },
   "deposit": {
-    "label": "Deposit left",
+    "label": "Deposit",
     "none": "None",
     "take": "Take a deposit",
     "add": "Add",

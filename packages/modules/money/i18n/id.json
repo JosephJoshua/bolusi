@@ -117,7 +117,7 @@
     "remove": "Hapus metode ini",
     "removeUnpicked": "Hapus pembayaran ini",
     "removeLabel": "Hapus pembayaran {method}",
-    "remaining": "Sisa {amount}",
+    "remaining": "Kurang {amount}",
     "overpaid": "Lebih {amount}. Kurangi jumlah terlebih dahulu.",
     "problem": {
       "deposit": "Melebihi sisa titipan ({amount}).",

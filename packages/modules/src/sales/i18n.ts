@@ -151,6 +151,8 @@ export const SALES_KEYS = [
   'sales.checkout.total',
   'sales.checkout.changeLine',
   'sales.checkout.qrLine',
+  'sales.checkout.dueLine',
+  'sales.checkout.dueNowLine',
   'sales.checkout.payment',
   'sales.checkout.noPrice',
   'sales.checkout.overStock',
