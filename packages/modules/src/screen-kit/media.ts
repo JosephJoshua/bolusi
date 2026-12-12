@@ -30,6 +30,10 @@ export interface ScanRequest {
   readonly accept?: (code: string) => boolean;
   /** Already-localized. */
   readonly hint?: string;
+  /** What a typed code `accept` refuses is told, saying what to type instead. Already-localized. */
+  readonly refused?: string;
+  /** The code is digits only (an IMEI): typing opens the number pad. */
+  readonly digits?: boolean;
 }
 
 /**
