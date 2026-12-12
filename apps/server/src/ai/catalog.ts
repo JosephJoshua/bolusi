@@ -23,6 +23,7 @@ import {
   DRAWER_KIND,
   MONEY_PERMISSION,
   PROFIT_LINES,
+  SYSTEM_ACCOUNT,
   categoryList,
   type ProfitLine,
   paymentAccountRef,
@@ -220,6 +221,9 @@ function ticketCount(
 /** The prefix of a configured account's ref in records (`paymentAccountRef`). */
 const PAYMENT_ACCOUNT_REF_PREFIX = paymentAccountRef('');
 
+/** A payment or refund that moved real money, not a customer's Titipan (`customer_deposits`). */
+export const NOT_THROUGH_DEPOSITS = sql<boolean>`e.account IS DISTINCT FROM ${SYSTEM_ACCOUNT.customerDeposits}`;
+
 function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKind?: CategoryKind) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
     const key = keyOf(args.by, {
@@ -236,6 +240,9 @@ function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKi
       .where('e.createdAt', '>=', String(args.fromMs))
       .where('e.createdAt', '<', String(args.beforeMs));
     if (subKind !== undefined) query = query.where('e.subKind', '=', subKind);
+    // Paid from, or given back to, a customer's Titipan: that money came in when it was left with
+    // the store and has not gone out, as Kas counts it (modules money/kas.ts `moneyIn`).
+    if (kind !== 'cash_moved') query = query.where(NOT_THROUGH_DEPOSITS);
     if (kind === 'cash_moved') {
       // A cost or other income through a bank, QRIS or EDC account is the owners' own business, as
       // Kas keeps it: where the person may not record one, only the drawers' moves count.

@@ -390,6 +390,8 @@ test('Uang splits payments by method, ages what customers and stores still owe',
     .execute();
   await payment(storeA, NOV15, 600_000);
   await payment(storeA, NOV15, 400_000, `account:${qris}`);
+  // Paid from a customer's Titipan: counted when it was left with the store, not again.
+  await payment(storeA, NOV15, 70_000, 'customer_deposits');
   await payment(storeA, OCT15, 100_000);
   // Bayar nanti: one servisan charged 300.000 on 15 Oct, 100.000 paid since; one fully paid.
   const owing = uuidv7(OCT15);
