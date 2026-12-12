@@ -195,6 +195,8 @@ export interface PayStoreAttendanceTable {
   storeId: string;
   /** Minutes after midnight, store time; null: no start time, nobody is late. */
   startMinutes: number | null;
+  /** Minutes after the start time before a clock in counts as late. */
+  graceMinutes: number;
   /** The store's spot in millionths of a degree; null: not set, nothing is far. */
   latE6: number | null;
   lngE6: number | null;

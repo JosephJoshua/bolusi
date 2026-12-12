@@ -65,27 +65,31 @@ export function CancelStatus({
   readonly testId: string;
 }): React.JSX.Element | null {
   return (
-    <AskStatus
-      status={cancel.status}
-      note={cancel.note}
-      copy={{
-        waiting: tsales('sales.cancel.waiting'),
-        rejected: (note) => tsales('sales.cancel.rejected', { note }),
-        rejectedNoNote: tsales('sales.cancel.rejectedNoNote'),
-      }}
-      testId={testId}
-    />
+    <>
+      <WithdrawConfirm withdraw={cancel.withdraw} testId={testId} />
+      <AskStatus
+        status={cancel.status}
+        note={cancel.note}
+        copy={{
+          waiting: tsales('sales.cancel.waiting'),
+          rejected: (note) => tsales('sales.cancel.rejected', { note }),
+          rejectedNoNote: tsales('sales.cancel.rejectedNoNote'),
+        }}
+        onWithdraw={cancel.askWithdraw}
+        testId={testId}
+      />
+    </>
   );
 }
 
-export function ReturnStatus({
-  sale,
+/** Taking back a waiting ask: its error and its confirm. */
+function WithdrawConfirm({
+  withdraw,
   testId,
 }: {
-  readonly sale: SaleReturn;
+  readonly withdraw: SaleCancel['withdraw'];
   readonly testId: string;
-}): React.JSX.Element | null {
-  const { withdraw } = sale;
+}): React.JSX.Element {
   return (
     <>
       <ActionError errorCode={withdraw.runner.errorCode} onDismiss={withdraw.runner.clearError} />
@@ -101,6 +105,20 @@ export function ReturnStatus({
         onCancel={withdraw.cancel}
         testId={`${testId}.withdrawConfirm`}
       />
+    </>
+  );
+}
+
+export function ReturnStatus({
+  sale,
+  testId,
+}: {
+  readonly sale: SaleReturn;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  return (
+    <>
+      <WithdrawConfirm withdraw={sale.withdraw} testId={testId} />
       <AskStatus
         status={sale.status}
         note={sale.note}
