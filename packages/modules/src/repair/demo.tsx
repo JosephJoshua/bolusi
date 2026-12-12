@@ -50,6 +50,7 @@ import {
   DEMO_COST_ENTRY_ID,
   DEMO_COST_NOTA_ID,
   demoCountConflicts,
+  DEMO_PAID_AFTER_CANCEL_ID,
   demoMoneyLedger,
   demoQris,
 } from '../money/demo.js';
@@ -2537,6 +2538,13 @@ export function demoRepairRuntime(
         entityType: SALES_RETURN_ENTITY,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
         deviceSyncedAt: now - 52 * 60 * 60 * 1000,
+      },
+      // Yesterday's bill of a cancelled servisan, taken while its phone was offline.
+      {
+        entryId: DEMO_PAID_AFTER_CANCEL_ID,
+        detectedAt: now - 16 * 60 * 60 * 1000,
+        conflictKey: MONEY_CONFLICT_KEY.paidAfterCancel,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
       // Today's fuel was recorded above what its nota says.
       {

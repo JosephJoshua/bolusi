@@ -1225,6 +1225,10 @@
     "opnameUnapplied": "Stok opname belum diterapkan",
     "lostCarts": "Sudah dibayar QRIS, belum disimpan",
     "kasDifference": "Selisih kas belum diselesaikan",
+    "paidAfterCancel": {
+      "title": "Dibayar setelah batal",
+      "note": "Atur biaya pembatalan atau kembalikan uangnya di servisan. Kasir belum dapat mengembalikannya."
+    },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
       "total": "Total nota {amount}, selisih {gap}",

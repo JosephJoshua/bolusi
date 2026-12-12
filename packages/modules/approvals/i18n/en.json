@@ -9,7 +9,7 @@
     "unknownKind": "This request is not known. Update the app.",
     "notNeeded": "This does not need approval.",
     "cannotAsk": "You cannot ask for this.",
-    "targetNotFound": "This repair is not in this store.",
+    "targetNotFound": "This can no longer be asked for. It was already handled or is not in this store.",
     "changed": "The repair changed since this was asked. Ask again if it is still needed.",
     "alreadyAsked": "The same request is already waiting.",
     "requestNotFound": "This request does not exist.",
