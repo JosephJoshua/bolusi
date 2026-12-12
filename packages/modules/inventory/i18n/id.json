@@ -600,6 +600,7 @@
     "failed": "Modal sparepart belum dapat dibaca."
   },
   "opname": {
+    "loadFailed": "Daftar barang belum dapat dimuat.",
     "section": "Stok opname",
     "scope": {
       "all": "Semua barang",

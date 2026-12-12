@@ -19,6 +19,7 @@
     "signInAgain": "Sign in again"
   },
   "status": {
+    "loadFailed": "This page could not be loaded.",
     "loading": "Loading…",
     "empty": "Nothing here yet",
     "saved": "Saved",

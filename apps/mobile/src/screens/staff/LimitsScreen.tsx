@@ -143,7 +143,7 @@ export function LimitsScreen({
         ? {
             kind: 'error',
             error: {
-              title: t('core.errors.UNEXPECTED'),
+              title: t('auth.limits.loadFailed'),
               errorCode: 'UNEXPECTED',
               detailsLabel: t('core.status.supportDetails'),
               retryLabel: t('core.action.retry'),
