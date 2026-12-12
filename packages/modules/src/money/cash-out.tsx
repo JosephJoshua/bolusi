@@ -65,9 +65,8 @@ export function cashMoveHint(move: {
   if (move.missing === 'money.move.hintReceipt') return undefined;
   if (move.missing !== null) return tm(move.missing, move.missingValues);
   if (!move.ask.asking) return undefined;
-  // The day's running total of this kind with this one, against the drawer's limit.
+  // The day's running total with this one, against the drawer's limit.
   return tm(move.blocked ? 'money.move.askBlocked' : 'money.move.askHint', {
-    kind: tm(CASH_MOVE_LABEL[move.kind]),
     total: formatMoney(move.ask.today + (move.amount ?? 0)),
     amount: formatMoney(move.ask.limit ?? 0),
   });

@@ -33,6 +33,8 @@ export function useImeiScan(onImei: (imei: string) => void): ImeiScan {
             void scanCode({
               accept: (code) => imeisIn(code).length > 0,
               hint: tn('repair.device.scanImeiHint'),
+              refused: tn('repair.device.scanNoImei'),
+              digits: true,
             }).then(
               (code) => {
                 if (code === null) return;

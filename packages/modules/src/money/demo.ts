@@ -28,6 +28,7 @@ import {
   DEPOSIT_DOCUMENT_KIND,
   DEFAULT_CASH_OUT_LIMIT,
   DEPOSIT_SETTLING_KINDS,
+  isCashOut,
   MONEY_CONFLICT_KEY,
   movesOut,
   paymentAccountRef,
@@ -571,7 +572,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             .filter(
               (e) =>
                 e.kind === 'cash_moved' &&
-                e.subKind === input['kind'] &&
+                e.subKind !== null &&
+                isCashOut(e.subKind) &&
                 inDrawer(e) === input['drawer'] &&
                 e.voidedBy === null &&
                 e.createdAt >= from,

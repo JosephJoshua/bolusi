@@ -1138,7 +1138,8 @@
         "rusak": "Persediaan barang rusak",
         "gudangOwed": "Piutang ke toko",
         "suppliers": "Utang usaha (supplier)",
-        "deposits": "DP pelanggan",
+        "deposits": "DP servisan dan penjualan",
+        "customerDeposits": "Titipan pelanggan",
         "gudang": "Utang ke Gudang",
         "equipment": "Peralatan",
         "loans": "Pinjaman"
@@ -1173,7 +1174,8 @@
       },
       "debt": {
         "suppliers": "Utang ke supplier",
-        "deposits": "DP pelanggan belum terpakai",
+        "deposits": "DP servisan dan penjualan belum terpakai",
+        "customerDeposits": "Titipan pelanggan",
         "gudang": "Utang ke Gudang",
         "loans": "Pinjaman"
       },

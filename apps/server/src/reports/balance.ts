@@ -1,12 +1,17 @@
 // Pembukuan › Neraca ("Harta, utang dan modal"): what the stores held and owed at the end of the
 // days, beside the end of the days before, read from what they already record. Harta: money in
 // the drawers and accounts, Bayar nanti still owed, kasbon still out, stock at its moving average,
-// equipment less what it has worn down. Utang: supplier bills, loans, DP paid ahead. What is left is the owner's. A store and its Gudang owe
+// equipment less what it has worn down. Utang: supplier bills, loans, DP paid ahead, customers' deposits. What is left is the owner's. A store and its Gudang owe
 // each other harga kirim; several stores read together are one business, so that is left out.
 // Needs the buy prices (`inventory.read_cost`), as Laba rugi does.
 import type { ReportTable, ReportTerm } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { CASH_ACCOUNT, SYSTEM_ACCOUNT, wornDown } from '@bolusi/modules/money';
+import {
+  CASH_ACCOUNT,
+  DEPOSIT_DOCUMENT_KIND,
+  SYSTEM_ACCOUNT,
+  wornDown,
+} from '@bolusi/modules/money';
 import { sql } from 'kysely';
 
 import { measureRows, paidAheadToGudangs, standingBills } from '../ai/catalog.js';
@@ -47,25 +52,38 @@ async function ledgerAt(db: TenantDb, ids: readonly string[], at: number) {
   return new Map(rows.map((row) => [row.kind, Number(row.balance)] as const));
 }
 
-/** Customers' documents at `at`: what they still owe, and what they paid ahead. */
+/**
+ * Customers' documents at `at`: what they still owe, what they paid ahead on a servisan or sale
+ * (DP), and what they left as a deposit to buy from later (Titipan).
+ */
 async function receivablesAt(db: TenantDb, ids: readonly string[], at: number) {
   const row = await db
     .selectFrom(
       db
         .selectFrom('moneyLines')
-        .select(sql<string>`SUM(debit - credit)`.as('balance'))
+        .select([
+          sql<boolean>`COALESCE(document_kind = ${DEPOSIT_DOCUMENT_KIND}, false)`.as('deposit'),
+          sql<string>`SUM(debit - credit)`.as('balance'),
+        ])
         .where('storeId', 'in', [...ids])
         .where('account', '=', SYSTEM_ACCOUNT.receivable)
         .where('at', '<', String(at))
-        .groupBy(['storeId', sql`COALESCE(document_id, entry_id)`])
+        .groupBy(['storeId', 'documentKind', sql`COALESCE(document_id, entry_id)`])
         .as('d'),
     )
     .select([
       sql<string>`COALESCE(SUM(CASE WHEN balance > 0 THEN balance END), 0)`.as('owed'),
-      sql<string>`COALESCE(SUM(CASE WHEN balance < 0 THEN -balance END), 0)`.as('ahead'),
+      sql<string>`COALESCE(SUM(CASE WHEN balance < 0 AND NOT deposit THEN -balance END), 0)`.as(
+        'ahead',
+      ),
+      sql<string>`COALESCE(SUM(CASE WHEN balance < 0 AND deposit THEN -balance END), 0)`.as('held'),
     ])
     .executeTakeFirst();
-  return { owed: Number(row?.owed ?? 0), ahead: Number(row?.ahead ?? 0) };
+  return {
+    owed: Number(row?.owed ?? 0),
+    ahead: Number(row?.ahead ?? 0),
+    held: Number(row?.held ?? 0),
+  };
 }
 
 export async function standingAt(
@@ -122,6 +140,7 @@ export async function standingAt(
       ['debt.suppliers', bills],
       ['debt.loans', -(ledger.get(SYSTEM_ACCOUNT.loanPayable) ?? 0)],
       ['debt.deposits', customers.ahead],
+      ['debt.customerDeposits', customers.held],
       ['debt.gudang', await internal('purchasing.gudangOwed')],
     ]),
   };

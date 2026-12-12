@@ -1138,7 +1138,8 @@
         "rusak": "Damaged inventory",
         "gudangOwed": "Owed by stores",
         "suppliers": "Accounts payable",
-        "deposits": "Customer deposits",
+        "deposits": "Repair and sale down payments",
+        "customerDeposits": "Customer deposits",
         "gudang": "Owed to the Gudang",
         "equipment": "Equipment",
         "loans": "Loans"
@@ -1173,7 +1174,8 @@
       },
       "debt": {
         "suppliers": "Owed to suppliers",
-        "deposits": "Customer down payments not yet used",
+        "deposits": "Unused repair and sale down payments",
+        "customerDeposits": "Customer deposits",
         "gudang": "Owed to the Gudang",
         "loans": "Loans"
       },

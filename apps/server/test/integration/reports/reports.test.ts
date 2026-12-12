@@ -53,6 +53,7 @@ async function setup() {
     credit = 0,
     documentId: string | null = null,
     entryId?: string,
+    documentKind = 'repair_ticket',
   ) =>
     h.idb.db
       .insertInto('moneyLines')
@@ -66,7 +67,7 @@ async function setup() {
         debit: String(debit),
         credit: String(credit),
         documentId,
-        documentKind: documentId === null ? null : 'repair_ticket',
+        documentKind: documentId === null ? null : documentKind,
       })
       .execute();
   const payment = (storeId: string, at: number, amount: number, account: string | null = null) =>
@@ -1191,7 +1192,7 @@ test('Neraca counts a store paying a Gudang ahead of its goods as Harta', async 
   expect(debts!.rows.find((row) => row.term === 'debt.gudang')?.values[0] ?? 0).toBe(0);
 });
 
-test('Neraca holds money, what customers owe, kasbon and stock against bills and DP', async () => {
+test('Neraca holds money, what customers owe, kasbon and stock against bills, DP and deposits', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, manager, line, report } = await setup();
   const ticket = uuidv7(NOV15 - 3);
@@ -1204,6 +1205,10 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   // A DP of 100.000 on a servisan not charged yet: the store owes it back until then.
   await line(storeA, 'cash', NOV15, 100_000);
   await line(storeA, 'receivable', NOV15, 0, 100_000, deposit);
+  // A regular leaves 75.000 to buy from later (Titipan): the store holds it for them.
+  const regular = uuidv7(NOV15 - 1);
+  await line(storeA, 'cash', NOV15, 75_000);
+  await line(storeA, 'receivable', NOV15, 0, 75_000, regular, undefined, 'customer_deposit');
   // Kasbon of 50.000 from the drawer.
   await line(storeA, 'staff_advances', NOV15, 50_000);
   await line(storeA, 'cash', NOV15, 0, 50_000);
@@ -1219,20 +1224,21 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   const [assets, debts, equity] = owner.body.tables;
   expect(assets!.snapshot).toBe(true);
   expect(assets!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
-    ['asset.money', 250_000, 0],
+    ['asset.money', 325_000, 0],
     ['asset.receivable', 300_000, 0],
     ['asset.advances', 50_000, 0],
     // Ten at 100.000, bought in October.
     ['asset.stock', 1_000_000, 1_000_000],
   ]);
-  expect(assets!.total).toMatchObject({ term: 'assetsTotal', values: [1_600_000] });
+  expect(assets!.total).toMatchObject({ term: 'assetsTotal', values: [1_675_000] });
   expect(debts!.rows.map((row) => [row.term, row.values[0]])).toStrictEqual([
     ['debt.suppliers', 0],
     ['debt.deposits', 100_000],
+    ['debt.customerDeposits', 75_000],
   ]);
   expect(equity!.rows.map((row) => [row.term, row.values[0]])).toStrictEqual([
-    ['assetsTotal', 1_600_000],
-    ['debtsTotal', -100_000],
+    ['assetsTotal', 1_675_000],
+    ['debtsTotal', -175_000],
   ]);
   expect(equity!.total).toMatchObject({
     term: 'equity.owner',
@@ -1249,21 +1255,22 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   });
   const [accounts] = trial.body.tables;
   expect(accounts!.rows.map((row) => [row.term ?? row.label, row.values])).toStrictEqual([
-    ['acct.cash', [250_000, 0]],
+    ['acct.cash', [325_000, 0]],
     ['acct.receivable', [300_000, 0]],
     ['acct.advances', [50_000, 0]],
     ['acct.stock', [1_000_000, 0]],
     ['acct.deposits', [0, 100_000]],
+    ['acct.customerDeposits', [0, 75_000]],
     ['line.revenue', [0, 500_000]],
     ['acct.opening', [0, 1_000_000]],
   ]);
-  expect(accounts!.total!.values).toStrictEqual([1_600_000, 1_600_000]);
+  expect(accounts!.total!.values).toStrictEqual([1_675_000, 1_675_000]);
 
   // The reports agree where they meet: Arus kas ends with the money Neraca holds, and Perbandingan
   // toko's profit is Laba rugi's laba bersih.
   const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
   const flows = (await report(p.ownerUserId, { report: 'cashflow', ...november })).body.tables[0];
-  expect(flows!.total!.values[0]).toBe(250_000);
+  expect(flows!.total!.values[0]).toBe(325_000);
   const profit = (await report(p.ownerUserId, { report: 'profit', ...november })).body.tables[0];
   const stores = (await report(p.ownerUserId, { report: 'stores', ...november })).body.tables[0]!;
   const profitAt = stores.columns.findIndex((column) => column.id === 'profit') - 1;
