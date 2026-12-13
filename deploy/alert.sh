@@ -12,6 +12,7 @@ if [ -z "$url" ]; then
   echo "ALERT_URL is not set; alert not sent: $title" >&2
   exit 0
 fi
-curl -fsS --max-time 15 -o /dev/null \
+# The body goes on stdin: given as an argument, curl would read a body starting with @ as a file.
+printf '%s' "${body:-$title}" | curl -fsS --max-time 15 -o /dev/null \
   -H "Title: Bolusi $(hostname): $title" -H "Priority: $priority" \
-  --data-binary "${body:-$title}" "$url"
+  --data-binary @- "$url"

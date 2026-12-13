@@ -22,7 +22,8 @@ One Ubuntu 24.04 VPS (2 vCPU, 4 GB, Jakarta or Singapore) runs everything. The k
    than the VPS. Turn on object versioning or lock (30 days) for the backup bucket, so a
    broken-into server cannot erase the backups.
 4. An Expo access token (expo.dev, Account settings, Access tokens).
-5. An alert URL: install the ntfy app and subscribe to a long random topic name.
+5. An alert URL: install the ntfy app and subscribe to a long random topic name. Anyone who
+   knows the name can read the alerts, which carry error details, so treat it as a password.
 6. Optional: AI provider keys (see [AI features](ai.md)).
 
 ## First setup

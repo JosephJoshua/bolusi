@@ -8,9 +8,10 @@
 require_root
 ref=${1:?usage: deploy.sh <git ref> [--build-only]}
 
+# Builds run as root in the root-owned checkout, with root's own caches: nothing the server user
+# can write ever ends up in code root runs.
 as_app() {
-  (cd "$APP_DIR" && runuser -u "$APP_USER" -- env HOME=/var/lib/bolusi COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-    ELECTRON_SKIP_BINARY_DOWNLOAD=1 "$@")
+  (cd "$APP_DIR" && env HOME=/root COREPACK_ENABLE_DOWNLOAD_PROMPT=0 ELECTRON_SKIP_BINARY_DOWNLOAD=1 "$@")
 }
 
 echo "== fetching $ref"
@@ -30,8 +31,18 @@ if [ "${2:-}" = --build-only ]; then
   exit 0
 fi
 
+echo "== installing units and the Caddyfile"
+install -m 0644 "$APP_DIR"/deploy/systemd/* /etc/systemd/system/
+install -m 0644 "$APP_DIR/deploy/Caddyfile" /etc/caddy/Caddyfile
+systemctl daemon-reload
+systemctl enable --quiet bolusi-server.service bolusi-backup.timer bolusi-restore-drill.timer
+systemctl start bolusi-backup.timer bolusi-restore-drill.timer
+systemctl reload-or-restart caddy
+
 tables=$(psql_value "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
-if [ "$tables" != 0 ] && [ -s "$ETC_DIR/backup.env" ] && grep -q '^BACKUP_S3_BUCKET=.' "$ETC_DIR/backup.env"; then
+if [ "$tables" != 0 ]; then
+  grep -q '^BACKUP_S3_BUCKET=.' "$ETC_DIR/backup.env" 2>/dev/null ||
+    die "no backup bucket in $ETC_DIR/backup.env: refusing to migrate a database without a backup"
   echo "== backing up before migrating"
   systemctl start bolusi-backup.service
 fi
@@ -45,18 +56,11 @@ echo "== migrating"
 # DATABASE_URL written the first time only.
 if [ -z "$(env_value DATABASE_URL "$ETC_DIR/server.env")" ]; then
   password=$(openssl rand -hex 24)
-  psql_value "ALTER ROLE bolusi_app PASSWORD '$password'" > /dev/null
+  # On stdin, so the password never shows in the process list.
+  echo "ALTER ROLE bolusi_app PASSWORD '$password'" | as_postgres psql -Xq -v ON_ERROR_STOP=1 -d "$DB_NAME"
   sed -i "s#^DATABASE_URL=.*#DATABASE_URL=postgres://bolusi_app:$password@127.0.0.1:5432/$DB_NAME#" "$ETC_DIR/server.env"
   grep -q '^DATABASE_URL=.' "$ETC_DIR/server.env" || die "server.env has no DATABASE_URL line"
 fi
-
-echo "== installing units and the Caddyfile"
-install -m 0644 "$APP_DIR"/deploy/systemd/* /etc/systemd/system/
-install -m 0644 "$APP_DIR/deploy/Caddyfile" /etc/caddy/Caddyfile
-systemctl daemon-reload
-systemctl enable --quiet bolusi-server.service bolusi-backup.timer bolusi-restore-drill.timer
-systemctl start bolusi-backup.timer bolusi-restore-drill.timer
-systemctl reload-or-restart caddy
 
 echo "== restarting the server"
 systemctl restart bolusi-server.service

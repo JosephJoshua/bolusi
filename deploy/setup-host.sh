@@ -27,7 +27,7 @@ if ! node --version 2>/dev/null | grep -q "^v$NODE_MAJOR\."; then
   curl -fsSL "$base/$file" -o "$tmp/$file"
   (cd "$tmp" && grep " $file\$" SHASUMS256.txt | sha256sum -c -)
   rm -rf /opt/node && mkdir -p /opt/node
-  tar -xJf "$tmp/$file" -C /opt/node --strip-components=1
+  tar -xJf "$tmp/$file" -C /opt/node --strip-components=1 --no-same-owner
   rm -rf "$tmp"
   for bin in node npm npx corepack; do ln -sf "/opt/node/bin/$bin" "/usr/local/bin/$bin"; done
 fi
@@ -46,10 +46,12 @@ fi
 
 echo "== user and directories"
 id bolusi > /dev/null 2>&1 || useradd --system --home-dir /var/lib/bolusi --create-home --shell /usr/sbin/nologin bolusi
-install -d -m 0755 -o bolusi -g bolusi /srv/bolusi
+# The checkout and build belong to root: root runs its scripts, so the server user must not be
+# able to change them.
+install -d -m 0755 /srv/bolusi
 install -d -m 0700 -o bolusi -g bolusi /var/lib/bolusi/system-keys
 install -d -m 0750 -o root -g bolusi "$ETC_DIR"
-[ -d "$APP_DIR/.git" ] || runuser -u bolusi -- git clone --quiet "$REPO_URL" "$APP_DIR"
+[ -d "$APP_DIR/.git" ] || git clone --quiet "$REPO_URL" "$APP_DIR"
 
 echo "== PostgreSQL"
 install -m 0644 "$APP_DIR/deploy/postgresql.conf" /etc/postgresql/16/main/conf.d/bolusi.conf

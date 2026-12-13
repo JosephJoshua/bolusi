@@ -16,9 +16,10 @@ require_root() {
   [ "$(id -u)" = 0 ] || die "run as root (sudo $0)"
 }
 
-# Postgres as its superuser over the local socket (peer auth): migrations, dumps, restores.
+# Postgres as its superuser over the local socket (peer auth): migrations, dumps, restores. A clean
+# environment, so the bucket keys in ours never reach the postgres user's processes.
 as_postgres() {
-  (cd / && runuser -u postgres -- "$@")
+  (cd / && runuser -u postgres -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 "$@")
 }
 
 psql_value() {

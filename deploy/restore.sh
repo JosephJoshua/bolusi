@@ -78,6 +78,6 @@ as_postgres pg_restore --exit-on-error -d "$DB_NAME" < "$work/b/db.dump"
 install -m 0640 -o root -g "$APP_USER" "$work/b/server.env" "$ETC_DIR/server.env"
 cp -a "$work/b/system-keys/." "$KEY_DIR/"
 chown -R "$APP_USER:" "$KEY_DIR"
-chmod 0600 "$KEY_DIR"/*
+find "$KEY_DIR" -type f -exec chmod 0600 {} +
 echo "restored $key: $(tr '\n' ' ' < "$work/b/manifest")"
 echo "next: deploy.sh <the git ref that was live>"
