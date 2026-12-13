@@ -67,6 +67,8 @@ export interface DeviceBundle {
   readonly settings: { readonly idleLockSeconds: number };
   /** Whose own device this is; null or absent on a shared one. */
   readonly personalUserId?: string | null | undefined;
+  /** Only on a personal device, which holds no one else's PIN: who has one. */
+  readonly pinHolders?: readonly string[] | undefined;
   readonly users: readonly BundleUser[];
   readonly rolesSnapshot: readonly BundleRole[];
   readonly permissionsSnapshot: readonly BundlePermission[];

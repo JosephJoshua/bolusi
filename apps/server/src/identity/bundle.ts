@@ -201,7 +201,16 @@ export async function buildBundle(
     settings: { idleLockSeconds: readIdleLock(tenant.configuration) },
     // Only on a personal device: an older app parses the bundle strictly and knows no such key, and
     // a shared device's bundle (and so its etag) stays as it was.
-    ...(personalUserId === null ? {} : { personalUserId }),
+    ...(personalUserId === null
+      ? {}
+      : {
+          personalUserId,
+          // Its staff list still says who has a PIN, without the verifiers themselves.
+          pinHolders: users
+            .filter((u) => u.status !== 'deactivated' && verifierByUser.has(u.id))
+            .map((u) => u.id)
+            .sort(),
+        }),
     users: bundleUsers,
     rolesSnapshot: roles
       .map((r) => ({

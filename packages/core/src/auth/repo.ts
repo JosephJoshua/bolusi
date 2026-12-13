@@ -75,6 +75,12 @@ export const FIRST_PIN_USER_META_KEY = 'auth.firstPinUserId';
  */
 export const PERSONAL_USER_META_KEY = 'auth.personalUserId';
 
+/**
+ * `meta_kv` key: on a personal device, the JSON list of people of this store who have a PIN, whose
+ * verifiers it does not hold. Written by `applyBundle` alone, from the bundle.
+ */
+export const PIN_HOLDERS_META_KEY = 'auth.pinHolders';
+
 /** Whose own device this is, or null for a shared one. */
 export async function readPersonalUserId<DB>(db: Kysely<DB>): Promise<string | null> {
   return readMeta(db, PERSONAL_USER_META_KEY);

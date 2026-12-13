@@ -179,6 +179,8 @@ describe('setting a phone up as someone’s own', () => {
     const withPin = res.body.bundle.users.filter((user) => user.pinVerifier !== null);
     expect(withPin.map((user) => user.id)).toEqual([budi]);
     expect(res.body.bundle.users.length).toBeGreaterThan(1);
+    // Who has a PIN, without their verifiers, for the staff list.
+    expect([...(res.body.bundle.pinHolders ?? [])].sort()).toEqual([budi, p.ownerUserId].sort());
   });
 
   test('a shared phone’s bundle carries no person and every PIN, as before', async () => {
@@ -187,6 +189,7 @@ describe('setting a phone up as someone’s own', () => {
     const res = await enrolled(control, enrollBody(storeId));
     expect(res.status).toBe(201);
     expect('personalUserId' in res.body.bundle).toBe(false);
+    expect('pinHolders' in res.body.bundle).toBe(false);
     expect(res.body.bundle.users.filter((user) => user.pinVerifier !== null)).toHaveLength(2);
   });
 });
