@@ -411,9 +411,6 @@ export function AttentionList({
           // On a store visit the owner's decisions open; the rest stay with the store's devices.
           const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.key));
           const atStore = lists.filter((list) => visiting && !VISIT_DECIDES.has(list.key));
-          const heldShown = held.groups.length > 0 || held.failed || held.stillRefused > 0;
-          // Only the lists wait: one quiet line says nothing else does, as on the PC.
-          const onlyLists = groups.length === 0 && !heldShown && opens.length > 0;
           return (
             <>
               <ActionErrorBanner
@@ -539,19 +536,22 @@ export function AttentionList({
                   </Section>
                 );
               })}
-              {onlyLists ? (
-                <Text style={styles.onlyLists} testID={`${testID}.onlyLists`}>
-                  {tn('repair.attention.onlyLists')}
-                </Text>
-              ) : null}
               {opens.length === 0 ? null : (
                 <Section
                   first={groups.length === 0}
                   title={tn(
-                    onlyLists ? 'repair.attention.stillWaiting' : 'repair.attention.elsewhere',
+                    groups.length === 0
+                      ? 'repair.attention.stillWaiting'
+                      : 'repair.attention.elsewhere',
                   )}
                   testID={`${testID}.lists`}
                 >
+                  {/* Only the lists wait: one quiet line says nothing else does, as on the PC. */}
+                  {groups.length === 0 ? (
+                    <Text style={styles.onlyLists} testID={`${testID}.onlyLists`}>
+                      {tn('repair.attention.onlyLists')}
+                    </Text>
+                  ) : null}
                   <Rows style={bleedMargins(bleed)}>
                     {opens.map((list) => (
                       <CountRow
@@ -911,6 +911,7 @@ const styles = StyleSheet.create({
   // What it is on is context, muted; the reason after it is what the owner reads, in text colour.
   on: { ...type.bodySm, color: color.textMuted },
   note: { ...type.bodySm, color: color.text },
+  onlyLists: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   noteWarns: { color: color.warning, fontWeight: '600' },
   meta: { ...type.caption, color: color.textMuted },
   // "Lihat semua" on the rows' left edge (past the button's own padding), "Tandai semua" at the
@@ -956,7 +957,6 @@ const styles = StyleSheet.create({
   countLabel: { ...type.bodySm, color: color.text, flex: 1 },
   // Counted only (work done on the store's own devices): it steps back from what opens.
   mutedText: { color: color.textMuted },
-  onlyLists: { ...type.body, color: color.textMuted, marginBottom: space.lg },
   // The number is the news, so it leads in weight, on its label's line and size.
   count: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
 });
