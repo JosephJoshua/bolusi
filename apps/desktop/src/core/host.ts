@@ -44,6 +44,7 @@ import {
   isBlockedSyncState,
 } from '@bolusi/device/bootstrap/blocked-wipe';
 import { bootWithLocalRecovery } from '@bolusi/device/bootstrap/recovery';
+import { bootErasingUnused, recordSignIn } from '@bolusi/device/bootstrap/unused-wipe';
 import {
   createSessionRepairRuntime,
   REPAIR_REJECTED_SUBJECTS,
@@ -163,6 +164,7 @@ import type {
   HandoffEvent,
   RepairChange,
   SessionView,
+  SignOutOutcome,
 } from './api.js';
 import { createHandoffClient } from './handoff.js';
 import { heldPermissions } from './permissions.js';
@@ -193,7 +195,10 @@ export interface CoreHostDeps {
   readonly fetchImpl?: typeof fetch;
   /** Clear what the window's browser engine cached (main owns it), when a blocked PC is erased. */
   readonly clearWebData?: () => Promise<void>;
-  /** The running core learnt the PC is blocked: restart it, so the start erases the PC. */
+  /**
+   * Restart the core: it learnt the PC is blocked (the start erases it), or a personal device was
+   * signed out and erased.
+   */
   readonly onBlocked?: () => void;
 }
 
@@ -428,6 +433,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     sync: null,
     statusSite: deps.apiBaseUrl,
     locale: DEFAULT_LOCALE,
+    platform: platform.kind,
   };
 
   // Many changes land together (a pull applies ops one by one), so the window gets one state per
@@ -518,6 +524,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       sync: shell.sync,
       statusSite: deps.apiBaseUrl,
       locale,
+      platform: platform.kind,
     };
   }
 
@@ -821,8 +828,20 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
 
   /** The start: a blocked PC is erased here, before any screen shows its data. */
   function bootDataLayer(): Promise<Bootstrapped> {
+    const personal = platform.personal;
+    // A personal device unused for too long is erased first, like a blocked one.
+    const boot =
+      personal === null
+        ? bootRecovering
+        : () =>
+            bootErasingUnused({
+              boot: bootRecovering,
+              eraseDevice: eraseThisPc,
+              clock,
+              forgetAfterMs: personal.forgetAfterUnusedMs,
+            });
     return bootErasingBlocked({
-      boot: bootRecovering,
+      boot,
       probe: createBlockProbe({
         baseUrl: deps.apiBaseUrl,
         deviceToken: loadDeviceToken,
@@ -831,6 +850,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       eraseDevice: eraseThisPc,
       clock,
     });
+  }
+
+  /**
+   * The owner the first-run setup waits for. Its steps (printer, webcam) are the counter PC's own;
+   * a personal browser has none.
+   */
+  async function setupWaitingFor(booted: Bootstrapped): Promise<string | null> {
+    return platform.personal === null ? readDeviceSetupFor(booted.db.db) : null;
   }
 
   async function bootRecovering(): Promise<Bootstrapped> {
@@ -863,6 +890,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       crypto,
       clock,
       idSource: newId,
+      ...(platform.personal === null ? {} : { idleLockSeconds: platform.personal.idleLockSeconds }),
     });
     if (controller === null || stopped || started !== generation) return;
     session = controller;
@@ -1007,7 +1035,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         platform: platform.kind,
         appVersion: deps.appVersion,
       });
-      setupFor = await readDeviceSetupFor(booted.db.db);
+      setupFor = await setupWaitingFor(booted);
       emit();
       const started = generation;
       await startSync(booted, enroll);
@@ -1075,7 +1103,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       platform: platform.kind,
       appVersion: deps.appVersion,
     });
-    setupFor = await readDeviceSetupFor(booting.db.db);
+    setupFor = await setupWaitingFor(booting);
     emit();
     await startEnrolledServices(booting, enroll);
     await rereadSyncStatus();
@@ -1099,19 +1127,21 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     },
     async 'enrollment.enroll'(request: { storeId: string; deviceName: string }) {
       if (heldLogin === null) throw new DomainError('NOT_AUTHENTICATED');
+      const login = heldLogin;
       const enroll = requireEnrollment();
       const booted = app;
+      // A personal device (the web app's browser) is the signing-in person's own; the counter PC
+      // is shared by its store.
+      const personalUserId = platform.personal === null ? null : login.user.id;
       if (booted === null || booted.deviceId === null) {
-        // The counter PC is always shared by its store.
-        await enroll.controller.enroll({ login: heldLogin, ...request, personalUserId: null });
+        await enroll.controller.enroll({ login, ...request, personalUserId });
         return;
       }
       // Re-enrolling replaces this PC's registration (and carries its unsent work over), so
       // nothing may keep running under the old one meanwhile.
       stopServices();
       try {
-        // The counter PC is always shared by its store.
-        await enroll.controller.enroll({ login: heldLogin, ...request, personalUserId: null });
+        await enroll.controller.enroll({ login, ...request, personalUserId });
       } catch (error) {
         // Nothing was replaced: pick up where the PC was.
         if (!stopped) void startEnrolledServices(booted, enroll);
@@ -1134,6 +1164,35 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       await finishDeviceSetup(app.db.db);
       setupFor = null;
       emit();
+    },
+
+    /**
+     * "Keluar" on a personal device (the web app's browser): the server ends its registration, then
+     * everything on it is erased and the core starts again on an empty one. Online only: the
+     * registration must end on the server, or the browser would stay listed as active on Perangkat.
+     * Unsent changes are lost; the window asks before calling this when there are any.
+     */
+    async 'device.signOut'(userId: string): Promise<SignOutOutcome> {
+      if (platform.personal === null || signedInUserId() !== userId) {
+        throw new DomainError('PERMISSION_DENIED');
+      }
+      const token = await loadDeviceToken();
+      if (token === null) return 'failed';
+      let response: Response;
+      try {
+        response = await (deps.fetchImpl ?? fetch)(`${deps.apiBaseUrl}/v1/devices/me/sign-out`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {
+        return 'offline';
+      }
+      // Already ended (blocked on Perangkat meanwhile): erase all the same.
+      if (!response.ok && response.status !== 401) return 'failed';
+      await stop();
+      await eraseThisPc();
+      deps.onBlocked?.();
+      return 'signedOut';
     },
 
     // ── PIN session ─────────────────────────────────────────────────────────────────────────────
@@ -1167,6 +1226,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     },
     async 'session.submitPin'(userId: string, pin: string) {
       const outcome = await requireSession().submitPin(userId, pin);
+      // A personal device counts its days unused from the last sign-in.
+      if (platform.personal !== null && signedInUserId() === userId && app !== null) {
+        await recordSignIn(app, clock).catch((error: unknown) =>
+          warn('sign-in not stamped', error),
+        );
+      }
       emit();
       return outcome;
     },

@@ -701,10 +701,11 @@ function CounterPages({
   };
   // Settings opens from the person menu too, as on the phone. Switching person leaves Settings
   // as well; locking keeps everything as it is.
+  // A destructive item (the web app's "Keluar") goes last, apart from the rest.
+  const leaving = (item: MenuItem): MenuItem =>
+    item.key === 'lock' ? item : { ...item, onSelect: () => leave(item.onSelect) };
   const personMenu: readonly MenuItem[] = [
-    ...menuItems.map((item) =>
-      item.key === 'lock' ? item : { ...item, onSelect: () => leave(item.onSelect) },
-    ),
+    ...menuItems.filter((item) => item.tone !== 'danger').map(leaving),
     ...(showsClock
       ? [
           {
@@ -734,6 +735,9 @@ function CounterPages({
       separated: !showsOwnPay && !showsClock,
       onSelect: () => go({ kind: 'settings' }),
     },
+    ...menuItems
+      .filter((item) => item.tone === 'danger')
+      .map((item) => ({ ...leaving(item), separated: true })),
   ];
   const registerLeaveGuard = useCallback((guard: LeaveGuard | null) => {
     leaveGuard.current = guard;

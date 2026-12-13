@@ -8,7 +8,7 @@ import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
 import type { DeviceStatus } from '@bolusi/device/navigation/zone';
 import type { LockReason } from '@bolusi/device/session/shell-session';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
-import type { Locale, MediaRef, VideoMime, VideoRef } from '@bolusi/schemas';
+import type { DevicePlatform, Locale, MediaRef, VideoMime, VideoRef } from '@bolusi/schemas';
 import type { VisitStore } from '@bolusi/modules/screen-kit';
 
 /** The PIN session as the window renders it. */
@@ -75,6 +75,8 @@ export interface CoreState {
   readonly statusSite: string;
   /** The language this PC shows, from its settings; the window follows it. */
   readonly locale: Locale;
+  /** `windows` for the counter PC, `web` for the back office in a browser. */
+  readonly platform: DevicePlatform;
 }
 
 /** The `repairChanged` payload: the record another device just changed, or null. */
@@ -82,6 +84,9 @@ export interface RepairChange {
   /** What a colleague just changed on another device: the record and the ones it concerns. */
   readonly freshIds: readonly string[];
 }
+
+/** What "Keluar" on a personal device came to. */
+export type SignOutOutcome = 'signedOut' | 'offline' | 'failed';
 
 /** Events the core pushes to the window. */
 export const CORE_EVENTS = {
