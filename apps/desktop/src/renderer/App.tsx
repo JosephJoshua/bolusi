@@ -61,13 +61,20 @@ import {
 } from '@bolusi/modules/sales/desktop';
 import { dataArriving } from '@bolusi/device/models/sync-status/model';
 import { setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
-import { CircleAlert, Lock, Users } from 'lucide-react';
+import { CircleAlert, Lock, LogOut, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { CORE_EVENTS, type AskProgress, type CoreState, type SessionView } from '../core/api.js';
+import {
+  CORE_EVENTS,
+  type AskProgress,
+  type CoreState,
+  type SessionView,
+  type SignOutOutcome,
+} from '../core/api.js';
 import type { Client } from '../main/rpc.js';
 
 import { EnrolScreen } from './auth/EnrolScreen.js';
+import { SignOutDialog } from './auth/SignOutDialog.js';
 import { AuthLayout } from './auth/AuthLayout.js';
 import { FirstPinScreen, PinScreen, type PinSubmitResult } from './auth/PinScreen.js';
 import { SwitcherScreen } from './auth/SwitcherScreen.js';
@@ -246,6 +253,7 @@ function LiveApp({
         <EnrolScreen
           key={zone.revoked ? 'revoked' : 'enrol'}
           revoked={zone.revoked}
+          web={state.platform === 'web'}
           onCancel={zone.voluntary ? () => setReenrolling(false) : undefined}
           calls={{
             login: (request) => client.call<LoginResult>('enrollment.login', request),
@@ -392,6 +400,9 @@ function LiveCounter({
   readonly onReenrol: () => void;
 }): React.JSX.Element {
   const storeName = state.deviceInfo?.storeName ?? '';
+  // The back office in a browser: one person's own, signed out with "Keluar".
+  const web = state.platform === 'web';
+  const [signingOut, setSigningOut] = useState(false);
   // Locking or switching away closes an open capture: nothing of this person's stays on screen,
   // and a phone still recording for it is told the computer stopped waiting instead of "sent".
   useEffect(() => () => capture.backOut(), [capture]);
@@ -659,13 +670,34 @@ function LiveCounter({
           person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
           nameOf={nameOf}
           menuItems={[
-            { key: 'switch', label: t('core.account.switchUser'), icon: Users, onSelect: onSwitch },
+            // A personal browser has its one person: no one to switch to, and "Keluar" erases it.
+            ...(web
+              ? []
+              : [
+                  {
+                    key: 'switch',
+                    label: t('core.account.switchUser'),
+                    icon: Users,
+                    onSelect: onSwitch,
+                  },
+                ]),
             {
               key: 'lock',
               label: t('auth.pc.lock'),
               icon: Lock,
               onSelect: () => void client.call('session.lock').catch(() => undefined),
             },
+            ...(web
+              ? [
+                  {
+                    key: 'signOut',
+                    label: t('auth.web.signOut'),
+                    icon: LogOut,
+                    tone: 'danger' as const,
+                    onSelect: () => setSigningOut(true),
+                  },
+                ]
+              : []),
           ]}
           sync={
             state.sync === null ? null : (
@@ -693,6 +725,14 @@ function LiveCounter({
           onSetupDone={() => void client.call('device.finishSetup').catch(() => undefined)}
         />
         {decision.prompt}
+        {web ? (
+          <SignOutDialog
+            open={signingOut}
+            unsent={(state.sync?.pendingOperationCount ?? 0) + (state.sync?.pendingMediaCount ?? 0)}
+            onSignOut={() => client.call<SignOutOutcome>('device.signOut', userId)}
+            onClose={() => setSigningOut(false)}
+          />
+        ) : null}
       </RepairRuntimeProvider>
     </SignInAgainContext.Provider>
   );

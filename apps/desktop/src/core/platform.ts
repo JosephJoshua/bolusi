@@ -31,6 +31,16 @@ export interface FileStore {
   freeSpaceBytes(): number;
 }
 
+/**
+ * A device that is one person's own and keeps their data between visits (the web app's browser):
+ * it registers for whoever signs in, locks after its own idle time, and forgets itself when unused.
+ */
+export interface PersonalDevicePolicy {
+  readonly idleLockSeconds: number;
+  /** A start this long after the last PIN sign-in erases the device. */
+  readonly forgetAfterUnusedMs: number;
+}
+
 export interface CorePlatform {
   /** What the device registers as. */
   readonly kind: DevicePlatform;
@@ -45,4 +55,6 @@ export interface CorePlatform {
   /** Delete the database and its side files, for an erase. */
   removeDatabase(): void;
   readonly realtimeSocket: RealtimeSocketCtor;
+  /** Null for a store's shared device (the counter PC). */
+  readonly personal: PersonalDevicePolicy | null;
 }

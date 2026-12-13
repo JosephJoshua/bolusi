@@ -95,5 +95,7 @@ export function nodePlatform(dataDir: string): CorePlatform {
       }
     },
     realtimeSocket: nodeRealtimeSocket,
+    // The counter PC is always shared by its store.
+    personal: null,
   };
 }

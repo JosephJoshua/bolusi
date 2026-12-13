@@ -358,6 +358,16 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/devices/me'),
   },
+  'POST /v1/devices/me/sign-out': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'ends the bearer device’s own registration; no client-supplied device or store id exists',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/devices/me/sign-out'),
+  },
   'PATCH /v1/devices/me': {
     crossTenant: {
       kind: 'absent',
