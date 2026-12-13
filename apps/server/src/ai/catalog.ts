@@ -818,19 +818,40 @@ async function owedByStore(
   return new Map([...owed].filter(([, value]) => value !== 0));
 }
 
-/** What the stores in `storeIds` paid Gudangs ahead of the Kiriman they took: goods owed to them. */
-export async function paidAheadToGudangs(
+/**
+ * What the stores in `storeIds`, read as one, are owed by and owe the business's other stores on
+ * Gudang accounts just before `beforeMs`; what they owe each other is left out. `owed`: what other
+ * stores owe their Gudangs (net of what those stores paid ahead), plus what they paid other Gudangs
+ * ahead of their goods. `owes`: what they owe other Gudangs.
+ */
+export async function gudangBalances(
   db: TenantDb,
   storeIds: readonly string[],
   beforeMs: number,
-): Promise<number> {
+): Promise<{ readonly owed: number; readonly owes: number }> {
+  const all = await gudangIdsOf(db);
+  const ours = all.filter((id) => storeIds.includes(id));
+  const others = all.filter((id) => !storeIds.includes(id));
+  const total = (map: ReadonlyMap<string, number>) =>
+    [...map.values()].reduce((sum, value) => sum + value, 0);
+  const toOurs = await owedByStore(db, { debtors: null, gudangs: ours, beforeMs, side: 'net' });
   const ahead = await owedByStore(db, {
     debtors: storeIds,
-    gudangs: await gudangIdsOf(db),
+    gudangs: others,
     beforeMs,
     side: 'ahead',
   });
-  return [...ahead.values()].reduce((sum, value) => sum + value, 0);
+  const owes = await owedByStore(db, {
+    debtors: storeIds,
+    gudangs: others,
+    beforeMs,
+    side: 'owed',
+  });
+  return {
+    owed:
+      total(new Map([...toOurs].filter(([debtor]) => !storeIds.includes(debtor)))) + total(ahead),
+    owes: total(owes),
+  };
 }
 
 /** What the stores the person reads owe the business's Gudangs, by store or in one figure. */
