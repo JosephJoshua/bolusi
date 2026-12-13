@@ -15,6 +15,9 @@ import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
 
 import { readTicketSyncStatuses } from '../models/repair/runtime-adapter.js';
 import { REPAIR_REJECTED_SUBJECTS } from './repair.js';
+import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
+
+import { heldForOwner, refusedOps } from '../models/sync-status/model.js';
 import { readEntitySyncStatuses } from './entity-sync-statuses.js';
 
 import {
@@ -101,7 +104,10 @@ test('a refused change shows the subject its module names, and none when the rec
 });
 
 /** Two refused changes by the builder's user, as `markSyncResult` leaves them. */
-async function refuseTwo(seed: number): Promise<{ userId: string; ids: string[] }> {
+async function refuseTwo(
+  seed: number,
+  rejection: { code: string; reason: string } = { code: 'RULE_VIOLATED', reason: 'x' },
+): Promise<{ userId: string; ids: string[] }> {
   const builder = new ChainBuilder(makeWorld(seed, noblePort), noblePort);
   builder.genesis();
   const ops = [NAMED, GONE].map((entityId) =>
@@ -121,7 +127,11 @@ async function refuseTwo(seed: number): Promise<{ userId: string; ids: string[] 
     await markSyncResult(db.db as unknown as Parameters<typeof markSyncResult>[0], {
       id: op.id,
       currentStatus: 'local',
-      event: { kind: 'rejected', rejectionCode: 'RULE_VIOLATED', rejectionReason: 'x' },
+      event: {
+        kind: 'rejected',
+        rejectionCode: rejection.code,
+        rejectionReason: rejection.reason,
+      },
     });
   }
   return { userId: await makerOf(ops[0]!.id), ids: ops.map((op) => op.id) };
@@ -173,6 +183,18 @@ test('a servisan shows a refusal only to its maker, until they mark it checked',
 
   await markRejectionsHandled(db, userId, [ids[0]!], 10);
   expect(await statuses(userId)).toEqual({ [GONE]: ['rejected'] });
+});
+
+test('work held for the owner is no refusal on its servisan, and still listed for its maker', async () => {
+  const { userId, ids } = await refuseTwo(4406, {
+    code: 'PERMISSION_DENIED',
+    reason: HELD_FOR_OWNER_REASON,
+  });
+  expect(await readEntitySyncStatuses(db.db, 'repair_ticket', [NAMED, GONE], userId)).toEqual({});
+  const listed = (await readSyncStatusRows(db.db, {}, userId)).rejected;
+  expect(listed.map((row) => row.opId).sort()).toEqual([...ids].sort());
+  expect(heldForOwner({ rejected: listed })).toHaveLength(2);
+  expect(refusedOps({ rejected: listed })).toEqual([]);
 });
 
 test('a refused charge shows on its servisan for the person who recorded it', async () => {

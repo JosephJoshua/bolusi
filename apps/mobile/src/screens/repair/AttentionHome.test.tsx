@@ -195,6 +195,15 @@ describe('Perlu dicek', () => {
     expect(other).toHaveBeenCalledWith({ place: 'syncStatus' });
   });
 
+  test('says nothing else waits when only the lists below do', async () => {
+    h = await openRepairScreenHarness(7309);
+    const owner = await mount(h, h.storeOwnerId, { refused: 1 });
+    expect(await waitUntil(() => owner.query('attention.list.refused') !== null)).toBe(true);
+    expect(text(owner, 'attention.onlyLists')).toBe(tn('repair.attention.onlyLists'));
+    expect(text(owner, 'attention.lists')).toContain(tn('repair.attention.stillWaiting'));
+    expect(owner.query('attention.empty')).toBeNull();
+  });
+
   test('a tapped notification opens its request on the answer; one they cannot answer leaves the list', async () => {
     h = await openRepairScreenHarness(7304);
     const { requestId } = await askDiscount(h);

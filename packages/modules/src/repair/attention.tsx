@@ -337,6 +337,8 @@ export interface FlaggedRow {
   readonly photoOf?: 'nota' | 'part' | 'person' | undefined;
   /** The supplier order a delivery came on, which the opened record offers to open. */
   readonly orderId?: string | undefined;
+  /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
+  readonly ticketId?: string | undefined;
 }
 
 export interface FlaggedGroup {
@@ -607,6 +609,7 @@ function priceRow(
       .filter((part) => part !== '')
       .join(' · '),
     at: ticket.updatedAt,
+    ticketId: ticket.id,
     line: {
       what: repairs === '' ? ticket.ticketNumber : repairs,
       value: formatMoney(ticket.quoteTotal),
@@ -641,6 +644,7 @@ function noRepairTypeRow(
       .filter((part) => part !== '')
       .join(' · '),
     at: finishedAt,
+    ticketId: ticket.id,
     line: {
       what: ticket.complaint.trim() === '' ? ticket.ticketNumber : ticket.complaint,
       value: formatMoney(ticket.quoteTotal),
@@ -677,6 +681,7 @@ function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
       .filter((part) => part !== '')
       .join(' · '),
     at,
+    ticketId: ticket.id,
     line: {
       what: ticket.complaint,
       value: formatMoney(fee),
@@ -710,6 +715,7 @@ function partAfterCancelRow(taken: PartAfterCancel, readAt: number): FlaggedRow 
       .filter((part) => part !== '')
       .join(' · '),
     at,
+    ticketId: ticket.id,
     line: {
       what:
         parts.length === 0
@@ -745,6 +751,7 @@ function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
     photo: null,
     label: [ticket.ticketNumber, removed].filter((part) => part !== '').join(' · '),
     at,
+    ticketId: ticket.id,
     line: {
       what: removed === '' ? ticket.ticketNumber : removed,
       value: null,

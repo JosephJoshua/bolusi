@@ -49,6 +49,7 @@ import {
   type SyncState,
 } from '@bolusi/core';
 import { formatRelative, t } from '@bolusi/i18n';
+import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 import type { BannerCause } from '@bolusi/ui';
 
 /** 03-state-machines §Operation.syncStatus. */
@@ -191,7 +192,8 @@ export function syncProblems(input: SyncStatusInput): readonly SyncProblem[] {
   }
   // A broken chain has stopped the push permanently (05 §8 CHAIN_BROKEN → `pushHalted`).
   if (input.state.pushHalted) problems.push({ kind: 'pushHalted' });
-  if (input.rejected.length > 0) problems.push({ kind: 'rejected', count: input.rejected.length });
+  const refused = refusedOps(input);
+  if (refused.length > 0) problems.push({ kind: 'rejected', count: refused.length });
   if (input.quarantined.length > 0) {
     problems.push({ kind: 'quarantined', count: input.quarantined.length });
   }
@@ -446,7 +448,7 @@ export function manualSyncErrorShown(input: SyncStatusInput): string | null {
 
 /** §8.4 item 4: the rejected section renders only when non-empty. */
 export function showsRejectedSection(input: SyncStatusInput): boolean {
-  return input.rejected.length > 0;
+  return refusedOps(input).length > 0;
 }
 
 /** §8.4 item 5: the media queue renders only when non-empty; `uploaded` rows drop off. */
@@ -498,4 +500,17 @@ export function reassuranceMessage(input: SyncStatusInput, device: 'phone' | 'co
       // The count lives on the banner + the section header, not the reassurance (task 144 item 3).
       return t(REASSURANCE_KEY[answer.kind]);
   }
+}
+
+/**
+ * The person's refusals that will never count: what to redo or let go. Work the server holds for the
+ * owner is apart (`heldForOwner`): the owner may still take it in, so it is not called refused.
+ */
+export function refusedOps(input: Pick<SyncStatusInput, 'rejected'>): readonly RejectedOpRow[] {
+  return input.rejected.filter((row) => row.rejectionReason !== HELD_FOR_OWNER_REASON);
+}
+
+/** The person's changes the server holds for the owner (their role or rights changed meanwhile). */
+export function heldForOwner(input: Pick<SyncStatusInput, 'rejected'>): readonly RejectedOpRow[] {
+  return input.rejected.filter((row) => row.rejectionReason === HELD_FOR_OWNER_REASON);
 }

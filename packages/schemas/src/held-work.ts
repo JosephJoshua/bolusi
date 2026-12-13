@@ -6,6 +6,13 @@ import { z } from 'zod';
 import { zMsEpoch, zUuid } from './primitives.js';
 
 /**
+ * The refusal reason a held op answers its device with: a copy key (`core.refusal.*`) the device
+ * shows instead of "ask someone allowed to redo it", and the mark by which the device lists it as
+ * waiting for the owner, apart from what was refused.
+ */
+export const HELD_FOR_OWNER_REASON = 'core.refusal.heldForOwner';
+
+/**
  * One held change: what it was (its op type names it), when it was made, and what the owner needs to
  * judge it: the servisan or record it is on, the part and how many, and the amount. Each is null
  * when the change has none; absent from an older server.

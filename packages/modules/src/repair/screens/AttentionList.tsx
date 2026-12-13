@@ -359,6 +359,15 @@ export function AttentionList({
                         if (orderId !== undefined) onOpenOrder(orderId);
                       }
                 }
+                openTicket={
+                  onOpenTicket === undefined || opened.row.ticketId === undefined
+                    ? null
+                    : () => {
+                        const ticketId = opened.row.ticketId;
+                        setOpened(null);
+                        if (ticketId !== undefined) onOpenTicket(ticketId);
+                      }
+                }
                 testID={`${opened.section}.open`}
               />
             }
@@ -402,6 +411,9 @@ export function AttentionList({
           // On a store visit the owner's decisions open; the rest stay with the store's devices.
           const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.key));
           const atStore = lists.filter((list) => visiting && !VISIT_DECIDES.has(list.key));
+          const heldShown = held.groups.length > 0 || held.failed || held.stillRefused > 0;
+          // Only the lists wait: one quiet line says nothing else does, as on the PC.
+          const onlyLists = groups.length === 0 && !heldShown && opens.length > 0;
           return (
             <>
               <ActionErrorBanner
@@ -527,10 +539,17 @@ export function AttentionList({
                   </Section>
                 );
               })}
+              {onlyLists ? (
+                <Text style={styles.onlyLists} testID={`${testID}.onlyLists`}>
+                  {tn('repair.attention.onlyLists')}
+                </Text>
+              ) : null}
               {opens.length === 0 ? null : (
                 <Section
                   first={groups.length === 0}
-                  title={tn('repair.attention.elsewhere')}
+                  title={tn(
+                    onlyLists ? 'repair.attention.stillWaiting' : 'repair.attention.elsewhere',
+                  )}
                   testID={`${testID}.lists`}
                 >
                   <Rows style={bleedMargins(bleed)}>
@@ -792,20 +811,28 @@ function MarginDetail({
 function FlaggedActions({
   check,
   openOrder,
+  openTicket,
   testID,
 }: {
   readonly check: React.JSX.Element;
   readonly openOrder: (() => void) | null;
+  readonly openTicket: (() => void) | null;
   readonly testID: string;
 }): React.JSX.Element {
-  if (openOrder === null) return check;
+  const open =
+    openTicket !== null
+      ? { label: tn('repair.attention.openTicket'), onPress: openTicket, id: 'openTicket' }
+      : openOrder !== null
+        ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
+        : null;
+  if (open === null) return check;
   return (
     <ButtonRow>
       <Button
-        label={tn('repair.attention.orderOver.open')}
+        label={open.label}
         variant="secondary"
-        onPress={openOrder}
-        testID={`${testID}.openOrder`}
+        onPress={open.onPress}
+        testID={`${testID}.${open.id}`}
       />
       {check}
     </ButtonRow>
@@ -929,6 +956,7 @@ const styles = StyleSheet.create({
   countLabel: { ...type.bodySm, color: color.text, flex: 1 },
   // Counted only (work done on the store's own devices): it steps back from what opens.
   mutedText: { color: color.textMuted },
+  onlyLists: { ...type.body, color: color.textMuted, marginBottom: space.lg },
   // The number is the news, so it leads in weight, on its label's line and size.
   count: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
 });

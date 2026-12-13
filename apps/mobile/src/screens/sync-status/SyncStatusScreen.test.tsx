@@ -211,6 +211,27 @@ describe('the header title states the actual sync state (task 126/147, design-sy
     );
     expect(renderSync({}).query('sync-rejected-section')).toBeNull();
   });
+
+  test('work held for the owner is listed apart, never as refused or as a problem', () => {
+    const held: RejectedOpRow = {
+      ...REJECTED[0]!,
+      opId: 'op-held',
+      rejectionCode: 'PERMISSION_DENIED',
+      rejectionReason: 'core.refusal.heldForOwner',
+    };
+    const screen = renderSync({ rejected: [held] });
+    expect(screen.query('sync-rejected-section')).toBeNull();
+    expect(textsIn(screen.get('sync-held-section'))).toContain(t('sync.held.title', { count: 1 }));
+    expect(textsIn(screen.get('sync-held-section'))).toContain(t('core.refusal.heldForOwner'));
+    // Nothing went wrong on this phone: the headline stays calm.
+    expect(titleOf({ rejected: [held] })).toBe(titleOf({}));
+    // Beside a real refusal, each sits in its own section, each counted alone.
+    const both = renderSync({ rejected: [...REJECTED, held] });
+    expect(textsIn(both.get('sync-rejected-section'))).toContain(
+      t('sync.rejected.title', { count: 1 }),
+    );
+    expect(both.query('sync-held-section')).not.toBeNull();
+  });
 });
 
 // ── TASK 147: the CHIP and the TITLE, witnessed together in the rendered screen ───────────────────

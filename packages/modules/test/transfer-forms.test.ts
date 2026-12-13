@@ -6,7 +6,11 @@ import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { settleCountSet, settleStart } from '../src/inventory/transfers/form.js';
 import type { TransferDetailRow } from '../src/inventory/transfers/queries.js';
-import { requestLines, sendLineCaption } from '../src/inventory/transfers/request-forms.js';
+import {
+  requestLines,
+  requestMoves,
+  sendLineCaption,
+} from '../src/inventory/transfers/request-forms.js';
 import type { StockRequestRow } from '../src/inventory/transfers/requests.js';
 
 beforeAll(() => {
@@ -77,5 +81,32 @@ describe('Minta barang', () => {
 
   test('asking for more than that store holds warns', () => {
     expect(sendLineCaption(line, true, gudang)?.warning).toBe(true);
+  });
+});
+
+describe('answering a Permintaan', () => {
+  const runtime = { hasPermission: () => true };
+  const asked = (onHand: number) =>
+    ({ direction: 'in', closedAs: null, lines: [{ onHand }, { onHand: 0 }] }) as const;
+
+  test('a store holding some of the parts may send them', () => {
+    expect(requestMoves(asked(2), runtime)).toMatchObject({
+      send: true,
+      decline: true,
+      nothingHere: false,
+    });
+  });
+
+  test('a store holding none has nothing to send: it declines or counts first, and is told so', () => {
+    expect(requestMoves(asked(0), runtime)).toMatchObject({
+      send: false,
+      decline: true,
+      nothingHere: true,
+    });
+    // The asker is never told that: the stock is not theirs.
+    expect(requestMoves({ ...asked(0), direction: 'out' }, runtime)).toMatchObject({
+      withdraw: true,
+      nothingHere: false,
+    });
   });
 });

@@ -249,6 +249,7 @@ export const REPAIR_KEYS = [
   'repair.attention.fact.arrived',
   'repair.attention.empty',
   'repair.attention.onlyLists',
+  'repair.attention.openTicket',
   'repair.attention.stillWaiting',
   'repair.attention.emptyHint',
   'repair.basics.title',

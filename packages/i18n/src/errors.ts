@@ -4,6 +4,8 @@
 // and adding one would defeat the coverage gate (§7.3) that keeps the registries and the catalog
 // in lockstep. A `DomainError`'s `message` is developer-facing English for logs and is never
 // rendered; the `code` is the contract.
+import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
+
 import type { TranslationKey } from './keys.js';
 import { DEFAULT_LOCALE } from './locale.js';
 import { warnOnce } from './logger.js';
@@ -45,9 +47,6 @@ export function translateErrorCode(code: string, values?: TranslationValues): st
   return translateCode('errors', code, values);
 }
 
-/** The reason the server refuses a change it keeps for the owner to take in (oplog/steps/departed.ts). */
-const HELD_FOR_OWNER = 'core.refusal.heldForOwner';
-
 /** A rule refusal's copy key (`<module>.refusal.<reason>`), when this locale ships it. */
 function refusalKey(failure: string | null): string | null {
   if (failure === null || !/^[a-z][a-zA-Z0-9]*\.refusal\.[a-z][a-zA-Z0-9]*$/.test(failure))
@@ -83,7 +82,7 @@ export function translateRejection(code: string, reason: string | null): string 
   const key =
     code === 'RULE_VIOLATED'
       ? refusalKey(reason)
-      : code === 'PERMISSION_DENIED' && reason === HELD_FOR_OWNER
+      : code === 'PERMISSION_DENIED' && reason === HELD_FOR_OWNER_REASON
         ? refusalKey(reason)
         : null;
   return key === null ? translateRejectionCode(code) : t(key as TranslationKey);
