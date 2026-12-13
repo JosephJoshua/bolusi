@@ -38,7 +38,8 @@ import {
   cashedOut,
   cashOutLimitOf,
   centralStoreIds,
-  countExpected,
+  countsExpected,
+  drawerTotal,
   documentBalance,
   drawerOpenTo,
   drawerRoles,
@@ -363,14 +364,8 @@ export interface CashDrawer {
   readonly counts: readonly CashCountRow[];
 }
 
-export async function cashBalance(qctx: Qctx, drawer: string): Promise<number> {
-  const row = await qctx.db
-    .selectFrom('moneyLines')
-    .select(sql<string | number>`COALESCE(SUM(debit - credit), 0)`.as('balance'))
-    .where('storeId', '=', storeOf(qctx))
-    .where('account', '=', drawer)
-    .executeTakeFirst();
-  return Number(row?.balance ?? 0);
+export function cashBalance(qctx: Qctx, drawer: string): Promise<number> {
+  return drawerTotal(qctx.db, storeOf(qctx), drawer);
 }
 
 export const cashDrawerInput = z
@@ -443,13 +438,16 @@ async function cashDrawerHandler(
             counts.map((count) => count.id),
           )
           .execute();
+  const expectations = await countsExpected(
+    qctx.db,
+    store,
+    input.drawer,
+    counts.map((count) => ({ id: count.id, createdAt: Number(count.createdAt) })),
+  );
   const rows: CashCountRow[] = [];
-  for (const count of counts) {
+  for (const [n, count] of counts.entries()) {
     const counted = Number(count.amount);
-    const expected = await countExpected(qctx.db, store, input.drawer, {
-      id: count.id,
-      createdAt: Number(count.createdAt),
-    });
+    const expected = expectations[n]!;
     const settled = adjustments
       .filter((adjustment) => adjustment.relatedEntryId === count.id)
       .reduce((sum, adjustment) => sum + Number(adjustment.amount), 0);
@@ -933,19 +931,21 @@ async function moneyEntriesHandler(
   const seesDrawer =
     qctx.hasPermission(MONEY_PERMISSION.adjustCash) ||
     qctx.hasPermission(MONEY_PERMISSION.voidPayment);
-  const withDifference: MoneyEntryRow[] = [];
-  for (const entry of entries) {
-    if (!seesDrawer || entry.kind !== 'cash_counted') {
-      withDifference.push(entry);
-      continue;
-    }
-    const expected = await countExpected(qctx.db, storeOf(qctx), entry.drawer ?? CASH_ACCOUNT, {
-      id: entry.id,
-      createdAt: entry.createdAt,
-    });
-    withDifference.push({ ...entry, countDifference: entry.amount - expected });
+  const counts = seesDrawer ? entries.filter((entry) => entry.kind === 'cash_counted') : [];
+  // Each drawer's book read once for the counts of it on this page.
+  const expected = new Map<string, number>();
+  for (const drawer of new Set(counts.map((entry) => entry.drawer ?? CASH_ACCOUNT))) {
+    const ofDrawer = counts.filter((entry) => (entry.drawer ?? CASH_ACCOUNT) === drawer);
+    const figures = await countsExpected(qctx.db, storeOf(qctx), drawer, ofDrawer);
+    ofDrawer.forEach((entry, n) => expected.set(entry.id, figures[n]!));
   }
-  return { rows: withDifference, nextCursor };
+  return {
+    rows: entries.map((entry) => {
+      const figure = expected.get(entry.id);
+      return figure === undefined ? entry : { ...entry, countDifference: entry.amount - figure };
+    }),
+    nextCursor,
+  };
 }
 
 /**

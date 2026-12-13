@@ -344,27 +344,78 @@ export async function countExpected(
   db: Db,
   storeId: string,
   drawer: string,
-  count: { readonly id: string; readonly createdAt: number },
+  count: CountMoment,
 ): Promise<number> {
+  return (await countsExpected(db, storeId, drawer, [count]))[0]!;
+}
+
+/** When a count was made, and its id to order counts made in the same millisecond. */
+export interface CountMoment {
+  readonly id: string;
+  readonly createdAt: number;
+}
+
+/**
+ * {@link countExpected} for several counts of one drawer, in their order, reading the drawer's
+ * whole book once. Each is the book's total less what came after the count: the lines recorded
+ * since the earliest count (recent ones, for the counts a screen shows), and the corrections, which
+ * stand at the moment of the count they settle.
+ */
+export async function countsExpected(
+  db: Db,
+  storeId: string,
+  drawer: string,
+  counts: readonly CountMoment[],
+): Promise<number[]> {
+  if (counts.length === 0) return [];
+  const since = Math.min(...counts.map((count) => count.createdAt));
+  const [total, later, corrections] = await Promise.all([
+    drawerTotal(db, storeId, drawer),
+    db
+      .selectFrom('moneyLines')
+      .select(['at', sql<string | number>`debit - credit`.as('net')])
+      .where('storeId', '=', storeId)
+      .where('account', '=', drawer)
+      .where('at', '>=', since)
+      .execute(),
+    db
+      .selectFrom('moneyEntries as e')
+      .innerJoin('moneyEntries as c', 'c.id', 'e.relatedEntryId')
+      .innerJoin('moneyLines as l', 'l.entryId', 'e.id')
+      .select([
+        'l.at',
+        'c.id as countId',
+        'c.createdAt as countAt',
+        sql<string | number>`l.debit - l.credit`.as('net'),
+      ])
+      .where('e.storeId', '=', storeId)
+      .where('e.kind', '=', 'cash_adjusted')
+      .where('c.kind', '=', 'cash_counted')
+      .where('l.account', '=', drawer)
+      .execute(),
+  ]);
+  return counts.map((count) => {
+    const before = (at: number, id: string) =>
+      at < count.createdAt || (at === count.createdAt && id < count.id);
+    let after = 0;
+    for (const line of later) if (Number(line.at) >= count.createdAt) after += Number(line.net);
+    for (const line of corrections) {
+      const net = Number(line.net);
+      // Taken out where it was recorded, put back where its count stands.
+      if (Number(line.at) >= count.createdAt) after -= net;
+      if (!before(Number(line.countAt), line.countId)) after += net;
+    }
+    return total - after;
+  });
+}
+
+/** Everything a drawer's book holds, from an index alone (client migration 99). */
+export async function drawerTotal(db: Db, storeId: string, drawer: string): Promise<number> {
   const row = await db
-    .selectFrom('moneyLines as l')
-    .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
-    .leftJoin('moneyEntries as c', (join) =>
-      join
-        .onRef('c.id', '=', 'e.relatedEntryId')
-        .on('e.kind', '=', 'cash_adjusted')
-        .on('c.kind', '=', 'cash_counted'),
-    )
-    .select(sql<string | number>`COALESCE(SUM(l.debit - l.credit), 0)`.as('balance'))
-    .where('l.storeId', '=', storeId)
-    .where('l.account', '=', drawer)
-    .where((eb) =>
-      eb.or([
-        eb.and([eb('c.id', 'is', null), eb('l.at', '<', count.createdAt)]),
-        eb('c.createdAt', '<', count.createdAt),
-        eb.and([eb('c.createdAt', '=', count.createdAt), eb('c.id', '<', count.id)]),
-      ]),
-    )
+    .selectFrom('moneyLines')
+    .select(sql<string | number>`COALESCE(SUM(debit - credit), 0)`.as('balance'))
+    .where('storeId', '=', storeId)
+    .where('account', '=', drawer)
     .executeTakeFirst();
   return Number(row?.balance ?? 0);
 }
