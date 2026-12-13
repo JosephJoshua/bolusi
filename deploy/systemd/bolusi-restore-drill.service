@@ -6,6 +6,5 @@ OnFailure=bolusi-alert@%n.service
 
 [Service]
 Type=oneshot
-EnvironmentFile=/etc/bolusi/backup.env
 ExecStart=/srv/bolusi/app/deploy/restore.sh drill
 Nice=10

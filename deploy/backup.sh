@@ -4,8 +4,7 @@
 # the passphrase and the bucket keys: the database, its roles, server.env and the system keys.
 . "$(dirname "$0")/lib.sh"
 require_root
-: "${BACKUP_PASSPHRASE_FILE:?set in $ETC_DIR/backup.env}"
-[ -s "$BACKUP_PASSPHRASE_FILE" ] || die "$BACKUP_PASSPHRASE_FILE is empty"
+load_backup_env
 
 work=$(mktemp -d /var/tmp/bolusi-backup.XXXXXX)
 trap 'rm -rf "$work"' EXIT

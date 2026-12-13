@@ -30,6 +30,15 @@ backup_store() {
   node "$APP_DIR/apps/server/dist/cli/backup-store.js" "$@"
 }
 
+# BACKUP_S3_* and BACKUP_PASSPHRASE_FILE, for backup.sh and restore.sh.
+load_backup_env() {
+  [ -r "$ETC_DIR/backup.env" ] || die "$ETC_DIR/backup.env is missing"
+  set -a
+  . "$ETC_DIR/backup.env"
+  set +a
+  [ -s "${BACKUP_PASSPHRASE_FILE:-}" ] || die "BACKUP_PASSPHRASE_FILE in $ETC_DIR/backup.env names no passphrase"
+}
+
 # One value from a KEY=VALUE env file, empty when unset.
 env_value() {
   sed -n "s/^$1=//p" "$2" | tail -n 1

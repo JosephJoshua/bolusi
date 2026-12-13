@@ -433,8 +433,15 @@ registrant is not used: on a shared device that is whoever registered it last.
 
 ## Server configuration
 
-`apps/server/.env.example` lists configuration names. `DATABASE_URL` selects the
-DB; `MEDIA_STORAGE_DIR` needs durable, backed-up production storage.
+`apps/server/.env.example` lists configuration names; a blank value counts as unset.
+Production values and the deploy kit are in [Production server](production.md).
+`DATABASE_URL` selects the DB. Media goes to an S3-compatible bucket when the five
+`MEDIA_S3_*` names are set (endpoint, region, bucket, access key id, secret), otherwise to
+`MEDIA_STORAGE_DIR` on disk, which then needs its own backups. The server refuses to start
+with neither, both, or a partial bucket (`media/config.ts`).
+
+`ALERT_URL` (https) receives every error the server logs as a plain-text POST, at most
+once per 10 minutes for each kind (`alerts.ts`).
 `EXPO_ACCESS_TOKEN` is required by the production push transport at boot. Tests
 inject their transport and need no production push credentials.
 
