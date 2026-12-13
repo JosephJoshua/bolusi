@@ -29,6 +29,7 @@ import { clsx } from 'clsx';
 import {
   CircleAlert,
   CircleCheck,
+  Clock,
   CloudOff,
   CloudUpload,
   RefreshCw,
@@ -44,6 +45,7 @@ const ICON: Readonly<Record<SyncTitleState, LucideIcon>> = {
   synced: CircleCheck,
   pending: CloudUpload,
   photosPending: CloudUpload,
+  heldForOwner: Clock,
   syncing: RefreshCw,
   offline: CloudOff,
   attention: CircleAlert,
@@ -54,6 +56,7 @@ const TONE: Readonly<Record<SyncTitleState, string | undefined>> = {
   synced: 'text-chrome-success',
   pending: undefined,
   photosPending: undefined,
+  heldForOwner: undefined,
   syncing: undefined,
   offline: undefined,
   attention: 'text-chrome-warning',
@@ -160,7 +163,10 @@ function SyncStatusDialog({
   const lead = syncLead(input, true);
   const sending =
     manual.kind === 'busy' || input.loopState === 'pushing' || input.loopState === 'pulling';
-  const markHandled = (): void => onMarkRejectedHandled(input.rejected.map((row) => row.opId));
+  // Refused and held are checked apart: the lead clears only the refusals; held work has its own
+  // quiet link, since the owner may still take it in (a turned-down change never comes back here).
+  const markHandled = (rows: readonly RejectedOpRow[]): void =>
+    onMarkRejectedHandled(rows.map((row) => row.opId));
   return (
     <Dialog
       open={open}
@@ -193,7 +199,7 @@ function SyncStatusDialog({
             <Button
               label={t('sync.rejected.handled')}
               variant="primary"
-              onClick={markHandled}
+              onClick={() => markHandled(refused)}
               data-testid="desktop.sync.rejected.handled"
             />
           </>
@@ -263,7 +269,7 @@ function SyncStatusDialog({
               {t('sync.rejected.title', { count: refused.length })}
             </h3>
             <p className="text-small text-text-muted">{t('sync.pc.rejectedExplain')}</p>
-            <OpList rows={refused.slice(0, rejectedShown)} now={input.now} />
+            <OpList rows={refused.slice(0, rejectedShown)} now={input.now} held={false} />
             {refused.length > rejectedShown ? (
               <Button
                 label={t('sync.rejected.more', {
@@ -283,7 +289,14 @@ function SyncStatusDialog({
               {t('sync.held.title', { count: held.length })}
             </h3>
             <p className="text-small text-text-muted">{t('sync.held.explain')}</p>
-            <OpList rows={held} now={input.now} />
+            <OpList rows={held} now={input.now} held />
+            <Button
+              label={t('sync.rejected.handled')}
+              variant="text"
+              className="self-start"
+              onClick={() => markHandled(held)}
+              data-testid="desktop.sync.held.handled"
+            />
           </section>
         )}
       </div>
@@ -291,35 +304,40 @@ function SyncStatusDialog({
   );
 }
 
-/** The person's changes the server turned back, each with why and what it was about. */
+/**
+ * The person's changes the server turned back, or holds for the owner. A refusal leads with why and
+ * what to do; held work shares one reason, said once above the list, so each row leads with which
+ * change it was instead.
+ */
 function OpList({
   rows,
   now,
+  held,
 }: {
   readonly rows: readonly RejectedOpRow[];
   readonly now: number;
+  readonly held: boolean;
 }): React.JSX.Element {
   return (
     <ul className="flex flex-col divide-y divide-border rounded-sm border border-border">
-      {rows.map((row) => (
-        <li key={row.opId} className="flex flex-col gap-1 px-3 py-2">
-          <span className="text-body text-text">
-            {translateRejection(row.rejectionCode, row.rejectionReason)}
-          </span>
-          <span className="text-small text-text-muted">
-            {row.subject === null
-              ? t('sync.rejected.opMeta', {
-                  opType: translateOpType(row.type),
-                  time: formatRelative(now - row.at),
-                })
-              : t('sync.rejected.opMetaSubject', {
-                  opType: translateOpType(row.type),
-                  subject: row.subject,
-                  time: formatRelative(now - row.at),
-                })}
-          </span>
-        </li>
-      ))}
+      {rows.map((row) => {
+        const opType = translateOpType(row.type);
+        const time = formatRelative(now - row.at);
+        return (
+          <li key={row.opId} className="flex flex-col gap-1 px-3 py-2">
+            <span className="text-body text-text">
+              {held ? opType : translateRejection(row.rejectionCode, row.rejectionReason)}
+            </span>
+            <span className="text-small text-text-muted">
+              {held
+                ? [...(row.subject === null ? [] : [row.subject]), time].join(' · ')
+                : row.subject === null
+                  ? t('sync.rejected.opMeta', { opType, time })
+                  : t('sync.rejected.opMetaSubject', { opType, subject: row.subject, time })}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }

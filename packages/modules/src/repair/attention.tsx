@@ -8,14 +8,7 @@
 import { normalizeText } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 import { storeClock, storeDayBounds } from '@bolusi/schemas';
-import {
-  formatDate,
-  formatDateTime,
-  formatMoney,
-  formatTime,
-  keepNumbersWhole,
-  t,
-} from '@bolusi/i18n';
+import { formatDate, formatMoney, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { approvalKindKey, ta } from '../approvals/i18n.js';
@@ -348,7 +341,7 @@ export interface FlaggedGroup {
 
 /** A date and its time that a large font moves to the next line whole, never split between them. */
 function wholeDateTime(at: number): string {
-  return keepNumbersWhole(formatDateTime(at));
+  return `${keepNumbersWhole(formatDate(at))}\u00A0${formatTime(at)}`;
 }
 
 /** Midnight of the store day `at` falls on. */

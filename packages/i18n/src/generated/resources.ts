@@ -1672,6 +1672,7 @@ const source = {
         pending: '{count} perubahan belum disinkronkan',
         pendingMedia: '{count} foto & video belum disinkronkan',
         photosPending: 'Perubahan sudah disinkronkan. Foto & video menyusul.',
+        heldForOwner: 'Perubahan lainnya sudah disinkronkan.',
         attentionReassurance: 'Periksa daftar di bawah.',
         offline: 'Perubahan disimpan di HP ini dan disinkronkan saat ada internet.',
         reconnected: 'Terhubung kembali',
@@ -1682,6 +1683,7 @@ const source = {
         titleOffline: 'Tidak ada internet',
         titleAttention: 'Ada yang perlu diperiksa',
         titlePhotosPending: 'Foto & video belum disinkronkan',
+        titleHeldForOwner: 'Menunggu keputusan pemilik',
         screenTitle: 'Status data',
         savedHere: 'Perubahan disimpan di HP ini dan akan disinkronkan otomatis.',
         changesLabel: 'Perubahan',
@@ -1707,7 +1709,7 @@ const source = {
       held: {
         title: 'Menunggu pemilik ({count})',
         explain:
-          'Jabatan atau hak Anda berubah sebelum perubahan ini terkirim. Pemilik memutuskannya di Perlu dicek.',
+          'Jabatan atau hak Anda berubah sebelum perubahan ini disinkronkan. Pemilik memutuskannya di Perlu dicek.',
       },
       quarantine: {
         title: 'Perubahan ditahan',
@@ -3574,6 +3576,7 @@ export const resources = {
           pendingMedia:
             '{count, plural, one {# photo or video not synced yet} other {# photos and videos not synced yet}}',
           photosPending: 'Changes are synced. Photos and videos will follow.',
+          heldForOwner: 'Your other changes are synced.',
           attentionReassurance: 'See the list below.',
           offline: 'Changes are saved on this phone and synced once you’re connected.',
           reconnected: 'Back online',
@@ -3584,6 +3587,7 @@ export const resources = {
           titleOffline: 'No connection',
           titleAttention: 'Something needs a look',
           titlePhotosPending: 'Photos and videos aren’t synced yet',
+          titleHeldForOwner: 'Waiting for the owner',
           screenTitle: 'Sync status',
           savedHere: 'Changes are saved on this phone and will be synced automatically.',
           changesLabel: 'Changes',

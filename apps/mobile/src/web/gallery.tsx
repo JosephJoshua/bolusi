@@ -1216,6 +1216,11 @@ export const ENTRIES: readonly HarnessEntry[] = [
     render: () => syncScreen('attention', SYNC_STATUS_STATES.attention()),
   },
   {
+    screen: 'sync-status',
+    state: 'heldForOwner',
+    render: () => syncScreen('heldForOwner', SYNC_STATUS_STATES.heldForOwner()),
+  },
+  {
     // The rejected row with its technical detail disclosed (task 130). Rendered to PIXELS because
     // this is copy stacked under a `danger` section on a 360 dp screen, and "does the server's own
     // sentence fit and stay subordinate to the row above it" is a question no assertion answers.

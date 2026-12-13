@@ -826,16 +826,18 @@ function FlaggedActions({
         ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
         : null;
   if (open === null) return check;
+  // The check leads, the full width; the way to its record sits under it. Side by side, "Tandai
+  // sudah dicek" wraps even at the normal font size on a phone.
   return (
-    <ButtonRow>
+    <View style={styles.answers}>
+      {check}
       <Button
         label={open.label}
         variant="secondary"
         onPress={open.onPress}
         testID={`${testID}.${open.id}`}
       />
-      {check}
-    </ButtonRow>
+    </View>
   );
 }
 

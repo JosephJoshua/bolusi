@@ -1,5 +1,5 @@
 // The kit pieces that keep a phone screen dense: an action never takes a row of its own.
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { View } from 'react-native';
 
 import { BottomActions } from '../src/components/BottomActions.js';
@@ -7,7 +7,12 @@ import { ButtonRow } from '../src/components/ButtonRow.js';
 import { Fact } from '../src/components/Fact.js';
 import { InlineAction } from '../src/components/InlineAction.js';
 import { Text } from '../src/text.js';
+import { __windowMetrics } from './doubles/react-native.js';
 import { render } from './render.js';
+
+afterEach(() => {
+  __windowMetrics.fontScale = 1;
+});
 
 describe('Fact', () => {
   test("an action sits on its label's line, never beside or under the value", () => {
@@ -84,5 +89,17 @@ describe('ButtonRow', () => {
     );
     const cells = r.get('actions').children;
     expect(cells).toHaveLength(2);
+    expect(r.styleOf('actions')['flexDirection']).toBe('row');
+  });
+
+  test('stacks its actions at the font size amounts stack at, so no label breaks word by word', () => {
+    __windowMetrics.fontScale = 2;
+    const r = render(
+      <ButtonRow testID="actions">
+        <View testID="a" />
+        <View testID="b" />
+      </ButtonRow>,
+    );
+    expect(r.styleOf('actions')['flexDirection']).toBeUndefined();
   });
 });
