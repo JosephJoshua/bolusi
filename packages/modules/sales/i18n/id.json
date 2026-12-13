@@ -639,6 +639,7 @@
     "pickFor": "Pilih barang untuk “{said}”",
     "leaveOut": "Jangan dimasukkan",
     "apply": "Masukkan {count} barang",
+    "overStockNote": "{count} baris melebihi stok, tetap dimasukkan.",
     "applySkip": "Masukkan {count} barang, lewati {skipped} baris",
     "applyNone": "Masukkan ke keranjang",
     "start": "Tempel pesan atau pilih tangkapan layar.",

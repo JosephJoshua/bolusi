@@ -13,6 +13,7 @@ import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
+  orderOverStockNote,
   orderFillStatus,
   orderSaidText,
   useOrderItemSearch,
@@ -32,6 +33,7 @@ export function OrderFillDialog({
 }): React.JSX.Element {
   const [changing, setChanging] = useState<string | null>(null);
   const status = orderFillStatus(fill);
+  const overNote = orderOverStockNote(fill);
   const canRead =
     fill.text.trim() !== '' && fill.textStage !== 'reading' && fill.textStage !== 'read';
   // Until something is read, "Baca pesan" leads; a screenshot reads itself once picked.
@@ -49,7 +51,14 @@ export function OrderFillDialog({
             <span className="mr-auto text-small text-text-muted">
               {tsales('sales.order.start')}
             </span>
-          ) : null}
+          ) : overNote === null ? null : (
+            <span
+              className="mr-auto text-small text-warning"
+              data-testid={`${testId}.overStockNote`}
+            >
+              {overNote}
+            </span>
+          )}
           <Button
             label={t('core.action.back')}
             variant="secondary"
@@ -232,7 +241,8 @@ function OrderLine({
         {line.pick === null ? null : (
           <div className="w-[132px] shrink-0">
             <QtyField
-              label={tsales('sales.order.qty')}
+              label={tsales('sales.order.qtyOf', { said: line.said })}
+              labelHidden
               value={line.qty}
               onChange={(qty) => fill.setQty(line.key, qty)}
               min={1}

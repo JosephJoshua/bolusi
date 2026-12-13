@@ -334,6 +334,7 @@ export const SALES_KEYS = [
   'sales.order.apply',
   'sales.order.applyNone',
   'sales.order.applySkip',
+  'sales.order.overStockNote',
   'sales.refused.sale',
   'sales.refused.saleNamed',
   'sales.refused.deposit',

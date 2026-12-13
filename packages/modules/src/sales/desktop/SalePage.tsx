@@ -608,26 +608,28 @@ function CartPane({
               <span className="text-small font-semibold text-text">
                 {tsales('sales.sell.cartSummary', { pieces: sale.pieces })}
               </span>
-              <span className="flex items-center gap-1">
-                <Button
-                  label={tsales('sales.held.hold')}
-                  icon={PauseCircle}
-                  variant="text"
-                  size="sm"
-                  onClick={sale.hold}
-                  disabled={!sale.canHold}
-                  data-testid={`${pane}.hold`}
-                />
-                <Button
-                  label={tsales('sales.checkout.clear')}
-                  variant="dangerText"
-                  size="sm"
-                  edge="end"
-                  onClick={() => setClearing(true)}
-                  disabled={sale.locked}
-                  data-testid={`${pane}.clear`}
-                />
-              </span>
+              {/* A locked cart (paid, or a discount waiting) only saves: nothing to hold or clear. */}
+              {sale.locked ? null : (
+                <span className="flex items-center gap-1">
+                  <Button
+                    label={tsales('sales.held.hold')}
+                    icon={PauseCircle}
+                    variant="text"
+                    size="sm"
+                    onClick={sale.hold}
+                    disabled={!sale.canHold}
+                    data-testid={`${pane}.hold`}
+                  />
+                  <Button
+                    label={tsales('sales.checkout.clear')}
+                    variant="dangerText"
+                    size="sm"
+                    edge="end"
+                    onClick={() => setClearing(true)}
+                    data-testid={`${pane}.clear`}
+                  />
+                </span>
+              )}
             </div>
             {sale.locked ? (
               <p className="pt-1 text-small text-text-muted" data-testid={`${pane}.locked`}>

@@ -29,6 +29,7 @@ import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
+  orderOverStockNote,
   orderFillStatus,
   orderSaidText,
   useOrderItemSearch,
@@ -77,6 +78,8 @@ export function OrderFillStep({
       }}
       primaryDisabled={fill.ready === 0 || fill.busy}
       primaryHint={fill.lines.length === 0 ? tsales('sales.order.start') : undefined}
+      // Lines that go in past stock, said over the button so none goes in unseen.
+      question={orderOverStockNote(fill) ?? undefined}
       busy={false}
       errorCode={null}
       onClearError={() => undefined}

@@ -1,12 +1,23 @@
 // "Isi dari pesan": the words a buyer writes for an item are learned once a person matches them, and
 // the next order with the same words finds that item, this buyer's own match first.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 
-import { matchOrder, wordsToLearn } from '../src/sales/order-match.js';
+import enCatalog from '../sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../sales/i18n/id.json' with { type: 'json' };
+
+import { attentionFirst, orderOverStockNote } from '../src/sales/order-fill.js';
+import { matchOrder, wordsToLearn, type OrderFillLine } from '../src/sales/order-match.js';
+import { registerSalesCatalog } from '../src/sales/i18n.js';
 import { learnedItems, orderWordKey } from '../src/sales/order-words.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerSalesCatalog({ id: idCatalog, en: enCatalog });
+});
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -212,5 +223,43 @@ describe('an order read for the cart', () => {
     ]);
     const changed = { ...kept!, pick: { itemId: 'c-biru', name: 'x', onHand: 1 } };
     expect(wordsToLearn([changed])).toEqual([{ said: 'tg a14', itemId: 'c-biru' }]);
+  });
+});
+
+describe('the lines of a read order, for the review', () => {
+  const line = (key: string, qty: number, onHand: number | null, picked = true): OrderFillLine => ({
+    key,
+    said: key,
+    colour: null,
+    qty,
+    pick: picked ? { itemId: key, name: key, onHand } : null,
+    found: picked ? 'search' : 'none',
+    suggested: picked ? key : null,
+  });
+
+  test('lines with nothing found, then lines past stock, come first; the rest keep their order', () => {
+    const lines = [
+      line('glass', 2, 12),
+      line('blue', 3, 2),
+      line('charger', 1, 5),
+      line('cable', 2, null, false),
+      line('jasa', 9, null),
+    ];
+    expect(attentionFirst(lines).map((one) => one.key)).toEqual([
+      'cable',
+      'blue',
+      'glass',
+      'charger',
+      'jasa',
+    ]);
+  });
+
+  test('the lines past stock are counted over the button; Jasa and unpicked lines never are', () => {
+    expect(orderOverStockNote({ lines: [line('glass', 2, 12), line('jasa', 9, null)] })).toBeNull();
+    expect(
+      orderOverStockNote({
+        lines: [line('blue', 3, 2), line('minus', 1, -1), line('cable', 2, null, false)],
+      }),
+    ).toBe('2 baris melebihi stok, tetap dimasukkan.');
   });
 });
