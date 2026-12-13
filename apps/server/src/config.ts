@@ -103,7 +103,10 @@ export type ServerConfig = {
 
 /** Validate and normalize the environment. Throws a readable error if a required var is missing. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  const parsed = zConfig.safeParse(env);
+  // `KEY=` in an env file (systemd's EnvironmentFile included) means unset, not an empty value.
+  const parsed = zConfig.safeParse(
+    Object.fromEntries(Object.entries(env).filter(([, value]) => value !== '')),
+  );
   if (!parsed.success) {
     const detail = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Invalid server configuration (security-guide §10): ${detail}`);
