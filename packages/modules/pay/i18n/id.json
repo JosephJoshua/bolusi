@@ -43,6 +43,7 @@
     "overLimit": "Melebihi batas Anda. Minta persetujuan pemilik toko.",
     "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank.",
     "ownerFundsOwners": "Hanya pemilik yang dapat membayar dari uang pribadinya.",
+    "openingOwners": "Hanya pemilik yang dapat mencatat kasbon dari sebelum Bolusi.",
     "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas.",
     "otherBusiness": "BPJS hanya dapat diatur untuk usaha ini.",
     "bpjsNotAsSet": "Potongan BPJS harus sesuai pengaturan BPJS saat ini. Buka lagi Bayar gaji.",

@@ -43,6 +43,7 @@
     "overLimit": "This person’s kasbon would go above your limit. Ask a store owner to approve it.",
     "bankOwners": "Only an owner can record a repayment into a bank account.",
     "ownerFundsOwners": "Only an owner can pay from their own money.",
+    "openingOwners": "Only an owner can record a kasbon owed from before Bolusi.",
     "moneyNotRecorded": "This record is saved only together with its money in Kas.",
     "otherBusiness": "BPJS can only be set for this business.",
     "bpjsNotAsSet": "The BPJS held back must match the current BPJS setting. Open Bayar gaji again.",

@@ -1140,6 +1140,7 @@
         "stock": "Inventory",
         "rusak": "Damaged inventory",
         "returns": "Parts out on supplier returns",
+        "transit": "Inventory in transit",
         "supplierCredit": "Supplier advances",
         "gudangOwed": "Owed by stores",
         "suppliers": "Accounts payable",
@@ -1176,6 +1177,7 @@
         "stock": "Stock value",
         "rusak": "Rusak stock value",
         "returns": "Parts out on supplier returns",
+        "transit": "Kiriman not arrived yet",
         "suppliers": "Paid ahead to suppliers",
         "gudang": "Owed by stores",
         "equipment": "Equipment (after depreciation)"

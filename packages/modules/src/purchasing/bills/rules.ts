@@ -7,6 +7,8 @@
 // - A supplier's nota is on one standing bill only, compared whatever its case.
 // - A void bill stays as history and is never edited or voided again.
 // - A bill number is the recording device's own (shared/device-number.ts).
+// - A nota owed from before Bolusi is a bill with no parts, recorded by the owners: it is voided
+//   and recorded again, never edited, and only the owners void it.
 import type { SignedOperation } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 
@@ -19,6 +21,7 @@ import {
   requireSupplier,
 } from '../rules.js';
 import { requireDeviceNumber } from '../../shared/device-number.js';
+import { MONEY_PERMISSION } from '../../money/constants.js';
 import type { BillDetails } from './applier.js';
 import type { OpRule } from '@bolusi/core';
 import type { PurchasingDatabase } from '../schema.js';
@@ -61,7 +64,11 @@ async function requireOpenBill(db: Db, op: SignedOperation) {
  * A supplier's nota is billed once in a store: two owners entering it offline would pay it twice.
  * Compared whatever its case, among standing bills other than this one.
  */
-async function requireNewNota(db: Db, op: SignedOperation, payload: BillDetails): Promise<void> {
+async function requireNewNota(
+  db: Db,
+  op: SignedOperation,
+  payload: Pick<BillDetails, 'supplierId' | 'supplierRef'>,
+): Promise<void> {
   if (payload.supplierRef === null) return;
   const same = await db
     .selectFrom('purchasingBills')
@@ -134,6 +141,17 @@ async function requirePacksKnown(db: Db, op: SignedOperation, payload: BillDetai
   }
 }
 
+/** A nota owed from before Bolusi: the only bill with no parts (a recorded bill has at least one). */
+export async function isOpeningBill(db: Db, op: SignedOperation): Promise<boolean> {
+  const line = await db
+    .selectFrom('purchasingBillLines')
+    .select('billId')
+    .where('tenantId', '=', op.tenantId)
+    .where('billId', '=', op.entityId)
+    .executeTakeFirst();
+  return line === undefined;
+}
+
 async function requireDetails(db: Db, op: SignedOperation): Promise<void> {
   const payload = payloadOf<BillDetails>(op);
   await requireSupplier(db, op, payload.supplierId);
@@ -166,14 +184,16 @@ async function requireDetails(db: Db, op: SignedOperation): Promise<void> {
   }
 }
 
-export const billRecordedRule: Rule = async (op, { db }) => {
+async function requireNewBill(db: Db, op: SignedOperation): Promise<void> {
   const taken = await db
     .selectFrom('purchasingBills')
     .select('id')
     .where('id', '=', op.entityId)
     .executeTakeFirst();
   if (taken !== undefined) throw alreadyRecorded('billId');
-  await requireDetails(db, op);
+}
+
+async function requireBillNumber(db: Db, op: SignedOperation): Promise<void> {
   const { billNumber } = payloadOf<{ readonly billNumber: string }>(op);
   await requireDeviceNumber(db, op, {
     number: billNumber,
@@ -193,13 +213,42 @@ export const billRecordedRule: Rule = async (op, { db }) => {
         message: `bill number ${billNumber} is already used by this device`,
       }),
   });
+}
+
+export const billRecordedRule: Rule = async (op, { db }) => {
+  await requireNewBill(db, op);
+  await requireDetails(db, op);
+  await requireBillNumber(db, op);
+};
+
+export const openingBillRecordedRule: Rule = async (op, { db }) => {
+  await requireNewBill(db, op);
+  const payload = payloadOf<Pick<BillDetails, 'supplierId' | 'supplierRef'>>(op);
+  await requireSupplier(db, op, payload.supplierId);
+  await requireNewNota(db, op, payload);
+  await requireBillNumber(db, op);
 };
 
 export const billEditedRule: Rule = async (op, { db }) => {
   await requireOpenBill(db, op);
+  if (await isOpeningBill(db, op)) {
+    throw refuse('openingBillFixed', {
+      code: 'INVALID_TRANSITION',
+      details: { entityType: PURCHASING_BILL_ENTITY, entityId: op.entityId },
+    });
+  }
   await requireDetails(db, op);
 };
 
-export const billVoidedRule: Rule = async (op, { db }) => {
+export const billVoidedRule: Rule = async (op, { db, holdsPermission }) => {
   await requireOpenBill(db, op);
+  if (
+    (await isOpeningBill(db, op)) &&
+    !(await holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))
+  ) {
+    throw refuse('openingBillOwners', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: MONEY_PERMISSION.recordAccountMoney },
+    });
+  }
 };

@@ -18,10 +18,13 @@ import {
   editBillInput,
   recordBillHandler,
   recordBillInput,
+  recordOpeningBillHandler,
+  recordOpeningBillInput,
   voidBillHandler,
   voidBillInput,
 } from './bills/commands.js';
 import { BILL_OPERATIONS } from './bills/operations.js';
+import { MONEY_PERMISSION } from '../money/constants.js';
 import { purchasingPaymentsTable } from './payments/applier.js';
 import {
   paySupplierHandler,
@@ -195,6 +198,11 @@ export const purchasingModuleManifest = {
     addNotaPhoto: { permission: P.buy, input: addNotaPhotoInput, handler: addNotaPhotoHandler },
     recordBill: { permission: P.bills, input: recordBillInput, handler: recordBillHandler },
     editBill: { permission: P.bills, input: editBillInput, handler: editBillHandler },
+    recordOpeningBill: {
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      input: recordOpeningBillInput,
+      handler: recordOpeningBillHandler,
+    },
     voidBill: { permission: P.bills, input: voidBillInput, handler: voidBillHandler },
     paySupplier: {
       permission: P.paySuppliers,

@@ -188,6 +188,56 @@ export async function recordBillHandler(
   };
 }
 
+export const recordOpeningBillInput = z
+  .object({
+    supplierId: z.string().min(1),
+    /** The supplier's own nota number, when the nota has one. */
+    supplierRef: zOptionalText(MAX_SUPPLIER_REF),
+    billedOn: zBillDay,
+    dueOn: zBillDay.nullable().default(null),
+    /** What is still owed on it, whole rupiah. */
+    amount: z.number().int().min(1).max(MAX_BILL_CHARGES),
+    note: zOptionalText(MAX_PURCHASING_NOTE),
+  })
+  .strict();
+export type RecordOpeningBillInput = z.input<typeof recordOpeningBillInput>;
+
+/**
+ * A nota the store still owed the supplier when it started on Bolusi: owed and paid like any bill,
+ * with no parts, since they are already counted in the store's stock.
+ */
+export async function recordOpeningBillHandler(
+  input: z.output<typeof recordOpeningBillInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ billId: string; billNumber: string }>> {
+  if (input.dueOn !== null && input.dueOn < input.billedOn) {
+    throw invalid('dueOn', 'due before the bill date');
+  }
+  await requireNewNota(ctx, input, null);
+  const { billNumber } = (await ctx.query(nextBillNumberQuery, { deviceId: ctx.deviceId }))
+    .rows[0]!;
+  const billId = ctx.newId();
+  return {
+    ops: [
+      ctx.op({
+        type: PURCHASING_OP.openingBillRecorded,
+        entityType: PURCHASING_BILL_ENTITY,
+        entityId: billId,
+        payload: {
+          supplierId: input.supplierId,
+          supplierRef: input.supplierRef,
+          billedOn: input.billedOn,
+          dueOn: input.dueOn,
+          amount: input.amount,
+          note: input.note,
+          billNumber,
+        },
+      }),
+    ],
+    result: { billId, billNumber },
+  };
+}
+
 export const editBillInput = zBillDetails.extend({ billId: z.string().min(1) }).strict();
 export type EditBillInput = z.input<typeof editBillInput>;
 
@@ -196,6 +246,7 @@ export async function editBillHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ billId: string }>> {
   const bill = await loadBill(ctx, input.billId);
+  if (bill.lines.length === 0) throw invalid('billId', 'owed before Bolusi: void it instead');
   const payload = await billPayload(ctx, input);
   const unchanged =
     bill.supplierId === payload.supplierId &&

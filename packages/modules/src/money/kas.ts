@@ -75,6 +75,7 @@ export function drawerSourceLine(
  */
 const SYSTEM_ACCOUNT_LABEL: Readonly<Record<string, MoneyKey>> = {
   [SYSTEM_ACCOUNT.ownerCapital]: 'money.method.ownerFunds',
+  [SYSTEM_ACCOUNT.openingBalance]: 'money.method.beforeBolusi',
   [SYSTEM_ACCOUNT.salaries]: 'money.method.fromSalary',
   [SYSTEM_ACCOUNT.expense]: 'money.method.writtenOff',
   [SYSTEM_ACCOUNT.customerDeposits]: 'money.method.customerDeposits',

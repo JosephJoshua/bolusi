@@ -57,6 +57,9 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'billNumberNotThisDevice',
     'billNumberUsed',
     'notaUsed',
+    // A nota owed from before Bolusi (bills/rules.ts).
+    'openingBillFixed',
+    'openingBillOwners',
     'billOtherSupplier',
     'sourceNotUsable',
     'paymentNotFound',

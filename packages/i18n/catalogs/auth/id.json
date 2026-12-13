@@ -1140,6 +1140,7 @@
         "stock": "Persediaan barang",
         "rusak": "Persediaan barang rusak",
         "returns": "Barang retur di supplier",
+        "transit": "Persediaan dalam perjalanan",
         "supplierCredit": "DP pembelian (supplier)",
         "gudangOwed": "Piutang ke toko",
         "suppliers": "Utang usaha (supplier)",
@@ -1176,6 +1177,7 @@
         "stock": "Nilai stok",
         "rusak": "Nilai stok Rusak",
         "returns": "Barang diretur, belum selesai",
+        "transit": "Kiriman belum sampai",
         "suppliers": "DP ke supplier",
         "gudang": "Piutang dari toko",
         "equipment": "Peralatan (setelah penyusutan)"

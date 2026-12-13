@@ -71,6 +71,11 @@ export const PURCHASING_OP = {
   billRecorded: 'purchasing.bill_recorded',
   billEdited: 'purchasing.bill_edited',
   billVoided: 'purchasing.bill_voided',
+  /**
+   * What a store already owed a supplier on one nota when it started on Bolusi: a bill with no
+   * parts, owed and paid like any other. The owners' to record.
+   */
+  openingBillRecorded: 'purchasing.opening_bill_recorded',
   supplierPaid: 'purchasing.supplier_paid',
   supplierPaymentVoided: 'purchasing.supplier_payment_voided',
   returnSent: 'purchasing.return_sent',
