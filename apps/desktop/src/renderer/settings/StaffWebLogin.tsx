@@ -165,7 +165,7 @@ export function useStaffWebLogin({
           <>
             <Button label={t('core.action.back')} onClick={() => setAsking(null)} disabled={busy} />
             <Button
-              label={t('auth.staff.webSave')}
+              label={t(current === null ? 'auth.staff.webGive' : 'auth.staff.webSave')}
               variant="primary"
               onClick={save}
               busy={busy}

@@ -112,7 +112,7 @@ export function WebLoginPage({
   return (
     <StaffShell
       scrollable
-      title={t('auth.staff.webSetTitle', { name: member.name })}
+      title={t('auth.staff.webTitle')}
       onBack={() => {
         if (!busy) onBack();
       }}
@@ -128,7 +128,7 @@ export function WebLoginPage({
       bottomAction={
         read.kind === 'ready' ? (
           <Button
-            label={t('auth.staff.webSave')}
+            label={t(current === null ? 'auth.staff.webGive' : 'auth.staff.webSave')}
             onPress={save}
             busy={busy}
             testID="staff-web-save"
@@ -157,28 +157,32 @@ export function WebLoginPage({
       }
     >
       <View style={styles.form} testID="staff-web">
-        <Text style={styles.lead}>
-          {read.kind === 'ready' && current === null
-            ? t('auth.staff.webSetLead', { name: member.name })
-            : webLoginStatus(read)}
-        </Text>
+        <View style={styles.head}>
+          <Text style={styles.name}>{member.name}</Text>
+          <Text style={styles.lead}>
+            {read.kind === 'ready' && current === null
+              ? t('auth.staff.webSetLead', { name: member.name })
+              : webLoginStatus(read)}
+          </Text>
+        </View>
         {read.kind !== 'ready' ? null : (
           <>
-            <TextInput
-              label={t('auth.enroll.identifierField')}
-              value={login}
-              onChangeText={(next) => {
-                setFailure(null);
-                setLogin(next);
-              }}
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={64}
-              readOnly={current !== null}
-              disabled={busy}
-              errorMessage={attempted ? problems.login : undefined}
-              testID="staff-web-login"
-            />
+            {current !== null ? null : (
+              <TextInput
+                label={t('auth.enroll.identifierField')}
+                value={login}
+                onChangeText={(next) => {
+                  setFailure(null);
+                  setLogin(next);
+                }}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={64}
+                disabled={busy}
+                errorMessage={attempted ? problems.login : undefined}
+                testID="staff-web-login"
+              />
+            )}
             <View>
               <TextInput
                 label={t(
@@ -223,7 +227,9 @@ export function WebLoginPage({
 
 const styles = StyleSheet.create({
   form: { paddingTop: space.md, gap: space.xl },
+  head: { gap: space.xs },
+  name: { ...type.bodyBold, color: color.text },
   lead: { ...type.body, color: color.textMuted },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  edge: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.lg },
+  edge: { alignItems: 'center', marginTop: space.lg },
 });

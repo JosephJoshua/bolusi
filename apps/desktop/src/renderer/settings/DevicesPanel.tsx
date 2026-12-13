@@ -153,6 +153,9 @@ export function DevicesPanel({
               />
             </section>
           )}
+          {loaded.list.waiting.length === 0 ? null : (
+            <h3 className="-mb-2 text-body font-semibold text-text">{t('auth.devices.title')}</h3>
+          )}
           <DeviceRows
             rows={loaded.list.active}
             label={t('auth.devices.title')}
@@ -206,12 +209,14 @@ export function DevicesPanel({
             ? ''
             : t(deciding.approve ? 'auth.devices.approveTitle' : 'auth.devices.refuseTitle', {
                 name: deciding.row.name,
+                person: deciding.row.userName,
               })
         }
         message={
           deciding === null
             ? ''
             : t(deciding.approve ? 'auth.devices.approveBody' : 'auth.devices.refuseBody', {
+                name: deciding.row.name,
                 person: deciding.row.userName,
               })
         }
@@ -314,7 +319,7 @@ function WaitingRows({
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <Button
               label={t('auth.devices.refuse')}
-              variant="dangerText"
+              variant="secondary"
               size="sm"
               disabled={busy}
               aria-label={t('auth.devices.refuseLabel', { name: row.name })}

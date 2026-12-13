@@ -220,8 +220,10 @@ export function DevicesScreen({
           <ConfirmSheet
             title={t(deciding.approve ? 'auth.devices.approveTitle' : 'auth.devices.refuseTitle', {
               name: deciding.row.name,
+              person: deciding.row.userName,
             })}
             message={t(deciding.approve ? 'auth.devices.approveBody' : 'auth.devices.refuseBody', {
+              name: deciding.row.name,
               person: deciding.row.userName,
             })}
             confirmLabel={t(deciding.approve ? 'auth.devices.approve' : 'auth.devices.refuse')}

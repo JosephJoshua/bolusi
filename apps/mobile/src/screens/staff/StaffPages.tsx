@@ -273,15 +273,17 @@ export function PersonForm({
               </View>
             )}
             {web === undefined ? null : (
-              <Rows style={styles.rows}>
-                <ListRow
-                  primaryText={t('auth.staff.webTitle')}
-                  secondaryText={web.status}
-                  onPress={web.onOpen === null || busy ? undefined : web.onOpen}
-                  showChevron={web.onOpen !== null}
-                  testID="staff-edit-web"
-                />
-              </Rows>
+              <View>
+                <Text style={styles.label}>{t('auth.staff.webTitle')}</Text>
+                <Rows style={styles.rows}>
+                  <ListRow
+                    primaryText={web.status}
+                    onPress={web.onOpen === null || busy ? undefined : web.onOpen}
+                    showChevron={web.onOpen !== null}
+                    testID="staff-edit-web"
+                  />
+                </Rows>
+              </View>
             )}
             {/* Destructive, so set apart at the end and confirmed (design guide §2). */}
             <View style={[styles.edge, styles.danger]}>

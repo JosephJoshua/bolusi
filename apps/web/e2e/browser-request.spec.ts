@@ -80,7 +80,7 @@ test('the owner approves it on Perangkat', async () => {
   await shot(ownerPage, 'request-3-perangkat');
   await asked.getByRole('button', { name: 'Setujui' }).click();
   const confirm = ownerPage.getByTestId('desktop.settings.devices.decide');
-  await expect(confirm).toContainText(`menjadi milik ${manager.name}`);
+  await expect(confirm).toContainText(`${manager.name} dapat masuk`);
   await shot(ownerPage, 'request-4-approve');
   await confirm.getByRole('button', { name: 'Setujui' }).click();
   await expect(ownerPage.getByText('sudah disetujui')).toBeVisible({ timeout: 30_000 });
@@ -111,7 +111,7 @@ test('the owner sees the web sign-in under Karyawan', async () => {
     .first()
     .click();
   const web = ownerPage.getByTestId('desktop.staff.edit.web');
-  await expect(web).toContainText(`nama akun ${manager.login}`, { timeout: 30_000 });
+  await expect(web).toContainText(`Nama akun web: ${manager.login}`, { timeout: 30_000 });
   await web.scrollIntoViewIfNeeded();
   await shot(ownerPage, 'request-5-staff');
   await web.getByRole('button', { name: 'Ganti kata sandi' }).click();
