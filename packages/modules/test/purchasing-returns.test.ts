@@ -598,7 +598,7 @@ describe('what returned parts cost', () => {
         entityType: 'inventory_cost',
         entityId: movementId,
         userId: SYSTEM_USER,
-        payload: price,
+        payload: { ...price },
       } as SignedOperation;
       await expect(
         h.checkRule(op, undefined, {
