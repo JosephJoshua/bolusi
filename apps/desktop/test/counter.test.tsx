@@ -1019,7 +1019,8 @@ describe('counter app over demo data', () => {
     spy.mockRestore();
   });
 
-  it('prints on the paper set once in the settings of this PC', async () => {
+  // The demo here has no printers of its own, as in a browser: office paper through the print window.
+  it('prints on the paper set once in the settings of this browser', async () => {
     const frames: HTMLIFrameElement[] = [];
     const append = document.body.append.bind(document.body);
     const spy = vi.spyOn(document.body, 'append').mockImplementation((...nodes) => {
@@ -1037,25 +1038,24 @@ describe('counter app over demo data', () => {
     await screen.findByText('Yohanis Wenda');
     fireEvent.click(byTestId('nav.settings'));
     fireEvent.click(await screen.findByTestId('desktop.settings.nav.computer'));
-    const a4 = await screen.findByTestId('repair.desk.printing.paper.a4');
+    const a5 = await screen.findByTestId('repair.desk.printing.paper.a5');
     await waitFor(() =>
-      expect(
-        byTestId('repair.desk.printing.paper.continuous_half').getAttribute('data-state'),
-      ).toBe('on'),
+      expect(byTestId('repair.desk.printing.paper.a4').getAttribute('data-state')).toBe('on'),
     );
-    fireEvent.click(a4);
-    await waitFor(() => expect(a4.getAttribute('data-state')).toBe('on'));
+    expect(screen.queryByTestId('repair.desk.printing.paper.continuous_half')).toBeNull();
+    fireEvent.click(a5);
+    await waitFor(() => expect(a5.getAttribute('data-state')).toBe('on'));
 
     fireEvent.click(byTestId('nav.repair'));
     await showView('pickup');
     await openTicket('Ester Mandowen');
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
     // The dialog only says the paper; there is nothing to pick at each print.
-    expect((await screen.findByTestId('repair.desk.print.paper')).textContent).toBe('Kertas A4');
-    expect(screen.queryByTestId('repair.desk.print.paper.a4')).toBeNull();
+    expect((await screen.findByTestId('repair.desk.print.paper')).textContent).toBe('Kertas A5');
+    expect(screen.queryByTestId('repair.desk.print.paper.a5')).toBeNull();
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await screen.findByTestId('repair.desk.print.ask');
-    expect(frames[0]?.srcdoc).toContain('size: 210mm 297mm');
+    expect(frames[0]?.srcdoc).toContain('size: 148mm 210mm');
     spy.mockRestore();
   });
 

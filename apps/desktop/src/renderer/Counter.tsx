@@ -301,10 +301,10 @@ interface CounterProps {
   /** This PC's first-run setup waits for this person: it opens first. */
   readonly setupPending?: boolean;
   /**
-   * Whether signing in here asks "Belum absen hari ini"; false in a browser, used away from the
-   * store. The person menu's Absen stays either way.
+   * The web app in a browser, used away from the store: signing in does not ask "Belum absen hari
+   * ini" (the person menu's Absen stays), and Pengaturan names this browser, not a PC.
    */
-  readonly asksClock?: boolean;
+  readonly inBrowser?: boolean;
   /** The setup was finished or put off; absent where there is none to record (the demo). */
   readonly onSetupDone?: (() => void) | undefined;
   /**
@@ -352,7 +352,7 @@ function CounterPages({
   onDraftChange,
   salesKeeping,
   setupPending = false,
-  asksClock = true,
+  inBrowser = false,
   onSetupDone,
   stores,
   visitLanding = null,
@@ -759,6 +759,7 @@ function CounterPages({
       initialPage={settingsSection}
       onOpenSetup={() => setPage({ kind: 'setup' })}
       onRegisterLeaveGuard={registerLeaveGuard}
+      inBrowser={inBrowser}
     />
   );
   const openTicket = (ticketId: string): void => {
@@ -1424,7 +1425,7 @@ function CounterPages({
         </PayRuntimeProvider>
       ) : null}
       {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup. */}
-      {asksClock && showsClock && pay !== null && !clockOpen && page.kind !== 'setup' ? (
+      {!inBrowser && showsClock && pay !== null && !clockOpen && page.kind !== 'setup' ? (
         <PayRuntimeProvider runtime={pay}>
           <ClockAsk key={person.userId} now={Date.now} onClock={() => setClockOpen(true)} />
         </PayRuntimeProvider>

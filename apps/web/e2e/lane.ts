@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
+import { expect, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
 
 const ROOT = join(import.meta.dirname, '../../..');
@@ -51,4 +52,44 @@ export async function startLane(args: readonly string[] = []): Promise<RunningLa
       server.kill('SIGTERM');
     },
   };
+}
+
+/** Saves a screenshot under `BOLUSI_SHOTS` when it is set, after the page has settled. */
+export async function shot(target: Page, name: string): Promise<void> {
+  const dir = process.env.BOLUSI_SHOTS;
+  if (!dir) return;
+  await target.waitForTimeout(800);
+  await target.screenshot({ path: `${dir}/${name}.png` });
+}
+
+/** Signs in to the back office with an account name and password, up to the next step. */
+export async function signIn(
+  target: Page,
+  appUrl: string,
+  login: string,
+  password: string,
+): Promise<void> {
+  await target.goto(appUrl);
+  await expect(target.getByRole('heading', { name: 'Masuk ke Bolusi' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await target.getByLabel('Nama akun').fill(login);
+  await target.getByTestId('enrol.password').fill(password);
+  await target.getByRole('button', { name: 'Masuk' }).click();
+}
+
+/** Picks the person and types their PIN, until the app's menu shows. */
+export async function unlock(target: Page, who: RegExp, pin: string): Promise<void> {
+  await target.getByRole('button', { name: who }).first().click();
+  await target.keyboard.type(pin);
+  await expect(target.getByRole('navigation').first()).toBeVisible({ timeout: 30_000 });
+}
+
+/** The owner registers this browser and opens it with their PIN. */
+export async function ownerBrowser(target: Page, running: RunningLane): Promise<void> {
+  const { credentials } = running.lane;
+  await signIn(target, running.appUrl, credentials.ownerLogin, credentials.oneTimePassword);
+  await target.getByRole('button', { name: /Daftarkan ke/ }).click();
+  await target.getByRole('button', { name: 'Lanjut' }).click();
+  await unlock(target, /Pemilik/, credentials.pin);
 }

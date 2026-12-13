@@ -21,13 +21,25 @@ import type { DevicePrinter, DevicePrinters, RepairPrinting } from './runtime.js
 export type PaperChoice = 'continuous_half' | 'continuous_full' | 'a4' | 'a5' | 'custom';
 
 export const PHONE_PAPERS: readonly PaperChoice[] = ['a4', 'a5', 'custom'];
-export const DESK_PAPERS: readonly PaperChoice[] = [
+/** The counter PC's: its dot-matrix forms and office papers. Screens ask `deskPapers`. */
+export const PC_PAPERS: readonly PaperChoice[] = [
   'continuous_half',
   'continuous_full',
   'a4',
   'a5',
   'custom',
 ];
+
+/** A browser prints through its own dialog onto office paper: no dot-matrix forms. */
+const BROWSER_PAPERS: readonly PaperChoice[] = ['a4', 'a5'];
+
+/**
+ * The papers a PC-style screen offers: the counter PC's dot-matrix forms and office papers, or in a
+ * browser, which has no printers of its own (`printing.printers` absent), office paper only.
+ */
+export function deskPapers(printing: RepairPrinting | undefined): readonly PaperChoice[] {
+  return printing === undefined || printing.printers !== undefined ? PC_PAPERS : BROWSER_PAPERS;
+}
 
 export const PAPER_KEY: Readonly<Record<PaperChoice, RepairKey>> = {
   continuous_half: 'repair.print.paperHalf',

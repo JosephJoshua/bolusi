@@ -3,7 +3,7 @@
 // say it.
 import type { DocumentPrinter } from '../screen-kit/index.js';
 import { tn, type RepairKey } from './i18n.js';
-import { DESK_PAPERS, PHONE_PAPERS, type PaperChoice } from './paper.js';
+import { deskPapers, PHONE_PAPERS, type PaperChoice } from './paper.js';
 import { PrinterProblem, type PrinterProblemReason, type RepairRuntime } from './runtime.js';
 import { outputDocument } from './slip-output.js';
 
@@ -15,9 +15,9 @@ export const PRINTER_PROBLEM_KEY: Readonly<Record<PrinterProblemReason, RepairKe
   bluetoothOff: 'repair.print.problem.bluetoothOff',
 };
 
-/** The counter PC's: its dot-matrix and office papers. Null where this build cannot print. */
+/** The counter PC's: its dot-matrix and office papers, or a browser's office paper. Null where this build cannot print. */
 export function deskDocumentPrinter(runtime: RepairRuntime): DocumentPrinter | null {
-  return documentPrinter(runtime, DESK_PAPERS);
+  return documentPrinter(runtime, deskPapers(runtime.printing));
 }
 
 /** The phone's, through the system's print dialog. Null where this build cannot print. */

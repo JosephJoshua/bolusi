@@ -918,6 +918,7 @@
   "printer": {
     "title": "Printer dan kertas",
     "hint": "Berlaku untuk semua nota dari komputer ini.",
+    "hintBrowser": "Berlaku untuk semua nota dari browser ini. Nota dicetak lewat jendela cetak browser; pilih Simpan sebagai PDF untuk menyimpannya.",
     "printer": "Printer",
     "refresh": "Cari printer kembali",
     "none": "Belum ada printer di komputer ini. Pasang printer di Windows, lalu cari kembali.",

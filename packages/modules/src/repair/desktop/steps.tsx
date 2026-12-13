@@ -78,7 +78,7 @@ import { PartSearchList } from '../../inventory/desktop/UsedParts.js';
 import type { ItemRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { usePartSearch } from '../../inventory/take-part.js';
-import { DESK_PAPERS, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
+import { deskPapers, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 import { logSlipPrinted, outputSlip } from '../slip-output.js';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -2026,7 +2026,8 @@ export function PrintDialog({
   const slips = printableSlips(ticket);
   // Once the phone is ready, the bill is what the counter is likeliest to print.
   const [slip, setSlip] = useState<SlipKind>(slips[slips.length - 1]!);
-  const { paper } = useDevicePaper(printing, DESK_PAPERS);
+  const papers = deskPapers(printing);
+  const { paper } = useDevicePaper(printing, papers);
   const { state: printers, choose } = useDevicePrinters(printing.printers);
   const [problem, catchProblem, clearProblem] = usePrinterProblem();
   const [asking, setAsking] = useState(false);
@@ -2047,7 +2048,7 @@ export function PrintDialog({
 
   const print = (): void => {
     void runner
-      .run(() => catchProblem(outputSlip(runtime, printing, ticket, slip, DESK_PAPERS, 'print')))
+      .run(() => catchProblem(outputSlip(runtime, printing, ticket, slip, papers, 'print')))
       .then((outcome) => {
         if (outcome === 'unconfirmed') setAsking(true);
         else if (outcome === 'done') onDone();

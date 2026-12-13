@@ -3,7 +3,14 @@
 // the Manajer's browser carries on to the PIN by itself. The owner sees the sign-in under Karyawan.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-import { startLane, type Lane, type RunningLane } from './lane.js';
+import {
+  shot,
+  signIn as signInAt,
+  startLane,
+  unlock as unlockWith,
+  type Lane,
+  type RunningLane,
+} from './lane.js';
 
 let running: RunningLane;
 let lane: Lane;
@@ -31,28 +38,10 @@ test.afterAll(async () => {
   await running?.close();
 });
 
-async function shot(target: Page, name: string): Promise<void> {
-  const dir = process.env.BOLUSI_SHOTS;
-  if (!dir) return;
-  await target.waitForTimeout(800);
-  await target.screenshot({ path: `${dir}/${name}.png` });
-}
-
-async function signIn(target: Page, login: string, password: string): Promise<void> {
-  await target.goto(running.appUrl);
-  await expect(target.getByRole('heading', { name: 'Masuk ke Bolusi' })).toBeVisible({
-    timeout: 30_000,
-  });
-  await target.getByLabel('Nama akun').fill(login);
-  await target.getByTestId('enrol.password').fill(password);
-  await target.getByRole('button', { name: 'Masuk' }).click();
-}
-
-async function unlock(target: Page, who: RegExp): Promise<void> {
-  await target.getByRole('button', { name: who }).first().click();
-  await target.keyboard.type(lane.credentials.pin);
-  await expect(target.getByRole('navigation').first()).toBeVisible({ timeout: 30_000 });
-}
+const signIn = (target: Page, login: string, password: string): Promise<void> =>
+  signInAt(target, running.appUrl, login, password);
+const unlock = (target: Page, who: RegExp): Promise<void> =>
+  unlockWith(target, who, lane.credentials.pin);
 
 test('the Manajer asks for their browser and waits for the owner', async () => {
   await signIn(rinaPage, manager.login, manager.password);

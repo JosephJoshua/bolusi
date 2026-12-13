@@ -52,6 +52,7 @@ export function CameraDialog({
   onClose,
   /** Shown under the camera's problem, such as "Pakai HP" to take it on a phone instead. */
   fallback,
+  aside,
   testId = 'camera',
 }: {
   readonly open: boolean;
@@ -61,6 +62,8 @@ export function CameraDialog({
   readonly onUse: (photo: Blob) => Promise<void>;
   readonly onClose: () => void;
   readonly fallback?: React.ReactNode;
+  /** Beside the shoot button while the camera is live, such as "Pilih dari file". */
+  readonly aside?: React.ReactNode;
   readonly testId?: string;
 }): React.JSX.Element {
   const webcam = useWebcam({ open, ideal: IDEAL });
@@ -138,10 +141,11 @@ export function CameraDialog({
                 icon={SwitchCamera}
                 label={labels.switchCamera}
                 onClick={webcam.switchCamera}
-                className="mr-auto"
+                className={aside === undefined ? 'mr-auto' : undefined}
                 data-testid={`${testId}.switch`}
               />
             ) : null}
+            {aside === undefined ? null : <div className="mr-auto">{aside}</div>}
             <Button
               label={labels.shoot}
               icon={Camera}

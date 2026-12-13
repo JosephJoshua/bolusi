@@ -20,7 +20,7 @@ import { useState, type ReactNode } from 'react';
 import { useActionRunner } from '../../screen-kit/index.js';
 import { tn } from '../i18n.js';
 import {
-  DESK_PAPERS,
+  deskPapers,
   PAPER_KEY,
   paperRangeHint,
   useCustomPaperForm,
@@ -36,7 +36,8 @@ import { PrinterProblemBanner, usePrinterProblem } from './parts.js';
 export function PrintSettings(): React.JSX.Element | null {
   const runtime = useRepairRuntime();
   const printing = runtime.printing;
-  const paper = useDevicePaper(printing, DESK_PAPERS);
+  const papers = deskPapers(printing);
+  const paper = useDevicePaper(printing, papers);
   const { state, choose, reload } = useDevicePrinters(printing?.printers);
   const runner = useActionRunner();
   const [problem, catchProblem, clearProblem] = usePrinterProblem();
@@ -53,7 +54,7 @@ export function PrintSettings(): React.JSX.Element | null {
     setSent(false);
     clearProblem();
     void runner
-      .run(() => catchProblem(outputTestPage(runtime, printing, DESK_PAPERS)))
+      .run(() => catchProblem(outputTestPage(runtime, printing, papers)))
       .then((outcome) => setSent(outcome === 'done'));
   };
 
@@ -76,7 +77,11 @@ export function PrintSettings(): React.JSX.Element | null {
           )
         }
       >
-        <p className="-mt-2 text-small text-text-muted">{tn('repair.printer.hint')}</p>
+        <p className="-mt-2 text-small text-text-muted">
+          {tn(
+            printing.printers === undefined ? 'repair.printer.hintBrowser' : 'repair.printer.hint',
+          )}
+        </p>
         {printing.printers === undefined ? null : (
           <Group label={tn('repair.printer.printer')}>
             {state.kind === 'loading' ? (
@@ -129,7 +134,7 @@ export function PrintSettings(): React.JSX.Element | null {
         <Group label={tn('repair.print.paper')}>
           <Segmented
             label={tn('repair.print.paper')}
-            options={DESK_PAPERS.map((value) => ({ value, label: tn(PAPER_KEY[value]) }))}
+            options={papers.map((value) => ({ value, label: tn(PAPER_KEY[value]) }))}
             value={paper.choice}
             onChange={(next) => {
               setSent(false);

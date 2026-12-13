@@ -85,6 +85,7 @@ import { windowHandoff } from './phone-handoff.js';
 import type { PcCapture } from './capture.js';
 import { useDecisionPrompt, type ApprovalPinPort, type ConfirmingOwner } from './approval-pin.js';
 import { createCoreRepairRuntime } from './core-runtime.js';
+import { printersBridge } from './print.js';
 import type { SettingsAccess } from './settings/access.js';
 import { Counter } from './Counter.js';
 import {
@@ -112,7 +113,10 @@ const CAPTURE_KEEPS_AWAKE_MS = 15 * 60_000;
 
 export function App(): React.JSX.Element {
   // The webcam, signature and phone dialogs, once for the window; leaving the counter backs out.
-  const [dialogs] = useState(() => createCaptureDialogs(windowHandoff()));
+  // A browser (the web app) has no printers of its own, and is used away from the store.
+  const [dialogs] = useState(() =>
+    createCaptureDialogs(windowHandoff(), { filesAlways: printersBridge() === undefined }),
+  );
   useReportBusy();
   return (
     <>
@@ -680,7 +684,7 @@ function LiveCounter({
           storeKind={state.deviceInfo?.storeKind ?? 'store'}
           person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
           nameOf={nameOf}
-          asksClock={!web}
+          inBrowser={web}
           menuItems={[
             // A personal browser has its one person: no one to switch to, and "Keluar" erases it.
             ...(web

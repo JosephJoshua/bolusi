@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys a git ref of JosephJoshua/bolusi (docs/production.md "Deploy"):
 #   deploy.sh <tag, branch or commit> [--build-only]
-# Builds the server and the customer web page, backs up, migrates, installs the units and the
+# Builds the server, the customer web page and the back office, backs up, migrates, installs the units and the
 # Caddyfile from this checkout, restarts the server and waits until it answers. --build-only
 # stops after the build (a fresh host restoring a backup needs the tools before the database).
 . "$(dirname "$0")/lib.sh"
@@ -21,10 +21,13 @@ commit=$(as_app git rev-parse --verify "origin/$ref^{commit}" 2>/dev/null ||
 as_app git checkout --quiet --detach "$commit"
 
 echo "== installing and building $(as_app git log -1 --format='%h %s')"
-# Only what the server, its migrations and the web page need: no phone or PC app dependencies.
+# Only what the server, its migrations and the web pages need: no phone app dependencies. The back
+# office (apps/web's /app build) runs the PC's screens and core, so their packages are built too.
 as_app pnpm install --frozen-lockfile --config.engine-strict=false \
   --filter bolusi --filter '@bolusi/server...' --filter '@bolusi/db-server...' --filter '@bolusi/web...'
-as_app pnpm exec tsc -b apps/server/tsconfig.build.json packages/ui-web/tsconfig.build.json
+as_app pnpm exec tsc -b apps/server/tsconfig.build.json packages/ui-web/tsconfig.build.json \
+  packages/device/tsconfig.build.json packages/db-client/tsconfig.build.json \
+  packages/modules/tsconfig.desktop.json
 as_app pnpm --filter @bolusi/web build
 if [ "${2:-}" = --build-only ]; then
   echo "built $(as_app git log -1 --format='%h %s')"
