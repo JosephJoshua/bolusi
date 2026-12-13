@@ -342,6 +342,7 @@
     "price": "Harga satuan",
     "lineAmount": "{qty} × {price} = {amount}",
     "charges": "Ongkir & biaya lain",
+    "openingAmount": "Utang sebelum Bolusi",
     "subtotal": "Harga barang",
     "total": "Total",
     "note": "Catatan",

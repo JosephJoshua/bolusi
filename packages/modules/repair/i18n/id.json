@@ -1556,5 +1556,102 @@
   "everywhere": {
     "tickets": "Servisan",
     "customers": "Pelanggan"
+  },
+  "opening": {
+    "title": "Mulai menggunakan Bolusi",
+    "help": "Catat utang, bon, titipan, dan kasbon yang sudah ada sebelum Bolusi, agar Kas, Belanja, dan Gaji mulai dari angka yang benar. Tidak ada uang yang masuk atau keluar laci.",
+    "link": "Utang dan titipan sebelum Bolusi",
+    "section": {
+      "supplier": "Utang ke supplier",
+      "bon": "Bon pelanggan",
+      "deposit": "Titipan pelanggan",
+      "kasbon": "Kasbon karyawan"
+    },
+    "kind": {
+      "supplier": "Utang supplier",
+      "bon": "Bon",
+      "deposit": "Titipan",
+      "kasbon": "Kasbon"
+    },
+    "owedTotal": "Sisa {amount}",
+    "heldTotal": "Disimpan {amount}",
+    "empty": "Belum ada.",
+    "state": {
+      "settled": "Lunas",
+      "cancelled": "Dibatalkan"
+    },
+    "left": "Sisa {amount}",
+    "fact": {
+      "nota": "Nota {ref}",
+      "due": "Jatuh tempo {date}",
+      "installment": "Cicilan {amount} per gaji"
+    },
+    "cancel": "Batalkan catatan",
+    "cancelBody": "Catatan ini tidak lagi dihitung di Kas, Belanja, atau Gaji, dan dapat dicatat lagi melalui impor.",
+    "cancelReason": "Alasan",
+    "cancelled": "Catatan dibatalkan.",
+    "cannotCancel": "Sudah ada yang dibayar atau terpakai, jadi catatan ini tidak dapat dibatalkan.",
+    "import": "Impor dari Excel",
+    "pickBody": "Pilih file .xlsx atau .csv dengan kolom seperti pada contoh, satu baris untuk tiap utang, bon, titipan, atau kasbon.",
+    "pick": "Pilih file",
+    "example": "Unduh contoh",
+    "exampleTitle": "Contoh sebelum Bolusi",
+    "reading": "Membaca file…",
+    "problem": {
+      "notRead": "File ini tidak dapat dibaca. Simpan sebagai .xlsx atau .csv, lalu coba lagi.",
+      "noHeader": "Baris judul dengan kolom Jenis dan Jumlah tidak ditemukan.",
+      "noRows": "File ini belum berisi data."
+    },
+    "group": {
+      "add": "Akan dicatat",
+      "exists": "Sudah ada",
+      "fix": "Perlu diperbaiki",
+      "renamed": "Nama berbeda di Bolusi"
+    },
+    "row": "Baris {row}",
+    "skip": {
+      "unknownKind": "Jenis tidak dikenali. Tulis utang supplier, bon, titipan, atau kasbon.",
+      "noName": "Nama belum diisi.",
+      "noAmount": "Jumlah belum diisi.",
+      "noPhone": "Nomor HP pelanggan belum diisi.",
+      "noNota": "Nomor nota belum diisi.",
+      "noDue": "Jatuh tempo belum diisi.",
+      "badDate": "Tanggal tidak terbaca. Tulis seperti 31/12/2026.",
+      "dueBeforeDate": "Jatuh tempo sebelum tanggal nota.",
+      "installmentAboveAmount": "Cicilan melebihi jumlah kasbon.",
+      "noEmployee": "Karyawan dengan nama ini tidak ditemukan.",
+      "twice": "Sama dengan baris lain di atasnya.",
+      "exists": "Sudah dicatat sebelumnya."
+    },
+    "run": "Catat {count} data",
+    "progress": "Mencatat {done} dari {total}…",
+    "saved": "{count} data dicatat.",
+    "refused": "{count} tidak dapat dicatat",
+    "kasbonReason": "Kasbon sebelum Bolusi",
+    "col": {
+      "kind": "Jenis",
+      "name": "Nama",
+      "phone": "HP",
+      "nota": "No nota",
+      "date": "Tanggal",
+      "amount": "Jumlah",
+      "due": "Jatuh tempo",
+      "installment": "Cicilan",
+      "note": "Catatan"
+    },
+    "importAgain": "Impor file lain",
+    "cancelReasonMissing": "Tulis alasan terlebih dahulu.",
+    "discard": {
+      "title": "Buang alasan?",
+      "message": "Alasan yang sudah ditulis akan hilang.",
+      "confirm": "Buang",
+      "keep": "Lanjutkan mengisi"
+    },
+    "none": "Belum ada yang dicatat.",
+    "rows": "{count} baris",
+    "newSuppliers": "{count} supplier baru",
+    "newCustomers": "{count} pelanggan baru",
+    "noCash": "Tidak ada uang yang masuk atau keluar laci.",
+    "savedAs": "Dicatat untuk {name}, pemilik nomor ini di Bolusi."
   }
 }

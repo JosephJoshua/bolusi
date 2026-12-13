@@ -63,6 +63,7 @@ import { PAY_OPERATIONS } from './operations.js';
 import {
   bpjsSettingQuery,
   kasbonBalancesQuery,
+  openingKasbonsQuery,
   kasbonQuery,
   repaymentsByIdQuery,
   payPeopleQuery,
@@ -214,6 +215,7 @@ export const payModuleManifest = {
     payPerson: payPersonQuery,
     kasbon: kasbonQuery,
     kasbonBalances: kasbonBalancesQuery,
+    openingKasbons: openingKasbonsQuery,
     repaymentsById: repaymentsByIdQuery,
     bpjsSetting: bpjsSettingQuery,
     attendanceSetting: attendanceSettingQuery,

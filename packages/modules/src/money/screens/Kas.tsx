@@ -81,6 +81,8 @@ export interface KasBoardProps {
   readonly onPositions?: (() => void) | undefined;
   /** Peralatan dan pinjaman, beside Posisi kas: what else the owners have and owe. */
   readonly onBooks?: (() => void) | undefined;
+  /** What the store owed and was owed before Bolusi (owners), worded by the place that opens it. */
+  readonly beforeBolusi?: KasLink | undefined;
   /** Said at the top once something was asked of an owner from here; pressing it clears it. */
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
@@ -88,6 +90,13 @@ export interface KasBoardProps {
   readonly sections?: React.ReactNode;
   /** A tablet beside another pane shows no header of its own; absent on a phone. */
   readonly testID?: string | undefined;
+}
+
+/** A row under Kas's own links that opens a page another place owns. */
+export interface KasLink {
+  readonly label: string;
+  readonly caption: string;
+  readonly onPress: () => void;
 }
 
 export function KasBoard({
@@ -102,6 +111,7 @@ export function KasBoard({
   onChecks,
   onPositions,
   onBooks,
+  beforeBolusi,
   notice,
   onClearNotice,
   sections,
@@ -410,6 +420,7 @@ export function KasBoard({
               onHistory={mayRead ? onHistory : undefined}
               onPositions={mayRead ? onPositions : undefined}
               onBooks={onBooks}
+              beforeBolusi={beforeBolusi}
               checks={showChecks && toCheck !== null ? toCheck : null}
               onChecks={onChecks}
               testID={testID}
@@ -542,6 +553,7 @@ function KasLinks({
   onHistory,
   onPositions,
   onBooks,
+  beforeBolusi,
   checks,
   onChecks,
   leading = false,
@@ -551,6 +563,7 @@ function KasLinks({
   readonly onHistory: (() => void) | undefined;
   readonly onPositions: (() => void) | undefined;
   readonly onBooks?: (() => void) | undefined;
+  readonly beforeBolusi?: KasLink | undefined;
   /** Payments an owner still has to find on the statement: listed only while some wait. */
   readonly checks: PaymentChecksCount | null;
   readonly onChecks: (() => void) | undefined;
@@ -564,6 +577,7 @@ function KasLinks({
     onHistory === undefined &&
     onPositions === undefined &&
     onBooks === undefined &&
+    beforeBolusi === undefined &&
     checks === null
   ) {
     return null;
@@ -633,6 +647,15 @@ function KasLinks({
             secondaryText={tm('money.book.summary')}
             onPress={onBooks}
             testID={`${testID}.books`}
+          />
+        )}
+        {beforeBolusi === undefined ? null : (
+          <ListRow
+            bleed={bleed}
+            primaryText={beforeBolusi.label}
+            secondaryText={beforeBolusi.caption}
+            onPress={beforeBolusi.onPress}
+            testID={`${testID}.beforeBolusi`}
           />
         )}
       </Rows>

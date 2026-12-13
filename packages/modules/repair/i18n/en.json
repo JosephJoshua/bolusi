@@ -1556,5 +1556,102 @@
   "everywhere": {
     "tickets": "Servisan",
     "customers": "Customers"
+  },
+  "opening": {
+    "title": "Start using Bolusi",
+    "help": "Record debts, bon, deposits and kasbon from before Bolusi, so Kas, Belanja and Gaji start from the right figures. No money goes in or out of the drawer.",
+    "link": "Debts and deposits from before Bolusi",
+    "section": {
+      "supplier": "Owed to suppliers",
+      "bon": "Customer bon",
+      "deposit": "Customer deposits",
+      "kasbon": "Employee kasbon"
+    },
+    "kind": {
+      "supplier": "Supplier debt",
+      "bon": "Bon",
+      "deposit": "Deposit",
+      "kasbon": "Kasbon"
+    },
+    "owedTotal": "{amount} left",
+    "heldTotal": "{amount} held",
+    "empty": "None yet.",
+    "state": {
+      "settled": "Settled",
+      "cancelled": "Cancelled"
+    },
+    "left": "{amount} left",
+    "fact": {
+      "nota": "Nota {ref}",
+      "due": "Due {date}",
+      "installment": "{amount} off each pay"
+    },
+    "cancel": "Cancel entry",
+    "cancelBody": "This entry no longer counts in Kas, Belanja or Gaji, and can be entered again by import.",
+    "cancelReason": "Reason",
+    "cancelled": "Entry cancelled.",
+    "cannotCancel": "Some of it is already paid or used, so this entry cannot be cancelled.",
+    "import": "Import from Excel",
+    "pickBody": "Pick an .xlsx or .csv file with the columns of the example, one row for each debt, bon, deposit or kasbon.",
+    "pick": "Pick a file",
+    "example": "Download an example",
+    "exampleTitle": "Before Bolusi example",
+    "reading": "Reading the file…",
+    "problem": {
+      "notRead": "This file cannot be read. Save it as .xlsx or .csv, then try again.",
+      "noHeader": "No heading row with the Jenis and Jumlah columns was found.",
+      "noRows": "This file has no rows yet."
+    },
+    "group": {
+      "add": "To be recorded",
+      "exists": "Already recorded",
+      "fix": "Needs fixing",
+      "renamed": "Named differently in Bolusi"
+    },
+    "row": "Row {row}",
+    "skip": {
+      "unknownKind": "Unknown kind. Write utang supplier, bon, titipan or kasbon.",
+      "noName": "The name is empty.",
+      "noAmount": "The amount is empty.",
+      "noPhone": "The customer’s phone number is empty.",
+      "noNota": "The nota number is empty.",
+      "noDue": "The due date is empty.",
+      "badDate": "A date cannot be read. Write it like 31/12/2026.",
+      "dueBeforeDate": "The due date is before the nota date.",
+      "installmentAboveAmount": "The installment is more than the kasbon.",
+      "noEmployee": "No employee has this name.",
+      "twice": "Same as a row above it.",
+      "exists": "Recorded before."
+    },
+    "run": "Record {count} rows",
+    "progress": "Recording {done} of {total}…",
+    "saved": "{count} rows recorded.",
+    "refused": "{count} could not be recorded",
+    "kasbonReason": "Kasbon from before Bolusi",
+    "col": {
+      "kind": "Jenis",
+      "name": "Nama",
+      "phone": "HP",
+      "nota": "No nota",
+      "date": "Tanggal",
+      "amount": "Jumlah",
+      "due": "Jatuh tempo",
+      "installment": "Cicilan",
+      "note": "Catatan"
+    },
+    "importAgain": "Import another file",
+    "cancelReasonMissing": "Write the reason first.",
+    "discard": {
+      "title": "Discard the reason?",
+      "message": "The reason you typed will be lost.",
+      "confirm": "Discard",
+      "keep": "Keep writing"
+    },
+    "none": "Nothing entered yet.",
+    "rows": "{count} rows",
+    "newSuppliers": "{count} new suppliers",
+    "newCustomers": "{count} new customers",
+    "noCash": "No money goes into or out of the drawer.",
+    "savedAs": "Entered for {name}, who has this number in Bolusi."
   }
 }

@@ -3,13 +3,15 @@
  * cancellation fees (`cancelFees`), when a phone left in the store is flagged (`uncollectedDays`),
  * what the slips print (`printSettings`), this phone's paper (`printPaper`, anyone who prints),
  * its Bluetooth receipt printer (`receiptPrinter`),
- * and the main owner's search words (`searchWords`). Like `RepairHome` it binds the runtime provider and publishes the
+ * the main owner's search words (`searchWords`), and "Mulai menggunakan Bolusi" (`openingKit`, opened
+ * from Kas). Like `RepairHome` it binds the runtime provider and publishes the
  * surface's back/leave to the shell, so hardware back and a header tap go through the screen's
  * discard confirm instead of dropping edits.
  */
 import {
   CancelFeesScreen,
   IntakeOptionsScreen,
+  OpeningKitScreen,
   PaperScreen,
   PrintSettingsScreen,
   RepairRuntimeProvider,
@@ -30,7 +32,8 @@ export type RepairSettingsPage =
   | 'printSettings'
   | 'printPaper'
   | 'receiptPrinter'
-  | 'searchWords';
+  | 'searchWords'
+  | 'openingKit';
 
 export interface RepairSettingsRouteProps {
   readonly page: RepairSettingsPage;
@@ -54,7 +57,13 @@ export function RepairSettingsRoute({
 
   return (
     <RepairRuntimeProvider runtime={runtime}>
-      {page === 'intakeOptions' ? (
+      {page === 'openingKit' ? (
+        <OpeningKitScreen
+          chrome={{ syncChip, avatar: null }}
+          onClose={onClose}
+          onRegisterStepBack={registerStepBack}
+        />
+      ) : page === 'intakeOptions' ? (
         <IntakeOptionsScreen
           chrome={{ syncChip, avatar: null }}
           onClose={onClose}

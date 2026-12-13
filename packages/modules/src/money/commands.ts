@@ -330,7 +330,7 @@ export const openDepositInput = z
 export type OpenDepositInput = z.input<typeof openDepositInput>;
 
 /**
- * "Mulai pakai Bolusi": money a customer had left with the store before it started with Bolusi,
+ * "Mulai menggunakan Bolusi": money a customer had left with the store before it started with Bolusi,
  * held for them from the opening balance, to spend or take back like any Titipan.
  */
 export function openDepositHandler(

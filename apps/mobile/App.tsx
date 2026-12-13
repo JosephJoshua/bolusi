@@ -201,6 +201,7 @@ import {
   payRuntimeOf,
   phoneDocumentPrinter,
   salesRuntimeOf,
+  canUseOpeningKit,
   tn,
   whatsAppAppUrl,
   whatsAppUrl,
@@ -1147,6 +1148,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
   const canManageCategories = moneyRuntime !== null && managesCategories(moneyRuntime);
   const canKeepBooks = moneyRuntime !== null && keepsBooks(moneyRuntime);
+  const canOpeningKit = props.repair !== undefined && canUseOpeningKit(props.repair);
   const salesRuntime = useMemo(
     () => (props.repair === undefined ? null : salesRuntimeOf(props.repair)),
     [props.repair],
@@ -2295,7 +2297,8 @@ export default function App(props: AppProps): React.JSX.Element {
                       shellZone.route === 'printSettings' ||
                       shellZone.route === 'printPaper' ||
                       shellZone.route === 'receiptPrinter' ||
-                      shellZone.route === 'searchWords') &&
+                      shellZone.route === 'searchWords' ||
+                      shellZone.route === 'openingKit') &&
                     props.repair !== undefined
                   ) {
                     return (
@@ -2303,7 +2306,10 @@ export default function App(props: AppProps): React.JSX.Element {
                         page={shellZone.route}
                         runtime={props.repair}
                         syncChip={routeSyncChip}
-                        onClose={backToSettings}
+                        // "Mulai pakai Bolusi" opens from Kas, so it closes back there.
+                        onClose={
+                          shellZone.route === 'openingKit' ? () => setRoute('home') : backToSettings
+                        }
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />
                     );
@@ -2959,6 +2965,15 @@ export default function App(props: AppProps): React.JSX.Element {
                                               ? () => setRoute('moneyBooks')
                                               : undefined
                                           }
+                                          beforeBolusi={
+                                            canOpeningKit && !visiting
+                                              ? {
+                                                  label: tn('repair.opening.title'),
+                                                  caption: tn('repair.opening.link'),
+                                                  onPress: () => setRoute('openingKit'),
+                                                }
+                                              : undefined
+                                          }
                                         />
                                       </ShellTabsProvider>
                                     </View>
@@ -3245,6 +3260,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'paymentMethods',
   'moneyCategories',
   'moneyBooks',
+  'openingKit',
   'priceCategories',
   'warranties',
   'cashRounding',
