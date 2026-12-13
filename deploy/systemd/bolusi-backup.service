@@ -1,0 +1,12 @@
+[Unit]
+Description=Bolusi encrypted off-site backup
+After=postgresql.service
+Requires=postgresql.service
+OnFailure=bolusi-alert@%n.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/bolusi/backup.env
+ExecStart=/srv/bolusi/app/deploy/backup.sh
+Nice=10
+IOSchedulingClass=idle

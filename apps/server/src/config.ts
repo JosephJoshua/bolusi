@@ -62,6 +62,9 @@ const zConfig = z.object({
   AI_GEMINI_FREE_API_KEY: z.string().min(1).optional(),
   AI_QWEN_FREE_API_KEY: z.string().min(1).optional(),
   AI_RP_PER_USD: z.coerce.number().positive().optional(),
+  // OPTIONAL. Where error alerts go (alerts.ts): an https URL taking a plain-text POST, such as an
+  // ntfy.sh topic. Unset = errors reach the journal only.
+  ALERT_URL: z.url({ protocol: /^https$/ }).optional(),
 });
 
 export type ServerConfig = {
@@ -85,6 +88,8 @@ export type ServerConfig = {
   readonly publicUrl?: string;
   /** Tenants allowed Xendit test mode (`QRIS_TEST_TENANTS`); absent = none. */
   readonly qrisTestTenants?: readonly string[];
+  /** Where error alerts are POSTed; absent ⇒ none are sent. */
+  readonly alertUrl?: string;
   /** Present when at least one AI provider key is set. */
   readonly ai?: {
     readonly geminiApiKey?: string;
@@ -146,6 +151,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       ? {}
       : { expoAccessToken: parsed.data.EXPO_ACCESS_TOKEN }),
     ...(parsed.data.WEB_DIR === undefined ? {} : { webDir: parsed.data.WEB_DIR }),
+    ...(parsed.data.ALERT_URL === undefined ? {} : { alertUrl: parsed.data.ALERT_URL }),
     ...(parsed.data.APP_UPDATES_REPO === undefined
       ? {}
       : { appUpdatesRepo: parsed.data.APP_UPDATES_REPO }),

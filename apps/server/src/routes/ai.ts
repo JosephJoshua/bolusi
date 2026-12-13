@@ -105,10 +105,10 @@ import {
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
-import { LocalDiskBlobStore, streamToBytes, type BlobStore } from '../media/blob-store.js';
+import { streamToBytes, type BlobStore } from '../media/blob-store.js';
 import { mayReadMedia } from '../media/reads.js';
 import { personalDeviceReadSet } from '../sync/read-set.js';
-import { resolveMediaStorageDir } from '../media/config.js';
+import { mediaBlobStore } from '../media/config.js';
 import { appendAudit } from '../identity/audit.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
@@ -147,7 +147,7 @@ const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export function createAiRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
-  const blobStore: BlobStore = new LocalDiskBlobStore(resolveMediaStorageDir());
+  const blobStore: BlobStore = mediaBlobStore();
 
   /**
    * The stores the acting person may ask AI about, and a reader of the stores where they may also
