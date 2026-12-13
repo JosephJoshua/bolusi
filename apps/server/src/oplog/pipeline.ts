@@ -61,7 +61,7 @@ import {
   sealDecisionSessions,
   type DecisionProofs,
 } from './steps/decision.js';
-import { asTheyWere, departureHolding, holdOp } from './steps/departed.js';
+import { asTheyWere, departureHolding, HELD_FOR_OWNER_REASON, holdOp } from './steps/departed.js';
 import { checkPermission, createAuthorLookup } from './steps/permission.js';
 import type { Departure } from '../identity/departures.js';
 import { checkRules, deviceKnewUntil } from './steps/rules.js';
@@ -471,7 +471,12 @@ async function judgeBatch(
         // them may do, after they made it (identity/departures.ts): kept for the owner.
         const holding =
           held === null ? await departureHolding(db, op, device, deps.registry, authors) : null;
-        await refuse(op, 'PERMISSION_DENIED', permission.reason);
+        // A held op tells its device so, so its author does not record it a second time.
+        await refuse(
+          op,
+          'PERMISSION_DENIED',
+          holding === null ? permission.reason : HELD_FOR_OWNER_REASON,
+        );
         if (holding !== null) {
           await holdOp(db, op, device, deps.now());
           heldNow.add(op.id);

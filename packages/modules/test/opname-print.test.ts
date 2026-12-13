@@ -23,6 +23,7 @@ function line(over: Partial<OpnameSheetLine> & { itemId: string; name: string })
     countedAt: null,
     recount: false,
     recountFrom: null,
+    sentBackFrom: null,
     ...over,
   };
 }

@@ -14,6 +14,7 @@ import {
   settleInput,
   settleMode,
   settleProblem,
+  settleCountSet,
   settleStart,
   type SendDraft,
   type SettleCounts,
@@ -110,7 +111,7 @@ export function useSettleTransfer(
     runner,
     counts,
     set: (outcome, itemId, qty) =>
-      setCounts((now) => ({ ...now, [outcome]: { ...now[outcome], [itemId]: qty } })),
+      setCounts((now) => settleCountSet(transfer, now, outcome, itemId, qty)),
     reason,
     setReason,
     over: settleMode(transfer) === 'over',

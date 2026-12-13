@@ -216,3 +216,40 @@ export async function readCancelFeesLow(
     }),
   );
 }
+
+/** A servisan a part was taken for after another device cancelled it (`repair:part_after_cancel`). */
+export interface PartAfterCancel {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** The parts still out on it, with how many: what goes back to the shelf. */
+  readonly parts: readonly { readonly name: string; readonly out: number }[];
+  /** Who took the latest part and when; the cancel's time when the take can no longer be read. */
+  readonly by: string | null;
+  readonly at: number;
+}
+
+/** The cancelled servisan parts were taken for afterwards, with the parts still out on each. */
+export async function readPartsAfterCancel(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly PartAfterCancel[] | null> {
+  const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.partAfterCancel);
+  if (flagged === null) return null;
+  return Promise.all(
+    flagged.map(async ({ conflict, ticket }) => {
+      const used = (
+        await rt.inventory?.query('partsForUse', { useKind: 'repair_ticket', useId: ticket.id })
+      )?.rows[0];
+      const take = used?.movements.find((movement) => movement.qty < 0);
+      return {
+        conflictId: conflict.id,
+        ticket,
+        parts: (used?.parts ?? [])
+          .filter((part) => part.out > 0)
+          .map((part) => ({ name: part.name, out: part.out })),
+        by: take?.userName ?? null,
+        at: take?.at ?? ticket.cancelledAt ?? conflict.detectedAt,
+      };
+    }),
+  );
+}

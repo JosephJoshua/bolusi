@@ -1258,6 +1258,12 @@
       "price": "Harga servis {amount}",
       "storeFee": "Biaya toko {amount}"
     },
+    "partAfterCancel": {
+      "title": "Sparepart diambil setelah batal",
+      "note": "Kembalikan ke stok atau buka lagi servisannya.",
+      "returned": "Sparepart sudah dikembalikan",
+      "takenAt": "Diambil"
+    },
     "accessoryRemoved": {
       "title": "Kelengkapan dihapus"
     },

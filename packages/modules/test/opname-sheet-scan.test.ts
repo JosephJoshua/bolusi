@@ -31,6 +31,7 @@ function part(itemId: string, name: string, categoryId: string | null = 'lcd'): 
     countedAt: null,
     recount: false,
     recountFrom: null,
+    sentBackFrom: null,
   };
 }
 
@@ -158,7 +159,9 @@ describe('a photographed count sheet', () => {
 
   test('a part waiting for someone else’s recount is not counted by this person', () => {
     const lines = LINES.map((l) =>
-      l.itemId === 'ip11' ? { ...l, recount: true, recountFrom: 'u1', counted: 4 } : l,
+      l.itemId === 'ip11'
+        ? { ...l, recount: true, recountFrom: 'u1', sentBackFrom: 'u1', counted: 4 }
+        : l,
     );
     const scan = matchSheetScan(
       OPNAME,

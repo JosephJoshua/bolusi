@@ -129,7 +129,12 @@ test('a sale made offline before the owner changed the Kasir’s role waits for 
   await shop.counter.setOnline(true);
   await settle(shop.counter);
 
-  // Refused as her new role, but kept for the owner, named as a role change.
+  // Refused as her new role, but kept for the owner, named as a role change; the counter says so.
+  const refused = (await shop.counter.state()).sync!.rejected;
+  expect(refused.length).toBeGreaterThan(0);
+  expect(new Set(refused.map((row) => row.rejectionReason))).toEqual(
+    new Set(['core.refusal.heldForOwner']),
+  );
   const groups = await shop.phone.call<HeldGroup[]>('heldWork.list', owner);
   expect(groups).toHaveLength(1);
   expect(groups[0]).toMatchObject({ userId: shop.cashier, rolesChanged: true });

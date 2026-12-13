@@ -189,7 +189,7 @@ export function sheetPrintedText(printedAt: number, now: number): string {
 
 /** Who may count this line now: a part sent back is counted again by someone else. */
 export function countBlocked(line: OpnameSheetLine, userId: string): boolean {
-  return line.recount && line.recountFrom === userId;
+  return line.sentBackFrom === userId;
 }
 
 /** The next part after `itemId` in `lines` this person may count, or null at the end. */

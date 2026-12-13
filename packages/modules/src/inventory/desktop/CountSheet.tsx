@@ -183,6 +183,7 @@ export function CountSheet({
               <CountRow
                 line={entry.line}
                 editable={editable && !countBlocked(entry.line, runtime.userId)}
+                blocked={countBlocked(entry.line, runtime.userId)}
                 states={saver.states}
                 onSave={(counted, rusak) => saver.save(entry.line.itemId, counted, rusak)}
                 onNext={() => focusAfter(entry.line.itemId)}
@@ -222,6 +223,7 @@ function GroupTitle({
 function CountRow({
   line,
   editable,
+  blocked,
   states,
   onSave,
   onNext,
@@ -229,6 +231,8 @@ function CountRow({
 }: {
   readonly line: OpnameSheetLine;
   readonly editable: boolean;
+  /** Their count was sent back: someone else counts it. */
+  readonly blocked: boolean;
   readonly states: ReadonlyMap<string, CountSaveState>;
   readonly onSave: (counted: number, rusak: boolean) => Promise<boolean>;
   readonly onNext: () => void;
@@ -253,7 +257,7 @@ function CountRow({
           {line.recount ? (
             <Chip label={ti('inventory.opname.sheet.recount')} icon={RotateCcw} tone="warning" />
           ) : null}
-          {line.recount && !editable ? <span>{ti('inventory.opname.sheet.notYou')}</span> : null}
+          {blocked ? <span>{ti('inventory.opname.sheet.notYou')}</span> : null}
         </p>
       </div>
       <span className="flex w-5 justify-center" aria-hidden>

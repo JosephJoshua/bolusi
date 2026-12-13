@@ -59,6 +59,12 @@ export function asTheyWere(
 }
 
 /**
+ * The refusal reason a held op answers its device with: a copy key (`core.refusal.*`) the device
+ * shows instead of "ask someone allowed to redo it", as the owner may still take it in.
+ */
+export const HELD_FOR_OWNER_REASON = 'core.refusal.heldForOwner';
+
+/**
  * The departure that makes `op` the owner's to take in, or null. Asked of an op the permission
  * step refused.
  */

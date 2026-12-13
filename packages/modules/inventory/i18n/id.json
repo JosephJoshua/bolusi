@@ -1066,10 +1066,16 @@
     "new": "Minta barang",
     "qty": "{count} pcs",
     "asked": "Diminta {date} oleh {name}",
+    "askedOn": "Diminta {date}",
     "closed": {
       "sent": "Dikirim {date} oleh {name}",
       "declined": "Ditolak {date} oleh {name}",
       "withdrawn": "Dibatalkan {date} oleh {name}"
+    },
+    "closedOn": {
+      "sent": "Dikirim {date}",
+      "declined": "Ditolak {date}",
+      "withdrawn": "Dibatalkan {date}"
     },
     "state": {
       "waiting": "Menunggu",

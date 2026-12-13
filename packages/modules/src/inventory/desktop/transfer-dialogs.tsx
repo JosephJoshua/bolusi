@@ -322,14 +322,14 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
                   label={ti('inventory.transfer.settle.back')}
                   value={back}
                   onChange={(qty) => set('back', line.itemId, qty)}
-                  max={open - lost}
+                  max={open}
                   testId={`${testId}.line.${line.itemId}.back`}
                 />
                 <QtyField
                   label={ti('inventory.transfer.settle.lost')}
                   value={lost}
                   onChange={(qty) => set('lost', line.itemId, qty)}
-                  max={open - back}
+                  max={open}
                   testId={`${testId}.line.${line.itemId}.lost`}
                 />
               </div>
