@@ -21,7 +21,8 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
-// Served by apps/server from the site root (WEB_DIR), so asset paths are absolute. In development
+// Served by apps/server from the site root (WEB_DIR), so asset paths are absolute. The back office
+// is a build of its own (vite.app.config.ts) into dist/app, so this page stays small. In development
 // the API calls go to a local server (BOLUSI_API_URL, default http://localhost:3000).
 export default defineConfig({
   root: 'src',
@@ -29,7 +30,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), contentSecurityPolicy()],
   build: {
     outDir: '../dist',
-    emptyOutDir: true,
+    emptyOutDir: false,
     // Customers open it on cheap phones over mobile data.
     target: 'es2020',
   },

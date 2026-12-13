@@ -13,6 +13,12 @@ function build(): string {
   mkdirSync(join(dir, 'assets'));
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Bolusi</title>');
   writeFileSync(join(dir, 'assets', 'index-abc123.js'), 'console.log(1)');
+  mkdirSync(join(dir, 'app', 'assets'), { recursive: true });
+  writeFileSync(join(dir, 'app', 'index.html'), '<!doctype html><title>Bolusi kantor</title>');
+  writeFileSync(
+    join(dir, 'app', 'assets', 'sqlite3-abc123.wasm'),
+    new Uint8Array([0, 97, 115, 109]),
+  );
   writeFileSync(join(dir, '..', 'secret.txt'), 'not for the web');
   return dir;
 }
@@ -54,6 +60,33 @@ describe('the web app', () => {
     expect(js.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
 
     expect((await app.request('http://srv.test/assets/gone.js')).status).toBe(404);
+  });
+
+  test('the back office gets its own page and assets under /app', async () => {
+    const { app } = makeTestApp({ webDir: build() });
+
+    for (const path of ['/app', '/app/', '/app/servisan/123']) {
+      const res = await app.request(`http://srv.test${path}`);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-cache');
+      expect(await res.text(), path).toContain('Bolusi kantor');
+    }
+    // A path that only starts with the same letters is the customer's site.
+    expect(await (await app.request('http://srv.test/apple')).text()).not.toContain('kantor');
+
+    const wasm = await app.request('http://srv.test/app/assets/sqlite3-abc123.wasm');
+    expect(wasm.status).toBe(200);
+    expect(wasm.headers.get('content-type')).toBe('application/wasm');
+    expect(wasm.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect((await app.request('http://srv.test/app/assets/gone.js')).status).toBe(404);
+    for (const path of [
+      '/app/assets/../../../secret.txt',
+      '/app/assets/%2e%2e/%2e%2e/%2e%2e/secret.txt',
+    ]) {
+      expect(await (await app.request(`http://srv.test${path}`)).text(), path).not.toContain(
+        'not for the web',
+      );
+    }
   });
 
   test('nothing outside the build is served', async () => {

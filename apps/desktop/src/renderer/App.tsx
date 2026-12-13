@@ -121,6 +121,7 @@ function Gate({ dialogs }: { readonly dialogs: CaptureDialogs }): React.JSX.Elem
   if (core.mode === 'demo') return <DemoApp capture={capture} />;
   if (core.mode === 'connecting') return <BootScreen failed={false} />;
   if (core.mode === 'unavailable') return <BootScreen failed />;
+  if (core.mode === 'otherTab') return <OtherTabScreen />;
   const { state } = core;
   if (state === null || state.phase === 'booting') return <BootScreen failed={false} />;
   if (state.phase === 'failed') return <BootScreen failed />;
@@ -143,6 +144,19 @@ function BootScreen({ failed }: { readonly failed: boolean }): React.JSX.Element
           <p className="text-body text-text-muted">{t('auth.pc.opening')}</p>
         </div>
       )}
+    </AuthLayout>
+  );
+}
+
+/** The web app holds the browser's data in one tab at a time. */
+function OtherTabScreen(): React.JSX.Element {
+  return (
+    <AuthLayout testId="boot.otherTab">
+      <StatePanel
+        icon={CircleAlert}
+        title={t('auth.pc.otherTab')}
+        hint={t('auth.pc.otherTabHint')}
+      />
     </AuthLayout>
   );
 }

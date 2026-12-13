@@ -511,6 +511,8 @@ const source = {
         openFailed: 'Data di komputer ini belum dapat dibuka',
         openFailedHint:
           'Tutup aplikasi, lalu buka kembali. Jika masih gagal, hubungi pemilik toko.',
+        otherTab: 'Bolusi sudah terbuka di tab lain',
+        otherTabHint: 'Tutup tab itu, lalu muat ulang halaman ini.',
         backTo: 'Kembali ke {name}',
         otherPerson: 'Bukan Anda?',
         showPassword: 'Tampilkan kata sandi',
@@ -2346,6 +2348,8 @@ export const resources = {
           openFailed: 'This computer’s data could not be opened',
           openFailedHint:
             'Close the app and open it again. If it still happens, contact the store owner.',
+          otherTab: 'Bolusi is already open in another tab',
+          otherTabHint: 'Close that tab, then reload this page.',
           backTo: 'Back to {name}',
           otherPerson: 'Not you?',
           showPassword: 'Show password',

@@ -1,24 +1,7 @@
-// The PC's media files, the Node twin of the phone's `media/files.ts`: photos and signatures are
-// sealed on disk with the key derived from the database key (core's `EncryptingMediaFile`), kept in
-// the app's data folder, and handed to the window as `data:` URIs. Nothing decrypted is ever
-// written to disk, so there are no render temps to clear.
-import { createHash } from 'node:crypto';
+// Where the core keeps photos and videos, on any platform's file store: kept media sealed with the
+// database key, the evictable download cache, capture scratch, and the catalog's phone photos.
 import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readSync,
-  rmSync,
-  statfsSync,
-  statSync,
-  writeFileSync,
-  writeSync,
-} from 'node:fs';
-import { basename, join } from 'node:path';
-
-import {
+  bytesToBase64,
   deriveMediaFileKey,
   EncryptingMediaFile,
   hexToBytes,
@@ -27,52 +10,51 @@ import {
   type RawMediaFileIo,
   type Sha256Factory,
 } from '@bolusi/core';
+import type { AeadCipher } from '@bolusi/db-client';
 import type { MediaClientDeps } from '@bolusi/device/media/client';
-import { MEDIA_EXTENSION } from '@bolusi/schemas';
 import type { PhonePhotoFiles } from '@bolusi/device/media/phone-photos';
+import { MEDIA_EXTENSION } from '@bolusi/schemas';
 
-import { nodeColumnAead } from './crypto.js';
-
-const sha256Factory: Sha256Factory = () => {
-  const hash = createHash('sha256');
-  return {
-    update: (bytes) => {
-      hash.update(bytes);
-    },
-    digestHex: () => hash.digest('hex'),
-  };
-};
-
-const rawIo: RawMediaFileIo = {
-  size: (path) => Promise.resolve(statSync(path).size),
-  openRead(path) {
-    const fd = openSync(path, 'r');
-    return Promise.resolve({
-      read(offset, length) {
-        const buffer = Buffer.alloc(length);
-        const read = readSync(fd, buffer, 0, length, offset);
-        return Promise.resolve(new Uint8Array(buffer.buffer, buffer.byteOffset, read));
-      },
-      close: () => Promise.resolve(closeSync(fd)),
-    });
-  },
-  openWrite(path) {
-    const fd = openSync(path, 'w');
-    return Promise.resolve({
-      write: (bytes) => Promise.resolve(void writeSync(fd, bytes)),
-      close: () => Promise.resolve(closeSync(fd)),
-    });
-  },
-  exists: (path) => Promise.resolve(existsSync(path)),
-  delete: (path) => Promise.resolve(rmSync(path, { force: true })),
-};
+import type { FileStore } from './platform.js';
 
 const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   jpeg: 'image/jpeg',
   ...Object.fromEntries(Object.entries(MEDIA_EXTENSION).map(([mime, ext]) => [ext, mime])),
 };
 
-export type DesktopMediaFiles = Pick<
+const IMAGE_MIME: Readonly<Record<string, string>> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+};
+
+function extensionOf(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return name.includes('.') ? (name.split('.').pop() ?? '').toLowerCase() : '';
+}
+
+function rawIo(store: FileStore): RawMediaFileIo {
+  return {
+    size: (path) => Promise.resolve(store.size(path)),
+    openRead: (path) =>
+      Promise.resolve({
+        read: (offset, length) => Promise.resolve(store.readRange(path, offset, length)),
+        close: () => Promise.resolve(),
+      }),
+    openWrite(path) {
+      store.write(path, new Uint8Array(0));
+      return Promise.resolve({
+        write: (data) => Promise.resolve(store.append(path, data)),
+        close: () => Promise.resolve(),
+      });
+    },
+    exists: (path) => Promise.resolve(store.exists(path)),
+    delete: (path) => Promise.resolve(store.remove(path)),
+  };
+}
+
+export type CoreMediaFiles = Pick<
   MediaClientDeps,
   | 'files'
   | 'freeSpaceBytes'
@@ -86,29 +68,23 @@ export type DesktopMediaFiles = Pick<
   | 'clearRenderTemps'
 >;
 
-/** Media folders under `root`: kept photos, the evictable download cache, and capture scratch. */
-export function createDesktopMediaFiles(
-  root: string,
+export function createMediaFiles(
+  store: FileStore,
+  aead: AeadCipher,
+  sha256: Sha256Factory,
   dbKeyHex: () => Promise<string | null>,
-): DesktopMediaFiles {
-  const documents = join(root, 'media');
-  const cache = join(root, 'media-cache');
-  const scratch = join(root, 'media-capture');
-  const ensure = (dir: string): string => {
-    mkdirSync(dir, { recursive: true });
-    return dir;
-  };
+): CoreMediaFiles {
+  const documents = 'media';
+  const cache = 'media-cache';
+  const scratch = 'media-capture';
 
   let enc: EncryptingMediaFile | null = null;
   const resolveEnc = async (): Promise<EncryptingMediaFile> => {
     if (enc !== null) return enc;
     const hex = await dbKeyHex();
     if (hex === null) throw new Error('media encryption unavailable: no database key');
-    const cipher = new MediaFileCipher(
-      deriveMediaFileKey(nodeColumnAead, hexToBytes(hex)),
-      nodeColumnAead,
-    );
-    enc = new EncryptingMediaFile(cipher, rawIo, sha256Factory);
+    const cipher = new MediaFileCipher(deriveMediaFileKey(aead, hexToBytes(hex)), aead);
+    enc = new EncryptingMediaFile(cipher, rawIo(store), sha256);
     return enc;
   };
 
@@ -116,72 +92,71 @@ export function createDesktopMediaFiles(
     readChunk: async (path, offset, length) => (await resolveEnc()).readChunk(path, offset, length),
     hashFile: async (path) => (await resolveEnc()).hashFile(path),
     sizeOf: async (path) => (await resolveEnc()).sizeOf(path),
-    exists: (path) => Promise.resolve(existsSync(path)),
-    deleteFile: (path) => Promise.resolve(rmSync(path, { force: true })),
+    exists: (path) => Promise.resolve(store.exists(path)),
+    deleteFile: (path) => Promise.resolve(store.remove(path)),
   };
 
   return {
     files,
-    freeSpaceBytes() {
-      const stats = statfsSync(ensure(root));
-      return stats.bavail * stats.bsize;
-    },
-    writeToCache(bytes, mediaId, extension) {
-      const path = join(ensure(scratch), `${mediaId}.${extension}`);
-      writeFileSync(path, bytes);
+    freeSpaceBytes: () => store.freeSpaceBytes(),
+    writeToCache(data, mediaId, extension) {
+      const path = `${scratch}/${mediaId}.${extension}`;
+      store.write(path, data);
       return path;
     },
     async moveToDocuments(cachePath, mediaId, extension) {
-      const destination = join(ensure(documents), `${mediaId}.${extension}`);
+      const destination = `${documents}/${mediaId}.${extension}`;
       await (await resolveEnc()).encryptPlaintextFileTo(cachePath, destination);
       return destination;
     },
     findCached(mediaId, extension) {
-      const path = join(cache, `${mediaId}.${extension}`);
-      return existsSync(path) ? path : null;
+      const path = `${cache}/${mediaId}.${extension}`;
+      return store.exists(path) ? path : null;
     },
-    async writeCached(mediaId, extension, bytes) {
-      const path = join(ensure(cache), `${mediaId}.${extension}`);
-      await (await resolveEnc()).encryptToFile(path, bytes);
+    async writeCached(mediaId, extension, data) {
+      const path = `${cache}/${mediaId}.${extension}`;
+      await (await resolveEnc()).encryptToFile(path, data);
       return path;
     },
     evictCached(mediaId) {
-      if (!existsSync(cache)) return;
-      for (const name of readdirSync(cache)) {
-        if (name.split('.')[0] === mediaId) rmSync(join(cache, name), { force: true });
+      for (const name of store.list(cache)) {
+        if (name.split('.')[0] === mediaId) store.remove(`${cache}/${name}`);
       }
     },
     listRemoteCache() {
-      if (!existsSync(cache)) return [];
-      return readdirSync(cache).flatMap((name) => {
+      return store.list(cache).flatMap((name) => {
         const id = name.split('.')[0];
         if (id === undefined || id === '') return [];
-        return [{ id, lastUsedAt: statSync(join(cache, name)).mtimeMs }];
+        return [{ id, lastUsedAt: store.modifiedAt(`${cache}/${name}`) }];
       });
     },
     async toRenderUri(path) {
       const plaintext = await (await resolveEnc()).decryptToBuffer(path);
-      const extension = basename(path).split('.').pop() ?? '';
-      const mime = MIME_BY_EXTENSION[extension] ?? 'application/octet-stream';
-      return `data:${mime};base64,${Buffer.from(plaintext).toString('base64')}`;
+      const mime = MIME_BY_EXTENSION[extensionOf(path)] ?? 'application/octet-stream';
+      return `data:${mime};base64,${bytesToBase64(plaintext)}`;
     },
     clearRenderTemps: () => undefined,
   };
 }
 
 /** Catalog phone photos (public pictures, not sealed), cached in their own folder. */
-export function createDesktopPhonePhotoFiles(root: string): PhonePhotoFiles {
-  const dir = join(root, 'phone-models');
+export function createPhonePhotoFiles(store: FileStore): PhonePhotoFiles {
+  const folder = 'phone-models';
   return {
     find(name) {
-      const path = join(dir, name);
-      return existsSync(path) ? path : null;
+      const path = `${folder}/${name}`;
+      return store.exists(path) ? path : null;
     },
-    write(name, bytes) {
-      mkdirSync(dir, { recursive: true });
-      const path = join(dir, name);
-      writeFileSync(path, bytes);
+    write(name, data) {
+      const path = `${folder}/${name}`;
+      store.write(path, data);
       return path;
     },
   };
+}
+
+/** A stored picture as a `data:` URI the window can show. */
+export function fileDataUri(store: FileStore, path: string): string {
+  const mime = IMAGE_MIME[extensionOf(path)] ?? 'image/jpeg';
+  return `data:${mime};base64,${bytesToBase64(store.read(path))}`;
 }
