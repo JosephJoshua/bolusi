@@ -21,8 +21,19 @@ import {
 import type { PurchasingDatabase } from '../schema.js';
 import { zItemPack } from '../../inventory/item-pack.js';
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
-import { billEditedApplier, billRecordedApplier, billVoidedApplier } from './applier.js';
-import { billEditedRule, billRecordedRule, billVoidedRule } from './rules.js';
+import { MONEY_PERMISSION } from '../../money/constants.js';
+import {
+  billEditedApplier,
+  billRecordedApplier,
+  billVoidedApplier,
+  openingBillRecordedApplier,
+} from './applier.js';
+import {
+  billEditedRule,
+  billRecordedRule,
+  billVoidedRule,
+  openingBillRecordedRule,
+} from './rules.js';
 
 /** `TG-K7Q-0001`: the recording device's code and its own counter. */
 export const BILL_NUMBER_PATTERN = /^TG-[0-9A-Z]{3}-\d{4,9}$/;
@@ -103,6 +114,23 @@ const billRecordedPayloadV1 = billDetailsV1
   .strict()
   .refine(dueAfterBilled, dueIssue);
 
+/**
+ * A supplier's nota still owed when the store started on Bolusi: what is left to pay on it, and
+ * when it falls due. Its parts are already in the store's stock (the opening count), so it has none.
+ */
+export const openingBillRecordedPayload = z
+  .object({
+    supplierId: zUuidV7,
+    supplierRef: zOptionalPayloadText(MAX_SUPPLIER_REF),
+    billedOn: zBillDay,
+    dueOn: zBillDay.nullable(),
+    amount: z.number().int().min(1).max(MAX_BILL_CHARGES),
+    note: zOptionalPayloadText(MAX_PURCHASING_NOTE),
+    billNumber: z.string().regex(BILL_NUMBER_PATTERN),
+  })
+  .strict()
+  .refine(dueAfterBilled, dueIssue);
+
 export const billVoidedPayload = z
   .object({ reason: z.string().trim().min(1).max(MAX_PURCHASING_NOTE) })
   .strict();
@@ -136,6 +164,17 @@ export const BILL_OPERATIONS: Readonly<Record<string, OperationDeclaration<Purch
     read: P.bills,
     entityType: PURCHASING_BILL_ENTITY,
     conflict: { key: 'purchasing_bill.details', severity: 'minor' },
+  },
+  [PURCHASING_OP.openingBillRecorded]: {
+    schemaVersion: 1,
+    payload: openingBillRecordedPayload,
+    reversal: 'Withdrawn by purchasing.bill_voided.',
+    apply: openingBillRecordedApplier,
+    rule: openingBillRecordedRule,
+    // Only the owners say what was owed before Bolusi, as they do a bank's starting balance.
+    permission: MONEY_PERMISSION.recordAccountMoney,
+    read: P.bills,
+    entityType: PURCHASING_BILL_ENTITY,
   },
   [PURCHASING_OP.billVoided]: {
     schemaVersion: 1,

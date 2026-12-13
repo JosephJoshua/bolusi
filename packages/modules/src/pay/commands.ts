@@ -49,7 +49,7 @@ import {
   type TaxContext,
   type TaxMethod,
 } from './pph21.js';
-import { zPayAccount, zPayOutAccount } from './operations.js';
+import { zAdvanceAccount, zPayAccount, zPayOutAccount } from './operations.js';
 import { zAttendanceKind, zGraceMinutes, zSpot, zStartMinutes } from './attendance.js';
 import { repaymentAccountOf } from './payout.js';
 import { PAY_REFUSALS } from './rules.js';
@@ -69,7 +69,7 @@ async function requireCashInDrawer(
   account: string,
   amount: number,
 ): Promise<void> {
-  if (account === SYSTEM_ACCOUNT.ownerCapital) return;
+  if (account === SYSTEM_ACCOUNT.ownerCapital || account === SYSTEM_ACCOUNT.openingBalance) return;
   if (!seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))) return;
   // A bank account is not a drawer: the query reads only a drawer this person uses.
   const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: account })).rows[0]
@@ -290,7 +290,7 @@ export const giveAdvanceInput = z
   .object({
     userId: zUserId,
     amount: zAmount,
-    account: zPayOutAccount,
+    account: zAdvanceAccount,
     reason: zReason,
     installment: zAmount,
   })

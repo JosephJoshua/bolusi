@@ -1262,6 +1262,45 @@ describe('in Kas', () => {
     );
   });
 
+  test('an owner records a kasbon owed from before Bolusi: no money moves, the person owes it', async () => {
+    const h = await harness(9412);
+    const before = await drawer(h);
+    await h.pay(
+      'giveAdvance',
+      {
+        userId: h.technicianId,
+        amount: 750_000,
+        account: 'opening_balance',
+        reason: 'Kasbon lama',
+        installment: 250_000,
+      },
+      h.storeOwnerId,
+    );
+    expect(await drawer(h)).toBe(before);
+    const owed = await h.payQuery('kasbon', { userId: h.technicianId }, h.managerId);
+    expect(owed.rows[0]).toMatchObject({ balance: 750_000, installment: 250_000 });
+    const rows = (await h.moneyQuery('moneyEntries', { from: 0, to: h.now() + DAY }, h.ownerId))
+      .rows as MoneyEntryRow[];
+    expect(
+      rows.filter((r) => r.account === 'opening_balance').map((r) => [r.kind, r.amount]),
+    ).toEqual([['kasbon_granted', 750_000]]);
+    await expectRefused(
+      h.pay(
+        'giveAdvance',
+        {
+          userId: h.technicianId,
+          amount: 100_000,
+          account: 'opening_balance',
+          reason: 'x',
+          installment: 100_000,
+        },
+        h.managerId,
+      ),
+      'PERMISSION_DENIED',
+      'money.refusal.payoutNotAllowed',
+    );
+  });
+
   test('nobody hands out more than the drawer holds', async () => {
     const h = await openRepairHarness(9403);
     open.push(h);

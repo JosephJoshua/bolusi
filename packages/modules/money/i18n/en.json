@@ -102,6 +102,7 @@
     "cash": "Cash",
     "cashIn": "Cash · {drawer}",
     "ownerFunds": "Owner’s own money",
+    "beforeBolusi": "Owed before Bolusi",
     "fromSalary": "Taken off pay",
     "writtenOff": "Written off by the owner",
     "customerDeposits": "Deposit",
