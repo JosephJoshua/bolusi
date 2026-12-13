@@ -14,7 +14,19 @@ import { IdentityError, withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
 import { personalDeviceChoices, type PersonalChoice } from '../identity/personal-devices.js';
-import { LoginReq, PasswordChangeReq, type LoginRes } from '@bolusi/schemas';
+import {
+  DeviceClaimReq,
+  LoginReq,
+  PasswordChangeReq,
+  type DevicePlatform,
+  type DeviceRequestRes,
+  type LoginRes,
+} from '@bolusi/schemas';
+import { sha256Hex } from '../crypto/index.js';
+import { ApiError } from '../errors.js';
+import { purgeExpiredIdempotency, runIdempotent } from '../identity/idempotency.js';
+import { registerDevice } from '../identity/register-device.js';
+import { claimHashOf } from './device-requests.js';
 import { ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { createWithTenant } from '../tenant.js';
@@ -22,163 +34,264 @@ import { createWithTenant } from '../tenant.js';
 export function createAuthRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
 
-  return new Hono<AppEnv>()
-    .post('/login', zJson(LoginReq), (c) =>
-      withIdentityErrors(c, async () => {
-        const body = c.req.valid('json');
-        const t = deps.now();
+  return (
+    new Hono<AppEnv>()
+      .post('/login', zJson(LoginReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const body = c.req.valid('json');
+          const t = deps.now();
 
-        // §9: 30 requests / IP / hour (pre-auth, per source IP).
-        enforce(
-          deps.identityRateStore.hit(
-            `login-ip:${ipRateKey(deps.clientIp(c))}`,
-            IDENTITY_LIMITS.loginRequestsPerIp.limit,
-            IDENTITY_LIMITS.loginRequestsPerIp.windowMs,
-            t,
-          ),
-        );
-        // §9: 5 failures / identifier / 15 min → locked. Each attempt reserves a failure slot
-        // synchronously, BEFORE the first await, and a success hands it back. Checking first and
-        // counting the failure after the KDF let concurrent wrong guesses all pass the check.
-        const failKey = `login-fail:${body.loginIdentifier}`;
-        enforce(
-          deps.identityRateStore.hit(
-            failKey,
-            IDENTITY_LIMITS.loginFailPerIdentifier.limit,
-            IDENTITY_LIMITS.loginFailPerIdentifier.windowMs,
-            t,
-          ),
-        );
-
-        const cred = await deps.authDirectory.findLoginCredential(body.loginIdentifier);
-
-        const fail = (): never => {
-          throw new IdentityError('AUTH_INVALID_CREDENTIALS');
-        };
-
-        // Unknown identifier or a password-less user: run the DUMMY KDF anyway (no early return →
-        // no enumeration oracle), then fail with the same body as a wrong password.
-        if (cred === undefined || cred.passwordVerifier === null) {
-          await deps.passwordKdf.runDummy(body.password);
-          return fail();
-        }
-
-        const ok = await deps.passwordKdf.verify(body.password, cred.passwordVerifier);
-        if (!ok || cred.status !== 'active') return fail();
-        deps.identityRateStore.refund(failKey, IDENTITY_LIMITS.loginFailPerIdentifier.windowMs, t);
-
-        // Success: mint the session + gather the store list, under the resolved tenant.
-        const result = await deps.forTenant(cred.tenantId, async (db) => {
-          const session = await mintControlSession(db, {
-            tenantId: cred.tenantId,
-            userId: cred.userId,
-            now: t,
-          });
-          // The tenant's display name — the enrollment confirm step renders it (api/02-auth §4.2)
-          // so the owner reads what they are binding to before the irreversible enroll POST. Read
-          // here, not fabricated client-side: the wire carries the fact, never a guess (T-19).
-          const tenant = await db
-            .selectFrom('tenants')
-            .select(['name'])
-            .where('id', '=', cred.tenantId)
-            .executeTakeFirstOrThrow();
-          const user = await db
-            .selectFrom('users')
-            .select(['id', 'name'])
-            .where('id', '=', cred.userId)
-            .executeTakeFirstOrThrow();
-          // Only the stores this user may enroll a phone into (§4.2 `LoginRes.stores`): an empty
-          // list tells the wizard at its first step that this is not an owner, instead of after the
-          // phone is named. The enroll route still checks the permission itself.
-          const enrollable = await storesGranting(db, {
-            tenantId: cred.tenantId,
-            userId: cred.userId,
-            permissionId: PERM.deviceEnroll,
-          });
-          const stores = (
-            await db
-              .selectFrom('userStores')
-              .innerJoin('stores', 'stores.id', 'userStores.storeId')
-              .select(['stores.id as id', 'stores.name as name'])
-              .where('userStores.userId', '=', cred.userId)
-              .orderBy('stores.id')
-              .execute()
-          ).filter((store) => enrollable.storeIds.includes(store.id));
-          // Who each store's phones may be set up for as their own (permission-scoped sync).
-          const people = new Map<string, readonly PersonalChoice[]>();
-          for (const store of stores) {
-            people.set(
-              store.id,
-              await personalDeviceChoices(db, cred.tenantId, store.id, cred.userId),
-            );
-          }
-          await appendAudit(db, cred.tenantId, {
-            actorUserId: cred.userId,
-            action: 'auth.login',
-            entityType: 'control_session',
-            entityId: session.sessionId,
-            after: { userId: cred.userId },
-            at: t,
-          });
-          return { session, user, stores, tenant, people };
-        });
-
-        const res: LoginRes = {
-          controlSession: result.session.token,
-          expiresAt: result.session.expiresAt,
-          tenantId: cred.tenantId,
-          tenantName: result.tenant.name,
-          user: { id: result.user.id, name: result.user.name },
-          stores: result.stores.map((s) => ({
-            id: s.id,
-            name: s.name,
-            people: (result.people.get(s.id) ?? []).map((p) => ({ id: p.id, name: p.name })),
-          })),
-        };
-        return c.json(res);
-      }),
-    )
-    .post('/password', zJson(PasswordChangeReq), (c) =>
-      withIdentityErrors(c, async () => {
-        const body = c.req.valid('json');
-        const t = deps.now();
-        return withTenant(c, async (db) => {
-          const acting = await resolveActingUser(c, db, deps.now());
-          // §9: 5 / user / day.
+          // §9: 30 requests / IP / hour (pre-auth, per source IP).
           enforce(
             deps.identityRateStore.hit(
-              `password:${acting.userId}`,
-              IDENTITY_LIMITS.passwordPerUserDay.limit,
-              IDENTITY_LIMITS.passwordPerUserDay.windowMs,
+              `login-ip:${ipRateKey(deps.clientIp(c))}`,
+              IDENTITY_LIMITS.loginRequestsPerIp.limit,
+              IDENTITY_LIMITS.loginRequestsPerIp.windowMs,
               t,
             ),
           );
-          const user = await db
-            .selectFrom('users')
-            .select(['passwordVerifier'])
-            .where('id', '=', acting.userId)
-            .executeTakeFirst();
-          if (user === undefined || user.passwordVerifier === null) {
+          // §9: 5 failures / identifier / 15 min → locked. Each attempt reserves a failure slot
+          // synchronously, BEFORE the first await, and a success hands it back. Checking first and
+          // counting the failure after the KDF let concurrent wrong guesses all pass the check.
+          const failKey = `login-fail:${body.loginIdentifier}`;
+          enforce(
+            deps.identityRateStore.hit(
+              failKey,
+              IDENTITY_LIMITS.loginFailPerIdentifier.limit,
+              IDENTITY_LIMITS.loginFailPerIdentifier.windowMs,
+              t,
+            ),
+          );
+
+          const cred = await deps.authDirectory.findLoginCredential(body.loginIdentifier);
+
+          const fail = (): never => {
             throw new IdentityError('AUTH_INVALID_CREDENTIALS');
+          };
+
+          // Unknown identifier or a password-less user: run the DUMMY KDF anyway (no early return →
+          // no enumeration oracle), then fail with the same body as a wrong password.
+          if (cred === undefined || cred.passwordVerifier === null) {
+            await deps.passwordKdf.runDummy(body.password);
+            return fail();
           }
-          if (!(await deps.passwordKdf.verify(body.currentPassword, user.passwordVerifier))) {
-            throw new IdentityError('AUTH_INVALID_CREDENTIALS');
-          }
-          const newVerifier = await deps.passwordKdf.createVerifier(body.newPassword);
-          await db
-            .updateTable('users')
-            .set({ passwordVerifier: newVerifier })
-            .where('id', '=', acting.userId)
-            .execute();
-          await appendAudit(db, acting.tenantId, {
-            actorUserId: acting.userId,
-            action: 'password.changed',
-            entityType: 'user',
-            entityId: acting.userId,
-            at: t,
+
+          const ok = await deps.passwordKdf.verify(body.password, cred.passwordVerifier);
+          if (!ok || cred.status !== 'active') return fail();
+          deps.identityRateStore.refund(
+            failKey,
+            IDENTITY_LIMITS.loginFailPerIdentifier.windowMs,
+            t,
+          );
+
+          // Success: mint the session + gather the store list, under the resolved tenant.
+          const result = await deps.forTenant(cred.tenantId, async (db) => {
+            const session = await mintControlSession(db, {
+              tenantId: cred.tenantId,
+              userId: cred.userId,
+              now: t,
+            });
+            // The tenant's display name — the enrollment confirm step renders it (api/02-auth §4.2)
+            // so the owner reads what they are binding to before the irreversible enroll POST. Read
+            // here, not fabricated client-side: the wire carries the fact, never a guess (T-19).
+            const tenant = await db
+              .selectFrom('tenants')
+              .select(['name'])
+              .where('id', '=', cred.tenantId)
+              .executeTakeFirstOrThrow();
+            const user = await db
+              .selectFrom('users')
+              .select(['id', 'name'])
+              .where('id', '=', cred.userId)
+              .executeTakeFirstOrThrow();
+            // Only the stores this user may enroll a phone into (§4.2 `LoginRes.stores`): an empty
+            // list tells the wizard at its first step that this is not an owner, instead of after the
+            // phone is named. The enroll route still checks the permission itself.
+            const enrollable = await storesGranting(db, {
+              tenantId: cred.tenantId,
+              userId: cred.userId,
+              permissionId: PERM.deviceEnroll,
+            });
+            const stores = (
+              await db
+                .selectFrom('userStores')
+                .innerJoin('stores', 'stores.id', 'userStores.storeId')
+                .select(['stores.id as id', 'stores.name as name'])
+                .where('userStores.userId', '=', cred.userId)
+                .orderBy('stores.id')
+                .execute()
+            ).filter((store) => enrollable.storeIds.includes(store.id));
+            // Their other stores, where they may only ask an owner for a browser of their own.
+            const requestStores = (
+              await db
+                .selectFrom('userStores')
+                .innerJoin('stores', 'stores.id', 'userStores.storeId')
+                .select(['stores.id as id', 'stores.name as name'])
+                .where('userStores.userId', '=', cred.userId)
+                .orderBy('stores.id')
+                .execute()
+            ).filter((store) => !enrollable.storeIds.includes(store.id));
+            // Who each store's phones may be set up for as their own (permission-scoped sync).
+            const people = new Map<string, readonly PersonalChoice[]>();
+            for (const store of stores) {
+              people.set(
+                store.id,
+                await personalDeviceChoices(db, cred.tenantId, store.id, cred.userId),
+              );
+            }
+            await appendAudit(db, cred.tenantId, {
+              actorUserId: cred.userId,
+              action: 'auth.login',
+              entityType: 'control_session',
+              entityId: session.sessionId,
+              after: { userId: cred.userId },
+              at: t,
+            });
+            return { session, user, stores, requestStores, tenant, people };
           });
-          return c.json({ userId: acting.userId });
-        });
-      }),
-    );
+
+          const res: LoginRes = {
+            controlSession: result.session.token,
+            expiresAt: result.session.expiresAt,
+            tenantId: cred.tenantId,
+            tenantName: result.tenant.name,
+            user: { id: result.user.id, name: result.user.name },
+            stores: result.stores.map((s) => ({
+              id: s.id,
+              name: s.name,
+              people: (result.people.get(s.id) ?? []).map((p) => ({ id: p.id, name: p.name })),
+            })),
+            requestStores: result.requestStores.map((s) => ({ id: s.id, name: s.name })),
+          };
+          return c.json(res);
+        }),
+      )
+      // ---- POST /v1/auth/claim (no token): a browser collects its approved registration ----
+      .post('/claim', zJson(DeviceClaimReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const body = c.req.valid('json');
+          const t = deps.now();
+          const claimHash = claimHashOf(body.key);
+          await deps.forTenant(body.tenantId, (db) =>
+            purgeExpiredIdempotency(db, body.tenantId, t),
+          );
+          const outcome = await deps.forTenant(
+            body.tenantId,
+            async (db): Promise<{ readonly status: number; readonly body: unknown }> => {
+              const request = await db
+                .selectFrom('deviceRequests')
+                .innerJoin('stores', 'stores.id', 'deviceRequests.storeId')
+                .select([
+                  'deviceRequests.id as id',
+                  'deviceRequests.status as status',
+                  'deviceRequests.storeId as storeId',
+                  'stores.name as storeName',
+                  'deviceRequests.userId as userId',
+                  'deviceRequests.deviceId as deviceId',
+                  'deviceRequests.deviceName as deviceName',
+                  'deviceRequests.signingKeyPublic as signingKeyPublic',
+                  'deviceRequests.platform as platform',
+                  'deviceRequests.decidedBy as decidedBy',
+                ])
+                .where('deviceRequests.claimHash', '=', claimHash)
+                .where('deviceRequests.deviceId', '=', body.deviceId)
+                .executeTakeFirst();
+              // A wrong key, device or business all read the same: nothing to collect.
+              if (request === undefined) throw new ApiError('NOT_FOUND');
+              if (request.status !== 'approved' || request.decidedBy === null) {
+                const res: DeviceRequestRes = {
+                  requestId: request.id,
+                  status: request.status as DeviceRequestRes['status'],
+                };
+                return { status: 200, body: res };
+              }
+              const approvedBy = request.decidedBy;
+              // Collected once; a lost answer is sent again from the idempotency record for a day.
+              const result = await runIdempotent(db, {
+                tenantId: body.tenantId,
+                endpoint: 'POST /v1/auth/claim',
+                key: `claim:${claimHash}`,
+                requestHash: sha256Hex(JSON.stringify(body)),
+                now: t,
+                execute: async () => {
+                  // The person still works at that store.
+                  const member = await db
+                    .selectFrom('userStores')
+                    .innerJoin('users', 'users.id', 'userStores.userId')
+                    .select('users.status')
+                    .where('userStores.userId', '=', request.userId)
+                    .where('userStores.storeId', '=', request.storeId)
+                    .executeTakeFirst();
+                  if (member === undefined || member.status !== 'active') {
+                    throw new ApiError('NOT_FOUND');
+                  }
+                  const res = await registerDevice(db, {
+                    tenantId: body.tenantId,
+                    store: { id: request.storeId, name: request.storeName },
+                    deviceId: request.deviceId,
+                    devicePublicKeyB64: request.signingKeyPublic,
+                    deviceName: request.deviceName,
+                    platform: request.platform as DevicePlatform,
+                    enrolledBy: approvedBy,
+                    personalUserId: request.userId,
+                    now: t,
+                  });
+                  await db
+                    .updateTable('deviceRequests')
+                    .set({ registeredAt: BigInt(t) })
+                    .where('id', '=', request.id)
+                    .execute();
+                  return { status: 201, body: res };
+                },
+              });
+              return result;
+            },
+          );
+          return c.json(outcome.body as object, outcome.status as 200 | 201);
+        }),
+      )
+      .post('/password', zJson(PasswordChangeReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const body = c.req.valid('json');
+          const t = deps.now();
+          return withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, deps.now());
+            // §9: 5 / user / day.
+            enforce(
+              deps.identityRateStore.hit(
+                `password:${acting.userId}`,
+                IDENTITY_LIMITS.passwordPerUserDay.limit,
+                IDENTITY_LIMITS.passwordPerUserDay.windowMs,
+                t,
+              ),
+            );
+            const user = await db
+              .selectFrom('users')
+              .select(['passwordVerifier'])
+              .where('id', '=', acting.userId)
+              .executeTakeFirst();
+            if (user === undefined || user.passwordVerifier === null) {
+              throw new IdentityError('AUTH_INVALID_CREDENTIALS');
+            }
+            if (!(await deps.passwordKdf.verify(body.currentPassword, user.passwordVerifier))) {
+              throw new IdentityError('AUTH_INVALID_CREDENTIALS');
+            }
+            const newVerifier = await deps.passwordKdf.createVerifier(body.newPassword);
+            await db
+              .updateTable('users')
+              .set({ passwordVerifier: newVerifier })
+              .where('id', '=', acting.userId)
+              .execute();
+            await appendAudit(db, acting.tenantId, {
+              actorUserId: acting.userId,
+              action: 'password.changed',
+              entityType: 'user',
+              entityId: acting.userId,
+              at: t,
+            });
+            return c.json({ userId: acting.userId });
+          });
+        }),
+      )
+  );
 }

@@ -220,6 +220,24 @@ export interface DeviceAnomalies {
   tenantId: string;
 }
 
+export interface DeviceRequests {
+  appVersion: string;
+  claimHash: string;
+  decidedAt: Int8 | null;
+  decidedBy: string | null;
+  deviceId: string;
+  deviceName: string;
+  id: string;
+  platform: string;
+  registeredAt: Int8 | null;
+  requestedAt: Int8;
+  signingKeyPublic: string;
+  status: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface Devices {
   enrolledAt: Int8;
   enrolledBy: string | null;
@@ -1856,6 +1874,7 @@ export interface DB {
   controlSessions: ControlSessions;
   costNotaChecks: CostNotaChecks;
   deviceAnomalies: DeviceAnomalies;
+  deviceRequests: DeviceRequests;
   devices: Devices;
   heldOperations: HeldOperations;
   idempotencyKeys: IdempotencyKeys;

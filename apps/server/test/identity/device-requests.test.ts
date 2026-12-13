@@ -1,0 +1,295 @@
+// The web back office's browsers for people who do not set devices up (owner decision 2026-12-13):
+// an owner gives a Manajer a sign-in, the Manajer's browser asks, an owner approves, and the browser
+// collects its registration with the secret it asked with. Real Postgres and real routes.
+import { ed25519 } from '@noble/curves/ed25519.js';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import { uuidv7 } from '../../src/uuidv7.js';
+import {
+  login,
+  makeIdentityHarness,
+  provision,
+  seedControlSession,
+  seedUser,
+  type IdentityHarness,
+} from '../helpers/identity-app.js';
+
+const BASE = 'http://srv.test';
+const NIL_DEVICE = '00000000-0000-0000-0000-000000000000';
+const OWNER_LOGIN = 'owner-requests';
+const MANAGER_LOGIN = 'rina.manajer';
+const MANAGER_PASSWORD = 'Rina-Password-2026';
+
+let h: IdentityHarness;
+beforeEach(async () => {
+  h = await makeIdentityHarness();
+});
+afterEach(async () => {
+  await h.close();
+});
+
+async function setup() {
+  const p = await provision(h, {
+    tenantName: 'T',
+    storeNames: ['S'],
+    ownerName: 'Olivia',
+    ownerLogin: OWNER_LOGIN,
+  });
+  const storeId = p.storeIds[0] as string;
+  const rina = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Rina',
+    storeIds: [storeId],
+    roleKeys: ['manager'],
+  });
+  await writeVerifier(rina, p.tenantId);
+  const owner = await seedControlSession(h, { tenantId: p.tenantId, userId: p.ownerUserId });
+  return { p, storeId, rina, owner };
+}
+
+async function writeVerifier(userId: string, tenantId: string): Promise<void> {
+  await h.idb.db
+    .insertInto('userPinVerifiers')
+    .values({
+      userId,
+      tenantId,
+      algo: 'argon2id',
+      salt: Buffer.alloc(16, 1).toString('base64'),
+      params: { m: 32768, t: 3, p: 1 } as never,
+      hash: Buffer.alloc(32, 2).toString('base64'),
+      asOfTimestamp: 1n,
+      asOfDeviceId: NIL_DEVICE,
+      asOfSeq: 0n,
+    })
+    .execute();
+}
+
+const call = (
+  method: string,
+  path: string,
+  options: { bearer?: string; key?: string; body?: unknown } = {},
+): Promise<Response> =>
+  Promise.resolve(
+    h.app.request(`${BASE}${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.bearer === undefined ? {} : { Authorization: `Bearer ${options.bearer}` }),
+        ...(options.key === undefined ? {} : { 'Idempotency-Key': options.key }),
+      },
+      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    }),
+  );
+
+const setWebLogin = (bearer: string, userId: string, loginIdentifier = MANAGER_LOGIN) =>
+  call('PUT', `/v1/users/${userId}/web-login`, {
+    bearer,
+    body: { loginIdentifier, password: MANAGER_PASSWORD },
+  });
+
+function browser(storeId: string) {
+  return {
+    key: `${uuidv7(h.clock.now())}-${Math.random().toString(36).slice(2)}`,
+    body: {
+      deviceId: uuidv7(h.clock.now()),
+      devicePublicKeyB64: Buffer.from(ed25519.keygen().publicKey).toString('base64'),
+      storeId,
+      deviceName: 'Chrome di Windows · Rina',
+      platform: 'web',
+      appVersion: '0.1.0',
+    },
+  };
+}
+
+async function signedInRina(): Promise<{ control: string; body: Record<string, unknown> }> {
+  const res = await login(h, MANAGER_LOGIN, MANAGER_PASSWORD);
+  expect(res.status).toBe(200);
+  return { control: res.body['controlSession'] as string, body: res.body };
+}
+
+test('an owner gives a Manajer a sign-in; the Manajer may only ask for a browser', async () => {
+  const { owner, rina, storeId } = await setup();
+  expect((await setWebLogin(owner, rina)).status).toBe(200);
+  const read = await call('GET', `/v1/users/${rina}/web-login`, { bearer: owner });
+  expect(await read.json()).toEqual({ loginIdentifier: MANAGER_LOGIN });
+
+  const { body } = await signedInRina();
+  expect(body['stores']).toEqual([]);
+  expect(body['requestStores']).toEqual([{ id: storeId, name: 'S' }]);
+});
+
+test('the browser asks, waits, is approved and collects its own registration once', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  expect(asked.status).toBe(202);
+  const { requestId } = (await asked.json()) as { requestId: string };
+  // A reload asks again with the same key and gets the same request back.
+  const again = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  expect(await again.json()).toEqual({ requestId, status: 'pending' });
+
+  const claim = { tenantId: p.tenantId, deviceId: b.body.deviceId, key: b.key };
+  const waiting = await call('POST', '/v1/auth/claim', { body: claim });
+  expect(waiting.status).toBe(200);
+  expect(await waiting.json()).toEqual({ requestId, status: 'pending' });
+
+  const list = await call('GET', '/v1/devices/requests', { bearer: owner });
+  expect(((await list.json()) as { requests: unknown[] }).requests).toEqual([
+    expect.objectContaining({ id: requestId, userId: rina, userName: 'Rina', platform: 'web' }),
+  ]);
+
+  // The Manajer cannot approve their own.
+  const self = await call('POST', `/v1/devices/requests/${requestId}/approve`, { bearer: control });
+  expect(self.status).toBe(403);
+
+  const approved = await call('POST', `/v1/devices/requests/${requestId}/approve`, {
+    bearer: owner,
+  });
+  expect(await approved.json()).toEqual({ requestId, status: 'approved' });
+
+  const collected = await call('POST', '/v1/auth/claim', { body: claim });
+  expect(collected.status).toBe(201);
+  const res = (await collected.json()) as { deviceId: string; deviceToken: string };
+  expect(res.deviceId).toBe(b.body.deviceId);
+  const device = await h.idb.db
+    .selectFrom('devices')
+    .select(['personalUserId', 'enrolledBy', 'status', 'storeId'])
+    .where('id', '=', b.body.deviceId)
+    .executeTakeFirstOrThrow();
+  // Rina's own, set up by the owner who approved it.
+  expect(device).toEqual({
+    personalUserId: rina,
+    enrolledBy: p.ownerUserId,
+    status: 'active',
+    storeId,
+  });
+
+  // A lost answer is sent again, the same registration.
+  const replay = await call('POST', '/v1/auth/claim', { body: claim });
+  expect(((await replay.json()) as { deviceToken: string }).deviceToken).toBe(res.deviceToken);
+  // Nothing is waiting any more.
+  const after = await call('GET', '/v1/devices/requests', { bearer: owner });
+  expect(((await after.json()) as { requests: unknown[] }).requests).toEqual([]);
+});
+
+test('a refused browser is told so, and a wrong key or business finds nothing', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  const { requestId } = (await asked.json()) as { requestId: string };
+  await call('POST', `/v1/devices/requests/${requestId}/refuse`, { bearer: owner });
+  // The first decision stands.
+  const late = await call('POST', `/v1/devices/requests/${requestId}/approve`, { bearer: owner });
+  expect(await late.json()).toEqual({ requestId, status: 'refused' });
+
+  const refused = await call('POST', '/v1/auth/claim', {
+    body: { tenantId: p.tenantId, deviceId: b.body.deviceId, key: b.key },
+  });
+  expect(await refused.json()).toEqual({ requestId, status: 'refused' });
+
+  const wrongKey = await call('POST', '/v1/auth/claim', {
+    body: { tenantId: p.tenantId, deviceId: b.body.deviceId, key: `${b.key}x` },
+  });
+  expect(wrongKey.status).toBe(404);
+  const other = await provision(h, {
+    tenantName: 'U',
+    storeNames: ['X'],
+    ownerName: 'Umar',
+    ownerLogin: 'owner-other',
+  });
+  const wrongBusiness = await call('POST', '/v1/auth/claim', {
+    body: { tenantId: other.tenantId, deviceId: b.body.deviceId, key: b.key },
+  });
+  expect(wrongBusiness.status).toBe(404);
+  const registered = await h.idb.db
+    .selectFrom('devices')
+    .select('id')
+    .where('id', '=', b.body.deviceId)
+    .executeTakeFirst();
+  expect(registered).toBeUndefined();
+});
+
+test('someone without a PIN cannot ask: their browser could never be opened', async () => {
+  const { p, owner, storeId } = await setup();
+  const dewi = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Dewi',
+    storeIds: [storeId],
+    roleKeys: ['manager'],
+  });
+  await setWebLogin(owner, dewi, 'dewi.manajer');
+  const res = await login(h, 'dewi.manajer', MANAGER_PASSWORD);
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: res.body['controlSession'] as string,
+    key: b.key,
+    body: b.body,
+  });
+  expect(asked.status).toBe(422);
+});
+
+test('taking the sign-in away ends its browsers and its sign-in', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  const { requestId } = (await asked.json()) as { requestId: string };
+  await call('POST', `/v1/devices/requests/${requestId}/approve`, { bearer: owner });
+  await call('POST', '/v1/auth/claim', {
+    body: { tenantId: p.tenantId, deviceId: b.body.deviceId, key: b.key },
+  });
+
+  const cleared = await call('POST', `/v1/users/${rina}/web-login/clear`, { bearer: owner });
+  expect(await cleared.json()).toEqual({ userId: rina, blockedDevices: 1 });
+  const device = await h.idb.db
+    .selectFrom('devices')
+    .select('status')
+    .where('id', '=', b.body.deviceId)
+    .executeTakeFirstOrThrow();
+  expect(device.status).toBe('revoked');
+  expect((await login(h, MANAGER_LOGIN, MANAGER_PASSWORD)).status).toBe(401);
+  // The sign-in already given out is over too.
+  const stale = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: browser(storeId).key,
+    body: browser(storeId).body,
+  });
+  expect(stale.status).toBe(401);
+});
+
+test('a Manajer cannot give anyone a sign-in, and nobody sets their own here', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  const budi = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Budi',
+    storeIds: [storeId],
+    roleKeys: ['staff'],
+  });
+  const rinaControl = await seedControlSession(h, { tenantId: p.tenantId, userId: rina });
+  expect((await setWebLogin(rinaControl, budi, 'budi.staf')).status).toBe(403);
+  expect((await setWebLogin(owner, p.ownerUserId, 'olivia.lagi')).status).toBe(403);
+  // An account name is one across every business.
+  expect((await setWebLogin(owner, budi, OWNER_LOGIN)).status).toBe(409);
+});

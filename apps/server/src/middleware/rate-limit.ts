@@ -172,11 +172,14 @@ export function perIpRateLimit(options: {
   capacityPerMinute: number;
   now: () => number;
   clientIp: (c: Parameters<MiddlewareHandler<AppEnv>>[0]) => string;
+  /** A route's own bucket, so one route's traffic does not spend another's (login by default). */
+  bucket?: string;
 }): MiddlewareHandler<AppEnv> {
+  const prefix = options.bucket === undefined ? 'ip' : `ip:${options.bucket}`;
   return async (c, next) => {
     enforceBucket(
       options.store,
-      `ip:${ipRateKey(options.clientIp(c))}`,
+      `${prefix}:${ipRateKey(options.clientIp(c))}`,
       options.capacityPerMinute,
       options.now(),
     );
