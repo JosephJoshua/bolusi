@@ -61,6 +61,13 @@ async function signInWithPin(page: Page): Promise<void> {
   await expect(page.getByRole('navigation').getByText('Beranda')).toBeVisible({ timeout: 30_000 });
 }
 
+async function shot(target: Page, name: string): Promise<void> {
+  const dir = process.env.BOLUSI_SHOTS;
+  if (!dir) return;
+  await target.waitForTimeout(800);
+  await target.screenshot({ path: `${dir}/${name}.png` });
+}
+
 let context: BrowserContext;
 let page: Page;
 
@@ -70,9 +77,11 @@ async function signIn(target: Page): Promise<void> {
   });
   await target.getByLabel('Nama akun').fill(lane.credentials.ownerLogin);
   await target.getByTestId('enrol.password').fill(lane.credentials.oneTimePassword);
+  await shot(target, '1-sign-in');
   await target.getByRole('button', { name: 'Masuk' }).click();
   // The browser suggests its own name.
   await expect(target.getByLabel('Nama browser')).toHaveValue(/^Chrome di /);
+  await shot(target, '2-browser-name');
   await target.getByRole('button', { name: /Daftarkan ke/ }).click();
   await target.getByRole('button', { name: 'Lanjut' }).click();
   await signInWithPin(target);
@@ -99,6 +108,7 @@ test('a second tab leaves the data to the first', async () => {
   await second.goto(appUrl);
   await expect(second.getByTestId('boot.otherTab')).toBeVisible({ timeout: 30_000 });
   await expect(second.getByText('Bolusi sudah terbuka di tab lain')).toBeVisible();
+  await shot(second, '5-other-tab');
 
   // Once the first tab closes, the second opens the data on a reload.
   await page.close();
@@ -113,8 +123,10 @@ test('Keluar ends the browser’s registration and erases it', async () => {
   // One person's own browser: nobody to switch to.
   await expect(page.getByRole('menuitem', { name: 'Kunci layar' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Ganti karyawan' })).toHaveCount(0);
+  await shot(page, '3-account-menu');
   await page.getByRole('menuitem', { name: 'Keluar' }).click();
   await expect(page.getByText('Keluar dari browser ini?')).toBeVisible();
+  await shot(page, '4-sign-out');
   await page.getByTestId('web.signOut.confirm').click();
 
   // Signed in again from the start: the old registration is over and nothing was kept.

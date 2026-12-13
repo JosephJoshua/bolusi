@@ -693,6 +693,7 @@ function LiveCounter({
                     key: 'signOut',
                     label: t('auth.web.signOut'),
                     icon: LogOut,
+                    tone: 'danger' as const,
                     onSelect: () => setSigningOut(true),
                   },
                 ]

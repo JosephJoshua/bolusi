@@ -1602,14 +1602,14 @@ const source = {
       web: {
         browserOn: '{browser} di {system}',
         enrollTitle: 'Masuk ke Bolusi',
-        instruction: 'Cukup sekali di browser ini. Data Anda disimpan di sini sampai Anda keluar.',
+        instruction: 'Cukup sekali di browser ini. Data tetap tersimpan sampai Anda keluar.',
         deviceNameField: 'Nama browser',
         deviceNamePlaceholder: 'Contoh: Chrome di laptop',
         nameDeviceFirst: 'Beri nama browser ini terlebih dahulu.',
         signOut: 'Keluar',
         signOutTitle: 'Keluar dari browser ini?',
         signOutMessage:
-          'Data Bolusi di browser ini akan dihapus. Untuk membukanya lagi, masuk dengan nama akun dan kata sandi.',
+          'Data Bolusi di sini akan dihapus. Untuk membukanya lagi, masuk dengan nama akun dan kata sandi.',
         signOutUnsent: '{count} perubahan belum terkirim dan akan hilang.',
         signOutOffline: 'Perlu internet untuk keluar.',
         signOutFailed: 'Belum dapat keluar. Coba lagi.',
