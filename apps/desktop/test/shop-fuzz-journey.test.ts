@@ -5,13 +5,16 @@
 // a deposit; returns and cancels with their money back; servisan from intake to handover or
 // cancel; restock with and without a nota; supplier returns; store costs, owner's draws and their
 // voids; bank deposits found or missing on the statement; blind drawer counts that come out short
-// or over; kasbon, pay). Whatever the walk, the books must hold together:
+// or over; kasbon, pay), and a Gudang on its own PC that sends the store parts at harga kirim, has
+// them counted in, short or whole, settles what never came, and is paid. Whatever the walk, the
+// books must hold together:
 //
 // - every Kas record's lines balance, and the drawer, the bank and each part's stock are what the
 //   walk put there, on the server and on both devices;
 // - nothing the walk sent is refused;
 // - Neraca moves by exactly Laba rugi plus what the owner put in and took out (and the stock the
-//   owner counted onto the shelves at the start), so no rupiah appears or vanishes between them;
+//   owner counted onto the shelves at the start), so no rupiah appears or vanishes between them,
+//   for the business as one and for the store and the Gudang each on its own;
 // - Arus kas ends at the money Neraca holds.
 //
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
@@ -161,6 +164,13 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   expect(await approve(counter)).toBe('opened');
   const ownerAt = (module: string) => act(counter, module);
 
+  // The Gudang marks LCDs up when it sends them; every other part goes at its average.
+  const { categoryId: lcdCategory } = (await ownerAt('inventory')('addCategory', {
+    name: 'LCD',
+    nameFormat: 'LCD',
+    fields: [],
+    isPart: true,
+  })) as { categoryId: string };
   const ITEMS: { name: string; price: number; cost: number; use: Item['use']; on: number }[] = [
     { name: 'Tempered glass A15', price: 25_000, cost: 5_000, use: 'sale', on: 30 },
     { name: 'Softcase A15', price: 40_000, cost: 15_000, use: 'sale', on: 12 },
@@ -174,6 +184,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     const { itemId } = (await ownerAt('inventory')('addItem', {
       name: spec.name,
       code: null,
+      categoryId: spec.name.startsWith('LCD') ? lcdCategory : null,
       fits: [],
     })) as { itemId: string };
     await ownerAt('inventory')('countStock', {
@@ -234,6 +245,56 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   });
   await settle(counter);
 
+  // ── A Gudang with its own PC and stock, at other costs than the store's ──────────────────────
+  const { storeId: gudangId } = await counter.call<{ storeId: string }>(
+    'staff.addStore',
+    owner,
+    'Gudang Jayapura',
+    'warehouse_only',
+  );
+  await settle(counter);
+  const depot = await rig.openDevice('PC Gudang', gudangId);
+  await signIn(depot, owner, lane.pin);
+  await settle(depot);
+  const atGudang = (module: string) => act(depot, module);
+  const GUDANG: { name: string; on: number; cost: number }[] = [
+    { name: 'Tempered glass A15', on: 40, cost: 4_000 },
+    { name: 'LCD Samsung A14', on: 6, cost: 380_000 },
+    { name: 'Baterai Oppo A58', on: 8, cost: 121_500 },
+  ];
+  const gudangStock = new Map<string, number>();
+  for (const spec of GUDANG) {
+    const item = items.find((one) => one.name === spec.name)!;
+    await until(
+      async () => (await read(depot, 'inventory', 'getItem', { itemId: item.id })).length,
+      (found) => found === 1,
+      'the parts list to reach the Gudang',
+    );
+    await atGudang('inventory')('countStock', {
+      counts: [{ itemId: item.id, counted: spec.on }],
+      note: null,
+    });
+    gudangStock.set(item.id, spec.on);
+  }
+  expect(await approve(depot)).toBe('opened');
+  await until(
+    () =>
+      read(depot, 'inventory', 'itemCost', { itemId: items[0]!.id }).then(
+        () => 'readable',
+        (error: unknown) => String(error),
+      ),
+    (outcome) => outcome === 'readable',
+    "the owner's buy prices to open on the Gudang's PC",
+    10_000,
+  );
+  for (const spec of GUDANG) {
+    const item = items.find((one) => one.name === spec.name)!;
+    await atGudang('inventory')('setOpeningCost', { itemId: item.id, unitCost: spec.cost });
+  }
+  await atGudang('inventory')('setMarkup', { categoryId: lcdCategory, percent: 15 });
+  await settle(depot);
+  const gudangOpening = GUDANG.reduce((sum, spec) => sum + spec.on * spec.cost, 0);
+
   const bench = await rig.openDevice('HP Teknisi');
   await until(
     async () => (await bench.state()).session?.users ?? [],
@@ -256,6 +317,8 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const rusak = new Map<string, number>();
   const returns: { id: string; itemId: string; open: number }[] = [];
   let kasbon = 0;
+  /** Kiriman from the Gudang, and the pieces on each not counted in, back or written off yet. */
+  const kirimans: { id: string; itemId: string; open: number }[] = [];
   /** Cash moves an owner may void, and bank deposits still to be found on the statement. */
   const moves: { id: string; kind: 'expense' | 'income' | 'withdrawal'; amount: number }[] = [];
   const banked: { id: string; amount: number }[] = [];
@@ -305,6 +368,25 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
       (seen) => seen.supplier && (seen.pay ?? 0) === kasbon,
       "the owner's bills and kasbon to reach the counter PC",
+    );
+  }
+  /** The owner at the Gudang's PC, with every record of the store's PC already there. */
+  async function atGudangAsOwner(): Promise<void> {
+    if (!counterOnline) {
+      await counter.setOnline(true);
+      counterOnline = true;
+    }
+    await settle(counter);
+    await settle(depot);
+    await until(
+      async () => {
+        const opened = await approve(depot);
+        if (opened === 'locked') await new Promise((resolve) => setTimeout(resolve, 1_000));
+        return opened;
+      },
+      (opened) => opened === 'opened',
+      "the owner's approval at the Gudang",
+      60_000,
     );
   }
   async function asCashier(): Promise<void> {
@@ -1089,6 +1171,121 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
     },
     {
+      name: 'send a Kiriman',
+      weight: 2,
+      async run() {
+        const held = [...gudangStock].filter(([, qty]) => qty > 0);
+        if (held.length === 0) return false;
+        const [itemId, onHand] = rnd.pick(held);
+        const qty = rnd.int(1, Math.min(3, onHand));
+        const { transferId } = (await atGudang('inventory')('sendTransfer', {
+          toStoreId: lane.storeId,
+          note: null,
+          lines: [{ itemId, qty }],
+        })) as { transferId: string };
+        await settle(depot);
+        gudangStock.set(itemId, onHand - qty);
+        kirimans.push({ id: transferId, itemId, open: qty });
+        note(`  ${items.find((one) => one.id === itemId)!.name} ${String(qty)} sent`);
+        return true;
+      },
+    },
+    {
+      name: 'count a Kiriman in',
+      weight: 2,
+      async run() {
+        const open = kirimans.filter((one) => one.open > 0);
+        if (open.length === 0) return false;
+        const kiriman = rnd.pick(open);
+        // The box comes whole, or a piece short.
+        const came = rnd.chance(0.75) ? kiriman.open : kiriman.open - 1;
+        if (came === 0) return false;
+        if (rnd.chance(0.6)) await asCashier();
+        else await asOwner();
+        // An offline counter counts in only what it already holds.
+        const here = await read(counter, 'inventory', 'getTransfer', {
+          transferId: kiriman.id,
+        }).then(
+          (rows) => rows.length === 1,
+          () => false,
+        );
+        if (!here) return false;
+        await act(counter, 'inventory')('receiveTransfer', {
+          transferId: kiriman.id,
+          lines: [{ itemId: kiriman.itemId, qty: came }],
+          note: null,
+        });
+        kiriman.open -= came;
+        stock.set(kiriman.itemId, stock.get(kiriman.itemId)! + came);
+        note(`  ${String(came)} counted in${counterOnline ? '' : ' offline'}`);
+        return true;
+      },
+    },
+    {
+      name: 'settle a Kiriman',
+      weight: 1,
+      async run() {
+        const open = kirimans.filter((one) => one.open > 0);
+        if (open.length === 0) return false;
+        const kiriman = rnd.pick(open);
+        await atGudangAsOwner();
+        await until(
+          async () =>
+            (await read(depot, 'inventory', 'getTransfer', { transferId: kiriman.id }))[0]?.[
+              'missingQty'
+            ],
+          (missing) => missing === kiriman.open,
+          "the store's count to reach the Gudang",
+        );
+        const qty = rnd.int(1, kiriman.open);
+        const outcome = rnd.pick(['back', 'lost'] as const);
+        await atGudang('inventory')('settleTransfer', {
+          transferId: kiriman.id,
+          reason: outcome === 'lost' ? 'Hilang di jalan' : null,
+          lines: [{ itemId: kiriman.itemId, outcome, qty }],
+        });
+        await settle(depot);
+        kiriman.open -= qty;
+        if (outcome === 'back') {
+          gudangStock.set(kiriman.itemId, gudangStock.get(kiriman.itemId)! + qty);
+        }
+        note(`  ${String(qty)} ${outcome}`);
+        return true;
+      },
+    },
+    {
+      name: 'pay the Gudang',
+      weight: 1,
+      async run() {
+        if (kirimans.length === 0) return false;
+        await asOwner();
+        // The server prices each arrival at harga kirim; the store owes it once it is priced.
+        const account = (await until(
+          async () =>
+            (await read(counter, 'purchasing', 'gudangAccounts', { gudangIds: [gudangId] }))[0],
+          (row) => row !== undefined && row['unpriced'] === 0,
+          'the server to price the arrivals at harga kirim',
+          20_000,
+        ))!;
+        const owed = Number(account['owed']);
+        if (owed <= 0) return false;
+        const amount = rnd.chance(0.6) ? owed : Math.ceil(owed / 2);
+        const source = rnd.chance(0.5) && cash >= amount ? 'cash' : bank;
+        await ownerAt('purchasing')('payGudang', {
+          gudangId,
+          amount,
+          source,
+          reference: source === 'cash' ? null : '0077',
+          note: null,
+        });
+        credit(source, -amount);
+        note(
+          `  paid the Gudang ${String(amount)} of ${String(owed)} from ${source === 'cash' ? 'cash' : 'bank'}`,
+        );
+        return true;
+      },
+    },
+    {
       name: 'network',
       weight: 2,
       async run() {
@@ -1162,12 +1359,13 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   }
   await settle(counter);
   await settle(bench);
+  await settle(depot);
 
   const why = `seed ${String(SEED)}\n${log.join('\n')}`;
   expect(surprises, why).toEqual([]);
 
   // ── Nothing was refused or set aside ────────────────────────────────────────────────────────
-  for (const device of [counter, bench]) {
+  for (const device of [counter, bench, depot]) {
     const sync = (await device.state()).sync!;
     expect(
       { device: device.name, rejected: sync.rejected, quarantined: sync.quarantined },
@@ -1198,9 +1396,13 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     { cash: Number(held.rows[0]!.cash ?? 0), bank: Number(held.rows[0]!.bank ?? 0) },
     why,
   ).toEqual({ cash, bank: inBank });
-  // As the stock reads it: the latest count of the shelf, then every movement after it.
-  const onShelf = await sql<{ itemId: string; qty: number }>`
-    WITH m AS (SELECT * FROM inventory_movements WHERE tenant_id = ${lane.tenantId}),
+  // As the stock reads it: the latest count of each store's shelf, then every movement after it.
+  const shelfOf = async (storeId: string) =>
+    Object.fromEntries(
+      (
+        await sql<{ itemId: string; qty: number }>`
+    WITH m AS (SELECT * FROM inventory_movements
+               WHERE tenant_id = ${lane.tenantId} AND store_id = ${storeId}),
     l AS (SELECT DISTINCT ON (item_id) item_id, counted, at, id FROM m
           WHERE kind = 'counted' AND place = 'stock' ORDER BY item_id, at DESC, id DESC)
     SELECT m.item_id, (coalesce(max(l.counted), 0) + coalesce(sum(CASE
@@ -1209,10 +1411,11 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         - (CASE WHEN m.from_place = 'stock' THEN m.qty ELSE 0 END)
       ELSE 0 END), 0))::int AS qty
     FROM m LEFT JOIN l ON l.item_id = m.item_id GROUP BY m.item_id
-  `.execute(db);
-  expect(Object.fromEntries(onShelf.rows.map((row) => [row.itemId, row.qty])), why).toEqual(
-    Object.fromEntries(stock),
-  );
+  `.execute(db)
+      ).rows.map((row) => [row.itemId, row.qty]),
+    );
+  expect(await shelfOf(lane.storeId), why).toEqual(Object.fromEntries(stock));
+  expect(await shelfOf(gudangId), why).toEqual(Object.fromEntries(gudangStock));
   const inRusak = await sql<{ itemId: string; qty: number }>`
     SELECT item_id, sum(CASE WHEN place = 'rusak' THEN qty ELSE 0 END
       - CASE WHEN from_place = 'rusak' THEN qty ELSE 0 END)::int AS qty
@@ -1245,6 +1448,14 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       });
     }
   }
+  for (const [itemId, onHand] of gudangStock) {
+    const row = (await read(depot, 'inventory', 'getItem', { itemId }))[0] as Row;
+    expect({ device: depot.name, itemId, onHand: row['onHand'] }, why).toEqual({
+      device: depot.name,
+      itemId,
+      onHand,
+    });
+  }
   for (const [customerId, left] of deposits) {
     const terms = (await read(counter, 'sales', 'customerTerms', { customerIds: [customerId] }))[0];
     expect(terms?.['deposit'], why).toBe(left);
@@ -1253,7 +1464,8 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   // ── Laporan: Neraca moves by exactly Laba rugi and what the owner put in and took out ───────
   const range = { from: startedDay, to: witDay() };
   // Read again when the device's requests-per-minute cap answered instead of the report.
-  const report = async (id: string) =>
+  // Every store the owner reads, as one business, unless one store is named.
+  const report = async (id: string, storeId: string | null = null) =>
     (
       await until(
         async () => {
@@ -1262,7 +1474,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
             owner,
             id,
             range,
-            null,
+            storeId,
             null,
           );
           if (answer.overview === undefined) await new Promise((done) => setTimeout(done, 2_000));
@@ -1288,12 +1500,55 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const debts = rowsOf(balance.find((table) => table.id === 'debts'));
   const flowTable = (await report('cashflow'))[0]!;
   const flows = rowsOf(flowTable);
-  const ownerFlows = (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0);
+  // No Gudang keeps a drawer: what the store paid it went to the owner, as a draw.
+  const toGudang = flows['flow.gudang'] ?? 0;
+  const ownerFlows = (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0) + toGudang;
   const breakdown = JSON.stringify({ profit: rowsOf(profit), assets, debts, flows }, null, 1);
   expect(
-    { equity, fromProfit: netProfit + ownerFlows + (flows['flow.started'] ?? 0) + openingStock },
+    {
+      equity,
+      fromProfit:
+        netProfit + ownerFlows + (flows['flow.started'] ?? 0) + openingStock + gudangOpening,
+    },
     `${why}\n${breakdown}`,
   ).toEqual({ equity, fromProfit: equity });
+  // As one business, the store and its Gudang owe each other nothing.
+  expect({ owed: assets['asset.gudang'] ?? 0, owes: debts['debt.gudang'] ?? 0 }, breakdown).toEqual(
+    {
+      owed: 0,
+      owes: 0,
+    },
+  );
+  // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
+  // by its harga kirim margins and losses, less what it was paid (the owner's).
+  for (const [storeId, opening, fromOwner] of [
+    [lane.storeId, openingStock, null],
+    [gudangId, gudangOpening, toGudang],
+  ] as const) {
+    const own = await report('balance', storeId);
+    const ownEquity = own.find((table) => table.id === 'equity')!.total!.cells[0]!.value;
+    const ownProfit =
+      (await report('profit', storeId)).find((table) => table.id === 'profit')?.total?.cells[0]
+        ?.value ?? 0;
+    const ownFlows = rowsOf((await report('cashflow', storeId))[0]);
+    const moved =
+      fromOwner ??
+      (ownFlows['flow.ownerIn'] ?? 0) +
+        (ownFlows['flow.ownerOut'] ?? 0) +
+        (ownFlows['flow.started'] ?? 0);
+    const ownBreakdown = JSON.stringify(
+      { storeId, assets: rowsOf(own.find((table) => table.id === 'assets')), ownProfit, ownFlows },
+      null,
+      1,
+    );
+    expect(
+      { equity: ownEquity, fromProfit: ownProfit + moved + opening },
+      `${why}\n${ownBreakdown}`,
+    ).toEqual({
+      equity: ownEquity,
+      fromProfit: ownEquity,
+    });
+  }
   // Arus kas ends at the money Neraca holds, and that is the drawer and the bank.
   expect(flowTable.total?.cells[0]?.value, breakdown).toBe(assets['asset.money']);
   expect(assets['asset.money'], breakdown).toBe(cash + inBank);

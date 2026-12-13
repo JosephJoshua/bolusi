@@ -1325,7 +1325,10 @@ server from what the stores already record, never kept on a device.
   Reports need internet.
 - One set of books per business. Each store has its own Laba rugi; Neraca ("Harta, utang dan
   modal"), Arus kas and tax are per business. The combined view takes out the Gudang's harga kirim
-  margin: parts one store sent another count at the sender's average until used or sold. Laba rugi
+  margin: parts one store sent another count at the sender's average until used or sold, in Laba
+  rugi and in Neraca's stock alike, and what the stores owe each other drops out. Parts still on a
+  Kiriman are the sender's ("Kiriman belum sampai"). No Gudang keeps a drawer, so Bayar ke Gudang
+  is the owner's draw in Untuk akuntan. Laba rugi
   is a tab of Laporan for whoever reads buy prices; each line opens its records.
   Neraca is the next tab: money in drawers and accounts, Bayar nanti owed, kasbon and stock value
   against supplier bills and DP; until opening balances are entered, what is left is the owner's.
