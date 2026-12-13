@@ -22,7 +22,7 @@ echo "== installing and building $(as_app git log -1 --format='%h %s')"
 # Only what the server, its migrations and the web page need: no phone or PC app dependencies.
 as_app pnpm install --frozen-lockfile --config.engine-strict=false \
   --filter bolusi --filter '@bolusi/server...' --filter '@bolusi/db-server...' --filter '@bolusi/web...'
-as_app pnpm exec tsc -b apps/server/tsconfig.build.json
+as_app pnpm exec tsc -b apps/server/tsconfig.build.json packages/ui-web/tsconfig.build.json
 as_app pnpm --filter @bolusi/web build
 
 tables=$(psql_value "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")

@@ -35,8 +35,13 @@ corepack enable --install-directory /usr/local/bin
 
 echo "== swap (builds need it on a 4 GB machine)"
 if [ -z "$(swapon --show)" ]; then
-  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap -q /swapfile && swapon /swapfile
-  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap -q /swapfile
+  if swapon /swapfile; then
+    grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  else
+    rm -f /swapfile
+    echo "warning: this machine refuses swap; builds may run out of memory below 4 GB" >&2
+  fi
 fi
 
 echo "== user and directories"
