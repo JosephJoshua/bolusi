@@ -228,7 +228,12 @@ export async function carriedRegistrations<DB>(
 ): Promise<readonly string[]> {
   const found = [deviceId];
   for (let i = 0; i < found.length; i += 1) {
-    for (const from of await transferSources(db, sql`device_id = ${found[i]}`)) {
+    // A transfer record is about the registration that wrote it, so its entity id is that device
+    // too: matching both keeps this one index seek instead of a walk of the device's whole log.
+    for (const from of await transferSources(
+      db,
+      sql`entity_id = ${found[i]} AND device_id = ${found[i]}`,
+    )) {
       if (!found.includes(from)) found.push(from);
     }
   }

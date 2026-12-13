@@ -35,11 +35,15 @@ export async function requireDeviceNumber<DB>(
   if (!check.number.startsWith(check.prefix) || !minted || deviceCounter(counter) === null) {
     throw check.notThisDevice();
   }
+  // From the numbered row to its op, never the other way: a store's numbers are indexed, and the
+  // op log read by type alone would walk every record of that type.
   const { rows } = await sql<{ one: number }>`
     SELECT 1 AS one FROM ${sql.table(check.table)} t
-    JOIN operations o ON o.entity_id = t.id AND o.type = ${op.type}
     WHERE t.store_id = ${op.storeId ?? ''} AND ${sql.ref(`t.${check.column}`)} = ${check.number}
-      AND o.device_id IN (${sql.join(devices)})
+      AND EXISTS (
+        SELECT 1 FROM operations o
+        WHERE o.type = ${op.type} AND o.entity_id = t.id AND o.device_id IN (${sql.join(devices)})
+      )
     LIMIT 1
   `.execute(db);
   if (rows.length > 0) throw check.used();

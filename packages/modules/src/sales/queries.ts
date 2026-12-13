@@ -16,7 +16,7 @@ import { ORDER_READ_MAX_LINES, zMsEpoch, zUuid } from '@bolusi/schemas';
 
 import { stockHere } from '../inventory/queries.js';
 import { customerSearchFor } from '../repair/search.js';
-import { deviceCode, deviceCounter } from '../shared/device-code.js';
+import { deviceCode } from '../shared/device-code.js';
 import { userNames } from '../shared/user-names.js';
 import { DEPOSIT_DOCUMENT_KIND, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
@@ -498,24 +498,40 @@ async function nextSaleNumberHandler(
 ): Promise<QueryPage<{ readonly saleNumber: string }>> {
   const prefix = `${SALE_NUMBER_PREFIX}${deviceCode(input.deviceId)}-`;
   // A cart opened for a QR payment holds its number too, rung up or not.
-  const numbers = (table: 'salesSales' | 'salesCheckouts') =>
-    qctx.db
-      .selectFrom(table)
-      .select('saleNumber')
-      .where('tenantId', '=', qctx.tenantId)
-      .where('storeId', '=', qctx.storeId ?? '')
-      .where('saleNumber', 'like', `${prefix}%`)
-      .execute();
-  const rows = [...(await numbers('salesSales')), ...(await numbers('salesCheckouts'))];
-  let highest = 0;
-  for (const row of rows) {
-    const counter = deviceCounter(row.saleNumber.slice(SALE_NUMBER_PREFIX.length));
-    if (counter !== null) highest = Math.max(highest, counter);
-  }
+  const [sold, carts] = await Promise.all([
+    maxSaleCounter(qctx.db, 'salesSales', qctx, prefix).executeTakeFirst(),
+    maxSaleCounter(qctx.db, 'salesCheckouts', qctx, prefix).executeTakeFirst(),
+  ]);
+  const highest = Math.max(Number(sold?.counter ?? 0), Number(carts?.counter ?? 0));
   return {
     rows: [{ saleNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,
   };
+}
+
+/**
+ * The highest counter after `J-<code>-` in one store's sales or open carts: one index seek
+ * (client migration 97). Only well-formed numbers (4 to 9 digits) count. Exported so a test can
+ * check its plan.
+ */
+export function maxSaleCounter(
+  db: Qctx['db'],
+  table: 'salesSales' | 'salesCheckouts',
+  scope: { readonly tenantId: string; readonly storeId: string | null },
+  prefix: string,
+) {
+  return db
+    .selectFrom(table)
+    .select(
+      sql<
+        number | null
+      >`MAX(CASE WHEN length(sale_number) BETWEEN 10 AND 15 AND substr(sale_number, 7) NOT GLOB '*[^0-9]*' THEN CAST(substr(sale_number, 7) AS INTEGER) END)`.as(
+        'counter',
+      ),
+    )
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId ?? '')
+    .where(sql<string>`substr(sale_number, 1, 6)`, '=', prefix);
 }
 
 export const saleCheckoutInput = z.object({ checkoutId: zUuid }).strict();

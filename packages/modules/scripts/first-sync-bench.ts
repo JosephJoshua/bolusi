@@ -26,7 +26,7 @@ import { SILENT_SURFACE } from '@bolusi/test-support/chaos';
 import { ALL_MODULES } from '../src/index.js';
 import { customerSearchSource, ticketSearchSource } from '../src/repair/index.js';
 import { openFreshDevice, ReplayTransport } from './replay-device.js';
-import { writeStoreHistory } from './store-history.js';
+import { writeStoreHistory, type StoreHistory, type Timings } from './store-history.js';
 
 /**
  * `PROFILE=out.cpuprofile` writes a V8 CPU profile of one phase: the pull by default, or the
@@ -46,6 +46,26 @@ async function stopProfiler(session: Session | null): Promise<void> {
   const { profile } = await session.post('Profiler.stop');
   writeFileSync(process.env['PROFILE']!, JSON.stringify(profile));
   session.disconnect();
+}
+
+/** What the counter does most, timed on the first and the last day the history was written. */
+const COUNTER_WORK = [
+  'recordSale',
+  'openTicket',
+  'returnDevice',
+  'moveCash',
+  'cashDrawer',
+  'countCash',
+];
+
+function counterWork(timings: StoreHistory['timings']): string {
+  const each = (map: Timings, name: string): string => {
+    const entry = map.get(name);
+    return entry === undefined ? '-' : (entry.ms / entry.calls).toFixed(1);
+  };
+  return COUNTER_WORK.map(
+    (name) => `${name} ${each(timings.first, name)} → ${each(timings.last, name)}`,
+  ).join(', ');
 }
 
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
@@ -156,6 +176,7 @@ async function main(): Promise<void> {
       `Search index build after sync: ${seconds(indexMs)}; one fuzzy query: ${searchMs.toFixed(1)} ms (${hits.length} hits)`,
       `Device database: ${megabytes(dbBytes)} (largest: ${breakdown})`,
       `Projection rebuild from the op log: ${rebuilds.join(', ')}`,
+      `Counter on day 1 → day ${days} (ms each): ${counterWork(history.timings)}`,
     ];
     process.stdout.write(`${report.join('\n')}\n`);
   } finally {

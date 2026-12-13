@@ -113,6 +113,46 @@ export interface StoreHistory {
   readonly tickets: number;
   readonly sales: number;
   readonly writer: RepairHarness;
+  /** How long each command and query took on the first and on the last day, by name. */
+  readonly timings: { readonly first: Timings; readonly last: Timings };
+}
+
+/** Total milliseconds and calls, by `module.command` name. */
+export type Timings = Map<string, { ms: number; calls: number }>;
+
+const TIMED = [
+  'run',
+  'sales',
+  'money',
+  'moneyQuery',
+  'runInventory',
+  'purchasing',
+  'query',
+] as const;
+
+/** Times every command and query `h` runs into whichever map `into()` names at the time. */
+function timeCalls(h: RepairHarness, into: () => Timings | null): void {
+  const calls = h as unknown as Record<
+    string,
+    (name: string, ...rest: unknown[]) => Promise<unknown>
+  >;
+  for (const method of TIMED) {
+    const call = calls[method]!.bind(h);
+    calls[method] = async (name, ...rest) => {
+      const started = performance.now();
+      try {
+        return await call(name, ...rest);
+      } finally {
+        const timings = into();
+        if (timings !== null) {
+          const entry = timings.get(name) ?? { ms: 0, calls: 0 };
+          entry.ms += performance.now() - started;
+          entry.calls += 1;
+          timings.set(name, entry);
+        }
+      }
+    };
+  }
 }
 
 const pick = <T>(prng: Prng, items: readonly T[]): T => items[Math.floor(prng() * items.length)]!;
@@ -166,6 +206,9 @@ function imei(prng: Prng): string {
 export async function writeStoreHistory(options: StoreHistoryOptions): Promise<StoreHistory> {
   const prng = mulberry32(options.seed);
   const writer = await openRepairHarness(options.seed);
+  const timings = { first: new Map(), last: new Map() } as const;
+  let today: Timings | null = null;
+  timeCalls(writer, () => today);
   const customers: string[] = [];
   let tickets = 0;
   let sales = 0;
@@ -174,6 +217,7 @@ export async function writeStoreHistory(options: StoreHistoryOptions): Promise<S
 
   for (let day = 0; day < options.days; day += 1) {
     const dayStart = writer.now();
+    today = day === 0 ? timings.first : day === options.days - 1 ? timings.last : null;
     // Repairs and sales interleave through the day, as they do at one counter.
     const work = [
       ...Array.from({ length: options.ticketsPerDay }, () => 'ticket' as const),
@@ -206,7 +250,8 @@ export async function writeStoreHistory(options: StoreHistoryOptions): Promise<S
     tickets += 1;
   }
 
-  return { ops: await readWireOps(writer.db), tickets, sales, writer };
+  today = null;
+  return { ops: await readWireOps(writer.db), tickets, sales, writer, timings };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

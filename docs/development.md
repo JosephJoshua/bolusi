@@ -244,7 +244,11 @@ test does not substitute for Docker, native builds, or physical hardware.
 
 ## Benchmarks
 
-Two scripts measure sync with realistic repair tickets. Build first (`pnpm exec tsc -b`).
+Two scripts measure sync with a realistic store history: servisan through the real repair
+commands, and for `bench:first-sync` also counter sales, Kas days and weekly supplier deliveries
+(`scripts/store-history.ts`; `DAYS`, `TICKETS_PER_DAY`, `SALES_PER_DAY`, `CATALOG_ITEMS`). It also
+times the counter's commands on the first and the last day, so a read that grows with history
+shows. Build first (`pnpm exec tsc -b`).
 
 ```sh
 pnpm --filter @bolusi/modules bench:first-sync
