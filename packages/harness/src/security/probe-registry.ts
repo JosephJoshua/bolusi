@@ -1473,6 +1473,19 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/public/status/0000000000'),
   },
+  'GET /v1/public/health': {
+    crossTenant: {
+      kind: 'absent',
+      reason: 'reads nothing: it answers "ok" once the server listens',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — no data, no store' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: uptime checks and the deploy script call it without a device',
+    },
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/public/health'),
+  },
   // ── app updates ───────────────────────────────────────────────────────────────────────────────
   'GET /updates/manifest': {
     crossTenant: {
