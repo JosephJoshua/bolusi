@@ -42,6 +42,7 @@ import {
   payParts,
   storeCommissionLine,
   takeHome,
+  kasbonBoardLine,
 } from '../statement-view.js';
 import type { BpjsSettingRow } from '../queries.js';
 
@@ -271,11 +272,7 @@ const PayListRow = memo(function PayListRow({
   const kasbon =
     row.kasbon === null
       ? null
-      : row.kasbon.balance > 0
-        ? tpay('pay.board.kasbon', { amount: formatMoney(row.kasbon.balance) })
-        : can.view
-          ? null
-          : tpay('pay.board.noKasbon');
+      : (kasbonBoardLine(row.kasbon.balance) ?? (can.view ? null : tpay('pay.board.noKasbon')));
   const asked = row.asked > 0 ? tpay('pay.board.asked', { amount: formatMoney(row.asked) }) : null;
   const amount = can.view ? takeHome(row) : null;
   const paid = can.view && row.paidThisMonth ? tpay('pay.board.paid') : null;

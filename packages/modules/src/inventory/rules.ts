@@ -443,6 +443,7 @@ async function checkUse(
     db: ctx.db,
     holdsPermission: (userId, permissionId, options) =>
       ctx.holdsPermission(userId, permissionId, options),
+    deviceSyncedAt: ctx.deviceSyncedAt ?? null,
   });
   // The label is only for display, but it is signed: it must say what the use really is.
   if (label !== payload.use.label) {
@@ -611,8 +612,12 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
     }
     // The store's own parts coming back, or a supplier's replacement, come in at the average: a
     // typed price would move the average and the worth of every part on the shelf (cost.ts
-    // `restocks`).
-    if (RESTOCK_SOURCE_KINDS.includes(movement.useKind as StockSourceKind)) {
+    // `restocks`). Only the server prices them, at what their source says (a return's parts at what
+    // they left at).
+    if (
+      RESTOCK_SOURCE_KINDS.includes(movement.useKind as StockSourceKind) &&
+      ctx.bySystem !== true
+    ) {
       throw refuse('costAtAverage', {
         code: 'VALIDATION_FAILED',
         details: { field: 'unitCost', issue: 'comes in at the average' },

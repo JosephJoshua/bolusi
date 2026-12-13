@@ -84,6 +84,16 @@ it('leaves the section out for someone who cannot check it', async () => {
   expect(screen.queryByRole('tab', { name: /Catatan kas/ })).toBeNull();
 });
 
+it('says nothing waits to be checked when only the lists below wait', async () => {
+  renderAttention(demoRepairRuntime('counter', { now: Date.now() }));
+  const lists = await screen.findByTestId('repair.desk.attention.lists');
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
+  const note = screen.getByTestId('repair.desk.attention.onlyLists');
+  expect(note.textContent).toBe('Tidak ada catatan lain yang perlu dicek.');
+  expect(lists.textContent).toContain('Masih menunggu');
+  expect(note.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it('marks the ticked cash records checked at once, after a yes', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now(), flaggedCash: ['m-1', 'm-5'] });
   renderAttention(runtime);

@@ -117,6 +117,9 @@
     "AUTH_TOKEN_INVALID": "This device’s session has ended. Sign in again to keep sending photos.",
     "APP_UPDATE_REQUIRED": "Update the app to receive the latest data."
   },
+  "refusal": {
+    "heldForOwner": "Waiting for the owner in Perlu dicek. Do not record it again."
+  },
   "rejection": {
     "BAD_SIGNATURE": "Failed the server check. Tell the store owner.",
     "CHAIN_BROKEN": "This device’s history is broken and sending stopped. Tell the store owner now.",

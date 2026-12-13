@@ -360,6 +360,8 @@ export const REPAIR_CONFLICT_KEY = {
   accessoryRemoved: 'repair_ticket.accessory_removed',
   /** Not two devices: a warranty claim made in time that reached the server after it ended. */
   claimArrivedLate: 'repair_ticket.claim_arrived_late',
+  /** Not two devices: a part taken offline for a servisan another device had cancelled meanwhile. */
+  partAfterCancel: 'repair_ticket.part_after_cancel',
 } as const;
 
 /** The servisan decisions an owner may hand out through an approval request (approval-kinds.ts). */

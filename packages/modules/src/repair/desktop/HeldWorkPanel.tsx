@@ -1,4 +1,4 @@
-// "Catatan karyawan nonaktif" on the counter PC: above Perlu dicek's table, one row per person and
+// "Catatan tertahan" on the counter PC: above Perlu dicek's table, one row per person and
 // device whose changes wait for the owner. A row opens its changes in a dialog with the one
 // question and its two answers; "Tolak" asks again, as it cannot be taken back.
 import { t } from '@bolusi/i18n';
@@ -6,7 +6,7 @@ import type { HeldWorkGroup } from '@bolusi/schemas';
 import { Banner, Button, ConfirmDialog, Dialog } from '@bolusi/ui-web';
 import { useState } from 'react';
 
-import { heldSections, heldLine, type HeldWork } from '../held-work.js';
+import { heldMade, heldSections, heldLine, type HeldWork } from '../held-work.js';
 import { tn } from '../i18n.js';
 
 export function HeldWorkPanel({
@@ -78,14 +78,7 @@ export function HeldWorkPanel({
         open={open !== null}
         onRequestClose={() => setOpen(null)}
         title={open?.userName ?? ''}
-        description={
-          open === null
-            ? undefined
-            : tn('repair.attention.heldWork.made', {
-                device: heldLine(open, readAt).on ?? '',
-                name: open.userName,
-              })
-        }
+        description={open === null ? undefined : heldMade(open, readAt)}
         closeLabel={t('core.action.close')}
         footer={
           open === null ? null : (

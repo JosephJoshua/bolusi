@@ -105,6 +105,14 @@ export interface InvariantCheck {
    * synced before this push, so the owner sees how long it may have been offline.
    */
   readonly late?: true;
+  /**
+   * The record the flag is about, when that is not the op's own entity (a part taken, flagged on
+   * its servisan). Asked only after `fires`.
+   */
+  entity?(
+    db: TenantDb,
+    op: SignedOperation,
+  ): Promise<{ readonly entityType: string; readonly entityId: string }>;
 }
 
 /**
@@ -350,14 +358,18 @@ async function collectPairs(
       if (seen.has(key)) continue;
       seen.add(key);
       if (await alreadyRecorded(db, op.id, op.id)) continue;
+      const about =
+        check.entity === undefined
+          ? { entityType: op.entityType, entityId: op.entityId }
+          : await check.entity(db, op);
 
       pairs.push({
         opAId: op.id,
         opBId: op.id,
         conflictKey: check.conflictKey,
         severity: check.severity,
-        entityType: op.entityType,
-        entityId: op.entityId,
+        entityType: about.entityType,
+        entityId: about.entityId,
         storeId: op.storeId,
         authors: [op.userId],
         deviceSyncedAt: check.late === true ? await deviceSyncedBefore(db, op.deviceId) : null,

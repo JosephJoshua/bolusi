@@ -42,11 +42,12 @@ interface ArrivalDatabase {
 }
 
 /**
- * What other devices spent from this customer's deposit that reached the server after `knownFrom`
- * (when the spending phone last synced): money the phone could not have known was gone. Two phones
- * offline that each spend the same deposit both stand; the customer then owes the difference.
+ * What other devices took out of this customer's deposit (spent on a sale or gave back in cash) that
+ * reached the server after `knownFrom` (what this phone had pulled by the time it made the op): money
+ * the phone could not have known was gone. Two phones offline that each spend or hand back the same deposit both stand, as
+ * the goods or the cash have left; the customer then owes the difference.
  */
-export async function depositSpentUnseen(
+export async function depositTakenUnseen(
   db: Kysely<MoneyDatabase & ArrivalDatabase>,
   op: Pick<SignedOperation, 'storeId' | 'deviceId'>,
   customerId: string,
@@ -56,17 +57,24 @@ export async function depositSpentUnseen(
     .selectFrom('moneyLines as l')
     .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
     .innerJoin('operations as o', 'o.entityId', 'e.id')
-    .select(sql<string | number>`COALESCE(SUM(l.debit), 0)`.as('spent'))
+    .select(sql<string | number>`COALESCE(SUM(l.debit), 0)`.as('taken'))
     .where('l.storeId', '=', op.storeId ?? '')
     .where('l.account', '=', SYSTEM_ACCOUNT.receivable)
     .where('l.documentKind', '=', DEPOSIT_DOCUMENT_KIND)
     .where('l.documentId', '=', customerId)
-    .where('e.kind', '=', 'payment_received')
-    .where('e.account', '=', SYSTEM_ACCOUNT.customerDeposits)
     .where('e.voidedAt', 'is', null)
-    .where('o.type', '=', MONEY_OP.paymentReceived)
+    .where((eb) =>
+      eb.or([
+        eb.and([
+          eb('e.kind', '=', 'payment_received'),
+          eb('e.account', '=', SYSTEM_ACCOUNT.customerDeposits),
+          eb('o.type', '=', MONEY_OP.paymentReceived),
+        ]),
+        eb.and([eb('e.kind', '=', 'refund_paid'), eb('o.type', '=', MONEY_OP.refundPaid)]),
+      ]),
+    )
     .where('o.deviceId', '!=', op.deviceId)
     .where('o.receivedAt', '>', knownFrom)
     .executeTakeFirst();
-  return Number(row?.spent ?? 0);
+  return Number(row?.taken ?? 0);
 }

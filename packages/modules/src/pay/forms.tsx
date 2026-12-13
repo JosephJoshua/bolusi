@@ -471,6 +471,17 @@ export function useKasbonForm(
     `payKasbonNow:${userId ?? ''}`,
   );
   const owes = current.status === 'ready' ? (current.data ?? 0) : 0;
+  // One ask waits per person at a time: while one does, the form says so instead of asking again.
+  const waiting = usePayQuery(
+    async (rt) =>
+      userId === null || !rt.hasPermission(APPROVAL_PERMISSION.use)
+        ? null
+        : ((await rt.approvals.query('approvalRequests', { targetId: userId })).rows.find(
+            (row) => row.kind === PAY_APPROVAL_KIND.advance && row.status === 'waiting',
+          )?.amount ?? null),
+    `payKasbonAsked:${userId ?? ''}`,
+  );
+  const asked = waiting.status === 'ready' ? waiting.data : null;
   // The limit is on what they would owe with it, as the rule judges it.
   const overLimit = amount !== null && limit !== null && owes + amount > limit;
   /** Months until it is paid off at this installment; null until both are typed. */
@@ -491,7 +502,9 @@ export function useKasbonForm(
               ? 'pay.kasbon.missingReason'
               : holds !== null && amount > holds
                 ? otherSource(accounts, 'pay.kasbon.aboveDrawer', 'pay.kasbon.aboveDrawerOther')
-                : null;
+                : overLimit && asked !== null
+                  ? 'pay.kasbon.alreadyAsked'
+                  : null;
   const submit = (): void => {
     if (missing !== null || userId === null || amount === null || installment === null) return;
     const input = { userId, amount, installment, account, reason: reason.trim() };

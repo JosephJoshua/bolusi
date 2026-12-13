@@ -4,7 +4,8 @@
 // server takes nothing more from someone who no longer works there.
 //
 // Such an op is still refused, but kept for the owner (`held_operations`) when:
-//   - it was refused only because its author left (permission.ts `departed`),
+//   - it was refused on a permission (its author left, or the owner changed their roles or edited
+//     what one of those roles may do),
 //   - it is stamped inside the membership a departure ended (identity/departures.ts), never while
 //     they were out, and
 //   - its author, as they were at the store then, holds the permission it needs.
@@ -29,7 +30,8 @@ import { actingStoreOf } from './scope.js';
 
 /**
  * `base`, except that the op's author reads as they were at `storeId` when they left it through
- * `departure`: active, working there, with the store roles they held there.
+ * `departure`: active, working there, with the store roles they held there and what those roles
+ * allowed then.
  */
 export function asTheyWere(
   db: TenantDb,
@@ -44,6 +46,7 @@ export function asTheyWere(
       directory ??= loadUserDirectory(db, tenantId, userId, {
         storeId: departure.storeId,
         roleIds: departure.roleIds,
+        rolePermissions: departure.rolePermissions,
       });
       return directory;
     },
@@ -56,8 +59,14 @@ export function asTheyWere(
 }
 
 /**
- * The departure that makes `op` the owner's to take in, or null. Asked only of an op the permission
- * step refused as `departed`.
+ * The refusal reason a held op answers its device with: a copy key (`core.refusal.*`) the device
+ * shows instead of "ask someone allowed to redo it", as the owner may still take it in.
+ */
+export const HELD_FOR_OWNER_REASON = 'core.refusal.heldForOwner';
+
+/**
+ * The departure that makes `op` the owner's to take in, or null. Asked of an op the permission
+ * step refused.
  */
 export async function departureHolding(
   db: TenantDb,

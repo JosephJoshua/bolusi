@@ -34,6 +34,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
+import { storeDayBounds } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import type { CoreState } from '../src/core/api.js';
@@ -275,11 +276,8 @@ test('qa seed', { timeout: Number(process.env.QA_TIMEOUT ?? 300_000) }, async ()
         // Nothing: seed-serve.sh queues it to learn when the serving device is ready.
       } else if (stepName === 'bill') {
         // One supplier bill (nota) bought without an order in the app, unpaid.
-        const day = (offset: number) => {
-          const d = new Date();
-          d.setUTCHours(0, 0, 0, 0);
-          return d.getTime() + offset * 86_400_000;
-        };
+        // A bill's date is the start of a store day (WIT), as the bill form keeps it.
+        const day = (offset: number) => storeDayBounds(Date.now()).start + offset * 86_400_000;
         const itemId = await itemNamed(process.env.QA_PART ?? 'LCD Samsung A15');
         const supplierId = await supplierNamed(process.env.QA_SUPPLIER ?? 'Toko Sinar');
         await run('purchasing', 'recordBill', {

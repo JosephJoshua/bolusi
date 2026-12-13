@@ -227,6 +227,28 @@ export function settleStart(transfer: TransferDetailRow): SettleCounts {
   };
 }
 
+/**
+ * One count changed: missing parts go back or are written off, never more than are missing between
+ * them, so raising one lowers the other. Written off 4 of 4 opened as all back must not stay at 0.
+ */
+export function settleCountSet(
+  transfer: TransferDetailRow,
+  counts: SettleCounts,
+  outcome: keyof SettleCounts,
+  itemId: string,
+  qty: number,
+): SettleCounts {
+  const line = settleLines(transfer).find((one) => one.itemId === itemId);
+  const open = line === undefined ? 0 : Math.abs(line.missing);
+  const value = Math.max(0, Math.min(qty, open));
+  const next = { ...counts, [outcome]: { ...counts[outcome], [itemId]: value } };
+  if (outcome === 'arrived') return next;
+  const other = outcome === 'back' ? 'lost' : 'back';
+  const left = open - value;
+  if ((next[other][itemId] ?? 0) <= left) return next;
+  return { ...next, [other]: { ...next[other], [itemId]: left } };
+}
+
 export type SettleProblem = 'nothing' | 'tooMany' | 'needReason';
 
 /** Why the settlement cannot be saved yet, or null. */

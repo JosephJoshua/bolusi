@@ -66,7 +66,7 @@ import {
   type FlaggedRow,
 } from '../attention.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
-import { heldLine, heldSections, useHeldWork, type HeldWorkPort } from '../held-work.js';
+import { heldLine, heldMade, heldSections, useHeldWork, type HeldWorkPort } from '../held-work.js';
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { tn } from '../i18n.js';
 import { marginFacts, partSource, useMarginAnswers, type MarginFlag } from '../price-margins.js';
@@ -208,10 +208,7 @@ export function AttentionList({
         ) : heldOpen !== null ? (
           <Sheet
             title={heldOpen.userName}
-            subtitle={tn('repair.attention.heldWork.made', {
-              device: heldLine(heldOpen, readAt).on ?? '',
-              name: heldOpen.userName,
-            })}
+            subtitle={heldMade(heldOpen, readAt)}
             closeLabel={t('core.action.close')}
             onClose={() => setHeldOpen(null)}
             footer={

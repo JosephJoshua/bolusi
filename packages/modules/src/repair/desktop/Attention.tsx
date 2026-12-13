@@ -268,7 +268,16 @@ export function AttentionPage({
               )
             ) : (
               <>
-                {current === null ? null : (
+                {current === null ? (
+                  // Only the lists below wait: one quiet line says nothing else does, and the lists
+                  // lead the page right under it.
+                  <p
+                    className="px-6 pb-1 text-body text-text-muted"
+                    data-testid={`${TEST_ID}.onlyLists`}
+                  >
+                    {tn('repair.attention.onlyLists')}
+                  </p>
+                ) : (
                   <>
                     <div className="flex flex-col gap-2 px-6 pb-2 empty:hidden">
                       <ActionError
@@ -384,15 +393,23 @@ export function AttentionPage({
                 )}
                 {lists.length === 0 ? null : (
                   <nav
-                    aria-label={tn('repair.attention.elsewhere')}
+                    aria-label={tn(
+                      current === null
+                        ? 'repair.attention.stillWaiting'
+                        : 'repair.attention.elsewhere',
+                    )}
                     // One line beside an open pane, scrolling sideways like the table's toolbar, so it never
                     // stands taller than the pane's action bar.
                     data-scroll-x="row"
-                    className="flex items-center gap-6 overflow-x-auto whitespace-nowrap border-t border-border px-6 py-3 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
+                    className={`flex items-center gap-6 overflow-x-auto whitespace-nowrap px-6 py-3 ${current === null ? '' : 'border-t border-border'} [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]`}
                     data-testid={`${TEST_ID}.lists`}
                   >
                     <span className="shrink-0 text-small font-semibold text-text-muted">
-                      {tn('repair.attention.elsewhere')}
+                      {tn(
+                        current === null
+                          ? 'repair.attention.stillWaiting'
+                          : 'repair.attention.elsewhere',
+                      )}
                     </span>
                     {lists
                       .filter((list) => !visiting || VISIT_DECIDES.has(list.key))

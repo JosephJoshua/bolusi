@@ -1144,12 +1144,14 @@
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "heldWork": {
-      "title": "Records from deactivated staff",
+      "title": "Held records",
       "count": "{count} records",
       "unnamedDevice": "Unnamed device",
       "part": "{name} × {qty}",
       "otherChanges": "Other",
       "left": "Deactivated {time}",
+      "rolesChanged": "Role changed {time}",
+      "rightsChanged": "Role rights changed {time}",
       "kind": {
         "repair": "{count} repairs",
         "money": "{count} money",
@@ -1157,6 +1159,8 @@
         "other": "{count} other"
       },
       "made": "From {device}, before deactivation.",
+      "madeBeforeRoles": "From {device}, before their role changed.",
+      "madeBeforeRights": "From {device}, before their role’s rights changed.",
       "ask": "Accept these records?",
       "accept": "Accept",
       "decline": "Decline",
@@ -1170,6 +1174,8 @@
     },
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
+    "onlyLists": "No other records to check.",
+    "stillWaiting": "Still waiting",
     "col": {
       "what": "What",
       "on": "On",
@@ -1254,6 +1260,12 @@
       "price": "Repair price {amount}",
       "storeFee": "Store fee {amount}"
     },
+    "partAfterCancel": {
+      "title": "Part taken after cancel",
+      "note": "Put it back in stock or reopen the servisan.",
+      "returned": "Part already put back",
+      "takenAt": "Taken"
+    },
     "accessoryRemoved": {
       "title": "Accessories removed"
     },
@@ -1279,6 +1291,14 @@
       "timeOff": "{minutes} min",
       "timeOffNote": "The phone’s time does not match when it arrived",
       "reachedAt": "Received"
+    },
+    "kasbonOverpaid": {
+      "title": "Kasbon paid back over",
+      "value": "Over {amount}",
+      "settled": "Back in order",
+      "paid": "Kasbon paid {amount}",
+      "note": "Give the excess back to the employee, then cancel this payment in Gaji.",
+      "someone": "Employee"
     },
     "transferLost": {
       "title": "Lost in transfer",

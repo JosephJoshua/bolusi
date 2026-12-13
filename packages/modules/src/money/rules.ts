@@ -43,7 +43,7 @@ import {
   type MoneyAccountKind,
   type PaymentAccountKind,
 } from './constants.js';
-import { depositSpentUnseen, depositThatPaid } from './deposits.js';
+import { depositTakenUnseen, depositThatPaid } from './deposits.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type {
   DocumentLookup,
@@ -1212,9 +1212,32 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   };
 
   /**
+   * What a customer had left in their deposit as the sending phone knew it: what is left now, plus
+   * what other phones took out of it (spent or gave back) that this one had not pulled yet. On the
+   * device itself (no sync time) only what is left counts.
+   */
+  async function depositLeftAsKnown(
+    db: Db,
+    op: SignedOperation,
+    customerId: string,
+    deviceSyncedAt: number | null,
+  ): Promise<number> {
+    const unseen =
+      deviceSyncedAt === null
+        ? 0
+        : await depositTakenUnseen(
+            db as unknown as Parameters<typeof depositTakenUnseen>[0],
+            op,
+            customerId,
+            Math.min(deviceSyncedAt, op.timestamp),
+          );
+    return (await depositLeft(db, storeOf(op), customerId)) + unseen;
+  }
+
+  /**
    * A payment out of a customer's deposit ("Titipan"): only for a document that customer is the
    * customer of, and never more than they had left as the spending phone knew it: what is left now,
-   * plus what other phones spent that reached the server after this one last synced. Two phones
+   * plus what other phones took out of it that this one had not pulled yet. Two phones
    * offline that each spend the same money both stand, as their goods have gone; the deposit then
    * reads below zero, which the customer owes (Kas lists it, Perlu dicek counts it over their bon
    * limit). On the device itself (no sync time) only what is left counts.
@@ -1240,16 +1263,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'tendered', issue: 'only cash is handed over' },
       });
     }
-    const unseen =
-      deviceSyncedAt === null
-        ? 0
-        : await depositSpentUnseen(
-            db as unknown as Parameters<typeof depositSpentUnseen>[0],
-            op,
-            customer,
-            Math.min(deviceSyncedAt, op.timestamp),
-          );
-    const left = (await depositLeft(db, storeOf(op), customer)) + unseen;
+    const left = await depositLeftAsKnown(db, op, customer, deviceSyncedAt);
     if (payment.amount > left) {
       throw refuse('aboveDeposit', {
         code: 'VALIDATION_FAILED',
@@ -1552,25 +1566,28 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }
     // Cash goes back out of a drawer its author uses, as it came in.
     if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
+    // A deposit gives back only what is left of it as the phone knew it: what paid a sale already
+    // left. Two phones offline that each hand back the same money both stand, as the cash has gone;
+    // the deposit then reads below zero, which the customer owes, as when both spend it.
+    const depositKnown =
+      document.kind === DEPOSIT_DOCUMENT_KIND
+        ? await depositLeftAsKnown(db, op, document.id, ctx.deviceSyncedAt ?? null)
+        : null;
+    if (depositKnown !== null && amount > depositKnown) {
+      throw refuse('aboveDeposit', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'amount', issue: `at most ${Math.max(0, depositKnown)}` },
+      });
+    }
     // Nobody, not even an owner, gives back more than came in: two phones that each saw the same
-    // payment must not both hand it back.
+    // payment must not both hand it back. (A deposit is held to what was left of it above.)
     const refunded = await documentTotal(db, store, document, 'refund_paid');
     const paidIn = await documentPaidIn(db, store, document);
-    if (refunded + amount > paidIn) {
+    if (depositKnown === null && refunded + amount > paidIn) {
       throw refuse('refundAbovePaid', {
         code: 'VALIDATION_FAILED',
         details: { field: 'amount', issue: `at most ${Math.max(0, paidIn - refunded)}` },
       });
-    }
-    // A deposit gives back only what is left of it: what paid a sale already left.
-    if (document.kind === DEPOSIT_DOCUMENT_KIND) {
-      const left = await depositLeft(db, store, document.id);
-      if (amount > left) {
-        throw refuse('aboveDeposit', {
-          code: 'VALIDATION_FAILED',
-          details: { field: 'amount', issue: `at most ${Math.max(0, left)}` },
-        });
-      }
     }
     const counterRefusal = await (async () => {
       // Money that arrived after the document was called off waits for an owner to look.
@@ -1589,8 +1606,10 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
           details: { permissionId: MONEY_PERMISSION.refund, issue: 'the document is not charged' },
         });
       }
-      const credit = -(await documentBalance(db, store, document));
-      const overpaid = await overpaidThrough(db, store, document, account);
+      const balance = -(await documentBalance(db, store, document));
+      const credit = depositKnown ?? balance;
+      // What other phones took out of a deposit unseen widens what came in through this account too.
+      const overpaid = (await overpaidThrough(db, store, document, account)) + (credit - balance);
       if (amount > credit || amount > overpaid) {
         return refuse('refundAboveCredit', {
           code: 'PERMISSION_DENIED',

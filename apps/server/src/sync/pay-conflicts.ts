@@ -1,7 +1,13 @@
 // `pay:clock_far`: a clock in or out made far from the store's spot, by the place the device signed
 // onto the op (owner decision 2026-12-10). A phone indoors may have only a rough fix, so a clock is
 // never refused for its place; the owner looks at the photo and the distance in Perlu dicek.
-import { PAY_CONFLICT_KEY, PAY_OP, clockFar, clockTimeOff } from '@bolusi/modules/pay';
+import {
+  PAY_CONFLICT_KEY,
+  PAY_OP,
+  clockFar,
+  clockTimeOff,
+  kasbonOverpaid,
+} from '@bolusi/modules/pay';
 
 import type { InvariantCheck } from './conflict-detection.js';
 
@@ -26,4 +32,17 @@ export const PAY_CLOCK_TIME_OFF: InvariantCheck = {
   severity: 'significant',
   fires: (db, op) => clockTimeOff(db as unknown as Parameters<typeof clockTimeOff>[0], op),
   late: true,
+};
+
+/**
+ * `pay:kasbon_overpaid`: kasbon paid back, or taken off a payout, beyond what was handed out, on a
+ * phone that had not heard of an installment or a write-off since. The money did come back, so it
+ * stands and the person is owed it; an owner sorts it out in Perlu dicek.
+ */
+export const PAY_KASBON_OVERPAID: InvariantCheck = {
+  name: 'pay:kasbon_overpaid',
+  appliesTo: [PAY_OP.advanceSettled],
+  conflictKey: PAY_CONFLICT_KEY.kasbonOverpaid,
+  severity: 'significant',
+  fires: (db, op) => kasbonOverpaid(db as unknown as Parameters<typeof kasbonOverpaid>[0], op),
 };

@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 
 import type { ApprovalRow } from '../approvals/queries.js';
+import { holdsStep } from '../approvals/standing.js';
 import { useActionRunner, useDoneNote, type EntitySyncStatuses } from '../screen-kit/index.js';
 
 import { REPAIR_APPROVAL_KIND } from './constants.js';
@@ -104,6 +105,17 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
  * A cancel asked of an owner and not answered yet: it holds the servisan, so both apps show it on
  * the record, and an owner who may answer gets the answer as the next step.
  */
+/**
+ * The kinds asked about a servisan that still wait, the person's own asks and others' they cannot
+ * answer: the page offers those steps again only to whoever may answer them.
+ */
+export function waitingKinds(
+  approvals: readonly ApprovalRow[],
+  limitOf: (permissionId: string) => number | null,
+): readonly string[] {
+  return approvals.filter((row) => holdsStep(row, limitOf)).map((row) => row.kind);
+}
+
 export function waitingCancel(approvals: readonly ApprovalRow[]): ApprovalRow | undefined {
   return approvals.find(
     (row) => row.kind === REPAIR_APPROVAL_KIND.cancel && row.status === 'waiting',

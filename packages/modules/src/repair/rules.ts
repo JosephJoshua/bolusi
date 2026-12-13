@@ -11,7 +11,7 @@
 import { sql, type Kysely } from 'kysely';
 import type { z } from 'zod';
 
-import { defineRefusals, type DomainError, type OpRule } from '@bolusi/core';
+import { defineRefusals, DomainError, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermit } from '../approvals/permits.js';
@@ -1525,13 +1525,18 @@ export const markedRepairedRule: Rule = async (op, { db }) => {
  * discounts. The standard fee is the store's as these records have it, not the payload's, which the
  * device writing it could set to anything.
  */
-export const ticketCancelledRule: Rule = async (op, ctx) => {
-  const ticket = await loadTicket(ctx.db, op);
-  requireOpen(ticket, op.type);
+/** A servisan that can be cancelled: open, and never handed over. */
+function requireCancellable(ticket: TicketState, event: string): void {
+  requireOpen(ticket, event);
   // A handover taken back was charged and paid for: it goes home again, it is not cancelled.
   if (ticket.returnedAt !== null) {
-    throw invalidTransition(ticket, op.type, 'handedOverBefore', 'it was handed over before');
+    throw invalidTransition(ticket, event, 'handedOverBefore', 'it was handed over before');
   }
+}
+
+export const ticketCancelledRule: Rule = async (op, ctx) => {
+  const ticket = await loadTicket(ctx.db, op);
+  requireCancellable(ticket, op.type);
   // v1, from before fees, names no fee and charges nothing (the applier records no fee): a drop
   // of the whole standard fee, which an older phone must not get past the limit with.
   const { fee: named, standardFee } = payloadOf<{ fee?: number; standardFee?: number }>(op);
@@ -1850,7 +1855,10 @@ const OWNERS_ONLY = Number.MAX_SAFE_INTEGER;
  * A change to a cancelled servisan, dated as the cancel or before it, would fold ahead of the cancel
  * it changes: only a phone that never saw the cancel, or one whose clock was set back, writes one.
  */
-function requireCancelled(ticket: TicketState, op: SignedOperation): void {
+function requireCancelled(
+  ticket: TicketState,
+  op: Pick<SignedOperation, 'type' | 'timestamp'>,
+): void {
   if (ticket.outcome !== 'cancelled') {
     throw invalidTransition(ticket, op.type, 'notCancelled', 'the servisan is not cancelled');
   }
@@ -1898,9 +1906,13 @@ export const cancelFeeChangedRule: Rule = async (op, ctx) => {
       details: { field: 'fee', issue: 'the fee is already this' },
     });
   }
-  const basis = await cancelBasis(ctx.db, op, ticket);
-  const counted = cancelDrop(basis, fee, await discountsStanding(ctx.db, op));
-  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, counted);
+  // Only a lower fee lets the customer off more: raising it counts against no limit, so a Manajer
+  // may put back what an owner's cancel left off.
+  if (fee < (ticket.cancelFee ?? 0)) {
+    const basis = await cancelBasis(ctx.db, op, ticket);
+    const counted = cancelDrop(basis, fee, await discountsStanding(ctx.db, op));
+    await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, counted);
+  }
   // Once charged, the fee is what was charged: a lower bill is a cut off the charge (money's
   // charge_reduced, judged by its own limit), never a lower fee, so fee and ledger never part.
   const charged = await documentTotal(
@@ -1921,29 +1933,68 @@ export const cancelFeeChangedRule: Rule = async (op, ctx) => {
 export const handoverReversedRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const ticket = await loadTicket(db, op);
-  if (ticket.location !== 'returned') {
-    throw invalidTransition(ticket, op.type, 'notReturned', 'the phone has not been handed over');
-  }
-  // Counted from the first handover, so taking it back again and again never stretches it. The
-  // server holds it to when it received the undo too, so a phone clock set back cannot stretch it.
+  // The server holds it to when it received the undo too, so a phone clock set back cannot stretch it.
   const at = Math.max(op.timestamp, ctx.receivedAt ?? op.timestamp);
-  if (ticket.returnedAt === null || at - ticket.returnedAt > HANDOVER_UNDO_WINDOW_MS) {
-    throw invalidTransition(ticket, op.type, 'undoTooLate', 'the handover was too long ago');
-  }
+  await requireHandoverUndoable(db, op, ticket, op.type, at);
   // Like a cancel, a limited role (a Manajer) takes back only a handover of a bill within its
   // cancel limit: what the customer was charged, less what was taken off it.
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, await ticketBilled(db, op));
+};
+
+/** A handover that can be taken back at `at`: within its window, with no warranty claim on it. */
+async function requireHandoverUndoable(
+  db: Db,
+  ref: TicketRef,
+  ticket: TicketState,
+  event: string,
+  at: number,
+): Promise<void> {
+  if (ticket.location !== 'returned') {
+    throw invalidTransition(ticket, event, 'notReturned', 'the phone has not been handed over');
+  }
+  // Counted from the first handover, so taking it back again and again never stretches it.
+  if (ticket.returnedAt === null || at - ticket.returnedAt > HANDOVER_UNDO_WINDOW_MS) {
+    throw invalidTransition(ticket, event, 'undoTooLate', 'the handover was too long ago');
+  }
   const claim = await db
     .selectFrom('repairTickets')
     .select('id')
-    .where('claimOfTicketId', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', storeOf(op))
+    .where('claimOfTicketId', '=', ref.entityId)
+    .where('tenantId', '=', ref.tenantId)
+    .where('storeId', '=', storeOf(ref))
     .executeTakeFirst();
   if (claim !== undefined) {
-    throw invalidTransition(ticket, op.type, 'handoverHasClaim', 'a warranty claim names it');
+    throw invalidTransition(ticket, event, 'handoverHasClaim', 'a warranty claim names it');
   }
-};
+}
+
+/**
+ * Whether a servisan's step an approval asks for can still be taken at `at`, as the step's own
+ * rule holds it (limits aside: whoever approves is judged by theirs then).
+ */
+export async function ticketStepOpen(
+  db: Db,
+  ref: TicketRef,
+  step: 'cancel' | 'cancelFee' | 'undoHandover',
+  at: number,
+): Promise<boolean> {
+  const ticket = await findTicket(db, ref);
+  if (ticket === undefined) return false;
+  try {
+    if (step === 'cancel') requireCancellable(ticket, REPAIR_OP.ticketCancelled);
+    if (step === 'cancelFee') {
+      requireNotClosed(ticket, REPAIR_OP.cancelFeeChanged);
+      requireCancelled(ticket, { type: REPAIR_OP.cancelFeeChanged, timestamp: at });
+    }
+    if (step === 'undoHandover') {
+      await requireHandoverUndoable(db, ref, ticket, REPAIR_OP.handoverReversed, at);
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof DomainError) return false;
+    throw error;
+  }
+}
 
 /**
  * The status and technician changes Batalkan takes back, each with the permission it was made

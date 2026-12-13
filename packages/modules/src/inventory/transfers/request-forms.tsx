@@ -2,7 +2,7 @@
 // looking may do with it, the ask form filled from Hampir habis, and the send that answers one. The
 // screens only draw them.
 import { formatDate, joinFactsWhole } from '@bolusi/i18n';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   useActionRunner,
@@ -113,15 +113,19 @@ export function answersLine(draft: SendDraft, stores: readonly StoreChoice[]): s
 
 /** Who asked and when, then how it closed, each on its own line. */
 export function requestLines(row: StockRequestRow): readonly string[] {
-  const asked = ti('inventory.request.asked', {
-    date: formatDate(row.createdAt),
-    name: row.createdByName ?? '',
-  });
+  // Someone of the other store is not on this device's list of people: the day alone, then.
+  const asked =
+    row.createdByName === null
+      ? ti('inventory.request.askedOn', { date: formatDate(row.createdAt) })
+      : ti('inventory.request.asked', { date: formatDate(row.createdAt), name: row.createdByName });
   if (row.closedAs === null || row.closedAt === null) return [asked];
-  const closed = ti(`inventory.request.closed.${row.closedAs}`, {
-    date: formatDate(row.closedAt),
-    name: row.closedByName ?? '',
-  });
+  const closed =
+    row.closedByName === null
+      ? ti(`inventory.request.closedOn.${row.closedAs}`, { date: formatDate(row.closedAt) })
+      : ti(`inventory.request.closed.${row.closedAs}`, {
+          date: formatDate(row.closedAt),
+          name: row.closedByName,
+        });
   return [asked, closed];
 }
 
@@ -217,18 +221,68 @@ export function waitingCaption(tickets: readonly string[] | undefined): string |
     : ti('inventory.request.form.waiting', { tickets: tickets.join(', ') });
 }
 
+/** How many of each part the asked store holds now, read live, with that store's name. */
+export interface AskedStoreStock {
+  readonly name: string;
+  readonly onHand: ReadonlyMap<string, number>;
+}
+
 /**
- * Under a line's count: asking, this store's own stock; sending, a warning past the stock, or how
- * many the other store asked for.
+ * The asked store's stock of the parts on an ask, read live from the server each time the store or
+ * the parts change, so the asker sees whether that store has them. Null while it loads, offline,
+ * where the device cannot ask, or when nothing is asked yet: the captions then name this store only.
+ */
+export function useAskedStoreStock(draft: SendDraft, asking: boolean): AskedStoreStock | null {
+  const read = useInventoryRuntime().stockElsewhere;
+  const storeId = asking ? draft.toStoreId : null;
+  const itemIds = draft.lines.map((line) => line.itemId);
+  const key = itemIds.join(',');
+  const [stock, setStock] = useState<AskedStoreStock | null>(null);
+  useEffect(() => {
+    setStock(null);
+    if (read === undefined || storeId === null || key === '') return;
+    let live = true;
+    void read(key.split(','))
+      .then((outcome) => {
+        const store =
+          outcome.kind === 'listed'
+            ? outcome.res.stores.find((one) => one.id === storeId)
+            : undefined;
+        if (!live || store === undefined) return;
+        setStock({
+          name: store.name,
+          onHand: new Map(store.items.map((item) => [item.itemId, item.onHand])),
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [read, storeId, key]);
+  return stock;
+}
+
+/**
+ * Under a line's count: asking, this store's own stock and, when read, the asked store's; sending, a
+ * warning past the stock, or how many the other store asked for.
  */
 export function sendLineCaption(
   line: SendLine,
   asking: boolean,
+  asked: AskedStoreStock | null = null,
 ): { readonly text: string; readonly warning: boolean } | undefined {
   if (asking) {
-    const onHand = ti('inventory.request.form.onHand', { count: line.onHand });
-    const waiting = waitingCaption(line.waiting);
-    return { text: waiting === null ? onHand : joinFactsWhole([waiting, onHand]), warning: false };
+    const there = asked?.onHand.get(line.itemId);
+    const facts = [
+      waitingCaption(line.waiting),
+      ti('inventory.request.form.onHand', { count: line.onHand }),
+      there === undefined || asked === null
+        ? null
+        : ti('inventory.request.form.there', { store: asked.name, count: Math.max(0, there) }),
+    ].filter((fact): fact is string => fact !== null);
+    // Asking for more than that store holds: said, so the asker can ask another.
+    const short = there !== undefined && line.qty > there;
+    return { text: joinFactsWhole(facts), warning: short };
   }
   const over = overStockHint(line, line.qty);
   if (over !== null) return { text: over, warning: true };

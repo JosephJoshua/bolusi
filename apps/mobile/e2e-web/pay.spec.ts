@@ -80,6 +80,20 @@ test('someone who left stays listed, marked, while their kasbon is owed', async 
   await shoot(page, '02c-former-settle');
 });
 
+test('kasbon paid back beyond what was owed reads as owed back, not as kasbon left', async ({
+  page,
+}) => {
+  await openPay(page, 'owner');
+  await expect(page.getByTestId('pay.list.row.u-budi')).toContainText('Lebih bayar kasbon');
+  await tap(page, 'pay.list.row.u-budi');
+  const kasbon = page.getByTestId('pay.person.kasbon');
+  await expect(kasbon).toBeVisible();
+  await expect(kasbon).toContainText('Lebih bayar kasbon');
+  await expect(page.getByTestId('pay.person.kasbon.balance')).toHaveText('Rp\u00a0200.000');
+  await kasbon.scrollIntoViewIfNeeded();
+  await shoot(page, '20-kasbon-overpaid');
+});
+
 test('an owner pays a technician the month, commission included', async ({ page }) => {
   await openPay(page, 'owner');
   await tap(page, 'pay.list.row.u-budi');

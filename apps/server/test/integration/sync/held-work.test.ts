@@ -385,9 +385,42 @@ describe('changes by someone who left, synced after they left', () => {
     expect(await heldFor(owner)).toEqual([]);
   });
 
-  test('taken in still pass every other rule: a permission her role lost since is refused', async () => {
+  test('taken in are judged by what her role allowed when she left, not by an edit since', async () => {
     const { pc, tenantId, owner, kasir, morning } = await kasirLeft(9206);
     await push(pc, morning);
+    const takeNotesAway = () =>
+      h.db
+        .deleteFrom('rolePermissions')
+        .where('tenantId', '=', tenantId)
+        .where('permissionId', '=', 'notes.create')
+        .where('roleId', 'in', (eb) =>
+          eb
+            .selectFrom('roles')
+            .select('id')
+            .where('tenantId', '=', tenantId)
+            .where('scopeType', '=', 'store'),
+        )
+        .execute();
+    await takeNotesAway();
+    const res = await post(owner, '/v1/held-work/decide', {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'accept',
+    });
+    expect(((await res.json()) as HeldWorkDecided).accepted).toBe(morning.length);
+    expect(await heldFor(owner)).toEqual([]);
+  });
+
+  test('taken in still pass every permission: a departure kept without its rights reads them now', async () => {
+    const { pc, tenantId, owner, kasir, morning } = await kasirLeft(9290);
+    await push(pc, morning);
+    // A departure recorded before rights were kept judges her roles as they are now.
+    await h.db
+      .updateTable('staffDepartures')
+      .set({ rolePermissions: null })
+      .where('userId', '=', kasir)
+      .execute();
     await h.db
       .deleteFrom('rolePermissions')
       .where('tenantId', '=', tenantId)

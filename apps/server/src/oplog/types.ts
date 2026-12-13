@@ -187,6 +187,8 @@ export interface DeviceRecord {
   readonly lastSeq: number;
   readonly lastHash: string | null;
   readonly lastSyncAt: number | null;
+  /** The serverSeq the device had pulled through at its last pull (0: never recorded). */
+  readonly lastPullCursor: number;
 }
 
 /** The batch being processed, ascending by per-device seq (api/01 §3). */

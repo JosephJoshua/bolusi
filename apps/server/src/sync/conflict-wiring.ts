@@ -57,7 +57,7 @@ import {
   MONEY_COUNT_REDONE,
   MONEY_PAID_AFTER_CANCEL,
 } from './money-conflicts.js';
-import { PAY_CLOCK_FAR, PAY_CLOCK_TIME_OFF } from './pay-conflicts.js';
+import { PAY_CLOCK_FAR, PAY_CLOCK_TIME_OFF, PAY_KASBON_OVERPAID } from './pay-conflicts.js';
 import { PURCHASING_BILL_REPRICED, PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
 import { SALES_CLAIM_ARRIVED_LATE, SALES_RETURN_ARRIVED_LATE } from './sales-conflicts.js';
 import {
@@ -65,6 +65,7 @@ import {
   REPAIR_BELOW_LIST,
   REPAIR_CANCEL_FEE_LOW,
   REPAIR_CLAIM_ARRIVED_LATE,
+  REPAIR_PART_AFTER_CANCEL,
   REPAIR_NO_REPAIR_TYPE,
 } from './repair-conflicts.js';
 
@@ -200,12 +201,14 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       REPAIR_NO_REPAIR_TYPE,
       REPAIR_CANCEL_FEE_LOW,
       REPAIR_CLAIM_ARRIVED_LATE,
+      REPAIR_PART_AFTER_CANCEL,
       SALES_RETURN_ARRIVED_LATE,
       SALES_CLAIM_ARRIVED_LATE,
       PURCHASING_ORDER_OVER,
       PURCHASING_BILL_REPRICED,
       PAY_CLOCK_FAR,
       PAY_CLOCK_TIME_OFF,
+      PAY_KASBON_OVERPAID,
     ],
     systemIdentity,
   };

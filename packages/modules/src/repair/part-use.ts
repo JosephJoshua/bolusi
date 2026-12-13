@@ -13,8 +13,13 @@
 //   it can go back.
 // - A take is judged as the servisan stood when it was made on the phone: one made offline while
 //   the servisan was in work still counts after another device marked it repaired or cancelled it,
-//   since the part did leave the shelf. Refusing it would only leave the stock wrong.
+//   since the part did leave the shelf. Refusing it would only leave the stock wrong. So does one
+//   made after another device's cancel by the clock, when the phone had not heard of that cancel
+//   yet; the server flags a take that lands on a cancelled servisan for the owner
+//   (`partTakenAfterCancel`).
 import type { Kysely } from 'kysely';
+
+import type { SignedOperation } from '@bolusi/schemas';
 
 import { INVENTORY_OP, INVENTORY_PERMISSION } from '../inventory/constants.js';
 import type { PartUseTarget } from '../inventory/part-use.js';
@@ -45,6 +50,26 @@ const OUTCOME_IN_DETAIL: ReadonlySet<string> = new Set([
   REPAIR_OP.ticketReopened,
 ]);
 
+/** The last history entry at or before `at` that moved the servisan into or out of work. */
+async function lastWorkStateAt(
+  db: Kysely<RepairDatabase>,
+  op: { readonly tenantId: string },
+  ticketId: string,
+  at: number,
+): Promise<{ readonly kind: string; readonly detailJson: string; readonly at: number } | null> {
+  const last = await db
+    .selectFrom('repairTicketEvents')
+    .select(['kind', 'detailJson', 'at'])
+    .where('tenantId', '=', op.tenantId)
+    .where('ticketId', '=', ticketId)
+    .where('kind', 'in', WORK_STATE_EVENTS)
+    .where('at', '<=', at)
+    .orderBy('at', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  return last === undefined ? null : { ...last, at: Number(last.at) };
+}
+
 /**
  * Whether the servisan was in work at `at` by its history: the last entry at or before it that moved
  * it into or out of work started or paused the work (or undid a slip, or reopened a cancel, back to
@@ -56,25 +81,51 @@ async function inWorkAt(
   ticketId: string,
   at: number,
 ): Promise<boolean> {
-  const last = await db
-    .selectFrom('repairTicketEvents')
-    .select(['kind', 'detailJson'])
-    .where('tenantId', '=', op.tenantId)
-    .where('ticketId', '=', ticketId)
-    .where('kind', 'in', WORK_STATE_EVENTS)
-    .where('at', '<=', at)
-    .orderBy('at', 'desc')
-    .orderBy('id', 'desc')
-    .executeTakeFirst();
-  if (last === undefined) return false;
+  const last = await lastWorkStateAt(db, op, ticketId, at);
+  if (last === null) return false;
   if (last.kind === REPAIR_OP.workStarted || last.kind === REPAIR_OP.workPaused) return true;
   if (!OUTCOME_IN_DETAIL.has(last.kind)) return false;
   const outcome = (JSON.parse(last.detailJson) as { outcome?: unknown }).outcome;
   return outcome === 'in_repair' || outcome === 'waiting_for_parts';
 }
 
+/** The server's op log, as far as these rules read it; a device has none. */
+interface ReceivedOpsDatabase {
+  readonly operations: {
+    readonly type: string;
+    readonly entityId: string;
+    readonly deviceId: string;
+    readonly receivedAt: string | number | bigint;
+  };
+}
+
+/**
+ * Whether the servisan was in work as the taking phone knew it: the cancel that ended its work came
+ * from another device and reached the server after this phone last pulled (`knownFrom`), so the
+ * phone still showed it in work. Only the server knows (`deviceSyncedAt`); a device judges by time.
+ */
+async function inWorkBeforeUnseenCancel(
+  db: Kysely<RepairDatabase>,
+  op: { readonly tenantId: string; readonly deviceId: string; readonly timestamp: number },
+  ticketId: string,
+  knownFrom: number | null,
+): Promise<boolean> {
+  if (knownFrom === null) return false;
+  const last = await lastWorkStateAt(db, op, ticketId, op.timestamp);
+  if (last?.kind !== REPAIR_OP.ticketCancelled) return false;
+  const unseen = await (db as unknown as Kysely<ReceivedOpsDatabase>)
+    .selectFrom('operations')
+    .select('entityId')
+    .where('type', '=', REPAIR_OP.ticketCancelled)
+    .where('entityId', '=', ticketId)
+    .where('deviceId', '!=', op.deviceId)
+    .where('receivedAt', '>', Math.min(knownFrom, op.timestamp))
+    .executeTakeFirst();
+  return unseen !== undefined && inWorkAt(db, op, ticketId, last.at - 1);
+}
+
 export const repairPartUse: PartUseTarget = {
-  async check({ op, useId, db, holdsPermission }) {
+  async check({ op, useId, db, holdsPermission, deviceSyncedAt }) {
     const ticket = await (db as Kysely<RepairDatabase>)
       .selectFrom('repairTickets')
       .select(['ticketNumber', 'outcome', 'location', 'technicianId'])
@@ -97,7 +148,14 @@ export const repairPartUse: PartUseTarget = {
     // In work when the phone made it, though not now: it stands, for whoever could take it then.
     const wasInWork =
       !partsInWork(ticket) &&
-      (await inWorkAt(db as Kysely<RepairDatabase>, op, useId, op.timestamp));
+      ((await inWorkAt(db as Kysely<RepairDatabase>, op, useId, op.timestamp)) ||
+        (ticket.outcome === 'cancelled' &&
+          (await inWorkBeforeUnseenCancel(
+            db as Kysely<RepairDatabase>,
+            op,
+            useId,
+            deviceSyncedAt ?? null,
+          ))));
     const received = ticket.outcome === 'received';
     if (
       (received || ticket.outcome === 'cancelled') &&
@@ -126,3 +184,51 @@ export const repairPartUse: PartUseTarget = {
     return label;
   },
 };
+
+/** The server's op log with when each op arrived, in arrival order. */
+interface SequencedOpsDatabase {
+  readonly operations: {
+    readonly id: string;
+    readonly type: string;
+    readonly entityId: string;
+    readonly serverSeq: string | number | bigint;
+  };
+}
+
+/**
+ * The servisan a part was taken for, when it reached the server after that servisan was cancelled
+ * and the servisan still stands cancelled: the part left the shelf for work the owner had stopped
+ * (taken on a phone that had not heard of the cancel). It stands, so the stock reads true; the
+ * server flags it for the owner (`repair:part_after_cancel`), who puts it back or opens the servisan
+ * again. Null otherwise. Server-only: a device has no op log.
+ */
+export async function partTakenAfterCancel(
+  db: Kysely<RepairDatabase>,
+  op: SignedOperation,
+): Promise<string | null> {
+  if (op.type !== INVENTORY_OP.itemTaken) return null;
+  const use = (op.payload as { readonly use?: { kind?: string; id?: string } }).use;
+  if (use?.kind !== 'repair_ticket' || typeof use.id !== 'string') return null;
+  const ticket = await db
+    .selectFrom('repairTickets')
+    .select('outcome')
+    .where('id', '=', use.id)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (ticket?.outcome !== 'cancelled') return null;
+  const log = db as unknown as Kysely<SequencedOpsDatabase>;
+  const take = await log
+    .selectFrom('operations')
+    .select('serverSeq')
+    .where('id', '=', op.id)
+    .executeTakeFirst();
+  if (take === undefined) return null;
+  const cancelledFirst = await log
+    .selectFrom('operations')
+    .select('id')
+    .where('type', '=', REPAIR_OP.ticketCancelled)
+    .where('entityId', '=', use.id)
+    .where('serverSeq', '<', take.serverSeq)
+    .executeTakeFirst();
+  return cancelledFirst === undefined ? null : use.id;
+}
