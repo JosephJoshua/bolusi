@@ -714,7 +714,7 @@ function partAfterCancelRow(taken: PartAfterCancel, readAt: number): FlaggedRow 
       what:
         parts.length === 0
           ? tn('repair.attention.partAfterCancel.returned')
-          : parts.map((part) => `${part.name} ×${String(part.out)}`).join(', '),
+          : parts.map((part) => `${part.name}\u00a0×${String(part.out)}`).join(', '),
       value: null,
       on: ticketLine(ticket),
       note: tn('repair.attention.partAfterCancel.note'),
