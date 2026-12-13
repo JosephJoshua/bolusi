@@ -918,7 +918,7 @@
   "printer": {
     "title": "Printer and paper",
     "hint": "Used for every slip from this computer.",
-    "hintBrowser": "Used for every slip from this browser. Slips print through the browser’s print window; choose Save as PDF to keep one.",
+    "hintBrowser": "Slips print through the browser’s print window. For a PDF file, choose “Save as PDF”.",
     "printer": "Printer",
     "refresh": "Look for printers again",
     "none": "No printer on this computer yet. Install it in Windows first, then look again.",

@@ -295,7 +295,7 @@
     },
     "media": {
       "title": "Camera and microphone",
-      "caption": "Used for photos and ownership videos on this device.",
+      "caption": "For receipt photos, phone photos and ownership videos.",
       "camera": "Camera",
       "microphone": "Microphone",
       "unnamedCamera": "Camera {number}",

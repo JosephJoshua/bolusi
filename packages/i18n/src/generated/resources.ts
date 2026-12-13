@@ -600,7 +600,7 @@ const source = {
         language: { caption: 'Berlaku untuk semua orang di perangkat ini.' },
         media: {
           title: 'Kamera dan mikrofon',
-          caption: 'Untuk foto dan video kepemilikan di perangkat ini.',
+          caption: 'Untuk foto nota, foto HP, dan video kepemilikan.',
           camera: 'Kamera',
           microphone: 'Mikrofon',
           unnamedCamera: 'Kamera {number}',
@@ -2501,7 +2501,7 @@ export const resources = {
           language: { caption: 'Applies to everyone on this device.' },
           media: {
             title: 'Camera and microphone',
-            caption: 'Used for photos and ownership videos on this device.',
+            caption: 'For receipt photos, phone photos and ownership videos.',
             camera: 'Camera',
             microphone: 'Microphone',
             unnamedCamera: 'Camera {number}',
