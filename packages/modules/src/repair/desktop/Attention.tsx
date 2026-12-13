@@ -268,7 +268,15 @@ export function AttentionPage({
               )
             ) : (
               <>
-                {current === null ? null : (
+                {current === null ? (
+                  // Only the lists below wait: say so, instead of an empty page above them.
+                  <StatePanel
+                    icon={ClipboardCheck}
+                    title={tn('repair.attention.onlyLists')}
+                    hint={tn('repair.attention.onlyListsHint')}
+                    testId={`${TEST_ID}.onlyLists`}
+                  />
+                ) : (
                   <>
                     <div className="flex flex-col gap-2 px-6 pb-2 empty:hidden">
                       <ActionError

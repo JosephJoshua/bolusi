@@ -1095,6 +1095,7 @@
       "noneLow": "Tidak ada barang yang hampir habis.",
       "filled": "{count} barang ditambahkan.",
       "onHand": "Stok di sini {count}",
+      "there": "Stok di {store} {count}",
       "send": "Kirim permintaan",
       "pickStoreFirst": "Pilih toko terlebih dahulu.",
       "addPartFirst": "Tambah barang terlebih dahulu.",

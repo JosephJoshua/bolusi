@@ -1174,6 +1174,8 @@
     },
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
+    "onlyLists": "Tidak ada catatan yang perlu dicek",
+    "onlyListsHint": "Daftar di bawah masih menunggu.",
     "col": {
       "what": "Apa",
       "on": "Terkait",
