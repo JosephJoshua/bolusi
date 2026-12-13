@@ -6,6 +6,7 @@ import {
   DomainError,
   isDomainErrorCode,
   PasswordChangeError,
+  WebLoginError,
   RuleRefusal,
   StaffAdminError,
   type ApprovalPinFailure,
@@ -67,6 +68,16 @@ export function reviveCoreError(wire: WireError): Error {
   if (wire.name === 'PasswordChangeError') {
     return new PasswordChangeError(
       reason === 'wrongPassword'
+        ? reason
+        : STAFF_FAILURES.includes(reason as StaffAdminFailure)
+          ? (reason as StaffAdminFailure)
+          : 'unexpected',
+    );
+  }
+  // A refused web sign-in says whether the account name is someone else's.
+  if (wire.name === 'WebLoginError') {
+    return new WebLoginError(
+      reason === 'loginTaken'
         ? reason
         : STAFF_FAILURES.includes(reason as StaffAdminFailure)
           ? (reason as StaffAdminFailure)

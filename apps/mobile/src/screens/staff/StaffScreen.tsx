@@ -17,6 +17,7 @@ import {
   type StaffMember,
   type UnsyncedDevice,
 } from '@bolusi/core';
+import type { WebLoginControls } from '@bolusi/device/bootstrap/staff';
 import { t } from '@bolusi/i18n';
 import {
   Banner,
@@ -43,8 +44,10 @@ import {
   type StaffListItem,
   staffStepPerson,
   type StaffStep,
+  webLoginStatus,
 } from '@bolusi/device/models/staff/model';
 import { InactivePage, PersonForm, StaffShell } from './StaffPages.js';
+import { useWebLoginRead, WebLoginPage } from './WebLoginPage.js';
 
 export interface StaffScreenProps {
   readonly actor: StaffActor;
@@ -62,6 +65,8 @@ export interface StaffScreenProps {
   readonly unsyncedDevices?: ((userId: string) => Promise<readonly UnsyncedDevice[]>) | undefined;
   /** Open "PIN karyawan" at this person's hand-over. Absent when the owner may not reset PINs. */
   readonly onMakePin?: ((userId: string) => void) | undefined;
+  /** "Akses web": absent when the owner may not reset this store's PINs. */
+  readonly webLogin?: WebLoginControls | undefined;
   readonly onClose: () => void;
   /** Publishes this screen's own back, so Android's back button steps back inside the flow. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
@@ -80,6 +85,7 @@ export function StaffScreen({
   onSetActive,
   unsyncedDevices,
   onMakePin,
+  webLogin,
   onClose,
   onRegisterSurfaceNav,
 }: StaffScreenProps): React.JSX.Element {
@@ -138,11 +144,16 @@ export function StaffScreen({
   // back to the list rather than a page about nobody.
   const missing =
     directory !== null &&
-    (step.kind === 'edit' || step.kind === 'inactive') &&
+    (step.kind === 'edit' || step.kind === 'inactive' || step.kind === 'web') &&
     !directory.members.some((m) => m.id === step.id);
   useEffect(() => {
     if (missing) finish(null);
   });
+
+  // "Akses web" of the person whose page is open; read again each time a page opens for them.
+  const webPerson =
+    (step.kind === 'edit' || step.kind === 'web') && step.id !== actor.userId ? step.id : null;
+  const webRead = useWebLoginRead(webPerson === null ? undefined : webLogin, webPerson ?? '');
 
   // ── Just added ─────────────────────────────────────────────────────────────────────────────────
   if (step.kind === 'added') {
@@ -222,7 +233,36 @@ export function StaffScreen({
           finish(t('auth.staff.deactivated', { name: target.name }));
         }}
         onMakePin={onMakePin}
+        web={
+          editing === undefined || webLogin === undefined || webPerson === null
+            ? undefined
+            : {
+                status: webLoginStatus(webRead),
+                onOpen:
+                  webRead.kind === 'ready'
+                    ? () => {
+                        setStepBack(null);
+                        setStep({ kind: 'web', id: editing.id });
+                      }
+                    : null,
+              }
+        }
         unsyncedDevices={unsyncedDevices}
+      />
+    );
+  }
+
+  // ── A person's "Akses web" ─────────────────────────────────────────────────────────────────────
+  const webTarget = step.kind === 'web' ? member(step.id) : undefined;
+  if (webTarget !== undefined && webLogin !== undefined && webRead.kind === 'ready') {
+    return (
+      <WebLoginPage
+        key={webTarget.id}
+        member={webTarget}
+        read={webRead}
+        controls={webLogin}
+        onBack={() => setStep({ kind: 'edit', id: webTarget.id })}
+        onDone={finish}
       />
     );
   }

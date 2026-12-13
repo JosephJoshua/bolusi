@@ -18,6 +18,7 @@ import {
   ApprovalPinError,
   PasswordChangeError,
   StaffAdminError,
+  WebLoginError,
   type StaffAdminFailure,
   type StaffAdminPort,
 } from '@bolusi/core';
@@ -93,6 +94,47 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
         }));
     },
 
+    async webLogin({ actingUserId, userId }) {
+      const json = (await call(actingUserId, 'GET', `/v1/users/${userId}/web-login`)) as {
+        readonly loginIdentifier?: unknown;
+      } | null;
+      const login = json?.loginIdentifier;
+      if (login !== null && typeof login !== 'string') throw new StaffAdminError('unexpected');
+      return { loginIdentifier: login };
+    },
+    async setWebLogin({ actingUserId, userId, loginIdentifier, password }) {
+      await call(
+        actingUserId,
+        'PUT',
+        `/v1/users/${userId}/web-login`,
+        { loginIdentifier, password },
+        webLoginRefusal,
+      );
+    },
+    async clearWebLogin({ actingUserId, userId }) {
+      await call(actingUserId, 'POST', `/v1/users/${userId}/web-login/clear`);
+    },
+    async listDeviceRequests({ actingUserId }) {
+      const json = (await call(actingUserId, 'GET', '/v1/devices/requests')) as {
+        readonly requests?: unknown;
+      } | null;
+      if (!Array.isArray(json?.requests)) throw new StaffAdminError('unexpected');
+      return (json.requests as readonly ListedRequest[]).map((request) => ({
+        id: request.id,
+        storeId: request.storeId,
+        userId: request.userId,
+        userName: request.userName,
+        deviceName: request.deviceName,
+        requestedAt: request.requestedAt,
+      }));
+    },
+    async decideDeviceRequest({ actingUserId, requestId, approve }) {
+      await call(
+        actingUserId,
+        'POST',
+        `/v1/devices/requests/${requestId}/${approve ? 'approve' : 'refuse'}`,
+      );
+    },
     async blockDevice({ actingUserId, deviceId }) {
       await call(actingUserId, 'POST', `/v1/devices/${deviceId}/revoke`);
     },
@@ -238,6 +280,16 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
   };
 }
 
+/** A row of `GET /v1/devices/requests`, the fields the device list reads. */
+interface ListedRequest {
+  readonly id: string;
+  readonly storeId: string;
+  readonly userId: string;
+  readonly userName: string;
+  readonly deviceName: string;
+  readonly requestedAt: number;
+}
+
 /** A row of `GET /v1/devices` (api/02-auth §7.1), the fields the device list reads. */
 interface ListedDevice {
   readonly deviceId: string;
@@ -267,6 +319,13 @@ async function codeOf(response: Response): Promise<unknown> {
 }
 
 /** The api/00 §7 error envelope's code, mapped to what the owner can do about it. */
+/** A web sign-in's refusal: an account name someone already has, else as any staff change. */
+async function webLoginRefusal(response: Response): Promise<Error> {
+  const code = await codeOf(response.clone());
+  if (code === 'LOGIN_IDENTIFIER_TAKEN') return new WebLoginError('loginTaken');
+  return new WebLoginError(await failureOf(response));
+}
+
 /** A password change's refusal: a wrong current password, else as any staff change. */
 async function passwordRefusal(response: Response): Promise<Error> {
   const code = await codeOf(response.clone());

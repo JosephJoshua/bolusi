@@ -300,6 +300,11 @@ interface CounterProps {
   readonly salesKeeping?: SaleDraftKeeping | undefined;
   /** This PC's first-run setup waits for this person: it opens first. */
   readonly setupPending?: boolean;
+  /**
+   * Whether signing in here asks "Belum absen hari ini"; false in a browser, used away from the
+   * store. The person menu's Absen stays either way.
+   */
+  readonly asksClock?: boolean;
   /** The setup was finished or put off; absent where there is none to record (the demo). */
   readonly onSetupDone?: (() => void) | undefined;
   /**
@@ -347,6 +352,7 @@ function CounterPages({
   onDraftChange,
   salesKeeping,
   setupPending = false,
+  asksClock = true,
   onSetupDone,
   stores,
   visitLanding = null,
@@ -1418,7 +1424,7 @@ function CounterPages({
         </PayRuntimeProvider>
       ) : null}
       {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup. */}
-      {showsClock && pay !== null && !clockOpen && page.kind !== 'setup' ? (
+      {asksClock && showsClock && pay !== null && !clockOpen && page.kind !== 'setup' ? (
         <PayRuntimeProvider runtime={pay}>
           <ClockAsk key={person.userId} now={Date.now} onClock={() => setClockOpen(true)} />
         </PayRuntimeProvider>

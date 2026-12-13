@@ -15,7 +15,7 @@ import {
   type StaffMember,
   type UnsyncedDevice,
 } from '@bolusi/core';
-import type { StaffControls } from '@bolusi/device/bootstrap/staff';
+import type { StaffControls, WebLoginControls } from '@bolusi/device/bootstrap/staff';
 import {
   FAILURE_KEY,
   formRoles,
@@ -59,6 +59,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ResetPinDialog, roleText } from './StaffPinsPanel.js';
+import { useStaffWebLogin } from './StaffWebLogin.js';
 
 type Loaded =
   | { readonly kind: 'loading' }
@@ -216,6 +217,13 @@ export function StaffPanel({
           }}
           unsyncedDevices={(userId) => latest.current.unsyncedDevices(userId)}
           onMakePin={resetPin === undefined ? undefined : makePin}
+          // Whoever may make someone's PIN may give them a web sign-in (the same server rule).
+          webLogin={
+            resetPin === undefined || editing === undefined || editing.id === actorUserId
+              ? undefined
+              : controls.webLogin
+          }
+          onWebLoginDone={(message) => finish(message)}
         />
       ) : null}
 
@@ -373,6 +381,8 @@ function PersonDialog({
   onDeactivate,
   unsyncedDevices,
   onMakePin,
+  webLogin,
+  onWebLoginDone,
 }: {
   readonly directory: StaffDirectory;
   readonly actor: StaffActor;
@@ -387,7 +397,15 @@ function PersonDialog({
   /** Asked as the confirm opens: store devices that may still hold their unsynced changes. */
   readonly unsyncedDevices: (userId: string) => Promise<readonly UnsyncedDevice[]>;
   readonly onMakePin?: ((member: StaffMember) => void) | undefined;
+  /** "Akses web", for an owner who may give this person a sign-in; absent otherwise. */
+  readonly webLogin?: WebLoginControls | undefined;
+  readonly onWebLoginDone: (message: string) => void;
 }): React.JSX.Element {
+  const web = useStaffWebLogin({
+    member: editing,
+    controls: webLogin,
+    onDone: onWebLoginDone,
+  });
   const [draft, setDraft] = useState<StaffDraft>(() => ({
     name: editing?.name ?? '',
     roleIds: editing?.roleIds ?? [],
@@ -461,7 +479,7 @@ function PersonDialog({
   return (
     <>
       <Dialog
-        open={ask === null}
+        open={ask === null && !web.open}
         onRequestClose={leave}
         title={t(editing === null ? 'auth.staff.addTitle' : 'auth.staff.editTitle')}
         closeLabel={t('core.action.close')}
@@ -595,6 +613,7 @@ function PersonDialog({
               />
             </div>
           )}
+          {web.row}
           {/* Enter in the name field saves, as in any form. */}
           <button type="submit" hidden />
         </form>
@@ -626,6 +645,7 @@ function PersonDialog({
         onCancel={() => setAsk(null)}
         testId="desktop.staff.deactivateConfirm"
       />
+      {web.dialogs}
     </>
   );
 }

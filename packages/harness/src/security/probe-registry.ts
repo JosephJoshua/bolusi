@@ -151,6 +151,56 @@ function handoffProbes(method: string, suffix: string, body?: string): EndpointP
   };
 }
 
+/** An owner's decision on a browser request, addressed by the request's id. */
+function requestDecisionProbes(decision: 'approve' | 'refuse'): EndpointProbes {
+  const path = (id: string) => `/v1/devices/requests/${id}/${decision}`;
+  return {
+    // Any id outside this business reads as absent; a tenant-B device id stands in for one.
+    crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: path(ctx.tenantBDeviceId),
+      init: { method: 'POST', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+      foreignId: ctx.tenantBDeviceId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'the store is the request’s own, checked with auth.device_enroll there (device-requests.test.ts)',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', (ctx) => path(ctx.tenantBDeviceId)),
+  };
+}
+
+/** Someone's web sign-in, addressed by their user id, as the signed-in person on the store-1 device. */
+function webLoginProbes(method: string, suffix: string, body?: string): EndpointProbes {
+  const build = (ctx: ProbeContext, id: string) => ({
+    path: `/v1/users/${id}/web-login${suffix}`,
+    init: {
+      method,
+      headers: {
+        ...actingHeaders(ctx, ctx.tenantAUserId),
+        ...(body === undefined ? {} : JSON_CT),
+      },
+      ...(body === undefined ? {} : { body }),
+    },
+  });
+  return {
+    crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      ...build(ctx, ctx.tenantBUserId),
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => build(ctx, ctx.tenantAStore2UserId),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      method,
+      (ctx) => `/v1/users/${ctx.tenantBUserId}/web-login${suffix}`,
+    ),
+  };
+}
+
 /** A QRIS account or QR addressed by id, as the signed-in person on the store-1 device. */
 function qrisProbes(
   method: string,
@@ -235,6 +285,30 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/auth/login'),
   },
+  'POST /v1/auth/claim': {
+    // No token: the browser's secret is the credential, looked up only inside the business named.
+    crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/auth/claim',
+      init: {
+        method: 'POST',
+        headers: { ...JSON_CT },
+        body: JSON.stringify({
+          tenantId: ctx.tenantBTenantId,
+          deviceId: ctx.tenantBDeviceId,
+          key: 'sec-tenant-04-claim-cross-tenant',
+        }),
+      },
+      foreignId: ctx.tenantBTenantId,
+    }),
+    unassignedStore: { kind: 'absent', reason: 'a claim carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt like login: the cross-tenant leg above already issues it with no credentials',
+    },
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/auth/claim'),
+  },
   'POST /v1/auth/password': {
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
     crossTenantRequest: (ctx) => ({
@@ -317,6 +391,68 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/devices/enroll'),
   },
+  'POST /v1/devices/requests': {
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/devices/requests',
+      init: {
+        method: 'POST',
+        headers: {
+          Authorization: ctx.tenantAControlAuth,
+          'Idempotency-Key': 'sec-tenant-04-request-cross-tenant',
+          ...JSON_CT,
+        },
+        body: JSON.stringify({
+          deviceId: ctx.nonexistentId,
+          devicePublicKeyB64: Buffer.alloc(32, 9).toString('base64'),
+          storeId: ctx.tenantBStoreId,
+          deviceName: 'probe',
+          platform: 'web',
+          appVersion: '0.0.0',
+        }),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: '/v1/devices/requests',
+      init: {
+        method: 'POST',
+        headers: {
+          Authorization: ctx.tenantAControlAuth,
+          'Idempotency-Key': 'sec-tenant-04-request-unassigned',
+          ...JSON_CT,
+        },
+        body: JSON.stringify({
+          deviceId: ctx.nonexistentId,
+          devicePublicKeyB64: Buffer.alloc(32, 9).toString('base64'),
+          storeId: ctx.tenantAStore2Id,
+          deviceName: 'probe',
+          platform: 'web',
+          appVersion: '0.0.0',
+        }),
+      },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/devices/requests'),
+  },
+  'GET /v1/devices/requests': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'addresses no client-supplied id: the requests of the stores the acting user decides for',
+    },
+    // The acting user may approve in no store: a list-scope denial, as GET /v1/devices makes.
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_LIST_SCOPE },
+    unassignedStoreRequest: (ctx) => ({
+      path: '/v1/devices/requests',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/devices/requests'),
+  },
+  'POST /v1/devices/requests/:requestId/approve': requestDecisionProbes('approve'),
+  'POST /v1/devices/requests/:requestId/refuse': requestDecisionProbes('refuse'),
   'GET /v1/devices/me/bundle': {
     crossTenant: {
       kind: 'absent',
@@ -1248,6 +1384,14 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     ),
   },
 
+  'GET /v1/users/:userId/web-login': webLoginProbes('GET', ''),
+  'PUT /v1/users/:userId/web-login': webLoginProbes(
+    'PUT',
+    '',
+    JSON.stringify({ loginIdentifier: 'probe-login', password: 'probe-password-1' }),
+  ),
+  'POST /v1/users/:userId/web-login/clear': webLoginProbes('POST', '/clear'),
+
   // ── tenant ────────────────────────────────────────────────────────────────────────────────────
   'PATCH /v1/tenant/settings': {
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
@@ -1721,5 +1865,6 @@ export const EXPECTED_MIDDLEWARE_MOUNTS: readonly string[] = [
   '/v1/*', // bearerAuth (§13 step 6)
   '/v1/*', // per-device rate limit (§13 step 7)
   '/v1/*', // wire cap + gzip decompression (§13 steps 8–9)
+  '/v1/auth/claim', // per-IP pre-auth limit, its own bucket (§13 step 5)
   '/v1/auth/login', // per-IP pre-auth limit (§13 step 5)
 ];

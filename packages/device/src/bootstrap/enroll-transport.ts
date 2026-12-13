@@ -63,6 +63,7 @@ interface LoginResponseBody {
     readonly name: string;
     readonly people?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   }>;
+  readonly requestStores?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 }
 
 /**
@@ -121,6 +122,7 @@ export function createLoginTransport(config: EnrollTransportConfig): LoginTransp
           // An older server sends none: it only sets up shared devices.
           people: (s.people ?? []).map((p) => ({ id: p.id, name: p.name })),
         })),
+        requestStores: (res.requestStores ?? []).map((s) => ({ id: s.id, name: s.name })),
       };
     },
   };
@@ -151,6 +153,72 @@ export function createEnrollTransport(config: EnrollTransportConfig): EnrollTran
       });
       if (!response.ok) throw await toEnrollError(response);
       return (await response.json()) as EnrollResponse;
+    },
+  };
+}
+
+/**
+ * A browser asked for and not (yet) approved: thrown by the request transport so enrolment stops
+ * where it is. Its draft (device id, key and Idempotency-Key) stays, and asking again collects it.
+ */
+export class DeviceRequestWaiting extends Error {
+  override readonly name = 'DeviceRequestWaiting';
+  readonly status: 'pending' | 'refused';
+
+  constructor(status: 'pending' | 'refused') {
+    super(`the browser request is ${status}`);
+    this.status = status;
+  }
+}
+
+/**
+ * Enrolment by asking (the web app, someone who may not register a browser): with a control
+ * session it asks (`POST /v1/devices/requests`), then it collects the registration with the same
+ * Idempotency-Key (`POST /v1/auth/claim`), which needs no session — an owner may approve hours
+ * later. Until approved it throws {@link DeviceRequestWaiting}.
+ */
+export function createDeviceRequestTransport(
+  config: EnrollTransportConfig & { readonly tenantId: string },
+): EnrollTransportPort {
+  const doFetch = config.fetchImpl ?? fetch;
+  return {
+    async enroll(
+      controlSession: string,
+      idempotencyKey: string,
+      body: EnrollRequest,
+    ): Promise<EnrollResponse> {
+      if (controlSession !== '') {
+        const asked = await doFetch(`${config.baseUrl}/v1/devices/requests`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${controlSession}`,
+            'Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify({
+            deviceId: body.deviceId,
+            devicePublicKeyB64: body.devicePublicKeyB64,
+            storeId: body.storeId,
+            deviceName: body.deviceName,
+            platform: body.platform,
+            appVersion: body.appVersion,
+          }),
+        });
+        if (!asked.ok) throw await toEnrollError(asked);
+      }
+      const claimed = await doFetch(`${config.baseUrl}/v1/auth/claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantId: config.tenantId,
+          deviceId: body.deviceId,
+          key: idempotencyKey,
+        }),
+      });
+      if (!claimed.ok) throw await toEnrollError(claimed);
+      if (claimed.status === 201) return (await claimed.json()) as EnrollResponse;
+      const waiting = (await claimed.json()) as { readonly status: 'pending' | 'refused' };
+      throw new DeviceRequestWaiting(waiting.status === 'refused' ? 'refused' : 'pending');
     },
   };
 }

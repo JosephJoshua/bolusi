@@ -1,6 +1,6 @@
 // Composes "Perangkat" (owner decision 2026-11-25): the server's list of this store's devices, and
 // blocking one, both made as the signed-in owner. Online only, like "Karyawan". NODE-SAFE.
-import { StaffAdminError, type StaffAdminPort } from '@bolusi/core';
+import { StaffAdminError, staffAdminFailure, type StaffAdminPort } from '@bolusi/core';
 
 import { deviceList, type DeviceList } from '../models/devices/model.js';
 
@@ -11,6 +11,8 @@ export interface DeviceControls {
   readonly load: () => Promise<DeviceList>;
   /** Block a device; resolves once the server did. REJECTS with a `StaffAdminError`. */
   readonly block: (deviceId: string) => Promise<void>;
+  /** Approve or refuse a browser someone asked for. REJECTS with a `StaffAdminError`. */
+  readonly decide: (requestId: string, approve: boolean) => Promise<void>;
 }
 
 export interface DeviceControlsDeps {
@@ -32,23 +34,36 @@ export function createDeviceControls(deps: DeviceControlsDeps): DeviceControls {
   return {
     load: async () => {
       const { actingUserId, storeId } = context();
-      const [devices, directory] = await Promise.all([
+      const [devices, directory, requests] = await Promise.all([
         deps.port.listDevices({ actingUserId }),
         deps.session.listStaff(),
+        // Someone who may not register devices decides none: they see no requests.
+        deps.port.listDeviceRequests({ actingUserId }).catch((error: unknown) => {
+          if (staffAdminFailure(error) === 'denied') return [];
+          throw error;
+        }),
       ]);
       const names = new Map(directory.members.map((member) => [member.id, member.name]));
-      return deviceList(devices, {
-        storeId,
-        thisDeviceId: deps.thisDeviceId,
-        names,
-        now: deps.now(),
-      });
+      return deviceList(
+        devices,
+        {
+          storeId,
+          thisDeviceId: deps.thisDeviceId,
+          names,
+          now: deps.now(),
+        },
+        requests,
+      );
     },
     block: async (deviceId) => {
       const { actingUserId } = context();
       // Blocking the device in hand would erase it under the owner; another device does that.
       if (deviceId === deps.thisDeviceId) throw new StaffAdminError('denied');
       await deps.port.blockDevice({ actingUserId, deviceId });
+    },
+    decide: async (requestId, approve) => {
+      const { actingUserId } = context();
+      await deps.port.decideDeviceRequest({ actingUserId, requestId, approve });
     },
   };
 }

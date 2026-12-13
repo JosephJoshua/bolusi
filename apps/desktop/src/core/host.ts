@@ -10,11 +10,13 @@ import {
   bytesToHex,
   changedRemotely,
   createUuidV7Generator,
+  deleteMeta,
   DomainError,
   finishDeviceSetup,
   platformModule,
   readDeviceId,
   readDeviceSetupFor,
+  readMeta,
   readSyncState,
   readVisitableStores,
   StaffAdminError,
@@ -22,17 +24,21 @@ import {
   type ClockPort,
   type CommandFrom,
   type CommandIdentity,
+  type EnrollTransportPort,
   type LimitAmounts,
   type LocationPort,
   type TimerPort,
+  writeMeta,
 } from '@bolusi/core';
 import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap';
 import { changeAccountPassword } from '@bolusi/device/bootstrap/account-password';
 import { readDeviceInfo, renameDevice } from '@bolusi/device/bootstrap/device-info';
 import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
+  createDeviceRequestTransport,
   createEnrollTransport,
   createLoginTransport,
+  DeviceRequestWaiting,
 } from '@bolusi/device/bootstrap/enroll-transport';
 import { createAppEnrollment, type AppEnrollment } from '@bolusi/device/bootstrap/enrollment';
 import { readSessionIdentity } from '@bolusi/device/bootstrap/notes';
@@ -161,6 +167,7 @@ import type {
   CoreState,
   CoreVideoLoad,
   CoreVideoOutcome,
+  DeviceRequestView,
   HandoffEvent,
   RepairChange,
   SessionView,
@@ -258,6 +265,29 @@ function warn(message: string, error: unknown): void {
   consoleDiagnostics.warn(message, {
     error: error instanceof Error ? error.message : String(error),
   });
+}
+
+/** The browser a person asked an owner for, while it waits (`meta_kv`). */
+const ASKED_BROWSER_META_KEY = 'auth.askedBrowser';
+/** How often a waiting browser looks whether an owner decided. */
+const ASK_POLL_MS = 15_000;
+
+interface AskedBrowser {
+  readonly tenantId: string;
+  readonly tenantName: string;
+  readonly user: { readonly id: string; readonly name: string };
+  readonly storeId: string;
+  readonly storeName: string;
+  readonly deviceName: string;
+}
+
+function parseAskedBrowser(raw: string | null): AskedBrowser | null {
+  if (raw === null) return null;
+  try {
+    return JSON.parse(raw) as AskedBrowser;
+  } catch {
+    return null;
+  }
 }
 
 export function createCoreHost(deps: CoreHostDeps): CoreHost {
@@ -384,6 +414,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   let stopped = false;
   /** The owner's login, kept here so the control-session token never reaches the window. */
   let heldLogin: LoginResult | null = null;
+  /**
+   * A browser asked for and waiting for an owner (someone who may not register one): what it asked,
+   * kept in `meta_kv` so a reload keeps waiting, and how it stands. Null otherwise.
+   */
+  let asked: AskedBrowser | null = null;
+  let askedStatus: DeviceRequestView['status'] = 'pending';
+  let askTimer: ReturnType<typeof setTimeout> | null = null;
   /** The repair surface for whoever is signed in; rebuilt on a switch or when media lands. */
   let repair: {
     readonly userId: string;
@@ -434,6 +471,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     statusSite: deps.apiBaseUrl,
     locale: DEFAULT_LOCALE,
     platform: platform.kind,
+    request: null,
   };
 
   // Many changes land together (a pull applies ops one by one), so the window gets one state per
@@ -525,6 +563,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       statusSite: deps.apiBaseUrl,
       locale,
       platform: platform.kind,
+      request:
+        asked === null || app.deviceId !== null
+          ? null
+          : { storeName: asked.storeName, status: askedStatus },
     };
   }
 
@@ -1077,7 +1119,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       booting,
       {
         loginTransport: createLoginTransport({ baseUrl: deps.apiBaseUrl, ...fetchOptions }),
-        enrollTransport: createEnrollTransport({ baseUrl: deps.apiBaseUrl, ...fetchOptions }),
+        enrollTransport: enrollOrAsk,
         keystore,
         crypto,
         clock,
@@ -1090,6 +1132,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       (deviceId) => void adopt(deviceId),
     );
     enrollment = enroll;
+    // A browser waiting for an owner's approval keeps waiting after a reload.
+    if (booting.deviceId === null) {
+      asked = parseAskedBrowser(await readMeta(booting.db.db, ASKED_BROWSER_META_KEY));
+      if (asked !== null) scheduleCollect(0);
+    }
     cleanups.push(
       booting.invalidation.subscribe((_tables, change) => {
         const freshIds = changedRemotely(change);
@@ -1111,10 +1158,84 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
 
   async function stop(): Promise<void> {
     stopped = true;
+    if (askTimer !== null) clearTimeout(askTimer);
     stopServices();
     for (const cleanup of cleanups.splice(0)) cleanup();
     handoff.stop();
     await app?.close();
+  }
+
+  // Registering, or asking an owner for this browser: asking goes through the server's request and
+  // claim, and the rest of enrolment (key, genesis, bundle) is the same either way.
+  const ownerEnroll = createEnrollTransport({ baseUrl: deps.apiBaseUrl, ...fetchOptions });
+  let askingTenant: string | null = null;
+  const enrollOrAsk: EnrollTransportPort = {
+    enroll: (controlSession, idempotencyKey, body) =>
+      askingTenant === null
+        ? ownerEnroll.enroll(controlSession, idempotencyKey, body)
+        : createDeviceRequestTransport({
+            baseUrl: deps.apiBaseUrl,
+            tenantId: askingTenant,
+            ...fetchOptions,
+          }).enroll(controlSession, idempotencyKey, body),
+  };
+
+  /**
+   * Ask (with a control session) or collect (without): the browser is registered once an owner
+   * approved it. Throws `DeviceRequestWaiting` until then.
+   */
+  async function askOrCollect(browser: AskedBrowser, controlSession: string): Promise<void> {
+    const enroll = requireEnrollment();
+    askingTenant = browser.tenantId;
+    try {
+      await enroll.controller.enroll({
+        login: {
+          controlSession,
+          tenantId: browser.tenantId,
+          tenantName: browser.tenantName,
+          user: browser.user,
+          stores: [],
+        },
+        storeId: browser.storeId,
+        deviceName: browser.deviceName,
+        personalUserId: browser.user.id,
+      });
+    } finally {
+      askingTenant = null;
+    }
+    const booted = app;
+    if (booted !== null) await deleteMeta(booted.db.db, ASKED_BROWSER_META_KEY);
+    asked = null;
+    if (askTimer !== null) clearTimeout(askTimer);
+    // Approved and registered: the person signs in with their PIN at once.
+    enroll.controller.finish();
+  }
+
+  /** Look again whether an owner decided, in `delayMs`; a no-op once nothing waits. */
+  function scheduleCollect(delayMs: number): void {
+    if (askTimer !== null) clearTimeout(askTimer);
+    askTimer = setTimeout(() => {
+      askTimer = null;
+      void collectAsked();
+    }, delayMs);
+  }
+
+  async function collectAsked(): Promise<void> {
+    const browser = asked;
+    if (browser === null || stopped) return;
+    try {
+      await askOrCollect(browser, '');
+    } catch (error) {
+      if (error instanceof DeviceRequestWaiting) {
+        askedStatus = error.status;
+        emit();
+        if (error.status === 'pending') scheduleCollect(ASK_POLL_MS);
+        return;
+      }
+      // Offline or the server busy: look again later.
+      scheduleCollect(ASK_POLL_MS);
+    }
+    emit();
   }
 
   const handlers = {
@@ -1151,6 +1272,47 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       // success step some other way must not strand it.
       const deviceId = await readDeviceId(booted.db.db);
       if (deviceId !== null) await adopt(deviceId);
+    },
+    // Someone who may not register a browser asks an owner for it (the web app): the browser waits
+    // on the approval and is registered as theirs once approved.
+    async 'enrollment.request'(request: { storeId: string; deviceName: string }) {
+      const login = heldLogin;
+      const booted = app;
+      if (login === null || booted === null) throw new DomainError('NOT_AUTHENTICATED');
+      const store = login.requestStores?.find((one) => one.id === request.storeId);
+      if (platform.personal === null || store === undefined) {
+        throw new DomainError('PERMISSION_DENIED');
+      }
+      const browser: AskedBrowser = {
+        tenantId: login.tenantId,
+        tenantName: login.tenantName,
+        user: login.user,
+        storeId: store.id,
+        storeName: store.name,
+        deviceName: request.deviceName,
+      };
+      try {
+        await askOrCollect(browser, login.controlSession);
+      } catch (error) {
+        if (!(error instanceof DeviceRequestWaiting)) throw error;
+        await writeMeta(booted.db.db, ASKED_BROWSER_META_KEY, JSON.stringify(browser));
+        asked = browser;
+        askedStatus = error.status;
+        heldLogin = null;
+        emit();
+        scheduleCollect(ASK_POLL_MS);
+      }
+    },
+    /** "Periksa lagi": look now whether an owner decided. */
+    async 'enrollment.checkRequest'() {
+      await collectAsked();
+    },
+    /** Give up waiting (or a refused one): this browser forgets it and starts again. */
+    async 'enrollment.cancelRequest'() {
+      if (asked === null) return;
+      await stop();
+      await eraseThisPc();
+      deps.onBlocked?.();
     },
     // What a PC enrolled before holds: its store (the only one it may join again) and the unsent
     // changes the owner sees before they are carried over.
@@ -1304,6 +1466,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       staffFor(userId).onRenameStore(storeId, name),
     'staff.unsyncedDevices': (userId: string, memberId: string) =>
       staffFor(userId).unsyncedDevices(memberId),
+    'staff.webLogin': (userId: string, memberId: string) =>
+      staffFor(userId).webLogin.read(memberId),
+    'staff.setWebLogin': (userId: string, memberId: string, login: string, password: string) =>
+      staffFor(userId).webLogin.set(memberId, login, password),
+    'staff.clearWebLogin': (userId: string, memberId: string) =>
+      staffFor(userId).webLogin.clear(memberId),
     'heldWork.list': (userId: string) => staffFor(userId).heldWork.list(),
     'heldWork.decide': (
       userId: string,
@@ -1314,6 +1482,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     // ── Perangkat (online only; the server's list and its revoke, as the signed-in owner) ───────
     'devices.list': (userId: string) => devicesFor(userId).load(),
     'devices.block': (userId: string, deviceId: string) => devicesFor(userId).block(deviceId),
+    'devices.decide': (userId: string, requestId: string, approve: boolean) =>
+      devicesFor(userId).decide(requestId, approve),
 
     // ── Batas biaya AI (online only; the server's month and limits, as the signed-in owner) ───
     'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),

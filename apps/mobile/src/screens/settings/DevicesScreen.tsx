@@ -14,6 +14,7 @@ import {
   devicesFailureMessage,
   type DeviceList,
   type DeviceRow,
+  type WaitingRow,
 } from '@bolusi/device/models/devices/model';
 import { t } from '@bolusi/i18n';
 import {
@@ -40,6 +41,8 @@ import type { SurfaceNav } from '../../navigation/surface.js';
 export interface DevicesScreenProps {
   readonly load: DeviceControls['load'];
   readonly onBlock: DeviceControls['block'];
+  /** Approve or refuse a browser someone asked for (the web app). */
+  readonly onDecide: DeviceControls['decide'];
   readonly onClose: () => void;
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
 }
@@ -50,13 +53,23 @@ type Loaded =
   | { readonly kind: 'ready'; readonly list: DeviceList };
 
 type Item =
+  | { readonly kind: 'waitingHeading' }
+  | { readonly kind: 'waiting'; readonly row: WaitingRow }
+  | { readonly kind: 'activeHeading' }
   | { readonly kind: 'device'; readonly row: DeviceRow }
   | { readonly kind: 'blockedHeading' }
   | { readonly kind: 'alone' };
 
-/** In use, then a hint while this is the store's only device, then the blocked ones. */
+/**
+ * Browsers waiting for approval first, then in use, a hint while this is the store's only device,
+ * and the blocked ones.
+ */
 function itemsOf(list: DeviceList): readonly Item[] {
+  const waiting = list.waiting.length > 0;
   return [
+    ...(waiting ? [{ kind: 'waitingHeading' } as const] : []),
+    ...list.waiting.map((row) => ({ kind: 'waiting', row }) as const),
+    ...(waiting ? [{ kind: 'activeHeading' } as const] : []),
     ...list.active.map((row) => ({ kind: 'device', row }) as const),
     ...(list.active.every((row) => row.isThis) ? [{ kind: 'alone' } as const] : []),
     ...(list.blocked.length === 0 ? [] : [{ kind: 'blockedHeading' } as const]),
@@ -67,11 +80,16 @@ function itemsOf(list: DeviceList): readonly Item[] {
 export function DevicesScreen({
   load,
   onBlock,
+  onDecide,
   onClose,
   onRegisterSurfaceNav,
 }: DevicesScreenProps): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [confirming, setConfirming] = useState<DeviceRow | null>(null);
+  const [deciding, setDeciding] = useState<{
+    readonly row: WaitingRow;
+    readonly approve: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{
     readonly tone: 'info' | 'warning' | 'danger';
@@ -95,6 +113,7 @@ export function DevicesScreen({
   const back = (): void => {
     if (busy) return;
     if (confirming !== null) setConfirming(null);
+    else if (deciding !== null) setDeciding(null);
     else onClose();
   };
   const latestBack = useLatestCallback(back);
@@ -126,6 +145,27 @@ export function DevicesScreen({
         setNotice({
           tone: reason === 'offline' ? 'warning' : 'danger',
           message: devicesFailureMessage(reason),
+        });
+      },
+    );
+  };
+
+  const decide = (row: WaitingRow, approve: boolean): void => {
+    setDeciding(null);
+    setBusy(true);
+    setNotice(null);
+    void onDecide(row.id, approve).then(
+      async () => {
+        await reload();
+        setBusy(false);
+        say(t(approve ? 'auth.devices.approved' : 'auth.devices.refused', { name: row.name }));
+      },
+      (error: unknown) => {
+        const reason = staffAdminFailure(error);
+        setBusy(false);
+        setNotice({
+          tone: reason === 'offline' ? 'warning' : 'danger',
+          message: devicesFailureMessage(reason, 'decide'),
         });
       },
     );
@@ -176,7 +216,24 @@ export function DevicesScreen({
         )
       }
       overlay={
-        confirming === null ? undefined : (
+        deciding !== null ? (
+          <ConfirmSheet
+            title={t(deciding.approve ? 'auth.devices.approveTitle' : 'auth.devices.refuseTitle', {
+              name: deciding.row.name,
+              person: deciding.row.userName,
+            })}
+            message={t(deciding.approve ? 'auth.devices.approveBody' : 'auth.devices.refuseBody', {
+              name: deciding.row.name,
+              person: deciding.row.userName,
+            })}
+            confirmLabel={t(deciding.approve ? 'auth.devices.approve' : 'auth.devices.refuse')}
+            onConfirm={() => decide(deciding.row, deciding.approve)}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setDeciding(null)}
+            {...(deciding.approve ? {} : { tone: 'destructive' as const })}
+            testID="devices-decide"
+          />
+        ) : confirming === null ? undefined : (
           <ConfirmSheet
             title={t('auth.devices.blockTitle', { name: confirming.name })}
             message={blockConsequence(confirming)}
@@ -194,9 +251,56 @@ export function DevicesScreen({
       <View style={styles.list}>
         <List
           state={listState}
-          keyExtractor={(item) => (item.kind === 'device' ? item.row.id : item.kind)}
+          keyExtractor={(item) =>
+            item.kind === 'device' || item.kind === 'waiting' ? item.row.id : item.kind
+          }
           renderRow={(item) =>
-            item.kind === 'blockedHeading' ? (
+            item.kind === 'waitingHeading' || item.kind === 'activeHeading' ? (
+              <Text
+                style={styles.heading}
+                accessibilityRole="header"
+                testID={`devices-${item.kind}`}
+              >
+                {t(
+                  item.kind === 'waitingHeading'
+                    ? 'auth.devices.waitingSection'
+                    : 'auth.devices.title',
+                )}
+              </Text>
+            ) : item.kind === 'waiting' ? (
+              <ListRow
+                leading={<Icon name="clock" size={size.iconInline} color={color.warning} />}
+                primaryText={item.row.name}
+                emphasis
+                secondaryText={item.row.detail}
+                below={
+                  <View style={styles.decide}>
+                    <TextButton
+                      label={t('auth.devices.refuse')}
+                      tone="danger"
+                      disabled={busy}
+                      onPress={() => {
+                        setNotice(null);
+                        setDeciding({ row: item.row, approve: false });
+                      }}
+                      accessibilityLabel={t('auth.devices.refuseLabel', { name: item.row.name })}
+                      testID={`devices-refuse-${item.row.id}`}
+                    />
+                    <TextButton
+                      label={t('auth.devices.approve')}
+                      disabled={busy}
+                      onPress={() => {
+                        setNotice(null);
+                        setDeciding({ row: item.row, approve: true });
+                      }}
+                      accessibilityLabel={t('auth.devices.approveLabel', { name: item.row.name })}
+                      testID={`devices-approve-${item.row.id}`}
+                    />
+                  </View>
+                }
+                testID={`devices-request-${item.row.id}`}
+              />
+            ) : item.kind === 'blockedHeading' ? (
               <Text style={styles.heading} accessibilityRole="header" testID="devices-blocked">
                 {t('auth.devices.blockedSection')}
               </Text>
@@ -263,4 +367,5 @@ const styles = StyleSheet.create({
   aloneTitle: { ...type.bodyBold, color: color.text },
   aloneHint: { ...type.bodySm, color: color.textMuted },
   when: { ...type.bodySm, color: color.textMuted },
+  decide: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.lg },
 });

@@ -71,9 +71,12 @@ export {
   LANE_PORT,
   LANE_READY_MARKER,
   parseLaneReady,
+  LANE_MANAGER,
   provisionLaneOwner,
+  seedLaneManager,
   type AwaitLaneReadyOptions,
   type LaneCredentials,
+  type LaneManager,
   type LaneReady,
   type LaneReadyOutcome,
 } from './serve-lane.js';

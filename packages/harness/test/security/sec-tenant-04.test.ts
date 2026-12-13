@@ -103,8 +103,8 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
       // future edit turns probes into `absent` rows to quiet a red leg, the count drops and fails.
       expect(census.crossTenantProbes).toBeGreaterThanOrEqual(15);
       expect(census.unassignedStoreProbes).toBeGreaterThanOrEqual(12);
-      // Bearer-exempt: login, the phone handoff page and the customer status page, whose path key is
-      // the credential, Xendit's callback, whose QR's callback token is, and the signed, tenant-free
+      // Bearer-exempt: login, a browser collecting its approved registration with its secret, the
+      // phone handoff page and the customer status page, whose path key is the credential, Xendit's callback, whose QR's callback token is, and the signed, tenant-free
       // app update manifest, and the health check, which reads nothing.
       expect(
         Object.entries(PROBE_REGISTRY)
@@ -118,10 +118,11 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
         'GET /v1/public/health',
         'GET /v1/public/status/:code',
         'POST /h/:key/send',
+        'POST /v1/auth/claim',
         'POST /v1/auth/login',
         'POST /xendit/qr/:tenantId',
       ]);
-      expect(census.unauthenticatedProbes).toBe(endpoints.length - 8);
+      expect(census.unauthenticatedProbes).toBe(endpoints.length - 9);
     } finally {
       await fixture.close();
     }

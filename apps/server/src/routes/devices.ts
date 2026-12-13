@@ -12,19 +12,19 @@ import {
   requirePermission,
   storesGranting,
 } from '../auth/permissions.js';
-import { mintToken, sha256Hex } from '../crypto/index.js';
-import { isUniqueViolation } from '../db-errors.js';
+import { sha256Hex } from '../crypto/index.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { appendAudit } from '../identity/audit.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
 import { buildBundle, bundleEtag } from '../identity/bundle.js';
-import { IdentityError, withIdentityErrors } from '../identity/errors.js';
+import { withIdentityErrors } from '../identity/errors.js';
 import { personalDeviceChoices } from '../identity/personal-devices.js';
 import { PERM } from '../identity/permissions.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
 import { purgeExpiredIdempotency, runIdempotent } from '../identity/idempotency.js';
+import { registerDevice } from '../identity/register-device.js';
 import { revokeDevice } from '../identity/revocation.js';
 import { EnrollReq, RenameDeviceReq, type EnrollRes } from '@bolusi/schemas';
 import { zJson } from '../middleware/validator-hook.js';
@@ -320,89 +320,17 @@ export function createDevicesRouter(deps: ServerDeps) {
                   }
                 }
 
-                // deviceId unused.
-                const dupId = await db
-                  .selectFrom('devices')
-                  .select('id')
-                  .where('id', '=', body.deviceId)
-                  .executeTakeFirst();
-                if (dupId !== undefined) throw new IdentityError('ENROLL_DEVICE_ID_TAKEN');
-
-                // pubkey unused.
-                const dupKey = await db
-                  .selectFrom('devices')
-                  .select('id')
-                  .where('signingKeyPublic', '=', body.devicePublicKeyB64)
-                  .executeTakeFirst();
-                if (dupKey !== undefined) throw new IdentityError('ENROLL_KEY_REUSED');
-
-                // Register + mint.
-                const deviceToken = mintToken('bdt_');
-                try {
-                  await db
-                    .insertInto('devices')
-                    .values({
-                      id: body.deviceId,
-                      tenantId,
-                      storeId: body.storeId,
-                      kind: 'member',
-                      name: body.deviceName,
-                      signingKeyPublic: body.devicePublicKeyB64,
-                      tokenHash: sha256Hex(deviceToken),
-                      enrolledAt: BigInt(t),
-                      enrolledBy: control.userId,
-                      personalUserId: body.personalUserId ?? null,
-                      status: 'active',
-                    })
-                    .execute();
-                } catch (err) {
-                  // `devices.id` is a GLOBAL uuid PK. The `dupId` SELECT above is RLS-scoped, so a
-                  // device id an RLS-hidden row in ANOTHER tenant already holds reads as absent and
-                  // we reach this INSERT — which trips the global PK (RLS filters SELECTs, not
-                  // unique-index conflicts, 10-db §6). Map it to the SAME 409 ENROLL_DEVICE_ID_TAKEN
-                  // a same-tenant duplicate gets (the `dupId` branch above), so cross-tenant and
-                  // same-tenant existence are indistinguishable — never a 500 that singles out
-                  // cross-tenant existence (security-guide §2.2; task 114). Fails closed.
-                  if (isUniqueViolation(err)) throw new IdentityError('ENROLL_DEVICE_ID_TAKEN');
-                  throw err;
-                }
-
-                await appendAudit(db, tenantId, {
-                  actorUserId: control.userId,
-                  action: 'device.enrolled',
-                  entityType: 'device',
-                  entityId: body.deviceId,
-                  after: {
-                    storeId: body.storeId,
-                    deviceName: body.deviceName,
-                    platform: body.platform,
-                    personalUserId: body.personalUserId ?? null,
-                  },
-                  at: t,
-                });
-
-                const tenant = await db
-                  .selectFrom('tenants')
-                  .select(['id', 'name'])
-                  .where('id', '=', tenantId)
-                  .executeTakeFirstOrThrow();
-                const bundle = await buildBundle(
-                  db,
+                const res = await registerDevice(db, {
                   tenantId,
-                  body.storeId,
-                  body.personalUserId ?? null,
-                );
-                const etag = bundleEtag(bundle);
-                const res: EnrollRes = {
+                  store,
                   deviceId: body.deviceId,
-                  deviceToken,
-                  tenant: { id: tenant.id, name: tenant.name },
-                  store: { id: store.id, name: store.name },
-                  settings: bundle.settings,
-                  bundle,
-                  bundleEtag: etag,
-                  serverTime: t,
-                };
+                  devicePublicKeyB64: body.devicePublicKeyB64,
+                  deviceName: body.deviceName,
+                  platform: body.platform,
+                  enrolledBy: control.userId,
+                  personalUserId: body.personalUserId ?? null,
+                  now: t,
+                });
                 return { status: 201, body: res };
               },
             }),

@@ -162,6 +162,22 @@ describe('the 403 leg — the account is fine, it just may not enroll (permissio
     expect(owner.failure).toBeNull();
   });
 
+  test('in a browser, someone who may not register one asks for it at their own store', () => {
+    const typed = { ...initialEnrollmentState(), loginIdentifier: 'rina', busy: true };
+    const asking = { ...LOGIN, stores: [], requestStores: LOGIN.stores.slice(0, 1) };
+    const requested = afterLogin(typed, asking, { mayRequest: true });
+    expect(requested.step).toBe('confirm');
+    expect(requested.requesting).toBe(true);
+    expect(requested.login?.stores).toEqual(LOGIN.stores.slice(0, 1));
+    expect(requested.selectedStoreId).toBe('store-1');
+    // A phone or counter PC does not ask: the same login is refused there.
+    expect(afterLogin(typed, asking).failure).toEqual({ kind: 'notPermitted' });
+    // Nothing to ask for: refused in a browser too.
+    expect(
+      afterLogin(typed, { ...asking, requestStores: [] }, { mayRequest: true }).failure,
+    ).toEqual({ kind: 'notPermitted' });
+  });
+
   test('a phone that holds a store’s data goes back to that store only', () => {
     const phone = {
       storeId: 'store-2',

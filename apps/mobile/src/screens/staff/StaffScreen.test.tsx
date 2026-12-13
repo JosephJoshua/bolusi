@@ -3,6 +3,7 @@
 // (offline above all) never looks like success, and that a store owner is never offered owner powers.
 import {
   StaffAdminError,
+  WebLoginError,
   type StaffDirectory,
   type StaffMember,
   type StaffRole,
@@ -351,4 +352,70 @@ test('a deactivated person can be reactivated', async () => {
   await flush();
   expect(props.onSetActive).toHaveBeenCalledExactlyOnceWith(GONE.id, true);
   expect(screen.query('staff-list')).not.toBeNull();
+});
+
+describe('Akses web', () => {
+  function web(login: string | null) {
+    return {
+      read: vi.fn(() => Promise.resolve(login)),
+      set: vi.fn(() => Promise.resolve()),
+      clear: vi.fn(() => Promise.resolve()),
+    };
+  }
+
+  test('gives a first sign-in under a name made from the person’s name', async () => {
+    const webLogin = web(null);
+    const { screen, press, type } = setup({ webLogin });
+    await flush();
+    press(`staff-member-${BUDI.id}`);
+    await flush();
+    expect(textsIn(screen.get('staff-edit-web')).join(' ')).toContain(t('auth.staff.webNone'));
+    press('staff-edit-web');
+    expect(screen.query('staff-web-clear')).toBeNull();
+    press('staff-web-save');
+    expect(webLogin.set).not.toHaveBeenCalled();
+    type('staff-web-password.field', 'rahasia-budi-1');
+    press('staff-web-save');
+    await flush();
+    expect(webLogin.set).toHaveBeenCalledWith(BUDI.id, 'budi', 'rahasia-budi-1');
+    expect(textsIn(screen.get('staff-notice')).join(' ')).toContain('budi');
+  });
+
+  test('takes a sign-in away only after the confirm', async () => {
+    const webLogin = web('budi');
+    const { press } = setup({ webLogin });
+    await flush();
+    press(`staff-member-${BUDI.id}`);
+    await flush();
+    press('staff-edit-web');
+    press('staff-web-clear');
+    expect(webLogin.clear).not.toHaveBeenCalled();
+    press('staff-web-clear-confirm.confirm');
+    await flush();
+    expect(webLogin.clear).toHaveBeenCalledWith(BUDI.id);
+  });
+
+  test('a taken account name is said, and the page stays', async () => {
+    const webLogin = web(null);
+    webLogin.set.mockRejectedValueOnce(new WebLoginError('loginTaken'));
+    const { screen, press, type } = setup({ webLogin });
+    await flush();
+    press(`staff-member-${BUDI.id}`);
+    await flush();
+    press('staff-edit-web');
+    type('staff-web-password.field', 'rahasia-budi-1');
+    press('staff-web-save');
+    await flush();
+    expect(textsIn(screen.get('staff-web-failure')).join(' ')).toContain(
+      t('auth.staff.webLoginTaken'),
+    );
+    expect(screen.query('staff-web')).not.toBeNull();
+  });
+
+  test('no row without the controls', async () => {
+    const { screen, press } = setup();
+    await flush();
+    press(`staff-member-${BUDI.id}`);
+    expect(screen.query('staff-edit-web')).toBeNull();
+  });
 });

@@ -74,6 +74,7 @@ import {
 import type { Client } from '../main/rpc.js';
 
 import { EnrolScreen } from './auth/EnrolScreen.js';
+import { RequestWaitingScreen } from './auth/RequestWaitingScreen.js';
 import { SignOutDialog } from './auth/SignOutDialog.js';
 import { AuthLayout } from './auth/AuthLayout.js';
 import { FirstPinScreen, PinScreen, type PinSubmitResult } from './auth/PinScreen.js';
@@ -249,6 +250,15 @@ function LiveApp({
 
   switch (zone.kind) {
     case 'enrollment':
+      if (state.request !== null) {
+        return (
+          <RequestWaitingScreen
+            request={state.request}
+            onCheck={() => client.call<void>('enrollment.checkRequest')}
+            onCancel={() => client.call<void>('enrollment.cancelRequest')}
+          />
+        );
+      }
       return (
         <EnrolScreen
           key={zone.revoked ? 'revoked' : 'enrol'}
@@ -258,6 +268,7 @@ function LiveApp({
           calls={{
             login: (request) => client.call<LoginResult>('enrollment.login', request),
             enroll: (request) => client.call<void>('enrollment.enroll', request),
+            request: (request) => client.call<void>('enrollment.request', request),
             heldPhone: () => client.call<HeldPhone | null>('enrollment.heldPhone'),
             finish() {
               setReenrolling(false);
@@ -669,6 +680,7 @@ function LiveCounter({
           storeKind={state.deviceInfo?.storeKind ?? 'store'}
           person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
           nameOf={nameOf}
+          asksClock={!web}
           menuItems={[
             // A personal browser has its one person: no one to switch to, and "Keluar" erases it.
             ...(web
@@ -843,6 +855,12 @@ function useSettingsAccess(
               'staff.unsyncedDevices',
               memberId,
             ),
+          webLogin: {
+            read: (memberId) => call<string | null>('staff.webLogin', memberId),
+            set: (memberId, login, password) =>
+              decide<void>('staff.setWebLogin', memberId, login, password),
+            clear: (memberId) => decide<void>('staff.clearWebLogin', memberId),
+          },
           heldWork: {
             list: () =>
               call<Awaited<ReturnType<StaffControls['heldWork']['list']>>>('heldWork.list'),
@@ -880,6 +898,7 @@ function useSettingsAccess(
         ? {
             load: () => call<DeviceList>('devices.list'),
             block: (deviceId) => decide<void>('devices.block', deviceId),
+            decide: (requestId, approve) => decide<void>('devices.decide', requestId, approve),
           }
         : undefined,
       aiLimits: canSetLimits

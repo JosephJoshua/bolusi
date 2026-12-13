@@ -92,6 +92,11 @@ export interface LoginRes {
    * server, which only sets up shared devices.
    */
   stores: Array<{ id: string; name: string; people?: Array<{ id: string; name: string }> }>;
+  /**
+   * Stores where this person may only ASK for their own browser (they do not set devices up): an
+   * owner approves it on Perangkat. Absent from an older server.
+   */
+  requestStores?: Array<{ id: string; name: string }>;
 }
 
 // ============ POST /v1/auth/password (§5.4) ============
@@ -136,6 +141,60 @@ export const EnrollReq = z
   })
   .strict();
 export type EnrollReq = z.infer<typeof EnrollReq>;
+
+// ============ Browser requests: a person's own browser, approved by an owner ============
+/**
+ * `POST /v1/devices/requests` (control session + Idempotency-Key): someone who does not set devices
+ * up asks for this browser as their own at one of their stores. The Idempotency-Key is also the
+ * browser's secret for collecting the registration once an owner approves it.
+ */
+export const DeviceRequestReq = EnrollReq.omit({ replacesDeviceId: true, personalUserId: true });
+export type DeviceRequestReq = z.infer<typeof DeviceRequestReq>;
+
+/** A request's state as its browser sees it. */
+export type DeviceRequestStatus = 'pending' | 'approved' | 'refused';
+
+/** `POST /v1/devices/requests` → 202, and `POST /v1/auth/claim` while it is not approved. */
+export interface DeviceRequestRes {
+  requestId: string;
+  status: DeviceRequestStatus;
+}
+
+/**
+ * `POST /v1/auth/claim` (no token): the browser collects its registration with the request's
+ * Idempotency-Key. 201 with an `EnrollRes` once approved, else 200 with a `DeviceRequestRes`.
+ */
+export const DeviceClaimReq = z
+  .object({
+    tenantId: zId,
+    deviceId: zId,
+    key: z.string().min(16).max(128),
+  })
+  .strict();
+export type DeviceClaimReq = z.infer<typeof DeviceClaimReq>;
+
+/** `GET /v1/devices/requests`: requests waiting for an owner who may approve them. */
+export interface DeviceRequestsRes {
+  requests: Array<{
+    id: string;
+    storeId: string;
+    userId: string;
+    userName: string;
+    deviceName: string;
+    platform: DevicePlatform;
+    requestedAt: number;
+  }>;
+}
+
+// ============ PUT /v1/users/:userId/web-login ============
+/** An owner gives someone a sign-in for the web app: an account name and a first password. */
+export const PutWebLoginReq = z
+  .object({
+    loginIdentifier: z.string().trim().min(3).max(64),
+    password: z.string().min(10).max(128),
+  })
+  .strict();
+export type PutWebLoginReq = z.infer<typeof PutWebLoginReq>;
 
 // ============ PATCH /v1/devices/me ============
 /** Rename this device, as an owner signed in on it. Same bounds as the name typed at enrolment. */

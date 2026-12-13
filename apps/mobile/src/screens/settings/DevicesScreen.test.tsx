@@ -30,6 +30,7 @@ function row(overrides: Partial<DeviceRow> & { id: string }): DeviceRow {
 }
 
 const LIST: DeviceList = {
+  waiting: [],
   active: [
     row({ id: 'd-this', name: 'HP Kasir', isThis: true }),
     row({ id: 'd-ani', name: 'HP Ani' }),
@@ -40,9 +41,12 @@ const LIST: DeviceList = {
 async function mount(
   load: () => Promise<DeviceList>,
   onBlock: (deviceId: string) => Promise<void> = () => Promise.resolve(),
+  onDecide: (requestId: string, approve: boolean) => Promise<void> = () => Promise.resolve(),
 ) {
   const onClose = vi.fn();
-  const screen = render(<DevicesScreen load={load} onBlock={onBlock} onClose={onClose} />);
+  const screen = render(
+    <DevicesScreen load={load} onBlock={onBlock} onDecide={onDecide} onClose={onClose} />,
+  );
   await flush();
   return { screen, onClose, press: (testID: string) => fire(screen.get(testID), 'onPress') };
 }
@@ -112,11 +116,38 @@ describe('DevicesScreen', () => {
 
   test('the only device here gets a hint that others will appear', async () => {
     const { screen } = await mount(() =>
-      Promise.resolve({ active: [row({ id: 'd-this', isThis: true })], blocked: [] }),
+      Promise.resolve({
+        waiting: [],
+        active: [row({ id: 'd-this', isThis: true })],
+        blocked: [],
+      }),
     );
     expect(textsIn(screen.get('devices-alone'))).toEqual([
       t('auth.devices.empty'),
       t('auth.devices.emptyBody'),
     ]);
+  });
+  test('a browser someone asked for is approved after the owner confirms', async () => {
+    const waiting = {
+      ...LIST,
+      waiting: [
+        {
+          id: 'r-rina',
+          name: 'Chrome di Windows · Rina',
+          detail: 'Diminta Rina · 5 menit lalu',
+          userName: 'Rina',
+        },
+      ],
+    };
+    const load = vi.fn(() => Promise.resolve(waiting));
+    const onDecide = vi.fn(() => Promise.resolve());
+    const { screen, press } = await mount(load, undefined, onDecide);
+    expect(screen.query('devices-waitingHeading')).not.toBeNull();
+    press('devices-approve-r-rina');
+    expect(screen.query('devices-decide')).not.toBeNull();
+    press('devices-decide.confirm');
+    await flush();
+    expect(onDecide).toHaveBeenCalledWith('r-rina', true);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

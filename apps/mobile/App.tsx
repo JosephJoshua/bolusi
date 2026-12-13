@@ -2546,6 +2546,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       <DevicesScreen
                         load={props.devices.load}
                         onBlock={props.devices.block}
+                        onDecide={props.devices.decide}
                         onClose={() => setRoute('settings')}
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />
@@ -2631,6 +2632,7 @@ export default function App(props: AppProps): React.JSX.Element {
                               }
                             : undefined
                         }
+                        webLogin={props.canReset ? staff.webLogin : undefined}
                         onClose={() => setRoute('team')}
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />

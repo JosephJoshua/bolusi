@@ -179,6 +179,7 @@ export function ready(over: Partial<CoreState> = {}): CoreState {
     statusSite: 'https://bolusi.example',
     locale: 'id',
     platform: 'windows',
+    request: null,
     ...over,
   };
 }
