@@ -12,6 +12,21 @@ import { zMsEpoch, zUuid } from './primitives.js';
  */
 export const HELD_FOR_OWNER_REASON = 'core.refusal.heldForOwner';
 
+/** The refusal reason a held op takes on its device once the owner turns it down. */
+export const DECLINED_BY_OWNER_REASON = 'core.refusal.declinedByOwner';
+
+/**
+ * Held work the owner has decided and that will not count: turned down, or taken in and refused by
+ * a rule after all. Its device's own pull carries it, so the change shows there as refused like any
+ * other, no longer as waiting for the owner.
+ */
+export const zHeldRefusal = z.strictObject({
+  opId: zUuid,
+  code: z.string().min(1).max(64),
+  reason: z.string().min(1).max(512),
+});
+export type HeldRefusal = z.infer<typeof zHeldRefusal>;
+
 /**
  * One held change: what it was (its op type names it), when it was made, and what the owner needs to
  * judge it: the servisan or record it is on, the part and how many, and the amount. Each is null

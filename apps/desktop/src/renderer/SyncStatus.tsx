@@ -163,10 +163,9 @@ function SyncStatusDialog({
   const lead = syncLead(input, true);
   const sending =
     manual.kind === 'busy' || input.loopState === 'pushing' || input.loopState === 'pulling';
-  // Refused and held are checked apart: the lead clears only the refusals; held work has its own
-  // quiet link, since the owner may still take it in (a turned-down change never comes back here).
-  const markHandled = (rows: readonly RejectedOpRow[]): void =>
-    onMarkRejectedHandled(rows.map((row) => row.opId));
+  // Only refusals are checked off here: held work leaves the list by itself once the owner decides,
+  // synced if taken in, refused if turned down.
+  const markHandled = (): void => onMarkRejectedHandled(refused.map((row) => row.opId));
   return (
     <Dialog
       open={open}
@@ -199,7 +198,7 @@ function SyncStatusDialog({
             <Button
               label={t('sync.rejected.handled')}
               variant="primary"
-              onClick={() => markHandled(refused)}
+              onClick={markHandled}
               data-testid="desktop.sync.rejected.handled"
             />
           </>
@@ -290,13 +289,6 @@ function SyncStatusDialog({
             </h3>
             <p className="text-small text-text-muted">{t('sync.held.explain')}</p>
             <OpList rows={held} now={input.now} held />
-            <Button
-              label={t('sync.rejected.handled')}
-              variant="text"
-              className="self-start"
-              onClick={() => markHandled(held)}
-              data-testid="desktop.sync.held.handled"
-            />
           </section>
         )}
       </div>

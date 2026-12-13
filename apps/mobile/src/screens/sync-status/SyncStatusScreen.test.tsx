@@ -631,7 +631,7 @@ describe('what leads on Status data', () => {
     expect(screen.query('sync-now')).not.toBeNull();
   });
 
-  test('work held for the owner does not lead; it has its own quiet "Tandai sudah dicek"', () => {
+  test('work held for the owner does not lead and cannot be checked off: the owner decides it', () => {
     const held: RejectedOpRow = {
       ...REJECTED[0]!,
       opId: 'op-held',
@@ -640,7 +640,7 @@ describe('what leads on Status data', () => {
     };
     const screen = renderWith({ rejected: [held] });
     expect(screen.query(BAR)).toBeNull();
-    expect(screen.query('sync-held-handled')).not.toBeNull();
+    expect(screen.query('sync-rejected-handled')).toBeNull();
   });
 
   test('a refused change keeps its code and the server words behind a link', () => {

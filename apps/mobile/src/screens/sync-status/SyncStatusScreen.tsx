@@ -172,10 +172,9 @@ export function SyncStatusScreen({
   // work waits, and otherwise none. "Sinkronkan sekarang" then stays as a quiet link under the freshness
   // line, where pressing it to check the connection still makes sense.
   const lead = syncLead(input, onMarkRejectedHandled !== undefined);
-  // Refused and held are checked apart: the lead clears only the refusals; held work has its own
-  // quiet link, since the owner may still take it in (a turned-down change never comes back here).
-  const markHandled = (rows: readonly RejectedOpRow[]): void =>
-    onMarkRejectedHandled?.(rows.map((row) => row.opId));
+  // Only refusals are checked off here: held work leaves the list by itself once the owner decides,
+  // synced if taken in, refused if turned down.
+  const markHandled = (): void => onMarkRejectedHandled?.(refused.map((row) => row.opId));
   const { icon, tone } = HERO[titleState];
 
   return (
@@ -234,7 +233,7 @@ export function SyncStatusScreen({
         ) : lead === 'markHandled' ? (
           <Button
             label={t('sync.rejected.handled')}
-            onPress={() => markHandled(refused)}
+            onPress={markHandled}
             testID="sync-rejected-handled"
           />
         ) : lead === 'syncNow' ? (
@@ -485,15 +484,6 @@ export function SyncStatusScreen({
           <Text style={styles.sectionTitle}>{t('sync.held.title', { count: held.length })}</Text>
           <Text style={styles.sectionText}>{t('sync.held.explain')}</Text>
           <OpRows rows={held} now={input.now} held onOpen={onOpenRejected} testID="sync-held" />
-          {onMarkRejectedHandled === undefined ? null : (
-            <View style={styles.sectionAction}>
-              <TextButton
-                label={t('sync.rejected.handled')}
-                onPress={() => markHandled(held)}
-                testID="sync-held-handled"
-              />
-            </View>
-          )}
         </View>
       )}
     </AppShell>

@@ -11,6 +11,7 @@
 // CamelCasePlugin) satisfies that view at the single wiring site (task 15). The pure
 // `resolveSyncTransition` carries the machine substance and is exhaustively tested; the DB
 // write is thin glue proven end-to-end downstream (L2/L4 + CHAOS-05/06, task 26).
+import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import { runTransition } from '../state-machines/executor.js';
@@ -182,4 +183,44 @@ export async function markRejectionsHandled(
     .where('syncStatus', '=', 'rejected')
     .where('rejectionHandledAt', 'is', null)
     .execute();
+}
+
+/** The structural view `settleHeldRefusals` writes. */
+export interface OpHeldRefusalRow {
+  id: string;
+  syncStatus: string;
+  rejectionCode: string | null;
+  rejectionReason: string | null;
+  rejectionHandledAt: number | null;
+}
+export interface OpHeldRefusalDatabase {
+  operations: OpHeldRefusalRow;
+}
+
+/**
+ * The owner decided against held work (server held-work.ts): each op, still refused here as waiting
+ * for the owner, takes the refusal it now stands under and asks for its maker's attention again,
+ * even if they had marked the wait checked. An op already settled, or not held, is left alone, so the
+ * same answer arriving on every pull changes nothing. The op stays `rejected`: only its reason moves.
+ */
+export async function settleHeldRefusals(
+  db: Kysely<OpHeldRefusalDatabase>,
+  refusals: readonly { readonly opId: string; readonly code: string; readonly reason: string }[],
+): Promise<number> {
+  let settled = 0;
+  for (const refusal of refusals) {
+    const result = await db
+      .updateTable('operations')
+      .set({
+        rejectionCode: refusal.code,
+        rejectionReason: refusal.reason,
+        rejectionHandledAt: null,
+      })
+      .where('id', '=', refusal.opId)
+      .where('syncStatus', '=', 'rejected')
+      .where('rejectionReason', '=', HELD_FOR_OWNER_REASON)
+      .executeTakeFirst();
+    settled += Number(result.numUpdatedRows);
+  }
+  return settled;
 }

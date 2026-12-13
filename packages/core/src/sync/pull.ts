@@ -52,7 +52,12 @@ import { sql, type Kysely } from 'kysely';
 import type { CryptoPort } from '../crypto/port.js';
 import { signedCoreJcsOf } from '../crypto/signed-core.js';
 import { insertOpLogRow } from '../oplog/row.js';
-import { markSyncResult, type OpBookkeepingDatabase } from '../oplog/bookkeeping.js';
+import {
+  markSyncResult,
+  settleHeldRefusals,
+  type OpBookkeepingDatabase,
+  type OpHeldRefusalDatabase,
+} from '../oplog/bookkeeping.js';
 import { clearHeldText, isClearedOp, restoreClearedOp, type DeviceReads } from './device-reads.js';
 import type { ClockPort } from '../runtime/ports.js';
 import { readDeviceRegistry, replaceDeviceRegistry, type DeviceRegistryEntry } from './devices.js';
@@ -489,7 +494,16 @@ async function applyBatchAtomically<DB>(
       applied += 1;
     }
 
-    // 5. The cursor — in the same atom as everything above. A catch-up page moves the catch-up's own
+    // 5. Own changes held for the owner that the owner decided against: refused here now, like any
+    //    other refusal, instead of waiting for the owner forever.
+    if (parsed.envelope.heldRefused !== undefined && parsed.envelope.heldRefused.length > 0) {
+      await settleHeldRefusals(
+        deps.db as unknown as Kysely<OpHeldRefusalDatabase>,
+        parsed.envelope.heldRefused,
+      );
+    }
+
+    // 6. The cursor — in the same atom as everything above. A catch-up page moves the catch-up's own
     //    cursor and ends it when the server has no more; the normal cursor stays where it is.
     const timing = {
       lastPullAt: deps.clock.now(),

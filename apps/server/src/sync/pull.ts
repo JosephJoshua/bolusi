@@ -16,7 +16,15 @@ import {
   visitTypes,
   type VisitScopeRegistry,
 } from '@bolusi/core';
-import type { DeviceInfo, PullRequest, PullResponse, SignedOperation } from '@bolusi/schemas';
+import {
+  DECLINED_BY_OWNER_REASON,
+  MAX_HELD_REFUSED,
+  type DeviceInfo,
+  type HeldRefusal,
+  type PullRequest,
+  type PullResponse,
+  type SignedOperation,
+} from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
 import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
@@ -44,6 +52,37 @@ export interface PullDeps {
   readonly now: () => number;
   /** Which permission each op type is read with: a device is sent only what its read set covers. */
   readonly readScope: VisitScopeRegistry;
+}
+
+/**
+ * How long a decided held change keeps riding its device's pull. The device takes each answer once
+ * and ignores repeats, so this only has to outlast a device left off for a long while.
+ */
+export const HELD_REFUSED_WINDOW_MS = 60 * 24 * 60 * 60_000;
+
+/**
+ * This device's held changes the owner decided against (routes/held-work.ts): turned down, or taken
+ * in and refused by a rule after all. Newest first, so a long list still carries the latest.
+ */
+async function heldRefusedOf(db: TenantDb, deviceId: string, now: number): Promise<HeldRefusal[]> {
+  const rows = await db
+    .selectFrom('heldOperations')
+    .select(['id', 'status', 'code', 'reason'])
+    .where('deviceId', '=', deviceId)
+    .where('status', 'in', ['declined', 'refused'])
+    .where('decidedAt', '>=', String(now - HELD_REFUSED_WINDOW_MS))
+    .orderBy('decidedAt', 'desc')
+    .limit(MAX_HELD_REFUSED)
+    .execute();
+  return rows.map((row) =>
+    row.status === 'declined'
+      ? { opId: row.id, code: 'PERMISSION_DENIED', reason: DECLINED_BY_OWNER_REASON }
+      : {
+          opId: row.id,
+          code: row.code ?? 'RULE_VIOLATED',
+          reason: (row.reason ?? 'refused').slice(0, 512),
+        },
+  );
 }
 
 /**
@@ -288,6 +327,12 @@ export async function runPull(
       serverTime: deps.now(),
       readSet: [...readSet],
     };
+
+    // The device's own pull carries back its held changes the owner decided against.
+    if (person === undefined && backfill === undefined) {
+      const heldRefused = await heldRefusedOf(db, identity.deviceId, deps.now());
+      if (heldRefused.length > 0) response.heldRefused = heldRefused;
+    }
 
     // Devices sidecar (api/01-sync §4.1): only when the client's echoed version is stale. Equal ⇒
     // omit both fields (nothing changed since the client's last snapshot).

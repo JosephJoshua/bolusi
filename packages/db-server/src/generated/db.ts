@@ -260,6 +260,7 @@ export interface Devices {
 }
 
 export interface HeldOperations {
+  code: string | null;
   decidedAt: Int8 | null;
   decidedBy: string | null;
   deviceId: string;

@@ -10,7 +10,7 @@ import type {
   PushResponse,
   SignedOperation,
 } from '@bolusi/schemas';
-import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
+import { DECLINED_BY_OWNER_REASON, PERSON_SESSION_HEADER } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { mintPersonSession } from '../../../src/auth/person-sessions.js';
@@ -268,6 +268,26 @@ describe('changes by someone who left, synced after they left', () => {
     expect(
       (await post(owner, '/v1/held-work/decide', { ...body, decision: 'accept' })).status,
     ).toBe(404);
+    // The PC's own pull tells it, so the changes stop waiting for the owner there.
+    const pulled = (await (
+      await h.pull(pc.auth, { cursor: 0, devicesDirectoryVersion: 0 })
+    ).json()) as PullResponse;
+    expect(pulled.heldRefused).toHaveLength(morning.length);
+    expect(pulled.heldRefused).toEqual(
+      expect.arrayContaining(
+        morning.map((op) => ({
+          opId: op.id,
+          code: 'PERMISSION_DENIED',
+          reason: DECLINED_BY_OWNER_REASON,
+        })),
+      ),
+    );
+    // Another device of the store hears nothing of them.
+    const other = await h.seedDeviceIn(pc.world.tenantId, pc.world.storeId, 9206);
+    const elsewhere = (await (
+      await h.pull(other.auth, { cursor: 0, devicesDirectoryVersion: 0 })
+    ).json()) as PullResponse;
+    expect(elsewhere.heldRefused).toBeUndefined();
   });
 
   // Review 2026-12-09: taking work in judges it in the push queue, after the rows were read. A turn
@@ -444,6 +464,15 @@ describe('changes by someone who left, synced after they left', () => {
     expect(decided.refused.map((r) => r.id)).toEqual(morning.map((op) => op.id));
     expect(decided.refused[0]!.reason).toMatch(/notes\.create/);
     expect(await heldFor(owner)).toEqual([]);
+    // The PC hears each refusal with its own code and reason.
+    const pulled = (await (
+      await h.pull(pc.auth, { cursor: 0, devicesDirectoryVersion: 0 })
+    ).json()) as PullResponse;
+    expect(pulled.heldRefused?.map((r) => r.opId).sort()).toEqual(
+      morning.map((op) => op.id).sort(),
+    );
+    expect(pulled.heldRefused?.[0]?.code).toBe('PERMISSION_DENIED');
+    expect(pulled.heldRefused?.[0]?.reason).toMatch(/notes\.create/);
   });
 });
 
