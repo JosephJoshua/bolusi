@@ -27,6 +27,8 @@ export interface PartUseCheck {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each target types its own tables
   readonly db: Kysely<any>;
   readonly holdsPermission: OpRuleContext<unknown>['holdsPermission'];
+  /** Up to when the op's device knew the server's records (`OpRuleContext.deviceSyncedAt`). */
+  readonly deviceSyncedAt?: number | null;
 }
 
 export interface PartUseTarget {

@@ -443,6 +443,7 @@ async function checkUse(
     db: ctx.db,
     holdsPermission: (userId, permissionId, options) =>
       ctx.holdsPermission(userId, permissionId, options),
+    deviceSyncedAt: ctx.deviceSyncedAt ?? null,
   });
   // The label is only for display, but it is signed: it must say what the use really is.
   if (label !== payload.use.label) {

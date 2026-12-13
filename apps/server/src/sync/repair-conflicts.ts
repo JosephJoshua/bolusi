@@ -11,8 +11,11 @@ import {
   claimArrivedLate,
   changeBelowList,
   firstPriceBelowList,
+  partTakenAfterCancel,
   pricedWithoutRepairType,
+  REPAIR_TICKET_ENTITY,
 } from '@bolusi/modules/repair';
+import { INVENTORY_OP } from '@bolusi/modules/inventory';
 
 import type { TenantDb } from '@bolusi/db-server';
 
@@ -105,4 +108,26 @@ export const REPAIR_CLAIM_ARRIVED_LATE: InvariantCheck = {
   severity: 'significant',
   fires: (db, op) => claimArrivedLate(db as unknown as Parameters<typeof claimArrivedLate>[0], op),
   late: true,
+};
+
+/**
+ * `repair:part_after_cancel`: a part taken for a servisan that reached the server after another
+ * device cancelled it, taken on a phone that still showed it in work (modules repair/part-use.ts
+ * `partTakenAfterCancel`). The take stands, as the part did leave the shelf; the owner sees it on
+ * the servisan in Perlu dicek and puts the part back or opens the servisan again. One waiting flag
+ * per servisan.
+ */
+export const REPAIR_PART_AFTER_CANCEL: InvariantCheck = {
+  name: 'repair:part_after_cancel',
+  appliesTo: [INVENTORY_OP.itemTaken],
+  conflictKey: REPAIR_CONFLICT_KEY.partAfterCancel,
+  severity: 'significant',
+  fires: async (db, op) => {
+    const ticketId = await partTakenAfterCancel(db as unknown as RepairDb, op);
+    return ticketId !== null && noneWaiting(db, REPAIR_CONFLICT_KEY.partAfterCancel, ticketId);
+  },
+  entity: async (db, op) => ({
+    entityType: REPAIR_TICKET_ENTITY,
+    entityId: (await partTakenAfterCancel(db as unknown as RepairDb, op)) ?? op.entityId,
+  }),
 };

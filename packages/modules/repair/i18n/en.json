@@ -1258,6 +1258,12 @@
       "price": "Repair price {amount}",
       "storeFee": "Store fee {amount}"
     },
+    "partAfterCancel": {
+      "title": "Part taken after cancel",
+      "note": "Put it back in stock or reopen the servisan.",
+      "returned": "Part already put back",
+      "takenAt": "Taken"
+    },
     "accessoryRemoved": {
       "title": "Accessories removed"
     },

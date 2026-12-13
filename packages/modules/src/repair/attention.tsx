@@ -68,10 +68,12 @@ import {
   readBelowList,
   readCancelFeesLow,
   readNoRepairType,
+  readPartsAfterCancel,
   type AccessoryRemoval,
   type BelowListTicket,
   type CancelFeeLow,
   type NoRepairTypeTicket,
+  type PartAfterCancel,
 } from './below-list-flags.js';
 import { marginDetail, marginPart, readMarginFlags, type MarginFlag } from './price-margins.js';
 import { tn, type RepairKey } from './i18n.js';
@@ -269,6 +271,7 @@ export const FLAGGED_KINDS = [
   'price',
   'noRepairType',
   'cancelFee',
+  'partAfterCancel',
   'accessory',
   'order',
   'billPrice',
@@ -693,6 +696,47 @@ function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
  * Accessories taken off a servisan's list: which, warning-coloured as what went wrong would be, the
  * servisan, the reason given, then who removed them and when.
  */
+/**
+ * A part taken for a servisan after another device cancelled it: the parts still out on it, the
+ * servisan, what to do (warning-coloured), then who took it and when.
+ */
+function partAfterCancelRow(taken: PartAfterCancel, readAt: number): FlaggedRow {
+  const { conflictId, ticket, parts, by, at } = taken;
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at,
+    line: {
+      what:
+        parts.length === 0
+          ? tn('repair.attention.partAfterCancel.returned')
+          : parts.map((part) => `${part.name} ×${String(part.out)}`).join(', '),
+      value: null,
+      on: ticketLine(ticket),
+      note: tn('repair.attention.partAfterCancel.note'),
+      noteWarns: true,
+      meta: metaLine(by, at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      ...(ticket.cancelledAt === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.fact.cancelledAt'),
+              value: wholeDateTime(ticket.cancelledAt),
+            },
+          ]),
+      { label: tn('repair.attention.partAfterCancel.takenAt'), value: wholeDateTime(at) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
 function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
   const { conflictId, ticket, removed, by, at, reason } = removal;
   return {
@@ -1045,6 +1089,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     price,
     noRepairType,
     cancelFee,
+    partAfterCancel,
     accessory,
     order,
     billPrice,
@@ -1062,6 +1107,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readBelowList(rt, rt.conflicts),
     readNoRepairType(rt, rt.conflicts),
     readCancelFeesLow(rt, rt.conflicts),
+    readPartsAfterCancel(rt, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readOverDeliveries(rt.purchasing, rt.conflicts)
@@ -1097,6 +1143,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'cancelFee',
       rows: byTime((cancelFee ?? []).map((low) => cancelFeeRow(low, now))),
+    },
+    {
+      kind: 'partAfterCancel',
+      rows: byTime((partAfterCancel ?? []).map((taken) => partAfterCancelRow(taken, now))),
     },
     {
       kind: 'accessory',
@@ -1533,6 +1583,7 @@ export const ATTENTION_SECTIONS = [
   'price',
   'noRepairType',
   'cancelFee',
+  'partAfterCancel',
   'margins',
   'accessory',
   'order',
@@ -1561,6 +1612,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
   noRepairType: { title: 'repair.attention.noRepairType.title', id: 'noRepairType' },
   cancelFee: { title: 'repair.attention.cancelFeeLow.title', id: 'cancelFeeLow' },
+  partAfterCancel: { title: 'repair.attention.partAfterCancel.title', id: 'partAfterCancel' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
