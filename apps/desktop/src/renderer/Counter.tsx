@@ -209,7 +209,7 @@ type Page =
   | { readonly kind: 'attendance' }
   // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
   | { readonly kind: 'team' }
-  | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
+  | { readonly kind: 'settings'; readonly section?: 'computer' | 'devices' | StoreBasicSetting }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
   | { readonly kind: 'assistant'; readonly summaryDay?: string }
@@ -1300,6 +1300,14 @@ function CounterPages({
           onOpenPart={openPartPage}
           visiting={visiting}
           heldWork={settings.staff?.heldWork}
+          browsers={
+            visiting || settings.devices === undefined
+              ? undefined
+              : {
+                  load: settings.devices.load,
+                  onOpen: () => go({ kind: 'settings', section: 'devices' }),
+                }
+          }
         />
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />

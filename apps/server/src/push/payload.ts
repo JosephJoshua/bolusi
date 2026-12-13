@@ -265,6 +265,16 @@ export function composeDevice(deviceId: string, locale: Locale): ComposedPush {
   };
 }
 
+/** `device` — visible; a person's new browser waits for an owner's approval, deep link to Perangkat. */
+export function composeDeviceRequest(deviceId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'device', route: 'devices', params: { deviceId } },
+    title: pushString(locale, 'push.browser.title'),
+    body: pushString(locale, 'push.browser.body'),
+    channelId: pushChannelId('device'),
+  };
+}
+
 /** `summary` — visible; the store day is ready, deep link to it in Tanya AI (docs/ai.md). */
 export function composeSummary(day: string, locale: Locale): ComposedPush {
   return {

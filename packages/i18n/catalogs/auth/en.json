@@ -598,6 +598,7 @@
     "blockedAt": "blocked {time}",
     "blockedSection": "Blocked",
     "waitingSection": "Waiting for approval",
+    "attentionSection": "New browsers",
     "requestDetail": "Asked by {name} · {time}",
     "approve": "Approve",
     "approveLabel": "Approve {name}",

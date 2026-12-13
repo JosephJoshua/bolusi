@@ -598,6 +598,7 @@
     "blockedAt": "diblokir {time}",
     "blockedSection": "Diblokir",
     "waitingSection": "Menunggu persetujuan",
+    "attentionSection": "Browser baru",
     "requestDetail": "Diminta {name} · {time}",
     "approve": "Setujui",
     "approveLabel": "Setujui {name}",

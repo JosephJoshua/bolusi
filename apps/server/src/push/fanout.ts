@@ -9,6 +9,8 @@
 //   device   → active devices whose CURRENT PERSON holds `auth.device_read` at the store of the
 //              device the alert is about (owner devices): the owner of a personal phone, or whoever
 //              is signed in on a shared one (currentPeople).
+//   browser  → (category `device`) a person's new browser waits: devices of the people who may
+//              approve it (`auth.device_enroll` at its store), not the person who asked.
 //   summary  → the same, for the owners who ask Tanya AI and read supplier bills.
 //   approval → devices of the request's store whose current person can decide it (not the asker).
 //   part     → devices of the store whose current person holds a servisan waiting for a part that
@@ -48,6 +50,7 @@ import {
   composeApproval,
   composeConflict,
   composeDevice,
+  composeDeviceRequest,
   composePart,
   composeSummary,
   composeSync,
@@ -57,6 +60,7 @@ import {
 } from './payload.js';
 import type { PushPort } from './port.js';
 import { invalidateFromTickets, scheduleReceiptPoll, type ReceiptScheduler } from './receipts.js';
+import { PERM } from '../identity/permissions.js';
 import { deviceReadSet } from '../sync/read-set.js';
 
 /** api/02-auth §... permission a `device`-category recipient's user must hold (api/04-push §3). */
@@ -326,6 +330,48 @@ export async function sendDeviceAlert(
       }
       return outgoing(eligible, (r) =>
         composeDevice(params.aboutDeviceId, resolveLocale(localeRow(r))),
+      );
+    });
+    await dispatch(deps, params.tenantId, 'device', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'device',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * A person's new browser asks to be approved (owner decision 2026-12-13): tells the devices whose
+ * current person may approve it, holding `auth.device_enroll` at the request's store, as the waiting
+ * list on Perangkat decides it. The person who asked is not told.
+ */
+export async function sendDeviceRequested(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; requestId: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const request = await db
+        .selectFrom('deviceRequests')
+        .select(['storeId', 'userId', 'deviceId', 'status'])
+        .where('id', '=', params.requestId)
+        .executeTakeFirst();
+      if (request === undefined || request.status !== 'pending') return [];
+      const approvers: PersonRecipient[] = [];
+      for (const c of await currentPeople(db, deps.now())) {
+        if (c.userId === request.userId) continue;
+        const granted = await storesGranting(db, {
+          userId: c.userId,
+          tenantId: params.tenantId,
+          permissionId: PERM.deviceEnroll,
+        });
+        if (granted.storeIds.includes(request.storeId)) approvers.push(c);
+      }
+      return outgoing(approvers, (r) =>
+        composeDeviceRequest(request.deviceId, resolveLocale(localeRow(r))),
       );
     });
     await dispatch(deps, params.tenantId, 'device', messages);

@@ -24,6 +24,19 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     ).toEqual({ screen: 'devices', params: { deviceId: DEVICE_ID } });
   });
 
+  test('a device alert opens Perangkat; a conflict opens Sync Status', () => {
+    expect(
+      resolvePushRequest({ category: 'device', route: 'devices', params: { deviceId: DEVICE_ID } }),
+    ).toEqual({ route: 'devices' });
+    expect(
+      resolvePushRequest({
+        category: 'conflict',
+        route: 'conflicts',
+        params: { conflictId: CONFLICT_ID },
+      }),
+    ).toEqual({ route: 'syncStatus' });
+  });
+
   test('the evening summary opens on its store day; a day that is not a date is ignored', () => {
     expect(
       resolvePushRoute({ category: 'summary', route: 'summary', params: { day: '2026-12-06' } }),

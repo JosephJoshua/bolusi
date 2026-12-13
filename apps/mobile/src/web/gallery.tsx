@@ -93,7 +93,7 @@ import {
 } from './staff-demo.js';
 import { AiLimitsDemo } from './ai-limits-demo.js';
 import { AssistantDemo, BerandaDemo, ReportsDemo } from './assistant-demo.js';
-import { DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
+import { createDemoDeviceControls, DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
   demoDeviceAt,
@@ -481,6 +481,12 @@ function AppMode({
       ? heldWorkStaff(HARNESS_NOW)
       : undefined,
   );
+  // `?browsers=1`: Rina's browser waits for the owner's approval, said in Perlu dicek.
+  const [devices] = useState(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('browsers')
+      ? createDemoDeviceControls()
+      : undefined,
+  );
   // What the phone keeps for whoever signs in next (a cart held at Jual, an unfinished intake).
   const [deviceDrafts, setDeviceDrafts] = useState<Readonly<Record<string, unknown>>>({});
   const onDeviceDraftChange = useCallback(
@@ -512,6 +518,7 @@ function AppMode({
       repair={visit?.repair ?? repair}
       stores={stores}
       pushRoute={pushRoute}
+      devices={devices}
       locked={false}
       sync={demoSyncInput()}
       onSyncNow={noop}

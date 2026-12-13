@@ -133,3 +133,21 @@ describe('owner-Unlock target-list load (task 186b-1 review fix)', () => {
     expect(listPinTargets).toHaveBeenCalledTimes(2); // one load per entry
   });
 });
+
+describe('a device notification opens Perangkat (owner decision 2026-12-13)', () => {
+  test('for someone who may open Perangkat, the tap opens it and its list loads', async () => {
+    const load = vi.fn(() => new Promise<never>(() => undefined));
+    const devices = { load, block: () => Promise.resolve(), decide: () => Promise.resolve() };
+    screen = render(<App {...props({ devices, pushRoute: { route: 'devices' } })} />);
+    await flush();
+    expect(screen.query('devices-no-avatar')).not.toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  test('for anyone else, the tap opens Sync Status', async () => {
+    screen = render(<App {...props({ pushRoute: { route: 'devices' } })} />);
+    await flush();
+    expect(screen.query('devices-no-avatar')).toBeNull();
+    expect(screen.query('sync-status-screen')).not.toBeNull();
+  });
+});

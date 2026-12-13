@@ -3,8 +3,9 @@
  * in-memory stand-in for the server. A block marks the device blocked, as the server's revoke does.
  */
 import { StaffAdminError, type DeviceRequest, type RegisteredDevice } from '@bolusi/core';
+import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import { deviceList } from '@bolusi/device/models/devices/model';
-import { useMemo, useRef } from 'react';
+import { useState } from 'react';
 
 import { DevicesScreen } from '../screens/settings/DevicesScreen.js';
 
@@ -46,15 +47,16 @@ export const DEVICES_DEMO: readonly RegisteredDevice[] = [
 
 const NAMES = new Map([['u-ani', 'Ani Koibur']]);
 
-export function DevicesDemo({
+/** The in-memory server's controls: the list, a block, and deciding Rina's browser. */
+export function createDemoDeviceControls({
   devices = DEVICES_DEMO,
   offline = false,
 }: {
   readonly devices?: readonly RegisteredDevice[];
   readonly offline?: boolean;
-}): React.JSX.Element {
-  const server = useRef(devices.map((d) => ({ ...d })));
-  const requests = useRef<DeviceRequest[]>([
+} = {}): DeviceControls {
+  let server = devices.map((d) => ({ ...d }));
+  let requests: DeviceRequest[] = [
     {
       id: 'r-rina',
       storeId: 's-1',
@@ -63,37 +65,37 @@ export function DevicesDemo({
       deviceName: 'Chrome di Windows · Rina',
       requestedAt: NOW - 6 * 60_000,
     },
-  ]);
-  const controls = useMemo(
-    () => ({
-      load: () =>
-        offline
-          ? Promise.reject(new StaffAdminError('offline'))
-          : Promise.resolve(
-              deviceList(
-                server.current,
-                {
-                  storeId: 's-1',
-                  thisDeviceId: 'd-this',
-                  names: NAMES,
-                  now: NOW,
-                },
-                requests.current,
-              ),
+  ];
+  return {
+    load: () =>
+      offline
+        ? Promise.reject(new StaffAdminError('offline'))
+        : Promise.resolve(
+            deviceList(
+              server,
+              { storeId: 's-1', thisDeviceId: 'd-this', names: NAMES, now: NOW },
+              requests,
             ),
-      block: (deviceId: string) => {
-        server.current = server.current.map((d) =>
-          d.id === deviceId ? { ...d, blocked: true, blockedAt: NOW } : d,
-        );
-        return Promise.resolve();
-      },
-      decide: (requestId: string) => {
-        requests.current = requests.current.filter((request) => request.id !== requestId);
-        return Promise.resolve();
-      },
-    }),
-    [offline],
-  );
+          ),
+    block: (deviceId: string) => {
+      server = server.map((d) => (d.id === deviceId ? { ...d, blocked: true, blockedAt: NOW } : d));
+      return Promise.resolve();
+    },
+    decide: (requestId: string) => {
+      requests = requests.filter((request) => request.id !== requestId);
+      return Promise.resolve();
+    },
+  };
+}
+
+export function DevicesDemo({
+  devices = DEVICES_DEMO,
+  offline = false,
+}: {
+  readonly devices?: readonly RegisteredDevice[];
+  readonly offline?: boolean;
+}): React.JSX.Element {
+  const [controls] = useState(() => createDemoDeviceControls({ devices, offline }));
   return (
     <DevicesScreen
       load={controls.load}
