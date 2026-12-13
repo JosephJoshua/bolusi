@@ -30,6 +30,8 @@
     "ownerGudangPaymentVoided": "Pembayaran ke Gudang dibatalkan (pemilik)",
     "ownerSupplierRefunded": "Uang dari supplier diterima (pemilik)",
     "depositLossRecorded": "Setoran hilang dicatat sebagai kerugian",
+    "depositOpened": "Titipan sebelum Bolusi dicatat",
+    "depositOpeningVoided": "Titipan sebelum Bolusi dibatalkan",
     "depositKasbonRecorded": "Setoran hilang dijadikan kasbon",
     "bookRecorded": "Catatan pembukuan dicatat",
     "bookVoided": "Catatan pembukuan dibatalkan"
@@ -96,7 +98,8 @@
     "loanHasPayments": "Pinjaman ini sudah ada pembayarannya. Batalkan pembayarannya dulu.",
     "notDepositCustomer": "Titipan hanya dapat digunakan untuk penjualan ke pelanggan yang menitipkannya.",
     "aboveDeposit": "Melebihi sisa titipan pelanggan ini.",
-    "depositSpent": "Titipan ini sudah digunakan untuk belanja, jadi tidak dapat dibatalkan."
+    "depositSpent": "Titipan ini sudah digunakan untuk belanja, jadi tidak dapat dibatalkan.",
+    "depositOpenedTwice": "Titipan sebelum Bolusi untuk pelanggan ini sudah dicatat."
   },
   "method": {
     "cash": "Tunai",
@@ -173,7 +176,8 @@
     "salaryPaid": "Gaji",
     "moveHint": "Biaya, setoran, pindah laci",
     "gudangPaid": "Bayar ke Gudang",
-    "depositLoss": "Setoran hilang"
+    "depositLoss": "Setoran hilang",
+    "depositOpened": "Titipan sebelum Bolusi"
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",

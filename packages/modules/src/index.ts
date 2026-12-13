@@ -69,8 +69,9 @@ import { repairModule } from './repair/manifest.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './repair/money-document.js';
 import { repairPartUse } from './repair/part-use.js';
 import { salesModule } from './sales/manifest.js';
-import { SALES_DOCUMENT_KIND } from './sales/constants.js';
+import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from './sales/constants.js';
 import { salesMoneyDocument } from './sales/money-document.js';
+import { openingBonMoneyDocument } from './sales/opening-bon-document.js';
 import { depositMoneyDocument } from './sales/deposit-document.js';
 import { DEPOSIT_DOCUMENT_KIND } from './money/constants.js';
 import { saleStockSink, warrantyStockSink } from './sales/rules.js';
@@ -128,6 +129,7 @@ const moneyDocumentSources = {
   [REPAIR_DOCUMENT_KIND]: repairMoneyDocument,
   [SALES_DOCUMENT_KIND]: salesMoneyDocument,
   [DEPOSIT_DOCUMENT_KIND]: depositMoneyDocument,
+  [OPENING_BON_DOCUMENT_KIND]: openingBonMoneyDocument,
 };
 export const moneyModule = createMoneyModule(moneyDocumentSources, {
   supplier_paid: supplierPaymentPayout,

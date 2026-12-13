@@ -126,6 +126,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'notDepositCustomer',
     'aboveDeposit',
     'depositSpent',
+    'depositOpenedTwice',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -2076,7 +2077,64 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }
   };
 
+  /**
+   * "Mulai pakai Bolusi": a customer's deposit from before Bolusi, on their own deposit document (a
+   * customer the store can reach), once while it stands, so an import run twice adds nothing.
+   */
+  const depositOpenedRule: Rule = async (op, { db }) => {
+    await requireFreshEntry(db, op);
+    const { document } = payloadOf<{ document: MoneyDocument }>(op);
+    if (document.kind !== DEPOSIT_DOCUMENT_KIND) {
+      throw refuse('notDepositCustomer', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'document', issue: 'not a customer deposit' },
+      });
+    }
+    await requireDocument(db, op, document);
+    const standing = await db
+      .selectFrom('moneyEntries')
+      .select('id')
+      .where('storeId', '=', storeOf(op))
+      .where('kind', '=', 'deposit_opened')
+      .where('documentKind', '=', document.kind)
+      .where('documentId', '=', document.id)
+      .where('voidedBy', 'is', null)
+      .executeTakeFirst();
+    if (standing !== undefined) {
+      throw refuse('depositOpenedTwice', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'document', issue: 'already has a deposit from before Bolusi' },
+      });
+    }
+  };
+
+  /** Cancelled only while all of it is still there: money the customer spent from it stands. */
+  const depositOpeningVoidedRule: Rule = async (op, { db }) => {
+    const entry = await db
+      .selectFrom('moneyEntries')
+      .select(['kind', 'voidedBy', 'amount', 'documentId'])
+      .where('id', '=', op.entityId)
+      .where('storeId', '=', storeOf(op))
+      .executeTakeFirst();
+    if (entry === undefined || entry.kind !== 'deposit_opened' || entry.documentId === null) {
+      throw refuse('paymentNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+      });
+    }
+    if (entry.voidedBy !== null) {
+      throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+    }
+    if ((await depositLeft(db, storeOf(op), entry.documentId)) < Number(entry.amount)) {
+      throw refuse('depositSpent', {
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+      });
+    }
+  };
+
   return {
+    depositOpenedRule,
+    depositOpeningVoidedRule,
     depositLossRecordedRule,
     depositKasbonRecordedRule,
     chargeRecordedRule,

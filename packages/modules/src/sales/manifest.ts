@@ -12,6 +12,7 @@ import {
   salesSalesTable,
   salesStorePriceHistoryTable,
   salesCustomerBonLimitsTable,
+  salesOpeningBonsTable,
   salesCustomerCategoriesTable,
   salesPriceCategoriesTable,
   salesPricesTable,
@@ -39,6 +40,10 @@ import {
   cancelSaleInput,
   setCustomerBonLimitHandler,
   setCustomerBonLimitInput,
+  recordOpeningBonHandler,
+  recordOpeningBonInput,
+  voidOpeningBonHandler,
+  voidOpeningBonInput,
   setCustomerCategoryHandler,
   setCustomerCategoryInput,
   setPriceCategoriesHandler,
@@ -172,6 +177,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.cashRounding]: salesCashRoundingTable,
       [SALES_TABLE.paketVersions]: salesPaketVersionsTable,
       [SALES_TABLE.salePakets]: salesSalePaketsTable,
+      [SALES_TABLE.openingBons]: salesOpeningBonsTable,
     },
   },
 
@@ -198,6 +204,16 @@ export const salesModuleManifest = {
       permission: P.setBonLimit,
       input: setCustomerBonLimitInput,
       handler: setCustomerBonLimitHandler,
+    },
+    recordOpeningBon: {
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      input: recordOpeningBonInput,
+      handler: recordOpeningBonHandler,
+    },
+    voidOpeningBon: {
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      input: voidOpeningBonInput,
+      handler: voidOpeningBonHandler,
     },
     setPrices: {
       permission: P.setPrices,

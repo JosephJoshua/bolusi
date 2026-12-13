@@ -26,12 +26,13 @@ import {
   PAYMENT_ACCOUNT_KINDS,
   PAYMENT_CHECK_OUTCOMES,
   SYSTEM_ACCOUNT,
+  depositDocument,
   drawerAccountId,
   drawerRef,
   hasCategory,
   movesOut,
   type CashMoveKind,
-  type RevenueAccount,
+  type ChargeAccount,
 } from './constants.js';
 import { zCategoryId } from './categories.js';
 import { zDocument, type MoneyDocument } from './documents.js';
@@ -84,7 +85,7 @@ export function chargeOp(
   ctx: CommandContext,
   document: MoneyDocument,
   amount: number,
-  account: RevenueAccount,
+  account: ChargeAccount,
 ): OpDraft {
   return entryOp(ctx, MONEY_OP.chargeRecorded, { document, amount, account });
 }
@@ -321,6 +322,41 @@ export function writeOffDepositHandler(
     reason: input.reason,
   });
   return { ops: [op], result: { entryId: op.entityId } };
+}
+
+export const openDepositInput = z
+  .object({ customerId: zUuid, amount: zAmount, note: zReason.nullable().default(null) })
+  .strict();
+export type OpenDepositInput = z.input<typeof openDepositInput>;
+
+/**
+ * "Mulai pakai Bolusi": money a customer had left with the store before it started with Bolusi,
+ * held for them from the opening balance, to spend or take back like any Titipan.
+ */
+export function openDepositHandler(
+  input: z.output<typeof openDepositInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ entryId: string }> {
+  const op = entryOp(ctx, MONEY_OP.depositOpened, {
+    document: depositDocument(input.customerId),
+    amount: input.amount,
+    note: input.note,
+  });
+  return { ops: [op], result: { entryId: op.entityId } };
+}
+
+export const voidDepositOpeningInput = voidPaymentInput;
+export type VoidDepositOpeningInput = z.input<typeof voidDepositOpeningInput>;
+
+/** An owner cancels a deposit from before Bolusi entered by mistake, while none of it was used. */
+export function voidDepositOpeningHandler(
+  input: z.output<typeof voidDepositOpeningInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: [entryOp(ctx, MONEY_OP.depositOpeningVoided, { reason: input.reason }, input.entryId)],
+    result: null,
+  };
 }
 
 export const voidCashMoveInput = voidPaymentInput;

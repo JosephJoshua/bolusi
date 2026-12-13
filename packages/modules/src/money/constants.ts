@@ -87,6 +87,13 @@ export const MONEY_OP = {
    */
   depositLossRecorded: 'money.deposit_loss_recorded',
   /**
+   * "Mulai pakai Bolusi": money a customer had left with the store as a deposit ("Titipan") before
+   * it started with Bolusi. Owners only; it comes from the opening balance, not from any drawer.
+   */
+  depositOpened: 'money.deposit_opened',
+  /** An owner cancels that opening deposit entered by mistake, while none of it was used. */
+  depositOpeningVoided: 'money.deposit_opening_voided',
+  /**
    * A deposit found missing turned into a kasbon for whoever deposited it ("Jadikan kasbon"): names
    * the deposit on that kasbon's money, in the kasbon's own unit (pay's `kasbonFromDeposit`).
    */
@@ -322,6 +329,13 @@ export const REVENUE_ACCOUNTS = [
 ] as const;
 export type RevenueAccount = (typeof REVENUE_ACCOUNTS)[number];
 
+/**
+ * What a charge may credit: a revenue account, or the opening balance for what a customer already
+ * owed before the store started with Bolusi (never revenue of any month here).
+ */
+export const CHARGE_ACCOUNTS = [...REVENUE_ACCOUNTS, SYSTEM_ACCOUNT.openingBalance] as const;
+export type ChargeAccount = (typeof CHARGE_ACCOUNTS)[number];
+
 /** The places other than cash a customer pays through. */
 export const PAYMENT_ACCOUNT_KINDS = ['qris', 'edc', 'transfer'] as const;
 export type PaymentAccountKind = (typeof PAYMENT_ACCOUNT_KINDS)[number];
@@ -450,6 +464,7 @@ export const ENTRY_KINDS = [
   'salary_paid',
   'supplier_refunded',
   'deposit_loss_recorded',
+  'deposit_opened',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 

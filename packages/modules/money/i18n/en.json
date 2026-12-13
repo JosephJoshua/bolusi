@@ -30,6 +30,8 @@
     "ownerGudangPaymentVoided": "Payment to Gudang cancelled (owner)",
     "ownerSupplierRefunded": "Money from supplier received (owner)",
     "depositLossRecorded": "Missing deposit recorded as a loss",
+    "depositOpened": "Deposit from before Bolusi recorded",
+    "depositOpeningVoided": "Deposit from before Bolusi cancelled",
     "depositKasbonRecorded": "Missing deposit made a kasbon",
     "bookRecorded": "Bookkeeping entry recorded",
     "bookVoided": "Bookkeeping entry cancelled"
@@ -96,7 +98,8 @@
     "loanHasPayments": "This loan already has payments. Cancel them first.",
     "notDepositCustomer": "A deposit pays only for sales to the customer who left it.",
     "aboveDeposit": "More than this customer has left on deposit.",
-    "depositSpent": "This deposit has already paid for a sale, so it cannot be cancelled."
+    "depositSpent": "This deposit has already paid for a sale, so it cannot be cancelled.",
+    "depositOpenedTwice": "A deposit from before Bolusi is already recorded for this customer."
   },
   "method": {
     "cash": "Cash",
@@ -173,7 +176,8 @@
     "salaryPaid": "Pay",
     "moveHint": "Costs, deposits, drawer moves",
     "gudangPaid": "Payment to Gudang",
-    "depositLoss": "Missing deposit"
+    "depositLoss": "Missing deposit",
+    "depositOpened": "Deposit from before Bolusi"
   },
   "moveKind": {
     "withdrawal": "To the owner",

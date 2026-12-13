@@ -19,6 +19,7 @@ import {
   SALES_WARRANTY_ENTITY,
   SALES_CASH_ROUNDING_ENTITY,
   SALES_PAKET_ENTITY,
+  SALES_OPENING_BON_ENTITY,
 } from './constants.js';
 import type {
   PriceCategoriesSetPayload,
@@ -32,6 +33,7 @@ import type {
   WarrantyClaimedPayload,
   WarrantySetPayload,
   CashRoundingSetPayload,
+  OpeningBonRecordedPayload,
 } from './operations.js';
 import { orderWordKey } from './order-words.js';
 import type { SalesDatabase } from './schema.js';
@@ -223,6 +225,27 @@ export const salesSalePaketsTable: ProjectionTableManifest = {
   primaryKey: ['sale_id', 'position'],
   entityType: SALES_SALE_ENTITY,
   entityIdColumn: 'sale_id',
+  projectionVersion: 1,
+};
+
+export const salesOpeningBonsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    customer_id: 'text',
+    amount: 'integer',
+    due_on: 'integer',
+    note: 'text',
+    recorded_by: 'text',
+    recorded_at: 'integer',
+    voided_by: 'text',
+    voided_at: 'integer',
+    void_reason: 'text',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_OPENING_BON_ENTITY,
+  entityIdColumn: 'id',
   projectionVersion: 1,
 };
 
@@ -786,5 +809,36 @@ export const warrantyClaimedApplier: Applier = async (db, op) => {
       claimedBy: op.userId,
       claimedAt: op.timestamp,
     })
+    .execute();
+};
+
+export const openingBonRecordedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<OpeningBonRecordedPayload>(op);
+  await db
+    .insertInto('salesOpeningBons')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      customerId: payload.customerId,
+      amount: payload.amount,
+      dueOn: payload.dueOn,
+      note: payload.note,
+      recordedBy: op.userId,
+      recordedAt: op.timestamp,
+      voidedBy: null,
+      voidedAt: null,
+      voidReason: null,
+    })
+    .execute();
+};
+
+export const openingBonVoidedApplier: Applier = async (db, op) => {
+  const { reason } = payloadOf<{ reason: string }>(op);
+  await db
+    .updateTable('salesOpeningBons')
+    .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: reason })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
     .execute();
 };

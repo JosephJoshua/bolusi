@@ -40,6 +40,10 @@ import {
   checkPaymentInput,
   writeOffDepositHandler,
   writeOffDepositInput,
+  openDepositHandler,
+  openDepositInput,
+  voidDepositOpeningHandler,
+  voidDepositOpeningInput,
   voidCashMoveHandler,
   voidCashMoveInput,
 } from './commands.js';
@@ -214,6 +218,16 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         permission: MONEY_PERMISSION.checkPayments,
         input: writeOffDepositInput,
         handler: writeOffDepositHandler,
+      },
+      openDeposit: {
+        permission: MONEY_PERMISSION.recordAccountMoney,
+        input: openDepositInput,
+        handler: openDepositHandler,
+      },
+      voidDepositOpening: {
+        permission: MONEY_PERMISSION.recordAccountMoney,
+        input: voidDepositOpeningInput,
+        handler: voidDepositOpeningHandler,
       },
       checkPayment: {
         permission: MONEY_PERMISSION.checkPayments,
