@@ -1,12 +1,16 @@
 // Media surface runtime knobs.
 //
-// `MEDIA_STORAGE_DIR` is read HERE, once, at media-router construction. It is REQUIRED for a running
-// server: main.ts refuses to boot without it (`requireMediaStorageDir`), because media is evidence
-// and must persist. An app built without main.ts (tests, the harness lane) gets a fresh private
-// temp directory instead, never a fixed shared path another local user could create first.
+// Media lives either in an S3-compatible bucket (`MEDIA_S3_*`, production) or on server disk under
+// `MEDIA_STORAGE_DIR`. One of them is REQUIRED for a running server: main.ts refuses to boot without
+// it (`requireMediaStorage`), because media is evidence and must persist. An app built without
+// main.ts (tests, the harness lane) gets a fresh private temp directory instead, never a fixed
+// shared path another local user could create first.
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
+
+import { LocalDiskBlobStore, type BlobStore } from './blob-store.js';
+import { S3BlobStore, S3Bucket, s3LocationFromEnv } from './s3.js';
 
 /** Chunk-PUT rate limit — 600 / min / device (api/03-media §8). Other media endpoints inherit the
  *  api/00 §11 default (deps.deviceRateLimits.perRoutePerMinute). */
@@ -20,13 +24,29 @@ export function resolveMediaStorageDir(env: NodeJS.ProcessEnv = process.env): st
   return path.join(os.tmpdir(), `bolusi-media-${randomUUID()}`);
 }
 
-/** Boot check (main.ts): a running server must keep media on a configured, persistent path. */
-export function requireMediaStorageDir(env: NodeJS.ProcessEnv = process.env): void {
+/** Boot check (main.ts): a running server must keep media in a bucket or on a persistent path,
+ *  and exactly one of them, so nobody wonders which one holds the photos. */
+export function requireMediaStorage(env: NodeJS.ProcessEnv = process.env): void {
   const dir = env['MEDIA_STORAGE_DIR'];
-  if (dir === undefined || dir === '') {
+  const hasDir = dir !== undefined && dir !== '';
+  const bucket = s3LocationFromEnv(env, 'MEDIA_S3');
+  if (bucket !== undefined && hasDir) {
     throw new Error(
-      'MEDIA_STORAGE_DIR is not set — refusing to boot without a persistent media directory ' +
-        '(api/03-media §6). Set it to a backed-up path only the server user can access.',
+      'Both MEDIA_S3_* and MEDIA_STORAGE_DIR are set: keep only the one that holds the media.',
     );
   }
+  if (bucket === undefined && !hasDir) {
+    throw new Error(
+      'Neither MEDIA_S3_* nor MEDIA_STORAGE_DIR is set — refusing to boot without persistent ' +
+        'media storage (api/03-media §6). Set the bucket, or a backed-up directory only the ' +
+        'server user can access.',
+    );
+  }
+}
+
+/** The media blob store: the bucket when `MEDIA_S3_*` is set, else disk under the directory. */
+export function mediaBlobStore(env: NodeJS.ProcessEnv = process.env): BlobStore {
+  const bucket = s3LocationFromEnv(env, 'MEDIA_S3');
+  if (bucket !== undefined) return new S3BlobStore(new S3Bucket(bucket));
+  return new LocalDiskBlobStore(resolveMediaStorageDir(env));
 }

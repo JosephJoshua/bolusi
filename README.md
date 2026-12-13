@@ -14,6 +14,7 @@ work, not completed features.
 
 - [Development](docs/development.md): install, run, test, and troubleshoot.
 - [Architecture](docs/architecture.md): implementation map and important limits.
+- [Production server](docs/production.md): the VPS kit, deploys, backups and alerts.
 - [State machines](docs/state-machines.md): every record's states, who moves it, and preset roles.
 - [Product direction](docs/product-direction.md): the full vision, milestones,
   later feature ideas and how to refine each scope before implementation.

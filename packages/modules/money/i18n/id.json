@@ -102,6 +102,7 @@
     "cash": "Tunai",
     "cashIn": "Tunai · {drawer}",
     "ownerFunds": "Uang pribadi pemilik",
+    "beforeBolusi": "Sudah ada sebelum Bolusi",
     "fromSalary": "Dipotong dari gaji",
     "writtenOff": "Dihapus pemilik",
     "customerDeposits": "Titipan",

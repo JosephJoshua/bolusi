@@ -4,8 +4,10 @@
 // moving average, money paid to suppliers ahead of their bills, equipment less what it has worn
 // down. Utang: supplier bills, parts counted in before their bill, loans, DP paid ahead,
 // customers' deposits. What is left is the owner's. A store and its Gudang owe each other harga
-// kirim; several stores read together are one business, so that is left out. Needs the buy prices
-// (`inventory.read_cost`), as Laba rugi does.
+// kirim; several stores read together are one business, so what they owe each other is left out and
+// their parts stand at what the business paid for them (a Gudang's cost, not its harga kirim), as
+// Laba rugi counts them. Parts on the road to another store are still the sender's. Needs the buy
+// prices (`inventory.read_cost`), as Laba rugi does.
 import type { ReportTable, ReportTerm } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import {
@@ -16,8 +18,14 @@ import {
 } from '@bolusi/modules/money';
 import { sql } from 'kysely';
 
-import { measureRows, paidAheadToGudangs, standingBills, supplierCreditAt } from '../ai/catalog.js';
-import { equipmentOf, heldParts, partsOutOnReturns, unbilledDeliveries } from '../ai/profit.js';
+import { gudangBalances, standingBills, supplierCreditAt } from '../ai/catalog.js';
+import {
+  equipmentOf,
+  heldParts,
+  partsInTransit,
+  partsOutOnReturns,
+  unbilledDeliveries,
+} from '../ai/profit.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
@@ -98,7 +106,7 @@ export async function standingAt(
   const at = Math.min(period.beforeMs, scope.nowMs);
   const ledger = await ledgerAt(db, ids, at);
   const customers = await receivablesAt(db, ids, at);
-  const held = await heldParts(db, ids, at);
+  const held = await heldParts(db, ids, at, { combined });
   const stock = held.reduce((sum, part) => sum + (part.worth ?? 0), 0);
   // Rusak pieces still cost what they cost until a count writes them off or a supplier takes them
   // (stock-profit.ts): Harta, apart from the usable stock.
@@ -109,19 +117,7 @@ export async function standingAt(
     (sum, equipment) => sum + wornDown(equipment, period.beforeMs),
     0,
   );
-  const internal = async (measure: 'purchasing.gudangOwed' | 'inventory.owedToGudang') =>
-    combined
-      ? 0
-      : (
-          await measureRows(db, measure, {
-            storeIds: ids,
-            fromMs: period.fromMs,
-            beforeMs: at,
-            by: 'total',
-            readable: () => Promise.resolve([...ids]),
-            now: scope.nowMs,
-          })
-        ).reduce((sum, row) => sum + row.value, 0);
+  const gudang = await gudangBalances(db, ids, at);
   return {
     assets: new Map<ReportTerm, number>([
       ['asset.money', ledger.get('money') ?? 0],
@@ -129,26 +125,24 @@ export async function standingAt(
       ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
       ['asset.stock', stock],
       ['asset.rusak', rusak],
-      ['asset.returns', await partsOutOnReturns(db, ids, at)],
+      ['asset.returns', await partsOutOnReturns(db, ids, at, { combined })],
+      // Sent to another store and not counted in there yet.
+      ['asset.transit', await partsInTransit(db, ids, at, { combined })],
       // Paid to suppliers ahead of their bills, and credit notes not used yet: theirs to deliver.
       ['asset.suppliers', await supplierCreditAt(db, ids, at)],
       // Equipment at what it cost, less what it has worn down so far.
       ['asset.equipment', (ledger.get(SYSTEM_ACCOUNT.equipment) ?? 0) - worn],
       // Owed to the stores' Gudang, plus what the stores paid other Gudangs ahead of their goods.
-      [
-        'asset.gudang',
-        (await internal('inventory.owedToGudang')) +
-          (combined ? 0 : await paidAheadToGudangs(db, ids, at)),
-      ],
+      ['asset.gudang', gudang.owed],
     ]),
     debts: new Map<ReportTerm, number>([
       ['debt.suppliers', bills],
       // Parts counted in whose nota is not recorded yet: bought, so owed, at what they added.
-      ['debt.unbilled', await unbilledDeliveries(db, ids, at)],
+      ['debt.unbilled', await unbilledDeliveries(db, ids, at, { combined })],
       ['debt.loans', -(ledger.get(SYSTEM_ACCOUNT.loanPayable) ?? 0)],
       ['debt.deposits', customers.ahead],
       ['debt.customerDeposits', customers.held],
-      ['debt.gudang', await internal('purchasing.gudangOwed')],
+      ['debt.gudang', gudang.owes],
     ]),
   };
 }

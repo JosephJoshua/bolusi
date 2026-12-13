@@ -485,6 +485,29 @@ function journey(world: ChainWorld): OpSpec[] {
         orderId: null,
       }),
       billOp('purchasing.bill_voided', id(0x611), { reason: 'Nota dobel' }),
+      // A nota still owed when the store started on Bolusi: no parts, owed as it is. Another
+      // supplier's, so the payments below still meet the bills they were made for.
+      {
+        type: 'purchasing.supplier_added',
+        entityType: 'purchasing_supplier',
+        entityId: id(0x613),
+        storeId: null,
+        payload: { name: 'Toko Lama', phone: null, note: null },
+      },
+      {
+        type: 'purchasing.opening_bill_recorded',
+        entityType: 'purchasing_bill',
+        entityId: id(0x612),
+        payload: {
+          billNumber: `TG-${formatTicketNumber(world.deviceId, 3)}`,
+          supplierId: id(0x613),
+          supplierRef: 'LAMA-1',
+          billedOn: Date.UTC(2026, 9, 1),
+          dueOn: null,
+          amount: 750_000,
+          note: null,
+        },
+      },
       // Paid from the drawer and cancelled (each with the ledger's side), then from the owner.
       payoutOp('money.supplier_paid', id(0x620), { amount: payment.amount, account: 'cash' }),
       payOp('purchasing.supplier_paid', id(0x620), { ...payment, source: 'cash' }),
@@ -1642,6 +1665,27 @@ function journey(world: ChainWorld): OpSpec[] {
         amount: 500_000,
         account: 'cash',
         reason: 'Biaya sekolah',
+        installment: 100_000,
+      },
+    },
+    // A kasbon the person already owed before the store started on Bolusi: no money moves.
+    {
+      type: 'money.kasbon_granted',
+      entityType: 'money_entry',
+      schemaVersion: 3,
+      entityId: id(0x830),
+      payload: { amount: 400_000, account: 'opening_balance' },
+    },
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      schemaVersion: 4,
+      entityId: id(0x830),
+      payload: {
+        userId: ASKER,
+        amount: 400_000,
+        account: 'opening_balance',
+        reason: 'Kasbon lama',
         installment: 100_000,
       },
     },

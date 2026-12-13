@@ -91,6 +91,7 @@ export const PAY_REFUSALS = defineRefusals(
     'overLimit',
     'bankOwners',
     'ownerFundsOwners',
+    'openingOwners',
     'moneyNotRecorded',
     'otherBusiness',
     'bpjsNotAsSet',
@@ -159,14 +160,14 @@ export async function requirePayAccount(
   account: string,
   direction: 'out' | 'in',
 ): Promise<void> {
-  if (account === SYSTEM_ACCOUNT.ownerCapital) {
+  if (account === SYSTEM_ACCOUNT.ownerCapital || account === SYSTEM_ACCOUNT.openingBalance) {
     if (
       direction === 'out' &&
       (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))
     ) {
       return;
     }
-    throw refuse('ownerFundsOwners', {
+    throw refuse(account === SYSTEM_ACCOUNT.openingBalance ? 'openingOwners' : 'ownerFundsOwners', {
       code: 'PERMISSION_DENIED',
       details: { permissionId: MONEY_PERMISSION.recordAccountMoney, field: 'account' },
     });

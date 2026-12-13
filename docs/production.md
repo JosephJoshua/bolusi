@@ -1,0 +1,104 @@
+# Production server
+
+One Ubuntu 24.04 VPS (2 vCPU, 4 GB, Jakarta or Singapore) runs everything. The kit is in `deploy/`.
+
+- **Caddy** ends TLS for `api.bolusi.id` and `bolusi.id` and passes both to the server.
+- **systemd** runs the server (`bolusi-server`), restarts it when it stops, and alerts after five
+  crashes in five minutes.
+- **PostgreSQL 16** runs on the same machine, reachable from localhost only.
+- **Media** (photos, videos) goes to an S3-compatible bucket.
+- **Backups** run every night at 03:00 WIT. Each one is encrypted and uploaded to a second bucket.
+  A restore drill runs every Monday at 04:00 WIT.
+- **Alerts** go to one URL, such as an [ntfy](https://ntfy.sh) topic on the owner's phone. They cover
+  server errors, crashes, failed backups and failed drills. A passed drill also sends a quiet note
+  each week, so a silent week means something is wrong.
+
+## What the owner sets up
+
+1. A VPS with Ubuntu 24.04 and SSH access as root.
+2. DNS A records for `api.bolusi.id` and `bolusi.id` pointing at the VPS.
+3. Two buckets with their own access keys at S3-compatible providers, such as Cloudflare R2 or
+   Backblaze B2. Use one bucket for media and one for backups, ideally at a different provider
+   than the VPS. Turn on object versioning or lock (30 days) for the backup bucket, so a
+   broken-into server cannot erase the backups.
+4. An Expo access token (expo.dev, Account settings, Access tokens).
+5. An alert URL: install the ntfy app and subscribe to a long random topic name. Anyone who
+   knows the name can read the alerts, which carry error details, so treat it as a password.
+6. Optional: AI provider keys (see [AI features](ai.md)).
+
+## First setup
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/JosephJoshua/bolusi/main/deploy/setup-host.sh | sudo bash
+sudo cat /etc/bolusi/backup-passphrase   # save it in your password manager now
+sudo nano /etc/bolusi/server.env         # fill in the FILL IN lines
+sudo nano /etc/bolusi/backup.env         # the backup bucket
+sudo /srv/bolusi/app/deploy/deploy.sh main
+sudo /srv/bolusi/app/deploy/run.sh provision-tenant --tenant-name "..." --store-name "..." \
+  --owner-name "..." --owner-login ...
+sudo systemctl restart bolusi-server     # it reads the new business's system key at start
+```
+
+`setup-host.sh` installs the packages, Node 22 (checksum verified), a swap file, the `bolusi` user,
+the database and a firewall that allows only SSH, HTTP and HTTPS. It also writes
+`/etc/bolusi/server.env` with a fresh `PAYMENT_SECRETS_KEY` and the backup passphrase. The first
+`deploy.sh` gives the server's own database login a random password and writes `DATABASE_URL`.
+
+Build the phone and PC apps with `BOLUSI_API_URL=https://api.bolusi.id`. Slips print the
+customer link under the same address. Use `https://bolusi.id` instead for shorter slip links: the
+server answers on both.
+
+### server.env
+
+| Name                  | Value                                                      |
+| --------------------- | ---------------------------------------------------------- |
+| `DATABASE_URL`        | written by the first deploy                                |
+| `PUBLIC_URL`          | `https://api.bolusi.id`                                    |
+| `TRUSTED_PROXY_CIDRS` | `127.0.0.1` (Caddy)                                        |
+| `SYSTEM_KEY_DIR`      | `/var/lib/bolusi/system-keys`; `run.sh` provisions into it |
+| `WEB_DIR`             | `/srv/bolusi/app/apps/web/dist`                            |
+| `PAYMENT_SECRETS_KEY` | generated; it is in every backup                           |
+| `APP_UPDATES_REPO`    | `JosephJoshua/bolusi`                                      |
+| `EXPO_ACCESS_TOKEN`   | required                                                   |
+| `MEDIA_S3_*`          | required: endpoint, region, bucket, key id, secret         |
+| `ALERT_URL`           | https URL that takes a plain-text POST                     |
+| `AI_*`                | optional                                                   |
+
+A blank line means unset. Meanings are in [Server configuration](architecture.md#server-configuration).
+
+## Deploy
+
+```sh
+sudo /srv/bolusi/app/deploy/deploy.sh <tag, branch or commit>
+```
+
+It builds the server and the customer page, backs up, migrates, installs the units and the
+Caddyfile from that checkout, restarts the server and waits for `/v1/public/health`. Migrations run
+as the database superuser over the local socket. The server itself connects as `bolusi_app`,
+under row-level security. Migrations only go forward: undo a bad one by restoring the backup the
+deploy just made. Logs: `journalctl -u bolusi-server -f`.
+
+## Backups
+
+Each nightly archive holds the database dump, its roles, `server.env` and the system keys,
+encrypted with the passphrase (`deploy/backup.sh`). It is kept 14 days, and the first backup of
+each month is kept for a year. The drill (`deploy/restore.sh drill`) restores the newest backup
+into a scratch database and checks it against the counts taken at backup time. It fails if the
+newest backup is over 26 hours old. Run either by hand with `systemctl start bolusi-backup` or
+`systemctl start bolusi-restore-drill`.
+
+To move to a new host, or recover from a lost one:
+
+1. Run `setup-host.sh` on the new VPS, then `deploy.sh <ref> --build-only`.
+2. Put the saved `backup.env` and passphrase in `/etc/bolusi/`.
+3. Run `restore.sh latest` (or `restore.sh <key>` for an older one). It brings back the database,
+   `server.env` and the system keys.
+4. Run `deploy.sh <ref>`, then point DNS at the new host.
+
+## Alerts
+
+With `ALERT_URL` set, everything the server logs as an error is also posted there. That covers
+failed requests, failed QRIS or summary sweeps, and crashes. Each kind of error is sent at most
+once per 10 minutes, with a count of the repeats (`apps/server/src/alerts.ts`). Failed systemd
+units post their last log lines through `deploy/unit-failed.sh`. For outages that stop the whole
+machine, add a free external uptime check on `https://api.bolusi.id/v1/public/health`.

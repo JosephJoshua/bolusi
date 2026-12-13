@@ -80,6 +80,8 @@ export function payAccountChoices(
   accounts: readonly PaymentAccountRow[],
   banks: boolean,
   ownerFunds = false,
+  /** A kasbon the person already owed before the store started on Bolusi: owners only. */
+  beforeBolusi = false,
 ): PayAccountChoice[] {
   const usable = drawers.filter((row) => row.usable && row.active);
   return [
@@ -99,6 +101,14 @@ export function payAccountChoices(
           },
         ]
       : []),
+    ...(beforeBolusi
+      ? [
+          {
+            ref: SYSTEM_ACCOUNT.openingBalance,
+            name: accountLabel(SYSTEM_ACCOUNT.openingBalance, [], []),
+          },
+        ]
+      : []),
   ];
 }
 
@@ -112,10 +122,14 @@ function otherSource<K extends MissingKey>(
 }
 
 function isDrawerChoice(ref: string): boolean {
-  return !ref.startsWith('account:') && ref !== SYSTEM_ACCOUNT.ownerCapital;
+  return (
+    !ref.startsWith('account:') &&
+    ref !== SYSTEM_ACCOUNT.ownerCapital &&
+    ref !== SYSTEM_ACCOUNT.openingBalance
+  );
 }
 
-function usePayAccounts(direction: 'out' | 'in') {
+function usePayAccounts(direction: 'out' | 'in', beforeBolusi = false) {
   const runtime = usePayRuntime();
   const owner = runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney);
   const banks = direction === 'out' || owner;
@@ -134,6 +148,7 @@ function usePayAccounts(direction: 'out' | 'in') {
         accounts.data.methods,
         banks,
         direction === 'out' && owner,
+        beforeBolusi && owner,
       )
     : payAccountChoices([], [], false);
 }
