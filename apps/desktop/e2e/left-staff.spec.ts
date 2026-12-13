@@ -65,7 +65,8 @@ test('the owner reads a former cashier’s changes and takes them in', async () 
   const row = page.getByTestId(HELD_ROW);
   await expect(row).toContainText('Selfina Ayomi');
   await expect(row).toContainText('5 catatan');
-  await expect(row).toContainText('2 servisan · 2 kas · 1 stok');
+  // Two changes on one servisan count it once.
+  await expect(row).toContainText('1 servisan · 2 kas · 1 stok');
   await shoot(page, { path: join(ARTIFACTS, 'attention-held.png') });
 
   await row.click();
