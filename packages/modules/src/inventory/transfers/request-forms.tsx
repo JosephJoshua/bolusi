@@ -113,15 +113,19 @@ export function answersLine(draft: SendDraft, stores: readonly StoreChoice[]): s
 
 /** Who asked and when, then how it closed, each on its own line. */
 export function requestLines(row: StockRequestRow): readonly string[] {
-  const asked = ti('inventory.request.asked', {
-    date: formatDate(row.createdAt),
-    name: row.createdByName ?? '',
-  });
+  // Someone of the other store is not on this device's list of people: the day alone, then.
+  const asked =
+    row.createdByName === null
+      ? ti('inventory.request.askedOn', { date: formatDate(row.createdAt) })
+      : ti('inventory.request.asked', { date: formatDate(row.createdAt), name: row.createdByName });
   if (row.closedAs === null || row.closedAt === null) return [asked];
-  const closed = ti(`inventory.request.closed.${row.closedAs}`, {
-    date: formatDate(row.closedAt),
-    name: row.closedByName ?? '',
-  });
+  const closed =
+    row.closedByName === null
+      ? ti(`inventory.request.closedOn.${row.closedAs}`, { date: formatDate(row.closedAt) })
+      : ti(`inventory.request.closed.${row.closedAs}`, {
+          date: formatDate(row.closedAt),
+          name: row.closedByName,
+        });
   return [asked, closed];
 }
 
