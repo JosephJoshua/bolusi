@@ -79,6 +79,8 @@ export interface AttentionPageProps {
   readonly onOpenList: (list: AttentionCount) => void;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** Opens a servisan a flagged record is on. */
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
@@ -103,6 +105,7 @@ export function AttentionPage({
   refused,
   onOpenList,
   onOpenOrder,
+  onOpenTicket,
   onOpenCustomer,
   onOpenSyncStatus,
   onStartClaim,
@@ -489,6 +492,15 @@ export function AttentionPage({
                           }
                         }
                   }
+                  onOpenTicket={
+                    onOpenTicket === undefined || shownOpen.flagged.ticketId === undefined
+                      ? null
+                      : () => {
+                          if (shownOpen.flagged.ticketId !== undefined) {
+                            onOpenTicket(shownOpen.flagged.ticketId);
+                          }
+                        }
+                  }
                   onClose={close}
                 />
               ) : shownOpen.section === 'margins' ? (
@@ -548,6 +560,7 @@ function FlaggedPane({
   busy,
   onCheck,
   onOpenOrder,
+  onOpenTicket,
   onClose,
 }: {
   readonly row: FlaggedRow;
@@ -555,6 +568,7 @@ function FlaggedPane({
   readonly onCheck: () => void;
   /** Opens the supplier order a delivery came on, to send the extra back; null when none. */
   readonly onOpenOrder: (() => void) | null;
+  readonly onOpenTicket: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { line } = row;
@@ -629,6 +643,14 @@ function FlaggedPane({
         </FactGrid>
       </div>
       <footer className="flex justify-end gap-2 border-t border-border px-6 py-3">
+        {onOpenTicket === null ? null : (
+          <Button
+            label={tn('repair.attention.openTicket')}
+            variant="secondary"
+            onClick={onOpenTicket}
+            data-testid={`${testId}.openTicket`}
+          />
+        )}
         {onOpenOrder === null ? null : (
           <Button
             label={tn('repair.attention.orderOver.open')}

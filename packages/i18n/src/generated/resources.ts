@@ -1704,6 +1704,11 @@ const source = {
         more: 'Tampilkan {count} lainnya',
         handled: 'Tandai sudah dicek',
       },
+      held: {
+        title: 'Menunggu pemilik ({count})',
+        explain:
+          'Jabatan atau hak Anda berubah sebelum perubahan ini terkirim. Pemilik memutuskannya di Perlu dicek.',
+      },
       quarantine: {
         title: 'Perubahan ditahan',
         body: 'Beberapa perubahan dari HP lain gagal diperiksa dan belum ditampilkan. Beri tahu pemilik toko.',
@@ -3601,6 +3606,11 @@ export const resources = {
           noReason: 'The server sent no details.',
           more: 'Show {count} more',
           handled: 'Mark as checked',
+        },
+        held: {
+          title: 'Waiting for the owner ({count})',
+          explain:
+            'Your role or rights changed before these changes were sent. The owner decides on them in Perlu dicek.',
         },
         quarantine: {
           title: 'Changes on hold',

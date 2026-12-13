@@ -359,6 +359,15 @@ export function AttentionList({
                         if (orderId !== undefined) onOpenOrder(orderId);
                       }
                 }
+                openTicket={
+                  onOpenTicket === undefined || opened.row.ticketId === undefined
+                    ? null
+                    : () => {
+                        const ticketId = opened.row.ticketId;
+                        setOpened(null);
+                        if (ticketId !== undefined) onOpenTicket(ticketId);
+                      }
+                }
                 testID={`${opened.section}.open`}
               />
             }
@@ -802,20 +811,28 @@ function MarginDetail({
 function FlaggedActions({
   check,
   openOrder,
+  openTicket,
   testID,
 }: {
   readonly check: React.JSX.Element;
   readonly openOrder: (() => void) | null;
+  readonly openTicket: (() => void) | null;
   readonly testID: string;
 }): React.JSX.Element {
-  if (openOrder === null) return check;
+  const open =
+    openTicket !== null
+      ? { label: tn('repair.attention.openTicket'), onPress: openTicket, id: 'openTicket' }
+      : openOrder !== null
+        ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
+        : null;
+  if (open === null) return check;
   return (
     <ButtonRow>
       <Button
-        label={tn('repair.attention.orderOver.open')}
+        label={open.label}
         variant="secondary"
-        onPress={openOrder}
-        testID={`${testID}.openOrder`}
+        onPress={open.onPress}
+        testID={`${testID}.${open.id}`}
       />
       {check}
     </ButtonRow>

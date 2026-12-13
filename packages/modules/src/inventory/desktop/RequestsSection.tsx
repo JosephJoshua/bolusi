@@ -356,7 +356,7 @@ function RequestPane({
           <span data-testid={`${testId}.state`}>
             <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
           </span>
-          {moves.send ? (
+          {moves.decline ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 label={ti('inventory.request.action.decline')}
@@ -368,16 +368,18 @@ function RequestPane({
                 disabled={runner.busy}
                 data-testid={`${testId}.decline`}
               />
-              <Button
-                label={ti('inventory.request.action.send')}
-                variant="primary"
-                onClick={() => {
-                  say(null);
-                  setTask('send');
-                }}
-                disabled={runner.busy}
-                data-testid={`${testId}.send`}
-              />
+              {moves.send ? (
+                <Button
+                  label={ti('inventory.request.action.send')}
+                  variant="primary"
+                  onClick={() => {
+                    say(null);
+                    setTask('send');
+                  }}
+                  disabled={runner.busy}
+                  data-testid={`${testId}.send`}
+                />
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -418,6 +420,11 @@ function RequestPane({
           )}
         </div>
 
+        {moves.nothingHere ? (
+          <p className="text-body font-semibold text-warning" data-testid={`${testId}.nothingHere`}>
+            {ti('inventory.request.detail.nothingHere')}
+          </p>
+        ) : null}
         <Section title={ti('inventory.request.detail.lines')} testId={`${testId}.lines`}>
           <ul>
             {row.lines.map((line) => {
@@ -433,7 +440,7 @@ function RequestPane({
                     {shown.meta === null ? null : (
                       <span
                         className={
-                          moves.send && shown.short
+                          moves.decline && shown.short
                             ? 'tabular text-small font-semibold text-warning'
                             : 'tabular text-small text-text-muted'
                         }

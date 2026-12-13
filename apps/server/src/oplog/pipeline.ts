@@ -42,7 +42,12 @@ import {
   sameCommand,
 } from '@bolusi/core';
 import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
-import { MAX_PUSH_OPS, type RejectionCode, type SignedOperation } from '@bolusi/schemas';
+import {
+  HELD_FOR_OWNER_REASON,
+  MAX_PUSH_OPS,
+  type RejectionCode,
+  type SignedOperation,
+} from '@bolusi/schemas';
 import { sql } from 'kysely';
 
 import { isUniqueViolation } from '../db-errors.js';
@@ -61,7 +66,7 @@ import {
   sealDecisionSessions,
   type DecisionProofs,
 } from './steps/decision.js';
-import { asTheyWere, departureHolding, HELD_FOR_OWNER_REASON, holdOp } from './steps/departed.js';
+import { asTheyWere, departureHolding, holdOp } from './steps/departed.js';
 import { checkPermission, createAuthorLookup } from './steps/permission.js';
 import type { Departure } from '../identity/departures.js';
 import { checkRules, deviceKnewUntil } from './steps/rules.js';

@@ -65,10 +65,12 @@ import { syncChipAccessibilityLabels } from './chip-a11y.js';
 import {
   bannerCauses,
   firstSyncPercent,
+  heldForOwner,
   manualSync,
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
+  refusedOps,
   relativeLabel,
   showsRejectedSection,
   staleness,
@@ -163,7 +165,9 @@ export function SyncStatusScreen({
       () => setUpdateCheck('failed'),
     );
   };
-  const rejectedHidden = input.rejected.length - rejectedShown;
+  const refused = refusedOps(input);
+  const held = heldForOwner(input);
+  const rejectedHidden = refused.length - rejectedShown;
   // One filled action (design guide §2): checking refused changes when there are some, sending when
   // work waits, and otherwise none. "Sinkronkan sekarang" then stays as a quiet link under the freshness
   // line, where pressing it to check the connection still makes sense.
@@ -448,38 +452,17 @@ export function SyncStatusScreen({
       {showsRejectedSection(input) ? (
         <View style={styles.section} testID="sync-rejected-section">
           <Text style={styles.sectionTitle}>
-            {t('sync.rejected.title', { count: input.rejected.length })}
+            {t('sync.rejected.title', { count: refused.length })}
           </Text>
           <Text style={styles.sectionText}>{t('sync.rejected.explain')}</Text>
-          <Rows style={styles.rows} testID="sync-rejected-list">
-            {input.rejected.slice(0, rejectedShown).map((row) => (
-              <ListRow
-                key={row.opId}
-                leading={
-                  <View style={styles.rowIcon}>
-                    <Icon name="rejected" size={size.iconInline} color={color.danger} />
-                  </View>
-                }
-                // What happened and what to do (the code's catalog sentence), then which change it was
-                // and when. `translateOpType` degrades an unknown type to "Change", never a raw id.
-                primaryText={translateRejection(row.rejectionCode, row.rejectionReason)}
-                secondaryText={
-                  row.subject === null
-                    ? t('sync.rejected.opMeta', {
-                        opType: translateOpType(row.type),
-                        time: formatRelative(input.now - row.at),
-                      })
-                    : t('sync.rejected.opMetaSubject', {
-                        opType: translateOpType(row.type),
-                        subject: keepNumbersWhole(row.subject),
-                        time: formatRelative(input.now - row.at),
-                      })
-                }
-                onPress={() => onOpenRejected(row)}
-                testID={`sync-rejected-${row.opId}`}
-              />
-            ))}
-          </Rows>
+          <OpRows
+            rows={refused.slice(0, rejectedShown)}
+            now={input.now}
+            icon="rejected"
+            iconColor={color.danger}
+            onOpen={onOpenRejected}
+            testID="sync-rejected"
+          />
           {rejectedHidden > 0 ? (
             <View style={styles.sectionAction}>
               <TextButton
@@ -493,7 +476,72 @@ export function SyncStatusScreen({
           ) : null}
         </View>
       ) : null}
+
+      {held.length === 0 ? null : (
+        // Held for the owner, not refused: the owner may still take it in from Perlu dicek.
+        <View style={styles.section} testID="sync-held-section">
+          <Text style={styles.sectionTitle}>{t('sync.held.title', { count: held.length })}</Text>
+          <Text style={styles.sectionText}>{t('sync.held.explain')}</Text>
+          <OpRows
+            rows={held}
+            now={input.now}
+            icon="pending"
+            iconColor={color.textMuted}
+            onOpen={onOpenRejected}
+            testID="sync-held"
+          />
+        </View>
+      )}
     </AppShell>
+  );
+}
+
+/** A list of the person's changes the server turned back, each with why and what it was about. */
+function OpRows({
+  rows,
+  now,
+  icon,
+  iconColor,
+  onOpen,
+  testID,
+}: {
+  readonly rows: readonly RejectedOpRow[];
+  readonly now: number;
+  readonly icon: IconName;
+  readonly iconColor: string;
+  readonly onOpen: (row: RejectedOpRow) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Rows style={styles.rows} testID={`${testID}-list`}>
+      {rows.map((row) => (
+        <ListRow
+          key={row.opId}
+          leading={
+            <View style={styles.rowIcon}>
+              <Icon name={icon} size={size.iconInline} color={iconColor} />
+            </View>
+          }
+          // What happened and what to do (the code's catalog sentence), then which change it was
+          // and when. `translateOpType` degrades an unknown type to "Change", never a raw id.
+          primaryText={translateRejection(row.rejectionCode, row.rejectionReason)}
+          secondaryText={
+            row.subject === null
+              ? t('sync.rejected.opMeta', {
+                  opType: translateOpType(row.type),
+                  time: formatRelative(now - row.at),
+                })
+              : t('sync.rejected.opMetaSubject', {
+                  opType: translateOpType(row.type),
+                  subject: keepNumbersWhole(row.subject),
+                  time: formatRelative(now - row.at),
+                })
+          }
+          onPress={() => onOpen(row)}
+          testID={`${testID}-${row.opId}`}
+        />
+      ))}
+    </Rows>
   );
 }
 
@@ -521,7 +569,9 @@ function bannerMessage(input: SyncStatusInput, cause: string): string {
   if (cause === 'info' && input.firstSync !== null) {
     return t('sync.firstSync.banner', { percent: firstSyncPercent(input.firstSync) });
   }
-  if (cause === 'rejectedOps') return t('sync.rejected.banner', { count: input.rejected.length });
+  if (cause === 'rejectedOps') {
+    return t('sync.rejected.banner', { count: refusedOps(input).length });
+  }
   return staleness(input) === 'stale'
     ? t('sync.banner.stale')
     : t('sync.banner.warning', { relative: relativeLabel(input) });

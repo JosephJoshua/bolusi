@@ -41,6 +41,10 @@
     "more": "Show {count} more",
     "handled": "Mark as checked"
   },
+  "held": {
+    "title": "Waiting for the owner ({count})",
+    "explain": "Your role or rights changed before these changes were sent. The owner decides on them in Perlu dicek."
+  },
   "quarantine": {
     "title": "Changes on hold",
     "body": "Some changes from another device failed checks and are hidden. Tell the store owner."

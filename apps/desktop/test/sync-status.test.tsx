@@ -101,6 +101,33 @@ test('a "Sinkronkan sekarang" that did not get through says so in the panel', ()
   );
 });
 
+test('work held for the owner is listed apart from what was refused', () => {
+  const row = (opId: string, held: boolean) => ({
+    opId,
+    type: 'repair.ticket_cancelled',
+    at: NOW,
+    rejectionCode: held ? 'PERMISSION_DENIED' : 'RULE_VIOLATED',
+    rejectionReason: held ? 'core.refusal.heldForOwner' : null,
+    subject: null,
+  });
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{ ...input(), rejected: [row('op-1', false), row('op-2', true), row('op-3', true)] }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={() => undefined}
+      />
+    </TooltipProvider>,
+  );
+  expect(screen.getByTestId('desktop.sync.rejected').textContent).toContain('Ditolak (1)');
+  const held = screen.getByTestId('desktop.sync.held');
+  expect(held.textContent).toContain('Menunggu pemilik (2)');
+  expect(held.textContent).toContain('Jangan dicatat ulang');
+});
+
 test('the refused changes listed can be marked checked, all of them at once', () => {
   const marked: (readonly string[])[] = [];
   const row = (opId: string) => ({

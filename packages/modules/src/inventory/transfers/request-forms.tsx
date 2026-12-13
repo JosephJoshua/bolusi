@@ -153,16 +153,35 @@ export const requestSize = (row: Pick<StockRequestRow, 'lineCount' | 'qty'>): st
     ti('inventory.request.qty', { count: row.qty }),
   ]);
 
-/** What the person looking may do now: the asked store sends or declines, the asker withdraws. */
+/**
+ * What the person looking may do now: the asked store sends or declines, the asker withdraws. A
+ * store holding none of the parts asked has nothing to send (the send would start empty): it declines,
+ * or counts its stock first, and `nothingHere` says so.
+ */
 export function requestMoves(
-  row: Pick<StockRequestRow, 'direction' | 'closedAs'>,
+  row: Pick<StockRequestRow, 'direction' | 'closedAs'> & {
+    readonly lines: readonly Pick<StockRequestLine, 'onHand'>[];
+  },
   runtime: { readonly hasPermission: (permission: string) => boolean },
-): { readonly send: boolean; readonly decline: boolean; readonly withdraw: boolean } {
-  const open = row.closedAs === null && runtime.hasPermission(INVENTORY_PERMISSION.transfer);
+): {
+  readonly send: boolean;
+  readonly decline: boolean;
+  readonly withdraw: boolean;
+  readonly nothingHere: boolean;
+} {
+  const answers =
+    row.closedAs === null &&
+    runtime.hasPermission(INVENTORY_PERMISSION.transfer) &&
+    row.direction === 'in';
+  const hasAny = row.lines.some((line) => line.onHand > 0);
   return {
-    send: open && row.direction === 'in',
-    decline: open && row.direction === 'in',
-    withdraw: open && row.direction === 'out',
+    send: answers && hasAny,
+    decline: answers,
+    withdraw:
+      row.closedAs === null &&
+      runtime.hasPermission(INVENTORY_PERMISSION.transfer) &&
+      row.direction === 'out',
+    nothingHere: answers && !hasAny,
   };
 }
 
