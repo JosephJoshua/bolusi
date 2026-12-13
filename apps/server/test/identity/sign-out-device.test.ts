@@ -39,7 +39,7 @@ async function setup() {
   return { p, shared, personal };
 }
 
-const signOut = (token: string): Promise<Response> =>
+const signOut = async (token: string): Promise<Response> =>
   h.app.request('http://srv.test/v1/devices/me/sign-out', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
