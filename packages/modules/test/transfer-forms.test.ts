@@ -6,7 +6,7 @@ import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { settleCountSet, settleStart } from '../src/inventory/transfers/form.js';
 import type { TransferDetailRow } from '../src/inventory/transfers/queries.js';
-import { requestLines } from '../src/inventory/transfers/request-forms.js';
+import { requestLines, sendLineCaption } from '../src/inventory/transfers/request-forms.js';
 import type { StockRequestRow } from '../src/inventory/transfers/requests.js';
 
 beforeAll(() => {
@@ -60,5 +60,22 @@ describe('a request from another store', () => {
     expect(requestLines({ ...row, createdByName: 'Sari Mandacan' })[0]).toMatch(
       /oleh Sari Mandacan$/,
     );
+  });
+});
+
+describe('Minta barang', () => {
+  const line = { itemId: 'lcd', name: 'LCD Redmi Note 10', onHand: 0, qty: 3 };
+  const gudang = { name: 'Gudang Jakarta', onHand: new Map([['lcd', 2]]) };
+
+  test("asking names what the asked store holds beside this store's own stock", () => {
+    const own = sendLineCaption(line, true)!;
+    expect([own.text.replace(/\s/gu, ' '), own.warning]).toEqual(['Stok di sini 0', false]);
+    const caption = sendLineCaption({ ...line, qty: 2 }, true, gudang)!;
+    expect(caption.text.replace(/\s+/gu, ' ')).toBe('Stok di sini 0 · Stok di Gudang Jakarta 2');
+    expect(caption.warning).toBe(false);
+  });
+
+  test('asking for more than that store holds warns', () => {
+    expect(sendLineCaption(line, true, gudang)?.warning).toBe(true);
   });
 });

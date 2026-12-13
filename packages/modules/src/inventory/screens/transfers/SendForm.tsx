@@ -10,6 +10,7 @@ import {
   sendBlocker,
   sendConsequence,
   sendLineCaption,
+  useAskedStoreStock,
   useAskStock,
   useFillFromLow,
 } from '../../transfers/request-forms.js';
@@ -68,6 +69,7 @@ export function SendForm({
   const askingStock = useAskStock(onDone);
   const runner = asking ? askingStock.runner : sending.runner;
   const low = useFillFromLow();
+  const askedStock = useAskedStoreStock(draft, asking);
   const stores = useStores();
   const discard = useDiscardConfirm({
     dirty,
@@ -162,7 +164,7 @@ export function SendForm({
               <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
                 <Text style={styles.lineName}>{line.name}</Text>
                 {(() => {
-                  const caption = sendLineCaption(line, asking);
+                  const caption = sendLineCaption(line, asking, askedStock);
                   return caption === undefined ? null : (
                     <Text style={caption.warning ? styles.warning : styles.muted}>
                       {caption.text}
