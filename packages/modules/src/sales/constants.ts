@@ -31,9 +31,13 @@ export const SALES_PAKET_ENTITY = 'sales_paket' as const;
 export const SALES_CASH_ROUNDING_ENTITY = 'sales_cash_rounding' as const;
 /** A buyer's words for an item, learned from an order read by AI. Id = the op's own. */
 export const SALES_ORDER_WORD_ENTITY = 'sales_order_word' as const;
+/** What a customer owed on bon from before Bolusi. Id = the bon id, which its money names. */
+export const SALES_OPENING_BON_ENTITY = 'sales_opening_bon' as const;
 
 /** The document kind money records name a sale by (money/documents.ts). */
 export const SALES_DOCUMENT_KIND = 'sales.sale' as const;
+/** The document kind money records name a bon from before Bolusi by. */
+export const OPENING_BON_DOCUMENT_KIND = 'sales.opening_bon' as const;
 /** What stock movements name a sale by (inventory's outside sinks). */
 export const SALE_SINK_KIND = 'sale' as const;
 /** What a warranty swap's two stock moves name its claim by. */
@@ -66,6 +70,7 @@ export const SALES_TABLE = {
   cashRounding: 'sales_cash_rounding',
   paketVersions: 'sales_paket_versions',
   salePakets: 'sales_sale_pakets',
+  openingBons: 'sales_opening_bons',
 } as const;
 
 /** What the server flags in Perlu dicek about sales (sync/sales-conflicts.ts). */
@@ -127,6 +132,13 @@ export const SALES_OP = {
   cashRoundingSet: 'sales.cash_rounding_set',
   /** "Paket": a few items at one price, business-wide, or taken off the list. The main owner's. */
   paketSet: 'sales.paket_set',
+  /**
+   * "Mulai pakai Bolusi": what a customer owed on bon before the store started with Bolusi, and when
+   * it is due. Owners only; its money is charged to the opening balance, not to sales.
+   */
+  openingBonRecorded: 'sales.opening_bon_recorded',
+  /** An owner cancels a bon from before Bolusi entered by mistake, while nothing is paid on it. */
+  openingBonVoided: 'sales.opening_bon_voided',
 } as const;
 
 export const SALES_PERMISSION = {

@@ -22,8 +22,11 @@ point for that conversation.
 - Unreliable connectivity and long power outages. Routine store work must survive
   offline use; sync status and stale information must be understandable.
 - Android and iOS as first-class targets, with Bahasa Indonesia and English.
-  Windows counter PCs get an Electron desktop app from the first repair slice;
-  a web app for back-office work is later.
+  Windows counter PCs get an Electron desktop app from the first repair slice.
+  A back-office web app (2026-12-13) serves owners, Manajer and a bookkeeper away
+  from the store: the PC app's screens and offline core in a browser tab, holding
+  only that person's data, A4/PDF printing, and an owner's approval before a
+  non-owner's new browser is let in.
 - Auditable business events, recoverable mistakes and honest evidence. Stock and
   money must reconcile; signatures and location alone do not prove a human claim.
 - Simple workflows for shop staff, with deeper financial and operational views

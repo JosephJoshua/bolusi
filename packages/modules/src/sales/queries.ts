@@ -26,6 +26,7 @@ import {
   MAX_ORDER_WORDS,
   MAX_SALE_LINES,
   SALE_NUMBER_PREFIX,
+  OPENING_BON_DOCUMENT_KIND,
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
   type CashRoundingStep,
@@ -177,7 +178,7 @@ export async function customerTermsHandler(
     const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
     const ownBonLimit = limitOf.get(customerId) ?? null;
     const sales = open.get(customerId) ?? [];
-    const dueAt = (sale: OpenBon): number => sale.soldAt + category.bonDays * DAY_MS;
+    const dueAt = (sale: OpenBon): number => sale.dueOn ?? sale.soldAt + category.bonDays * DAY_MS;
     return {
       customerId,
       categoryId: category.id,
@@ -243,14 +244,18 @@ async function depositBalancesOf(
 }
 
 interface OpenBon {
+  /** The sale, or the bon from before Bolusi. */
   readonly saleId: string;
   readonly soldAt: number;
   readonly owed: number;
+  /** A bon from before Bolusi falls due when the owner said; a sale's by its category's days. */
+  readonly dueOn: number | null;
 }
 
 /**
  * Each customer's sales here still owing: the receivable left on each sale's money document (bon
- * not yet paid back from Kas). Read from the ledger, so a payment counts at once.
+ * not yet paid back from Kas), and what they owed from before Bolusi. Read from the ledger, so a
+ * payment counts at once.
  */
 async function bonOpenOf(
   qctx: Qctx,
@@ -279,7 +284,42 @@ async function bonOpenOf(
     const owed = Number(row.owed);
     if (row.customerId === null || owed <= 0) continue;
     const list = open.get(row.customerId) ?? [];
-    list.push({ saleId: row.saleId, soldAt: Number(row.soldAt), owed });
+    list.push({ saleId: row.saleId, soldAt: Number(row.soldAt), owed, dueOn: null });
+    open.set(row.customerId, list);
+  }
+  let opening = db
+    .selectFrom('moneyLines')
+    .innerJoin('salesOpeningBons', 'salesOpeningBons.id', 'moneyLines.documentId')
+    .select([
+      'salesOpeningBons.id as bonId',
+      'salesOpeningBons.customerId as customerId',
+      'salesOpeningBons.recordedAt as recordedAt',
+      'salesOpeningBons.dueOn as dueOn',
+      sql<string | number>`COALESCE(SUM(money_lines.debit - money_lines.credit), 0)`.as('owed'),
+    ])
+    .where('moneyLines.storeId', '=', storeId)
+    .where('moneyLines.account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('moneyLines.documentKind', '=', OPENING_BON_DOCUMENT_KIND)
+    .where('salesOpeningBons.tenantId', '=', qctx.tenantId)
+    .groupBy([
+      'salesOpeningBons.id',
+      'salesOpeningBons.customerId',
+      'salesOpeningBons.recordedAt',
+      'salesOpeningBons.dueOn',
+    ]);
+  if (customerIds !== null) {
+    opening = opening.where('salesOpeningBons.customerId', 'in', [...customerIds]);
+  }
+  for (const row of await opening.execute()) {
+    const owed = Number(row.owed);
+    if (owed <= 0) continue;
+    const list = open.get(row.customerId) ?? [];
+    list.push({
+      saleId: row.bonId,
+      soldAt: Number(row.recordedAt),
+      owed,
+      dueOn: Number(row.dueOn),
+    });
     open.set(row.customerId, list);
   }
   return open;
@@ -511,7 +551,7 @@ async function nextSaleNumberHandler(
 
 /**
  * The highest counter after `J-<code>-` in one store's sales or open carts: one index seek
- * (client migration 97). Only well-formed numbers (4 to 9 digits) count. Exported so a test can
+ * (client migration 98). Only well-formed numbers (4 to 9 digits) count. Exported so a test can
  * check its plan.
  */
 export function maxSaleCounter(

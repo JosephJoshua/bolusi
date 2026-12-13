@@ -1,9 +1,9 @@
-// Client migration 97 — indexes for reads a sale or a servisan makes, which got slower as history grew.
+// Client migration 98 — indexes for reads a sale or a servisan makes, which got slower as history grew.
 //
 // - `operations (entity_id, type)`: rules read an entity's earlier ops of one type (the prices and
 //   fees in force, whether a number was already minted), and lists ask which records Tanya AI drafted,
 //   by entity id alone. The only op log index on entities leads with the entity type, so each of those reads
-//   scanned the whole log. Mirrors server migration 0130.
+//   scanned the whole log. Mirrors server migration 0131.
 // - `money_entries` and `money_lines` by document: what a servisan or a sale was charged and paid.
 //   The document index had fewer matching columns than the store-wide ones, so SQLite (which has no
 //   table statistics on a device) walked the store's whole book instead. Rebuilt with every column
@@ -21,7 +21,7 @@ const ORDER_COUNTER_SQL = `CASE WHEN length(order_number) BETWEEN 11 AND 16 AND 
 const SALE_COUNTER_SQL = `CASE WHEN length(sale_number) BETWEEN 10 AND 15 AND substr(sale_number, 7) NOT GLOB '*[^0-9]*' THEN CAST(substr(sale_number, 7) AS INTEGER) END`;
 
 export const historyIndexesMigration: ClientMigration = {
-  version: 97,
+  version: 98,
   name: 'history_indexes',
   statements: [
     `CREATE INDEX idx_operations_entity_type ON operations (entity_id, type)`,

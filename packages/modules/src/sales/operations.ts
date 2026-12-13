@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import { entityUnit, type OperationDeclaration, type OperationUnit } from '@bolusi/core';
-import { zUuid, zUuidV7 } from '@bolusi/schemas';
+import { zMsEpoch, zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import { MONEY_PERMISSION } from '../money/constants.js';
 
@@ -21,6 +21,8 @@ import {
   orderWordLearnedApplier,
   customerBonLimitSetApplier,
   customerCategorySetApplier,
+  openingBonRecordedApplier,
+  openingBonVoidedApplier,
   priceCategoriesSetApplier,
   pricesSetApplier,
   storePricesSetApplier,
@@ -52,6 +54,7 @@ import {
   MAX_CASH_ROUNDING,
   type CashRoundingStep,
   SALES_ORDER_WORD_ENTITY,
+  SALES_OPENING_BON_ENTITY,
   MAX_WARRANTY_DAYS,
   MAX_ORDER_WORDS,
 } from './constants.js';
@@ -72,6 +75,8 @@ import {
   saleReturnWhole,
   customerBonLimitSetRule,
   customerCategorySetRule,
+  openingBonRecordedRule,
+  openingBonVoidedRule,
   priceCategoriesSetRule,
   pricesSetRule,
   storePricesSetRule,
@@ -113,6 +118,21 @@ export type PriceCategoriesSetPayload = z.infer<typeof priceCategoriesSetPayload
 
 /** Null puts the customer back at Umum. */
 export const customerCategorySetPayload = z.object({ categoryId: zUuid.nullable() }).strict();
+
+/** What a customer owed on bon before the store started with Bolusi, and when it is due. */
+export const openingBonRecordedPayload = z
+  .object({
+    customerId: zUuid,
+    amount: z.number().int().min(1).max(MAX_BON_LIMIT),
+    dueOn: zMsEpoch,
+    note: z.string().trim().max(MAX_DISCOUNT_REASON).nullable(),
+  })
+  .strict();
+export type OpeningBonRecordedPayload = z.infer<typeof openingBonRecordedPayload>;
+
+export const openingBonVoidedPayload = z
+  .object({ reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON) })
+  .strict();
 
 /** Null gives the customer their category's limit again. */
 export const customerBonLimitSetPayload = z.object({ bonLimit: zBonLimit.nullable() }).strict();
@@ -379,6 +399,29 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setBonLimit,
     read: P.read,
     entityType: SALES_CUSTOMER_ENTITY,
+  },
+  [SALES_OP.openingBonRecorded]: {
+    schemaVersion: 1,
+    payload: openingBonRecordedPayload,
+    reversal: 'Reversed by sales.opening_bon_voided, with its charge taken off.',
+    apply: openingBonRecordedApplier,
+    rule: openingBonRecordedRule,
+    // What the store started with is the owner's to say, as for its bank and kasbon openings.
+    permission: MONEY_PERMISSION.recordAccountMoney,
+    read: P.read,
+    entityType: SALES_OPENING_BON_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.openingBonVoided]: {
+    schemaVersion: 1,
+    payload: openingBonVoidedPayload,
+    reversal: 'Not reversible: the bon is recorded again.',
+    apply: openingBonVoidedApplier,
+    rule: openingBonVoidedRule,
+    permission: MONEY_PERMISSION.recordAccountMoney,
+    read: P.read,
+    entityType: SALES_OPENING_BON_ENTITY,
+    places: SALE_PLACES,
   },
   [SALES_OP.pricesSet]: {
     schemaVersion: 1,

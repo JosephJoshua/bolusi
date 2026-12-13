@@ -12,7 +12,7 @@ import { z } from 'zod';
 
 import { zUuid } from '@bolusi/schemas';
 
-import { MAX_DOCUMENT_LABEL, type RevenueAccount } from './constants.js';
+import { MAX_DOCUMENT_LABEL, type ChargeAccount } from './constants.js';
 
 /** A document reference, as money payloads carry it. */
 export const zDocument = z
@@ -34,7 +34,7 @@ export interface DocumentLookup {
 export interface DocumentCharge {
   /** The total the customer is charged for the document, in integer IDR. */
   readonly amount: number;
-  readonly account: RevenueAccount;
+  readonly account: ChargeAccount;
 }
 
 export interface MoneyDocumentSource {

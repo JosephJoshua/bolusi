@@ -499,6 +499,8 @@ export const MONEY_KEYS = [
   'money.opType.supplierPaid',
   'money.opType.supplierRefunded',
   'money.opType.depositLossRecorded',
+  'money.opType.depositOpened',
+  'money.opType.depositOpeningVoided',
   'money.opType.depositKasbonRecorded',
   'money.opType.supplierPaymentVoided',
   'money.opType.kasbonGranted',
@@ -512,6 +514,7 @@ export const MONEY_KEYS = [
   'money.kas.salaryPaid',
   'money.kas.supplierRefunded',
   'money.kas.depositLoss',
+  'money.kas.depositOpened',
   'money.refusal.payoutNotFound',
   'money.refusal.wrongBook',
   'money.refusal.payoutNotAllowed',
@@ -630,6 +633,7 @@ export const MONEY_KEYS = [
   'money.refusal.notDepositCustomer',
   'money.refusal.aboveDeposit',
   'money.refusal.depositSpent',
+  'money.refusal.depositOpenedTwice',
 ] as const;
 
 export type MoneyKey = (typeof MONEY_KEYS)[number];

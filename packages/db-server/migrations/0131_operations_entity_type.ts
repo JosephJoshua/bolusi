@@ -2,7 +2,7 @@
 // already minted), and lists ask which records Tanya AI drafted, by entity id without the entity
 // type, which the entity index leads with. Without this index each of those reads walked the
 // tenant's whole op log, so push ingestion and those lists slowed as history grew. Mirrors client
-// migration 97.
+// migration 98.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

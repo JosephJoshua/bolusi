@@ -22,6 +22,24 @@ import { CircleCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { AuthHeading, AuthLayout } from './AuthLayout.js';
+import { browserName } from './browser-name.js';
+
+/** The words that differ between registering the counter PC and signing in on the web. */
+const PC_WORDS = {
+  enrollTitle: 'auth.pc.enrollTitle',
+  instruction: 'auth.pc.instruction',
+  deviceNameField: 'auth.pc.deviceNameField',
+  deviceNamePlaceholder: 'auth.pc.deviceNamePlaceholder',
+  nameDeviceFirst: 'auth.pc.nameDeviceFirst',
+} as const;
+
+const WEB_WORDS = {
+  enrollTitle: 'auth.web.enrollTitle',
+  instruction: 'auth.web.instruction',
+  deviceNameField: 'auth.web.deviceNameField',
+  deviceNamePlaceholder: 'auth.web.deviceNamePlaceholder',
+  nameDeviceFirst: 'auth.web.nameDeviceFirst',
+} as const satisfies Record<keyof typeof PC_WORDS, string>;
 
 export interface EnrolCalls {
   login(request: { loginIdentifier: string; password: string }): Promise<LoginResult>;
@@ -33,16 +51,28 @@ export interface EnrolCalls {
 
 export function EnrolScreen({
   revoked,
+  web = false,
   calls,
   onCancel,
 }: {
   /** The server blocked this PC: say so above the sign-in. */
   readonly revoked: boolean;
+  /** The back office in a browser, which is the signing-in person's own: its own words. */
+  readonly web?: boolean;
   readonly calls: EnrolCalls;
   /** Present when registering again was asked for from the people list, which it returns to. */
   readonly onCancel?: (() => void) | undefined;
 }): React.JSX.Element {
-  const [state, setState] = useState<EnrollmentState>(() => initialEnrollmentState(revoked));
+  const [state, setState] = useState<EnrollmentState>(() => ({
+    ...initialEnrollmentState(revoked),
+    // A browser suggests its own name; a counter PC's name is the owner's to give.
+    deviceName: web
+      ? browserName(navigator.userAgent, (browser, system) =>
+          t('auth.web.browserOn', { browser, system }),
+        )
+      : '',
+  }));
+  const words = web ? WEB_WORDS : PC_WORDS;
   const [discarding, setDiscarding] = useState(false);
   const patch = (next: Partial<EnrollmentState>): void => setState((s) => ({ ...s, ...next }));
 
@@ -171,8 +201,8 @@ export function EnrolScreen({
             </div>
           )}
           <TextField
-            label={t('auth.pc.deviceNameField')}
-            placeholder={t('auth.pc.deviceNamePlaceholder')}
+            label={t(words.deviceNameField)}
+            placeholder={t(words.deviceNamePlaceholder)}
             value={state.deviceName}
             maxLength={64}
             onChange={(event) => patch({ deviceName: event.target.value })}
@@ -183,7 +213,7 @@ export function EnrolScreen({
           <div className="flex flex-col gap-2">
             {missing === null || state.busy ? null : (
               <p className="text-small text-text-muted" data-testid="enrol.missing">
-                {t(missing === 'store' ? 'auth.enroll.pickStoreFirst' : 'auth.pc.nameDeviceFirst')}
+                {t(missing === 'store' ? 'auth.enroll.pickStoreFirst' : words.nameDeviceFirst)}
               </p>
             )}
             <Button
@@ -216,7 +246,7 @@ export function EnrolScreen({
 
   return (
     <AuthLayout testId="enrol.credentials">
-      <AuthHeading title={t('auth.pc.enrollTitle')} lead={t('auth.pc.instruction')} />
+      <AuthHeading title={t(words.enrollTitle)} lead={t(words.instruction)} />
       {state.revoked ? (
         <Banner tone="danger" message={t('auth.revoked.body')} className="mb-4" />
       ) : null}

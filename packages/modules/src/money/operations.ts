@@ -20,6 +20,7 @@ import {
   ownerPayoutVoidedApplier,
   depositKasbonRecordedApplier,
   paymentVoidedApplier,
+  depositOpeningVoidedApplier,
   payoutVoidedApplier,
 } from './applier.js';
 import {
@@ -41,6 +42,7 @@ import {
   PAYMENT_ACCOUNT_KINDS,
   PAYMENT_CHECK_OUTCOMES,
   PAYMENT_PROVIDERS,
+  CHARGE_ACCOUNTS,
   REVENUE_ACCOUNTS,
   DEPOSIT_DOCUMENT_KIND,
   SYSTEM_ACCOUNT,
@@ -100,8 +102,14 @@ export const centralAccountSavedPayload = z
   })
   .strict();
 
-export const chargeRecordedPayload = z
+/** v1: revenue accounts only. */
+export const chargeRecordedPayloadV1 = z
   .object({ document: zDocument, amount: zAmount, account: z.enum(REVENUE_ACCOUNTS) })
+  .strict();
+
+/** v2: also the opening balance, for a bon owed from before Bolusi. */
+export const chargeRecordedPayload = z
+  .object({ document: zDocument, amount: zAmount, account: z.enum(CHARGE_ACCOUNTS) })
   .strict();
 
 export const chargeReducedPayload = z
@@ -269,6 +277,11 @@ export const kasbonSettledPayload = z
 /** "Catat sebagai kerugian": the deposit it settles, its amount and bank account, and why. */
 export const depositLossRecordedPayload = z
   .object({ deposit: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
+  .strict();
+
+/** A customer's deposit from before Bolusi: their deposit document, the amount and a note. */
+export const depositOpenedPayload = z
+  .object({ document: zDocument, amount: zAmount, note: zReason.nullable() })
   .strict();
 
 /** "Jadikan kasbon": the deposit the kasbon recorded under this id settles. */
@@ -452,7 +465,8 @@ export function createMoneyOperations(
     },
     [MONEY_OP.chargeRecorded]: {
       ...entry,
-      schemaVersion: 1,
+      schemaVersion: 2,
+      payloadByVersion: { 1: chargeRecordedPayloadV1 },
       payload: chargeRecordedPayload,
       reversal: 'Lowered only by an owner with money.charge_reduced.',
       rule: rules.chargeRecordedRule,
@@ -500,6 +514,27 @@ export function createMoneyOperations(
       rule: rules.depositLossRecordedRule,
       permission: MONEY_PERMISSION.checkPayments,
       read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.depositOpened]: {
+      ...entry,
+      schemaVersion: 1,
+      payload: depositOpenedPayload,
+      reversal:
+        'Cancelled by an owner with money.deposit_opening_voided while none of it was used.',
+      rule: rules.depositOpenedRule,
+      // What the store started with is the owner's to say, as for its bank and kasbon openings.
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.depositOpeningVoided]: {
+      schemaVersion: 1,
+      payload: paymentVoidedPayload,
+      reversal: 'Not reversible: record the deposit again if it was real.',
+      apply: depositOpeningVoidedApplier,
+      rule: rules.depositOpeningVoidedRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_ENTRY_ENTITY,
     },
     [MONEY_OP.depositKasbonRecorded]: {
       schemaVersion: 1,

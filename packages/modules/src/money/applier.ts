@@ -234,7 +234,7 @@ function entryAccount(kind: EntryKind, payload: EntryPayload): string | null {
 
 /**
  * What a reduction takes off: goods sold come off sales revenue, so a cancelled or returned sale
- * leaves Penjualan in Laba rugi; anything else (a servisan's price drop) is a revenue adjustment,
+ * leaves Penjualan in Laba rugi; a bon from before Bolusi comes off the opening balance; anything else (a servisan's price drop) is a revenue adjustment,
  * as before. Read from the document's own charge, so every module's charges reduce the same way.
  */
 async function reducedAccount(
@@ -252,7 +252,11 @@ async function reducedAccount(
     .where('documentId', '=', document.id)
     .orderBy('createdAt')
     .executeTakeFirst();
-  return charge?.account === SYSTEM_ACCOUNT.salesRevenue ? SYSTEM_ACCOUNT.salesRevenue : null;
+  // A bon from before Bolusi taken off comes off the opening balance it was charged to.
+  return charge?.account === SYSTEM_ACCOUNT.salesRevenue ||
+    charge?.account === SYSTEM_ACCOUNT.openingBalance
+    ? charge.account
+    : null;
 }
 
 /**
@@ -397,7 +401,7 @@ async function recordedLines(db: Db, entryId: string): Promise<Posting[]> {
  * same record (two owners, offline) changes nothing; the first stands.
  */
 function voidedApplier(
-  kind: 'payment_received' | 'cash_moved' | PayoutKind,
+  kind: 'payment_received' | 'cash_moved' | 'deposit_opened' | PayoutKind,
   datedWith: 'void' | 'entry',
 ): ProjectionApplier<MoneyDatabase> {
   return async (db, op) => {
@@ -427,6 +431,8 @@ function voidedApplier(
 }
 
 export const paymentVoidedApplier = voidedApplier('payment_received', 'void');
+/** An opening deposit entered by mistake: as if never recorded. */
+export const depositOpeningVoidedApplier = voidedApplier('deposit_opened', 'entry');
 export const cashMoveVoidedApplier = voidedApplier('cash_moved', 'entry');
 /**
  * As a cash move's: a supplier payment, kasbon or payout cancelled was a mistake, so the money never

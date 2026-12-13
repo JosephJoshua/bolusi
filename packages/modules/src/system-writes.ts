@@ -174,7 +174,7 @@ export const closedChargeFollowUp: SystemFollowUp = {
           type: MONEY_OP.chargeRecorded,
           entityType: MONEY_ENTRY_ENTITY,
           entityId: null,
-          schemaVersion: 1,
+          schemaVersion: 2,
           payload: {
             document: write.document,
             amount: write.amount,

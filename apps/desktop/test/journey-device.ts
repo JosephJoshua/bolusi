@@ -10,6 +10,7 @@ import type { AppStatePort, NetInfoPort } from '@bolusi/device/bootstrap/trigger
 import type { SecretsPort } from '@bolusi/device/ports/secret-keystores';
 
 import { createCoreHost } from '../src/core/host.js';
+import { nodePlatform } from '../src/core/node-platform.js';
 import { serve, type Channel } from '../src/main/rpc.js';
 
 /** How a request is cut off: before it reaches the server, or after the server answered it. */
@@ -76,7 +77,7 @@ const secrets: SecretsPort = {
 const appState: AppStatePort = { current: () => 'active', subscribe: () => () => undefined };
 
 const core = createCoreHost({
-  dataDir: data.dataDir,
+  platform: nodePlatform(data.dataDir),
   apiBaseUrl: data.apiBaseUrl,
   appVersion: '0.0.0-test',
   secrets,

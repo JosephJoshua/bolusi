@@ -485,6 +485,7 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   refund_paid: 'money.opType.refundPaid',
   cash_counted: 'money.opType.cashCounted',
   deposit_loss_recorded: 'money.kas.depositLoss',
+  deposit_opened: 'money.kas.depositOpened',
   equipment_bought: 'money.book.kind.equipmentBought',
   loan_received: 'money.book.kind.loanReceived',
   loan_paid: 'money.book.kind.loanPaid',
@@ -624,6 +625,8 @@ export function historyLine(
     (move === null &&
       (settledWithoutMoney(entry) ||
         entry.kind === 'cash_counted' ||
+        // Held for the customer from the start: no drawer or bank took it in.
+        entry.kind === 'deposit_opened' ||
         // A bill made smaller moved no money: a return's cash back is its own refund record.
         entry.kind === 'charge_reduced'));
   return {
