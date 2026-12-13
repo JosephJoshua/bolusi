@@ -23,7 +23,11 @@ fetch() {
   backup_store get "$1" "$work/backup.tar.gpg"
   mkdir "$work/b"
   gpg --batch --quiet --pinentry-mode loopback --passphrase-file "$BACKUP_PASSPHRASE_FILE" \
-    --decrypt "$work/backup.tar.gpg" | tar -C "$work/b" -xf -
+    --decrypt -o "$work/backup.tar" "$work/backup.tar.gpg" ||
+    die "$1 does not open with $BACKUP_PASSPHRASE_FILE"
+  rm "$work/backup.tar.gpg"
+  tar -C "$work/b" -xf "$work/backup.tar"
+  rm "$work/backup.tar"
   for part in manifest globals.sql db.dump server.env system-keys; do
     [ -e "$work/b/$part" ] || die "$1 has no $part"
   done
