@@ -1378,6 +1378,13 @@ test('Neraca of the whole business holds a Gudang’s parts at its cost, on the 
     'acct.opening': [0, 1_000_000],
   });
 
+  // Laporan Stok: each store at its own cost, the total at the business's, as Neraca holds it.
+  const [stores] = (await report(by, { report: 'stock', ...november })).body.tables;
+  const valueAt = stores!.columns.findIndex((column) => column.id === 'stockValue') - 1;
+  expect(stores!.rows.find((row) => row.key === storeA)!.values[valueAt]).toBe(110_000);
+  expect(stores!.rows.find((row) => row.key === gudang)!.values[valueAt]).toBe(500_000);
+  expect(stores!.total!.values[valueAt]).toBe(600_000);
+
   // Each on its own: the Gudang earned its harga kirim margin and holds what the store owes it; the
   // store's parts cost it the harga kirim.
   const own = async (storeId: string) =>

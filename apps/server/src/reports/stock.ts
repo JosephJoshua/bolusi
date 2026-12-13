@@ -64,6 +64,19 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
       }),
     );
   const storeRows = scope.storeIds.map((id) => ({ key: id, label: scope.stores.get(id) ?? '' }));
+  // Every store with its buy prices read, as one business: the total counts parts one sent another
+  // at the sender's cost, as Neraca and Laba rugi do, while each row keeps its store's own cost.
+  const whole = scope.storeIds.length > 1 && costIds.length === scope.storeIds.length;
+  const wholeValue = async (period: typeof scope.now) =>
+    heldBy(await heldParts(db, costIds, at(period), { combined: true }), () => '').get('')?.value ??
+    0;
+  const wholeLoss = async (period: typeof scope.now) => {
+    let loss = 0;
+    for (const profit of (await storeProfits(db, costIds, period, { combined: true })).values()) {
+      loss += profit.lines.stock;
+    }
+    return loss;
+  };
   const tables: ReportTable[] = [
     tableOf({
       id: 'stockStores',
@@ -81,6 +94,9 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
           column: { id: 'stockValue', unit: 'rupiah', compares: true },
           now: cell(storesNow, (held) => held.value, costIds),
           before: cell(storesBefore, (held) => held.value, costIds),
+          ...(whole
+            ? { total: await wholeValue(scope.now), totalBefore: await wholeValue(scope.before) }
+            : {}),
         },
         {
           column: { id: 'rusakPieces', unit: 'count', compares: true },
@@ -110,6 +126,9 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
             column: { id: 'stockLoss', unit: 'rupiah', compares: true },
             now: byStore(scope, costSet, await loss(scope.now)),
             before: byStore(scope, costSet, await loss(scope.before)),
+            ...(whole
+              ? { total: await wholeLoss(scope.now), totalBefore: await wholeLoss(scope.before) }
+              : {}),
           },
         ],
       }),
