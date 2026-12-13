@@ -41,6 +41,10 @@ export function pastRepairLine(row: TicketSummaryRow): PastRepairLine {
       joinFactsWhole([
         formatDate(row.createdAt),
         keepCodeWhole(row.ticketNumber),
+        // A cancelled phone that went home says it was cancelled, not only "Sudah diambil".
+        ...(row.location === 'returned' && row.outcome === 'cancelled'
+          ? [statusLabel('cancelled')]
+          : []),
         statusLabel(ticketStatus(row)),
       ]),
       row.complaint.trim(),

@@ -580,7 +580,7 @@
     "about": "Harga kirim barang yang sudah diterima, dikurangi yang dikirim balik dan pembayaran."
   },
   "restock": {
-    "action": "Pesan dari Hampir habis",
+    "action": "Pesan barang hampir habis",
     "button": "Hampir habis",
     "title": "Hampir habis",
     "lead": "Untuk servisan yang menunggu dan sampai stok minimum, dikurangi yang sudah dipesan. Pesanan belum dikirim ke supplier; jumlahnya dapat diubah di draf.",

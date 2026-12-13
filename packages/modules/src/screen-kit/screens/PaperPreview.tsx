@@ -5,7 +5,17 @@
  * is laid out by the printer's renderer. Images (logo, signature, QR) are left out.
  */
 import type { PrintBlock, PrintDocument } from '@bolusi/core';
-import { Text, border, color, radius, space, type } from '@bolusi/ui';
+import { keepNumbersWhole } from '@bolusi/i18n';
+import {
+  STACK_AMOUNT_SCALE,
+  Text,
+  border,
+  color,
+  radius,
+  space,
+  type,
+  useViewport,
+} from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 export interface PaperPreviewProps {
@@ -18,6 +28,9 @@ export function PaperPreview({
   testID = 'paperPreview',
 }: PaperPreviewProps): React.JSX.Element {
   const blocks = [...document.blocks, ...document.aside, ...document.closing];
+  // At a large font a label beside its value has room for a few letters a line ("Pelangg/an"): each
+  // label goes over its value instead, as the screens' own amount rows do.
+  const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
   return (
     <View
       style={styles.sheet}
@@ -44,13 +57,19 @@ export function PaperPreview({
         </Text>
       ))}
       {blocks.map((block, i) => (
-        <PreviewBlock key={i} block={block} />
+        <PreviewBlock key={i} block={block} stacked={stacked} />
       ))}
     </View>
   );
 }
 
-function PreviewBlock({ block }: { readonly block: PrintBlock }): React.JSX.Element | null {
+function PreviewBlock({
+  block,
+  stacked,
+}: {
+  readonly block: PrintBlock;
+  readonly stacked: boolean;
+}): React.JSX.Element | null {
   switch (block.kind) {
     case 'heading':
       return <Text style={styles.heading}>{block.text}</Text>;
@@ -58,9 +77,10 @@ function PreviewBlock({ block }: { readonly block: PrintBlock }): React.JSX.Elem
       return (
         <View style={styles.block}>
           {block.fields.map((field, i) => (
-            <View key={i} style={styles.line}>
-              <Text style={[styles.small, styles.label]}>{field.label}</Text>
-              <Text style={[styles.value, styles.grow]}>{field.value}</Text>
+            <View key={i} style={stacked ? null : styles.line}>
+              <Text style={[styles.small, stacked ? null : styles.label]}>{field.label}</Text>
+              {/* On screen only: a phone or IMEI never splits across lines (slips keep plain digits). */}
+              <Text style={[styles.value, styles.grow]}>{keepNumbersWhole(field.value)}</Text>
             </View>
           ))}
         </View>
@@ -89,12 +109,24 @@ function PreviewBlock({ block }: { readonly block: PrintBlock }): React.JSX.Elem
           {[...block.rows, ...block.totals].map((row, i) => (
             <View
               key={i}
-              style={[styles.line, i === block.rows.length && i > 0 ? styles.totals : null]}
+              style={[
+                styles.line,
+                stacked ? styles.lineStacked : null,
+                i === block.rows.length && i > 0 ? styles.totals : null,
+              ]}
             >
-              <Text style={[row.strong === true ? styles.strong : styles.value, styles.grow]}>
+              <Text
+                style={[
+                  row.strong === true ? styles.strong : styles.value,
+                  styles.grow,
+                  stacked ? styles.labelStacked : null,
+                ]}
+              >
                 {row.label}
               </Text>
-              <Text style={row.strong === true ? styles.strong : styles.value}>{row.amount}</Text>
+              <Text style={[row.strong === true ? styles.strong : styles.value, styles.amountEnd]}>
+                {row.amount}
+              </Text>
             </View>
           ))}
         </View>
@@ -144,6 +176,9 @@ const styles = StyleSheet.create({
   heading: { ...type.caption, fontWeight: '600', color: color.text, marginTop: space.sm },
   block: { gap: space.xs },
   line: { flexDirection: 'row', gap: space.sm },
+  lineStacked: { flexWrap: 'wrap', rowGap: 0 },
+  labelStacked: { minWidth: '100%' },
+  amountEnd: { marginLeft: 'auto' },
   label: { width: '35%' },
   small: { ...type.caption, color: color.textMuted },
   value: { ...type.caption, color: color.text },

@@ -228,6 +228,7 @@
     "receipt": "Foto nota",
     "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
     "hintReceipt": "Ambil foto nota.",
+    "saved": "{kind} {amount} dicatat.",
     "receiptTake": "Ambil foto",
     "receiptRetake": "Foto ulang",
     "photoUnavailable": "Belum ada di perangkat ini",
@@ -269,7 +270,7 @@
     "noneDay": "Tidak ada catatan di hari itu.",
     "voided": "Dibatalkan: {reason}",
     "fromAi": "Diisi Tanya AI",
-    "handoverRefund": "Sisa DP saat HP diambil",
+    "handoverRefund": "Uang dikembalikan saat HP diambil",
     "more": "Muat lagi",
     "void": "Batalkan",
     "col": {
