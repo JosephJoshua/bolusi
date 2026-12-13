@@ -252,6 +252,9 @@ let demoHeld: HeldWorkControls | undefined;
 /** The business's stores for the main owner's "Toko & Gudang", made once per page. */
 let demoStores: ReturnType<typeof createDemoStores> | undefined;
 
+/** The demo's web sign-ins, by person. */
+const webLogins = new Map<string, string>();
+
 /** Staff controls for the demo's owners; others manage no one. Changes last until reload. */
 export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
   if (person.role !== 'owner' && person.role !== 'storeOwner') return undefined;
@@ -314,6 +317,20 @@ export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
         { id: 'd-pc', name: 'Komputer Kasir', lastContactAt: Date.now() - 3 * HOUR },
       ]),
     heldWork: (demoHeld ??= createDemoHeldWork(Date.now(), server)),
+    webLogin: {
+      read: async (userId) => {
+        await server();
+        return webLogins.get(userId) ?? null;
+      },
+      set: async (userId, login) => {
+        await server();
+        webLogins.set(userId, login);
+      },
+      clear: async (userId) => {
+        await server();
+        webLogins.delete(userId);
+      },
+    },
     ...(demoStores ??= createDemoStores(
       { id: 's-demo', name: DEMO_STORE.name, kind: DEMO_STORE.kind },
       server,

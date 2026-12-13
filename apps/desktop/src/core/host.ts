@@ -1466,6 +1466,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       staffFor(userId).onRenameStore(storeId, name),
     'staff.unsyncedDevices': (userId: string, memberId: string) =>
       staffFor(userId).unsyncedDevices(memberId),
+    'staff.webLogin': (userId: string, memberId: string) =>
+      staffFor(userId).webLogin.read(memberId),
+    'staff.setWebLogin': (userId: string, memberId: string, login: string, password: string) =>
+      staffFor(userId).webLogin.set(memberId, login, password),
+    'staff.clearWebLogin': (userId: string, memberId: string) =>
+      staffFor(userId).webLogin.clear(memberId),
     'heldWork.list': (userId: string) => staffFor(userId).heldWork.list(),
     'heldWork.decide': (
       userId: string,

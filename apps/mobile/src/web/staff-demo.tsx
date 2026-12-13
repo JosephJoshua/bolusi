@@ -115,6 +115,11 @@ export function heldWorkStaff(now: number): StaffControls {
     onDeleteRole: wait,
     unsyncedDevices: () => Promise.resolve([]),
     heldWork: createDemoHeldWork(now, wait),
+    webLogin: {
+      read: () => Promise.resolve(null),
+      set: () => Promise.resolve(),
+      clear: () => Promise.resolve(),
+    },
     ...createDemoStores({ id: 's-demo', name: 'Toko Sorong Kota', kind: 'store' }, wait),
   };
 }

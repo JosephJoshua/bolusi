@@ -680,6 +680,7 @@ function LiveCounter({
           storeKind={state.deviceInfo?.storeKind ?? 'store'}
           person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
           nameOf={nameOf}
+          asksClock={!web}
           menuItems={[
             // A personal browser has its one person: no one to switch to, and "Keluar" erases it.
             ...(web
@@ -854,6 +855,12 @@ function useSettingsAccess(
               'staff.unsyncedDevices',
               memberId,
             ),
+          webLogin: {
+            read: (memberId) => call<string | null>('staff.webLogin', memberId),
+            set: (memberId, login, password) =>
+              decide<void>('staff.setWebLogin', memberId, login, password),
+            clear: (memberId) => decide<void>('staff.clearWebLogin', memberId),
+          },
           heldWork: {
             list: () =>
               call<Awaited<ReturnType<StaffControls['heldWork']['list']>>>('heldWork.list'),

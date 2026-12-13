@@ -399,6 +399,25 @@ export function passwordChangeFailure(error: unknown): PasswordChangeFailure {
   return staffAdminFailure(error);
 }
 
+/** Why a web sign-in was not given: a staff call's reasons, and an account name already in use. */
+export type WebLoginFailure = StaffAdminFailure | 'loginTaken';
+
+export class WebLoginError extends Error {
+  constructor(readonly reason: WebLoginFailure) {
+    super(`web sign-in failed: ${reason}`);
+    this.name = 'WebLoginError';
+  }
+}
+
+/** The failure reason of anything a web sign-in call threw. */
+export function webLoginFailure(error: unknown): WebLoginFailure {
+  if (error instanceof WebLoginError) return error.reason;
+  return staffAdminFailure(error);
+}
+
+/** The shortest web account name the server takes (`PutWebLoginReq.loginIdentifier`). */
+export const WEB_LOGIN_NAME_MIN = 3;
+
 /** The shortest account password the server takes (`PasswordChangeReq.newPassword`). */
 export const ACCOUNT_PASSWORD_MIN = 10;
 /** The longest account password the server takes. */
@@ -437,6 +456,20 @@ export interface StaffAdminPort {
   listDevices(input: { readonly actingUserId: string }): Promise<readonly RegisteredDevice[]>;
   /** Block a device for good: it can no longer sync, and erases itself when it next connects. */
   blockDevice(input: { readonly actingUserId: string; readonly deviceId: string }): Promise<void>;
+  /** Someone's web sign-in (the web app): their account name, or null when they have none. */
+  webLogin(input: {
+    readonly actingUserId: string;
+    readonly userId: string;
+  }): Promise<{ readonly loginIdentifier: string | null }>;
+  /** Give someone a web sign-in, or a new password. REJECTS with a `WebLoginError`. */
+  setWebLogin(input: {
+    readonly actingUserId: string;
+    readonly userId: string;
+    readonly loginIdentifier: string;
+    readonly password: string;
+  }): Promise<void>;
+  /** Take a web sign-in away: the browsers it opened are blocked. */
+  clearWebLogin(input: { readonly actingUserId: string; readonly userId: string }): Promise<void>;
   /** Browsers waiting at the stores where the person may register devices. */
   listDeviceRequests(input: { readonly actingUserId: string }): Promise<readonly DeviceRequest[]>;
   /** Approve (it becomes the asker's own) or refuse a waiting browser: an owner's decision. */

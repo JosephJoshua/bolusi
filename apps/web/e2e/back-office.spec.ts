@@ -2,54 +2,24 @@
 // theirs, then a PIN opens Beranda; after a reload the tab opens its own data again without signing
 // in; a second tab says the first one holds the data; "Keluar" ends the browser's registration and
 // erases it.
-import { spawn, type ChildProcess } from 'node:child_process';
-import { join } from 'node:path';
-import { createInterface } from 'node:readline';
-
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { preview, type PreviewServer } from 'vite';
 
-const ROOT = join(import.meta.dirname, '../../..');
+import { startLane, type Lane, type RunningLane } from './lane.js';
 
-interface Lane {
-  readonly url: string;
-  readonly credentials: {
-    readonly ownerLogin: string;
-    readonly oneTimePassword: string;
-    readonly pin: string;
-  };
-}
-
-let server: ChildProcess;
+let running: RunningLane;
 let lane: Lane;
-let site: PreviewServer;
 let appUrl: string;
 
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
-  server = spawn(process.execPath, ['scripts/harness-serve-lane.mjs', '--port', '0'], {
-    cwd: ROOT,
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  lane = await new Promise<Lane>((resolve, reject) => {
-    const lines = createInterface({ input: server.stdout! });
-    lines.on('line', (line) => {
-      const marker = 'BOLUSI_LANE_READY: ';
-      if (line.startsWith(marker)) resolve(JSON.parse(line.slice(marker.length)) as Lane);
-    });
-    server.once('exit', (code) => reject(new Error(`the test server exited (${String(code)})`)));
-  });
-  site = await preview({
-    configFile: join(import.meta.dirname, '../vite.app.config.ts'),
-    preview: { port: 0, strictPort: false, proxy: { '/v1': lane.url } },
-  });
-  appUrl = `${site.resolvedUrls!.local[0]!.replace(/\/$/, '')}/app/`;
+  running = await startLane();
+  lane = running.lane;
+  appUrl = running.appUrl;
 });
 
 test.afterAll(async () => {
-  await site?.close();
-  server?.kill('SIGTERM');
+  await running?.close();
 });
 
 async function signInWithPin(page: Page): Promise<void> {

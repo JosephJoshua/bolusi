@@ -9,6 +9,9 @@ function port(): StaffAdminPort {
   return {
     listDevices: vi.fn(() => Promise.resolve([])),
     blockDevice: vi.fn(() => Promise.resolve()),
+    webLogin: vi.fn(() => Promise.resolve({ loginIdentifier: null })),
+    setWebLogin: vi.fn(() => Promise.resolve()),
+    clearWebLogin: vi.fn(() => Promise.resolve()),
     listDeviceRequests: vi.fn(() => Promise.resolve([])),
     decideDeviceRequest: vi.fn(() => Promise.resolve()),
     create: vi.fn(() => Promise.resolve({ userId: 'u-new' })),

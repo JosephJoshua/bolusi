@@ -43,6 +43,18 @@ export interface StaffControls {
   readonly unsyncedDevices: (userId: string) => Promise<readonly UnsyncedDevice[]>;
   /** Work of people who have since left, waiting in Perlu dicek, and the owner's answer to it. */
   readonly heldWork: HeldWorkControls;
+  /** Someone's sign-in for the web app: read it, give one, or take it away. */
+  readonly webLogin: WebLoginControls;
+}
+
+/** "Akses web" (owner decision 2026-12-13): a Manajer's or bookkeeper's sign-in for the web app. */
+export interface WebLoginControls {
+  /** Their account name, or null when they have no web sign-in. */
+  readonly read: (userId: string) => Promise<string | null>;
+  /** Give one (or a new password). REJECTS with a `WebLoginError`. */
+  readonly set: (userId: string, loginIdentifier: string, password: string) => Promise<void>;
+  /** Take it away; the browsers it opened are blocked. */
+  readonly clear: (userId: string) => Promise<void>;
 }
 
 /** Perlu dicek's "Catatan tertahan": the server's list, and taking in or turning down. */
@@ -124,6 +136,20 @@ export function createStaffControls(deps: StaffControlsDeps): StaffControls {
       thenRefresh(deps.port.renameStore({ actingUserId: context().actingUserId, storeId, name })),
     unsyncedDevices: async (userId) =>
       deps.port.unsyncedDevices({ actingUserId: context().actingUserId, userId }),
+    webLogin: {
+      read: async (userId) =>
+        (await deps.port.webLogin({ actingUserId: context().actingUserId, userId }))
+          .loginIdentifier,
+      set: async (userId, loginIdentifier, password) =>
+        deps.port.setWebLogin({
+          actingUserId: context().actingUserId,
+          userId,
+          loginIdentifier,
+          password,
+        }),
+      clear: async (userId) =>
+        deps.port.clearWebLogin({ actingUserId: context().actingUserId, userId }),
+    },
     heldWork: {
       list: async () => deps.port.heldWork({ actingUserId: context().actingUserId }),
       // Taken-in changes arrive by sync like any other; the server pokes the store's devices.
