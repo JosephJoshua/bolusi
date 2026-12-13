@@ -10,6 +10,7 @@ set -euo pipefail
 APP_DIR=/srv/bolusi/app
 ETC_DIR=/etc/bolusi
 NODE_MAJOR=22
+REPO_URL=${BOLUSI_REPO:-https://github.com/JosephJoshua/bolusi.git}
 
 echo "== packages"
 export DEBIAN_FRONTEND=noninteractive
@@ -43,7 +44,7 @@ id bolusi > /dev/null 2>&1 || useradd --system --home-dir /var/lib/bolusi --crea
 install -d -m 0755 -o bolusi -g bolusi /srv/bolusi
 install -d -m 0700 -o bolusi -g bolusi /var/lib/bolusi/system-keys
 install -d -m 0750 -o root -g bolusi "$ETC_DIR"
-[ -d "$APP_DIR/.git" ] || runuser -u bolusi -- git clone --quiet https://github.com/JosephJoshua/bolusi.git "$APP_DIR"
+[ -d "$APP_DIR/.git" ] || runuser -u bolusi -- git clone --quiet "$REPO_URL" "$APP_DIR"
 
 echo "== PostgreSQL"
 install -m 0644 "$APP_DIR/deploy/postgresql.conf" /etc/postgresql/16/main/conf.d/bolusi.conf
