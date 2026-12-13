@@ -429,7 +429,10 @@ async function expectedMismatch(h: RepairHarness, drawer: string): Promise<strin
         : eb('drawer', '=', drawer),
     )
     .execute();
-  const moments = counts.map((count) => ({ id: count.id, createdAt: Number(count.createdAt) }));
+  const moments = counts.map((count) => ({
+    id: String(count.id),
+    createdAt: Number(count.createdAt),
+  }));
   const fast = await countsExpected(h.db as never, h.storeId, drawer, moments);
   for (const [n, count] of moments.entries()) {
     const { rows } = await sql<{ balance: number }>`
