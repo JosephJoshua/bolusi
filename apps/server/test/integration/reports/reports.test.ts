@@ -1194,6 +1194,214 @@ test('Neraca counts a store paying a Gudang ahead of its goods as Harta', async 
   expect(debts!.rows.find((row) => row.term === 'debt.gudang')?.values[0] ?? 0).toBe(0);
 });
 
+/** A Kiriman from `from` to `to`: `sent` pieces leave at `sentAt`, `came` of them are counted in at `price` each. */
+async function kiriman(
+  tenantId: string,
+  by: string,
+  itemId: string,
+  from: string,
+  to: string,
+  sent: number,
+  sentAt: number,
+  arrival: { readonly came: number; readonly at: number; readonly price: number } | null,
+): Promise<void> {
+  const transferId = uuidv7(sentAt + Math.floor(Math.random() * 1000));
+  await h.idb.db
+    .insertInto('inventoryTransfers')
+    .values({
+      id: transferId,
+      tenantId,
+      storeId: from,
+      toStoreId: to,
+      transferNumber: `TR-${transferId.slice(-6)}`,
+      sentBy: by,
+      sentAt: String(sentAt),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(sentAt + 1 + Math.floor(Math.random() * 1000)),
+      tenantId,
+      storeId: from,
+      itemId,
+      kind: 'sent',
+      qty: -sent,
+      at: String(sentAt),
+      userId: by,
+      useKind: 'transfer',
+      useId: transferId,
+    })
+    .execute();
+  if (arrival === null) return;
+  const arrivalId = uuidv7(arrival.at + Math.floor(Math.random() * 1000));
+  const receivedId = uuidv7(arrival.at + 1 + Math.floor(Math.random() * 1000));
+  await h.idb.db
+    .insertInto('inventoryTransferArrivals')
+    .values({
+      id: arrivalId,
+      tenantId,
+      storeId: to,
+      transferId,
+      userId: by,
+      at: String(arrival.at),
+      voidedAt: null,
+      voidedBy: null,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryTransferArrivalLines')
+    .values({ arrivalId, position: 0, tenantId, transferId, itemId, qty: arrival.came })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: receivedId,
+      tenantId,
+      storeId: to,
+      itemId,
+      kind: 'received',
+      qty: arrival.came,
+      at: String(arrival.at),
+      userId: by,
+      useKind: 'transfer_arrival',
+      useId: arrivalId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryCosts')
+    .values({
+      movementId: receivedId,
+      tenantId,
+      storeId: to,
+      itemId,
+      unitCost: String(arrival.price),
+      userId: by,
+      at: String(arrival.at),
+    })
+    .execute();
+}
+
+test('Neraca of the whole business holds a Gudang’s parts at its cost, on the road too, as Laba rugi counts them', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, line, report } = await setup();
+  const by = p.ownerUserId;
+  const gudang = uuidv7(OCT15 + 7);
+  await h.idb.db
+    .insertInto('stores')
+    .values({
+      id: gudang,
+      tenantId: p.tenantId,
+      name: 'Gudang Jayapura',
+      kind: 'warehouse_only',
+      createdAt: String(OCT15),
+    })
+    .execute();
+  // The Gudang bought ten at 100.000 in October and sends Sorong Kota three at a harga kirim of
+  // 110.000; Sorong Kota uses one on a servisan and sets one aside as Rusak. Two more leave the
+  // Gudang on 25 November and are still on the road at the end of the month.
+  const part = await stockedPart(p.tenantId, gudang, by, 'LCD Oppo A5s');
+  await kiriman(p.tenantId, by, part, gudang, storeA, 3, NOV15 - 5 * DAY, {
+    came: 3,
+    at: NOV15 - 3 * DAY,
+    price: 110_000,
+  });
+  await moved(p.tenantId, storeA, by, part, 'taken', 1, NOV15, 'repair_ticket', uuidv7(NOV15));
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15 + HOUR),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId: part,
+      kind: 'moved',
+      qty: 1,
+      place: 'rusak',
+      fromPlace: 'stock',
+      at: String(NOV15 + HOUR),
+      userId: by,
+    })
+    .execute();
+  await kiriman(p.tenantId, by, part, gudang, storeA, 2, NOV15 + 10 * DAY, null);
+  // The owner put 100.000 in Sorong Kota's drawer in October; it pays the Gudang that in November.
+  await line(storeA, 'cash', OCT15, 100_000);
+  await line(storeA, 'owner_capital', OCT15, 0, 100_000);
+  const paymentId = uuidv7(NOV15 + 5 * DAY);
+  await h.idb.db
+    .insertInto('purchasingGudangPayments')
+    .values({
+      id: paymentId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      gudangId: gudang,
+      amount: '100000',
+      source: 'cash',
+      createdBy: by,
+      createdAt: String(NOV15 + 5 * DAY),
+      voidedAt: null,
+      voidedBy: null,
+    })
+    .execute();
+  await line(storeA, 'gudang_payable', NOV15 + 5 * DAY, 100_000, 0, null, paymentId);
+  await line(storeA, 'cash', NOV15 + 5 * DAY, 0, 100_000, null, paymentId);
+
+  const november = { from: '2026-11-01', to: '2026-11-30' } as const;
+  const terms = (table: ReportRes['tables'][number] | undefined) =>
+    Object.fromEntries(table!.rows.map((row) => [row.term, row.values[0]]));
+  const profitOf = async (storeId?: string) =>
+    (await report(by, { report: 'profit', ...november, ...(storeId ? { storeId } : {}) })).body
+      .tables[0]?.total?.values[0] ?? 0;
+
+  // As one business: the parts are worth what the Gudang paid, wherever they are, and the owner has
+  // what they had less the part used and the money that went to the Gudang (to the owner).
+  const whole = (await report(by, { report: 'balance', ...november })).body.tables;
+  expect(terms(whole[0])).toMatchObject({
+    'asset.stock': 600_000,
+    'asset.rusak': 100_000,
+    'asset.transit': 200_000,
+  });
+  expect(terms(whole[0])['asset.gudang'] ?? 0).toBe(0);
+  expect(terms(whole[1])['debt.gudang'] ?? 0).toBe(0);
+  expect(whole[2]!.total).toMatchObject({ values: [900_000], before: [1_100_000] });
+  expect(await profitOf()).toBe(-100_000);
+  const trialOf = async (storeId?: string) => {
+    const [trial] = (
+      await report(by, { report: 'accountant', ...november, ...(storeId ? { storeId } : {}) })
+    ).body.tables;
+    return Object.fromEntries(trial!.rows.map((row) => [row.term ?? row.label, row.values]));
+  };
+  // The neraca saldo starts where the books started: the Gudang's stock and the owner's 100.000.
+  expect(await trialOf()).toMatchObject({
+    'acct.transit': [200_000, 0],
+    'acct.capital': [0, 100_000],
+    'acct.draw': [100_000, 0],
+    'acct.opening': [0, 1_000_000],
+  });
+
+  // Each on its own: the Gudang earned its harga kirim margin and holds what the store owes it; the
+  // store's parts cost it the harga kirim.
+  const own = async (storeId: string) =>
+    (await report(by, { report: 'balance', ...november, storeId })).body.tables;
+  const theGudang = await own(gudang);
+  expect(terms(theGudang[0])).toMatchObject({
+    'asset.stock': 500_000,
+    'asset.transit': 200_000,
+    'asset.gudang': 230_000,
+  });
+  expect(theGudang[2]!.total).toMatchObject({ values: [930_000], before: [1_000_000] });
+  expect(await profitOf(gudang)).toBe(30_000);
+  expect(await trialOf(gudang)).toMatchObject({
+    'acct.draw': [100_000, 0],
+    'acct.opening': [0, 1_000_000],
+  });
+  const theStore = await own(storeA);
+  expect(terms(theStore[0])).toMatchObject({ 'asset.stock': 110_000, 'asset.rusak': 110_000 });
+  expect(terms(theStore[1])).toMatchObject({ 'debt.gudang': 230_000 });
+  expect(theStore[2]!.total).toMatchObject({ values: [-10_000], before: [100_000] });
+  expect(await profitOf(storeA)).toBe(-110_000);
+  expect((await trialOf(storeA))['acct.opening']).toBeUndefined();
+});
+
 test('Neraca holds money, what customers owe, kasbon and stock against bills, DP and deposits', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, manager, line, report } = await setup();
