@@ -263,6 +263,16 @@ export async function runPull(
             .limit(limit + 1)
             .execute();
 
+    // The device asks from where it has applied everything: its pull cursor, which conflict
+    // detection (Rule 1) and rules weighing what it could have known offline read.
+    if (person === undefined && backfill === undefined && request.cursor > 0) {
+      await db
+        .updateTable('devices')
+        .set({ lastPullCursor: sql`GREATEST(last_pull_cursor, ${String(request.cursor)}::bigint)` })
+        .where('id', '=', identity.deviceId)
+        .execute();
+    }
+
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
     const ops = page.map(reconstructWireOp);

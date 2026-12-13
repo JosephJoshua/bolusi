@@ -151,12 +151,9 @@ export const transferReceivedRule: Rule = async (op, { db }) => {
   const state = await loadTransferState(db, op.tenantId, payload.transferId);
   if (state === undefined || state.toStoreId !== op.storeId) throw notFound(payload.transferId);
   requireOtherStore(state, 'fromStoreId', payload.fromStoreId);
-  // Received before the sender cancelled (by the receiving phone's clock): the parts are here.
-  if (state.cancelledAt !== null && op.timestamp >= state.cancelledAt) {
-    throw refuse('transferCancelled', {
-      details: { entityType: INVENTORY_TRANSFER_ENTITY, entityId: state.id },
-    });
-  }
+  // Received after the sender cancelled, on a phone that had not heard of it: the parts are here
+  // whatever either clock says, so the arrival stands and the Kiriman reads over for the sending
+  // owner to settle as arrived. A phone that knew of the cancel is not offered receiving.
   const lines = new Map(state.lines.map((line) => [line.itemId, line]));
   for (const line of payload.lines) {
     const sent = lines.get(line.itemId);

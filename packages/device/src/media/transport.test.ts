@@ -178,6 +178,35 @@ describe('error envelopes are carried VERBATIM as codes, never collapsed to a st
     }
   });
 
+  it('a request that never answers is cut at its deadline as a network-class failure', async () => {
+    // A link that takes the connection and then hangs held the upload forever: no backoff, no retry.
+    const signals: AbortSignal[] = [];
+    const hung = vi.fn(
+      (_input: string, init: RequestInit) =>
+        new Promise<Response>(() => {
+          signals.push(init.signal!);
+        }),
+    );
+    const transport = createFetchMediaTransport({
+      baseUrl: BASE,
+      deviceToken: async () => 'bdt_x',
+      fetchImpl: hung as unknown as typeof fetch,
+      timeoutMs: 20,
+    });
+    for (const call of [
+      () => transport.status('m-1'),
+      () => transport.putChunk('m-1', 0, new Uint8Array([1])),
+      () => transport.download('m-1'),
+      () => transport.matchesServerHash('m-1', 'a'.repeat(64)),
+    ]) {
+      const error = await call().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(MediaTransportError);
+      expect((error as MediaTransportError).code).toBeNull();
+    }
+    // The hung requests were aborted, not left open.
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+  });
+
   it('a body cut off after the status line is a network-class failure too', async () => {
     const cut = new Response(
       new ReadableStream({

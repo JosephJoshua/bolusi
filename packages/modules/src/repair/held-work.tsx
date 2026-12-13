@@ -1,4 +1,4 @@
-// "Catatan karyawan nonaktif" in Perlu dicek (owner decision 2026-12-09): changes someone made
+// "Catatan tertahan" in Perlu dicek (owner decision 2026-12-09): changes someone made
 // before they were deactivated or moved away, which reached the server only afterwards. The server
 // refused them and keeps them for the owner (server oplog/steps/departed.ts). Each person's changes
 // from one device are taken in ("Terima") or turned down ("Tolak") together, online, so a payment
@@ -60,9 +60,31 @@ export function heldLine(group: HeldWorkGroup, readAt: number): AttentionLine {
     value: tn('repair.attention.heldWork.count', { count: group.changes.length }),
     on: group.deviceName ?? tn('repair.attention.heldWork.unnamedDevice'),
     note: heldSummary(group),
-    meta: tn('repair.attention.heldWork.left', { time: attentionTime(group.leftAt, readAt) }),
+    meta: tn(
+      group.rightsChanged === true
+        ? 'repair.attention.heldWork.rightsChanged'
+        : group.rolesChanged === true
+          ? 'repair.attention.heldWork.rolesChanged'
+          : 'repair.attention.heldWork.left',
+      { time: attentionTime(group.leftAt, readAt) },
+    ),
     tone: 'text',
   };
+}
+
+/**
+ * Where the group's changes came from, and before what: their leaving, their role change, or the
+ * owner's edit of what their role may do.
+ */
+export function heldMade(group: HeldWorkGroup, readAt: number): string {
+  return tn(
+    group.rightsChanged === true
+      ? 'repair.attention.heldWork.madeBeforeRights'
+      : group.rolesChanged === true
+        ? 'repair.attention.heldWork.madeBeforeRoles'
+        : 'repair.attention.heldWork.made',
+    { device: heldLine(group, readAt).on ?? '', name: group.userName },
+  );
 }
 
 /** One held change as the owner reads it: what it was, the part and how many, its amount, when. */

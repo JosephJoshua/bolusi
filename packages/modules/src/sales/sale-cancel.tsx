@@ -5,6 +5,7 @@
 // what was paid waits to be given back: cash from the drawer here, the rest by an owner from Kas.
 import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
+import { standingAsk } from '../approvals/standing.js';
 import { useState } from 'react';
 
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
@@ -73,13 +74,19 @@ export function saleCancelStatus(
   sale: Pick<SaleRow, 'total' | 'settled' | 'cancelled' | 'returnedAmount' | 'lines'>,
   own: { readonly holds: boolean; readonly limit: number | null; readonly sells: boolean },
   request: Pick<ApprovalRow, 'status'> | null,
+  /**
+   * What the cancel counts against the refund limit, with what was already taken off and given
+   * back on the sale (approvalBasis `counted`); absent, only what it gives back.
+   */
+  counted?: number,
 ): SaleCancelStatus {
   if (sale.cancelled !== null) return 'cancelled';
   if (!sale.settled) return 'unavailable';
   // Every piece already came back by returns: nothing is left to cancel.
   if (sale.lines.every((line) => line.returned >= line.qty)) return 'unavailable';
   // What its returns already took off is not taken again.
-  if (own.holds && !asksApproval(own.holds, own.limit, sale.total - sale.returnedAmount)) {
+  const weighed = counted ?? sale.total - sale.returnedAmount;
+  if (own.holds && !asksApproval(own.holds, own.limit, weighed)) {
     return 'own';
   }
   if (!own.holds && !own.sells) return 'unavailable';
@@ -142,10 +149,11 @@ export function useSaleCancel(saleId: string): SaleCancel {
         : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
     `saleCancelAsks:${saleId}`,
   );
-  const request =
-    (requests.status === 'ready' ? requests.data : []).find(
-      (row) => row.mine && row.kind === SALES_APPROVAL_KIND.cancel,
-    ) ?? null;
+  const request = standingAsk(
+    requests.status === 'ready' ? requests.data : [],
+    SALES_APPROVAL_KIND.cancel,
+    money.limitOf,
+  );
   const cancelled = sale?.cancelled ?? null;
   // Money waits to be given back once the sale is cancelled or anything on it came back.
   const takenBack = cancelled !== null || (sale?.returns.length ?? 0) > 0;
@@ -165,8 +173,28 @@ export function useSaleCancel(saleId: string): SaleCancel {
     },
     `saleGiveBack:${saleId}:${cancelled === null ? 'standing' : 'cancelled'}:${String(sale?.returns.length ?? 0)}`,
   );
+  // A limited person's cancel is weighed as the rules weigh it: with what already came off the sale.
+  const weighed = useMoneyQuery(
+    async (rt) =>
+      sale === null || cancelled !== null || !holds || limit === null
+        ? undefined
+        : ((
+            await rt.approvals.query('approvalBasis', {
+              kind: SALES_APPROVAL_KIND.cancel,
+              input: { saleId: sale.id, reason: '-' },
+            })
+          ).rows[0]?.counted ?? undefined),
+    `saleCancelCounted:${saleId}:${String(sale?.returns.length ?? 0)}:${cancelled === null ? 'standing' : 'cancelled'}`,
+  );
   const status =
-    sale === null ? 'unavailable' : saleCancelStatus(sale, { holds, limit, sells }, request);
+    sale === null
+      ? 'unavailable'
+      : saleCancelStatus(
+          sale,
+          { holds, limit, sells },
+          request,
+          weighed.status === 'ready' ? weighed.data : undefined,
+        );
   const giveBack = owed.status === 'ready' ? owed.data : null;
   const back = useMoneyBack(saleId, `cancel:${String(sale?.returns.length ?? 0)}`);
   const withdraw = useWithdrawRequest(money.approvals, SALES_APPROVAL_KIND.cancel);
@@ -174,7 +202,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
     hint: tsales(status === 'own' ? 'sales.cancel.hint' : 'sales.cancel.hintAsk'),
     withdraw,
     askWithdraw:
-      status !== 'waiting' || request === null || withdraw.runner.busy
+      status !== 'waiting' || request === null || !request.mine || withdraw.runner.busy
         ? undefined
         : () => withdraw.ask({ id: request.id, status: 'waiting', amount: request.amount }),
     backBy: sale === null || cancelled !== null ? [] : back.lines(sale.total - sale.returnedAmount),

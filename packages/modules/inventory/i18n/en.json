@@ -1066,10 +1066,16 @@
     "new": "Ask for items",
     "qty": "{count} pcs",
     "asked": "Requested {date} by {name}",
+    "askedOn": "Requested {date}",
     "closed": {
       "sent": "Sent {date} by {name}",
       "declined": "Declined {date} by {name}",
       "withdrawn": "Withdrawn {date} by {name}"
+    },
+    "closedOn": {
+      "sent": "Sent {date}",
+      "declined": "Declined {date}",
+      "withdrawn": "Withdrawn {date}"
     },
     "state": {
       "waiting": "Waiting",
@@ -1089,6 +1095,7 @@
       "noneLow": "No items are running low.",
       "filled": "{count} items added.",
       "onHand": "{count} in stock here",
+      "there": "{count} at {store}",
       "send": "Send request",
       "pickStoreFirst": "Pick a store first.",
       "addPartFirst": "Add an item first.",

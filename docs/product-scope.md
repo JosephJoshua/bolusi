@@ -221,8 +221,10 @@ silent edits, and each one names who did it and what it was before.
   started it, and the servisan is recorded under whoever saves it. Drafts never
   sync.
 - **Blind cash count for staff** (Joseph, 2026-10-31): Kasir and Teknisi type
-  what they counted before they see "Seharusnya di laci" and the difference,
-  and may recount once before saving. Owners and managers see the expected
+  what they counted and never see "Seharusnya di laci" or the size of a
+  difference (stricter since 2026-12-12: a figure shown after the check let a
+  short drawer be counted away). The check says only "Pas" or "Tidak pas";
+  off, they may recount once before saving. Owners and managers see the expected
   amount up front. Kas does not add up today's takings for them, and taking
   out more than the drawer holds is not refused for them, since the refusal
   would reveal the figure a try at a time; the next count shows the gap.
@@ -733,8 +735,9 @@ Designed so a later warehouse is just another place stock moves between.
   supplier, the parts (from stock or Rusak) and the reason; the parts leave at
   once. Each part is later settled as replaced (good stock), refused (back
   where it was kept) or credited (a credit note that pays down a bill or is
-  held as supplier credit, recorded only by whoever records bills). Parts back
-  from a return or a cancelled transfer come in at the average buy price.
+  held as supplier credit, recorded only by whoever records bills). Parts a
+  supplier refused or replaced come back at what they left at (the server
+  prices them); parts back from a cancelled transfer come in at the average.
 - **Money back from a supplier ("Terima uang dari supplier", 2026-12-09):**
   whoever pays suppliers takes the store's credit with a supplier back as cash
   or a transfer into a drawer or bank account, from the supplier's page. It

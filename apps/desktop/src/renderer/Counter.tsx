@@ -965,9 +965,17 @@ function CounterPages({
                 ]
               : []),
             // Kas: the drawer, with Gaji for whoever reads pay or keeps kasbon and Absensi for
-            // owners and Manajer. One of them alone is a single item.
+            // owners and Manajer. One of them alone is a single item. With no drawer (a Gudang) the
+            // place is Gaji, as on the phone, so its name opens what it says.
             ...(kasItems.length > 1
-              ? [{ key: 'kasPlace', label: tm('money.kas.title'), icon: Banknote, items: kasItems }]
+              ? [
+                  {
+                    key: 'kasPlace',
+                    label: showsKas ? tm('money.kas.title') : tpay('pay.place.title'),
+                    icon: showsKas ? Banknote : HandCoins,
+                    items: kasItems,
+                  },
+                ]
               : kasItems),
             // Barang: the stock, with Belanja for whoever buys from suppliers and Kiriman for
             // whoever sends or receives parts between stores.

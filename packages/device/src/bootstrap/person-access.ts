@@ -678,7 +678,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         if (!(error instanceof SyncTransportError)) return 'failed';
         if (error.code === 'AUTH_INVALID_CREDENTIALS') return 'wrong';
         if (error.code === 'APPROVAL_PIN_NOT_SET') return 'notSet';
-        if (error.code === 'RATE_LIMITED') return 'locked';
+        if (error.code === 'APPROVAL_PIN_LOCKED') return 'locked';
         // No answer at all (a timeout, no connection) is offline; any other answer a failure.
         return error.status === null ? 'offline' : 'failed';
       }

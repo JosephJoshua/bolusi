@@ -1,13 +1,18 @@
 // A person's kasbon at a store: one balance, however many were handed out. Repayments pay the
 // oldest kasbon first, so what comes off the next payout is the agreed installment of each kasbon
 // still open, never more than the balance. Read by the queries and by the payout rule alike.
+// Money that came back beyond every kasbon (paid back on a phone that had not heard of a payout's
+// installment or a write-off) stays on record: the balance goes below zero, the store owes it back,
+// and Perlu dicek shows it until an owner sorts it out (`kasbonOverpaid`).
 import type { ReadonlyProjectionDb } from '@bolusi/core';
+import type { SignedOperation } from '@bolusi/schemas';
 
 import type { PayScope } from './commission.js';
+import { PAY_OP, WRITTEN_OFF } from './constants.js';
 import type { PayDatabase } from './schema.js';
 
 export interface AdvanceBalance {
-  /** Handed out less repaid, in rupiah; never below zero in practice (the rules keep it so). */
+  /** Handed out less repaid, in rupiah; below zero when more came back than was handed out. */
   readonly balance: number;
   /** What the next payout takes by default: the installments of the kasbon still open. */
   readonly installment: number;
@@ -47,6 +52,23 @@ export async function advanceBalance(
     balance += open;
     if (open > 0) installment += Math.min(open, Number(advance.installment));
   }
-  // Repaid beyond every kasbon (a cancelled kasbon after a repayment) is not a balance either way.
-  return { balance, installment: Math.min(installment, balance) };
+  // Repaid beyond every kasbon is owed back to the person.
+  return left > 0
+    ? { balance: -left, installment: 0 }
+    : { balance, installment: Math.min(installment, balance) };
+}
+
+/**
+ * Whether a repayment left the person's kasbon below zero once it was accepted: more came back than
+ * was handed out (`pay_kasbon.overpaid`). Read after the op is applied, as the server's checks are.
+ */
+export async function kasbonOverpaid(
+  db: ReadonlyProjectionDb<PayDatabase>,
+  op: Pick<SignedOperation, 'type' | 'tenantId' | 'storeId' | 'payload'>,
+): Promise<boolean> {
+  if (op.type !== PAY_OP.advanceSettled) return false;
+  const { userId, via } = op.payload as { userId: string; via: string };
+  if (via === WRITTEN_OFF) return false;
+  const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
+  return (await advanceBalance(db, scope, userId)).balance < 0;
 }

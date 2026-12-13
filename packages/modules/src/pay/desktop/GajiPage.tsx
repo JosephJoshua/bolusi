@@ -88,6 +88,7 @@ import {
   useAskedText,
   useStaffName,
   whenText,
+  kasbonFact,
 } from '../statement-view.js';
 
 import {
@@ -997,11 +998,7 @@ function KasbonHistory({
         <div className="flex flex-col gap-3">
           {/* Two columns across the pane, as on the phone. */}
           <FactGrid>
-            <Fact
-              label={tpay('pay.person.kasbon')}
-              value={formatMoney(kasbon.balance)}
-              testId={`${testId}.balance`}
-            />
+            <Fact {...kasbonFact(kasbon.balance)} testId={`${testId}.balance`} />
             {kasbon.balance > 0 ? (
               <Fact
                 label={tpay('pay.person.installment')}

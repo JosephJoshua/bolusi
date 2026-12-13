@@ -215,7 +215,11 @@ describe('an approval PIN opens a decision session; a sign-in PIN does not', () 
       expect((await decide(i % 2 === 0 ? other : w.counter, w.owner, '000000')).status).toBe(401);
     }
     // The budget is the person's, not a device's: a second device does not get five more.
-    expect((await decide(other, w.owner, APPROVAL)).status).toBe(429);
+    const locked = await decide(other, w.owner, APPROVAL);
+    expect(locked.status).toBe(429);
+    // Named apart from the device's request budget, so the prompt can say the PIN is locked.
+    expect(await errorCode(locked)).toBe('APPROVAL_PIN_LOCKED');
+    expect(locked.headers.get('Retry-After')).not.toBeNull();
   });
   test('a sign-in PIN later changed to the same digits leaves it counting as none', async () => {
     const w = await world();

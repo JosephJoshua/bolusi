@@ -1066,10 +1066,16 @@
     "new": "Minta barang",
     "qty": "{count} pcs",
     "asked": "Diminta {date} oleh {name}",
+    "askedOn": "Diminta {date}",
     "closed": {
       "sent": "Dikirim {date} oleh {name}",
       "declined": "Ditolak {date} oleh {name}",
       "withdrawn": "Dibatalkan {date} oleh {name}"
+    },
+    "closedOn": {
+      "sent": "Dikirim {date}",
+      "declined": "Ditolak {date}",
+      "withdrawn": "Dibatalkan {date}"
     },
     "state": {
       "waiting": "Menunggu",
@@ -1089,6 +1095,7 @@
       "noneLow": "Tidak ada barang yang hampir habis.",
       "filled": "{count} barang ditambahkan.",
       "onHand": "Stok di sini {count}",
+      "there": "Stok di {store} {count}",
       "send": "Kirim permintaan",
       "pickStoreFirst": "Pilih toko terlebih dahulu.",
       "addPartFirst": "Tambah barang terlebih dahulu.",

@@ -345,6 +345,28 @@ export default tseslint.config(
     },
   },
   {
+    // Where `bolusi/store-clock` does not reach: a test's today comes from the store clock too.
+    name: 'bolusi/test-store-day',
+    files: ['**/*.test.{ts,tsx,js}', '**/test/**', '**/e2e/**', '**/e2e-web/**'],
+    ignores: ['tooling/**'],
+    rules: { 'bolusi/test-store-day': 'error' },
+  },
+  {
+    // A PC screenshot rides out Chromium's one-off frame copy failure under xvfb (e2e/shoot.ts).
+    name: 'bolusi/e2e-shoot',
+    files: ['apps/desktop/e2e/**/*.ts'],
+    ignores: ['apps/desktop/e2e/shoot.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          property: 'screenshot',
+          message: 'Take PC screenshots with shoot(page, options) from e2e/shoot.ts.',
+        },
+      ],
+    },
+  },
+  {
     name: 'bolusi/app-typed',
     files: [
       'apps/server/src/**/*.ts',

@@ -39,6 +39,7 @@ import {
   ticketApprovalBasis,
   ticketBilled,
   ticketDiscounts,
+  ticketStepOpen,
 } from './rules.js';
 import type { RepairDatabase } from './schema.js';
 
@@ -51,6 +52,19 @@ function ticketRef(db: Kysely<never>, scope: ApprovalScope, ticketId: string) {
 
 function ticketTarget(input: { readonly ticketId: string }) {
   return { entityType: REPAIR_TICKET_ENTITY, entityId: input.ticketId };
+}
+
+/** Whether the servisan's `step` can still be taken at `at`, as its own rule holds it. */
+function stepOpen(step: Parameters<typeof ticketStepOpen>[2]) {
+  return (
+    db: Kysely<never>,
+    scope: ApprovalScope,
+    input: { readonly ticketId: string },
+    at: number,
+  ) => {
+    const ticket = ticketRef(db, scope, input.ticketId);
+    return ticketStepOpen(ticket.db, ticket.ref, step, at);
+  };
 }
 
 async function basisOf(db: Kysely<never>, scope: ApprovalScope, ticketId: string) {
@@ -165,6 +179,7 @@ export const repairApprovalKinds: ApprovalKinds = {
       return cancelDrop(basis, input.fee ?? basis.standard, await ticketDiscounts(at.db, at.ref));
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
+    open: stepOpen('cancel'),
   }),
   /**
    * A cancelled servisan's fee lowered afterwards, before anything is charged (Ubah biaya), by a
@@ -196,6 +211,7 @@ export const repairApprovalKinds: ApprovalKinds = {
       const at = ticketRef(db, scope, input.ticketId);
       return cancelFeeApprovalBasis(at.db, at.ref);
     },
+    open: stepOpen('cancelFee'),
   }),
   /**
    * The same Ubah biaya once the servisan is charged: the bill comes down to the fee as a cut off
@@ -231,6 +247,7 @@ export const repairApprovalKinds: ApprovalKinds = {
       });
       return fee === null || money === null ? null : `${fee}|${money}`;
     },
+    open: stepOpen('cancelFee'),
   }),
   /**
    * A handover taken back by a manager: counted, like a cancel, as the bill it puts back in play
@@ -251,6 +268,7 @@ export const repairApprovalKinds: ApprovalKinds = {
       return ticketBilled(at.db, at.ref);
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
+    open: stepOpen('undoHandover'),
   }),
   /**
    * Letting the phone go unpaid at handover, up to what is left to pay now: a permit the counter

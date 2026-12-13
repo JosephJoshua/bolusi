@@ -56,7 +56,7 @@ test('the owner reads a former cashier’s changes and takes them in', async ({ 
   await shoot(page, 'attention-held-open');
 
   await page.getByTestId('attention.heldWork.accept').click();
-  await expect(page.getByTestId('attention.heldWork')).toHaveCount(0);
+  await expect(row).toHaveCount(0);
   await expect(page.getByTestId('attention.toast')).toContainText('Selfina Ayomi');
   await shoot(page, 'attention-held-accepted');
 });
@@ -69,5 +69,23 @@ test('turning the changes down asks first', async ({ page }) => {
   await sheetUp(page, 'attention.heldWork.declineAsk');
   await shoot(page, 'attention-held-decline-ask');
   await page.getByTestId('attention.heldWork.declineAsk.confirm').click();
-  await expect(page.getByTestId('attention.heldWork')).toHaveCount(0);
+  await expect(
+    page.getByTestId('attention.heldWork.00000000-0000-4000-8000-0000000000a1'),
+  ).toHaveCount(0);
+});
+
+test('a sale made before the owner changed a cashier’s role waits beside a leaver’s work', async ({
+  page,
+}) => {
+  await openHeld(page);
+  const row = page.getByTestId('attention.heldWork.00000000-0000-4000-8000-0000000000a2');
+  await expect(row).toContainText('Maria Kambu');
+  await expect(row).toContainText('Jabatan diubah');
+  await shoot(page, 'attention-held-roles');
+  await row.click();
+  await sheetUp(page, 'attention.heldWork.open');
+  await expect(page.getByTestId('attention.heldWork.open')).toContainText(
+    'sebelum jabatannya diubah',
+  );
+  await shoot(page, 'attention-held-roles-open');
 });

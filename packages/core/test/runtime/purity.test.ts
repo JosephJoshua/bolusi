@@ -54,6 +54,7 @@ describe('the purity harness itself (T-11 — the guard must be watched going re
     const reached: string[] = [];
     const probes: { name: PoisonedGlobal; call: () => unknown }[] = [
       { name: 'Date.now', call: () => Date.now() },
+      // eslint-disable-next-line bolusi/test-store-day -- the guard must catch a bare clock read
       { name: 'new Date', call: () => new Date() },
       { name: 'Math.random', call: () => Math.random() },
       { name: 'fetch', call: () => globalThis.fetch('https://example.test') },
@@ -92,6 +93,7 @@ describe('the purity harness itself (T-11 — the guard must be watched going re
 describe('handlers are pure (04 §5.2)', () => {
   it.each([
     { name: 'Date.now()', onHandler: () => void Date.now() },
+    // eslint-disable-next-line bolusi/test-store-day -- the guard must catch a bare clock read
     { name: 'new Date()', onHandler: () => void new Date() },
     { name: 'Math.random()', onHandler: () => void Math.random() },
     { name: 'fetch()', onHandler: () => void globalThis.fetch('https://example.test') },

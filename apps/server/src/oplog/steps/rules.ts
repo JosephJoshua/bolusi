@@ -25,10 +25,45 @@ import { actingStoreOf, storeKindIn } from './scope.js';
 
 export type RuleOutcome = null | { readonly reason: string };
 
+/**
+ * Up to when the pushing device knew what the server held: the arrival of the first op of its store
+ * (or of every store) it had not pulled yet, less a moment; the server's clock when it had pulled
+ * everything. Its last push says nothing of this: a busy counter pushes each sale at once but pulls
+ * only now and then. A device whose pull was never recorded is judged by its last push, as before.
+ */
+export async function deviceKnewUntil(
+  db: TenantDb,
+  device: Pick<DeviceRecord, 'id' | 'storeId' | 'lastSyncAt' | 'lastPullCursor'>,
+  now: number,
+): Promise<number | null> {
+  if (device.lastSyncAt === null) return null;
+  if (device.lastPullCursor === 0) return device.lastSyncAt;
+  const first = await db
+    .selectFrom('operations')
+    .select('receivedAt')
+    .where('serverSeq', '>', String(device.lastPullCursor))
+    .where('deviceId', '!=', device.id)
+    .where((eb) =>
+      eb.or([
+        eb('storeId', 'is', null),
+        ...(device.storeId === null
+          ? []
+          : [eb('storeId', '=', device.storeId), eb('otherStoreId', '=', device.storeId)]),
+      ]),
+    )
+    .orderBy('serverSeq')
+    .limit(1)
+    .executeTakeFirst();
+  return first === undefined ? now : Number(first.receivedAt) - 1;
+}
+
 export async function checkRules(
   db: TenantDb,
   op: SignedOperation,
-  device: Pick<DeviceRecord, 'storeId'> & Partial<Pick<DeviceRecord, 'lastSyncAt'>>,
+  device: Pick<DeviceRecord, 'storeId'> & {
+    /** What the device knew up to ({@link deviceKnewUntil}); absent or null: never synced. */
+    readonly knewUntil?: number | null;
+  },
   registry: OpRegistry,
   lookup: AuthorLookup,
   crypto: CryptoPort,
@@ -47,8 +82,8 @@ export async function checkRules(
       db,
       // The server's clock, for a rule that must not take the author's clock on trust.
       receivedAt,
-      // When the device last heard from the server: what it may have known offline.
-      deviceSyncedAt: device.lastSyncAt ?? null,
+      // Up to when the device knew what the server held: what it may have known offline.
+      deviceSyncedAt: device.knewUntil ?? null,
       // Someone the op names (an assigned technician) must work at this store and hold the
       // permission there, by the server's directory: the same test the author passed.
       holdsPermission: async (userId, permissionId, options) => {

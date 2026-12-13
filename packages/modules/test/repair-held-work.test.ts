@@ -1,5 +1,5 @@
 /**
- * "Catatan karyawan nonaktif": what each held change is about, by the module that wrote it, and
+ * "Catatan tertahan": what each held change is about, by the module that wrote it, and
  * the row that says who, how many, on which device, and when they left.
  */
 import { storeTime } from '@bolusi/schemas';

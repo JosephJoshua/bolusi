@@ -11,6 +11,7 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 import { storeMonth, zUuid } from '@bolusi/schemas';
 
 import { advanceBalance } from './advances.js';
+import { userNames } from '../shared/user-names.js';
 import type { PayoutFigures } from './commands.js';
 import {
   commissionBalance,
@@ -600,4 +601,67 @@ export const kasbonBalancesQuery = {
   permission: PAY_PERMISSION.advances,
   input: kasbonBalancesInput,
   handler: kasbonBalancesHandler,
+} as const;
+
+export const repaymentsByIdInput = z.object({ ids: z.array(zUuid).max(200) }).strict();
+
+/** A kasbon repayment the server flagged, with what the person's kasbon reads now. */
+export interface FlaggedRepaymentRow {
+  readonly id: string;
+  readonly userId: string;
+  /** Their name on this device; null for someone it does not know. */
+  readonly name: string | null;
+  readonly amount: number;
+  /** The account it came into, or `salary` for a payout's installment. */
+  readonly via: string;
+  readonly createdBy: string;
+  readonly createdByName: string | null;
+  readonly createdAt: number;
+  readonly voidedAt: number | null;
+  /** The person's kasbon now: below zero while more came back than was handed out. */
+  readonly balance: number;
+}
+
+/** Repayments by id, for the ones the server flagged in Perlu dicek (`kasbonOverpaid`). */
+export const repaymentsByIdQuery = {
+  name: 'repaymentsById',
+  permission: PAY_PERMISSION.advances,
+  input: repaymentsByIdInput,
+  handler: async (
+    input: z.output<typeof repaymentsByIdInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<FlaggedRepaymentRow>> => {
+    if (input.ids.length === 0) return { rows: [], nextCursor: null };
+    const scope = scopeOf(qctx);
+    const found = await qctx.db
+      .selectFrom('payRepayments')
+      .select(['id', 'userId', 'amount', 'via', 'createdBy', 'createdAt', 'voidedAt'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('id', 'in', input.ids)
+      .execute();
+    const names = await userNames(
+      qctx.db,
+      found.flatMap((row) => [row.userId, row.createdBy]),
+    );
+    const balances = new Map<string, number>();
+    for (const userId of new Set(found.map((row) => row.userId))) {
+      balances.set(userId, (await advanceBalance(qctx.db, scope, userId)).balance);
+    }
+    return {
+      rows: found.map((row) => ({
+        id: row.id,
+        userId: row.userId,
+        name: names.get(row.userId) ?? null,
+        amount: Number(row.amount),
+        via: row.via,
+        createdBy: row.createdBy,
+        createdByName: names.get(row.createdBy) ?? null,
+        createdAt: Number(row.createdAt),
+        voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
+        balance: balances.get(row.userId) ?? 0,
+      })),
+      nextCursor: null,
+    };
+  },
 } as const;

@@ -32,6 +32,7 @@ import {
   sendBlocker,
   sendConsequence,
   sendLineCaption,
+  useAskedStoreStock,
   useAskStock,
   useFillFromLow,
 } from '../transfers/request-forms.js';
@@ -80,6 +81,7 @@ export function SendDialog({
   const low = useFillFromLow();
   const stores = useStores();
   const [draft, setDraft] = useState<SendDraft>(start);
+  const askedStock = useAskedStoreStock(draft, asking);
   const testId = asking ? 'inventory.desk.ask' : 'inventory.desk.send';
   const ready = canSend(draft);
   const answering = draft.requestId !== null;
@@ -166,7 +168,7 @@ export function SendDialog({
                     onChange={(qty) => setDraft(setSendQty(draft, line.itemId, qty))}
                     min={1}
                     max={MAX_MOVEMENT_QTY}
-                    hint={sendLineCaption(line, asking)?.text}
+                    hint={sendLineCaption(line, asking, askedStock)?.text}
                     testId={`${testId}.line.${line.itemId}.qty`}
                   />
                 </div>
@@ -322,14 +324,14 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
                   label={ti('inventory.transfer.settle.back')}
                   value={back}
                   onChange={(qty) => set('back', line.itemId, qty)}
-                  max={open - lost}
+                  max={open}
                   testId={`${testId}.line.${line.itemId}.back`}
                 />
                 <QtyField
                   label={ti('inventory.transfer.settle.lost')}
                   value={lost}
                   onChange={(qty) => set('lost', line.itemId, qty)}
-                  max={open - back}
+                  max={open}
                   testId={`${testId}.line.${line.itemId}.lost`}
                 />
               </div>

@@ -46,6 +46,7 @@ describe('HTTP error-code registry (api/00 §7)', () => {
         'PERSON_SESSION_INVALID',
         'APPROVAL_PIN_NOT_SET',
         'APPROVAL_PIN_WEAK',
+        'APPROVAL_PIN_LOCKED',
         'DECISION_PIN_REQUIRED',
         'AI_UNAVAILABLE',
         'AI_BUDGET_USED',

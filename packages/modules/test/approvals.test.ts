@@ -4,7 +4,7 @@
 // its control: the same step by someone allowed, or before the servisan moved on.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import { bindModulePort, DomainError, refusalKeyOf } from '@bolusi/core';
+import { bindModulePort, DomainError, limitOfAllowance, refusalKeyOf } from '@bolusi/core';
 import { formatMoney, initI18n } from '@bolusi/i18n';
 
 import approvalsEn from '../approvals/i18n/en.json' with { type: 'json' };
@@ -12,12 +12,15 @@ import approvalsId from '../approvals/i18n/id.json' with { type: 'json' };
 import { withdrawCopy } from '../src/approvals/decide.js';
 import { approvalKindKey } from '../src/approvals/i18n.js';
 import { approvalKinds } from '../src/index.js';
+import type { ApprovalRow } from '../src/approvals/queries.js';
 import { registerApprovalsCatalog } from '../src/approvals/i18n.js';
 import { describeRepairApproval } from '../src/repair/approval-copy.js';
 import { repairModule } from '../src/repair/manifest.js';
 import { cancelFeeRequest } from '../src/repair/cancel-fee-ask.js';
 import { cancelRoom } from '../src/repair/queries.js';
 import { tn } from '../src/repair/i18n.js';
+import { repairAbilities, ticketActions } from '../src/repair/flows.js';
+import { holdsStep, standingAsk } from '../src/approvals/standing.js';
 import {
   accessoriesBack,
   intake,
@@ -426,6 +429,66 @@ describe('a cancel asked for by the counter', () => {
     expect(mine.rows).toMatchObject([{ id: requestId, status: 'rejected', mine: true }]);
     const owners = await h.approvalsQuery('approvalRequests', { mine: true }, h.storeOwnerId);
     expect(owners.rows).toEqual([]);
+  });
+});
+
+describe('an ask for a step the servisan no longer allows', () => {
+  test('is refused when asked, not left waiting for an approval that cannot run', async () => {
+    h = await openRepairHarness(9515);
+    const ticketId = await repaired(h);
+    await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+    // Taken back the same day: in the store again, but once handed over it is never cancelled.
+    await h.run('undoHandover', { ticketId, reason: 'Salah servisan' }, h.storeOwnerId);
+    await refused(
+      ask(h, 'repair.cancel', { ticketId, reason: 'Batal' }, h.cashierId),
+      'approvals.refusal.targetNotFound',
+    );
+    // Nothing to take back now that it is in the store.
+    await refused(
+      ask(h, 'repair.undoHandover', { ticketId, reason: 'Salah' }, h.managerId),
+      'approvals.refusal.targetNotFound',
+    );
+    // Not cancelled, so there is no fee to change.
+    await expect(
+      ask(h, 'repair.cancelFee', { ticketId, fee: 0, reason: 'Kenal' }, h.managerId),
+    ).rejects.toMatchObject({ code: 'ENTITY_NOT_FOUND' });
+    // Control: an open servisan's cancel is asked as before.
+    const other = await openTicket(h, { customer: { name: 'Yakob Wenda', phone: '081299990000' } });
+    await ask(h, 'repair.cancel', { ticketId: other, reason: 'Batal' }, h.cashierId);
+  });
+
+  test('the servisan page stops offering a step already asked of someone else', async () => {
+    const at = await openRepairHarness(9516);
+    h = at;
+    const ticketId = await openTicket(at);
+    await ask(at, 'repair.cancel', { ticketId, reason: 'Batal' }, at.cashierId);
+    const point = at.runtime.commands.enforcementPoint;
+    const identity = (userId: string) => ({
+      tenantId: at.tenantId,
+      storeId: at.storeId,
+      deviceId: at.deviceId,
+      userId,
+    });
+    const limitOf = (userId: string) => (id: string) =>
+      limitOfAllowance(point.allowance(identity(userId), id));
+    const waitingFor = async (userId: string) =>
+      (await at.approvalsQuery('approvalRequests', { targetId: ticketId }, userId)).rows
+        .filter((row) => holdsStep(row, limitOf(userId)))
+        .map((row) => row.kind);
+    const row = await ticket(at, ticketId);
+    const offered = (userId: string, asks: readonly string[]) =>
+      ticketActions(
+        row,
+        repairAbilities((id) => point.hasPermission(identity(userId), id), limitOf(userId)),
+        userId,
+        at.now(),
+        null,
+        asks,
+      );
+    expect(offered(at.cashierId, await waitingFor(at.cashierId))).not.toContain('cancel');
+    expect(offered(at.cashierId, [])).toContain('cancel');
+    // Whoever may answer it still cancels from the page.
+    expect(offered(at.storeOwnerId, await waitingFor(at.storeOwnerId))).toContain('cancel');
   });
 });
 
@@ -1091,4 +1154,40 @@ test('every approval kind has a name in both catalogs, as Persetujuan lists it',
     expect(approvalsId.kind, kind).toHaveProperty(key);
     expect(approvalsEn.kind, kind).toHaveProperty(key);
   }
+});
+
+describe('the ask a step stands on', () => {
+  const row = (patch: Partial<ApprovalRow>): ApprovalRow =>
+    ({
+      id: 'r',
+      kind: 'sales.return',
+      status: 'waiting',
+      mine: false,
+      canDecide: false,
+      counted: 50_000,
+      limitedBy: 'money.refund',
+      ...patch,
+    }) as ApprovalRow;
+  const noLimit = () => null;
+
+  test('another’s waiting ask holds the step for whoever cannot answer it', () => {
+    const theirs = row({ id: 'theirs' });
+    expect(standingAsk([theirs], 'sales.return', noLimit)?.id).toBe('theirs');
+    // An owner who may answer it is not held.
+    expect(standingAsk([row({ canDecide: true })], 'sales.return', noLimit)).toBeNull();
+    // A Manajer whose limit it is beyond is.
+    expect(
+      standingAsk([row({ id: 'big', canDecide: true })], 'sales.return', () => 30_000)?.id,
+    ).toBe('big');
+  });
+
+  test('one’s own waiting ask comes first, then another’s, then one’s own answered one', () => {
+    const rejected = row({ id: 'mine-old', mine: true, status: 'rejected' });
+    const theirs = row({ id: 'theirs' });
+    expect(standingAsk([rejected, theirs], 'sales.return', noLimit)?.id).toBe('theirs');
+    expect(standingAsk([rejected], 'sales.return', noLimit)?.id).toBe('mine-old');
+    const waiting = row({ id: 'mine', mine: true });
+    expect(standingAsk([theirs, waiting], 'sales.return', noLimit)?.id).toBe('mine');
+    expect(standingAsk([theirs], 'sales.cancel', noLimit)).toBeNull();
+  });
 });
