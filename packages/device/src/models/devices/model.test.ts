@@ -89,8 +89,8 @@ describe('the block confirmation', () => {
   });
 
   test('every failure has its own words', () => {
-    const messages = (['offline', 'denied', 'rateLimited', 'unexpected'] as const).map(
-      devicesFailureMessage,
+    const messages = (['offline', 'denied', 'rateLimited', 'unexpected'] as const).map((reason) =>
+      devicesFailureMessage(reason),
     );
     expect(new Set(messages).size).toBe(4);
   });
