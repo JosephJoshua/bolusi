@@ -530,9 +530,19 @@ export function AttentionList({
               {opens.length === 0 ? null : (
                 <Section
                   first={groups.length === 0}
-                  title={tn('repair.attention.elsewhere')}
+                  title={tn(
+                    groups.length === 0
+                      ? 'repair.attention.stillWaiting'
+                      : 'repair.attention.elsewhere',
+                  )}
                   testID={`${testID}.lists`}
                 >
+                  {/* Only the lists wait: one quiet line says nothing else does, as on the PC. */}
+                  {groups.length === 0 ? (
+                    <Text style={styles.onlyLists} testID={`${testID}.onlyLists`}>
+                      {tn('repair.attention.onlyLists')}
+                    </Text>
+                  ) : null}
                   <Rows style={bleedMargins(bleed)}>
                     {opens.map((list) => (
                       <CountRow
@@ -884,6 +894,7 @@ const styles = StyleSheet.create({
   // What it is on is context, muted; the reason after it is what the owner reads, in text colour.
   on: { ...type.bodySm, color: color.textMuted },
   note: { ...type.bodySm, color: color.text },
+  onlyLists: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   noteWarns: { color: color.warning, fontWeight: '600' },
   meta: { ...type.caption, color: color.textMuted },
   // "Lihat semua" on the rows' left edge (past the button's own padding), "Tandai semua" at the

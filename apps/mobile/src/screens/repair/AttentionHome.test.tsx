@@ -186,6 +186,8 @@ describe('Perlu dicek', () => {
     // The counter asked it: theirs to wait on, not to answer.
     const counter = await mount(h, h.cashierId, { refused: 2 });
     expect(counter.query(`attention.request.${requestId}`)).toBeNull();
+    // Only the lists wait for them: one quiet line says so, over "Masih menunggu".
+    expect(text(counter, 'attention.onlyLists')).toBe(tn('repair.attention.onlyLists'));
     counter.unmount();
 
     const other = vi.fn();
