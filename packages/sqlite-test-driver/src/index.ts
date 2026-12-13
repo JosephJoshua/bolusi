@@ -44,7 +44,21 @@ function normalizeRow(row: Record<string, unknown>): DbRow {
   return normalized;
 }
 
+let observer: ((sql: string) => void) | null = null;
+
+/**
+ * Calls `observe` with the text of every statement any driver runs until the returned function is
+ * called, so a test can check the plan of each read the real code makes.
+ */
+export function observeStatements(observe: (sql: string) => void): () => void {
+  observer = observe;
+  return () => {
+    observer = null;
+  };
+}
+
 function runStatement(statement: Statement, params: readonly DbValue[]): DbQueryResult {
+  observer?.(statement.source);
   if (statement.reader) {
     const rows = statement.all(...(params as unknown[])) as Record<string, unknown>[];
     return { rows: rows.map(normalizeRow), rowsAffected: 0, insertId: null };

@@ -17,7 +17,7 @@ import type { DeviceInfo, PullRequest, PullResponse, SignedOperation } from '@bo
 import { openFileDriver } from '@bolusi/sqlite-test-driver';
 import { nodeColumnAead } from '@bolusi/test-support';
 
-import { repairModule } from '../src/repair/index.js';
+import { ALL_MODULES } from '../src/index.js';
 
 const DEVICES_DIRECTORY_VERSION = 1;
 
@@ -64,9 +64,10 @@ export async function openFreshDevice(directory: string) {
     location: directory,
   });
   await runClientMigrations(conn.driver, { now: () => Date.now() });
-  const registry = registerModules([
-    repairModule as unknown as AnyModuleDefinition<ClientDatabase>,
-  ]);
+  // Every module the app registers, so each pulled op folds as it does on a real device.
+  const registry = registerModules(
+    ALL_MODULES as unknown as readonly AnyModuleDefinition<ClientDatabase>[],
+  );
   const engine = createProjectionEngine(conn.db, registry.projections);
   const search = new SearchIndexCache(engine.invalidation);
   return { conn, engine, search };
