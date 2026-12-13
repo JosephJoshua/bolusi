@@ -181,6 +181,14 @@ describe('derived error and rejection copy (07-i18n §4.2, §4.3)', () => {
     expect(translateRejection('RULE_VIOLATED', null)).toBe(t('core.rejection.RULE_VIOLATED'));
   });
 
+  it('a change kept for the owner says so, so nobody records it twice', () => {
+    initI18n({ locale: 'id' });
+    expect(translateRejection('PERMISSION_DENIED', 'core.refusal.heldForOwner')).toBe(
+      t('core.refusal.heldForOwner'),
+    );
+    expect(t('core.refusal.heldForOwner')).not.toBe(t('core.rejection.PERMISSION_DENIED'));
+  });
+
   it('renders UNEXPECTED and logs for an unknown error code', () => {
     const warn = withSpyLogger('id');
     expect(translateErrorCode('NOT_A_REAL_CODE')).toBe(t('core.errors.UNEXPECTED'));
