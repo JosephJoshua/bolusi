@@ -1,6 +1,6 @@
-// Blob storage for assembled media (api/03-media §6). The `BlobStore` interface is the seam an
-// S3/MinIO backend drops behind in v1 (roadmap); v0 ships `LocalDiskBlobStore` — server-local
-// disk under `MEDIA_STORAGE_DIR`, keys server-generated as `t/{tenantId}/m/{mediaId}` (§6). No
+// Blob storage for assembled media (api/03-media §6). Two backends: `LocalDiskBlobStore` here —
+// server-local disk under `MEDIA_STORAGE_DIR` — and `S3BlobStore` (s3.ts) for a bucket; keys are
+// server-generated as `t/{tenantId}/m/{mediaId}` (§6). No
 // client input ever reaches a filesystem path: the only client-controlled path parts are the
 // UUID-validated `:id` and the range-checked `:index`, and neither is concatenated into a key
 // (security-guide §7.1). This class ALSO refuses a traversing key defensively — the write-once
@@ -149,7 +149,7 @@ export class LocalDiskBlobStore implements BlobStore {
 }
 
 /** Consume a blob stream into bytes. A photo is ≤ 300 KiB and a clip ≤ 48 MiB, so buffering the
- *  download body is bounded; the streaming BlobStore interface is kept for an S3/MinIO backend. */
+ *  download body is bounded; the stores themselves stream. */
 export async function streamToBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];

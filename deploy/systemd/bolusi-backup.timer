@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Bolusi backup, 03:00 in Papua (WIT), after the stores close
+
+[Timer]
+OnCalendar=*-*-* 18:00:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

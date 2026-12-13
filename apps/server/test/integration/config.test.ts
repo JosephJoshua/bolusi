@@ -13,6 +13,27 @@ describe('loadConfig', () => {
     });
   });
 
+  test('an empty value is unset, as an env file with blank optional lines writes them', () => {
+    const config = loadConfig({
+      DATABASE_URL: 'postgres://x',
+      PORT: '',
+      ALERT_URL: '',
+      AI_GEMINI_API_KEY: '',
+      AI_RP_PER_USD: '',
+    });
+    expect(config).toEqual({ databaseUrl: 'postgres://x', port: 3000, secureCookies: true });
+    expect(() => loadConfig({ DATABASE_URL: '' })).toThrow(/DATABASE_URL/);
+  });
+
+  test('takes an https ALERT_URL only', () => {
+    expect(
+      loadConfig({ DATABASE_URL: 'postgres://x', ALERT_URL: 'https://ntfy.sh/t' }).alertUrl,
+    ).toBe('https://ntfy.sh/t');
+    expect(() =>
+      loadConfig({ DATABASE_URL: 'postgres://x', ALERT_URL: 'http://ntfy.sh/t' }),
+    ).toThrow(/ALERT_URL/);
+  });
+
   test('coerces a PORT string to an integer', () => {
     const config = loadConfig({ DATABASE_URL: 'postgres://x', PORT: '8080' });
     expect(config.port).toBe(8080);
