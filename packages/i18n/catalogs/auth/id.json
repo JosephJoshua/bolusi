@@ -291,11 +291,11 @@
       "caption": "Bolusi terbuka otomatis saat komputer dinyalakan."
     },
     "language": {
-      "caption": "Berlaku untuk semua orang di komputer ini."
+      "caption": "Berlaku untuk semua orang di perangkat ini."
     },
     "media": {
       "title": "Kamera dan mikrofon",
-      "caption": "Untuk foto dan video kepemilikan di komputer ini.",
+      "caption": "Untuk foto nota, foto HP, dan video kepemilikan.",
       "camera": "Kamera",
       "microphone": "Mikrofon",
       "unnamedCamera": "Kamera {number}",
@@ -1347,6 +1347,7 @@
     "deviceNamePlaceholder": "Contoh: Chrome di laptop",
     "nameDeviceFirst": "Beri nama browser ini terlebih dahulu.",
     "signOut": "Keluar",
+    "thisBrowser": "Browser ini",
     "signOutTitle": "Keluar dari browser ini?",
     "signOutMessage": "Data Bolusi di sini akan dihapus. Untuk membukanya lagi, masuk dengan nama akun dan kata sandi.",
     "signOutUnsent": "{count} perubahan belum terkirim dan akan hilang.",

@@ -12,9 +12,13 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     viewport: { width: 1366, height: 768 },
-    // A machine with its own Chromium (a cloud box) names it here instead of installing one.
-    ...(process.env['BOLUSI_CHROMIUM'] === undefined
-      ? {}
-      : { launchOptions: { executablePath: process.env['BOLUSI_CHROMIUM'] } }),
+    launchOptions: {
+      // A webcam that is always there and always allowed: Chromium's test pattern.
+      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+      // A machine with its own Chromium (a cloud box) names it here instead of installing one.
+      ...(process.env['BOLUSI_CHROMIUM'] === undefined
+        ? {}
+        : { executablePath: process.env['BOLUSI_CHROMIUM'] }),
+    },
   },
 });

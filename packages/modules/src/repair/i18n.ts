@@ -808,6 +808,7 @@ export const REPAIR_KEYS = [
   'repair.paper.phoneHint',
   'repair.printer.title',
   'repair.printer.hint',
+  'repair.printer.hintBrowser',
   'repair.printer.printer',
   'repair.printer.refresh',
   'repair.printer.none',

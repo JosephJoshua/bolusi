@@ -130,6 +130,7 @@ export function SettingsPage({
   initialPage = 'account',
   onOpenSetup,
   onRegisterLeaveGuard,
+  inBrowser = false,
 }: {
   readonly person: CounterPerson;
   /**
@@ -148,6 +149,8 @@ export function SettingsPage({
   readonly onOpenSetup?: (() => void) | undefined;
   /** Lets the app's own navigation ask before leaving Settings with unsaved changes. */
   readonly onRegisterLeaveGuard?: ((guard: LeaveGuard | null) => void) | undefined;
+  /** The web app: "Komputer ini" is "Browser ini". */
+  readonly inBrowser?: boolean;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
   const repair = useMemo(
@@ -164,6 +167,7 @@ export function SettingsPage({
   const cashRounding = sales !== null && managesCashRounding(sales);
   const pakets = sales !== null && managesPakets(sales) && runtime.inventory !== undefined;
   const { staff, staffPins, devices, aiLimits } = access;
+  const thisDevice = t(inBrowser ? 'auth.web.thisBrowser' : 'auth.pc.settings.thisPc');
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
   const groups = useMemo((): readonly SectionNavGroup<SettingsPageKey>[] => {
@@ -283,7 +287,7 @@ export function SettingsPage({
         key: 'computer',
         part: t('core.settings.thisDevice'),
         title: null,
-        items: [{ value: 'computer', label: t('auth.pc.settings.thisPc') }],
+        items: [{ value: 'computer', label: thisDevice }],
       },
     ];
     // Tim's Karyawan holds the colleagues' pages, under no heading of their own; Pengaturan the rest.
@@ -297,6 +301,7 @@ export function SettingsPage({
       .filter((group) => group.items.length > 0);
   }, [
     scope,
+    thisDevice,
     staff,
     staffPins,
     devices,
@@ -370,7 +375,9 @@ export function SettingsPage({
               access={access}
               sales={sales}
               onDirtyChange={onDirtyChange}
-              onOpenSetup={onOpenSetup}
+              // The setup guide sets up a counter PC: its printer, camera and start with Windows.
+              onOpenSetup={inBrowser ? undefined : onOpenSetup}
+              thisDevice={thisDevice}
             />
           </div>
         </div>
@@ -396,6 +403,7 @@ function Page({
   sales,
   onDirtyChange,
   onOpenSetup,
+  thisDevice,
 }: {
   readonly page: SettingsPageKey;
   readonly person: CounterPerson;
@@ -403,6 +411,8 @@ function Page({
   readonly sales: SalesRuntime | null;
   readonly onDirtyChange: (dirty: boolean) => void;
   readonly onOpenSetup: (() => void) | undefined;
+  /** "Komputer ini", or "Browser ini" in the web app. */
+  readonly thisDevice: string;
 }): React.JSX.Element | null {
   const runtime = useRepairRuntime();
   switch (page) {
@@ -490,6 +500,7 @@ function Page({
           onRename={access.renameDevice}
           onChooseLocale={access.chooseLocale}
           onOpenSetup={onOpenSetup}
+          title={thisDevice}
         />
       );
     default:
@@ -508,17 +519,19 @@ function ComputerPanel({
   onRename,
   onChooseLocale,
   onOpenSetup,
+  title,
 }: {
   readonly device: SettingsAccess['device'];
   readonly onRename: SettingsAccess['renameDevice'];
   readonly onChooseLocale: SettingsAccess['chooseLocale'];
   readonly onOpenSetup: (() => void) | undefined;
+  readonly title: string;
 }): React.JSX.Element {
   const version = useAppVersion();
   const [renaming, setRenaming] = useState(false);
   return (
     <SettingsPanel
-      title={t('auth.pc.settings.thisPc')}
+      title={title}
       actions={
         onOpenSetup === undefined ? undefined : (
           <Button

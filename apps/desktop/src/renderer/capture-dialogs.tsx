@@ -79,8 +79,14 @@ export async function hasWebcam(): Promise<boolean> {
 export const hasTouch = (): boolean =>
   typeof window.matchMedia === 'function' && window.matchMedia('(any-pointer: coarse)').matches;
 
-/** `handoff` is the desktop app's phone handoff; without it (a plain browser) there is none. */
-export function createCaptureDialogs(handoff?: HandoffBridge): CaptureDialogs {
+/**
+ * `handoff` is the phone handoff, where there is a core to pair through. `filesAlways`: the web app,
+ * used away from the store, offers a saved picture beside the webcam, not only when it has none.
+ */
+export function createCaptureDialogs(
+  handoff?: HandoffBridge,
+  { filesAlways = false }: { readonly filesAlways?: boolean } = {},
+): CaptureDialogs {
   const phone = handoff === undefined ? null : new PhoneLinkStore(handoff);
   const phoneAvailable = handoff?.available().catch(() => false) ?? Promise.resolve(false);
   /** Offer the phone only once there is a server to pair through. */
@@ -225,17 +231,20 @@ export function createCaptureDialogs(handoff?: HandoffBridge): CaptureDialogs {
         data-testid="desktop.usePhone"
       />
     );
+  const fromFile = (): React.JSX.Element => (
+    <Button
+      label={t('core.camera.fromFile')}
+      icon={FileImage}
+      variant="text"
+      onClick={() => void pickPhotoFile().then(keepPicture, () => undefined)}
+      data-testid="desktop.camera.file"
+    />
+  );
   // No webcam, or Windows refused it: a store phone, or a photo saved on this PC.
   const photoFallback = (): React.JSX.Element => (
     <>
       {usePhone()}
-      <Button
-        label={t('core.camera.fromFile')}
-        icon={FileImage}
-        variant="text"
-        onClick={() => void pickPhotoFile().then(keepPicture, () => undefined)}
-        data-testid="desktop.camera.file"
-      />
+      {fromFile()}
     </>
   );
 
@@ -280,6 +289,7 @@ export function createCaptureDialogs(handoff?: HandoffBridge): CaptureDialogs {
         <CameraDialog
           open={current?.via === 'pc' && current.kind === 'photo'}
           fallback={photoFallback()}
+          aside={filesAlways ? fromFile() : undefined}
           title={current?.title ?? ''}
           onUse={keepPhoto}
           onClose={close}

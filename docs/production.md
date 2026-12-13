@@ -2,7 +2,8 @@
 
 One Ubuntu 24.04 VPS (2 vCPU, 4 GB, Jakarta or Singapore) runs everything. The kit is in `deploy/`.
 
-- **Caddy** ends TLS for `api.bolusi.id` and `bolusi.id` and passes both to the server.
+- **Caddy** ends TLS for `api.bolusi.id`, `bolusi.id` and `app.bolusi.id` (the back office in a
+  browser) and passes all three to the server.
 - **systemd** runs the server (`bolusi-server`), restarts it when it stops, and alerts after five
   crashes in five minutes.
 - **PostgreSQL 16** runs on the same machine, reachable from localhost only.
@@ -16,7 +17,7 @@ One Ubuntu 24.04 VPS (2 vCPU, 4 GB, Jakarta or Singapore) runs everything. The k
 ## What the owner sets up
 
 1. A VPS with Ubuntu 24.04 and SSH access as root.
-2. DNS A records for `api.bolusi.id` and `bolusi.id` pointing at the VPS.
+2. DNS A records for `api.bolusi.id`, `bolusi.id` and `app.bolusi.id` pointing at the VPS.
 3. Two buckets with their own access keys at S3-compatible providers, such as Cloudflare R2 or
    Backblaze B2. Use one bucket for media and one for backups, ideally at a different provider
    than the VPS. Turn on object versioning or lock (30 days) for the backup bucket, so a

@@ -8,7 +8,7 @@ import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import { demoRepairRuntime } from '../src/repair/demo.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
-import { DESK_PAPERS } from '../src/repair/paper.js';
+import { PC_PAPERS } from '../src/repair/paper.js';
 import type { RepairPrinting, SlipOutput } from '../src/repair/runtime.js';
 import { outputSlip, outputTestPage } from '../src/repair/slip-output.js';
 
@@ -59,9 +59,7 @@ describe('outputSlip', () => {
     const { runtime, printing, sent } = await setup(PAPER_PRESETS.continuous_half, false);
     const ticket = (await runtime.query('listTickets', {})).rows[0]!;
     const detail = (await runtime.query('getTicket', { ticketId: ticket.id })).rows[0]!;
-    expect(await outputSlip(runtime, printing, detail, 'intake', DESK_PAPERS, 'print')).toBe(
-      'done',
-    );
+    expect(await outputSlip(runtime, printing, detail, 'intake', PC_PAPERS, 'print')).toBe('done');
     expect(sent().document.reference).toBe(detail.ticketNumber);
     expect(sent().paper).toEqual(PAPER_PRESETS.continuous_half);
     expect(sent().html).toContain(detail.ticketNumber);
@@ -71,8 +69,8 @@ describe('outputSlip', () => {
     const { runtime, printing, output } = await setup(PAPER_PRESETS.a4, false);
     const ticket = (await runtime.query('listTickets', {})).rows[0]!;
     const detail = (await runtime.query('getTicket', { ticketId: ticket.id })).rows[0]!;
-    await outputSlip(runtime, printing, detail, 'intake', DESK_PAPERS, 'print');
-    await outputSlip(runtime, printing, detail, 'intake', DESK_PAPERS, 'share');
+    await outputSlip(runtime, printing, detail, 'intake', PC_PAPERS, 'print');
+    await outputSlip(runtime, printing, detail, 'intake', PC_PAPERS, 'share');
     const [printed, shared] = output.mock.calls.map(([slip]) => slip);
     expect(printed!.document.copies).toEqual(['Untuk toko', 'Untuk pelanggan']);
     expect(shared!.document.copies).toEqual(['Untuk pelanggan']);
@@ -89,16 +87,14 @@ describe('outputSlip', () => {
     );
     const warn = vi.spyOn(runtime.diagnostics, 'warn');
     const before = detail.slipPrints.intake;
-    expect(await outputSlip(runtime, printing, detail, 'intake', DESK_PAPERS, 'print')).toBe(
-      'done',
-    );
+    expect(await outputSlip(runtime, printing, detail, 'intake', PC_PAPERS, 'print')).toBe('done');
     // Not silent: the lost log is written down where a support person can find it.
     expect(warn).toHaveBeenCalledWith('printed slip could not be logged', {
       ticketId: detail.id,
       slip: 'intake',
       error: 'disk full',
     });
-    await outputSlip(runtime, printing, detail, 'intake', DESK_PAPERS, 'print');
+    await outputSlip(runtime, printing, detail, 'intake', PC_PAPERS, 'print');
     const second = output.mock.calls[1]![0].document;
     // The lost log still counts: this is the reprint after `before + 1` earlier prints.
     expect(second.meta).toContain(before === 0 ? 'Cetak ulang' : `Cetak ulang ke-${before + 1}`);
@@ -108,7 +104,7 @@ describe('outputSlip', () => {
     const on = await setup(PAPER_PRESETS.continuous_half, true);
     const ticket = (await on.runtime.query('listTickets', {})).rows[0]!;
     const detail = (await on.runtime.query('getTicket', { ticketId: ticket.id })).rows[0]!;
-    await outputSlip(on.runtime, on.printing, detail, 'intake', DESK_PAPERS, 'print');
+    await outputSlip(on.runtime, on.printing, detail, 'intake', PC_PAPERS, 'print');
     const mono = on.sent().document.header.logo?.mono;
     expect(mono).not.toBeNull();
     expect(mono!.dots).toContain(1);
@@ -117,13 +113,13 @@ describe('outputSlip', () => {
     expect(mono!.height).toBeLessThanOrEqual(36);
 
     const off = await setup(PAPER_PRESETS.continuous_half, false);
-    await outputSlip(off.runtime, off.printing, detail, 'intake', DESK_PAPERS, 'print');
+    await outputSlip(off.runtime, off.printing, detail, 'intake', PC_PAPERS, 'print');
     expect(off.sent().document.header.logo?.mono).toBeNull();
     expect(off.decodeImage).not.toHaveBeenCalled();
 
     // Plain paper prints the picture itself; no dots needed.
     const a4 = await setup(PAPER_PRESETS.a4, true);
-    await outputSlip(a4.runtime, a4.printing, detail, 'intake', DESK_PAPERS, 'print');
+    await outputSlip(a4.runtime, a4.printing, detail, 'intake', PC_PAPERS, 'print');
     expect(a4.sent().document.header.logo?.dataUri).toMatch(/^data:/);
     expect(a4.sent().document.header.logo?.mono).toBeNull();
   });
@@ -133,7 +129,7 @@ describe('outputTestPage', () => {
   it('prints the store header and the paper name, and logs nothing on any servisan', async () => {
     const { runtime, printing, sent } = await setup(PAPER_PRESETS.a5, false);
     const run = vi.spyOn(runtime, 'run');
-    expect(await outputTestPage(runtime, printing, DESK_PAPERS)).toBe('done');
+    expect(await outputTestPage(runtime, printing, PC_PAPERS)).toBe('done');
     const doc = sent().document;
     expect(doc.title).toBe('HALAMAN UJI');
     expect(doc.reference).toBe('A5');
@@ -145,7 +141,7 @@ describe('outputTestPage', () => {
 
   it('falls back to the first paper this device can print when the saved one is not among them', async () => {
     const { runtime, printing, sent } = await setup(PAPER_PRESETS.a4_landscape, false);
-    await outputTestPage(runtime, printing, DESK_PAPERS);
+    await outputTestPage(runtime, printing, PC_PAPERS);
     expect(sent().paper).toEqual(PAPER_PRESETS.continuous_half);
   });
 });

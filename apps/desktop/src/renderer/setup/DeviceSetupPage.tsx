@@ -4,7 +4,7 @@
 // blocks: "Nanti saja" ends it, and a PC without a printer keeps saying so in the title bar.
 import { t } from '@bolusi/i18n';
 import {
-  DESK_PAPERS,
+  deskPapers,
   paperLabel,
   PrintSettings,
   STORE_BASIC_KEY,
@@ -176,7 +176,7 @@ function Ready({
   readonly onOpenSetting: (setting: StoreBasicSetting) => void;
 }): React.JSX.Element {
   const printing = useRepairRuntime().printing;
-  const { paper } = useDevicePaper(printing, DESK_PAPERS);
+  const { paper } = useDevicePaper(printing, deskPapers(printing));
   const { state } = useDevicePrinters(printing?.printers);
   const chosen =
     state.kind === 'ready' ? (state.printers.find((p) => p.name === state.chosen) ?? null) : null;

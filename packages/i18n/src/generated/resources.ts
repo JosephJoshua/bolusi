@@ -597,10 +597,10 @@ const source = {
           label: 'Buka saat Windows menyala',
           caption: 'Bolusi terbuka otomatis saat komputer dinyalakan.',
         },
-        language: { caption: 'Berlaku untuk semua orang di komputer ini.' },
+        language: { caption: 'Berlaku untuk semua orang di perangkat ini.' },
         media: {
           title: 'Kamera dan mikrofon',
-          caption: 'Untuk foto dan video kepemilikan di komputer ini.',
+          caption: 'Untuk foto nota, foto HP, dan video kepemilikan.',
           camera: 'Kamera',
           microphone: 'Mikrofon',
           unnamedCamera: 'Kamera {number}',
@@ -1643,6 +1643,7 @@ const source = {
         deviceNamePlaceholder: 'Contoh: Chrome di laptop',
         nameDeviceFirst: 'Beri nama browser ini terlebih dahulu.',
         signOut: 'Keluar',
+        thisBrowser: 'Browser ini',
         signOutTitle: 'Keluar dari browser ini?',
         signOutMessage:
           'Data Bolusi di sini akan dihapus. Untuk membukanya lagi, masuk dengan nama akun dan kata sandi.',
@@ -2497,10 +2498,10 @@ export const resources = {
             label: 'Open when Windows starts',
             caption: 'Bolusi opens as soon as the computer is switched on.',
           },
-          language: { caption: 'Applies to everyone on this computer.' },
+          language: { caption: 'Applies to everyone on this device.' },
           media: {
             title: 'Camera and microphone',
-            caption: 'Used for photos and ownership videos on this computer.',
+            caption: 'For receipt photos, phone photos and ownership videos.',
             camera: 'Camera',
             microphone: 'Microphone',
             unnamedCamera: 'Camera {number}',
@@ -3536,6 +3537,7 @@ export const resources = {
           deviceNamePlaceholder: 'For example: Chrome on the laptop',
           nameDeviceFirst: 'Name this browser first.',
           signOut: 'Sign out',
+          thisBrowser: 'This browser',
           signOutTitle: 'Sign out of this browser?',
           signOutMessage:
             'Bolusi’s data in this browser will be erased. To open it again, sign in with your account name and password.',
