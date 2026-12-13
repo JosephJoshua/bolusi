@@ -2087,6 +2087,39 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0x95f),
       payload: { customerId: customer, said: 'LCD a14', itemId: part },
     },
+    // "Mulai pakai Bolusi": the owner copies a bon from the paper book, cancels it as entered on
+    // the wrong customer, and enters the customer's old Titipan, then cancels that too.
+    {
+      type: 'sales.opening_bon_recorded',
+      entityType: 'sales_opening_bon',
+      entityId: id(0x9e0),
+      payload: { customerId: customer, amount: 300_000, dueOn: 1_800_000_000_000, note: null },
+    },
+    {
+      ...money('money.charge_recorded', 0x9e1, {
+        document: { kind: 'sales.opening_bon', id: id(0x9e0), label: 'Bon sebelum Bolusi' },
+        amount: 300_000,
+        account: 'opening_balance',
+      }),
+      schemaVersion: 2,
+    },
+    {
+      type: 'sales.opening_bon_voided',
+      entityType: 'sales_opening_bon',
+      entityId: id(0x9e0),
+      payload: { reason: 'Salah pelanggan' },
+    },
+    money('money.charge_reduced', 0x9e2, {
+      document: { kind: 'sales.opening_bon', id: id(0x9e0), label: 'Bon sebelum Bolusi' },
+      amount: 300_000,
+      reason: 'Salah pelanggan',
+    }),
+    money('money.deposit_opened', 0x9e3, {
+      document: { kind: 'customer_deposit', id: customer, label: 'Titipan' },
+      amount: 100_000,
+      note: null,
+    }),
+    money('money.deposit_opening_voided', 0x9e3, { reason: 'Salah catat' }),
     // One of the two comes back the next morning (Retur barang): to stock, its price off the sale.
     {
       type: 'sales.sale_returned',

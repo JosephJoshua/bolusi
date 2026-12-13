@@ -300,6 +300,24 @@ export interface SalesCheckoutsTable {
   openedAt: number;
 }
 
+/** What a customer owed on bon before the store started with Bolusi ("Mulai pakai Bolusi"). */
+export interface SalesOpeningBonsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  customerId: string;
+  /** Integer IDR owed when the store started. */
+  amount: number;
+  /** When it is due, ms epoch. */
+  dueOn: number;
+  note: string | null;
+  recordedBy: string;
+  recordedAt: number;
+  voidedBy: string | null;
+  voidedAt: number | null;
+  voidReason: string | null;
+}
+
 export interface SalesDatabase {
   salesPriceCategories: SalesPriceCategoriesTable;
   salesCustomerCategories: SalesCustomerCategoriesTable;
@@ -320,6 +338,7 @@ export interface SalesDatabase {
   salesCashRounding: SalesCashRoundingTable;
   salesPaketVersions: SalesPaketVersionsTable;
   salesSalePakets: SalesSalePaketsTable;
+  salesOpeningBons: SalesOpeningBonsTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */

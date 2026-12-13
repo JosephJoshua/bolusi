@@ -1552,6 +1552,21 @@ export interface SalesCustomerCategories {
   tenantId: string;
 }
 
+export interface SalesOpeningBons {
+  amount: Int8;
+  customerId: string;
+  dueOn: Int8;
+  id: string;
+  note: string | null;
+  recordedAt: Int8;
+  recordedBy: string;
+  storeId: string;
+  tenantId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
 export interface SalesOrderWords {
   customerId: string | null;
   id: string;
@@ -1947,6 +1962,7 @@ export interface DB {
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
+  salesOpeningBons: SalesOpeningBons;
   salesOrderWords: SalesOrderWords;
   salesPaketVersions: SalesPaketVersions;
   salesPriceCategories: SalesPriceCategories;

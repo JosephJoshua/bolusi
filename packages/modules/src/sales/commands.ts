@@ -34,8 +34,12 @@ import {
   SALES_WARRANTY_ENTITY,
   SALES_CASH_ROUNDING_ENTITY,
   WARRANTY_SINK_KIND,
+  OPENING_BON_DOCUMENT_KIND,
+  SALES_OPENING_BON_ENTITY,
 } from './constants.js';
 import {
+  openingBonRecordedPayload,
+  openingBonVoidedPayload,
   orderWordLearnedPayload,
   pricesSetPayload,
   storePricesSetPayload,
@@ -173,6 +177,73 @@ export function setCustomerBonLimitHandler(
         entityId: input.customerId,
         payload: { bonLimit: input.bonLimit },
       }),
+    ],
+    result: null,
+  };
+}
+
+/** The money document of a bon from before Bolusi; Kas names it by its kind. */
+export function openingBonDocument(bonId: string) {
+  return { kind: OPENING_BON_DOCUMENT_KIND, id: bonId, label: 'Bon sebelum Bolusi' } as const;
+}
+
+export const recordOpeningBonInput = openingBonRecordedPayload
+  .extend({ bonId: zUuidV7.optional() })
+  .strict();
+export type RecordOpeningBonInput = z.input<typeof recordOpeningBonInput>;
+
+/**
+ * "Mulai pakai Bolusi": what a customer owed on bon before the store started, charged to the
+ * opening balance so it is owed in Kas and counts toward their bon limit like any bon.
+ */
+export function recordOpeningBonHandler(
+  input: z.output<typeof recordOpeningBonInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ bonId: string }> {
+  requireStore(ctx, 'customerId');
+  const bonId = input.bonId ?? ctx.newId();
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.openingBonRecorded,
+        entityType: SALES_OPENING_BON_ENTITY,
+        entityId: bonId,
+        payload: {
+          customerId: input.customerId,
+          amount: input.amount,
+          dueOn: input.dueOn,
+          note: input.note,
+        },
+      }),
+      chargeOp(ctx, openingBonDocument(bonId), input.amount, SYSTEM_ACCOUNT.openingBalance),
+    ],
+    result: { bonId },
+  };
+}
+
+export const voidOpeningBonInput = openingBonVoidedPayload.extend({ bonId: zUuid }).strict();
+export type VoidOpeningBonInput = z.input<typeof voidOpeningBonInput>;
+
+/** An owner cancels a bon from before Bolusi entered by mistake, while all of it is still owed. */
+export async function voidOpeningBonHandler(
+  input: z.output<typeof voidOpeningBonInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<null>> {
+  requireStore(ctx, 'bonId');
+  const document = openingBonDocument(input.bonId);
+  const money = (await ctx.query(documentMoneyQuery, { kind: document.kind, id: document.id }))
+    .rows[0];
+  const owed = money === undefined ? 0 : money.charged - money.reduced;
+  if (owed <= 0) throw invalid('bonId', 'nothing left to cancel');
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.openingBonVoided,
+        entityType: SALES_OPENING_BON_ENTITY,
+        entityId: input.bonId,
+        payload: { reason: input.reason },
+      }),
+      reduceChargeOp(ctx, document, owed, input.reason),
     ],
     result: null,
   };

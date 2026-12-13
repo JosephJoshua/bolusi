@@ -41,6 +41,8 @@ import {
   SALES_RETURN_ENTITY,
   SALES_SALE_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
+  SALES_OPENING_BON_ENTITY,
+  OPENING_BON_DOCUMENT_KIND,
 } from './constants.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { returnAmount, withinReturnDays } from './returns.js';
@@ -55,6 +57,7 @@ import type {
   StorePricesSetPayload,
   WarrantyClaimedPayload,
   OrderWordLearnedPayload,
+  OpeningBonRecordedPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { warrantyDaysAt } from './warranty-days.js';
@@ -122,6 +125,9 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'notTakenBack',
   'notSold',
   'staleCategories',
+  'openingBonTwice',
+  'openingBonNotFound',
+  'openingBonPaid',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -178,11 +184,15 @@ interface StoreCustomer {
   readonly phone: string | null;
 }
 
-async function requireCustomer(db: Db, op: SignedOperation): Promise<StoreCustomer> {
+async function requireCustomer(
+  db: Db,
+  op: SignedOperation,
+  customerId: string = op.entityId,
+): Promise<StoreCustomer> {
   const customer = await db
     .selectFrom('repairCustomers')
     .select(['id', 'phone'])
-    .where('id', '=', op.entityId)
+    .where('id', '=', customerId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
     .executeTakeFirst();
@@ -226,6 +236,65 @@ export const customerBonLimitSetRule: Rule = async (op, { db }) => {
   const customer = await requireCustomer(db, op);
   const { bonLimit } = payloadOf<{ bonLimit: number | null }>(op);
   if (bonLimit !== null && bonLimit > 0) requirePhone(customer, 'bonLimit');
+};
+
+/**
+ * A bon from before Bolusi: once per customer while it stands, so an import run twice adds nothing,
+ * and only for a customer the store can reach, as any bon.
+ */
+export const openingBonRecordedRule: Rule = async (op, { db }) => {
+  const { customerId } = payloadOf<OpeningBonRecordedPayload>(op);
+  const customer = await requireCustomer(db, op, customerId);
+  requirePhone(customer, 'customerId');
+  const standing = await db
+    .selectFrom('salesOpeningBons')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where((eb) =>
+      eb.or([
+        eb('id', '=', op.entityId),
+        eb.and([
+          eb('storeId', '=', op.storeId ?? ''),
+          eb('customerId', '=', customerId),
+          eb('voidedAt', 'is', null),
+        ]),
+      ]),
+    )
+    .executeTakeFirst();
+  if (standing !== undefined) {
+    throw refuse('openingBonTwice', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'customerId', issue: 'already has a bon from before Bolusi' },
+    });
+  }
+};
+
+/**
+ * Cancelled only while all of it is still owed: once the customer paid some, the money stands, and a
+ * wrong amount is set right with a payment or a price drop like any bon.
+ */
+export const openingBonVoidedRule: Rule = async (op, { db }) => {
+  const bon = await db
+    .selectFrom('salesOpeningBons')
+    .select(['amount', 'voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (bon === undefined || bon.voidedAt !== null) {
+    throw refuse('openingBonNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: SALES_OPENING_BON_ENTITY, entityId: op.entityId },
+    });
+  }
+  const money = db as unknown as Parameters<typeof documentBalance>[0];
+  const document = { kind: OPENING_BON_DOCUMENT_KIND, id: op.entityId };
+  const owed = await documentBalance(money, op.storeId ?? '', document);
+  if (owed !== Number(bon.amount)) {
+    throw refuse('openingBonPaid', {
+      details: { entityType: SALES_OPENING_BON_ENTITY, entityId: op.entityId },
+    });
+  }
 };
 
 interface PriceRow {

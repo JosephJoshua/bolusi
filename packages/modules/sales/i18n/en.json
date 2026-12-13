@@ -15,7 +15,9 @@
     "warrantyClaimed": "Warranty claim",
     "orderWordLearned": "Buyer’s words matched",
     "serviceTakenBack": "Service taken back",
-    "paketSet": "Paket set"
+    "paketSet": "Paket set",
+    "openingBonRecorded": "Bon from before Bolusi recorded",
+    "openingBonVoided": "Bon from before Bolusi cancelled"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -63,7 +65,10 @@
     "notTakenBack": "A return or cancel must bring its items back and take their charge off.",
     "notSold": "A sale must take each of its items out of stock.",
     "wrongPaket": "A paket on the sale does not match the paket list.",
-    "staleCategories": "The price category list was changed on another device. Open the latest list and make your change again."
+    "staleCategories": "The price category list was changed on another device. Open the latest list and make your change again.",
+    "openingBonTwice": "A bon from before Bolusi is already recorded for this customer.",
+    "openingBonNotFound": "This bon from before Bolusi was not found or is already cancelled.",
+    "openingBonPaid": "Part of this bon is already paid, so it cannot be cancelled."
   },
   "category": {
     "umum": "Umum"
