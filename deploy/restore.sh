@@ -3,12 +3,14 @@
 #   restore.sh drill    the newest backup into a scratch database, checked against its manifest,
 #                       then dropped; fails when the newest backup is over 26 hours old.
 #                       Weekly from bolusi-restore-drill.timer.
-#   restore.sh <key>    disaster recovery onto a fresh host after setup-host.sh: the database
-#                       (which must be empty), server.env and the system keys. Then run deploy.sh.
+#   restore.sh <key>    disaster recovery onto a fresh host after setup-host.sh and
+#                       `deploy.sh <ref> --build-only`: the database (which must be empty),
+#                       server.env and the system keys. Then run deploy.sh <ref>.
 . "$(dirname "$0")/lib.sh"
 require_root
 : "${BACKUP_PASSPHRASE_FILE:?set in $ETC_DIR/backup.env}"
 mode=${1:?usage: restore.sh drill | restore.sh <key>}
+[ -f "$APP_DIR/apps/server/dist/cli/backup-store.js" ] || die "build first: deploy.sh <ref> --build-only"
 
 work=$(mktemp -d /var/tmp/bolusi-restore.XXXXXX)
 DRILL_DB=bolusi_drill

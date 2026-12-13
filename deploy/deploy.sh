@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Deploys a git ref of JosephJoshua/bolusi (docs/production.md "Deploy"):
-#   deploy.sh <tag, branch or commit>
+#   deploy.sh <tag, branch or commit> [--build-only]
 # Builds the server and the customer web page, backs up, migrates, installs the units and the
-# Caddyfile from this checkout, restarts the server and waits until it answers.
+# Caddyfile from this checkout, restarts the server and waits until it answers. --build-only
+# stops after the build (a fresh host restoring a backup needs the tools before the database).
 . "$(dirname "$0")/lib.sh"
 require_root
-ref=${1:?usage: deploy.sh <git ref>}
+ref=${1:?usage: deploy.sh <git ref> [--build-only]}
 
 as_app() {
   (cd "$APP_DIR" && runuser -u "$APP_USER" -- env HOME=/var/lib/bolusi COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
@@ -24,6 +25,10 @@ as_app pnpm install --frozen-lockfile --config.engine-strict=false \
   --filter bolusi --filter '@bolusi/server...' --filter '@bolusi/db-server...' --filter '@bolusi/web...'
 as_app pnpm exec tsc -b apps/server/tsconfig.build.json packages/ui-web/tsconfig.build.json
 as_app pnpm --filter @bolusi/web build
+if [ "${2:-}" = --build-only ]; then
+  echo "built $(as_app git log -1 --format='%h %s')"
+  exit 0
+fi
 
 tables=$(psql_value "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
 if [ "$tables" != 0 ] && [ -s "$ETC_DIR/backup.env" ] && grep -q '^BACKUP_S3_BUCKET=.' "$ETC_DIR/backup.env"; then
