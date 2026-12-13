@@ -527,6 +527,36 @@ export function createDevicesRouter(deps: ServerDeps) {
         }),
       )
 
+      // ---- POST /v1/devices/me/sign-out: a personal device ends its own registration before it
+      // erases itself (the web app's "Keluar"). Only one person ever signs in on a personal device,
+      // so its token alone may end it; a store's shared device is ended by an owner on Perangkat.
+      .post('/me/sign-out', (c) =>
+        withIdentityErrors(c, async () => {
+          const device = requireDevice(c);
+          const t = deps.now();
+          const tenantId = tenantIdFromContext(c);
+          const outcome = await withTenant(c, async (db) => {
+            const row = await db
+              .selectFrom('devices')
+              .select(['personalUserId'])
+              .where('id', '=', device.deviceId)
+              .executeTakeFirstOrThrow();
+            if (row.personalUserId === null) throw new ApiError('PERMISSION_DENIED');
+            return revokeDevice(db, {
+              tenantId,
+              deviceId: device.deviceId,
+              revokedBy: row.personalUserId,
+              now: t,
+            });
+          });
+          if (outcome.kind === 'not_found') throw new ApiError('NOT_FOUND');
+          if (outcome.newlyRevoked) {
+            await deps.revocationHooks.fire({ deviceId: device.deviceId, tenantId });
+          }
+          return c.json(outcome.body);
+        }),
+      )
+
       // ---- POST /v1/devices/:deviceId/revoke (§7.1): device+X-Acting-User or control session ----
       .post('/:deviceId/revoke', (c) =>
         withIdentityErrors(c, async () => {

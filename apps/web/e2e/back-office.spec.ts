@@ -1,6 +1,7 @@
-// The back office in a browser tab, against a real server: register the browser, sign in with a
-// PIN and reach Beranda; after a reload the tab opens its own data again without registering; a
-// second tab says the first one holds the data.
+// The back office in a browser tab, against a real server: the owner signs in and the browser is
+// theirs, then a PIN opens Beranda; after a reload the tab opens its own data again without signing
+// in; a second tab says the first one holds the data; "Keluar" ends the browser's registration and
+// erases it.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -63,18 +64,28 @@ async function signInWithPin(page: Page): Promise<void> {
 let context: BrowserContext;
 let page: Page;
 
-test('a browser registers, signs in with a PIN and opens Beranda', async ({ browser }) => {
+async function signIn(target: Page): Promise<void> {
+  await expect(target.getByRole('heading', { name: 'Masuk ke Bolusi' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await target.getByLabel('Nama akun').fill(lane.credentials.ownerLogin);
+  await target.getByTestId('enrol.password').fill(lane.credentials.oneTimePassword);
+  await target.getByRole('button', { name: 'Masuk' }).click();
+  // The browser suggests its own name.
+  await expect(target.getByLabel('Nama browser')).toHaveValue(/^Chrome di /);
+  await target.getByRole('button', { name: /Daftarkan ke/ }).click();
+  await target.getByRole('button', { name: 'Lanjut' }).click();
+  await signInWithPin(target);
+}
+
+test('the owner signs in, and a PIN opens Beranda with nothing to set up', async ({ browser }) => {
   context = await browser.newContext();
   page = await context.newPage();
   await page.goto(appUrl);
-  await page.getByLabel('Nama akun').fill(lane.credentials.ownerLogin);
-  await page.getByTestId('enrol.password').fill(lane.credentials.oneTimePassword);
-  await page.getByRole('button', { name: 'Masuk' }).click();
-  await page.getByLabel('Nama komputer').fill('Chrome di kantor');
-  await page.getByRole('button', { name: /Daftarkan ke/ }).click();
-  await page.getByRole('button', { name: 'Lanjut' }).click();
-  await signInWithPin(page);
+  await signIn(page);
   await expect(page.getByText('Semua sudah disinkronkan')).toBeVisible({ timeout: 30_000 });
+  // The counter PC's printer and webcam setup is not a browser's.
+  await expect(page.getByText('Siapkan komputer ini')).toHaveCount(0);
 });
 
 test('a reload opens the same data without registering again', async () => {
@@ -93,5 +104,20 @@ test('a second tab leaves the data to the first', async () => {
   await page.close();
   await second.reload();
   await expect(second.getByText('Pilih karyawan')).toBeVisible({ timeout: 30_000 });
+  page = second;
+});
+
+test('Keluar ends the browser’s registration and erases it', async () => {
+  await signInWithPin(page);
+  await page.getByRole('button', { name: 'Menu akun' }).click();
+  // One person's own browser: nobody to switch to.
+  await expect(page.getByRole('menuitem', { name: 'Kunci layar' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Ganti karyawan' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Keluar' }).click();
+  await expect(page.getByText('Keluar dari browser ini?')).toBeVisible();
+  await page.getByTestId('web.signOut.confirm').click();
+
+  // Signed in again from the start: the old registration is over and nothing was kept.
+  await signIn(page);
   await context.close();
 });

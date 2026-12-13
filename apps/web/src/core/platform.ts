@@ -10,6 +10,8 @@ import { openOpfsDriver, opfsPool } from './sqlite-driver.js';
 
 const FILES_DB = '/bolusi-files.db';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Refused at once, so the live-updates client moves on to server-sent events. */
 const noWebSocket = function NoWebSocket(): never {
   throw new Error('a browser cannot authenticate a WebSocket upgrade');
@@ -43,5 +45,8 @@ export async function webPlatform(): Promise<CorePlatform> {
       }
     },
     realtimeSocket: noWebSocket,
+    // One person's own browser (agreed 2026-12-13): it locks after 15 minutes idle and forgets
+    // itself after 30 days without a sign-in.
+    personal: { idleLockSeconds: 15 * 60, forgetAfterUnusedMs: 30 * DAY_MS },
   };
 }

@@ -305,6 +305,11 @@ export interface AppSessionDeps {
   readonly crypto: CryptoPort;
   readonly clock: ClockPort;
   readonly idSource: IdSource;
+  /**
+   * A lock time of the device's own, in place of the tenant's: a browser that is one person's own
+   * (the web app) locks after its own time, where the tenant's setting is for shared counters.
+   */
+  readonly idleLockSeconds?: number;
 }
 
 /**
@@ -317,6 +322,8 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
   if (device === null) return null;
 
   const db = deps.app.db.db;
+  const lockSeconds = async (): Promise<number> =>
+    deps.idleLockSeconds ?? (await readIdleLockSeconds(db));
   const reportWorkStoreError = (error: unknown): void =>
     consoleDiagnostics.warn('saved work store failed', {
       error: error instanceof Error ? error.message : String(error),
@@ -332,10 +339,11 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
     // evaluator the query runtime enforces reads against, so a switch cannot leave the incoming user
     // reading through the outgoing user's cached grants.
     memo: deps.runtime.evaluator,
-    // THE TENANT'S §6.4 SETTING, from the bundle `applyBundle` persisted (enroll + every refresh).
+    // THE TENANT'S §6.4 SETTING, from the bundle `applyBundle` persisted (enroll + every refresh),
+    // unless the device has a lock time of its own.
     // Omitting it silently pins every device to the 300 s default, so a shop that tightened the lock
     // to 60 s would get 300 s and never know.
-    idleLockSeconds: await readIdleLockSeconds(db),
+    idleLockSeconds: await lockSeconds(),
     // Each user's drafts also go to disk (sealed), so a half-entered servisan survives Android
     // recreating the activity or killing the app; only that user's next PIN unlock reads it back.
     workStore: createWorkStore(
@@ -505,7 +513,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
     updateDeviceDraft: (moduleId, draft) => shell.updateDeviceDraft(moduleId, draft),
 
     async refreshSettings(): Promise<void> {
-      manager.setIdleLockSeconds(await readIdleLockSeconds(db));
+      manager.setIdleLockSeconds(await lockSeconds());
     },
 
     async refresh(): Promise<void> {
