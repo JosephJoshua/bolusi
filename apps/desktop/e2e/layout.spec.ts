@@ -1082,8 +1082,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
 
-    // The owner's Gaji under Kas: the people, a technician's pay open beside them, and paying him.
-    await openPlace(page, 'Kas');
+    // The owner's Gaji in Tim: the people, a technician's pay open beside them, and paying him.
+    await openPlace(page, 'Tim');
     await page
       .getByRole('navigation')
       .getByRole('button', { name: 'Gaji', exact: true })
@@ -1185,8 +1185,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByRole('menuitem', { name: 'Gaji saya' })).toHaveCount(0);
     await page.keyboard.press('Escape');
 
-    // Absensi under Kas: who came late this month, each day's clocks, one day opened, the setting.
-    await openPlace(page, 'Kas');
+    // Absensi in Tim: who came late this month, each day's clocks, one day opened, the setting.
+    await openPlace(page, 'Tim');
     await page
       .getByRole('navigation')
       .getByRole('button', { name: 'Absensi', exact: true })
@@ -1258,8 +1258,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
     await check(`time-limits-${size}`);
-    // The owners' equipment, loans and bank balances, a loan's detail and a new piece of equipment.
-    await page.getByRole('button', { name: 'Peralatan dan pinjaman', exact: true }).first().click();
+    // The owners' equipment, loans and bank balances sit in Kas under Posisi kas, not in Settings:
+    // a loan's detail and a new piece of equipment.
+    await expect(
+      page.getByRole('button', { name: 'Peralatan dan pinjaman', exact: true }),
+    ).toHaveCount(0);
+    await page.getByTestId('nav.kas').click();
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    await page.getByTestId('money.desk.books.equipment').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('money.desk.books.equipment')).toBeVisible();
     await check(`books-${size}`);
     await page.getByTestId('money.desk.books.loans').getByText('KUR BRI').first().click();
@@ -1270,6 +1276,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('money.desk.bookForm')).toBeVisible();
     await check(`books-form-${size}`);
     await page.keyboard.press('Escape');
+    await page.getByTestId('nav.settings').click();
     // This PC: the slip printer, then the receipt printer and its roll.
     await page.getByTestId('desktop.settings.nav.computer').click();
     await page.getByTestId('sales.desk.receiptPrinter').scrollIntoViewIfNeeded();
@@ -1753,7 +1760,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
 
     // Two deliveries standing (one came over the order): the dialog asks which, by when and size.
-    await page.getByTestId('purchasing.desk.views').getByText('Selesai', { exact: true }).click();
+    await page.getByTestId('purchasing.desk.orderFilter.done').click();
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')
@@ -1774,7 +1781,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
-    await page.getByTestId('purchasing.desk.views').getByText('Berjalan', { exact: true }).click();
+    await page.getByTestId('purchasing.desk.orderFilter.open').click();
 
     // A Kiriman counted in here by mistake: received, then its arrival voided.
     await openPlace(page, 'Barang');
@@ -1949,7 +1956,7 @@ for (const [width, height] of [
     // A Manajer's kasbon above their limit waits for an owner, and whoever asked takes it back.
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Maria Kogoya' }).click();
-    await nav('Gaji', 'Kas');
+    await nav('Gaji', 'Tim');
     await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
     await page.getByRole('button', { name: 'Beri kasbon', exact: true }).first().click();
     await page.getByTestId('pay.desk.kasbon.amount').fill('2000000');
@@ -1978,7 +1985,7 @@ for (const [width, height] of [
     await expect(giveKasbon).toBeVisible();
 
     // A Manajer reads Absensi too (owner decision 2026-12-11); the start time stays the owners'.
-    await nav('Absensi', 'Kas');
+    await nav('Absensi', 'Tim');
     await expect(page.getByTestId('pay.attendance.desk.table')).toBeVisible();
     await expect(page.getByTestId('pay.attendance.desk.set')).toHaveCount(0);
     await check(`attendance-manager-${size}`);
@@ -2011,7 +2018,7 @@ for (const [width, height] of [
 
     // An owner archives a supplier: a red move apart from the form's buttons, asked first.
     await nav('Belanja', 'Barang');
-    await page.getByTestId('purchasing.desk.openSuppliers').click();
+    await page.getByTestId('purchasing.desk.views.suppliers').click();
     const supplierRow = page.getByTestId('purchasing.desk.suppliers.row.sup-2');
     await expect(supplierRow).toBeVisible();
     await check(`supplier-archive-before-${size}`);

@@ -1,6 +1,6 @@
 /**
  * Attendance on a phone ("Absen", owner decision 2026-12-10): clocking in and out with a photo, from
- * the account menu; and for the owners, Absensi beside Gaji under Kas, with who came late this month,
+ * the account menu; and for the owners, Absensi beside Gaji in Tim, with who came late this month,
  * each day's clocks and their photos, and the store's start time and spot.
  */
 import { formatTime, t } from '@bolusi/i18n';
@@ -211,7 +211,7 @@ export interface AttendanceSurfaceProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
 }
 
-/** Absensi under Kas: the month's late list and days, and the owner's setting as a step. */
+/** Absensi in Tim: the month's late list and days, and the owner's setting as a step. */
 export function AttendanceSurface({
   chrome,
   place,
@@ -284,6 +284,9 @@ function AttendanceList({
     <AppShell
       scrollable
       title={place.title}
+      titleVariant="root"
+      onBack={place.onBack}
+      backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       banner={

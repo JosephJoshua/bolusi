@@ -35,6 +35,8 @@ export interface SupplierPageProps {
   readonly chrome: ScreenChrome;
   readonly supplierId: string;
   readonly onBack: () => void;
+  /** Beside the list on a wide screen: the list is the way back. */
+  readonly hideBack?: boolean | undefined;
   readonly onEdit: (supplier: SupplierStanding['supplier']) => void;
   readonly onNewOrder: (supplierId: string) => void;
   readonly onOpenOrder: (orderId: string) => void;
@@ -55,6 +57,7 @@ export function SupplierPage({
   onOpenBill,
   onOpenReturn,
   onRefund,
+  hideBack = false,
   testID = 'purchasing.supplierPage',
 }: SupplierPageProps): React.JSX.Element {
   const [retry, setRetry] = useState(0);
@@ -68,6 +71,7 @@ export function SupplierPage({
       account
       title={standing?.supplier.name ?? tp('purchasing.supplier.listTitle')}
       onBack={onBack}
+      hideBack={hideBack}
       // A bill past its due date comes before ordering more from the same supplier.
       primaryLabel={
         payFirst !== null

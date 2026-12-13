@@ -129,7 +129,11 @@ export interface PlaceHeader {
   readonly title: string;
   readonly sections?: ReactNode;
   /** A list refused for lack of access points here: a new grant arrives by sync. */
-  readonly onOpenSyncStatus: () => void;
+  readonly onOpenSyncStatus: () => void; /**
+   * Leaves the place, for one opened from the account menu rather than a tab (Tim on the phone):
+   * the title keeps its root size, with a back arrow before it.
+   */
+  readonly onBack?: (() => void) | undefined;
 }
 
 /**
@@ -145,6 +149,7 @@ export function FlowScreen({
   account = false,
   title,
   onBack,
+  hideBack = false,
   primaryLabel,
   onPrimary,
   primaryDisabled,
@@ -173,6 +178,8 @@ export function FlowScreen({
   readonly account?: boolean | undefined;
   readonly title: string;
   readonly onBack: () => void;
+  /** A page beside its list on a wide screen: the list is the way back, so no back arrow. */
+  readonly hideBack?: boolean | undefined;
   readonly primaryLabel?: string | undefined;
   readonly onPrimary?: (() => void) | undefined;
   readonly primaryDisabled?: boolean | undefined;
@@ -223,7 +230,7 @@ export function FlowScreen({
       wide={wide}
       title={title}
       titleVariant="detail"
-      onBack={onBack}
+      onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={account ? chrome.avatar : null}

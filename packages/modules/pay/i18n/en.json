@@ -375,6 +375,8 @@
     "locationDenied": "Location is not allowed. Clocks are recorded without it.",
     "locationOff": "Location is off on this device. Clocks are recorded without it.",
     "notYet": "Not clocked in today",
+    "askMessage": "Clock in now so your start time is recorded.",
+    "later": "Later",
     "inAt": "In {time}",
     "outAt": "Out {time}",
     "late": "{duration} late",

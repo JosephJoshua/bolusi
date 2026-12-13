@@ -35,9 +35,11 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await shoot(page, 'page');
 
   await tap(page, 'sales.customers.page.category.change');
-  await expect(page.getByText('Grosir', { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText('Grosir', { exact: true }).filter({ visible: true }).first(),
+  ).toBeVisible();
   await shoot(page, 'category');
-  await page.getByText('Reseller', { exact: true }).first().click();
+  await page.getByText('Reseller', { exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByTestId('sales.customers.page.category').first()).toContainText('Reseller');
 
   await tap(page, 'sales.customers.page.bon.change');
@@ -217,7 +219,7 @@ test('selling to a customer holds a cart already filled for someone else', async
     .first()
     .click();
   await tap(page, 'sales.sell.customer');
-  await page.getByText('Reseller', { exact: true }).first().click();
+  await page.getByText('Reseller', { exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
 
   await tap(page, 'sell.sections.customers');

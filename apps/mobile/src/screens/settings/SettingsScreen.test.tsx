@@ -151,68 +151,7 @@ describe('the screen title and section headers are distinct, correct labels (§1
     expect(onOpenChangePin).toHaveBeenCalledTimes(1);
   });
 
-  test('the staff PIN row is shown and fires ONLY when an owner PIN action is offered', () => {
-    // `onOpenStaffPins` present ⇒ the user holds `auth.pin_unlock` or `auth.user_reset_pin`.
-    const onOpenStaffPins = vi.fn();
-    const owner = render(
-      <SettingsScreen
-        locale="id"
-        onSelectLocale={vi.fn()}
-        onOpenNotificationSettings={vi.fn()}
-        device={ENROLLED}
-        currentUser={{ id: 'user-1', name: 'Paulus Owner', roleKeys: ['owner'] }}
-        onBack={vi.fn()}
-        onOpenSwitcher={vi.fn()}
-        onOpenChangePin={vi.fn()}
-        onOpenStaffPins={onOpenStaffPins}
-        lockedStaffCount={2}
-        syncChip="synced"
-        pendingCount={0}
-        onOpenSync={vi.fn()}
-      />,
-    );
-    fire(owner.get('settings-staff-pins'), 'onPress');
-    expect(onOpenStaffPins).toHaveBeenCalledTimes(1);
-    // A locked colleague is surfaced on the row itself, so the owner sees it without opening the list.
-    expect(lineText(owner, 'settings-staff-pins.secondary')).toBe(
-      t('core.settings.staffPinsLocked', { count: 2 }),
-    );
-  });
-
-  test('CONTROL: a user without owner PIN actions never sees the staff PIN row', () => {
-    // A shown-then-denied entry would leak that the action exists; render it unconditionally and this reds.
-    const nonOwner = renderSettings(ENROLLED);
-    expect(nonOwner.query('settings-staff-pins')).toBeNull();
-  });
-
-  test('"Karyawan" shows under the store team ONLY for someone who may add staff, and opens it', () => {
-    const onOpenStaff = vi.fn();
-    const owner = render(
-      <SettingsScreen
-        locale="id"
-        onSelectLocale={vi.fn()}
-        onOpenNotificationSettings={vi.fn()}
-        device={ENROLLED}
-        currentUser={{ id: 'user-1', name: 'Paulus Owner', roleKeys: ['owner'] }}
-        onBack={vi.fn()}
-        onOpenSwitcher={vi.fn()}
-        onOpenChangePin={vi.fn()}
-        onOpenStaff={onOpenStaff}
-        syncChip="synced"
-        pendingCount={0}
-        onOpenSync={vi.fn()}
-      />,
-    );
-    expect(lineText(owner, 'settings-section-team')).toBe(t('core.settings.team'));
-    fire(owner.get('settings-staff'), 'onPress');
-    expect(onOpenStaff).toHaveBeenCalledTimes(1);
-
-    const staff = renderSettings(ENROLLED);
-    expect(staff.query('settings-staff')).toBeNull();
-    expect(staff.query('settings-section-team')).toBeNull();
-  });
-
-  test('"Perangkat" shows under the store team ONLY for someone who may block devices, and opens it', () => {
+  test('"Perangkat" shows under Usaha ONLY for someone who may block devices, and opens it', () => {
     const onOpenDevices = vi.fn();
     const owner = render(
       <SettingsScreen
@@ -230,10 +169,17 @@ describe('the screen title and section headers are distinct, correct labels (§1
         onOpenSync={vi.fn()}
       />,
     );
-    expect(lineText(owner, 'settings-section-team')).toBe(t('core.settings.team'));
+    expect(lineText(owner, 'settings-section-business')).toBe(t('core.settings.storesAndDevices'));
     fire(owner.get('settings-devices'), 'onPress');
     expect(onOpenDevices).toHaveBeenCalledTimes(1);
     expect(renderSettings(ENROLLED).query('settings-devices')).toBeNull();
+  });
+
+  test('settings fall into Saya, Usaha and Perangkat ini; staff with nothing to set up see no Usaha', () => {
+    const staff = renderSettings(ENROLLED);
+    expect(lineText(staff, 'settings-part-you')).toBe(t('core.settings.you'));
+    expect(lineText(staff, 'settings-part-device')).toBe(t('core.settings.thisDevice'));
+    expect(staff.query('settings-part-business')).toBeNull();
   });
 
   test('the three section headers are mutually distinct (no two sections share a label)', () => {

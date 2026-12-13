@@ -15,6 +15,8 @@ import {
 } from '@playwright/test';
 import { shoot } from './shoot.js';
 
+import { openPlace } from './sidebar.js';
+
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = join(import.meta.dirname, 'artifacts', 'left-staff');
 const HELD_ROW = 'repair.desk.attention.heldWork.00000000-0000-4000-8000-0000000000a1';
@@ -45,7 +47,9 @@ test.afterEach(async () => {
 });
 
 test('deactivating someone names the store device that has not synced since', async () => {
-  await page.getByTestId('nav.settings').click();
+  // Karyawan is Tim's.
+  await openPlace(page, 'Tim');
+  await page.getByTestId('nav.team').click();
   await page.getByTestId('desktop.settings.nav.staff').click();
   await page.getByTestId('desktop.settings.staff.open.u-maria').click();
   await page.getByTestId('desktop.staff.deactivate').click();

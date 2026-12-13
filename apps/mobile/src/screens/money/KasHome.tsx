@@ -2,7 +2,7 @@
  * KasHome — the money surface at the shell's Kas tab, built like `RepairHome`: it owns the board →
  * step navigation as local state, binds the money runtime once and publishes its back to the
  * shell while a step is open, so hardware back closes the step instead of leaving Kas. For whoever
- * keeps pay, Gaji is a second section, kept mounted like Barang's, with its own steps.
+ * Gaji and Absensi are Tim's (TeamHome).
  */
 import {
   CountCashStep,
@@ -22,33 +22,16 @@ import {
   type DrawerRow,
   type MoneyEntryRow,
   targetOf,
-  tm,
   type MoneyRuntime,
   type MoneyTarget,
   type NamedBalance,
 } from '@bolusi/modules/money/screens';
 import type { DocumentOpener } from '@bolusi/modules/money';
-import type { PlaceSections } from '@bolusi/modules/repair';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
 
-import {
-  AttendanceSurface,
-  PayRuntimeProvider,
-  PaySurface,
-  tpay,
-  type PayRuntime,
-} from '@bolusi/modules/pay/screens';
-import {
-  useListFilterStep,
-  usePlaceOpen,
-  useToastScope,
-  type PlaceOpen,
-  type PlaceStep,
-} from '@bolusi/modules/screen-kit';
+import { useListFilterStep, usePlaceOpen, type PlaceOpen } from '@bolusi/modules/screen-kit';
 import type { CostPrefill } from '@bolusi/modules/money';
-import { SegmentedControl, space } from '@bolusi/ui';
 
 import { ta } from '@bolusi/modules/approvals/screens';
 import type { DiscardGuard } from '@bolusi/modules/screen-kit';
@@ -83,11 +66,6 @@ export interface KasHomeProps {
   readonly avatar: ReactNode;
   /** Published while a step is open, so hardware back closes it; null on the board. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
-  /** Gaji's and Absensi's runtime, where the place shows either. */
-  readonly pay?: PayRuntime | null | undefined;
-  /** The sections the place map shows here; without the drawer the place is Gaji alone. */
-  readonly sections?: readonly PlaceSections['kas'][] | undefined;
-  readonly onOpenSyncStatus?: (() => void) | undefined;
   /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
   readonly open?: PlaceOpen<CostPrefill> | null | undefined;
   /**
@@ -99,11 +77,9 @@ export interface KasHomeProps {
   readonly banner?: ReactNode;
   /** Opens the servisan or sale a Riwayat record was for, in its own place. */
   readonly openDocument?: DocumentOpener | undefined;
+  /** Peralatan dan pinjaman, for whoever keeps them: a route of its own, back to Kas. */
+  readonly onOpenBooks?: (() => void) | undefined;
 }
-
-type Section = PlaceSections['kas'];
-
-const DRAWER_ONLY: readonly Section[] = ['kas'];
 
 export function KasHome({
   runtime,
@@ -113,34 +89,12 @@ export function KasHome({
   syncChip,
   avatar,
   onRegisterSurfaceNav,
-  pay = null,
-  sections: shown = DRAWER_ONLY,
-  onOpenSyncStatus,
   open,
   visiting = false,
   banner,
   openDocument,
+  onOpenBooks,
 }: KasHomeProps): React.JSX.Element {
-  const showsDrawer = shown.includes('kas');
-  const paid = shown.includes('pay');
-  const attends = shown.includes('attendance');
-  const [picked, setPicked] = useState<Section>('kas');
-  // A section taken away (a grant changed) falls back to one still here.
-  const section: Section = shown.includes(picked) ? picked : (shown[0] ?? 'kas');
-  const [attendanceBack, setAttendanceBack] = useState<(() => void) | null>(null);
-  const attendanceGuard = useRef<DiscardGuard | null>(null);
-  const registerAttendanceGuard = useCallback((guard: DiscardGuard | null) => {
-    attendanceGuard.current = guard;
-  }, []);
-  const registerAttendanceBack = useCallback((back: (() => void) | null) => {
-    setAttendanceBack(() => back);
-  }, []);
-  useToastScope(section);
-  const [payStep, setPayStep] = useState<PlaceStep | null>(null);
-  const payGuard = useRef<DiscardGuard | null>(null);
-  const registerPayGuard = useCallback((guard: DiscardGuard | null) => {
-    payGuard.current = guard;
-  }, []);
   const [view, setView] = useState<KasView>({ kind: 'board' });
   const historyFilter = useListFilterStep();
   // The day Riwayat shows, kept here so it is still there back from a payment.
@@ -157,7 +111,6 @@ export function KasHome({
   }, []);
   const toBoard = (): void => setView({ kind: 'board' });
   usePlaceOpen(open, (prefill) => {
-    setPicked('kas');
     setView({ kind: 'move', prefill });
   });
   const askedFromBoard = (): void => {
@@ -178,45 +131,6 @@ export function KasHome({
   const stepChrome = { syncChip, avatar: null };
 
   useEffect(() => {
-    if (section === 'attendance') {
-      if (attendanceBack === null) {
-        onRegisterSurfaceNav?.(null);
-        return;
-      }
-      onRegisterSurfaceNav?.({
-        handleBack: () => {
-          const guard = attendanceGuard.current;
-          if (guard === null) attendanceBack();
-          else guard(attendanceBack);
-          return true;
-        },
-        requestLeave: (proceed) => {
-          const guard = attendanceGuard.current;
-          if (guard === null) proceed();
-          else guard(proceed);
-        },
-      });
-      return () => onRegisterSurfaceNav?.(null);
-    }
-    if (section === 'pay') {
-      if (payStep === null) {
-        onRegisterSurfaceNav?.(null);
-        return;
-      }
-      onRegisterSurfaceNav?.({
-        handleBack: () => {
-          payStep.back();
-          return true;
-        },
-        requestLeave: (proceed) => {
-          const guard = payGuard.current;
-          if (guard === null) proceed();
-          else guard(proceed);
-        },
-        listBeside: payStep.listBeside,
-      });
-      return () => onRegisterSurfaceNav?.(null);
-    }
     if (view.kind === 'board') {
       onRegisterSurfaceNav?.(null);
       return;
@@ -231,34 +145,7 @@ export function KasHome({
       requestLeave: leave,
     });
     return () => onRegisterSurfaceNav?.(null);
-  }, [view, onRegisterSurfaceNav, leave, section, payStep, attendanceBack, historyFilter.close]);
-
-  const sectionLabel: Readonly<Record<Section, string>> = {
-    kas: tm('money.kas.title'),
-    pay: tpay('pay.place.title'),
-    attendance: tpay('pay.attendance.title'),
-  };
-  const sections =
-    shown.length > 1 ? (
-      <View style={styles.sections}>
-        <SegmentedControl<Section>
-          options={shown.map((value) => ({ value, label: sectionLabel[value] }))}
-          value={section}
-          onChange={setPicked}
-          layout="sections"
-          testID="kas.sections"
-        />
-      </View>
-    ) : undefined;
-  const chrome = useMemo(() => ({ syncChip, avatar }), [syncChip, avatar]);
-  const place = useMemo(
-    () => ({
-      title: showsDrawer ? tm('money.kas.title') : tpay('pay.place.title'),
-      sections,
-      onOpenSyncStatus: onOpenSyncStatus ?? (() => undefined),
-    }),
-    [showsDrawer, sections, onOpenSyncStatus],
-  );
+  }, [view, onRegisterSurfaceNav, leave, historyFilter.close]);
 
   const screen = (() => {
     switch (view.kind) {
@@ -289,9 +176,9 @@ export function KasHome({
             }}
             onChecks={() => setView({ kind: 'checks' })}
             onPositions={() => setView({ kind: 'positions' })}
+            onBooks={onOpenBooks}
             notice={boardNotice}
             onClearNotice={() => setBoardNotice(null)}
-            sections={sections}
           />
         );
       case 'checks':
@@ -405,43 +292,5 @@ export function KasHome({
     }
   })();
 
-  return (
-    <MoneyRuntimeProvider runtime={runtime}>
-      {showsDrawer ? (
-        <View style={section === 'kas' ? styles.fill : styles.hidden}>{screen}</View>
-      ) : null}
-      {paid && pay !== null ? (
-        <PayRuntimeProvider runtime={pay}>
-          <View style={section === 'pay' ? styles.fill : styles.hidden}>
-            <PaySurface
-              chrome={chrome}
-              place={place}
-              now={now}
-              onRegisterPlaceStep={setPayStep}
-              onRegisterDiscardGuard={registerPayGuard}
-            />
-          </View>
-        </PayRuntimeProvider>
-      ) : null}
-      {attends && pay !== null ? (
-        <PayRuntimeProvider runtime={pay}>
-          <View style={section === 'attendance' ? styles.fill : styles.hidden}>
-            <AttendanceSurface
-              chrome={chrome}
-              place={place}
-              now={now}
-              onRegisterBack={registerAttendanceBack}
-              onRegisterDiscardGuard={registerAttendanceGuard}
-            />
-          </View>
-        </PayRuntimeProvider>
-      ) : null}
-    </MoneyRuntimeProvider>
-  );
+  return <MoneyRuntimeProvider runtime={runtime}>{screen}</MoneyRuntimeProvider>;
 }
-
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
-  sections: { marginBottom: space.md },
-});

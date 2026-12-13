@@ -252,6 +252,9 @@
     "archived": "Diarsipkan",
     "empty": "Belum ada supplier.",
     "noArchived": "Tidak ada supplier yang diarsipkan.",
+    "showArchived": "Lihat supplier diarsipkan",
+    "showActive": "Lihat supplier aktif",
+    "pickOne": "Pilih supplier untuk melihat detailnya.",
     "name": "Nama",
     "phone": "Nomor WhatsApp",
     "note": "Catatan",
@@ -290,9 +293,8 @@
     "copied": "Pesan disalin. Tempel di chat supplier.",
     "copyFailed": "Pesan tidak dapat disalin.",
     "emptyHint": "Pesanan ke supplier akan muncul di sini.",
-    "suppliersHint": "Supplier digunakan di semua toko.",
     "currency": "Rp",
-    "searchHint": "Cari pesanan",
+    "searchHint": "Cari supplier atau nomor",
     "filter": {
       "supplier": "Supplier",
       "stage": "Status",
@@ -439,6 +441,7 @@
     "hint": "Kredit supplier berkurang sebesar jumlah ini, dan uangnya masuk ke Kas."
   },
   "view": {
+    "orders": "Pesanan",
     "returns": "Retur"
   },
   "return": {

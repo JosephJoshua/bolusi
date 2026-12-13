@@ -628,7 +628,7 @@
       "openingBalance": "Starting bank balance"
     },
     "title": "Equipment and loans",
-    "summary": "For the balance sheet: equipment, loans and starting bank balances",
+    "summary": "Equipment value, loans left, starting bank balances",
     "equipment": "Equipment",
     "loans": "Loans",
     "banks": "Bank accounts",

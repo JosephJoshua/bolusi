@@ -135,6 +135,9 @@ export function PayList({
   return (
     <AppShell
       title={place.title}
+      titleVariant="root"
+      onBack={place.onBack}
+      backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       bottomAction={

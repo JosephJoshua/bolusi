@@ -52,6 +52,11 @@
     "deviceName": "Nama HP",
     "store": "Toko",
     "business": "Usaha",
+    "you": "Saya",
+    "thisDevice": "Perangkat ini",
+    "storesAndDevices": "Toko dan perangkat",
+    "printing": "Printer dan kertas",
+    "other": "Lainnya",
     "appVersion": "Versi aplikasi",
     "deviceId": "ID perangkat",
     "team": "Tim toko"
@@ -137,6 +142,7 @@
     "collapse": "Ciutkan menu",
     "expand": "Lebarkan menu",
     "trail": "Lokasi halaman",
+    "team": "Tim",
     "nothingHere": "Belum ada yang dapat dibuka di sini",
     "nothingHereHint": "Minta pemilik memberi Anda akses ke Barang atau Kas di toko ini."
   },

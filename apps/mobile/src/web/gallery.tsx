@@ -264,12 +264,7 @@ function SettingsInteractive(): React.JSX.Element {
       onBack={noop}
       onOpenSwitcher={noop}
       onOpenChangePin={noop}
-      onOpenStaff={noop}
-      onOpenLimits={noop}
-      onOpenRoles={noop}
       onOpenStores={noop}
-      onOpenStaffPins={noop}
-      lockedStaffCount={1}
       modules={[
         {
           section: 'Servisan',

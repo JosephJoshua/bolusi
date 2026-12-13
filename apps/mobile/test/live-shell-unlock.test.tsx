@@ -108,6 +108,14 @@ async function openSettings(screen: RenderResult): Promise<void> {
   expect(screen.query('settings-screen')).not.toBeNull();
 }
 
+/** Tim, from the account menu: where the colleagues' pages are. */
+async function openTeam(screen: RenderResult): Promise<void> {
+  fireOn(screen, 'ui.avatarButton');
+  fireOn(screen, 'account-menu-team');
+  await settle();
+  expect(screen.query('team.staff')).not.toBeNull();
+}
+
 describe('Owner Unlock reaches the screen and clears a real lockout (task 186b)', () => {
   test('Settings → Staff PINs → pick the locked user → confirm → the counter is cleared', async () => {
     fixture = await bootFixture();
@@ -121,12 +129,14 @@ describe('Owner Unlock reaches the screen and clears a real lockout (task 186b)'
     expect(await pinFailuresFor(fixture, SECOND_USER_ID)).toBe(PIN_HARD_LOCK_THRESHOLD);
 
     await openSettings(screen);
-    // The owner holds `auth.pin_unlock`, so the staff PIN row is offered (the gate, end-to-end).
-    expect(screen.query('settings-staff-pins')).not.toBeNull();
-    // ...and, deciding conflicts, the notifications about data that needs that decision.
+    // Deciding conflicts, the owner is told about data that needs that decision.
     expect(screen.query('settings-notifications-conflict')).not.toBeNull();
+    fireOn(screen, 'settings-screen.back');
+    await settle();
 
-    fireOn(screen, 'settings-staff-pins');
+    // The owner holds `auth.pin_unlock`, so Tim offers the staff PIN row (the gate, end-to-end).
+    await openTeam(screen);
+    fireOn(screen, 'team.staff.pins');
     await settle();
     expect(screen.query('staff-pin-screen')).not.toBeNull();
 
@@ -171,10 +181,16 @@ describe('Owner Unlock reaches the screen and clears a real lockout (task 186b)'
     // The Change-PIN row (every role) is still present — proof the Security section rendered and it is
     // specifically the owner row that is gated out, not the whole section missing.
     expect(screen.query('settings-change-pin')).not.toBeNull();
-    expect(screen.query('settings-staff-pins')).toBeNull();
     // Nor the notifications about data only an owner can decide; the device ones stay.
     expect(screen.query('settings-notifications-conflict')).toBeNull();
     expect(screen.query('settings-notifications-device')).not.toBeNull();
+
+    // Tim, where the staff PIN row lives, is not offered to them at all.
+    fireOn(screen, 'settings-screen.back');
+    await settle();
+    fireOn(screen, 'ui.avatarButton');
+    expect(screen.query('account-menu-switch-user')).not.toBeNull();
+    expect(screen.query('account-menu-team')).toBeNull();
   });
 });
 

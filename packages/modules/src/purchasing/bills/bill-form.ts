@@ -16,8 +16,11 @@ import type { OrderDetailRow, OrderFilter, ReceiptCostRow } from '../queries.js'
 import type { ItemPack } from '../../inventory/item-pack.js';
 import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from './queries.js';
 
-/** Belanja's lists: the running orders, the done ones, the bills (for whoever reads them) and returns. */
-export type BelanjaTab = OrderFilter | 'bills' | 'returns';
+/**
+ * Belanja's lists: the running orders, the done ones, the bills (for whoever reads them), returns
+ * and (for whoever orders) the suppliers.
+ */
+export type BelanjaTab = OrderFilter | 'bills' | 'returns' | 'suppliers';
 
 export interface BillDraftLine {
   readonly itemId: string;

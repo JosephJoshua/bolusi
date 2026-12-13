@@ -6,10 +6,8 @@
 import { localeNameKey, localeOptions } from '@bolusi/device/models/settings/model';
 import { getLocale, t, type Locale } from '@bolusi/i18n';
 import {
-  BooksSettings,
   MoneyCategoriesSettings,
   PaymentMethodsSettings,
-  keepsBooks,
   managesCategories,
   managesPaymentMethods,
   tm,
@@ -95,7 +93,6 @@ type SettingsPageKey =
   | 'slip'
   | 'paymentMethods'
   | 'moneyCategories'
-  | 'moneyBooks'
   | 'priceCategories'
   | 'warranties'
   | 'cashRounding'
@@ -107,15 +104,41 @@ type SettingsPageKey =
 /** Asks the page being left whether it may go; `proceed` runs once it may. */
 export type LeaveGuard = (proceed: () => void) => void;
 
+/** The pages of Tim's Karyawan section: the store's people, their PINs, jabatan and limits. */
+const STAFF_PAGES: ReadonlySet<SettingsPageKey> = new Set([
+  'staff',
+  'staffPins',
+  'limits',
+  'roles',
+]);
+
+/** Whether this person looks after colleagues here, so Tim has a Karyawan section for them. */
+export function managesStaff(access: SettingsAccess | undefined): boolean {
+  return (
+    access?.staff !== undefined ||
+    access?.staffPins?.canUnlock === true ||
+    access?.staffPins?.canReset === true
+  );
+}
+
 export function SettingsPage({
   person,
   access,
   places,
+  scope = 'settings',
+  trail,
   initialPage = 'account',
   onOpenSetup,
   onRegisterLeaveGuard,
 }: {
   readonly person: CounterPerson;
+  /**
+   * Pengaturan, or Tim's Karyawan: the same pages down the left, the colleagues' ones in Tim and
+   * every other one in Pengaturan.
+   */
+  readonly scope?: 'settings' | 'staff';
+  /** The place the page sits in, for its crumb (Tim). */
+  readonly trail?: readonly { readonly key: string; readonly label: string }[] | undefined;
   readonly access: SettingsAccess;
   /** What this store keeps: a Gudang has no servisan settings. */
   readonly places: StorePlaces;
@@ -134,7 +157,6 @@ export function SettingsPage({
   const money = useMoneyRuntime();
   const methods = useMemo(() => managesPaymentMethods(money), [money]);
   const categories = useMemo(() => managesCategories(money), [money]);
-  const books = useMemo(() => keepsBooks(money), [money]);
   const words = useMemo(() => managesSearchWords(runtime.searchWords), [runtime]);
   const sales = useMemo(() => salesRuntimeOf(runtime), [runtime]);
   const priceCategories = sales !== null && managesPriceCategories(sales);
@@ -145,9 +167,10 @@ export function SettingsPage({
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
   const groups = useMemo((): readonly SectionNavGroup<SettingsPageKey>[] => {
-    return [
+    const all: readonly SectionNavGroup<SettingsPageKey>[] = [
       {
         key: 'you',
+        part: t('core.settings.you'),
         title: null,
         items: [{ value: 'account', label: t('auth.pc.settings.account') }],
       },
@@ -177,17 +200,11 @@ export function SettingsPage({
           ...(staff?.tenantAdmin === true
             ? [{ value: 'roles' as const, label: t('auth.roles.title') }]
             : []),
-          // Adding a store or a Gudang is the main owner's alone too.
-          ...(staff?.tenantAdmin === true
-            ? [{ value: 'stores' as const, label: t('auth.stores.title') }]
-            : []),
-          ...(devices === undefined
-            ? []
-            : [{ value: 'devices' as const, label: t('auth.devices.title') }]),
         ],
       },
       {
         key: 'repair',
+        part: t('core.settings.business'),
         title: tn('repair.board.title'),
         items: [
           ...(repair.cancelFees
@@ -203,6 +220,7 @@ export function SettingsPage({
       },
       {
         key: 'money',
+        part: t('core.settings.business'),
         title: tm('money.kas.title'),
         items: [
           ...(methods
@@ -211,11 +229,11 @@ export function SettingsPage({
           ...(categories
             ? [{ value: 'moneyCategories' as const, label: tm('money.categories.title') }]
             : []),
-          ...(books ? [{ value: 'moneyBooks' as const, label: tm('money.book.title') }] : []),
         ],
       },
       {
         key: 'sales',
+        part: t('core.settings.business'),
         title: tsales('sales.settings.section'),
         items: [
           ...(priceCategories
@@ -232,6 +250,7 @@ export function SettingsPage({
       },
       {
         key: 'intake',
+        part: t('core.settings.business'),
         title: tn('repair.options.title'),
         items: repair.intakeOptions
           ? INTAKE_OPTION_LISTS.map((list) => ({
@@ -242,8 +261,16 @@ export function SettingsPage({
       },
       {
         key: 'business',
-        title: t('core.settings.business'),
+        part: t('core.settings.business'),
+        title: t('core.settings.storesAndDevices'),
         items: [
+          // Adding a store or a Gudang is the main owner's alone too.
+          ...(staff?.tenantAdmin === true
+            ? [{ value: 'stores' as const, label: t('auth.stores.title') }]
+            : []),
+          ...(devices === undefined
+            ? []
+            : [{ value: 'devices' as const, label: t('auth.devices.title') }]),
           ...(words
             ? [{ value: 'searchWords' as const, label: t('platform.searchWords.title') }]
             : []),
@@ -254,11 +281,22 @@ export function SettingsPage({
       },
       {
         key: 'computer',
+        part: t('core.settings.thisDevice'),
         title: null,
         items: [{ value: 'computer', label: t('auth.pc.settings.thisPc') }],
       },
     ];
+    // Tim's Karyawan holds the colleagues' pages, under no heading of their own; Pengaturan the rest.
+    return all
+      .map((group) => ({
+        ...group,
+        title: scope === 'staff' ? null : group.title,
+        part: scope === 'staff' ? undefined : group.part,
+        items: group.items.filter((item) => STAFF_PAGES.has(item.value) === (scope === 'staff')),
+      }))
+      .filter((group) => group.items.length > 0);
   }, [
+    scope,
     staff,
     staffPins,
     devices,
@@ -266,7 +304,6 @@ export function SettingsPage({
     repair,
     methods,
     categories,
-    books,
     priceCategories,
     warranties,
     cashRounding,
@@ -275,7 +312,9 @@ export function SettingsPage({
     locale,
   ]);
 
-  const [page, setPage] = useState<SettingsPageKey>(initialPage);
+  const [page, setPage] = useState<SettingsPageKey>(
+    scope === 'staff' ? (groups[0]?.items[0]?.value ?? 'staff') : initialPage,
+  );
   const [pending, setPending] = useState<(() => void) | null>(null);
   const dirty = useRef(false);
   const onDirtyChange = (next: boolean): void => {
@@ -295,11 +334,19 @@ export function SettingsPage({
 
   // A page someone lost access to (their grants changed) falls back to their account.
   const offered = groups.some((group) => group.items.some((item) => item.value === page));
-  const current: SettingsPageKey = offered ? page : 'account';
+  const current: SettingsPageKey = offered
+    ? page
+    : scope === 'staff'
+      ? (groups[0]?.items[0]?.value ?? 'staff')
+      : 'account';
 
   return (
     <>
-      <PageHeader title={t('core.settings.title')} />
+      <PageHeader
+        title={scope === 'staff' ? t('auth.staff.title') : t('core.settings.title')}
+        trail={trail}
+        trailLabel={trail === undefined ? undefined : t('core.nav.trail')}
+      />
       <div className="flex min-h-0 flex-1 border-t border-border" data-testid="desktop.settings">
         <div className="w-56 shrink-0 overflow-y-auto border-r border-border px-3 py-4 xl:w-64">
           <SectionNav
@@ -308,7 +355,7 @@ export function SettingsPage({
             onChange={(next) => {
               if (next !== current) guard(() => setPage(next));
             }}
-            label={t('core.settings.title')}
+            label={scope === 'staff' ? t('auth.staff.title') : t('core.settings.title')}
             testId="desktop.settings.nav"
           />
         </div>
@@ -408,8 +455,6 @@ function Page({
       return <PaymentMethodsSettings />;
     case 'moneyCategories':
       return <MoneyCategoriesSettings />;
-    case 'moneyBooks':
-      return <BooksSettings />;
     case 'priceCategories':
       return (
         <SalesRuntimeProvider runtime={sales}>

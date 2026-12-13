@@ -419,7 +419,9 @@ test('the owner blocks a lost PC from Perangkat; it erases itself and asks to be
 });
 
 test('the owner adds a cashier with a first PIN, and changes their own PIN, on the PC alone', async () => {
-  await counter.getByTestId('nav.settings').click();
+  // Karyawan is Tim's.
+  await openPlace(counter, 'Tim');
+  await counter.getByTestId('nav.team').click();
   await counter.getByTestId('desktop.settings.nav.staff').click();
   await counter.getByTestId('desktop.settings.staff.add').click();
   await counter.getByTestId('desktop.staff.add.name').fill('Maria Kambu');
@@ -434,6 +436,8 @@ test('the owner adds a cashier with a first PIN, and changes their own PIN, on t
   await counter.getByTestId('desktop.resetPin.finish').click();
   await expect(counter.getByTestId('desktop.settings.staff')).toContainText('Maria Kambu');
 
+  // Their own PIN is in Pengaturan.
+  await counter.getByTestId('nav.settings').click();
   await counter.getByTestId('desktop.settings.nav.account').click();
   await counter.getByTestId('desktop.settings.changePin').click();
   await counter.keyboard.type(lane.credentials.pin);
@@ -448,6 +452,11 @@ test('the owner adds a cashier with a first PIN, and changes their own PIN, on t
   await counter.getByTestId('switcher.person').filter({ hasText: 'Maria Kambu' }).click();
   await counter.keyboard.type('135790');
   await expect(counter.getByTestId('desktop.shell')).toBeVisible();
+  // Her first PIN of the day asks for Absen masuk; it can wait.
+  const ask = counter.getByTestId('pay.desk.clockAsk');
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Nanti' }).click();
+  await expect(ask).toBeHidden();
 });
 
 /** The owner's approval PIN, made the first time an owner's decision asks for it. */
@@ -516,14 +525,14 @@ test('the cashier counts deliveries in on the store PC; only the owner buys', as
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible({ timeout: 15_000 });
   await expect(counter.getByTestId('purchasing.desk.new')).toHaveCount(0);
-  await expect(counter.getByTestId('purchasing.desk.openSuppliers')).toHaveCount(0);
+  await expect(counter.getByTestId('purchasing.desk.views.suppliers')).toHaveCount(0);
 
   // The owner orders and keeps the supplier list.
   await signInAs(null, '246802');
   await openPlace(counter, 'Barang');
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible({ timeout: 15_000 });
-  await counter.getByTestId('purchasing.desk.openSuppliers').click();
+  await counter.getByTestId('purchasing.desk.views.suppliers').click();
   await counter.getByTestId('purchasing.desk.suppliers.add').click();
   await counter.getByTestId('purchasing.desk.supplierForm.name').fill('CV Sinar Jaya');
   await counter
@@ -531,7 +540,7 @@ test('the cashier counts deliveries in on the store PC; only the owner buys', as
     .getByRole('button', { name: /^Simpan/ })
     .click();
   await expect(counter.getByTestId('purchasing.desk.suppliers')).toContainText('CV Sinar Jaya');
-  await counter.keyboard.press('Escape');
+  await counter.getByTestId('purchasing.desk.views.orders').click();
   await expect(counter.getByTestId('purchasing.desk.new')).toBeEnabled();
   await expect(counter.getByTestId('desktop.sync')).toHaveAttribute('data-state', 'synced', {
     timeout: 60_000,

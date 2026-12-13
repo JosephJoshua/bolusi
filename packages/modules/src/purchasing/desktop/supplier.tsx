@@ -1,12 +1,24 @@
-// One supplier on the counter PC, opened from the suppliers' list: what this store still has running
+// Belanja's Supplier tab on the counter PC, and one supplier opened from it: what this store still has running
 // with them (bills left to pay, orders with parts to come, returns with parts still there) and its
 // credit. A record opens beside the Belanja table; "Pesan barang" starts an order to them.
 import { formatDate, formatMoney, formatPhone, t } from '@bolusi/i18n';
-import { Button, Chip, Dialog, Tabs } from '@bolusi/ui-web';
-import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Button,
+  Chip,
+  Dialog,
+  OverflowText,
+  Segmented,
+  StatePanel,
+  type ColumnDef,
+} from '@bolusi/ui-web';
+import { Plus, Store } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import { TableFrame } from '../../screen-kit/desktop/table.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
+import { changeView, viewRows, type RowsHow, type TableView } from '../../screen-kit/table-view.js';
+import type { SupplierRow } from '../queries.js';
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { notaText } from '../bills/bill-form.js';
 import { buysParts } from '../constants.js';
@@ -350,110 +362,103 @@ function RecordButton({
   );
 }
 
-type SupplierView = 'active' | 'archived';
+/** The suppliers' table: the active ones, or those archived, searched from the page's header. */
+export interface SupplierFacets {
+  readonly archived: boolean;
+}
 
-/** The business's suppliers, the same for every store: open one to change it, or add one. */
-export function SuppliersDialog({
+export const NO_SUPPLIER_FACETS: SupplierFacets = { archived: false };
+
+export type SuppliersView = TableView<SupplierFacets>;
+
+/**
+ * The business's suppliers, the same for every store, as Belanja's Supplier tab: open one for
+ * what this store still has running with them; the page's header adds one.
+ */
+export function SuppliersPanel({
+  view,
+  onViewChange,
   openSupplierId,
-  onClose,
   onOpenRecord,
   onNewOrder,
+  label,
 }: {
-  /** The supplier whose page opens first. */
+  readonly view: SuppliersView;
+  readonly onViewChange: (view: SuppliersView) => void;
+  /** The supplier whose page opens first (from the search across places). */
   readonly openSupplierId?: string | undefined;
-  readonly onClose: () => void;
-  /** A record from a supplier's page, to open beside the Belanja table. */
+  /** A record from a supplier's page, to open beside its Belanja table. */
   readonly onOpenRecord: (record: SupplierRecord) => void;
   readonly onNewOrder: (supplierId: string) => void;
+  readonly label: string;
 }): React.JSX.Element {
-  const [view, setView] = useState<SupplierView>('active');
-  const [editing, setEditing] = useState<'new' | null>(null);
+  const archived = view.facets.archived;
   const [opened, setOpened] = useState<string | null>(openSupplierId ?? null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const done = useDoneNote();
+  const synonyms = useShopSynonyms();
   const testId = 'purchasing.desk.suppliers';
   const query = usePurchasingQuery(
     async (rt) =>
-      (
-        await rt.query('listSuppliers', { text: '', includeArchived: view === 'archived' })
-      ).rows.filter((row) => row.archived === (view === 'archived')),
-    `desk.suppliers:${view}:${String(reloadNonce)}`,
+      (await rt.query('listSuppliers', { text: '', includeArchived: archived })).rows.filter(
+        (row) => row.archived === archived,
+      ),
+    `desk.suppliers:${String(archived)}:${String(reloadNonce)}`,
+  );
+  const columns = useMemo(supplierColumns, []);
+  const shown = useMemo(
+    () => viewRows(query.status === 'ready' ? query.data : [], view, SUPPLIER_ROWS, synonyms),
+    [query, view, synonyms],
   );
   return (
     <>
-      <Dialog
-        open={editing === null && opened === null}
-        onRequestClose={onClose}
-        title={tp('purchasing.supplier.listTitle')}
-        description={tp('purchasing.desk.suppliersHint')}
-        closeLabel={t('core.action.close')}
-        size="md"
-        testId={testId}
-        footer={
-          <>
-            <Button label={t('core.action.close')} onClick={onClose} />
-            <Button
-              label={tp('purchasing.supplier.add')}
-              variant="primary"
-              icon={Plus}
-              onClick={() => setEditing('new')}
-              data-testid={`${testId}.add`}
-            />
-          </>
-        }
-      >
-        <Tabs<SupplierView>
-          items={[
-            { value: 'active', label: tp('purchasing.supplier.active') },
-            { value: 'archived', label: tp('purchasing.supplier.archived') },
-          ]}
-          value={view}
-          onChange={setView}
-          label={tp('purchasing.supplier.listTitle')}
-          testId={`${testId}.views`}
-        />
-        <div className="mt-2 min-h-40">
-          <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
-            {(rows) =>
-              rows.length === 0 ? (
-                <p className="py-6 text-center text-body text-text-muted">
-                  {tp(
-                    view === 'active'
-                      ? 'purchasing.supplier.empty'
-                      : 'purchasing.supplier.noArchived',
-                  )}
-                </p>
-              ) : (
-                <ul>
-                  {rows.map((row) => (
-                    <li key={row.id}>
-                      <button
-                        type="button"
-                        onClick={() => setOpened(row.id)}
-                        className="flex w-full cursor-pointer items-center gap-3 border-b border-border px-1 py-3 text-left last:border-b-0 hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
-                        data-testid={`${testId}.row.${row.id}`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-body font-semibold text-text">
-                            {row.name}
-                          </span>
-                          {row.phone === null && row.note === null ? null : (
-                            <span className="block text-small text-text-muted">
-                              {[row.phone === null ? null : formatPhone(row.phone), row.note]
-                                .filter((part) => part !== null)
-                                .join(' · ')}
-                            </span>
-                          )}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )
+      <TableFrame
+        key="suppliers"
+        lead={
+          <Segmented<'active' | 'archived'>
+            label={label}
+            size="sm"
+            keepWidth
+            options={[
+              { value: 'active', label: tp('purchasing.supplier.active') },
+              { value: 'archived', label: tp('purchasing.supplier.archived') },
+            ]}
+            value={archived ? 'archived' : 'active'}
+            onChange={(next) =>
+              onViewChange(changeView(view, { facets: { archived: next === 'archived' } }))
             }
-          </QueryPanel>
-        </div>
-      </Dialog>
+            testId={`${testId}.views`}
+          />
+        }
+        view={view}
+        onViewChange={onViewChange}
+        rows={shown.rows}
+        total={query.status === 'ready' ? shown.total : null}
+        loading={query.status === 'loading'}
+        columns={columns}
+        lockedColumns={['name']}
+        getRowId={(row) => row.id}
+        filtered={false}
+        download={null}
+        onResetFilters={() => onViewChange(changeView(view, { facets: NO_SUPPLIER_FACETS }))}
+        selectedId={opened}
+        onSelect={(row) => setOpened(row.id)}
+        empty={
+          <StatePanel
+            icon={Store}
+            title={tp(archived ? 'purchasing.supplier.noArchived' : 'purchasing.supplier.empty')}
+          />
+        }
+        problem={
+          query.status === 'unauthorized' || query.status === 'error' ? (
+            <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
+              {() => null}
+            </QueryPanel>
+          ) : undefined
+        }
+        label={label}
+        testId={testId}
+      />
       {opened === null ? null : (
         <SupplierStandingDialog
           supplierId={opened}
@@ -466,15 +471,53 @@ export function SuppliersDialog({
           }}
         />
       )}
-      {editing === null ? null : (
-        <SupplierDialog
-          onClose={() => setEditing(null)}
-          onDone={(_supplierId, notice) => {
-            setEditing(null);
-            done.say(notice);
-          }}
-        />
-      )}
     </>
   );
+}
+
+const SUPPLIER_ROWS: RowsHow<SupplierRow, SupplierFacets> = {
+  id: (row) => row.id,
+  document: (row) => ({
+    text: [row.name, row.note ?? ''],
+    numbers: row.phone === null ? [] : [row.phone],
+  }),
+  value: (row, column) => (column === 'phone' ? (row.phone ?? '') : row.name),
+};
+
+function supplierColumns(): ColumnDef<SupplierRow, unknown>[] {
+  return [
+    {
+      id: 'name',
+      accessorFn: (row) => row.name,
+      header: tp('purchasing.supplier.name'),
+      meta: { track: 'minmax(180px, 2fr)' },
+      cell: ({ row: { original: row } }) => (
+        <OverflowText text={row.name} className="text-body font-semibold text-text" />
+      ),
+    },
+    {
+      id: 'phone',
+      accessorFn: (row) => row.phone ?? '',
+      header: tp('purchasing.supplier.phone'),
+      meta: { track: 'minmax(160px, 1fr)' },
+      cell: ({ row: { original: row } }) => (
+        <span className="tabular whitespace-nowrap text-body text-text">
+          {row.phone === null ? '–' : formatPhone(row.phone)}
+        </span>
+      ),
+    },
+    {
+      id: 'note',
+      accessorFn: (row) => row.note ?? '',
+      header: tp('purchasing.supplier.note'),
+      enableSorting: false,
+      meta: { track: 'minmax(200px, 3fr)' },
+      cell: ({ row: { original: row } }) =>
+        row.note === null ? (
+          <span className="text-body text-text-muted">–</span>
+        ) : (
+          <OverflowText text={row.note} className="text-body text-text-muted" />
+        ),
+    },
+  ];
 }

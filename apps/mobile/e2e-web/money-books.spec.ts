@@ -1,6 +1,6 @@
 /**
  * Peralatan dan pinjaman on the phone: the owner reads their equipment, loans and the bank's
- * starting balance from Pengaturan, adds equipment, pays the loan and opens its detail.
+ * starting balance from Kas, beside Posisi kas, adds equipment, pays the loan and opens its detail.
  */
 import type { Page } from '@playwright/test';
 
@@ -15,9 +15,8 @@ const shoot = (page: Page, name: string) => check(page, 'money-books', name);
 test('an owner keeps equipment and a loan for Neraca', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
-  await tap(page, 'ui.avatarButton');
-  await tap(page, 'shell-open-settings');
-  await tap(page, 'settings-money-books');
+  await tap(page, 'shell-tabs.kas');
+  await page.getByTestId('money.kas.books').filter({ visible: true }).first().click();
   await expect(page.getByTestId('money.books.equipment')).toContainText('Mesin solder');
   await shoot(page, 'list');
 

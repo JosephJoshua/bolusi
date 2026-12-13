@@ -26,8 +26,11 @@ export const BILL_VIEW_SHORT: Readonly<Record<BillListFilter, PurchasingKey>> = 
   all: 'purchasing.bill.viewShort.all',
 };
 
-/** A view of the Belanja list on the phone: the orders' two, one of the bills', or the returns. */
-export type BelanjaView = 'open' | 'done' | BillListFilter | 'returns';
+/**
+ * A view of the Belanja list on the phone: the orders' two, one of the bills', the returns or the
+ * suppliers.
+ */
+export type BelanjaView = 'open' | 'done' | BillListFilter | 'returns' | 'suppliers';
 
 export const BILL_FILTER_EMPTY: Readonly<Record<BillListFilter, PurchasingKey>> = {
   unpaid: 'purchasing.bill.listEmptyUnpaid',

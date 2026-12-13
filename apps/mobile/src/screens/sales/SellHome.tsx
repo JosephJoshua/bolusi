@@ -1,11 +1,18 @@
 /**
  * SellHome — the Jual place at the shell's Jual tab: the counter sale, with the item list it reads
- * from Barang and the drawer it pays into from Kas; Riwayat, the store's sales by day; and Pelanggan,
+ * from Barang and the drawer it pays into from Kas; Cek harga, a customer's price question;
+ * Riwayat, the store's sales by day; and Pelanggan,
  * the store's customers. It stays mounted once opened, so a cart is still there after a look at
  * another place, the history or a customer. While
  * a step is open it publishes its back to the shell.
  */
-import { InventoryRuntimeProvider, type InventoryRuntime } from '@bolusi/modules/inventory/screens';
+import {
+  InventoryRuntimeProvider,
+  PriceCheck,
+  ti,
+  type InventoryRuntime,
+} from '@bolusi/modules/inventory/screens';
+import type { PlaceSections } from '@bolusi/modules/repair';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import {
   type DocumentPrinter,
@@ -53,10 +60,10 @@ export interface SellHomeProps {
   /** The phone's kept carts: the one in hand and those held. */
   readonly keeping?: SaleDraftKeeping | undefined;
   /**
-   * Whether this device sells here: false on a store visit, which reads the store's sales and
-   * customers but sells only on the store's own devices.
+   * The sections the place map shows here. A store visit has no counter sale: it reads the store's
+   * sales and customers, and sells only on the store's own devices.
    */
-  readonly sells?: boolean | undefined;
+  readonly sections: readonly Section[];
   /** The phone's receipt printer; null where it prints none. */
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
   /** The phone's document printer, for a sale's invoice; null where it prints none. */
@@ -81,10 +88,13 @@ export function SellHome({
   keeping,
   receiptPrinter = null,
   documentPrinter = null,
-  sells = true,
+  sections: shown,
 }: SellHomeProps): React.JSX.Element {
   useToastScope('sell');
-  const [section, setSection] = useState<Section>(sells ? 'sale' : 'history');
+  const sells = shown.includes('sale');
+  const [picked, setSection] = useState<Section>(shown[0] ?? 'history');
+  // A section taken away (a grant changed) falls back to one still here.
+  const section: Section = shown.includes(picked) ? picked : (shown[0] ?? 'history');
   const [saleNonce, setSaleNonce] = useState<number | null>(null);
   if (openSale !== null && openSale.nonce !== saleNonce) {
     setSaleNonce(openSale.nonce);
@@ -154,11 +164,7 @@ export function SellHome({
   const sections = (
     <View key={section} style={styles.sections}>
       <SegmentedControl<Section>
-        options={[
-          ...(sells ? [{ value: 'sale' as const, label: tsales('sales.sell.title') }] : []),
-          { value: 'history', label: tsales('sales.history.short') },
-          { value: 'customers', label: tsales('sales.customerList.title') },
-        ]}
+        options={shown.map((value) => ({ value, label: SECTION_LABEL[value]() }))}
         value={section}
         onChange={setSection}
         layout="sections"
@@ -188,6 +194,11 @@ export function SellHome({
                 receiptPrinter={receiptPrinter}
                 documentPrinter={documentPrinter}
               />
+            </View>
+          ) : null}
+          {shown.includes('prices') ? (
+            <View style={section === 'prices' ? styles.fill : styles.hidden}>
+              <PriceCheck chrome={chrome} place={place} />
             </View>
           ) : null}
           <View style={section === 'history' ? styles.fill : styles.hidden}>
@@ -223,10 +234,18 @@ export function SellHome({
   );
 }
 
-type Section = 'sale' | 'history' | 'customers';
+type Section = PlaceSections['sell'];
+
+const SECTION_LABEL: Readonly<Record<Section, () => string>> = {
+  sale: () => tsales('sales.sell.title'),
+  prices: () => ti('inventory.priceCheck.section'),
+  history: () => tsales('sales.history.short'),
+  customers: () => tsales('sales.customerList.title'),
+};
 
 const NO_STEPS: Readonly<Record<Section, PlaceStep | null>> = {
   sale: null,
+  prices: null,
   history: null,
   customers: null,
 };

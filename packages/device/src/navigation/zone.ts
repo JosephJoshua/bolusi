@@ -34,6 +34,7 @@ export const SHELL_ROUTES = [
   'syncStatus',
   'settings',
   'changePin',
+  // Tim's colleague pages: Karyawan, PIN karyawan, Batas wewenang and Jabatan.
   'staff',
   'staffPins',
   'limits',
@@ -70,6 +71,8 @@ export const SHELL_ROUTES = [
   'assistant',
   // "Absen": clocking in and out with a photo, from the account menu.
   'clock',
+  // "Tim": Absensi, Gaji and the colleagues' pages, from the account menu.
+  'team',
   // "Gaji saya": the signed-in person's own pay, from Settings.
   'ownPay',
   // The first-run setup of a newly registered phone (apps/mobile screens/setup).
@@ -212,8 +215,10 @@ export function backTarget(zone: Zone): BackTarget | null {
       // (task 186a); every other one-level-deep surface (Sync Status, Settings) backs to Home.
       if (zone.route === 'home') return { kind: 'exitApp' };
       if (zone.route === 'changePin') return { kind: 'shellRoute', route: 'settings' };
-      if (zone.route === 'staff') return { kind: 'shellRoute', route: 'settings' };
-      if (zone.route === 'staffPins') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'staff') return { kind: 'shellRoute', route: 'team' };
+      if (zone.route === 'staffPins') return { kind: 'shellRoute', route: 'team' };
+      if (zone.route === 'roles') return { kind: 'shellRoute', route: 'team' };
+      if (zone.route === 'limits') return { kind: 'shellRoute', route: 'team' };
       if (zone.route === 'intakeOptions') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'cancelFees') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'uncollectedDays') return { kind: 'shellRoute', route: 'settings' };
@@ -222,7 +227,6 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'receiptPrinter') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'paymentMethods') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'moneyCategories') return { kind: 'shellRoute', route: 'settings' };
-      if (zone.route === 'moneyBooks') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'priceCategories') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'warranties') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'cashRounding') return { kind: 'shellRoute', route: 'settings' };

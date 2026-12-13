@@ -69,6 +69,7 @@ import {
   historyLine,
   historyPlaceOptions,
   historyPlaces,
+  keepsBooks,
   voidAbilities,
   voidable,
   voidKind,
@@ -148,6 +149,7 @@ export function KasPage({
 }: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
+  const runtime = useMoneyRuntime();
   const [picked, setTab] = useState<KasTab>(onPositions ? 'positions' : 'today');
   const [task, setTask] = useState<Task | null>(null);
   usePlaceOpen(open, (prefill) => setTask({ kind: 'move', prefill }));
@@ -265,7 +267,7 @@ export function KasPage({
               onSettle={(count, drawer) => setTask({ kind: 'settle', count, drawer })}
             />
           ) : null}
-          <KasPositions now={now} />
+          <KasPositions now={now} books={!visiting && keepsBooks(runtime)} />
         </>
       ) : tab === 'history' && may.read ? (
         <History

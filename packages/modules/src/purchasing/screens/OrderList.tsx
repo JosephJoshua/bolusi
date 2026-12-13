@@ -1,12 +1,19 @@
 /**
- * OrderList — this store's orders to suppliers: the ones still running (drafts, and orders waiting
- * on parts) or the ones done. Each row says who it is from, how far it has arrived and its stage.
+ * OrderList — Belanja's list: this store's orders to suppliers, the ones still running (drafts, and
+ * orders waiting on parts) or the ones done, the suppliers' bills, the returns, and the suppliers.
+ * Each order row says who it is from, how far it has arrived and its stage.
  */
-import { formatDate, formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  formatDate,
+  formatMoney,
+  formatPhone,
+  keepNumbersWhole,
+  t,
+  translateErrorCode,
+} from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
-  BottomActions,
   Button,
   List,
   type ListState,
@@ -32,7 +39,7 @@ import { RecordRow } from '../../screen-kit/screens/record-row.js';
 import { buysParts, opensBills } from '../constants.js';
 import { tp } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
-import type { OrderRow } from '../queries.js';
+import type { OrderRow, SupplierRow } from '../queries.js';
 import { notaText, type BelanjaTab } from '../bills/bill-form.js';
 import type { BillListFilter, BillRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
@@ -80,7 +87,9 @@ export interface OrderListProps {
   readonly onNewBill: () => void;
   /** Open what the store owes a Gudang (Bayar ke Gudang), shown above the bills. */
   readonly onOpenGudang?: ((gudang: GudangChoice) => void) | undefined;
-  readonly onOpenSuppliers: () => void;
+  /** A supplier from the Supplier view, opened on their page. */
+  readonly onOpenSupplier: (supplierId: string) => void;
+  readonly onAddSupplier: () => void;
   readonly onOpenReturn: (returnId: string) => void;
   readonly onNewReturn: () => void;
   /**
@@ -106,7 +115,8 @@ export function OrderList({
   onOpenBill,
   onNewBill,
   onOpenGudang,
-  onOpenSuppliers,
+  onOpenSupplier,
+  onAddSupplier,
   onOpenReturn,
   onNewReturn,
   selectedId = null,
@@ -116,6 +126,10 @@ export function OrderList({
   const runtime = usePurchasingRuntime();
   const bills = opensBills(runtime) && filter === 'bills';
   const returns = filter === 'returns';
+  // Someone who only counts deliveries in neither orders nor keeps suppliers.
+  const buys = buysParts(runtime);
+  const keepsSuppliers = buys && filter === 'suppliers';
+  const [archived, setArchived] = useState(false);
   const gudangs = useGudangAccounts();
   const [pages, setPages] = useState(1);
   // One search and one choice of suppliers across the views: switching view keeps what is looked for.
@@ -133,6 +147,18 @@ export function OrderList({
   const today = dayStart(Date.now());
   const query = usePurchasingQuery(
     async (rt): Promise<{ readonly rows: readonly ListedRow[]; readonly hasMore: boolean }> => {
+      if (keepsSuppliers) {
+        const page = await rt.query('listSuppliers', {
+          text: find.text,
+          includeArchived: archived,
+        });
+        return {
+          rows: page.rows
+            .filter((row) => row.archived === archived)
+            .map((row) => ({ kind: 'supplier' as const, row })),
+          hasMore: false,
+        };
+      }
       if (bills) {
         const page = await loadBillPages(rt, billFilter, today, pages, PAGE, find);
         return {
@@ -153,36 +179,38 @@ export function OrderList({
         hasMore: page.hasMore,
       };
     },
-    `orders:${filter}:${String(bills)}:${billFilter}:${String(today)}:${String(pages)}:${findKey}:${String(reloadNonce)}`,
+    `orders:${filter}:${String(bills)}:${String(keepsSuppliers && archived)}:${billFilter}:${String(today)}:${String(pages)}:${findKey}:${String(reloadNonce)}`,
   );
 
   const searching = findKey !== ':';
   // "Unduh Excel": every row of the view open, as searched and narrowed to suppliers.
-  const download = bills
-    ? listDownload(
-        billSheet(`${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_SHORT[billFilter])}`, today),
-        async () => (await loadBillPages(runtime, billFilter, today, Infinity, 100, find)).rows,
-      )
-    : returns
+  const download = keepsSuppliers
+    ? null
+    : bills
       ? listDownload(
-          returnSheet(tp('purchasing.view.returns')),
-          async () => (await loadReturnPages(runtime, Infinity, 100, find)).rows,
+          billSheet(`${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_SHORT[billFilter])}`, today),
+          async () => (await loadBillPages(runtime, billFilter, today, Infinity, 100, find)).rows,
         )
-      : listDownload(
-          orderSheet(
-            `${tp('purchasing.list.title')} - ${tp(filter === 'done' ? 'purchasing.list.done' : 'purchasing.list.open')}`,
-          ),
-          async () =>
-            (
-              await loadOrderPages(
-                runtime,
-                filter === 'done' ? 'done' : 'open',
-                Infinity,
-                100,
-                find,
-              )
-            ).rows,
-        );
+      : returns
+        ? listDownload(
+            returnSheet(tp('purchasing.view.returns')),
+            async () => (await loadReturnPages(runtime, Infinity, 100, find)).rows,
+          )
+        : listDownload(
+            orderSheet(
+              `${tp('purchasing.list.title')} - ${tp(filter === 'done' ? 'purchasing.list.done' : 'purchasing.list.open')}`,
+            ),
+            async () =>
+              (
+                await loadOrderPages(
+                  runtime,
+                  filter === 'done' ? 'done' : 'open',
+                  Infinity,
+                  100,
+                  find,
+                )
+              ).rows,
+          );
   const listState = useMemo((): ListState<ListedRow> => {
     switch (query.status) {
       case 'loading':
@@ -217,19 +245,33 @@ export function OrderList({
                 title: searching
                   ? t('core.status.noMatches')
                   : tp(
-                      bills
-                        ? BILL_FILTER_EMPTY[billFilter]
-                        : returns
-                          ? 'purchasing.return.emptyAll'
-                          : filter === 'done'
-                            ? 'purchasing.list.emptyDone'
-                            : 'purchasing.list.emptyOpen',
+                      keepsSuppliers
+                        ? archived
+                          ? 'purchasing.supplier.noArchived'
+                          : 'purchasing.supplier.empty'
+                        : bills
+                          ? BILL_FILTER_EMPTY[billFilter]
+                          : returns
+                            ? 'purchasing.return.emptyAll'
+                            : filter === 'done'
+                              ? 'purchasing.list.emptyDone'
+                              : 'purchasing.list.emptyOpen',
                     ),
               },
             }
           : { kind: 'ready', items: query.data.rows };
     }
-  }, [query, filter, bills, returns, billFilter, searching, place.onOpenSyncStatus]);
+  }, [
+    query,
+    filter,
+    bills,
+    returns,
+    keepsSuppliers,
+    archived,
+    billFilter,
+    searching,
+    place.onOpenSyncStatus,
+  ]);
 
   const openRef = useRef(onOpenOrder);
   openRef.current = onOpenOrder;
@@ -240,6 +282,9 @@ export function OrderList({
   const openReturnRef = useRef(onOpenReturn);
   openReturnRef.current = onOpenReturn;
   const openReturn = useCallback((id: string) => openReturnRef.current(id), []);
+  const openSupplierRef = useRef(onOpenSupplier);
+  openSupplierRef.current = onOpenSupplier;
+  const openSupplier = useCallback((id: string) => openSupplierRef.current(id), []);
   const renderRow = useCallback(
     (listed: ListedRow) =>
       listed.kind === 'order' ? (
@@ -248,6 +293,13 @@ export function OrderList({
           selected={listed.row.id === selectedId}
           onOpen={open}
           testID={`${testID}.row.${listed.row.id}`}
+        />
+      ) : listed.kind === 'supplier' ? (
+        <SupplierListRow
+          row={listed.row}
+          selected={listed.row.id === selectedId}
+          onOpen={openSupplier}
+          testID={`${testID}.supplier.${listed.row.id}`}
         />
       ) : listed.kind === 'return' ? (
         <ReturnListRow
@@ -266,7 +318,7 @@ export function OrderList({
           testID={`${testID}.bill.${listed.row.id}`}
         />
       ),
-    [billFilter, open, openBill, openReturn, selectedId, testID, today],
+    [billFilter, open, openBill, openReturn, openSupplier, selectedId, testID, today],
   );
   const pick = (next: BelanjaTab): void => {
     setPages(1);
@@ -306,7 +358,14 @@ export function OrderList({
       avatar={chrome.avatar}
       bottomAction={
         // With the orders not on this device, a new one could not pick a supplier either.
-        notHere(query) ? undefined : returns ? (
+        notHere(query) ? undefined : keepsSuppliers ? (
+          <Button
+            label={tp('purchasing.supplier.add')}
+            variant={selectedId === null ? 'primary' : 'secondary'}
+            onPress={onAddSupplier}
+            testID={`${testID}.addSupplier`}
+          />
+        ) : returns ? (
           runtime.hasPermission(INVENTORY_PERMISSION.returnParts) ? (
             <Button
               label={tp('purchasing.return.new')}
@@ -315,27 +374,12 @@ export function OrderList({
               testID={`${testID}.newReturn`}
             />
           ) : undefined
-        ) : !bills && !buysParts(runtime) ? undefined : ( // Someone who only counts deliveries in neither orders nor keeps suppliers.
-          // The suppliers' list beside the new order: no row of the list spent on it.
-          <BottomActions
-            primary={
-              <Button
-                label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
-                variant={selectedId === null ? 'primary' : 'secondary'}
-                onPress={bills ? onNewBill : onNewOrder}
-                testID={bills ? `${testID}.newBill` : `${testID}.new`}
-              />
-            }
-            more={
-              bills ? null : (
-                <Button
-                  label={tp('purchasing.supplier.listTitle')}
-                  variant="secondary"
-                  onPress={onOpenSuppliers}
-                  testID={`${testID}.suppliers`}
-                />
-              )
-            }
+        ) : !bills && !buys ? undefined : (
+          <Button
+            label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
+            variant={selectedId === null ? 'primary' : 'secondary'}
+            onPress={bills ? onNewBill : onNewOrder}
+            testID={bills ? `${testID}.newBill` : `${testID}.new`}
           />
         )
       }
@@ -348,17 +392,25 @@ export function OrderList({
           setText(next);
           setPages(1);
         }}
-        placeholder={tp('purchasing.list.searchShort')}
+        placeholder={tp(
+          keepsSuppliers ? 'purchasing.supplier.searchHint' : 'purchasing.desk.searchHint',
+        )}
+        shortPlaceholder={keepsSuppliers ? undefined : tp('purchasing.list.searchShort')}
         clearLabel={t('core.action.clearSearch')}
-        actions={[
-          {
-            icon: 'filter',
-            label: t('core.list.filter'),
-            onPress: () => showFilter(),
-            badge: pickedCount(picked),
-            testID: `${testID}.filterOpen`,
-          },
-        ]}
+        actions={
+          // The suppliers are what the filter picks from: nothing to narrow them by.
+          keepsSuppliers
+            ? []
+            : [
+                {
+                  icon: 'filter',
+                  label: t('core.list.filter'),
+                  onPress: () => showFilter(),
+                  badge: pickedCount(picked),
+                  testID: `${testID}.filterOpen`,
+                },
+              ]
+        }
         download={download}
         narrowed={searching}
         testID={testID}
@@ -376,10 +428,23 @@ export function OrderList({
                 }))
               : []),
             { value: 'returns', label: tp('purchasing.view.returns') },
+            ...(buys
+              ? [{ value: 'suppliers' as const, label: tp('purchasing.supplier.listTitle') }]
+              : []),
           ]}
-          value={bills ? billFilter : returns ? 'returns' : filter === 'done' ? 'done' : 'open'}
+          value={
+            bills
+              ? billFilter
+              : returns
+                ? 'returns'
+                : keepsSuppliers
+                  ? 'suppliers'
+                  : filter === 'done'
+                    ? 'done'
+                    : 'open'
+          }
           onChange={(next) => {
-            if (next === 'open' || next === 'done' || next === 'returns') {
+            if (next === 'open' || next === 'done' || next === 'returns' || next === 'suppliers') {
               pick(next);
               return;
             }
@@ -394,13 +459,26 @@ export function OrderList({
         />
       </View>
       {/* Order what runs low: a labelled line above the running orders, never a bare icon. */}
-      {onRestock !== undefined && filter === 'open' && buysParts(runtime) && !notHere(query) ? (
+      {onRestock !== undefined && filter === 'open' && buys && !notHere(query) ? (
         <View style={styles.restock}>
           <TextButton
             label={tp('purchasing.restock.action')}
             onPress={onRestock}
             edge="start"
             testID={`${testID}.restock`}
+          />
+        </View>
+      ) : null}
+      {/* The archived suppliers are a line away, as the PC's Aktif and Diarsipkan. */}
+      {keepsSuppliers ? (
+        <View style={styles.restock}>
+          <TextButton
+            label={tp(
+              archived ? 'purchasing.supplier.showActive' : 'purchasing.supplier.showArchived',
+            )}
+            onPress={() => setArchived((shown) => !shown)}
+            edge="start"
+            testID={`${testID}.archivedToggle`}
           />
         </View>
       ) : null}
@@ -417,7 +495,15 @@ export function OrderList({
           ))
         : null}
       <List
-        key={bills ? `bills:${billFilter}` : returns ? 'returns' : filter}
+        key={
+          bills
+            ? `bills:${billFilter}`
+            : keepsSuppliers
+              ? `suppliers:${String(archived)}`
+              : returns
+                ? 'returns'
+                : filter
+        }
         state={listState}
         keyExtractor={(listed) => listed.row.id}
         onEndReached={
@@ -433,6 +519,7 @@ export function OrderList({
 
 type ListedRow =
   | { readonly kind: 'order'; readonly row: OrderRow }
+  | { readonly kind: 'supplier'; readonly row: SupplierRow }
   | { readonly kind: 'bill'; readonly row: BillRow }
   | { readonly kind: 'return'; readonly row: ReturnRow };
 
@@ -441,6 +528,33 @@ function receivedText(row: OrderRow): string | null {
   if (row.stage === 'draft' || row.stage === 'ordered') return null;
   return tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty });
 }
+
+/** A supplier in the Supplier view: their name, with their WhatsApp number and note when kept. */
+const SupplierListRow = memo(function SupplierListRow({
+  row,
+  selected,
+  onOpen,
+  testID,
+}: {
+  readonly row: SupplierRow;
+  readonly selected: boolean;
+  readonly onOpen: (supplierId: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <RecordRow
+      title={row.name}
+      chip={null}
+      meta={wholeParts([
+        row.phone === null ? null : keepNumbersWhole(formatPhone(row.phone)),
+        row.note,
+      ])}
+      selected={selected}
+      onPress={() => onOpen(row.id)}
+      testID={testID}
+    />
+  );
+});
 
 interface OrderListRowProps {
   readonly row: OrderRow;

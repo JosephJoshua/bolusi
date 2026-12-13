@@ -79,6 +79,8 @@ export interface KasBoardProps {
   readonly onChecks?: (() => void) | undefined;
   /** Posisi kas: every drawer and account. */
   readonly onPositions?: (() => void) | undefined;
+  /** Peralatan dan pinjaman, beside Posisi kas: what else the owners have and owe. */
+  readonly onBooks?: (() => void) | undefined;
   /** Said at the top once something was asked of an owner from here; pressing it clears it. */
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
@@ -99,6 +101,7 @@ export function KasBoard({
   onHistory,
   onChecks,
   onPositions,
+  onBooks,
   notice,
   onClearNotice,
   sections,
@@ -406,6 +409,7 @@ export function KasBoard({
               onMove={may.move ? onMove : undefined}
               onHistory={mayRead ? onHistory : undefined}
               onPositions={mayRead ? onPositions : undefined}
+              onBooks={onBooks}
               checks={showChecks && toCheck !== null ? toCheck : null}
               onChecks={onChecks}
               testID={testID}
@@ -529,11 +533,15 @@ const styles = StyleSheet.create({
   links: { marginTop: space.md },
 });
 
-/** The board's rows that open something: Cocokkan mutasi, moving cash, Riwayat, Posisi kas. */
+/**
+ * The board's rows that open something: Cocokkan mutasi, moving cash, Riwayat, Posisi kas, and
+ * Peralatan dan pinjaman.
+ */
 function KasLinks({
   onMove,
   onHistory,
   onPositions,
+  onBooks,
   checks,
   onChecks,
   leading = false,
@@ -542,6 +550,7 @@ function KasLinks({
   readonly onMove: (() => void) | undefined;
   readonly onHistory: (() => void) | undefined;
   readonly onPositions: (() => void) | undefined;
+  readonly onBooks?: (() => void) | undefined;
   /** Payments an owner still has to find on the statement: listed only while some wait. */
   readonly checks: PaymentChecksCount | null;
   readonly onChecks: (() => void) | undefined;
@@ -554,6 +563,7 @@ function KasLinks({
     onMove === undefined &&
     onHistory === undefined &&
     onPositions === undefined &&
+    onBooks === undefined &&
     checks === null
   ) {
     return null;
@@ -614,6 +624,15 @@ function KasLinks({
             secondaryText={tm('money.positions.openHint')}
             onPress={onPositions}
             testID={`${testID}.positions`}
+          />
+        )}
+        {onBooks === undefined ? null : (
+          <ListRow
+            bleed={bleed}
+            primaryText={tm('money.book.title')}
+            secondaryText={tm('money.book.summary')}
+            onPress={onBooks}
+            testID={`${testID}.books`}
           />
         )}
       </Rows>

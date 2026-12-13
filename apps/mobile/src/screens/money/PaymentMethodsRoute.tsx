@@ -1,6 +1,7 @@
 /**
  * Kas settings opened from Settings: the store's payment methods (`paymentMethods` route), the
- * business's categories (`moneyCategories`) and the owners' equipment and loans (`moneyBooks`). Like `PartsRoute` it binds the runtime provider and
+ * business's categories (`moneyCategories`), and the owners' equipment and loans (`moneyBooks`)
+ * opened from Kas. Like `PartsRoute` it binds the runtime provider and
  * publishes the surface's back/leave to the shell, so hardware back closes an open form first and a
  * half-filled one asks before it is dropped.
  */

@@ -47,8 +47,12 @@ import {
 export interface SettingsModuleSection {
   readonly section: string;
   readonly testID: string;
+  /** The part of Settings it sits in: the business's setup unless it is one's own or this phone's. */
+  readonly part?: SettingsPart | undefined;
   readonly rows: readonly SettingsModuleRow[];
 }
+
+export type SettingsPart = 'you' | 'business' | 'device';
 
 export interface SettingsModuleRow {
   readonly icon: IconName;
@@ -87,22 +91,6 @@ export interface SettingsScreenProps {
   readonly onRenameDevice?: (() => void) | undefined;
   /** Open this phone's setup guide again (permissions, paper); absent where there is none. */
   readonly onOpenSetup?: (() => void) | undefined;
-  /**
-   * Open the owner's staff PIN screen (unlock / reset) — present ONLY when the acting user may do
-   * either, so the row is absent for everyone else rather than shown-and-denied. Core still enforces.
-   */
-  readonly onOpenStaffPins?: (() => void) | undefined;
-  /** How many colleagues' PINs are locked right now, so the owner sees it without opening the row. */
-  readonly lockedStaffCount?: number | undefined;
-  /**
-   * Open "Karyawan" (add, change, deactivate staff) — present ONLY for someone who may add staff
-   * here (`auth.user_create`), so the row is absent for everyone else. The server still decides.
-   */
-  readonly onOpenStaff?: (() => void) | undefined;
-  /** Open "Batas wewenang" — present ONLY for someone who may set limits here. */
-  readonly onOpenLimits?: (() => void) | undefined;
-  /** The main owner's role editor ("Tugas karyawan"); absent for anyone else. */
-  readonly onOpenRoles?: (() => void) | undefined;
   /** The main owner's "Toko & Gudang": add a store or rename one. */
   readonly onOpenStores?: (() => void) | undefined;
   /** "Perangkat": the store's devices, and blocking a lost one; absent for anyone who may not block. */
@@ -134,11 +122,6 @@ export function SettingsScreen({
   onOpenChangePassword,
   onRenameDevice,
   onOpenSetup,
-  onOpenStaffPins,
-  lockedStaffCount = 0,
-  onOpenStaff,
-  onOpenLimits,
-  onOpenRoles,
   onOpenStores,
   onOpenDevices,
   modules = [],
@@ -146,6 +129,23 @@ export function SettingsScreen({
   pendingCount,
   onOpenSync,
 }: SettingsScreenProps): React.JSX.Element {
+  const moduleSections = (part: SettingsPart): React.JSX.Element[] =>
+    modules
+      .filter((module) => (module.part ?? 'business') === part && module.rows.length > 0)
+      .map((module) => (
+        <Section key={module.testID} title={module.section} testID={module.testID}>
+          {module.rows.map((row) => (
+            <ListRow
+              key={row.testID}
+              leading={<RowIcon name={row.icon} />}
+              primaryText={row.title}
+              secondaryText={row.summary}
+              onPress={row.onOpen}
+              testID={row.testID}
+            />
+          ))}
+        </Section>
+      ));
   const role = roleLabel(currentUser.roleKeys);
   return (
     <AppShell
@@ -174,6 +174,7 @@ export function SettingsScreen({
       }
       testID="settings-screen"
     >
+      <Part title={t('core.settings.you')} first testID="settings-part-you" />
       {/* Who these settings are for: the PIN rows below are this person's. */}
       <View style={styles.who} testID="settings-who">
         <Text style={styles.whoName}>{currentUser.name}</Text>
@@ -209,93 +210,7 @@ export function SettingsScreen({
         )}
       </Section>
 
-      {onOpenStaff === undefined &&
-      onOpenStaffPins === undefined &&
-      onOpenLimits === undefined &&
-      onOpenRoles === undefined &&
-      onOpenStores === undefined &&
-      onOpenDevices === undefined ? null : (
-        // The owner's people: who works here, and their PINs.
-        <Section title={t('core.settings.team')} testID="settings-section-team">
-          {onOpenStaff === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="staff" />}
-              primaryText={t('auth.staff.title')}
-              secondaryText={t('auth.staff.settingsSummary')}
-              onPress={onOpenStaff}
-              testID="settings-staff"
-            />
-          )}
-          {onOpenLimits === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="limits" />}
-              primaryText={t('auth.limits.title')}
-              secondaryText={t('auth.limits.settingsSummary')}
-              onPress={onOpenLimits}
-              testID="settings-limits"
-            />
-          )}
-          {onOpenRoles === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="roles" />}
-              primaryText={t('auth.roles.title')}
-              secondaryText={t('auth.roles.settingsSummary')}
-              onPress={onOpenRoles}
-              testID="settings-roles"
-            />
-          )}
-          {onOpenStores === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="store" />}
-              primaryText={t('auth.stores.title')}
-              secondaryText={t('auth.stores.settingsSummary')}
-              onPress={onOpenStores}
-              testID="settings-stores"
-            />
-          )}
-          {onOpenStaffPins === undefined ? null : (
-            // Owner-only: shown only when the acting user may unlock or reset a colleague's PIN.
-            <ListRow
-              leading={<RowIcon name="pin" />}
-              primaryText={t('auth.pin.staff.title')}
-              secondaryText={
-                lockedStaffCount > 0
-                  ? t('core.settings.staffPinsLocked', { count: lockedStaffCount })
-                  : t('core.settings.staffPinsSummary')
-              }
-              onPress={onOpenStaffPins}
-              testID="settings-staff-pins"
-            />
-          )}
-          {onOpenDevices === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="phoneDevice" />}
-              primaryText={t('auth.devices.title')}
-              secondaryText={t('auth.devices.settingsSummary')}
-              onPress={onOpenDevices}
-              testID="settings-devices"
-            />
-          )}
-        </Section>
-      )}
-
-      {modules
-        .filter((module) => module.rows.length > 0)
-        .map((module) => (
-          <Section key={module.testID} title={module.section} testID={module.testID}>
-            {module.rows.map((row) => (
-              <ListRow
-                key={row.testID}
-                leading={<RowIcon name={row.icon} />}
-                primaryText={row.title}
-                secondaryText={row.summary}
-                onPress={row.onOpen}
-                testID={row.testID}
-              />
-            ))}
-          </Section>
-        ))}
-
+      {moduleSections('you')}
       {/*
         The testID carries the locale `t()` is actually resolving in (read from the i18next instance,
         not the prop), so a device test can tell when the copy and the state disagree. It wraps a
@@ -318,6 +233,42 @@ export function SettingsScreen({
         </Section>
       </View>
 
+      {/* The business's setup, for whoever may change some of it: staff see only Saya and this phone. */}
+      {onOpenStores !== undefined ||
+      onOpenDevices !== undefined ||
+      modules.some(
+        (module) => (module.part ?? 'business') === 'business' && module.rows.length > 0,
+      ) ? (
+        <Part title={t('core.settings.business')} testID="settings-part-business" />
+      ) : null}
+      {moduleSections('business')}
+
+      {onOpenStores === undefined && onOpenDevices === undefined ? null : (
+        // The business's stores and devices; its people are in Tim.
+        <Section title={t('core.settings.storesAndDevices')} testID="settings-section-business">
+          {onOpenStores === undefined ? null : (
+            <ListRow
+              leading={<RowIcon name="store" />}
+              primaryText={t('auth.stores.title')}
+              secondaryText={t('auth.stores.settingsSummary')}
+              onPress={onOpenStores}
+              testID="settings-stores"
+            />
+          )}
+          {onOpenDevices === undefined ? null : (
+            <ListRow
+              leading={<RowIcon name="phoneDevice" />}
+              primaryText={t('auth.devices.title')}
+              secondaryText={t('auth.devices.settingsSummary')}
+              onPress={onOpenDevices}
+              testID="settings-devices"
+            />
+          )}
+        </Section>
+      )}
+
+      <Part title={t('core.settings.thisDevice')} testID="settings-part-device" />
+      {moduleSections('device')}
       <Section
         title={t('core.settings.notifications')}
         // Said once, under the title: muting is the phone's own, so this opens the app's
@@ -415,6 +366,28 @@ export function SettingsScreen({
   );
 }
 
+/** A part of Settings (Saya, Usaha, Perangkat ini): a heading over its sections. */
+function Part({
+  title,
+  first = false,
+  testID,
+}: {
+  readonly title: string;
+  /** Right under the header: no rule above it. */
+  readonly first?: boolean | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Text
+      style={[styles.part, first ? styles.partFirst : null]}
+      accessibilityRole="header"
+      testID={testID}
+    >
+      {title}
+    </Text>
+  );
+}
+
 /** A titled group of rows. Rows run edge to edge; the title lines up with the screen gutter. */
 function Section({
   title,
@@ -456,7 +429,8 @@ function Section({
   );
 }
 
-function RowIcon({ name }: { readonly name: IconName }): React.JSX.Element {
+/** A settings row's mark: the icon in a soft circle, for rows like these elsewhere (Tim). */
+export function RowIcon({ name }: { readonly name: IconName }): React.JSX.Element {
   return (
     <View style={styles.rowIcon}>
       <Icon name={name} size={size.iconInline} color={color.textMuted} />
@@ -477,8 +451,17 @@ const NOTIFICATION_KEY = {
 const PLATFORM_NAME = { android: 'Android', ios: 'iOS', windows: 'Windows' } as const;
 
 const styles = StyleSheet.create({
+  part: {
+    ...type.title,
+    color: color.text,
+    marginTop: space['2xl'],
+    paddingTop: space.lg,
+    borderTopWidth: 1,
+    borderTopColor: color.border,
+  },
+  partFirst: { marginTop: space.sm, paddingTop: 0, borderTopWidth: 0 },
   who: { paddingTop: space.sm },
-  whoName: { ...type.title, color: color.text },
+  whoName: { ...type.body, color: color.text },
   whoMeta: { ...type.bodySm, color: color.textMuted },
   section: { marginTop: space.xl },
   sectionTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },

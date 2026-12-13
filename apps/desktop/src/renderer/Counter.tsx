@@ -31,6 +31,7 @@ import {
 import {
   GajiPage,
   AttendancePage,
+  ClockAsk,
   ClockDialog,
   OwnPayDialog,
   PayRuntimeProvider,
@@ -122,6 +123,7 @@ import {
   ShoppingCart,
   Tags,
   Users,
+  UsersRound,
   UserCheck,
   Wallet,
   Wrench,
@@ -131,7 +133,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { SettingsAccess } from './settings/access.js';
-import { SettingsPage, type LeaveGuard } from './settings/SettingsPage.js';
+import { managesStaff, SettingsPage, type LeaveGuard } from './settings/SettingsPage.js';
 import { DeviceSetupPage, type StoreBasicSetting } from './setup/DeviceSetupPage.js';
 import { PrinterReminder } from './setup/PrinterReminder.js';
 import { StoreBanner, StoreMenu } from './StoreMenu.js';
@@ -154,6 +156,7 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
   'check',
   'sell',
   'settings',
+  'team',
   'setup',
   'assistant',
   'beranda',
@@ -202,6 +205,8 @@ type Page =
     }
   | { readonly kind: 'pay' }
   | { readonly kind: 'attendance' }
+  // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
+  | { readonly kind: 'team' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
@@ -375,6 +380,7 @@ function CounterPages({
     storeKind,
     visiting,
     overview: overview !== undefined,
+    managesStaff: managesStaff(settings),
   });
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own.
   const attentionInBeranda = shows(placesShown, 'beranda', 'attention');
@@ -459,9 +465,9 @@ function CounterPages({
   // Stock opname, for whoever counts the stock or runs and approves the store's counts.
   const showsOpname = shows(placesShown, 'items', 'opname');
   // Cek harga, for whoever may see sell prices as well as the stock.
-  const showsPriceCheck = shows(placesShown, 'items', 'prices');
+  const showsPriceCheck = shows(placesShown, 'sell', 'prices');
   // Barang has sections when there is more than the stock to show.
-  const itemSections = showsPriceCheck || showsPurchasing || showsTransfers || showsOpname;
+  const itemSections = showsPurchasing || showsTransfers || showsOpname;
   // Stok, Belanja and Kiriman sit under Barang, which is no page of its own: its crumb only names the place.
   const itemsTrail = [{ key: 'items', label: ti('inventory.list.title') }];
   // Daftar harga sits under Servisan beside the board, for everyone who reads servisan.
@@ -490,17 +496,19 @@ function CounterPages({
       : showsRepair || !SERVISAN_PAGES.has(chosen.kind)
         ? chosen
         : firstPlace;
-  // Gaji sits under Kas, for whoever reads pay or keeps kasbon; without the drawer it is Kas alone.
+  // Tim: Absensi for owners and Manajer, Gaji for whoever reads pay or keeps kasbon, and Karyawan
+  // for whoever looks after colleagues. Salary paid out still posts to Kas.
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
-  const showsPay = shows(placesShown, 'kas', 'pay');
+  const showsPay = shows(placesShown, 'team', 'pay');
+  const showsStaff = shows(placesShown, 'team', 'staff');
+  const teamTrail = [{ key: 'team', label: t('core.nav.team') }];
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
   const [ownPayOpen, setOwnPayOpen] = useState(false);
-  // Absen for whoever works at this store; Absensi under Kas for owners and Manajer.
+  // Absen for whoever works at this store.
   const showsClock = pay !== null && opensClock(pay) && !visiting;
   const [clockOpen, setClockOpen] = useState(false);
-  const showsAttendance = shows(placesShown, 'kas', 'attendance');
-  const kasTrail = [{ key: 'kas', label: tm('money.kas.title') }];
+  const showsAttendance = shows(placesShown, 'team', 'attendance');
   const sellTrail = [{ key: 'sell', label: tsales('sales.sell.title') }];
   // Settings asks before it is left with unsaved changes.
   const leaveGuard = useRef<LeaveGuard | null>(null);
@@ -522,15 +530,57 @@ function CounterPages({
       });
     }
   };
-  const kasItems = [
-    ...(showsKas
+  const sellItems = [
+    ...(showsSale
       ? [
           {
-            key: 'kas',
-            label: tm('money.kas.title'),
-            icon: Banknote,
-            active: page.kind === 'kas',
-            onSelect: () => go({ kind: 'kas' }),
+            key: 'sell',
+            label: tsales('sales.sell.title'),
+            icon: ShoppingBag,
+            active: page.kind === 'sell',
+            onSelect: () => go({ kind: 'sell' }),
+          },
+        ]
+      : []),
+    ...(showsPriceCheck
+      ? [
+          {
+            key: 'priceCheck',
+            label: ti('inventory.priceCheck.section'),
+            icon: Tags,
+            active: page.kind === 'priceCheck',
+            onSelect: () => go({ kind: 'priceCheck' }),
+          },
+        ]
+      : []),
+    ...(showsSalesRecords
+      ? [
+          {
+            key: 'salesHistory',
+            label: tsales('sales.history.title'),
+            icon: History,
+            active: page.kind === 'salesHistory',
+            onSelect: () => go({ kind: 'salesHistory' }),
+          },
+          {
+            key: 'customers',
+            label: tsales('sales.customerList.title'),
+            icon: Users,
+            active: page.kind === 'customers',
+            onSelect: () => go({ kind: 'customers' }),
+          },
+        ]
+      : []),
+  ];
+  const teamItems = [
+    ...(showsAttendance
+      ? [
+          {
+            key: 'attendance',
+            label: tpay('pay.attendance.title'),
+            icon: UserCheck,
+            active: page.kind === 'attendance',
+            onSelect: () => go({ kind: 'attendance' }),
           },
         ]
       : []),
@@ -545,14 +595,14 @@ function CounterPages({
           },
         ]
       : []),
-    ...(showsAttendance
+    ...(showsStaff
       ? [
           {
-            key: 'attendance',
-            label: tpay('pay.attendance.title'),
-            icon: UserCheck,
-            active: page.kind === 'attendance',
-            onSelect: () => go({ kind: 'attendance' }),
+            key: 'team',
+            label: t('auth.staff.title'),
+            icon: Users,
+            active: page.kind === 'team',
+            onSelect: () => go({ kind: 'team' }),
           },
         ]
       : []),
@@ -712,9 +762,9 @@ function CounterPages({
     ...(showsParts && inventory !== undefined ? inventorySearchSources(inventory) : []),
     ...(showsPurchasing && purchasing !== undefined ? purchasingSearchSources(purchasing) : []),
   ];
-  // An order shows beside Berjalan or Selesai, never over the bills or returns.
+  // An order shows beside Berjalan or Selesai, never over the bills, returns or suppliers.
   const openOrder = (orderId: string): void => {
-    if (ordersFilter === 'bills' || ordersFilter === 'returns') setOrdersFilter('open');
+    if (ordersFilter !== 'open' && ordersFilter !== 'done') setOrdersFilter('open');
     go({ kind: 'purchasing', orderId });
   };
   // A part taken for a servisan opens on its Barang page, where this person may open Barang.
@@ -732,7 +782,10 @@ function CounterPages({
       setOpenPart({ itemId: hit.id });
       go({ kind: 'parts' });
     } else if (hit.kind === ORDER_RECORD_KIND) openOrder(hit.id);
-    else if (hit.kind === SUPPLIER_RECORD_KIND) go({ kind: 'purchasing', supplierId: hit.id });
+    else if (hit.kind === SUPPLIER_RECORD_KIND) {
+      setOrdersFilter('suppliers');
+      go({ kind: 'purchasing', supplierId: hit.id });
+    }
   };
   // Whoever buys reads the deliveries and returns an item's history names.
   const buysHere = showsPurchasing && purchasing !== undefined && buysParts(purchasing);
@@ -886,43 +939,18 @@ function CounterPages({
                   },
                 ]
               : []),
-            // Jual, with Riwayat (the store's sales by day) and Pelanggan, as on the phone.
-            ...(showsSale || showsSalesRecords
+            // Jual: the counter, Cek harga, Riwayat (the store's sales by day) and Pelanggan, as on
+            // the phone. One of them alone is a single row named Jual.
+            ...(sellItems.length > 1
               ? [
                   {
                     key: 'sellPlace',
                     label: tsales('sales.sell.title'),
                     icon: ShoppingBag,
-                    items: [
-                      ...(showsSale
-                        ? [
-                            {
-                              key: 'sell',
-                              label: tsales('sales.sell.title'),
-                              icon: ShoppingBag,
-                              active: page.kind === 'sell',
-                              onSelect: () => go({ kind: 'sell' }),
-                            },
-                          ]
-                        : []),
-                      {
-                        key: 'salesHistory',
-                        label: tsales('sales.history.title'),
-                        icon: History,
-                        active: page.kind === 'salesHistory',
-                        onSelect: () => go({ kind: 'salesHistory' }),
-                      },
-                      {
-                        key: 'customers',
-                        label: tsales('sales.customerList.title'),
-                        icon: Users,
-                        active: page.kind === 'customers',
-                        onSelect: () => go({ kind: 'customers' }),
-                      },
-                    ],
+                    items: sellItems,
                   },
                 ]
-              : []),
+              : sellItems.map((item) => ({ ...item, label: tsales('sales.sell.title') }))),
             // Servisan, with its price list: a shop's alone.
             ...(showsRepair
               ? [
@@ -943,6 +971,7 @@ function CounterPages({
                           (page.kind === 'kas' && !showsKas) ||
                           (page.kind === 'pay' && !showsPay) ||
                           (page.kind === 'attendance' && !showsAttendance) ||
+                          (page.kind === 'team' && !showsStaff) ||
                           (page.kind === 'parts' && !showsParts) ||
                           (page.kind === 'purchasing' && !showsPurchasing) ||
                           (page.kind === 'transfers' && !showsTransfers) ||
@@ -964,19 +993,18 @@ function CounterPages({
                   },
                 ]
               : []),
-            // Kas: the drawer, with Gaji for whoever reads pay or keeps kasbon and Absensi for
-            // owners and Manajer. One of them alone is a single item. With no drawer (a Gudang) the
-            // place is Gaji, as on the phone, so its name opens what it says.
-            ...(kasItems.length > 1
+            // Kas: the drawer and the store's money.
+            ...(showsKas
               ? [
                   {
-                    key: 'kasPlace',
-                    label: showsKas ? tm('money.kas.title') : tpay('pay.place.title'),
-                    icon: showsKas ? Banknote : HandCoins,
-                    items: kasItems,
+                    key: 'kas',
+                    label: tm('money.kas.title'),
+                    icon: Banknote,
+                    active: page.kind === 'kas',
+                    onSelect: () => go({ kind: 'kas' }),
                   },
                 ]
-              : kasItems),
+              : []),
             // Barang: the stock, with Belanja for whoever buys from suppliers and Kiriman for
             // whoever sends or receives parts between stores.
             ...(!showsParts
@@ -1004,17 +1032,6 @@ function CounterPages({
                           active: page.kind === 'parts',
                           onSelect: () => go({ kind: 'parts' }),
                         },
-                        ...(showsPriceCheck
-                          ? [
-                              {
-                                key: 'priceCheck',
-                                label: ti('inventory.priceCheck.section'),
-                                icon: Tags,
-                                active: page.kind === 'priceCheck',
-                                onSelect: () => go({ kind: 'priceCheck' }),
-                              },
-                            ]
-                          : []),
                         ...(showsPurchasing
                           ? [
                               {
@@ -1051,6 +1068,17 @@ function CounterPages({
                       ],
                     },
                   ]),
+            // Tim: Absensi, Gaji and Karyawan; one of them alone is a single row named Tim.
+            ...(teamItems.length > 1
+              ? [
+                  {
+                    key: 'teamPlace',
+                    label: t('core.nav.team'),
+                    icon: UsersRound,
+                    items: teamItems,
+                  },
+                ]
+              : teamItems.map((item) => ({ ...item, label: t('core.nav.team') }))),
             // Settings are this PC's store's: back there first.
             ...(visiting
               ? []
@@ -1193,7 +1221,7 @@ function CounterPages({
         <InventoryRuntimeProvider runtime={inventory}>
           <SalesRuntimeProvider runtime={sales}>
             <PriceCheckPage
-              place={{ title: ti('inventory.priceCheck.section'), trail: itemsTrail }}
+              place={{ title: ti('inventory.priceCheck.section'), trail: sellTrail }}
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
@@ -1282,15 +1310,21 @@ function CounterPages({
         />
       ) : page.kind === 'pay' && showsPay && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <GajiPage
-            now={Date.now}
-            place={showsKas ? { title: tpay('pay.place.title'), trail: kasTrail } : undefined}
-          />
+          <GajiPage now={Date.now} place={{ title: tpay('pay.place.title'), trail: teamTrail }} />
         </PayRuntimeProvider>
       ) : page.kind === 'attendance' && showsAttendance && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <AttendancePage now={Date.now} trail={showsKas ? kasTrail : undefined} />
+          <AttendancePage now={Date.now} trail={teamTrail} />
         </PayRuntimeProvider>
+      ) : page.kind === 'team' && showsStaff && settings !== undefined ? (
+        <SettingsPage
+          scope="staff"
+          trail={teamTrail}
+          person={person}
+          access={settings}
+          places={places}
+          onRegisterLeaveGuard={registerLeaveGuard}
+        />
       ) : page.kind === 'check' ? (
         <PhoneCheckPage
           onCancel={() => setPage({ kind: 'board' })}
@@ -1374,6 +1408,12 @@ function CounterPages({
       {clockOpen && showsClock && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
           <ClockDialog now={Date.now} onClose={() => setClockOpen(false)} />
+        </PayRuntimeProvider>
+      ) : null}
+      {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup. */}
+      {showsClock && pay !== null && !clockOpen && page.kind !== 'setup' ? (
+        <PayRuntimeProvider runtime={pay}>
+          <ClockAsk key={person.userId} now={Date.now} onClock={() => setClockOpen(true)} />
         </PayRuntimeProvider>
       ) : null}
     </AppShell>

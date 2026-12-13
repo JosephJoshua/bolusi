@@ -1,5 +1,6 @@
-// The pages of a part of the app (Settings), listed down the left of it in titled groups. The
-// current page is marked; a count beside an item says something there needs a look.
+// The pages of a part of the app (Settings), listed down the left of it in titled groups, the
+// groups gathered under parts (Saya, Usaha, Perangkat ini). The current page is marked; a count
+// beside an item says something there needs a look.
 import { clsx } from 'clsx';
 
 export interface SectionNavItem<T extends string> {
@@ -13,6 +14,8 @@ export interface SectionNavGroup<T extends string> {
   readonly key: string;
   /** Null for items that need no heading. */
   readonly title: string | null;
+  /** The part the group belongs to: its name heads the first group of each part. */
+  readonly part?: string | undefined;
   readonly items: readonly SectionNavItem<T>[];
 }
 
@@ -43,6 +46,17 @@ export function SectionNav<T extends string>({
               index > 0 && group.title === null && shown[index - 1]?.title === null && '-mt-4',
             )}
           >
+            {group.part === undefined || shown[index - 1]?.part === group.part ? null : (
+              <p
+                className={clsx(
+                  'px-3 pb-1 text-heading font-bold text-text',
+                  index > 0 && 'mt-2 border-t border-border pt-4',
+                )}
+                data-testid={testId === undefined ? undefined : `${testId}.part.${group.key}`}
+              >
+                {group.part}
+              </p>
+            )}
             {group.title === null ? null : (
               <p className="px-3 pb-1 text-small font-semibold text-text-muted">{group.title}</p>
             )}

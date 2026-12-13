@@ -77,8 +77,8 @@ test('the owner takes a supplier’s credit back as money into the drawer', asyn
   await toServisan(page);
   await tap(page, 'shell-tabs.items');
   await tap(page, 'items.sections.orders');
-  await tap(page, 'purchasing.orders.suppliers');
-  await tap(page, 'purchasing.suppliers.row.sup-6');
+  await tap(page, 'purchasing.orders.filter.suppliers');
+  await tap(page, 'purchasing.orders.supplier.sup-6');
   await expect(page.getByTestId('purchasing.supplierPage.credit')).toContainText('250.000');
   await shoot(page, 'supplier-credit');
   await tap(page, 'purchasing.supplierPage.refund');

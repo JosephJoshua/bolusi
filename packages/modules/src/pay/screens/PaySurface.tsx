@@ -1,5 +1,5 @@
 /**
- * PaySurface — "Gaji", a section of the Kas place: the store's people and everything reached from
+ * PaySurface — "Gaji", a section of the Tim place: the store's people and everything reached from
  * them (a person's pay, giving a kasbon, an installment back, paying the month, salary and rate,
  * the store's commission, commission by hand, cancelling a mistake), as local navigation like
  * PurchasingSurface. While anything is open it publishes a `PlaceStep`, so back closes it first.

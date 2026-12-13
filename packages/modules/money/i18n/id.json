@@ -628,7 +628,7 @@
       "openingBalance": "Saldo awal rekening"
     },
     "title": "Peralatan dan pinjaman",
-    "summary": "Untuk Neraca: peralatan, pinjaman dan saldo awal rekening",
+    "summary": "Nilai peralatan, sisa pinjaman, saldo awal rekening",
     "equipment": "Peralatan",
     "loans": "Pinjaman",
     "banks": "Rekening bank",

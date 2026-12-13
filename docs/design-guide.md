@@ -203,17 +203,27 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 ### Places and the way back
 
 The app is organised by the job a person does, not by table (agreed with the owner
-2026-11-25). Each place is one job: Servisan (intake to pickup), Kas (the drawer),
-Barang (Stok, and Belanja for whoever buys; transfers, supplier bills and returns
-join it). Owners open on Beranda, the figures across their stores, and reach Perlu dicek
-from its tab. Whoever else answers requests (a Manajer) opens on Perlu dicek: each
-request waiting on them, opening straight on its answer, and counts of what else waits
-(phones not collected, stock below zero, orders partly in, their refused changes), each
-opening the list where it is worked off. Requests have no queue on the board. A person
-sees only the places they work in. Settings stay in the account menu.
+2026-11-25, reshaped 2026-12-12). Each place is one job, and one table
+(`packages/modules/src/repair/place-map.ts`) says which places and sections exist and
+who sees them; both apps draw from it:
+
+- **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek lists each
+  request waiting on the person, opening straight on its answer, and counts of what else
+  waits, each opening the list where it is worked off. Requests have no queue on the board.
+- **Jual** (with Cek harga), **Servisan** (intake to pickup), **Kas** (the drawer; Posisi kas
+  also holds Peralatan dan pinjaman).
+- **Barang**: Stok | Belanja | Kiriman | Stok opname. Belanja's views are
+  Pesanan | Tagihan | Retur | Supplier.
+- **Tim**: Absensi, Gaji, Karyawan (PIN, Jabatan, Batas). On the phone it opens from the
+  person menu.
+- **Pengaturan**, grouped Saya | Usaha | Perangkat ini.
+
+A person sees only the places they work in. Absen is asked once after a person's first PIN
+of the day (not of whoever sets the attendance rules), and stays in the person menu.
 
 - A place with several sections shows them as a `SegmentedControl` under the title
-  on the phone (`PlaceHeader.sections`) and as a sidebar group on the PC (`NavGroup`).
+  on the phone (`PlaceHeader.sections`). The PC sidebar lists places; the open place
+  unfolds its sections.
 - Back goes one level up the way the person came, on both apps. A record another
   place opened (a servisan from Perlu dicek) goes back to that place. On the phone the
   header arrow and Android back do the same thing. On the PC, every page below a

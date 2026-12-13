@@ -23,14 +23,16 @@ export interface PlaceSections {
   /** Beranda: Perlu dicek for whoever answers requests, the cards, and Laporan. */
   readonly beranda: 'attention' | 'summary' | 'reports';
   readonly attention: never;
-  /** Jual: the counter, the day's sales (Riwayat), and Pelanggan. */
-  readonly sell: 'sale' | 'history' | 'customers';
+  /** Jual: the counter, Cek harga, the day's sales (Riwayat), and Pelanggan. */
+  readonly sell: 'sale' | 'prices' | 'history' | 'customers';
   /** Servisan: the board, and Daftar harga. */
   readonly repair: 'board' | 'prices';
-  /** Kas: the drawer, Gaji, and Absensi. */
-  readonly kas: 'kas' | 'pay' | 'attendance';
-  /** Barang: Stok, Cek harga, Belanja, Kiriman and Stok opname. */
-  readonly items: 'stock' | 'prices' | 'orders' | 'transfers' | 'opname';
+  /** Kas: the drawer. */
+  readonly kas: 'kas';
+  /** Barang: Stok, Belanja, Kiriman and Stok opname. */
+  readonly items: 'stock' | 'orders' | 'transfers' | 'opname';
+  /** Tim: Absensi, Gaji, and Karyawan (the people, their PINs, Jabatan and Batas wewenang). */
+  readonly team: 'attendance' | 'pay' | 'staff';
 }
 
 export type PlaceKey = keyof PlaceSections;
@@ -53,6 +55,8 @@ export interface PlaceMapInput {
   readonly visiting: boolean;
   /** Beranda's figures can be read on this device (the person reads them and a server is set). */
   readonly overview: boolean;
+  /** The person looks after colleagues here: their records, PINs, jabatan or limits. */
+  readonly managesStaff?: boolean | undefined;
 }
 
 /** The places this person sees, in order, each with the sections they see in it. */
@@ -61,6 +65,7 @@ export function placeMap({
   storeKind,
   visiting,
   overview,
+  managesStaff = false,
 }: PlaceMapInput): readonly Place[] {
   const places = placesAt(storeKind);
   const { inventory, purchasing, pay, sales } = runtime;
@@ -90,6 +95,10 @@ export function placeMap({
       key: 'sell',
       sections: [
         ...(sells ? (['sale'] as const) : []),
+        // Cek harga answers a customer at the counter: a store's, beside selling.
+        ...(places.counter && items !== undefined && opensPriceCheck(items, sales ?? null)
+          ? (['prices'] as const)
+          : []),
         ...(readsSales ? (['history', 'customers'] as const) : []),
       ],
     },
@@ -99,8 +108,6 @@ export function placeMap({
       sections: [
         // A pure Gudang keeps no drawer; a visiting owner reads the other store's.
         ...((places.counter || visiting) && opensKas(runtime.money) ? (['kas'] as const) : []),
-        ...(pay !== undefined && opensPay(pay) ? (['pay'] as const) : []),
-        ...(pay !== undefined && opensAttendance(pay) ? (['attendance'] as const) : []),
       ],
     },
     {
@@ -110,11 +117,20 @@ export function placeMap({
           ? []
           : [
               'stock',
-              ...(opensPriceCheck(items, sales ?? null) ? (['prices'] as const) : []),
               ...(opensPurchasing(items, purchasing) ? (['orders'] as const) : []),
               ...(opensTransfers(items) ? (['transfers'] as const) : []),
               ...(opensOpname(items) ? (['opname'] as const) : []),
             ],
+    },
+    // Tim: the people of the store, their days and their pay; salary paid out still posts to Kas.
+    // Colleagues' records are this store's, so a visit leaves them out.
+    {
+      key: 'team',
+      sections: [
+        ...(pay !== undefined && opensAttendance(pay) ? (['attendance'] as const) : []),
+        ...(pay !== undefined && opensPay(pay) ? (['pay'] as const) : []),
+        ...(managesStaff && !visiting ? (['staff'] as const) : []),
+      ],
     },
   ];
   return all.filter((place) =>

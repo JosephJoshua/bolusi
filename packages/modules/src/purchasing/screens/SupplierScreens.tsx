@@ -1,24 +1,10 @@
 /**
- * SupplierList — the business's suppliers (one list for every store), and SupplierForm to add or
- * change one: a name and the WhatsApp number orders are sent to. A supplier taken off the list keeps
- * its orders; it is just not offered for new ones.
+ * SupplierForm — add or change one of the business's suppliers (one list for every store): a name
+ * and the WhatsApp number orders are sent to. A supplier taken off the list keeps its orders; it is
+ * just not offered for new ones.
  */
-import { formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
-import {
-  AppShell,
-  Banner,
-  Button,
-  ConfirmSheet,
-  ListRow,
-  TextButton,
-  TextInput,
-  color,
-  space,
-  type,
-  Text,
-  Rows,
-  SegmentedControl,
-} from '@bolusi/ui';
+import { t } from '@bolusi/i18n';
+import { ConfirmSheet, TextButton, TextInput, space } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -30,102 +16,6 @@ import { tp } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
 import type { SupplierRow } from '../queries.js';
 import { usePurchasingQuery } from '../runtime.js';
-
-export interface SupplierListProps {
-  readonly chrome: ScreenChrome;
-  readonly onBack: () => void;
-  readonly onOpen: (supplier: SupplierRow) => void;
-  readonly onAdd: () => void;
-  readonly notice: string | null;
-  readonly onClearNotice: () => void;
-  readonly testID?: string | undefined;
-}
-
-export function SupplierList({
-  chrome,
-  onBack,
-  onOpen,
-  onAdd,
-  notice,
-  onClearNotice,
-  testID = 'purchasing.suppliers',
-}: SupplierListProps): React.JSX.Element {
-  const [archived, setArchived] = useState(false);
-  const [reloadNonce, setReloadNonce] = useState(0);
-  const query = usePurchasingQuery(
-    async (rt) =>
-      (await rt.query('listSuppliers', { includeArchived: archived })).rows.filter(
-        (row) => row.archived === archived,
-      ),
-    `supplierList:${String(archived)}:${String(reloadNonce)}`,
-  );
-  return (
-    <AppShell
-      scrollable
-      title={tp('purchasing.supplier.listTitle')}
-      titleVariant="detail"
-      onBack={onBack}
-      backLabel={t('core.action.back')}
-      syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
-      banner={
-        notice === null ? undefined : (
-          <Banner
-            variant="info"
-            message={notice}
-            onPress={onClearNotice}
-            testID={`${testID}.notice`}
-          />
-        )
-      }
-      bottomAction={
-        <Button label={tp('purchasing.supplier.add')} onPress={onAdd} testID={`${testID}.add`} />
-      }
-      testID={testID}
-    >
-      <View style={styles.chips}>
-        <SegmentedControl<'active' | 'archived'>
-          size="compact"
-          options={[
-            { value: 'active', label: tp('purchasing.supplier.active') },
-            { value: 'archived', label: tp('purchasing.supplier.archived') },
-          ]}
-          value={archived ? 'archived' : 'active'}
-          onChange={(view) => setArchived(view === 'archived')}
-          testID={`${testID}.view`}
-        />
-      </View>
-      <QueryView
-        query={query}
-        onBack={onBack}
-        onRetry={() => setReloadNonce((n) => n + 1)}
-        testID={testID}
-      >
-        {(rows) =>
-          rows.length === 0 ? (
-            <Text style={styles.muted}>
-              {tp(archived ? 'purchasing.supplier.noArchived' : 'purchasing.supplier.empty')}
-            </Text>
-          ) : (
-            <Rows style={styles.bleed}>
-              {rows.map((row) => (
-                <ListRow
-                  key={row.id}
-                  primaryText={row.name}
-                  secondaryText={
-                    row.phone === null ? undefined : keepNumbersWhole(formatPhone(row.phone))
-                  }
-                  onPress={() => onOpen(row)}
-                  testID={`${testID}.row.${row.id}`}
-                />
-              ))}
-            </Rows>
-          )
-        }
-      </QueryView>
-    </AppShell>
-  );
-}
 
 export interface SupplierFormProps {
   readonly chrome: ScreenChrome;
@@ -238,9 +128,6 @@ export function SupplierForm({
 }
 
 const styles = StyleSheet.create({
-  chips: { marginBottom: space.sm },
-  muted: { ...type.bodySm, color: color.textMuted },
-  bleed: { marginHorizontal: -space.lg },
   fields: { gap: space.lg },
   // Apart and centred at the end, as every destructive step on a record (design guide).
   archive: { marginTop: space['2xl'], alignItems: 'center' },
