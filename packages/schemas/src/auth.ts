@@ -304,6 +304,8 @@ export const DeviceBundleSchema = z
     settings: z.object({ idleLockSeconds: z.number().int() }).strict(),
     // Whose own device this is: only they sign in on it. Null or absent for a shared device.
     personalUserId: zBundleId.nullable().optional(),
+    // Only on a personal device, which holds no one else's PIN: who has one, for the staff list.
+    pinHolders: z.array(zBundleId).optional(),
     users: z.array(
       z
         .object({

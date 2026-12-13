@@ -21,6 +21,7 @@ import {
   DEVICE_ID_META_KEY,
   FIRST_PIN_USER_META_KEY,
   PERSONAL_USER_META_KEY,
+  PIN_HOLDERS_META_KEY,
   readMeta,
   IDLE_LOCK_SECONDS_META_KEY,
   readVerifier,
@@ -91,6 +92,13 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
     }
   } else {
     await writeMeta(db, PERSONAL_USER_META_KEY, bundle.personalUserId);
+  }
+  if (bundle.pinHolders === undefined) {
+    if ((await readMeta(db, PIN_HOLDERS_META_KEY)) !== null) {
+      await deleteMeta(db, PIN_HOLDERS_META_KEY);
+    }
+  } else {
+    await writeMeta(db, PIN_HOLDERS_META_KEY, JSON.stringify(bundle.pinHolders));
   }
 
   await replaceUsersDirectory(

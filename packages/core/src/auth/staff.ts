@@ -17,7 +17,13 @@ import { parseLimitAmounts, type LimitAmounts } from '../authz/limits.js';
 import { STORE_ID_META_KEY } from '../authz/directory.js';
 import { needsApprovalPin } from '../module/op-rules.js';
 import { AUTH_PERMISSION } from './operations.js';
-import { holdsMainOwnerRole, readMeta, readStores, type StoreName } from './repo.js';
+import {
+  holdsMainOwnerRole,
+  PIN_HOLDERS_META_KEY,
+  readMeta,
+  readStores,
+  type StoreName,
+} from './repo.js';
 
 /**
  * The preset roles an owner picks from, in the order they are offered. Made roles follow. "Karyawan"
@@ -190,7 +196,7 @@ function isStaffRoleKey(name: string): name is StaffRoleKey {
 
 /** Read the staff list and the pickable roles from the bundle's directory mirrors. */
 export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirectory> {
-  const [roleRows, userRows, grantRows] = await Promise.all([
+  const [roleRows, userRows, grantRows, pinHolders] = await Promise.all([
     sql<RoleRow>`
       SELECT id, name, scope_type AS "scopeType", is_system_default AS "isSystemDefault",
         permission_ids AS "permissionIds", limits
@@ -208,6 +214,7 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
           OR store_id = COALESCE((SELECT value FROM meta_kv WHERE key = ${STORE_ID_META_KEY}), store_id)) AS "here"
       FROM user_roles_directory GROUP BY user_id, role_id
     `.execute(db),
+    readPinHolders(db),
   ]);
   const roleById = new Map(roleRows.rows.map((role) => [role.id, role]));
 
@@ -240,13 +247,26 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
         const role = roleOf(grant);
         return role !== undefined && isOwnerRole(role);
       }),
-      hasPin: Boolean(user.hasPin),
+      // A personal device holds only its person's PIN; the bundle says who else has one.
+      hasPin: Boolean(user.hasPin) || pinHolders.has(user.id),
     };
   });
   members.sort((a, b) =>
     a.active !== b.active ? (a.active ? -1 : 1) : a.name.localeCompare(b.name),
   );
   return { roles, members };
+}
+
+/** On a personal device, the people of this store who have a PIN; empty on a shared one. */
+async function readPinHolders<DB>(db: Kysely<DB>): Promise<ReadonlySet<string>> {
+  const json = await readMeta(db, PIN_HOLDERS_META_KEY);
+  if (json === null) return new Set();
+  try {
+    const ids: unknown = JSON.parse(json);
+    return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
 }
 
 /** The mirror's JSON, read the way the authorizer reads it: a corrupt row stays limited, at Rp 0. */

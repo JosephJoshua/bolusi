@@ -28,7 +28,9 @@ import {
   DEVICE_ID_META_KEY,
   FIRST_PIN_USER_META_KEY,
   PERSONAL_USER_META_KEY,
+  PIN_HOLDERS_META_KEY,
   listSignInUsers,
+  readStaffDirectory,
   type BundleUser,
   type CanonicalRef,
   type DeviceBundle,
@@ -386,6 +388,22 @@ describe('applyBundle — §5.3 merge & §5.2 minimization', () => {
     expect(await readVerifier(k, 'u-staff')).toBeNull();
     // The colleague is still in the directory: their name shows in history.
     expect(await count(k, 'users_directory')).toBe(2);
+  });
+
+  it('a personal phone’s staff list knows who has a PIN without holding it; a shared bundle forgets', async () => {
+    const k = await open();
+    const server = await verifier('111111', { timestamp: 1, deviceId: NIL, seq: 0 });
+    const users = [mkUser('u-owner', server), mkUser('u-staff', null), mkUser('u-new', null)];
+    await applyBundle(k, {
+      ...bundle(users, { personalUserId: 'u-owner' }),
+      pinHolders: ['u-owner', 'u-staff'],
+    });
+    expect(await readVerifier(k, 'u-staff')).toBeNull();
+    const pins = async (): Promise<Record<string, boolean>> =>
+      Object.fromEntries((await readStaffDirectory(k)).members.map((m) => [m.id, m.hasPin]));
+    expect(await pins()).toEqual({ 'u-owner': true, 'u-staff': true, 'u-new': false });
+    await applyBundle(k, bundle(users));
+    expect(await readMeta(k, PIN_HOLDERS_META_KEY)).toBeNull();
   });
 
   it('someone’s own phone offers only them at sign-in; a shared one offers everyone', async () => {
