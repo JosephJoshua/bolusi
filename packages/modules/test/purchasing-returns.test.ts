@@ -555,6 +555,7 @@ describe('voiding a wrong credit note', () => {
 });
 
 describe('what returned parts cost', () => {
+  const SYSTEM_USER = '01920000-0000-7000-8000-00000000c0de';
   test('refused or replaced, they come back at what they left at, not the average of that day', async () => {
     const h = await harness(7640);
     const { supplierId } = (await h.purchasing(
@@ -588,12 +589,31 @@ describe('what returned parts cost', () => {
     const scope = { tenantId: h.tenantId, storeId: h.storeId };
     const lastIn = async () =>
       (await h.ownOps()).filter((op) => op.type === 'inventory.stock_received').at(-1)!.entityId;
+    // The server signs that price itself, and the rule takes it from the server alone.
+    const serverPrices = async (movementId: string) => {
+      const price = (await serverStockCost(h.db, scope, movementId))!;
+      const op = {
+        ...(await h.ownOps()).find((candidate) => candidate.entityId === movementId)!,
+        type: 'inventory.stock_costed',
+        entityType: 'inventory_cost',
+        entityId: movementId,
+        userId: SYSTEM_USER,
+        payload: price,
+      } as SignedOperation;
+      await expect(
+        h.checkRule(op, undefined, {
+          holdsPermission: () => Promise.resolve(false),
+          bySystem: true,
+        }),
+      ).resolves.toBeUndefined();
+    };
 
     await h.purchasing(
       'settleReturn',
       { returnId, outcome: 'refused', lines: [{ itemId, qty: 1 }], note: 'Garansi habis' },
       h.ownerId,
     );
+    await serverPrices(await lastIn());
     expect(await serverStockCost(h.db, scope, await lastIn())).toEqual({
       itemId,
       unitCost: 100_000,
@@ -604,6 +624,7 @@ describe('what returned parts cost', () => {
       { returnId, outcome: 'replaced', lines: [{ itemId, qty: 1 }], note: null },
       h.ownerId,
     );
+    await serverPrices(await lastIn());
     expect(await serverStockCost(h.db, scope, await lastIn())).toEqual({
       itemId,
       unitCost: 100_000,
