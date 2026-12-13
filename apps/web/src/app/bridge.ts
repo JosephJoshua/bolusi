@@ -5,6 +5,9 @@ import { CORE_PORT_MESSAGE, type CorePortMode, type DesktopBridge } from '@deskt
 
 import { CORE_WORKER_RESTART, type CoreWorkerInit } from '../core/protocol.js';
 
+/** The web app's version, from its package.json at build time (vite `define`). */
+declare const __APP_VERSION__: string;
+
 /** The browser's data is one database, held by one tab at a time. */
 const TAB_LOCK = 'bolusi-core';
 

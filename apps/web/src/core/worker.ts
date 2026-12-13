@@ -7,7 +7,7 @@ import { createCoreHost } from '@desktop/core/host.js';
 import { serve, type Channel } from '@desktop/main/rpc.js';
 
 import { webPlatform } from './platform.js';
-import { openWebSecrets } from './secrets.js';
+import { openWebSecrets } from './secret-store.js';
 import { CORE_WORKER_RESTART, type CoreWorkerInit } from './protocol.js';
 
 /** The worker's global, as far as the core needs it (the DOM typings this app builds with lack it). */
