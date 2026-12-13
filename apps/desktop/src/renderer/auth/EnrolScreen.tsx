@@ -44,6 +44,8 @@ const WEB_WORDS = {
 export interface EnrolCalls {
   login(request: { loginIdentifier: string; password: string }): Promise<LoginResult>;
   enroll(request: { storeId: string; deviceName: string }): Promise<void>;
+  /** Ask an owner for this browser (someone who may not register one, on the web). */
+  request(request: { storeId: string; deviceName: string }): Promise<void>;
   /** What this PC holds from an earlier registration; null on a new PC. */
   heldPhone(): Promise<HeldPhone | null>;
   finish(): void;
@@ -103,7 +105,7 @@ export function EnrolScreen({
         password: state.password,
       });
       // The password is not kept once it has done its job.
-      setState((s) => ({ ...afterLogin(s, login), password: '' }));
+      setState((s) => ({ ...afterLogin(s, login, { mayRequest: web }), password: '' }));
     } catch (error) {
       patch({ busy: false, failure: classifyFailure(error) });
     }
@@ -114,7 +116,13 @@ export function EnrolScreen({
     if (!canSubmitConfirm(state) || storeId === null) return;
     patch({ busy: true, failure: null });
     try {
-      await calls.enroll({ storeId, deviceName: state.deviceName.trim() });
+      const request = { storeId, deviceName: state.deviceName.trim() };
+      if (state.requesting) {
+        // The window turns to the waiting screen once the core says the browser was asked for.
+        await calls.request(request);
+        return;
+      }
+      await calls.enroll(request);
       patch({ busy: false, step: 'done' });
     } catch (error) {
       patch({ busy: false, failure: classifyFailure(error) });
@@ -172,8 +180,12 @@ export function EnrolScreen({
     return (
       <AuthLayout testId="enrol.confirm">
         <AuthHeading
-          title={t('auth.enroll.nameTitle')}
-          lead={t('auth.enroll.account', { tenant: state.login.tenantName })}
+          title={t(state.requesting ? 'auth.web.requestTitle' : 'auth.enroll.nameTitle')}
+          lead={
+            state.requesting
+              ? t('auth.web.requestLead')
+              : t('auth.enroll.account', { tenant: state.login.tenantName })
+          }
         />
         {failure}
         <form
@@ -219,9 +231,11 @@ export function EnrolScreen({
             <Button
               type="submit"
               label={
-                summary === null
-                  ? t('auth.enroll.bindWithoutStore')
-                  : t('auth.enroll.bind', { store: summary.storeName })
+                state.requesting
+                  ? t('auth.web.requestSubmit')
+                  : summary === null
+                    ? t('auth.enroll.bindWithoutStore')
+                    : t('auth.enroll.bind', { store: summary.storeName })
               }
               variant="primary"
               size="lg"

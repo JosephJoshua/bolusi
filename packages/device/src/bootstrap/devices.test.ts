@@ -27,6 +27,8 @@ function port(): StaffAdminPort {
       ]),
     ),
     blockDevice: vi.fn(() => Promise.resolve()),
+    listDeviceRequests: vi.fn(() => Promise.resolve([])),
+    decideDeviceRequest: vi.fn(() => Promise.resolve()),
     create: vi.fn(() => Promise.resolve({ userId: 'u-new' })),
     update: vi.fn(() => Promise.resolve()),
     setActive: vi.fn(() => Promise.resolve()),
@@ -72,6 +74,53 @@ describe('createDeviceControls', () => {
     const list = await controls.load();
     expect(admin.listDevices).toHaveBeenCalledWith({ actingUserId: 'u-owner' });
     expect(list.active[0]?.detail).toMatch(/^HP pribadi Ani/);
+  });
+
+  test('lists browsers waiting at this store, and decides them as the owner', async () => {
+    const admin = port();
+    const request = (id: string, storeId: string, requestedAt: number) => ({
+      id,
+      storeId,
+      userId: 'u-rina',
+      userName: 'Rina',
+      deviceName: `Chrome ${id}`,
+      requestedAt,
+    });
+    admin.listDeviceRequests = vi.fn(() =>
+      Promise.resolve([
+        request('r-1', 's-1', 1),
+        request('r-2', 's-1', 2),
+        request('r-3', 's-2', 3),
+      ]),
+    );
+    const controls = createDeviceControls({
+      port: admin,
+      session: session(CONTEXT),
+      thisDeviceId: 'd-this',
+      now: () => 60_000,
+    });
+    const list = await controls.load();
+    // This store's, latest first.
+    expect(list.waiting.map((row) => row.id)).toEqual(['r-2', 'r-1']);
+    expect(list.waiting[0]?.detail).toMatch(/Rina/);
+    await controls.decide('r-1', true);
+    expect(admin.decideDeviceRequest).toHaveBeenCalledWith({
+      actingUserId: 'u-owner',
+      requestId: 'r-1',
+      approve: true,
+    });
+  });
+
+  test('someone who may not decide sees no requests, and the list still loads', async () => {
+    const admin = port();
+    admin.listDeviceRequests = vi.fn(() => Promise.reject(new StaffAdminError('denied')));
+    const controls = createDeviceControls({
+      port: admin,
+      session: session(CONTEXT),
+      thisDeviceId: 'd-this',
+      now: () => 2,
+    });
+    expect((await controls.load()).waiting).toEqual([]);
   });
 
   test('blocks as the owner, and refuses this device without asking the server', async () => {

@@ -93,6 +93,27 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
         }));
     },
 
+    async listDeviceRequests({ actingUserId }) {
+      const json = (await call(actingUserId, 'GET', '/v1/devices/requests')) as {
+        readonly requests?: unknown;
+      } | null;
+      if (!Array.isArray(json?.requests)) throw new StaffAdminError('unexpected');
+      return (json.requests as readonly ListedRequest[]).map((request) => ({
+        id: request.id,
+        storeId: request.storeId,
+        userId: request.userId,
+        userName: request.userName,
+        deviceName: request.deviceName,
+        requestedAt: request.requestedAt,
+      }));
+    },
+    async decideDeviceRequest({ actingUserId, requestId, approve }) {
+      await call(
+        actingUserId,
+        'POST',
+        `/v1/devices/requests/${requestId}/${approve ? 'approve' : 'refuse'}`,
+      );
+    },
     async blockDevice({ actingUserId, deviceId }) {
       await call(actingUserId, 'POST', `/v1/devices/${deviceId}/revoke`);
     },
@@ -236,6 +257,16 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       );
     },
   };
+}
+
+/** A row of `GET /v1/devices/requests`, the fields the device list reads. */
+interface ListedRequest {
+  readonly id: string;
+  readonly storeId: string;
+  readonly userId: string;
+  readonly userName: string;
+  readonly deviceName: string;
+  readonly requestedAt: number;
 }
 
 /** A row of `GET /v1/devices` (api/02-auth §7.1), the fields the device list reads. */

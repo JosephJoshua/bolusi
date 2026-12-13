@@ -221,6 +221,7 @@ describe('Settings on the PC', () => {
     });
     let blocked = false;
     core.answers['devices.list'] = (): DeviceList => ({
+      waiting: [],
       active: [
         row('d-pc', 'PC Kasir', { isThis: true }),
         ...(blocked ? [] : [row('d-hp', 'HP Ani')]),

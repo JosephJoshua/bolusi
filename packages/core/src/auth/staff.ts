@@ -418,6 +418,16 @@ export interface RegisteredDevice {
   readonly lastSeenAt: number | null;
 }
 
+/** A browser someone asked for (the web app), waiting for an owner to approve or refuse it. */
+export interface DeviceRequest {
+  readonly id: string;
+  readonly storeId: string;
+  readonly userId: string;
+  readonly userName: string;
+  readonly deviceName: string;
+  readonly requestedAt: number;
+}
+
 /**
  * The server calls, made as `actingUserId` from this device (api/02-auth §5.4). Each resolves once
  * the server applied the change and REJECTS with a {@link StaffAdminError}.
@@ -427,6 +437,14 @@ export interface StaffAdminPort {
   listDevices(input: { readonly actingUserId: string }): Promise<readonly RegisteredDevice[]>;
   /** Block a device for good: it can no longer sync, and erases itself when it next connects. */
   blockDevice(input: { readonly actingUserId: string; readonly deviceId: string }): Promise<void>;
+  /** Browsers waiting at the stores where the person may register devices. */
+  listDeviceRequests(input: { readonly actingUserId: string }): Promise<readonly DeviceRequest[]>;
+  /** Approve (it becomes the asker's own) or refuse a waiting browser: an owner's decision. */
+  decideDeviceRequest(input: {
+    readonly actingUserId: string;
+    readonly requestId: string;
+    readonly approve: boolean;
+  }): Promise<void>;
   create(input: {
     readonly actingUserId: string;
     readonly storeId: string;

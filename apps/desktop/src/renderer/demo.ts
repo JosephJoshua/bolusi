@@ -6,6 +6,7 @@ import {
   DECISION_NEEDS_PIN,
   RuleRefusal,
   StaffAdminError,
+  type DeviceRequest,
   type RegisteredDevice,
   type StaffDirectory,
 } from '@bolusi/core';
@@ -433,17 +434,31 @@ export function demoDevicesFor(person: DemoPerson): DeviceControls | undefined {
     demoDevice('d-back', 'HP Teknisi Belakang', { lastSyncAt: Date.now() - 50 * HOUR }),
     demoDevice('d-old', 'HP Kasir Lama', { blocked: true, blockedAt: Date.now() - 120 * HOUR }),
   ];
+  let requests: DeviceRequest[] = [
+    {
+      id: 'r-rina',
+      storeId: 's-demo',
+      userId: 'u-rina',
+      userName: 'Rina',
+      deviceName: 'Chrome di Windows · Rina',
+      requestedAt: Date.now() - 0.1 * HOUR,
+    },
+  ];
   const names = new Map(DEMO_PEOPLE.map((p) => [p.userId, p.name]));
   const server = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 400));
   return {
     load: async () => {
       await server();
-      return deviceList(devices, {
-        storeId: 's-demo',
-        thisDeviceId: 'd-pc',
-        names,
-        now: Date.now(),
-      });
+      return deviceList(
+        devices,
+        {
+          storeId: 's-demo',
+          thisDeviceId: 'd-pc',
+          names,
+          now: Date.now(),
+        },
+        requests,
+      );
     },
     block: async (deviceId) => {
       await server();
@@ -451,6 +466,10 @@ export function demoDevicesFor(person: DemoPerson): DeviceControls | undefined {
       devices = devices.map((d) =>
         d.id === deviceId ? { ...d, blocked: true, blockedAt: Date.now() } : d,
       );
+    },
+    decide: async (requestId) => {
+      await server();
+      requests = requests.filter((request) => request.id !== requestId);
     },
   };
 }

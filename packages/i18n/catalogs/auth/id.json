@@ -576,6 +576,18 @@
     "neverSynced": "belum pernah disinkronkan",
     "blockedAt": "diblokir {time}",
     "blockedSection": "Diblokir",
+    "waitingSection": "Menunggu persetujuan",
+    "requestDetail": "Diminta {name} · {time}",
+    "approve": "Setujui",
+    "approveLabel": "Setujui {name}",
+    "approveTitle": "Setujui {name}?",
+    "approveBody": "Browser ini menjadi milik {person} dan hanya memuat data yang boleh dilihat {person}.",
+    "approved": "{name} sudah disetujui.",
+    "refuse": "Tolak",
+    "refuseLabel": "Tolak {name}",
+    "refuseTitle": "Tolak {name}?",
+    "refuseBody": "{person} perlu meminta lagi untuk menggunakan browser ini.",
+    "refused": "{name} sudah ditolak.",
     "block": "Blokir",
     "blockTitle": "Blokir {name}?",
     "blockLabel": "Blokir {name}",
@@ -590,6 +602,7 @@
     "failure": {
       "offline": "Perlu internet untuk membuka daftar perangkat. Hubungkan perangkat ini, lalu ulangi.",
       "denied": "Hanya pemilik toko yang dapat memblokir perangkat.",
+      "deniedDecide": "Hanya pemilik toko yang dapat menyetujui browser.",
       "rateLimited": "Terlalu banyak perangkat diblokir dalam satu jam. Coba lagi nanti.",
       "unexpected": "Belum berhasil. Coba lagi sebentar lagi.",
       "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
@@ -1318,6 +1331,16 @@
     "signOutUnsent": "{count} perubahan belum terkirim dan akan hilang.",
     "signOutOffline": "Perlu internet untuk keluar.",
     "signOutFailed": "Belum dapat keluar. Coba lagi.",
-    "stay": "Tetap masuk"
+    "stay": "Tetap masuk",
+    "requestTitle": "Minta persetujuan pemilik",
+    "requestLead": "Browser ini menjadi milik Anda setelah pemilik menyetujuinya.",
+    "requestSubmit": "Minta persetujuan",
+    "waitingTitle": "Menunggu persetujuan pemilik",
+    "waitingBody": "Pemilik menyetujuinya di Pengaturan › Perangkat. Halaman ini lanjut sendiri setelah disetujui.",
+    "checkAgain": "Periksa sekarang",
+    "cancelRequest": "Batalkan permintaan",
+    "refusedTitle": "Permintaan ditolak",
+    "refusedBody": "Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.",
+    "startAgain": "Mulai lagi"
   }
 }

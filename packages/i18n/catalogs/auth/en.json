@@ -576,6 +576,18 @@
     "neverSynced": "never synced",
     "blockedAt": "blocked {time}",
     "blockedSection": "Blocked",
+    "waitingSection": "Waiting for approval",
+    "requestDetail": "Asked by {name} · {time}",
+    "approve": "Approve",
+    "approveLabel": "Approve {name}",
+    "approveTitle": "Approve {name}?",
+    "approveBody": "This browser becomes {person}’s and holds only what {person} may see.",
+    "approved": "{name} is approved.",
+    "refuse": "Refuse",
+    "refuseLabel": "Refuse {name}",
+    "refuseTitle": "Refuse {name}?",
+    "refuseBody": "{person} needs to ask again to use this browser.",
+    "refused": "{name} is refused.",
     "block": "Block",
     "blockTitle": "Block {name}?",
     "blockLabel": "Block {name}",
@@ -590,6 +602,7 @@
     "failure": {
       "offline": "The device list needs the internet. Connect this device, then try again.",
       "denied": "Only the store owner can block devices.",
+      "deniedDecide": "Only the store owner can approve browsers.",
       "rateLimited": "Too many devices blocked in one hour. Try again later.",
       "unexpected": "That didn’t work. Try again in a moment.",
       "needsApprovalPin": "Not approved. This change needs your approval PIN."
@@ -1318,6 +1331,16 @@
     "signOutUnsent": "{count} changes have not been sent and will be lost.",
     "signOutOffline": "Signing out needs the internet.",
     "signOutFailed": "Could not sign out. Try again.",
-    "stay": "Stay signed in"
+    "stay": "Stay signed in",
+    "requestTitle": "Ask the owner to approve",
+    "requestLead": "This browser becomes yours once an owner approves it.",
+    "requestSubmit": "Ask for approval",
+    "waitingTitle": "Waiting for the owner’s approval",
+    "waitingBody": "The owner approves it in Settings › Devices. This page carries on by itself once approved.",
+    "checkAgain": "Check now",
+    "cancelRequest": "Cancel the request",
+    "refusedTitle": "Request refused",
+    "refusedBody": "The owner refused this browser. Talk to the owner if needed, then ask again.",
+    "startAgain": "Start again"
   }
 }

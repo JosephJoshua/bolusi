@@ -74,6 +74,7 @@ import {
 import type { Client } from '../main/rpc.js';
 
 import { EnrolScreen } from './auth/EnrolScreen.js';
+import { RequestWaitingScreen } from './auth/RequestWaitingScreen.js';
 import { SignOutDialog } from './auth/SignOutDialog.js';
 import { AuthLayout } from './auth/AuthLayout.js';
 import { FirstPinScreen, PinScreen, type PinSubmitResult } from './auth/PinScreen.js';
@@ -249,6 +250,15 @@ function LiveApp({
 
   switch (zone.kind) {
     case 'enrollment':
+      if (state.request !== null) {
+        return (
+          <RequestWaitingScreen
+            request={state.request}
+            onCheck={() => client.call<void>('enrollment.checkRequest')}
+            onCancel={() => client.call<void>('enrollment.cancelRequest')}
+          />
+        );
+      }
       return (
         <EnrolScreen
           key={zone.revoked ? 'revoked' : 'enrol'}
@@ -258,6 +268,7 @@ function LiveApp({
           calls={{
             login: (request) => client.call<LoginResult>('enrollment.login', request),
             enroll: (request) => client.call<void>('enrollment.enroll', request),
+            request: (request) => client.call<void>('enrollment.request', request),
             heldPhone: () => client.call<HeldPhone | null>('enrollment.heldPhone'),
             finish() {
               setReenrolling(false);
@@ -880,6 +891,7 @@ function useSettingsAccess(
         ? {
             load: () => call<DeviceList>('devices.list'),
             block: (deviceId) => decide<void>('devices.block', deviceId),
+            decide: (requestId, approve) => decide<void>('devices.decide', requestId, approve),
           }
         : undefined,
       aiLimits: canSetLimits

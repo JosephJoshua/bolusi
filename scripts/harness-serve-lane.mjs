@@ -22,6 +22,7 @@ import {
   LANE_PORT,
   provisionLaneOwner,
   seedLaneCatalog,
+  seedLaneManager,
   startHarnessServer,
   systemSignerKeyStore,
 } from '../packages/harness/dist/index.js';
@@ -74,12 +75,17 @@ async function main() {
   );
   // A few catalog phones, so model search, the brand fill and the photo preview have something to show.
   await seedLaneCatalog(running.server);
+  // `--manager`: a Manajer with a web sign-in, for the web app's browser requests.
+  const manager = process.argv.includes('--manager')
+    ? await seedLaneManager(running.server, credentials)
+    : undefined;
   console.log(
     formatLaneReady({
       url: running.url,
       address: running.address,
       port: running.port,
       credentials,
+      ...(manager === undefined ? {} : { manager }),
     }),
   );
 

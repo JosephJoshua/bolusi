@@ -2546,6 +2546,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       <DevicesScreen
                         load={props.devices.load}
                         onBlock={props.devices.block}
+                        onDecide={props.devices.decide}
                         onClose={() => setRoute('settings')}
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />

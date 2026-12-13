@@ -2,7 +2,7 @@
  * "Perangkat" in the visual harness: the real `DevicesScreen` and the real list model over an
  * in-memory stand-in for the server. A block marks the device blocked, as the server's revoke does.
  */
-import { StaffAdminError, type RegisteredDevice } from '@bolusi/core';
+import { StaffAdminError, type DeviceRequest, type RegisteredDevice } from '@bolusi/core';
 import { deviceList } from '@bolusi/device/models/devices/model';
 import { useMemo, useRef } from 'react';
 
@@ -54,18 +54,32 @@ export function DevicesDemo({
   readonly offline?: boolean;
 }): React.JSX.Element {
   const server = useRef(devices.map((d) => ({ ...d })));
+  const requests = useRef<DeviceRequest[]>([
+    {
+      id: 'r-rina',
+      storeId: 's-1',
+      userId: 'u-rina',
+      userName: 'Rina',
+      deviceName: 'Chrome di Windows · Rina',
+      requestedAt: NOW - 6 * 60_000,
+    },
+  ]);
   const controls = useMemo(
     () => ({
       load: () =>
         offline
           ? Promise.reject(new StaffAdminError('offline'))
           : Promise.resolve(
-              deviceList(server.current, {
-                storeId: 's-1',
-                thisDeviceId: 'd-this',
-                names: NAMES,
-                now: NOW,
-              }),
+              deviceList(
+                server.current,
+                {
+                  storeId: 's-1',
+                  thisDeviceId: 'd-this',
+                  names: NAMES,
+                  now: NOW,
+                },
+                requests.current,
+              ),
             ),
       block: (deviceId: string) => {
         server.current = server.current.map((d) =>
@@ -73,8 +87,19 @@ export function DevicesDemo({
         );
         return Promise.resolve();
       },
+      decide: (requestId: string) => {
+        requests.current = requests.current.filter((request) => request.id !== requestId);
+        return Promise.resolve();
+      },
     }),
     [offline],
   );
-  return <DevicesScreen load={controls.load} onBlock={controls.block} onClose={() => undefined} />;
+  return (
+    <DevicesScreen
+      load={controls.load}
+      onBlock={controls.block}
+      onDecide={controls.decide}
+      onClose={() => undefined}
+    />
+  );
 }

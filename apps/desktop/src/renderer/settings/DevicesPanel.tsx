@@ -10,10 +10,11 @@ import {
   devicesFailureMessage,
   type DeviceList,
   type DeviceRow,
+  type WaitingRow,
 } from '@bolusi/device/models/devices/model';
 import { t } from '@bolusi/i18n';
 import { Banner, Button, ConfirmDialog, SettingsPanel, Skeleton, StatePanel } from '@bolusi/ui-web';
-import { CircleAlert, Lock, MonitorSmartphone, WifiOff } from 'lucide-react';
+import { CircleAlert, Clock, Lock, MonitorSmartphone, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Loaded =
@@ -28,6 +29,10 @@ export function DevicesPanel({
 }): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [confirming, setConfirming] = useState<DeviceRow | null>(null);
+  const [deciding, setDeciding] = useState<{
+    readonly row: WaitingRow;
+    readonly approve: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{
     readonly tone: 'success' | 'warning' | 'danger';
@@ -65,6 +70,27 @@ export function DevicesPanel({
         setNotice({
           tone: reason === 'offline' ? 'warning' : 'danger',
           text: devicesFailureMessage(reason),
+        });
+      },
+    );
+  };
+
+  const decide = (row: WaitingRow, approve: boolean): void => {
+    setDeciding(null);
+    setBusy(true);
+    setNotice(null);
+    void latest.current.decide(row.id, approve).then(
+      async () => {
+        await reload();
+        setBusy(false);
+        say(t(approve ? 'auth.devices.approved' : 'auth.devices.refused', { name: row.name }));
+      },
+      (error: unknown) => {
+        const reason = staffAdminFailure(error);
+        setBusy(false);
+        setNotice({
+          tone: reason === 'offline' ? 'warning' : 'danger',
+          text: devicesFailureMessage(reason, 'decide'),
         });
       },
     );
@@ -112,6 +138,21 @@ export function DevicesPanel({
         />
       ) : (
         <>
+          {loaded.list.waiting.length === 0 ? null : (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-body font-semibold text-text">
+                {t('auth.devices.waitingSection')}
+              </h3>
+              <WaitingRows
+                rows={loaded.list.waiting}
+                busy={busy}
+                onDecide={(row, approve) => {
+                  setNotice(null);
+                  setDeciding({ row, approve });
+                }}
+              />
+            </section>
+          )}
           <DeviceRows
             rows={loaded.list.active}
             label={t('auth.devices.title')}
@@ -157,6 +198,34 @@ export function DevicesPanel({
         }}
         onCancel={() => setConfirming(null)}
         testId="desktop.settings.devices.confirm"
+      />
+      <ConfirmDialog
+        open={deciding !== null}
+        title={
+          deciding === null
+            ? ''
+            : t(deciding.approve ? 'auth.devices.approveTitle' : 'auth.devices.refuseTitle', {
+                name: deciding.row.name,
+              })
+        }
+        message={
+          deciding === null
+            ? ''
+            : t(deciding.approve ? 'auth.devices.approveBody' : 'auth.devices.refuseBody', {
+                person: deciding.row.userName,
+              })
+        }
+        confirmLabel={t(
+          deciding?.approve === true ? 'auth.devices.approve' : 'auth.devices.refuse',
+        )}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive={deciding?.approve === false}
+        onConfirm={() => {
+          if (deciding !== null) decide(deciding.row, deciding.approve);
+        }}
+        onCancel={() => setDeciding(null)}
+        testId="desktop.settings.devices.decide"
       />
     </SettingsPanel>
   );
@@ -210,6 +279,60 @@ function DeviceRows({
           </li>
         );
       })}
+    </ul>
+  );
+}
+
+/** Browsers waiting for an owner: approve or refuse each. */
+function WaitingRows({
+  rows,
+  busy,
+  onDecide,
+}: {
+  readonly rows: readonly WaitingRow[];
+  readonly busy: boolean;
+  readonly onDecide: (row: WaitingRow, approve: boolean) => void;
+}): React.JSX.Element {
+  return (
+    <ul
+      className="divide-y divide-border rounded-md border border-border bg-surface"
+      aria-label={t('auth.devices.waitingSection')}
+    >
+      {rows.map((row) => (
+        <li
+          key={row.id}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+          data-testid={`desktop.settings.devices.request.${row.id}`}
+        >
+          <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
+            <Clock className="size-5 shrink-0 text-warning" aria-hidden />
+            <div className="flex min-w-0 flex-col">
+              <p className="break-words text-body font-semibold text-text">{row.name}</p>
+              <p className="break-words text-small text-text-muted">{row.detail}</p>
+            </div>
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <Button
+              label={t('auth.devices.refuse')}
+              variant="dangerText"
+              size="sm"
+              disabled={busy}
+              aria-label={t('auth.devices.refuseLabel', { name: row.name })}
+              onClick={() => onDecide(row, false)}
+              data-testid={`desktop.settings.devices.refuse.${row.id}`}
+            />
+            <Button
+              label={t('auth.devices.approve')}
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              aria-label={t('auth.devices.approveLabel', { name: row.name })}
+              onClick={() => onDecide(row, true)}
+              data-testid={`desktop.settings.devices.approve.${row.id}`}
+            />
+          </div>
+        </li>
+      ))}
     </ul>
   );
 }

@@ -67,6 +67,8 @@ export interface LoginResult {
   readonly tenantName: string;
   readonly user: { readonly id: string; readonly name: string };
   readonly stores: readonly StoreChoice[];
+  /** Stores where this person may only ask an owner for a browser of their own (the web app). */
+  readonly requestStores?: readonly StoreChoice[];
 }
 
 /**
@@ -128,6 +130,8 @@ export interface EnrollmentState {
    * Null on a new phone (and until it has been read).
    */
   readonly phone: HeldPhone | null;
+  /** Asking an owner to approve this browser, rather than registering it (the web app). */
+  readonly requesting: boolean;
 }
 
 export function initialEnrollmentState(revoked = false): EnrollmentState {
@@ -143,6 +147,7 @@ export function initialEnrollmentState(revoked = false): EnrollmentState {
     failure: null,
     revoked,
     phone: null,
+    requesting: false,
   };
 }
 
@@ -237,9 +242,25 @@ export function bindingSummary(
  * Step 1's answer. The server lists only the stores this account may enroll a phone into, so an
  * empty list is a non-owner: refused here, on the sign-in step, not after they named the phone.
  */
-export function afterLogin(state: EnrollmentState, login: LoginResult): EnrollmentState {
+export function afterLogin(
+  state: EnrollmentState,
+  login: LoginResult,
+  options: {
+    /** A browser of the person's own may be asked for where they may not register one. */
+    readonly mayRequest?: boolean;
+  } = {},
+): EnrollmentState {
   if (login.stores.length === 0) {
-    return { ...state, busy: false, failure: { kind: 'notPermitted' } };
+    const asking = options.mayRequest === true ? (login.requestStores ?? []) : [];
+    if (asking.length === 0) return { ...state, busy: false, failure: { kind: 'notPermitted' } };
+    return {
+      ...state,
+      busy: false,
+      login: { ...login, stores: asking },
+      step: 'confirm',
+      requesting: true,
+      selectedStoreId: asking.length === 1 ? (asking[0]?.id ?? null) : state.selectedStoreId,
+    };
   }
   // A phone holding a store's data goes back to that store only: its records belong there. The
   // choice narrows to it, so step 2 states it instead of offering a list.

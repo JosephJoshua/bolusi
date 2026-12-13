@@ -77,6 +77,14 @@ export interface CoreState {
   readonly locale: Locale;
   /** `windows` for the counter PC, `web` for the back office in a browser. */
   readonly platform: DevicePlatform;
+  /** This browser asked an owner for approval and waits for it; null otherwise. */
+  readonly request: DeviceRequestView | null;
+}
+
+/** A browser asked for (the web app): the store it asked at, and the owner's answer so far. */
+export interface DeviceRequestView {
+  readonly storeName: string;
+  readonly status: 'pending' | 'refused';
 }
 
 /** The `repairChanged` payload: the record another device just changed, or null. */

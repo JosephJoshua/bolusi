@@ -1,6 +1,6 @@
 // "Perangkat" (owner decision 2026-11-25): the store's phones and PCs, and blocking a lost one. Both
 // apps render these rows; the wording and order live here once.
-import type { RegisteredDevice, StaffAdminFailure } from '@bolusi/core';
+import type { DeviceRequest, RegisteredDevice, StaffAdminFailure } from '@bolusi/core';
 import { formatDateTime, formatRelative, t } from '@bolusi/i18n';
 
 /** One device as the list shows it. */
@@ -20,8 +20,20 @@ export interface DeviceRow {
 }
 
 export interface DeviceList {
+  /** Browsers asked for at this store, waiting for an owner: latest first. */
+  readonly waiting: readonly WaitingRow[];
   readonly active: readonly DeviceRow[];
   readonly blocked: readonly DeviceRow[];
+}
+
+/** A browser someone asked for, as the list shows it. */
+export interface WaitingRow {
+  readonly id: string;
+  readonly name: string;
+  /** "Browser pribadi Rina · diminta 5 menit lalu". */
+  readonly detail: string;
+  /** Whose it would become, for the approval's confirmation. */
+  readonly userName: string;
 }
 
 export interface DeviceListContext {
@@ -39,6 +51,7 @@ export interface DeviceListContext {
 export function deviceList(
   devices: readonly RegisteredDevice[],
   context: DeviceListContext,
+  requests: readonly DeviceRequest[] = [],
 ): DeviceList {
   const here = devices.filter((device) => device.storeId === context.storeId);
   const rows = here.map((device) => toRow(device, context));
@@ -46,6 +59,18 @@ export function deviceList(
     a.isThis !== b.isThis ? (a.isThis ? -1 : 1) : a.name.localeCompare(b.name);
   const blockedAt = new Map(here.map((device) => [device.id, device.blockedAt ?? 0]));
   return {
+    waiting: requests
+      .filter((request) => request.storeId === context.storeId)
+      .sort((a, b) => b.requestedAt - a.requestedAt)
+      .map((request) => ({
+        id: request.id,
+        name: request.deviceName,
+        detail: t('auth.devices.requestDetail', {
+          name: request.userName,
+          time: formatRelative(context.now - request.requestedAt).replace(/ /g, '\u00A0'),
+        }),
+        userName: request.userName,
+      })),
     active: rows.filter((row) => !row.blocked).sort(byName),
     blocked: rows
       .filter((row) => row.blocked)
@@ -102,12 +127,18 @@ export function blockConsequence(row: DeviceRow): string {
 }
 
 /** Why loading or blocking failed, in the owner's words. */
-export function devicesFailureMessage(reason: StaffAdminFailure): string {
+export function devicesFailureMessage(
+  reason: StaffAdminFailure,
+  /** Blocking a device (the default), or deciding on a browser someone asked for. */
+  action: 'block' | 'decide' = 'block',
+): string {
   return t(
     reason === 'offline'
       ? 'auth.devices.failure.offline'
       : reason === 'denied'
-        ? 'auth.devices.failure.denied'
+        ? action === 'decide'
+          ? 'auth.devices.failure.deniedDecide'
+          : 'auth.devices.failure.denied'
         : reason === 'rateLimited'
           ? 'auth.devices.failure.rateLimited'
           : 'auth.devices.failure.unexpected',

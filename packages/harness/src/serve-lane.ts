@@ -11,6 +11,10 @@ import type { ChildProcess } from 'node:child_process';
 
 import type { ProvisionResult } from '@bolusi/server/test-support';
 
+import { randomUUID } from 'node:crypto';
+
+import { defaultProvisionDeps } from '@bolusi/server/test-support';
+
 import {
   LANE_OTP,
   LANE_OWNER_LOGIN,
@@ -107,12 +111,83 @@ export async function provisionLaneOwner(
   };
 }
 
+/** A Manajer at the lane's store with a web sign-in and the lane PIN (the web app's requests). */
+export interface LaneManager {
+  readonly userId: string;
+  readonly name: string;
+  readonly login: string;
+  readonly password: string;
+}
+
+export const LANE_MANAGER: Omit<LaneManager, 'userId'> = {
+  name: 'Rina',
+  login: 'lane-manajer',
+  password: 'harness-manager-password',
+};
+
+/**
+ * Seed {@link LANE_MANAGER} at the lane's store: the tenant's `manager` role there, the lane PIN, and
+ * a web sign-in, as an owner gives one (routes/web-logins.ts).
+ */
+export async function seedLaneManager(
+  server: ProvisionableServer,
+  lane: LaneCredentials,
+): Promise<LaneManager> {
+  const userId = randomUUID();
+  let systemDeviceId = '';
+  const passwordVerifier = await defaultProvisionDeps.createPasswordVerifier(LANE_MANAGER.password);
+  await server.forTenant(lane.tenantId, async (trx) => {
+    await trx
+      .insertInto('users')
+      .values({
+        id: userId,
+        tenantId: lane.tenantId,
+        name: LANE_MANAGER.name,
+        loginIdentifier: LANE_MANAGER.login,
+        passwordVerifier,
+        status: 'active',
+        isSystem: false,
+        createdAt: BigInt(server.clock.now()),
+        createdBy: lane.ownerUserId,
+      })
+      .execute();
+    await trx
+      .insertInto('userStores')
+      .values({ userId, storeId: lane.storeId, tenantId: lane.tenantId })
+      .execute();
+    const role = await trx
+      .selectFrom('roles')
+      .select('id')
+      .where('name', '=', 'manager')
+      .executeTakeFirstOrThrow();
+    await trx
+      .insertInto('userRoles')
+      .values({ tenantId: lane.tenantId, userId, roleId: role.id, storeId: lane.storeId })
+      .execute();
+    const system = await trx
+      .selectFrom('devices')
+      .select('id')
+      .where('kind', '=', 'system')
+      .executeTakeFirstOrThrow();
+    systemDeviceId = system.id;
+  });
+  await seedOwnerPin(server, {
+    tenantId: lane.tenantId,
+    userId,
+    asOfDeviceId: systemDeviceId,
+    pin: LANE_PIN,
+  });
+  return { userId, ...LANE_MANAGER };
+}
+
 /** The ready-marker payload: where the server bound + the credentials to enroll against it. */
 export interface LaneReady {
   readonly url: string;
   readonly address: string;
   readonly port: number;
   readonly credentials: LaneCredentials;
+  /** Present when the lane was asked for one (`--manager`). */
+  readonly manager?: LaneManager;
 }
 
 /**
