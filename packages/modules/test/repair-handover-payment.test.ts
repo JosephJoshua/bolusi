@@ -482,8 +482,10 @@ describe('the bill the screens, the slip and the ledger agree on', () => {
     expect(booked.map(({ account, amount }) => ({ account, amount }))).toEqual(
       before.refunds.map(({ account, amount }) => ({ account, amount })),
     );
-    // Once handed back, nothing is left to give back.
-    expect((await detail(h, ticketId)).refunds).toEqual([]);
+    // Once handed back, nothing is left to give back, and the slip can still say what went back.
+    const home = await detail(h, ticketId);
+    expect(home.refunds).toEqual([]);
+    expect(home.givenBack).toEqual(before.refunds);
   });
 });
 

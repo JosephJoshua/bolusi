@@ -896,10 +896,12 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await read.click();
   const lines = page.getByTestId(/^sales\.sell\.order\.line\.[^.]+$/);
   await expect(lines).toHaveCount(4);
+  // The lines to look at lead: nothing found, then more than stock, said over the button.
+  await expect(lines.nth(0).getByTestId(/\.name$/)).toHaveText('Barang tidak ditemukan');
   await expect(lines.nth(1).getByTestId(/\.name$/)).toContainText('Biru');
   await shoot(page, 'order-read');
+  await expect(page.getByText('1 baris melebihi stok, tetap dimasukkan.').first()).toBeVisible();
   await lines.nth(3).scrollIntoViewIfNeeded();
-  await expect(lines.nth(3).getByTestId(/\.name$/)).toHaveText('Barang tidak ditemukan');
   await shoot(page, 'order-read-end');
 
   // The case line goes in as another colour: picked from the stock list searched by its words.

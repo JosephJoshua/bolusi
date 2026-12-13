@@ -223,6 +223,11 @@ export interface TicketDetailRow extends TicketSummaryRow {
    * `name` is the method's name, null for cash.
    */
   readonly refunds: readonly TicketRefund[];
+  /**
+   * What was already given back, per method, once the phone went home: `downPayment` is then net of
+   * it, so a handover slip adds it back to show what was paid and what went back.
+   */
+  readonly givenBack: readonly TicketRefund[];
   readonly quoteLines: readonly QuoteLineRow[];
   readonly photos: readonly TicketPhotoRow[];
   readonly events: readonly TicketEventRow[];
@@ -861,7 +866,10 @@ function intakePhotoAngles(json: string | null): readonly IntakePhotoAngle[] {
  * What a servisan's handover would give back through each method: what was paid beyond the bill
  * (`amountOwed`), split as `returnDevice` records it.
  */
-async function ticketRefunds(qctx: Qctx, ticket: TicketSummaryRow): Promise<TicketRefund[]> {
+async function ticketRefunds(
+  qctx: Qctx,
+  ticket: TicketSummaryRow,
+): Promise<{ refunds: TicketRefund[]; givenBack: TicketRefund[] }> {
   const db = qctx.db as unknown as Kysely<MoneyDatabase>;
   const entries = (
     await db
@@ -878,7 +886,19 @@ async function ticketRefunds(qctx: Qctx, ticket: TicketSummaryRow): Promise<Tick
   const credit = (ticket.downPayment ?? 0) - bill;
   const split =
     ticket.location === 'returned' || credit <= 0 ? [] : refundSplit(entries, credit, bill);
-  const ids = split.flatMap(({ account }) => paymentAccountIdOf(account) ?? []);
+  // Once home, what went back is in the records: what each method returned, cash first.
+  const returnedBy = new Map<string, number>();
+  if (ticket.location === 'returned') {
+    for (const entry of entries) {
+      if (entry.kind !== 'refund_paid' || entry.account === null) continue;
+      returnedBy.set(entry.account, (returnedBy.get(entry.account) ?? 0) + entry.amount);
+    }
+  }
+  const back = [...returnedBy.entries()]
+    .filter(([, amount]) => amount > 0)
+    .map(([account, amount]) => ({ account, amount }))
+    .sort((a, b) => Number(b.account === CASH_ACCOUNT) - Number(a.account === CASH_ACCOUNT));
+  const ids = [...split, ...back].flatMap(({ account }) => paymentAccountIdOf(account) ?? []);
   const names =
     ids.length === 0
       ? []
@@ -888,12 +908,13 @@ async function ticketRefunds(qctx: Qctx, ticket: TicketSummaryRow): Promise<Tick
           .where('tenantId', '=', qctx.tenantId)
           .where('id', 'in', ids)
           .execute();
-  return split.map((refund) => ({
+  const named = (refund: { account: string; amount: number }): TicketRefund => ({
     ...refund,
     name:
       names.find((row) => row.id === paymentAccountIdOf(refund.account))?.name ??
       (refund.account === CASH_ACCOUNT ? null : refund.account),
-  }));
+  });
+  return { refunds: split.map(named), givenBack: back.map(named) };
 }
 
 export async function getTicketHandler(
@@ -985,9 +1006,9 @@ export async function getTicketHandler(
   ]);
   // Money records are read with money.read: a technician's servisan shows none, and a store device
   // whose people may not read them may not hold them.
-  const refunds = qctx.hasPermission(MONEY_PERMISSION.read)
+  const { refunds, givenBack } = qctx.hasPermission(MONEY_PERMISSION.read)
     ? await ticketRefunds(qctx, toSummary(summary, names))
-    : [];
+    : { refunds: [], givenBack: [] };
   const undone = new Set(
     events
       .filter((event) => event.kind === REPAIR_OP.changeReverted)
@@ -1039,6 +1060,7 @@ export async function getTicketHandler(
         ),
         slipPrints,
         refunds,
+        givenBack,
         quoteLines: lines.map((line) => ({
           id: line.id,
           kind: line.kind as QuoteLineKind,

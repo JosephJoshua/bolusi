@@ -61,6 +61,7 @@ export function sampleTicket(overrides: Partial<TicketDetailRow> = {}): TicketDe
     statusCode: 'K7M2Q9XA4BRS',
     slipPrints: { intake: 0, handover: 0 },
     refunds: [],
+    givenBack: [],
     devicePasscode: 'pin:975319',
     intakeNotes: 'Ada goresan di bodi belakang.',
     checklist: [

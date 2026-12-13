@@ -590,7 +590,7 @@ describe('history', () => {
     // A handover refund is saved as a code, and older ones in fixed English: both read localized.
     for (const reason of ['handover_refund', 'Returned at handover']) {
       const handover = historyLine(entry({ kind: 'refund_paid', amount: 1, reason }), [], [], C);
-      expect(handover.details).toContain('Sisa DP saat HP diambil');
+      expect(handover.details).toContain('Uang dikembalikan saat HP diambil');
       expect(handover.details).not.toContain(reason);
     }
     const short = historyLine(

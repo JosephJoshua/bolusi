@@ -78,6 +78,12 @@ describe("a customer's other servisan", () => {
     expect(meta).toContain('Baru masuk');
     expect(complaint).toBe('Layar retak, sentuhan tidak responsif');
     expect(line.amount).toBe(750_000);
+
+    // Cancelled and taken home: the row says both, never only "Sudah diambil".
+    const home = pastRepairLine({ ...row!, outcome: 'cancelled', location: 'returned' });
+    expect(home.detail.replace(/\u00A0/g, ' ').split('\n')[0]).toMatch(
+      /Dibatalkan · Sudah diambil/,
+    );
   });
 
   test('a customer with one servisan has nothing else to list', async () => {
