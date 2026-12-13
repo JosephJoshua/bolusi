@@ -62,7 +62,7 @@ if [ "$mode" = drill ]; then
   [ "$keys" -ge 1 ] || [ "$(manifest tenants)" = 0 ] || die "$key holds no system keys"
   summary="$key restored: $(tr '\n' ' ' < "$work/b/manifest")system keys $keys, ${age_h}h old"
   echo "$summary"
-  "$(dirname "$0")/alert.sh" "restore drill passed" "$summary" low
+  "$(dirname "$0")/alert.sh" "restore drill passed" "$summary" low || true
   exit 0
 fi
 
