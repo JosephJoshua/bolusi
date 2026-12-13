@@ -59,6 +59,7 @@ export function PersonForm({
   onUpdate,
   onDeactivate,
   onMakePin,
+  web,
   unsyncedDevices,
 }: {
   readonly directory: StaffDirectory;
@@ -73,6 +74,8 @@ export function PersonForm({
   ) => Promise<void>;
   readonly onDeactivate: (member: StaffMember) => Promise<void>;
   readonly onMakePin?: ((userId: string) => void) | undefined;
+  /** The "Akses web" row: its state line, and opening its page once the state is known. */
+  readonly web?: { readonly status: string; readonly onOpen: (() => void) | null } | undefined;
   /** Asked as the confirm opens: store devices that may still hold their unsynced changes. */
   readonly unsyncedDevices?: ((userId: string) => Promise<readonly UnsyncedDevice[]>) | undefined;
 }): React.JSX.Element {
@@ -268,6 +271,17 @@ export function PersonForm({
                   />
                 </View>
               </View>
+            )}
+            {web === undefined ? null : (
+              <Rows style={styles.rows}>
+                <ListRow
+                  primaryText={t('auth.staff.webTitle')}
+                  secondaryText={web.status}
+                  onPress={web.onOpen === null || busy ? undefined : web.onOpen}
+                  showChevron={web.onOpen !== null}
+                  testID="staff-edit-web"
+                />
+              </Rows>
             )}
             {/* Destructive, so set apart at the end and confirmed (design guide §2). */}
             <View style={[styles.edge, styles.danger]}>

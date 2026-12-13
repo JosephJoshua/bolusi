@@ -2632,6 +2632,7 @@ export default function App(props: AppProps): React.JSX.Element {
                               }
                             : undefined
                         }
+                        webLogin={props.canReset ? staff.webLogin : undefined}
                         onClose={() => setRoute('team')}
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />

@@ -4,6 +4,7 @@
  * phone's step machine and its copy keys.
  */
 import {
+  ACCOUNT_PASSWORD_MIN,
   canManageMember,
   grantableRoles,
   staffDraftProblem,
@@ -16,6 +17,8 @@ import {
   type StaffRole,
   type StaffRoleKey,
   type UnsyncedDevice,
+  WEB_LOGIN_NAME_MIN,
+  type WebLoginFailure,
 } from '@bolusi/core';
 import { formatDateTime, t } from '@bolusi/i18n';
 
@@ -27,6 +30,8 @@ export type StaffStep =
   | { readonly kind: 'edit'; readonly id: string }
   /** A deactivated person's page: reactivate. */
   | { readonly kind: 'inactive'; readonly id: string }
+  /** An active person's "Akses web": give, change or take away their web sign-in. */
+  | { readonly kind: 'web'; readonly id: string }
   /** Just added: hand the phone over for their PIN, or later. */
   | { readonly kind: 'added'; readonly id: string; readonly name: string };
 
@@ -159,4 +164,51 @@ export function deactivateMessage(name: string, devices: readonly UnsyncedDevice
           time: formatDateTime(Math.min(...synced)),
         });
   return `${warning} ${body}`;
+}
+
+// ── Akses web ────────────────────────────────────────────────────────────────────────────────────
+
+/** A first web account name from the person's name: lower case, words joined by a dot. */
+export function suggestedWebLogin(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[^a-z0-9\s]/g, '')
+    .split(/\s+/)
+    .filter((part) => part !== '')
+    .join('.');
+}
+
+/** What is wrong with a web account name and password, as the words under each field. */
+export function webLoginProblems(
+  login: string,
+  password: string,
+): { readonly login?: string; readonly password?: string } {
+  return {
+    ...(login.trim().length < WEB_LOGIN_NAME_MIN ? { login: t('auth.staff.webLoginShort') } : {}),
+    ...(password.length < ACCOUNT_PASSWORD_MIN
+      ? { password: t('auth.staff.webPasswordShort', { count: ACCOUNT_PASSWORD_MIN }) }
+      : {}),
+  };
+}
+
+/** Why giving or taking web access did not go through. */
+export function webLoginFailureText(failure: WebLoginFailure): string {
+  return failure === 'loginTaken' ? t('auth.staff.webLoginTaken') : t(FAILURE_KEY[failure]);
+}
+
+/** The person's web account name as read from the server: none yet, or not reachable. */
+export type WebLoginRead =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'ready'; readonly login: string | null };
+
+/** The person page's line under "Akses web". */
+export function webLoginStatus(read: WebLoginRead): string {
+  if (read.kind === 'loading') return t('auth.staff.webLoading');
+  if (read.kind === 'failed') return t('auth.staff.webUnknown');
+  return read.login === null
+    ? t('auth.staff.webNone')
+    : t('auth.staff.webActive', { login: read.login });
 }

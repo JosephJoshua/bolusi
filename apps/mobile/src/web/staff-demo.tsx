@@ -124,6 +124,9 @@ export function heldWorkStaff(now: number): StaffControls {
   };
 }
 
+/** The demo's web sign-ins, kept while the page is open. */
+const webLogins = new Map<string, string>();
+
 /** A busy store with long names, for the list at realistic volume. */
 export const STAFF_MANY: readonly StaffMember[] = [
   ...STAFF_DEMO,
@@ -238,6 +241,17 @@ export function StaffDemo({
         change((all) => all.map((m) => (m.id === userId ? { ...m, active } : m)));
       }}
       onMakePin={setPinFor}
+      webLogin={{
+        read: (userId) => Promise.resolve(webLogins.get(userId) ?? null),
+        set: async (userId, login) => {
+          await server();
+          webLogins.set(userId, login);
+        },
+        clear: async (userId) => {
+          await server();
+          webLogins.delete(userId);
+        },
+      }}
       unsyncedDevices={() => Promise.resolve(unsynced ? UNSYNCED_PC : [])}
       onClose={() => undefined}
     />
