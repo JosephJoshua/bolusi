@@ -1174,8 +1174,8 @@
     },
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
-    "onlyLists": "No records to check",
-    "onlyListsHint": "The lists below are still waiting.",
+    "onlyLists": "No other records to check.",
+    "stillWaiting": "Still waiting",
     "col": {
       "what": "What",
       "on": "On",

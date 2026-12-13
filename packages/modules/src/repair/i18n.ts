@@ -172,7 +172,7 @@ export const REPAIR_KEYS = [
   'repair.attention.fact.arrived',
   'repair.attention.empty',
   'repair.attention.onlyLists',
-  'repair.attention.onlyListsHint',
+  'repair.attention.stillWaiting',
   'repair.attention.emptyHint',
   'repair.basics.title',
   'repair.basics.slipHeader',

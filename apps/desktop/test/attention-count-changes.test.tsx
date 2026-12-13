@@ -89,7 +89,8 @@ it('says nothing waits to be checked when only the lists below wait', async () =
   const lists = await screen.findByTestId('repair.desk.attention.lists');
   expect(screen.queryAllByRole('tab')).toHaveLength(0);
   const note = screen.getByTestId('repair.desk.attention.onlyLists');
-  expect(note.textContent).toContain('Tidak ada catatan yang perlu dicek');
+  expect(note.textContent).toBe('Tidak ada catatan lain yang perlu dicek.');
+  expect(lists.textContent).toContain('Masih menunggu');
   expect(note.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
