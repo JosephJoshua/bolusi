@@ -241,6 +241,17 @@ export const zPayoutAccount = z.union([zAccountRef, z.literal(SYSTEM_ACCOUNT.own
 export const supplierPaidPayload = z.object({ amount: zAmount, account: zPayoutAccount }).strict();
 
 /**
+ * A kasbon may also be one a person already owed when the store started on Bolusi: no money moves,
+ * the owners' starting balance stands against it (pay's `giveAdvance`).
+ */
+export const kasbonGrantedPayload = z
+  .object({
+    amount: zAmount,
+    account: z.union([zPayoutAccount, z.literal(SYSTEM_ACCOUNT.openingBalance)]),
+  })
+  .strict();
+
+/**
  * Kasbon paid back, under pay's repayment id: into the drawer or a bank, held back from pay (the
  * salaries account) or written off (an expense).
  */
@@ -299,13 +310,24 @@ export function createMoneyOperations(
     voided: { readonly type: string; readonly reversal: string } | null,
   ): Record<string, OperationDeclaration<MoneyDatabase>> {
     const { permission, voidPermission } = payouts[kind];
-    const payload = kind === 'kasbon_settled' ? kasbonSettledPayload : supplierPaidPayload;
+    const payload =
+      kind === 'kasbon_settled'
+        ? kasbonSettledPayload
+        : kind === 'kasbon_granted'
+          ? kasbonGrantedPayload
+          : supplierPaidPayload;
     // v2: recorded before its record and judged alone (payouts.ts); a month's pay is unchanged, and
-    // a supplier's refund was born at v1 that way.
+    // a supplier's refund was born at v1 that way. A kasbon's v3 may be one owed before Bolusi.
     const version =
       kind === 'salary_paid' || kind === 'supplier_refunded'
         ? { schemaVersion: 1 }
-        : { schemaVersion: 2, minPushVersion: 2, payloadByVersion: { 1: payload } };
+        : kind === 'kasbon_granted'
+          ? {
+              schemaVersion: 3,
+              minPushVersion: 2,
+              payloadByVersion: { 1: supplierPaidPayload, 2: supplierPaidPayload },
+            }
+          : { schemaVersion: 2, minPushVersion: 2, payloadByVersion: { 1: payload } };
     const voidVersion =
       kind === 'salary_paid'
         ? { schemaVersion: 1 }

@@ -321,6 +321,7 @@ async function stockOnHand(db: TenantDb, args: MeasureArgs): Promise<readonly Ra
 /**
  * What the suppliers' bills dated in the range came to: their parts plus their charges, void bills
  * left out. Narrowed to a part, only that part's lines count (a bill's charges belong to no part).
+ * A nota owed from before Bolusi (a bill with no parts) was bought before, so it is not counted.
  */
 async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
   const key = keyOf(args.by, {
@@ -329,6 +330,7 @@ async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
     supplier: sql.ref('b.supplier_id'),
   });
   const bills = sql<boolean>`b.status = 'open'
+      AND EXISTS (SELECT 1 FROM purchasing_bill_lines bl WHERE bl.bill_id = b.id)
       AND b.store_id IN (${sql.join(args.storeIds.map((id) => sql`${id}`))})
       AND b.billed_on >= ${args.fromMs} AND b.billed_on < ${args.beforeMs}
       ${

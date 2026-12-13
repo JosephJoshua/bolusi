@@ -294,6 +294,109 @@ describe('paying a bill', () => {
   });
 });
 
+describe('a nota owed from before Bolusi', () => {
+  const opening = (h: RepairHarness, supplierId: string, userId = h.ownerId) =>
+    h.purchasing(
+      'recordOpeningBill',
+      {
+        supplierId,
+        supplierRef: 'LAMA-7',
+        billedOn: BILLED_ON,
+        dueOn: BILLED_ON + 14 * DAY,
+        amount: 1_250_000,
+        note: null,
+      },
+      userId,
+    ) as Promise<{ billId: string }>;
+
+  test('is owed and paid like any bill, with no parts and no stock', async () => {
+    const h = await harness(7420);
+    const supplierId = await addSupplier(h);
+    const { billId } = await opening(h, supplierId);
+    expect(await bill(h, billId)).toMatchObject({
+      status: 'open',
+      lines: [],
+      charges: 1_250_000,
+      total: 1_250_000,
+      balance: 1_250_000,
+      dueOn: BILLED_ON + 14 * DAY,
+    });
+    const overdue = (
+      (
+        await h.purchasingQuery(
+          'listBills',
+          { filter: 'overdue', today: BILLED_ON + 20 * DAY },
+          h.ownerId,
+        )
+      ).rows as BillRow[]
+    ).map((row) => row.id);
+    expect(overdue).toEqual([billId]);
+    await pay(h, { supplierId, billId, amount: 1_000_000, source: 'owner' });
+    expect(await bill(h, billId)).toMatchObject({ paid: 1_000_000, balance: 250_000 });
+    // The same nota twice would be owed twice.
+    await expectRefused(opening(h, supplierId), 'VALIDATION_FAILED');
+    await expectBalancedBooks(h);
+  });
+
+  test('only an owner records or cancels one, and it is cancelled and entered again, never edited', async () => {
+    const h = await harness(7421);
+    const supplierId = await addSupplier(h);
+    await expectRefused(opening(h, supplierId, h.managerId), 'PERMISSION_DENIED');
+    const { billId } = await opening(h, supplierId);
+    await expectRefused(
+      h.purchasing(
+        'editBill',
+        {
+          billId,
+          supplierId,
+          supplierRef: 'LAMA-7',
+          billedOn: BILLED_ON,
+          lines: [],
+        },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await expectRefused(
+      h.purchasing('voidBill', { billId, reason: 'Salah jumlah' }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    await h.purchasing('voidBill', { billId, reason: 'Salah jumlah' }, h.ownerId);
+    expect(await bill(h, billId)).toMatchObject({ status: 'void', balance: 0 });
+  });
+
+  test('the server refuses an edit that would give it parts', async () => {
+    const h = await harness(7422);
+    const supplierId = await addSupplier(h);
+    const { billId } = await opening(h, supplierId);
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name: 'LCD Redmi Note 10', code: null, fits: [] },
+      h.storeOwnerId,
+    )) as { itemId: string };
+    const recorded = (await h.ownOps()).find((op) => op.entityId === billId)!;
+    await expectRefused(
+      h.checkRule({
+        ...recorded,
+        type: 'purchasing.bill_edited',
+        schemaVersion: 2,
+        payload: {
+          supplierId,
+          orderId: null,
+          supplierRef: 'LAMA-7',
+          billedOn: BILLED_ON,
+          dueOn: null,
+          charges: 0,
+          note: null,
+          lines: [{ itemId, name: 'LCD', qty: 1, unitPrice: 1 }],
+        },
+      }),
+      'INVALID_TRANSITION',
+      'purchasing.refusal.openingBillFixed',
+    );
+  });
+});
+
 describe('who pays and what is checked', () => {
   test('only an owner pays; store staff who buy cannot, nor read payments', async () => {
     const h = await harness(7406);
