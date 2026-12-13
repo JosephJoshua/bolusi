@@ -156,6 +156,7 @@ export function CountList({
         <CountRow
           line={entry.line}
           editable={editable && !countBlocked(entry.line, userId)}
+          blocked={countBlocked(entry.line, userId)}
           onCount={count}
           testID={`${testID}.line.${entry.line.itemId}`}
         />
@@ -269,6 +270,8 @@ export function CountList({
 interface CountRowProps {
   readonly line: OpnameSheetLine;
   readonly editable: boolean;
+  /** Their count was sent back: someone else counts it. */
+  readonly blocked: boolean;
   readonly onCount: (line: OpnameSheetLine) => void;
   readonly testID: string;
 }
@@ -276,6 +279,7 @@ interface CountRowProps {
 const CountRow = memo(function CountRow({
   line,
   editable,
+  blocked,
   onCount,
   testID,
 }: CountRowProps): React.JSX.Element {
@@ -293,12 +297,14 @@ const CountRow = memo(function CountRow({
       <View style={styles.rowText}>
         <Text style={styles.name}>{line.name}</Text>
         {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
-        {line.recount ? (
+        {line.recount || blocked ? (
           <View style={styles.chips}>
-            <Chip label={ti('inventory.opname.sheet.recount')} icon="retry" tone="warning" />
-            {editable ? null : (
+            {line.recount ? (
+              <Chip label={ti('inventory.opname.sheet.recount')} icon="retry" tone="warning" />
+            ) : null}
+            {blocked ? (
               <Text style={styles.meta}>{ti('inventory.opname.sheet.notYou')}</Text>
-            )}
+            ) : null}
           </View>
         ) : null}
       </View>
