@@ -136,6 +136,8 @@ export interface KasPageProps {
   readonly cartsLeft?: number | undefined;
   /** Opens Jual, where the carts are; absent where this place cannot. */
   readonly onOpenSell?: (() => void) | undefined;
+  /** What the store owed and was owed before Bolusi, under where the money sits (owners). */
+  readonly beforeBolusi?: ReactNode;
 }
 
 export function KasPage({
@@ -146,6 +148,7 @@ export function KasPage({
   openDocument,
   cartsLeft = 0,
   onOpenSell,
+  beforeBolusi,
 }: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
@@ -267,7 +270,11 @@ export function KasPage({
               onSettle={(count, drawer) => setTask({ kind: 'settle', count, drawer })}
             />
           ) : null}
-          <KasPositions now={now} books={!visiting && keepsBooks(runtime)} />
+          <KasPositions
+            now={now}
+            books={!visiting && keepsBooks(runtime)}
+            beforeBolusi={visiting ? undefined : beforeBolusi}
+          />
         </>
       ) : tab === 'history' && may.read ? (
         <History

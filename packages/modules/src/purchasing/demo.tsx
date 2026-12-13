@@ -383,6 +383,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       total,
       paid,
       balance: bill.status === 'open' ? total - paid : 0,
+      opening: bill.lines.length === 0,
     };
   };
   const billFields0 = (bill: DemoBill) => ({
@@ -611,6 +612,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const today = Number(input['today'] ?? 0);
       const rows = bills
         .filter((b) => filter === 'all' || b.status === 'open')
+        .filter((b) => input['opening'] !== true || b.lines.length === 0)
         .filter(
           (b) =>
             input['orderId'] === undefined ||
@@ -817,6 +819,28 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       };
       bills.push(bill);
       return { billId: bill.id, billNumber: bill.billNumber };
+    },
+    recordOpeningBill: (input) => {
+      const ref = typeof input['supplierRef'] === 'string' ? input['supplierRef'].trim() : '';
+      const note = typeof input['note'] === 'string' ? input['note'].trim() : '';
+      const bill: DemoBill = {
+        id: newId('bill'),
+        billNumber: nextBillNumber(),
+        supplierId: String(input['supplierId']),
+        orderId: null,
+        supplierRef: ref === '' ? null : ref,
+        billedOn: Number(input['billedOn']),
+        dueOn: (input['dueOn'] as number | null | undefined) ?? null,
+        charges: Number(input['amount']),
+        note: note === '' ? null : note,
+        status: 'open',
+        createdAt: clock(),
+        voidedAt: null,
+        voidReason: null,
+        lines: [],
+      };
+      bills.push(bill);
+      return Promise.resolve({ billId: bill.id, billNumber: bill.billNumber });
     },
     editBill: async (input) => {
       const bill = findBill(input['billId']);

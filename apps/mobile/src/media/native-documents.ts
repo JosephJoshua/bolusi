@@ -1,5 +1,6 @@
-// The document picker binding for `InventoryRuntime.pickSpreadsheet` (the Olsera import): the system
-// file picker, limited to Excel workbooks, then the chosen file's bytes. Native only, and not
+// The document picker binding for `InventoryRuntime.pickSpreadsheet` (the Olsera import, the sheet of
+// debts from before Bolusi): the system file picker, limited to Excel workbooks and CSV files, then
+// the chosen file's bytes. Native only, and not
 // device-verified here, like the rest of this folder's native files.
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
@@ -10,7 +11,13 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 
 export const pickSpreadsheet: NonNullable<InventoryRuntime['pickSpreadsheet']> = async () => {
   const result = await DocumentPicker.getDocumentAsync({
-    type: [XLSX_MIME, 'application/vnd.ms-excel', 'application/octet-stream'],
+    type: [
+      XLSX_MIME,
+      'application/vnd.ms-excel',
+      'text/csv',
+      'text/comma-separated-values',
+      'application/octet-stream',
+    ],
     copyToCacheDirectory: true,
     multiple: false,
   });

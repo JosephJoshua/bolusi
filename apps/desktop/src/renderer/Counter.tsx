@@ -93,6 +93,8 @@ import {
   salesRuntimeOf,
   deskDocumentPrinter,
   repairAbilities,
+  canUseOpeningKit,
+  OpeningKitPanel,
   tn,
   useRepairRuntime,
   type AttentionCount,
@@ -1295,6 +1297,7 @@ function CounterPages({
           now={Date.now}
           cartsLeft={cartsLeft(salesKeeping?.restored ?? null)}
           onOpenSell={showsSale ? () => go({ kind: 'sell' }) : undefined}
+          beforeBolusi={canUseOpeningKit(repair) ? <OpeningKitPanel /> : undefined}
           open={page.open}
           visiting={visiting}
           onPositions={landsOnKas}

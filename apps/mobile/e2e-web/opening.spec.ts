@@ -1,0 +1,44 @@
+/**
+ * "Mulai menggunakan Bolusi" on the phone: an owner opens it from Kas, imports the demo's sheet of
+ * debts from before Bolusi (to enter, to fix), reads the lists after, and cancels a bon entered by
+ * mistake. Screenshots go to `artifacts/opening/`.
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+import { toServisan } from './shell';
+
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+const shoot = (page: Page, name: string) => check(page, 'opening', name);
+
+test('an owner imports what was owed before Bolusi and cancels a mistake', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  await page.getByTestId('money.kas.beforeBolusi').filter({ visible: true }).first().click();
+  await expect(page.getByTestId('repair.opening.none')).toBeVisible();
+  await shoot(page, 'empty');
+
+  await tap(page, 'repair.opening.primary');
+  await shoot(page, 'pick');
+  await tap(page, 'repair.openingImport.primary');
+  await expect(page.getByTestId('repair.openingImport.add.supplier')).toContainText('3.325.000');
+  await expect(page.getByTestId('repair.openingImport.fix.8')).toContainText(
+    'Karyawan dengan nama ini tidak ditemukan.',
+  );
+  await shoot(page, 'preview');
+  await tap(page, 'repair.openingImport.primary');
+  await expect(page.getByText('6 data dicatat.').first()).toBeVisible();
+
+  await expect(page.getByTestId('repair.opening.supplier.standing')).toContainText('3.325.000');
+  await shoot(page, 'lists');
+  await page.getByTestId('repair.opening.bon').getByText('Ester Mandowen').click();
+  await tap(page, 'repair.openingCancel.primary');
+  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await page.getByTestId('repair.openingCancel.reason.field').fill('Jumlahnya salah');
+  await shoot(page, 'cancel');
+  await tap(page, 'repair.openingCancel.primary');
+  await expect(page.getByTestId('repair.opening.bon')).toContainText('Dibatalkan');
+  await expect(page.getByTestId('repair.opening.bon.standing')).toContainText('400.000');
+  await shoot(page, 'cancelled');
+});

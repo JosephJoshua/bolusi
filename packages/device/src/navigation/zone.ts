@@ -52,6 +52,8 @@ export const SHELL_ROUTES = [
   'moneyCategories',
   // "Peralatan dan pinjaman": the owners' equipment, loans and starting balances, from Settings.
   'moneyBooks',
+  // "Mulai pakai Bolusi": what the store owed and was owed before Bolusi, from Kas (owners).
+  'openingKit',
   // "Kategori harga": the business's price categories and their bon limits, from Settings.
   'priceCategories',
   // "Garansi": each item category's warranty days, from Settings.

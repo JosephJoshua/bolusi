@@ -193,7 +193,7 @@ export const recordOpeningBonInput = openingBonRecordedPayload
 export type RecordOpeningBonInput = z.input<typeof recordOpeningBonInput>;
 
 /**
- * "Mulai pakai Bolusi": what a customer owed on bon before the store started, charged to the
+ * "Mulai menggunakan Bolusi": what a customer owed on bon before the store started, charged to the
  * opening balance so it is owed in Kas and counts toward their bon limit like any bon.
  */
 export function recordOpeningBonHandler(

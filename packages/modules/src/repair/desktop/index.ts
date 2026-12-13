@@ -64,3 +64,5 @@ export type { IntakeDraft } from '../flows.js';
 export { EverywhereDialog } from '../../screen-kit/desktop/everywhere.js';
 export { overlayOpen } from '../../screen-kit/desktop/index.js';
 export { CUSTOMER_RECORD_KIND, repairSearchSources } from '../everywhere.js';
+export { OpeningKitPanel } from './OpeningKit.js';
+export { canUseOpeningKit } from '../opening-kit.js';

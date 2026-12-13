@@ -18,7 +18,7 @@ import { stockHere } from '../inventory/queries.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
 import { userNames } from '../shared/user-names.js';
-import { DEPOSIT_DOCUMENT_KIND, SYSTEM_ACCOUNT } from '../money/constants.js';
+import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import {
   DAY_MS,
@@ -1590,4 +1590,121 @@ export const arrivedLateQuery = {
   permission: SALES_PERMISSION.read,
   input: arrivedLateInput,
   handler: arrivedLateHandler,
+} as const;
+
+// ── openingCustomers ("Mulai menggunakan Bolusi": bon and Titipan from before Bolusi) ────────────────
+
+export interface OpeningCustomerRow {
+  readonly kind: 'bon' | 'deposit';
+  /** The bon's id, or the deposit's money entry. */
+  readonly id: string;
+  readonly customerId: string;
+  readonly name: string;
+  readonly phone: string | null;
+  readonly amount: number;
+  /** What is still owed on the bon, or left of the customer's Titipan now (0 once cancelled). */
+  readonly left: number;
+  /** When the bon falls due; null for a Titipan. */
+  readonly dueOn: number | null;
+  readonly note: string | null;
+  readonly recordedAt: number;
+  readonly voidedAt: number | null;
+}
+
+export const openingCustomersInput = z.object({}).strict();
+
+/** Every bon and Titipan an owner entered from before Bolusi here, cancelled ones too, newest first. */
+export async function openingCustomersHandler(
+  _input: z.output<typeof openingCustomersInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OpeningCustomerRow>> {
+  const storeId = qctx.storeId ?? '';
+  const db = qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>;
+  const bons = await db
+    .selectFrom('salesOpeningBons')
+    .selectAll()
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', storeId)
+    .execute();
+  const deposits = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'documentId', 'amount', 'reason', 'createdAt', 'voidedAt'])
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'deposit_opened')
+    .execute();
+  const customerIds = [
+    ...new Set([
+      ...bons.map((bon) => bon.customerId),
+      ...deposits.flatMap((entry) => (entry.documentId === null ? [] : [entry.documentId])),
+    ]),
+  ];
+  if (customerIds.length === 0) return { rows: [], nextCursor: null };
+  const customers = new Map(
+    (
+      await db
+        .selectFrom('repairCustomers')
+        .select(['id', 'name', 'phone'])
+        .where('tenantId', '=', qctx.tenantId)
+        .where('id', 'in', customerIds)
+        .execute()
+    ).map((row) => [row.id, row]),
+  );
+  const owed = new Map<string, number>();
+  if (bons.length > 0) {
+    for (const row of await db
+      .selectFrom('moneyLines')
+      .select(['documentId', sql<string | number>`COALESCE(SUM(debit - credit), 0)`.as('owed')])
+      .where('storeId', '=', storeId)
+      .where('account', '=', SYSTEM_ACCOUNT.receivable)
+      .where('documentKind', '=', OPENING_BON_DOCUMENT_KIND)
+      .groupBy('documentId')
+      .execute()) {
+      if (row.documentId !== null) owed.set(row.documentId, Number(row.owed));
+    }
+  }
+  const left = await depositsOf(qctx, storeId, customerIds);
+  const rows: OpeningCustomerRow[] = [
+    ...bons.map((bon): OpeningCustomerRow => {
+      const customer = customers.get(bon.customerId);
+      return {
+        kind: 'bon',
+        id: bon.id,
+        customerId: bon.customerId,
+        name: customer?.name ?? '',
+        phone: customer?.phone ?? null,
+        amount: Number(bon.amount),
+        left: bon.voidedAt === null ? Math.max(0, owed.get(bon.id) ?? 0) : 0,
+        dueOn: Number(bon.dueOn),
+        note: bon.note,
+        recordedAt: Number(bon.recordedAt),
+        voidedAt: bon.voidedAt === null ? null : Number(bon.voidedAt),
+      };
+    }),
+    ...deposits.map((entry): OpeningCustomerRow => {
+      const customerId = entry.documentId ?? '';
+      const customer = customers.get(customerId);
+      return {
+        kind: 'deposit',
+        id: entry.id ?? '',
+        customerId,
+        name: customer?.name ?? '',
+        phone: customer?.phone ?? null,
+        amount: Number(entry.amount),
+        left: entry.voidedAt === null ? (left.get(customerId) ?? 0) : 0,
+        dueOn: null,
+        note: entry.reason,
+        recordedAt: Number(entry.createdAt),
+        voidedAt: entry.voidedAt === null ? null : Number(entry.voidedAt),
+      };
+    }),
+  ];
+  rows.sort((a, b) => b.recordedAt - a.recordedAt || a.id.localeCompare(b.id));
+  return { rows, nextCursor: null };
+}
+
+export const openingCustomersQuery = {
+  name: 'openingCustomers',
+  permission: MONEY_PERMISSION.recordAccountMoney,
+  input: openingCustomersInput,
+  handler: openingCustomersHandler,
 } as const;

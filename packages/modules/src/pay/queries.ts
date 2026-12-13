@@ -665,3 +665,62 @@ export const repaymentsByIdQuery = {
     };
   },
 } as const;
+
+// ── openingKasbons ("Mulai menggunakan Bolusi": kasbon owed from before Bolusi) ────────────────────────
+
+export interface OpeningKasbonRow {
+  readonly id: string;
+  readonly userId: string;
+  readonly name: string | null;
+  readonly amount: number;
+  readonly installment: number;
+  /** What the person's kasbon reads now, all of theirs (0 once this one is cancelled). */
+  readonly balance: number;
+  readonly createdAt: number;
+  readonly voidedAt: number | null;
+}
+
+export const openingKasbonsInput = z.object({}).strict();
+
+/** Every kasbon an owner entered from before Bolusi here, cancelled ones too, newest first. */
+export const openingKasbonsQuery = {
+  name: 'openingKasbons',
+  permission: PAY_PERMISSION.advances,
+  input: openingKasbonsInput,
+  handler: async (
+    _input: z.output<typeof openingKasbonsInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<OpeningKasbonRow>> => {
+    const scope = scopeOf(qctx);
+    const found = await qctx.db
+      .selectFrom('payAdvances')
+      .select(['id', 'userId', 'amount', 'installment', 'createdAt', 'voidedAt'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('account', '=', 'opening_balance')
+      .orderBy('createdAt', 'desc')
+      .orderBy('id', 'desc')
+      .execute();
+    const names = await userNames(
+      qctx.db,
+      found.map((row) => row.userId),
+    );
+    const balances = new Map<string, number>();
+    for (const userId of new Set(found.map((row) => row.userId))) {
+      balances.set(userId, (await advanceBalance(qctx.db, scope, userId)).balance);
+    }
+    return {
+      rows: found.map((row) => ({
+        id: row.id,
+        userId: row.userId,
+        name: names.get(row.userId) ?? null,
+        amount: Number(row.amount),
+        installment: Number(row.installment),
+        balance: row.voidedAt === null ? (balances.get(row.userId) ?? 0) : 0,
+        createdAt: Number(row.createdAt),
+        voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
+      })),
+      nextCursor: null,
+    };
+  },
+} as const;

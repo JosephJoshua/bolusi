@@ -118,6 +118,8 @@ import {
   SALES_SALE_ENTITY,
 } from '../sales/constants.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
+import { openingBonDocument } from '../sales/commands.js';
+import { demoOpeningSheet } from './opening-demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -2358,6 +2360,7 @@ export function demoRepairRuntime(
   });
   const inventory = demoInventoryRuntime({
     now: HARNESS_NOW,
+    openingSheet: demoOpeningSheet,
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
     waited: () =>
@@ -3093,6 +3096,15 @@ export function demoRepairRuntime(
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
         depositLeft: (customerId) => ledger.depositLeft(customerId),
+        openedDeposits: () => ledger.openedDeposits(),
+        openingBonCharge: ({ id, amount, cancelled }) => {
+          const document = openingBonDocument(id);
+          if (cancelled) {
+            void ledger.run('reduceCharge', { document, amount, reason: 'Catatan dibatalkan' });
+          } else {
+            ledger.recordCharge({ document, amount });
+          }
+        },
         openDeposit: ({ customerId, amount }) => {
           ledger.recordPayment({
             id: `m-deposit-${customerId}`,

@@ -300,7 +300,7 @@ export interface SalesCheckoutsTable {
   openedAt: number;
 }
 
-/** What a customer owed on bon before the store started with Bolusi ("Mulai pakai Bolusi"). */
+/** What a customer owed on bon before the store started with Bolusi ("Mulai menggunakan Bolusi"). */
 export interface SalesOpeningBonsTable {
   id: string;
   tenantId: string;

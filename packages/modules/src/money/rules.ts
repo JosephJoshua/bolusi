@@ -2078,7 +2078,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   };
 
   /**
-   * "Mulai pakai Bolusi": a customer's deposit from before Bolusi, on their own deposit document (a
+   * "Mulai menggunakan Bolusi": a customer's deposit from before Bolusi, on their own deposit document (a
    * customer the store can reach), once while it stands, so an import run twice adds nothing.
    */
   const depositOpenedRule: Rule = async (op, { db }) => {

@@ -41,6 +41,8 @@ export interface BillRow {
   readonly paid: number;
   /** What is still owed on it: `total - paid`, 0 once paid and for a void bill. */
   readonly balance: number;
+  /** A nota owed from before Bolusi: an amount alone, no parts. */
+  readonly opening: boolean;
 }
 
 export interface BillLineRow {
@@ -139,6 +141,18 @@ function storeBills(qctx: Qctx) {
       'b.voidedAt',
       'b.voidReason',
     ])
+    .select((eb) =>
+      eb
+        .not(
+          eb.exists(
+            eb
+              .selectFrom('purchasingBillLines as bl')
+              .select('bl.billId')
+              .whereRef('bl.billId', '=', 'b.id'),
+          ),
+        )
+        .as('opening'),
+    )
     .where('b.tenantId', '=', qctx.tenantId)
     .where('b.storeId', '=', qctx.storeId);
 }
@@ -173,6 +187,7 @@ function toRow(raw: RawBill, total: number, balances: Balances): BillRow {
     total,
     paid,
     balance: raw.status === 'open' ? total - paid : 0,
+    opening: Number(raw.opening) === 1,
   };
 }
 
@@ -206,6 +221,8 @@ export const listBillsInput = z
     /** Billed on or after / before these times. */
     billedFrom: z.number().int().nullable().default(null),
     billedBefore: z.number().int().nullable().default(null),
+    /** Only notas owed from before Bolusi ("Mulai menggunakan Bolusi"). */
+    opening: z.boolean().default(false),
     ...tableInputShape(BILL_COLUMNS),
     /** The start of the device's day, which `overdue` counts from. */
     today: z.number().int().min(0).default(0),
@@ -248,6 +265,18 @@ export async function listBillsHandler(
   if (input.billedFrom !== null) query = query.where('b.billedOn', '>=', input.billedFrom);
   if (input.billedBefore !== null) query = query.where('b.billedOn', '<', input.billedBefore);
   if (input.filter === 'overdue') query = query.where('b.dueOn', '<', input.today);
+  if (input.opening) {
+    query = query.where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('purchasingBillLines as bl')
+            .select('bl.billId')
+            .whereRef('bl.billId', '=', 'b.id'),
+        ),
+      ),
+    );
+  }
   const ordered =
     input.filter === 'all'
       ? query.orderBy('b.billedOn', 'desc').orderBy('b.createdAt', 'desc')

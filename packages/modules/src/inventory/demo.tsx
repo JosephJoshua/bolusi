@@ -43,7 +43,7 @@ import {
   type TakenFieldValueRow,
   type UsedPartRow,
 } from './queries.js';
-import type { InventoryRuntime, LabelPrinter } from './runtime.js';
+import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
 import { shopBarcode } from './barcode-label.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import { itemDocument } from './search.js';
@@ -65,6 +65,8 @@ export interface DemoInventoryActor {
 
 export interface DemoInventoryOptions {
   readonly now: number;
+  /** The file the preview "picks" for the sheet of debts from before Bolusi. */
+  readonly openingSheet?: (() => PickedFile) | undefined;
   /** Who is acting now (the preview can switch user). */
   readonly actor: () => DemoInventoryActor;
   /** The demo's say over a use, as repair's rule: throws when parts may not move; else its label. */
@@ -1359,7 +1361,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     // The preview has no camera: a scan reads the Redmi 9 battery's barcode, so the flow can be tried.
     scanCode: () => Promise.resolve(DEMO_SCANNED_CODE),
     // No file picker in the preview: picking a file reads a made-up Olsera export.
-    pickSpreadsheet: () => Promise.resolve({ name: DEMO_OLSERA_FILE, bytes: demoOlseraWorkbook() }),
+    pickSpreadsheet: (purpose?: 'olsera' | 'opening') =>
+      Promise.resolve(
+        purpose === 'opening' && options.openingSheet !== undefined
+          ? options.openingSheet()
+          : { name: DEMO_OLSERA_FILE, bytes: demoOlseraWorkbook() },
+      ),
     now: () => now,
     otherStores: transfers.otherStores,
     stockElsewhere: (itemIds: readonly string[]) => Promise.resolve(demoStockElsewhere(itemIds)),
