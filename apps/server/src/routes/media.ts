@@ -18,13 +18,8 @@ import type { ServerDeps } from '../deps.js';
 import type { AppEnv, DevicePrincipal } from '../env.js';
 import { ApiError, respondError } from '../errors.js';
 import { assembleChunks, isAllowedMime, magicBytesMatch } from '../media/assemble.js';
-import {
-  LocalDiskBlobStore,
-  mediaStorageKey,
-  streamToBytes,
-  type BlobStore,
-} from '../media/blob-store.js';
-import { MEDIA_CHUNK_RATE_PER_MINUTE, resolveMediaStorageDir } from '../media/config.js';
+import { mediaStorageKey, streamToBytes, type BlobStore } from '../media/blob-store.js';
+import { MEDIA_CHUNK_RATE_PER_MINUTE, mediaBlobStore } from '../media/config.js';
 import { renderMediaError } from '../media/errors.js';
 import { mayReadMedia } from '../media/reads.js';
 import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from '../sync/read-set.js';
@@ -116,7 +111,7 @@ interface CompleteOutcome {
 }
 
 export function createMediaRouter(deps: ServerDeps) {
-  const blobStore: BlobStore = new LocalDiskBlobStore(resolveMediaStorageDir());
+  const blobStore: BlobStore = mediaBlobStore();
   const withTenant = createWithTenant(deps.forTenant);
 
   const routeLimit = mediaRateLimit(
@@ -573,7 +568,9 @@ export function createMediaRouter(deps: ServerDeps) {
           if (media.storeId !== null && media.storeId !== device.storeId) {
             const visitReads = await visitorReadSet(db, device, token, media.storeId);
             if (visitReads.length === 0) return null;
-            if (!(await mayReadMedia(db, deps.readScope, media, { ...device, readSet: visitReads }))) {
+            if (
+              !(await mayReadMedia(db, deps.readScope, media, { ...device, readSet: visitReads }))
+            ) {
               return null;
             }
             return { media, person: true };

@@ -135,6 +135,11 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
     if (err instanceof HTTPException && err.status === 400) {
       return respondError(c, 'MALFORMED_REQUEST');
     }
+    console.error(
+      'unhandled request error',
+      { requestId: c.get('requestId'), method: c.req.method, path: c.req.path },
+      err,
+    );
     return respondError(c, 'INTERNAL', { requestId: c.get('requestId') });
   });
   app.notFound((c) => respondError(c, 'NOT_FOUND'));
@@ -225,6 +230,8 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/catalog', createCatalogRouter(deps))
       .route('/v1/handoff', createHandoffRouter(deps))
       .route('/v1/public/status', createPublicStatusRouter(deps))
+      // Uptime checks and the deploy script: answers once the server is listening.
+      .get('/v1/public/health', (c) => c.text('ok'))
       .route('/v1/money/qris', createQrisRouter(deps))
       .route('/v1/pay', createPayRouter(deps))
       // The store phone's page: no device token (the pairing key is its credential), so outside /v1.

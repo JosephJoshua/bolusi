@@ -1,0 +1,10 @@
+[Unit]
+Description=Bolusi restore drill: the newest backup restored into a scratch database and checked
+After=postgresql.service
+Requires=postgresql.service
+OnFailure=bolusi-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/bolusi/app/deploy/restore.sh drill
+Nice=10

@@ -1,0 +1,6 @@
+# TLS for the server (deploy/deploy.sh installs this as /etc/caddy/Caddyfile). Caddy gets and renews
+# the certificates itself once both names point at this host. The server serves the API, the
+# customer status page (/c/...) and the realtime socket on both names.
+api.bolusi.id, bolusi.id {
+	reverse_proxy 127.0.0.1:3000
+}

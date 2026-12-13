@@ -1,0 +1,33 @@
+[Unit]
+Description=Bolusi server
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+# Five crashes in five minutes stop the restarts and send an alert.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+OnFailure=bolusi-alert@%n.service
+
+[Service]
+User=bolusi
+Group=bolusi
+WorkingDirectory=/srv/bolusi/app
+EnvironmentFile=/etc/bolusi/server.env
+ExecStart=/usr/local/bin/node apps/server/dist/main.js
+Restart=always
+RestartSec=5
+# 4 GB host shared with PostgreSQL.
+Environment=NODE_OPTIONS=--max-old-space-size=1536
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/bolusi
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
