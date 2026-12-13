@@ -4,7 +4,7 @@
 import { formatMoney } from '@bolusi/i18n';
 import { Section, Segmented, StatePanel } from '@bolusi/ui-web';
 import { Wallet } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
 
@@ -26,10 +26,13 @@ const FLOW_GRID = `${ROW} grid-cols-[minmax(200px,1fr)_repeat(2,minmax(140px,aut
 export function KasPositions({
   now,
   books = false,
+  beforeBolusi,
 }: {
   readonly now: () => number;
   /** The owners' equipment and loans under where the money sits: what else they have and owe. */
   readonly books?: boolean | undefined;
+  /** What the store owed and was owed before Bolusi, last: a section of its own. */
+  readonly beforeBolusi?: ReactNode;
 }): React.JSX.Element {
   const testId = 'money.desk.positions';
   const [nonce, setNonce] = useState(0);
@@ -155,6 +158,7 @@ export function KasPositions({
             <KasBooks now={now} />
           </section>
         ) : null}
+        {beforeBolusi}
       </div>
     </div>
   );

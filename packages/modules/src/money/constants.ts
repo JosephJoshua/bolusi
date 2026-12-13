@@ -87,7 +87,7 @@ export const MONEY_OP = {
    */
   depositLossRecorded: 'money.deposit_loss_recorded',
   /**
-   * "Mulai pakai Bolusi": money a customer had left with the store as a deposit ("Titipan") before
+   * "Mulai menggunakan Bolusi": money a customer had left with the store as a deposit ("Titipan") before
    * it started with Bolusi. Owners only; it comes from the opening balance, not from any drawer.
    */
   depositOpened: 'money.deposit_opened',

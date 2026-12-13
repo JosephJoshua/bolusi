@@ -1361,6 +1361,24 @@ server from what the stores already record, never kept on a device.
   perorangan and koperasi pay 0.5% too; a CV or PT does only up to the last year it names (PP
   20/2026 ended it for new ones), after that the page lists omzet only. PPN is not counted yet.
 
+## Switching over: debts from before Bolusi (2026-12-13)
+
+A store starts on Bolusi owing and being owed money from its paper days. The owner records it on
+"Mulai menggunakan Bolusi" (Kas › Posisi kas on PC, a row on Kas on the phone), one sheet
+(.xlsx or .csv, from Excel or a script) with a Jenis column, imported on the owner's device through
+the same signed operations as entering each by hand. Owners only; no cash moves; the other side
+of each entry is the opening balance (equity).
+
+- Supplier debts: one bill per unpaid nota (number, date, amount, due date), no parts. Stock comes
+  in through the Olsera import or the first stock opname. Never edited: cancelled and entered again.
+- Customer bon: one opening amount per customer with a due date, counting toward the bon limit like
+  a new bon. Titipan: one opening deposit per customer, spent like any Titipan.
+- Kasbon: one opening amount per employee with an installment, repaid through Bayar gaji.
+- Phones already in the store on paper are finished on paper.
+- Customers are matched by phone (else added), suppliers by name (else added), employees by name
+  (else the row is sent back). A row already in Bolusi is not entered twice.
+- An entry is cancelled with a reason while nothing has been paid or spent on it.
+
 ## Blocking a lost device (2026-11-25)
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last

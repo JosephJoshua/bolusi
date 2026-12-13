@@ -7,7 +7,13 @@ export {
   type MoneyRuntime,
   type MoneyStore,
 } from '../runtime.js';
-export { KasBoard, KasVisitBoard, type KasBoardProps, type KasVisitBoardProps } from './Kas.js';
+export {
+  KasBoard,
+  KasVisitBoard,
+  type KasBoardProps,
+  type KasLink,
+  type KasVisitBoardProps,
+} from './Kas.js';
 export {
   CountCashStep,
   MoveCashStep,

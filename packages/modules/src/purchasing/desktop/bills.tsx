@@ -255,7 +255,8 @@ export function BillPane({
                   </div>
                   {row.status === 'open' ? (
                     <div className="flex flex-wrap gap-2">
-                      {row.balance > 0 ? (
+                      {/* A nota from before Bolusi is cancelled and entered again, never edited. */}
+                      {row.balance > 0 && !row.opening ? (
                         <Button
                           label={tp('purchasing.action.edit')}
                           onClick={() => {
@@ -314,7 +315,7 @@ export function BillPane({
                     // Apart and centred at the end, as every pane's final moves.
                     <div className="flex flex-col items-center gap-1 pt-4">
                       {/* A paid bill is finished: correcting it waits down here. */}
-                      {row.balance === 0 ? (
+                      {row.balance === 0 && !row.opening ? (
                         <Button
                           label={tp('purchasing.bill.editTitle')}
                           variant="text"
@@ -456,7 +457,10 @@ function BillBody({
             <TotalLine label={tp('purchasing.bill.subtotal')} value={bill.total - bill.charges} />
           )}
           {bill.charges === 0 ? null : (
-            <TotalLine label={tp('purchasing.bill.charges')} value={bill.charges} />
+            <TotalLine
+              label={tp(bill.opening ? 'purchasing.bill.openingAmount' : 'purchasing.bill.charges')}
+              value={bill.charges}
+            />
           )}
           {/* The total gets the line above it, as on the phone. */}
           <div className="mt-1 border-t border-border pt-2">

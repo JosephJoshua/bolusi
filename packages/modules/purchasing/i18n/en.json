@@ -342,6 +342,7 @@
     "price": "Unit price",
     "lineAmount": "{qty} × {price} = {amount}",
     "charges": "Shipping & other charges",
+    "openingAmount": "Owed before Bolusi",
     "subtotal": "Parts",
     "total": "Total",
     "note": "Note",

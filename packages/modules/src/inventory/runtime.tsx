@@ -82,10 +82,13 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
     /** The server's count-sheet reader for this person; absent where AI reading is off. */
     readonly readCountSheet?: ((mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
     /**
-     * The system file picker, for an Excel workbook (the Olsera import): the file, or null when the
-     * person backs out. Absent where the platform has none; the PC page uses a browser file input.
+     * The system file picker, for an Excel workbook or CSV (the Olsera import, the sheet of debts
+     * from before Bolusi): the file, or null when the person backs out. Absent where the platform
+     * has none; the PC page uses a browser file input. `purpose` only picks the preview's made-up
+     * file.
      */
-    readonly pickSpreadsheet?: (() => Promise<PickedFile | null>) | undefined;
+    readonly pickSpreadsheet?:
+      ((purpose?: 'olsera' | 'opening') => Promise<PickedFile | null>) | undefined;
     /** Shows a photo just taken here, beside what was read from it. */
     readonly loadPhoto?: ThumbnailLoader | undefined;
     /**

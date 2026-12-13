@@ -7,6 +7,7 @@ import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_SERVICES } from '../inventory/demo-services.js';
 import { DAY_MS, DEFAULT_BON_DAYS, DEFAULT_CASH_ROUNDING, SALES_PERMISSION } from './constants.js';
 import { learnedItems, orderWordKey } from './order-words.js';
+import { SALES_REFUSALS } from './rules.js';
 import { paketSaving, paketsSaving, type PaketItem, type SalePaket } from './paket.js';
 import {
   priceCategoriesBasisOf,
@@ -73,6 +74,20 @@ export interface DemoSalesDeps {
   readonly depositLeft?: ((customerId: string) => number) | undefined;
   /** A reseller's bon from before the preview, charged in Kas as the sale would have been. */
   readonly openBon?: ((sale: DemoOpeningBon) => void) | undefined;
+  /** Titipan entered on "Mulai menggunakan Bolusi", as Kas keeps them (cancelled ones too). */
+  readonly openedDeposits?:
+    | (() => readonly {
+        readonly id: string;
+        readonly customerId: string;
+        readonly amount: number;
+        readonly note: string | null;
+        readonly recordedAt: number;
+        readonly voidedAt: number | null;
+      }[])
+    | undefined;
+  /** A bon entered on "Mulai menggunakan Bolusi" charged in Kas, or taken off when cancelled. */
+  readonly openingBonCharge?:
+    ((bon: { id: string; amount: number; cancelled: boolean }) => void) | undefined;
   /** The first item named with `prefix`, with its stock, for the cart a phone lost. */
   readonly itemNamed?:
     | ((
@@ -173,6 +188,16 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   ];
   let minted = 0;
   let sales = 0;
+  // Bon entered on "Mulai menggunakan Bolusi", cancelled ones kept.
+  const openingBons: {
+    id: string;
+    customerId: string;
+    amount: number;
+    dueOn: number;
+    note: string | null;
+    recordedAt: number;
+    voidedAt: number | null;
+  }[] = [];
   // Carts opened for a QR payment, with the number their sale will carry.
   const checkouts = new Map<string, string>();
   // Sales rung up, as the `sale` query reads them.
@@ -439,8 +464,43 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'openingCustomers') {
+        const people = [...added, ...(deps.customers?.() ?? [])];
+        const person = (id: string) => people.find((row) => row.id === id);
+        const bons = openingBons.map((bon) => ({
+          kind: 'bon' as const,
+          id: bon.id,
+          customerId: bon.customerId,
+          name: person(bon.customerId)?.name ?? '',
+          phone: person(bon.customerId)?.phone ?? null,
+          amount: bon.amount,
+          left: bon.voidedAt === null ? (deps.owedOn?.(bon.id) ?? bon.amount) : 0,
+          dueOn: bon.dueOn,
+          note: bon.note,
+          recordedAt: bon.recordedAt,
+          voidedAt: bon.voidedAt,
+        }));
+        const deposits = (deps.openedDeposits?.() ?? []).map((row) => ({
+          kind: 'deposit' as const,
+          id: row.id,
+          customerId: row.customerId,
+          name: person(row.customerId)?.name ?? '',
+          phone: person(row.customerId)?.phone ?? null,
+          amount: row.amount,
+          left: row.voidedAt === null ? (deps.depositLeft?.(row.customerId) ?? 0) : 0,
+          dueOn: null,
+          note: row.note,
+          recordedAt: row.recordedAt,
+          voidedAt: row.voidedAt,
+        }));
+        return Promise.resolve({
+          rows: [...bons, ...deposits].sort((a, b) => b.recordedAt - a.recordedAt),
+          nextCursor: null,
+        });
+      }
       if (name === 'saleCustomers') {
         const text = String(input['text'] ?? '').toLowerCase();
+        const digits = /^[\d\s+()-]+$/.test(text) ? text.replace(/\D/g, '') : '';
         const all = [...added, ...(deps.customers?.() ?? [])].sort(
           (a, b) => b.createdAt - a.createdAt,
         );
@@ -448,7 +508,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           (row) =>
             text === '' ||
             row.name.toLowerCase().includes(text) ||
-            (row.phone ?? '').includes(text),
+            (row.phone ?? '').includes(text) ||
+            (digits !== '' && (row.phone ?? '').replace(/\D/g, '').includes(digits)),
         );
         return Promise.resolve({
           rows: found.slice(0, Number(input['limit'] ?? 20)).map((row) => ({
@@ -706,6 +767,36 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       return Promise.resolve({ rows: [], nextCursor: null });
     },
     run: (name, input) => {
+      if (name === 'recordOpeningBon') {
+        const customerId = String(input['customerId']);
+        if (openingBons.some((bon) => bon.customerId === customerId && bon.voidedAt === null)) {
+          return Promise.reject(SALES_REFUSALS.refuse('openingBonTwice'));
+        }
+        const bon = {
+          id: `ob-${String(openingBons.length + 1)}`,
+          customerId,
+          amount: Number(input['amount']),
+          dueOn: Number(input['dueOn']),
+          note: (input['note'] as string | null | undefined) ?? null,
+          recordedAt: (deps.now?.() ?? Date.now()) + openingBons.length,
+          voidedAt: null,
+        };
+        openingBons.push(bon);
+        deps.openingBonCharge?.({ id: bon.id, amount: bon.amount, cancelled: false });
+        deps.notify();
+        return Promise.resolve({ bonId: bon.id });
+      }
+      if (name === 'voidOpeningBon') {
+        const bon = openingBons.find((row) => row.id === input['bonId'] && row.voidedAt === null);
+        if (bon === undefined) return Promise.reject(SALES_REFUSALS.refuse('openingBonNotFound'));
+        if ((deps.owedOn?.(bon.id) ?? bon.amount) !== bon.amount) {
+          return Promise.reject(SALES_REFUSALS.refuse('openingBonPaid'));
+        }
+        bon.voidedAt = deps.now?.() ?? Date.now();
+        deps.openingBonCharge?.({ id: bon.id, amount: bon.amount, cancelled: true });
+        deps.notify();
+        return Promise.resolve(null);
+      }
       if (name === 'learnOrderWords') {
         const customerId = (input['customerId'] as string | null) ?? null;
         for (const line of input['lines'] as { said: string; itemId: string }[]) {

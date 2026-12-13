@@ -20,6 +20,7 @@ import {
   VoidPaymentStep,
   type CashCountRow,
   type DrawerRow,
+  type KasLink,
   type MoneyEntryRow,
   targetOf,
   type MoneyRuntime,
@@ -79,6 +80,8 @@ export interface KasHomeProps {
   readonly openDocument?: DocumentOpener | undefined;
   /** Peralatan dan pinjaman, for whoever keeps them: a route of its own, back to Kas. */
   readonly onOpenBooks?: (() => void) | undefined;
+  /** "Mulai menggunakan Bolusi" (owners): a route of its own, back to Kas. */
+  readonly beforeBolusi?: KasLink | undefined;
 }
 
 export function KasHome({
@@ -94,6 +97,7 @@ export function KasHome({
   banner,
   openDocument,
   onOpenBooks,
+  beforeBolusi,
 }: KasHomeProps): React.JSX.Element {
   const [view, setView] = useState<KasView>({ kind: 'board' });
   const historyFilter = useListFilterStep();
@@ -177,6 +181,7 @@ export function KasHome({
             onChecks={() => setView({ kind: 'checks' })}
             onPositions={() => setView({ kind: 'positions' })}
             onBooks={onOpenBooks}
+            beforeBolusi={beforeBolusi}
             notice={boardNotice}
             onClearNotice={() => setBoardNotice(null)}
           />

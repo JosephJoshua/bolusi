@@ -199,7 +199,8 @@ export function BillDetail({
         <Section
           title={tp('purchasing.bill.lines')}
           action={
-            open && !settled ? (
+            // A nota from before Bolusi is cancelled and entered again, never edited.
+            open && !settled && !row.opening ? (
               <TextButton
                 label={tp('purchasing.action.edit')}
                 onPress={() => onEdit(row)}
@@ -238,7 +239,9 @@ export function BillDetail({
             )}
             {row.charges === 0 ? null : (
               <AmountRow
-                label={tp('purchasing.bill.charges')}
+                label={tp(
+                  row.opening ? 'purchasing.bill.openingAmount' : 'purchasing.bill.charges',
+                )}
                 value={row.charges}
                 tone="muted"
                 testID={`${testID}.charges`}
@@ -342,7 +345,7 @@ export function BillDetail({
               })}
         </Text>
 
-        {settled ? (
+        {settled && !row.opening ? (
           // A paid bill is finished: correcting it waits down here, apart from the record.
           <View style={styles.voidAction}>
             <TextButton

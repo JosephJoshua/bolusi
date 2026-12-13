@@ -538,6 +538,24 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           balance: kasbon(row.userId).balance,
         }));
     },
+    openingKasbons: () => {
+      require(PAY_PERMISSION.advances);
+      const nameOf = (id: string) =>
+        [...options.staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ??
+        null;
+      return advances
+        .filter((row) => row.account === 'opening_balance')
+        .map((row) => ({
+          id: row.id,
+          userId: row.userId,
+          name: nameOf(row.userId),
+          amount: row.amount,
+          installment: row.installment,
+          balance: row.voidedAt === null ? kasbon(row.userId).balance : 0,
+          createdAt: row.createdAt,
+          voidedAt: row.voidedAt,
+        }));
+    },
     kasbonBalances: (input) => {
       require(PAY_PERMISSION.advances);
       return (input['userIds'] as string[]).map((id) => ({

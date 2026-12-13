@@ -133,7 +133,7 @@ export const SALES_OP = {
   /** "Paket": a few items at one price, business-wide, or taken off the list. The main owner's. */
   paketSet: 'sales.paket_set',
   /**
-   * "Mulai pakai Bolusi": what a customer owed on bon before the store started with Bolusi, and when
+   * "Mulai menggunakan Bolusi": what a customer owed on bon before the store started with Bolusi, and when
    * it is due. Owners only; its money is charged to the opening balance, not to sales.
    */
   openingBonRecorded: 'sales.opening_bon_recorded',
