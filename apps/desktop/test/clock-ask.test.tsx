@@ -53,4 +53,5 @@ it('asks once a day whoever signed in with a PIN and has not clocked in, and ope
   await switchTo('Andi Pratama');
   await switchTo('Siti Rahayu');
   expect(screen.queryByTestId('pay.desk.clockAsk')).toBeNull();
-});
+  // The whole app switches people four times: as the other whole-app tests, past the 5 s default.
+}, 20_000);

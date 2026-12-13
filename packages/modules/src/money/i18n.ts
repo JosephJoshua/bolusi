@@ -123,6 +123,7 @@ export const MONEY_KEYS = [
   'money.reduce.rejectedNote',
   'money.method.cash',
   'money.method.ownerFunds',
+  'money.method.beforeBolusi',
   'money.pay.addMethod',
   'money.pay.amount',
   'money.pay.approvalCode',

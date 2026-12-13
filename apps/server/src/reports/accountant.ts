@@ -47,6 +47,23 @@ async function ledgerBalances(db: TenantDb, ids: readonly string[], at: number) 
   }));
 }
 
+/**
+ * Money any store paid the Gudangs among `ids` (Bayar ke Gudang) before `at`, less what was cancelled:
+ * no Gudang keeps a drawer, so it went to the owner. Read as one with the payer, it left the books;
+ * read as the Gudang alone, it settled what the store owed. Either way it is the owner's draw.
+ */
+async function paidToGudangs(db: TenantDb, ids: readonly string[], at: number): Promise<number> {
+  const row = await db
+    .selectFrom(ledgerLines(db))
+    .innerJoin('purchasingGudangPayments as p', 'p.id', 'l.entryId')
+    .select(sql<string>`COALESCE(SUM(l.debit - l.credit), 0)`.as('paid'))
+    .where('p.gudangId', 'in', [...ids])
+    .where('l.account', '=', SYSTEM_ACCOUNT.gudangPayable)
+    .where('l.at', '<', String(at))
+    .executeTakeFirst();
+  return Number(row?.paid ?? 0);
+}
+
 /** Neraca saldo: every account with its debit or credit; both columns add up the same. */
 export async function accountantReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
   const { ids, combined } = await profitStores(scope);
@@ -74,6 +91,7 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
     { key: 'stock', label: '', term: 'acct.stock', balance: asset('asset.stock') },
     { key: 'rusak', label: '', term: 'acct.rusak', balance: asset('asset.rusak') },
     { key: 'returns', label: '', term: 'acct.returns', balance: asset('asset.returns') },
+    { key: 'transit', label: '', term: 'acct.transit', balance: asset('asset.transit') },
     {
       key: 'supplierCredit',
       label: '',
@@ -102,7 +120,12 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
       term: 'acct.capital',
       balance: owner(SYSTEM_ACCOUNT.ownerCapital),
     },
-    { key: 'draw', label: '', term: 'acct.draw', balance: owner(SYSTEM_ACCOUNT.ownerDraw) },
+    {
+      key: 'draw',
+      label: '',
+      term: 'acct.draw',
+      balance: owner(SYSTEM_ACCOUNT.ownerDraw) + (await paidToGudangs(db, ids, at)),
+    },
   );
   // Income is a credit, a cost a debit: a line's profit, the other way round.
   // Keyed apart from the accounts: Selisih stok is not the stock held, Selisih kas not the drawer.

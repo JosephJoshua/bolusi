@@ -73,6 +73,8 @@ export const zPayAccount = z.union([
 ]);
 /** Money paid out: also the owner's own money, when an owner pays from their pocket. */
 export const zPayOutAccount = z.union([zPayAccount, z.literal(SYSTEM_ACCOUNT.ownerCapital)]);
+/** Where a kasbon came from: also owed already before the store started on Bolusi (owners). */
+export const zAdvanceAccount = z.union([zPayOutAccount, z.literal(SYSTEM_ACCOUNT.openingBalance)]);
 const zAmount = z.number().int().min(1).max(MAX_PAY_AMOUNT);
 const zPercent = z.number().int().min(1).max(MAX_COMMISSION_PERCENT);
 const zReason = z.string().trim().min(1).max(MAX_PAY_NOTE);
@@ -113,8 +115,13 @@ export const advanceGrantedPayloadV2 = z
   .strict();
 
 /** Version 3: also from the owner's own money. */
-export const advanceGrantedPayload = advanceGrantedPayloadV2
+export const advanceGrantedPayloadV3 = advanceGrantedPayloadV2
   .extend({ account: zPayOutAccount })
+  .strict();
+
+/** Version 4: also owed already before the store started on Bolusi. */
+export const advanceGrantedPayload = advanceGrantedPayloadV2
+  .extend({ account: zAdvanceAccount })
   .strict();
 
 export const advanceSettledPayload = z
@@ -229,11 +236,15 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
   },
   [PAY_OP.advanceGranted]: {
     // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
-    // v3: may come from the owner's own money.
-    schemaVersion: 3,
+    // v3: may come from the owner's own money. v4: may be owed already before Bolusi.
+    schemaVersion: 4,
     unit: entityUnit('close'),
     payload: advanceGrantedPayload,
-    payloadByVersion: { 1: advanceGrantedPayloadV2, 2: advanceGrantedPayloadV2 },
+    payloadByVersion: {
+      1: advanceGrantedPayloadV2,
+      2: advanceGrantedPayloadV2,
+      3: advanceGrantedPayloadV3,
+    },
     minPushVersion: 2,
     reversal: 'Cancelled by pay.advance_voided.',
     apply: advanceGrantedApplier,

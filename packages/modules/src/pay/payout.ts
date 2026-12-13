@@ -25,8 +25,12 @@ export function repaymentAccountOf(via: string): string {
 export const kasbonGrantedPayout: MoneyPayoutSource = {
   permission: PAY_PERMISSION.advances,
   voidPermission: PAY_PERMISSION.manage,
-  // An owner may give it from their own pocket when the drawer is short.
-  otherAccounts: { [SYSTEM_ACCOUNT.ownerCapital]: MONEY_PERMISSION.recordAccountMoney },
+  // An owner may give it from their own pocket when the drawer is short, or record one the person
+  // already owed before the store started on Bolusi.
+  otherAccounts: {
+    [SYSTEM_ACCOUNT.ownerCapital]: MONEY_PERMISSION.recordAccountMoney,
+    [SYSTEM_ACCOUNT.openingBalance]: MONEY_PERMISSION.recordAccountMoney,
+  },
   async recipient(db, { tenantId, storeId, id }) {
     const row = await asPay(db)
       .selectFrom('payAdvances')

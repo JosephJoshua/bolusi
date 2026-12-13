@@ -138,6 +138,46 @@ export const billRecordedApplier: Applier = async (db, op) => {
   await writeBillLines(db, op, payload.lines);
 };
 
+/**
+ * A nota owed from before Bolusi: a bill with no lines, its amount where a bill's charges are, so
+ * every reader that sums a bill's parts and charges owes it in full.
+ */
+export const openingBillRecordedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{
+    readonly supplierId: string;
+    readonly supplierRef: string | null;
+    readonly billedOn: number;
+    readonly dueOn: number | null;
+    readonly amount: number;
+    readonly note: string | null;
+    readonly billNumber: string;
+  }>(op);
+  await db
+    .insertInto('purchasingBills')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: op.storeId ?? '',
+      billNumber: payload.billNumber,
+      supplierId: payload.supplierId,
+      orderId: null,
+      supplierRef: payload.supplierRef,
+      billedOn: payload.billedOn,
+      dueOn: payload.dueOn,
+      charges: payload.amount,
+      note: payload.note,
+      status: 'open',
+      createdBy: op.userId,
+      createdAt: op.timestamp,
+      updatedBy: op.userId,
+      updatedAt: op.timestamp,
+      voidedBy: null,
+      voidedAt: null,
+      voidReason: null,
+    })
+    .execute();
+};
+
 export const billEditedApplier: Applier = async (db, op) => {
   const payload = payloadOf<BillDetails>(op);
   await db
