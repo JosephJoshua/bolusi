@@ -40,15 +40,20 @@ export function heldKindOf(type: string): HeldKind {
   return KIND_OF_MODULE[type.slice(0, type.indexOf('.'))] ?? 'other';
 }
 
-/** "2 servisan · 1 kas": what the changes were about, servisan first. */
+/**
+ * "2 servisan · 1 kas": what the changes were about, servisan first. Each record counts once, however
+ * many changes were made to it: three steps on one servisan are "1 servisan".
+ */
 export function heldSummary(group: HeldWorkGroup): string {
-  const counts = new Map<HeldKind, number>();
+  const records = new Map<HeldKind, Set<string>>();
   for (const change of group.changes) {
     const kind = heldKindOf(change.type);
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    const seen = records.get(kind) ?? new Set<string>();
+    seen.add(change.subject ?? change.entityId);
+    records.set(kind, seen);
   }
   return KIND_ORDER.flatMap((kind) => {
-    const count = counts.get(kind);
+    const count = records.get(kind)?.size;
     return count === undefined ? [] : [tn(`repair.attention.heldWork.kind.${kind}`, { count })];
   }).join(' · ');
 }

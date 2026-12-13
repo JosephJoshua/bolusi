@@ -4,7 +4,7 @@
 // and adding one would defeat the coverage gate (§7.3) that keeps the registries and the catalog
 // in lockstep. A `DomainError`'s `message` is developer-facing English for logs and is never
 // rendered; the `code` is the contract.
-import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
+import { DECLINED_BY_OWNER_REASON, HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 
 import type { TranslationKey } from './keys.js';
 import { DEFAULT_LOCALE } from './locale.js';
@@ -75,14 +75,16 @@ export function translateRejectionCode(code: string, values?: TranslationValues)
 /**
  * Render a refused op for the sync problems list. For RULE_VIOLATED the server's reason is the
  * rule's refusal key, so the person reads what exactly was wrong; so is a PERMISSION_DENIED the
- * server kept for the owner (`core.refusal.heldForOwner`), so nobody records it a second time. Any
+ * server kept for the owner (`core.refusal.heldForOwner`), so nobody records it a second time, and
+ * one the owner then turned down (`core.refusal.declinedByOwner`). Any
  * other code, or a reason this build has no copy for, falls back to the code's copy.
  */
 export function translateRejection(code: string, reason: string | null): string {
   const key =
     code === 'RULE_VIOLATED'
       ? refusalKey(reason)
-      : code === 'PERMISSION_DENIED' && reason === HELD_FOR_OWNER_REASON
+      : code === 'PERMISSION_DENIED' &&
+          (reason === HELD_FOR_OWNER_REASON || reason === DECLINED_BY_OWNER_REASON)
         ? refusalKey(reason)
         : null;
   return key === null ? translateRejectionCode(code) : t(key as TranslationKey);

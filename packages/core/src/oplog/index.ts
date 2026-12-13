@@ -30,6 +30,7 @@ export {
 } from './append.js';
 export {
   markRejectionsHandled,
+  settleHeldRefusals,
   markSyncResult,
   resolveSyncTransition,
   type BookkeepingPatch,

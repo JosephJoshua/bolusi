@@ -264,6 +264,18 @@ export function detailTitleTooLong(title: string, width: number, textScale: numb
   return title.length > 2 * perLine;
 }
 
+/**
+ * Whether a list root's title would break inside a word at title size beside the sync chip, search
+ * and avatar: its longest word, at a bold glyph of about 0.62 of the font size, against the room
+ * left in the bar. Such a title steps down to heading size ("Beranda" at the largest font on a
+ * 360 dp phone), so it wraps between words or not at all.
+ */
+export function rootTitleBreaksWord(title: string, width: number, textScale: number): boolean {
+  const room = width - 3 * touch.min - 2 * space.md;
+  const longest = Math.max(0, ...title.split(/\s+/).map((word) => word.length));
+  return longest * 0.62 * type.title.fontSize * textScale > room;
+}
+
 export function AppShell({
   title,
   titleVariant: titleVariantProp,
@@ -290,7 +302,9 @@ export function AppShell({
   const viewport = useViewport();
   const titleStyle =
     titleVariant === 'root'
-      ? styles.titleRoot
+      ? rootTitleBreaksWord(title, viewport.width, viewport.textScale)
+        ? styles.titleDetail
+        : styles.titleRoot
       : detailTitleTooLong(title, viewport.width, viewport.textScale)
         ? styles.titleDetailLong
         : styles.titleDetail;

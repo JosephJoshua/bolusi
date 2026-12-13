@@ -4,6 +4,7 @@
 import { z } from 'zod';
 
 import { zSignedOperation } from './envelope.js';
+import { zHeldRefusal } from './held-work.js';
 import { zBase64, zMsEpoch, zUuid, zUuidV7 } from './primitives.js';
 
 /** Batch cap (api/01 §3): ≤ 500 ops (and ≤ 1 MiB gzipped, enforced at transport). */
@@ -20,6 +21,8 @@ export const MAX_PUSH_REQUEST_OPS = 1024;
 
 /** Pull page cap and per-endpoint default (api/01 §4; api/00 §10). */
 export const MAX_PULL_LIMIT = 500;
+/** The most decided held changes one pull carries back to their device. */
+export const MAX_HELD_REFUSED = 500;
 
 /**
  * POST /v1/sync/push body (api/01 §3). Ops ascend by per-device seq — ordering
@@ -209,5 +212,10 @@ export const zPullResponse = z.object({
    * newly may. Absent from a server that does not scope pulls.
    */
   readSet: z.array(z.string().min(1).max(MAX_READ_PERMISSION_LENGTH)).max(MAX_READ_SET).optional(),
+  /**
+   * This device's held changes the owner decided against (held-work.ts), on its own pull only. The
+   * device turns each from "waiting for the owner" to refused; one it already did is left alone.
+   */
+  heldRefused: z.array(zHeldRefusal).max(MAX_HELD_REFUSED).optional(),
 });
 export type PullResponse = z.infer<typeof zPullResponse>;

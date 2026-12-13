@@ -225,6 +225,7 @@ export type Reassurance =
   | { readonly kind: 'allSent' }
   | { readonly kind: 'savedHere'; readonly pendingOperationCount: number }
   | { readonly kind: 'photosPending' }
+  | { readonly kind: 'heldForOwner' }
   | { readonly kind: 'syncing' }
   | { readonly kind: 'attention'; readonly problems: readonly SyncProblem[] };
 
@@ -244,6 +245,8 @@ export function reassurance(input: SyncStatusInput): Reassurance {
   // here) and from `allSent` (which would claim the photos were sent too). `syncTitleState` draws
   // the same distinction for the header title, so the answer and the title agree (task 147).
   if (input.pendingMediaCount > 0) return { kind: 'photosPending' };
+  // Synced, but not seen by the rest of the store: the server holds it until the owner decides.
+  if (heldForOwner(input).length > 0) return { kind: 'heldForOwner' };
   return { kind: 'allSent' };
 }
 
@@ -252,6 +255,7 @@ export const REASSURANCE_KEY = {
   allSent: 'sync.status.upToDate',
   savedHere: 'sync.status.savedHere',
   photosPending: 'sync.status.photosPending',
+  heldForOwner: 'sync.status.heldForOwner',
   syncing: 'sync.status.syncing',
   // NOT `sync.rejected.banner` (task 144 item 3): the banner already says "N rejected, tap to view",
   // so keying the tier-1 reassurance to it showed the SAME line twice, ~40px apart. This is the
@@ -325,7 +329,7 @@ export function syncChipState(input: SyncStatusInput): SyncChipState {
  * The header-title state. It is the five chip states PLUS one the chip cannot carry: `photosPending`
  * — operations all sent, photos still on their own drain schedule (FR-1138). See `syncTitleState`.
  */
-export type SyncTitleState = SyncChipState | 'photosPending';
+export type SyncTitleState = SyncChipState | 'photosPending' | 'heldForOwner';
 
 /**
  * The state the HEADER TITLE names — the same verdict as the chip, except for the one distinction the
@@ -351,6 +355,8 @@ export type SyncTitleState = SyncChipState | 'photosPending';
 export function syncTitleState(input: SyncStatusInput): SyncTitleState {
   const chip = syncChipState(input);
   if (chip === 'synced' && input.pendingMediaCount > 0) return 'photosPending';
+  // Synced, but held for the owner: the rest of the store does not see it yet, so not "all synced".
+  if (chip === 'synced' && heldForOwner(input).length > 0) return 'heldForOwner';
   return chip;
 }
 
@@ -378,6 +384,7 @@ export const SYNC_TITLE_KEY = {
   synced: 'sync.status.titleSynced',
   pending: 'sync.status.titlePending',
   photosPending: 'sync.status.titlePhotosPending',
+  heldForOwner: 'sync.status.titleHeldForOwner',
   syncing: 'sync.status.titleSyncing',
   offline: 'sync.status.titleOffline',
   attention: 'sync.status.titleAttention',
@@ -418,7 +425,8 @@ export function manualSync(input: SyncStatusInput): ManualSync {
  *
  * - `reenroll`: the server forgot the device, and registering it again is the only way on.
  * - `markHandled`: refused changes wait to be checked, which only a person can do; the loop keeps
- *   sending by itself, so "Sinkronkan sekarang" steps back.
+ *   sending by itself, so "Sinkronkan sekarang" steps back. Work held for the owner does not lead:
+ *   the owner decides it, not the person holding the device.
  * - `syncNow`: work is waiting to go up and there is a connection (or sending is blocked, with its
  *   reason beside it).
  * - `none`: nothing waits, or the device is offline and the loop sends by itself once it is back.
@@ -430,7 +438,7 @@ export type SyncLead = 'reenroll' | 'markHandled' | 'syncNow' | 'none';
 export function syncLead(input: SyncStatusInput, canMarkHandled: boolean): SyncLead {
   const manual = manualSync(input);
   if (manual.kind === 'reenroll') return 'reenroll';
-  if (canMarkHandled && input.rejected.length > 0) return 'markHandled';
+  if (canMarkHandled && refusedOps(input).length > 0) return 'markHandled';
   if (manual.kind === 'disabled') return 'syncNow';
   if (isOfflineButHealthy(input)) return 'none';
   return input.pendingOperationCount > 0 || input.pendingMediaCount > 0 ? 'syncNow' : 'none';
@@ -493,6 +501,8 @@ export function reassuranceMessage(input: SyncStatusInput, device: 'phone' | 'co
       return t(device === 'phone' ? REASSURANCE_KEY[answer.kind] : 'sync.pc.savedHere');
     case 'photosPending':
       // Ops sent, photos still draining (FR-1138) — honest and calm, never "all sent".
+      return t(REASSURANCE_KEY[answer.kind]);
+    case 'heldForOwner':
       return t(REASSURANCE_KEY[answer.kind]);
     case 'syncing':
       return t(REASSURANCE_KEY[answer.kind]);

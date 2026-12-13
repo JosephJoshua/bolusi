@@ -174,3 +174,34 @@ test('a sale made offline before the owner took selling from the Kasir role wait
     permissionIds: permissionsFor(abilitiesOf(role.permissionIds)),
   });
 }, 300_000);
+
+test('a held sale the owner turns down shows on the counter as refused, no longer waiting', async () => {
+  const owner = rig.lane.ownerUserId;
+  const shop = await openShop('Sarah Mayor', 'PC Kasir 3', 'HP Pemilik 3');
+  await sellOffline(shop);
+  const technician = shop.roles.find((role) => role.key === 'technician')!.id;
+  await shop.phone.call('staff.update', owner, shop.cashier, { roleIds: [technician] });
+  await settle(shop.phone);
+  await shop.counter.setOnline(true);
+  await settle(shop.counter);
+  const held = (await shop.counter.state()).sync!.rejected;
+  expect(held.length).toBeGreaterThan(0);
+
+  const groups = await shop.phone.call<HeldGroup[]>('heldWork.list', owner);
+  expect(groups).toHaveLength(1);
+  await shop.phone.call('heldWork.decide', owner, groups[0]!, 'decline');
+  await settle(shop.counter);
+
+  // The counter hears the answer on its next pull: the same changes, refused by the owner.
+  const after = (await shop.counter.state()).sync!.rejected;
+  expect(after.map((row) => row.opId).sort()).toEqual(held.map((row) => row.opId).sort());
+  expect(new Set(after.map((row) => `${row.rejectionCode} ${row.rejectionReason}`))).toEqual(
+    new Set(['PERMISSION_DENIED core.refusal.declinedByOwner']),
+  );
+  // Nothing of the sale counts anywhere: the drawer holds only the two sales taken in above.
+  const books = await sql<{ cash: string | null }>`
+    SELECT sum(debit - credit) FILTER (WHERE account = 'cash')::text AS cash
+    FROM money_lines WHERE tenant_id = ${rig.lane.tenantId}
+  `.execute(rig.running.server.db);
+  expect(Number(books.rows[0]!.cash)).toBe(2 * PRICE);
+}, 300_000);

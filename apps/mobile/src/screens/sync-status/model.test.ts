@@ -302,6 +302,7 @@ describe('the reassurance line reads REASSURANCE_KEY — the map the screen rend
     expect(Object.keys(REASSURANCE_KEY).sort()).toEqual([
       'allSent',
       'attention',
+      'heldForOwner',
       'photosPending',
       'savedHere',
       'syncing',
@@ -417,7 +418,7 @@ describe('the headline is honest about pending media (task 147, FR-1138)', () =>
     expect(syncTitleState(off)).toBe('offline');
   });
 
-  test('DENOMINATOR: `syncTitleState` reaches all six title states, no dead arm (T-14)', () => {
+  test('DENOMINATOR: `syncTitleState` reaches all seven title states, no dead arm (T-14)', () => {
     const reached = new Set([
       syncTitleState(input()),
       syncTitleState(input({ pendingOperationCount: 1 })),
@@ -425,9 +426,16 @@ describe('the headline is honest about pending media (task 147, FR-1138)', () =>
       syncTitleState(input({ loopState: 'pushing' })),
       syncTitleState(input({ isOffline: true })),
       syncTitleState(input({ rejected: [rejectedRow('BAD_SIGNATURE')] })),
+      syncTitleState(
+        input({
+          rejected: [
+            { ...rejectedRow('PERMISSION_DENIED'), rejectionReason: 'core.refusal.heldForOwner' },
+          ],
+        }),
+      ),
     ]);
     expect([...reached].sort()).toEqual(Object.keys(SYNC_TITLE_KEY).sort());
-    expect(reached.size).toBe(6);
+    expect(reached.size).toBe(7);
   });
 });
 
@@ -628,6 +636,14 @@ describe('the one filled action on Status data (design guide §2)', () => {
     );
     // Where the screen cannot mark them, sending is all that is left to lead.
     expect(syncLead(input({ rejected: refused, pendingOperationCount: 3 }), false)).toBe('syncNow');
+  });
+
+  test('work held for the owner does not lead: the owner decides it', () => {
+    const held = [
+      { ...rejectedRow('PERMISSION_DENIED'), rejectionReason: 'core.refusal.heldForOwner' },
+    ];
+    expect(syncLead(input({ rejected: held }), true)).toBe('none');
+    expect(reassurance(input({ rejected: held }))).toEqual({ kind: 'heldForOwner' });
   });
 
   test('a forgotten device leads with registering again, before anything else', () => {

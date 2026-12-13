@@ -125,7 +125,9 @@ test('work held for the owner is listed apart from what was refused', () => {
   expect(screen.getByTestId('desktop.sync.rejected').textContent).toContain('Ditolak (1)');
   const held = screen.getByTestId('desktop.sync.held');
   expect(held.textContent).toContain('Menunggu pemilik (2)');
-  expect(held.textContent).toContain('Jangan dicatat ulang');
+  // The reason is said once above the list, not on every row.
+  expect(held.textContent).toContain('Pemilik memutuskannya di Perlu dicek.');
+  expect(held.textContent).not.toContain('Jangan dicatat ulang');
 });
 
 test('the refused changes listed can be marked checked, all of them at once', () => {

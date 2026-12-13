@@ -9,6 +9,7 @@
     "pending": "{count} perubahan belum disinkronkan",
     "pendingMedia": "{count} foto & video belum disinkronkan",
     "photosPending": "Perubahan sudah disinkronkan. Foto & video menyusul.",
+    "heldForOwner": "Perubahan lainnya sudah disinkronkan.",
     "attentionReassurance": "Periksa daftar di bawah.",
     "offline": "Perubahan disimpan di HP ini dan disinkronkan saat ada internet.",
     "reconnected": "Terhubung kembali",
@@ -19,6 +20,7 @@
     "titleOffline": "Tidak ada internet",
     "titleAttention": "Ada yang perlu diperiksa",
     "titlePhotosPending": "Foto & video belum disinkronkan",
+    "titleHeldForOwner": "Menunggu keputusan pemilik",
     "screenTitle": "Status data",
     "savedHere": "Perubahan disimpan di HP ini dan akan disinkronkan otomatis.",
     "changesLabel": "Perubahan",
@@ -43,7 +45,7 @@
   },
   "held": {
     "title": "Menunggu pemilik ({count})",
-    "explain": "Jabatan atau hak Anda berubah sebelum perubahan ini terkirim. Pemilik memutuskannya di Perlu dicek."
+    "explain": "Jabatan atau hak Anda berubah sebelum perubahan ini disinkronkan. Pemilik memutuskannya di Perlu dicek."
   },
   "quarantine": {
     "title": "Perubahan ditahan",

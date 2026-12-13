@@ -172,7 +172,9 @@ export function SyncStatusScreen({
   // work waits, and otherwise none. "Sinkronkan sekarang" then stays as a quiet link under the freshness
   // line, where pressing it to check the connection still makes sense.
   const lead = syncLead(input, onMarkRejectedHandled !== undefined);
-  const markHandled = (): void => onMarkRejectedHandled?.(input.rejected.map((row) => row.opId));
+  // Only refusals are checked off here: held work leaves the list by itself once the owner decides,
+  // synced if taken in, refused if turned down.
+  const markHandled = (): void => onMarkRejectedHandled?.(refused.map((row) => row.opId));
   const { icon, tone } = HERO[titleState];
 
   return (
@@ -458,8 +460,7 @@ export function SyncStatusScreen({
           <OpRows
             rows={refused.slice(0, rejectedShown)}
             now={input.now}
-            icon="rejected"
-            iconColor={color.danger}
+            held={false}
             onOpen={onOpenRejected}
             testID="sync-rejected"
           />
@@ -482,65 +483,61 @@ export function SyncStatusScreen({
         <View style={styles.section} testID="sync-held-section">
           <Text style={styles.sectionTitle}>{t('sync.held.title', { count: held.length })}</Text>
           <Text style={styles.sectionText}>{t('sync.held.explain')}</Text>
-          <OpRows
-            rows={held}
-            now={input.now}
-            icon="pending"
-            iconColor={color.textMuted}
-            onOpen={onOpenRejected}
-            testID="sync-held"
-          />
+          <OpRows rows={held} now={input.now} held onOpen={onOpenRejected} testID="sync-held" />
         </View>
       )}
     </AppShell>
   );
 }
 
-/** A list of the person's changes the server turned back, each with why and what it was about. */
+/**
+ * A list of the person's changes the server turned back, or holds for the owner. A refusal leads with
+ * why and what to do; held work shares one reason, said once above the list, so each row leads with
+ * which change it was instead, in calm grey rather than red.
+ */
 function OpRows({
   rows,
   now,
-  icon,
-  iconColor,
+  held,
   onOpen,
   testID,
 }: {
   readonly rows: readonly RejectedOpRow[];
   readonly now: number;
-  readonly icon: IconName;
-  readonly iconColor: string;
+  readonly held: boolean;
   readonly onOpen: (row: RejectedOpRow) => void;
   readonly testID: string;
 }): React.JSX.Element {
   return (
     <Rows style={styles.rows} testID={`${testID}-list`}>
-      {rows.map((row) => (
-        <ListRow
-          key={row.opId}
-          leading={
-            <View style={styles.rowIcon}>
-              <Icon name={icon} size={size.iconInline} color={iconColor} />
-            </View>
-          }
-          // What happened and what to do (the code's catalog sentence), then which change it was
-          // and when. `translateOpType` degrades an unknown type to "Change", never a raw id.
-          primaryText={translateRejection(row.rejectionCode, row.rejectionReason)}
-          secondaryText={
-            row.subject === null
-              ? t('sync.rejected.opMeta', {
-                  opType: translateOpType(row.type),
-                  time: formatRelative(now - row.at),
-                })
-              : t('sync.rejected.opMetaSubject', {
-                  opType: translateOpType(row.type),
-                  subject: keepNumbersWhole(row.subject),
-                  time: formatRelative(now - row.at),
-                })
-          }
-          onPress={() => onOpen(row)}
-          testID={`${testID}-${row.opId}`}
-        />
-      ))}
+      {rows.map((row) => {
+        // `translateOpType` degrades an unknown type to "Change", never a raw id.
+        const opType = translateOpType(row.type);
+        const time = formatRelative(now - row.at);
+        const subject = row.subject === null ? null : keepNumbersWhole(row.subject);
+        const what =
+          subject === null
+            ? t('sync.rejected.opMeta', { opType, time })
+            : t('sync.rejected.opMetaSubject', { opType, subject, time });
+        return (
+          <ListRow
+            key={row.opId}
+            leading={
+              <View style={[styles.rowIcon, held ? styles.rowIconHeld : null]}>
+                <Icon
+                  name={held ? 'pending' : 'rejected'}
+                  size={size.iconInline}
+                  color={held ? color.textMuted : color.danger}
+                />
+              </View>
+            }
+            primaryText={held ? opType : translateRejection(row.rejectionCode, row.rejectionReason)}
+            secondaryText={held ? [...(subject === null ? [] : [subject]), time].join(' · ') : what}
+            onPress={() => onOpen(row)}
+            testID={`${testID}-${row.opId}`}
+          />
+        );
+      })}
     </Rows>
   );
 }
@@ -550,6 +547,7 @@ const HERO: Record<SyncTitleState, { readonly icon: IconName; readonly tone: Her
   synced: { icon: 'syncSynced', tone: 'success' },
   pending: { icon: 'pending', tone: 'neutral' },
   photosPending: { icon: 'photos', tone: 'neutral' },
+  heldForOwner: { icon: 'pending', tone: 'neutral' },
   syncing: { icon: 'syncSyncing', tone: 'neutral' },
   offline: { icon: 'syncOffline', tone: 'neutral' },
   attention: { icon: 'warning', tone: 'warning' },
@@ -617,6 +615,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  rowIconHeld: { backgroundColor: color.surfaceAlt },
   disabledReason: {
     ...type.bodySm,
     color: color.textMuted,

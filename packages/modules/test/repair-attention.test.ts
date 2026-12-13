@@ -113,9 +113,9 @@ describe('attentionTime', () => {
     expect(attentionTime(storeTime(2026, 11, 28, 9, 5), now)).toBe('Hari ini 09.05');
     expect(attentionTime(storeTime(2026, 11, 27, 20, 31), now)).toBe('Kemarin 20.31');
     expect(attentionTime(storeTime(2026, 11, 18, 0, 30), now)).toBe('18/11 00.30');
-    // Another year's date keeps its year; at a large font it may break between date and time.
+    // Another year's date keeps its year, joined to its time as the shorter form is.
     expect(attentionTime(storeTime(2025, 12, 31, 23, 0), now).replace(/\u2060/g, '')).toBe(
-      '31/12/2025 23.00',
+      '31/12/2025\u00A023.00',
     );
   });
 });

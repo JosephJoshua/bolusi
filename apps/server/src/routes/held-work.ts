@@ -343,7 +343,8 @@ export function createHeldWorkRouter(deps: ServerDeps) {
         const mark = async (
           status: 'waiting' | 'accepted' | 'refused',
           ids: readonly string[],
-          reason: (id: string) => string | null = () => null,
+          why: (id: string) => { readonly code: string; readonly reason: string } | null = () =>
+            null,
         ) => {
           if (ids.length === 0) return;
           await deps.forTenant(tenantId, async (db) => {
@@ -352,12 +353,13 @@ export function createHeldWorkRouter(deps: ServerDeps) {
                 .updateTable('heldOperations')
                 .set(
                   status === 'waiting'
-                    ? { status, decidedBy: null, decidedAt: null, reason: null }
+                    ? { status, decidedBy: null, decidedAt: null, reason: null, code: null }
                     : {
                         status,
                         decidedBy: decided.acting.userId,
                         decidedAt: t,
-                        reason: reason(id),
+                        reason: why(id)?.reason ?? null,
+                        code: why(id)?.code ?? null,
                       },
                 )
                 .where('id', '=', id)
@@ -413,13 +415,14 @@ export function createHeldWorkRouter(deps: ServerDeps) {
         }
         const typeOf = new Map(ops.map((op) => [op.id, op.type]));
         const taken = results.filter((r) => r.status !== 'rejected').map((r) => r.id);
-        const refused = results.flatMap((r) =>
-          r.status === 'rejected'
-            ? [{ id: r.id, type: typeOf.get(r.id) ?? '', reason: r.reason }]
-            : [],
-        );
+        const refusals = results.flatMap((r) => (r.status === 'rejected' ? [r] : []));
+        const refused = refusals.map((r) => ({
+          id: r.id,
+          type: typeOf.get(r.id) ?? '',
+          reason: r.reason,
+        }));
         await mark('accepted', taken);
-        const why = new Map(refused.map((r) => [r.id, r.reason]));
+        const why = new Map(refusals.map((r) => [r.id, { code: r.code, reason: r.reason }]));
         await mark(
           'refused',
           refused.map((r) => r.id),

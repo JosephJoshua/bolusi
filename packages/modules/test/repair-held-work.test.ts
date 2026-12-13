@@ -64,6 +64,16 @@ describe('held work', () => {
     expect(heldSummary(group(['notes.note_added']))).toBe('1 lainnya');
   });
 
+  test('three steps on one servisan count it once', () => {
+    const one = group(['repair.ticket_opened', 'repair.work_started', 'repair.part_used']);
+    const same = {
+      ...one,
+      changes: one.changes.map((change) => ({ ...change, subject: 'C8M-0003' })),
+    };
+    expect(heldSummary(same)).toBe('1 servisan');
+    expect(heldLine(same, NOW).value).toBe('3 catatan');
+  });
+
   test('the row names the person, the count, the device and when they left', () => {
     const line = heldLine(group(['repair.ticket_opened', 'repair.work_started']), NOW);
     expect(line.what).toBe('Selfina');

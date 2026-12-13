@@ -23,7 +23,7 @@
  * lane.
  */
 import type { PinAttemptRow, SyncState } from '@bolusi/core';
-import { StoreKindSchema } from '@bolusi/schemas';
+import { HELD_FOR_OWNER_REASON, StoreKindSchema } from '@bolusi/schemas';
 import type { NoteRow } from '@bolusi/modules/notes';
 import type { NotesRuntime } from '@bolusi/modules/notes/screens';
 
@@ -204,6 +204,26 @@ const DEMO_REJECTED: readonly RejectedOpRow[] = [
   },
 ];
 
+/** Work made before the person's role changed, which the server holds for the owner. */
+const DEMO_HELD: readonly RejectedOpRow[] = [
+  {
+    opId: 'op_h1',
+    type: 'repair.work_started',
+    at: HARNESS_NOW - 25 * MINUTE,
+    rejectionCode: 'PERMISSION_DENIED',
+    rejectionReason: HELD_FOR_OWNER_REASON,
+    subject: 'Servisan C8M-0003',
+  },
+  {
+    opId: 'op_h2',
+    type: 'repair.quote_changed',
+    at: HARNESS_NOW - 20 * MINUTE,
+    rejectionCode: 'PERMISSION_DENIED',
+    rejectionReason: HELD_FOR_OWNER_REASON,
+    subject: 'Servisan C8M-0003',
+  },
+];
+
 /**
  * The meaningful sync-status shapes: healthy-and-synced, saved-here (ops pending), photos-pending
  * (ops sent but media still draining, FR-1138 — task 147), offline-but-safe, actively-syncing (the
@@ -219,6 +239,8 @@ export const SYNC_STATUS_STATES = {
   // "Sedang Mengirim". This is the one chip state the visual matrix had never screenshotted (item 5).
   syncing: () => demoSyncInput({ loopState: 'pushing' }),
   attention: () => demoSyncInput({ rejected: DEMO_REJECTED }),
+  // Synced, but held for the owner: calm, and not "everyone can see it".
+  heldForOwner: () => demoSyncInput({ rejected: DEMO_HELD }),
   // The server no longer recognises this phone: work goes on, nothing sends until it is re-enrolled.
   unrecognised: () =>
     demoSyncInput({
