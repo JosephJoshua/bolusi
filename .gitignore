@@ -44,3 +44,6 @@ secrets.*
 
 # The Windows installer's icon is source, not build output.
 !/apps/desktop/build/
+
+# Playwright run output
+test-results/

@@ -209,6 +209,8 @@
     "opening": "Membuka data toko…",
     "openFailed": "Data di komputer ini belum dapat dibuka",
     "openFailedHint": "Tutup aplikasi, lalu buka kembali. Jika masih gagal, hubungi pemilik toko.",
+    "otherTab": "Bolusi sudah terbuka di tab lain",
+    "otherTabHint": "Tutup tab itu, lalu muat ulang halaman ini.",
     "backTo": "Kembali ke {name}",
     "otherPerson": "Bukan Anda?",
     "showPassword": "Tampilkan kata sandi",

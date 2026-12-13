@@ -113,5 +113,8 @@ export interface CoreBridge {
 /** Main's answer, posted to the page's own window with the port attached. */
 export const CORE_PORT_MESSAGE = 'bolusi:core-port';
 
-/** `live`: a port to the core is attached; `demo`: run the seeded demo; `unavailable`: the core is down. */
-export type CorePortMode = 'live' | 'demo' | 'unavailable';
+/**
+ * `live`: a port to the core is attached; `demo`: run the seeded demo; `unavailable`: the core is
+ * down; `otherTab`: the web app is already open in another tab, which holds the browser's data.
+ */
+export type CorePortMode = 'live' | 'demo' | 'unavailable' | 'otherTab';

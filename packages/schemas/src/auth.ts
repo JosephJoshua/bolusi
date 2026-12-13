@@ -105,7 +105,7 @@ export type PasswordChangeReq = z.infer<typeof PasswordChangeReq>;
 
 // ============ POST /v1/devices/enroll (§4.3) ============
 /** What a device runs on: a phone, or the Windows counter PC app. */
-export const DevicePlatform = z.enum(['android', 'ios', 'windows']);
+export const DevicePlatform = z.enum(['android', 'ios', 'windows', 'web']);
 export type DevicePlatform = z.infer<typeof DevicePlatform>;
 
 export const EnrollReq = z

@@ -4,7 +4,8 @@
 //
 // Built assets carry a content hash in their name and are cached for good; every other path gets
 // index.html (the app picks its page by path, e.g. /c/<code>), never cached, so a new build reaches
-// customers on their next visit. The server's own paths (API, handoff, updates) are never
+// customers on their next visit. The back office is its own build under /app/: its assets are
+// /app/assets/*, and every other /app path gets app/index.html. The server's own paths (API, handoff, updates) are never
 // answered here.
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
@@ -22,7 +23,11 @@ const TYPES: Readonly<Record<string, string>> = {
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
 };
+
+/** The back office's own build, under this path. */
+const APP_PREFIX = '/app';
 
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache',
@@ -68,7 +73,10 @@ export function webSite(dir: string): MiddlewareHandler<AppEnv> {
       await next();
       return;
     }
-    const asset = c.req.path.startsWith('/assets/') ? fileUnder(root, c.req.path) : null;
+    const path = c.req.path;
+    const inApp = path === APP_PREFIX || path.startsWith(`${APP_PREFIX}/`);
+    const assets = inApp ? `${APP_PREFIX}/assets/` : '/assets/';
+    const asset = path.startsWith(assets) ? fileUnder(root, path) : null;
     const assetBytes = asset === null ? null : await readOrNull(asset);
     if (asset !== null && assetBytes !== null) {
       c.header('Content-Type', TYPES[extname(asset)] ?? 'application/octet-stream');
@@ -76,11 +84,11 @@ export function webSite(dir: string): MiddlewareHandler<AppEnv> {
       c.header('X-Content-Type-Options', 'nosniff');
       return c.body(new Uint8Array(assetBytes));
     }
-    if (c.req.path.startsWith('/assets/')) {
+    if (path.startsWith(assets)) {
       await next();
       return;
     }
-    const page = await readOrNull(join(root, 'index.html'));
+    const page = await readOrNull(join(root, inApp ? 'app' : '', 'index.html'));
     if (page === null) {
       await next();
       return;

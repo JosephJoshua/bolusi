@@ -10,6 +10,7 @@ export type CoreView =
   | { readonly mode: 'connecting' }
   | { readonly mode: 'demo' }
   | { readonly mode: 'unavailable' }
+  | { readonly mode: 'otherTab' }
   | { readonly mode: 'live'; readonly client: Client; readonly state: CoreState | null };
 
 export function useCore(): CoreView {

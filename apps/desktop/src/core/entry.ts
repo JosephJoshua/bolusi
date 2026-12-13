@@ -13,6 +13,7 @@ import { mainPortChannel } from '../main/main-port.js';
 import { connect, serve } from '../main/rpc.js';
 
 import { createCoreHost, type CoreHost } from './host.js';
+import { nodePlatform } from './node-platform.js';
 import { logUnhandledRejections } from './unhandled.js';
 
 interface ParentMessage {
@@ -75,7 +76,7 @@ function start(init: CoreInit, mainPort: MessagePortMain): void {
   const appState: AppStatePort = { current: () => 'active', subscribe: () => () => undefined };
 
   const core = createCoreHost({
-    dataDir: init.dataDir,
+    platform: nodePlatform(init.dataDir),
     apiBaseUrl: init.apiBaseUrl,
     appVersion: init.appVersion,
     secrets,

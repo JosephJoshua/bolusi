@@ -118,9 +118,34 @@ jobs:
           path: apps/desktop/e2e/test-results
           retention-days: 7
 
+  # The back office in a real Chromium tab against the lane server: register, PIN, reload, tabs.
+  web-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc -b
+      - run: pnpm --filter @bolusi/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @bolusi/web build
+      - run: pnpm --filter @bolusi/web e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-e2e-results
+          path: apps/web/e2e/test-results
+          retention-days: 7
+
   # The one check branch protection requires: green only when every Linux job above is.
   checks:
-    needs: [static, test, desktop-e2e]
+    needs: [static, test, desktop-e2e, web-e2e]
     if: always()
     runs-on: ubuntu-24.04
     steps:

@@ -94,14 +94,25 @@ Mobile's `EXPO_PUBLIC_API_URL` must reach the server (typically
 
 ### Web app
 
-`apps/web` is the web app the server serves (React DOM on `packages/ui-web`). Its
-first page is the customer's repair status page at `/c/<code>`, with a page to
-type the code at `/`. The production build goes to `apps/web/dist`; set
-`WEB_DIR` to that folder and the server serves it next to the API.
+`apps/web` is the web app the server serves. Set `WEB_DIR` to its build
+(`apps/web/dist`) and the server serves it next to the API.
+
+- The customer's repair status page is at `/c/<code>`, with a page to type the code
+  at `/` (React DOM on `packages/ui-web`).
+- The back office is at `/app/`, for owners, Manajer and a bookkeeper away from the
+  store. It is the counter PC app's own window code (`apps/desktop/src/renderer`) with
+  the PC's core host (`apps/desktop/src/core/host.ts`) running in a worker of the tab
+  on a browser `CorePlatform` (`apps/web/src/core`): official SQLite WASM in the
+  browser's private storage (OPFS), files in a second SQLite database there, noble
+  crypto, secrets sealed in IndexedDB, live updates over server-sent events. One tab
+  holds the data at a time. Nothing is copied: a screen or rule changed for the PC
+  changes here too.
 
 ```sh
-pnpm --filter @bolusi/web dev     # localhost:5184, API calls proxied to BOLUSI_API_URL (default :3000)
-pnpm --filter @bolusi/web build
+pnpm --filter @bolusi/web dev     # status page at localhost:5184, API calls proxied to BOLUSI_API_URL (default :3000)
+pnpm --filter @bolusi/web app     # back office: build, then serve at localhost:4173/app/ (no dev server: the core's worker needs a build)
+pnpm --filter @bolusi/web build   # both into dist
+pnpm --filter @bolusi/web e2e     # back office in Chromium against the lane server (build first)
 ```
 
 ### Counter PC app

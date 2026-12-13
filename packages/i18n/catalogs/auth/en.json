@@ -209,6 +209,8 @@
     "opening": "Opening the store’s data…",
     "openFailed": "This computer’s data could not be opened",
     "openFailedHint": "Close the app and open it again. If it still happens, contact the store owner.",
+    "otherTab": "Bolusi is already open in another tab",
+    "otherTabHint": "Close that tab, then reload this page.",
     "backTo": "Back to {name}",
     "otherPerson": "Not you?",
     "showPassword": "Show password",
