@@ -101,6 +101,21 @@ function plan(lines: readonly string[], lookups: Partial<OpeningLookups> = {}) {
   ).map((row) => [row.sheet.row, row.action, row.isNew]);
 }
 
+function savedAsOf(lines: readonly string[], lookups: Partial<OpeningLookups>) {
+  const sheet = readOpeningSheet(readCsvRows([SHEET_HEADER, ...lines].join('\n')));
+  return planOpeningRows(
+    sheet.rows,
+    {
+      suppliers: [],
+      staff: [],
+      openings: { bills: [], customers: [], kasbons: [] },
+      customerByPhone: new Map(),
+      ...lookups,
+    },
+    () => true,
+  ).map((row) => row.savedAs);
+}
+
 test('a sheet entered twice leaves what is already in Bolusi alone', () => {
   const lines = [
     'Utang supplier,CV Sumber Jaya,,SJ-0912,01/12/2026,2450000,31/12/2026,,',
@@ -114,7 +129,7 @@ test('a sheet entered twice leaves what is already in Bolusi alone', () => {
     [4, 'add', true],
     [5, 'add', false],
   ]);
-  const customer = (id: string) => ({ id }) as SaleCustomerRow;
+  const customer = (id: string, name: string) => ({ id, name }) as SaleCustomerRow;
   expect(
     plan(lines, {
       suppliers: [{ name: 'CV Sumber Jaya' } as SupplierRow],
@@ -130,8 +145,8 @@ test('a sheet entered twice leaves what is already in Bolusi alone', () => {
         kasbons: [{ userId: 'u-maria', voidedAt: null } as OpeningKasbonRow],
       },
       customerByPhone: new Map([
-        ['081344556677', customer('c-yak')],
-        ['081299887766', customer('c-ruth')],
+        ['081344556677', customer('c-yak', 'Yakobus')],
+        ['081299887766', customer('c-ruth', 'Ruth')],
       ]),
     }),
   ).toEqual([
@@ -159,4 +174,20 @@ test('the same debt twice in one sheet, or a stranger owed kasbon, is sent back 
 test('a CSV saved by Excel on Windows still reads, not only UTF-8', () => {
   expect(csvText(new Uint8Array([0x43, 0x61, 0x66, 0xe9]))).toBe('Café');
   expect(csvText(new TextEncoder().encode('Café'))).toBe('Café');
+});
+
+test('a phone that belongs to someone else in Bolusi is named in the preview', () => {
+  const customers = new Map([
+    ['081344556677', { id: 'c-1', name: 'Markus Wenda' } as SaleCustomerRow],
+  ]);
+  expect(
+    savedAsOf(
+      [
+        'Bon,Markus Yikwa,0813-4455-6677,,,400000,20/12/2026,,',
+        'Titipan,markus,0813-4455-6677,,,100000,,,',
+        'Titipan,Markus Wenda,0813-4455-6677,,,100000,,,',
+      ],
+      { customerByPhone: customers },
+    ),
+  ).toEqual(['Markus Wenda', null, null]);
 });

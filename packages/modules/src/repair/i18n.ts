@@ -51,6 +51,8 @@ export const REPAIR_KEYS = [
   'repair.opening.group.add',
   'repair.opening.group.exists',
   'repair.opening.group.fix',
+  'repair.opening.group.renamed',
+  'repair.opening.savedAs',
   'repair.opening.row',
   'repair.opening.rows',
   'repair.opening.newSuppliers',

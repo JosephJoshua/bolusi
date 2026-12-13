@@ -1605,7 +1605,8 @@
     "group": {
       "add": "To be recorded",
       "exists": "Already recorded",
-      "fix": "Needs fixing"
+      "fix": "Needs fixing",
+      "renamed": "Named differently in Bolusi"
     },
     "row": "Row {row}",
     "skip": {
@@ -1650,6 +1651,7 @@
     "rows": "{count} rows",
     "newSuppliers": "{count} new suppliers",
     "newCustomers": "{count} new customers",
-    "noCash": "No money goes into or out of the drawer."
+    "noCash": "No money goes into or out of the drawer.",
+    "savedAs": "Entered for {name}, who has this number in Bolusi."
   }
 }

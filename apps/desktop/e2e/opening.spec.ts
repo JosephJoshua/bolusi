@@ -98,6 +98,10 @@ for (const [width, height] of [
     await expect(dialog.getByTestId('repair.desk.openingImport.fix.9')).toContainText(
       'Nomor HP pelanggan belum diisi.',
     );
+    // The sheet's Markus Yikwa has a number Bolusi knows as Markus Wenda's.
+    await expect(dialog.getByTestId('repair.desk.openingImport.renamed.4')).toContainText(
+      'Markus Wenda',
+    );
     await check(`preview-${size}`);
     await page.getByRole('button', { name: 'Catat 6 data' }).click();
     await expect(dialog).toHaveCount(0);

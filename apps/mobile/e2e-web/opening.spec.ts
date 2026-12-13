@@ -26,6 +26,8 @@ test('an owner imports what was owed before Bolusi and cancels a mistake', async
   await expect(page.getByTestId('repair.openingImport.fix.8')).toContainText(
     'Karyawan dengan nama ini tidak ditemukan.',
   );
+  // The sheet's Markus Yikwa has a number Bolusi knows as Markus Wenda's.
+  await expect(page.getByTestId('repair.openingImport.renamed.4')).toContainText('Markus Wenda');
   await shoot(page, 'preview');
   await tap(page, 'repair.openingImport.primary');
   await expect(page.getByText('6 data dicatat.').first()).toBeVisible();

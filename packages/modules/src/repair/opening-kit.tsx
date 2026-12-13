@@ -267,6 +267,11 @@ export interface PlannedRow {
   readonly reason: string | null;
   /** Who it is entered for: a supplier or customer Bolusi does not know yet is added with it. */
   readonly isNew: boolean;
+  /**
+   * The name Bolusi has for the customer the row's phone found, when the sheet names someone else:
+   * entered under that customer, shown in the preview so a wrong number is caught before.
+   */
+  readonly savedAs: string | null;
 }
 
 const SKIP_COPY: Readonly<Record<OpeningSkip, RepairKey>> = {
@@ -284,6 +289,12 @@ const SKIP_COPY: Readonly<Record<OpeningSkip, RepairKey>> = {
   exists: 'repair.opening.skip.exists',
 };
 
+/** What a preview row says under its name: why it is left out, or the name Bolusi already has. */
+export function plannedNote(row: PlannedRow): string | null {
+  if (row.reason !== null) return row.reason;
+  return row.savedAs === null ? null : tn('repair.opening.savedAs', { name: row.savedAs });
+}
+
 /** A phone number as digits a customer is matched by: `0812…`, from `+62 812-…` too. */
 export function phoneKey(phone: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -291,6 +302,12 @@ export function phoneKey(phone: string): string {
 }
 
 const nameKey = (name: string): string => normalizeText(name);
+
+/** One person by both names: the same, or one the start of the other ("Markus", "Markus Wenda"). */
+function sameName(a: string, b: string): boolean {
+  const [x, y] = [nameKey(a), nameKey(b)];
+  return x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `);
+}
 
 /** A sheet's day (`YYYY-MM-DD`) as a bill day: its UTC midnight, as Belanja keeps them. */
 export function billDayOf(day: string): number {
@@ -405,12 +422,14 @@ export function planOpeningRows(
     action: PlannedRow['action'],
     skip: OpeningSkip | null,
     isNew = false,
+    savedAs: string | null = null,
   ): PlannedRow => ({
     sheet,
     kind: sheet.kind,
     action,
     reason: skip === null ? null : tn(SKIP_COPY[skip]),
     isNew,
+    savedAs,
   });
   return rows.map((row): PlannedRow => {
     if (row.problem !== null) return planned(row, 'fix', row.problem);
@@ -419,6 +438,7 @@ export function planOpeningRows(
     let key: string;
     let exists: boolean;
     let isNew = false;
+    let savedAs: string | null = null;
     if (kind === 'supplier') {
       key = `${nameKey(row.name)}|${nameKey(row.nota ?? '')}`;
       exists = standingBills.has(key);
@@ -433,11 +453,12 @@ export function planOpeningRows(
       key = phoneKey(row.phone!);
       exists = customer !== undefined && standingCustomers.has(`${kind}|${customer.id}`);
       isNew = customer === undefined;
+      if (customer !== undefined && !sameName(row.name, customer.name)) savedAs = customer.name;
     }
     const sheetKey = `${kind}|${key}`;
     if (seen.has(sheetKey)) return planned(row, 'fix', 'twice');
     seen.add(sheetKey);
-    return exists ? planned(row, 'exists', 'exists') : planned(row, 'add', null, isNew);
+    return exists ? planned(row, 'exists', 'exists') : planned(row, 'add', null, isNew, savedAs);
   });
 }
 

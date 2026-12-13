@@ -25,6 +25,7 @@ import { tn } from '../i18n.js';
 import {
   OPENING_KIND_LABEL,
   openingEntryFigure,
+  plannedNote,
   useOpeningCancel,
   useOpeningImport,
   useOpeningKit,
@@ -313,6 +314,7 @@ function ImportSteps({
   }
   const fix = importer.rows.filter((row) => row.action === 'fix');
   const exists = importer.rows.filter((row) => row.action === 'exists');
+  const renamed = importer.rows.filter((row) => row.action === 'add' && row.savedAs !== null);
   const saving = importer.phase === 'saving';
   return (
     <FlowScreen
@@ -339,8 +341,17 @@ function ImportSteps({
           <PlannedRows rows={fix} testID={`${testID}.fix`} />
         </Section>
       )}
+      {renamed.length === 0 ? null : (
+        <Section
+          first={fix.length === 0}
+          title={tn('repair.opening.group.renamed')}
+          count={renamed.length}
+        >
+          <PlannedRows rows={renamed} testID={`${testID}.renamed`} />
+        </Section>
+      )}
       <Section
-        first={fix.length === 0}
+        first={fix.length === 0 && renamed.length === 0}
         title={tn('repair.opening.group.add')}
         count={importer.addCount}
       >
@@ -387,7 +398,7 @@ function PlannedRows({
             primaryText={`${tn('repair.opening.row', { row: String(row.sheet.row) })} · ${
               row.sheet.name === '' ? '-' : row.sheet.name
             }`}
-            secondaryText={row.reason ?? undefined}
+            secondaryText={plannedNote(row) ?? undefined}
             testID={`${testID}.${String(row.sheet.row)}`}
           />
         ))}

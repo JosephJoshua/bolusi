@@ -15,6 +15,7 @@ import { tn } from '../i18n.js';
 import {
   OPENING_KIND_LABEL,
   openingEntryFigure,
+  plannedNote,
   useOpeningCancel,
   useOpeningImport,
   useOpeningKit,
@@ -343,6 +344,7 @@ function ImportDialog({
 
   const fix = importer.rows.filter((row) => row.action === 'fix');
   const exists = importer.rows.filter((row) => row.action === 'exists');
+  const renamed = importer.rows.filter((row) => row.action === 'add' && row.savedAs !== null);
   const saving = importer.phase === 'saving';
   return (
     <TaskDialog
@@ -369,6 +371,13 @@ function ImportDialog({
       <div className="flex flex-col gap-6">
         {fix.length === 0 ? null : (
           <PlannedRows title={tn('repair.opening.group.fix')} rows={fix} testId={`${testId}.fix`} />
+        )}
+        {renamed.length === 0 ? null : (
+          <PlannedRows
+            title={tn('repair.opening.group.renamed')}
+            rows={renamed}
+            testId={`${testId}.renamed`}
+          />
         )}
         <section className="flex flex-col gap-2" data-testid={`${testId}.add`}>
           <h3 className="text-body font-semibold text-text">
@@ -438,8 +447,8 @@ function PlannedRows({
               <span className="break-words text-body text-text">
                 {row.sheet.name === '' ? '-' : row.sheet.name}
               </span>
-              {row.reason === null ? null : (
-                <span className="text-caption text-text-muted">{row.reason}</span>
+              {plannedNote(row) === null ? null : (
+                <span className="text-caption text-text-muted">{plannedNote(row)}</span>
               )}
             </span>
           </li>

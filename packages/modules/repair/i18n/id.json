@@ -1605,7 +1605,8 @@
     "group": {
       "add": "Akan dicatat",
       "exists": "Sudah ada",
-      "fix": "Perlu diperbaiki"
+      "fix": "Perlu diperbaiki",
+      "renamed": "Nama berbeda di Bolusi"
     },
     "row": "Baris {row}",
     "skip": {
@@ -1650,6 +1651,7 @@
     "rows": "{count} baris",
     "newSuppliers": "{count} supplier baru",
     "newCustomers": "{count} pelanggan baru",
-    "noCash": "Tidak ada uang yang masuk atau keluar laci."
+    "noCash": "Tidak ada uang yang masuk atau keluar laci.",
+    "savedAs": "Dicatat untuk {name}, pemilik nomor ini di Bolusi."
   }
 }
