@@ -66,6 +66,14 @@ describe('reads at the counter', () => {
     expect(walks).toEqual([]);
   });
 
+  test("a drawer's book is summed from its index alone", () => {
+    for (const [sql, plan] of plansOf(
+      /^select COALESCE\(SUM\(debit - credit\), 0\) as "balance" from "money_lines" where "store_id" = \? and "account" = \?$/,
+    )) {
+      expect(plan.join('\n'), sql).toContain('COVERING INDEX idx_money_lines_store_account ');
+    }
+  });
+
   test.each([
     [/from "money_entries" where .*"document_id" = \?/, 'idx_money_entries_document'],
     [/from "money_lines" where .*"document_id" = \?/, 'idx_money_lines_document'],

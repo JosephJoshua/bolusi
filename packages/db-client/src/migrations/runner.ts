@@ -91,6 +91,7 @@ import { conflictReadScopeMigration } from './095-conflict-read-scope.js';
 import { payAttendanceGraceMigration } from './096-pay-attendance-grace.js';
 import { salesOpeningBonsMigration } from './097-sales-opening-bons.js';
 import { historyIndexesMigration } from './098-history-indexes.js';
+import { drawerBookIndexMigration } from './099-drawer-book-index.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -186,6 +187,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   payAttendanceGraceMigration,
   salesOpeningBonsMigration,
   historyIndexesMigration,
+  drawerBookIndexMigration,
 ];
 
 export interface RunMigrationsOptions {

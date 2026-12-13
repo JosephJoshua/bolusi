@@ -16,6 +16,7 @@ import { afterEach, expect, test } from 'vitest';
 import type { ApprovalRow } from '../src/approvals/queries.js';
 import { CASH_ACCOUNT, MONEY_APPROVAL_KIND } from '../src/money/constants.js';
 import { countToSave, resumeCount } from '../src/money/kas.js';
+import { countsExpected } from '../src/money/rules.js';
 import type { CashCountRow } from '../src/money/queries.js';
 import type { RepairHarness } from './support/repair-harness.js';
 import { walkStore } from './support/walk-store.js';
@@ -396,6 +397,10 @@ test('Kas while the store works offline: the books end at exactly the cash there
           );
         }
       }
+      for (const drawer of drawers) {
+        const mismatch = await expectedMismatch(h, drawer);
+        if (mismatch !== null) problems.push(`${where} :: ${label} ${drawer} ${mismatch}`);
+      }
       const inBank = await bookOf(h, bank);
       if (inBank !== arrived)
         problems.push(`${where} :: ${label} bank ${inBank}, arrived ${arrived}`);
@@ -406,6 +411,45 @@ test('Kas while the store works offline: the books end at exactly the cash there
   }
   expect(problems).toEqual([]);
 }, 600_000);
+
+/**
+ * Whether each count's figure, read in one pass over the book (rules `countsExpected`), is what the
+ * book said at that count when summed line by line in time order as it was first written: the
+ * lines before the count, with a correction standing at the moment of the count it settles.
+ */
+async function expectedMismatch(h: RepairHarness, drawer: string): Promise<string | null> {
+  const counts = await h.db
+    .selectFrom('moneyEntries')
+    .select(['id', 'createdAt'])
+    .where('storeId', '=', h.storeId)
+    .where('kind', '=', 'cash_counted')
+    .where((eb) =>
+      drawer === CASH_ACCOUNT
+        ? eb.or([eb('drawer', '=', CASH_ACCOUNT), eb('drawer', 'is', null)])
+        : eb('drawer', '=', drawer),
+    )
+    .execute();
+  const moments = counts.map((count) => ({
+    id: String(count.id),
+    createdAt: Number(count.createdAt),
+  }));
+  const fast = await countsExpected(h.db as never, h.storeId, drawer, moments);
+  for (const [n, count] of moments.entries()) {
+    const { rows } = await sql<{ balance: number }>`
+      SELECT COALESCE(SUM(l.debit - l.credit), 0) AS balance FROM money_lines l
+      JOIN money_entries e ON e.id = l.entry_id
+      LEFT JOIN money_entries c ON c.id = e.related_entry_id AND e.kind = 'cash_adjusted'
+        AND c.kind = 'cash_counted'
+      WHERE l.store_id = ${h.storeId} AND l.account = ${drawer} AND (
+        (c.id IS NULL AND l.at < ${count.createdAt}) OR c.created_at < ${count.createdAt}
+        OR (c.created_at = ${count.createdAt} AND c.id < ${count.id}))
+    `.execute(h.db);
+    if (Number(rows[0]!.balance) !== fast[n]) {
+      return `count ${count.id} expected ${fast[n]}, line by line ${rows[0]!.balance}`;
+    }
+  }
+  return null;
+}
 
 /**
  * Tutup kas as the Kasir's form saves it: the check first; when it comes out off, the Kasir counts
