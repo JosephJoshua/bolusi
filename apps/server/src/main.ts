@@ -2,6 +2,7 @@
 // the production per-IP key source (node-server's getConnInfo — a real socket address, read past
 // X-Forwarded-For only when that address is a configured trusted proxy), and serves via
 // @hono/node-server.
+import { hostname } from 'node:os';
 import { resolve } from 'node:path';
 
 import {
@@ -13,12 +14,13 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 
 import { aiGatewayFromConfig } from './ai/config.js';
+import { alertOnErrorLogs, alertFromLog, createAlerter } from './alerts.js';
 import { createApp } from './app.js';
 import { gitHubReleaseSource } from './app-updates/releases.js';
 import { loadConfig } from './config.js';
 import { defaultClientIp } from './deps.js';
 import type { AppEnv } from './env.js';
-import { requireMediaStorageDir } from './media/config.js';
+import { requireMediaStorage } from './media/config.js';
 import { clientIpBehindProxies } from './middleware/client-ip.js';
 import { serverCryptoPort } from './oplog/index.js';
 import { pushPortFromConfig } from './push/expo-transport.js';
@@ -31,7 +33,25 @@ import {
 } from './sync/system-key-store.js';
 
 const config = loadConfig();
-requireMediaStorageDir();
+
+// ERROR ALERTS (alerts.ts): every console.error also goes to ALERT_URL. A crash is logged, alerted
+// (waiting for the send) and exits non-zero, so systemd restarts the server.
+if (config.alertUrl !== undefined) {
+  const alert = createAlerter({
+    url: config.alertUrl,
+    host: config.publicUrl === undefined ? hostname() : new URL(config.publicUrl).host,
+    now: () => Date.now(),
+  });
+  alertOnErrorLogs(console, alert);
+  const crash = (error: unknown) => {
+    const { body } = alertFromLog([error]);
+    process.stderr.write(`server crashed\n${body}\n`);
+    void alert('server crashed', body).finally(() => process.exit(1));
+  };
+  process.on('uncaughtException', crash);
+  process.on('unhandledRejection', crash);
+}
+requireMediaStorage();
 
 // Tenant isolation is RLS, and a superuser or BYPASSRLS login skips it even under FORCE. Refuse to
 // listen on such a DATABASE_URL (10-db §6.3: the server connects as bolusi_app).

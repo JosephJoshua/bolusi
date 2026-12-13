@@ -63,8 +63,7 @@ import {
 import { buildSystemWrites, type SystemWritesFn } from './sync/system-writes.js';
 import { uuidv7 } from './uuidv7.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
-import { LocalDiskBlobStore } from './media/blob-store.js';
-import { resolveMediaStorageDir } from './media/config.js';
+import { mediaBlobStore } from './media/config.js';
 
 /** Body-size caps by route class (api/00 §5.3). */
 export const SYNC_PUSH_PATH = '/v1/sync/push';
@@ -535,7 +534,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
       ? undefined
       : costNotaChecker({
           ...resolved,
-          blobStore: new LocalDiskBlobStore(resolveMediaStorageDir()),
+          blobStore: mediaBlobStore(),
         }));
   return costNotaCheck === undefined ? resolved : { ...resolved, costNotaCheck };
 }
