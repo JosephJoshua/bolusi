@@ -44,6 +44,7 @@ const CODE_STATUS: Record<HttpErrorCode, ContentfulStatusCode> = {
   CHANGE_REFUSED: 409,
   PERSON_SESSION_INVALID: 401,
   APPROVAL_PIN_NOT_SET: 409,
+  APPROVAL_PIN_LOCKED: 429,
   APPROVAL_PIN_WEAK: 422,
   DECISION_PIN_REQUIRED: 403,
   AI_UNAVAILABLE: 503,
@@ -80,6 +81,7 @@ const CODE_MESSAGE: Record<HttpErrorCode, string> = {
   CHANGE_REFUSED: 'The records do not allow this change',
   PERSON_SESSION_INVALID: 'Person session missing, ended, or not for this device',
   APPROVAL_PIN_NOT_SET: 'This person has no approval PIN yet',
+  APPROVAL_PIN_LOCKED: 'Too many wrong approval PINs',
   APPROVAL_PIN_WEAK: 'This approval PIN is easy to guess or is the sign-in PIN',
   DECISION_PIN_REQUIRED: 'This change is a decision: open a decision session with the approval PIN',
   AI_UNAVAILABLE: 'No AI model can answer right now',
@@ -107,15 +109,15 @@ export class ApiError extends Error {
   }
 }
 
-/** Writes the §6 envelope onto the response. Also stamps `Retry-After` for `RATE_LIMITED`
- *  (§11: mandatory on every 429), reading the seconds from the details the caller supplied. */
+/** Writes the §6 envelope onto the response. Also stamps `Retry-After` on every 429
+ *  (§11: mandatory), reading the seconds from the details the caller supplied. */
 export function respondError(
   c: Context<AppEnv>,
   code: HttpErrorCode,
   details?: ErrorDetails,
 ): Response {
   const status = CODE_STATUS[code];
-  if (code === 'RATE_LIMITED' && typeof details?.['retryAfterSeconds'] === 'number') {
+  if (status === 429 && typeof details?.['retryAfterSeconds'] === 'number') {
     c.header('Retry-After', String(details['retryAfterSeconds']));
   }
   const error =

@@ -7,6 +7,7 @@
 // customer pays the rest and takes the phone; a store cost goes out with its receipt; the counter
 // counts the drawer blind; at month end the owner pays the technician's commission. Then Kas,
 // Servisan, Stok, Pembelian and Gaji must tell the same story on both devices and on the server.
+import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
@@ -194,11 +195,7 @@ test('a whole store day: every module agrees on both devices and the server', as
   // The nota comes: the owner records the bill, which prices the delivery, and pays from the drawer.
   await switchTo(counter, owner, lane.pin);
   expect(await approve(counter)).toBe('opened');
-  const today = Date.UTC(
-    new Date().getUTCFullYear(),
-    new Date().getUTCMonth(),
-    new Date().getUTCDate(),
-  );
+  const today = storeDayBounds(Date.now()).start;
   const { billId } = (await ownerAt('purchasing')('recordBill', {
     supplierId,
     orderId,

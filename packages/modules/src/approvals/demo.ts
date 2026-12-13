@@ -177,7 +177,8 @@ export function demoApprovals(options: {
       if (name === 'approvalRequest') return page([rowOf(find(String(input['requestId'])))]);
       if (name === 'approvalBasis') {
         const asked = (input['input'] ?? {}) as Input;
-        return page([{ basis: 'demo', amount: kindOf(String(input['kind'])).amount(asked) }]);
+        const amount = kindOf(String(input['kind'])).amount(asked);
+        return page([{ basis: 'demo', amount, counted: amount }]);
       }
       return Promise.reject(new DomainError('VALIDATION_FAILED', { query: name }));
     },

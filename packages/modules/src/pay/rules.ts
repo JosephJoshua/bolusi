@@ -63,41 +63,46 @@ type Rule = OpRule<PayDatabase>;
 type Db = Parameters<Rule>[1]['db'];
 
 /** Every reason a pay change is refused, each with copy at `pay.refusal.<reason>`. */
-export const PAY_REFUSALS = defineRefusals('pay', [
-  'notStaff',
-  'self',
-  'alreadyRecorded',
-  'accountNotUsable',
-  'installmentAboveAmount',
-  'aboveBalance',
-  'advanceNotFound',
-  'advanceSettled',
-  'repaymentNotFound',
-  'repaymentNotAsPayout',
-  'payoutNotFound',
-  'alreadyVoided',
-  'drawerSettled',
-  'monthPaid',
-  'monthOutOfRange',
-  'salaryAboveTerms',
-  'salaryBelowTermsNote',
-  'commissionAboveOwed',
-  'paidNotTotal',
-  'zeroAdjustment',
-  'writeOffOwners',
-  'otherStore',
-  'overLimit',
-  'bankOwners',
-  'ownerFundsOwners',
-  'moneyNotRecorded',
-  'otherBusiness',
-  'bpjsNotAsSet',
-  'taxNotAsSet',
-  'yearNotSettled',
-  'notOwnPhoto',
-  // A clock's photo is taken for that clock: not an old one, nor one another clock used.
-  'stalePhoto',
-] as const);
+export const PAY_REFUSALS = defineRefusals(
+  'pay',
+  [
+    'notStaff',
+    'self',
+    'alreadyRecorded',
+    'accountNotUsable',
+    'installmentAboveAmount',
+    'aboveBalance',
+    'advanceNotFound',
+    'advanceSettled',
+    'repaymentNotFound',
+    'repaymentNotAsPayout',
+    'payoutNotFound',
+    'alreadyVoided',
+    'drawerSettled',
+    'monthPaid',
+    'monthOutOfRange',
+    'salaryAboveTerms',
+    'salaryBelowTermsNote',
+    'commissionAboveOwed',
+    'paidNotTotal',
+    'zeroAdjustment',
+    'writeOffOwners',
+    'otherStore',
+    'overLimit',
+    'bankOwners',
+    'ownerFundsOwners',
+    'moneyNotRecorded',
+    'otherBusiness',
+    'bpjsNotAsSet',
+    'taxNotAsSet',
+    'yearNotSettled',
+    'notOwnPhoto',
+    // A clock's photo is taken for that clock: not an old one, nor one another clock used.
+    'stalePhoto',
+  ],
+  // Paid back beyond the kasbon this device knows: the server takes it (advances.ts), the form not.
+  ['aboveBalance'] as const,
+);
 const { refuse } = PAY_REFUSALS;
 
 function payloadOf<T>(op: SignedOperation): T {
@@ -412,12 +417,17 @@ export const advanceSettledRule: Rule = async (op, ctx) => {
   } else {
     await requirePayAccount(ctx, op, payload.via, 'in');
   }
-  const { balance } = await advanceBalance(ctx.db, scopeOf(op), payload.userId);
-  if (payload.amount > balance) {
-    throw refuse('aboveBalance', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'amount', issue: `at most ${balance}` },
-    });
+  // A write-off takes what is left, no more. Money paid back is money in the drawer or the bank:
+  // the form offers no more than the balance, and one paid on a phone that had not heard of a
+  // payout's installment or a write-off stands, the person owed it back (`kasbonOverpaid`).
+  if (payload.via === WRITTEN_OFF) {
+    const { balance } = await advanceBalance(ctx.db, scopeOf(op), payload.userId);
+    if (payload.amount > balance) {
+      throw refuse('aboveBalance', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'amount', issue: `at most ${balance}` },
+      });
+    }
   }
   await requireMoney(ctx.db, op, {
     kind: 'kasbon_settled',
@@ -601,13 +611,9 @@ export const paidRule: Rule = async (op, ctx) => {
       },
     });
   }
-  const { balance } = await advanceBalance(db, scopeOf(op), payload.userId);
-  if (payload.deduction > balance) {
-    throw refuse('aboveBalance', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'deduction', issue: `at most ${balance}` },
-    });
-  }
+  // The installment is what the payout form read as owed: the pay was handed over less it. One
+  // taken on a phone that had not heard of a repayment since stands, the person owed the
+  // difference back (`kasbonOverpaid`).
   if (payload.deduction > 0 !== (payload.repaymentId !== null)) {
     throw refuse('repaymentNotAsPayout', {
       code: 'VALIDATION_FAILED',

@@ -15,7 +15,8 @@ import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
 import { foldCost, type CostMovement } from '../src/inventory/cost.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementChange, movementTitle } from '../src/inventory/labels.js';
-import type { ItemDetailRow } from '../src/inventory/queries.js';
+import type { ItemCostRow, ItemDetailRow } from '../src/inventory/queries.js';
+import { serverStockCost } from '../src/index.js';
 import type { BillDetailRow } from '../src/purchasing/bills/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import type {
@@ -554,6 +555,83 @@ describe('voiding a wrong credit note', () => {
 });
 
 describe('what returned parts cost', () => {
+  const SYSTEM_USER = '01920000-0000-7000-8000-00000000c0de';
+  test('refused or replaced, they come back at what they left at, not the average of that day', async () => {
+    const h = await harness(7640);
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Sumber Jaya', phone: null, note: null },
+      h.ownerId,
+    )) as { supplierId: string };
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name: 'LCD Redmi Note 10', code: null, fits: [] },
+      h.ownerId,
+    )) as { itemId: string };
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 4 }] }, h.storeOwnerId);
+    await h.runInventory('setOpeningCost', { itemId, unitCost: 100_000 }, h.ownerId);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2, place: 'stock' }]);
+    // A dearer delivery while they are away: 2 at Rp 100.000 and 2 at Rp 160.000.
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId, qty: 2 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId, qty: 2, unitCost: 160_000 }] },
+      h.storeOwnerId,
+    );
+    const average = async () =>
+      ((await h.queryInventory('itemCost', { itemId }, h.storeOwnerId)).rows[0] as ItemCostRow)
+        .average;
+    expect(await average()).toBe(130_000);
+    const scope = { tenantId: h.tenantId, storeId: h.storeId };
+    const lastIn = async () =>
+      (await h.ownOps()).filter((op) => op.type === 'inventory.stock_received').at(-1)!.entityId;
+    // The server signs that price itself, and the rule takes it from the server alone.
+    const serverPrices = async (movementId: string) => {
+      const price = (await serverStockCost(h.db, scope, movementId))!;
+      const op = {
+        ...(await h.ownOps()).find((candidate) => candidate.entityId === movementId)!,
+        type: 'inventory.stock_costed',
+        entityType: 'inventory_cost',
+        entityId: movementId,
+        userId: SYSTEM_USER,
+        payload: { ...price },
+      } as SignedOperation;
+      await expect(
+        h.checkRule(op, undefined, {
+          holdsPermission: () => Promise.resolve(false),
+          bySystem: true,
+        }),
+      ).resolves.toBeUndefined();
+    };
+
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'refused', lines: [{ itemId, qty: 1 }], note: 'Garansi habis' },
+      h.ownerId,
+    );
+    await serverPrices(await lastIn());
+    expect(await serverStockCost(h.db, scope, await lastIn())).toEqual({
+      itemId,
+      unitCost: 100_000,
+      totalCost: null,
+    });
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'replaced', lines: [{ itemId, qty: 1 }], note: null },
+      h.ownerId,
+    );
+    await serverPrices(await lastIn());
+    expect(await serverStockCost(h.db, scope, await lastIn())).toEqual({
+      itemId,
+      unitCost: 100_000,
+      totalCost: null,
+    });
+  });
+
   const base = {
     qty: 0,
     place: 'stock',

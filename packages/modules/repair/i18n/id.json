@@ -1144,12 +1144,14 @@
     "opnameWaiting": "Stok opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "heldWork": {
-      "title": "Catatan karyawan nonaktif",
+      "title": "Catatan tertahan",
       "count": "{count} catatan",
       "unnamedDevice": "Perangkat tanpa nama",
       "part": "{name} × {qty}",
       "otherChanges": "Lainnya",
       "left": "Nonaktif {time}",
+      "rolesChanged": "Jabatan diubah {time}",
+      "rightsChanged": "Hak jabatan diubah {time}",
       "kind": {
         "repair": "{count} servisan",
         "money": "{count} kas",
@@ -1157,6 +1159,8 @@
         "other": "{count} lainnya"
       },
       "made": "Dari {device}, sebelum dinonaktifkan.",
+      "madeBeforeRoles": "Dari {device}, sebelum jabatannya diubah.",
+      "madeBeforeRights": "Dari {device}, sebelum hak jabatannya diubah.",
       "ask": "Terima catatan ini?",
       "accept": "Terima",
       "decline": "Tolak",
@@ -1170,6 +1174,8 @@
     },
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
+    "onlyLists": "Tidak ada catatan lain yang perlu dicek.",
+    "stillWaiting": "Masih menunggu",
     "col": {
       "what": "Apa",
       "on": "Terkait",
@@ -1254,6 +1260,12 @@
       "price": "Harga servis {amount}",
       "storeFee": "Biaya toko {amount}"
     },
+    "partAfterCancel": {
+      "title": "Sparepart diambil setelah batal",
+      "note": "Kembalikan ke stok atau buka lagi servisannya.",
+      "returned": "Sparepart sudah dikembalikan",
+      "takenAt": "Diambil"
+    },
     "accessoryRemoved": {
       "title": "Kelengkapan dihapus"
     },
@@ -1279,6 +1291,14 @@
       "timeOff": "{minutes} menit",
       "timeOffNote": "Jam di HP tidak cocok dengan waktu diterima",
       "reachedAt": "Diterima"
+    },
+    "kasbonOverpaid": {
+      "title": "Lebih bayar kasbon",
+      "value": "Lebih {amount}",
+      "settled": "Sudah sesuai",
+      "paid": "Bayar kasbon {amount}",
+      "note": "Kembalikan kelebihannya ke karyawan, lalu batalkan pembayaran ini di Gaji.",
+      "someone": "Karyawan"
     },
     "transferLost": {
       "title": "Hilang dalam Kiriman",

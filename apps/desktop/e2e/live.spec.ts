@@ -16,6 +16,9 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { openPlace } from './sidebar.js';
+import { shoot } from './shoot.js';
+
 const ROOT = join(import.meta.dirname, '../../..');
 /** The intake's photo tiles, not its "take them all" button. */
 const TILES = '[data-testid^="repair.desk.intake.photo."]:not([data-testid$=".all"])';
@@ -356,11 +359,11 @@ test('the same phone records the ownership video for a PC without a webcam', asy
   await phone.locator('#rec-start').click();
   await expect(phone.locator('#clock-text')).toContainText('/ 1:00');
   await phone.waitForTimeout(1500);
-  await phone.screenshot({ path: test.info().outputPath('phone-video-recording.png') });
+  await shoot(phone, { path: test.info().outputPath('phone-video-recording.png') });
   await phone.locator('#rec-stop').click();
   await expect(phone.locator('#clip-send')).toBeVisible();
   await expect(phone.locator('#rec-retake')).toBeVisible();
-  await phone.screenshot({ path: test.info().outputPath('phone-video-review.png') });
+  await shoot(phone, { path: test.info().outputPath('phone-video-review.png') });
   await phone.locator('#clip-send').click();
   await expect(pc.getByTestId('desktop.handoff')).toBeHidden();
   await expect(phone.locator('#waiting')).toBeVisible();
@@ -369,7 +372,7 @@ test('the same phone records the ownership video for a PC without a webcam', asy
   await section.getByTestId('repair.desk.intake.video.clip.play').click();
   const player = pc.getByTestId('desktop.videoPlayer');
   await expect(player.getByTestId('desktop.videoPlayer.video')).toHaveAttribute('src', /^blob:/);
-  await pc.screenshot({ path: test.info().outputPath('pc-video-from-phone.png') });
+  await shoot(pc, { path: test.info().outputPath('pc-video-from-phone.png') });
   await player.getByTestId('desktop.videoPlayer.close').click();
   await expect(player).toBeHidden();
 });
@@ -394,7 +397,7 @@ test('the owner blocks a lost PC from Perangkat; it erases itself and asks to be
   // proof), and the block goes through with the session it opens.
   const ask = counter.getByTestId('desktop.approvalAsk');
   await expect(ask).toBeVisible();
-  await counter.screenshot({ path: test.info().outputPath('pc-block-asks-approval-pin.png') });
+  await shoot(counter, { path: test.info().outputPath('pc-block-asks-approval-pin.png') });
   await counter.keyboard.type(APPROVAL_PIN);
   await expect(counter.getByTestId('desktop.approvalAsk.notSet')).toBeVisible({ timeout: 15_000 });
   await counter.getByTestId('desktop.approvalAsk.create').click();
@@ -509,6 +512,7 @@ test('the cashier counts deliveries in on the store PC; only the owner buys', as
   const belanja = counter.getByRole('button', { name: 'Belanja', exact: true });
   // The cashier receives what suppliers deliver: Belanja is there, without ordering or suppliers.
   await expect(counter.getByTestId('repair.desk.board.newIntake')).toBeVisible();
+  await openPlace(counter, 'Barang');
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible({ timeout: 15_000 });
   await expect(counter.getByTestId('purchasing.desk.new')).toHaveCount(0);
@@ -516,6 +520,7 @@ test('the cashier counts deliveries in on the store PC; only the owner buys', as
 
   // The owner orders and keeps the supplier list.
   await signInAs(null, '246802');
+  await openPlace(counter, 'Barang');
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible({ timeout: 15_000 });
   await counter.getByTestId('purchasing.desk.openSuppliers').click();
@@ -534,6 +539,7 @@ test('the cashier counts deliveries in on the store PC; only the owner buys', as
 
   // The cashier again: still no ordering.
   await signInAs('Maria Kambu', '135790');
+  await openPlace(counter, 'Barang');
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible();
   await expect(counter.getByTestId('purchasing.desk.new')).toHaveCount(0);

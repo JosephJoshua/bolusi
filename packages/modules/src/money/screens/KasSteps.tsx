@@ -261,6 +261,16 @@ export function CountCashStep({
           testID={`${testID}.counted`}
         />
       )}
+      {view.outcome === null ? null : (
+        <View style={styles.sum}>
+          <Line
+            label={tm('money.count.outcome')}
+            value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
+            strong
+            testID={`${testID}.outcome`}
+          />
+        </View>
+      )}
       {view.expected === null ? null : (
         <View style={styles.sum}>
           <Line

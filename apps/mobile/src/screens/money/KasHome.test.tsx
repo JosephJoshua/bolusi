@@ -106,15 +106,16 @@ describe('the drawer', () => {
     expect(screen.query('money.count.difference')).toBeNull();
     expect(text(screen, 'money.count.primary')).toContain('Cek hitungan');
     await press(screen, 'money.count.primary');
-    // Checked: now it shows, and a count that is off may be counted once more, blind again.
-    expect(text(screen, 'money.count.expected')).toBe('Rp\u00A0100.000');
-    expect(text(screen, 'money.count.difference')).toBe('Kurang Rp\u00A05.000');
-    await press(screen, 'money.count.recount');
+    // Checked: it says only that the count is off, and it may be counted once more.
+    expect(text(screen, 'money.count.outcome')).toContain('Tidak pas');
     expect(screen.query('money.count.expected')).toBeNull();
+    expect(screen.query('money.count.difference')).toBeNull();
+    await press(screen, 'money.count.recount');
+    expect(screen.query('money.count.outcome')).toBeNull();
     type(screen, 'money.count.counted', '95000');
     await settle();
     await press(screen, 'money.count.primary');
-    expect(text(screen, 'money.count.difference')).toBe('Kurang Rp\u00A05.000');
+    expect(text(screen, 'money.count.outcome')).toContain('Tidak pas');
     // Once only.
     expect(screen.query('money.count.recount')).toBeNull();
     expect(text(screen, 'money.count.primary')).toContain('Simpan hitungan');
@@ -127,9 +128,10 @@ describe('the drawer', () => {
     await press(screen, 'money.count.primary');
 
     expect(text(screen, 'money.kas.lastCount')).toMatch(/^Sudah tutup kas pukul/);
-    // The counter sees the difference waiting, and cannot settle it.
+    // The counter sees a difference waiting, not its size, and cannot settle it.
     expect(text(screen, 'money.kas.differences')).toContain('Menunggu pemilik');
-    expect(text(screen, 'money.kas.differences')).toContain('Kurang Rp\u00A05.000');
+    expect(text(screen, 'money.kas.differences')).toContain('Tidak pas');
+    expect(text(screen, 'money.kas.differences')).not.toContain('Kurang');
   });
 
   test('an owner sees what should be in the drawer up front, and the difference as they type', async () => {

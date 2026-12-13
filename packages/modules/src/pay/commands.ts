@@ -52,6 +52,7 @@ import {
 import { zPayAccount, zPayOutAccount } from './operations.js';
 import { zAttendanceKind, zGraceMinutes, zSpot, zStartMinutes } from './attendance.js';
 import { repaymentAccountOf } from './payout.js';
+import { PAY_REFUSALS } from './rules.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
 
 const zUserId = z.string().min(1);
@@ -378,11 +379,22 @@ export const repayAdvanceInput = z
   .strict();
 export type RepayAdvanceInput = z.input<typeof repayAdvanceInput>;
 
-/** Kasbon paid back into Kas: into the drawer or a bank account. */
-export function repayAdvanceHandler(
+/**
+ * Kasbon paid back into Kas: into the drawer or a bank account, no more than this device reads as
+ * owed. One recorded on a device that had not heard of an installment or a write-off since stands
+ * at the server, the person owed the difference back (advances.ts).
+ */
+export async function repayAdvanceHandler(
   input: z.output<typeof repayAdvanceInput>,
   ctx: CommandContext,
-): CommandHandlerResult<{ repaymentId: string }> {
+): Promise<CommandHandlerResult<{ repaymentId: string }>> {
+  const { balance } = (await ctx.query(kasbonQuery, { userId: input.userId })).rows[0]!;
+  if (input.amount > balance) {
+    throw PAY_REFUSALS.refuseOnDevice('aboveBalance', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'amount', issue: `at most ${Math.max(0, balance)}` },
+    });
+  }
   const repaymentId = ctx.newId();
   const op = ctx.op({
     type: PAY_OP.advanceSettled,

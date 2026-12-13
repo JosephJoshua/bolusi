@@ -17,6 +17,9 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { openPlace } from './sidebar.js';
+import { shoot } from './shoot.js';
+
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'item-pack');
 const LADDER = Object.values(desktopType).map((style) => style.size);
@@ -34,7 +37,7 @@ test.afterEach(async () => {
 
 async function check(name: string): Promise<void> {
   await page.waitForTimeout(250);
-  await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`) });
+  await shoot(page, { path: path.join(ARTIFACTS, `${name}.png`) });
   await expectCleanLayout(
     page,
     {
@@ -98,6 +101,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('inventory.desk.pack')).toHaveCount(0);
 
     // A new supplier bill: the part goes on in packs, its pieces under the count.
+    await openPlace(page, 'Barang');
     await page
       .getByRole('navigation')
       .getByRole('button', { name: 'Belanja', exact: true })

@@ -113,6 +113,7 @@ const source = {
           'Sesi perangkat sudah berakhir. Masuk kembali untuk melanjutkan pengiriman foto.',
         APP_UPDATE_REQUIRED: 'Perbarui aplikasi agar data terbaru dapat diterima.',
       },
+      refusal: { heldForOwner: 'Menunggu keputusan pemilik di Perlu dicek. Jangan dicatat ulang.' },
       rejection: {
         BAD_SIGNATURE: 'Gagal diverifikasi server. Beri tahu pemilik toko.',
         CHAIN_BROKEN:
@@ -1941,6 +1942,7 @@ export const resources = {
             'This device’s session has ended. Sign in again to keep sending photos.',
           APP_UPDATE_REQUIRED: 'Update the app to receive the latest data.',
         },
+        refusal: { heldForOwner: 'Waiting for the owner in Perlu dicek. Do not record it again.' },
         rejection: {
           BAD_SIGNATURE: 'Failed the server check. Tell the store owner.',
           CHAIN_BROKEN:

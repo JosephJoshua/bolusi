@@ -447,6 +447,35 @@ export function createUsersRouter(deps: ServerDeps) {
               ) {
                 throw new IdentityError('LAST_ADMIN_PROTECTED');
               }
+              // Work they did with their old roles that reaches the server only afterwards is the
+              // owner's to take in, as a leaver's is: each store whose roles change keeps the old
+              // ones as a membership that ended now and began again at once (departures.ts).
+              if (target.status === 'active') {
+                const staying = currentStores.filter((s) =>
+                  (body.storeIds ?? currentStores).includes(s),
+                );
+                const before = await db
+                  .selectFrom('userRoles')
+                  .select(['roleId', 'storeId'])
+                  .where('userId', '=', targetUserId)
+                  .execute();
+                const after = new Set(roles.map((role) => role.id));
+                const changed = staying.filter((storeId) => {
+                  const had = new Set(
+                    before
+                      .filter((grant) => grant.storeId === storeId || grant.storeId === null)
+                      .map((grant) => grant.roleId),
+                  );
+                  return had.size !== after.size || [...had].some((id) => !after.has(id));
+                });
+                await recordDepartures(db, {
+                  tenantId,
+                  userId: targetUserId,
+                  storeIds: changed,
+                  at: t,
+                });
+                await closeDepartures(db, { userId: targetUserId, storeIds: changed, at: t });
+              }
               await db.deleteFrom('userRoles').where('userId', '=', targetUserId).execute();
               await writeRoleGrants(
                 db,

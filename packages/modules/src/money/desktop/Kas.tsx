@@ -32,7 +32,7 @@ import {
   useThumbnailState,
   type PlaceOpen,
 } from '../../screen-kit/index.js';
-import type { CostPrefill } from '../cash-forms.js';
+import { countsBlind, type CostPrefill } from '../cash-forms.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import {
@@ -63,7 +63,7 @@ import {
   accountLabel,
   countedLine,
   dayStart,
-  differenceText,
+  waitingDifference,
   factsLine,
   firstCountLine,
   historyLine,
@@ -348,6 +348,7 @@ function DifferenceLine({
   const runtime = useMoneyRuntime();
   const testId = `money.desk.kas.difference.${count.id}`;
   const counter = runtime.nameOf(count.countedBy);
+  const waiting = waitingDifference(count.difference, countsBlind(runtime));
   return (
     // The label, amount and action share the first line; the facts run under the label and amount,
     // so they don't wrap in a narrow column beside the amount (as `Line` lays it out).
@@ -364,11 +365,11 @@ function DifferenceLine({
       <span
         className={[
           'tabular col-start-2 row-start-1 text-right text-body font-semibold',
-          count.difference < 0 ? 'text-danger' : 'text-text',
+          waiting.tone === 'danger' ? 'text-danger' : 'text-text',
         ].join(' ')}
         data-testid={`${testId}.value`}
       >
-        {differenceText(count.difference)}
+        {waiting.text}
       </span>
       <div className="col-start-3 row-span-3 row-start-1">
         {maySettle ? (

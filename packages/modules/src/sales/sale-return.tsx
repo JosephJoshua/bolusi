@@ -10,6 +10,7 @@ import { formatMoney } from '@bolusi/i18n';
 
 import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
+import { standingAsk } from '../approvals/standing.js';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
@@ -198,6 +199,7 @@ export function pickedLine(line: Pick<ReturnPickLine, 'qty' | 'name' | 'damaged'
 
 export function saleReturnStatus(
   sale: Pick<SaleRow, 'settled' | 'cancelled' | 'lines'>,
+  /** What the return counts against the refund limit (approvalBasis `counted`). */
   amount: number,
   own: {
     readonly holds: boolean;
@@ -255,11 +257,12 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     `saleReturnAsks:${saleId}`,
   );
   const loaded = requests.status === 'ready';
-  // Newest first: the latest ask stands for this person, until it is approved.
+  // Newest first: the ask that stands for this person (their own, or another's still waiting),
+  // until it is approved.
   const asks = (loaded ? requests.data : []).filter(
-    (row) => row.mine && row.kind === SALES_APPROVAL_KIND.return,
+    (row) => row.kind === SALES_APPROVAL_KIND.return,
   );
-  const latest = asks[0] ?? null;
+  const latest = standingAsk(asks, SALES_APPROVAL_KIND.return, money.limitOf);
   const request = latest?.status === 'approved' ? null : latest;
   // Once the ask this screen sent is approved, the pieces are back: the form starts over and the
   // step that asked closes, as after taking them at once.
@@ -330,10 +333,28 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   // counted again.
   const backBy = back.lines(amount);
   const late = sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS);
+  // A limited person's return is weighed as the rules weigh it: with what already came off the sale.
+  const weighed = useMoneyQuery(
+    async (rt) =>
+      sale === null || chosen.length === 0 || !holds || limit === null
+        ? amount
+        : ((
+            await rt.approvals.query('approvalBasis', {
+              kind: SALES_APPROVAL_KIND.return,
+              input: { saleId: sale.id, reason: '-', lines: chosen },
+            })
+          ).rows[0]?.counted ?? amount),
+    `saleReturnCounted:${saleId}:${String(returnsDone)}:${JSON.stringify(chosen)}`,
+  );
   const status =
     sale === null
       ? 'unavailable'
-      : saleReturnStatus(sale, amount, { holds, limit, sells, late, lateAllowed }, request);
+      : saleReturnStatus(
+          sale,
+          weighed.status === 'ready' ? weighed.data : amount,
+          { holds, limit, sells, late, lateAllowed },
+          request,
+        );
   const ready = chosen.length > 0 && reason.trim() !== '';
   const set = (itemId: string, change: Partial<{ qty: number; damaged: boolean }>) =>
     setPicked((current) => {

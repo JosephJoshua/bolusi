@@ -38,6 +38,7 @@ import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
+import { readOverpaidKasbon, type OverpaidKasbon } from '../pay/kasbon-flags.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
 import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
 import { clockFarCopy } from '../pay/attendance-view.js';
@@ -67,10 +68,12 @@ import {
   readBelowList,
   readCancelFeesLow,
   readNoRepairType,
+  readPartsAfterCancel,
   type AccessoryRemoval,
   type BelowListTicket,
   type CancelFeeLow,
   type NoRepairTypeTicket,
+  type PartAfterCancel,
 } from './below-list-flags.js';
 import { marginDetail, marginPart, readMarginFlags, type MarginFlag } from './price-margins.js';
 import { tn, type RepairKey } from './i18n.js';
@@ -268,10 +271,12 @@ export const FLAGGED_KINDS = [
   'price',
   'noRepairType',
   'cancelFee',
+  'partAfterCancel',
   'accessory',
   'order',
   'billPrice',
   'clock',
+  'kasbonOverpaid',
   'transferLost',
   'arrivalVoided',
   'arrivedLate',
@@ -691,6 +696,47 @@ function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
  * Accessories taken off a servisan's list: which, warning-coloured as what went wrong would be, the
  * servisan, the reason given, then who removed them and when.
  */
+/**
+ * A part taken for a servisan after another device cancelled it: the parts still out on it, the
+ * servisan, what to do (warning-coloured), then who took it and when.
+ */
+function partAfterCancelRow(taken: PartAfterCancel, readAt: number): FlaggedRow {
+  const { conflictId, ticket, parts, by, at } = taken;
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at,
+    line: {
+      what:
+        parts.length === 0
+          ? tn('repair.attention.partAfterCancel.returned')
+          : parts.map((part) => `${part.name}\u00a0×${String(part.out)}`).join(', '),
+      value: null,
+      on: ticketLine(ticket),
+      note: tn('repair.attention.partAfterCancel.note'),
+      noteWarns: true,
+      meta: metaLine(by, at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      ...(ticket.cancelledAt === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.fact.cancelledAt'),
+              value: wholeDateTime(ticket.cancelledAt),
+            },
+          ]),
+      { label: tn('repair.attention.partAfterCancel.takenAt'), value: wholeDateTime(at) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
 function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
   const { conflictId, ticket, removed, by, at, reason } = removal;
   return {
@@ -842,6 +888,45 @@ function clockRow(
           ]
         : []),
       ...copy.facts,
+    ],
+  };
+}
+
+/**
+ * Kasbon paid back beyond what was handed out: whose, and how much the store owes them now; under it
+ * what to do: give it back and cancel the payment in Gaji. Who took it and when are its facts.
+ */
+function kasbonOverpaidRow(
+  { conflictId, repayment, detectedAt }: OverpaidKasbon,
+  readAt: number,
+): FlaggedRow {
+  const over = Math.max(0, -repayment.balance);
+  const name = repayment.name ?? tn('repair.attention.kasbonOverpaid.someone');
+  return {
+    conflictId,
+    entityId: repayment.id,
+    label: name,
+    photo: null,
+    at: repayment.createdAt,
+    line: {
+      what: name,
+      value:
+        over > 0
+          ? tn('repair.attention.kasbonOverpaid.value', { amount: formatMoney(over) })
+          : tn('repair.attention.kasbonOverpaid.settled'),
+      on: tn('repair.attention.kasbonOverpaid.paid', { amount: formatMoney(repayment.amount) }),
+      ...(over > 0
+        ? { note: tn('repair.attention.kasbonOverpaid.note'), noteWarns: true as const }
+        : { note: null }),
+      meta: metaLine(repayment.createdByName, repayment.createdAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(repayment.createdAt) },
+      { label: tn('repair.attention.fact.arrivedAt'), value: wholeDateTime(detectedAt) },
+      ...(repayment.createdByName === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: repayment.createdByName }]),
     ],
   };
 }
@@ -1004,10 +1089,12 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     price,
     noRepairType,
     cancelFee,
+    partAfterCancel,
     accessory,
     order,
     billPrice,
     clock,
+    kasbon,
     transfers,
     arrivedLate,
   ] = await Promise.all([
@@ -1020,6 +1107,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readBelowList(rt, rt.conflicts),
     readNoRepairType(rt, rt.conflicts),
     readCancelFeesLow(rt, rt.conflicts),
+    readPartsAfterCancel(rt, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readOverDeliveries(rt.purchasing, rt.conflicts)
@@ -1028,6 +1116,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       ? readRepricedDeliveries(rt.purchasing, rt.conflicts)
       : null,
     readFarClocks(rt.pay, rt.conflicts),
+    readOverpaidKasbon(rt.pay, rt.conflicts),
     readFlaggedTransfers(rt.inventory, rt.conflicts),
     readArrivedLate(rt, rt.conflicts),
   ]);
@@ -1056,6 +1145,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((cancelFee ?? []).map((low) => cancelFeeRow(low, now))),
     },
     {
+      kind: 'partAfterCancel',
+      rows: byTime((partAfterCancel ?? []).map((taken) => partAfterCancelRow(taken, now))),
+    },
+    {
       kind: 'accessory',
       rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
     },
@@ -1065,6 +1158,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((billPrice ?? []).map((delivery) => billPriceRow(delivery, now))),
     },
     { kind: 'clock', rows: byTime((clock ?? []).map((far) => clockRow(far, now))) },
+    {
+      kind: 'kasbonOverpaid',
+      rows: byTime((kasbon ?? []).map((over) => kasbonOverpaidRow(over, now))),
+    },
     {
       kind: 'transferLost',
       rows: byTime((transfers?.lost ?? []).map((one) => transferRow(one, now))),
@@ -1486,11 +1583,13 @@ export const ATTENTION_SECTIONS = [
   'price',
   'noRepairType',
   'cancelFee',
+  'partAfterCancel',
   'margins',
   'accessory',
   'order',
   'billPrice',
   'clock',
+  'kasbonOverpaid',
   'transferLost',
   'arrivalVoided',
   'arrivedLate',
@@ -1513,11 +1612,13 @@ export const ATTENTION_SECTION_COPY: Readonly<
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
   noRepairType: { title: 'repair.attention.noRepairType.title', id: 'noRepairType' },
   cancelFee: { title: 'repair.attention.cancelFeeLow.title', id: 'cancelFeeLow' },
+  partAfterCancel: { title: 'repair.attention.partAfterCancel.title', id: 'partAfterCancel' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
   clock: { title: 'repair.attention.clockFar.title', id: 'clockFar' },
+  kasbonOverpaid: { title: 'repair.attention.kasbonOverpaid.title', id: 'kasbonOverpaid' },
   transferLost: { title: 'repair.attention.transferLost.title', id: 'transferLost' },
   arrivalVoided: { title: 'repair.attention.arrivalVoided.title', id: 'arrivalVoided' },
   arrivedLate: { title: 'repair.attention.arrivedLate.title', id: 'arrivedLate' },

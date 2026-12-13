@@ -199,15 +199,24 @@ export function createApprovalQueries(kinds: ApprovalKinds) {
     handler: async (
       input: z.infer<typeof approvalBasisInput>,
       qctx: Qctx,
-    ): Promise<QueryPage<{ readonly basis: string; readonly amount: number } | null>> => {
+    ): Promise<
+      QueryPage<{
+        readonly basis: string;
+        readonly amount: number;
+        /** What deciding it counts against a limit, with what its record already had taken off. */
+        readonly counted: number;
+      } | null>
+    > => {
       const kind = kindOf(kinds, input.kind);
       const parsed = kind.input.parse(input.input) as never;
       const basis = await kind.basis(asNever(qctx), scopeOf(qctx), parsed);
       const amount = await kind.amount(asNever(qctx), scopeOf(qctx), parsed);
-      return {
-        rows: [basis === null || amount === null ? null : { basis, amount }],
-        nextCursor: null,
-      };
+      if (basis === null || amount === null) return { rows: [null], nextCursor: null };
+      const counted =
+        kind.counted === undefined
+          ? amount
+          : await kind.counted(asNever(qctx), scopeOf(qctx), parsed);
+      return { rows: [{ basis, amount, counted }], nextCursor: null };
     },
   } as const;
 

@@ -15,6 +15,7 @@ import {
 
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
+import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'kas-carts');
@@ -33,7 +34,7 @@ test.afterEach(async () => {
 
 async function check(name: string): Promise<void> {
   await page.waitForTimeout(250);
-  await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`) });
+  await shoot(page, { path: path.join(ARTIFACTS, `${name}.png`) });
   await expectCleanLayout(
     page,
     {

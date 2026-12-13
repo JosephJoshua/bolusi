@@ -42,11 +42,11 @@ test('a count checked and left is saved: opened again, it shows the same figure 
   await fill(page, 'money.count.counted', '0');
   await tap(page, 'money.count.primary');
   await expect(page.getByTestId('money.count.recount')).toBeVisible();
-  // Backed out once the drawer's figure showed: nothing typed is lost, so no question is asked.
+  // Backed out once the check said it was off: nothing typed is lost, so no question is asked.
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await expect(page.getByTestId('money.kas.count')).toBeVisible();
   await tap(page, 'money.kas.count');
-  // Opened again: the 0 stays, the difference shows, and it may only be counted again.
+  // Opened again: the 0 stays, it reads as off, and it may only be counted again.
   await expect(page.getByTestId('money.count.countedValue')).toContainText('Rp 0');
   await expect(page.getByTestId('money.count.recount')).toBeVisible();
   // Said under the figure: when it was counted, beside counting again.

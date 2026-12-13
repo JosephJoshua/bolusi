@@ -189,6 +189,8 @@ export interface OpnameSheetLine {
   /** Sent back: counted again by someone other than `recountFrom`. */
   readonly recount: boolean;
   readonly recountFrom: string | null;
+  /** Whose count was sent back: they count it no more in this opname, the recount done or not. */
+  readonly sentBackFrom: string | null;
 }
 
 /** A part's line on the count sheet, from the opname's counts: blind, never what it should have. */
@@ -219,6 +221,7 @@ export function toSheetLine(
     countedAt: counts.stock.get(item.id)?.countedAt ?? null,
     recount,
     recountFrom: recount ? (recounts.get(item.id)?.fromUser ?? null) : null,
+    sentBackFrom: recounts.get(item.id)?.fromUser ?? null,
   };
 }
 

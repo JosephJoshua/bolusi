@@ -1092,9 +1092,9 @@ describe('monthly pay', () => {
     expect(await refusal({ deduction: 0, repaymentId: null, paid: 3_500_000 })).toBe(
       'pay.refusal.paidNotTotal',
     );
-    expect(await refusal({ deduction: 1_000_001, paid: 2_179_999 })).toBe(
-      'pay.refusal.aboveBalance',
-    );
+    // An installment beyond the kasbon, read on a phone that had not heard of a repayment since,
+    // stands: the pay was handed over less it, and the person is owed the difference back.
+    expect(await refusal({ deduction: 1_000_001, paid: 2_179_999 })).toBeNull();
     expect(
       await refusal({ userId: h.storeOwnerId, deduction: 0, repaymentId: null, paid: 3_180_000 }),
     ).toBe('pay.refusal.self');

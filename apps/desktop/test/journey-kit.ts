@@ -76,6 +76,15 @@ export class JourneyRig {
   #lane: LaneCredentials | undefined;
   readonly devices: Device[] = [];
 
+  constructor(
+    private readonly options: {
+      /** Per-device request caps for a journey that syncs far faster than a real shop. */
+      readonly deviceRateLimits?: NonNullable<
+        Parameters<typeof startHarnessServer>[0]
+      >['deviceRateLimits'];
+    } = {},
+  ) {}
+
   get running(): RunningHarnessServer {
     return this.#running!;
   }
@@ -93,6 +102,9 @@ export class JourneyRig {
       wallClock: true,
       port: 0,
       systemKeyStore: systemSignerKeyStore(systemSecrets),
+      ...(this.options.deviceRateLimits === undefined
+        ? {}
+        : { deviceRateLimits: this.options.deviceRateLimits }),
     });
     this.#lane = await provisionLaneOwner(this.#running.server, (tenantId, seed) =>
       systemSecrets.set(tenantId, seed),
@@ -308,8 +320,32 @@ export async function signature(device: Device): Promise<MediaRef> {
 
 /** Open a decision session for the person signed in on `device`, as the approval prompt does. */
 export async function approve(device: Device): Promise<string> {
-  return device.call<string>('session.openDecision', await activeUser(device), OWNER_APPROVAL);
+  const opened = await device.call<string>(
+    'session.openDecision',
+    await activeUser(device),
+    OWNER_APPROVAL,
+  );
+  // What an owner reads beyond the device (supplier bills) comes down after their PIN opens, in one
+  // pull, and their screens wait for it before anything can be done with it. A command run before
+  // it is here is refused as not on this device, so a journey waits as the screens do. The
+  // approval is checked online, so the pull can always finish.
+  const permissions = (await device.state()).session?.permissions ?? [];
+  if (opened === 'opened' && permissions.includes(OWNER_EXTRA_READ)) {
+    await until(
+      () =>
+        read(device, 'purchasing', 'listBills', {}).then(
+          () => true,
+          () => false,
+        ),
+      (here) => here,
+      `${device.name} to hold what the owner reads beyond it`,
+    );
+  }
+  return opened;
 }
+
+/** A read only an owner's own pull brings to a shop device (least-privilege sync). */
+const OWNER_EXTRA_READ = 'purchasing.bills';
 
 /** Nothing this device sent was refused or set aside by the server. */
 export async function expectNothingRefused(device: Device): Promise<void> {

@@ -36,6 +36,7 @@ function sheetLine(over: Partial<OpnameSheetLine> & { itemId: string; name: stri
     countedAt: null,
     recount: false,
     recountFrom: null,
+    sentBackFrom: null,
     ...over,
   } satisfies OpnameSheetLine;
 }
@@ -83,10 +84,18 @@ describe('count boxes', () => {
   });
 
   test('a part sent back is counted again by someone other than who counted it', () => {
-    const line = sheetLine({ itemId: 'x', name: 'x', recount: true, recountFrom: 'u-1' });
+    const line = sheetLine({
+      itemId: 'x',
+      name: 'x',
+      recount: true,
+      recountFrom: 'u-1',
+      sentBackFrom: 'u-1',
+    });
     expect(countBlocked(line, 'u-1')).toBe(true);
     expect(countBlocked(line, 'u-2')).toBe(false);
-    expect(countBlocked({ ...line, recount: false }, 'u-1')).toBe(false);
+    // Recounted by someone else: whose count was sent back still counts it no more, as the rule says.
+    expect(countBlocked({ ...line, recount: false, recountFrom: null }, 'u-1')).toBe(true);
+    expect(countBlocked(sheetLine({ itemId: 'y', name: 'y' }), 'u-1')).toBe(false);
   });
 });
 
@@ -137,7 +146,7 @@ describe('the sheet', () => {
   });
 
   test('the next part to count follows the list and skips one sent back from this person', () => {
-    const lines = [...LINES.slice(0, 2), { ...LINES[2]!, recountFrom: 'u-1' }];
+    const lines = [...LINES.slice(0, 2), { ...LINES[2]!, recountFrom: 'u-1', sentBackFrom: 'u-1' }];
     expect(nextCountable(lines, 'b1', 'u-2')?.itemId).toBe('l1');
     expect(nextCountable(lines, 'l1', 'u-2')?.itemId).toBe('l2');
     // Sent back from u-1: someone else counts it, so u-1 has nothing after l1.

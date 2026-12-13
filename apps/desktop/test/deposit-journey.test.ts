@@ -369,3 +369,79 @@ test('a deposit spent twice offline keeps both sales and leaves the customer owi
     ),
   ).toEqual([]);
 }, 300_000);
+
+test('a deposit given back on one PC while another spends it keeps both and the customer owes the rest', async () => {
+  const { lane } = rig;
+  const owner = lane.ownerUserId;
+  const CHARGER = 85_000;
+  const TAKEN = 100_000;
+
+  const front = await rig.openDevice('PC Depan 2');
+  await waitForPeople(front);
+  await settle(front);
+  await signIn(front, owner, lane.pin);
+  await settle(front);
+  expect(await approve(front)).toBe('opened');
+  const at = (device: Device, module: string) => act(device, module);
+  const { itemId: charger } = (await at(front, 'inventory')('addItem', {
+    name: 'Charger Robot 20W',
+    code: null,
+    fits: [],
+  })) as { itemId: string };
+  await at(front, 'inventory')('countStock', {
+    counts: [{ itemId: charger, counted: 5 }],
+    note: null,
+  });
+  const categories = await read(front, 'sales', 'priceCategories', {});
+  const umum = categories.find((row) => row['isUmum'] === true) ?? categories[0]!;
+  await at(front, 'sales')('setPrices', {
+    itemId: charger,
+    prices: [{ categoryId: umum['id'], price: CHARGER }],
+  });
+  const { customerId } = (await at(front, 'sales')('addSaleCustomer', {
+    name: 'Marthen Kafiar',
+    phone: '0812-7788-9900',
+  })) as { customerId: string };
+  const deposit = { kind: 'customer_deposit', id: customerId, label: 'Titipan' };
+  await at(front, 'money')('receivePayments', {
+    document: deposit,
+    payments: [{ account: 'cash', amount: TAKEN, tendered: TAKEN }],
+  });
+  await settle(front);
+
+  const back = await rig.openDevice('PC Belakang 2');
+  await waitForPeople(back);
+  await settle(back);
+  await signIn(back, owner, lane.pin);
+  await settle(back);
+  expect(await approve(back)).toBe('opened');
+
+  // The front counter loses the internet and hands the whole deposit back in cash...
+  await front.setOnline(false);
+  await at(front, 'money')('refund', {
+    document: deposit,
+    account: 'cash',
+    amount: TAKEN,
+    reason: 'Diambil pelanggan',
+    reference: null,
+  });
+  // ...while the back counter, online, sells the customer a charger from the same deposit.
+  await at(back, 'sales')('recordSale', {
+    customerId,
+    lines: [{ itemId: charger, qty: 1 }],
+    payments: [{ account: 'customer_deposits', amount: CHARGER, depositOf: customerId }],
+  });
+  await settle(back);
+  await front.setOnline(true);
+  await settle(front);
+  await settle(back);
+
+  // The cash went out and the charger went home: both stand, and the customer owes the charger.
+  await expectNothingRefused(front);
+  await expectNothingRefused(back);
+  for (const device of [front, back]) {
+    expect(
+      (await read(device, 'sales', 'customerTerms', { customerIds: [customerId] }))[0],
+    ).toMatchObject({ deposit: 0, bonOwed: CHARGER });
+  }
+}, 300_000);

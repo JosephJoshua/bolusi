@@ -90,7 +90,7 @@ export function SettleStep({
                     value={back}
                     onChange={(qty) => set('back', line.itemId, qty)}
                     min={0}
-                    max={open - lost}
+                    max={open}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
                     testID={`${testID}.line.${line.itemId}.back`}
@@ -100,7 +100,7 @@ export function SettleStep({
                     value={lost}
                     onChange={(qty) => set('lost', line.itemId, qty)}
                     min={0}
-                    max={open - back}
+                    max={open}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
                     testID={`${testID}.line.${line.itemId}.lost`}

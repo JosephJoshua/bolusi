@@ -61,10 +61,10 @@ import {
   sealDecisionSessions,
   type DecisionProofs,
 } from './steps/decision.js';
-import { asTheyWere, departureHolding, holdOp } from './steps/departed.js';
+import { asTheyWere, departureHolding, HELD_FOR_OWNER_REASON, holdOp } from './steps/departed.js';
 import { checkPermission, createAuthorLookup } from './steps/permission.js';
 import type { Departure } from '../identity/departures.js';
-import { checkRules } from './steps/rules.js';
+import { checkRules, deviceKnewUntil } from './steps/rules.js';
 import { classifySchema } from './steps/schema.js';
 import { checkScope, createScopeLookup, visitsAnotherStore } from './steps/scope.js';
 import { verifyPushedSignature } from './steps/signature.js';
@@ -91,6 +91,7 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
       'lastSeq',
       'lastHash',
       'lastSyncAt',
+      'lastPullCursor',
       'personalUserId',
     ])
     .where('id', '=', deviceId)
@@ -107,6 +108,7 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
     lastSeq: Number(row.lastSeq),
     lastHash: row.lastHash,
     lastSyncAt: row.lastSyncAt === null ? null : Number(row.lastSyncAt),
+    lastPullCursor: Number(row.lastPullCursor),
     personalUserId: row.personalUserId,
   };
 }
@@ -222,6 +224,9 @@ async function judgeBatch(
       throw new Error(`push for unknown device ${identity.deviceId}`);
     }
 
+    // What the device had pulled before this push, for rules weighing what it could have known.
+    const knewUntil = await deviceKnewUntil(db, device, deps.now());
+
     // Revoked device: every op received after revocation → DEVICE_REVOKED (05 §8, receipt-time
     // cut, api/02-auth §7.2). No anomaly rows of tamper kinds; nothing allocated or inserted.
     // A held op was received before any revocation (it was refused then, for another reason).
@@ -255,6 +260,8 @@ async function judgeBatch(
     );
 
     const results: PushOpResult[] = [];
+    /** Ops of this batch kept for the owner (departed.ts). */
+    const heldNow = new Set<string>();
     /** The ops this batch accepted, in acceptance order — conflict detection's input (01 §8.2). */
     const accepted: SignedOperation[] = [];
     /** Significant conflicts, for the POST-COMMIT hook (03 §7). Collected, never fired, in here. */
@@ -460,13 +467,20 @@ async function judgeBatch(
         departure === undefined ? authors : asTheyWere(db, identity.tenantId, authors, departure);
       const permission = await checkPermission(op, device, deps.registry, author);
       if (permission !== null) {
-        // Refused only because its author left, and made before they did: kept for the owner.
+        // Refused only because its author left, or the owner changed their roles or what one of
+        // them may do, after they made it (identity/departures.ts): kept for the owner.
         const holding =
-          held === null && permission.departed === true
-            ? await departureHolding(db, op, device, deps.registry, authors)
-            : null;
-        await refuse(op, 'PERMISSION_DENIED', permission.reason);
-        if (holding !== null) await holdOp(db, op, device, deps.now());
+          held === null ? await departureHolding(db, op, device, deps.registry, authors) : null;
+        // A held op tells its device so, so its author does not record it a second time.
+        await refuse(
+          op,
+          'PERMISSION_DENIED',
+          holding === null ? permission.reason : HELD_FOR_OWNER_REASON,
+        );
+        if (holding !== null) {
+          await holdOp(db, op, device, deps.now());
+          heldNow.add(op.id);
+        }
         return;
       }
       // An op written into another store from a shared device (a store visit) is taken only with
@@ -480,7 +494,7 @@ async function judgeBatch(
       const rules = await checkRules(
         db,
         op,
-        device,
+        { ...device, knewUntil },
         deps.registry,
         author,
         deps.crypto,
@@ -683,6 +697,19 @@ async function judgeBatch(
         halted = before.halted;
         const why = failed !== null ? `${UNIT_REFUSED_REASON}: ${failed}` : UNIT_INCOMPLETE_REASON;
         for (const op of span) await processOp(op, carried.has(op.id) ? null : why);
+      }
+      // A unit stands or falls whole for the owner too: when one of its ops is kept for them, every
+      // op of the command refused with it (a sale's payment, which its author may still take) waits
+      // beside it, so the owner takes the change in whole.
+      if (span.some((op) => heldNow.has(op.id))) {
+        const refusedIds = new Set(
+          results.slice(before.results).flatMap((r) => (r.status === 'rejected' ? [r.id] : [])),
+        );
+        for (const op of span) {
+          if (heldNow.has(op.id) || !refusedIds.has(op.id)) continue;
+          await holdOp(db, op, device, deps.now());
+          heldNow.add(op.id);
+        }
       }
       await sql`RELEASE SAVEPOINT push_unit`.execute(db);
     }

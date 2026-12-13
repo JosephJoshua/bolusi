@@ -80,7 +80,7 @@ import {
   repairedDoneKey,
 } from '../flows.js';
 import { flaggedMissing } from '../phone-check.js';
-import { useTicketPage, waitingCancel } from '../ticket-page.js';
+import { useTicketPage, waitingCancel, waitingKinds } from '../ticket-page.js';
 import {
   TICKET_DONE_KEY,
   lineCaption,
@@ -229,6 +229,8 @@ export function TicketPane({
     offersClaim: onStartClaim !== undefined,
     reviewLink,
     uncollectedLimit: limitDays,
+    waitingAsks:
+      query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
   });
   const stale = openStepStale(step, ticket, can, runtime.userId, now(), limitDays);
 

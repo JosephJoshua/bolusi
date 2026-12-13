@@ -62,6 +62,9 @@ export function createApprovalCommands(kinds: ApprovalKinds, queries: Queries) {
       throw new DomainError('ENTITY_NOT_FOUND', { ...target });
     }
     const requestId = ctx.newId();
+    // An ask for a step the record no longer allows would wait for an approval that cannot run:
+    // the decision's own command judges the step now, and what it would write is dropped.
+    if (kind.handler !== undefined) await kind.handler(parsed.data as never, ctx);
     return {
       ops: [
         ctx.op({

@@ -272,6 +272,8 @@ export const MONEY_KEYS = [
   'money.moveKind.transfer',
   'money.count.counted',
   'money.count.difference',
+  'money.count.outcome',
+  'money.count.off',
   'money.count.firstCountedWas',
   'money.count.finalCounted',
   'money.count.note',

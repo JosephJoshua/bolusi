@@ -61,6 +61,7 @@ import {
   useAskedText,
   useStaffName,
   whenText,
+  kasbonFact,
 } from '../statement-view.js';
 
 // ── one person ─────────────────────────────────────────────────────────────────────────────────
@@ -496,11 +497,7 @@ function KasbonSection({
       ) : (
         <>
           <FactGrid>
-            <Fact
-              label={tpay('pay.person.kasbon')}
-              value={formatMoney(kasbon.balance)}
-              testID={`${testID}.balance`}
-            />
+            <Fact {...kasbonFact(kasbon.balance)} testID={`${testID}.balance`} />
             {kasbon.balance > 0 ? (
               <Fact
                 label={tpay('pay.person.installment')}
