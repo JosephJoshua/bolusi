@@ -66,9 +66,7 @@ test('the owner sees it in Perlu dicek and approves it on Perangkat', async () =
     .getByRole('navigation', { name: 'Menu utama' })
     .getByRole('button', { name: 'Beranda' })
     .click();
-  const notice = ownerPage
-    .getByTestId('repair.desk.attention.browsers')
-    .getByRole('button', { name: new RegExp(`Diminta ${manager.name}`) });
+  const notice = ownerPage.getByTestId('repair.desk.attention.browsers');
   await expect(notice).toBeVisible({ timeout: 30_000 });
   await shot(ownerPage, 'request-3a-perlu-dicek');
   await notice.click();

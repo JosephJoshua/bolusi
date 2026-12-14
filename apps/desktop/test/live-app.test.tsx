@@ -309,14 +309,13 @@ describe('the PC over the offline core', () => {
       blocked: [],
     });
     renderApp();
-    const row = await screen.findByTestId('repair.desk.attention.browsers.r-1');
-    expect(row.textContent).toContain('Chrome di Windows');
-    expect(row.textContent).toContain('Diminta Rina');
-    expect(screen.getByTestId('repair.desk.attention.browsers').textContent).toContain(
-      'Browser baru',
+    const link = await screen.findByTestId('repair.desk.attention.browsers');
+    expect(link.textContent).toBe('Browser baru1');
+    expect(screen.getByTestId('repair.desk.attention.lists').textContent).toContain(
+      'Masih menunggu',
     );
     expect(screen.queryByTestId('repair.desk.attention.empty')).toBeNull();
-    fireEvent.click(row);
+    fireEvent.click(link);
     expect(await screen.findByTestId('desktop.settings.devices')).toBeTruthy();
   });
 

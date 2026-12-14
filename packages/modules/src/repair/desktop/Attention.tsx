@@ -68,7 +68,6 @@ import type { MediaRef } from '@bolusi/schemas';
 import type { IntakeDraft } from '../flows.js';
 import { useMarginAnswers } from '../price-margins.js';
 import { HeldWorkPanel } from './HeldWorkPanel.js';
-import { WaitingBrowsersPanel } from './WaitingBrowsersPanel.js';
 import { MarginPane } from './MarginPane.js';
 import { TicketPane } from './TicketPane.js';
 
@@ -241,6 +240,78 @@ export function AttentionPage({
   const section =
     current === null ? TEST_ID : `${TEST_ID}.${ATTENTION_SECTION_COPY[current.section].id}s`;
 
+  // "Juga menunggu": what waits elsewhere, each opening its own place, browsers waiting on
+  // Perangkat among them. One line, so the table above keeps its height on a short window.
+  const waitingNav = (): React.JSX.Element | null =>
+    lists.length === 0 && waiting.length === 0 ? null : (
+      <nav
+        aria-label={tn(
+          current === null ? 'repair.attention.stillWaiting' : 'repair.attention.elsewhere',
+        )}
+        // One line beside an open pane, scrolling sideways like the table's toolbar, so it never
+        // stands taller than the pane's action bar.
+        data-scroll-x="row"
+        className={`flex items-center gap-6 overflow-x-auto whitespace-nowrap px-6 py-3 ${current === null ? '' : 'border-t border-border'} [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]`}
+        data-testid={`${TEST_ID}.lists`}
+      >
+        <span className="shrink-0 text-small font-semibold text-text-muted">
+          {tn(current === null ? 'repair.attention.stillWaiting' : 'repair.attention.elsewhere')}
+        </span>
+        {lists
+          .filter((list) => !visiting || VISIT_DECIDES.has(list.key))
+          .map((list) => (
+            <button
+              key={list.key}
+              type="button"
+              onClick={() => onOpenList(list.key)}
+              className="flex min-h-8 shrink-0 items-center gap-2 rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+              data-testid={`${TEST_ID}.list.${list.key}`}
+            >
+              {tn(ATTENTION_COUNT_KEY[list.key])}
+              {/* The same count badge as the tabs above, so the screen counts one way. */}
+              <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
+                {list.count}
+              </span>
+            </button>
+          ))}
+        {waiting.length === 0 || browsers === undefined ? null : (
+          // Approved on Perangkat, where its confirmation lives.
+          <button
+            type="button"
+            onClick={browsers.onOpen}
+            className="flex min-h-8 shrink-0 items-center gap-2 rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+            data-testid={`${TEST_ID}.browsers`}
+          >
+            {t('auth.devices.attentionSection')}
+            <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
+              {waiting.length}
+            </span>
+          </button>
+        )}
+        {atStore.length === 0 ? null : (
+          // Worked on with hands at that store, on its own devices: said once, counted only.
+          <span
+            className="flex shrink-0 items-center gap-6 text-body text-text-muted"
+            data-testid={`${TEST_ID}.atStore`}
+          >
+            <span className="text-small font-semibold">{tn('repair.attention.atStore')}</span>
+            {atStore.map((list) => (
+              <span
+                key={list.key}
+                className="flex min-h-8 items-center gap-2"
+                data-testid={`${TEST_ID}.list.${list.key}`}
+              >
+                {tn(ATTENTION_COUNT_KEY[list.key])}
+                <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold">
+                  {list.count}
+                </span>
+              </span>
+            ))}
+          </span>
+        )}
+      </nav>
+    );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader title={tn('repair.attention.title')}>
@@ -262,16 +333,15 @@ export function AttentionPage({
       <div className="flex min-h-0 flex-1 flex-col @container">
         <div className={listPaneGrid(shownOpen !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
-            {browsers === undefined ? null : (
-              <WaitingBrowsersPanel waiting={waiting} onOpen={browsers.onOpen} testId={TEST_ID} />
-            )}
             <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
             {query.status !== 'ready' ? (
               <QueryPanel query={query} onRetry={reload}>
                 {() => null}
               </QueryPanel>
             ) : attentionEmpty(query.data, refused) ? (
-              heldShown ? null : (
+              heldShown ? (
+                waitingNav()
+              ) : (
                 <StatePanel
                   icon={ClipboardCheck}
                   title={tn('repair.attention.empty')}
@@ -404,68 +474,7 @@ export function AttentionPage({
                     </section>
                   </>
                 )}
-                {lists.length === 0 ? null : (
-                  <nav
-                    aria-label={tn(
-                      current === null
-                        ? 'repair.attention.stillWaiting'
-                        : 'repair.attention.elsewhere',
-                    )}
-                    // One line beside an open pane, scrolling sideways like the table's toolbar, so it never
-                    // stands taller than the pane's action bar.
-                    data-scroll-x="row"
-                    className={`flex items-center gap-6 overflow-x-auto whitespace-nowrap px-6 py-3 ${current === null ? '' : 'border-t border-border'} [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]`}
-                    data-testid={`${TEST_ID}.lists`}
-                  >
-                    <span className="shrink-0 text-small font-semibold text-text-muted">
-                      {tn(
-                        current === null
-                          ? 'repair.attention.stillWaiting'
-                          : 'repair.attention.elsewhere',
-                      )}
-                    </span>
-                    {lists
-                      .filter((list) => !visiting || VISIT_DECIDES.has(list.key))
-                      .map((list) => (
-                        <button
-                          key={list.key}
-                          type="button"
-                          onClick={() => onOpenList(list.key)}
-                          className="flex min-h-8 shrink-0 items-center gap-2 rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                          data-testid={`${TEST_ID}.list.${list.key}`}
-                        >
-                          {tn(ATTENTION_COUNT_KEY[list.key])}
-                          {/* The same count badge as the tabs above, so the screen counts one way. */}
-                          <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
-                            {list.count}
-                          </span>
-                        </button>
-                      ))}
-                    {atStore.length === 0 ? null : (
-                      // Worked on with hands at that store, on its own devices: said once, counted only.
-                      <span
-                        className="flex shrink-0 items-center gap-6 text-body text-text-muted"
-                        data-testid={`${TEST_ID}.atStore`}
-                      >
-                        <span className="text-small font-semibold">
-                          {tn('repair.attention.atStore')}
-                        </span>
-                        {atStore.map((list) => (
-                          <span
-                            key={list.key}
-                            className="flex min-h-8 items-center gap-2"
-                            data-testid={`${TEST_ID}.list.${list.key}`}
-                          >
-                            {tn(ATTENTION_COUNT_KEY[list.key])}
-                            <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold">
-                              {list.count}
-                            </span>
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                  </nav>
-                )}
+                {waitingNav()}
               </>
             )}
           </div>
