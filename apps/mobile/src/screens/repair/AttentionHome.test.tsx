@@ -6,7 +6,7 @@ import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/screens';
 import type { PlaceOpen } from '@bolusi/modules/screen-kit';
-import { tn, type HeldWorkPort } from '@bolusi/modules/repair/screens';
+import { tn, type HeldWorkPort, type WaitingBrowsersPort } from '@bolusi/modules/repair/screens';
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -46,8 +46,10 @@ function Places({
   openRequestId,
   onOpenedRequest,
   heldWork,
+  browsers,
 }: {
   readonly heldWork?: HeldWorkPort;
+  readonly browsers?: WaitingBrowsersPort;
   readonly harness: RepairHarness;
   readonly userId: string;
   readonly refused?: number;
@@ -78,6 +80,7 @@ function Places({
           onOpenSyncStatus={vi.fn()}
           openRequestId={openRequestId}
           heldWork={heldWork}
+          browsers={browsers}
           {...(onOpenedRequest === undefined ? {} : { onOpenedRequest })}
         />
       ) : null}
@@ -105,6 +108,7 @@ async function mount(
     readonly openRequestId?: string;
     readonly onOpenedRequest?: () => void;
     readonly heldWork?: HeldWorkPort;
+    readonly browsers?: WaitingBrowsersPort;
   } = {},
 ) {
   ensureRepairCatalog();
@@ -312,5 +316,53 @@ describe('Catatan tertahan', () => {
     await press(screen, 'attention.heldWork.declineAsk.confirm');
     expect(held.decide).toHaveBeenCalledExactlyOnceWith(GROUP, 'decline');
     expect(await waitUntil(() => screen.query(ROW) === null)).toBe(true);
+  });
+});
+
+describe('Browsers waiting for approval', () => {
+  const asked = (names: readonly string[]) => ({
+    waiting: names.map((name, n) => ({
+      id: `r-${String(n)}`,
+      name: `Chrome di Windows · ${name}`,
+      detail: `Diminta ${name} · 6 menit lalu`,
+    })),
+  });
+
+  test('a waiting browser is a row instead of "nothing waiting", and opens Perangkat', async () => {
+    h = await openRepairScreenHarness(7311);
+    const onOpen = vi.fn();
+    const screen = await mount(h, h.storeOwnerId, {
+      browsers: { load: () => Promise.resolve(asked(['Rina'])), onOpen },
+    });
+    expect(await waitUntil(() => screen.query('attention.browsers.r-0') !== null)).toBe(true);
+    expect(screen.query('attention.empty')).toBeNull();
+    const label = String(screen.all('attention.browsers.r-0')[0]!.props['accessibilityLabel']);
+    expect(label).toContain('Chrome di Windows · Rina');
+    expect(label).toContain('Diminta Rina');
+    await press(screen, 'attention.browsers.r-0');
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  test('each waiting browser is a row; none, or a list that cannot be read, shows nothing', async () => {
+    h = await openRepairScreenHarness(7312);
+    const many = await mount(h, h.storeOwnerId, {
+      browsers: { load: () => Promise.resolve(asked(['Rina', 'Budi'])), onOpen: vi.fn() },
+    });
+    expect(await waitUntil(() => many.query('attention.browsers.r-1') !== null)).toBe(true);
+    expect(many.query('attention.browsers.r-0')).not.toBeNull();
+    many.unmount();
+
+    const none = await mount(h, h.storeOwnerId, {
+      browsers: { load: () => Promise.resolve(asked([])), onOpen: vi.fn() },
+    });
+    expect(none.query('attention.empty')).not.toBeNull();
+    expect(none.query('attention.browsers')).toBeNull();
+    none.unmount();
+
+    const offline = await mount(h, h.storeOwnerId, {
+      browsers: { load: () => Promise.reject(new Error('offline')), onOpen: vi.fn() },
+    });
+    expect(offline.query('attention.empty')).not.toBeNull();
+    expect(offline.query('attention.browsers')).toBeNull();
   });
 });

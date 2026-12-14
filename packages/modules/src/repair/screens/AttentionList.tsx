@@ -67,6 +67,11 @@ import {
 } from '../attention.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { heldLine, heldMade, heldSections, useHeldWork, type HeldWorkPort } from '../held-work.js';
+import {
+  useWaitingBrowsers,
+  waitingBrowserLine,
+  type WaitingBrowsersPort,
+} from '../waiting-browsers.js';
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { tn } from '../i18n.js';
 import { marginFacts, partSource, useMarginAnswers, type MarginFlag } from '../price-margins.js';
@@ -100,6 +105,8 @@ export interface AttentionListProps {
   readonly onOpenSyncStatus: () => void;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
   readonly heldWork?: HeldWorkPort | undefined;
+  /** Browsers waiting for this owner's approval, opened on Perangkat; online only. */
+  readonly browsers?: WaitingBrowsersPort | undefined;
   /** Beranda's name and sections over the list, where Perlu dicek is Beranda's first section. */
   readonly place?: Pick<PlaceHeader, 'title' | 'sections'> | undefined;
   readonly testID?: string | undefined;
@@ -117,10 +124,12 @@ export function AttentionList({
   onOpenCustomer,
   onOpenSyncStatus,
   heldWork,
+  browsers,
   place,
   testID = 'attention',
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
+  const waiting = useWaitingBrowsers(browsers);
   // A held person's changes open in a sheet; turning them down asks first.
   const [heldOpen, setHeldOpen] = useState<HeldWorkGroup | null>(null);
   const [declining, setDeclining] = useState<HeldWorkGroup | null>(null);
@@ -394,7 +403,12 @@ export function AttentionList({
         testID={testID}
       >
         {(attention) => {
-          if (attentionEmpty(attention, refused) && held.groups.length === 0 && !held.failed) {
+          if (
+            attentionEmpty(attention, refused) &&
+            held.groups.length === 0 &&
+            !held.failed &&
+            waiting.length === 0
+          ) {
             return (
               <EmptyState
                 title={tn('repair.attention.empty')}
@@ -423,9 +437,29 @@ export function AttentionList({
                 onDismiss={answers.runner.clearError}
                 testID={`${testID}.margins.error`}
               />
-              {held.groups.length === 0 && !held.failed && held.stillRefused === 0 ? null : (
+              {waiting.length === 0 || browsers === undefined ? null : (
                 <Section
                   first
+                  title={t('auth.devices.attentionSection')}
+                  count={waiting.length}
+                  testID={`${testID}.browsers`}
+                >
+                  <Rows style={bleedMargins(bleed)}>
+                    {waiting.map((browser) => (
+                      <AttentionRow
+                        key={browser.id}
+                        line={waitingBrowserLine(browser)}
+                        freshId={browser.id}
+                        onPress={browsers.onOpen}
+                        testID={`${testID}.browsers.${browser.id}`}
+                      />
+                    ))}
+                  </Rows>
+                </Section>
+              )}
+              {held.groups.length === 0 && !held.failed && held.stillRefused === 0 ? null : (
+                <Section
+                  first={waiting.length === 0}
                   title={tn('repair.attention.heldWork.title')}
                   count={held.groups.length}
                   testID={`${testID}.heldWork`}
@@ -474,7 +508,7 @@ export function AttentionList({
                 return (
                   <Section
                     key={group.section}
-                    first={n === 0 && held.groups.length === 0}
+                    first={n === 0 && held.groups.length === 0 && waiting.length === 0}
                     title={tn(copy.title)}
                     count={group.items.length}
                     testID={section}
@@ -538,7 +572,7 @@ export function AttentionList({
               })}
               {opens.length === 0 ? null : (
                 <Section
-                  first={groups.length === 0}
+                  first={groups.length === 0 && waiting.length === 0}
                   title={tn(
                     groups.length === 0
                       ? 'repair.attention.stillWaiting'
@@ -568,7 +602,7 @@ export function AttentionList({
               {atStore.length === 0 ? null : (
                 // Worked on with hands at that store: said once, the rows muted and counted only.
                 <Section
-                  first={groups.length === 0 && opens.length === 0}
+                  first={groups.length === 0 && opens.length === 0 && waiting.length === 0}
                   title={tn('repair.attention.atStore')}
                   testID={`${testID}.atStore`}
                 >

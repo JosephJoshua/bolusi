@@ -905,6 +905,7 @@ const source = {
         blockedAt: 'diblokir {time}',
         blockedSection: 'Diblokir',
         waitingSection: 'Menunggu persetujuan',
+        attentionSection: 'Browser baru',
         requestDetail: 'Diminta {name} · {time}',
         approve: 'Setujui',
         approveLabel: 'Setujui {name}',
@@ -1879,6 +1880,10 @@ const source = {
         title: 'Peringatan perangkat',
         body: 'Ada masalah pada salah satu perangkat toko. Ketuk untuk memeriksa.',
       },
+      browser: {
+        title: 'Browser menunggu persetujuan',
+        body: 'Ada browser baru yang menunggu persetujuan Anda. Ketuk untuk melihat.',
+      },
       summary: {
         title: 'Ringkasan hari ini',
         body: 'Ringkasan toko hari ini sudah siap. Ketuk untuk melihat.',
@@ -2817,6 +2822,7 @@ export const resources = {
           blockedAt: 'blocked {time}',
           blockedSection: 'Blocked',
           waitingSection: 'Waiting for approval',
+          attentionSection: 'New browsers',
           requestDetail: 'Asked by {name} · {time}',
           approve: 'Approve',
           approveLabel: 'Approve {name}',
@@ -3804,6 +3810,10 @@ export const resources = {
         device: {
           title: 'Device alert',
           body: 'Something needs attention on one of your store’s devices. Tap to check.',
+        },
+        browser: {
+          title: 'A browser waits for approval',
+          body: 'A new browser is waiting for your approval. Tap to view.',
         },
         summary: { title: 'Today’s summary', body: 'Today’s store summary is ready. Tap to view.' },
         approval: {

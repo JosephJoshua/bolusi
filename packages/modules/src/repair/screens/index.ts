@@ -49,6 +49,7 @@ export { AttentionList, type AttentionListProps } from './AttentionList.js';
 export type { AttentionCount, AttentionRequest } from '../attention.js';
 export { attentionTime, describeAttentionRequest, readAttention } from '../attention.js';
 export type { HeldWorkPort } from '../held-work.js';
+export type { WaitingBrowsersPort } from '../waiting-browsers.js';
 export { answersInPlace } from '../approval-copy.js';
 export { EverywhereSearch } from '../../screen-kit/screens/Everywhere.js';
 export { CUSTOMER_RECORD_KIND, repairSearchSources } from '../everywhere.js';
