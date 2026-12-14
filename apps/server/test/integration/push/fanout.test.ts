@@ -370,12 +370,14 @@ test('a browser waiting for approval tells who may approve it there, not the ask
   });
   const requestId = detUuid('req-request');
   const browserId = detUuid('req-browser');
+  const storeId = owner.storeId;
+  if (storeId === null) throw new Error('the owner seeds a store');
   await h.db
     .insertInto('deviceRequests')
     .values({
       id: requestId,
       tenantId: owner.tenantId,
-      storeId: owner.storeId,
+      storeId,
       userId: asker.userId,
       deviceId: browserId,
       deviceName: 'Chrome di Windows',
