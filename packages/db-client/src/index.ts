@@ -56,6 +56,7 @@ export {
   installCopyChunks,
   readCopyChunks,
   readCopyHead,
+  reclaimFreePages,
   type CopyCheckBatch,
   type CopyCheckDeps,
 } from './copy.js';

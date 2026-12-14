@@ -50,8 +50,13 @@ export const CLIENT_CAMEL_CASE_OPTIONS = { underscoreBetweenUppercaseLetters: tr
 /**
  * Applied post-open, in this exact order (10-db §9 preamble). Order is part of the spec,
  * not incidental: `journal_mode = WAL` is what makes a single connection sufficient.
+ *
+ * `auto_vacuum` comes first because SQLite takes it only on a new, empty file and only before
+ * WAL is turned on; on an existing database it changes nothing. A new device's file can then
+ * hand back the pages its ready copy frees once it is checked (copy.ts `reclaimFreePages`).
  */
 export const CLIENT_PRAGMAS: readonly string[] = [
+  'PRAGMA auto_vacuum = INCREMENTAL',
   'PRAGMA journal_mode = WAL',
   'PRAGMA foreign_keys = ON',
   'PRAGMA busy_timeout = 5000',

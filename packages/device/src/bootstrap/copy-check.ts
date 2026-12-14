@@ -1,14 +1,22 @@
 // The background check of a ready copy's op log (db-client copy.ts `checkCopiedOps`): small batches
 // with a pause between them, so a phone stays responsive while it goes over a year of changes. It
 // starts when a copy is installed and again at every start of the sync client until it is done,
-// and picks up where it stopped.
+// and picks up where it stopped. Then it hands the room the check freed back to the phone's
+// storage, a few megabytes at a time.
 import type { ClockPort, CryptoPort, TimerPort } from '@bolusi/core';
-import { checkCopiedOps, copyCheckPending, type ClientDb } from '@bolusi/db-client';
+import {
+  checkCopiedOps,
+  copyCheckPending,
+  reclaimFreePages,
+  type ClientDb,
+} from '@bolusi/db-client';
 import type { SignedOperation } from '@bolusi/schemas';
 
 /** Changes checked per transaction, and the rest between them, for the screens' sake. */
 const CHECK_BATCH = 100;
 const CHECK_PAUSE_MS = 100;
+/** Free pages handed back per step (8 MB at SQLite's 4 KB pages). */
+const RECLAIM_PAGES = 2_048;
 
 export interface CopyCheckDeps {
   readonly db: ClientDb;
@@ -43,7 +51,15 @@ export function createCopyCheck(deps: CopyCheckDeps): CopyCheck {
     });
 
   async function run(): Promise<void> {
-    if (!(await copyCheckPending(deps.db))) return;
+    if (await copyCheckPending(deps.db)) await check();
+    while (!stopped) {
+      const left = await deps.db.transaction(() => reclaimFreePages(deps.db, RECLAIM_PAGES));
+      if (!left) return;
+      await rest();
+    }
+  }
+
+  async function check(): Promise<void> {
     while (!stopped) {
       const batch = await deps.db.transaction(() =>
         checkCopiedOps(deps.db, {

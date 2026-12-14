@@ -297,14 +297,13 @@ export async function checkCopiedOps(conn: ClientDb, deps: CopyCheckDeps): Promi
   const driver = conn.driver;
   const batchSize = deps.batchSize ?? 200;
   const result = await driver.execute(
-    `SELECT id, tenant_id, store_id, user_id, device_id, seq, type, entity_type, entity_id,
-            schema_version, hash, signature, signed_core_jcs, arrival_seq
-     FROM operations WHERE arrival_seq > ? AND arrival_seq <= ? ORDER BY arrival_seq LIMIT ?`,
+    `SELECT * FROM operations WHERE arrival_seq > ? AND arrival_seq <= ? ORDER BY arrival_seq LIMIT ?`,
     [check.next, check.end, batchSize],
   );
   const registry = await readDeviceRegistry(conn.db);
   let quarantined = 0;
   let next = check.next;
+  const sound: DbRow[] = [];
   for (const row of result.rows) {
     next = Number(row['arrival_seq']);
     const text = openColumnValue(conn.db, row['signed_core_jcs']).value;
@@ -312,10 +311,7 @@ export async function checkCopiedOps(conn: ClientDb, deps: CopyCheckDeps): Promi
     if (typeof text !== 'string' || text === '') continue;
     const reason = verifyCopiedRow(row, text, registry, deps.crypto);
     if (reason === null) {
-      await driver.execute('UPDATE operations SET signed_core_jcs = ? WHERE id = ?', [
-        encryptColumnValue(conn.db, text, SIGNED_CORE_SEAL),
-        row['id'] as string,
-      ]);
+      sound.push({ ...row, signed_core_jcs: encryptColumnValue(conn.db, text, SIGNED_CORE_SEAL) });
       continue;
     }
     await insertQuarantinedOp(conn.db, {
@@ -336,6 +332,7 @@ export async function checkCopiedOps(conn: ClientDb, deps: CopyCheckDeps): Promi
     });
     quarantined += 1;
   }
+  await rewriteRows(conn, sound);
   const left = result.rows.length === batchSize && next < check.end;
   if (left) {
     await driver.execute('UPDATE meta_kv SET value = ? WHERE key = ?', [
@@ -346,6 +343,34 @@ export async function checkCopiedOps(conn: ClientDb, deps: CopyCheckDeps): Promi
     await driver.execute('DELETE FROM meta_kv WHERE key = ?', [CHECK_KEY]);
   }
   return { checked: result.rows.length, quarantined, left };
+}
+
+/**
+ * Write checked rows again as new rows at the end of the table. Shrinking them in place would
+ * leave every page of the copied op log half empty; written anew they fill fresh pages, and the
+ * pages they leave become free ones that `reclaimFreePages` hands back.
+ */
+async function rewriteRows(conn: ClientDb, rows: readonly DbRow[]): Promise<void> {
+  const first = rows[0];
+  if (first === undefined) return;
+  const columns = Object.keys(first);
+  const driver = conn.driver;
+  const perStatement = Math.max(1, Math.floor(MAX_PARAMS / columns.length));
+  for (let start = 0; start < rows.length; start += perStatement) {
+    const slice = rows.slice(start, start + perStatement);
+    const ids = slice.map((row) => row['id'] as DbValue);
+    await driver.execute(
+      `DELETE FROM operations WHERE id IN (${ids.map(() => '?').join(', ')})`,
+      ids,
+    );
+    const tuple = `(${columns.map(() => '?').join(', ')})`;
+    await driver.execute(
+      `INSERT INTO operations (${columns.map(quote).join(', ')}) VALUES ${slice
+        .map(() => tuple)
+        .join(', ')}`,
+      slice.flatMap((row) => columns.map((column) => row[column] as DbValue)),
+    );
+  }
 }
 
 async function readCheck(conn: ClientDb): Promise<{ next: number; end: number } | null> {
@@ -392,4 +417,29 @@ function verifyCopiedRow(
   }
   const verdict = verifyPulledOp(op, registry, crypto);
   return verdict.ok ? null : verdict.reason;
+}
+
+/**
+ * Hand back up to `pages` free pages to the file system, inside the caller's transaction. A new
+ * device's file is made with incremental auto-vacuum (connection.ts), so the room the background
+ * check frees by compressing the copied op log does not stay in the file. Returns whether free
+ * pages remain; always `false` on an older file made without it, where nothing can be handed back.
+ */
+export async function reclaimFreePages(conn: ClientDb, pages: number): Promise<boolean> {
+  const driver = conn.driver;
+  const mode = await driver.execute('PRAGMA auto_vacuum');
+  if (Number(mode.rows[0]?.['auto_vacuum']) !== 2) return false;
+  const freeNow = async () =>
+    Number((await driver.execute('PRAGMA freelist_count')).rows[0]?.['freelist_count']);
+  let free = await freeNow();
+  const target = Math.max(0, free - Math.max(1, Math.floor(pages)));
+  // SQLite frees one page per step of the statement, and a driver that runs a statement without
+  // rows may step it only once: ask again until this call's share is freed.
+  while (free > target) {
+    await driver.execute(`PRAGMA incremental_vacuum(${free - target})`);
+    const next = await freeNow();
+    if (next >= free) break;
+    free = next;
+  }
+  return free > 0;
 }

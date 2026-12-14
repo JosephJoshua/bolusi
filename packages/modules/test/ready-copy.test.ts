@@ -27,6 +27,7 @@ import {
   installCopyChunks,
   readCopyChunks,
   readCopyHead,
+  reclaimFreePages,
 } from '@bolusi/db-client';
 import {
   MAX_PULL_LIMIT,
@@ -358,6 +359,17 @@ describe('a device set up from a ready copy', () => {
     expect(await checkAll(device)).toBe(0);
     expect(await copyCheckPending(device.conn)).toBe(false);
     expect(await allCompressed(device)).toBe(true);
+    // The room the compression freed goes back to the phone's storage.
+    const count = async (pragma: string) =>
+      Number(
+        Object.values((await device.conn.driver.execute(`PRAGMA ${pragma}`)).rows[0] ?? {})[0],
+      );
+    expect(await count('auto_vacuum')).toBe(2);
+    const before = await count('page_count');
+    expect(await count('freelist_count')).toBeGreaterThan(0);
+    while (await device.conn.transaction(() => reclaimFreePages(device.conn, 64)));
+    expect(await count('freelist_count')).toBe(0);
+    expect(await count('page_count')).toBeLessThan(before);
     const checked = await dump(device);
     await device.conn.close();
     for (const table of Object.keys(pulled)) expect(checked[table], table).toEqual(pulled[table]);
