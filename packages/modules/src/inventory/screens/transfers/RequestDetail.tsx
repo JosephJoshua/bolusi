@@ -88,7 +88,7 @@ export function RequestDetail({
   const request = query.status === 'ready' ? query.data : undefined;
   const moves =
     request === undefined
-      ? { send: false, decline: false, withdraw: false }
+      ? { send: false, decline: false, withdraw: false, nothingHere: false }
       : requestMoves(request, runtime);
   const shownNotice = done ?? notice;
 
@@ -194,6 +194,11 @@ export function RequestDetail({
           )}
         </Card>
 
+        {moves.nothingHere ? (
+          <Text style={styles.nothingHere} testID={`${testID}.nothingHere`}>
+            {ti('inventory.request.detail.nothingHere')}
+          </Text>
+        ) : null}
         <Section title={ti('inventory.request.detail.lines')} testID={`${testID}.lines`}>
           <Rows>
             {row.lines.map((line) => {
@@ -209,7 +214,7 @@ export function RequestDetail({
                     <Text style={styles.lineQty}>{shown.qty}</Text>
                   </View>
                   {shown.meta === null ? null : (
-                    <Text style={[styles.qty, shown.short && moves.send ? styles.short : null]}>
+                    <Text style={[styles.qty, shown.short && moves.decline ? styles.short : null]}>
                       {shown.meta}
                     </Text>
                   )}
@@ -266,5 +271,6 @@ const styles = StyleSheet.create({
   lineQty: { ...type.body, fontWeight: '600', color: color.text, ...numeric },
   qty: { ...type.bodySm, color: color.textMuted, ...numeric },
   short: { color: color.warning },
+  nothingHere: { ...type.bodyBold, color: color.warning, marginTop: space.lg },
   withdraw: { marginTop: space['2xl'], alignItems: 'center' },
 });

@@ -18,8 +18,10 @@ export {
 } from './jcs.js';
 export {
   encryptColumnValue,
+  openColumnValue,
   registerColumnCipher,
   type ColumnCipher,
+  type OpenedColumnValue,
   SIGNED_CORE_SEAL,
   type SealOptions,
 } from './column-cipher.js';

@@ -118,7 +118,11 @@ const source = {
           'Sesi perangkat sudah berakhir. Masuk kembali untuk melanjutkan pengiriman foto.',
         APP_UPDATE_REQUIRED: 'Perbarui aplikasi agar data terbaru dapat diterima.',
       },
-      refusal: { heldForOwner: 'Menunggu keputusan pemilik di Perlu dicek. Jangan dicatat ulang.' },
+      refusal: {
+        heldForOwner: 'Menunggu keputusan pemilik di Perlu dicek. Jangan dicatat ulang.',
+        declinedByOwner:
+          'Pemilik menolak perubahan ini. Tanyakan kepada pemilik sebelum mencatatnya lagi.',
+      },
       rejection: {
         BAD_SIGNATURE: 'Gagal diverifikasi server. Beri tahu pemilik toko.',
         CHAIN_BROKEN:
@@ -1673,6 +1677,7 @@ const source = {
         pending: '{count} perubahan belum disinkronkan',
         pendingMedia: '{count} foto & video belum disinkronkan',
         photosPending: 'Perubahan sudah disinkronkan. Foto & video menyusul.',
+        heldForOwner: 'Perubahan lainnya sudah disinkronkan.',
         attentionReassurance: 'Periksa daftar di bawah.',
         offline: 'Perubahan disimpan di HP ini dan disinkronkan saat ada internet.',
         reconnected: 'Terhubung kembali',
@@ -1683,6 +1688,7 @@ const source = {
         titleOffline: 'Tidak ada internet',
         titleAttention: 'Ada yang perlu diperiksa',
         titlePhotosPending: 'Foto & video belum disinkronkan',
+        titleHeldForOwner: 'Menunggu keputusan pemilik',
         screenTitle: 'Status data',
         savedHere: 'Perubahan disimpan di HP ini dan akan disinkronkan otomatis.',
         changesLabel: 'Perubahan',
@@ -1705,6 +1711,11 @@ const source = {
         more: 'Tampilkan {count} lainnya',
         handled: 'Tandai sudah dicek',
       },
+      held: {
+        title: 'Menunggu pemilik ({count})',
+        explain:
+          'Jabatan atau hak Anda berubah sebelum perubahan ini disinkronkan. Pemilik memutuskannya di Perlu dicek.',
+      },
       quarantine: {
         title: 'Perubahan ditahan',
         body: 'Beberapa perubahan dari HP lain gagal diperiksa dan belum ditampilkan. Beri tahu pemilik toko.',
@@ -1713,10 +1724,13 @@ const source = {
       firstSync: {
         title: 'Menyiapkan data toko',
         progress: 'Riwayat sampai {date} · {percent}%',
+        preparing: 'Langkah 1 dari 2 · Server sedang menyusun data',
+        installing: 'Langkah 2 dari 2 · Mengunduh dan memasang di HP ini',
         banner: 'Menyiapkan data toko ({percent}%). Anda tetap dapat bekerja.',
         chip: 'Menyiapkan data toko {percent}%',
         explain:
           'HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.',
+        explainPreparing: 'Jika koneksi terputus, proses dilanjutkan otomatis.',
       },
       media: {
         failedTitle: 'Foto gagal dikirim',
@@ -2026,7 +2040,11 @@ export const resources = {
             'This device’s session has ended. Sign in again to keep sending photos.',
           APP_UPDATE_REQUIRED: 'Update the app to receive the latest data.',
         },
-        refusal: { heldForOwner: 'Waiting for the owner in Perlu dicek. Do not record it again.' },
+        refusal: {
+          heldForOwner: 'Waiting for the owner in Perlu dicek. Do not record it again.',
+          declinedByOwner:
+            'The owner turned this change down. Ask the owner before recording it again.',
+        },
         rejection: {
           BAD_SIGNATURE: 'Failed the server check. Tell the store owner.',
           CHAIN_BROKEN:
@@ -3575,6 +3593,7 @@ export const resources = {
           pendingMedia:
             '{count, plural, one {# photo or video not synced yet} other {# photos and videos not synced yet}}',
           photosPending: 'Changes are synced. Photos and videos will follow.',
+          heldForOwner: 'Your other changes are synced.',
           attentionReassurance: 'See the list below.',
           offline: 'Changes are saved on this phone and synced once you’re connected.',
           reconnected: 'Back online',
@@ -3585,6 +3604,7 @@ export const resources = {
           titleOffline: 'No connection',
           titleAttention: 'Something needs a look',
           titlePhotosPending: 'Photos and videos aren’t synced yet',
+          titleHeldForOwner: 'Waiting for the owner',
           screenTitle: 'Sync status',
           savedHere: 'Changes are saved on this phone and will be synced automatically.',
           changesLabel: 'Changes',
@@ -3608,6 +3628,11 @@ export const resources = {
           more: 'Show {count} more',
           handled: 'Mark as checked',
         },
+        held: {
+          title: 'Waiting for the owner ({count})',
+          explain:
+            'Your role or rights changed before these changes were sent. The owner decides on them in Perlu dicek.',
+        },
         quarantine: {
           title: 'Changes on hold',
           body: 'Some changes from another device failed checks and are hidden. Tell the store owner.',
@@ -3616,10 +3641,13 @@ export const resources = {
         firstSync: {
           title: 'Setting up store data',
           progress: 'History through {date} · {percent}%',
+          preparing: 'Step 1 of 2 · The server is assembling the data',
+          installing: 'Step 2 of 2 · Downloading and installing on this phone',
           banner: 'Setting up store data ({percent}%). You can keep working.',
           chip: 'Setting up store data {percent}%',
           explain:
             'A new phone downloads the store history. If it stops, it picks up where it left off.',
+          explainPreparing: 'If the connection drops, it carries on by itself.',
         },
         media: {
           failedTitle: 'Photos didn’t send',

@@ -47,6 +47,20 @@ export {
 } from './crypto/column-cipher.js';
 export { createColumnEncryptionPlugin } from './crypto/column-encryption-plugin.js';
 
+export {
+  checkCopiedOps,
+  clearCopy,
+  copyCheckPending,
+  copyTables,
+  finishCopy,
+  installCopyChunks,
+  readCopyChunks,
+  readCopyHead,
+  reclaimFreePages,
+  type CopyCheckBatch,
+  type CopyCheckDeps,
+} from './copy.js';
+
 export { createClientOpStore } from './op-store.js';
 export type { OpStoreConnection } from './op-store.js';
 

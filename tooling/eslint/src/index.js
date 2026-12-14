@@ -224,6 +224,17 @@ export default tseslint.config(
     },
   },
   {
+    // A new device set up from a ready copy (sync/copy.ts) that has to start over drops the PULLED
+    // rows the copy put in (arrival_seq IS NOT NULL) before downloading it again, and the background
+    // check of the copied op log reseals a copied row's signed text compressed or moves a row that
+    // fails the pull's checks to the quarantine. The device's own ops are never touched.
+    name: 'bolusi/oplog-ready-copy-allowlist',
+    files: ['packages/db-client/src/copy.ts'],
+    rules: {
+      'bolusi/no-op-table-update': ['error', { allowFiles: ['packages/db-client/src/copy.ts'] }],
+    },
+  },
+  {
     // Least-privilege sync: once sent, the device's own changes of types it may not read keep
     // only their chain links (id, hash, signature, seq); the signed text is cleared, and put back
     // from the server if the device may read the type again. Nothing else in a row changes.

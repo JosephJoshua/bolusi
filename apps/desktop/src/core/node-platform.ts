@@ -21,7 +21,7 @@ import type { Sha256Factory } from '@bolusi/core';
 
 import { nodeColumnAead, nodeCryptoPort } from './crypto.js';
 import type { CorePlatform, FileStore } from './platform.js';
-import { openNodeSqliteDriver } from './sqlite-driver.js';
+import { openNodeSqliteDriver } from '@bolusi/node-sqlite';
 import { nodeRealtimeSocket } from './websocket.js';
 
 const nodeSha256: Sha256Factory = () => {

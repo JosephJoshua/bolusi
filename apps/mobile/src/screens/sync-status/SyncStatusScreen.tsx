@@ -65,10 +65,12 @@ import { syncChipAccessibilityLabels } from './chip-a11y.js';
 import {
   bannerCauses,
   firstSyncPercent,
+  heldForOwner,
   manualSync,
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
+  refusedOps,
   relativeLabel,
   showsRejectedSection,
   staleness,
@@ -163,12 +165,16 @@ export function SyncStatusScreen({
       () => setUpdateCheck('failed'),
     );
   };
-  const rejectedHidden = input.rejected.length - rejectedShown;
+  const refused = refusedOps(input);
+  const held = heldForOwner(input);
+  const rejectedHidden = refused.length - rejectedShown;
   // One filled action (design guide §2): checking refused changes when there are some, sending when
   // work waits, and otherwise none. "Sinkronkan sekarang" then stays as a quiet link under the freshness
   // line, where pressing it to check the connection still makes sense.
   const lead = syncLead(input, onMarkRejectedHandled !== undefined);
-  const markHandled = (): void => onMarkRejectedHandled?.(input.rejected.map((row) => row.opId));
+  // Only refusals are checked off here: held work leaves the list by itself once the owner decides,
+  // synced if taken in, refused if turned down.
+  const markHandled = (): void => onMarkRejectedHandled?.(refused.map((row) => row.opId));
   const { icon, tone } = HERO[titleState];
 
   return (
@@ -312,13 +318,16 @@ export function SyncStatusScreen({
           <Text style={styles.answer} testID="sync-reassurance-text">
             {reassuranceMessage(input, 'phone')}
           </Text>
-          <Text style={[styles.meta, styles.lastSynced]} testID="sync-last-synced">
-            {/* While a newer app holds the pull, pushes still reach the server: "last connected"
-                would read as offline, so say what actually stopped. */}
-            {t(updateNeeded ? 'sync.updateNeeded.lastArrived' : 'sync.status.lastSynced', {
-              relative: relativeLabel(input),
-            })}
-          </Text>
+          {/* A device that has never synced has no last contact to report. */}
+          {input.state.lastSuccessfulSyncAt === null && !updateNeeded ? null : (
+            <Text style={[styles.meta, styles.lastSynced]} testID="sync-last-synced">
+              {/* While a newer app holds the pull, pushes still reach the server: "last connected"
+                  would read as offline, so say what actually stopped. */}
+              {t(updateNeeded ? 'sync.updateNeeded.lastArrived' : 'sync.status.lastSynced', {
+                relative: relativeLabel(input),
+              })}
+            </Text>
+          )}
           {lead === 'syncNow' || lead === 'reenroll' ? null : (
             <View style={styles.sectionAction}>
               <TextButton
@@ -338,12 +347,21 @@ export function SyncStatusScreen({
         <View style={styles.box} testID="sync-first-sync">
           <Text style={styles.boxTitle}>{t('sync.firstSync.title')}</Text>
           <Text style={styles.meta} testID="sync-first-sync-progress">
-            {t('sync.firstSync.progress', {
-              date: formatDate(input.firstSync.reachedAt),
-              percent: setupPercent,
-            })}
+            {input.firstSync.stage === 'history'
+              ? t('sync.firstSync.progress', {
+                  date: formatDate(input.firstSync.reachedAt),
+                  percent: setupPercent,
+                })
+              : t(`sync.firstSync.${input.firstSync.stage}`)}
           </Text>
-          <Text style={styles.meta}>{t('sync.firstSync.explain')}</Text>
+          <Text style={styles.meta}>
+            {/* Nothing downloads while the server is still assembling the copy. */}
+            {t(
+              input.firstSync.stage === 'preparing'
+                ? 'sync.firstSync.explainPreparing'
+                : 'sync.firstSync.explain',
+            )}
+          </Text>
         </View>
       ) : null}
 
@@ -448,38 +466,16 @@ export function SyncStatusScreen({
       {showsRejectedSection(input) ? (
         <View style={styles.section} testID="sync-rejected-section">
           <Text style={styles.sectionTitle}>
-            {t('sync.rejected.title', { count: input.rejected.length })}
+            {t('sync.rejected.title', { count: refused.length })}
           </Text>
           <Text style={styles.sectionText}>{t('sync.rejected.explain')}</Text>
-          <Rows style={styles.rows} testID="sync-rejected-list">
-            {input.rejected.slice(0, rejectedShown).map((row) => (
-              <ListRow
-                key={row.opId}
-                leading={
-                  <View style={styles.rowIcon}>
-                    <Icon name="rejected" size={size.iconInline} color={color.danger} />
-                  </View>
-                }
-                // What happened and what to do (the code's catalog sentence), then which change it was
-                // and when. `translateOpType` degrades an unknown type to "Change", never a raw id.
-                primaryText={translateRejection(row.rejectionCode, row.rejectionReason)}
-                secondaryText={
-                  row.subject === null
-                    ? t('sync.rejected.opMeta', {
-                        opType: translateOpType(row.type),
-                        time: formatRelative(input.now - row.at),
-                      })
-                    : t('sync.rejected.opMetaSubject', {
-                        opType: translateOpType(row.type),
-                        subject: keepNumbersWhole(row.subject),
-                        time: formatRelative(input.now - row.at),
-                      })
-                }
-                onPress={() => onOpenRejected(row)}
-                testID={`sync-rejected-${row.opId}`}
-              />
-            ))}
-          </Rows>
+          <OpRows
+            rows={refused.slice(0, rejectedShown)}
+            now={input.now}
+            held={false}
+            onOpen={onOpenRejected}
+            testID="sync-rejected"
+          />
           {rejectedHidden > 0 ? (
             <View style={styles.sectionAction}>
               <TextButton
@@ -493,7 +489,68 @@ export function SyncStatusScreen({
           ) : null}
         </View>
       ) : null}
+
+      {held.length === 0 ? null : (
+        // Held for the owner, not refused: the owner may still take it in from Perlu dicek.
+        <View style={styles.section} testID="sync-held-section">
+          <Text style={styles.sectionTitle}>{t('sync.held.title', { count: held.length })}</Text>
+          <Text style={styles.sectionText}>{t('sync.held.explain')}</Text>
+          <OpRows rows={held} now={input.now} held onOpen={onOpenRejected} testID="sync-held" />
+        </View>
+      )}
     </AppShell>
+  );
+}
+
+/**
+ * A list of the person's changes the server turned back, or holds for the owner. A refusal leads with
+ * why and what to do; held work shares one reason, said once above the list, so each row leads with
+ * which change it was instead, in calm grey rather than red.
+ */
+function OpRows({
+  rows,
+  now,
+  held,
+  onOpen,
+  testID,
+}: {
+  readonly rows: readonly RejectedOpRow[];
+  readonly now: number;
+  readonly held: boolean;
+  readonly onOpen: (row: RejectedOpRow) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Rows style={styles.rows} testID={`${testID}-list`}>
+      {rows.map((row) => {
+        // `translateOpType` degrades an unknown type to "Change", never a raw id.
+        const opType = translateOpType(row.type);
+        const time = formatRelative(now - row.at);
+        const subject = row.subject === null ? null : keepNumbersWhole(row.subject);
+        const what =
+          subject === null
+            ? t('sync.rejected.opMeta', { opType, time })
+            : t('sync.rejected.opMetaSubject', { opType, subject, time });
+        return (
+          <ListRow
+            key={row.opId}
+            leading={
+              <View style={[styles.rowIcon, held ? styles.rowIconHeld : null]}>
+                <Icon
+                  name={held ? 'pending' : 'rejected'}
+                  size={size.iconInline}
+                  color={held ? color.textMuted : color.danger}
+                />
+              </View>
+            }
+            primaryText={held ? opType : translateRejection(row.rejectionCode, row.rejectionReason)}
+            secondaryText={held ? [...(subject === null ? [] : [subject]), time].join(' · ') : what}
+            onPress={() => onOpen(row)}
+            testID={`${testID}-${row.opId}`}
+          />
+        );
+      })}
+    </Rows>
   );
 }
 
@@ -502,6 +559,7 @@ const HERO: Record<SyncTitleState, { readonly icon: IconName; readonly tone: Her
   synced: { icon: 'syncSynced', tone: 'success' },
   pending: { icon: 'pending', tone: 'neutral' },
   photosPending: { icon: 'photos', tone: 'neutral' },
+  heldForOwner: { icon: 'pending', tone: 'neutral' },
   syncing: { icon: 'syncSyncing', tone: 'neutral' },
   offline: { icon: 'syncOffline', tone: 'neutral' },
   attention: { icon: 'warning', tone: 'warning' },
@@ -521,7 +579,9 @@ function bannerMessage(input: SyncStatusInput, cause: string): string {
   if (cause === 'info' && input.firstSync !== null) {
     return t('sync.firstSync.banner', { percent: firstSyncPercent(input.firstSync) });
   }
-  if (cause === 'rejectedOps') return t('sync.rejected.banner', { count: input.rejected.length });
+  if (cause === 'rejectedOps') {
+    return t('sync.rejected.banner', { count: refusedOps(input).length });
+  }
   return staleness(input) === 'stale'
     ? t('sync.banner.stale')
     : t('sync.banner.warning', { relative: relativeLabel(input) });
@@ -567,6 +627,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  rowIconHeld: { backgroundColor: color.surfaceAlt },
   disabledReason: {
     ...type.bodySm,
     color: color.textMuted,

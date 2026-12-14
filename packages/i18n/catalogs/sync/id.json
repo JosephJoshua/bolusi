@@ -9,6 +9,7 @@
     "pending": "{count} perubahan belum disinkronkan",
     "pendingMedia": "{count} foto & video belum disinkronkan",
     "photosPending": "Perubahan sudah disinkronkan. Foto & video menyusul.",
+    "heldForOwner": "Perubahan lainnya sudah disinkronkan.",
     "attentionReassurance": "Periksa daftar di bawah.",
     "offline": "Perubahan disimpan di HP ini dan disinkronkan saat ada internet.",
     "reconnected": "Terhubung kembali",
@@ -19,6 +20,7 @@
     "titleOffline": "Tidak ada internet",
     "titleAttention": "Ada yang perlu diperiksa",
     "titlePhotosPending": "Foto & video belum disinkronkan",
+    "titleHeldForOwner": "Menunggu keputusan pemilik",
     "screenTitle": "Status data",
     "savedHere": "Perubahan disimpan di HP ini dan akan disinkronkan otomatis.",
     "changesLabel": "Perubahan",
@@ -41,6 +43,10 @@
     "more": "Tampilkan {count} lainnya",
     "handled": "Tandai sudah dicek"
   },
+  "held": {
+    "title": "Menunggu pemilik ({count})",
+    "explain": "Jabatan atau hak Anda berubah sebelum perubahan ini disinkronkan. Pemilik memutuskannya di Perlu dicek."
+  },
   "quarantine": {
     "title": "Perubahan ditahan",
     "body": "Beberapa perubahan dari HP lain gagal diperiksa dan belum ditampilkan. Beri tahu pemilik toko."
@@ -52,9 +58,12 @@
   "firstSync": {
     "title": "Menyiapkan data toko",
     "progress": "Riwayat sampai {date} · {percent}%",
+    "preparing": "Langkah 1 dari 2 · Server sedang menyusun data",
+    "installing": "Langkah 2 dari 2 · Mengunduh dan memasang di HP ini",
     "banner": "Menyiapkan data toko ({percent}%). Anda tetap dapat bekerja.",
     "chip": "Menyiapkan data toko {percent}%",
-    "explain": "HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir."
+    "explain": "HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.",
+    "explainPreparing": "Jika koneksi terputus, proses dilanjutkan otomatis."
   },
   "media": {
     "failedTitle": "Foto gagal dikirim",

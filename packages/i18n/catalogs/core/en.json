@@ -118,7 +118,8 @@
     "APP_UPDATE_REQUIRED": "Update the app to receive the latest data."
   },
   "refusal": {
-    "heldForOwner": "Waiting for the owner in Perlu dicek. Do not record it again."
+    "heldForOwner": "Waiting for the owner in Perlu dicek. Do not record it again.",
+    "declinedByOwner": "The owner turned this change down. Ask the owner before recording it again."
   },
   "rejection": {
     "BAD_SIGNATURE": "Failed the server check. Tell the store owner.",

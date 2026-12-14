@@ -162,6 +162,10 @@ const STATE_FIXTURES = [
   ['syncing', { loopState: 'pushing' }],
   ['offline', { isOffline: true }],
   ['attention', { rejected: REJECTED }],
+  [
+    'heldForOwner',
+    { rejected: [{ ...REJECTED[0]!, rejectionReason: 'core.refusal.heldForOwner' }] },
+  ],
 ] as const satisfies readonly (readonly [SyncTitleState, Partial<SyncStatusInput>])[];
 
 describe('the header title states the actual sync state (task 126/147, design-system §8.1/§8.4)', () => {
@@ -181,7 +185,7 @@ describe('the header title states the actual sync state (task 126/147, design-sy
     // Without this, dropping fixtures to a single row would leave "all distinct" trivially true.
     const covered = STATE_FIXTURES.map(([kind]) => kind);
     expect([...covered].sort()).toEqual(Object.keys(SYNC_TITLE_KEY).sort());
-    expect(covered).toHaveLength(6);
+    expect(covered).toHaveLength(7);
   });
 
   test('POSITIVE CONTROL: the instrument detects SAMENESS, so distinctness is a real finding', () => {
@@ -210,6 +214,33 @@ describe('the header title states the actual sync state (task 126/147, design-sy
       t('sync.rejected.title', { count: REJECTED.length }),
     );
     expect(renderSync({}).query('sync-rejected-section')).toBeNull();
+  });
+
+  test('work held for the owner is listed apart, never as refused or as a problem', () => {
+    const held: RejectedOpRow = {
+      ...REJECTED[0]!,
+      opId: 'op-held',
+      rejectionCode: 'PERMISSION_DENIED',
+      rejectionReason: 'core.refusal.heldForOwner',
+    };
+    const screen = renderSync({ rejected: [held] });
+    expect(screen.query('sync-rejected-section')).toBeNull();
+    expect(textsIn(screen.get('sync-held-section'))).toContain(t('sync.held.title', { count: 1 }));
+    // The reason is said once above the list; the row names which change it was.
+    expect(textsIn(screen.get('sync-held-section'))).toContain(t('sync.held.explain'));
+    expect(textsIn(screen.get('sync-held-section'))).not.toContain(t('core.refusal.heldForOwner'));
+    // Nothing went wrong on this phone, but the rest of the store does not see it yet: the headline
+    // names the wait, calmly, never "Semua sudah disinkronkan".
+    expect(titleOf({ rejected: [held] })).toBe(t('sync.status.titleHeldForOwner'));
+    expect(textsIn(screen.get('sync-reassurance-text')).join('')).toBe(
+      t('sync.status.heldForOwner'),
+    );
+    // Beside a real refusal, each sits in its own section, each counted alone.
+    const both = renderSync({ rejected: [...REJECTED, held] });
+    expect(textsIn(both.get('sync-rejected-section'))).toContain(
+      t('sync.rejected.title', { count: 1 }),
+    );
+    expect(both.query('sync-held-section')).not.toBeNull();
   });
 });
 
@@ -412,7 +443,12 @@ describe('the refused-changes banner is not repeated on the screen it points to'
 
 describe('a new device in its first sync', () => {
   const DAY = 86_400_000;
-  const firstSync = { historyStart: NOW - 100 * DAY, reachedAt: NOW - 40 * DAY, serverTime: NOW };
+  const firstSync = {
+    stage: 'history' as const,
+    historyStart: NOW - 100 * DAY,
+    reachedAt: NOW - 40 * DAY,
+    serverTime: NOW,
+  };
   const setup = { state: state({ lastSuccessfulSyncAt: null }), loopState: 'pulling' as const };
 
   test('shows how far setup has come, in the card, banner and header chip', () => {
@@ -424,6 +460,19 @@ describe('a new device in its first sync', () => {
       t('sync.firstSync.banner', { percent: 60 }),
     );
     expect(textsIn(screen.get('ui.syncChip.progress')).join('')).toBe('60%');
+  });
+
+  test('a ready copy shows its step, and says nothing downloads while the server assembles it', () => {
+    const preparing = renderSync({ ...setup, firstSync: { stage: 'preparing', percent: 40 } });
+    expect(textsIn(preparing.get('sync-first-sync')).join('')).toContain(
+      t('sync.firstSync.preparing') + t('sync.firstSync.explainPreparing'),
+    );
+    expect(textsIn(preparing.get('ui.syncChip.progress')).join('')).toBe('20%');
+    const installing = renderSync({ ...setup, firstSync: { stage: 'installing', percent: 40 } });
+    expect(textsIn(installing.get('sync-first-sync')).join('')).toContain(
+      t('sync.firstSync.installing') + t('sync.firstSync.explain'),
+    );
+    expect(textsIn(installing.get('ui.syncChip.progress')).join('')).toBe('70%');
   });
 
   test('a device that has synced shows none of it', () => {
@@ -598,6 +647,18 @@ describe('what leads on Status data', () => {
     expect(inBar(screen, 'sync-rejected-handled')).toBe(true);
     expect(inBar(screen, 'sync-now')).toBe(false);
     expect(screen.query('sync-now')).not.toBeNull();
+  });
+
+  test('work held for the owner does not lead and cannot be checked off: the owner decides it', () => {
+    const held: RejectedOpRow = {
+      ...REJECTED[0]!,
+      opId: 'op-held',
+      rejectionCode: 'PERMISSION_DENIED',
+      rejectionReason: 'core.refusal.heldForOwner',
+    };
+    const screen = renderWith({ rejected: [held] });
+    expect(screen.query(BAR)).toBeNull();
+    expect(screen.query('sync-rejected-handled')).toBeNull();
   });
 
   test('a refused change keeps its code and the server words behind a link', () => {

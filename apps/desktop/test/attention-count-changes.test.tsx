@@ -39,11 +39,19 @@ async function openSection(title: RegExp, testId: string): Promise<HTMLElement> 
   return screen.findByTestId(testId);
 }
 
-function renderAttention(runtime: ReturnType<typeof demoRepairRuntime>): void {
+function renderAttention(
+  runtime: ReturnType<typeof demoRepairRuntime>,
+  onOpenTicket?: (ticketId: string) => void,
+): void {
   render(
     <TooltipProvider>
       <RepairRuntimeProvider runtime={runtime}>
-        <AttentionPage now={() => Date.now()} refused={0} onOpenList={() => undefined} />
+        <AttentionPage
+          now={() => Date.now()}
+          refused={0}
+          onOpenList={() => undefined}
+          onOpenTicket={onOpenTicket}
+        />
       </RepairRuntimeProvider>
     </TooltipProvider>,
   );
@@ -184,4 +192,20 @@ it('searches the section open and hides what does not match', async () => {
   await waitFor(() => expect(screen.queryByTestId(`${CASH}.row.m-1`)).toBeNull());
   // The tab still counts what waits, whatever the search hides.
   expect(screen.getByRole('tab', { name: /Catatan kas terlambat masuk/ })).toBeTruthy();
+});
+
+it('opens the servisan a flagged record is on, from its pane', async () => {
+  const opened: string[] = [];
+  renderAttention(demoRepairRuntime('owner', { now: Date.now() }), (ticketId) =>
+    opened.push(ticketId),
+  );
+  const table = await openSection(
+    /Harga tanpa jenis perbaikan/,
+    'repair.desk.attention.noRepairTypes',
+  );
+  const [row] = within(table).getAllByTestId(/^repair\.desk\.attention\.noRepairTypes\.row\./);
+  fireEvent.click(row!);
+  fireEvent.click(await screen.findByTestId('repair.desk.attention.flagged.openTicket'));
+  expect(opened).toHaveLength(1);
+  expect(row!.getAttribute('data-testid')).toContain(opened[0]!);
 });

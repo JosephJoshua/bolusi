@@ -1107,6 +1107,7 @@
       "waitingMany": "Waited for by {count} servisan"
     },
     "detail": {
+      "nothingHere": "None of these parts are in stock here. Count the stock first, or decline the request.",
       "lines": "Items",
       "line": "In stock here {onHand}",
       "lineOut": "Requested {qty}",

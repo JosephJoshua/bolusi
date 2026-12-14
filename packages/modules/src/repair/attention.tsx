@@ -8,14 +8,7 @@
 import { normalizeText } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 import { storeClock, storeDayBounds } from '@bolusi/schemas';
-import {
-  formatDate,
-  formatDateTime,
-  formatMoney,
-  formatTime,
-  keepNumbersWhole,
-  t,
-} from '@bolusi/i18n';
+import { formatDate, formatMoney, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { approvalKindKey, ta } from '../approvals/i18n.js';
@@ -337,6 +330,8 @@ export interface FlaggedRow {
   readonly photoOf?: 'nota' | 'part' | 'person' | undefined;
   /** The supplier order a delivery came on, which the opened record offers to open. */
   readonly orderId?: string | undefined;
+  /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
+  readonly ticketId?: string | undefined;
 }
 
 export interface FlaggedGroup {
@@ -346,7 +341,7 @@ export interface FlaggedGroup {
 
 /** A date and its time that a large font moves to the next line whole, never split between them. */
 function wholeDateTime(at: number): string {
-  return keepNumbersWhole(formatDateTime(at));
+  return `${keepNumbersWhole(formatDate(at))}\u00A0${formatTime(at)}`;
 }
 
 /** Midnight of the store day `at` falls on. */
@@ -607,6 +602,7 @@ function priceRow(
       .filter((part) => part !== '')
       .join(' · '),
     at: ticket.updatedAt,
+    ticketId: ticket.id,
     line: {
       what: repairs === '' ? ticket.ticketNumber : repairs,
       value: formatMoney(ticket.quoteTotal),
@@ -641,6 +637,7 @@ function noRepairTypeRow(
       .filter((part) => part !== '')
       .join(' · '),
     at: finishedAt,
+    ticketId: ticket.id,
     line: {
       what: ticket.complaint.trim() === '' ? ticket.ticketNumber : ticket.complaint,
       value: formatMoney(ticket.quoteTotal),
@@ -677,6 +674,7 @@ function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
       .filter((part) => part !== '')
       .join(' · '),
     at,
+    ticketId: ticket.id,
     line: {
       what: ticket.complaint,
       value: formatMoney(fee),
@@ -710,6 +708,7 @@ function partAfterCancelRow(taken: PartAfterCancel, readAt: number): FlaggedRow 
       .filter((part) => part !== '')
       .join(' · '),
     at,
+    ticketId: ticket.id,
     line: {
       what:
         parts.length === 0
@@ -745,6 +744,7 @@ function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
     photo: null,
     label: [ticket.ticketNumber, removed].filter((part) => part !== '').join(' · '),
     at,
+    ticketId: ticket.id,
     line: {
       what: removed === '' ? ticket.ticketNumber : removed,
       value: null,

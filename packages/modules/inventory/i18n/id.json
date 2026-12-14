@@ -1107,6 +1107,7 @@
       "waitingMany": "Ditunggu {count} servisan"
     },
     "detail": {
+      "nothingHere": "Tidak ada stok di sini untuk permintaan ini. Hitung stok dulu, atau tolak permintaannya.",
       "lines": "Barang",
       "line": "Stok di sini {onHand}",
       "lineOut": "Diminta {qty}",

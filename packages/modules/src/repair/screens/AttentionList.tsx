@@ -368,6 +368,15 @@ export function AttentionList({
                         if (orderId !== undefined) onOpenOrder(orderId);
                       }
                 }
+                openTicket={
+                  onOpenTicket === undefined || opened.row.ticketId === undefined
+                    ? null
+                    : () => {
+                        const ticketId = opened.row.ticketId;
+                        setOpened(null);
+                        if (ticketId !== undefined) onOpenTicket(ticketId);
+                      }
+                }
                 testID={`${opened.section}.open`}
               />
             }
@@ -564,9 +573,19 @@ export function AttentionList({
               {opens.length === 0 ? null : (
                 <Section
                   first={groups.length === 0 && waiting.length === 0}
-                  title={tn('repair.attention.elsewhere')}
+                  title={tn(
+                    groups.length === 0
+                      ? 'repair.attention.stillWaiting'
+                      : 'repair.attention.elsewhere',
+                  )}
                   testID={`${testID}.lists`}
                 >
+                  {/* Only the lists wait: one quiet line says nothing else does, as on the PC. */}
+                  {groups.length === 0 ? (
+                    <Text style={styles.onlyLists} testID={`${testID}.onlyLists`}>
+                      {tn('repair.attention.onlyLists')}
+                    </Text>
+                  ) : null}
                   <Rows style={bleedMargins(bleed)}>
                     {opens.map((list) => (
                       <CountRow
@@ -826,23 +845,33 @@ function MarginDetail({
 function FlaggedActions({
   check,
   openOrder,
+  openTicket,
   testID,
 }: {
   readonly check: React.JSX.Element;
   readonly openOrder: (() => void) | null;
+  readonly openTicket: (() => void) | null;
   readonly testID: string;
 }): React.JSX.Element {
-  if (openOrder === null) return check;
+  const open =
+    openTicket !== null
+      ? { label: tn('repair.attention.openTicket'), onPress: openTicket, id: 'openTicket' }
+      : openOrder !== null
+        ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
+        : null;
+  if (open === null) return check;
+  // The check leads, the full width; the way to its record sits under it. Side by side, "Tandai
+  // sudah dicek" wraps even at the normal font size on a phone.
   return (
-    <ButtonRow>
-      <Button
-        label={tn('repair.attention.orderOver.open')}
-        variant="secondary"
-        onPress={openOrder}
-        testID={`${testID}.openOrder`}
-      />
+    <View style={styles.answers}>
       {check}
-    </ButtonRow>
+      <Button
+        label={open.label}
+        variant="secondary"
+        onPress={open.onPress}
+        testID={`${testID}.${open.id}`}
+      />
+    </View>
   );
 }
 
@@ -918,6 +947,7 @@ const styles = StyleSheet.create({
   // What it is on is context, muted; the reason after it is what the owner reads, in text colour.
   on: { ...type.bodySm, color: color.textMuted },
   note: { ...type.bodySm, color: color.text },
+  onlyLists: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   noteWarns: { color: color.warning, fontWeight: '600' },
   meta: { ...type.caption, color: color.textMuted },
   // "Lihat semua" on the rows' left edge (past the button's own padding), "Tandai semua" at the

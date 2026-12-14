@@ -4,6 +4,7 @@
 import { z } from 'zod';
 
 import { zSignedOperation } from './envelope.js';
+import { zHeldRefusal } from './held-work.js';
 import { zBase64, zMsEpoch, zUuid, zUuidV7 } from './primitives.js';
 
 /** Batch cap (api/01 §3): ≤ 500 ops (and ≤ 1 MiB gzipped, enforced at transport). */
@@ -20,6 +21,8 @@ export const MAX_PUSH_REQUEST_OPS = 1024;
 
 /** Pull page cap and per-endpoint default (api/01 §4; api/00 §10). */
 export const MAX_PULL_LIMIT = 500;
+/** The most decided held changes one pull carries back to their device. */
+export const MAX_HELD_REFUSED = 500;
 
 /**
  * POST /v1/sync/push body (api/01 §3). Ops ascend by per-device seq — ordering
@@ -209,5 +212,86 @@ export const zPullResponse = z.object({
    * newly may. Absent from a server that does not scope pulls.
    */
   readSet: z.array(z.string().min(1).max(MAX_READ_PERMISSION_LENGTH)).max(MAX_READ_SET).optional(),
+  /**
+   * This device's held changes the owner decided against (held-work.ts), on its own pull only. The
+   * device turns each from "waiting for the owner" to refused; one it already did is left alone.
+   */
+  heldRefused: z.array(zHeldRefusal).max(MAX_HELD_REFUSED).optional(),
 });
 export type PullResponse = z.infer<typeof zPullResponse>;
+
+// ── Ready copy (fast new-device setup) ────────────────────────────────────────────────────────────
+// A new device downloads the server's ready copy of what its pull would bring and installs it,
+// instead of replaying every past change (db-client copy.ts). `POST /v1/sync/copy` answers whether
+// a copy is ready; `GET /v1/sync/copy/:id/:part` serves it part by part.
+
+/** The copy format this build installs. A device given another replays instead. */
+export const COPY_FORMAT = 1;
+/** Most columns a copied table may have. */
+export const MAX_COPY_COLUMNS = 200;
+/** Most rows one copied chunk may carry. */
+export const MAX_COPY_CHUNK_ROWS = 10_000;
+
+const zCopyIdentifier = z.string().regex(/^[a-z][a-z0-9_]{0,62}$/);
+
+/**
+ * Rows of one table. `sealed` lists the columns the device seals again under its own key. Each
+ * row's values are checked as they are installed (text, number or null), not here, because a part
+ * holds hundreds of thousands of them.
+ */
+export const zCopyChunk = z.object({
+  table: zCopyIdentifier,
+  columns: z.array(zCopyIdentifier).min(1).max(MAX_COPY_COLUMNS),
+  sealed: z
+    .array(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_COPY_COLUMNS - 1),
+    )
+    .max(MAX_COPY_COLUMNS),
+  rows: z.array(z.array(z.unknown())).max(MAX_COPY_CHUNK_ROWS),
+});
+export type CopyChunk = z.infer<typeof zCopyChunk>;
+
+/** Where a copy stands: the pull state and projection bookkeeping the device takes over. */
+export const zCopyHead = z.object({
+  format: z.literal(COPY_FORMAT),
+  cursor: z.number().int().min(0),
+  devicesDirectoryVersion: z.number().int().min(0),
+  readSet: z.array(z.string().min(1).max(MAX_READ_PERMISSION_LENGTH)).max(MAX_READ_SET).nullable(),
+  watermarks: z
+    .array(z.object({ moduleId: zCopyIdentifier, appliedServerSeq: z.number().int().min(0) }))
+    .max(200),
+  versions: z
+    .array(
+      z.object({
+        key: z.string().regex(/^projection\.[a-z0-9_]+\.version$/),
+        value: z.string().max(4096),
+      }),
+    )
+    .max(200),
+});
+export type CopyHead = z.infer<typeof zCopyHead>;
+
+/** `POST /v1/sync/copy`: no copy for this device, one being prepared, or one ready to download. */
+export const zCopyOffer = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('unavailable') }),
+  z.object({
+    status: z.literal('preparing'),
+    percent: z.number().int().min(0).max(100).nullable(),
+  }),
+  z.object({
+    status: z.literal('ready'),
+    id: zUuid,
+    head: zCopyHead,
+    parts: z.number().int().min(1),
+    bytes: z.number().int().min(0),
+  }),
+]);
+export type CopyOffer = z.infer<typeof zCopyOffer>;
+
+/** `GET /v1/sync/copy/:id/:part`. */
+export const zCopyPart = z.object({ chunks: z.array(zCopyChunk).max(1_000) });
+export type CopyPart = z.infer<typeof zCopyPart>;

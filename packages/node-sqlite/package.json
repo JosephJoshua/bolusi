@@ -1,0 +1,26 @@
+{
+  "name": "@bolusi/node-sqlite",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The DbDriver over Node's built-in node:sqlite: the counter PC's database and the server's ready copies",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@bolusi/db-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@bolusi/tsconfig": "workspace:*",
+    "@types/node": "catalog:"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

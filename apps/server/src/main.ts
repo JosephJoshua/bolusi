@@ -102,6 +102,7 @@ const app = createApp({
   summaryPush: true,
   approvalPushSweep: true,
   ...(config.webDir === undefined ? {} : { webDir: resolve(config.webDir) }),
+  ...(config.copyDir === undefined ? {} : { copyDir: resolve(config.copyDir) }),
   systemKeyStore,
   ...(config.appUpdatesRepo === undefined
     ? {}

@@ -9,6 +9,7 @@
     "pending": "{count, plural, one {# change not synced yet} other {# changes not synced yet}}",
     "pendingMedia": "{count, plural, one {# photo or video not synced yet} other {# photos and videos not synced yet}}",
     "photosPending": "Changes are synced. Photos and videos will follow.",
+    "heldForOwner": "Your other changes are synced.",
     "attentionReassurance": "See the list below.",
     "offline": "Changes are saved on this phone and synced once you’re connected.",
     "reconnected": "Back online",
@@ -19,6 +20,7 @@
     "titleOffline": "No connection",
     "titleAttention": "Something needs a look",
     "titlePhotosPending": "Photos and videos aren’t synced yet",
+    "titleHeldForOwner": "Waiting for the owner",
     "screenTitle": "Sync status",
     "savedHere": "Changes are saved on this phone and will be synced automatically.",
     "changesLabel": "Changes",
@@ -41,6 +43,10 @@
     "more": "Show {count} more",
     "handled": "Mark as checked"
   },
+  "held": {
+    "title": "Waiting for the owner ({count})",
+    "explain": "Your role or rights changed before these changes were sent. The owner decides on them in Perlu dicek."
+  },
   "quarantine": {
     "title": "Changes on hold",
     "body": "Some changes from another device failed checks and are hidden. Tell the store owner."
@@ -52,9 +58,12 @@
   "firstSync": {
     "title": "Setting up store data",
     "progress": "History through {date} · {percent}%",
+    "preparing": "Step 1 of 2 · The server is assembling the data",
+    "installing": "Step 2 of 2 · Downloading and installing on this phone",
     "banner": "Setting up store data ({percent}%). You can keep working.",
     "chip": "Setting up store data {percent}%",
-    "explain": "A new phone downloads the store history. If it stops, it picks up where it left off."
+    "explain": "A new phone downloads the store history. If it stops, it picks up where it left off.",
+    "explainPreparing": "If the connection drops, it carries on by itself."
   },
   "media": {
     "failedTitle": "Photos didn’t send",

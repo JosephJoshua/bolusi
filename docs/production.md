@@ -58,6 +58,7 @@ server answers on both.
 | `TRUSTED_PROXY_CIDRS` | `127.0.0.1` (Caddy)                                        |
 | `SYSTEM_KEY_DIR`      | `/var/lib/bolusi/system-keys`; `run.sh` provisions into it |
 | `WEB_DIR`             | `/srv/bolusi/app/apps/web/dist`                            |
+| `COPY_DIR`            | `/var/lib/bolusi/copies`; not backed up, rebuilt as needed |
 | `PAYMENT_SECRETS_KEY` | generated; it is in every backup                           |
 | `APP_UPDATES_REPO`    | `JosephJoshua/bolusi`                                      |
 | `EXPO_ACCESS_TOKEN`   | required                                                   |

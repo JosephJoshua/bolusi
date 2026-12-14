@@ -1273,6 +1273,7 @@
     "margins": {
       "title": "Margin di bawah minimum"
     },
+    "openTicket": "Buka servisan",
     "orderOver": {
       "title": "Belanja diterima lebih",
       "value": "Lebih {count}",

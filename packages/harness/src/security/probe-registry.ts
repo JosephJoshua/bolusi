@@ -1475,6 +1475,36 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/sync/pull'),
   },
+  // A new device's ready copy: the offer is built from the bearer device's own tenant, store and
+  // read set, and a part is served only to a device whose scope is that copy's
+  // (apps/server/test/integration/sync/ready-copy.test.ts).
+  'POST /v1/sync/copy': {
+    crossTenant: {
+      kind: 'dedicated',
+      assertion:
+        'ready copy: the offer is computed from the bearer device’s tenant, store and read set only; it takes no id',
+    },
+    unassignedStore: { kind: 'dedicated', assertion: 'same leg — the copy is per store' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/sync/copy'),
+  },
+  'GET /v1/sync/copy/:id/:part': {
+    crossTenant: {
+      kind: 'dedicated',
+      assertion:
+        'ready copy: a device of another business asking for a copy’s part gets NOT_FOUND (ready-copy.test.ts)',
+    },
+    unassignedStore: {
+      kind: 'dedicated',
+      assertion:
+        'same leg — a part is served only to a device whose store and read set match the copy',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/sync/copy/0193a2b4-0000-7000-8000-000000000001/0',
+    ),
+  },
 
   // Least-privilege sync: a person proves their PIN to the server on a device of their own tenant.
   // A person of another tenant, or of a store this device does not serve, answers exactly like a

@@ -1290,6 +1290,7 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenTicket={showsRepair ? openTicket : undefined}
           onOpenCustomer={
             showsSalesRecords && sales !== null
               ? (customerId) => go({ kind: 'customers', customerId })

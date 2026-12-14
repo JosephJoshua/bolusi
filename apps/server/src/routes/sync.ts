@@ -40,6 +40,7 @@ import { scheduleApprovalPush, sendPartArrived } from '../push/fanout.js';
 import { personExtraReadSet } from '../sync/read-set.js';
 import type { TenantDb } from '@bolusi/db-server';
 import { runPull } from '../sync/pull.js';
+import type { CopyOffer } from '@bolusi/schemas';
 import { APPROVAL_OP } from '@bolusi/modules/approvals';
 import { MONEY_OP } from '@bolusi/modules/money';
 import { arrivedPart } from '@bolusi/modules/repair';
@@ -180,7 +181,41 @@ export function createSyncRouter(deps: ServerDeps) {
               },
           request,
         );
+        // The store's devices keep its ready copy warm for its next new device.
+        if (personUserId === undefined) void deps.copies?.warm(identity);
         return c.json(body);
+      })
+      // A new device's ready copy (sync/copy): whether it is ready, then its parts one by one. A server
+      // without copies tells the device to replay every change, as before.
+      .post('/copy', async (c) => {
+        const device = requireDevice(c);
+        const offer: CopyOffer =
+          deps.copies === undefined
+            ? { status: 'unavailable' }
+            : await deps.copies.offer({
+                tenantId: device.tenantId,
+                deviceId: device.deviceId,
+                storeId: device.storeId,
+              });
+        return c.json(offer);
+      })
+      .get('/copy/:id/:part', async (c) => {
+        const device = requireDevice(c);
+        const part = Number(c.req.param('part'));
+        const body =
+          deps.copies === undefined
+            ? null
+            : await deps.copies.part(
+                { tenantId: device.tenantId, deviceId: device.deviceId, storeId: device.storeId },
+                c.req.param('id'),
+                part,
+              );
+        if (body === null) throw new ApiError('NOT_FOUND');
+        // Stored gzipped; the device's HTTP stack inflates it.
+        return c.body(body as Uint8Array<ArrayBuffer>, 200, {
+          'Content-Type': 'application/json',
+          'Content-Encoding': 'gzip',
+        });
       })
       // A person signing in on this device proves themselves to the server with their PIN, which the
       // server checks against its own verifier under its own lockout. The session that comes back is

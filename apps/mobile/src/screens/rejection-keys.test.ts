@@ -143,8 +143,9 @@ describe('screen key maps', () => {
 
   test('every sync-status reassurance key exists', () => {
     for (const key of Object.values(REASSURANCE_KEY)) expectInEveryCatalog(key);
-    // 5 since task 147 added `photosPending` — ops sent, photos still draining (FR-1138).
-    expect(Object.values(REASSURANCE_KEY)).toHaveLength(5);
+    // 6: `photosPending` (ops sent, photos still draining) and `heldForOwner` (synced, held for the
+    // owner) joined the first four.
+    expect(Object.values(REASSURANCE_KEY)).toHaveLength(6);
   });
 
   test('every sync-status header title key exists in both catalogs (task 126)', () => {
@@ -165,11 +166,11 @@ describe('screen key maps', () => {
       expectInEveryCatalog(key);
       covered += 1;
     }
-    // 6 since task 147: the five chip states plus `titlePhotosPending` (ops sent, photos still
-    // queued — the honest headline the media-blind chip cannot carry).
-    expect(covered).toBe(6);
-    // The titles are six DISTINCT keys, not one key repeated — the task-126 defect, at key level.
-    expect(new Set(Object.values(SYNC_TITLE_KEY)).size).toBe(6);
+    // 7: the five chip states plus `titlePhotosPending` (ops sent, photos still queued) and
+    // `titleHeldForOwner` (synced, held for the owner), headlines the chip cannot carry.
+    expect(covered).toBe(7);
+    // The titles are seven DISTINCT keys, not one key repeated — the task-126 defect, at key level.
+    expect(new Set(Object.values(SYNC_TITLE_KEY)).size).toBe(7);
     expect(Object.values(SYNC_TITLE_KEY)).not.toContain('sync.rejected.title');
   });
 

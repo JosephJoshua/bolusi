@@ -13,6 +13,9 @@
       "path": "../../packages/core/tsconfig.build.json"
     },
     {
+      "path": "../../packages/db-client/tsconfig.build.json"
+    },
+    {
       "path": "../../packages/db-server/tsconfig.build.json"
     },
     {
@@ -20,6 +23,9 @@
     },
     {
       "path": "../../packages/modules/tsconfig.build.json"
+    },
+    {
+      "path": "../../packages/node-sqlite/tsconfig.build.json"
     },
     {
       "path": "../../packages/schemas/tsconfig.build.json"
