@@ -183,6 +183,8 @@ interface BuildOptions {
   readonly pushRejects?: boolean;
   readonly pullRejects?: boolean;
   readonly background?: BackgroundBinding;
+  readonly copy?: SyncClientDeps['copy'];
+  readonly copyCheck?: SyncClientDeps['copyCheck'];
 }
 
 async function build(options: BuildOptions = {}) {
@@ -224,6 +226,8 @@ async function build(options: BuildOptions = {}) {
     netInfo: net.port,
     initialSyncState: await readSyncState(db.db),
     ...(options.background === undefined ? {} : { background: options.background }),
+    ...(options.copy === undefined ? {} : { copy: options.copy }),
+    ...(options.copyCheck === undefined ? {} : { copyCheck: options.copyCheck }),
   };
   return { client: createSyncClient(deps), transport, timer, net, bundleCalls: () => bundleCalls };
 }
@@ -613,6 +617,10 @@ describe('work waiting for the next online contact', () => {
         if (String(input).endsWith('/v1/sync/pull')) {
           return Promise.resolve(reply({ ops: [], nextCursor: 0, hasMore: false, serverTime: T }));
         }
+        // A small store: no ready copy, so the new device pulls.
+        if (String(input).endsWith('/v1/sync/copy')) {
+          return Promise.resolve(reply({ status: 'unavailable' }));
+        }
         return Promise.resolve(new Response(null, { status: 304 }));
       },
     });
@@ -677,7 +685,7 @@ describe('a new device reports first-sync progress per committed batch', () => {
     const seen: Array<number | null> = [];
     client.subscribe(() => {
       const progress = client.firstSync();
-      seen.push(progress === null ? null : progress.reachedAt);
+      seen.push(progress?.stage === 'history' ? progress.reachedAt : null);
     });
 
     await client.start();
@@ -702,6 +710,7 @@ describe('a new device reports first-sync progress per committed batch', () => {
     const DAY = 86_400_000;
     expect(client.syncState().lastSuccessfulSyncAt).toBeNull();
     expect(client.firstSync()).toStrictEqual({
+      stage: 'history',
       historyStart: T - 4 * DAY,
       reachedAt: T - 1 * DAY,
       serverTime: T,
@@ -827,5 +836,62 @@ describe('knowsOp: can this build fold a pulled op?', () => {
   test('a newer version or an unknown type comes from a newer app', () => {
     expect(knowsOp(operations, { type: 'repair.ticket_opened', schemaVersion: 5 })).toBe(false);
     expect(knowsOp(operations, { type: 'stock.item_received', schemaVersion: 1 })).toBe(false);
+  });
+});
+
+describe('a new device set up from a ready copy', () => {
+  test('shows the copy coming in, then starts checking it in the background', async () => {
+    const events: string[] = [];
+    const head = {
+      format: 1 as const,
+      cursor: 0,
+      devicesDirectoryVersion: 0,
+      readSet: [],
+      watermarks: [],
+      versions: [],
+    };
+    const { client } = await build({
+      online: true,
+      copy: {
+        transport: {
+          copyOffer: () =>
+            Promise.resolve({
+              status: 'ready',
+              id: '0193a2b4-0000-7000-8000-000000000001',
+              head,
+              parts: 2,
+              bytes: 10,
+            }),
+          copyPart: () => Promise.resolve({ chunks: [] }),
+        },
+        store: {
+          install: () => Promise.resolve(),
+          finish: () => Promise.resolve(),
+          clear: () => Promise.resolve(),
+        },
+        refoldEntityOf: () => Promise.resolve(),
+        onInstalled: () => events.push('installed'),
+      },
+      copyCheck: {
+        start: () => events.push('check'),
+        stop: () => undefined,
+        settle: () => Promise.resolve(),
+      },
+    });
+    client.subscribe(() => {
+      const progress = client.firstSync();
+      if (progress !== null && progress.stage !== 'history') {
+        events.push(`${progress.stage} ${String(progress.percent)}`);
+      }
+    });
+
+    await client.start();
+    await client.settle();
+
+    // Started with the client (nothing to check yet), then again once the copy is in.
+    expect(events).toEqual(['check', 'installing 0', 'installing 50', 'installed', 'check']);
+    expect(client.syncState().lastSuccessfulSyncAt).toBe(T);
+    expect(client.firstSync()).toBeNull();
+    client.stop();
   });
 });

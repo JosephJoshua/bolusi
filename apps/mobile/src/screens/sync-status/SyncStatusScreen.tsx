@@ -318,13 +318,16 @@ export function SyncStatusScreen({
           <Text style={styles.answer} testID="sync-reassurance-text">
             {reassuranceMessage(input, 'phone')}
           </Text>
-          <Text style={[styles.meta, styles.lastSynced]} testID="sync-last-synced">
-            {/* While a newer app holds the pull, pushes still reach the server: "last connected"
-                would read as offline, so say what actually stopped. */}
-            {t(updateNeeded ? 'sync.updateNeeded.lastArrived' : 'sync.status.lastSynced', {
-              relative: relativeLabel(input),
-            })}
-          </Text>
+          {/* A device that has never synced has no last contact to report. */}
+          {input.state.lastSuccessfulSyncAt === null && !updateNeeded ? null : (
+            <Text style={[styles.meta, styles.lastSynced]} testID="sync-last-synced">
+              {/* While a newer app holds the pull, pushes still reach the server: "last connected"
+                  would read as offline, so say what actually stopped. */}
+              {t(updateNeeded ? 'sync.updateNeeded.lastArrived' : 'sync.status.lastSynced', {
+                relative: relativeLabel(input),
+              })}
+            </Text>
+          )}
           {lead === 'syncNow' || lead === 'reenroll' ? null : (
             <View style={styles.sectionAction}>
               <TextButton
@@ -344,12 +347,21 @@ export function SyncStatusScreen({
         <View style={styles.box} testID="sync-first-sync">
           <Text style={styles.boxTitle}>{t('sync.firstSync.title')}</Text>
           <Text style={styles.meta} testID="sync-first-sync-progress">
-            {t('sync.firstSync.progress', {
-              date: formatDate(input.firstSync.reachedAt),
-              percent: setupPercent,
-            })}
+            {input.firstSync.stage === 'history'
+              ? t('sync.firstSync.progress', {
+                  date: formatDate(input.firstSync.reachedAt),
+                  percent: setupPercent,
+                })
+              : t(`sync.firstSync.${input.firstSync.stage}`)}
           </Text>
-          <Text style={styles.meta}>{t('sync.firstSync.explain')}</Text>
+          <Text style={styles.meta}>
+            {/* Nothing downloads while the server is still assembling the copy. */}
+            {t(
+              input.firstSync.stage === 'preparing'
+                ? 'sync.firstSync.explainPreparing'
+                : 'sync.firstSync.explain',
+            )}
+          </Text>
         </View>
       ) : null}
 

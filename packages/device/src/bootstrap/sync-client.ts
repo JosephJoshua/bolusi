@@ -30,11 +30,13 @@ import {
   OP_SYNC_STATUS_TABLE,
   readSyncState,
   SyncLoop,
+  type CopyProgress,
   type PulledBatch,
   type PullReadScope,
   type BundleRefreshPort,
   type ClockPort,
   type CryptoPort,
+  type SyncLoopOptions,
   type SyncLoopState,
   type SyncState,
   type SyncSchedulerPort,
@@ -45,7 +47,14 @@ import {
   type TimerPort,
   type UnitOf,
 } from '@bolusi/core';
-import type { ClientDatabase, ClientDb } from '@bolusi/db-client';
+import {
+  clearCopy,
+  copyTables,
+  finishCopy,
+  installCopyChunks,
+  type ClientDatabase,
+  type ClientDb,
+} from '@bolusi/db-client';
 import type { SignedOperation } from '@bolusi/schemas';
 import type { FirstSyncProgress } from '../models/sync-status/model.js';
 
@@ -65,6 +74,7 @@ import type {
 } from './background-task.js';
 import { registerSyncTask } from './background-sync.js';
 import { readOldestOpAt } from './sync-status-reads.js';
+import { createCopyCheck, type CopyCheck } from './copy-check.js';
 import { knowsOp } from './known-op.js';
 import { attachMediaToOperation } from '../media/queue.js';
 import { createFetchPersonTransport, createFetchSyncTransport } from './transport.js';
@@ -99,6 +109,10 @@ export interface SyncClientDeps {
   readonly knowsOp: (op: Pick<SignedOperation, 'type' | 'schemaVersion'>) => boolean;
   /** Follow the server's read set: drop what this device may no longer read, catch up on the new. */
   readonly readScope: PullReadScope;
+  /** A new device installs the server's ready copy of the store instead of replaying every change. */
+  readonly copy?: Omit<NonNullable<SyncLoopOptions<ClientDatabase>['copy']>, 'onProgress'>;
+  /** The background check of a copied op log: started with the client and after an install. */
+  readonly copyCheck?: CopyCheck;
   readonly crypto: CryptoPort;
   readonly clock: ClockPort;
   readonly timer: TimerPort;
@@ -247,6 +261,20 @@ class SyncClientImpl implements SyncClient {
       ...(deps.pushBatchSize === undefined ? {} : { pushBatchSize: deps.pushBatchSize }),
       ...(deps.pullLimit === undefined ? {} : { pullLimit: deps.pullLimit }),
       onPullBatch: (batch) => void this.noteFirstSyncBatch(batch),
+      ...(deps.copy === undefined
+        ? {}
+        : {
+            copy: {
+              ...deps.copy,
+              onProgress: (progress) => this.noteCopyProgress(progress),
+              onInstalled: (head) => {
+                // The history the device now holds starts with the copy's oldest change.
+                this.historyStart = null;
+                deps.copy?.onInstalled?.(head);
+                if (!this.stopped) deps.copyCheck?.start();
+              },
+            },
+          }),
       ...(deps.onPushed === undefined ? {} : { onPushed: deps.onPushed }),
       // A retry after a failed cycle reports its end like any requested cycle, or the screens keep
       // showing "sending" and the old counts until the next trigger.
@@ -286,6 +314,7 @@ class SyncClientImpl implements SyncClient {
       await this.startForBackgroundPass();
       // Stopped during hydrate: `stop()` already ran, so nothing below may start.
       if (this.stopped) return;
+      this.deps.copyCheck?.start();
       // The UI half of connectivity (isOffline). The trigger's OWN subscription is inside triggers —
       // this one only mirrors the state Root renders. NetInfo fires immediately with the current value.
       this.uiNetUnsub = this.deps.netInfo.subscribe((connected) => {
@@ -344,6 +373,7 @@ class SyncClientImpl implements SyncClient {
   stop(): void {
     this.stopped = true;
     this.loop.stop();
+    this.deps.copyCheck?.stop();
     // The host waits for the retired loop's last batch before anything else drives the database.
     this.lease?.release(this.loop.settle());
     this.lease = null;
@@ -446,10 +476,23 @@ class SyncClientImpl implements SyncClient {
     const held = await this.historyStart;
     if (this.currentSyncState.lastSuccessfulSyncAt !== null) return;
     this.firstSyncProgress = {
+      stage: 'history',
       historyStart: held ?? batch.oldestOpAt ?? batch.newestOpAt,
-      reachedAt: Math.max(batch.newestOpAt, this.firstSyncProgress?.reachedAt ?? batch.newestOpAt),
+      reachedAt: Math.max(
+        batch.newestOpAt,
+        this.firstSyncProgress?.stage === 'history'
+          ? this.firstSyncProgress.reachedAt
+          : batch.newestOpAt,
+      ),
       serverTime: batch.serverTime,
     };
+    this.notify();
+  }
+
+  /** The ready copy's progress, shown the same way: only until the first successful sync. */
+  private noteCopyProgress(progress: CopyProgress): void {
+    if (this.currentSyncState.lastSuccessfulSyncAt !== null) return;
+    this.firstSyncProgress = progress;
     this.notify();
   }
 
@@ -525,6 +568,48 @@ export function readScopeOf(
   };
 }
 
+/** Every table a ready copy fills on this app. */
+function copyTablesOf(app: Pick<Bootstrapped, 'registry'>): readonly string[] {
+  return copyTables(
+    app.registry.projections.modules().flatMap((module) => Object.keys(module.tables)),
+  );
+}
+
+/**
+ * How a booted app installs the server's ready copy: its rows go straight into this device's
+ * tables (resealed under this device's key), then the device reads what the copy holds and every
+ * screen re-reads. A copy built by another app version folds again through this one's code.
+ */
+function readyCopyOf(
+  app: Pick<Bootstrapped, 'db' | 'registry' | 'engine' | 'deviceReads' | 'invalidation'>,
+  transport: NonNullable<SyncClientDeps['copy']>['transport'],
+  timer: TimerPort,
+): NonNullable<SyncClientDeps['copy']> {
+  // Read when a copy is offered, like the rest of the registry.
+  const tables = () => copyTablesOf(app);
+  return {
+    transport,
+    store: {
+      install: (chunks) => installCopyChunks(app.db, tables(), chunks),
+      finish: (head) => finishCopy(app.db, head),
+      clear: () => clearCopy(app.db, tables()),
+    },
+    refoldEntityOf: (op) => app.engine.refoldEntityOf(op),
+    onInstalled: (head) => {
+      app.deviceReads.set(head.readSet ?? []);
+      app.invalidation.emit(new Set(tables()));
+      void app.engine
+        .rebuildOutdated({
+          pause: () => new Promise<void>((resolve) => timer.schedule(0, resolve)),
+        })
+        .then((rebuilt) => {
+          if (rebuilt.length > 0) app.invalidation.emit(new Set(tables()));
+        })
+        .catch(() => undefined);
+    },
+  };
+}
+
 /**
  * Build the real sync client over a booted app. This is the platform-facing assembly: the fetch
  * transport (api/01-sync §3/§4) and the bundle producer (api/02-auth §5.2) are built here from the
@@ -596,6 +681,15 @@ export function createSyncClientForApp(
     knowsOp: (op) => knowsOp(app.registry.operations, op),
     unitOf: (type) => app.registry.operations.unitFor(type),
     readScope: readScopeOf(app),
+    copy: readyCopyOf(app, transport, config.timer ?? systemTimer),
+    copyCheck: createCopyCheck({
+      db: app.db,
+      crypto: config.crypto,
+      clock: config.clock,
+      timer: config.timer ?? systemTimer,
+      refoldEntityOf: (op) => app.engine.refoldEntityOf(op),
+      onQuarantined: () => app.invalidation.emit(new Set(copyTablesOf(app))),
+    }),
     // A refused change never happened, on disk or in the signed-in person's store.
     refoldRefused: async (op) => {
       await app.engine.refoldRefused(op);

@@ -50,6 +50,7 @@ id bolusi > /dev/null 2>&1 || useradd --system --home-dir /var/lib/bolusi --crea
 # able to change them.
 install -d -m 0755 /srv/bolusi
 install -d -m 0700 -o bolusi -g bolusi /var/lib/bolusi/system-keys
+install -d -m 0700 -o bolusi -g bolusi /var/lib/bolusi/copies
 install -d -m 0750 -o root -g bolusi "$ETC_DIR"
 [ -d "$APP_DIR/.git" ] || git clone --quiet "$REPO_URL" "$APP_DIR"
 

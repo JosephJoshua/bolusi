@@ -157,6 +157,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@bolusi/node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/node-sqlite
       electron-updater:
         specifier: 6.8.11
         version: 6.8.11
@@ -423,6 +426,9 @@ importers:
       '@bolusi/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@bolusi/db-client':
+        specifier: workspace:*
+        version: link:../../packages/db-client
       '@bolusi/db-server':
         specifier: workspace:*
         version: link:../../packages/db-server
@@ -432,6 +438,9 @@ importers:
       '@bolusi/modules':
         specifier: workspace:*
         version: link:../../packages/modules
+      '@bolusi/node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/node-sqlite
       '@bolusi/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
@@ -887,6 +896,19 @@ importers:
       react-native:
         specifier: 0.86.0
         version: 0.86.0(@babel/core@7.29.7)(@types/react@19.2.17)(react@19.2.3)
+
+  packages/node-sqlite:
+    dependencies:
+      '@bolusi/db-client':
+        specifier: workspace:*
+        version: link:../db-client
+    devDependencies:
+      '@bolusi/tsconfig':
+        specifier: workspace:*
+        version: link:../../tooling/tsconfig
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.1
 
   packages/schemas:
     dependencies:

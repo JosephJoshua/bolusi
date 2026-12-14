@@ -33,7 +33,7 @@ import {
 } from '../src/core/acting.js';
 import { heldPermissions } from '../src/core/permissions.js';
 import { nodeCryptoPort } from '../src/core/crypto.js';
-import { openNodeSqliteDriver } from '../src/core/sqlite-driver.js';
+import { openNodeSqliteDriver } from '@bolusi/node-sqlite';
 import { logUnhandledRejections } from '../src/core/unhandled.js';
 import { connect, serve, type Channel } from '../src/main/rpc.js';
 import { reviveCoreError } from '../src/renderer/core-client.js';

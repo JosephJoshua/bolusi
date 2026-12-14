@@ -579,7 +579,12 @@ describe('the media queue (§8.4 item 5)', () => {
 
 describe('a new device in its first sync', () => {
   const DAY = 86_400_000;
-  const progress = { historyStart: NOW - 100 * DAY, reachedAt: NOW - 40 * DAY, serverTime: NOW };
+  const progress = {
+    stage: 'history' as const,
+    historyStart: NOW - 100 * DAY,
+    reachedAt: NOW - 40 * DAY,
+    serverTime: NOW,
+  };
 
   test('percent is how far the applied history reaches toward the server clock', () => {
     expect(firstSyncPercent(progress)).toBe(60);
@@ -589,7 +594,16 @@ describe('a new device in its first sync', () => {
     expect(firstSyncPercent({ ...progress, reachedAt: NOW })).toBe(99);
     expect(firstSyncPercent({ ...progress, reachedAt: NOW + DAY })).toBe(99);
     expect(firstSyncPercent({ ...progress, reachedAt: progress.historyStart - DAY })).toBe(0);
-    expect(firstSyncPercent({ historyStart: NOW, reachedAt: NOW, serverTime: NOW })).toBe(0);
+    expect(
+      firstSyncPercent({ stage: 'history', historyStart: NOW, reachedAt: NOW, serverTime: NOW }),
+    ).toBe(0);
+  });
+
+  test('a ready copy fills the bar in two halves and never claims completion', () => {
+    expect(firstSyncPercent({ stage: 'preparing', percent: null })).toBe(0);
+    expect(firstSyncPercent({ stage: 'preparing', percent: 99 })).toBe(49);
+    expect(firstSyncPercent({ stage: 'installing', percent: 0 })).toBe(50);
+    expect(firstSyncPercent({ stage: 'installing', percent: 100 })).toBe(99);
   });
 
   test('shows a calm setup banner instead of the never-synced danger banner', () => {

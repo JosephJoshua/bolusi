@@ -135,17 +135,22 @@ export interface SyncStatusInput {
 }
 
 /**
- * How far a new device's first pull has come. The server sends history oldest first, so the newest
- * op time applied so far, between the oldest op and the server's clock, is an honest estimate that
- * needs no op count from the server and survives a restart mid-pull.
+ * How far a new device's first sync has come. It either installs the server's ready copy of the
+ * store (`preparing` while the server builds it, `installing` while it downloads) or pulls history.
+ * The server sends history oldest first, so the newest op time applied so far, between the oldest
+ * op and the server's clock, is an honest estimate that survives a restart mid-pull.
  */
-export interface FirstSyncProgress {
-  /** Device time of the oldest op this device holds. */
-  readonly historyStart: number;
-  /** Device time of the newest op applied so far. */
-  readonly reachedAt: number;
-  readonly serverTime: number;
-}
+export type FirstSyncProgress =
+  | {
+      readonly stage: 'history';
+      /** Device time of the oldest op this device holds. */
+      readonly historyStart: number;
+      /** Device time of the newest op applied so far. */
+      readonly reachedAt: number;
+      readonly serverTime: number;
+    }
+  | { readonly stage: 'preparing'; readonly percent: number | null }
+  | { readonly stage: 'installing'; readonly percent: number };
 
 /**
  * Whether the store's data is still on its way to a device that has never finished a sync (fresh
@@ -156,8 +161,13 @@ export function dataArriving(input: SyncStatusInput): boolean {
   return input.state.lastSuccessfulSyncAt === null && !input.isOffline && !input.state.syncDisabled;
 }
 
-/** Whole percent, capped at 99: 100 would claim a finished sync the loop has not reported. */
+/**
+ * Whole percent, capped at 99: 100 would claim a finished sync the loop has not reported. A ready
+ * copy fills the bar in two halves, the server's build then the download, so it never runs back.
+ */
 export function firstSyncPercent(progress: FirstSyncProgress): number {
+  if (progress.stage === 'preparing') return Math.floor((progress.percent ?? 0) / 2);
+  if (progress.stage === 'installing') return Math.min(99, 50 + Math.floor(progress.percent / 2));
   const span = progress.serverTime - progress.historyStart;
   if (span <= 0) return 0;
   const fraction = (progress.reachedAt - progress.historyStart) / span;

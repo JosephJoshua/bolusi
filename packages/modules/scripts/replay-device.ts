@@ -55,11 +55,11 @@ export class ReplayTransport implements SyncTransportPort {
   }
 }
 
-export async function openFreshDevice(directory: string) {
+export async function openFreshDevice(directory: string, key = 'ab'.repeat(32)) {
   const conn = await openClientDb({
     driverFactory: ({ name, location }) =>
       Promise.resolve(openFileDriver(join(location ?? '', name))),
-    keyStore: { getDatabaseEncryptionKey: () => Promise.resolve('ab'.repeat(32)) },
+    keyStore: { getDatabaseEncryptionKey: () => Promise.resolve(key) },
     aead: nodeColumnAead,
     location: directory,
   });
@@ -70,5 +70,5 @@ export async function openFreshDevice(directory: string) {
   );
   const engine = createProjectionEngine(conn.db, registry.projections);
   const search = new SearchIndexCache(engine.invalidation);
-  return { conn, engine, search };
+  return { conn, engine, search, registry };
 }

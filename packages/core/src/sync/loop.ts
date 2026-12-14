@@ -28,6 +28,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import { syncBackoffDelayMs } from './backoff.js';
+import { runCopyPhase, type CopyPhaseDeps } from './copy.js';
 import { SYNC_LOOP_MACHINE, type SyncLoopEvent, type SyncLoopState } from './loop-machine.js';
 import {
   DEVICE_REVOKED_ERROR_CODE,
@@ -131,6 +132,14 @@ export interface SyncLoopOptions<DB> {
   readonly pullLimit?: number;
   /** Passed to the pull phase: called after each committed batch (progress display only). */
   readonly onPullBatch?: (batch: PulledBatch) => void;
+  /**
+   * A new device's ready copy (copy.ts): installed before its first pull, so it does not replay
+   * every past change. Absent, a new device replays.
+   */
+  readonly copy?: Pick<
+    CopyPhaseDeps<DB>,
+    'transport' | 'store' | 'refoldEntityOf' | 'onProgress' | 'onInstalled'
+  >;
   /**
    * Called after each pushed batch that changed ops' sync status (any taken or refused), even when
    * a later batch of the same push then fails.
@@ -328,6 +337,23 @@ export class SyncLoop<DB> {
         await this.persist({ lastPushAt: this.options.clock.now() });
       }
       this.transition('push_drained');
+
+      // ── ready copy (a new device only) ────────────────────────────────────────────────────
+      if (this.options.copy !== undefined) {
+        const copied = await runCopyPhase({
+          ...this.options.copy,
+          db: this.options.db,
+          transaction: this.options.transaction,
+          timer: this.options.timer,
+          ...(this.options.knowsOp === undefined ? {} : { knowsOp: this.options.knowsOp }),
+          shouldContinue: () => !this.pauseRequested,
+        });
+        if (copied === 'paused') {
+          this.transition('pull_paused');
+          this.pauseRequested = false;
+          return;
+        }
+      }
 
       // ── pull ────────────────────────────────────────────────────────────────────────────
       const pull = await runPullPhase({

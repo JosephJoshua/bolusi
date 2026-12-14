@@ -58,9 +58,12 @@
   "firstSync": {
     "title": "Setting up store data",
     "progress": "History through {date} · {percent}%",
+    "preparing": "Step 1 of 2 · The server is assembling the data",
+    "installing": "Step 2 of 2 · Downloading and installing on this phone",
     "banner": "Setting up store data ({percent}%). You can keep working.",
     "chip": "Setting up store data {percent}%",
-    "explain": "A new phone downloads the store history. If it stops, it picks up where it left off."
+    "explain": "A new phone downloads the store history. If it stops, it picks up where it left off.",
+    "explainPreparing": "If the connection drops, it carries on by itself."
   },
   "media": {
     "failedTitle": "Photos didn’t send",

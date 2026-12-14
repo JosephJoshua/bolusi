@@ -17,6 +17,7 @@
     "dist": "pnpm run build && electron-builder --win --publish never"
   },
   "dependencies": {
+    "@bolusi/node-sqlite": "workspace:*",
     "electron-updater": "6.8.11"
   },
   "devDependencies": {

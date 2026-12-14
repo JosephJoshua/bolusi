@@ -11,9 +11,18 @@
 // clearing it means re-enrolling the device — so an adapter that reported the status would let a
 // merely-expired token permanently disable sync on a working device. `SyncTransportPort`'s own
 // contract says carry the code verbatim; this file is where "verbatim" is actually done.
-import { SyncTransportError, type SyncTransportPort } from '@bolusi/core';
+import {
+  CopyGoneError,
+  SyncTransportError,
+  type CopyTransportPort,
+  type SyncTransportPort,
+} from '@bolusi/core';
 import {
   PERSON_SESSION_HEADER,
+  zCopyOffer,
+  zCopyPart,
+  type CopyOffer,
+  type CopyPart,
   type DecisionSessionRequest,
   type DecisionSessionResponse,
   type PersonSessionRequest,
@@ -114,10 +123,11 @@ function deviceRequester(config: SyncTransportConfig) {
   const doFetch = config.fetchImpl ?? fetch;
   const timeoutMs = config.timeoutMs ?? SYNC_REQUEST_TIMEOUT_MS;
   return async function send<T>(
-    method: 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'DELETE',
     path: string,
     body: unknown,
     headers: Readonly<Record<string, string>> = {},
+    deadlineMs = timeoutMs,
   ): Promise<T> {
     const token = await config.deviceToken();
     if (token === null) {
@@ -131,7 +141,7 @@ function deviceRequester(config: SyncTransportConfig) {
         status: null,
       });
     }
-    return withDeadline(timeoutMs, async (signal) => {
+    return withDeadline(deadlineMs, async (signal) => {
       const response = await doFetch(`${config.baseUrl}${path}`, {
         method,
         headers: {
@@ -148,7 +158,9 @@ function deviceRequester(config: SyncTransportConfig) {
   };
 }
 
-export function createFetchSyncTransport(config: SyncTransportConfig): SyncTransportPort {
+export function createFetchSyncTransport(
+  config: SyncTransportConfig,
+): SyncTransportPort & CopyTransportPort {
   const send = deviceRequester(config);
   const post = <T>(path: string, body: unknown): Promise<T> => send<T>('POST', path, body);
 
@@ -171,6 +183,37 @@ export function createFetchSyncTransport(config: SyncTransportConfig): SyncTrans
 
     async pull(request: PullRequest): Promise<PullResponse> {
       return post<PullResponse>('/v1/sync/pull', request);
+    },
+
+    // A new device's ready copy (core sync/copy.ts). Parts come gzipped; fetch inflates them.
+    async copyOffer(): Promise<CopyOffer> {
+      try {
+        return zCopyOffer.parse(await post<unknown>('/v1/sync/copy', {}));
+      } catch (error) {
+        // A server without ready copies: the device replays, as it always did.
+        if (error instanceof SyncTransportError && error.status === 404) {
+          return { status: 'unavailable' };
+        }
+        throw error;
+      }
+    },
+
+    async copyPart(id: string, part: number): Promise<CopyPart> {
+      try {
+        const body = await send<unknown>(
+          'GET',
+          `/v1/sync/copy/${encodeURIComponent(id)}/${part}`,
+          undefined,
+          {},
+          BUNDLE_REQUEST_TIMEOUT_MS,
+        );
+        return zCopyPart.parse(body);
+      } catch (error) {
+        if (error instanceof SyncTransportError && error.status === 404) {
+          throw new CopyGoneError(id);
+        }
+        throw error;
+      }
     },
   };
 }
