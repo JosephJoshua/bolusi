@@ -27,6 +27,9 @@ const zConfig = z.object({
   // OPTIONAL. The web app's build (apps/web/dist) to serve at the site root: the customer's repair
   // status page the slip's QR opens. Unset ⇒ the server answers the API only (web.ts).
   WEB_DIR: z.string().min(1).optional(),
+  // OPTIONAL. Where ready copies of a store's device database are kept for setting up new devices
+  // in minutes (sync/copy). Unset ⇒ a new device replays every change, as before.
+  COPY_DIR: z.string().min(1).optional(),
   // OPTIONAL. `owner/name` of the GitHub repository whose `mobile-ota-*` pre-releases carry the
   // phones' signed over-the-air updates (app-updates/releases.ts). Unset ⇒ phones are told there
   // is nothing newer.
@@ -77,6 +80,8 @@ export type ServerConfig = {
   readonly expoAccessToken?: string;
   /** The web app's build directory, served at the site root; absent ⇒ API only. */
   readonly webDir?: string;
+  /** Where ready copies for new devices live; absent ⇒ new devices replay every change. */
+  readonly copyDir?: string;
   /** GitHub `owner/name` holding phone over-the-air updates; absent ⇒ none offered. */
   readonly appUpdatesRepo?: string;
   /** Whether cookies are marked Secure: true unless PUBLIC_URL is a plain-http origin. */
@@ -154,6 +159,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       ? {}
       : { expoAccessToken: parsed.data.EXPO_ACCESS_TOKEN }),
     ...(parsed.data.WEB_DIR === undefined ? {} : { webDir: parsed.data.WEB_DIR }),
+    ...(parsed.data.COPY_DIR === undefined ? {} : { copyDir: parsed.data.COPY_DIR }),
     ...(parsed.data.ALERT_URL === undefined ? {} : { alertUrl: parsed.data.ALERT_URL }),
     ...(parsed.data.APP_UPDATES_REPO === undefined
       ? {}

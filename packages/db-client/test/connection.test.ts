@@ -111,8 +111,9 @@ describe('open path', () => {
     const h = createHarness();
     await openClientDb({ driverFactory: h.driverFactory, keyStore: h.keyStore, aead: h.aead });
 
-    // 10-db §9 preamble: WAL first — it is what makes one connection sufficient.
+    // 10-db §9 preamble: auto_vacuum only takes before WAL; WAL is what makes one connection enough.
     expect(h.log.executed.slice(0, CLIENT_PRAGMAS.length)).toEqual([
+      'PRAGMA auto_vacuum = INCREMENTAL',
       'PRAGMA journal_mode = WAL',
       'PRAGMA foreign_keys = ON',
       'PRAGMA busy_timeout = 5000',

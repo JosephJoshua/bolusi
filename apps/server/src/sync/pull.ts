@@ -47,6 +47,17 @@ export interface PullIdentity {
   readonly visitStoreId?: string;
 }
 
+/**
+ * A ready copy's pull (sync/copy): the ops a device of `storeId` reading `readSet` would get, for
+ * the server's copy of such a device's database. It is no device's own pull, so it moves no
+ * device's pull cursor and carries no device's held changes.
+ */
+export interface CopyPullIdentity {
+  readonly tenantId: string;
+  readonly storeId: string | null;
+  readonly readSet: readonly string[];
+}
+
 export interface PullDeps {
   readonly forTenant: ForTenant;
   readonly now: () => number;
@@ -186,32 +197,39 @@ function conflictAbout(types: readonly string[]): RawBuilder<boolean> {
 
 export async function runPull(
   deps: PullDeps,
-  identity: PullIdentity,
+  identity: PullIdentity | CopyPullIdentity,
   request: PullRequest,
 ): Promise<PullResponse> {
+  const copy = 'readSet' in identity ? identity : undefined;
+  const pulling = 'readSet' in identity ? undefined : identity;
   return deps.forTenant(identity.tenantId, async (db) => {
     const limit = request.limit; // schema default 500, hard max 500 (api/01-sync §4)
     // Permission-scoped sync: the types read with a permission outside the device's read set are
     // never sent. Filtering out (rather than listing what is allowed) keeps a type every device
     // reads, like sign-in records, flowing without a lookup.
-    const device = await db
-      .selectFrom('devices')
-      .select(['personalUserId'])
-      .where('id', '=', identity.deviceId)
-      .executeTakeFirst();
+    const device =
+      pulling === undefined
+        ? undefined
+        : await db
+            .selectFrom('devices')
+            .select(['personalUserId'])
+            .where('id', '=', pulling.deviceId)
+            .executeTakeFirst();
     const readDevice = {
       storeId: identity.storeId,
       personalUserId: device?.personalUserId ?? null,
     };
-    const person = identity.personUserId;
-    const visit = person === undefined ? undefined : identity.visitStoreId;
+    const person = pulling?.personUserId;
+    const visit = person === undefined ? undefined : pulling?.visitStoreId;
     const storeId = visit ?? identity.storeId;
     const readSet =
-      person === undefined
-        ? await deviceReadSet(db, identity.tenantId, readDevice, deps.readScope)
-        : visit !== undefined
-          ? await personalDeviceReadSet(db, identity.tenantId, person, visit, deps.readScope)
-          : await personExtraReadSet(db, identity.tenantId, readDevice, person, deps.readScope);
+      copy !== undefined
+        ? [...copy.readSet].sort()
+        : person === undefined
+          ? await deviceReadSet(db, identity.tenantId, readDevice, deps.readScope)
+          : visit !== undefined
+            ? await personalDeviceReadSet(db, identity.tenantId, person, visit, deps.readScope)
+            : await personExtraReadSet(db, identity.tenantId, readDevice, person, deps.readScope);
     const allowed = new Set(readSet);
     const hidden = typesReadWith(
       deps.readScope,
@@ -304,11 +322,16 @@ export async function runPull(
 
     // The device asks from where it has applied everything: its pull cursor, which conflict
     // detection (Rule 1) and rules weighing what it could have known offline read.
-    if (person === undefined && backfill === undefined && request.cursor > 0) {
+    if (
+      pulling !== undefined &&
+      person === undefined &&
+      backfill === undefined &&
+      request.cursor > 0
+    ) {
       await db
         .updateTable('devices')
         .set({ lastPullCursor: sql`GREATEST(last_pull_cursor, ${String(request.cursor)}::bigint)` })
-        .where('id', '=', identity.deviceId)
+        .where('id', '=', pulling.deviceId)
         .execute();
     }
 
@@ -329,8 +352,8 @@ export async function runPull(
     };
 
     // The device's own pull carries back its held changes the owner decided against.
-    if (person === undefined && backfill === undefined) {
-      const heldRefused = await heldRefusedOf(db, identity.deviceId, deps.now());
+    if (pulling !== undefined && person === undefined && backfill === undefined) {
+      const heldRefused = await heldRefusedOf(db, pulling.deviceId, deps.now());
       if (heldRefused.length > 0) response.heldRefused = heldRefused;
     }
 

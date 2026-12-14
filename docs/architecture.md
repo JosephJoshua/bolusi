@@ -466,6 +466,17 @@ business with an active device has no key there that matches its system device
 are cached, so restart after changing keys. See `apps/server/src/sync/system-key-store.ts`
 and the provisioning CLI.
 
+`COPY_DIR` turns on fast setup for new devices. The server keeps there a device
+database per store and read set, folded in a worker thread by the same client code
+from the same pull such a device gets (`apps/server/src/sync/copy`), and a new
+device installs it in parts instead of replaying every change (`core/src/sync/copy.ts`).
+A store's first copy folds its whole history; later ones fold only what arrived since,
+and a copy up to a day old is offered while a newer one is built. Once installed, the
+device checks every copied change in the background as a pull would (a bad one goes to
+the quarantine) and stores it compressed. Businesses under 5,000 changes get no copy.
+It holds the same business data as the database, so keep it on the server's own disk;
+it needs no backup. Unset, a new device replays every change.
+
 `PAYMENT_SECRETS_KEY` (32 bytes, base64) and `PUBLIC_URL` together turn on QRIS
 through Xendit (production: `PUBLIC_URL=https://api.bolusi.id`, or wherever the
 server is reachable under bolusi.id); it also needs `SYSTEM_KEY_DIR`. `QRIS_TEST_TENANTS` (comma-separated

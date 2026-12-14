@@ -58,9 +58,12 @@
   "firstSync": {
     "title": "Menyiapkan data toko",
     "progress": "Riwayat sampai {date} · {percent}%",
+    "preparing": "Langkah 1 dari 2 · Server sedang menyusun data",
+    "installing": "Langkah 2 dari 2 · Mengunduh dan memasang di HP ini",
     "banner": "Menyiapkan data toko ({percent}%). Anda tetap dapat bekerja.",
     "chip": "Menyiapkan data toko {percent}%",
-    "explain": "HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir."
+    "explain": "HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.",
+    "explainPreparing": "Jika koneksi terputus, proses dilanjutkan otomatis."
   },
   "media": {
     "failedTitle": "Foto gagal dikirim",

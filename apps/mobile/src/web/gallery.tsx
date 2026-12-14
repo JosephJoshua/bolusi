@@ -1212,6 +1212,16 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   {
     screen: 'sync-status',
+    state: 'firstSyncPreparing',
+    render: () => syncScreen('firstSyncPreparing', SYNC_STATUS_STATES.firstSyncPreparing()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'firstSyncInstalling',
+    render: () => syncScreen('firstSyncInstalling', SYNC_STATUS_STATES.firstSyncInstalling()),
+  },
+  {
+    screen: 'sync-status',
     state: 'attention',
     render: () => syncScreen('attention', SYNC_STATUS_STATES.attention()),
   },

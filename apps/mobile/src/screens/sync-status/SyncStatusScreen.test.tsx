@@ -443,7 +443,12 @@ describe('the refused-changes banner is not repeated on the screen it points to'
 
 describe('a new device in its first sync', () => {
   const DAY = 86_400_000;
-  const firstSync = { historyStart: NOW - 100 * DAY, reachedAt: NOW - 40 * DAY, serverTime: NOW };
+  const firstSync = {
+    stage: 'history' as const,
+    historyStart: NOW - 100 * DAY,
+    reachedAt: NOW - 40 * DAY,
+    serverTime: NOW,
+  };
   const setup = { state: state({ lastSuccessfulSyncAt: null }), loopState: 'pulling' as const };
 
   test('shows how far setup has come, in the card, banner and header chip', () => {
@@ -455,6 +460,19 @@ describe('a new device in its first sync', () => {
       t('sync.firstSync.banner', { percent: 60 }),
     );
     expect(textsIn(screen.get('ui.syncChip.progress')).join('')).toBe('60%');
+  });
+
+  test('a ready copy shows its step, and says nothing downloads while the server assembles it', () => {
+    const preparing = renderSync({ ...setup, firstSync: { stage: 'preparing', percent: 40 } });
+    expect(textsIn(preparing.get('sync-first-sync')).join('')).toContain(
+      t('sync.firstSync.preparing') + t('sync.firstSync.explainPreparing'),
+    );
+    expect(textsIn(preparing.get('ui.syncChip.progress')).join('')).toBe('20%');
+    const installing = renderSync({ ...setup, firstSync: { stage: 'installing', percent: 40 } });
+    expect(textsIn(installing.get('sync-first-sync')).join('')).toContain(
+      t('sync.firstSync.installing') + t('sync.firstSync.explain'),
+    );
+    expect(textsIn(installing.get('ui.syncChip.progress')).join('')).toBe('70%');
   });
 
   test('a device that has synced shows none of it', () => {

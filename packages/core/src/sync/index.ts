@@ -106,3 +106,13 @@ export {
   type PersonStoreDeps,
   type PersonStoreOptions,
 } from './person-store.js';
+export {
+  CopyGoneError,
+  CopyMismatchError,
+  runCopyPhase,
+  type CopyPhaseDeps,
+  type CopyPhaseResult,
+  type CopyProgress,
+  type CopyStorePort,
+  type CopyTransportPort,
+} from './copy.js';

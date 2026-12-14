@@ -32,9 +32,11 @@
   },
   "dependencies": {
     "@bolusi/core": "workspace:*",
+    "@bolusi/db-client": "workspace:*",
     "@bolusi/db-server": "workspace:*",
     "@bolusi/i18n": "workspace:*",
     "@bolusi/modules": "workspace:*",
+    "@bolusi/node-sqlite": "workspace:*",
     "@bolusi/schemas": "workspace:*",
     "@hono/node-server": "catalog:",
     "@hono/zod-validator": "catalog:",

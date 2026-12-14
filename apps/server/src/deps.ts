@@ -64,6 +64,7 @@ import { buildSystemWrites, type SystemWritesFn } from './sync/system-writes.js'
 import { uuidv7 } from './uuidv7.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
 import { mediaBlobStore } from './media/config.js';
+import { CopyService } from './sync/copy/service.js';
 
 /** Body-size caps by route class (api/00 §5.3). */
 export const SYNC_PUSH_PATH = '/v1/sync/push';
@@ -344,6 +345,10 @@ export interface ServerDeps {
   readonly handoffRelay: HandoffRelay;
   /** The web app's build, served at the site root (web.ts); absent ⇒ the API only. */
   readonly webDir?: string;
+  /** Where ready copies for new devices live (sync/copy); builds `copies` when that is not given. */
+  readonly copyDir?: string;
+  /** Ready copies for new devices (sync/copy); absent ⇒ a new device replays every change. */
+  readonly copies?: CopyService;
   /** Where phones' over-the-air updates come from (app-updates/releases.ts); absent ⇒ none. */
   readonly appUpdates?: UpdateSource;
   /** Integrated QRIS through Xendit (qris/service.ts). Absent ⇒ its routes answer 503; it also
@@ -477,6 +482,18 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
           newId: newOpLogId,
         }));
 
+  // Ready copies for new devices: built in a worker thread from the same pull a device gets.
+  const copies =
+    overrides.copies ??
+    (overrides.copyDir === undefined
+      ? undefined
+      : new CopyService({
+          dir: overrides.copyDir,
+          pull: { forTenant, now, readScope },
+          now,
+          onBuildFailed: (error) => console.error('ready copy build failed', error),
+        }));
+
   const resolved: ServerDeps = {
     now,
     newRequestId: overrides.newRequestId ?? (() => uuidv7(now())),
@@ -524,6 +541,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.ai === undefined ? {} : { ai: overrides.ai }),
     ...(overrides.onStub !== undefined ? { onStub: overrides.onStub } : {}),
     ...(overrides.webDir !== undefined ? { webDir: overrides.webDir } : {}),
+    ...(copies === undefined ? {} : { copies }),
     ...(overrides.gzipOnProgress !== undefined ? { gzipOnProgress: overrides.gzipOnProgress } : {}),
   };
   // Every store cost's nota, read once it is on the server (ai/cost-nota-check.ts): needs AI to

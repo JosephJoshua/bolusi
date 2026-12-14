@@ -1,9 +1,10 @@
-// The PC's SQLite driver: Node's built-in `node:sqlite`, which Electron ships, so the counter app
-// needs no native module rebuilt per Electron version. It implements the same `DbDriver` the phone's
-// op-sqlite adapter does, and passes the same conformance suite (test/sqlite-driver.test.ts).
+// SQLite on Node's built-in `node:sqlite`. The counter PC's database (Electron ships it, so the app
+// needs no native module rebuilt per Electron version), and the server's ready copies of a store's
+// device database (apps/server sync/copy). It implements the same `DbDriver` the phone's op-sqlite
+// adapter does.
 //
-// `node:sqlite` is synchronous. That is fine here: it runs in the core's own process, so a slow
-// query holds up other core calls, never the window.
+// `node:sqlite` is synchronous: a slow query holds up its own thread. The PC runs it in the core's
+// own process, never the window's; the server in a worker thread.
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { join } from 'node:path';
 

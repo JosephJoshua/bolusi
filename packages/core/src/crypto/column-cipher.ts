@@ -108,3 +108,25 @@ export function encryptColumnValue(
   const cipher = CIPHERS.get(connection);
   return cipher === undefined ? value : cipher.encrypt(value, options);
 }
+
+/** A stored value read back: its text, and whether `connection`'s cipher had sealed it. */
+export interface OpenedColumnValue {
+  readonly value: unknown;
+  readonly sealed: boolean;
+}
+
+/**
+ * Open a stored value for copying it to another database (a device's ready copy, sync/copy): sealed
+ * values come back as their text and say so, so the receiving database seals them again under its
+ * own key. Throws when `connection` has no cipher: copying from it could not tell sealed columns
+ * apart, and the copy would land in the clear.
+ */
+export function openColumnValue(connection: object, value: unknown): OpenedColumnValue {
+  const cipher = CIPHERS.get(connection);
+  if (cipher === undefined) {
+    throw new Error('this database has no column cipher, so its sealed columns cannot be copied');
+  }
+  return cipher.isCiphertext(value)
+    ? { value: cipher.decrypt(value), sealed: true }
+    : { value, sealed: false };
+}

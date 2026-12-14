@@ -1723,10 +1723,13 @@ const source = {
       firstSync: {
         title: 'Menyiapkan data toko',
         progress: 'Riwayat sampai {date} · {percent}%',
+        preparing: 'Langkah 1 dari 2 · Server sedang menyusun data',
+        installing: 'Langkah 2 dari 2 · Mengunduh dan memasang di HP ini',
         banner: 'Menyiapkan data toko ({percent}%). Anda tetap dapat bekerja.',
         chip: 'Menyiapkan data toko {percent}%',
         explain:
           'HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.',
+        explainPreparing: 'Jika koneksi terputus, proses dilanjutkan otomatis.',
       },
       media: {
         failedTitle: 'Foto gagal dikirim',
@@ -3632,10 +3635,13 @@ export const resources = {
         firstSync: {
           title: 'Setting up store data',
           progress: 'History through {date} · {percent}%',
+          preparing: 'Step 1 of 2 · The server is assembling the data',
+          installing: 'Step 2 of 2 · Downloading and installing on this phone',
           banner: 'Setting up store data ({percent}%). You can keep working.',
           chip: 'Setting up store data {percent}%',
           explain:
             'A new phone downloads the store history. If it stops, it picks up where it left off.',
+          explainPreparing: 'If the connection drops, it carries on by itself.',
         },
         media: {
           failedTitle: 'Photos didn’t send',

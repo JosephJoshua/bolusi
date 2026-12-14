@@ -238,6 +238,19 @@ export const SYNC_STATUS_STATES = {
   // ranks `syncing` above the pending count, so the chip reads "Mengirim…" and the header title
   // "Sedang Mengirim". This is the one chip state the visual matrix had never screenshotted (item 5).
   syncing: () => demoSyncInput({ loopState: 'pushing' }),
+  // A new phone setting up from the server's ready copy: the server builds it, then it downloads.
+  firstSyncPreparing: () =>
+    demoSyncInput({
+      loopState: 'pulling',
+      state: demoSyncState({ lastSuccessfulSyncAt: null, cursor: 0 }),
+      firstSync: { stage: 'preparing', percent: 46 },
+    }),
+  firstSyncInstalling: () =>
+    demoSyncInput({
+      loopState: 'pulling',
+      state: demoSyncState({ lastSuccessfulSyncAt: null, cursor: 0 }),
+      firstSync: { stage: 'installing', percent: 62 },
+    }),
   attention: () => demoSyncInput({ rejected: DEMO_REJECTED }),
   // Synced, but held for the owner: calm, and not "everyone can see it".
   heldForOwner: () => demoSyncInput({ rejected: DEMO_HELD }),
