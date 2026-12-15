@@ -21,6 +21,7 @@ import {
   FactGrid,
   FreshGlow,
   InlineAction,
+  LoadingState,
   PhotoViewer,
   Rows,
   Sheet,
@@ -36,6 +37,7 @@ import {
   touch,
   type,
   useBleed,
+  useDataArriving,
 } from '@bolusi/ui';
 import { capturedThumbnailRef, refusedMessage, useTick } from '../../screen-kit/index.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
@@ -121,6 +123,7 @@ export function AttentionList({
   testID = 'attention',
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
+  const arriving = useDataArriving();
   // A held person's changes open in a sheet; turning them down asks first.
   const [heldOpen, setHeldOpen] = useState<HeldWorkGroup | null>(null);
   const [declining, setDeclining] = useState<HeldWorkGroup | null>(null);
@@ -395,6 +398,8 @@ export function AttentionList({
       >
         {(attention) => {
           if (attentionEmpty(attention, refused) && held.groups.length === 0 && !held.failed) {
+            // A new phone's first sync is still bringing the store's records: not news yet.
+            if (arriving) return <LoadingState variant="spinner" testID={`${testID}.arriving`} />;
             return (
               <EmptyState
                 title={tn('repair.attention.empty')}

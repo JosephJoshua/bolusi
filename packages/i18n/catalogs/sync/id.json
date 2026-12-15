@@ -75,7 +75,9 @@
     "offline": "Perubahan disimpan di komputer ini dan disinkronkan saat ada internet.",
     "mediaFailed": "{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.",
     "rejectedExplain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",
-    "rejectedBanner": "{count} perubahan ditolak."
+    "rejectedBanner": "{count} perubahan ditolak.",
+    "firstSyncInstalling": "Langkah 2 dari 2 · Mengunduh dan memasang di komputer ini",
+    "firstSyncExplain": "Komputer ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir."
   },
   "updateNeeded": {
     "title": "Perbarui aplikasi",

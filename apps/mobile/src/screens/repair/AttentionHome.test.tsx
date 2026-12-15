@@ -8,6 +8,7 @@ import { registerMoneyCatalog } from '@bolusi/modules/money/screens';
 import type { PlaceOpen } from '@bolusi/modules/screen-kit';
 import { tn, type HeldWorkPort } from '@bolusi/modules/repair/screens';
 import type { HeldWorkGroup } from '@bolusi/schemas';
+import { setDataArriving } from '@bolusi/ui';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -146,6 +147,19 @@ describe('Perlu dicek', () => {
     expect(text(screen, 'attention.empty.title')).toBe(tn('repair.attention.empty'));
     expect(screen.query('attention.requests')).toBeNull();
     expect(screen.query('attention.lists')).toBeNull();
+  });
+
+  test('a new phone still bringing in the store data does not say nothing waits', async () => {
+    h = await openRepairScreenHarness(7302);
+    setDataArriving(true);
+    try {
+      const screen = await mount(h, h.storeOwnerId);
+      // The spinner shows after a short delay, as every loading state does.
+      expect(await waitUntil(() => screen.query('attention.arriving') !== null)).toBe(true);
+      expect(screen.query('attention.empty')).toBeNull();
+    } finally {
+      setDataArriving(false);
+    }
   });
 
   test('opens a request on its answer, and back from the servisan comes back here', async () => {

@@ -8,14 +8,15 @@ import {
   translateRejection,
 } from '@bolusi/i18n';
 import {
+  firstSyncLines,
   firstSyncPercent,
   heldForOwner,
+  lastContactLine,
   manualSync,
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
   refusedOps,
-  relativeLabel,
   SYNC_TITLE_KEY,
   syncLead,
   syncProblems,
@@ -165,6 +166,14 @@ function SyncStatusDialog({
     manual.kind === 'busy' || input.loopState === 'pushing' || input.loopState === 'pulling';
   // Only refusals are checked off here: held work leaves the list by itself once the owner decides,
   // synced if taken in, refused if turned down.
+  const lastContact = lastContactLine(input);
+  const firstSync =
+    input.firstSync === null
+      ? null
+      : {
+          ...firstSyncLines(input.firstSync, 'computer'),
+          percent: firstSyncPercent(input.firstSync),
+        };
   const markHandled = (): void => onMarkRejectedHandled(refused.map((row) => row.opId));
   return (
     <Dialog
@@ -235,20 +244,26 @@ function SyncStatusDialog({
             )}
           </FactGrid>
         )}
-        <p className="text-small text-text-muted">
-          {t('sync.status.lastSynced', { relative: relativeLabel(input) })}
-        </p>
+        {lastContact === null ? null : (
+          <p className="text-small text-text-muted" data-testid="desktop.sync.lastContact">
+            {lastContact}
+          </p>
+        )}
         {/* The answer to "Sinkronkan sekarang" when it did not get through; the loop keeps retrying. */}
         {manualError === null ? null : (
           <div data-testid="desktop.sync.manualError">
             <Banner tone="warning" message={translateErrorCode(manualError)} />
           </div>
         )}
-        {input.firstSync === null ? null : (
-          <Banner
-            tone="info"
-            message={t('sync.firstSync.banner', { percent: firstSyncPercent(input.firstSync) })}
-          />
+        {firstSync === null ? null : (
+          // A new PC's first sync: where it stands, calm on purpose, since work can go on.
+          <section className="flex flex-col gap-1" data-testid="desktop.sync.firstSync">
+            <h3 className="text-heading font-semibold text-text">
+              {t('sync.firstSync.title')} · {firstSync.percent}%
+            </h3>
+            <p className="text-body text-text">{firstSync.progress}</p>
+            <p className="text-small text-text-muted">{firstSync.explain}</p>
+          </section>
         )}
         {syncProblems(input).some((problem) => problem.kind === 'deviceUnrecognised') ? (
           <Banner tone="warning" message={t('auth.pc.unrecognised.body')} />

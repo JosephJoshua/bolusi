@@ -1742,6 +1742,9 @@ const source = {
         mediaFailed: '{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.',
         rejectedExplain: 'Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.',
         rejectedBanner: '{count} perubahan ditolak.',
+        firstSyncInstalling: 'Langkah 2 dari 2 · Mengunduh dan memasang di komputer ini',
+        firstSyncExplain:
+          'Komputer ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.',
       },
       updateNeeded: {
         title: 'Perbarui aplikasi',
@@ -3657,6 +3660,9 @@ export const resources = {
           rejectedExplain: 'These changes didn’t count. Each one says why.',
           rejectedBanner:
             '{count, plural, one {# change was rejected by the server.} other {# changes were rejected by the server.}}',
+          firstSyncInstalling: 'Step 2 of 2 · Downloading and installing on this computer',
+          firstSyncExplain:
+            'A new computer downloads the store history. If it stops, it picks up where it left off.',
         },
         updateNeeded: {
           title: 'Update the app',

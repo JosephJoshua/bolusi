@@ -48,7 +48,7 @@ import {
   type SyncLoopState,
   type SyncState,
 } from '@bolusi/core';
-import { formatRelative, t } from '@bolusi/i18n';
+import { formatDate, formatRelative, t } from '@bolusi/i18n';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 import type { BannerCause } from '@bolusi/ui';
 
@@ -480,6 +480,49 @@ export function mediaQueue(input: SyncStatusInput): readonly MediaQueueRow[] {
 // that rebuilt the same key would be a second answer to one question (CLAUDE.md §2.8) — and the
 // copy without the fallback would render a raw missing key to a cashier the first time 05 §8 gained
 // a code. `rejection-keys.test.ts` proves every code in the closed set resolves in BOTH catalogs.
+
+/**
+ * The setup box's two lines on a new device: where its first sync stands, and what happens if the
+ * connection drops. Only the step that installs, and the explanation, name the device.
+ */
+export function firstSyncLines(
+  progress: FirstSyncProgress,
+  device: 'phone' | 'computer',
+): { readonly progress: string; readonly explain: string } {
+  const phone = device === 'phone';
+  return {
+    progress:
+      progress.stage === 'history'
+        ? t('sync.firstSync.progress', {
+            date: formatDate(progress.reachedAt),
+            percent: firstSyncPercent(progress),
+          })
+        : progress.stage === 'preparing'
+          ? t('sync.firstSync.preparing')
+          : t(phone ? 'sync.firstSync.installing' : 'sync.pc.firstSyncInstalling'),
+    // Nothing downloads while the server is still assembling the copy.
+    explain: t(
+      progress.stage === 'preparing'
+        ? 'sync.firstSync.explainPreparing'
+        : phone
+          ? 'sync.firstSync.explain'
+          : 'sync.pc.firstSyncExplain',
+    ),
+  };
+}
+
+/**
+ * "Terakhir terhubung …", or nothing for a device that has never synced: it has no last contact to
+ * report. While a newer app holds the pull, pushes still reach the server, so "last connected" would
+ * read as offline: the line says what actually stopped.
+ */
+export function lastContactLine(input: SyncStatusInput): string | null {
+  const updateNeeded = syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded');
+  if (input.state.lastSuccessfulSyncAt === null && !updateNeeded) return null;
+  return t(updateNeeded ? 'sync.updateNeeded.lastArrived' : 'sync.status.lastSynced', {
+    relative: relativeLabel(input),
+  });
+}
 
 /** `{relative}` arrives PRE-FORMATTED (07-i18n): the formatter is i18n's, never Intl here. */
 export function relativeLabel(input: SyncStatusInput): string {

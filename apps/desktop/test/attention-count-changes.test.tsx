@@ -18,7 +18,7 @@ import {
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import { INVENTORY_CONFLICT_KEY } from '@bolusi/modules/inventory';
 import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
-import { TooltipProvider } from '@bolusi/ui-web';
+import { setDataArriving, TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
@@ -90,6 +90,21 @@ it('leaves the section out for someone who cannot check it', async () => {
     ).not.toBeNull(),
   );
   expect(screen.queryByRole('tab', { name: /Catatan kas/ })).toBeNull();
+});
+
+it('a new PC still bringing in the store data does not say nothing waits', async () => {
+  // Nothing waits for a technician in the demo: once loaded, the page says so.
+  renderAttention(demoRepairRuntime('technician', { now: Date.now() }));
+  expect(await screen.findByTestId('repair.desk.attention.empty')).not.toBeNull();
+  cleanup();
+  setDataArriving(true);
+  try {
+    renderAttention(demoRepairRuntime('technician', { now: Date.now() }));
+    expect(await screen.findByLabelText('Memuat…')).not.toBeNull();
+    expect(screen.queryByTestId('repair.desk.attention.empty')).toBeNull();
+  } finally {
+    setDataArriving(false);
+  }
 });
 
 it('says nothing waits to be checked when only the lists below wait', async () => {
