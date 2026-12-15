@@ -500,13 +500,16 @@ export function firstSyncLines(
         : progress.stage === 'preparing'
           ? t('sync.firstSync.preparing')
           : t(phone ? 'sync.firstSync.installing' : 'sync.pc.firstSyncInstalling'),
-    // Nothing downloads while the server is still assembling the copy.
+    // Nothing downloads while the server is still assembling the copy; while it downloads, the
+    // step already says where to, so only what a cut connection does is left to say.
     explain: t(
       progress.stage === 'preparing'
         ? 'sync.firstSync.explainPreparing'
-        : phone
-          ? 'sync.firstSync.explain'
-          : 'sync.pc.firstSyncExplain',
+        : progress.stage === 'installing'
+          ? 'sync.firstSync.explainInstalling'
+          : phone
+            ? 'sync.firstSync.explain'
+            : 'sync.pc.firstSyncExplain',
     ),
   };
 }

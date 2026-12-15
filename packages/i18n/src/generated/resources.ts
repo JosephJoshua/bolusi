@@ -1731,6 +1731,7 @@ const source = {
         explain:
           'HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.',
         explainPreparing: 'Jika koneksi terputus, proses dilanjutkan otomatis.',
+        explainInstalling: 'Jika koneksi terputus, unduhan dilanjutkan dari bagian terakhir.',
       },
       media: {
         failedTitle: 'Foto gagal dikirim',
@@ -3651,6 +3652,7 @@ export const resources = {
           explain:
             'A new phone downloads the store history. If it stops, it picks up where it left off.',
           explainPreparing: 'If the connection drops, it carries on by itself.',
+          explainInstalling: 'If the connection drops, the download picks up where it left off.',
         },
         media: {
           failedTitle: 'Photos didn’t send',

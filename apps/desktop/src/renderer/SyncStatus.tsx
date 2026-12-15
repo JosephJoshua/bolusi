@@ -226,6 +226,32 @@ function SyncStatusDialog({
     >
       <div className="flex flex-col gap-6">
         {/* Only what is waiting is counted: a zero says nothing the title has not. */}
+        {firstSync === null ? null : (
+          // A new PC's first sync, as a fact like the counts below: calm, since work can go on.
+          <div className="flex flex-col gap-2" data-testid="desktop.sync.firstSync">
+            <Fact
+              label={t('sync.firstSync.title')}
+              value={`${String(firstSync.percent)}%`}
+              wide
+              testId="desktop.sync.firstSync.percent"
+            />
+            <div
+              role="progressbar"
+              aria-label={t('sync.firstSync.title')}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={firstSync.percent}
+              className="h-1.5 overflow-hidden rounded-full bg-border"
+            >
+              <div
+                className="h-full bg-primary"
+                style={{ width: `${String(firstSync.percent)}%` }}
+              />
+            </div>
+            <p className="text-body text-text">{firstSync.progress}</p>
+            <p className="text-small text-text-muted">{firstSync.explain}</p>
+          </div>
+        )}
         {input.pendingOperationCount === 0 && waitingPhotos === 0 ? null : (
           <FactGrid>
             {input.pendingOperationCount === 0 ? null : (
@@ -254,16 +280,6 @@ function SyncStatusDialog({
           <div data-testid="desktop.sync.manualError">
             <Banner tone="warning" message={translateErrorCode(manualError)} />
           </div>
-        )}
-        {firstSync === null ? null : (
-          // A new PC's first sync: where it stands, calm on purpose, since work can go on.
-          <section className="flex flex-col gap-1" data-testid="desktop.sync.firstSync">
-            <h3 className="text-heading font-semibold text-text">
-              {t('sync.firstSync.title')} · {firstSync.percent}%
-            </h3>
-            <p className="text-body text-text">{firstSync.progress}</p>
-            <p className="text-small text-text-muted">{firstSync.explain}</p>
-          </section>
         )}
         {syncProblems(input).some((problem) => problem.kind === 'deviceUnrecognised') ? (
           <Banner tone="warning" message={t('auth.pc.unrecognised.body')} />
