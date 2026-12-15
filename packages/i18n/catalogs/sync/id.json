@@ -63,7 +63,8 @@
     "banner": "Menyiapkan data toko ({percent}%). Anda tetap dapat bekerja.",
     "chip": "Menyiapkan data toko {percent}%",
     "explain": "HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.",
-    "explainPreparing": "Jika koneksi terputus, proses dilanjutkan otomatis."
+    "explainPreparing": "Jika koneksi terputus, proses dilanjutkan otomatis.",
+    "explainInstalling": "Jika koneksi terputus, unduhan dilanjutkan dari bagian terakhir."
   },
   "media": {
     "failedTitle": "Foto gagal dikirim",
@@ -75,7 +76,9 @@
     "offline": "Perubahan disimpan di komputer ini dan disinkronkan saat ada internet.",
     "mediaFailed": "{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.",
     "rejectedExplain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",
-    "rejectedBanner": "{count} perubahan ditolak."
+    "rejectedBanner": "{count} perubahan ditolak.",
+    "firstSyncInstalling": "Langkah 2 dari 2 · Mengunduh dan memasang di komputer ini",
+    "firstSyncExplain": "Komputer ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir."
   },
   "updateNeeded": {
     "title": "Perbarui aplikasi",

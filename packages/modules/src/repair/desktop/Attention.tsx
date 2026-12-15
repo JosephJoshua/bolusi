@@ -24,6 +24,7 @@ import {
   Tabs,
   type ColumnDef,
 } from '@bolusi/ui-web';
+import { useDataArriving } from '@bolusi/ui/arrival';
 import { ClipboardCheck, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
@@ -70,6 +71,8 @@ import { useMarginAnswers } from '../price-margins.js';
 import { HeldWorkPanel } from './HeldWorkPanel.js';
 import { MarginPane } from './MarginPane.js';
 import { TicketPane } from './TicketPane.js';
+
+const LOADING = { status: 'loading' } as const;
 
 export interface AttentionPageProps {
   /** Whether this store keeps servisan; a Gudang does not, so search names no servisan. */
@@ -139,6 +142,10 @@ export function AttentionPage({
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const tableRef = useRef<HTMLDivElement>(null);
   const loaded = query.status === 'ready' ? query.data : null;
+  // A new PC's first sync is still bringing the store's records: an empty worklist is not news yet.
+  const arriving = useDataArriving();
+  const waitingForData =
+    arriving && loaded !== null && attentionEmpty(loaded, refused) && !heldShown;
   const readAt = now();
   const groups = useMemo(
     () => (loaded === null ? [] : attentionGroups(loaded, readAt)),
@@ -334,8 +341,8 @@ export function AttentionPage({
         <div className={listPaneGrid(shownOpen !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
-            {query.status !== 'ready' ? (
-              <QueryPanel query={query} onRetry={reload}>
+            {query.status !== 'ready' || waitingForData ? (
+              <QueryPanel query={waitingForData ? LOADING : query} onRetry={reload}>
                 {() => null}
               </QueryPanel>
             ) : attentionEmpty(query.data, refused) ? (

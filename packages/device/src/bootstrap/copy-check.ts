@@ -1,5 +1,7 @@
-// The background check of a ready copy's op log (db-client copy.ts `checkCopiedOps`): small batches
-// with a pause between them, so a phone stays responsive while it goes over a year of changes. It
+// The background check of a ready copy's op log (db-client copy.ts `checkCopiedOps`): short batches
+// with a rest between them, so a phone stays responsive while it goes over a year of changes. Each
+// batch is sized to hold the database (and, on a phone, its one JavaScript thread) for about
+// `SLICE_MS`, so a fast PC checks many changes per batch and a slow phone few. It
 // starts when a copy is installed and again at every start of the sync client until it is done,
 // and picks up where it stopped. Then it hands the room the check freed back to the phone's
 // storage, a few megabytes at a time.
@@ -12,9 +14,19 @@ import {
 } from '@bolusi/db-client';
 import type { SignedOperation } from '@bolusi/schemas';
 
-/** Changes checked per transaction, and the rest between them, for the screens' sake. */
-const CHECK_BATCH = 100;
-const CHECK_PAUSE_MS = 100;
+/** How long one batch may take, and the rest after it, for the screens' sake. */
+const SLICE_MS = 40;
+const REST_MS = 40;
+/** Changes in the first batch, and the bounds the batches are sized within. */
+const FIRST_BATCH = 100;
+const MIN_BATCH = 10;
+const MAX_BATCH = 2_000;
+
+/** The next batch's size, from how long this one took: aimed at `SLICE_MS`, at most doubling. */
+export function nextBatchSize(size: number, tookMs: number): number {
+  const aimed = tookMs <= 0 ? size * 2 : Math.round((size * SLICE_MS) / tookMs);
+  return Math.max(MIN_BATCH, Math.min(MAX_BATCH, size * 2, aimed));
+}
 /** Free pages handed back per step (8 MB at SQLite's 4 KB pages). */
 const RECLAIM_PAGES = 2_048;
 
@@ -47,7 +59,7 @@ export function createCopyCheck(deps: CopyCheckDeps): CopyCheck {
   const rest = (): Promise<void> =>
     new Promise<void>((resolve) => {
       wake = resolve;
-      cancel = deps.timer.schedule(CHECK_PAUSE_MS, resolve);
+      cancel = deps.timer.schedule(REST_MS, resolve);
     });
 
   async function run(): Promise<void> {
@@ -60,15 +72,18 @@ export function createCopyCheck(deps: CopyCheckDeps): CopyCheck {
   }
 
   async function check(): Promise<void> {
+    let batchSize = FIRST_BATCH;
     while (!stopped) {
+      const started = deps.clock.now();
       const batch = await deps.db.transaction(() =>
         checkCopiedOps(deps.db, {
           crypto: deps.crypto,
           clock: deps.clock,
           refoldEntityOf: deps.refoldEntityOf,
-          batchSize: CHECK_BATCH,
+          batchSize,
         }),
       );
+      batchSize = nextBatchSize(batchSize, deps.clock.now() - started);
       if (batch.quarantined > 0) deps.onQuarantined();
       if (!batch.left) return;
       await rest();

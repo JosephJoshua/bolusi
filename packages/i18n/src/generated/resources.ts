@@ -1731,6 +1731,7 @@ const source = {
         explain:
           'HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.',
         explainPreparing: 'Jika koneksi terputus, proses dilanjutkan otomatis.',
+        explainInstalling: 'Jika koneksi terputus, unduhan dilanjutkan dari bagian terakhir.',
       },
       media: {
         failedTitle: 'Foto gagal dikirim',
@@ -1743,6 +1744,9 @@ const source = {
         mediaFailed: '{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.',
         rejectedExplain: 'Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.',
         rejectedBanner: '{count} perubahan ditolak.',
+        firstSyncInstalling: 'Langkah 2 dari 2 · Mengunduh dan memasang di komputer ini',
+        firstSyncExplain:
+          'Komputer ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.',
       },
       updateNeeded: {
         title: 'Perbarui aplikasi',
@@ -3648,6 +3652,7 @@ export const resources = {
           explain:
             'A new phone downloads the store history. If it stops, it picks up where it left off.',
           explainPreparing: 'If the connection drops, it carries on by itself.',
+          explainInstalling: 'If the connection drops, the download picks up where it left off.',
         },
         media: {
           failedTitle: 'Photos didn’t send',
@@ -3663,6 +3668,9 @@ export const resources = {
           rejectedExplain: 'These changes didn’t count. Each one says why.',
           rejectedBanner:
             '{count, plural, one {# change was rejected by the server.} other {# changes were rejected by the server.}}',
+          firstSyncInstalling: 'Step 2 of 2 · Downloading and installing on this computer',
+          firstSyncExplain:
+            'A new computer downloads the store history. If it stops, it picks up where it left off.',
         },
         updateNeeded: {
           title: 'Update the app',
