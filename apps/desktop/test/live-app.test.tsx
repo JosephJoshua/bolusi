@@ -301,6 +301,35 @@ describe('the PC over the offline core', () => {
     ]);
   });
 
+  it('tells the owner in Perlu dicek that a browser waits, and opens Perangkat on it', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['devices.list'] = () => ({
+      waiting: [{ id: 'r-1', name: 'Chrome di Windows', detail: 'Diminta Rina', userName: 'Rina' }],
+      active: [],
+      blocked: [],
+    });
+    renderApp();
+    const link = await screen.findByTestId('repair.desk.attention.browsers');
+    expect(link.textContent).toBe('Browser baru1');
+    expect(screen.getByTestId('repair.desk.attention.lists').textContent).toContain(
+      'Masih menunggu',
+    );
+    expect(screen.queryByTestId('repair.desk.attention.empty')).toBeNull();
+    fireEvent.click(link);
+    expect(await screen.findByTestId('desktop.settings.devices')).toBeTruthy();
+  });
+
+  it('says nothing of browsers to someone who may not decide them', async () => {
+    core = new FakeCore(
+      ready({ session: session({ ...signedIn(OWNER, ALL), canBlockDevices: false }) }),
+    );
+    core.answers['devices.list'] = () => ({ waiting: [], active: [], blocked: [] });
+    renderApp();
+    await screen.findByTestId('repair.desk.attention');
+    expect(core.methods()).not.toContain('devices.list');
+    expect(screen.queryByTestId('repair.desk.attention.browsers')).toBeNull();
+  });
+
   it('signs a person in with their PIN and offers the owner a new intake', async () => {
     core = new FakeCore(ready());
     core.answers['session.submitPin'] = (userId) => {

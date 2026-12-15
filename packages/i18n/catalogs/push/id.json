@@ -7,6 +7,10 @@
     "title": "Peringatan perangkat",
     "body": "Ada masalah pada salah satu perangkat toko. Ketuk untuk memeriksa."
   },
+  "browser": {
+    "title": "Browser menunggu persetujuan",
+    "body": "Ada browser baru yang menunggu persetujuan Anda. Ketuk untuk melihat."
+  },
   "summary": {
     "title": "Ringkasan hari ini",
     "body": "Ringkasan toko hari ini sudah siap. Ketuk untuk melihat."

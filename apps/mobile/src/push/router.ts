@@ -11,17 +11,11 @@
 //      `null` (navigate nowhere). It composes `resolvePushRoute` (which validates the wire shape and
 //      the entity id) with the v0 shell's route map.
 //
-// WHY BOTH v0 CATEGORIES LAND ON `syncStatus`. `resolvePushRoute` returns `conflicts`/`devices`
-// screens (the wire's route registry, api/04-push §4), but the v0 shell's `ShellRoute` union
-// (navigation/zone.ts) has no conflict- or device-DETAIL screen — its reachable surfaces are `home`,
-// `syncStatus`, `settings`. The Sync Status screen is the one that surfaces both classes: its
-// `SyncProblem` list carries `rejected`/`quarantined` (the conflict class) AND `deviceRevoked`/
-// `pushHalted` (the device class). So a `conflict` or `device` tap opens the surface that shows what is
-// wrong; the screen then loads its own data from local projections (api/04-push §4 — the push carried
-// none). The entity ids `resolvePushRoute` extracted are DROPPED here on purpose: nothing in v0
-// consumes a `conflictId`/`deviceId` yet, and the dedicated detail screens are a future module surface
-// (the `ShellRoute` comment: "Module screens extend this union"). Pointing at a route that does not
-// exist is the failure this indirection prevents — every target below is a member of `ShellRoute`.
+// WHERE A TAP LANDS. `resolvePushRoute` returns the wire's screens (api/04-push §4); this maps each
+// to a member of `ShellRoute` (navigation/zone.ts), so a tap never points at a route that does not
+// exist. A conflict opens Sync Status, whose `SyncProblem` list carries `rejected`/`quarantined`; a
+// device alert (a device blocked, or a new browser waiting for an owner's approval) opens Perangkat.
+// The `conflictId`/`deviceId` are dropped: both screens load their own lists.
 import type { ShellRoute } from '@bolusi/device/navigation/zone';
 
 import { resolvePushRoute } from './routes.js';
@@ -66,7 +60,7 @@ export interface PushRouteRequest {
  * Total and defensive: a killed-app payload is untrusted input (routes.ts header).
  *
  * `null` MUST navigate nowhere — that is the positive control that keeps "always navigates" from
- * passing. Both known categories map to `syncStatus` (see the file header for why).
+ * passing.
  */
 export function resolvePushShellRoute(data: unknown): ShellRoute | null {
   return resolvePushRequest(data)?.route ?? null;
@@ -75,7 +69,7 @@ export function resolvePushShellRoute(data: unknown): ShellRoute | null {
 /**
  * The navigation one tapped notification asks for, or `null`. The evening summary opens Tanya AI on
  * its store day, an approval request opens Perlu dicek on it, a part that came in opens its
- * servisan; the other categories land on Sync Status.
+ * servisan, a device alert opens Perangkat; a conflict lands on Sync Status.
  */
 export function resolvePushRequest(data: unknown): PushRouteRequest | null {
   const nav = resolvePushRoute(data);
@@ -90,7 +84,9 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
     };
   }
   if (nav.screen === 'servisan') return { route: 'home', ticketId: nav.params.ticketId };
-  // `conflicts` and `devices` both surface on the Sync Status screen (SyncProblem: rejected/
-  // quarantined/deviceRevoked/pushHalted) — the one reachable "something needs attention" surface.
+  // A device alert (one blocked, or a new browser waiting for approval) opens Perangkat, where the
+  // owner acts on it; the shell shows Sync Status instead to someone who cannot open Perangkat.
+  if (nav.screen === 'devices') return { route: 'devices' };
+  // A conflict surfaces on the Sync Status screen (SyncProblem: rejected/quarantined).
   return { route: 'syncStatus' };
 }

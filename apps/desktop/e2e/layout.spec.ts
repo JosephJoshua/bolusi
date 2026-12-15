@@ -21,6 +21,7 @@ import { expectCleanLayout, type LayoutRule } from '@bolusi/test-support/layout-
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
+import { pointerAway } from './pointer.js';
 import { openPlace } from './sidebar.js';
 import { shoot } from './shoot.js';
 
@@ -1043,7 +1044,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.check')).toBeVisible();
-    await page.mouse.move(0, 0);
+    await pointerAway(page);
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-${size}`);
     // An overdue bill, partly paid, and the dialog that pays the rest.
@@ -1056,7 +1057,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('purchasing.desk.bill.payments')).toBeVisible();
     // The click lands on the row's nota line, which ends in "…" where the fonts run wide: its
     // tooltip would sit over the row in the shot. The pointer leaves the table first.
-    await page.mouse.move(0, 0);
+    await pointerAway(page);
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-paid-part-${size}`);
     await page.getByTestId('purchasing.desk.bill.pay').click();
@@ -1392,7 +1393,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
           'November 2026',
         );
         await check(`assistant-month-hover-${size}`);
-        await page.mouse.move(0, 0);
+        await pointerAway(page);
         // The days' own rows open under the chart.
         await lastTurn().getByTestId('desktop.assistant.dayRows').click();
         await expect(lastTurn().getByText('27 Nov', { exact: true }).last()).toBeVisible();

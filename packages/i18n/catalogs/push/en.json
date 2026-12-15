@@ -7,6 +7,10 @@
     "title": "Device alert",
     "body": "Something needs attention on one of your store’s devices. Tap to check."
   },
+  "browser": {
+    "title": "A browser waits for approval",
+    "body": "A new browser is waiting for your approval. Tap to view."
+  },
   "summary": {
     "title": "Today’s summary",
     "body": "Today’s store summary is ready. Tap to view."

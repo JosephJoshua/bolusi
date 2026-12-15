@@ -31,6 +31,7 @@ import { personalDeviceChoices } from '../identity/personal-devices.js';
 import { PERM } from '../identity/permissions.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
 import { zJson } from '../middleware/validator-hook.js';
+import { sendDeviceRequested } from '../push/fanout.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -86,91 +87,104 @@ export function createDeviceRequestsRouter(deps: ServerDeps) {
         const tenantId = control.tenantId;
         const claimHash = claimHashOf(key);
 
-        const res = await deps.forTenant(tenantId, async (db): Promise<DeviceRequestRes> => {
-          // The same browser asking again (a reload mid-request) gets its request back.
-          const existing = await db
-            .selectFrom('deviceRequests')
-            .select(['id', 'status', 'userId', 'deviceId'])
-            .where('claimHash', '=', claimHash)
-            .executeTakeFirst();
-          if (existing !== undefined) {
-            if (existing.userId !== control.userId || existing.deviceId !== body.deviceId) {
-              throw new ApiError('IDEMPOTENCY_CONFLICT');
+        const res = await deps.forTenant(
+          tenantId,
+          async (db): Promise<DeviceRequestRes & { readonly asked?: true }> => {
+            // The same browser asking again (a reload mid-request) gets its request back.
+            const existing = await db
+              .selectFrom('deviceRequests')
+              .select(['id', 'status', 'userId', 'deviceId'])
+              .where('claimHash', '=', claimHash)
+              .executeTakeFirst();
+            if (existing !== undefined) {
+              if (existing.userId !== control.userId || existing.deviceId !== body.deviceId) {
+                throw new ApiError('IDEMPOTENCY_CONFLICT');
+              }
+              return {
+                requestId: existing.id,
+                status: existing.status as DeviceRequestRes['status'],
+              };
             }
-            return {
-              requestId: existing.id,
-              status: existing.status as DeviceRequestRes['status'],
-            };
-          }
 
-          // Only at one of the person's own stores, while they work there.
-          const member = await db
-            .selectFrom('userStores')
-            .innerJoin('users', 'users.id', 'userStores.userId')
-            .select('users.status')
-            .where('userStores.userId', '=', control.userId)
-            .where('userStores.storeId', '=', body.storeId)
-            .executeTakeFirst();
-          if (member === undefined || member.status !== 'active') {
-            throw new ApiError('PERMISSION_DENIED');
-          }
-          // A browser of their own unlocks with their PIN: someone without one could never open it.
-          const pin = await db
-            .selectFrom('userPinVerifiers')
-            .select('userId')
-            .where('userId', '=', control.userId)
-            .executeTakeFirst();
-          if (pin === undefined) {
-            throw new ApiError('VALIDATION_FAILED', {
-              issues: [
-                { path: ['pin'], code: 'custom', message: 'set a PIN on a store device first' },
-              ],
+            // Only at one of the person's own stores, while they work there.
+            const member = await db
+              .selectFrom('userStores')
+              .innerJoin('users', 'users.id', 'userStores.userId')
+              .select('users.status')
+              .where('userStores.userId', '=', control.userId)
+              .where('userStores.storeId', '=', body.storeId)
+              .executeTakeFirst();
+            if (member === undefined || member.status !== 'active') {
+              throw new ApiError('PERMISSION_DENIED');
+            }
+            // A browser of their own unlocks with their PIN: someone without one could never open it.
+            const pin = await db
+              .selectFrom('userPinVerifiers')
+              .select('userId')
+              .where('userId', '=', control.userId)
+              .executeTakeFirst();
+            if (pin === undefined) {
+              throw new ApiError('VALIDATION_FAILED', {
+                issues: [
+                  { path: ['pin'], code: 'custom', message: 'set a PIN on a store device first' },
+                ],
+              });
+            }
+            // The same daily budget enrolment spends: asking is how a browser gets registered.
+            enforce(
+              deps.identityRateStore.hit(
+                `enroll:${tenantId}`,
+                IDENTITY_LIMITS.enrollPerTenantDay.limit,
+                IDENTITY_LIMITS.enrollPerTenantDay.windowMs,
+                t,
+              ),
+            );
+
+            const requestId = uuidv7(t);
+            await db
+              .insertInto('deviceRequests')
+              .values({
+                id: requestId,
+                tenantId,
+                storeId: body.storeId,
+                userId: control.userId,
+                deviceId: body.deviceId,
+                deviceName: body.deviceName,
+                signingKeyPublic: body.devicePublicKeyB64,
+                platform: body.platform,
+                appVersion: body.appVersion,
+                claimHash,
+                status: 'pending',
+                requestedAt: BigInt(t),
+              })
+              .execute();
+            await appendAudit(db, tenantId, {
+              actorUserId: control.userId,
+              action: 'device.requested',
+              entityType: 'device_request',
+              entityId: requestId,
+              after: {
+                storeId: body.storeId,
+                deviceId: body.deviceId,
+                deviceName: body.deviceName,
+                platform: body.platform,
+              },
+              at: t,
             });
-          }
-          // The same daily budget enrolment spends: asking is how a browser gets registered.
-          enforce(
-            deps.identityRateStore.hit(
-              `enroll:${tenantId}`,
-              IDENTITY_LIMITS.enrollPerTenantDay.limit,
-              IDENTITY_LIMITS.enrollPerTenantDay.windowMs,
-              t,
-            ),
+            return { requestId, status: 'pending', asked: true };
+          },
+        );
+        // Post-commit and fire-and-forget: the owners' phones are told a browser waits. Asked once:
+        // the same browser asking again does not tell them again.
+        if (res.asked === true) {
+          deps.deliveryDispatcher.dispatch(() =>
+            sendDeviceRequested(deps.pushDelivery, { tenantId, requestId: res.requestId }),
           );
-
-          const requestId = uuidv7(t);
-          await db
-            .insertInto('deviceRequests')
-            .values({
-              id: requestId,
-              tenantId,
-              storeId: body.storeId,
-              userId: control.userId,
-              deviceId: body.deviceId,
-              deviceName: body.deviceName,
-              signingKeyPublic: body.devicePublicKeyB64,
-              platform: body.platform,
-              appVersion: body.appVersion,
-              claimHash,
-              status: 'pending',
-              requestedAt: BigInt(t),
-            })
-            .execute();
-          await appendAudit(db, tenantId, {
-            actorUserId: control.userId,
-            action: 'device.requested',
-            entityType: 'device_request',
-            entityId: requestId,
-            after: {
-              storeId: body.storeId,
-              deviceId: body.deviceId,
-              deviceName: body.deviceName,
-              platform: body.platform,
-            },
-            at: t,
-          });
-          return { requestId, status: 'pending' };
-        });
-        return c.json(res, 202);
+        }
+        return c.json(
+          { requestId: res.requestId, status: res.status } satisfies DeviceRequestRes,
+          202,
+        );
       }),
     )
 

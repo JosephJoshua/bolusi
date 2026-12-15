@@ -56,13 +56,20 @@ test('the Manajer asks for their browser and waits for the owner', async () => {
   await expect(rinaPage.getByTestId('request.waiting')).toBeVisible({ timeout: 30_000 });
 });
 
-test('the owner approves it on Perangkat', async () => {
+test('the owner sees it in Perlu dicek and approves it on Perangkat', async () => {
   await signIn(ownerPage, lane.credentials.ownerLogin, lane.credentials.oneTimePassword);
   await ownerPage.getByRole('button', { name: /Daftarkan ke/ }).click();
   await ownerPage.getByRole('button', { name: 'Lanjut' }).click();
   await unlock(ownerPage, /Pemilik/);
-  await ownerPage.getByTestId('nav.settings').click();
-  await ownerPage.getByTestId('desktop.settings.nav.devices').click();
+  // Perlu dicek, under Beranda, lists the browser waiting, and opens Perangkat on it.
+  await ownerPage
+    .getByRole('navigation', { name: 'Menu utama' })
+    .getByRole('button', { name: 'Beranda' })
+    .click();
+  const notice = ownerPage.getByTestId('repair.desk.attention.browsers');
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await shot(ownerPage, 'request-3a-perlu-dicek');
+  await notice.click();
   const devices = ownerPage.getByTestId('desktop.settings.devices');
   const asked = devices.locator('li', { hasText: `Diminta ${manager.name}` });
   await expect(asked).toBeVisible({ timeout: 30_000 });

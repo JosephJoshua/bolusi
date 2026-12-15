@@ -4,6 +4,7 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
+import { FakePushPort } from '../../src/push/port.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import {
   login,
@@ -21,8 +22,10 @@ const MANAGER_LOGIN = 'rina.manajer';
 const MANAGER_PASSWORD = 'Rina-Password-2026';
 
 let h: IdentityHarness;
+let pushes: FakePushPort;
 beforeEach(async () => {
-  h = await makeIdentityHarness();
+  pushes = new FakePushPort();
+  h = await makeIdentityHarness({ deps: () => ({ pushPort: pushes }) });
 });
 afterEach(async () => {
   await h.close();
@@ -181,6 +184,49 @@ test('the browser asks, waits, is approved and collects its own registration onc
   // Nothing is waiting any more.
   const after = await call('GET', '/v1/devices/requests', { bearer: owner });
   expect(((await after.json()) as { requests: unknown[] }).requests).toEqual([]);
+});
+
+test("asking tells the owner's phone once; a reload asks again without telling again", async () => {
+  const { p, owner, rina, storeId } = await setup();
+  // The owner's own phone, with its push token.
+  const phone = uuidv7(h.clock.now());
+  await h.idb.db
+    .insertInto('devices')
+    .values({
+      id: phone,
+      tenantId: p.tenantId,
+      storeId,
+      kind: 'member',
+      signingKeyPublic: 'owner-phone',
+      enrolledAt: 1,
+      personalUserId: p.ownerUserId,
+    })
+    .execute();
+  const token = 'ExponentPushToken[owner-phone-0001]';
+  await h.idb.db
+    .insertInto('pushTokens')
+    .values({
+      id: uuidv7(h.clock.now()),
+      tenantId: p.tenantId,
+      deviceId: phone,
+      userId: p.ownerUserId,
+      expoPushToken: token,
+      updatedAt: 1,
+    })
+    .execute();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+
+  await call('POST', '/v1/devices/requests', { bearer: control, key: b.key, body: b.body });
+  await h.deliveries.flush();
+  expect(pushes.allSent.map((m) => [m.to, m.push.data])).toEqual([
+    [token, { category: 'device', route: 'devices', params: { deviceId: b.body.deviceId } }],
+  ]);
+
+  await call('POST', '/v1/devices/requests', { bearer: control, key: b.key, body: b.body });
+  await h.deliveries.flush();
+  expect(pushes.allSent).toHaveLength(1);
 });
 
 test('a refused browser is told so, and a wrong key or business finds nothing', async () => {

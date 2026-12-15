@@ -14,6 +14,7 @@ import {
   NO_LIVE_CONNECTIONS,
   sendConflictSurfaced,
   sendDeviceAlert,
+  sendDeviceRequested,
   sendSyncWake,
   type LiveConnectionRegistry,
   type PushDeliveryDeps,
@@ -318,6 +319,100 @@ test('device alerts reach who may read that device: store B managers hear nothin
   port = new FakePushPort();
   await sendDeviceAlert(deps(), { tenantId: managerA.tenantId, aboutDeviceId: managerB.deviceId });
   expect(sentTokens()).toEqual([tokens.b, tokens.owner].sort());
+});
+
+test('a browser waiting for approval tells who may approve it there, not the asker nor other stores', async () => {
+  const owner = await h.seedDevice('req-owner');
+  const asker = await h.seedDeviceInTenant('req-asker', {
+    tenantId: owner.tenantId,
+    storeId: owner.storeId,
+  });
+  const reader = await h.seedDeviceInTenant('req-reader', {
+    tenantId: owner.tenantId,
+    storeId: owner.storeId,
+  });
+  const storeB = await h.seedStore(owner.tenantId, 'req-store-b');
+  const ownerB = await h.seedDeviceInTenant('req-owner-b', {
+    tenantId: owner.tenantId,
+    storeId: storeB,
+  });
+  const tokens = {
+    owner: expoToken('req-owner-tok'),
+    asker: expoToken('req-asker-tok'),
+    reader: expoToken('req-reader-tok'),
+    ownerB: expoToken('req-owner-b-tok'),
+  };
+  for (const [ctx, token] of [
+    [owner, tokens.owner],
+    [asker, tokens.asker],
+    [reader, tokens.reader],
+    [ownerB, tokens.ownerB],
+  ] as const) {
+    await h.seedPushToken({
+      tenantId: ctx.tenantId,
+      deviceId: ctx.deviceId,
+      userId: ctx.userId,
+      token,
+      personal: true,
+    });
+  }
+  // The owner of each store may approve browsers there; the asker could too, but asked; a person
+  // who only reads devices may not.
+  for (const ctx of [owner, asker, ownerB]) {
+    await h.grantPermissions({ tenantId: ctx.tenantId, userId: ctx.userId, storeId: ctx.storeId }, [
+      'auth.device_enroll',
+    ]);
+  }
+  await h.grantDeviceRead({
+    tenantId: reader.tenantId,
+    userId: reader.userId,
+    storeId: reader.storeId,
+  });
+  const requestId = detUuid('req-request');
+  const browserId = detUuid('req-browser');
+  const storeId = owner.storeId;
+  if (storeId === null) throw new Error('the owner seeds a store');
+  await h.db
+    .insertInto('deviceRequests')
+    .values({
+      id: requestId,
+      tenantId: owner.tenantId,
+      storeId,
+      userId: asker.userId,
+      deviceId: browserId,
+      deviceName: 'Chrome di Windows',
+      signingKeyPublic: 'key',
+      platform: 'web',
+      appVersion: '1.0.0',
+      claimHash: 'hash',
+      status: 'pending',
+      requestedAt: 1n,
+    })
+    .execute();
+
+  await sendDeviceRequested(deps(), { tenantId: owner.tenantId, requestId });
+
+  expect(sentTokens()).toEqual([tokens.owner]);
+  const sent = port.allSent[0]!;
+  expect(validateComposedPush(sent.push).success).toBe(true);
+  if (!('channelId' in sent.push)) throw new Error('expected a visible push');
+  expect(sent.push.channelId).toBe('bolusi.device');
+  expect(sent.push.title).toBe('Browser menunggu persetujuan');
+  expect(sent.push.data).toEqual({
+    category: 'device',
+    route: 'devices',
+    params: { deviceId: browserId },
+  });
+
+  // Decided already: nobody is told.
+  port = new FakePushPort();
+  await h.db
+    .updateTable('deviceRequests')
+    .set({ status: 'refused' })
+    .where('id', '=', requestId)
+    .execute();
+  await sendDeviceRequested(deps(), { tenantId: owner.tenantId, requestId });
+  expect(sentTokens()).toEqual([]);
 });
 
 test('a revoked device / a device with no token receives nothing', async () => {

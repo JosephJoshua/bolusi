@@ -418,6 +418,20 @@ describe('the LIVE shell registers a push token and routes a tap (task 135; api/
     expect(homeShown(screen)).toBe(false);
   });
 
+  test('a `device` tap for someone who cannot open Perangkat lands on sync status', async () => {
+    fixture = await bootFixture();
+    const router = fakePushRouter();
+    const screen = await liveShellWithSession(fixture, { pushRouter: router.port });
+    expect(screen.query('sync-status-screen')).toBeNull();
+
+    await act(async () => {
+      router.emit({ category: 'device', route: 'devices', params: { deviceId: CONFLICT_ID } });
+      for (let i = 0; i < 12; i += 1) await Promise.resolve();
+    });
+
+    expect(screen.query('sync-status-screen')).not.toBeNull();
+  });
+
   test('POSITIVE CONTROL: an unknown payload navigates NOWHERE — so "always navigates" cannot pass', async () => {
     fixture = await bootFixture();
     const router = fakePushRouter();

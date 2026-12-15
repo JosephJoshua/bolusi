@@ -791,6 +791,8 @@ export default function App(props: AppProps): React.JSX.Element {
     readonly requestId: string;
     readonly storeId: string | undefined;
   } | null>(null);
+  // Where Perangkat's back arrow returns: Settings, or Perlu dicek and a tapped notification.
+  const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
   useEffect(() => {
@@ -804,7 +806,13 @@ export default function App(props: AppProps): React.JSX.Element {
       );
       const ticketId = pushRoute.ticketId;
       setPartTicket(ticketId === undefined ? null : { ticketId });
-      setRoute(pushRoute.route);
+      // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
+      if (pushRoute.route === 'devices') setDevicesBack('home');
+      setRoute(
+        pushRoute.route === 'devices' && props.devices === undefined
+          ? 'syncStatus'
+          : pushRoute.route,
+      );
     }
   }, [pushRoute]);
 
@@ -2073,7 +2081,12 @@ export default function App(props: AppProps): React.JSX.Element {
                           props.staff?.tenantAdmin === true ? () => setRoute('stores') : undefined
                         }
                         onOpenDevices={
-                          props.devices === undefined ? undefined : () => setRoute('devices')
+                          props.devices === undefined
+                            ? undefined
+                            : () => {
+                                setDevicesBack('settings');
+                                setRoute('devices');
+                              }
                         }
                         // Each row for whoever may change it here: the store's settings for owners, the
                         // phone's paper for anyone who prints.
@@ -2547,7 +2560,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         load={props.devices.load}
                         onBlock={props.devices.block}
                         onDecide={props.devices.decide}
-                        onClose={() => setRoute('settings')}
+                        onClose={() => setRoute(devicesBack)}
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />
                     );
@@ -2906,6 +2919,18 @@ export default function App(props: AppProps): React.JSX.Element {
                                           }
                                           onOpenedRequest={() => setApprovalOpen(null)}
                                           heldWork={props.staff?.heldWork}
+                                          browsers={
+                                            props.devices === undefined
+                                              ? undefined
+                                              : {
+                                                  load: props.devices.load,
+                                                  onOpen: () =>
+                                                    leaveHome(() => {
+                                                      setDevicesBack('home');
+                                                      setRoute('devices');
+                                                    }),
+                                                }
+                                          }
                                           place={attentionPlace}
                                         />
                                       </ShellTabsProvider>
