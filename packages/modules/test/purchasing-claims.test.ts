@@ -8,7 +8,12 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import type { ItemDetailRow } from '../src/inventory/queries.js';
-import type { ClaimLotRow, ReturnShippingRow } from '../src/purchasing/claims/queries.js';
+import { inventoryModule, purchasingModule } from '../src/index.js';
+import {
+  returnShippingHandler,
+  type ClaimLotRow,
+  type ReturnShippingRow,
+} from '../src/purchasing/claims/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const DAY = 86_400_000;
@@ -265,6 +270,105 @@ describe('what can be claimed', () => {
     expect(await claimable(h)).toEqual([]);
   });
 
+  test('store damage left in Rusak is not claimable once the supplier-fault pieces left it', async () => {
+    const h = await harness(7717);
+    const { itemId } = await setUp(h);
+    h.advance(DAY);
+    await toRusak(h, itemId, 2, 'store');
+    // The two oldest pieces (the supplier's) go back on the shelf: what stays is the store's own.
+    await h.runInventory('moveFromRusak', { itemId, qty: 2, note: 'Masih bagus' }, h.storeOwnerId);
+    const row = (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0] as ItemDetailRow;
+    expect(row.rusak).toBe(2);
+    expect(await claimable(h)).toEqual([]);
+  });
+
+  test('a piece stamped after the return that took it is not claimable again when refused', async () => {
+    const h = await harness(7718);
+    const supplierId = await supplier(h, 'Sumber Jaya');
+    const itemId = await item(h, 'LCD Redmi Note 10');
+    await deliver(h, supplierId, itemId, 5);
+    h.advance(DAY);
+    await toRusak(h, itemId, 1, 'supplier');
+    const { returnId } = await send(h, supplierId, itemId, 1);
+    expect(await claimable(h)).toEqual([]);
+    // The phone that set the piece aside ran a day ahead: its move is stamped after the return.
+    await h.db
+      .updateTable('inventoryMovements')
+      .set({ at: h.now() + DAY })
+      .where('itemId', '=', itemId)
+      .where('rusakCause', '=', 'supplier')
+      .execute();
+    h.advance(2 * DAY);
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'refused', lines: [{ itemId, qty: 1 }], note: 'Garansi habis' },
+      h.ownerId,
+    );
+    const row = (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0] as ItemDetailRow;
+    expect(row.rusak).toBe(1);
+    expect(await claimable(h)).toEqual([]);
+  });
+
+  test('a part that came by Kiriman is claimed from the sending store’s supplier, where that is held', async () => {
+    const a = await harness(7719);
+    const b = await openRepairHarness(7720, {
+      tenantId: a.tenantId,
+      storeId: '01920000-0000-7000-8000-00000000b0b0',
+      users: [
+        a.cashierId,
+        a.technicianId,
+        a.technician2Id,
+        a.zeroUserId,
+        a.ownerId,
+        a.storeOwnerId,
+      ],
+    });
+    open.push(b);
+    const supplierId = await supplier(a, 'Sumber Jaya');
+    await a.purchasing('setSupplierWarranty', { supplierId, days: 7 }, a.ownerId);
+    const itemId = await item(a, 'LCD Redmi Note 10');
+    await deliver(a, supplierId, itemId, 5);
+    const deliveredAt = a.now();
+    a.advance(DAY);
+    const { transferId } = (await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, note: null, lines: [{ itemId, qty: 2 }] },
+      a.storeOwnerId,
+    )) as { transferId: string };
+    // A store's own phone pulls the business's lists and what names its store, nothing else.
+    const held = new Set<string>();
+    let arrival = 1;
+    const pull = async (all: boolean) => {
+      for (const op of await a.ownOps()) {
+        const declared = { ...inventoryModule.operations, ...purchasingModule.operations }[op.type];
+        const reaches =
+          all || op.storeId === null || declared?.otherStore?.(op.payload) === b.storeId;
+        if (held.has(op.id) || !reaches) continue;
+        held.add(op.id);
+        await b.deliverPulled(op, arrival++);
+      }
+    };
+    await pull(false);
+    b.advance(2 * DAY);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId, qty: 2 }], note: null },
+      b.storeOwnerId,
+    );
+    await toRusak(b, itemId, 1, 'supplier');
+    // Store B never had a delivery of it, and its phone does not hold store A's.
+    expect((await claimable(b))[0]).toMatchObject({ qty: 1, supplierId: null, deadline: null });
+    // A reader that holds both stores (an owner's) names store A's supplier and its days.
+    await pull(true);
+    expect((await claimable(b))[0]).toMatchObject({
+      qty: 1,
+      supplierId,
+      supplierName: 'Sumber Jaya',
+      deliveredAt,
+      deadline: storeDayBounds(deliveredAt + 7 * DAY).end - 1,
+    });
+  });
+
   test('only whoever buys reads the list', async () => {
     const h = await harness(7716);
     await setUp(h);
@@ -425,18 +529,41 @@ describe('how a return travels', () => {
       h.ownerId,
     );
     expect((await shipping(h, returnId)).paid).toMatchObject({ amount: 20_000 });
+    // Someone who buys but does not read Kas cannot tell a cancelled cost: they see the latest.
+    const unread = await returnShippingHandler({ returnId }, {
+      db: h.db,
+      tenantId: h.tenantId,
+      storeId: h.storeId,
+      hasPermission: (permission: string) => permission !== 'money.read',
+    } as unknown as Parameters<typeof returnShippingHandler>[1]);
+    expect(unread.rows[0]!.paid).toMatchObject({ amount: 20_000 });
   });
 
   test('a record of shipping stands only on the Kas record it names', async () => {
     const h = await harness(7733);
     const { supplierId, itemId } = await setUp(h);
-    const { returnId } = await send(h, supplierId, itemId, 2);
+    const { returnId } = await send(h, supplierId, itemId, 1);
+    const other = await send(h, supplierId, itemId, 1);
     await h.purchasing(
       'noteReturnShipping',
       { returnId, courier: 'JNE', resi: 'JP1', photo: h.photo(2), paid: paid(25_000) },
       h.ownerId,
     );
     const link = (await h.ownOps()).find((op) => op.type === 'purchasing.return_shipping_paid')!;
+    // The same cost recorded a second time, on this return or forged onto another.
+    await expectRefused(
+      h.checkRule(link),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.alreadyRecorded',
+    );
+    await expectRefused(
+      h.checkRule({
+        ...link,
+        payload: { ...(link.payload as object), returnId: other.returnId },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.alreadyRecorded',
+    );
     await h.db.deleteFrom('purchasingReturnShipping').where('id', '=', link.entityId).execute();
     await expect(h.checkRule(link)).resolves.toBeUndefined();
     const forged = (change: Partial<SignedOperation>, payload: Record<string, unknown> = {}) =>

@@ -446,11 +446,12 @@ export function inventoryOperations(
     },
     [INVENTORY_OP.itemPutBack]: {
       // v2: a damaged part names what was wrong; v1 could not, so none is taken again.
-      // v3: and why it broke. v2 still folds and pushes, with no cause, so nothing of it is claimed.
+      // v3: and why it broke. v1 and v2 still fold, with no cause, so nothing of theirs is claimed;
+      // none is taken again, so no part goes into Rusak without saying why.
       schemaVersion: 3,
       payload: itemPutBackPayload,
       payloadByVersion: { 1: itemPutBackPayloadV1, 2: itemPutBackPayloadV2 },
-      minPushVersion: 2,
+      minPushVersion: 3,
       reversal: 'Reversed by taking the part again with inventory.item_taken.',
       apply: itemPutBackApplier,
       rule: itemPutBackRule(targets),
@@ -502,6 +503,8 @@ export function inventoryOperations(
     [INVENTORY_OP.itemSaleReversed]: {
       schemaVersion: 2,
       payloadByVersion: { 1: itemSaleReversedPayloadV1 },
+      // v1 could bring pieces back damaged without saying why: none is taken again.
+      minPushVersion: 2,
       // Comes back only beside the cancel of the sale it names (core op-units.ts).
       unit: { key: saleOfPiece, role: 'part' },
       payload: itemSaleReversedPayload,
@@ -517,6 +520,8 @@ export function inventoryOperations(
     [INVENTORY_OP.itemWarrantySwapped]: {
       schemaVersion: 2,
       payloadByVersion: { 1: itemWarrantySwappedPayloadV1 },
+      // v1 put faulty pieces into Rusak without saying why: none is taken again.
+      minPushVersion: 2,
       // Moves only beside the claim it names (core op-units.ts).
       unit: { key: claimOfSwap, role: 'part' },
       payload: itemWarrantySwappedPayload,
@@ -533,6 +538,8 @@ export function inventoryOperations(
       schemaVersion: 2,
       payload: stockDamagedPayload,
       payloadByVersion: { 1: stockMovedPayload },
+      // v1 set parts aside without saying why: none is taken again.
+      minPushVersion: 2,
       reversal: 'Reversed by inventory.rusak_restored, by an owner.',
       apply: movedToRusakApplier,
       rule: stockMovedRule,

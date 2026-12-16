@@ -269,7 +269,7 @@ function journey(world: ChainWorld): OpSpec[] {
       movement(2, 'inventory.item_taken', { itemId: part, qty: 2, use }),
       {
         ...movement(3, 'inventory.item_put_back', { itemId: part, qty: 1, use }),
-        schemaVersion: 2,
+        schemaVersion: 3,
       },
       {
         type: 'inventory.minimum_set',
@@ -1578,8 +1578,9 @@ function journey(world: ChainWorld): OpSpec[] {
         account: null,
         category: 'transport',
         receipt: resiPhoto,
+        shippingOfReturn: id(0x630),
       }),
-      schemaVersion: 3,
+      schemaVersion: 4,
     },
     {
       type: 'purchasing.return_shipping_paid',
@@ -2218,6 +2219,7 @@ function journey(world: ChainWorld): OpSpec[] {
     }),
     {
       type: 'inventory.item_sale_reversed',
+      schemaVersion: 2,
       entityType: 'inventory_movement',
       entityId: id(0x95b),
       payload: {
@@ -2312,6 +2314,7 @@ function journey(world: ChainWorld): OpSpec[] {
     }),
     {
       type: 'inventory.item_sale_reversed',
+      schemaVersion: 2,
       entityType: 'inventory_movement',
       entityId: id(0x954),
       payload: {

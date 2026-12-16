@@ -7,7 +7,11 @@ import { z } from 'zod';
 import type { QueryContext, QueryPage } from '@bolusi/core';
 import { zMediaRef, zMsEpoch, type MediaRef } from '@bolusi/schemas';
 
-import { supplierFaultStock, type MovementRow } from '../../inventory/queries.js';
+import {
+  supplierFaultStock,
+  type MovementRow,
+  type SupplierFaultStock,
+} from '../../inventory/queries.js';
 import type { InventoryDatabase } from '../../inventory/schema.js';
 import { MONEY_PERMISSION } from '../../money/constants.js';
 import { cashedOutTodayQuery, drawersHandler } from '../../money/queries.js';
@@ -94,7 +98,11 @@ export async function claimableHandler(
 ): Promise<QueryPage<ClaimLotRow>> {
   const stock = await supplierFaultStock(qctx as unknown as QueryContext<InventoryDatabase>);
   if (stock.length === 0) return { rows: [], nextCursor: null };
-  const receiptIds = [...new Set(stock.flatMap((part) => part.deliveries.map((d) => d.receiptId)))];
+  const receiptIds = [
+    ...new Set(
+      stock.flatMap((part) => [...part.deliveries, ...part.elsewhere].map((d) => d.receiptId)),
+    ),
+  ];
   const [receipts, suppliers, itemDays] = await Promise.all([
     receiptIds.length === 0
       ? []
@@ -102,8 +110,8 @@ export async function claimableHandler(
           .selectFrom('purchasingReceipts as r')
           .innerJoin('purchasingOrders as o', 'o.id', 'r.orderId')
           .select(['r.id', 'o.supplierId'])
+          // By id: this store's own, and those of the stores that sent a part here.
           .where('r.tenantId', '=', qctx.tenantId)
-          .where('r.storeId', '=', qctx.storeId)
           .where('r.voidedAt', 'is', null)
           .where('r.id', 'in', receiptIds)
           .execute(),
@@ -132,15 +140,17 @@ export async function claimableHandler(
   );
   const rows = stock.flatMap((part) => {
     const own = daysOfItem.get(part.item.id) ?? null;
-    const lots = claimableLots({
-      rusak: part.item.rusak,
-      lots: part.lots,
-      sent: part.sent,
-      // A voided delivery never happened: its receipt is not among those read.
-      deliveries: part.deliveries.flatMap((delivery) => {
+    // A voided delivery never happened: its receipt is not among those read.
+    const standing = (deliveries: SupplierFaultStock['deliveries']) =>
+      deliveries.flatMap((delivery) => {
         const supplierId = supplierOfReceipt.get(delivery.receiptId);
         return supplierId === undefined ? [] : [{ at: delivery.at, supplierId }];
-      }),
+      });
+    const lots = claimableLots({
+      rusak: part.item.rusak,
+      moves: part.moves,
+      deliveries: standing(part.deliveries),
+      elsewhere: standing(part.elsewhere),
       daysOf: (supplierId) =>
         own ?? (supplierById.get(supplierId)?.warrantyDays as number | null | undefined) ?? null,
     });
@@ -259,6 +269,8 @@ export async function returnShippingHandler(
     .where('r.id', '=', input.returnId)
     .executeTakeFirst();
   const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
+  // Oldest first either way, so the last is the one that stands now: an earlier cost was cancelled
+  // in Kas before another could be paid.
   const paid = qctx.hasPermission(MONEY_PERMISSION.read)
     ? await standingShipping(qctx.db, scope, input.returnId)
     : (
@@ -268,7 +280,8 @@ export async function returnShippingHandler(
           .where('tenantId', '=', qctx.tenantId)
           .where('storeId', '=', qctx.storeId)
           .where('returnId', '=', input.returnId)
-          .orderBy('paidAt', 'desc')
+          .orderBy('paidAt')
+          .orderBy('id')
           .execute()
       ).map((row) => ({ id: row.id, amount: Number(row.amount) }));
   const last = paid.at(-1) ?? null;

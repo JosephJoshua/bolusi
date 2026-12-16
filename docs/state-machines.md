@@ -215,8 +215,10 @@ step stay with whoever buys.
   (`requireMaySendReturn`); settling stays with returns. Courier, resi and a resi
   photo are noted when sent or later (`purchasing.return_tracked`, latest wins).
   Shipping is a store cost in Kas, category transport, linked to the return by
-  `purchasing.return_shipping_paid`; the link is refused unless that cost is in
-  Kas, and a cost cancelled in Kas drops off the return.
+  `purchasing.return_shipping_paid`. The cost names its return
+  (`money.cash_moved` v4 `shippingOfReturn`) and the two are one unit: the
+  server takes both or neither. One cost links to one return once, and a cost
+  cancelled in Kas drops off the return.
 
 ## Transfers between stores
 

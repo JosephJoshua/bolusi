@@ -1411,8 +1411,9 @@ above; they are not a second system.
 - **Supplier warranty days:** each supplier has a default ("garansi 7 hari") and a part may have
   its own days, which win. A part's warranty runs from its last delivery from that supplier at the
   store before it went to Rusak (average costing keeps no batches).
-- **Why a part broke:** whenever parts go to Rusak (a count, a technician's put-back, a sale's
-  Klaim garansi or a customer return) staff choose "Cacat dari supplier" or "Rusak di toko". Only
+- **Why a part broke:** whenever parts go to Rusak (set aside by whoever counts, a technician's
+  put-back, a sale's Klaim garansi or a customer return) staff choose "Cacat dari supplier" or
+  "Rusak di toko"; a stok opname correction of Rusak carries no cause and is never claimable. Only
   supplier faults can be claimed; store damage stays a store loss and shows in Perlu dicek as every
   move into Rusak already does. Technicians are never charged automatically.
 - **Siap diklaim:** claimable Rusak parts grouped by supplier, each with its deadline and proof

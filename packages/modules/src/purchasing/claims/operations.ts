@@ -8,7 +8,9 @@
 // - Shipping paid from a drawer is a store cost in Kas, recorded first under its own id with every
 //   check a cash-out has (the drawer's limit, the owner's approval, its photo: money rules.ts). The
 //   record here follows it under the same id and requires it exactly, so no return says money moved
-//   that did not; one return has one standing shipping cost.
+//   that did not; one return has one standing shipping cost. The cost names the return and the two
+//   are one unit (core op-units.ts): the server accepts both or neither, so no cost is left in Kas
+//   for a shipping it refused.
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
 
@@ -38,7 +40,7 @@ import {
   PURCHASING_SUPPLIER_ENTITY,
 } from '../constants.js';
 import { requireMaySendReturn, requireReturn, requireReturnStep } from '../returns/rules.js';
-import { PURCHASING_REFUSALS, requireItems, requireSupplier } from '../rules.js';
+import { alreadyRecorded, PURCHASING_REFUSALS, requireItems, requireSupplier } from '../rules.js';
 import type { PurchasingDatabase } from '../schema.js';
 import { MAX_WARRANTY_DAYS } from './claimable.js';
 
@@ -208,8 +210,9 @@ export const returnShippingPaidApplier: Applier = async (db, op) => {
 };
 
 /**
- * The shipping costs recorded for a return whose Kas record still stands. Judged where Kas is held
- * (the server, and a device whose people use the drawer); a cost cancelled in Kas no longer counts.
+ * The shipping costs recorded for a return whose Kas record still stands, oldest first. Judged where
+ * Kas is held (the server, and a device whose people use the drawer); a cost cancelled in Kas no
+ * longer counts.
  */
 export async function standingShipping(
   db: Pick<Kysely<PurchasingDatabase>, 'selectFrom'>,
@@ -222,6 +225,8 @@ export async function standingShipping(
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .where('returnId', '=', returnId)
+    .orderBy('paidAt')
+    .orderBy('id')
     .execute();
   if (rows.length === 0) return [];
   const voided = await (db as unknown as Kysely<MoneyDatabase>)
@@ -244,6 +249,13 @@ export async function standingShipping(
 export const returnShippingPaidRule: Rule = async (op, { db, holdsPermission }) => {
   await requireMaySendReturn(op, holdsPermission);
   const payload = payloadOf<ReturnShippingPaid>(op);
+  // One record per Kas cost: a second under the same id would count the one cost twice.
+  const taken = await db
+    .selectFrom('purchasingReturnShipping')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) throw alreadyRecorded('shippingId');
   requireReturnStep(await requireReturn(db, op, payload.returnId), 'payShipping');
   const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
   const standing = await standingShipping(db, scope, payload.returnId);
@@ -261,6 +273,12 @@ export const returnShippingPaidRule: Rule = async (op, { db, holdsPermission }) 
     });
   }
 };
+
+/** The return a shipping record names: the id its unit shares with the cost in Kas. */
+function returnOfShipping(op: { readonly payload: unknown }): string | null {
+  const named = (op.payload as { readonly returnId?: unknown } | null)?.returnId;
+  return typeof named === 'string' ? named : null;
+}
 
 const P = PURCHASING_PERMISSION;
 
@@ -302,6 +320,8 @@ export const CLAIM_OPERATIONS: Readonly<Record<string, OperationDeclaration<Purc
     },
     [PURCHASING_OP.returnShippingPaid]: {
       schemaVersion: 1,
+      // Closes the unit its store cost in Kas opens by naming this return: both or neither.
+      unit: { key: returnOfShipping, role: 'close' },
       payload: returnShippingPaidPayload,
       reversal: 'Undone by cancelling its store cost in Kas, which this record follows.',
       apply: returnShippingPaidApplier,

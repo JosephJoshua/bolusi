@@ -242,6 +242,7 @@ function returnedOne(
   const at = T0 + 15;
   const piece: OpSpec = {
     type: 'inventory.item_sale_reversed',
+    schemaVersion: 2,
     entityType: 'inventory_movement',
     entityId: id(0x42),
     timestamp: at,
@@ -249,7 +250,7 @@ function returnedOne(
       itemId: SCREEN,
       qty: 1,
       sink: { kind: 'sale', id: SALE, label },
-      ...(damaged && putIn === 'same' ? { damaged: true } : {}),
+      ...(damaged && putIn === 'same' ? { damaged: true, cause: 'supplier' } : {}),
     },
   };
   return [
@@ -315,6 +316,7 @@ function cancelled(
       : [
           {
             type: 'inventory.item_sale_reversed',
+            schemaVersion: 2,
             entityType: 'inventory_movement',
             entityId: id(0x32),
             timestamp: at,
@@ -519,6 +521,7 @@ function claimedOne(
       : [
           {
             type: 'inventory.item_warranty_swapped',
+            schemaVersion: 2,
             entityType: 'inventory_movement',
             entityId: id(0x51),
             timestamp: at,
@@ -526,6 +529,7 @@ function claimedOne(
               itemId: SCREEN,
               qty: swapped,
               sink: { kind: 'warranty', id: CLAIM, label },
+              cause: 'supplier',
             },
           },
         ]),
