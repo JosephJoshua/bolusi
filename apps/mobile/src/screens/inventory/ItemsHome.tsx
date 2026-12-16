@@ -301,6 +301,7 @@ export function ItemsHome({
               showNewOrder={showNewOrder}
               showSupplier={showSupplier}
               showReturn={showReturn}
+              openRecord={openRecord}
             />
           </View>
         </PurchasingRuntimeProvider>

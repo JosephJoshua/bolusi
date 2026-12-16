@@ -1389,6 +1389,13 @@ function CounterPages({
               filter={ordersFilter}
               onFilterChange={setOrdersFilter}
               place={{ title: tp('purchasing.list.title'), trail: itemsTrail }}
+              openRecord={{
+                kinds: [
+                  ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
+                  ...(showsSalesRecords ? [MOVEMENT_RECORD.sale] : []),
+                ],
+                open: openMovementRecord,
+              }}
             />
           </PurchasingRuntimeProvider>
         </InventoryRuntimeProvider>
@@ -1420,6 +1427,14 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenReturns={
+            visiting
+              ? undefined
+              : (returnId) => {
+                  setOrdersFilter('returns');
+                  go({ kind: 'purchasing', returnId });
+                }
+          }
           onOpenTicket={showsRepair ? openTicket : undefined}
           onOpenCustomer={
             showsSalesRecords && sales !== null

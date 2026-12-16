@@ -40,7 +40,8 @@
     "itemSaleReversed": "Goods back from a sale",
     "itemWarrantySwapped": "Warranty swap",
     "barcodeAssigned": "Shop barcode given",
-    "itemPackSet": "Buying unit set"
+    "itemPackSet": "Buying unit set",
+    "rusakCauseChanged": "Rusak cause changed"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -102,7 +103,8 @@
     "requestMismatch": "This Kiriman does not match its request.",
     "barcodeNotShops": "This code is not the shop barcode for this item.",
     "hasBarcode": "This item already has a barcode.",
-    "notInStock": "Not every item has come into stock."
+    "notInStock": "Not every item has come into stock.",
+    "notIntoRusak": "This move into Rusak was not found."
   },
   "list": {
     "requested": "{count} already requested",
@@ -865,7 +867,16 @@
       "save": "Move back",
       "action": "Back from Rusak",
       "done": "Items moved back to stock."
-    }
+    },
+    "causeLabel": "Why it broke",
+    "causeSupplier": "Faulty from the supplier",
+    "causeSupplierHint": "Can be claimed from the supplier",
+    "causeStore": "Broke at the store",
+    "causeStoreHint": "Cannot be claimed",
+    "causeHint": "Choose why it broke first.",
+    "causeUnknown": "No cause given",
+    "causeChange": "Change cause",
+    "causeChanged": "Cause changed."
   },
   "many": {
     "move": "Move category",
@@ -1219,5 +1230,16 @@
     "saved": "Buying unit saved.",
     "removed": "Buying unit removed.",
     "preview": "1 {name} = {size} pieces"
+  },
+  "supplierWarranty": {
+    "label": "Supplier warranty",
+    "days": "{count} days",
+    "follows": "Same as the supplier",
+    "edit": "Change",
+    "unit": "days",
+    "hint": "Leave empty to follow the supplier’s warranty.",
+    "tooLong": "At most {max} days.",
+    "save": "Save",
+    "saved": "Supplier warranty saved."
   }
 }

@@ -24,7 +24,7 @@
  * Android hardware back must equal `onBack` (§8.1). That binding is navigation's job (task 24);
  * this component only surfaces the affordance.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { AnimatedText, Text } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 
@@ -38,6 +38,7 @@ import { useViewport } from '../viewport.js';
 import {
   ShellBannerProvider,
   ShellTabsProvider,
+  OverlayToastProvider,
   ShellToastProvider,
   useShellBanner,
   useShellSearch,
@@ -333,6 +334,15 @@ export function AppShell({
   const banner = ownBanner ?? lastingBanner;
   const tabs = keyboard.lift === 0 ? placeTabs : null;
   const toast = useShellToast();
+  // A sheet open over the screen covers the dock: it takes the toast and shows it above its own
+  // action, and gives it back to the dock when it closes.
+  const [sheets, setSheets] = useState(0);
+  const takeToast = useCallback(() => {
+    setSheets((open) => open + 1);
+    return () => setSheets((open) => open - 1);
+  }, []);
+  const overlayToast = useMemo(() => ({ toast, take: takeToast }), [toast, takeToast]);
+  const docked = sheets > 0 ? null : toast;
   const titleEdges = [
     onBack === undefined ? styles.titleAfterEdge : null,
     help === undefined && syncChip == null && avatar == null ? styles.titleBeforeEdge : null,
@@ -451,11 +461,11 @@ export function AppShell({
                 </View>
               )}
 
-              {!hasAction && tabs === null && toast === null ? null : (
+              {!hasAction && tabs === null && docked === null ? null : (
                 <View testID={`${testID}.dock`} style={styles.dock}>
-                  {toast === null ? null : (
+                  {docked === null ? null : (
                     <View testID={`${testID}.toast`} style={styles.toastSlot}>
-                      <View style={styles.column}>{toast}</View>
+                      <View style={styles.column}>{docked}</View>
                     </View>
                   )}
                   {!hasAction ? null : (
@@ -472,7 +482,7 @@ export function AppShell({
 
               {/* Outside the content slot on purpose — see the `overlay` prop docs. Last, so it paints over
           the header, the action bar and the tabs the way a modal must. */}
-              {overlay}
+              <OverlayToastProvider value={overlayToast}>{overlay}</OverlayToastProvider>
               {help === undefined || !helpOpen ? null : (
                 <Sheet
                   title={title}

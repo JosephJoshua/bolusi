@@ -1387,6 +1387,12 @@
       "before": "Saat diterima",
       "after": "Saat diserahkan",
       "missing": "Foto tidak ada"
+    },
+    "claimSoon": {
+      "title": "Klaim garansi supplier"
+    },
+    "unanswered": {
+      "title": "Retur belum dijawab"
     }
   },
   "bulk": {

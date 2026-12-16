@@ -25,12 +25,14 @@ import {
   suggestedMinimum,
   TAG_FACET,
   type MovementKind,
+  type RusakCause,
   type StockPlace,
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
 import { costOnUse, foldCost, openingCount } from './cost.js';
 import {
+  causeOf as queryCauseOf,
   COST_RECEIPTS_SHOWN,
   type CategoryRow,
   type FacetValueRow,
@@ -439,6 +441,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const { now, actor, checkUse } = options;
   let ids = 0;
   const newId = (prefix: string): string => `${prefix}-${String((ids += 1))}`;
+  /** The cause a move into Rusak names; the forms always send one. */
+  const causeOf = (input: Readonly<Record<string, unknown>>): RusakCause | null =>
+    queryCauseOf(typeof input['cause'] === 'string' ? input['cause'] : null);
   const addedItems = new Set<string>();
   const categories: CategoryRow[] = CATEGORIES.map((category) => ({
     ...category,
@@ -470,6 +475,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       useLabel: null,
       note: null,
       photo: null,
+      rusakCause: null,
       userId: who.userId,
       userName: who.name,
       at: now + movements.length,
@@ -1180,7 +1186,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         useKind: 'repair_ticket',
         useId: target.id,
         useLabel: target.label,
-        ...(rusak ? { place: 'rusak' as const, note, photo } : {}),
+        ...(rusak ? { place: 'rusak' as const, note, photo, rusakCause: causeOf(input) } : {}),
       });
       // The server flags it for the owner: Masuk Rusak.
       if (rusak) intoRusak.push(movementId);
@@ -1193,9 +1199,19 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         place: 'rusak',
         fromPlace: 'stock',
         note: String(input['note']),
+        rusakCause: causeOf(input),
       });
       intoRusak.push(movementId);
       return { movementId };
+    },
+    changeRusakCause: (input) => {
+      require(I.restoreRusak);
+      const movement = movements.find((m) => m.id === input['movementId'] && m.place === 'rusak');
+      if (movement === undefined) {
+        throw INVENTORY_REFUSALS.refuse('notIntoRusak', { code: 'ENTITY_NOT_FOUND' });
+      }
+      movements[movements.indexOf(movement)] = { ...movement, rusakCause: causeOf(input) };
+      return { movementId: movement.id };
     },
     moveFromRusak: (input) => {
       require(I.restoreRusak);

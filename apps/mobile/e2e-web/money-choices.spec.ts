@@ -41,6 +41,7 @@ test('a part put back damaged says what was wrong before it goes to Rusak', asyn
   await page.getByText('Ambil sparepart', { exact: true }).last().click();
   await page.locator('[data-testid^="repair.ticket.parts.putBack."]').first().click();
   await page.getByTestId('inventory.putBack.condition').getByText('Rusak', { exact: true }).click();
+  await page.getByTestId('inventory.putBack.cause.store').first().click();
   // Neither a note nor a photo yet: the step says what it needs.
   await expect(page.getByText('Isi kerusakan atau ambil foto.').first()).toBeVisible();
   await shoot(page, 'putback-rusak-empty');

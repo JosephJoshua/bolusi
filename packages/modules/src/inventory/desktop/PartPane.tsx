@@ -35,6 +35,7 @@ import {
   PartDialog,
   RusakDialog,
 } from './dialogs.js';
+import { SupplierWarrantyDialog, SupplierWarrantyRow } from './SupplierWarranty.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { packLine } from '../item-pack-form.js';
 import { optionValue } from '../product-options.js';
@@ -42,6 +43,7 @@ import { PartCostSection } from './PartCost.js';
 import { ProductOptionsSection } from './ProductOptions.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import { ItemPricesSection } from '../../sales/desktop/ItemPrices.js';
+import { useSetsItemWarranty } from '../../purchasing/claims/item-warranty.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
 import { useAverageCost } from '../average-cost.js';
 import { useLabelsHere } from '../label-form.js';
@@ -73,6 +75,7 @@ type Task =
   | 'opening'
   | 'labels'
   | { readonly ask: StockAsk }
+  | { readonly warranty: number | null }
   | RusakMove;
 
 export function PartPane({
@@ -91,6 +94,7 @@ export function PartPane({
   const labels = useLabelsHere();
   // Sell prices where the app wires selling too, for people who may see them.
   const sales = useOptionalSalesRuntime();
+  const setsWarranty = useSetsItemWarranty();
   const seesPrices = sales?.hasPermission(SALES_PERMISSION.read) ?? false;
   const cost = useAverageCost(itemId);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -313,6 +317,16 @@ export function PartPane({
                 />
               ) : null}
             </div>
+            {setsWarranty ? (
+              <SupplierWarrantyRow
+                itemId={row.id}
+                editable={!row.archived}
+                onEdit={(days) => {
+                  say(null);
+                  setTask({ warranty: days });
+                }}
+              />
+            ) : null}
           </div>
         )}
       </header>
@@ -470,6 +484,20 @@ export function PartPane({
   }
 
   function renderTask(row: ItemDetailRow): React.JSX.Element | null {
+    if (typeof task === 'object' && 'warranty' in task) {
+      return (
+        <SupplierWarrantyDialog
+          itemId={row.id}
+          name={row.name}
+          days={task.warranty}
+          onClose={() => setTask('none')}
+          onDone={() => {
+            setTask('none');
+            setDone(ti('inventory.supplierWarranty.saved'));
+          }}
+        />
+      );
+    }
     if (typeof task === 'object') {
       return (
         <SendDialog

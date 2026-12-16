@@ -30,6 +30,9 @@ import {
   MINIMUM_COVER_DAYS,
   MINIMUM_USE_DAYS,
   PART_USE_KINDS,
+  placeQty,
+  RUSAK_CAUSES,
+  type RusakCause,
   TAG_FACET,
   type MovementKind,
   type PartUseKind,
@@ -92,6 +95,8 @@ export interface MovementRow {
   readonly note: string | null;
   /** A damaged part's photo (a put-back into Rusak); null otherwise. */
   readonly photo: MediaRef | null;
+  /** Why the parts went into Rusak; null for any other movement, or a move never asked. */
+  readonly rusakCause: RusakCause | null;
   readonly userId: string;
   readonly userName: string | null;
   readonly at: number;
@@ -298,6 +303,11 @@ function photoOf(json: string | null | undefined): MediaRef | null {
   }
 }
 
+/** A stored cause, or null when there is none. */
+export function causeOf(value: string | null | undefined): RusakCause | null {
+  return (RUSAK_CAUSES as readonly string[]).includes(value ?? '') ? (value as RusakCause) : null;
+}
+
 /** The Kiriman each arrival or settlement movement belongs to, by the arrival's or settlement's id. */
 async function transfersOf(
   qctx: Qctx,
@@ -354,6 +364,7 @@ async function toMovements(
     transferId: row.useId === null ? null : (transfers.get(row.useId) ?? null),
     note: row.note,
     photo: photoOf(row.photoJson),
+    rusakCause: causeOf(row.rusakCause),
     userId: row.userId,
     userName: names.get(row.userId) ?? null,
     at: Number(row.at),
@@ -385,6 +396,140 @@ function storeMovements(qctx: Qctx) {
     .selectAll()
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId);
+}
+
+// ── supplier-fault Rusak ───────────────────────────────────────────────────────────────────────
+
+/** What purchasing's claims are worked out from, for one part with supplier-fault pieces in Rusak. */
+export interface SupplierFaultStock {
+  readonly item: ItemRow;
+  /** Every move into Rusak whose cause is the supplier's, with its proof. */
+  readonly lots: readonly MovementRow[];
+  /**
+   * Every movement that changed what Rusak holds of the part, by how much (`qty`, negative out):
+   * a supplier-fault `lot`, a `return` to a supplier, or any `other` (store damage, refused pieces
+   * back, a count, a move back to stock).
+   */
+  readonly moves: readonly {
+    readonly id: string;
+    readonly at: number;
+    readonly qty: number;
+    readonly kind: 'lot' | 'return' | 'other';
+  }[];
+  /** The part's deliveries from suppliers at this store, by the receipt that brought them. */
+  readonly deliveries: readonly { readonly receiptId: string; readonly at: number }[];
+  /**
+   * Its deliveries from suppliers at the stores that sent it here by Kiriman, where this reader
+   * holds them: who to claim from when the part was never delivered to this store itself.
+   */
+  readonly elsewhere: readonly { readonly receiptId: string; readonly at: number }[];
+}
+
+type MovementRecord = InventoryDatabase['inventoryMovements'];
+
+const isDelivery = (row: MovementRecord) =>
+  row.kind === 'received' && row.useKind === 'purchase_receipt' && row.useId !== null;
+
+/** The stores that sent each part here, from the Kiriman arrivals among `rows`. */
+async function sendersOf(
+  qctx: Qctx,
+  rows: readonly MovementRecord[],
+): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  const arrivals = rows.filter(
+    (row) => row.kind === 'received' && row.useKind === 'transfer_arrival' && row.useId !== null,
+  );
+  if (arrivals.length === 0) return new Map();
+  const sent = await qctx.db
+    .selectFrom('inventoryTransferArrivals as a')
+    .innerJoin('inventoryTransfers as t', 't.id', 'a.transferId')
+    .select(['a.id', 't.storeId'])
+    .where('a.tenantId', '=', qctx.tenantId)
+    .where('a.voidedAt', 'is', null)
+    .where('a.id', 'in', [...new Set(arrivals.map((row) => row.useId!))])
+    .execute();
+  const storeOfArrival = new Map(sent.map((row) => [row.id, row.storeId]));
+  const senders = new Map<string, Set<string>>();
+  for (const row of arrivals) {
+    const storeId = storeOfArrival.get(row.useId!);
+    if (storeId === undefined) continue;
+    senders.set(row.itemId, (senders.get(row.itemId) ?? new Set()).add(storeId));
+  }
+  return senders;
+}
+
+/**
+ * This store's parts that ever went into Rusak as a supplier's fault, each with what its claims are
+ * worked out from. A read for purchasing's claim queries, which hold the suppliers and receipts.
+ */
+export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierFaultStock[]> {
+  const lots = await storeMovements(qctx)
+    .where('place', '=', 'rusak')
+    .where('rusakCause', '=', 'supplier' satisfies RusakCause)
+    .where('qty', '>', 0)
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  const itemIds = [...new Set(lots.map((row) => row.itemId))];
+  if (itemIds.length === 0) return [];
+  const [items, moved, named] = await Promise.all([
+    partsWithStock(qctx, itemIds).execute(),
+    storeMovements(qctx)
+      .where('itemId', 'in', itemIds)
+      .where((eb) =>
+        eb.or([
+          eb('place', '=', 'rusak'),
+          eb('fromPlace', '=', 'rusak'),
+          eb.and([
+            eb('kind', '=', 'received'),
+            eb('useKind', 'in', ['purchase_receipt', 'transfer_arrival']),
+          ]),
+        ]),
+      )
+      .execute(),
+    toMovements(qctx, lots),
+  ]);
+  const senders = await sendersOf(qctx, moved);
+  const senderIds = [...new Set([...senders.values()].flatMap((stores) => [...stores]))];
+  const elsewhere =
+    senderIds.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('inventoryMovements')
+          .selectAll()
+          .where('tenantId', '=', qctx.tenantId)
+          .where('storeId', 'in', senderIds)
+          .where('itemId', 'in', [...senders.keys()])
+          .where('kind', '=', 'received')
+          .where('useKind', '=', 'purchase_receipt')
+          .execute();
+  const lotIds = new Set(lots.map((row) => row.id));
+  const delivery = (row: MovementRecord) => ({ receiptId: row.useId!, at: Number(row.at) });
+  return items.map(toPart).map((item) => {
+    const own = moved.filter((row) => row.itemId === item.id);
+    return {
+      item,
+      lots: named.filter((row) => row.itemId === item.id),
+      moves: own.flatMap((row) => {
+        const qty = placeQty({ ...row, qty: Number(row.qty) }, 'rusak');
+        if (qty === 0) return [];
+        const kind = lotIds.has(row.id)
+          ? ('lot' as const)
+          : row.kind === 'sent' && row.useKind === 'supplier_return'
+            ? ('return' as const)
+            : ('other' as const);
+        return [{ id: row.id, at: Number(row.at), qty, kind }];
+      }),
+      deliveries: own.filter(isDelivery).map(delivery),
+      elsewhere: elsewhere
+        .filter(
+          (row) =>
+            row.itemId === item.id &&
+            isDelivery(row) &&
+            senders.get(item.id)?.has(row.storeId) === true,
+        )
+        .map(delivery),
+    };
+  });
 }
 
 // ── listItems ──────────────────────────────────────────────────────────────────────────────────

@@ -1387,6 +1387,12 @@
       "before": "When left",
       "after": "When handed over",
       "missing": "No photo"
+    },
+    "claimSoon": {
+      "title": "Supplier warranty claims"
+    },
+    "unanswered": {
+      "title": "Returns not answered"
     }
   },
   "bulk": {

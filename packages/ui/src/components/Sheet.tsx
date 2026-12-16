@@ -11,6 +11,7 @@ import { Text } from '../text.js';
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useSheetEntrance } from '../motion.js';
+import { useOverlayToast } from '../shell/shell-tabs.js';
 import { useBottomInset } from '../platform-insets.js';
 import { useDismissKeyboard } from '../use-dismiss-keyboard.js';
 import { color, overlayOpacity, radius, size, space, touch, type } from '../tokens.js';
@@ -82,6 +83,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg },
+  toast: { paddingHorizontal: space.lg, paddingBottom: space.md },
   footer: {
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
@@ -105,6 +107,8 @@ export function Sheet({
   // Like ConfirmSheet, it never opens under the keyboard.
   useDismissKeyboard();
   const entrance = useSheetEntrance();
+  // The sheet covers the screen's dock, so a note about a step taken in it shows here.
+  const toast = useOverlayToast();
   return (
     <View testID={testID} style={styles.root}>
       <Animated.View pointerEvents="none" style={[styles.scrim, entrance.scrim]} />
@@ -147,6 +151,11 @@ export function Sheet({
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={styles.content}>{children}</ScrollView>
+        {toast === null ? null : (
+          <View style={styles.toast} testID={`${testID}.toast`}>
+            {toast}
+          </View>
+        )}
         {footer === undefined ? null : (
           <View style={styles.footer} testID={`${testID}.footer`}>
             {footer}

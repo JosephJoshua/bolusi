@@ -15,6 +15,7 @@ import {
   Banner,
   Button,
   ButtonRow,
+  Chip,
   ConfirmSheet,
   EmptyState,
   Fact,
@@ -66,6 +67,7 @@ import {
   readAttention,
   unbrokenParts,
   useMarkAllCountsChecked,
+  useChangeRusakCause,
   useMarkCountChecked,
   type AttentionCount,
   type AttentionItem,
@@ -73,6 +75,8 @@ import {
   type AttentionRequest,
   type FlaggedRow,
 } from '../attention.js';
+import type { RusakCause } from '../../inventory/constants.js';
+import { RusakCausePicker } from '../../inventory/screens/RusakCausePicker.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { heldLine, heldMade, heldSections, useHeldWork, type HeldWorkPort } from '../held-work.js';
 import {
@@ -110,6 +114,11 @@ export interface AttentionListProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
+  /**
+   * Belanja's Retur list, where "Siap diklaim" sits, or one return opened there; absent where
+   * Belanja does not open.
+   */
+  readonly onOpenReturns?: ((returnId?: string) => void) | undefined;
   readonly onOpenSyncStatus: () => void;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
   readonly heldWork?: HeldWorkPort | undefined;
@@ -130,6 +139,7 @@ export function AttentionList({
   visiting = false,
   onOpenOrder,
   onOpenCustomer,
+  onOpenReturns,
   onOpenSyncStatus,
   heldWork,
   browsers,
@@ -158,6 +168,7 @@ export function AttentionList({
   // Which of a pair of photos (intake's, the handover's) the viewer opens on.
   const [zoomAt, setZoomAt] = useState(0);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
+  const rusakCause = useChangeRusakCause(() => setReloadNonce((n) => n + 1));
   const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
   const [askingAll, setAskingAll] = useState<{
     section: string;
@@ -177,6 +188,8 @@ export function AttentionList({
     else if (item.section === 'wrongGrades') onOpenTicket?.(item.ticket.ticket.id);
     else if (item.section === 'margins') setPricing(item.margin);
     else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
+    else if (item.section === 'claimSoon') onOpenReturns?.();
+    else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
     else {
       setZoomed(false);
       setOpened({ section, row: item.flagged });
@@ -424,6 +437,14 @@ export function AttentionList({
                 setZoomAt(at);
                 setZoomed(true);
               }}
+              cause={
+                opened.row.rusak?.mayChange === true
+                  ? {
+                      value: rusakCause.causeOf(opened.row),
+                      onChange: (cause) => rusakCause.change(opened.row, cause),
+                    }
+                  : null
+              }
               testID={`${opened.section}.open`}
             />
           </Sheet>
@@ -573,7 +594,9 @@ export function AttentionList({
                             check.runner.busy ||
                             answers.runner.busy ||
                             (item.section === 'wrongGrades' && onOpenTicket === undefined) ||
-                            (item.section === 'bon' && onOpenCustomer === undefined)
+                            (item.section === 'bon' && onOpenCustomer === undefined) ||
+                            ((item.section === 'claimSoon' || item.section === 'unanswered') &&
+                              onOpenReturns === undefined)
                               ? undefined
                               : () => open(item, section)
                           }
@@ -743,7 +766,15 @@ function LineText({
           </Text>
         )}
       </View>
-      {line.note === null ? null : (
+      {line.note === null ? null : line.noteChip !== undefined ? (
+        <View style={styles.noteChip}>
+          <Chip
+            label={line.note}
+            icon={line.noteChip === 'danger' ? 'warning' : 'clock'}
+            tone={line.noteChip}
+          />
+        </View>
+      ) : (
         <Text style={[styles.note, line.noteWarns === true && styles.noteWarns]}>{line.note}</Text>
       )}
       {context === '' ? null : <Text style={styles.meta}>{context}</Text>}
@@ -793,11 +824,17 @@ function HeldDetail({
 function FlaggedDetail({
   row,
   onZoom,
+  cause,
   testID,
 }: {
   readonly row: FlaggedRow;
   /** Opens the photo full screen; `at` picks one of a pair. */
   readonly onZoom: (at?: number) => void;
+  /** A move into Rusak an owner has open: why it broke, changed by picking the other. */
+  readonly cause: {
+    readonly value: RusakCause | null;
+    readonly onChange: (cause: RusakCause) => void;
+  } | null;
   readonly testID: string;
 }): React.JSX.Element {
   const { line } = row;
@@ -852,6 +889,13 @@ function FlaggedDetail({
             <FlaggedPhoto photo={row.photo} testID={`${testID}.photoImage`} />
           </Pressable>
         </View>
+      )}
+      {cause === null ? null : (
+        <RusakCausePicker
+          value={cause.value}
+          onChange={cause.onChange}
+          testID={`${testID}.cause`}
+        />
       )}
       <FactGrid>
         {row.facts.map((fact, n) => (
@@ -1030,6 +1074,7 @@ const styles = StyleSheet.create({
   note: { ...type.bodySm, color: color.text },
   onlyLists: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   noteWarns: { color: color.warning, fontWeight: '600' },
+  noteChip: { flexDirection: 'row', marginTop: space.xs },
   meta: { ...type.caption, color: color.textMuted },
   // "Lihat semua" on the rows' left edge (past the button's own padding), "Tandai semua" at the
   // right end, so the two read as different kinds of step.

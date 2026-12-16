@@ -30,6 +30,7 @@ export { Fact, FactGrid } from './Fact.js';
 export { InlineAction } from './InlineAction.js';
 export { FreshnessCell } from './FreshnessCell.js';
 export { Icon } from './Icon.js';
+export { IconChoice } from './IconChoice.js';
 export { List } from './List.js';
 export { ListRow } from './ListRow.js';
 export { LoadingState } from './LoadingState.js';
