@@ -4,7 +4,7 @@
 //   DATABASE_URL=postgres://bolusi_app:...@127.0.0.1:5432/bolusi \
 //     pnpm --filter @bolusi/server exec tsx scripts/time-reports.ts --tenant <id>
 //
-// Each read runs cold once, then the median of three warm runs, straight against the database (no
+// Each read runs cold once, then the median of RUNS warm runs (3 by default), straight against the database (no
 // HTTP), so the numbers are the server's own counting time. ONLY=balance times just those reads.
 import { parseArgs } from 'node:util';
 
@@ -23,15 +23,18 @@ const DAY_MS = 86_400_000;
 /** ONLY=balance: time just the reads whose label holds this. */
 const only = process.env['ONLY'];
 
+/** RUNS=7: warm runs per read, for a steadier median on a busy machine. */
+const warmRuns = Math.max(1, Number(process.env['RUNS'] ?? 3));
+
 async function timed(label: string, read: () => Promise<unknown>): Promise<string> {
   if (only !== undefined && !label.includes(only)) return '';
   const runs: number[] = [];
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i <= warmRuns; i += 1) {
     const at = performance.now();
     await read();
     runs.push(performance.now() - at);
   }
-  const warm = runs.slice(1).sort((a, b) => a - b)[1]!;
+  const warm = runs.slice(1).sort((a, b) => a - b)[Math.floor(warmRuns / 2)]!;
   return `${runs[0]!.toFixed(0).padStart(7)} ms cold ${warm.toFixed(0).padStart(7)} ms warm  ${label}`;
 }
 

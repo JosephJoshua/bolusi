@@ -21,10 +21,10 @@ import { sql } from 'kysely';
 import { gudangBalances, standingBills, supplierCreditAt } from '../ai/catalog.js';
 import {
   equipmentOf,
-  heldParts,
+  heldPartsAt,
   partsInTransit,
   partsOutOnReturns,
-  unbilledDeliveries,
+  unbilledDeliveriesAt,
 } from '../ai/profit.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
@@ -35,14 +35,17 @@ export interface Standing {
   readonly debts: Map<ReportTerm, number>;
 }
 
-async function ledgerAt(db: TenantDb, ids: readonly string[], at: number) {
+/** Money, kasbon, equipment and loans at each moment, from one read of the ledger. */
+async function ledgerAt(db: TenantDb, ids: readonly string[], moments: readonly number[]) {
   const rows = await db
     .selectFrom(ledgerLines(db))
     .select([
       sql<string>`CASE WHEN account = ${CASH_ACCOUNT} OR account LIKE 'account:%' THEN 'money' ELSE account END`.as(
         'kind',
       ),
-      sql<string>`SUM(debit - credit)`.as('balance'),
+      ...moments.map((at, index) =>
+        sql<string>`SUM(debit - credit) FILTER (WHERE at < ${String(at)})`.as(`b${index}`),
+      ),
     ])
     .where('storeId', 'in', [...ids])
     .where((eb) =>
@@ -56,95 +59,127 @@ async function ledgerAt(db: TenantDb, ids: readonly string[], at: number) {
         ]),
       ]),
     )
-    .where('at', '<', String(at))
+    .where('at', '<', String(Math.max(...moments)))
     .groupBy(sql`1`)
     .execute();
-  return new Map(rows.map((row) => [row.kind, Number(row.balance)] as const));
+  return moments.map(
+    (_, index) =>
+      new Map(
+        rows.map((row) => {
+          const balance = (row as Record<string, string | null>)[`b${index}`] ?? null;
+          return [row.kind, Number(balance ?? 0)] as const;
+        }),
+      ),
+  );
 }
 
 /**
- * Customers' documents at `at`: what they still owe, what they paid ahead on a servisan or sale
- * (DP), and what they left as a deposit to buy from later (Titipan).
+ * Customers' documents at each moment: what they still owe, what they paid ahead on a servisan or
+ * sale (DP), and what they left as a deposit to buy from later (Titipan). One pass over the
+ * documents serves every moment.
  */
-async function receivablesAt(db: TenantDb, ids: readonly string[], at: number) {
-  const row = await db
-    .selectFrom(
-      db
-        .selectFrom('moneyLines')
-        .select([
-          sql<boolean>`COALESCE(document_kind = ${DEPOSIT_DOCUMENT_KIND}, false)`.as('deposit'),
-          sql<string>`SUM(debit - credit)`.as('balance'),
-        ])
-        .where('storeId', 'in', [...ids])
-        .where('account', '=', SYSTEM_ACCOUNT.receivable)
-        .where('at', '<', String(at))
-        .groupBy(['storeId', 'documentKind', sql`COALESCE(document_id, entry_id)`])
-        .as('d'),
-    )
+async function receivablesAt(db: TenantDb, ids: readonly string[], moments: readonly number[]) {
+  const documents = db
+    .selectFrom('moneyLines')
     .select([
-      sql<string>`COALESCE(SUM(CASE WHEN balance > 0 THEN balance END), 0)`.as('owed'),
-      sql<string>`COALESCE(SUM(CASE WHEN balance < 0 AND NOT deposit THEN -balance END), 0)`.as(
-        'ahead',
+      sql<boolean>`COALESCE(document_kind = ${DEPOSIT_DOCUMENT_KIND}, false)`.as('deposit'),
+      ...moments.map((at, index) =>
+        sql<string>`COALESCE(SUM(debit - credit) FILTER (WHERE at < ${String(at)}), 0)`.as(
+          `b${index}`,
+        ),
       ),
-      sql<string>`COALESCE(SUM(CASE WHEN balance < 0 AND deposit THEN -balance END), 0)`.as('held'),
     ])
+    .where('storeId', 'in', [...ids])
+    .where('account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('at', '<', String(Math.max(...moments)))
+    .groupBy(['storeId', 'documentKind', sql`COALESCE(document_id, entry_id)`])
+    .as('d');
+  const row = await db
+    .selectFrom(documents)
+    .select(
+      moments.flatMap((_, index) => {
+        const balance = sql.ref(`b${index}`);
+        return [
+          sql<string>`COALESCE(SUM(CASE WHEN ${balance} > 0 THEN ${balance} END), 0)`.as(
+            `owed${index}`,
+          ),
+          sql<string>`COALESCE(SUM(CASE WHEN ${balance} < 0 AND NOT deposit THEN -${balance} END), 0)`.as(
+            `ahead${index}`,
+          ),
+          sql<string>`COALESCE(SUM(CASE WHEN ${balance} < 0 AND deposit THEN -${balance} END), 0)`.as(
+            `held${index}`,
+          ),
+        ];
+      }),
+    )
     .executeTakeFirst();
-  return {
-    owed: Number(row?.owed ?? 0),
-    ahead: Number(row?.ahead ?? 0),
-    held: Number(row?.held ?? 0),
-  };
+  const read = (name: string) => Number((row as Record<string, string> | undefined)?.[name] ?? 0);
+  return moments.map((_, index) => ({
+    owed: read(`owed${index}`),
+    ahead: read(`ahead${index}`),
+    held: read(`held${index}`),
+  }));
 }
 
-export async function standingAt(
+/** Neraca at the end of each period: the stores' history read once for all of them. */
+export async function standingsAt(
   db: TenantDb,
   scope: ReportScope,
   ids: readonly string[],
   combined: boolean,
-  period: Period,
-): Promise<Standing> {
-  const at = Math.min(period.beforeMs, scope.nowMs);
-  const ledger = await ledgerAt(db, ids, at);
-  const customers = await receivablesAt(db, ids, at);
-  const held = await heldParts(db, ids, at, { combined });
-  const stock = held.reduce((sum, part) => sum + (part.worth ?? 0), 0);
-  // Rusak pieces still cost what they cost until a count writes them off or a supplier takes them
-  // (stock-profit.ts): Harta, apart from the usable stock.
-  const rusak = held.reduce((sum, part) => sum + part.value - (part.worth ?? 0), 0);
-  const bills = (await standingBills(db, ids, at)).reduce((sum, bill) => sum + bill.owed, 0);
-  // Worn down to the end of the last day shown, as Laba rugi counts it, so the two agree all day.
-  const worn = (await equipmentOf(db, ids, at)).reduce(
-    (sum, equipment) => sum + wornDown(equipment, period.beforeMs),
-    0,
-  );
-  const gudang = await gudangBalances(db, ids, at);
-  return {
-    assets: new Map<ReportTerm, number>([
-      ['asset.money', ledger.get('money') ?? 0],
-      ['asset.receivable', customers.owed],
-      ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
-      ['asset.stock', stock],
-      ['asset.rusak', rusak],
-      ['asset.returns', await partsOutOnReturns(db, ids, at, { combined })],
-      // Sent to another store and not counted in there yet.
-      ['asset.transit', await partsInTransit(db, ids, at, { combined })],
-      // Paid to suppliers ahead of their bills, and credit notes not used yet: theirs to deliver.
-      ['asset.suppliers', await supplierCreditAt(db, ids, at)],
-      // Equipment at what it cost, less what it has worn down so far.
-      ['asset.equipment', (ledger.get(SYSTEM_ACCOUNT.equipment) ?? 0) - worn],
-      // Owed to the stores' Gudang, plus what the stores paid other Gudangs ahead of their goods.
-      ['asset.gudang', gudang.owed],
-    ]),
-    debts: new Map<ReportTerm, number>([
-      ['debt.suppliers', bills],
-      // Parts counted in whose nota is not recorded yet: bought, so owed, at what they added.
-      ['debt.unbilled', await unbilledDeliveries(db, ids, at, { combined })],
-      ['debt.loans', -(ledger.get(SYSTEM_ACCOUNT.loanPayable) ?? 0)],
-      ['debt.deposits', customers.ahead],
-      ['debt.customerDeposits', customers.held],
-      ['debt.gudang', gudang.owes],
-    ]),
-  };
+  periods: readonly Period[],
+): Promise<Standing[]> {
+  const moments = periods.map((period) => Math.min(period.beforeMs, scope.nowMs));
+  const ledgers = await ledgerAt(db, ids, moments);
+  const customers = await receivablesAt(db, ids, moments);
+  const helds = await heldPartsAt(db, ids, moments, { combined });
+  const unbilled = await unbilledDeliveriesAt(db, ids, moments, { combined });
+  const out: Standing[] = [];
+  for (const [index, period] of periods.entries()) {
+    const at = moments[index]!;
+    const ledger = ledgers[index]!;
+    const held = helds[index]!;
+    const owedBy = customers[index]!;
+    const stock = held.reduce((sum, part) => sum + (part.worth ?? 0), 0);
+    // Rusak pieces still cost what they cost until a count writes them off or a supplier takes
+    // them (stock-profit.ts): Harta, apart from the usable stock.
+    const rusak = held.reduce((sum, part) => sum + part.value - (part.worth ?? 0), 0);
+    const bills = (await standingBills(db, ids, at)).reduce((sum, bill) => sum + bill.owed, 0);
+    // Worn down to the end of the last day shown, as Laba rugi counts it, so the two agree all day.
+    const worn = (await equipmentOf(db, ids, at)).reduce(
+      (sum, equipment) => sum + wornDown(equipment, period.beforeMs),
+      0,
+    );
+    const gudang = await gudangBalances(db, ids, at);
+    out.push({
+      assets: new Map<ReportTerm, number>([
+        ['asset.money', ledger.get('money') ?? 0],
+        ['asset.receivable', owedBy.owed],
+        ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
+        ['asset.stock', stock],
+        ['asset.rusak', rusak],
+        ['asset.returns', await partsOutOnReturns(db, ids, at, { combined })],
+        // Sent to another store and not counted in there yet.
+        ['asset.transit', await partsInTransit(db, ids, at, { combined })],
+        // Paid to suppliers ahead of their bills, and credit notes not used yet: theirs to deliver.
+        ['asset.suppliers', await supplierCreditAt(db, ids, at)],
+        // Equipment at what it cost, less what it has worn down so far.
+        ['asset.equipment', (ledger.get(SYSTEM_ACCOUNT.equipment) ?? 0) - worn],
+        // Owed to the stores' Gudang, plus what the stores paid other Gudangs ahead of their goods.
+        ['asset.gudang', gudang.owed],
+      ]),
+      debts: new Map<ReportTerm, number>([
+        ['debt.suppliers', bills],
+        // Parts counted in whose nota is not recorded yet: bought, so owed, at what they added.
+        ['debt.unbilled', unbilled[index]!],
+        ['debt.loans', -(ledger.get(SYSTEM_ACCOUNT.loanPayable) ?? 0)],
+        ['debt.deposits', owedBy.ahead],
+        ['debt.customerDeposits', owedBy.held],
+        ['debt.gudang', gudang.owes],
+      ]),
+    });
+  }
+  return out;
 }
 
 const sum = (map: ReadonlyMap<string, number>) => [...map.values()].reduce((a, b) => a + b, 0);
@@ -153,8 +188,10 @@ const sum = (map: ReadonlyMap<string, number>) => [...map.values()].reduce((a, b
 export async function balanceReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
   const { ids, combined } = await profitStores(scope);
   if (ids.length === 0) return [];
-  const now = await standingAt(db, scope, ids, combined, scope.now);
-  const before = await standingAt(db, scope, ids, combined, scope.before);
+  const [now, before] = (await standingsAt(db, scope, ids, combined, [
+    scope.now,
+    scope.before,
+  ])) as [Standing, Standing];
   const section = (
     id: 'assets' | 'debts',
     pick: (standing: Standing) => Map<ReportTerm, number>,

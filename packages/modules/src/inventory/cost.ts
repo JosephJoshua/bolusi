@@ -131,10 +131,23 @@ function receiptCost(movement: CostMovement): number {
   return movement.totalCost ?? movement.qty * (movement.unitCost ?? 0);
 }
 
+/** The order stock moves in: when it happened on the phone, then by id. */
+export function byStockOrder(
+  a: Pick<CostMovement, 'at' | 'id'>,
+  b: Pick<CostMovement, 'at' | 'id'>,
+): number {
+  return a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at;
+}
+
+function inStockOrder(movements: readonly CostMovement[]): boolean {
+  for (let i = 1; i < movements.length; i += 1) {
+    if (byStockOrder(movements[i - 1]!, movements[i]!) > 0) return false;
+  }
+  return true;
+}
+
 export function foldCost(movements: readonly CostMovement[]): CostFold {
-  const ordered = [...movements].sort((a, b) =>
-    a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at,
-  );
+  const ordered = inStockOrder(movements) ? movements : [...movements].sort(byStockOrder);
   // On hand per place: a count sets its own place; the average weighs what the store holds in all.
   const held = new Map<StockPlace, number>(STOCK_PLACES.map((place) => [place, 0]));
   const total = () => [...held.values()].reduce((sum, qty) => sum + qty, 0);
@@ -278,11 +291,13 @@ export function heldBefore(
   /** What the usable pieces (not Rusak) were worth: all of it when none are in Rusak. */
   readonly usable: number | null;
 } {
-  const earlier = movements
-    .filter((m) => m.at < beforeMs)
-    .sort((a, b) => (a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at));
+  // Already in stock order (as `costedItems` reads them) needs no sorted copy.
+  const ordered = inStockOrder(movements) ? movements : [...movements].sort(byStockOrder);
   const held = new Map<StockPlace, number>(STOCK_PLACES.map((place) => [place, 0]));
-  for (const movement of earlier) {
+  let last: CostMovement | undefined;
+  for (const movement of ordered) {
+    if (movement.at >= beforeMs) break;
+    last = movement;
     if (movement.kind === 'counted') {
       held.set(movement.place, movement.counted ?? held.get(movement.place)! + movement.qty);
     } else {
@@ -290,7 +305,6 @@ export function heldBefore(
         held.set(place, held.get(place)! + placeQty(movement, place));
     }
   }
-  const last = earlier.at(-1);
   const average = last === undefined ? null : (fold.at.get(last.id) ?? null);
   const value = last === undefined ? 0 : (fold.worth.get(last.id) ?? 0);
   const stock = held.get('stock')!;
