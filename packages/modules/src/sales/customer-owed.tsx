@@ -5,7 +5,7 @@
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { useMemo } from 'react';
 
-import { MONEY_PERMISSION } from '../money/constants.js';
+import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION } from '../money/constants.js';
 import type { NamedBalance } from '../money/kas.js';
 import { useMoneyQuery, type MoneyRuntime } from '../money/runtime.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
@@ -18,8 +18,8 @@ import {
 } from '../repair/runtime.js';
 import { useLiveQuery, type QueryState } from '../screen-kit/index.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
-import { DAY_MS, SALES_DOCUMENT_KIND } from './constants.js';
-import type { CustomerRow } from './customers.js';
+import { DAY_MS, OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from './constants.js';
+import type { CustomerBonRow, CustomerRow } from './customers.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery } from './runtime.js';
 
@@ -40,39 +40,57 @@ async function ticketIdsOf(rt: RepairRuntime, customerId: string): Promise<Set<s
   return ids;
 }
 
+/** One of a customer's debts; a bon from before Bolusi carries the day it falls due. */
+export interface CustomerDebt extends NamedBalance {
+  /** Set for a bon from before Bolusi; a sale's bon falls due by its category's days. */
+  readonly dueOn: number | null;
+}
+
+/** Kas's open balances kept to the customer's own documents besides servisan (`customerBons`). */
+function theirDebts(
+  open: readonly NamedBalance[],
+  bons: readonly CustomerBonRow[],
+  tickets: ReadonlySet<string>,
+  customerName: string,
+): CustomerDebt[] {
+  const due = new Map(bons.map((bon) => [`${bon.documentKind}:${bon.documentId}`, bon.dueOn]));
+  return open.flatMap((row) => {
+    const key = `${row.documentKind}:${row.documentId}`;
+    const theirs =
+      (row.documentKind === REPAIR_DOCUMENT_KIND && tickets.has(row.documentId)) || due.has(key);
+    return theirs ? [{ ...row, customer: customerName, dueOn: due.get(key) ?? null }] : [];
+  });
+}
+
 /**
- * Every debt of the customer here, oldest first: servisan taken home unpaid and sales left on bon.
- * Empty for someone who may not read Kas.
+ * Every debt of the customer here, oldest first: servisan taken home unpaid, sales left on bon,
+ * bon from before Bolusi and Titipan spent past what was in it. Empty for someone who may not read
+ * Kas.
  */
 export function useCustomerOwed(
   customerId: string,
   customerName: string,
-): QueryState<readonly NamedBalance[]> {
+): QueryState<readonly CustomerDebt[]> {
   const repair = useRepairRuntime();
   return useLiveQuery(
     repair,
-    async (rt): Promise<readonly NamedBalance[]> => {
+    async (rt): Promise<readonly CustomerDebt[]> => {
       if (!rt.hasPermission(MONEY_PERMISSION.read)) return [];
       const open = (await rt.money.query('openBalances', {})).rows.filter((row) => row.balance > 0);
       if (open.length === 0) return [];
       const tickets = open.some((row) => row.documentKind === REPAIR_DOCUMENT_KIND)
         ? await ticketIdsOf(rt, customerId)
         : new Set<string>();
-      const sales =
-        rt.sales !== undefined && open.some((row) => row.documentKind === SALES_DOCUMENT_KIND)
-          ? new Set(
-              (
-                await rt.sales.query('customerSales', { customerId }).catch(() => ({ rows: [] }))
-              ).rows.map((row) => row.id),
-            )
-          : new Set<string>();
-      return open
-        .filter(
-          (row) =>
-            (row.documentKind === REPAIR_DOCUMENT_KIND && tickets.has(row.documentId)) ||
-            (row.documentKind === SALES_DOCUMENT_KIND && sales.has(row.documentId)),
-        )
-        .map((row) => ({ ...row, customer: customerName }));
+      const bons =
+        rt.sales !== undefined && open.some((row) => row.documentKind !== REPAIR_DOCUMENT_KIND)
+          ? (await rt.sales.query('customerBons', { customerId }).catch(() => ({ rows: [] }))).rows
+          : [];
+      return theirDebts(
+        open.map((row) => ({ ...row, customer: null })),
+        bons,
+        tickets,
+        customerName,
+      );
     },
     `customerOwed:${customerId}:${customerName}`,
   );
@@ -85,41 +103,43 @@ export function useCustomerOwed(
 export function useCustomerBonOwed(
   customerId: string,
   customerName: string,
-): QueryState<readonly NamedBalance[]> {
+): QueryState<readonly CustomerDebt[]> {
   const open = useMoneyQuery(
     async (rt) =>
       rt.hasPermission(MONEY_PERMISSION.read)
         ? (await rt.query('openBalances', {})).rows.filter(
-            (row) => row.balance > 0 && row.documentKind === SALES_DOCUMENT_KIND,
+            (row) => row.balance > 0 && row.documentKind !== REPAIR_DOCUMENT_KIND,
           )
         : [],
-    'openBalances:sales',
+    'openBalances:bon',
   );
   const theirs = useSalesQuery(
-    async (rt) =>
-      new Set((await rt.query('customerSales', { customerId })).rows.map((row) => row.id)),
-    `customerSaleIds:${customerId}`,
+    async (rt) => (await rt.query('customerBons', { customerId })).rows,
+    `customerBons:${customerId}`,
   );
   if (open.status !== 'ready') return open;
   if (theirs.status !== 'ready') return theirs;
   return {
     status: 'ready',
-    data: open.data
-      .filter((row) => theirs.data.has(row.documentId))
-      .map((row) => ({ ...row, customer: customerName })),
+    data: theirDebts(
+      open.data.map((row) => ({ ...row, customer: null })),
+      theirs.data,
+      new Set(),
+      customerName,
+    ),
   };
 }
 
 export interface OwedLine {
-  /** "Servisan K7Q-0010" or "Bon S-0042". */
+  /** "Servisan K7Q-0010", "Bon S-0042", "Bon sebelum Bolusi" or "Kekurangan titipan". */
   readonly label: string;
   /** Since when; for a bon, when it falls due. */
   readonly detail: string;
   /** A bon past its due date. */
   readonly overdue: boolean;
-  /** The servisan it opens; null for a sale. */
+  /** The servisan it opens; null for anything else. */
   readonly ticketId: string | null;
-  /** The sale a bon row opens. */
+  /** The sale a bon row opens; null for anything else. */
   readonly saleId: string | null;
 }
 
@@ -128,25 +148,43 @@ export function bonDueAt(since: number, bonDays: number): number {
   return since + bonDays * DAY_MS;
 }
 
+/** When a debt falls due: a bon from before Bolusi on its day, a sale's bon by `bonDays`. */
+function dueOf(debt: CustomerDebt, bonDays: number): number | null {
+  if (debt.documentKind === OPENING_BON_DOCUMENT_KIND) return debt.dueOn;
+  return debt.documentKind === SALES_DOCUMENT_KIND ? bonDueAt(debt.since, bonDays) : null;
+}
+
+/** A debt's name; on screen a code is kept whole (`keepCodeWhole`), in a message it is as typed. */
+function debtLabel(debt: CustomerDebt, onScreen: boolean): string {
+  const number = onScreen ? keepCodeWhole(debt.documentLabel) : debt.documentLabel;
+  switch (debt.documentKind) {
+    case REPAIR_DOCUMENT_KIND:
+      return tsales('sales.customerList.owedRepair', { number });
+    case OPENING_BON_DOCUMENT_KIND:
+      return tsales('sales.customerList.owedOpening');
+    case DEPOSIT_DOCUMENT_KIND:
+      return tsales('sales.customerList.owedDeposit');
+    default:
+      return tsales('sales.customerList.owedSale', { number });
+  }
+}
+
 /** One debt as the customer page lists it; a bon says when it falls due, or that it is past it. */
-export function owedLine(debt: NamedBalance, bonDays: number, now: number): OwedLine {
-  const repair = debt.documentKind === REPAIR_DOCUMENT_KIND;
-  const since = tsales('sales.customerList.since', { date: formatDate(debt.since) });
-  const due = bonDueAt(debt.since, bonDays);
-  const overdue = !repair && due <= now;
+export function owedLine(debt: CustomerDebt, bonDays: number, now: number): OwedLine {
+  const due = dueOf(debt, bonDays);
+  const overdue = due !== null && due <= now;
   return {
-    label: tsales(repair ? 'sales.customerList.owedRepair' : 'sales.customerList.owedSale', {
-      number: keepCodeWhole(debt.documentLabel),
-    }),
+    label: debtLabel(debt, true),
     // A bon says when it falls due rather than since when: that date is what the counter acts on.
-    detail: repair
-      ? since
-      : tsales(overdue ? 'sales.customerList.overdue' : 'sales.customerList.due', {
-          date: formatDate(due),
-        }),
+    detail:
+      due === null
+        ? tsales('sales.customerList.since', { date: formatDate(debt.since) })
+        : tsales(overdue ? 'sales.customerList.overdue' : 'sales.customerList.due', {
+            date: formatDate(due),
+          }),
     overdue,
-    ticketId: repair ? debt.documentId : null,
-    saleId: repair ? null : debt.documentId,
+    ticketId: debt.documentKind === REPAIR_DOCUMENT_KIND ? debt.documentId : null,
+    saleId: debt.documentKind === SALES_DOCUMENT_KIND ? debt.documentId : null,
   };
 }
 
@@ -156,18 +194,18 @@ export function owedLine(debt: NamedBalance, bonDays: number, now: number): Owed
  */
 export function customerBill(
   customer: { readonly name: string; readonly phone: string | null },
-  debts: readonly NamedBalance[],
+  debts: readonly CustomerDebt[],
   bonDays: number,
   storeName: string | null,
 ): { readonly number: string; readonly text: string } | null {
   const number = whatsAppNumber(customer.phone);
   if (number === null || debts.length === 0) return null;
   const lines = debts.map((debt) => {
-    const repair = debt.documentKind === REPAIR_DOCUMENT_KIND;
-    const what = tsales(repair ? 'sales.bill.repairLine' : 'sales.bill.bonLine', {
-      number: debt.documentLabel,
+    const due = dueOf(debt, bonDays);
+    const what = tsales(due === null ? 'sales.bill.line' : 'sales.bill.dueLine', {
+      what: debtLabel(debt, false),
       amount: formatMoney(debt.balance),
-      date: formatDate(bonDueAt(debt.since, bonDays)),
+      date: due === null ? '' : formatDate(due),
     });
     return `- ${what}`;
   });
@@ -189,7 +227,7 @@ export function useCustomerBill(
     readonly phone: string | null;
     readonly bonDays: number;
   } | null,
-  debts: readonly NamedBalance[],
+  debts: readonly CustomerDebt[],
 ): { readonly number: string; readonly text: string } | null {
   const storeName = useStoreDisplayName();
   return customer === null ? null : customerBill(customer, debts, customer.bonDays, storeName);

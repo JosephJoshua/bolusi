@@ -1,7 +1,7 @@
 /**
  * "Mulai menggunakan Bolusi" on the phone: an owner opens it from Kas, imports the demo's sheet of
- * debts from before Bolusi (to enter, to fix), reads the lists after, and cancels a bon entered by
- * mistake. Screenshots go to `artifacts/opening/`.
+ * debts from before Bolusi (to enter, to fix), reads the lists after, cancels a bon entered by
+ * mistake, and finds the bon that stands on its customer's page. Screenshots go to `artifacts/opening/`.
  */
 import type { Page } from '@playwright/test';
 
@@ -43,4 +43,20 @@ test('an owner imports what was owed before Bolusi and cancels a mistake', async
   await expect(page.getByTestId('repair.opening.bon')).toContainText('Dibatalkan');
   await expect(page.getByTestId('repair.opening.bon.standing')).toContainText('400.000');
   await shoot(page, 'cancelled');
+
+  // The bon that stands is on its customer's page with the day it falls due, ready to be paid.
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sell.sections.customers');
+  await page.getByTestId('sales.customers.search.field').first().fill('markus wenda');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .filter({ hasText: 'Markus Wenda' })
+    .first()
+    .click();
+  const owed = page.getByTestId('sales.customers.page.owed').first();
+  await expect(owed).toContainText('Bon sebelum Bolusi');
+  await expect(owed).toContainText('Rp\u00a0400.000');
+  await expect(owed).toContainText('Jatuh tempo 20/12/2026');
+  await shoot(page, 'customer-page');
 });
