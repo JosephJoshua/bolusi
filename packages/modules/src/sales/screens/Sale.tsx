@@ -46,6 +46,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
+import { ConsignedMark } from '../../inventory/screens/ConsignedMark.js';
 import { useScanSell } from '../scan-sell.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
@@ -705,6 +706,7 @@ const ProductRow = memo(function ProductRow({
               {details}
             </ValueText>
           )}
+          {product.consigned ? <ConsignedMark testID={`${testID}.consigned`} /> : null}
         </View>
         <View style={styles.priceBox}>
           <Text

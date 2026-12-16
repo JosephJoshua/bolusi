@@ -2984,7 +2984,7 @@ export function demoRepairRuntime(
     now: HARNESS_NOW,
     actor: offeredActor,
     inventory,
-    storeName: 'Bolusi Wamena',
+    storeName: 'Toko Sorong Kota',
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
     subscribe: (listener) => {
       listeners.add(listener);

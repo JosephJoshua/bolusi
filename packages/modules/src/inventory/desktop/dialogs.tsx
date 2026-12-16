@@ -4,6 +4,7 @@ import { useDoneNote } from '../../screen-kit/index.js';
 import { ChipGrid, TextArea, TextField } from '@bolusi/ui-web';
 
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
 import { MAX_COUNTED_QTY, TAG_FACET } from '../constants.js';
 import { RusakCausePicker } from './RusakCausePicker.js';
@@ -16,6 +17,7 @@ import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operatio
 import type { ItemDetailRow, ItemFitRow, ItemMinimumRow, ItemRow } from '../queries.js';
 import { useMinimumForm } from '../minimum.js';
 import { useItemPackForm } from '../item-pack-form.js';
+import { useConsignmentForm, type ItemConsignment } from '../consignment-form.js';
 import { ModelsPicker, QtyField, ValuePicker } from './fields.js';
 
 export function discardCopy(): DiscardCopy {
@@ -605,6 +607,106 @@ export function OpeningCostDialog({
         error={form.missing ? ti('inventory.opening.empty') : undefined}
         data-testid={`${testId}.amount`}
       />
+    </TaskDialog>
+  );
+}
+
+/** An item's Titip jual: the supplier whose goods it is and the "harga setor" a piece. */
+export function ConsignmentDialog({
+  part,
+  consignment,
+  onClose,
+  onDone,
+}: {
+  readonly part: Pick<ItemRow, 'id' | 'name' | 'consignedBy' | 'onHand' | 'rusak' | 'service'>;
+  readonly consignment: ItemConsignment;
+  readonly onClose: () => void;
+  readonly onDone: (removed: boolean) => void;
+}): React.JSX.Element {
+  const form = useConsignmentForm(part, consignment.payout, onDone);
+  const testId = 'inventory.desk.consignment';
+  const payout = (
+    <TextField
+      label={ti('inventory.consignment.payout')}
+      prefix={ti('inventory.cost.currency')}
+      inputClassName="tabular text-right"
+      value={form.payout}
+      onChange={(event) => form.setPayout(event.target.value)}
+      inputMode="numeric"
+      error={form.payoutError}
+      data-testid={`${testId}.payout`}
+    />
+  );
+  return (
+    <TaskDialog
+      title={ti('inventory.consignment.label')}
+      description={part.name}
+      runner={form.runner}
+      dirty={form.dirty}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti('inventory.consignment.save')}
+      onSubmit={form.save}
+      submitDisabled={!form.canSave}
+      size="sm"
+      remove={
+        form.canRemove
+          ? {
+              label: ti('inventory.consignment.remove'),
+              onClick: form.remove,
+              testId: `${testId}.remove`,
+            }
+          : undefined
+      }
+      testId={testId}
+    >
+      {!form.canSave ? (
+        <p className="text-body text-text" data-testid={`${testId}.held`}>
+          {form.held}
+        </p>
+      ) : form.supplierFixed ? (
+        <>
+          {payout}
+          <div data-testid={`${testId}.supplierFact`}>
+            <p className="text-small text-text-muted">{ti('inventory.consignment.supplier')}</p>
+            <p className="text-body text-text">
+              {consignment.supplierName ?? ti('inventory.consignment.label')}
+            </p>
+            <p className="text-small text-text-muted" data-testid={`${testId}.held`}>
+              {form.held}
+            </p>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* The price leads so a long supplier list never pushes it out of a short window. */}
+          {payout}
+          <div className="flex flex-col gap-1">
+            <p className="text-small font-medium text-text">
+              {ti('inventory.consignment.supplier')}
+            </p>
+            {consignment.suppliers.length === 0 ? (
+              <p className="text-small text-text-muted" data-testid={`${testId}.noSuppliers`}>
+                {ti('inventory.consignment.noSuppliers')}
+              </p>
+            ) : (
+              <PickList
+                options={consignment.suppliers.map((row) => ({ id: row.id, title: row.name }))}
+                value={form.supplierId}
+                onChange={form.setSupplierId}
+                label={ti('inventory.consignment.supplier')}
+                searchHint={ti('inventory.consignment.searchSupplier')}
+                testId={`${testId}.supplier`}
+              />
+            )}
+            {form.supplierError === undefined ? null : (
+              <p className="text-small text-danger" data-testid={`${testId}.supplierError`}>
+                {form.supplierError}
+              </p>
+            )}
+          </div>
+        </>
+      )}
     </TaskDialog>
   );
 }

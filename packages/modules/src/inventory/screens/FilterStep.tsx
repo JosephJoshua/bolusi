@@ -15,6 +15,8 @@ import {
   NO_FILTER,
   PHONE_SORTS,
   SORT_KEY,
+  GOODS_OWNERS,
+  GOODS_OWNER_KEY,
   STOCK_VIEW_KEY,
   stockViews,
   useFilterChoices,
@@ -116,6 +118,21 @@ export function FilterStep({
             testID={`${testID}.stock`}
           />
         </View>
+        <View>
+          <Text style={styles.label}>{ti('inventory.filterStep.owner')}</Text>
+          <SegmentedControl
+            options={[
+              { value: ALL_OWNERS, label: ti('inventory.filter.allGoods') },
+              ...GOODS_OWNERS.map((value) => ({ value, label: ti(GOODS_OWNER_KEY[value]) })),
+            ]}
+            value={draft.owner ?? ALL_OWNERS}
+            onChange={(owner) =>
+              setDraft((current) => ({ ...current, owner: owner === ALL_OWNERS ? null : owner }))
+            }
+            size="compact"
+            testID={`${testID}.owner`}
+          />
+        </View>
         {fields.map(({ field, values: inUse }) => (
           <ChoiceChips
             key={field.id}
@@ -148,6 +165,9 @@ export function FilterStep({
     </FlowScreen>
   );
 }
+
+/** The "Pemilik" choice that narrows nothing. */
+const ALL_OWNERS = 'all' as const;
 
 const styles = StyleSheet.create({
   groups: { gap: space.lg },

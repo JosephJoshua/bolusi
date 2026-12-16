@@ -772,6 +772,28 @@ export function stockReceivedOp(
   });
 }
 
+/** Titip jual pieces their supplier took back, as purchasing adds them next to its visit. */
+export function stockTakenBackOp(
+  ctx: CommandContext,
+  taken: {
+    readonly itemId: string;
+    readonly qty: number;
+    readonly place: 'stock' | 'rusak';
+    readonly sink: {
+      readonly kind: 'consignment_return';
+      readonly id: string;
+      readonly label: string;
+    };
+  },
+): OpDraft {
+  return ctx.op({
+    type: INVENTORY_OP.stockTakenBack,
+    entityType: INVENTORY_MOVEMENT_ENTITY,
+    entityId: ctx.newId(),
+    payload: taken,
+  });
+}
+
 /** A voided receipt's parts back out of stock: one part, as it came in, filed under the receipt. */
 export function receiptReversedOp(
   ctx: CommandContext,

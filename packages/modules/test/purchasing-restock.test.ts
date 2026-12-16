@@ -96,9 +96,9 @@ describe('restockParts', () => {
 
     const rows = await restock(h, [lcd, battery, glass]);
     expect(rows).toEqual([
-      { itemId: lcd, supplierId: second, supplierName: 'Mega Part', coming: 3 },
-      { itemId: battery, supplierId: null, supplierName: null, coming: 4 },
-      { itemId: glass, supplierId: null, supplierName: null, coming: 0 },
+      { itemId: lcd, supplierId: second, supplierName: 'Mega Part', coming: 3, consignedBy: null },
+      { itemId: battery, supplierId: null, supplierName: null, coming: 4, consignedBy: null },
+      { itemId: glass, supplierId: null, supplierName: null, coming: 0, consignedBy: null },
     ]);
   });
 

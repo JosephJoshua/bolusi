@@ -77,4 +77,12 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'countedInOpname',
   'overStockLossLimit',
   'adjustmentMismatch',
+  // Titip jual (consignment.ts, rules.ts requireOwnership).
+  'consignmentHeld',
+  'consignmentMismatch',
+  'consignedItem',
+  'notConsigned',
+  'notConsignedHere',
+  'consignmentBackdated',
+  'ownerNotYours',
 ] as const);

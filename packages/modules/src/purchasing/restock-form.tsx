@@ -9,6 +9,7 @@ import { useActionRunner, type ActionRunner, type QueryState } from '../screen-k
 import { useInventoryRuntime, type InventoryRuntime } from '../inventory/runtime.js';
 import { lowStockLines, waitingCaption } from '../inventory/transfers/request-forms.js';
 import { MAX_ORDER_LINES } from './constants.js';
+import { itemOwnership, ownershipAllows } from '../inventory/ownership-machine.js';
 import { tp } from './i18n.js';
 import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from './runtime.js';
 
@@ -104,6 +105,8 @@ async function restockPlan(
   const unknown: RestockLine[] = [];
   for (const line of low) {
     const part = byItem.get(line.itemId);
+    // Titip jual is never ordered: its supplier leaves more at the store.
+    if (part !== undefined && !ownershipAllows(itemOwnership(part), 'buy')) continue;
     const coming = part?.coming ?? 0;
     const qty = line.qty - coming;
     if (qty <= 0) continue;

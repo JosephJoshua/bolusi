@@ -165,6 +165,9 @@ async function arrivalCost({
   const sender = await costedItems(db as never, { tenantId, storeId: arrival.fromStoreId }, [
     itemId,
   ]);
+  // Titip jual sent on is still its supplier's: it arrives with no price, and nothing is owed
+  // the sender for it.
+  if (sender.get(itemId)?.fold.consigned.has(sent.id) === true) return null;
   const average = sender.get(itemId)?.fold.at.get(sent.id) ?? null;
   return harga(
     db as Db,

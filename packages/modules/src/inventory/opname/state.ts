@@ -20,7 +20,8 @@ import {
   type OpnameStage,
   type StockPlace,
 } from '../constants.js';
-import { foldCost, type CostMovement } from '../cost.js';
+import { consignmentTermsOf } from '../consignment.js';
+import { foldCost, OWN_ITEM, type CostMovement } from '../cost.js';
 import type { InventoryDatabase } from '../schema.js';
 
 type Db = ReadonlyProjectionDb<InventoryDatabase>;
@@ -559,6 +560,8 @@ export async function averageCosts(
       });
     }
   }
+  // A missing Titip jual piece costs its payout: that is what the store then owes.
+  const termsOf = await consignmentTermsOf(db, scope.tenantId, ids);
   const out = new Map<string, number | null>();
   for (const [itemId, list] of movements) {
     const rows: CostMovement[] = list.map((m) => ({
@@ -574,7 +577,7 @@ export async function averageCosts(
       useKind: m.useKind,
       useId: m.useId,
     }));
-    out.set(itemId, foldCost(rows).average);
+    out.set(itemId, foldCost(rows, termsOf.get(itemId) ?? OWN_ITEM).average);
   }
   return out;
 }

@@ -35,6 +35,14 @@ import {
 import { assignBarcodesHandler, assignBarcodesInput } from './barcode-assign.js';
 import { setItemPackHandler, setItemPackInput } from './item-pack.js';
 import {
+  inventoryConsignmentTermsTable,
+  inventoryMovementOwnersTable,
+  setConsignmentHandler,
+  consignorsQuery,
+  setConsignmentInput,
+  type ConsignorTarget,
+} from './consignment.js';
+import {
   priceTransferLineHandler,
   priceTransferLineInput,
   setMarkupHandler,
@@ -270,6 +278,14 @@ export const INVENTORY_PERMISSIONS = {
     description:
       "Can set the Gudang's markup per category and a Kiriman's price per part: what the stores it sends to pay for them.",
   },
+  [INVENTORY_PERMISSION.setConsignment]: {
+    scope: 'store',
+    // The payout is what the business will owe the supplier for every piece that is gone.
+    isDangerous: true,
+    decision: true,
+    description:
+      "Can make an item one supplier's Titip jual (consignment) and set what a piece pays that supplier.",
+  },
   [INVENTORY_PERMISSION.readCost]: {
     scope: 'store',
     isDangerous: false,
@@ -282,11 +298,12 @@ export function inventoryModuleManifest(
   targets: PartUseTargets,
   sources: StockSourceTargets,
   sinks: StockSinkTargets,
+  consignors: ConsignorTarget,
 ) {
   return {
     id: INVENTORY_MODULE_ID,
 
-    operations: inventoryOperations(targets, sources, sinks),
+    operations: inventoryOperations(targets, sources, sinks, consignors),
     refusals: INVENTORY_REFUSALS.reasons,
 
     // DDL lives in the client and server migrations, as for repair.
@@ -314,6 +331,8 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.transferPrices]: inventoryTransferPricesTable,
         [INVENTORY_TABLE.transferTracking]: inventoryTransferTrackingTable,
         [INVENTORY_TABLE.stockRequests]: inventoryStockRequestsTable,
+        [INVENTORY_TABLE.consignmentTerms]: inventoryConsignmentTermsTable,
+        [INVENTORY_TABLE.movementOwners]: inventoryMovementOwnersTable,
       },
     },
 
@@ -445,6 +464,11 @@ export function inventoryModuleManifest(
         input: setItemPackInput,
         handler: setItemPackHandler,
       },
+      setConsignment: {
+        permission: INVENTORY_PERMISSION.setConsignment,
+        input: setConsignmentInput,
+        handler: setConsignmentHandler,
+      },
       setMarkup: {
         permission: INVENTORY_PERMISSION.setShippingPrice,
         input: setMarkupInput,
@@ -533,6 +557,7 @@ export function inventoryModuleManifest(
       receivedStock: receivedStockQuery,
       movementsById: movementsByIdQuery,
       itemCost: itemCostQuery,
+      consignors: consignorsQuery(consignors),
       markups: markupsQuery,
       shippingPrices: shippingPricesQuery,
       useCost: useCostQuery,
@@ -555,8 +580,9 @@ export function defineInventoryModule(
   targets: PartUseTargets,
   sources: StockSourceTargets,
   sinks: StockSinkTargets,
+  consignors: ConsignorTarget,
 ): InventoryModule {
   return defineModule<InventoryDatabase, InventoryModuleManifest>(
-    inventoryModuleManifest(targets, sources, sinks),
+    inventoryModuleManifest(targets, sources, sinks, consignors),
   );
 }

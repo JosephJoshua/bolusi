@@ -44,6 +44,7 @@ export const inventoryItemsTable: ProjectionTableManifest = {
     product_id: 'text',
     pack_name: 'text',
     pack_size: 'integer',
+    consignment_supplier_id: 'text',
   },
   primaryKey: ['id'],
   entityType: INVENTORY_ITEM_ENTITY,

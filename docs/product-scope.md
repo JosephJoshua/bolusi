@@ -1445,6 +1445,39 @@ above; they are not a second system.
   what is left and what is owed. Unsold pieces may be taken back by the supplier at no cost.
 - Not the business's asset in Neraca; its cost reaches Laba rugi only as it sells, at the payout.
 
+As built:
+
+- **Nothing owed is stored.** What a supplier is owed is read from the stock movements and the
+  lines Laba rugi counts, so the two cannot drift.
+- **Whose goods a piece was is the server's order, not a phone's clock.** After each push the
+  server records for every movement of an item that ever was Titip jual whose goods it was then
+  (`inventory.stock_owned`, written only by the server). Time only picks the harga setor (a
+  supplier's first one when the movement reads as earlier). A harga setor dated at or before the
+  item's latest terms, or before a movement the server has not judged, is refused. A movement a
+  phone has not sent yet reads by the terms at its time until the server answers. Counts still
+  take their change from the order of device times, like all stock.
+- **A piece that comes back** (cancelled sale, return, put-back) takes off what the piece it
+  reverses put on: that supplier and that harga setor, first out first back, whatever the payout
+  or the supplier is now. A count that finds more only cancels what earlier counts put on, never
+  below nothing: extra pieces come in with "Terima titip jual", not as credit.
+- **Titip jual money is separate from bills.** Only money paid through "Bayar titip jual" (a tag
+  on the payment) pays Titip jual; other money pays bills and bill credit as before, so a bill
+  that reads paid stays paid. Paid beyond what is owed waits for the next pieces ("Lebih bayar").
+  The supplier page's bill total is titled "Tagihan belum dibayar".
+- **Who:** only the owner sets the supplier and the harga setor (`inventory.set_consignment`, with
+  the approval PIN). Whoever receives deliveries counts Titip jual in ("Terima titip jual")
+  and hands it back ("Ambil kembali"). Amounts show only to whoever reads both costs and bills;
+  a device whose people do not read costs holds no harga setor.
+- **Switching** an item between the store's own and Titip jual, or to another supplier, is refused
+  while any store holds a piece (shelf, Rusak or on a Kiriman). The server decides: a device sees
+  only its own store. Titip jual items cannot go on an order, a bill, a priced receipt or a supplier
+  return; a mistaken receipt is undone with "Ambil kembali".
+- **Kirim laporan** counts from the last payment for Titip jual, from the start, or from a typed
+  date (dd/mm/yyyy; the app has no date picker). When the period's total differs from what is
+  owed it says "Sisa sebelumnya" or "Sudah dibayar"; nothing left reads "Lunas".
+- **Barang** filters by "Pemilik" (Milik toko, Titip jual). A Titip jual item shows no buying
+  unit; ownership decisions go through `inventory/ownership-machine.ts`.
+
 ## Blocking a lost device (2026-11-25)
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last

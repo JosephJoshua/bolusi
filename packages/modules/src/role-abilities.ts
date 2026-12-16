@@ -299,6 +299,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   INVENTORY_PERMISSION.voidReceipt,
   // What the stores pay the Gudang for what it sends (owner decision 2026-12-09).
   INVENTORY_PERMISSION.setShippingPrice,
+  // Whose goods an item is and what a piece pays the supplier (owner decision 2026-12-16).
+  INVENTORY_PERMISSION.setConsignment,
   // What parts cost to buy and what the store owes its suppliers (owner decision 2026-11-25).
   PURCHASING_PERMISSION.bills,
   // Money leaving the business to suppliers (owner decision 2026-11-25).

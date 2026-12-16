@@ -41,7 +41,11 @@
     "itemWarrantySwapped": "Warranty swap",
     "barcodeAssigned": "Shop barcode given",
     "itemPackSet": "Buying unit set",
-    "rusakCauseChanged": "Rusak cause changed"
+    "rusakCauseChanged": "Rusak cause changed",
+    "itemConsigned": "Titip jual set",
+    "consignmentPriced": "Payout set",
+    "stockTakenBack": "Titip jual goods taken back",
+    "stockOwned": "Goods owner recorded"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -104,7 +108,14 @@
     "barcodeNotShops": "This code is not the shop barcode for this item.",
     "hasBarcode": "This item already has a barcode.",
     "notInStock": "Not every item has come into stock.",
-    "notIntoRusak": "This move into Rusak was not found."
+    "notIntoRusak": "This move into Rusak was not found.",
+    "consignmentHeld": "This item is still in stock. Titip jual can only change while no store holds any.",
+    "consignmentMismatch": "The Titip jual details do not match. Try again.",
+    "consignedItem": "This item is Titip jual. Receive it from the supplier’s page, not from a purchase.",
+    "notConsigned": "This item is not Titip jual.",
+    "notConsignedHere": "This item is not Titip jual from this supplier.",
+    "consignmentBackdated": "This device’s clock is behind. Check the clock and try again.",
+    "ownerNotYours": "Only the server records whose goods a movement is."
   },
   "list": {
     "requested": "{count} already requested",
@@ -141,7 +152,10 @@
     "low": "Running low",
     "belowZero": "Below zero",
     "archived": "Archived",
-    "outOfStock": "Out of stock"
+    "outOfStock": "Out of stock",
+    "consigned": "Titip jual",
+    "ownGoods": "The store’s own",
+    "allGoods": "All"
   },
   "action": {
     "add": "Add item",
@@ -238,7 +252,9 @@
     "receiptVoided": "Receipt on {source} voided",
     "sold": "Sold, {sale}",
     "unsold": "Back from sale {sale}",
-    "warrantySwap": "Warranty swap {sale}"
+    "warrantySwap": "Warranty swap {sale}",
+    "consignmentIn": "Titip jual from {source}",
+    "consignmentOut": "Taken back by {source}"
   },
   "stepper": {
     "decrease": "Fewer",
@@ -307,7 +323,8 @@
       "nameDesc": "Name Z–A",
       "stockAsc": "Lowest stock",
       "stockDesc": "Highest stock"
-    }
+    },
+    "owner": "Owner"
   },
   "category": {
     "listTitle": "Categories",
@@ -405,7 +422,9 @@
     "receiptNoLabel": "{qty} pcs",
     "missing": "Not filled in",
     "setOpening": "Set opening cost",
-    "currency": "Rp"
+    "currency": "Rp",
+    "payout": "Payout",
+    "payoutSince": "In force since {date}"
   },
   "bulk": {
     "open": "Add many",
@@ -1241,5 +1260,27 @@
     "tooLong": "At most {max} days.",
     "save": "Save",
     "saved": "Supplier warranty saved."
+  },
+  "consignment": {
+    "label": "Titip jual",
+    "own": "The store’s own goods",
+    "of": "Titip jual from {supplier}",
+    "payoutLine": "Payout {amount}",
+    "set": "Make it Titip jual",
+    "edit": "Change",
+    "intro": "The supplier is paid only for pieces that are gone.",
+    "supplier": "Supplier",
+    "payout": "Payout per piece",
+    "supplierMissing": "Pick a supplier.",
+    "payoutMissing": "Enter the payout.",
+    "save": "Save",
+    "remove": "Make it the store’s own",
+    "held": "There is still stock, so the supplier cannot change yet.",
+    "heldOwn": "This item is still in stock. Titip jual can be set once no store holds any.",
+    "noSuppliers": "No suppliers yet. Add one in Belanja first.",
+    "saved": "Titip jual saved.",
+    "removed": "This item is the store’s own again.",
+    "pickSupplier": "Pick a supplier",
+    "searchSupplier": "Search supplier name"
   }
 }

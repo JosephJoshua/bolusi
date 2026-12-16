@@ -4,7 +4,11 @@
 // placed orders, less what arrived), so the drafts never ask twice for the same need.
 import { z } from 'zod';
 
+import type { Kysely } from 'kysely';
+
 import type { QueryContext, QueryPage } from '@bolusi/core';
+
+import type { InventoryDatabase } from '../inventory/schema.js';
 
 import { PURCHASING_PERMISSION } from './constants.js';
 import { linesOf } from './queries.js';
@@ -19,6 +23,8 @@ export interface RestockPartRow {
   readonly supplierName: string | null;
   /** Ordered and still to arrive, or on a draft not yet sent. */
   readonly coming: number;
+  /** The supplier whose Titip jual it is, or null for the business's own goods. */
+  readonly consignedBy: string | null;
 }
 
 export const restockPartsInput = z
@@ -49,6 +55,16 @@ export async function restockPartsHandler(
     .where('l.itemId', 'in', input.itemIds)
     .execute();
   const lines = await linesOf(qctx, [...new Set(orders.map((row) => row.id))]);
+  const owners = new Map(
+    (
+      await (qctx.db as unknown as Kysely<InventoryDatabase>)
+        .selectFrom('inventoryItems')
+        .select(['id', 'consignmentSupplierId'])
+        .where('tenantId', '=', qctx.tenantId)
+        .where('id', 'in', input.itemIds)
+        .execute()
+    ).map((row) => [row.id, row.consignmentSupplierId]),
+  );
   const coming = new Map<string, number>();
   const last = new Map<string, { at: number; id: string; name: string }>();
   for (const row of orders) {
@@ -69,6 +85,7 @@ export async function restockPartsHandler(
       supplierId: last.get(itemId)?.id ?? null,
       supplierName: last.get(itemId)?.name ?? null,
       coming: coming.get(itemId) ?? 0,
+      consignedBy: owners.get(itemId) ?? null,
     })),
     nextCursor: null,
   };

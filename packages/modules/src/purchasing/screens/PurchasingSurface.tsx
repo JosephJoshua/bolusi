@@ -44,7 +44,18 @@ import {
 import type { BillDetailRow, BillListFilter } from '../bills/queries.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { BillDetail, VoidBillStep } from './BillDetail.js';
-import { GudangPayStep, PayStep, VoidGudangPaymentStep, VoidPaymentStep } from './PayStep.js';
+import {
+  ConsignmentPayStep,
+  GudangPayStep,
+  PayStep,
+  VoidGudangPaymentStep,
+  VoidPaymentStep,
+} from './PayStep.js';
+import {
+  ConsignmentReportStep,
+  ConsignmentVisitStep,
+  type ConsignmentTask,
+} from './ConsignmentScreens.js';
 import { GudangAccount } from './GudangAccount.js';
 import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
 import { usePurchasingRuntime, type GudangChoice } from '../runtime.js';
@@ -155,7 +166,12 @@ type View =
   | { readonly kind: 'supplierPage'; readonly supplierId: string }
   | { readonly kind: 'restock' }
   | { readonly kind: 'supplier'; readonly supplier?: SupplierRow | undefined }
-  | { readonly kind: 'supplierRefund'; readonly supplier: SupplierRow; readonly credit: number };
+  | { readonly kind: 'supplierRefund'; readonly supplier: SupplierRow; readonly credit: number }
+  | {
+      readonly kind: 'consignment';
+      readonly supplier: SupplierRow;
+      readonly task: ConsignmentTask;
+    };
 
 export interface PurchasingSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -403,6 +419,7 @@ export function PurchasingSurface({
               : { kind: 'supplierPage', supplierId: view.supplier.id },
           );
           return;
+        case 'consignment':
         case 'supplierRefund': {
           const guard = guardRef.current;
           const close = (): void => setView({ kind: 'supplierPage', supplierId: view.supplier.id });
@@ -638,6 +655,7 @@ export function PurchasingSurface({
           openReturn(returnId);
         }}
         onRefund={(supplier, credit) => setView({ kind: 'supplierRefund', supplier, credit })}
+        onConsignment={(supplier, task) => setView({ kind: 'consignment', supplier, task })}
       />
     ) : split ? (
       <EmptyState
@@ -708,6 +726,7 @@ export function PurchasingSurface({
         return (
           <PickPartStep
             chrome={chrome}
+            owner="own"
             title={tp('purchasing.return.pickPart')}
             testID="purchasing.returnPick"
             withRusak
@@ -788,6 +807,7 @@ export function PurchasingSurface({
         return (
           <PickPartStep
             chrome={chrome}
+            owner="own"
             title={tp('purchasing.pick.title')}
             testID="purchasing.pick"
             picked={new Set(billDraft.lines.map((line) => line.itemId))}
@@ -954,6 +974,7 @@ export function PurchasingSurface({
         return (
           <PickPartStep
             chrome={chrome}
+            owner="own"
             title={tp('purchasing.pick.title')}
             testID="purchasing.pick"
             picked={new Set(draft.lines.map((line) => line.itemId))}
@@ -1042,6 +1063,40 @@ export function PurchasingSurface({
               }
             }}
             onCancel={leave}
+          />
+        );
+      }
+      case 'consignment': {
+        const { supplier, task } = view;
+        const back = (): void => setView({ kind: 'supplierPage', supplierId: supplier.id });
+        const done = (message: PurchasingKey) => (): void => {
+          toast?.({ message: tp(message) });
+          back();
+        };
+        return task.kind === 'report' ? (
+          <ConsignmentReportStep chrome={chrome} supplier={supplier} onCancel={back} />
+        ) : task.kind === 'pay' ? (
+          <ConsignmentPayStep
+            chrome={chrome}
+            supplier={supplier}
+            owed={task.owed}
+            onDone={done('purchasing.consignment.paid')}
+            onCancel={back}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        ) : (
+          <ConsignmentVisitStep
+            chrome={chrome}
+            supplier={supplier}
+            direction={task.direction}
+            items={task.items}
+            onDone={done(
+              task.direction === 'in'
+                ? 'purchasing.consignment.received'
+                : 'purchasing.consignment.takenBack',
+            )}
+            onCancel={back}
+            onRegisterDiscardGuard={registerGuard}
           />
         );
       }

@@ -6,6 +6,7 @@
 // is its own entity, so two phones moving the same part offline never collide and a re-fold touches
 // one row.
 import { SALES_PERMISSION } from '../sales/constants.js';
+import type { OwnershipStep } from './ownership-machine.js';
 
 export const INVENTORY_MODULE_ID = 'inventory' as const;
 
@@ -54,6 +55,14 @@ export const INVENTORY_OPNAME_ENTITY = 'inventory_opname' as const;
 export const INVENTORY_OPNAME_SHEET_ENTITY = 'inventory_opname_sheet' as const;
 /** One part counted in an opname; a later count of the same part replaces it. */
 export const INVENTORY_OPNAME_COUNT_ENTITY = 'inventory_opname_count' as const;
+/**
+ * Titip jual (consignment.ts): whose goods an item is and what a piece pays that supplier ("harga
+ * setor"), each change kept with when it took effect. The entity id is the item's id. Its own
+ * entity and table, read only with `inventory.read_cost`: the payout is a cost.
+ */
+export const INVENTORY_CONSIGNMENT_ENTITY = 'inventory_consignment' as const;
+/** Whose goods one stock movement was when the server judged it. The entity id is the movement's. */
+export const INVENTORY_OWNER_ENTITY = 'inventory_movement_owner' as const;
 
 export const INVENTORY_TABLE = {
   items: 'inventory_items',
@@ -78,6 +87,8 @@ export const INVENTORY_TABLE = {
   transferPrices: 'inventory_transfer_prices',
   transferTracking: 'inventory_transfer_tracking',
   stockRequests: 'inventory_stock_requests',
+  consignmentTerms: 'inventory_consignment_terms',
+  movementOwners: 'inventory_movement_owners',
 } as const;
 
 /**
@@ -200,6 +211,14 @@ export const INVENTORY_OP = {
   itemWarrantySwapped: 'inventory.item_warranty_swapped',
   /** An owner changed why a move into Rusak says its parts broke (`RUSAK_CAUSES`). */
   rusakCauseChanged: 'inventory.rusak_cause_changed',
+  /** An item became one supplier's Titip jual, or the business's own again (consignment.ts). */
+  itemConsigned: 'inventory.item_consigned',
+  /** What a Titip jual piece pays its supplier from now on ("harga setor"), with whose it is. */
+  consignmentPriced: 'inventory.consignment_priced',
+  /** Whose goods a movement was when the server judged it, written by the server alone. */
+  stockOwned: 'inventory.stock_owned',
+  /** Titip jual pieces their supplier took back, one item per op (purchasing records the visit). */
+  stockTakenBack: 'inventory.stock_taken_back',
 } as const;
 
 /**
@@ -277,6 +296,11 @@ export const INVENTORY_PERMISSION = {
    * taking its parts back out of stock (owners).
    */
   voidReceipt: 'inventory.void_receipt',
+  /**
+   * "Atur titip jual": say an item is one supplier's Titip jual and what a piece pays them, which is
+   * what the business will owe (owners).
+   */
+  setConsignment: 'inventory.set_consignment',
 } as const;
 
 /** What a movement was. */
@@ -346,6 +370,8 @@ export const OUTSIDE_STOCK_SOURCE_KINDS = [
   'purchase_receipt',
   'return_replacement',
   'return_refused',
+  /** Titip jual pieces a supplier left at the store (purchasing consignment/). */
+  'consignment_receipt',
 ] as const;
 export type OutsideStockSourceKind = (typeof OUTSIDE_STOCK_SOURCE_KINDS)[number];
 
@@ -374,6 +400,7 @@ export const RECORDED_WITH_STOCK_SOURCE_KINDS = [
   'purchase_receipt',
   'transfer_arrival',
   'transfer_cancel',
+  'consignment_receipt',
 ] as const satisfies readonly StockSourceKind[];
 export type RecordedWithStockSourceKind = (typeof RECORDED_WITH_STOCK_SOURCE_KINDS)[number];
 
@@ -399,10 +426,38 @@ export const RESTOCK_SOURCE_KINDS: readonly StockSourceKind[] = [
  * Where parts leave to outside the business, checked by the module that owns it: a return to a
  * supplier (purchasing), a sale and a warranty swap (sales).
  */
-export const OUTSIDE_STOCK_SINK_KINDS = ['supplier_return', 'sale', 'warranty'] as const;
+export const OUTSIDE_STOCK_SINK_KINDS = [
+  'supplier_return',
+  'sale',
+  'warranty',
+  /** Titip jual pieces their supplier took back (purchasing consignment/). */
+  'consignment_return',
+] as const;
 export type OutsideStockSinkKind = (typeof OUTSIDE_STOCK_SINK_KINDS)[number];
 /** The outside sinks `inventory.stock_returned` names: a return to a supplier. A sale is sold. */
 export const RETURN_SINK_KINDS = ['supplier_return'] as const;
+/** The outside sinks `inventory.stock_taken_back` names: a supplier collecting its Titip jual. */
+export const TAKE_BACK_SINK_KINDS = ['consignment_return'] as const;
+
+/**
+ * The ownership step (ownership-machine.ts) each source brings goods in by and each outside sink
+ * takes them out by, or null for moves inside the business and sales, which take either kind. The
+ * stock rules refuse an item the step does not allow (rules.ts `requireOwnership`), so Titip jual
+ * never comes in on a bill and bought goods never leave as a supplier's.
+ */
+export const STOCK_OWNERSHIP = {
+  purchase_receipt: 'buy',
+  return_replacement: 'returnToSupplier',
+  return_refused: 'returnToSupplier',
+  consignment_receipt: 'consignIn',
+  transfer_arrival: null,
+  transfer_cancel: null,
+  transfer_settlement: null,
+  supplier_return: 'returnToSupplier',
+  consignment_return: 'takeBack',
+  sale: null,
+  warranty: null,
+} as const satisfies Readonly<Record<StockSourceKind | OutsideStockSinkKind, OwnershipStep | null>>;
 
 /**
  * Sends whose cost the server freezes as they leave (system-cost.ts): a Kiriman, which the

@@ -2,7 +2,7 @@
 // left at, counts writing parts off or finding them, and the first record of a part as its start.
 import { describe, expect, test } from 'vitest';
 
-import { foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
 import { stockProfitOfItem } from '../src/inventory/stock-profit.js';
 
 const DAY = 86_400_000;
@@ -28,7 +28,7 @@ function movement(
 }
 
 function profitOf(movements: CostMovement[]) {
-  return stockProfitOfItem(movements, foldCost(movements), range);
+  return stockProfitOfItem(movements, foldCost(movements, OWN_ITEM), range);
 }
 
 describe('stock in Laba rugi', () => {
@@ -216,7 +216,7 @@ describe('stock in Laba rugi', () => {
         useId: 'r2',
       }),
     ];
-    const fold = foldCost(movements);
+    const fold = foldCost(movements, OWN_ITEM);
     // The bill is 1.206.000; the stock holds 2 at 402.000, so the piece sold short cost 4.000 more.
     expect(fold.value).toBe(804_000);
     expect(profitOf(movements)).toEqual({
@@ -276,7 +276,7 @@ describe('stock in Laba rugi', () => {
         useId: 'x1',
       }),
     ];
-    const fold = foldCost(movements);
+    const fold = foldCost(movements, OWN_ITEM);
     // The return carries 5.000 to the supplier; the 1.500 more the piece cost is counted.
     expect(fold.moved.get('d')).toBe(-5_000);
     expect(fold.value).toBe(0);

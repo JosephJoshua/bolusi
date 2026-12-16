@@ -17,8 +17,10 @@ import {
   ConfirmSheet,
   Fact,
   FactGrid,
+  Icon,
   InlineAction,
   numeric,
+  size,
   space,
   Text,
   TextButton,
@@ -44,6 +46,8 @@ import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { MinimumSheet } from './MinimumSheet.js';
 import { ItemPackSheet } from './ItemPackSheet.js';
+import { ConsignmentStep } from './ConsignmentStep.js';
+import { useItemConsignment, type ItemConsignment } from '../consignment-form.js';
 import { packLine } from '../item-pack-form.js';
 import { PartCost } from './PartCost.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
@@ -121,6 +125,7 @@ export function PartDetail({
   const [editingWarranty, setEditingWarranty] = useState<{ readonly days: number | null } | null>(
     null,
   );
+  const [editingConsignment, setEditingConsignment] = useState(false);
   const minimumQuery = useItemMinimum(itemId);
   const minimum = minimumQuery.status === 'ready' ? minimumQuery.data : null;
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -135,6 +140,10 @@ export function PartDetail({
   );
   const part = query.status === 'ready' ? query.data : undefined;
   const shownNotice = done ?? notice;
+  const consignment = useItemConsignment(
+    part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
+    reloadNonce,
+  );
 
   const setArchived = (row: ItemDetailRow, archived: boolean): void => {
     setConfirmArchive(false);
@@ -142,6 +151,23 @@ export function PartDetail({
     setDone(null);
     archive.setArchived(row, archived);
   };
+
+  if (editingConsignment && part !== undefined) {
+    return (
+      <ConsignmentStep
+        chrome={chrome}
+        item={part}
+        consignment={consignment}
+        onDone={(removed) => {
+          setEditingConsignment(false);
+          setReloadNonce((n) => n + 1);
+          setDone(removed ? 'inventory.consignment.removed' : 'inventory.consignment.saved');
+        }}
+        onClose={() => setEditingConsignment(false)}
+        testID={`${testID}.consignmentStep`}
+      />
+    );
+  }
 
   return (
     <AppShell
@@ -263,6 +289,40 @@ export function PartDetail({
     );
   }
 
+  /** Whose goods it is: always said for Titip jual; for the store's own only where it can be set. */
+  function consignmentRow(row: ItemDetailRow, view: ItemConsignment): React.JSX.Element | null {
+    const offered = view.canSet && !row.archived;
+    if (row.consignedBy === null && !offered) return null;
+    return (
+      <InlineAction
+        action={
+          offered ? (
+            <TextButton
+              label={ti(
+                row.consignedBy === null
+                  ? 'inventory.consignment.set'
+                  : 'inventory.consignment.edit',
+              )}
+              onPress={() => setEditingConsignment(true)}
+              disabled={runner.busy}
+              testID={`${testID}.consignment.edit`}
+            />
+          ) : null
+        }
+      >
+        <View testID={`${testID}.consignment`}>
+          <View style={styles.consigned}>
+            {row.consignedBy === null ? null : (
+              <Icon name="consigned" size={size.iconChip} color={color.info} />
+            )}
+            <Text style={[styles.minimum, styles.consignedText]}>{view.title}</Text>
+          </View>
+          {view.detail === null ? null : <Text style={styles.minimumSource}>{view.detail}</Text>}
+        </View>
+      </InlineAction>
+    );
+  }
+
   function renderPart(row: ItemDetailRow): React.JSX.Element {
     const below = row.onHand < 0;
     const low = minimum !== null && !row.archived && runsLow(row, minimum);
@@ -319,23 +379,26 @@ export function PartDetail({
                       </View>
                     </InlineAction>
                   )}
-                  <InlineAction
-                    action={
-                      canManage && !row.archived ? (
-                        <TextButton
-                          label={ti('inventory.pack.edit')}
-                          onPress={() => setEditingPack(true)}
-                          disabled={runner.busy}
-                          testID={`${testID}.pack.edit`}
-                        />
-                      ) : null
-                    }
-                  >
-                    <View testID={`${testID}.pack`}>
-                      <Text style={styles.minimum}>{packLine(row.pack)}</Text>
-                      <Text style={styles.minimumSource}>{ti('inventory.pack.label')}</Text>
-                    </View>
-                  </InlineAction>
+                  {/* A supplier's goods are never bought, so they have no buying unit. */}
+                  {row.consignedBy !== null ? null : (
+                    <InlineAction
+                      action={
+                        canManage && !row.archived ? (
+                          <TextButton
+                            label={ti('inventory.pack.edit')}
+                            onPress={() => setEditingPack(true)}
+                            disabled={runner.busy}
+                            testID={`${testID}.pack.edit`}
+                          />
+                        ) : null
+                      }
+                    >
+                      <View testID={`${testID}.pack`}>
+                        <Text style={styles.minimum}>{packLine(row.pack)}</Text>
+                        <Text style={styles.minimumSource}>{ti('inventory.pack.label')}</Text>
+                      </View>
+                    </InlineAction>
+                  )}
                   {setsWarranty ? (
                     <SupplierWarrantyRow
                       itemId={row.id}
@@ -344,6 +407,7 @@ export function PartDetail({
                       testID={`${testID}.supplierWarranty`}
                     />
                   ) : null}
+                  {consignmentRow(row, consignment)}
                   {below || low || row.archived ? (
                     <View style={styles.chips}>
                       {below ? (
@@ -496,6 +560,8 @@ const styles = StyleSheet.create({
   rusak: { ...type.bodySm, color: color.textMuted, ...numeric, marginTop: space.xs },
   minimum: { ...type.body, color: color.text, ...numeric, marginTop: space.sm },
   minimumSource: { ...type.caption, color: color.textMuted },
+  consigned: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm },
+  consignedText: { marginTop: 0, flexShrink: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   archive: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
