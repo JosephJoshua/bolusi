@@ -1217,7 +1217,8 @@
       "on": "Terkait",
       "note": "Keterangan",
       "meta": "Siapa dan kapan",
-      "value": "Jumlah"
+      "value": "Jumlah",
+      "answer": "Jawaban"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
     "searchHintGudang": "Cari permintaan atau peminta",

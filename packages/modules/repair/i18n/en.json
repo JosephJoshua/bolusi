@@ -1217,7 +1217,8 @@
       "on": "On",
       "note": "Details",
       "meta": "Who and when",
-      "value": "Amount"
+      "value": "Amount",
+      "answer": "Answer"
     },
     "searchHint": "Search ticket, customer or requester",
     "searchHintGudang": "Search requests or who asked",
