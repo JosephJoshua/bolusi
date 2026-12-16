@@ -30,6 +30,7 @@ export const purchasingSuppliersTable: ProjectionTableManifest = {
     created_at: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
+    warranty_days: 'integer',
   },
   primaryKey: ['id'],
   entityType: PURCHASING_SUPPLIER_ENTITY,
@@ -137,6 +138,7 @@ export const supplierAddedApplier: Applier = async (db, op) => {
       createdAt: op.timestamp,
       updatedBy: op.userId,
       updatedAt: op.timestamp,
+      warrantyDays: null,
     })
     .execute();
 };

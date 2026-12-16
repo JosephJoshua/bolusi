@@ -376,11 +376,15 @@ describe('sales walks', () => {
         const room = sale.lines.filter((line) => line.qty > line.returned);
         const lines = (room.length === 0 ? sale.lines : room)
           .filter(() => prng() < 0.6)
-          .map((line) => ({
-            itemId: line.itemId,
-            qty: Math.max(1, Math.floor(prng() * (line.qty - line.returned + 1))),
-            damaged: prng() < 0.3,
-          }));
+          .map((line) => {
+            const damaged = prng() < 0.3;
+            return {
+              itemId: line.itemId,
+              qty: Math.max(1, Math.floor(prng() * (line.qty - line.returned + 1))),
+              damaged,
+              ...(damaged ? { cause: 'store' as const } : {}),
+            };
+          });
         if (lines.length === 0) return;
         const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
         const amount = returnAmount(sale, before, lines, 0, sale.returnedAmount);

@@ -13,6 +13,7 @@ import { useMoveRusak, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { MAX_NOTE } from '../operations.js';
 import type { ItemRow } from '../queries.js';
+import { RusakCausePicker } from './RusakCausePicker.js';
 
 export interface RusakStepProps {
   readonly chrome: ScreenChrome;
@@ -52,6 +53,8 @@ export function RusakStep({
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti(`inventory.rusak.${move}.save`)}
       onPrimary={form.save}
+      primaryDisabled={form.problem !== null}
+      primaryHint={form.problem ?? undefined}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
@@ -62,6 +65,13 @@ export function RusakStep({
         {part.name}
       </Text>
       <View style={styles.fields}>
+        {move === 'toRusak' ? (
+          <RusakCausePicker
+            value={form.cause}
+            onChange={form.setCause}
+            testID={`${testID}.cause`}
+          />
+        ) : null}
         <QuantityStepper
           label={ti('inventory.rusak.qty')}
           value={form.qty}
@@ -77,7 +87,6 @@ export function RusakStep({
           label={ti('inventory.rusak.reason')}
           value={form.note}
           onChangeText={form.setNote}
-          errorMessage={form.noteMissing ? ti('inventory.rusak.reasonMissing') : undefined}
           maxLength={MAX_NOTE}
           multiline
           testID={`${testID}.note`}

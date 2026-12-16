@@ -1373,6 +1373,12 @@
       "late": "Lewat jatuh tempo {days} hari",
       "dueToday": "Jatuh tempo hari ini",
       "overLimit": "Melebihi batas bon {limit}"
+    },
+    "claimSoon": {
+      "title": "Klaim garansi supplier"
+    },
+    "unanswered": {
+      "title": "Retur belum dijawab"
     }
   },
   "bulk": {
