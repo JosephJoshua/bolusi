@@ -91,6 +91,23 @@ About Rp 510.000 a month, Rp 51.000 a store. The three per-servisan features mus
 stay at these sizes (small photos, the cheap text model), or the total passes the
 Rp 1.000.000 ceiling.
 
+## Status page explanation
+
+The customer's status page shows the technician's note in plain words under
+"Penjelasan dari teknisi" (`ai/status-text.ts`). The note is the latest one for where the
+servisan stands: what is awaited ("Menunggu sparepart", with the part named) or what
+was done ("Selesai diperbaiki", kept after pickup). It is written when a customer
+first opens the page, on the `writing` feature charged to the servisan's store, and
+kept per servisan in `repair_status_texts` with a hash of the note, so a note is
+paid for once and a changed note is written again. The page waits 1,5 seconds for a
+first writing and is served without one after that; the next visit has it.
+
+The model sees the phone, the repair types, the part and the note with long numbers
+taken out, never the customer. Its answer is checked on the server: anything that
+names money, a time, or a promise is thrown away and the page shows no explanation.
+With no key or a spent limit nothing is kept, so a later visit tries again. The
+staff's own words never reach the page.
+
 ## Reading paper
 
 `POST /v1/ai/read/nota` reads a supplier's nota from a photo the store already

@@ -1069,6 +1069,7 @@ export const REPAIR_KEYS = [
   'repair.refusal.handoverAccessories',
   'repair.refusal.handoverNoteNeeded',
   'repair.refusal.statusLinkMismatch',
+  'repair.customerPage.explanation',
   'repair.customerPage.title',
   'repair.customerPage.reference',
   'repair.customerPage.step.received',

@@ -1435,6 +1435,15 @@ export interface RepairQuoteLines {
   ticketId: string;
 }
 
+export interface RepairStatusTexts {
+  createdAt: Int8;
+  model: string;
+  sourceHash: string;
+  tenantId: string;
+  text: string | null;
+  ticketId: string;
+}
+
 export interface RepairStoreCancelFees {
   afterWork: Int8;
   beforeWork: Int8;
@@ -2101,6 +2110,7 @@ export interface DB {
   repairPriceParts: RepairPriceParts;
   repairPrices: RepairPrices;
   repairQuoteLines: RepairQuoteLines;
+  repairStatusTexts: RepairStatusTexts;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
   repairStoreLate: RepairStoreLate;

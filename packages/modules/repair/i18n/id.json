@@ -1061,7 +1061,8 @@
       "placeholder": "Contoh: K7M2Q9XA4BRS",
       "submit": "Cek",
       "invalid": "Kode terdiri dari 12 huruf dan angka. Periksa kembali."
-    }
+    },
+    "explanation": "Penjelasan dari teknisi"
   },
   "video": {
     "title": "Video kepemilikan",
