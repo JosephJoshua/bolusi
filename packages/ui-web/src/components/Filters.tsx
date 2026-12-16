@@ -456,7 +456,7 @@ export function FilterToggle({
    * tooltip, so the label is never cut off. Needs an icon.
    */
   readonly collapse?: boolean | undefined;
-  /** With `collapse`: a word or two kept beside the icon in a narrow toolbar, so it is never an icon alone. */
+  /** With `collapse`: a word or two kept beside the icon while the toolbar has room for it; the narrowest shows the icon alone. */
   readonly shortLabel?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
@@ -482,7 +482,10 @@ export function FilterToggle({
             {label}
           </span>
           {shortLabel === undefined ? null : (
-            <span aria-hidden className="whitespace-nowrap @min-[54rem]:hidden">
+            <span
+              aria-hidden
+              className="hidden whitespace-nowrap @min-[44rem]:inline @min-[54rem]:hidden"
+            >
               {shortLabel}
             </span>
           )}
