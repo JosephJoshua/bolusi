@@ -7,7 +7,7 @@
 //      │                          │ ▲
 //      └─server refuses─▶ refused  └─┘ edit (its author, within the window)
 //           retry ─▶ waiting
-import { CHAT_EDIT_WINDOW_MS, type ChatRefusal } from './chat.js';
+import { CHAT_EDIT_WINDOW_MS, type ChatKind, type ChatRefusal } from './chat.js';
 
 export const CHAT_MESSAGE_STAGES = ['note', 'waiting', 'refused', 'sent', 'deleted'] as const;
 export type ChatMessageStage = (typeof CHAT_MESSAGE_STAGES)[number];
@@ -97,4 +97,36 @@ export function chatMessageSteps(
   context: ChatMessageStepContext,
 ): readonly ChatMessageStep[] {
   return CHAT_MESSAGE_STEPS.filter((step) => chatMessageStep(stage, step, context) === null);
+}
+
+// A person's place in a conversation, and what it lets them do to the conversation itself. A store
+// chat and a one-to-one chat have nothing to change; a group is renamed and thinned out by whoever
+// runs it, and any member brings people in or leaves.
+//
+//   outside ──added──▶ member ──(the last admin leaves: the longest-standing member)──▶ admin
+//      ▲                  │
+//      └──leaves, or is taken out──┘
+
+export const CHAT_MEMBER_STAGES = ['outside', 'member', 'admin'] as const;
+export type ChatMemberStage = (typeof CHAT_MEMBER_STAGES)[number];
+
+/** `member` is the person's row among the conversation's present members, or null for none. */
+export function chatMemberStage(member: { readonly admin: boolean } | null): ChatMemberStage {
+  if (member === null) return 'outside';
+  return member.admin ? 'admin' : 'member';
+}
+
+export const CHAT_GROUP_STEPS = ['rename', 'add', 'remove', 'leave'] as const;
+export type ChatGroupStep = (typeof CHAT_GROUP_STEPS)[number];
+
+/** Why the person cannot take the step in a conversation of this kind, or null when they can. */
+export function chatGroupStep(
+  kind: ChatKind,
+  stage: ChatMemberStage,
+  step: ChatGroupStep,
+): ChatRefusal | null {
+  if (kind !== 'group') return 'notAllowed';
+  if (stage === 'outside') return 'notMember';
+  if (step === 'rename' || step === 'remove') return stage === 'admin' ? null : 'notAllowed';
+  return null;
 }

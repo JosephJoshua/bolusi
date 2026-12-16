@@ -8,6 +8,7 @@ import {
   faceOf,
   memberRows,
   namesOf,
+  groupAllows,
   runsGroup,
   type ChatMemberRow,
 } from '@bolusi/device/models/chat/rules';
@@ -63,6 +64,8 @@ export function ChatInfo({
   const title = conversationTitle(conversation, state.userId, names);
   const group = conversation.kind === 'group';
   const runs = runsGroup(conversation, state.userId);
+  const canAdd = groupAllows(conversation, state.userId, 'add');
+  const canLeave = groupAllows(conversation, state.userId, 'leave');
   const rows = memberRows(state, conversation);
 
   return (
@@ -167,7 +170,7 @@ export function ChatInfo({
             <Text style={styles.sectionTitle} accessibilityRole="header">
               {t('auth.chat.group.people')}
             </Text>
-            {group ? (
+            {canAdd ? (
               <TextButton
                 label={t('auth.chat.group.add')}
                 icon="add"
@@ -203,7 +206,7 @@ export function ChatInfo({
           </View>
         </View>
 
-        {group ? (
+        {canLeave ? (
           <TextButton
             label={t('auth.chat.group.leave')}
             icon="leave"

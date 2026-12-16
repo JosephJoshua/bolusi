@@ -3,8 +3,11 @@
 // these keep the phone and the PC from offering what it would refuse.
 import { t } from '@bolusi/i18n';
 import {
+  chatGroupStep,
+  chatMemberStage,
   chatMessageStage,
   chatMessageSteps,
+  type ChatGroupStep,
   type ChatConversation,
   type ChatMessageStage,
   type ChatMessageStep,
@@ -37,12 +40,21 @@ export function lineActions(line: ChatLine, now: number): readonly ChatLineActio
   });
 }
 
+/** Whether the person may change the conversation this way (schemas chat-machine.ts). */
+export function groupAllows(
+  conversation: ChatConversation,
+  me: string,
+  step: ChatGroupStep,
+): boolean {
+  const stage = chatMemberStage(
+    conversation.members.find((member) => member.userId === me) ?? null,
+  );
+  return chatGroupStep(conversation.kind, stage, step) === null;
+}
+
 /** Whether the person runs this group: they rename it and take people out. */
 export function runsGroup(conversation: ChatConversation, me: string): boolean {
-  return (
-    conversation.kind === 'group' &&
-    conversation.members.some((member) => member.userId === me && member.admin)
-  );
+  return groupAllows(conversation, me, 'rename');
 }
 
 /** Lower case with accents and punctuation dropped, so "Sorong" finds "SORONG" and "So-rong". */

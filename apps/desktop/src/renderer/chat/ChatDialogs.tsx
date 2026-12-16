@@ -3,6 +3,7 @@
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import {
   faceOf,
+  groupAllows,
   memberRows,
   namesOf,
   pickPeople,
@@ -290,6 +291,8 @@ export function GroupInfoDialog({
   const title = conversationTitle(conversation, state.userId, namesOf(state));
   const group = conversation.kind === 'group';
   const runs = runsGroup(conversation, state.userId);
+  const canAdd = groupAllows(conversation, state.userId, 'add');
+  const canLeave = groupAllows(conversation, state.userId, 'leave');
   const rows = memberRows(state, conversation);
   const saveName = (): void => {
     const next = (renaming ?? '').trim();
@@ -306,23 +309,27 @@ export function GroupInfoDialog({
         closeLabel={t('core.action.close')}
         size="md"
         footer={
-          group ? (
+          canAdd || canLeave ? (
             <>
-              <Button
-                label={t('auth.chat.group.leave')}
-                icon={LogOut}
-                variant="dangerText"
-                className="mr-auto"
-                onClick={() => setLeaving(true)}
-                data-testid={`${TEST_ID}.leave`}
-              />
-              <Button
-                label={t('auth.chat.group.add')}
-                icon={UserPlus}
-                variant="secondary"
-                onClick={onAdd}
-                data-testid={`${TEST_ID}.add`}
-              />
+              {canLeave ? (
+                <Button
+                  label={t('auth.chat.group.leave')}
+                  icon={LogOut}
+                  variant="dangerText"
+                  className="mr-auto"
+                  onClick={() => setLeaving(true)}
+                  data-testid={`${TEST_ID}.leave`}
+                />
+              ) : null}
+              {canAdd ? (
+                <Button
+                  label={t('auth.chat.group.add')}
+                  icon={UserPlus}
+                  variant="secondary"
+                  onClick={onAdd}
+                  data-testid={`${TEST_ID}.add`}
+                />
+              ) : null}
             </>
           ) : undefined
         }

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CHAT_EDIT_WINDOW_MS,
+  CHAT_GROUP_STEPS,
+  chatGroupStep,
+  chatMemberStage,
   CHAT_MESSAGE_STAGES,
   CHAT_MESSAGE_STEPS,
   chatMessageStage,
@@ -54,6 +57,37 @@ describe('a chat message as one machine', () => {
       for (const step of CHAT_MESSAGE_STEPS) {
         expect(chatMessageStep(stage, step, fresh)).not.toBeUndefined();
       }
+    }
+  });
+});
+
+describe("a person's place in a conversation as one machine", () => {
+  it('reads the stage from the member row', () => {
+    expect(chatMemberStage(null)).toBe('outside');
+    expect(chatMemberStage({ admin: false })).toBe('member');
+    expect(chatMemberStage({ admin: true })).toBe('admin');
+  });
+
+  it('lets any member add and leave, and only an admin rename and take out', () => {
+    expect(CHAT_GROUP_STEPS.map((step) => chatGroupStep('group', 'member', step))).toEqual([
+      'notAllowed',
+      null,
+      'notAllowed',
+      null,
+    ]);
+    expect(CHAT_GROUP_STEPS.map((step) => chatGroupStep('group', 'admin', step))).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('refuses someone outside the group and any change to a store or one-to-one chat', () => {
+    for (const step of CHAT_GROUP_STEPS) {
+      expect(chatGroupStep('group', 'outside', step)).toBe('notMember');
+      expect(chatGroupStep('store', 'admin', step)).toBe('notAllowed');
+      expect(chatGroupStep('direct', 'member', step)).toBe('notAllowed');
     }
   });
 });

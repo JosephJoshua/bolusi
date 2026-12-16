@@ -8,8 +8,11 @@
 //   - Nothing is ever removed: an edit or a delete keeps the earlier text (`chat_message_versions`).
 import type { TenantDb } from '@bolusi/db-server';
 import {
+  chatGroupStep,
+  chatMemberStage,
   chatMessageStage,
   chatMessageStep,
+  type ChatGroupStep,
   CHAT_GROUP_MEMBERS_MAX,
   CHAT_OPENING_PAGE,
   CHAT_PAGE_MAX,
@@ -432,8 +435,7 @@ async function applyChange(
     }
     case 'group.rename': {
       const conversation = await mustRead(db, actor, change.conversationId);
-      if (conversation.kind !== 'group') throw new Refused('notAllowed');
-      await mustBeAdmin(db, actor, conversation.id);
+      await mustStep(db, actor, conversation, 'rename');
       if (conversation.title === change.title) return;
       await db
         .updateTable('chatConversations')
@@ -445,8 +447,7 @@ async function applyChange(
     }
     case 'members.add': {
       const conversation = await mustRead(db, actor, change.conversationId);
-      if (conversation.kind !== 'group') throw new Refused('notAllowed');
-      const members = await membersOf(db, conversation.id);
+      const members = await mustStep(db, actor, conversation, 'add');
       const present = new Set(members.map((member) => member.userId));
       const added = [...new Set(change.userIds)].filter((userId) => !present.has(userId));
       if (added.length === 0) return;
@@ -459,12 +460,12 @@ async function applyChange(
     }
     case 'members.remove': {
       const conversation = await mustRead(db, actor, change.conversationId);
-      if (conversation.kind !== 'group') throw new Refused('notAllowed');
-      const members = await membersOf(db, conversation.id);
-      const target = members.find((member) => member.userId === change.userId);
-      if (target === undefined) return;
       const leaving = change.userId === actor.userId;
-      if (!leaving) await mustBeAdmin(db, actor, conversation.id);
+      if (conversation.kind !== 'group') throw new Refused('notAllowed');
+      // Sent twice, someone already out is not refused.
+      const present = await membersOf(db, conversation.id);
+      if (!present.some((member) => member.userId === change.userId)) return;
+      const members = await mustStep(db, actor, conversation, leaving ? 'leave' : 'remove');
       // The line is written while the person leaving may still write it.
       await note(
         db,
@@ -599,15 +600,21 @@ async function applyChange(
   }
 }
 
-async function mustBeAdmin(db: TenantDb, actor: ChatActor, conversationId: string): Promise<void> {
-  const row = await db
-    .selectFrom('chatMembers')
-    .select('admin')
-    .where('conversationId', '=', conversationId)
-    .where('userId', '=', actor.userId)
-    .where('leftAt', 'is', null)
-    .executeTakeFirst();
-  if (row?.admin !== true) throw new Refused('notAllowed');
+/**
+ * Refuses a change to a conversation that the person's place in it does not allow (schemas
+ * chat-machine.ts). Returns its present members, which the change goes on to use.
+ */
+async function mustStep(
+  db: TenantDb,
+  actor: ChatActor,
+  conversation: ConversationRow,
+  step: ChatGroupStep,
+) {
+  const members = await membersOf(db, conversation.id);
+  const stage = chatMemberStage(members.find((member) => member.userId === actor.userId) ?? null);
+  const refusal = chatGroupStep(conversation.kind, stage, step);
+  if (refusal !== null) throw new Refused(refusal);
+  return members;
 }
 
 const MESSAGE_COLUMNS = [
