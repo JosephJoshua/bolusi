@@ -10,6 +10,7 @@ import {
   storeConversationId,
   type ChatChange,
   type ChatHistoryResponse,
+  type ChatPeopleResponse,
   type ChatSyncResponse,
 } from '@bolusi/schemas';
 
@@ -404,4 +405,34 @@ test('an owner chats from a browser session, and someone deactivated reads nothi
   expect(statuses(await sync(budi, [{ type: 'direct.open', peerId: ani.userId }]))).toEqual([
     'unknownPerson',
   ]);
+});
+
+test('everyone in the business is listed by name with their stores; a stranger gets nothing', async () => {
+  const { storeA, storeB, budi, ani, citra } = await setup();
+  await h.idb.db
+    .updateTable('users')
+    .set({ status: 'deactivated' })
+    .where('id', '=', ani.userId)
+    .execute();
+
+  const res = await get(budi, '/people');
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as ChatPeopleResponse;
+  expect(body.stores.map((store) => store.name)).toEqual(['A', 'B']);
+  const named = new Map(body.people.map((person) => [person.name, person]));
+  expect(named.get('Budi')).toEqual({
+    userId: budi.userId,
+    name: 'Budi',
+    storeIds: [storeA],
+    active: true,
+  });
+  // Someone who left stays listed, so their earlier messages keep their name.
+  expect(named.get('Ani')?.active).toBe(false);
+  expect(named.get('Citra')?.storeIds).toEqual([storeB]);
+  expect(named.has('O')).toBe(true);
+
+  const bare = await h.app.request('http://srv.test/v1/chat/people', {
+    headers: { Authorization: `Bearer ${citra.token}` },
+  });
+  expect(bare.status).toBeGreaterThanOrEqual(400);
 });

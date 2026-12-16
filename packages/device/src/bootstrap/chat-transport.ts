@@ -5,9 +5,11 @@
 import {
   PERSON_SESSION_HEADER,
   zChatHistoryResponse,
+  zChatPeopleResponse,
   zChatSyncResponse,
   zChatVersionsResponse,
   type ChatHistoryResponse,
+  type ChatPeopleResponse,
   type ChatSyncRequest,
   type ChatSyncResponse,
   type ChatVersionsResponse,
@@ -38,6 +40,7 @@ export interface ChatTransport {
     limit: number,
   ): Promise<ChatAnswer<ChatHistoryResponse>>;
   versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
+  people(): Promise<ChatAnswer<ChatPeopleResponse>>;
 }
 
 /** On a weak signal a call can hang far longer than anyone waits at a screen. */
@@ -101,6 +104,7 @@ export function createChatTransport(
           zChatHistoryResponse,
         ),
       versions: (messageId) => call(`/messages/${messageId}/versions`, zChatVersionsResponse),
+      people: () => call('/people', zChatPeopleResponse),
     };
   };
 }

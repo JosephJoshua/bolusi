@@ -240,6 +240,28 @@ export const zChatVersionsResponse = z.object({
 export type ChatVersionsResponse = z.infer<typeof zChatVersionsResponse>;
 
 /**
+ * Who a person can write to and what a store is called (GET /v1/chat/people): everyone in the
+ * business by name, since a chat reaches across stores. People who left stay listed, not active,
+ * so their earlier messages keep their name.
+ */
+export const zChatPerson = z.object({
+  userId: zUuid,
+  name: z.string(),
+  storeIds: z.array(zUuid),
+  active: z.boolean(),
+});
+export type ChatPerson = z.infer<typeof zChatPerson>;
+
+export const zChatStoreName = z.object({ id: zUuid, name: z.string() });
+export type ChatStoreName = z.infer<typeof zChatStoreName>;
+
+export const zChatPeopleResponse = z.object({
+  people: z.array(zChatPerson),
+  stores: z.array(zChatStoreName),
+});
+export type ChatPeopleResponse = z.infer<typeof zChatPeopleResponse>;
+
+/**
  * How a device keeps a person's chats between app runs (device bootstrap/chat-cache.ts): what
  * waits to be sent with where their cache stands, and each conversation with the messages held.
  * Checked when read back, since an older app version may have written another shape.
@@ -247,6 +269,8 @@ export type ChatVersionsResponse = z.infer<typeof zChatVersionsResponse>;
 export const zChatCacheHead = z.object({
   cursor: z.number().int().min(0),
   outbox: z.array(z.object({ change: zChatChange, refused: z.enum(CHAT_REFUSALS).nullable() })),
+  people: z.array(zChatPerson).default([]),
+  stores: z.array(zChatStoreName).default([]),
 });
 export type ChatCacheHead = z.infer<typeof zChatCacheHead>;
 

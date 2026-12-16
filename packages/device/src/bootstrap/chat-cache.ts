@@ -75,7 +75,15 @@ export function createChatCache<DB>(db: Kysely<DB>, options: ChatCacheOptions): 
           loaded.set(kept.conversation.id, kept.loaded);
           messages.set(kept.conversation.id, kept.messages);
         }
-        return { ...state, cursor: parsed.cursor, conversations, messages, loaded };
+        return {
+          ...state,
+          cursor: parsed.cursor,
+          conversations,
+          messages,
+          loaded,
+          people: new Map(parsed.people.map((person) => [person.userId, person])),
+          stores: new Map(parsed.stores.map((store) => [store.id, store.name])),
+        };
       } catch {
         // Written by another app version, or unreadable: start from the server again. What waited
         // to be sent in it is lost with it, which only a broken row can cause.
@@ -88,7 +96,12 @@ export function createChatCache<DB>(db: Kysely<DB>, options: ChatCacheOptions): 
       const keep = options.keepConversations;
       const head = encryptColumnValue(
         db,
-        JSON.stringify({ cursor: keep ? state.cursor : 0, outbox: state.outbox }),
+        JSON.stringify({
+          cursor: keep ? state.cursor : 0,
+          outbox: state.outbox,
+          people: keep ? [...state.people.values()] : [],
+          stores: keep ? [...state.stores].map(([id, name]) => ({ id, name })) : [],
+        }),
       );
       const changed: { id: string; body: string | null }[] = [];
       const dropped: string[] = [];

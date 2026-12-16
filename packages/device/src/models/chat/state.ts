@@ -13,6 +13,8 @@ import {
   type ChatConversation,
   type ChatHistoryResponse,
   type ChatMessage,
+  type ChatPeopleResponse,
+  type ChatPerson,
   type ChatRefusal,
   type ChatSyncRequest,
   type ChatSyncResponse,
@@ -42,6 +44,10 @@ export interface ChatState {
   readonly loaded: ReadonlyMap<string, ChatLoaded>;
   /** In the order the person did them. */
   readonly outbox: readonly ChatPending[];
+  /** Everyone in the business by id, as the server last listed them; empty until it has. */
+  readonly people: ReadonlyMap<string, ChatPerson>;
+  /** Each store's name by id. */
+  readonly stores: ReadonlyMap<string, string>;
 }
 
 export function emptyChatState(userId: string): ChatState {
@@ -52,7 +58,27 @@ export function emptyChatState(userId: string): ChatState {
     messages: new Map(),
     loaded: new Map(),
     outbox: [],
+    people: new Map(),
+    stores: new Map(),
   };
+}
+
+/** The server listed the people and stores afresh. */
+export function withPeople(state: ChatState, listed: ChatPeopleResponse): ChatState {
+  return {
+    ...state,
+    people: new Map(listed.people.map((person) => [person.userId, person])),
+    stores: new Map(listed.stores.map((store) => [store.id, store.name])),
+  };
+}
+
+/** Whether a conversation names someone the device has no name for yet. */
+export function missesPeople(state: ChatState): boolean {
+  if (state.people.size === 0) return true;
+  for (const conversation of state.conversations.values()) {
+    if (conversation.members.some((member) => !state.people.has(member.userId))) return true;
+  }
+  return false;
 }
 
 /** The person did something: it waits in the outbox until the server answers. */

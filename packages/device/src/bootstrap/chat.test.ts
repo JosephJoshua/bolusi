@@ -143,6 +143,21 @@ function server() {
       });
     },
     versions: () => Promise.resolve({ ok: true, value: { versions: [] } }),
+    people: () =>
+      online
+        ? Promise.resolve({
+            ok: true,
+            value: {
+              people: [ME, ANI].map((userId) => ({
+                userId,
+                name: userId === ME ? 'Budi' : 'Ani',
+                storeIds: [],
+                active: true,
+              })),
+              stores: [],
+            },
+          })
+        : Promise.resolve({ ok: false, reason: 'offline' }),
   };
   return {
     transport,
@@ -392,4 +407,17 @@ test('someone who left the roster leaves no chats on the device', async () => {
   await settle();
   await deleteChatCacheExcept(db.db, [ANI], (fn) => db.transaction(() => fn()));
   expect(await diskCache(true).load(ME)).toBeNull();
+});
+
+test('the people a chat names are listed with it, and kept only on a personal device', async () => {
+  for (const keepConversations of [true, false]) {
+    const s = server();
+    const cache = diskCache(keepConversations);
+    const first = device(s, cache);
+    await first.start();
+    expect(first.state().people.get(ANI)?.name).toBe('Ani');
+    await settle();
+    const kept = await diskCache(keepConversations).load(ME);
+    expect(kept?.people.has(ANI) ?? false).toBe(keepConversations);
+  }
 });

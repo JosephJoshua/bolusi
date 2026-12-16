@@ -8,12 +8,19 @@ import {
   zChatSyncRequest,
   zUuid,
   type ChatHistoryResponse,
+  type ChatPeopleResponse,
   type ChatSyncResponse,
   type ChatVersionsResponse,
 } from '@bolusi/schemas';
 
 import { resolveActingUser } from '../auth/acting-user.js';
-import { chatHistory, chatVersions, syncChat, type ChatActor } from '../chat/service.js';
+import {
+  chatHistory,
+  chatPeople,
+  chatVersions,
+  syncChat,
+  type ChatActor,
+} from '../chat/service.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
@@ -57,6 +64,15 @@ export function createChatRouter(deps: ServerDeps) {
         ) {
           announceChange(deps, [{ tenantId, storeId: null }]);
         }
+        return c.json(body);
+      }),
+    )
+    .get('/people', (c) =>
+      withIdentityErrors(c, async () => {
+        const body: ChatPeopleResponse = await withTenant(c, async (db) => {
+          await actorOf(c, db);
+          return chatPeople(db);
+        });
         return c.json(body);
       }),
     )

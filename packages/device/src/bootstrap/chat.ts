@@ -8,12 +8,14 @@ import { directConversationId, type ChatChange, type ChatVersionsResponse } from
 
 import {
   emptyChatState,
+  missesPeople,
   needsSync,
   olderBefore,
   syncRequestOf,
   withChange,
   withHistory,
   withoutPending,
+  withPeople,
   withRetry,
   withSyncResponse,
   type ChatState,
@@ -97,6 +99,11 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       if (!answer.ok) return answer.reason;
       set(withSyncResponse(state, request, answer.value));
       if (!needsSync(state, answer.value)) break;
+    }
+    // Names for whoever the conversations mention; asked once per sync, never in a loop.
+    if (missesPeople(state)) {
+      const listed = await deps.transport.people();
+      if (listed.ok) set(withPeople(state, listed.value));
     }
     return 'synced';
   };

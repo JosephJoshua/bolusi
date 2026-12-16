@@ -22,6 +22,7 @@ import {
   type ChatHistoryResponse,
   type ChatKind,
   type ChatMessage,
+  type ChatPeopleResponse,
   type ChatRefusal,
   type ChatSyncRequest,
   type ChatSyncResponse,
@@ -850,4 +851,32 @@ export async function chatVersions(
     .orderBy('id')
     .execute();
   return rows.map((row) => ({ body: row.body, replacedAt: Number(row.replacedAt) }));
+}
+
+/** Everyone in the business by name, and its stores: who a chat can reach (routes/chat.ts). */
+export async function chatPeople(db: TenantDb): Promise<ChatPeopleResponse> {
+  const [users, links, stores] = await Promise.all([
+    db
+      .selectFrom('users')
+      .select(['id', 'name', 'status'])
+      .where('isSystem', '=', false)
+      .orderBy('name')
+      .orderBy('id')
+      .execute(),
+    db.selectFrom('userStores').select(['userId', 'storeId']).orderBy('storeId').execute(),
+    db.selectFrom('stores').select(['id', 'name']).orderBy('name').orderBy('id').execute(),
+  ]);
+  const storesBy = new Map<string, string[]>();
+  for (const link of links) {
+    storesBy.set(link.userId, [...(storesBy.get(link.userId) ?? []), link.storeId]);
+  }
+  return {
+    people: users.map((user) => ({
+      userId: user.id,
+      name: user.name,
+      storeIds: storesBy.get(user.id) ?? [],
+      active: user.status === 'active',
+    })),
+    stores,
+  };
 }
