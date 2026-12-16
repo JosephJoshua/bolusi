@@ -139,6 +139,17 @@ a later receipt that takes the same words as another part moves them. A nota lin
 written so is that part outright on the next nota. A line the person puts on a part
 is kept the same way.
 
+Goods bought on the spot come with a nota and no order (agreed 2026-12-16). On
+Pesanan baru, "Isi dari foto nota" opens the camera, reads the pages before any
+order exists (the server reads a photo this device just took) and matches every
+line to a part of all of Barang (`purchasing/nota-order.ts`): the supplier's kept
+words first, then the parts list's search, each part taken once. Lines with no
+part come first, to pick or leave out; the supplier the nota names is filled in
+when the list clearly has it. The order is then placed with its pages and the
+lines matched by hand in one command (`draftOrder` with `notaPhotos` and
+`notaWords`; a nota never rides a draft) and Terima barang opens on the same
+pages, already read, where counts and prices are checked as on any order.
+
 `POST /v1/ai/read/count-sheet` reads a photo of a filled opname count sheet the same
 way, under the same switch and kept the same way. The model copies each printed row
 number and part name with what is written in its Jumlah and Rusak boxes, marks rows it could not
