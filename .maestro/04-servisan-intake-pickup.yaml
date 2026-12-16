@@ -79,8 +79,13 @@ tags:
     path: servisan-02-price
 - tapOn:
     id: 'repair.intake.primary'
+- scrollUntilVisible:
+    element:
+      id: 'repair.intake.review.total'
+    direction: DOWN
 - assertVisible:
     id: 'repair.intake.review.total'
+    text: '.*150\.000.*'
 - takeScreenshot:
     path: servisan-03-review
 - tapOn:
@@ -141,12 +146,24 @@ tags:
       visible:
         id: 'repair.handover.checkList'
     commands:
+      - scrollUntilVisible:
+          element:
+            id: 'repair.handover.note.field'
+          direction: DOWN
       - tapOn:
           id: 'repair.handover.note.field'
       - inputText: 'Dicek bersama pelanggan'
+- scrollUntilVisible:
+    element:
+      id: 'repair.handover.photo.press'
+    direction: DOWN
 - tapOn:
     id: 'repair.handover.photo.press'
 - runFlow: subflows/take-photo.yaml
+- scrollUntilVisible:
+    element:
+      id: 'repair.handover.signature.press'
+    direction: DOWN
 - tapOn:
     id: 'repair.handover.signature.press'
 - assertVisible:
@@ -176,7 +193,9 @@ tags:
 # Gone home with its signature on the record.
 - assertVisible:
     id: 'repair.ticket'
-- assertVisible:
-    id: 'repair.ticket.photos.strip.signature'
+- scrollUntilVisible:
+    element:
+      id: 'repair.ticket.photos.strip.signature'
+    direction: DOWN
 - takeScreenshot:
     path: servisan-06-picked-up

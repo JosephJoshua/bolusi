@@ -34,6 +34,10 @@ tags:
     id: 'money.kas.lastCount'
 - takeScreenshot:
     path: kas-03-counted
+- scrollUntilVisible:
+    element:
+      id: 'money.kas.history'
+    direction: DOWN
 - tapOn:
     id: 'money.kas.history'
 - assertVisible:

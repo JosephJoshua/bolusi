@@ -36,14 +36,24 @@ tags:
     id: 'pin-pad.key.5'
 - tapOn:
     id: 'pin-pad.key.9'
-# The right PIN opens the session; a new phone first gets its setup. The launch granted camera and
-# notifications, so both rows read as allowed.
+# The right PIN opens the session; a new phone first gets its setup. The launch granted the camera.
+# Notifications: the iOS Simulator cannot have them granted ahead, so the row asks there and the
+# system prompt is answered, as a person would.
 - extendedWaitUntil:
     visible:
       id: 'setup.permissions'
     timeout: 30000
 - assertVisible:
     id: 'setup.camera.allowed'
+- runFlow:
+    when:
+      visible:
+        id: 'setup.notifications.allow'
+    commands:
+      - tapOn:
+          id: 'setup.notifications.allow'
+      - tapOn:
+          text: 'Allow'
 - assertVisible:
     id: 'setup.notifications.allowed'
 - takeScreenshot:
