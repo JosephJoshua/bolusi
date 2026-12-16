@@ -176,9 +176,10 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
         break;
       }
       case 'sent': {
-        // A Kiriman leaves at the cost the server froze when it was sent (transfers/sources.ts),
-        // which is what the receiving store took it in at: a movement that synced late before it
-        // moves neither side. The last pieces out take what is left; the worth never goes below 0.
+        // A Kiriman or a supplier return leaves at the cost the server froze when it was sent
+        // (system-cost.ts): what the receiving store took it in at, or what refused and replaced
+        // parts come back at. A movement that synced late, or a price learned late, before it moves
+        // neither side. The last pieces out take what is left; the worth never goes below 0.
         // Unfrozen, it leaves at the average.
         move(movement);
         const after = total();
