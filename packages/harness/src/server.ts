@@ -22,8 +22,14 @@ import {
   type DB,
   type TenantDb,
 } from '@bolusi/db-server';
+import { scaledBundleLimits } from './limits.js';
+import { harnessQris } from './qris.js';
 import { createApp, serveWithRealtime } from '@bolusi/server';
-import { createVerifyToken, InMemoryTokenStore } from '@bolusi/server/test-support';
+import {
+  createVerifyToken,
+  InMemoryTokenStore,
+  InMemoryWindowLimitStore,
+} from '@bolusi/server/test-support';
 import { FakeClock } from '@bolusi/test-support';
 import { OWNER_POWER_PERMISSIONS } from '@bolusi/core';
 
@@ -259,6 +265,8 @@ export class HarnessServer {
       readonly realtimePerMinute: number;
       readonly aggregatePerMinute: number;
     };
+    /** QRIS through a stand-in Xendit (qris.ts), for the businesses in `testTenants`. */
+    readonly qrisTestTenants?: ReadonlySet<string>;
   }): Promise<HarnessServer> {
     if (options?.productionAuth === true && options.testAuthSeam === true) {
       throw new Error(
@@ -336,7 +344,15 @@ export class HarnessServer {
       ...(options?.systemKeyStore === undefined ? {} : { systemKeyStore: options.systemKeyStore }),
       ...(options?.deviceRateLimits === undefined
         ? {}
-        : { deviceRateLimits: options.deviceRateLimits }),
+        : {
+            deviceRateLimits: options.deviceRateLimits,
+            // Each manual sync refreshes the bundle; a day run in minutes asks far more often than
+            // the hourly cap expects of a real counter, so that cap scales with the others.
+            identityRateStore: scaledBundleLimits(new InMemoryWindowLimitStore(), 100),
+          }),
+      ...(options?.qrisTestTenants === undefined
+        ? {}
+        : { qris: harnessQris(options.qrisTestTenants) }),
       ...(options?.onConflictSurfaced === undefined
         ? {}
         : { onConflictSurfaced: options.onConflictSurfaced }),
