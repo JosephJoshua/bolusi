@@ -40,7 +40,7 @@ import { billCheckKey, billLineHint, billLineText, dueText, notaText } from '../
 import type { BillDetailRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
 import { billChip, paymentLine, wholeParts } from '../payments/pay-form.js';
-import type { PaymentRow } from '../payments/queries.js';
+import { paymentCancellable, type PaymentRow } from '../payments/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 
 export interface BillDetailProps {
@@ -293,7 +293,7 @@ export function BillDetail({
                         <Text style={styles.linePrice}>
                           {tp('purchasing.pay.voided', { reason: payment.voidReason ?? '' })}
                         </Text>
-                      ) : pays && open ? (
+                      ) : pays && open && paymentCancellable(payment) ? (
                         <View style={styles.paymentAction}>
                           <TextButton
                             label={tp('purchasing.pay.void')}

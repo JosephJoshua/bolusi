@@ -261,7 +261,8 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       kind: 'advance' as const,
       row,
       undo:
-        row.voidedAt === null && can.manage
+        // Not once its drawer was counted after it and that count settled: the rule refuses it.
+        row.voidedAt === null && !row.drawerSettled && can.manage
           ? { kind: 'advance' as const, id: row.id, amount: row.amount }
           : null,
     })),
@@ -270,6 +271,7 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       row,
       undo:
         row.voidedAt === null &&
+        !row.drawerSettled &&
         can.manage &&
         row.via !== SALARY_REPAYMENT &&
         row.via !== WRITTEN_OFF
@@ -286,7 +288,8 @@ export function payoutUndo(
   row: PayoutRow,
   can: PayAbilities,
 ): PayUndo | null {
-  if (row.voidedAt !== null || !can.manage) return null;
+  // Not once its drawer was counted after it and that count settled: the rule refuses it.
+  if (row.voidedAt !== null || row.drawerSettled || !can.manage) return null;
   const repaymentId =
     statement.kasbon?.repayments.find((repayment) => repayment.payoutId === row.id)?.id ?? null;
   return { kind: 'payout', id: row.id, repaymentId, amount: row.paid };

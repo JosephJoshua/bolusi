@@ -234,6 +234,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       voidedAt: null,
       voidedByName: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   const gudangAccount = (): GudangAccountDetailRow => {
@@ -374,6 +375,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,
+    drawerSettled: false,
   });
   const billRow = (bill: DemoBill): BillRow => {
     const total = billTotal(bill.lines, bill.charges);
@@ -886,6 +888,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         voidedAt: null,
         voidedByName: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return Promise.resolve({ paymentId: gudangPayments[gudangPayments.length - 1]!.id });
     },

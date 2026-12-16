@@ -1158,7 +1158,19 @@ export async function settledCountAfter(
   drawer: string,
   at: number,
 ): Promise<boolean> {
-  return ((await settledCountsThrough(db, storeId, [drawer])).get(drawer) ?? -Infinity) > at;
+  return countSettledSince(await settledCountsThrough(db, storeId, [drawer]), drawer, at);
+}
+
+/**
+ * Whether, by `settledCountsThrough`, an owner settled a count of `drawer` made after `at`: what
+ * recorded drawer cash at `at` is then final. An account that is not a drawer is never counted.
+ */
+export function countSettledSince(
+  through: ReadonlyMap<string, number>,
+  drawer: string,
+  at: number,
+): boolean {
+  return (through.get(drawer) ?? -Infinity) > at;
 }
 
 /** The deposits among `ids` an owner settled as a kasbon or a loss, while that settlement stands. */
@@ -1207,8 +1219,8 @@ export function cashMoveLock(
   deposits: ReadonlySet<string>,
 ): 'depositSettled' | 'laterCountSettled' | null {
   if (deposits.has(entry.id)) return 'depositSettled';
-  const later = cashMoveDrawers(entry).some(
-    (drawer) => (settledThrough.get(drawer) ?? -Infinity) > entry.createdAt,
+  const later = cashMoveDrawers(entry).some((drawer) =>
+    countSettledSince(settledThrough, drawer, entry.createdAt),
   );
   return later ? 'laterCountSettled' : null;
 }
