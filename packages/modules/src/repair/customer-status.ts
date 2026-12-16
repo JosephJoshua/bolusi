@@ -19,6 +19,7 @@ import { ticketStatus } from './flows.js';
 import { warrantyUntil, type RecordedRepairType } from './intake-options.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import type { RepairDatabase } from './schema.js';
+import { standingOf, stepAllowed } from './machine.js';
 
 type Db = Kysely<RepairDatabase & MoneyDatabase>;
 
@@ -79,16 +80,67 @@ export function customerAnswersPrice(
   },
   line: { readonly amount: number },
 ): boolean {
+  // A price is decided while the servisan is open, as its rule holds it (machine.ts).
   return (
-    line.amount > 0 &&
-    ticket.location === 'in_store' &&
-    ticket.outcome !== 'cancelled' &&
-    ticket.claimOfTicketId === null
+    line.amount > 0 && stepAllowed('price', standingOf(ticket)) && ticket.claimOfTicketId === null
   );
 }
 
+/**
+ * What a plain-words explanation for the customer is written from (docs/ai.md, "Status page
+ * explanation"): the technician's latest note for where the servisan stands. Server only, never
+ * sent to the page as it is.
+ */
+export interface StatusNoteSource {
+  readonly step: 'waiting_for_parts' | 'repaired';
+  /** Brand and model. */
+  readonly device: string;
+  /** The repair types as recorded: the owner's own label, else the built-in id. */
+  readonly repairs: readonly string[];
+  readonly note: string;
+  /** The part awaited, by the name it showed; null for none named. */
+  readonly part: string | null;
+}
+
+/** The event whose note says why the servisan stands at `step`. */
+const NOTE_EVENT = {
+  waiting_for_parts: REPAIR_OP.workPaused,
+  repaired: REPAIR_OP.markedRepaired,
+} as const;
+
+/** The note to explain: the latest one of the step the servisan stands at, when it says anything. */
+export function statusNoteSource(
+  status: Pick<PublicRepairStatus, 'status' | 'device' | 'repairTypes'>,
+  events: readonly { readonly kind: string; readonly detailJson: string }[],
+): StatusNoteSource | null {
+  // A phone gone home repaired keeps what was done to it.
+  const step =
+    status.status === 'returned' && events.some((e) => e.kind === REPAIR_OP.markedRepaired)
+      ? 'repaired'
+      : status.status;
+  if (step !== 'waiting_for_parts' && step !== 'repaired') return null;
+  const event = events.filter((one) => one.kind === NOTE_EVENT[step]).at(-1);
+  if (event === undefined) return null;
+  const detail = JSON.parse(event.detailJson) as { note?: unknown; part?: { name?: unknown } };
+  const note = typeof detail.note === 'string' ? detail.note.trim() : '';
+  const part = typeof detail.part?.name === 'string' ? detail.part.name.trim() : '';
+  if (note === '' && part === '') return null;
+  return {
+    step,
+    device: status.device,
+    repairs: status.repairTypes.map((type) => type.label ?? type.item),
+    note,
+    part: part === '' ? null : part,
+  };
+}
+
 export type CustomerStatusRead =
-  | { readonly kind: 'found'; readonly status: PublicRepairStatus }
+  | {
+      readonly kind: 'found';
+      readonly status: PublicRepairStatus;
+      /** The note an explanation may be written from; null when there is none to explain. */
+      readonly note: StatusNoteSource | null;
+    }
   | { readonly kind: 'ended' }
   | { readonly kind: 'missing' };
 
@@ -229,7 +281,7 @@ export async function readCustomerStatus(
     returnedAt,
     updatedAt: num(ticket.updatedAt),
   };
-  return { kind: 'found', status };
+  return { kind: 'found', status, note: statusNoteSource(status, events) };
 }
 
 /** What the server signs for a customer's answer to a waiting price change, or why it cannot. */
@@ -280,7 +332,7 @@ export async function customerPriceAnswer(
   if (line.status !== 'proposed') return { kind: 'decided' };
   const amount = num(line.amount);
   if (!customerAnswersPrice(ticket, { amount })) {
-    return ticket.location === 'in_store' && ticket.outcome !== 'cancelled'
+    return stepAllowed('price', standingOf(ticket))
       ? { kind: 'storeDecides' }
       : { kind: 'decided' };
   }

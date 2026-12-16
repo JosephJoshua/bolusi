@@ -1,16 +1,7 @@
 // One stock opname on the counter PC: what it counts and how far it is, the count sheet, and for
 // whoever runs it the review. Its next step sits on the right: end the counting, approve, or cancel.
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
-import {
-  Banner,
-  Button,
-  Chip,
-  IconButton,
-  Menu,
-  Progress,
-  RecordNumber,
-  Segmented,
-} from '@bolusi/ui-web';
+import { formatDayTimeInText, formatMoney } from '@bolusi/i18n';
+import { Banner, Button, Chip, Menu, Progress, RecordNumber, Segmented } from '@bolusi/ui-web';
 import {
   Ban,
   Camera,
@@ -105,7 +96,7 @@ export function OpnameWork({
       ? null
       : ti('inventory.opname.detail.closed', {
           stage: ti(`inventory.opname.stage.${opname.stage}`),
-          date: formatDateTime(opname.closedAt),
+          date: formatDayTimeInText(opname.closedAt),
           name: opname.closedByName ?? '',
         });
   const counters = opname.counters.map((counter) => counter.name ?? '').filter(Boolean);
@@ -242,7 +233,7 @@ export function OpnameWork({
           <p className="mt-1 flex flex-wrap gap-x-1 text-small text-text-muted">
             {[
               ti('inventory.opname.detail.started', {
-                date: formatDateTime(opname.startedAt),
+                date: formatDayTimeInText(opname.startedAt),
                 name: opname.startedByName ?? '',
               }),
               ...(closed === null ? [] : [closed]),
@@ -283,7 +274,8 @@ export function OpnameWork({
             // Cancelling waits behind "Lainnya", away from the next step, and is confirmed.
             <Menu
               trigger={
-                <IconButton
+                <Button
+                  size="sm"
                   icon={Ellipsis}
                   label={ti('inventory.list.more')}
                   data-testid={`${testId}.more`}

@@ -96,6 +96,26 @@ import {
 } from './returns/commands.js';
 import { RETURN_OPERATIONS } from './returns/operations.js';
 import {
+  noteReturnShippingHandler,
+  noteReturnShippingInput,
+  setItemWarrantyHandler,
+  setItemWarrantyInput,
+  setSupplierWarrantyHandler,
+  setSupplierWarrantyInput,
+} from './claims/commands.js';
+import {
+  CLAIM_OPERATIONS,
+  purchasingItemWarrantiesTable,
+  purchasingReturnShippingTable,
+  purchasingReturnTrackingTable,
+} from './claims/operations.js';
+import {
+  claimableQuery,
+  itemWarrantyQuery,
+  returnShippingQuery,
+  shippingDrawersQuery,
+} from './claims/queries.js';
+import {
   getReturnQuery,
   listReturnsQuery,
   nextReturnNumberQuery,
@@ -109,6 +129,7 @@ import {
   nextOrderNumberQuery,
   orderCostsQuery,
   orderItemsQuery,
+  supplierWordsQuery,
   receiptOrdersQuery,
   repricedDeliveriesQuery,
 } from './queries.js';
@@ -149,6 +170,7 @@ export const purchasingModuleManifest = {
     ...PAYMENT_OPERATIONS,
     ...REFUND_OPERATIONS,
     ...RETURN_OPERATIONS,
+    ...CLAIM_OPERATIONS,
     ...GUDANG_PAYMENT_OPERATIONS,
   },
   refusals: PURCHASING_REFUSALS.reasons,
@@ -173,6 +195,9 @@ export const purchasingModuleManifest = {
       [PURCHASING_TABLE.notaPhotos]: purchasingNotaPhotosTable,
       [PURCHASING_TABLE.supplierWords]: purchasingSupplierWordsTable,
       [PURCHASING_TABLE.gudangPayments]: purchasingGudangPaymentsTable,
+      [PURCHASING_TABLE.itemWarranties]: purchasingItemWarrantiesTable,
+      [PURCHASING_TABLE.returnTracking]: purchasingReturnTrackingTable,
+      [PURCHASING_TABLE.returnShipping]: purchasingReturnShippingTable,
     },
   },
 
@@ -225,7 +250,8 @@ export const purchasingModuleManifest = {
       handler: voidGudangPaymentHandler,
     },
     sendReturn: {
-      permission: INVENTORY_PERMISSION.returnParts,
+      // Its ops' rules ask for one of `RETURN_SEND_PERMISSIONS`.
+      permission: INVENTORY_PERMISSION.read,
       input: sendReturnInput,
       handler: sendReturnHandler,
     },
@@ -233,6 +259,22 @@ export const purchasingModuleManifest = {
       permission: INVENTORY_PERMISSION.returnParts,
       input: settleReturnInput,
       handler: settleReturnHandler,
+    },
+    setSupplierWarranty: {
+      permission: P.buy,
+      input: setSupplierWarrantyInput,
+      handler: setSupplierWarrantyHandler,
+    },
+    setItemWarranty: {
+      permission: P.buy,
+      input: setItemWarrantyInput,
+      handler: setItemWarrantyHandler,
+    },
+    noteReturnShipping: {
+      // Its ops' rules ask for one of `RETURN_SEND_PERMISSIONS`.
+      permission: INVENTORY_PERMISSION.read,
+      input: noteReturnShippingInput,
+      handler: noteReturnShippingHandler,
     },
     voidSupplierCredit: {
       permission: P.bills,
@@ -247,6 +289,7 @@ export const purchasingModuleManifest = {
     getOrder: getOrderQuery,
     orderCosts: orderCostsQuery,
     orderItems: orderItemsQuery,
+    supplierWords: supplierWordsQuery,
     receiptOrders: receiptOrdersQuery,
     repricedDeliveries: repricedDeliveriesQuery,
     nextOrderNumber: nextOrderNumberQuery,
@@ -263,6 +306,10 @@ export const purchasingModuleManifest = {
     getReturn: getReturnQuery,
     returnCredits: returnCreditsQuery,
     nextReturnNumber: nextReturnNumberQuery,
+    claimable: claimableQuery,
+    itemWarranty: itemWarrantyQuery,
+    returnShipping: returnShippingQuery,
+    shippingDrawers: shippingDrawersQuery,
     gudangAccounts: gudangAccountsQuery,
     gudangAccount: gudangAccountQuery,
     gudangPayment: gudangPaymentQuery,

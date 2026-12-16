@@ -62,6 +62,8 @@ export interface InventoryMovementsTable {
   note: string | null;
   /** A damaged part's photo, as a `MediaRef` in JSON (a put-back into Rusak); null otherwise. */
   photoJson: string | null;
+  /** Why the parts went into Rusak (`RusakCause`); null for any other movement, or one never asked. */
+  rusakCause: string | null;
   userId: string;
   at: number;
 }

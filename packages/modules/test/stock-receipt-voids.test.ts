@@ -214,8 +214,8 @@ describe('voiding a delivery', () => {
     ]);
     // The choice names each by when it came and how many it brought, the date and time unsplit.
     expect(both.receipts.map(receiptChoiceLabel)).toEqual([
-      expect.stringMatching(/^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d · 3\u00a0barang$/),
-      expect.stringMatching(/^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d · 2\u00a0barang$/),
+      expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d · 3\u00a0barang$/),
+      expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d · 2\u00a0barang$/),
     ]);
     expect(voidableReceipts(both, manager)).toEqual([]);
 

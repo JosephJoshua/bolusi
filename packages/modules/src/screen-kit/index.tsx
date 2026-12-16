@@ -160,6 +160,17 @@ export {
   type ChatTurn,
 } from './chat.js';
 export {
+  useStaffChat,
+  useStaffChatPicker,
+  useStaffChatRoom,
+  type StaffChatOlder,
+  type StaffChatPicker,
+  type StaffChatRoom,
+  type StaffChatRoomActions,
+  type StaffChatSource,
+  type StaffChatTarget,
+} from './staff-chat.js';
+export {
   useVoice,
   useVoiceLevel,
   type Voice,

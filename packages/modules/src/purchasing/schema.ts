@@ -15,6 +15,8 @@ export interface PurchasingSuppliersTable {
   createdAt: number;
   updatedBy: string;
   updatedAt: number;
+  /** "Garansi supplier": days it answers for what it delivers; null when it gives none. */
+  warrantyDays: number | null;
 }
 
 export interface PurchasingOrdersTable {
@@ -79,7 +81,7 @@ export interface PurchasingReceiptLinesTable {
 /**
  * A supplier's bill for one nota, in one store: its own record, entered before the parts come
  * (paid ahead, or the nota came first) or after. It is compared with its order's deliveries when
- * read, never blocked by them. Its total is its lines plus its charges.
+ * read, never blocked by them. Its total is its lines plus its `charges`.
  */
 export interface PurchasingBillsTable {
   id: string;
@@ -96,8 +98,13 @@ export interface PurchasingBillsTable {
   billedOn: number;
   /** When it must be paid by ("tempo"), or null for no set date. */
   dueOn: number | null;
-  /** Ongkir and other charges on the nota beyond its parts, whole rupiah. */
+  /**
+   * Everything the nota adds to its parts, whole rupiah: its ongkir and other charges less its
+   * discount, so below 0 when the discount is the larger (bills/applier.ts `billAdds`).
+   */
   charges: number;
+  /** The discount taken off the whole nota, already inside `charges`; kept to show it apart. */
+  discount: number;
   note: string | null;
   /** `BillStatus`. */
   status: string;
@@ -289,6 +296,43 @@ export interface PurchasingGudangPaymentsTable {
   voidReason: string | null;
 }
 
+/** A part's own supplier warranty days, tenant-wide; they win over its supplier's. */
+export interface PurchasingItemWarrantiesTable {
+  itemId: string;
+  tenantId: string;
+  /** Null once put back to the supplier's days. */
+  days: number | null;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** How a return travels to its supplier, as last noted. */
+export interface PurchasingReturnTrackingTable {
+  returnId: string;
+  tenantId: string;
+  storeId: string;
+  courier: string | null;
+  resi: string | null;
+  /** The resi's photo, as a `MediaRef` in JSON; null when none was taken. */
+  photoJson: string | null;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** A return's shipping cost paid from a drawer. Its id is the Kas record's (a store cost). */
+export interface PurchasingReturnShippingTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  returnId: string;
+  /** Whole rupiah. */
+  amount: number;
+  /** The drawer it was paid from (`cash` or `account:<id>`). */
+  drawer: string;
+  paidBy: string;
+  paidAt: number;
+}
+
 export interface PurchasingDatabase {
   purchasingSuppliers: PurchasingSuppliersTable;
   purchasingOrders: PurchasingOrdersTable;
@@ -307,4 +351,7 @@ export interface PurchasingDatabase {
   purchasingNotaPhotos: PurchasingNotaPhotosTable;
   purchasingSupplierWords: PurchasingSupplierWordsTable;
   purchasingGudangPayments: PurchasingGudangPaymentsTable;
+  purchasingItemWarranties: PurchasingItemWarrantiesTable;
+  purchasingReturnTracking: PurchasingReturnTrackingTable;
+  purchasingReturnShipping: PurchasingReturnShippingTable;
 }

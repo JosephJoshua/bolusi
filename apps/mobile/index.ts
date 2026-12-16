@@ -37,6 +37,9 @@ import type { NotificationPermissionPort } from './src/push/permission.js';
 import type { PushRegistrationPorts } from './src/push/registration.js';
 import { createFetchPushTransport } from './src/push/transport.js';
 import { MeasuredBottomInset } from './src/bottom-inset.js';
+import { createChatController } from '@bolusi/device/bootstrap/chat';
+import { createChatCache } from '@bolusi/device/bootstrap/chat-cache';
+import { createChatTransport } from '@bolusi/device/bootstrap/chat-transport';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
 import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
 import {
@@ -46,6 +49,7 @@ import {
   createFetchConversations,
   createFetchCountSheetReader,
   createFetchStockElsewhere,
+  createFetchPriceListReader,
   createFetchReceiptReader,
   createFetchNotaReader,
   createFetchOrderReader,
@@ -594,6 +598,12 @@ function createRepair(
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
     }),
+    // And the shop's own price list, into the price list's rows.
+    readPriceList: createFetchPriceListReader({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
     readOrder: createFetchOrderReader({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
@@ -718,6 +728,27 @@ function buildRootProps(): RootProps {
     // not register (push is best-effort, §1). `expoPushRouter` binds the native tap listener so a
     // notification deep-links into the reachable shell route.
     createPushRegistration,
+    // The staff chat as the signed-in person: the server keeps every conversation, this phone a
+    // cache of them (sealed, and only on a phone that is one person's own) and what waits to be sent.
+    createChat: (app, userId, keepConversations) =>
+      createChatController({
+        userId,
+        transport: createChatTransport({
+          baseUrl: apiBaseUrl(),
+          deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+          personSession,
+        })(userId),
+        cache: createChatCache(app.db.db, {
+          keepConversations,
+          now: () => systemClock.now(),
+          transaction: (fn) => app.db.transaction(() => fn()),
+        }),
+        now: () => systemClock.now(),
+        newId: createUuidV7Generator({
+          now: () => systemClock.now(),
+          randomBytes: (n) => quickCryptoPort.randomBytes(n),
+        }),
+      }),
     pushRouter: expoPushRouter,
     notificationPermission: expoNotificationPermission,
     // THE PIN-VERIFIER POST TRANSPORT (api/02-auth §5.4; task 186a-2). Bound here for the same reason

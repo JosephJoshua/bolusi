@@ -23,7 +23,11 @@
     "gudangPaid": "Payment to Gudang",
     "gudangPaymentVoided": "Payment to Gudang cancelled",
     "returnSettlementVoided": "Return result voided",
-    "supplierCreditVoided": "Supplier credit voided"
+    "supplierCreditVoided": "Supplier credit voided",
+    "supplierWarrantySet": "Supplier warranty set",
+    "itemWarrantySet": "Supplier warranty for an item set",
+    "returnTracked": "Return shipment noted",
+    "returnShippingPaid": "Return shipping paid"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -62,6 +66,7 @@
     "returnOtherSupplier": "This return belongs to another supplier.",
     "notOnReturn": "This item is not on this return.",
     "moreThanOut": "That is more than is still with the supplier.",
+    "returnSettled": "Every part on this return is already settled.",
     "creditNotAllowed": "Only whoever records supplier bills can credit returned items.",
     "creditMissing": "This credit note does not match a credited settlement of this return.",
     "aboveCredit": "That is more than this supplier’s credit.",
@@ -72,7 +77,9 @@
     "creditNotFound": "This supplier credit isn’t in this store.",
     "creditVoided": "This supplier credit is already voided.",
     "creditRefunded": "The supplier already paid this credit back, so it cannot be voided.",
-    "settlementNotCredit": "This return result isn’t a credit."
+    "settlementNotCredit": "This return result isn’t a credit.",
+    "returnSendNotAllowed": "Your role is not allowed to send returns.",
+    "returnShippingPaid": "The shipping for this return is already recorded."
   },
   "stage": {
     "draft": "Draft",
@@ -238,6 +245,8 @@
       "colAmount": "Amount",
       "unchecked": "{count} still to check",
       "onPage": "See page {number}",
+      "discount": "Nota discount {amount} not yet taken off prices",
+      "shipping": "Shipping {amount} not yet in prices",
       "outside": "{amount} not on ordered parts",
       "settled": "Checked",
       "undo": "Undo",
@@ -267,7 +276,11 @@
     "archive": "Archive",
     "archiveTitle": "Archive {name}?",
     "archiveMessage": "The supplier can no longer be picked for new orders. Order history is kept.",
-    "restore": "Make active again"
+    "restore": "Make active again",
+    "warranty": "Warranty length (days)",
+    "warrantyNone": "None",
+    "warrantyDays": "{count}-day warranty",
+    "warrantyTooLong": "At most {max} days."
   },
   "done": {
     "placed": "Order placed. Send it to the supplier on WhatsApp.",
@@ -343,6 +356,7 @@
     "price": "Unit price",
     "lineAmount": "{qty} × {price} = {amount}",
     "charges": "Shipping & other charges",
+    "discount": "Nota discount",
     "openingAmount": "Owed before Bolusi",
     "subtotal": "Parts",
     "total": "Total",
@@ -372,6 +386,7 @@
       "supplier": "Pick a supplier first.",
       "lines": "Add a part first.",
       "price": "Enter a price for every part.",
+      "discount": "The nota discount cannot be more than the parts.",
       "date": "Enter a valid invoice date.",
       "days": "Enter the days to pay, 1 to 365."
     },
@@ -447,7 +462,8 @@
   },
   "view": {
     "orders": "Orders",
-    "returns": "Returns"
+    "returns": "Returns",
+    "claims": "Ready to claim"
   },
   "return": {
     "title": "Return",
@@ -629,5 +645,108 @@
   "everywhere": {
     "suppliers": "Suppliers",
     "orders": "Orders"
+  },
+  "claim": {
+    "empty": "Nothing is ready to claim.",
+    "emptyHint": "Parts that came faulty from a supplier show here.",
+    "pieces": "{count} pcs",
+    "unknownSupplier": "Supplier not known",
+    "unknownHint": "Pick the supplier when making the return.",
+    "send": "Make return",
+    "all": "See all",
+    "lateAll": "The supplier’s warranty has passed.",
+    "lateSome": "The warranty on some parts has passed.",
+    "reason": "Warranty claim",
+    "chip": {
+      "left": "{count} days left",
+      "today": "Last day today",
+      "tomorrow": "Last day tomorrow",
+      "late": "Past warranty",
+      "until": "Until {date}"
+    },
+    "source": {
+      "repair": "Repair {label}",
+      "sale": "Sale {label}"
+    },
+    "into": "Into Rusak {date}",
+    "fact": {
+      "delivered": "Delivered by supplier",
+      "deadline": "Claim deadline",
+      "into": "Into Rusak",
+      "by": "By",
+      "source": "From",
+      "note": "Note"
+    },
+    "noDeadline": "No deadline",
+    "photo": "Photo of the part",
+    "open": {
+      "repair": "Open repair",
+      "sale": "Open sale"
+    },
+    "message": {
+      "greeting": "Hello {supplier}, we are sending return {number}:",
+      "reason": "Reason: {reason}",
+      "courier": "Courier: {courier}",
+      "resi": "Tracking number: {resi}"
+    },
+    "whatsapp": "Send on WhatsApp",
+    "copy": "Copy message"
+  },
+  "shipping": {
+    "title": "Shipping",
+    "add": "Note shipping",
+    "edit": "Change",
+    "none": "No courier or tracking number yet.",
+    "courier": "Courier",
+    "resi": "Tracking number",
+    "photo": "Photo of the receipt",
+    "photoTake": "Take receipt photo",
+    "photoRetake": "Retake receipt photo",
+    "cost": "Return shipping",
+    "costHint": "Fill in when shipping is paid from a drawer.",
+    "drawer": "Paid from",
+    "save": "Save",
+    "saved": "Shipping saved.",
+    "needPhoto": "Take a photo of the receipt as proof of the shipping cost.",
+    "needSomething": "Fill in the courier, tracking number or a photo.",
+    "kasReason": "Shipping for return {number}",
+    "paidFrom": "Paid from the drawer",
+    "aboveLimit": "Above today’s drawer limit. Record this shipping in Kas.",
+    "mainDrawer": "Main drawer",
+    "resiPhotoOpen": "View receipt photo"
+  },
+  "attention": {
+    "claimSoon": {
+      "value": "{count} pcs"
+    },
+    "unanswered": {
+      "value": "{count} pcs",
+      "sent": "Sent {days} days ago"
+    }
+  },
+  "notaOrder": {
+    "title": "Fill from a nota photo",
+    "start": "Photograph every page of the supplier’s nota.",
+    "take": "Take nota photo",
+    "page": "Page {number}",
+    "removePage": "Remove page {number}",
+    "budget": "This month’s AI limit is used up. Fill the order in by hand.",
+    "later": "The nota is not read yet because the device is offline.",
+    "unavailable": "AI is not available right now. Try again later or fill the order in by hand.",
+    "lines": "Items on the nota",
+    "supplier": "Supplier on the nota: {name}",
+    "notFound": "No item picked yet",
+    "leftOut": "Left out",
+    "pick": "Pick item",
+    "change": "Change",
+    "pickFor": "Item for the nota line: {text}",
+    "leaveOut": "Leave this line out",
+    "apply": "Fill {count} items into the order",
+    "applyNone": "No items to fill yet",
+    "takeFirst": "Take a photo of the nota first.",
+    "kept": "Nota photo: {count} pages",
+    "place": "Order and receive items",
+    "skipped": "{count} nota lines are not ordered.",
+    "lineQty": "On the nota: {text} · {qty} pcs"
   }
 }

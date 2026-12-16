@@ -1,7 +1,7 @@
 // Belanja's Supplier tab on the counter PC, and one supplier opened from it: what this store still has running
 // with them (bills left to pay, orders with parts to come, returns with parts still there) and its
 // credit. A record opens beside the Belanja table; "Pesan barang" starts an order to them.
-import { formatDate, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney, formatPhone, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -76,6 +76,9 @@ export function SupplierStandingDialog({
             ? undefined
             : wholeParts([
                 supplier.phone === null ? null : formatPhone(supplier.phone),
+                supplier.warrantyDays === null
+                  ? null
+                  : tp('purchasing.supplier.warrantyDays', { count: supplier.warrantyDays }),
                 supplier.note,
               ]) || undefined
         }
@@ -231,7 +234,7 @@ function Standing({
               lines={[
                 wholeParts([
                   tp('purchasing.list.parts', { count: order.lineCount }),
-                  formatDate(order.orderedAt ?? order.createdAt),
+                  formatDay(order.orderedAt ?? order.createdAt),
                 ]),
               ]}
               onClick={() => onOpen({ kind: 'order', id: order.id })}
@@ -255,7 +258,7 @@ function Standing({
               lines={[
                 wholeParts([
                   returnProgress(ret),
-                  tp('purchasing.return.sent', { date: formatDate(ret.sentAt) }),
+                  tp('purchasing.return.sent', { date: formatDayInText(ret.sentAt) }),
                 ]),
               ]}
               onClick={() => onOpen({ kind: 'return', id: ret.id })}
@@ -492,7 +495,8 @@ function supplierColumns(): ColumnDef<SupplierRow, unknown>[] {
       header: tp('purchasing.supplier.name'),
       meta: { track: 'minmax(180px, 2fr)' },
       cell: ({ row: { original: row } }) => (
-        <OverflowText text={row.name} className="text-body font-semibold text-text" />
+        // A supplier's whole name ("CV Maju Jaya Elektronik Papua") wraps once before it is cut.
+        <OverflowText text={row.name} lines={2} className="text-body font-semibold text-text" />
       ),
     },
     {

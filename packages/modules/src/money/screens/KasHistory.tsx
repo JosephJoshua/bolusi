@@ -4,7 +4,7 @@
  * with its reason; the books reverse it (money/applier.ts).
  */
 import { useVoidPayment } from '../void-ask.js';
-import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDay, formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Amount,
   AmountRow,
@@ -70,6 +70,7 @@ import { useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
 import { ta } from '../../approvals/i18n.js';
 import { ReceiptThumb } from './KasSteps.js';
+import { paperDate } from '../../screen-kit/paper-dates.js';
 
 export interface KasHistoryProps {
   readonly chrome: ScreenChrome;
@@ -162,7 +163,7 @@ export function KasHistory({
         entry.documentId === null ? null : (whole.customers.get(entry.documentId) ?? null),
       );
     return listDownload(
-      moneySheet(`${tm('money.history.title')} · ${formatDate(day)}`, lineIn),
+      moneySheet(`${tm('money.history.title')} · ${paperDate(day)}`, lineIn),
       async () => {
         if (data.more) whole = await readDayRecords(runtime, day, WHOLE_DAY);
         return viewRows(
@@ -302,7 +303,7 @@ export function KasHistory({
         />
       </View>
       <DayStepper
-        label={day === today ? tm('money.history.today') : formatDate(day)}
+        label={day === today ? tm('money.history.today') : formatDay(day, today)}
         previousLabel={tm('money.history.previousDay')}
         nextLabel={tm('money.history.nextDay')}
         onPrevious={() => goTo(shiftDay(day, -1))}
@@ -490,7 +491,7 @@ export function VoidPaymentStep({
           method,
           // The servisan or sale has its own line below when it opens from here.
           opensDocument(entry, openDocument) ? null : entry.documentLabel,
-          formatDateTime(entry.createdAt),
+          formatDayTime(entry.createdAt),
         ]
           .filter((part) => part !== null && part !== '')
           .join(' · ')}

@@ -347,6 +347,19 @@ export function BillForm({
       </View>
       <View style={styles.field}>
         <TextInput
+          label={tp('purchasing.bill.discount')}
+          value={rupiahFieldText(draft.discount, MAX_BILL_CHARGES)}
+          onChangeText={(text) => {
+            const kept = amountField(text, MAX_BILL_CHARGES);
+            if (kept !== null) onChange({ ...draft, discount: kept });
+          }}
+          keyboardType="number-pad"
+          selectTextOnFocus
+          testID={`${testID}.discount`}
+        />
+      </View>
+      <View style={styles.field}>
+        <TextInput
           label={tp('purchasing.bill.note')}
           value={draft.note}
           onChangeText={(note) => onChange({ ...draft, note })}

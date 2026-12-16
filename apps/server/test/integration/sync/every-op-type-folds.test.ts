@@ -163,6 +163,8 @@ function journey(world: ChainWorld): OpSpec[] {
     userId: world.userId,
     deviceId: world.deviceId,
   });
+  /** The resi of the supplier return: noted on the return, and the proof of its shipping cost. */
+  const resiPhoto: MediaRef = { ...photo(40), sha256: 'e'.repeat(64) };
   const customer = id(1);
   const ticket = id(2);
   const cancelledTicket = id(3);
@@ -267,7 +269,7 @@ function journey(world: ChainWorld): OpSpec[] {
       movement(2, 'inventory.item_taken', { itemId: part, qty: 2, use }),
       {
         ...movement(3, 'inventory.item_put_back', { itemId: part, qty: 1, use }),
-        schemaVersion: 2,
+        schemaVersion: 3,
       },
       {
         type: 'inventory.minimum_set',
@@ -322,7 +324,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type,
       entityType: 'purchasing_bill',
       entityId,
-      schemaVersion: type === 'purchasing.bill_voided' ? 1 : 2,
+      schemaVersion: type === 'purchasing.bill_voided' ? 1 : 3,
       payload,
     });
     // v2: the money side is recorded first, and the payment requires it.
@@ -363,6 +365,7 @@ function journey(world: ChainWorld): OpSpec[] {
       billedOn: 1_726_000_000_000,
       dueOn: 1_727_000_000_000,
       charges: 25_000,
+      discount: 5_000,
       note: null,
       lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 2, unitPrice: 350_000 }],
     };
@@ -385,6 +388,21 @@ function journey(world: ChainWorld): OpSpec[] {
           note: 'Buka jam 9',
           archived: false,
         },
+      },
+      // Seven days of warranty on what it delivers, and a month on this part.
+      {
+        type: 'purchasing.supplier_warranty_set',
+        entityType: 'purchasing_supplier',
+        entityId: supplier,
+        storeId: null,
+        payload: { days: 7 },
+      },
+      {
+        type: 'purchasing.item_warranty_set',
+        entityType: 'purchasing_item_warranty',
+        entityId: part,
+        storeId: null,
+        payload: { days: 30 },
       },
       orderOp('purchasing.order_drafted', order, {
         orderNumber: `PO-${formatTicketNumber(world.deviceId, 1)}`,
@@ -477,7 +495,15 @@ function journey(world: ChainWorld): OpSpec[] {
         type: 'inventory.stock_damaged',
         entityType: 'inventory_movement',
         entityId: id(0x605),
-        payload: { itemId: part, qty: 1, note: 'Layar bergaris' },
+        schemaVersion: 2,
+        payload: { itemId: part, qty: 1, note: 'Layar bergaris', cause: 'store' },
+      },
+      // The owner's word: it came faulty from the supplier.
+      {
+        type: 'inventory.rusak_cause_changed',
+        entityType: 'inventory_movement',
+        entityId: id(0x605),
+        payload: { cause: 'supplier' },
       },
       {
         type: 'inventory.rusak_restored',
@@ -645,6 +671,12 @@ function journey(world: ChainWorld): OpSpec[] {
             label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
           },
         },
+      },
+      {
+        type: 'purchasing.return_tracked',
+        entityType: 'purchasing_return_tracking',
+        entityId: id(0x630),
+        payload: { courier: 'JNE', resi: 'JP1234567890', photo: resiPhoto },
       },
       {
         type: 'purchasing.return_settled',
@@ -1556,6 +1588,25 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       schemaVersion: 3,
     },
+    // The return's shipping, paid from the drawer with the resi as its proof.
+    {
+      ...money('money.cash_moved', 0x4a0, {
+        kind: 'expense',
+        amount: 25_000,
+        reason: 'Ongkir retur',
+        account: null,
+        category: 'transport',
+        receipt: resiPhoto,
+        shippingOfReturn: id(0x630),
+      }),
+      schemaVersion: 4,
+    },
+    {
+      type: 'purchasing.return_shipping_paid',
+      entityType: 'purchasing_return_shipping',
+      entityId: id(0x4a0),
+      payload: { returnId: id(0x630), amount: 25_000, drawer: 'cash' },
+    },
     {
       ...money('money.cash_moved', 0x40e, {
         kind: 'income',
@@ -1668,6 +1719,19 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'pay_attendance',
       entityId: id(0xa7c),
       payload: { kind: 'in', photo: photo(40) },
+    },
+    // Leave for a colleague, then taken away.
+    {
+      type: 'pay.leave_recorded',
+      entityType: 'pay_leave',
+      entityId: id(0xa7d),
+      payload: { userId: ASKER, kind: 'sakit', fromDay: '2026-12-14', days: 2, note: null },
+    },
+    {
+      type: 'pay.leave_voided',
+      entityType: 'pay_leave',
+      entityId: id(0xa7d),
+      payload: {},
     },
     {
       type: 'money.kasbon_granted',
@@ -2187,6 +2251,7 @@ function journey(world: ChainWorld): OpSpec[] {
     }),
     {
       type: 'inventory.item_sale_reversed',
+      schemaVersion: 2,
       entityType: 'inventory_movement',
       entityId: id(0x95b),
       payload: {
@@ -2215,7 +2280,9 @@ function journey(world: ChainWorld): OpSpec[] {
           id: id(0x95d),
           label: `J-${formatTicketNumber(world.deviceId, 1)}`,
         },
+        cause: 'supplier',
       },
+      schemaVersion: 2,
     },
     // A second sale of one more, then taken back the same day (Batalkan penjualan): the piece
     // returns and the charge comes off sales revenue, leaving the cash as money to give back.
@@ -2279,6 +2346,7 @@ function journey(world: ChainWorld): OpSpec[] {
     }),
     {
       type: 'inventory.item_sale_reversed',
+      schemaVersion: 2,
       entityType: 'inventory_movement',
       entityId: id(0x954),
       payload: {
@@ -2818,11 +2886,13 @@ test('every report agrees with the others on the folded journey, and each figure
 
 /**
  * Records another store's owner may change from their own store: the business's part catalogue and
- * supplier list are shared by every store, and the fold bookkeeping moves with any accepted op.
+ * supplier list are shared by every store (with the warranty days a supplier gives, on its own row
+ * or for one part), and the fold bookkeeping moves with any accepted op.
  */
 const SHARED_ACROSS_STORES = new Set([
   'projection_watermarks',
   'purchasing_suppliers',
+  'purchasing_item_warranties',
   'purchasing_supplier_words',
 ]);
 /** The log and the device directory, which every push writes. */

@@ -2,7 +2,7 @@
 // counter sees at a glance that the phone came back under warranty, or that this is a regular.
 //
 // Platform-free, so the phone and the counter PC list the same rows with the same words.
-import { formatDate, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 
 import { amountOwed, ticketStatus } from './flows.js';
 import { statusLabel } from './labels.js';
@@ -39,7 +39,7 @@ export function pastRepairLine(row: TicketSummaryRow): PastRepairLine {
     // line of its own, so a wrap never starts a line with "·".
     detail: [
       joinFactsWhole([
-        formatDate(row.createdAt),
+        formatDay(row.createdAt),
         keepCodeWhole(row.ticketNumber),
         // A cancelled phone that went home says it was cancelled, not only "Sudah diambil".
         ...(row.location === 'returned' && row.outcome === 'cancelled'

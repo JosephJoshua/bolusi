@@ -1,19 +1,19 @@
 // Riwayat penjualan on the counter PC: the store's sales one day at a time in the shared table
 // (search, sort, columns, paging, "Unduh Excel"). A sale picked in the table opens beside it with
 // what was sold and how it was paid, and its receipt to print again or send.
-import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDayInText, formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
+  type ColumnDef,
+  type Crumb,
   IconButton,
   Menu,
+  type MenuItem,
   OverflowText,
   PageHeader,
   SearchField,
   StatePanel,
-  type ColumnDef,
-  type Crumb,
-  type MenuItem,
 } from '@bolusi/ui-web';
 import {
   Ban,
@@ -264,7 +264,7 @@ export function SalesHistoryPage({
               >
                 {tsales('sales.history.foundOn', {
                   number: elsewhere.saleNumber,
-                  date: formatDate(elsewhere.soldAt),
+                  date: formatDayInText(elsewhere.soldAt),
                 })}
               </span>
             ) : (
@@ -393,7 +393,7 @@ function SalePane({
     receipt.bonDueAt === null
       ? null
       : tsales(receipt.bonDueAt < now() ? 'sales.customerList.overdue' : 'sales.customerList.due', {
-          date: formatDate(receipt.bonDueAt),
+          date: formatDayInText(receipt.bonDueAt),
         });
   const pane = `${testId}.sale`;
   const giveBack = cancel.giveBack;
@@ -465,7 +465,7 @@ function SalePane({
           </h2>
           {sale === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
-              {formatDateTime(sale.soldAt)}
+              {formatDayTime(sale.soldAt, now())}
               <br />
               {receipt.customerId === null || onOpenCustomer === undefined ? (
                 saleWhoLine(sale)
@@ -496,7 +496,8 @@ function SalePane({
         {more.length === 0 ? null : (
           <Menu
             trigger={
-              <IconButton
+              <Button
+                size="sm"
                 icon={Ellipsis}
                 label={tsales('sales.history.actions')}
                 data-testid={`${pane}.more`}
@@ -665,7 +666,7 @@ function SalePane({
                   {/* Part of the bon above, never a third payment beside the till's. */}
                   <span className="text-small text-text-muted">
                     {tsales('sales.history.detail.bonPaid', {
-                      date: formatDate(payment.at),
+                      date: formatDayInText(payment.at),
                       method: payment.method,
                     })}
                   </span>
@@ -700,7 +701,7 @@ function SalePane({
                 >
                   <span className="text-body text-text">
                     {tsales('sales.history.detail.refunded', {
-                      date: formatDate(refund.at),
+                      date: formatDayInText(refund.at),
                       method: refund.method,
                     })}
                   </span>
@@ -723,7 +724,7 @@ function SalePane({
                     <div className="min-w-0 flex-1">
                       <div className="text-body text-text">{returnByLine(row)}</div>
                       <div className="text-small text-text-muted">
-                        {formatDateTime(row.at)}
+                        {formatDayTime(row.at)}
                         <br />
                         {row.reason}
                         {row.lines.map((line) => (
@@ -760,7 +761,7 @@ function SalePane({
                       {row.byName === null
                         ? tsales('sales.claim.byLineUnknown')
                         : tsales('sales.claim.byLine', { name: row.byName })}
-                      {` · ${formatDateTime(row.at)}`}
+                      {` · ${formatDayTime(row.at)}`}
                       <br />
                       {tsales('sales.claim.reasonLine', { reason: row.reason })}
                     </span>

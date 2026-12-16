@@ -20,9 +20,11 @@ import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
+import { NotaOrderDialog } from './NotaOrderDialog.js';
 import { NotaReview } from './nota-review.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm, useVoidReceipt } from '../actions.js';
+import { MAX_WARRANTY_DAYS } from '../claims/claimable.js';
 import {
   MAX_LINE_QTY,
   MAX_PURCHASING_NOTE,
@@ -30,6 +32,7 @@ import {
   MAX_SUPPLIER_PHONE,
 } from '../constants.js';
 import { tp } from '../i18n.js';
+import { fillOrderFromNota, useNotaOrderOffered } from '../nota-order-fill.js';
 import {
   EMPTY_ORDER,
   addLine,
@@ -37,6 +40,7 @@ import {
   orderMissing,
   draftChanged,
   draftOf,
+  fromNota,
   receiptChoiceLabel,
   receiptItemsLine,
   receiveHint,
@@ -70,8 +74,8 @@ export interface OrderDialogProps {
   /** A new order filled in elsewhere (Tanya AI), to check and place. */
   readonly start?: OrderDraft | undefined;
   readonly onClose: () => void;
-  /** Saved: placed, or kept as a draft. */
-  readonly onDone: (orderId: string, placed: boolean) => void;
+  /** Saved: placed, or kept as a draft; `receive` when it was read from a nota and goes on to Terima barang. */
+  readonly onDone: (orderId: string, placed: boolean, receive: boolean) => void;
 }
 
 /**
@@ -84,12 +88,18 @@ export function OrderDialog({
   onClose,
   onDone,
 }: OrderDialogProps): React.JSX.Element {
-  const { runner, save: saveOrder } = useSaveOrder(order?.id, onDone);
   const start = order === undefined ? (filled ?? EMPTY_ORDER) : draftOf(order);
   const [draft, setDraft] = useState<OrderDraft>(start);
+  const { runner, save: saveOrder } = useSaveOrder(order?.id, (orderId, placed) =>
+    onDone(orderId, placed, placed && fromNota(draft)),
+  );
   const [addingSupplier, setAddingSupplier] = useState(false);
   // A part searched for and not on the list yet: added to it here, then to the order.
   const [addingPart, setAddingPart] = useState<string | null>(null);
+  const [readingNota, setReadingNota] = useState(false);
+  // Offered on a new order only: a draft was typed before its goods came.
+  const notaOffered = useNotaOrderOffered() && order === undefined;
+  const nota = fromNota(draft);
   const addsParts = useInventoryRuntime().hasPermission(INVENTORY_PERMISSION.manageItems);
   const [reloadNonce, setReloadNonce] = useState(0);
   const testId = 'purchasing.desk.form';
@@ -111,18 +121,40 @@ export function OrderDialog({
         dirty={draftChanged(draft, start)}
         discard={discardCopy()}
         onClose={onClose}
-        submitLabel={tp('purchasing.action.place')}
+        // Goods on a nota are already here: the order is placed and goes straight to Terima barang.
+        submitLabel={tp(nota ? 'purchasing.notaOrder.place' : 'purchasing.action.place')}
         onSubmit={() => save(true)}
         submitDisabled={!ready}
         hint={missing === null ? null : tp(missing)}
-        secondary={{
-          label: tp('purchasing.action.saveDraft'),
-          onClick: () => save(false),
-          testId: `${testId}.saveDraft`,
-        }}
+        secondary={
+          nota
+            ? undefined
+            : {
+                label: tp('purchasing.action.saveDraft'),
+                onClick: () => save(false),
+                testId: `${testId}.saveDraft`,
+              }
+        }
         size="lg"
         testId={testId}
       >
+        {notaOffered ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              label={tp('purchasing.receive.nota.take')}
+              icon={Camera}
+              variant="secondary"
+              size="sm"
+              onClick={() => setReadingNota(true)}
+              data-testid={`${testId}.fromNota`}
+            />
+            {nota ? (
+              <p className="text-small text-text-muted" data-testid={`${testId}.notaKept`}>
+                {tp('purchasing.notaOrder.kept', { count: draft.notaPhotos?.length ?? 0 })}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <div>
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-small font-semibold text-text">{tp('purchasing.form.supplier')}</p>
@@ -234,6 +266,16 @@ export function OrderDialog({
           data-testid={`${testId}.note`}
         />
       </TaskDialog>
+      {readingNota ? (
+        <NotaOrderDialog
+          supplierId={draft.supplierId}
+          onClose={() => setReadingNota(false)}
+          onDone={(read) => {
+            setReadingNota(false);
+            setDraft((now) => fillOrderFromNota(now, read));
+          }}
+        />
+      ) : null}
       {addingSupplier ? (
         <SupplierDialog
           onClose={() => setAddingSupplier(false)}
@@ -405,6 +447,7 @@ export function SupplierDialog({
     note,
     setNote,
     details,
+    warranty,
     changed,
     save,
     archiveCopy,
@@ -424,7 +467,9 @@ export function SupplierDialog({
         onClose={onClose}
         submitLabel={tp('purchasing.supplier.save')}
         onSubmit={() => save(supplier?.archived ?? false)}
-        submitDisabled={details.name === '' || (supplier !== undefined && !changed)}
+        submitDisabled={
+          details.name === '' || (supplier !== undefined && !changed) || warranty?.invalid === true
+        }
         hint={details.name === '' ? tp('purchasing.supplier.nameFirst') : null}
         // Back in use is a second way to finish; archiving is set apart in red, and asks first.
         secondary={
@@ -466,6 +511,21 @@ export function SupplierDialog({
           maxLength={MAX_SUPPLIER_PHONE}
           data-testid={`${testId}.phone`}
         />
+        {warranty === null ? null : (
+          <TextField
+            label={tp('purchasing.supplier.warranty')}
+            value={warranty.text}
+            onChange={(event) => warranty.setText(event.target.value)}
+            inputMode="numeric"
+            placeholder={tp('purchasing.supplier.warrantyNone')}
+            error={
+              warranty.invalid
+                ? tp('purchasing.supplier.warrantyTooLong', { max: MAX_WARRANTY_DAYS })
+                : undefined
+            }
+            data-testid={`${testId}.warranty`}
+          />
+        )}
         <TextArea
           label={tp('purchasing.supplier.note')}
           value={note}

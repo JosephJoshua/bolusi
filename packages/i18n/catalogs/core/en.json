@@ -32,7 +32,25 @@
     "hoursAgo": "{count, plural, one {# hour ago} other {# hours ago}}",
     "daysAgo": "{count, plural, one {# day ago} other {# days ago}}",
     "durationSeconds": "{count, plural, one {# second} other {# seconds}}",
-    "durationMinutes": "{count, plural, one {# minute} other {# minutes}}"
+    "durationMinutes": "{count, plural, one {# minute} other {# minutes}}",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "tomorrow": "Tomorrow",
+    "dayTime": "{day} {time}",
+    "month": {
+      "m01": "Jan",
+      "m02": "Feb",
+      "m03": "Mar",
+      "m04": "Apr",
+      "m05": "May",
+      "m06": "Jun",
+      "m07": "Jul",
+      "m08": "Aug",
+      "m09": "Sep",
+      "m10": "Oct",
+      "m11": "Nov",
+      "m12": "Dec"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -87,6 +105,7 @@
     "DEVICE_NOT_ENROLLED": "This device isn’t enrolled yet. Enroll it first.",
     "USER_DEACTIVATED": "Your account has been deactivated. Contact the store owner.",
     "PIN_RATE_LIMITED": "Too many wrong PIN tries. Wait a moment, then try again.",
+    "PIN_NOT_SET": "You don’t have a PIN yet. Ask the owner to make one for you, then try again.",
     "PIN_LOCKED": "PIN locked. Ask the store owner to unlock it or set a new PIN.",
     "LAST_ADMIN_PROTECTED": "Not allowed. There must always be at least one active main owner.",
     "ROLE_IN_USE": "This role is still assigned to users, so it can’t be removed yet. Unassign it from everyone first.",

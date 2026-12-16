@@ -5,7 +5,7 @@
  */
 import { recordPress, type RecordOpener } from '../../screen-kit/record-opener.js';
 import { useDoneNote } from '../../screen-kit/index.js';
-import { formatDateTime, joinFactsWhole, t } from '@bolusi/i18n';
+import { formatDayTime, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -49,6 +49,8 @@ import { PartCost } from './PartCost.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
 import { ProductOptions } from './ProductOptions.js';
 import { reorderChip, reorderLines, useItemReorder } from '../reorder-view.js';
+import { useSetsItemWarranty } from '../../purchasing/claims/item-warranty.js';
+import { SupplierWarrantyRow, SupplierWarrantySheet } from './SupplierWarranty.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import type { PriceEdit } from '../../sales/item-prices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
@@ -117,6 +119,10 @@ export function PartDetail({
   const [editingPack, setEditingPack] = useState(false);
   const reorderQuery = useItemReorder(itemId);
   const reorder = reorderQuery.status === 'ready' ? reorderQuery.data : null;
+  const setsWarranty = useSetsItemWarranty();
+  const [editingWarranty, setEditingWarranty] = useState<{ readonly days: number | null } | null>(
+    null,
+  );
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
   const archive = useArchiveItem((archived) =>
     setDone(archived ? 'inventory.done.archived' : 'inventory.done.restored'),
@@ -197,6 +203,18 @@ export function PartDetail({
             }}
             onClose={() => setEditingReorder(false)}
             testID={`${testID}.reorderSheet`}
+          />
+        ) : editingWarranty !== null && part !== undefined ? (
+          <SupplierWarrantySheet
+            itemId={part.id}
+            name={part.name}
+            days={editingWarranty.days}
+            onDone={() => {
+              setEditingWarranty(null);
+              setDone('inventory.supplierWarranty.saved');
+            }}
+            onClose={() => setEditingWarranty(null)}
+            testID={`${testID}.supplierWarrantySheet`}
           />
         ) : editingPack && part !== undefined ? (
           <ItemPackSheet
@@ -322,6 +340,14 @@ export function PartDetail({
                       <Text style={styles.minimumSource}>{ti('inventory.pack.label')}</Text>
                     </View>
                   </InlineAction>
+                  {setsWarranty ? (
+                    <SupplierWarrantyRow
+                      itemId={row.id}
+                      editable={!row.archived}
+                      onEdit={(days) => setEditingWarranty({ days })}
+                      testID={`${testID}.supplierWarranty`}
+                    />
+                  ) : null}
                   {below || low || row.archived ? (
                     <View style={styles.chips}>
                       {below ? (
@@ -426,7 +452,7 @@ export function PartDetail({
                       key: movement.id,
                       title: movementLine(movement),
                       meta: joinFactsWhole(
-                        [formatDateTime(movement.at), movement.userName].filter(
+                        [formatDayTime(movement.at), movement.userName].filter(
                           (part) => part !== null,
                         ),
                       ),

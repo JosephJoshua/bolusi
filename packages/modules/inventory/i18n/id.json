@@ -43,7 +43,8 @@
     "itemSaleReversed": "Barang kembali dari penjualan",
     "itemWarrantySwapped": "Ganti barang garansi",
     "barcodeAssigned": "Barcode toko diberikan",
-    "itemPackSet": "Satuan beli diatur"
+    "itemPackSet": "Satuan beli diatur",
+    "rusakCauseChanged": "Penyebab rusak diubah"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -106,7 +107,8 @@
     "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya.",
     "barcodeNotShops": "Kode ini bukan barcode toko untuk barang ini.",
     "hasBarcode": "Barang ini sudah memiliki barcode.",
-    "notInStock": "Belum semua barang masuk ke stok."
+    "notInStock": "Belum semua barang masuk ke stok.",
+    "notIntoRusak": "Catatan masuk Rusak ini tidak ditemukan."
   },
   "list": {
     "requested": "{count} sudah diminta",
@@ -116,11 +118,11 @@
     "clearSearch": "Hapus pencarian",
     "emptyHint": "Barang yang ditambahkan akan muncul di sini.",
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
-    "noBelowZero": "Tidak ada stok minus.",
+    "noBelowZero": "Tidak ada stok di bawah 0.",
     "noArchived": "Belum ada barang yang diarsipkan.",
     "stock": "Stok",
     "stockCount": "Stok: {count}",
-    "belowZero": "Stok minus",
+    "belowZero": "Stok di bawah 0",
     "archived": "Diarsipkan",
     "noOutOfStock": "Tidak ada stok habis.",
     "noFilterMatches": "Tidak ada barang yang cocok dengan filter ini.",
@@ -141,7 +143,7 @@
   "filter": {
     "active": "Semua",
     "low": "Perlu dipesan",
-    "belowZero": "Stok minus",
+    "belowZero": "Stok di bawah 0",
     "archived": "Diarsipkan",
     "outOfStock": "Stok habis"
   },
@@ -869,7 +871,16 @@
       "save": "Kembalikan",
       "action": "Kembalikan dari Rusak",
       "done": "Barang dikembalikan ke stok."
-    }
+    },
+    "causeLabel": "Penyebab rusak",
+    "causeSupplier": "Cacat dari supplier",
+    "causeSupplierHint": "Dapat diklaim ke supplier",
+    "causeStore": "Rusak di toko",
+    "causeStoreHint": "Tidak dapat diklaim",
+    "causeHint": "Pilih penyebab rusak terlebih dahulu.",
+    "causeUnknown": "Penyebab belum diisi",
+    "causeChange": "Ubah penyebab",
+    "causeChanged": "Penyebab rusak diubah."
   },
   "many": {
     "move": "Pindahkan kategori",
@@ -1233,5 +1244,16 @@
     "saved": "Pemesanan disimpan.",
     "orderAll": "Pesan semua",
     "neverState": "Tidak dipesan lagi"
+  },
+  "supplierWarranty": {
+    "label": "Garansi supplier",
+    "days": "{count} hari",
+    "follows": "Mengikuti supplier",
+    "edit": "Ubah",
+    "unit": "hari",
+    "hint": "Kosongkan agar mengikuti garansi supplier.",
+    "tooLong": "Paling lama {max} hari.",
+    "save": "Simpan",
+    "saved": "Garansi supplier disimpan."
   }
 }

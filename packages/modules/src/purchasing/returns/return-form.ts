@@ -2,7 +2,7 @@
 // written, how a return reads in the list, and what settling some of it offers. The commands and
 // rules judge the result again; these only keep the screens from offering what they would refuse.
 // Platform-free and pure.
-import { formatDateTime } from '@bolusi/i18n';
+import { formatDayTime, formatDayTimeInText } from '@bolusi/i18n';
 
 import type { StockPlace } from '../../inventory/constants.js';
 import { parseRupiah } from '../../shared/rupiah.js';
@@ -11,6 +11,7 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderLineRow } from '../queries.js';
 import { wholeParts } from '../payments/pay-form.js';
 import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from './queries.js';
+import { returnStage } from './machine.js';
 import type { ReturnLineState } from './state.js';
 
 // ── writing a return ───────────────────────────────────────────────────────────────────────────
@@ -206,14 +207,14 @@ export function returnChip(row: Pick<ReturnRow, 'open'>): {
   readonly icon: 'pending' | 'check';
   readonly tone: 'neutral' | 'success';
 } {
-  return row.open > 0
+  return returnStage(row) === 'out'
     ? { key: 'purchasing.return.stage.open', icon: 'pending', tone: 'neutral' }
     : { key: 'purchasing.return.stage.settled', icon: 'check', tone: 'success' };
 }
 
 /** "3 pcs" once settled; "2 dari 3 masih di supplier" while some are out. */
 export function returnProgress(row: Pick<ReturnRow, 'sent' | 'open'>): string {
-  return row.open === 0
+  return returnStage(row) === 'settled'
     ? tp('purchasing.return.parts', { count: row.sent })
     : tp('purchasing.return.progress', { open: row.open, sent: row.sent });
 }
@@ -326,7 +327,7 @@ export function creditWho(credit: ReturnCreditRow): string {
     key: 'purchasing.return.creditRecorded' | 'purchasing.return.creditVoidedBy',
     name: string | null,
     at: number,
-  ) => (name === null ? formatDateTime(at) : tp(key, { name, date: formatDateTime(at) }));
+  ) => (name === null ? formatDayTime(at) : tp(key, { name, date: formatDayTimeInText(at) }));
   return wholeParts([
     who('purchasing.return.creditRecorded', credit.createdByName, credit.createdAt),
     who('purchasing.return.creditVoidedBy', credit.voidedByName, credit.voidedAt ?? 0),

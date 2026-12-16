@@ -13,7 +13,9 @@
 // The fold keeps what the stock is worth in whole rupiah, exactly, beside how many pieces it holds
 // (owner decision 2026-12-10: totals match the bill to the rupiah). A priced receipt adds what it
 // cost in all (`totalCost`, or its price a piece times its pieces); with nothing (or less than
-// nothing) on hand, or no average yet, its price becomes the average. Pieces leave and come back at
+// nothing) on hand, or no average yet, its price becomes the average; pieces sold or used below
+// zero then cost that price, and what it differs from the average they left at is `repriced`
+// (Laba rugi counts it, so Neraca and Laba rugi still agree). Pieces leave and come back at
 // the average, and the last ones out take what is left, so 3 parts bought for Rp 2.660.000 leave as
 // 886.667 + 886.667 + 886.666. Only a priced receipt moves the average: the worth over the pieces,
 // rounded half up. A receipt with no price yet adds stock at the average, and says so: the
@@ -78,6 +80,14 @@ export interface CostFold {
    * have held a take another phone made before it.
    */
   readonly counts: ReadonlyMap<string, number>;
+  /**
+   * Priced receipts that came in with the stock at or below zero, by id: what the pieces that had
+   * left below zero cost at this price, less what they left at (negative when they cost more). Those
+   * pieces were counted at the average when they left; the receipt finally says what they cost.
+   * Also frozen sends (a Kiriman, a supplier return) whose pieces took more or less of the stock's
+   * worth than their frozen cost: the difference, while `moved` holds the frozen worth they carry.
+   */
+  readonly repriced: ReadonlyMap<string, number>;
 }
 
 /** total ÷ pieces in whole rupiah, half up, in integers. */
@@ -92,6 +102,17 @@ export function shareOf(total: number, part: number, whole: number): number {
   // Floor division, also below zero (stock worth less than nothing is not kept, but stays exact).
   const quotient = doubled / divisor;
   return Number(doubled % divisor < 0n ? quotient - 1n : quotient);
+}
+
+/**
+ * What `pieces` of `whole` pieces worth `total` cost, taken after `taken` of them already went, in
+ * whole rupiah: slices taken one after another and what is still left
+ * (`shareOf(total, whole - taken, whole)`) add up to the total exactly.
+ */
+export function sliceOf(total: number, whole: number, taken: number, pieces: number): number {
+  const from = Math.max(0, whole - taken);
+  const to = Math.max(0, from - pieces);
+  return shareOf(total, from, whole) - shareOf(total, to, whole);
 }
 
 /**
@@ -133,6 +154,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
   const moved = new Map<string, number | null>();
   const worth = new Map<string, number>();
   const counts = new Map<string, number>();
+  const repriced = new Map<string, number>();
   /**
    * The worth `pieces` more (or, below zero, fewer) pieces add at the average, out of `onHand`.
    * The last pieces out take all the worth that is left, so nothing is lost to rounding.
@@ -167,19 +189,21 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
         break;
       }
       case 'sent': {
-        // A Kiriman leaves at the cost the server froze when it was sent (transfers/sources.ts),
-        // which is what the receiving store took it in at: a movement that synced late before it
-        // moves neither side. The last pieces out take what is left; the worth never goes below 0.
+        // A Kiriman or a supplier return leaves at the cost the server froze when it was sent
+        // (system-cost.ts): what the receiving store took it in at, or what refused and replaced
+        // parts come back at. A movement that synced late, or a price learned late, before it moves
+        // neither side. The last pieces out take what is left; the worth never goes below 0.
+        // What they take past (or short of) their frozen worth is a price difference, counted
+        // (`repriced`): the pieces carry only their frozen worth to the other store or supplier.
         // Unfrozen, it leaves at the average.
         move(movement);
         const after = total();
         if (movement.unitCost !== null && average !== null) {
-          const change =
-            after <= 0
-              ? -value + after * average
-              : Math.max((after - onHand) * movement.unitCost, -value);
+          const frozen = (after - onHand) * movement.unitCost;
+          const change = after <= 0 ? -value + after * average : Math.max(frozen, -value);
           value += change;
-          moved.set(movement.id, change);
+          moved.set(movement.id, frozen);
+          if (change !== frozen) repriced.set(movement.id, change - frozen);
           if (after > 0) average = roundedAverage(value, after);
         } else {
           shift(movement, after - onHand, onHand);
@@ -218,6 +242,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
                 ? after * movement.unitCost
                 : shareOf(cost, after, movement.qty);
           moved.set(movement.id, now - value);
+          if (onHand <= 0 && now - value !== cost) repriced.set(movement.id, now - value - cost);
           value = now;
           average = movement.unitCost;
         } else {
@@ -237,7 +262,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
     at.set(movement.id, average);
     worth.set(movement.id, value);
   }
-  return { average, value, unpriced, at, moved, worth, counts };
+  return { average, value, unpriced, at, moved, worth, counts, repriced };
 }
 
 /**

@@ -1,5 +1,6 @@
 // A cancel or a return asked of an owner or Manajer and still waiting, or turned down: a banner
 // over the dialog or the sale. A return's asker takes it back from under the words.
+import { Clock } from 'lucide-react';
 import { t } from '@bolusi/i18n';
 import { Banner, Button, ConfirmDialog } from '@bolusi/ui-web';
 
@@ -31,7 +32,8 @@ function AskStatus({
     return (
       <div data-testid={testId}>
         <Banner
-          tone="info"
+          tone="warning"
+          icon={Clock}
           message={copy.waiting}
           footer={
             onWithdraw === undefined ? undefined : (

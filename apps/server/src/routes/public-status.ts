@@ -27,6 +27,7 @@ import { Hono } from 'hono';
 
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
+import { statusExplanation } from '../ai/status-text.js';
 import { ApiError } from '../errors.js';
 import { enforceBucket } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
@@ -65,7 +66,9 @@ async function findLink(deps: ServerDeps, c: Context<AppEnv>, bucket: string, pe
   return link;
 }
 
-async function readStatus(db: TenantDb, link: Link, now: number): Promise<PublicRepairStatus> {
+type Found = Extract<Awaited<ReturnType<typeof readCustomerStatus>>, { kind: 'found' }>;
+
+async function readStatus(db: TenantDb, link: Link, now: number): Promise<Found> {
   const store = await db
     .selectFrom('stores')
     .select('name')
@@ -79,15 +82,29 @@ async function readStatus(db: TenantDb, link: Link, now: number): Promise<Public
   );
   if (read.kind === 'missing') throw new ApiError('NOT_FOUND');
   if (read.kind === 'ended') throw new ApiError('NOT_FOUND', { reason: 'ended' });
-  return read.status;
+  return read;
+}
+
+/**
+ * The page with the technician's note in plain words, when there is one (ai/status-text.ts). It
+ * is looked up outside the read's own transaction, so a model's wait never holds one open.
+ */
+async function explained(
+  deps: ServerDeps,
+  link: Link,
+  read: Found,
+  mayWrite: boolean,
+): Promise<PublicRepairStatus> {
+  const explanation = await statusExplanation(deps, link, read.note, mayWrite);
+  return explanation === null ? read.status : { ...read.status, explanation };
 }
 
 export function createPublicStatusRouter(deps: ServerDeps) {
   return new Hono<AppEnv>()
     .get('/:code', async (c) => {
       const link = await findLink(deps, c, 'status', PUBLIC_STATUS_IP_PER_MINUTE);
-      const status = await deps.forTenant(link.tenantId, (db) => readStatus(db, link, deps.now()));
-      return c.json<PublicRepairStatus>(status);
+      const read = await deps.forTenant(link.tenantId, (db) => readStatus(db, link, deps.now()));
+      return c.json<PublicRepairStatus>(await explained(deps, link, read, true));
     })
     .post('/:code/prices/:lineId', zJson(zPublicPriceAnswer), async (c) => {
       const link = await findLink(deps, c, 'status-answer', PUBLIC_PRICE_ANSWER_IP_PER_MINUTE);
@@ -148,6 +165,7 @@ export function createPublicStatusRouter(deps: ServerDeps) {
       deps.deliveryDispatcher.dispatch(() =>
         sendPriceAnswered(deps.pushDelivery, { tenantId, storeId, ticketId, userIds: tell }),
       );
-      return c.json<PublicRepairStatus>(status);
+      // The kept explanation rides along; an answer never waits for a new one to be written.
+      return c.json<PublicRepairStatus>(await explained(deps, link, status, false));
     });
 }

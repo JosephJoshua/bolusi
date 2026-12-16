@@ -1,7 +1,7 @@
 // Supplier bills on the counter PC, for whoever reads them: the bill open beside the Tagihan list,
 // an order's bills in its pane, and the dialogs that record, correct or void one. The form's state
 // and checks are the phone's (`bills/bill-form`).
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -123,11 +123,11 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
             title={tp('purchasing.bill.statusLate')}
           >
             <TriangleAlert size={16} role="img" aria-label={tp('purchasing.bill.statusLate')} />
-            {formatDate(row.dueOn!)}
+            {formatDay(row.dueOn!)}
           </span>
         ) : (
           <span className="tabular whitespace-nowrap text-body text-text">
-            {row.dueOn === null ? tp('purchasing.bill.noDue') : formatDate(row.dueOn)}
+            {row.dueOn === null ? tp('purchasing.bill.noDue') : formatDay(row.dueOn)}
           </span>
         );
       },
@@ -421,10 +421,10 @@ function BillBody({
             {bill.voidedAt === null ? null : (
               <p className="text-small text-text-muted">
                 {bill.voidedByName === null
-                  ? tp('purchasing.bill.voided', { date: formatDateTime(bill.voidedAt) })
+                  ? tp('purchasing.bill.voided', { date: formatDayTimeInText(bill.voidedAt) })
                   : tp('purchasing.bill.voidedBy', {
                       name: bill.voidedByName,
-                      date: formatDateTime(bill.voidedAt),
+                      date: formatDayTimeInText(bill.voidedAt),
                     })}
               </p>
             )}
@@ -453,14 +453,20 @@ function BillBody({
           ))}
         </ul>
         <dl className="mt-2 flex flex-col gap-1">
-          {bill.charges === 0 || bill.lines.length < 2 ? null : (
-            <TotalLine label={tp('purchasing.bill.subtotal')} value={bill.total - bill.charges} />
+          {(bill.charges === 0 && bill.discount === 0) || bill.lines.length < 2 ? null : (
+            <TotalLine
+              label={tp('purchasing.bill.subtotal')}
+              value={bill.total - bill.charges + bill.discount}
+            />
           )}
           {bill.charges === 0 ? null : (
             <TotalLine
               label={tp(bill.opening ? 'purchasing.bill.openingAmount' : 'purchasing.bill.charges')}
               value={bill.charges}
             />
+          )}
+          {bill.discount === 0 ? null : (
+            <TotalLine label={tp('purchasing.bill.discount')} value={-bill.discount} />
           )}
           {/* The total gets the line above it, as on the phone. */}
           <div className="mt-1 border-t border-border pt-2">
@@ -491,10 +497,10 @@ function BillBody({
       </Section>
       <p className="text-small text-text-muted">
         {bill.createdByName === null
-          ? tp('purchasing.bill.recordedAt', { date: formatDate(bill.createdAt) })
+          ? tp('purchasing.bill.recordedAt', { date: formatDayInText(bill.createdAt) })
           : tp('purchasing.bill.recorded', {
               name: bill.createdByName,
-              date: formatDate(bill.createdAt),
+              date: formatDayInText(bill.createdAt),
             })}
       </p>
     </>
@@ -882,7 +888,17 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
           max={MAX_BILL_CHARGES}
           testId={`${testId}.charges`}
         />
-        <div className="flex items-end justify-between gap-4 pb-2" data-testid={`${testId}.total`}>
+        <PriceField
+          label={tp('purchasing.bill.discount')}
+          value={draft.discount}
+          onChange={(discount) => setDraft({ ...draft, discount })}
+          max={MAX_BILL_CHARGES}
+          testId={`${testId}.discount`}
+        />
+        <div
+          className="flex items-baseline justify-end gap-4 border-t border-border pr-3 pt-3 sm:col-span-2"
+          data-testid={`${testId}.total`}
+        >
           <span className="text-body font-semibold text-text">{tp('purchasing.bill.total')}</span>
           <span className="tabular text-title font-bold text-text">
             {formatMoney(draftTotal(draft))}

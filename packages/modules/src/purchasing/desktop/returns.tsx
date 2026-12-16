@@ -1,7 +1,7 @@
 // Supplier returns on the counter PC: the Retur table, a return open beside it, and its tasks as
 // dialogs (send parts back, record what the supplier did). The forms' state and checks are the
 // phone's (returns/return-form, actions).
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatDayTime, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -65,6 +65,8 @@ import {
   creditWho,
 } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { ReturnShippingBlock } from './claims.js';
+import { returnAllows, returnStage } from '../returns/machine.js';
 import { STAGE_ICON } from './stage.js';
 
 /** The credit choice that lowers no bill: held as the supplier's credit. */
@@ -103,7 +105,7 @@ export function returnColumns(): ColumnDef<ReturnRow, unknown>[] {
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <RecordNumber value={row.returnNumber} />
-          <span className="tabular text-small text-text-muted">{formatDate(row.sentAt)}</span>
+          <span className="tabular text-small text-text-muted">{formatDay(row.sentAt)}</span>
         </span>
       ),
     },
@@ -118,7 +120,7 @@ export function returnColumns(): ColumnDef<ReturnRow, unknown>[] {
     },
     {
       id: 'stage',
-      accessorFn: (row) => row.open > 0,
+      accessorFn: (row) => returnStage(row) === 'out',
       header: tp('purchasing.desk.col.stage'),
       meta: { track: 'minmax(150px, auto)' },
       enableSorting: false,
@@ -200,7 +202,7 @@ export function ReturnPane({
                     <p className="text-body text-text-muted">
                       <RecordNumber value={row.returnNumber} muted testId={`${testId}.number`} />
                       {' · '}
-                      {tp('purchasing.return.sent', { date: formatDate(row.sentAt) })}
+                      {tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) })}
                     </p>
                   </div>
                   <IconButton
@@ -219,7 +221,7 @@ export function ReturnPane({
                       tone={returnChip(row).tone}
                     />
                   </span>
-                  {settles && row.open > 0 ? (
+                  {settles && returnAllows(returnStage(row), 'settle') ? (
                     <Button
                       label={tp('purchasing.return.settleAction')}
                       variant="primary"
@@ -245,6 +247,12 @@ export function ReturnPane({
                   <p className="text-body text-text">
                     {tp('purchasing.return.reasonLine', { reason: row.reason })}
                   </p>
+                  <ReturnShippingBlock
+                    row={row}
+                    nonce={reloadNonce}
+                    onSay={say}
+                    onChanged={() => setReloadNonce((n) => n + 1)}
+                  />
                   <Section title={tp('purchasing.return.lines')} testId={`${testId}.lines`}>
                     <ul className="flex flex-col">
                       {row.lines.map((line) => (
@@ -336,8 +344,8 @@ export function ReturnPane({
                               )}
                               <span className="text-small text-text-muted">
                                 {settlement.userName === null
-                                  ? formatDateTime(settlement.at)
-                                  : `${settlement.userName} · ${formatDateTime(settlement.at)}`}
+                                  ? formatDayTime(settlement.at)
+                                  : `${settlement.userName} · ${formatDayTime(settlement.at)}`}
                               </span>
                             </li>
                           );

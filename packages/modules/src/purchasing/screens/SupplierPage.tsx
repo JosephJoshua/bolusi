@@ -133,6 +133,11 @@ export function SupplierPage({
                 {row.supplier.note === null ? null : (
                   <Text style={styles.note}>{row.supplier.note}</Text>
                 )}
+                {row.supplier.warrantyDays === null ? null : (
+                  <Text style={styles.note} testID={`${testID}.warranty`}>
+                    {tp('purchasing.supplier.warrantyDays', { count: row.supplier.warrantyDays })}
+                  </Text>
+                )}
               </View>
               {credit === null || credit <= 0 ? null : (
                 <View style={styles.credit}>

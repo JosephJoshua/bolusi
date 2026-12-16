@@ -40,6 +40,7 @@ import type {
   TranscribeOutcome,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
+import { createDemoChatController, demoChatState } from '@bolusi/device/models/chat/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
@@ -88,6 +89,7 @@ import { useDecisionPrompt, type ApprovalPinPort, type ConfirmingOwner } from '.
 import { createCoreRepairRuntime } from './core-runtime.js';
 import { printersBridge } from './print.js';
 import type { SettingsAccess } from './settings/access.js';
+import { createWindowChat } from './chat/controller.js';
 import { Counter } from './Counter.js';
 import {
   DEMO_PEOPLE,
@@ -135,6 +137,7 @@ function Gate({ dialogs }: { readonly dialogs: CaptureDialogs }): React.JSX.Elem
   if (core.mode === 'connecting') return <BootScreen failed={false} />;
   if (core.mode === 'unavailable') return <BootScreen failed />;
   if (core.mode === 'otherTab') return <OtherTabScreen />;
+  if (core.mode === 'noStorage') return <NoStorageScreen />;
   const { state } = core;
   if (state === null || state.phase === 'booting') return <BootScreen failed={false} />;
   if (state.phase === 'failed') return <BootScreen failed />;
@@ -157,6 +160,20 @@ function BootScreen({ failed }: { readonly failed: boolean }): React.JSX.Element
           <p className="text-body text-text-muted">{t('auth.pc.opening')}</p>
         </div>
       )}
+    </AuthLayout>
+  );
+}
+
+/** A browser that keeps no private storage cannot hold the web app's data. */
+function NoStorageScreen(): React.JSX.Element {
+  return (
+    <AuthLayout testId="boot.noStorage">
+      <StatePanel
+        icon={CircleAlert}
+        tone="danger"
+        title={t('auth.pc.noStorage')}
+        hint={t('auth.pc.noStorageHint')}
+      />
     </AuthLayout>
   );
 }
@@ -482,6 +499,16 @@ function LiveCounter({
   );
   // The place a clicked notification is about, opened once the person is signed in.
   const [pushOpened, donePushOpened] = usePushOpened();
+  // The person's staff chat: held by this window while they are signed in, fetched through the
+  // core, and asked again after every sync cycle (the server's poke starts one).
+  const chat = useMemo(() => createWindowChat(client, userId), [client, userId]);
+  useEffect(() => {
+    void chat.start();
+  }, [chat]);
+  const lastSyncAt = state.sync?.state.lastSuccessfulSyncAt ?? null;
+  useEffect(() => {
+    if (lastSyncAt !== null) void chat.sync();
+  }, [chat, lastSyncAt]);
   // "Tanya AI": the core asks the server as this person; a call that fails is an answer it explains.
   const canAskAi = session.canAskAi;
   const assistant = useMemo(
@@ -744,6 +771,7 @@ function LiveCounter({
           settings={settings}
           assistant={assistant}
           overview={overview}
+          chat={chat}
           restoredDraft={restoredDraft}
           onDraftChange={onDraftChange}
           salesKeeping={salesKeeping}
@@ -1019,6 +1047,10 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     };
   }, [person, capture, visit]);
   const demoAssistant = useMemo(() => createDemoAssistantControls(), []);
+  const demoChat = useMemo(
+    () => createDemoChatController(demoChatState(Date.now()), () => Date.now()),
+    [],
+  );
   // The demo has no core to keep the language: it switches the window, until the next load.
   const [, setDemoLocale] = useState(getLocale);
   const settings = useMemo(
@@ -1069,6 +1101,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         onDraftChange={setDraft}
         salesKeeping={salesKeeping}
         settings={settings}
+        chat={demoChat}
         assistant={
           person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
             ? undefined

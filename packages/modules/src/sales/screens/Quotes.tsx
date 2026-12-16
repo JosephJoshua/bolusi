@@ -4,7 +4,7 @@
  * is taken into Jual to be sold, or is withdrawn with a reason. The rules live in `useQuotes` and
  * `useQuoteView`.
  */
-import { formatDate, formatMoney, t, keepCodeWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -251,10 +251,10 @@ function QuoteDetailStep({
               <Text style={styles.facts} testID={`${testID}.facts`}>
                 {[
                   quote.writtenByName === null
-                    ? tsales('sales.quote.written', { date: formatDate(quote.writtenAt) })
+                    ? tsales('sales.quote.written', { date: formatDayInText(quote.writtenAt) })
                     : tsales('sales.quote.writtenBy', {
                         name: quote.writtenByName,
-                        date: formatDate(quote.writtenAt),
+                        date: formatDayInText(quote.writtenAt),
                       }),
                   ...(quote.status === 'cancelled' ? [] : [quoteStateLine(quote)]),
                 ].join('\n')}
@@ -299,7 +299,7 @@ function quoteStateLine(quote: QuoteDetail): string {
   if (quote.status === 'sold' && quote.saleNumber !== null) {
     return tsales('sales.quote.soldAs', { number: keepCodeWhole(quote.saleNumber) });
   }
-  const until = tsales('sales.quote.validUntil', { date: formatDate(quote.validUntil) });
+  const until = tsales('sales.quote.validUntil', { date: formatDayInText(quote.validUntil) });
   return quote.status === 'expired' ? `${until} · ${quoteStatusLabel('expired')}` : until;
 }
 

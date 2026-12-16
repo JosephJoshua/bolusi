@@ -1,4 +1,4 @@
-// Client migration 102 — smart reordering's owner settings per store (inventory/reorder.ts). Mirrors
+// Client migration 107 — smart reordering's owner settings per store (inventory/reorder.ts). Mirrors
 // server migration 0137.
 //
 // Only the owner's own numbers are rows: arrival days for a supply source, the store's "Pesan tiap",
@@ -6,7 +6,7 @@
 import type { ClientMigration } from './types.js';
 
 export const inventoryReorderMigration: ClientMigration = {
-  version: 102,
+  version: 107,
   name: 'inventory_reorder',
   statements: [
     `CREATE TABLE inventory_arrival_days (

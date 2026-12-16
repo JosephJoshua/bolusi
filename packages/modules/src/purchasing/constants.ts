@@ -36,6 +36,13 @@ export const PURCHASING_GUDANG_PAYMENT_ENTITY = 'purchasing_gudang_payment' as c
  */
 export const PURCHASING_REFUND_ENTITY = 'purchasing_refund' as const;
 
+/** A part's own supplier warranty days, which win over its supplier's (claims/). */
+export const PURCHASING_ITEM_WARRANTY_ENTITY = 'purchasing_item_warranty' as const;
+/** How a return travels to its supplier: courier and resi, keyed by the return. */
+export const PURCHASING_RETURN_TRACKING_ENTITY = 'purchasing_return_tracking' as const;
+/** A return's shipping cost paid from a drawer, keyed by the Kas record that paid it. */
+export const PURCHASING_RETURN_SHIPPING_ENTITY = 'purchasing_return_shipping' as const;
+
 export const PURCHASING_TABLE = {
   suppliers: 'purchasing_suppliers',
   orders: 'purchasing_orders',
@@ -54,6 +61,9 @@ export const PURCHASING_TABLE = {
   notaPhotos: 'purchasing_nota_photos',
   supplierWords: 'purchasing_supplier_words',
   gudangPayments: 'purchasing_gudang_payments',
+  itemWarranties: 'purchasing_item_warranties',
+  returnTracking: 'purchasing_return_tracking',
+  returnShipping: 'purchasing_return_shipping',
 } as const;
 
 export const PURCHASING_OP = {
@@ -91,6 +101,14 @@ export const PURCHASING_OP = {
   gudangPaymentVoided: 'purchasing.gudang_payment_voided',
   /** Money a supplier gave back out of the store's credit with them, into a drawer or a bank. */
   supplierRefunded: 'purchasing.supplier_refunded',
+  /** How many days a supplier answers for what it delivers, or none. */
+  supplierWarrantySet: 'purchasing.supplier_warranty_set',
+  /** A part's own warranty days from whoever supplies it, or none for the supplier's. */
+  itemWarrantySet: 'purchasing.item_warranty_set',
+  /** The courier and resi a return travels with, noted when sent or later. */
+  returnTracked: 'purchasing.return_tracked',
+  /** A return's shipping paid from a drawer: the Kas record (the entity) that paid it. */
+  returnShippingPaid: 'purchasing.return_shipping_paid',
 } as const;
 
 /**
@@ -144,6 +162,8 @@ export type OrderStage = (typeof ORDER_STAGES)[number];
  * that a mistake cannot balloon a sync: a full receipt stays well under the push body limit.
  */
 export const MAX_ORDER_LINES = 500;
+/** Pages of one nota an order is read from ("Dari foto nota"). */
+export const MAX_NOTA_PAGES = 10;
 export const MAX_LINE_QTY = 10_000;
 /** Pieces on one bill line written in packs (`qty` packs of `packSize`). */
 export const MAX_LINE_PIECES = 100_000;
@@ -177,6 +197,25 @@ export const OWNER_FUNDS = 'owner' as const;
  */
 export const RETURN_OUTCOMES = ['replaced', 'refused', 'credited'] as const;
 export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number];
+
+/**
+ * Who sends parts back to a supplier and notes how they travel: whoever buys for the store
+ * ("Belanja barang", owner decision 2026-12-16), or holds "Retur ke supplier". Settling what comes
+ * of a return stays with the second.
+ */
+export const RETURN_SEND_PERMISSIONS = [
+  PURCHASING_PERMISSION.buy,
+  INVENTORY_PERMISSION.returnParts,
+] as const;
+
+export function sendsReturns(
+  purchasing: { hasPermission(permissionId: string): boolean } | undefined,
+): boolean {
+  return RETURN_SEND_PERMISSIONS.some((id) => purchasing?.hasPermission(id) === true);
+}
+
+export const MAX_COURIER = 60;
+export const MAX_RESI = 60;
 
 /** Why parts go back, as typed: required, short. */
 export const MAX_RETURN_REASON = 300;

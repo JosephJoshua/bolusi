@@ -79,6 +79,8 @@ export interface RepairRuntimeDeps {
   readonly qris?: QrisPort | undefined;
   /** The server reading a store cost's receipt, as this user; absent, no receipt is read. */
   readonly readReceipt?: ReceiptReader | undefined;
+  /** The server reading the shop's own price list, as this user; absent, none is read. */
+  readonly readPriceList?: RepairRuntime['readPriceList'];
   /** The server reading a buyer's order for the cart, as this user; absent, none is read. */
   readonly readOrder?: OrderReader | undefined;
   /** The signed-in person's own pay, from the server (`pay-transport.ts`). */
@@ -194,6 +196,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     ...deps.media,
     ...(deps.location === undefined ? {} : { location: deps.location }),
     statusSite: deps.statusSite ?? null,
+    ...(deps.readPriceList === undefined ? {} : { readPriceList: deps.readPriceList }),
     scanCode: deps.scanCode,
     diagnostics: consoleDiagnostics,
     ...(deps.printing === undefined ? {} : { printing: deps.printing }),

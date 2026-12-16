@@ -423,6 +423,22 @@ function Found({
               )}
             </div>
           </div>
+          {view.explanation === null ? null : (
+            // What the technician noted, in plain words (the server writes it; docs/ai.md). A
+            // quiet box of its own, so the status and what to do next still lead.
+            <div className="flex flex-col gap-1 rounded-md bg-surface-alt p-3">
+              <p className="flex items-center gap-2 text-small text-text-muted">
+                <Wrench aria-hidden size={16} className="shrink-0" />
+                {tn('repair.customerPage.explanation')}
+              </p>
+              <p
+                data-testid="status-explanation"
+                className="break-words text-body text-text [text-wrap:pretty]"
+              >
+                {view.explanation}
+              </p>
+            </div>
+          )}
           <div className="flex flex-col gap-1 border-t border-border pt-4">
             <p className="break-words text-body font-semibold text-text">{view.device}</p>
             <p className="text-small text-text-muted">{view.reference}</p>

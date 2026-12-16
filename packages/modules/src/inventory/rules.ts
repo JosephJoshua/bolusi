@@ -19,11 +19,13 @@ import {
   countNeedsReason,
   type OutsideStockSinkKind,
   INVENTORY_CATEGORY_ENTITY,
+  FROZEN_SEND_KINDS,
   INVENTORY_ITEM_ENTITY,
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_OP,
   INVENTORY_PERMISSION,
   placeQty,
+  INTO_RUSAK_KINDS,
   type RecordedWithStockSourceKind,
   RESTOCK_SOURCE_KINDS,
   type StockPlace,
@@ -585,9 +587,11 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
       .where('tenantId', '=', op.tenantId)
       .where('storeId', '=', op.storeId ?? '')
       .executeTakeFirst();
-    // A Kiriman's parts leaving are priced only by the server, frozen when they left.
+    // A Kiriman's or a return's parts leaving are priced only by the server, frozen when they left.
     const frozenSend =
-      movement?.kind === 'sent' && movement.useKind === 'transfer' && ctx.bySystem === true;
+      movement?.kind === 'sent' &&
+      FROZEN_SEND_KINDS.includes(movement.useKind ?? '') &&
+      ctx.bySystem === true;
     if (
       movement === undefined ||
       (movement.kind !== 'received' && !frozenSend) ||
@@ -1236,6 +1240,31 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
     }
   };
 }
+
+/**
+ * Only a move into Rusak of this store has a cause to change: parts set aside, put back damaged or
+ * come back faulty from a sale. Parts a supplier refused, or a count of Rusak, have none.
+ */
+export const rusakCauseChangedRule: Rule = async (op, { db }) => {
+  const movement = await db
+    .selectFrom('inventoryMovements')
+    .select(['kind', 'place', 'qty'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (
+    movement === undefined ||
+    movement.place !== 'rusak' ||
+    Number(movement.qty) <= 0 ||
+    !(INTO_RUSAK_KINDS as readonly string[]).includes(movement.kind)
+  ) {
+    throw refuse('notIntoRusak', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
+    });
+  }
+};
 
 /**
  * Whether a change puts parts into Rusak by hand: a Manajer setting damaged parts aside, or a

@@ -125,6 +125,29 @@ describe('a nota against the order', () => {
     expect(unread).toMatchObject({ linesRp: null, totalOff: false });
   });
 
+  test('a discount and an ongkir printed on any page count toward the total', () => {
+    const page = (lines: NotaLine[], rest: Partial<ReadNotaRes['reading']>) =>
+      read(lines, {
+        reading: { supplier: null, number: null, date: null, lines, totalRp: null, ...rest },
+      });
+    const first = [line('a', { qty: 1, unitRp: 600_000, lineRp: 600_000 })];
+    const second = [line('b', { qty: 1, unitRp: 400_000, lineRp: 400_000 })];
+    const match = matchNota(ORDER, [
+      page(first, { shippingRp: 25_000 }),
+      page(second, { discountRp: 50_000, totalRp: 975_000 }),
+    ]);
+    expect(match).toMatchObject({
+      linesRp: 1_000_000,
+      discountRp: 50_000,
+      shippingRp: 25_000,
+      totalOff: false,
+    });
+    expect(
+      matchNota(ORDER, [page(first, {}), page(second, { discountRp: 50_000, totalRp: 1_000_000 })])
+        .totalOff,
+    ).toBe(true);
+  });
+
   test('a person moves a line to another part or to none, and what the part had is set apart', () => {
     const match = matchNota(ORDER, [
       read([

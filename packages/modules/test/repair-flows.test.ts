@@ -406,6 +406,7 @@ describe('ticket actions', () => {
       pendingProposals: 0,
       returnedAt: null,
       readyAt: null,
+      claims: [],
       reduced: 0,
       ...ticket,
     });
@@ -446,6 +447,19 @@ describe('ticket actions', () => {
         h.storeOwnerId,
       ),
     ).toEqual(['undoHandover']);
+    // Not once a warranty claim counts from that pickup: the rule refuses it (handoverHasClaim).
+    expect(
+      ticketActions(
+        row({
+          outcome: 'repaired',
+          location: 'returned',
+          returnedAt: Date.now(),
+          claims: [{ id: 'c1', ticketNumber: 'S-2', inStore: true }],
+        }),
+        storeOwner,
+        h.storeOwnerId,
+      ),
+    ).toEqual([]);
     // Only within a day of the first handover; once taken back it is never cancelled.
     const dayAgo = Date.now() - HANDOVER_UNDO_WINDOW_MS - 1;
     expect(
@@ -484,6 +498,7 @@ describe('ticket actions', () => {
         pendingProposals: 0,
         returnedAt: null,
         readyAt: null,
+        claims: [],
         reduced: 0,
         ...ticket,
       };
@@ -799,6 +814,7 @@ describe('an open step after the ticket changed elsewhere', () => {
     quoteLines: [],
     returnedAt: null,
     readyAt: null,
+    claims: [],
     ...ticket,
   });
 

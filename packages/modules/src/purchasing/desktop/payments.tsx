@@ -1,7 +1,7 @@
 // Supplier payments on the counter PC: a bill's payments in its pane, and the dialogs that pay a
 // bill or cancel a payment made by mistake. The form's state and checks are the phone's
 // (`pay.tsx`).
-import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { Button, ChoiceList, Section, TextArea, TextField } from '@bolusi/ui-web';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../constants.js';
@@ -20,7 +20,7 @@ import type { GudangChoice } from '../runtime.js';
 import type { SupplierRow } from '../queries.js';
 import { useSupplierRefund } from '../refund.js';
 import { paymentLine, severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
-import type { PaymentRow } from '../payments/queries.js';
+import { paymentCancellable, type PaymentRow } from '../payments/queries.js';
 import { discardCopy } from './dialogs.js';
 import { PriceField } from './bills.js';
 
@@ -57,12 +57,12 @@ export function PaymentsSection({
                   </span>
                 ) : null}
               </span>
-              {!cancelled && mayCancel ? (
+              {paymentCancellable(payment) && mayCancel ? (
                 <Button
                   label={tp('purchasing.pay.void')}
                   aria-label={tp('purchasing.pay.voidLabel', {
                     amount: formatMoney(payment.amount),
-                    date: formatDate(payment.createdAt),
+                    date: formatDayInText(payment.createdAt),
                   })}
                   variant="dangerText"
                   onClick={() => onCancel(payment)}

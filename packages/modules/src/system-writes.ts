@@ -16,7 +16,7 @@ import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { INVENTORY_COST_ENTITY, INVENTORY_OP } from './inventory/constants.js';
+import { FROZEN_SEND_KINDS, INVENTORY_COST_ENTITY, INVENTORY_OP } from './inventory/constants.js';
 import {
   unfrozenSendsFrom,
   unpricedArrivalsFrom,
@@ -86,10 +86,12 @@ export function stockPricingFollowUp(
       if (op.type === INVENTORY_OP.stockReceived) {
         return [{ storeId: op.storeId, subject: op.entityId }];
       }
-      // A Kiriman's parts leaving: their cost is frozen as they leave, on both sides.
-      if (op.type === INVENTORY_OP.stockSent) {
+      // A Kiriman's or a return's parts leaving: their cost is frozen as they leave.
+      if (op.type === INVENTORY_OP.stockSent || op.type === INVENTORY_OP.stockReturned) {
         const { sink } = op.payload as { readonly sink: { readonly kind: string } };
-        return sink.kind === 'transfer' ? [{ storeId: op.storeId, subject: op.entityId }] : [];
+        return FROZEN_SEND_KINDS.includes(sink.kind)
+          ? [{ storeId: op.storeId, subject: op.entityId }]
+          : [];
       }
       // A bill prices the deliveries of its order, over a price typed at receiving.
       if (BILL_OPS.has(op.type)) {

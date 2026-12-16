@@ -227,9 +227,9 @@ test('an owner names the right part for a price under the margin, then takes the
   await open(page, 'owner');
   const section = page.getByTestId('attention.margins');
   await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Margin di bawah minimum');
+  await expect(section).toContainText('Persen untung di bawah batas');
   const a14 = page.getByTestId('attention.margin.p-3');
-  await expect(a14).toContainText('Margin\u00a017%, minimum\u00a030%');
+  await expect(a14).toContainText('Untung\u00a017%, batas\u00a030%');
   await expect(a14).toContainText('LCD Samsung A14 Original · beli Rp 430.000');
   await shoot(page, 'phone-margins');
   await a14.click();

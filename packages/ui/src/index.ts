@@ -121,6 +121,7 @@ export type { IconName, IconProps } from './components/Icon.js';
 export type { ListRowProps } from './components/ListRow.js';
 export type { LoadingStateProps } from './components/LoadingState.js';
 export type { PhotoSlotProps } from './components/PhotoSlot.js';
+export type { IconChoiceOption, IconChoiceProps } from './components/IconChoice.js';
 export type { PhotoStripItem, PhotoStripProps } from './components/PhotoStrip.js';
 export type {
   PhotoShareResult,

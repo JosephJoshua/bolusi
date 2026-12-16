@@ -121,7 +121,7 @@
   },
   "unrecognised": {
     "title": "HP ini perlu didaftarkan ulang",
-    "body": "Server tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
+    "body": "Bolusi tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
     "action": "Daftarkan ulang HP ini"
   },
   "opType": {
@@ -232,6 +232,8 @@
     "opening": "Membuka data toko…",
     "openFailed": "Data di komputer ini belum dapat dibuka",
     "openFailedHint": "Tutup aplikasi, lalu buka kembali. Jika masih gagal, hubungi pemilik toko.",
+    "noStorage": "Browser ini tidak dapat menyimpan data Bolusi",
+    "noStorageHint": "Buka Bolusi di Chrome, Edge, Firefox, atau Safari versi terbaru, di jendela biasa (bukan jendela pribadi atau penyamaran).",
     "otherTab": "Bolusi sudah terbuka di tab lain",
     "otherTabHint": "Tutup tab itu, lalu muat ulang halaman ini.",
     "backTo": "Kembali ke {name}",
@@ -240,7 +242,7 @@
     "hidePassword": "Sembunyikan kata sandi",
     "unrecognised": {
       "title": "Komputer ini perlu didaftarkan ulang",
-      "body": "Server tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
+      "body": "Bolusi tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
       "action": "Daftarkan ulang komputer ini"
     },
     "unsyncedBody": "Akan disinkronkan setelah komputer ini terdaftar, tetap atas nama pembuatnya.",
@@ -641,7 +643,7 @@
   },
   "approval": {
     "title": "PIN persetujuan",
-    "summary": "Untuk menyetujui keputusan di perangkat bersama. Hanya dicek server, tidak disimpan di perangkat.",
+    "summary": "Untuk menyetujui keputusan di perangkat bersama. Hanya dicek oleh Bolusi, tidak disimpan di perangkat.",
     "set": "Atur",
     "ask": {
       "title": "PIN persetujuan",
@@ -796,7 +798,7 @@
         "costs": "Biaya toko",
         "income": "Uang masuk lain",
         "cash": "Uang tunai di laci",
-        "profit": "Laba rugi"
+        "profit": "Untung rugi"
       },
       "inventory": {
         "used": "Sparepart terpakai",
@@ -984,7 +986,7 @@
       "used": "Sparepart terpakai",
       "owed": "Utang ke supplier",
       "gudang": "Utang toko ke Gudang",
-      "profit": "Laba rugi"
+      "profit": "Untung rugi"
     },
     "period": {
       "today": "Hari ini",
@@ -993,9 +995,9 @@
     },
     "allStores": "Semua toko",
     "than": {
-      "today": "{weekday}\u00a0lalu",
-      "week": "minggu\u00a0lalu",
-      "month": "bulan\u00a0lalu"
+      "today": "{weekday} lalu",
+      "week": "minggu lalu",
+      "month": "bulan lalu"
     },
     "more": "{amount} lebih banyak dari {than}",
     "less": "{amount} lebih sedikit dari {than}",
@@ -1055,11 +1057,11 @@
     "unpriced": "Modal dan laba belum lengkap: ada barang yang belum ada harga beli.",
     "tab": {
       "accountant": "Untuk akuntan",
-      "cashflow": "Arus kas",
-      "balance": "Neraca",
-      "profit": "Laba rugi",
+      "cashflow": "Uang masuk & keluar",
+      "balance": "Harta & utang",
+      "profit": "Untung rugi",
       "stores": "Toko",
-      "money": "Uang",
+      "money": "Posisi uang",
       "sales": "Penjualan",
       "repairs": "Servisan",
       "staff": "Karyawan",
@@ -1069,14 +1071,27 @@
     "summary": "Ringkasan",
     "report": {
       "accountant": "Untuk akuntan",
+      "cashflow": "Uang masuk & keluar",
+      "balance": "Harta & utang",
+      "profit": "Untung rugi",
+      "stores": "Perbandingan toko",
+      "money": "Posisi uang",
+      "sales": "Penjualan",
+      "repairs": "Servisan",
+      "staff": "Cek karyawan",
+      "stock": "Stok",
+      "tax": "Pajak"
+    },
+    "file": {
+      "accountant": "Untuk akuntan",
       "cashflow": "Arus kas",
       "balance": "Neraca",
       "profit": "Laba rugi",
       "stores": "Perbandingan toko",
-      "money": "Uang",
+      "money": "Posisi uang",
       "sales": "Penjualan",
       "repairs": "Servisan",
-      "staff": "Kontrol karyawan",
+      "staff": "Cek karyawan",
       "stock": "Stok",
       "tax": "Pajak"
     },
@@ -1091,14 +1106,14 @@
     "compared": "Dibandingkan dengan {range}",
     "asOf": "Posisi {day}",
     "days": "{count} hari",
-    "up": "naik {change}",
-    "down": "turun {change}",
+    "up": "↑ naik {change}",
+    "down": "↓ turun {change}",
     "explain": {
       "profit": "Pendapatan dihitung saat servisan diserahkan atau barang terjual, termasuk yang dibayar nanti.",
       "methods": "Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.",
       "cashflow": "Uang dari pelanggan sudah dikurangi pengembalian dana."
     },
-    "points": "{points}\u00a0poin",
+    "fromTo": "dari {before} jadi {now}",
     "new": "Dari 0",
     "column": {
       "account": "Akun",
@@ -1108,7 +1123,7 @@
       "payments": "Pembayaran masuk",
       "income": "Pendapatan",
       "profit": "Laba",
-      "margin": "Margin",
+      "margin": "Persen untung",
       "returned": "Servisan selesai",
       "cashDifference": "Selisih kas",
       "method": "Cara bayar",
@@ -1120,8 +1135,8 @@
       "records": "Nota",
       "supplier": "Supplier",
       "notDue": "Belum jatuh tempo",
-      "late30": "Terlambat 1\u2060–\u206030\u00a0hari",
-      "late60": "Terlambat 31\u2060–\u206060\u00a0hari",
+      "late30": "Terlambat 1⁠–⁠30 hari",
+      "late60": "Terlambat 31⁠–⁠60 hari",
       "lateMore": "Terlambat lebih dari 60 hari",
       "item": "Barang",
       "category": "Kategori",
@@ -1163,7 +1178,7 @@
       "stockStores": "Stok per toko",
       "stockLosses": "Selisih stok",
       "slowItems": "Barang lama tidak keluar",
-      "profit": "Laba rugi",
+      "profit": "Untung rugi",
       "unpriced": "Belum ada harga beli",
       "assets": "Harta",
       "debts": "Utang",
@@ -1262,9 +1277,9 @@
         "transfer": "Transfer"
       },
       "age": {
-        "upTo30": "0\u2060–\u206030\u00a0hari",
-        "upTo60": "31\u2060–\u206060\u00a0hari",
-        "upTo90": "61\u2060–\u206090\u00a0hari",
+        "upTo30": "0⁠–⁠30 hari",
+        "upTo60": "31⁠–⁠60 hari",
+        "upTo90": "61⁠–⁠90 hari",
         "over90": "Lebih dari 90 hari"
       },
       "others": "Barang lainnya",
@@ -1275,6 +1290,7 @@
         "cashCount": "Hitung kas",
         "kas": "Catatan Kas",
         "count": "Hitung stok",
+        "repriced": "Selisih harga beli",
         "lost": "Hilang di Kiriman",
         "found": "Ditemukan lagi",
         "credit": "Kredit supplier"
@@ -1342,7 +1358,7 @@
       "isPkp": "PKP",
       "change": "Ubah",
       "note": {
-        "person": "Omzet sampai Rp\u00a0500 juta setahun tidak kena pajak, dihitung sejak Januari.",
+        "person": "Omzet sampai Rp 500 juta setahun tidak kena pajak, dihitung sejak Januari.",
         "final": "PPh final 0,5% dari omzet, disetor paling lambat tanggal 15 bulan berikutnya.",
         "general": "Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.",
         "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko."
@@ -1387,5 +1403,116 @@
     "refusedTitle": "Permintaan ditolak",
     "refusedBody": "Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.",
     "startAgain": "Mulai lagi"
+  },
+  "chat": {
+    "title": "Chat",
+    "search": "Cari nama atau grup",
+    "new": "Chat baru",
+    "newGroup": "Grup baru",
+    "you": "Anda",
+    "storeKind": "Semua karyawan toko",
+    "members": "{count} anggota",
+    "ownerReads": "Pemilik dapat membaca chat ini.",
+    "empty": {
+      "title": "Belum ada chat",
+      "body": "Mulai chat dengan rekan kerja Anda.",
+      "none": "Belum ada pesan. Sapa lebih dulu."
+    },
+    "needsInternet": "Chat dibuka setelah perangkat terhubung internet.",
+    "preview": {
+      "mine": "Anda: {text}",
+      "other": "{name}: {text}"
+    },
+    "deleted": "Pesan dihapus",
+    "edited": "Diedit",
+    "event": {
+      "created": "{name} membuat grup ini",
+      "renamed": "{name} mengganti nama grup menjadi “{title}”",
+      "added": "{name} menambahkan {people}",
+      "removed": "{name} mengeluarkan {person}",
+      "left": "{name} keluar dari grup"
+    },
+    "day": {
+      "today": "Hari ini",
+      "yesterday": "Kemarin"
+    },
+    "composer": {
+      "field": "Pesan",
+      "placeholder": "Tulis pesan",
+      "send": "Kirim"
+    },
+    "tick": {
+      "waiting": "Menunggu dikirim",
+      "sent": "Terkirim",
+      "read": "Dibaca",
+      "refused": "Pesan tidak terkirim"
+    },
+    "refused": {
+      "notMember": "Anda bukan anggota chat ini lagi.",
+      "notFound": "Pesan yang dibalas sudah tidak ada.",
+      "notAllowed": "Anda tidak diizinkan melakukan ini.",
+      "unknownPerson": "Orang ini sudah tidak aktif.",
+      "editWindowClosed": "Pesan hanya dapat diubah dalam 15 menit setelah dikirim.",
+      "deleted": "Pesan ini sudah dihapus."
+    },
+    "retry": "Kirim ulang",
+    "discard": "Buang",
+    "waitingNote": "{count} pesan menunggu internet",
+    "older": "Lihat pesan sebelumnya",
+    "action": {
+      "reply": "Balas",
+      "edit": "Ubah",
+      "delete": "Hapus pesan",
+      "copy": "Salin",
+      "history": "Lihat sebelum diedit"
+    },
+    "replyingTo": "Membalas {name}",
+    "editing": "Mengubah pesan",
+    "stopReply": "Tutup balasan",
+    "delete": {
+      "title": "Hapus pesan ini?",
+      "body": "Semua orang akan melihat “Pesan dihapus”.",
+      "confirm": "Hapus pesan"
+    },
+    "versions": {
+      "title": "Sebelum diedit",
+      "failed": "Riwayat belum dapat dibuka. Coba lagi."
+    },
+    "pick": {
+      "title": "Chat baru",
+      "search": "Cari nama atau toko",
+      "empty": "Tidak ada nama yang cocok."
+    },
+    "group": {
+      "title": "Grup baru",
+      "name": "Nama grup",
+      "namePlaceholder": "Contoh: Teknisi Sorong",
+      "people": "Anggota",
+      "create": "Buat grup",
+      "needName": "Tulis nama grup terlebih dahulu.",
+      "needPeople": "Pilih minimal satu orang.",
+      "info": "Info grup",
+      "rename": "Ganti nama",
+      "add": "Tambah anggota",
+      "admin": "Admin",
+      "remove": "Keluarkan",
+      "leave": "Keluar dari grup",
+      "leaveConfirm": {
+        "title": "Keluar dari grup ini?",
+        "body": "Anda tidak lagi menerima pesan grup ini.",
+        "confirm": "Keluar"
+      },
+      "removeConfirm": {
+        "title": "Keluarkan {name}?",
+        "body": "{name} tidak lagi dapat membaca grup ini.",
+        "confirm": "Keluarkan"
+      }
+    },
+    "unread": "{count} pesan belum dibaca",
+    "allStores": "Semua toko",
+    "pickOne": "Pilih chat untuk membukanya.",
+    "more": "Pilihan pesan",
+    "picked": "{count} orang dipilih",
+    "retryPlain": "Kirim tanpa balasan"
   }
 }

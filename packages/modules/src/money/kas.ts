@@ -1,7 +1,7 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
 import { opensRecord, type RecordOpener } from '../screen-kit/record-opener.js';
-import { formatDate, formatDateTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import { formatDayInText, formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 
 import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
@@ -364,7 +364,7 @@ export interface NamedBalance extends OpenBalanceRow {
 export function owedDetail(row: NamedBalance): string {
   return joinFactsWhole([
     row.customer === null ? '' : row.documentLabel,
-    tm('money.kas.since', { date: formatDate(row.since) }),
+    tm('money.kas.since', { date: formatDayInText(row.since) }),
   ]);
 }
 
@@ -543,9 +543,13 @@ export function firstCountLine(firstCounted: number | null): string | null {
     : joinFactsWhole([tm('money.count.firstCountedWas', { amount: formatMoney(firstCounted) })]);
 }
 
-/** When a count was made and who made it, each kept whole. */
-export function countedLine(countedAt: number, countedBy: string | null): string {
-  return joinFactsWhole([formatDateTime(countedAt), countedBy ?? '']);
+/** When a count was made ("Kemarin 22.00") and who made it, each kept whole. */
+export function countedLine(
+  countedAt: number,
+  countedBy: string | null,
+  now: number = Date.now(),
+): string {
+  return joinFactsWhole([formatDayTime(countedAt, now), countedBy ?? '']);
 }
 
 /**
@@ -695,10 +699,10 @@ export function voidAbilities(
 
 /**
  * Whether this person may still cancel this record, or ask an owner to: a payment, or money put in
- * or taken out of the drawer by hand, not cancelled yet.
+ * or taken out of the drawer by hand, not cancelled yet and not locked by its rule (`voidLock`).
  */
 export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
-  if (entry.voidedAt !== null) return false;
+  if (entry.voidedAt !== null || entry.voidLock !== null) return false;
   return entry.kind === 'payment_received'
     ? can.payments || (can.askPayments && entry.documentId !== null)
     : entry.kind === 'cash_moved' && can.cashMoves;

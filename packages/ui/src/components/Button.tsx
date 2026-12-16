@@ -36,6 +36,8 @@ export interface ButtonProps {
    * both buttons the same height.
    */
   readonly fill?: boolean | undefined;
+  /** The name a screen reader says when the label alone does not say which row it acts on. */
+  readonly accessibilityLabel?: string | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -97,6 +99,7 @@ export function Button({
   busy = false,
   size = 'regular',
   fill = false,
+  accessibilityLabel,
   testID,
 }: ButtonProps): React.JSX.Element {
   const inert = disabled || busy;
@@ -113,7 +116,7 @@ export function Button({
       <Pressable
         testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={accessibilityLabel ?? label}
         accessibilityState={{ disabled: inert, busy }}
         // Gate the handler here rather than leaning on Pressable's own `disabled` behaviour: an
         // unwired `onPress` is a fact a test can witness, and it is what stops a double-tap from

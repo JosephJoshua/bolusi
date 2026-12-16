@@ -4,7 +4,8 @@
  * Each order row says who it is from, how far it has arrived and its stage.
  */
 import {
-  formatDate,
+  formatDay,
+  formatDayInText,
   formatMoney,
   formatPhone,
   keepNumbersWhole,
@@ -36,7 +37,7 @@ import { listDownload } from '../../screen-kit/sheet.js';
 import { billSheet, orderSheet, returnSheet } from '../sheets.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { RecordRow } from '../../screen-kit/screens/record-row.js';
-import { buysParts, opensBills } from '../constants.js';
+import { buysParts, opensBills, sendsReturns } from '../constants.js';
 import { tp } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
 import type { OrderRow, SupplierRow } from '../queries.js';
@@ -54,8 +55,8 @@ import {
   wholeParts,
 } from '../payments/pay-form.js';
 import type { ReturnRow } from '../returns/queries.js';
+import { ClaimsSection } from './ClaimScreens.js';
 import { returnChip, returnProgress } from '../returns/return-form.js';
-import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { gudangStandingText, useGudangAccounts } from '../gudang/account.js';
 import type { GudangAccountRow } from '../gudang/queries.js';
 import type { GudangChoice } from '../runtime.js';
@@ -92,6 +93,10 @@ export interface OrderListProps {
   readonly onAddSupplier: () => void;
   readonly onOpenReturn: (returnId: string) => void;
   readonly onNewReturn: () => void;
+  /** Opens one supplier's parts ready to claim ("Siap diklaim"). */
+  readonly onOpenClaims: (groupKey: string) => void;
+  /** Opens every supplier with parts ready to claim. */
+  readonly onOpenAllClaims: () => void;
   /**
    * The order open beside the list on a wide screen: its row is marked, and a new order steps back
    * to an outlined button so the open order's next step is the one filled action on screen.
@@ -119,6 +124,8 @@ export function OrderList({
   onAddSupplier,
   onOpenReturn,
   onNewReturn,
+  onOpenClaims,
+  onOpenAllClaims,
   selectedId = null,
   onFilterStep,
   testID = 'purchasing.orders',
@@ -366,7 +373,7 @@ export function OrderList({
             testID={`${testID}.addSupplier`}
           />
         ) : returns ? (
-          runtime.hasPermission(INVENTORY_PERMISSION.returnParts) ? (
+          sendsReturns(runtime) ? (
             <Button
               label={tp('purchasing.return.new')}
               variant={selectedId === null ? 'primary' : 'secondary'}
@@ -511,6 +518,17 @@ export function OrderList({
         }
         renderRow={renderRow}
         edgeToEdge
+        // What can still be claimed from a supplier scrolls with the returns already sent, above them.
+        header={
+          returns && buys && !searching && !notHere(query) ? (
+            <ClaimsSection
+              onOpen={onOpenClaims}
+              onOpenAll={onOpenAllClaims}
+              selectedKey={selectedId}
+              testID={`${testID}.claims`}
+            />
+          ) : null
+        }
         testID={`${testID}.list`}
       />
     </AppShell>
@@ -574,7 +592,7 @@ export const OrderListRow = memo(function OrderListRow({
   testID,
 }: OrderListRowProps): React.JSX.Element {
   const stage = STAGE_CHIP[row.stage];
-  const date = formatDate(row.orderedAt ?? row.createdAt);
+  const date = formatDay(row.orderedAt ?? row.createdAt, Date.now());
   const meta = bySupplier ? date : `${row.orderNumber} · ${date}`;
   const received = receivedText(row);
   return (
@@ -693,7 +711,7 @@ export const ReturnListRow = memo(function ReturnListRow({
   const chip = returnChip(row);
   const meta = wholeParts([
     bySupplier ? null : row.returnNumber,
-    tp('purchasing.return.sent', { date: formatDate(row.sentAt) }),
+    tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) }),
   ]);
   return (
     <RecordRow

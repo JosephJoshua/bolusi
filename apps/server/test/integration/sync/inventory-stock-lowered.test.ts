@@ -312,7 +312,8 @@ const damaged = (n: number, at: number, qty: number): OpSpec => ({
   entityType: 'inventory_movement',
   entityId: id(n),
   timestamp: at,
-  payload: { itemId: PART, qty, note: 'Layar bergaris' },
+  schemaVersion: 2,
+  payload: { itemId: PART, qty, note: 'Layar bergaris', cause: 'store' },
 });
 
 async function intoRusak(): Promise<string[]> {
@@ -366,7 +367,7 @@ test('a part put back damaged without a note or photo is refused, and an old app
       ...payload,
     } as Record<string, unknown>,
   });
-  const pc = await s.sendPc([putBack(0x80, { rusak: true }, 2)]);
+  const pc = await s.sendPc([putBack(0x80, { rusak: true, cause: 'store' }, 3)]);
   expect(pc[0]).toMatchObject({ status: 'rejected', reason: 'inventory.refusal.rusakNeedsProof' });
   const old = await s.sendPc([putBack(0x81, { rusak: true })]);
   expect(old[0]).toMatchObject({ status: 'rejected', code: 'SCHEMA_INVALID' });

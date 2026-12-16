@@ -9,10 +9,10 @@ import {
   ConfirmDialog,
   IconButton,
   Menu,
+  RecordNumber,
   Section,
   StatePanel,
   Timeline,
-  RecordNumber,
 } from '@bolusi/ui-web';
 import { Ellipsis, SearchX, Send, X } from 'lucide-react';
 import { useState } from 'react';
@@ -37,7 +37,7 @@ import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
 import { OrderCostsSection, PriceDialog } from './costs.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
-import { opensBills } from '../constants.js';
+import { opensBills, sendsReturns as maySendReturns } from '../constants.js';
 import type { BillDraft } from '../bills/bill-form.js';
 import { billDraftForOrder } from '../bills/open-bill.js';
 import { BillDialog, OrderBillsSection } from './bills.js';
@@ -56,6 +56,8 @@ export interface OrderPaneProps {
   /** What the list's last task did ("Pesanan dipesan."), shown until dismissed. */
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
+  /** Opens on Terima barang: the order was just read from a nota, whose goods are here. */
+  readonly receiving?: boolean | undefined;
 }
 
 type Task =
@@ -71,6 +73,7 @@ export function OrderPane({
   onOpenBill,
   notice,
   onClearNotice,
+  receiving = false,
 }: OrderPaneProps): React.JSX.Element {
   const runtime = usePurchasingRuntime();
   const actionsFor = useOrderActions({
@@ -80,10 +83,10 @@ export function OrderPane({
   const { runner } = actionsFor;
   const storeName = useOrderStoreName();
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [task, setTaskState] = useState<Task>({ kind: 'none' });
+  const [task, setTaskState] = useState<Task>({ kind: receiving ? 'receive' : 'none' });
   const setTask = (kind: 'none' | 'edit' | 'receive' | 'cancel'): void => setTaskState({ kind });
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
-  const sendsReturns = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
+  const sendsReturns = maySendReturns(runtime);
   const inventory = useInventoryRuntime();
   // What came in over the order, on a return to the supplier for the owner to say why.
   const returnOver = (row: OrderDetailRow): void => {
@@ -194,7 +197,8 @@ export function OrderPane({
             {more.length === 0 ? null : (
               <Menu
                 trigger={
-                  <IconButton
+                  <Button
+                    size="sm"
                     icon={Ellipsis}
                     label={tp('purchasing.action.more')}
                     disabled={runner.busy}

@@ -2,7 +2,14 @@
 // changes, every photo, the condition at intake and the history. Steps that need input open a
 // dialog; the rest run in place. Live like the phone's ticket: a change synced in from another
 // device redraws it, and an open dialog says when that change means it can no longer finish.
-import { formatDateTime, formatMoney, formatPhone, joinFactsWhole, t } from '@bolusi/i18n';
+import {
+  formatDayTime,
+  formatDayTimeInText,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -485,7 +492,8 @@ export function TicketPane({
             {more.length === 0 ? null : (
               <Menu
                 trigger={
-                  <IconButton
+                  <Button
+                    size="sm"
                     icon={Ellipsis}
                     label={tn('repair.action.more')}
                     disabled={runner.busy}
@@ -517,7 +525,7 @@ export function TicketPane({
             {row.customerPhone === null ? null : <CopyablePhone phone={row.customerPhone} />}
             <span>
               {tn('repair.desk.receivedBy', {
-                at: formatDateTime(row.createdAt),
+                at: formatDayTimeInText(row.createdAt),
                 name: row.createdByName ?? '–',
               })}
             </span>
@@ -531,7 +539,7 @@ export function TicketPane({
           >
             <span className="flex min-w-0 flex-1 items-center gap-2 text-body font-semibold text-on-danger-bg">
               <TriangleAlert size={16} className="shrink-0" aria-hidden />
-              {tn('repair.check.missingSince', { time: formatDateTime(row.missingSince) })}
+              {tn('repair.check.missingSince', { time: formatDayTimeInText(row.missingSince) })}
             </span>
             {checksPhones(can) ? (
               <Button
@@ -663,10 +671,7 @@ export function TicketPane({
             />
           )}
           {row.estimatedReadyAt === null ? null : (
-            <Fact
-              label={tn('repair.ticket.readyBy')}
-              value={formatDateTime(row.estimatedReadyAt)}
-            />
+            <Fact label={tn('repair.ticket.readyBy')} value={formatDayTime(row.estimatedReadyAt)} />
           )}
           {row.outcome === 'cancelled' ? (
             <Fact
@@ -694,7 +699,7 @@ export function TicketPane({
               <p className="text-small text-text-muted">
                 {joinFactsWhole([
                   ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
-                  formatDateTime(row.cancelledAt),
+                  formatDayTime(row.cancelledAt),
                 ])}
               </p>
             ) : null}
@@ -1365,17 +1370,16 @@ function Passcode({ value }: { readonly value: string }): React.JSX.Element {
       }
       testId="repair.desk.ticket.passcode"
       action={
-        <Tooltip label={tn(shown ? 'repair.passcode.hide' : 'repair.passcode.show')}>
-          <button
-            type="button"
-            aria-label={tn(shown ? 'repair.passcode.hide' : 'repair.passcode.show')}
-            aria-pressed={shown}
-            onClick={() => setShown((current) => !current)}
-            className="flex size-7 cursor-pointer items-center justify-center self-start rounded-xs text-text-muted hover:bg-surface-alt hover:text-text"
-          >
-            {shown ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
-          </button>
-        </Tooltip>
+        // Said in words: an eye alone does not say "show the code" to every reader.
+        <Button
+          variant="text"
+          size="sm"
+          icon={shown ? EyeOff : Eye}
+          label={tn(shown ? 'repair.passcode.hide' : 'repair.passcode.show')}
+          aria-pressed={shown}
+          onClick={() => setShown((current) => !current)}
+          className="self-start"
+        />
       }
     />
   );

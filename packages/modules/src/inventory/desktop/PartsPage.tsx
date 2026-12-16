@@ -34,6 +34,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { StockFigure } from './StockFigure.js';
+
 import {
   refusedMessage,
   useDoneNote,
@@ -48,7 +50,6 @@ import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti } from '../i18n.js';
-import { stockText } from '../labels.js';
 import { canImportOlsera } from '../olsera-import.js';
 import {
   EMPTY_VIEW_KEY,
@@ -773,18 +774,7 @@ function partColumns(
             {ti('inventory.category.service')}
           </span>
         ) : (
-          <span
-            className={
-              row.onHand < 0
-                ? 'tabular text-body font-semibold text-danger'
-                : row.onHand === 0
-                  ? 'tabular text-body text-text-muted'
-                  : 'tabular text-body text-text'
-            }
-            data-testid={`inventory.desk.table.stock.${row.id}`}
-          >
-            {stockText(row.onHand)}
-          </span>
+          <StockFigure onHand={row.onHand} testId={`inventory.desk.table.stock.${row.id}`} />
         ),
     },
   ];

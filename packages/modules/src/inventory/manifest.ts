@@ -80,9 +80,12 @@ import {
   setOpeningCostInput,
   putBackPartHandler,
   putBackPartInput,
+  changeRusakCauseHandler,
+  changeRusakCauseInput,
   moveFromRusakHandler,
   moveRusakInput,
   moveToRusakHandler,
+  moveToRusakInput,
   takePartHandler,
   usePartInput,
 } from './commands.js';
@@ -408,8 +411,13 @@ export function inventoryModuleManifest(
       },
       moveToRusak: {
         permission: INVENTORY_PERMISSION.count,
-        input: moveRusakInput,
+        input: moveToRusakInput,
         handler: moveToRusakHandler,
+      },
+      changeRusakCause: {
+        permission: INVENTORY_PERMISSION.restoreRusak,
+        input: changeRusakCauseInput,
+        handler: changeRusakCauseHandler,
       },
       moveFromRusak: {
         permission: INVENTORY_PERMISSION.restoreRusak,

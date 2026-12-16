@@ -1,0 +1,143 @@
+// "Pesanan dari foto nota": the lines AI read off a nota become an order's lines, each matched to a
+// part of Barang, every part taken once, and anything unsure left for the person to check.
+import type { NotaLine, ReadNotaRes } from '@bolusi/schemas';
+import { describe, expect, test } from 'vitest';
+
+import { notaWord } from '../src/purchasing/nota-match.js';
+import {
+  chooseNotaOrderItem,
+  matchNotaOrder,
+  notaOrderLines,
+  notaSupplier,
+  type NotaOrderItem,
+  type NotaOrderSources,
+} from '../src/purchasing/nota-order.js';
+
+const PARTS: NotaOrderItem[] = [
+  { id: 'lcd', name: 'LCD iPhone 11 Incell Hitam', pack: null },
+  { id: 'bat', name: 'Baterai Samsung A55', pack: null },
+  { id: 'cam', name: 'Kamera belakang Redmi Note 10', pack: null },
+  { id: 'tg', name: 'Tempered glass 9D', pack: { name: 'Dus', size: 10 } },
+];
+
+const line = (text: string, over: Partial<NotaLine> = {}): NotaLine => ({
+  text,
+  qty: 2,
+  unitRp: 100_000,
+  lineRp: 200_000,
+  sure: true,
+  ...over,
+});
+
+const page = (lines: NotaLine[], supplier: string | null = null): ReadNotaRes => ({
+  reading: { supplier, number: null, date: null, lines, totalRp: null },
+  lineChecks: lines.map(() => true),
+  totalCheck: null,
+});
+
+/** A parts list whose search offers every part, as a loose device search would. */
+const sources = (words: [string, string][] = []): NotaOrderSources => ({
+  words: new Map(words.map(([word, itemId]) => [notaWord(word), itemId])),
+  item: (itemId) => Promise.resolve(PARTS.find((part) => part.id === itemId) ?? null),
+  search: () => Promise.resolve(PARTS),
+});
+
+describe('a nota read into an order', () => {
+  test('each line takes the part it names, in the nota’s own order', async () => {
+    const lines = await matchNotaOrder(
+      [page([line('baterai samsung a55', { qty: 3 }), line('lcd iphone 11 incell hitam')])],
+      sources(),
+    );
+    expect(lines.map((one) => [one.key, one.item?.id, one.found, one.check])).toEqual([
+      ['0.0', 'bat', 'search', false],
+      ['0.1', 'lcd', 'search', false],
+    ]);
+    expect(notaOrderLines(lines)).toEqual([
+      { itemId: 'bat', name: 'Baterai Samsung A55', qty: 3, pack: null, inPacks: false },
+      { itemId: 'lcd', name: 'LCD iPhone 11 Incell Hitam', qty: 2, pack: null, inPacks: false },
+    ]);
+  });
+
+  test('the supplier’s own code is that part outright; without it the line is left to pick', async () => {
+    const nota = [page([line('kd-7781 ori')])];
+    const unknown = await matchNotaOrder(nota, sources());
+    expect(unknown[0]).toMatchObject({ item: null, found: 'none', check: true });
+    expect(notaOrderLines(unknown)).toEqual([]);
+
+    const known = await matchNotaOrder(nota, sources([['KD-7781  ORI', 'cam']]));
+    expect(known[0]).toMatchObject({ item: PARTS[2], found: 'words', check: false });
+  });
+
+  test('a part is taken once, by the line that fits it best; the other is left to pick', async () => {
+    const lines = await matchNotaOrder(
+      [page([line('lcd iphone 11'), line('lcd iphone 11 incell hitam')])],
+      sources(),
+    );
+    expect(lines[1]).toMatchObject({ item: PARTS[0], check: false });
+    expect(lines[0]!.item?.id).not.toBe('lcd');
+    expect(notaOrderLines(lines).filter((one) => one.itemId === 'lcd')).toHaveLength(1);
+  });
+
+  test('a line read unclearly, or whose count was not read, is marked even when its part is sure', async () => {
+    const lines = await matchNotaOrder(
+      [
+        page([
+          line('baterai samsung a55', { sure: false }),
+          line('lcd iphone 11 incell hitam', { qty: null }),
+        ]),
+      ],
+      sources(),
+    );
+    expect(lines.map((one) => [one.item?.id, one.qty, one.check])).toEqual([
+      ['bat', 2, true],
+      ['lcd', 1, true],
+    ]);
+  });
+
+  test('several pages are one nota, and a part sold in packs is still ordered in pieces', async () => {
+    const lines = await matchNotaOrder(
+      [page([line('baterai samsung a55')]), page([line('tempered glass 9d', { qty: 20 })])],
+      sources(),
+    );
+    expect(lines.map((one) => one.key)).toEqual(['0.0', '1.0']);
+    expect(notaOrderLines(lines)[1]).toEqual({
+      itemId: 'tg',
+      name: 'Tempered glass 9D',
+      qty: 20,
+      pack: { name: 'Dus', size: 10 },
+      inPacks: false,
+    });
+  });
+
+  test('the person moves a part to another line or leaves a line out', async () => {
+    const lines = await matchNotaOrder(
+      [page([line('baterai samsung a55'), line('kd-7781 ori')])],
+      sources(),
+    );
+    const moved = chooseNotaOrderItem(lines, '0.1', PARTS[1]!);
+    expect(moved.map((one) => [one.item?.id ?? null, one.check])).toEqual([
+      [null, true],
+      ['bat', false],
+    ]);
+    const out = chooseNotaOrderItem(moved, '0.0', null);
+    expect(out[0]).toMatchObject({ item: null, check: false });
+    expect(notaOrderLines(out).map((one) => one.itemId)).toEqual(['bat']);
+  });
+});
+
+describe('the supplier a nota names', () => {
+  const suppliers = [
+    { id: 's1', name: 'Sinar Jaya Part' },
+    { id: 's2', name: 'Mitra Ponsel Jayapura' },
+  ];
+
+  test('is the one on the list that clearly fits, typos and all', () => {
+    expect(notaSupplier([page([], 'SINAR JAYA PART')], suppliers)?.id).toBe('s1');
+    expect(notaSupplier([page([]), page([], 'Sinar Jya Part')], suppliers)?.id).toBe('s1');
+  });
+
+  test('is none when the nota prints no name, or none on the list fits', () => {
+    expect(notaSupplier([page([])], suppliers)).toBeNull();
+    expect(notaSupplier([page([], 'Toko Abadi')], suppliers)).toBeNull();
+  });
+});

@@ -1,7 +1,7 @@
 // "Pesanan", shared by the phone and the PC: the store's quotes, the open ones first, searched by
 // number, buyer or item; one opened shows its lines and what became of it, prints or goes to the
 // buyer by WhatsApp, is taken into the cart to be sold, or is withdrawn. Screens only draw it.
-import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 import { useEffect, useState } from 'react';
 
@@ -111,7 +111,7 @@ export function quoteRowDetail(row: QuoteRow): string {
     tsales('sales.history.pieces', { count: row.pieces }),
     row.status === 'sold' && row.saleNumber !== null
       ? tsales('sales.quote.soldAs', { number: keepCodeWhole(row.saleNumber) })
-      : tsales('sales.quote.validUntil', { date: formatDate(row.validUntil) }),
+      : tsales('sales.quote.validUntil', { date: formatDayInText(row.validUntil) }),
   ].join(' · ');
 }
 
@@ -230,7 +230,7 @@ export function useQuoteView(
 export function quoteSummary(quote: Pick<QuoteRow, 'total' | 'validUntil'>): string {
   return tsales('sales.quote.summary', {
     amount: formatMoney(quote.total),
-    date: formatDate(quote.validUntil),
+    date: formatDayInText(quote.validUntil),
   });
 }
 
@@ -246,7 +246,7 @@ export function quoteCartLine(quote: {
   if (detail === null) return null;
   if (quote.holds) {
     return {
-      message: tsales('sales.quote.holdsUntil', { date: formatDate(detail.validUntil) }),
+      message: tsales('sales.quote.holdsUntil', { date: formatDayInText(detail.validUntil) }),
       variant: 'info',
     };
   }

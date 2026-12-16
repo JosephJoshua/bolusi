@@ -32,7 +32,25 @@
     "hoursAgo": "{count} jam lalu",
     "daysAgo": "{count} hari lalu",
     "durationSeconds": "{count} detik",
-    "durationMinutes": "{count} menit"
+    "durationMinutes": "{count} menit",
+    "today": "Hari ini",
+    "yesterday": "Kemarin",
+    "tomorrow": "Besok",
+    "dayTime": "{day} {time}",
+    "month": {
+      "m01": "Jan",
+      "m02": "Feb",
+      "m03": "Mar",
+      "m04": "Apr",
+      "m05": "Mei",
+      "m06": "Jun",
+      "m07": "Jul",
+      "m08": "Agu",
+      "m09": "Sep",
+      "m10": "Okt",
+      "m11": "Nov",
+      "m12": "Des"
+    }
   },
   "settings": {
     "title": "Pengaturan",
@@ -87,6 +105,7 @@
     "DEVICE_NOT_ENROLLED": "Perangkat ini belum terdaftar. Daftarkan terlebih dahulu.",
     "USER_DEACTIVATED": "Akun Anda sudah dinonaktifkan. Hubungi pemilik toko.",
     "PIN_RATE_LIMITED": "Terlalu banyak PIN salah. Tunggu sebentar, lalu coba lagi.",
+    "PIN_NOT_SET": "Anda belum memiliki PIN. Minta pemilik membuatkan PIN Anda, lalu coba lagi.",
     "PIN_LOCKED": "PIN terkunci. Minta pemilik toko membuka atau membuatkan PIN baru.",
     "LAST_ADMIN_PROTECTED": "Harus selalu ada minimal satu pemilik utama yang aktif.",
     "ROLE_IN_USE": "Jabatan ini masih digunakan karyawan, jadi belum dapat dihapus.",

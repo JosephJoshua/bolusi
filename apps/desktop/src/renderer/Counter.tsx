@@ -132,9 +132,18 @@ import {
   Wallet,
   Wrench,
   LayoutDashboard,
+  MessagesSquare,
   ChartColumn,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 
 import type { SettingsAccess } from './settings/access.js';
 import { managesStaff, SettingsPage, type LeaveGuard } from './settings/SettingsPage.js';
@@ -146,6 +155,9 @@ import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
+import { ChatPage } from './chat/ChatPage.js';
+import type { ChatController } from '@bolusi/device/bootstrap/chat';
+import { unreadTotal } from '@bolusi/device/models/chat/view';
 import { BrowserAlertsOffer, type PushPlace } from './browser-push.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
@@ -171,6 +183,7 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
 
 type Page =
   | { readonly kind: 'attention' }
+  | { readonly kind: 'chat' }
   | { readonly kind: 'board' }
   // Checking the phones in the store, from the board's Di toko view.
   | { readonly kind: 'check' }
@@ -301,6 +314,8 @@ interface CounterProps {
   readonly settings?: SettingsAccess | undefined;
   /** "Tanya AI"; absent for someone who may not ask, so the sidebar has no entry for it. */
   readonly assistant?: AssistantControls | undefined;
+  /** The person's staff chat; absent where this window cannot reach it. */
+  readonly chat?: ChatController | undefined;
   /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
   readonly overview?: OverviewControls | undefined;
   /** This PC's unfinished intake, kept across a lock, a restart or a switch to someone else. */
@@ -338,6 +353,8 @@ interface CounterProps {
 }
 
 const NOTHING = (): void => undefined;
+/** Nothing to listen to where there is no chat. */
+const NO_CHAT = (): (() => void) => NOTHING;
 
 /** Tables remember how each person likes them (sort, rows per page, columns) on this PC. */
 const TABLE_STORE: TableViewStore = {
@@ -378,6 +395,7 @@ function CounterPages({
   onPushOpened = NOTHING,
   assistant: assistantHere,
   overview: overviewHere,
+  chat,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
   // (the core offers no other action on a visit). Its own devices sell, take servisan and keep the
@@ -408,7 +426,11 @@ function CounterPages({
     visiting,
     overview: overview !== undefined,
     managesStaff: managesStaff(settings),
+    chat: chat !== undefined,
   });
+  const unreadChats = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
+    chat === undefined ? 0 : unreadTotal(chat.state()),
+  );
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own.
   const attentionInBeranda = shows(placesShown, 'beranda', 'attention');
   const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
@@ -1171,6 +1193,24 @@ function CounterPages({
                   },
                 ]
               : teamItems.map((item) => ({ ...item, label: t('core.nav.team') }))),
+            // Chat is the person's own, on a visit too.
+            ...(chat !== undefined && shows(placesShown, 'chat')
+              ? [
+                  {
+                    key: 'chat',
+                    label: t('auth.chat.title'),
+                    icon: MessagesSquare,
+                    active: page.kind === 'chat',
+                    onSelect: () => go({ kind: 'chat' }),
+                    ...(unreadChats > 0
+                      ? {
+                          count: unreadChats,
+                          countLabel: t('auth.chat.unread', { count: unreadChats }),
+                        }
+                      : {}),
+                  },
+                ]
+              : []),
             // Settings are this PC's store's: back there first.
             ...(visiting
               ? []
@@ -1197,6 +1237,8 @@ function CounterPages({
             setPage({ kind: 'settings', section });
           }}
         />
+      ) : page.kind === 'chat' && chat !== undefined ? (
+        <ChatPage controller={chat} now={Date.now} offline={offline} />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage
           controls={assistant}
@@ -1355,6 +1397,13 @@ function CounterPages({
               filter={ordersFilter}
               onFilterChange={setOrdersFilter}
               place={{ title: tp('purchasing.list.title'), trail: itemsTrail }}
+              openRecord={{
+                kinds: [
+                  ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
+                  ...(showsSalesRecords ? [MOVEMENT_RECORD.sale] : []),
+                ],
+                open: openMovementRecord,
+              }}
             />
           </PurchasingRuntimeProvider>
         </InventoryRuntimeProvider>
@@ -1386,6 +1435,14 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenReturns={
+            visiting
+              ? undefined
+              : (returnId) => {
+                  setOrdersFilter('returns');
+                  go({ kind: 'purchasing', returnId });
+                }
+          }
           onOpenTicket={showsRepair ? openTicket : undefined}
           onOpenCustomer={
             showsSalesRecords && sales !== null

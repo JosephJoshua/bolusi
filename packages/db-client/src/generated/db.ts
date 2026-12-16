@@ -54,6 +54,18 @@ export interface AuthSessions {
   userId: string;
 }
 
+export interface ChatCache {
+  body: string;
+  updatedAt: number;
+  userId: string | null;
+}
+
+export interface ChatCacheConversations {
+  body: string;
+  conversationId: string;
+  userId: string;
+}
+
 export interface Conflicts {
   acknowledgedAt: number | null;
   acknowledgedBy: string | null;
@@ -198,6 +210,7 @@ export interface InventoryMovements {
   photoJson: string | null;
   place: Generated<string>;
   qty: number;
+  rusakCause: string | null;
   storeId: string;
   tenantId: string;
   useId: string | null;
@@ -614,6 +627,21 @@ export interface PayBpjsTerms {
   wage: number | null;
 }
 
+export interface PayLeaves {
+  createdAt: number;
+  createdBy: string;
+  fromDay: string;
+  id: string | null;
+  kind: string;
+  note: string | null;
+  storeId: string;
+  tenantId: string;
+  toDay: string;
+  userId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
+}
+
 export interface PayPayouts {
   account: string;
   bpjs: Generated<number>;
@@ -782,6 +810,7 @@ export interface PurchasingBills {
   charges: number;
   createdAt: number;
   createdBy: string;
+  discount: Generated<number>;
   dueOn: number | null;
   id: string | null;
   note: string | null;
@@ -829,6 +858,14 @@ export interface PurchasingGudangPayments {
   voidedAt: number | null;
   voidedBy: string | null;
   voidReason: string | null;
+}
+
+export interface PurchasingItemWarranties {
+  days: number | null;
+  itemId: string | null;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
 }
 
 export interface PurchasingNotaPhotos {
@@ -963,6 +1000,28 @@ export interface PurchasingReturnSettlements {
   userId: string;
 }
 
+export interface PurchasingReturnShipping {
+  amount: number;
+  drawer: string;
+  id: string | null;
+  paidAt: number;
+  paidBy: string;
+  returnId: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturnTracking {
+  courier: string | null;
+  photoJson: string | null;
+  resi: string | null;
+  returnId: string | null;
+  storeId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface PurchasingSuppliers {
   archived: number;
   createdAt: number;
@@ -974,6 +1033,7 @@ export interface PurchasingSuppliers {
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
+  warrantyDays: number | null;
 }
 
 export interface PurchasingSupplierWords {
@@ -1559,6 +1619,8 @@ export interface DB {
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
+  chatCache: ChatCache;
+  chatCacheConversations: ChatCacheConversations;
   conflicts: Conflicts;
   deviceRegistry: DeviceRegistry;
   inventoryArrivalDays: InventoryArrivalDays;
@@ -1602,6 +1664,7 @@ export interface DB {
   payAttendance: PayAttendance;
   payBpjsSettings: PayBpjsSettings;
   payBpjsTerms: PayBpjsTerms;
+  payLeaves: PayLeaves;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
   payStoreAttendance: PayStoreAttendance;
@@ -1619,6 +1682,7 @@ export interface DB {
   purchasingBills: PurchasingBills;
   purchasingCredits: PurchasingCredits;
   purchasingGudangPayments: PurchasingGudangPayments;
+  purchasingItemWarranties: PurchasingItemWarranties;
   purchasingNotaPhotos: PurchasingNotaPhotos;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
@@ -1630,6 +1694,8 @@ export interface DB {
   purchasingReturns: PurchasingReturns;
   purchasingReturnSettlementLines: PurchasingReturnSettlementLines;
   purchasingReturnSettlements: PurchasingReturnSettlements;
+  purchasingReturnShipping: PurchasingReturnShipping;
+  purchasingReturnTracking: PurchasingReturnTracking;
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;

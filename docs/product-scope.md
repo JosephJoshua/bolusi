@@ -617,6 +617,10 @@ Agreed with the owner, as the first part of parts, purchasing and stock.
   part never changes the price.
 - **Offline first:** two phones may take the last part; stock goes below zero
   and the owner sees it under "Stok minus" instead of the repair being blocked.
+  Pieces taken below zero cost the average then; when priced stock comes in, the
+  difference to its price counts in Untung rugi as "Selisih harga beli". So does
+  the difference when a bill prices parts that already left on a Kiriman or a
+  supplier return: those keep the cost they left at.
   A count is the shelf at the moment it was made (by the phone's clock): a take
   made after it still comes off when it syncs, one made before is already in the
   count, and of two counts the later one stands.
@@ -716,8 +720,10 @@ Designed so a later warehouse is just another place stock moves between.
   The server checks every step, including that the other store is one of the
   business's.
 - **Buy price from the bill:** an order's open bills price its deliveries: the
-  nota's price plus the part's share of the ongkir, spread by value (by pieces
-  when every part is free), weighted across several bills. Recording, editing or
+  nota's price plus the part's share of the ongkir less the nota's discount
+  ("Diskon nota", never more than the parts come to), spread by value (by pieces
+  when every part is free), weighted across several bills. The first bill of an
+  order starts with the ongkir and discount AI read off its nota photos. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
   price. A price typed at a delivery stands until a bill for it changes. A
   delivery counted in after its bill (by a Kasir, whose phone holds no bills)
@@ -1338,6 +1344,12 @@ Agreed with the owner on 2026-12-10.
   "Lihat absensi", owner decision 2026-12-11): the month's late tally per person, each
   day's in and out with notes, and each clock's photo and distance. Far clocks in Perlu
   dicek follow the same switch. Nothing is deducted from pay automatically.
+- **Leave (owner decision 2026-12-16):** whoever keeps Absensi records a person's Cuti, Izin,
+  Sakit or Libur from a day for 1 to 31 days, with an optional note, and can take it away; never
+  their own. A day the store was open (someone clocked there), that is over, on which someone who
+  had already started clocking at the store neither clocked nor had leave counts as "Tidak masuk".
+  Absensi's "Rekap bulan ini" shows each person's late days, missing days and leave days; the list
+  has a "Tidak masuk" filter, and the Excel file says it per day. No pay is cut for either.
 
 ## Laporan and Pembukuan (2026-12-09)
 
@@ -1407,6 +1419,40 @@ of each entry is the opening balance (equity).
   (else the row is sent back). A row already in Bolusi is not entered twice.
 - An entry is cancelled with a reason while nothing has been paid or spent on it.
 
+## Supplier warranty claims and Titip jual (2026-12-16)
+
+Agreed with the owner 2026-12-16 ("yes to all"). Claims build on Rusak and "Retur ke supplier"
+above; they are not a second system.
+
+- **Supplier warranty days:** each supplier has a default ("garansi 7 hari") and a part may have
+  its own days, which win. A part's warranty runs from its last delivery from that supplier at the
+  store before it went to Rusak (average costing keeps no batches).
+- **Why a part broke:** whenever parts go to Rusak (set aside by whoever counts, a technician's
+  put-back, a sale's Klaim garansi or a customer return) staff choose "Cacat dari supplier" or
+  "Rusak di toko"; a stok opname correction of Rusak carries no cause and is never claimable. Only
+  supplier faults can be claimed; store damage stays a store loss and shows in Perlu dicek as every
+  move into Rusak already does. Technicians are never charged automatically.
+- **Siap diklaim:** claimable Rusak parts grouped by supplier, each with its deadline and proof
+  (the servisan or sale it came from, the note or photo). One tap makes the return and a WhatsApp
+  text for the supplier. A claim that runs out within 2 days shows in Perlu dicek.
+- **While it is away:** a return keeps its courier and resi, added when sent or later, and may pay
+  its shipping from a drawer (Kas shows it as "Ongkir retur"). A return the supplier has not
+  answered 14 days after it left shows in Perlu dicek.
+- **Who:** whoever buys parts ("Belanja sparepart") may send a claim; settling it stays with
+  returns, and credit with whoever records bills.
+
+**Titip jual** (consignment): goods a supplier leaves at the store, paid only when they are gone.
+
+- An item is either the business's own or one supplier's Titip jual, never both; the same goods
+  bought outright are a second item. The owner sets a fixed payout per piece ("harga setor");
+  the store sets its own selling price. A new payout counts from then on.
+- Sold, used or written off like any item and counted in stock opname. Every piece that leaves
+  the business other than back to its supplier adds its payout to what is owed that supplier; a
+  customer return takes it off. Pieces missing at a count are owed like a sale.
+- Paid through the existing "Bayar supplier"; the supplier gets a WhatsApp statement of what sold,
+  what is left and what is owed. Unsold pieces may be taken back by the supplier at no cost.
+- Not the business's asset in Neraca; its cost reaches Laba rugi only as it sells, at the payout.
+
 ## Blocking a lost device (2026-11-25)
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last
@@ -1443,6 +1489,39 @@ with the stores' habit of wrapping the phone in its slip and kept the slip.
   clock. The server checks only that it names this store's servisan, each once; a
   phone handed over on another device meanwhile simply leaves the list.
 
+## Internal chat (2026-12-16)
+
+Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
+
+- **Who talks:** every store has its own conversation for the people who work there
+  now, with nobody creating or maintaining it. Any two people can chat one to one,
+  across stores. Anyone can create a group and add people; only its admin renames
+  it or removes someone, and when the admin leaves the longest-standing member
+  takes over. Outsiders (a supplier, a courier) are people who can only chat:
+  added by an owner or Manajer, they see only the conversations they were added to.
+- **One device, both jobs:** a person's own phone carries their normal work and
+  their chats. On a shared store device a person's chats open after their PIN, and
+  the server takes a message only from a person it has proven itself.
+- **Owners read everything,** one-to-one chats included, and the app says so.
+- **Nothing is lost:** a message can be edited for 15 minutes and deleted by its
+  author. An edit shows "Diedit" and keeps every earlier text; a delete shows
+  "Pesan dihapus" and the server keeps the original for the owner. Messages are
+  kept forever.
+- **What can be sent:** text, voice notes (plain audio, no AI), photos, short
+  videos, PDF files, and any record as a card (servisan, barang, pelanggan,
+  penjualan, tagihan, kiriman). A card shows each reader only what their role may
+  see. No calls, no polls.
+- **Work on top:** an announcement lists who has read it ("Sudah dibaca", small and
+  inline), and any message can become a task for someone.
+- **Offline:** messages written offline wait with a clear mark and send on their
+  own. Each conversation shows sent and read ticks, replies to a message, reactions,
+  mentions, mute and search, the same on phone, PC and web.
+
+Chat is not written as signed operations: a conversation is read by its members
+rather than by a permission, and its history is paged instead of held whole on
+every device. The server keeps the conversations (`apps/server/src/chat`) and a
+device keeps a cache and an outbox.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on
@@ -1464,11 +1543,11 @@ phase/task workflow is retired.
 ## Deferred and excluded scope
 
 Agent mode is deferred to V2; e-Faktur/PPN remain separate later scope decisions
-(payroll extras are agreed above). Attendance, wholesale delivery, continuous GPS, chat, full
+(payroll extras are agreed above). Attendance, wholesale delivery, continuous GPS, full
 reporting, and desktop also remain later scope discussions.
 Their ideas and milestone context are retained in [product direction](product-direction.md).
 
-Vouchers/store credit/loyalty points, voice input/messages, delivery of repaired
+Vouchers/store credit/loyalty points, voice input, delivery of repaired
 phones, facial recognition/behavioral analysis and custom BI/query builders remain
 explicitly excluded unless the owner revisits them. They are not simply queued
 for the next release. Android/iOS parity remains part of the direction.

@@ -35,6 +35,8 @@ import type { MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSources } from './payouts.js';
 import {
   accountVisibleTo,
+  cashMoveDrawers,
+  cashMoveLock,
   cashedOut,
   cashOutLimitOf,
   centralStoreIds,
@@ -43,7 +45,10 @@ import {
   documentBalance,
   drawerOpenTo,
   drawerRoles,
+  paymentVoidLock,
   savedCategories,
+  settledCountsThrough,
+  settledDeposits,
   voidCounted,
 } from './rules.js';
 import { zAccountRef } from './operations.js';
@@ -214,6 +219,12 @@ export interface MoneyEntryRow {
   readonly checkedAt: number | null;
   /** Saved from a form Tanya AI filled; history marks it. */
   readonly aiDrafted: boolean;
+  /**
+   * Why this standing cash move or payment can no longer be cancelled, as its rule judges it
+   * (`cashMoveLock`, `paymentVoidLock`); null for one that can and for every other record.
+   */
+  readonly voidLock:
+    'depositSettled' | 'laterCountSettled' | 'paymentRefunded' | 'depositSpent' | null;
 }
 
 export interface DocumentMoney {
@@ -242,6 +253,7 @@ function entryRow(
   row: Record<string, unknown>,
   names: ReadonlyMap<string, string>,
   drafted: ReadonlySet<string>,
+  voidLocks: ReadonlyMap<string, MoneyEntryRow['voidLock']>,
 ): MoneyEntryRow {
   const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
   return {
@@ -277,7 +289,126 @@ function entryRow(
     checkedByName: names.get((row['checkedBy'] as string | null) ?? '') ?? null,
     checkedAt: num(row['checkedAt']),
     aiDrafted: drafted.has(row['id'] as string),
+    voidLock: voidLocks.get(row['id'] as string) ?? null,
   };
+}
+
+/** For each standing cash move among `rows`, why it can no longer be cancelled (`cashMoveLock`). */
+async function cashMoveLocks(
+  qctx: Qctx,
+  rows: readonly Record<string, unknown>[],
+): Promise<ReadonlyMap<string, MoneyEntryRow['voidLock']>> {
+  const moves = rows
+    .filter((row) => row['kind'] === 'cash_moved' && row['voidedBy'] == null)
+    .map((row) => ({
+      id: row['id'] as string,
+      createdAt: Number(row['createdAt']),
+      drawer: (row['drawer'] as string | null) ?? null,
+      subKind: (row['subKind'] as string | null) ?? null,
+      account: (row['account'] as string | null) ?? null,
+    }));
+  if (moves.length === 0) return new Map();
+  const store = storeOf(qctx);
+  const through = await settledCountsThrough(qctx.db, store, moves.flatMap(cashMoveDrawers));
+  const deposits = await settledDeposits(
+    qctx.db,
+    store,
+    moves.map((move) => move.id),
+  );
+  return new Map(moves.map((move) => [move.id, cashMoveLock(move, through, deposits)]));
+}
+
+/** For each standing payment on a document among `rows`, why it can no longer be cancelled. */
+async function paymentLocks(
+  qctx: Qctx,
+  rows: readonly Record<string, unknown>[],
+): Promise<ReadonlyMap<string, MoneyEntryRow['voidLock']>> {
+  const payments = rows
+    .filter(
+      (row) =>
+        row['kind'] === 'payment_received' && row['voidedBy'] == null && row['documentId'] != null,
+    )
+    .map((row) => ({
+      id: row['id'] as string,
+      amount: Number(row['amount']),
+      account: (row['account'] as string | null) ?? CASH_ACCOUNT,
+      documentKind: row['documentKind'] as string,
+      documentId: row['documentId'] as string,
+    }));
+  if (payments.length === 0) return new Map();
+  const store = storeOf(qctx);
+  const ids = [...new Set(payments.map((payment) => payment.documentId))];
+  const sums = await qctx.db
+    .selectFrom('moneyEntries')
+    .select([
+      'documentKind',
+      'documentId',
+      'account',
+      'kind',
+      sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'),
+    ])
+    .where('storeId', '=', store)
+    .where('documentId', 'in', ids)
+    .where((eb) =>
+      eb.or([
+        eb('kind', '=', 'refund_paid'),
+        eb.and([eb('kind', '=', 'payment_received'), eb('voidedBy', 'is', null)]),
+      ]),
+    )
+    .groupBy(['documentKind', 'documentId', 'account', 'kind'])
+    .execute();
+  const depositIds = [
+    ...new Set(
+      payments
+        .filter((payment) => payment.documentKind === DEPOSIT_DOCUMENT_KIND)
+        .map((payment) => payment.documentId),
+    ),
+  ];
+  const deposits =
+    depositIds.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('moneyLines')
+          .select([
+            'documentId',
+            sql<string | number>`COALESCE(SUM(debit - credit), 0)`.as('balance'),
+          ])
+          .where('storeId', '=', store)
+          .where('account', '=', SYSTEM_ACCOUNT.receivable)
+          .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
+          .where('documentId', 'in', depositIds)
+          .groupBy('documentId')
+          .execute();
+  const left = new Map(deposits.map((row) => [row.documentId, -Number(row.balance)]));
+  const total = (
+    payment: (typeof payments)[number],
+    kind: 'refund_paid' | 'payment_received',
+    through: boolean,
+  ): number =>
+    sums
+      .filter(
+        (row) =>
+          row.documentKind === payment.documentKind &&
+          row.documentId === payment.documentId &&
+          row.kind === kind &&
+          (!through || row.account === payment.account),
+      )
+      .reduce((sum, row) => sum + Number(row.total), 0);
+  return new Map(
+    payments.map((payment) => [
+      payment.id,
+      paymentVoidLock(payment.amount, {
+        refunded: total(payment, 'refund_paid', false),
+        paidIn: total(payment, 'payment_received', false),
+        refundedThrough: total(payment, 'refund_paid', true),
+        paidInThrough: total(payment, 'payment_received', true),
+        depositLeft:
+          payment.documentKind === DEPOSIT_DOCUMENT_KIND
+            ? (left.get(payment.documentId) ?? 0)
+            : null,
+      }),
+    ]),
+  );
 }
 
 /** The records as the screens read them, each with the name of whoever recorded it. */
@@ -299,7 +430,13 @@ async function entryRows(
     qctx.db,
     rows.map((row) => row.id),
   );
-  return rows.map((row) => entryRow(row as unknown as Record<string, unknown>, names, drafted));
+  const records = rows as unknown as readonly Record<string, unknown>[];
+  const [moves, payments] = await Promise.all([
+    cashMoveLocks(qctx, records),
+    paymentLocks(qctx, records),
+  ]);
+  const locks = new Map([...moves, ...payments]);
+  return records.map((row) => entryRow(row, names, drafted, locks));
 }
 
 export const documentMoneyInput = z.object({ kind: z.string().min(1).max(40), id: zUuid }).strict();
@@ -1097,6 +1234,60 @@ export const paymentChecksQuery = {
   handler: paymentChecksHandler,
 } as const;
 
+/**
+ * The documents `openBalances` must look at: those whose receivable is not square, and those with
+ * no charge yet (a delivered one is owed its charge, square or not). Each read from an index alone,
+ * so a year of settled sales costs little; the rest of a candidate is read by `balancesOf`.
+ */
+async function openCandidates(qctx: Qctx, store: string): Promise<string[]> {
+  const unsquare = await qctx.db
+    .selectFrom('moneyLines')
+    .select('documentId')
+    .where('storeId', '=', store)
+    .where('account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('documentId', 'is not', null)
+    .groupBy(['documentKind', 'documentId'])
+    .having(sql<number>`SUM(debit - credit)`, '<>', 0)
+    .execute();
+  const uncharged = await qctx.db
+    .selectFrom('moneyEntries')
+    .select('documentId')
+    .where('storeId', '=', store)
+    .where('documentId', 'is not', null)
+    .groupBy(['documentKind', 'documentId'])
+    .having(sql<number>`MAX(CASE WHEN kind = 'charge_recorded' THEN 1 ELSE 0 END)`, '=', 0)
+    .execute();
+  return [
+    ...new Set(
+      [...unsquare, ...uncharged].flatMap((row) =>
+        row.documentId === null ? [] : [row.documentId],
+      ),
+    ),
+  ];
+}
+
+/** Each of these documents' receivable here, summed, with when it was charged or first paid. */
+function balancesOf(qctx: Qctx, store: string, documentIds: readonly string[]) {
+  return qctx.db
+    .selectFrom('moneyLines as l')
+    .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
+    .select([
+      'l.documentKind',
+      'l.documentId',
+      sql<string>`MAX(e.document_label)`.as('documentLabel'),
+      sql<string | number>`SUM(l.debit - l.credit)`.as('balance'),
+      sql<
+        string | number | null
+      >`MIN(CASE WHEN e.kind = 'charge_recorded' THEN e.created_at END)`.as('chargedAt'),
+      sql<string | number>`MIN(e.created_at)`.as('firstAt'),
+    ])
+    .where('l.storeId', '=', store)
+    .where('l.account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('l.documentId', 'in', documentIds)
+    .groupBy(['l.documentKind', 'l.documentId'])
+    .execute();
+}
+
 // ── openBalances (settled documents not square: a customer still owes, or is owed) ─────────────
 //
 // Owed back happens when more was recorded than was due, as when two offline counters both took
@@ -1126,24 +1317,12 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
       qctx: Qctx,
     ): Promise<QueryPage<OpenBalanceRow>> => {
       const store = storeOf(qctx);
-      const groups = await qctx.db
-        .selectFrom('moneyLines as l')
-        .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
-        .select([
-          'l.documentKind',
-          'l.documentId',
-          sql<string>`MAX(e.document_label)`.as('documentLabel'),
-          sql<string | number>`SUM(l.debit - l.credit)`.as('balance'),
-          sql<
-            string | number | null
-          >`MIN(CASE WHEN e.kind = 'charge_recorded' THEN e.created_at END)`.as('chargedAt'),
-          sql<string | number>`MIN(e.created_at)`.as('firstAt'),
-        ])
-        .where('l.storeId', '=', store)
-        .where('l.account', '=', SYSTEM_ACCOUNT.receivable)
-        .where('l.documentId', 'is not', null)
-        .groupBy(['l.documentKind', 'l.documentId'])
-        .execute();
+      const groups = [];
+      // In chunks: SQLite caps how many values one statement binds.
+      const candidates = await openCandidates(qctx, store);
+      for (let at = 0; at < candidates.length; at += 400) {
+        groups.push(...(await balancesOf(qctx, store, candidates.slice(at, at + 400))));
+      }
       const rows: OpenBalanceRow[] = [];
       for (const group of groups) {
         const documentKind = group.documentKind ?? '';

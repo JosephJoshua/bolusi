@@ -33,6 +33,8 @@ import {
   countNeedsReason,
   type StockSourceKind,
   type VoidableSourceKind,
+  RUSAK_CAUSES,
+  type RusakCause,
 } from './constants.js';
 
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME, zPartFit } from './operations.js';
@@ -584,15 +586,25 @@ export const putBackPartInput = usePartInput
     rusak: z.boolean().default(false),
     note: zOptionalText(MAX_NOTE),
     photo: zMediaRef.nullable().default(null),
+    /** Why a damaged part broke; asked with `rusak`, left out otherwise. */
+    cause: z.enum(RUSAK_CAUSES).nullable().default(null),
   })
-  .strict();
+  .strict()
+  .refine((input) => !input.rusak || input.cause !== null, {
+    message: 'a damaged part says why it broke',
+    path: ['cause'],
+  });
 export type PutBackPartInput = z.input<typeof putBackPartInput>;
 
 function useOp(
   ctx: CommandContext,
   type: string,
   input: z.output<typeof usePartInput>,
-  rusak: { readonly note: string | null; readonly photo: MediaRef | null } | null = null,
+  rusak: {
+    readonly note: string | null;
+    readonly photo: MediaRef | null;
+    readonly cause: RusakCause | null;
+  } | null = null,
 ) {
   const movementId = ctx.newId();
   return {
@@ -611,6 +623,7 @@ function useOp(
                 rusak: true,
                 ...(rusak.note === null ? {} : { note: rusak.note }),
                 ...(rusak.photo === null ? {} : { photo: rusak.photo }),
+                ...(rusak.cause === null ? {} : { cause: rusak.cause }),
               }),
         },
       }),
@@ -639,7 +652,7 @@ export function putBackPartHandler(
     ctx,
     INVENTORY_OP.itemPutBack,
     input,
-    input.rusak ? { note: input.note, photo: input.photo } : null,
+    input.rusak ? { note: input.note, photo: input.photo, cause: input.cause } : null,
   );
 }
 
@@ -655,7 +668,38 @@ export const moveRusakInput = z
   .strict();
 export type MoveRusakInput = z.input<typeof moveRusakInput>;
 
-function moveOp(ctx: CommandContext, type: string, input: z.output<typeof moveRusakInput>) {
+/** Setting parts aside also says whose fault the damage is. */
+export const moveToRusakInput = moveRusakInput.extend({ cause: z.enum(RUSAK_CAUSES) }).strict();
+export type MoveToRusakInput = z.input<typeof moveToRusakInput>;
+
+export const changeRusakCauseInput = z
+  .object({ movementId: z.string().min(1), cause: z.enum(RUSAK_CAUSES) })
+  .strict();
+export type ChangeRusakCauseInput = z.input<typeof changeRusakCauseInput>;
+
+/** An owner's word on why a move into Rusak broke (rules.ts `rusakCauseChangedRule`). */
+export function changeRusakCauseHandler(
+  input: z.output<typeof changeRusakCauseInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ movementId: string }> {
+  return {
+    ops: [
+      ctx.op({
+        type: INVENTORY_OP.rusakCauseChanged,
+        entityType: INVENTORY_MOVEMENT_ENTITY,
+        entityId: input.movementId,
+        payload: { cause: input.cause },
+      }),
+    ],
+    result: { movementId: input.movementId },
+  };
+}
+
+function moveOp(
+  ctx: CommandContext,
+  type: string,
+  input: z.output<typeof moveRusakInput> & { readonly cause?: RusakCause },
+) {
   const movementId = ctx.newId();
   return {
     ops: [
@@ -663,7 +707,12 @@ function moveOp(ctx: CommandContext, type: string, input: z.output<typeof moveRu
         type,
         entityType: INVENTORY_MOVEMENT_ENTITY,
         entityId: movementId,
-        payload: { itemId: input.itemId, qty: input.qty, note: input.note },
+        payload: {
+          itemId: input.itemId,
+          qty: input.qty,
+          note: input.note,
+          ...(input.cause === undefined ? {} : { cause: input.cause }),
+        },
       }),
     ],
     result: { movementId },
@@ -672,7 +721,7 @@ function moveOp(ctx: CommandContext, type: string, input: z.output<typeof moveRu
 
 /** Set damaged parts aside from the store's stock into Rusak. */
 export async function moveToRusakHandler(
-  input: z.output<typeof moveRusakInput>,
+  input: z.output<typeof moveToRusakInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ movementId: string }>> {
   await loadPart(ctx, input.itemId);

@@ -26,6 +26,7 @@ import { createAiRouter } from './routes/ai.js';
 import { createAppUpdatesRouter } from './routes/app-updates.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createCatalogRouter } from './routes/catalog.js';
+import { createChatRouter } from './routes/chat.js';
 import { createDevicesRouter } from './routes/devices.js';
 import { createHandoffPageRouter, createHandoffRouter } from './routes/handoff.js';
 import { createMediaRouter } from './routes/media.js';
@@ -240,6 +241,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .get('/v1/public/health', (c) => c.text('ok'))
       .route('/v1/money/qris', createQrisRouter(deps))
       .route('/v1/pay', createPayRouter(deps))
+      .route('/v1/chat', createChatRouter(deps))
       // The store phone's page: no device token (the pairing key is its credential), so outside /v1.
       .route('/h', createHandoffPageRouter(deps))
       // Phones check for an over-the-air update before they hold a token, so also outside /v1.
