@@ -339,9 +339,12 @@ export function draftParts(draft: Pick<BillDraft, 'lines'>): number {
   );
 }
 
-/** The total so far: every priced line and the charges, less the discount. */
+/**
+ * The total so far: every priced line and the charges, less the discount. Never below nothing: a
+ * discount typed before its parts is asked about by `billGap`, not shown as money owed back.
+ */
 export function draftTotal(draft: BillDraft): number {
-  return draftParts(draft) + chargesOf(draft) - discountOf(draft);
+  return Math.max(0, draftParts(draft) + chargesOf(draft) - discountOf(draft));
 }
 
 /** What the draft still needs before it can be saved, first thing first; null when complete. */

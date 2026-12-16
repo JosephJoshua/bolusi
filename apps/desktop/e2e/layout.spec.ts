@@ -1101,6 +1101,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('purchasing.desk.billForm.supplier.search').fill('toko abdi');
     await page.getByRole('radio', { name: /Toko Abadi/ }).click();
     await check(`bill-form-search-${size}`);
+    // The end of the form: the ongkir and the nota's discount side by side, the total under them.
+    await page.getByTestId('purchasing.desk.billForm.discount').fill('5000');
+    await page.getByTestId('purchasing.desk.billForm.total').scrollIntoViewIfNeeded();
+    await check(`bill-form-totals-${size}`);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);

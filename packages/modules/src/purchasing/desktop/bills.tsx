@@ -895,7 +895,10 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
           max={MAX_BILL_CHARGES}
           testId={`${testId}.discount`}
         />
-        <div className="flex items-end justify-between gap-4 pb-2" data-testid={`${testId}.total`}>
+        <div
+          className="flex items-baseline justify-end gap-4 sm:col-span-2"
+          data-testid={`${testId}.total`}
+        >
           <span className="text-body font-semibold text-text">{tp('purchasing.bill.total')}</span>
           <span className="tabular text-title font-bold text-text">
             {formatMoney(draftTotal(draft))}
