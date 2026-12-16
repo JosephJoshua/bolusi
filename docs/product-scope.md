@@ -398,8 +398,12 @@ WhatsApp message and a person presses send. All of it works offline.
 - **After pickup, only a review ask:** a store can ask customers for a review a
   few days after pickup, with a check that the phone works. Off until the owner
   sets the review link. Each customer is asked once, and an ask not sent within
-  two weeks of falling due is dropped ("Minta ulasan"). No "warranty ends soon"
-  message.
+  two weeks of falling due is dropped ("Minta ulasan").
+- **Follow-ups after pickup (2026-12-16):** Pelanggan's "Perlu dihubungi" lists
+  repaired phones whose warranty ends within 3 days, and phones that went home
+  3 months ago ("how is the phone"). Each is sent once per servisan from the
+  same tap-to-WhatsApp, and a follow-up not sent within two weeks drops off.
+  Warranty claims are never followed up.
 - **Past repairs:** each servisan lists the customer's other servisan in the
   store (when, phone, number, status, complaint and amount), each a tap away.
   Full customer records wait for the customer module.
