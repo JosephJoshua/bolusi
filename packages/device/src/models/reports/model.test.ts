@@ -240,6 +240,14 @@ test('Neraca says the day it stood on once, in its header', () => {
   expect(model.tables.every((table) => table.asOf === null)).toBe(true);
 });
 
+test('Neraca saldo sets itself beside no earlier period, so its header names none', () => {
+  const model = reportModel(
+    demoReport('accountant', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
+  );
+  expect(model.range).toBe('1\u2060–\u206030\u00a0November\u00a02026');
+  expect(model.compared).toBe('');
+});
+
 test('a Laba rugi line opens records that add up to it, inside the period', () => {
   const range = { from: '2026-12-01', to: '2026-12-10' };
   const report = demoReport('profit', range, null, '2026-12-10');

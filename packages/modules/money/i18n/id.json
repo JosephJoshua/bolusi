@@ -711,7 +711,7 @@
     "noBank": "Belum ada rekening bank. Tambahkan di Metode pembayaran.",
     "asOf": "Per {date}",
     "wear": "Nilainya turun {amount} per bulan",
-    "paymentTotal": "Dibayar {total} · sisa {owed}",
+    "paymentTotal": "Dibayar {total} · sisa jadi {owed}",
     "owedNow": "Sisa pinjaman {owed}",
     "save": {
       "equipment": "Simpan peralatan",

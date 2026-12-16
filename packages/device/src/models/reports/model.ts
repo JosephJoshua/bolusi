@@ -397,9 +397,9 @@ export function reportModel(res: ReportRes): ReportModel {
         res.report === 'tax'
         ? reportRangeText(`${res.to.slice(0, 4)}-01-01`, res.to)
         : reportRangeText(res.from, res.to),
-    // Pajak sets each month beside nothing but the year so far.
+    // Pajak sets each month beside nothing but the year so far; Neraca saldo has no earlier column.
     compared:
-      res.report === 'tax'
+      res.report === 'tax' || res.report === 'accountant'
         ? ''
         : t('auth.reports.compared', {
             range: standing

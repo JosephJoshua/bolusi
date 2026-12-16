@@ -10,6 +10,7 @@ import {
   ListRow,
   LoadingState,
   Rows,
+  SegmentedControl,
   space,
   Text,
   TextButton,
@@ -407,19 +408,13 @@ function BookFormStep({
         {form.sources.length === 0 ? null : (
           <View>
             <Text style={styles.label}>{form.sourceLabel}</Text>
-            <View style={styles.list}>
-              <Rows>
-                {form.sources.map((option) => (
-                  <ListRow
-                    key={option.value}
-                    primaryText={option.label}
-                    selected={form.source === option.value}
-                    onPress={() => form.setSource(option.value)}
-                    testID={`${testID}.source.${option.value}`}
-                  />
-                ))}
-              </Rows>
-            </View>
+            {/* The same control as every other "Dibayar dari" in Kas and Gaji, and as the PC. */}
+            <SegmentedControl
+              options={form.sources}
+              value={form.source ?? ''}
+              onChange={form.setSource}
+              testID={`${testID}.source`}
+            />
             {form.sourceError === null ? null : (
               <Text style={styles.error}>{form.sourceError}</Text>
             )}
