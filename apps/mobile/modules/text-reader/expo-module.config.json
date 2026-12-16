@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["TextReaderModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.textreader.TextReaderModule"]
+  }
+}

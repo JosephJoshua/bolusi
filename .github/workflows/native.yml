@@ -103,7 +103,7 @@ jobs:
           PLIST="$APP/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = 'com.bolusi.app'
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$PLIST" \
-            | grep -qF 'Izinkan aplikasi memakai kamera untuk ambil foto.'
+            | grep -qF 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.'
           /usr/libexec/PlistBuddy -c 'Print :NSLocationWhenInUseUsageDescription' "$PLIST" \
             | grep -qF 'Izinkan aplikasi memakai lokasi'
       - name: boot Simulator, install + launch the app
@@ -119,4 +119,10 @@ jobs:
           xcrun simctl install "$DEVICE" "$APP"
           xcrun simctl launch "$DEVICE" com.bolusi.app
           sleep 8
-          xcrun simctl spawn "$DEVICE" launchctl list | grep -q com.bolusi.app
+          if ! xcrun simctl spawn "$DEVICE" launchctl list | grep -q com.bolusi.app; then
+            # Why it stopped: the app's own log and any crash report.
+            xcrun simctl spawn "$DEVICE" log show --last 3m --style compact \
+              --predicate 'process == "Bolusi"' | tail -150 || true
+            find "$HOME/Library/Logs/DiagnosticReports" -name 'Bolusi*' -exec head -150 {} \; || true
+            exit 1
+          fi
