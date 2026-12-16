@@ -15,7 +15,20 @@ tags:
     id: 'sales.sell.search.field'
 - inputText: 'Holder HP motor'
 # Not in Barang: whoever may add items is offered to add it here.
-# iOS has no standard dismiss on this keyboard; the tap below still lands once it is gone.
+- extendedWaitUntil:
+    visible:
+      id: 'sales.sell.addNew.cta'
+    timeout: 8000
+    optional: true
+- takeScreenshot:
+    path: sale-00-search
+# On iOS the search has been seen to stay unread after typing; the keyboard's search key sends it.
+- runFlow:
+    when:
+      notVisible:
+        id: 'sales.sell.addNew.cta'
+    commands:
+      - pressKey: Enter
 - hideKeyboard:
     optional: true
 - extendedWaitUntil:
