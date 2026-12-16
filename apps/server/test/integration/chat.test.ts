@@ -1,6 +1,10 @@
 // Internal chat (product-scope.md, "Internal chat") over real Postgres and the real routes: who
 // reads which conversation, what each person may change, that nothing sent is ever lost to an edit
 // or a delete, and that a device names nobody the server has not proven.
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import {
@@ -8,6 +12,7 @@ import {
   CHAT_OPENING_PAGE,
   directConversationId,
   storeConversationId,
+  type ChatAttachment,
   type ChatChange,
   type ChatHistoryResponse,
   type ChatPeopleResponse,
@@ -15,6 +20,14 @@ import {
 } from '@bolusi/schemas';
 
 import { uuidv7 } from '../../src/uuidv7.js';
+import {
+  buildImage,
+  chunkReq,
+  completeReq,
+  downloadReq,
+  initReq,
+  sha256Hex,
+} from '../helpers/media.js';
 import {
   asPerson,
   makeIdentityHarness,
@@ -27,6 +40,8 @@ import {
 
 let h: IdentityHarness;
 beforeEach(async () => {
+  // Where the media routes keep uploaded files, read when the app is made.
+  process.env['MEDIA_STORAGE_DIR'] = await mkdtemp(path.join(tmpdir(), 'bolusi-chat-test-'));
   h = await makeIdentityHarness();
 });
 afterEach(async () => {
@@ -95,16 +110,58 @@ async function sync(
   return (await res.json()) as ChatSyncResponse;
 }
 
-function send(conversationId: string, body: string, messageId = id()): Draft {
+function send(
+  conversationId: string,
+  body: string,
+  messageId = id(),
+  media: ChatAttachment[] = [],
+): Draft {
   return {
     type: 'message.send',
     messageId,
     conversationId,
     body,
+    media,
     replyTo: null,
     sentAt: h.clock.now(),
   };
 }
+
+/** Upload a small photo from a device, as its media queue would, and name it for a message. */
+async function photo(
+  seat: Seat,
+  device: { deviceId: string; token: string },
+  seed: string,
+): Promise<ChatAttachment> {
+  const bytes = buildImage(900, 'image/jpeg', seed);
+  const mediaId = id();
+  const auth = `Bearer ${device.token}`;
+  const init = {
+    sizeBytes: bytes.length,
+    sha256: sha256Hex(bytes),
+    mime: 'image/jpeg',
+    type: 'image',
+    metadata: {
+      capturedAt: h.clock.now(),
+      location: null,
+      userId: seat.userId,
+      deviceId: device.deviceId,
+    },
+  };
+  expect((await h.app.request(initReq(mediaId, init, auth))).status).toBe(200);
+  expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
+  expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(200);
+  return {
+    kind: 'image',
+    mediaId,
+    sha256: init.sha256,
+    mime: 'image/jpeg',
+    sizeBytes: bytes.length,
+  };
+}
+
+const open = (seat: Seat, mediaId: string) =>
+  h.app.request(downloadReq(mediaId, `Bearer ${seat.token}`, seat.headers));
 
 const statuses = (res: ChatSyncResponse) => res.results.map((r) => r.reason ?? r.status);
 
@@ -435,4 +492,87 @@ test('everyone in the business is listed by name with their stores; a stranger g
     headers: { Authorization: `Bearer ${citra.token}` },
   });
   expect(bare.status).toBeGreaterThanOrEqual(400);
+});
+
+test('a photo sent in a chat opens for the people of that chat only, until it is deleted', async () => {
+  const { p, storeA, deviceA, budi, citra } = await setup();
+  // A third person on a third device, in neither store B nor the one-to-one chat.
+  const deviceC = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const dediId = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Dedi',
+    storeIds: [storeA],
+    roleKeys: ['technician'],
+  });
+  const dedi: Seat = {
+    userId: dediId,
+    token: deviceC.token,
+    headers: await asPerson(h, deviceC.token, dediId),
+  };
+  const room = directConversationId(budi.userId, citra.userId);
+  const shot = await photo(budi, deviceA, 'lcd');
+  const messageId = id();
+
+  const sent = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    send(room, '', messageId, [shot]),
+  ]);
+  expect(statuses(sent)).toEqual(['ok', 'ok']);
+
+  const hers = await sync(citra, [], { want: [room] });
+  expect(hers.messages.find((m) => m.id === messageId)?.media).toEqual([shot]);
+  const page = (await (
+    await get(citra, `/conversations/${room}/messages?before=99`)
+  ).json()) as ChatHistoryResponse;
+  expect(page.messages.find((m) => m.id === messageId)?.media).toEqual([shot]);
+
+  // Citra opens it at another store with her own session; the device may not keep it.
+  const opened = await open(citra, shot.mediaId);
+  expect(opened.status).toBe(200);
+  expect(opened.headers.get('Cache-Control')).toBe('no-store');
+  // Not without her session, and not for someone outside the chat.
+  expect((await h.app.request(downloadReq(shot.mediaId, `Bearer ${citra.token}`))).status).toBe(
+    404,
+  );
+  expect((await open(dedi, shot.mediaId)).status).toBe(404);
+
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect((await open(citra, shot.mediaId)).status).toBe(404);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)?.media).toEqual([]);
+});
+
+test('naming a photo another device took opens nothing, and a message must say something', async () => {
+  const { storeA, storeB, deviceA, deviceB, budi, ani, citra } = await setup();
+  const roomA = storeConversationId(storeA);
+  const roomB = storeConversationId(storeB);
+  // Budi's photo, sent nowhere: his device's alone.
+  const shot = await photo(budi, deviceA, 'nota');
+  expect((await open(citra, shot.mediaId)).status).toBe(404);
+
+  // Citra names it in her own store's chat from her device: taken, and it opens nothing.
+  const claimed = await sync(citra, [send(roomB, 'lihat', id(), [shot])]);
+  expect(statuses(claimed)).toEqual(['ok']);
+  expect((await open(citra, shot.mediaId)).status).toBe(404);
+  expect(deviceB.deviceId).not.toBe(deviceA.deviceId);
+
+  const empty = await sync(ani, [send(roomA, '   '), send(roomA, 'dua kali', id(), [shot, shot])]);
+  expect(statuses(empty)).toEqual(['notAllowed', 'notAllowed']);
+});
+
+test('an owner in a browser, with no device to upload from, sends text only', async () => {
+  const { p, deviceA, budi } = await setup();
+  const shot = await photo(budi, deviceA, 'web');
+  const owner: Seat = {
+    userId: p.ownerUserId,
+    token: await seedControlSession(h, { tenantId: p.tenantId, userId: p.ownerUserId }),
+    headers: {},
+  };
+  const direct = directConversationId(p.ownerUserId, budi.userId);
+  const sent = await sync(owner, [
+    { type: 'direct.open', peerId: budi.userId },
+    send(direct, 'foto', id(), [shot]),
+    send(direct, 'tanpa foto'),
+  ]);
+  expect(statuses(sent)).toEqual(['ok', 'notAllowed', 'ok']);
 });

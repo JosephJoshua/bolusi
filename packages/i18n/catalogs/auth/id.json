@@ -1439,7 +1439,8 @@
     "composer": {
       "field": "Pesan",
       "placeholder": "Tulis pesan",
-      "send": "Kirim"
+      "send": "Kirim",
+      "caption": "Tulis keterangan"
     },
     "tick": {
       "waiting": "Menunggu dikirim",
@@ -1513,6 +1514,23 @@
     "pickOne": "Pilih chat untuk membukanya.",
     "more": "Pilihan pesan",
     "picked": "{count} orang dipilih",
-    "retryPlain": "Kirim tanpa balasan"
+    "retryPlain": "Kirim tanpa balasan",
+    "photo": {
+      "one": "Foto",
+      "many": "{count} foto",
+      "camera": "Ambil foto",
+      "add": "Tambah foto",
+      "remove": "Hapus foto",
+      "failed": "Foto tidak dapat ditambahkan. Coba lagi.",
+      "unavailable": "Foto belum sampai",
+      "mismatch": "Foto rusak",
+      "open": "Buka foto",
+      "position": "{index} dari {total}",
+      "previous": "Foto sebelumnya",
+      "next": "Foto berikutnya",
+      "download": "Simpan foto",
+      "gallery": "Pilih dari galeri",
+      "computer": "Pilih dari komputer"
+    }
   }
 }
