@@ -54,6 +54,7 @@ import type { ItemRow } from '../queries.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { reorderListFact, reordersOf } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
 
 const PAGE = 50;
@@ -66,6 +67,11 @@ export interface PartListProps {
   readonly place: PlaceHeader;
   readonly onOpenPart: (itemId: string) => void;
   readonly onAddPart: () => void;
+  /**
+   * "Pesan semua" on Perlu dipesan: one step that drafts the supplier orders and asks the Gudang
+   * (Belanja's restock step). Absent for whoever may not buy.
+   */
+  readonly onOrderLow?: (() => void) | undefined;
   /**
    * The part open beside the list on a wide screen: its row is marked, and adding one steps back to
    * an outlined button so the open part's next step is the one filled action on screen.
@@ -87,12 +93,15 @@ export interface ItemTicks extends ListTicks {
 }
 
 const NOTHING_REQUESTED: ReadonlyMap<string, number> = new Map();
+const NOTHING_TO_ORDER: ReadonlyMap<string, string | null> = new Map();
 
 interface LoadedParts {
   readonly rows: readonly ItemRow[];
   readonly hasMore: boolean;
-  /** On Hampir habis: what this store asked for and still waits on, by part. */
+  /** On Perlu dipesan: what this store asked for and still waits on, by part. */
   readonly requested: ReadonlyMap<string, number>;
+  /** On Perlu dipesan: what to order and how long it lasts ("Pesan 12 · Cukup 4 hari lagi"). */
+  readonly toOrder: ReadonlyMap<string, string | null>;
 }
 
 export function PartList({
@@ -102,6 +111,7 @@ export function PartList({
   place,
   onOpenPart,
   onAddPart,
+  onOrderLow,
   selectedId = null,
   ticks,
   testID = 'inventory.list',
@@ -126,24 +136,34 @@ export function PartList({
       // Every page scrolled to, re-read on each refresh so the live list stays whole.
       let rows: ItemRow[] = [];
       let next: string | null = '0';
+      const now = rt.now?.() ?? Date.now();
       for (let n = 0; n < pages && next !== null; n += 1) {
         const page: { readonly rows: readonly ItemRow[]; readonly nextCursor: string | null } =
           await rt.query(
             'listItems',
-            listInput(
-              filter,
-              searchText,
-              { limit: PAGE, offset: Number(next) },
-              rt.now?.() ?? Date.now(),
-            ),
+            listInput(filter, searchText, { limit: PAGE, offset: Number(next) }, now),
           );
         rows = [...rows, ...page.rows];
         next = page.nextCursor;
       }
+      if (filter.stock !== 'low') {
+        return { rows, hasMore: next !== null, requested: new Map(), toOrder: new Map() };
+      }
+      const reorders = await reordersOf(
+        rt,
+        rows.map((row) => row.id),
+        now,
+      );
       return {
         rows,
         hasMore: next !== null,
-        requested: filter.stock === 'low' ? await requestedParts(rt) : new Map(),
+        requested: await requestedParts(rt),
+        toOrder: new Map(
+          rows.map((row) => {
+            const reorder = reorders.get(row.id);
+            return [row.id, reorder === undefined ? null : reorderListFact(reorder, row.pack)];
+          }),
+        ),
       };
     },
     `parts:${searchText}:${filterKey}:${String(pages)}:${String(reloadNonce)}`,
@@ -197,6 +217,7 @@ export function PartList({
 
   const loaded = query.status === 'ready' ? query.data : null;
   const requested = loaded?.requested ?? NOTHING_REQUESTED;
+  const toOrder = loaded?.toOrder ?? NOTHING_TO_ORDER;
   // "Unduh Excel": every item the search and filters let through, its category by name.
   const categories = useInventoryQuery(
     async (rt) => (await rt.query('listCategories', { includeArchived: true })).rows,
@@ -254,12 +275,13 @@ export function PartList({
         selected={row.id === selectedId}
         tick={tickOf(row.id)}
         requested={requested.get(row.id) ?? 0}
+        toOrder={toOrder.get(row.id) ?? null}
         onTick={toggleTick}
         onOpen={open}
         testID={`${testID}.row.${row.id}`}
       />
     ),
-    [open, selectedId, tickOf, toggleTick, testID, requested],
+    [open, selectedId, tickOf, toggleTick, testID, requested, toOrder],
   );
 
   return (
@@ -297,6 +319,12 @@ export function PartList({
               </View>
             </View>
           </BulkBar>
+        ) : onOrderLow !== undefined && filter.stock === 'low' && (loaded?.rows.length ?? 0) > 0 ? (
+          <Button
+            label={ti('inventory.reorder.orderAll')}
+            onPress={onOrderLow}
+            testID={`${testID}.orderLow`}
+          />
         ) : canManage ? (
           <Button
             label={ti('inventory.action.add')}
@@ -389,6 +417,8 @@ interface PartListRowProps {
   readonly tick: RowTick;
   /** Asked of another store and still waited on ("2 sudah diminta"), or 0. */
   readonly requested: number;
+  /** On Perlu dipesan: "Pesan 12 · Cukup 4 hari lagi"; null elsewhere. */
+  readonly toOrder: string | null;
   readonly onTick: (itemId: string) => void;
   readonly onOpen: (itemId: string) => void;
   readonly testID: string;
@@ -401,6 +431,7 @@ const PartListRow = memo(
     selected,
     tick,
     requested,
+    toOrder,
     onTick,
     onOpen,
     testID,
@@ -412,6 +443,7 @@ const PartListRow = memo(
     const label = [
       row.name,
       details,
+      toOrder ?? '',
       asked ?? '',
       row.consignedBy === null ? '' : ti('inventory.consignment.label'),
       row.service
@@ -456,6 +488,11 @@ const PartListRow = memo(
             </ValueText>
           )}
           {row.consignedBy === null ? null : <ConsignedMark testID={`${testID}.consigned`} />}
+          {toOrder === null ? null : (
+            <Text style={styles.toOrder} testID={`${testID}.toOrder`}>
+              {toOrder}
+            </Text>
+          )}
           {asked === null ? null : (
             <Text style={styles.requested} testID={`${testID}.requested`}>
               {asked}
@@ -491,6 +528,7 @@ const PartListRow = memo(
     prev.selected === next.selected &&
     prev.tick === next.tick &&
     prev.requested === next.requested &&
+    prev.toOrder === next.toOrder &&
     prev.onTick === next.onTick &&
     prev.onOpen === next.onOpen &&
     prev.testID === next.testID &&
@@ -516,6 +554,8 @@ const styles = StyleSheet.create({
   manyAction: { flexGrow: 1, flexBasis: 140 },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  // What to do about the part: the line read first after its name.
+  toOrder: { ...type.bodySm, color: color.text, fontWeight: '600', marginTop: space.xs },
   // A status, not a description: the info tone sets it apart from the code and fits line.
   requested: { ...type.bodySm, color: color.info, fontWeight: '600', marginTop: space.xs },
   stock: { alignItems: 'flex-end', flexShrink: 0 },

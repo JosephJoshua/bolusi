@@ -1,5 +1,4 @@
 // The `purchasing` module manifest: suppliers, orders to them, and receiving what arrives.
-import { restockPartsQuery } from './restock.js';
 import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolusi/core';
 
 import {
@@ -316,7 +315,6 @@ export const purchasingModuleManifest = {
     orderCosts: orderCostsQuery,
     orderItems: orderItemsQuery,
     supplierWords: supplierWordsQuery,
-    restockParts: restockPartsQuery,
     receiptOrders: receiptOrdersQuery,
     repricedDeliveries: repricedDeliveriesQuery,
     nextOrderNumber: nextOrderNumberQuery,

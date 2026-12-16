@@ -78,6 +78,17 @@ export function createWindowChat(client: Client, userId: string): ChatController
     userId,
     transport,
     cache,
+    // A core that cannot hold them leaves the photos unsent; the message still goes.
+    holdMedia: (messageId, media) => {
+      void client
+        .call<void>(
+          'chat.holdMedia',
+          userId,
+          messageId,
+          media.map(({ mediaId, sha256 }) => ({ mediaId, sha256 })),
+        )
+        .catch(() => undefined);
+    },
     now: () => Date.now(),
     newId: createUuidV7Generator({
       now: () => Date.now(),

@@ -49,6 +49,7 @@ import {
   createFetchConversations,
   createFetchCountSheetReader,
   createFetchStockElsewhere,
+  createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
   createFetchReceiptReader,
   createFetchNotaReader,
@@ -604,6 +605,12 @@ function createRepair(
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
     }),
+    // A handover photo held against the intake photo, before the phone leaves.
+    checkHandoverPhoto: createFetchHandoverPhotoCheck({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
     readOrder: createFetchOrderReader({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
@@ -730,9 +737,10 @@ function buildRootProps(): RootProps {
     createPushRegistration,
     // The staff chat as the signed-in person: the server keeps every conversation, this phone a
     // cache of them (sealed, and only on a phone that is one person's own) and what waits to be sent.
-    createChat: (app, userId, keepConversations) =>
+    createChat: (app, userId, keepConversations, holdMedia) =>
       createChatController({
         userId,
+        holdMedia,
         transport: createChatTransport({
           baseUrl: apiBaseUrl(),
           deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),

@@ -126,6 +126,25 @@ nothing. The usual price is the middle of what was charged when that repair was 
 servisan's only one, the lower middle on an even count. Warranty claims are not
 counted and a claim's intake shows no hint.
 
+## Handover photo check
+
+The handover's proof photo is compared with the servisan's intake photo (the front
+one first) in one look, kept by the handover photo (`ai_reads` kind `handoverCheck`),
+so it is paid once however often it is asked. The model answers two things only:
+the same phone or not, and new damage yes, no or unsure. Only a clear answer raises
+anything: unsure counts as fine, another phone outranks new damage, and a servisan
+with no intake photo is not looked at.
+
+- **At the counter** (`POST /v1/ai/check/handover-photo`, hook
+  `useHandoverPhotoWarning`): as soon as the photo is taken, a warning under it says
+  what looks different and to check with the customer. It needs the handover
+  permission, not the AI scan switch; the store pays. It never blocks the handover,
+  and with no connection it says nothing.
+- **For owners** (`ai/handover-photo-check.ts`): once the handover and its photo have
+  reached the server, the same look (free if the counter already asked) flags the
+  servisan in Perlu dicek under "Foto serah terima berbeda", with both photos side by
+  side. Handovers older than 14 days are not looked at.
+
 ## Reading paper
 
 `POST /v1/ai/read/nota` reads a supplier's nota from a photo the store already
@@ -304,7 +323,7 @@ the period before in words ("Rp 380.000 lebih sedikit dari Senin lalu": the same
 week, last week or last month up to the same day), and a week or month is drawn day by day with
 the period before in grey. A card the person may not read in the stores shown is left out,
 never shown as 0. When the cards cover only the device's own store, each one offers the list it
-counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Hampir habis
+counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Perlu dipesan
 when parts run low) or Tagihan supplier. Another store's lists are not on the device, so its cards
 offer none. The saved charts follow under "Grafik tersimpan".
 
@@ -417,7 +436,7 @@ built in three layers; the first two are counted, never guessed:
 
 1. **Fixed checks** we already know: cheating rules from Perlu dicek, and, in the
    summary's `checks`, servisan past the store's late days (`repair.late`) and
-   parts under their minimum (`inventory.low`).
+   parts to order, as Perlu dipesan counts them (`inventory.low`).
 2. **Outliers** (`GET /v1/ai/summary`, `ai/summary.ts`, 2026-12-05): received,
    handed back, cancelled, payments, refunds and store costs per store, each beside
    the store's usual day. The usual day comes from the store's own open days among

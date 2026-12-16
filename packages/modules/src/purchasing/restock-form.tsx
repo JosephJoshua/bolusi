@@ -1,15 +1,16 @@
-// "Pesan dari Hampir habis" on the phone and the PC: the parts running low in this store, each at what
-// brings it back to its minimum less what suppliers are already sending, grouped by the supplier it
-// was last ordered from. Saving makes one order draft per supplier, to check and send from Belanja;
-// parts no supplier was ever asked for are listed apart, to add to an order by hand. The screens only
-// draw it.
+// "Buat pesanan dari Perlu dipesan" on the phone and the PC: the parts this store should get in, each
+// at what Perlu dipesan says (enough until the next order, less what is already coming, asked for or
+// on a draft), grouped by where it is restocked from. Saving makes or adds to one order draft per
+// supplier, to check and send from Belanja, and sends one Permintaan barang to each store (the
+// Gudang) the rest come from, for whoever may ask; parts with no source yet are listed apart, to add
+// to an order by hand. The screens only draw it.
 import { joinFactsWhole } from '@bolusi/i18n';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import { useInventoryRuntime, type InventoryRuntime } from '../inventory/runtime.js';
+import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES } from '../inventory/constants.js';
 import { lowStockLines, waitingCaption } from '../inventory/transfers/request-forms.js';
 import { MAX_ORDER_LINES } from './constants.js';
-import { itemOwnership, ownershipAllows } from '../inventory/ownership-machine.js';
 import { tp } from './i18n.js';
 import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from './runtime.js';
 
@@ -69,6 +70,12 @@ export function restockGroupCaption(group: RestockGroup): string | null {
  */
 export function restockSaveLabel(plan: RestockPlan | null): string {
   const groups = plan?.groups ?? [];
+  const asks = plan?.asks.length ?? 0;
+  if (asks > 0) {
+    return groups.length > 0
+      ? tp('purchasing.restock.saveBoth')
+      : tp('purchasing.restock.saveAsks', { count: asks });
+  }
   if (!groups.some((group) => group.draft !== null)) {
     return tp('purchasing.restock.save', { count: groups.length });
   }
@@ -77,9 +84,18 @@ export function restockSaveLabel(plan: RestockPlan | null): string {
     : tp('purchasing.restock.saveInto', { count: groups.length });
 }
 
+/** The parts asked for from one store (the Gudang): sent as a Permintaan barang on save. */
+export interface RestockAsk {
+  readonly storeId: string;
+  readonly storeName: string;
+  readonly lines: readonly RestockLine[];
+}
+
 export interface RestockPlan {
   readonly groups: readonly RestockGroup[];
-  /** Running low, but never ordered from a supplier still on the list. */
+  /** Parts restocked from another store, when the person may ask stores for parts. */
+  readonly asks: readonly RestockAsk[];
+  /** To get in, but never ordered from a supplier still on the list nor asked from a store. */
   readonly unknown: readonly RestockLine[];
 }
 
@@ -96,35 +112,38 @@ async function restockPlan(
   inventory: InventoryRuntime,
   purchasing: PurchasingRuntime,
 ): Promise<RestockPlan> {
-  const low = await lowStockLines(inventory, new Set(), 200);
-  const parts = (
-    await purchasing.query('restockParts', { itemIds: low.map((line) => line.itemId) })
-  ).rows;
-  const byItem = new Map(parts.map((part) => [part.itemId, part]));
+  const mayAsk = inventory.hasPermission(INVENTORY_PERMISSION.transfer);
+  const low = await lowStockLines(
+    inventory,
+    new Set(),
+    200,
+    (source) => source === null || source.kind === 'supplier' || mayAsk,
+  );
   const groups = new Map<string, { supplierName: string; lines: RestockLine[] }>();
+  const asks = new Map<string, { storeName: string; lines: RestockLine[] }>();
   const unknown: RestockLine[] = [];
   for (const line of low) {
-    const part = byItem.get(line.itemId);
-    // Titip jual is never ordered: its supplier leaves more at the store.
-    if (part !== undefined && !ownershipAllows(itemOwnership(part), 'buy')) continue;
-    const coming = part?.coming ?? 0;
-    const qty = line.qty - coming;
-    if (qty <= 0) continue;
     const restock = {
       itemId: line.itemId,
       name: line.name,
-      qty,
+      qty: line.qty,
       onHand: line.onHand,
-      coming,
+      coming: line.coming,
       waiting: line.waiting ?? [],
     };
-    if (part?.supplierId == null || part.supplierName === null) {
+    if (line.source === null || line.source.name === null) {
       unknown.push(restock);
       continue;
     }
-    const group = groups.get(part.supplierId) ?? { supplierName: part.supplierName, lines: [] };
+    if (line.source.kind === 'store') {
+      const ask = asks.get(line.source.id) ?? { storeName: line.source.name, lines: [] };
+      ask.lines.push(restock);
+      asks.set(line.source.id, ask);
+      continue;
+    }
+    const group = groups.get(line.source.id) ?? { supplierName: line.source.name, lines: [] };
     if (group.lines.length < MAX_ORDER_LINES) group.lines.push(restock);
-    groups.set(part.supplierId, group);
+    groups.set(line.source.id, group);
   }
   // The newest draft to each supplier, if any (listed newest first), and how many more there are.
   const drafts = new Map<string, { orderId: string; orderNumber: string; others: number }>();
@@ -156,30 +175,59 @@ async function restockPlan(
         draft: drafts.get(supplierId) ?? null,
       }))
       .sort((a, b) => a.supplierName.localeCompare(b.supplierName)),
+    asks: [...asks.entries()]
+      .map(([storeId, ask]) => ({ storeId, ...ask }))
+      .sort((a, b) => a.storeName.localeCompare(b.storeName)),
     unknown,
   };
 }
 
 /**
  * Puts each supplier group on an order draft: the one already started for that supplier, adding to
- * a part it has, or a new one. `onDone` gets what to say about it.
+ * a part it has, or a new one; and asks each store for its parts. `onDone` gets what to say about it.
  */
 export function useMakeRestockDrafts(onDone: (done: string) => void): {
   readonly runner: ActionRunner;
-  readonly make: (groups: readonly RestockGroup[]) => void;
+  readonly make: (plan: RestockPlan) => void;
 } {
   const runtime = usePurchasingRuntime();
+  const inventory = useInventoryRuntime();
   const runner = useActionRunner();
   return {
     runner,
-    make: (groups) => {
+    make: (plan) => {
       void runner
-        .run(() => saveRestock(runtime, groups))
+        .run(async () => {
+          const asked = await sendRestockAsks(inventory, plan.asks);
+          const drafted = plan.groups.length === 0 ? null : await saveRestock(runtime, plan.groups);
+          return [drafted, asked].filter((note) => note !== null).join(' ');
+        })
         .then((done) => {
           if (done !== undefined) onDone(done);
         });
     },
   };
+}
+
+/** Sends one Permintaan barang per store (more when one has more parts than a request holds). */
+export async function sendRestockAsks(
+  inventory: Pick<InventoryRuntime, 'run'>,
+  asks: readonly RestockAsk[],
+): Promise<string | null> {
+  let sent = 0;
+  for (const ask of asks) {
+    for (let at = 0; at < ask.lines.length; at += MAX_TRANSFER_LINES) {
+      await inventory.run('requestStock', {
+        fromStoreId: ask.storeId,
+        note: null,
+        lines: ask.lines
+          .slice(at, at + MAX_TRANSFER_LINES)
+          .map((line) => ({ itemId: line.itemId, qty: line.qty })),
+      });
+      sent += 1;
+    }
+  }
+  return sent === 0 ? null : tp('purchasing.restock.asked', { count: sent });
 }
 
 /**

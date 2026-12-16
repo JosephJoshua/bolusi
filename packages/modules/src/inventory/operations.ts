@@ -84,6 +84,7 @@ import { ITEM_PACK_OPERATIONS } from './item-pack.js';
 import { consignmentOperations, type ConsignorTarget } from './consignment.js';
 import { TRACKING_OPERATIONS } from './transfers/tracking.js';
 import { SHIPPING_PRICE_OPERATIONS } from './transfers/shipping-price.js';
+import { REORDER_SETTING_OPERATIONS } from './reorder-settings.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
@@ -632,6 +633,7 @@ export function inventoryOperations(
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MINIMUM_ENTITY,
     },
+    ...REORDER_SETTING_OPERATIONS,
     ...TRANSFER_OPERATIONS,
     ...SHIPPING_PRICE_OPERATIONS,
     ...TRACKING_OPERATIONS,

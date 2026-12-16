@@ -4,7 +4,12 @@
 // Everything the person does lands in the outbox first and shows at once; one call at a time sends
 // what waits and brings back what changed. With no connection the outbox simply waits: `sync` is
 // asked again on the server's poke, when the connection returns, and after every action.
-import { directConversationId, type ChatChange, type ChatVersionsResponse } from '@bolusi/schemas';
+import {
+  directConversationId,
+  type ChatAttachment,
+  type ChatChange,
+  type ChatVersionsResponse,
+} from '@bolusi/schemas';
 
 import {
   emptyChatState,
@@ -37,6 +42,11 @@ export interface ChatControllerDeps {
   readonly cache: ChatCache;
   readonly now: () => number;
   readonly newId: () => string;
+  /**
+   * Hold what a message is sent with until it is uploaded: the media queue uploads only what
+   * something names. Absent where nothing can be sent with a message.
+   */
+  readonly holdMedia?: (messageId: string, media: readonly ChatAttachment[]) => void;
 }
 
 export type ChatSyncOutcome = 'synced' | ChatFailure;
@@ -62,7 +72,12 @@ export interface ChatController {
   /** Take someone out of a group; the person themselves to leave it. */
   removeMember(conversationId: string, userId: string): void;
   /** Returns the new message's id. */
-  send(conversationId: string, body: string, replyTo?: string | null): string;
+  send(
+    conversationId: string,
+    body: string,
+    replyTo?: string | null,
+    media?: readonly ChatAttachment[],
+  ): string;
   edit(messageId: string, body: string): void;
   remove(messageId: string): void;
   /** The person has the conversation open and has seen everything in it. */
@@ -178,14 +193,16 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     removeMember(conversationId, userId) {
       act((changeId) => ({ changeId, type: 'members.remove', conversationId, userId }));
     },
-    send(conversationId, body, replyTo = null) {
+    send(conversationId, body, replyTo = null, media = []) {
       const messageId = deps.newId();
+      if (media.length > 0) deps.holdMedia?.(messageId, media);
       act((changeId) => ({
         changeId,
         type: 'message.send',
         messageId,
         conversationId,
         body,
+        media: [...media],
         replyTo,
         sentAt: deps.now(),
       }));

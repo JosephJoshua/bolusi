@@ -399,7 +399,7 @@ const NAMES = new Map<string, string>([
 const TECHNICIANS = ['u-budi', 'u-yosua', 'u-andi'];
 
 let mediaCounter = 0;
-function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): MediaRef {
+export function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): MediaRef {
   mediaCounter += 1;
   const hex = mediaCounter.toString(16).padStart(12, '0');
   return {
@@ -865,7 +865,7 @@ function seedTickets(): TicketDetailRow[] {
         lines: [line('part', 'LCD Redmi Note 12', 550_000), line('labour', 'Pasang LCD', 75_000)],
         repairTypes: ['screen'],
         hoursAgo: 300,
-        extraPhotos: [photoRow('before:m10'), photoRow('after:m11')],
+        extraPhotos: [photoRow('before:m10'), photoRow('after:m11'), photoRow('handover')],
         location: 'returned',
         returnedBy: 'u-siti',
       }),
@@ -1181,9 +1181,11 @@ function withTotals(row: TicketDetailRow): TicketDetailRow {
   };
 }
 
-/** A small grey tile reading "demo photo", so a screenshot never passes for real evidence. */
-/** A stand-in photo per media id, portrait like a phone shot, tinted so swiping shows a change. */
-function placeholderUri(mediaId: string): string {
+/**
+ * A stand-in photo per media id, portrait like a phone shot, tinted so swiping shows a change. It
+ * reads "demo photo", so a screenshot never passes for real evidence.
+ */
+export function placeholderUri(mediaId: string): string {
   if (mediaId === DEMO_COST_NOTA_ID) return demoNotaUri();
   const n = parseInt(mediaId.slice(-4), 16) || 0;
   const hue = (n * 47) % 360;
@@ -2698,6 +2700,14 @@ export function demoRepairRuntime(
         entityType: REPAIR_TICKET_ENTITY,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
+      // A handover whose photo the server's look found damage on that intake's did not show.
+      {
+        entryId: 't-8',
+        detectedAt: now - 2 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.handoverNewDamage,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-siti'],
+      },
       // A priced servisan finished with no repair type, which the list never judged.
       {
         entryId: 't-9',
@@ -3264,6 +3274,9 @@ export function demoRepairRuntime(
       priceListPages.set(mediaId, page);
       return Promise.resolve({ kind: 'read' as const, result: page });
     },
+    // One phone waiting for pickup looks damaged in its handover photo, so the warning shows.
+    checkHandoverPhoto: (ticketId: string) =>
+      Promise.resolve(ticketId === 't-11' ? ('newDamage' as const) : ('fine' as const)),
     captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     pickPhoto: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     recordVideo: () => Promise.resolve({ videoRef: demoVideo() }),

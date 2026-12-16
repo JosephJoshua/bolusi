@@ -199,6 +199,18 @@ export interface ChatMembers {
   userId: string;
 }
 
+export interface ChatMessageMedia {
+  deviceId: string;
+  kind: string;
+  mediaId: string;
+  messageId: string;
+  mime: string;
+  position: number;
+  sha256: string;
+  sizeBytes: Int8;
+  tenantId: string;
+}
+
 export interface ChatMessages {
   authorId: string;
   body: string;
@@ -327,6 +339,14 @@ export interface GuessWindows {
   windowMs: Int8;
 }
 
+export interface HandoverPhotoChecks {
+  checkedAt: Int8;
+  mediaId: string;
+  outcome: string;
+  tenantId: string;
+  ticketId: string;
+}
+
 export interface HeldOperations {
   code: string | null;
   decidedAt: Int8 | null;
@@ -367,6 +387,16 @@ export interface IdentityAudit {
   entityType: string;
   id: string;
   tenantId: string;
+}
+
+export interface InventoryArrivalDays {
+  days: number;
+  sourceId: string;
+  sourceKind: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
 }
 
 export interface InventoryCategories {
@@ -551,6 +581,24 @@ export interface InventoryOpnameSheets {
   printedBy: string;
   storeId: string;
   tenantId: string;
+}
+
+export interface InventoryOrderEvery {
+  days: number;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
+export interface InventoryReorderSources {
+  itemId: string;
+  sourceId: string;
+  sourceKind: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
 }
 
 export interface InventoryStockRequests {
@@ -2086,6 +2134,7 @@ export interface DB {
   chatConversations: ChatConversations;
   chatFeeds: ChatFeeds;
   chatMembers: ChatMembers;
+  chatMessageMedia: ChatMessageMedia;
   chatMessages: ChatMessages;
   chatMessageVersions: ChatMessageVersions;
   chatReads: ChatReads;
@@ -2096,9 +2145,11 @@ export interface DB {
   deviceRequests: DeviceRequests;
   devices: Devices;
   guessWindows: GuessWindows;
+  handoverPhotoChecks: HandoverPhotoChecks;
   heldOperations: HeldOperations;
   idempotencyKeys: IdempotencyKeys;
   identityAudit: IdentityAudit;
+  inventoryArrivalDays: InventoryArrivalDays;
   inventoryCategories: InventoryCategories;
   inventoryConsignmentTerms: InventoryConsignmentTerms;
   inventoryCosts: InventoryCosts;
@@ -2114,6 +2165,8 @@ export interface DB {
   inventoryOpnameRecounts: InventoryOpnameRecounts;
   inventoryOpnames: InventoryOpnames;
   inventoryOpnameSheets: InventoryOpnameSheets;
+  inventoryOrderEvery: InventoryOrderEvery;
+  inventoryReorderSources: InventoryReorderSources;
   inventoryStockRequests: InventoryStockRequests;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;

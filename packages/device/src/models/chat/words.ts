@@ -121,9 +121,20 @@ export function drawnText(body: string): string {
     .replace(/\bRp (?=\d)/g, 'Rp\u00A0');
 }
 
+/** "Foto" or "3 foto": what stands for a message's photos where they are not drawn. */
+export function photoWords(count: number): string {
+  return count === 1 ? t('auth.chat.photo.one') : t('auth.chat.photo.many', { count });
+}
+
+/** What a message says in one line: its text, or its photos named when it has no text. */
+function saidOf(body: string, photos: number): string {
+  const text = body.replace(/\s+/g, ' ').trim();
+  return text === '' && photos > 0 ? photoWords(photos) : text;
+}
+
 function lineText(line: ChatLine, me: string, names: ChatNames): string {
   if (line.event !== null) return eventText(line.event, line.authorId, me, names);
-  return line.deleted ? t('auth.chat.deleted') : line.body.replace(/\s+/g, ' ').trim();
+  return line.deleted ? t('auth.chat.deleted') : saidOf(line.body, line.media.length);
 }
 
 /** One row of the list of conversations, in words. */
@@ -186,8 +197,10 @@ export type ChatEntry =
       readonly line: ChatLine;
       /** The writer's name over the bubble: in a group or store chat, on the first of a run. */
       readonly author: string | null;
-      /** "Pesan dihapus" or the text. */
+      /** "Pesan dihapus" or the text; empty for photos sent with no text. */
       readonly text: string;
+      /** The message in one line for a reader or a bar over the field: the text, else "Foto". */
+      readonly said: string;
       /** The message this one answers: whose, and what it said. */
       readonly quote: { readonly author: string; readonly text: string } | null;
       readonly time: string;
@@ -233,12 +246,15 @@ export function conversationEntries(
           ? (names.person(line.authorId) ?? '…')
           : null,
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
+      said: line.deleted ? t('auth.chat.deleted') : drawnText(saidOf(line.body, line.media.length)),
       quote:
         line.quote === null
           ? null
           : {
               author: nameOf(names, state.userId, line.quote.authorId),
-              text: line.quote.deleted ? t('auth.chat.deleted') : drawnText(line.quote.body),
+              text: line.quote.deleted
+                ? t('auth.chat.deleted')
+                : drawnText(saidOf(line.quote.body, line.quote.photos)),
             },
       time: formatTime(line.sentAt),
       tickLabel: line.tick === null ? null : tickLabel(line.tick),

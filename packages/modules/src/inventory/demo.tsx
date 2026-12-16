@@ -22,7 +22,6 @@ import {
   INVENTORY_PERMISSION,
   placeQty,
   shippingPrice,
-  suggestedMinimum,
   TAG_FACET,
   type MovementKind,
   type RusakCause,
@@ -44,9 +43,19 @@ import {
   type ItemFitRow,
   type ItemRow,
   type MovementRow,
+  type ReorderRow,
   type TakenFieldValueRow,
   type UsedPartRow,
 } from './queries.js';
+import {
+  DAY_MS,
+  DEFAULT_ORDER_EVERY_DAYS,
+  REORDER_USE_DAYS,
+  arrivalDays,
+  reorder,
+  partSpeed,
+} from './reorder.js';
+import { sourceKey, type ReorderSource, type ReorderSupply } from './reorder-supplies.js';
 import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
 import { shopBarcode } from './barcode-label.js';
 import { changesHands, ownershipRefusal } from './ownership-machine.js';
@@ -473,6 +482,8 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     qty: number,
     claim: { id: string; label: string },
   ) => void;
+  /** Where Perlu dipesan reads the demo's supplier orders from (purchasing's demo sets it). */
+  readonly setDemoReorderSupplies: (supplies: () => readonly ReorderSupply[]) => void;
 };
 
 export interface DemoConsignment {
@@ -620,29 +631,92 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   for (let i = 0; i < 13; i += 1) {
     record(items[3]!.id, 'taken', -1, { at: now - (2 + i * 2) * 86_400_000 });
   }
-  // The owner's own minimums, by part; the rest use the suggested one.
+  // The owner's own "Pesan saat sisa", by part, arrival days and sources; the rest use Bolusi's
+  // (reorder.ts) over the demo's supplier orders (purchasing's demo) and Kiriman on their way.
   const minimums = new Map<string, number>();
-  const minimumOf = (itemId: string, usedSince: number) => {
-    const used = Math.max(
-      0,
-      -movements
-        .filter(
-          (m) =>
-            m.itemId === itemId &&
-            (m.kind === 'taken' || m.kind === 'put_back') &&
-            m.place === 'stock' &&
-            m.at >= usedSince,
-        )
-        .reduce((sum, m) => sum + m.qty, 0),
+  const arrivalSet = new Map<string, number>();
+  const pinnedSources = new Map<string, ReorderSource>();
+  // The universal charging port comes from Toko Jayapura: Perlu dipesan asks that store for it.
+  const port = items.find((item) => item.name === 'Konektor cas micro USB universal');
+  if (port !== undefined) pinnedSources.set(port.id, { kind: 'store', id: 'store-jayapura' });
+  let orderEvery = DEFAULT_ORDER_EVERY_DAYS;
+  let supplies: () => readonly ReorderSupply[] = () => [];
+  const sourceName = (source: ReorderSource): string | null =>
+    source.kind === 'store'
+      ? (DEMO_OTHER_STORES.find((store) => store.id === source.id)?.name ?? null)
+      : (supplies().find((one) => sourceKey(one.source) === sourceKey(source))?.name ?? null);
+  const reorderOf = (itemId: string, at: number): ReorderRow => {
+    const since = at - REORDER_USE_DAYS * DAY_MS;
+    const own = movements
+      .filter((m) => m.itemId === itemId && (m.place === 'stock' || m.fromPlace === 'stock'))
+      .sort((x, y) => x.at - y.at);
+    let opening = 0;
+    for (const m of own.filter((one) => one.at < since)) {
+      opening =
+        m.kind === 'counted' && m.place === 'stock'
+          ? (m.counted ?? 0)
+          : opening + placeQty(m, 'stock');
+    }
+    const speed = partSpeed(
+      opening,
+      own
+        .filter((m) => m.at >= since)
+        .map((m) => ({
+          at: m.at,
+          qty: placeQty(m, 'stock'),
+          counted: m.kind === 'counted' && m.place === 'stock' ? m.counted : null,
+          use: m.kind === 'taken' || m.kind === 'put_back' || m.kind === 'sold',
+        })),
+      since,
+      at,
     );
-    const suggested = suggestedMinimum(used);
     const set = minimums.get(itemId) ?? null;
+    const mine = supplies().filter((one) => one.lines.some((line) => line.itemId === itemId));
+    const lineOf = (one: ReorderSupply) => one.lines.find((line) => line.itemId === itemId)!;
+    const last = mine
+      .filter((one) => one.asked && !one.retired)
+      .sort((a, b) => b.askedAt - a.askedAt)[0];
+    const pinned = pinnedSources.get(itemId);
+    const from = pinned ?? last?.source;
+    const source =
+      from === undefined
+        ? null
+        : { kind: from.kind, id: from.id, name: sourceName(from), pinned: pinned !== undefined };
+    const arrival = arrivalDays(
+      from === undefined
+        ? []
+        : mine
+            .filter((one) => sourceKey(one.source) === sourceKey(from) && one.arrivedAt !== null)
+            .map((one) => ({ askedAt: one.askedAt, arrivedAt: one.arrivedAt! })),
+      from === undefined ? null : (arrivalSet.get(sourceKey(from)) ?? null),
+    );
+    const packSize = find(itemId).pack?.size ?? null;
+    const coming =
+      transfers.onTheWay(itemId) + mine.reduce((sum, one) => sum + lineOf(one).coming, 0);
+    const drafted = mine.reduce((sum, one) => sum + lineOf(one).drafted, 0);
     return {
-      used,
-      suggested,
+      itemId,
+      onHand: speed.stock,
+      coming,
+      drafted,
+      used: speed.used,
+      shelfDays: speed.shelfDays,
+      perDay: speed.perDay,
       set,
-      minimum: set ?? suggested,
-      onTheWay: transfers.onTheWay(itemId),
+      source,
+      arrival,
+      orderEveryDays: orderEvery,
+      packSize,
+      ...reorder({
+        perDay: speed.perDay,
+        onHand: speed.stock,
+        coming,
+        drafted,
+        set,
+        arrival,
+        orderEveryDays: orderEvery,
+        packSize,
+      }),
     };
   };
 
@@ -770,8 +844,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       .filter(({ row: r }) => filter !== 'belowZero' || r.onHand < 0)
       .filter(({ row: r }) => {
         if (filter !== 'low') return true;
-        const { minimum, onTheWay } = minimumOf(r.id, Number(input['usedSince'] ?? 0));
-        return minimum > 0 && r.onHand + onTheWay < minimum;
+        return reorderOf(r.id, Number(input['now'] ?? now)).needed;
       })
       .filter(({ row: r }) => filter !== 'outOfStock' || r.onHand <= 0);
     // The same typo-tolerant search the app runs, best match first.
@@ -889,7 +962,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           .map((p) => ({ ...row(p), values: p.values }))
           .sort((a, b) => a.name.localeCompare(b.name)),
       ),
-    itemMinimum: (input) => page([minimumOf(String(input['itemId']), Number(input['usedSince']))]),
+    itemReorders: (input) =>
+      page(
+        (input['itemIds'] as readonly string[]).map((id) => reorderOf(id, Number(input['now']))),
+      ),
     waitedItems: () => {
       const byItem = new Map<string, { ticketId: string; ticketNumber: string }[]>();
       for (const ticket of options.waited?.() ?? []) {
@@ -1260,6 +1336,25 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (minimum === null) minimums.delete(itemId);
       else minimums.set(itemId, minimum);
       return { itemId, minimum };
+    },
+    setOrderEvery: (input) => {
+      const days = input['days'] as number | null;
+      orderEvery = days ?? DEFAULT_ORDER_EVERY_DAYS;
+      return { days };
+    },
+    setArrivalDays: (input) => {
+      const key = sourceKey(input['source'] as ReorderSource);
+      const days = input['days'] as number | null;
+      if (days === null) arrivalSet.delete(key);
+      else arrivalSet.set(key, days);
+      return { days };
+    },
+    setReorderSource: (input) => {
+      const itemId = String(input['itemId']);
+      const source = input['source'] as ReorderSource | null;
+      if (source === null) pinnedSources.delete(itemId);
+      else pinnedSources.set(itemId, source);
+      return { itemId };
     },
     countStock: (input) => {
       require(I.count);
@@ -1642,6 +1737,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           fromPlace: 'stock',
         }),
       );
+    },
+    setDemoReorderSupplies: (read: () => readonly ReorderSupply[]) => {
+      supplies = read;
     },
   };
   return runtime as unknown as DemoInventoryRuntime;

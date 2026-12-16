@@ -1338,3 +1338,16 @@ describe('Kirim laporan', () => {
     expect(statementMessageUrl({ ...input, supplierPhone: null })).toBeNull();
   });
 });
+
+describe('Perlu dipesan', () => {
+  test('never lists Titip jual: its supplier leaves more, nothing is ordered', async () => {
+    const h = await harness(41);
+    const { itemId } = await shop(h, 3);
+    const own = await addItem(h, 'Tempered glass A15');
+    for (const id of [itemId, own]) {
+      await h.runInventory('setMinimum', { itemId: id, minimum: 5 }, h.storeOwnerId);
+    }
+    const low = await h.queryInventory('listItems', { filter: 'low', now: h.now() }, h.cashierId);
+    expect(low.rows.map((row) => (row as ItemRow).id)).toEqual([own]);
+  });
+});

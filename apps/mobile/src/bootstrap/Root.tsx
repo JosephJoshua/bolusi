@@ -93,7 +93,7 @@ import {
   createAssistantControls,
   createOverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
-import type { ChatController } from '@bolusi/device/bootstrap/chat';
+import type { ChatController, ChatControllerDeps } from '@bolusi/device/bootstrap/chat';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createStaffControls } from '@bolusi/device/bootstrap/staff';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
@@ -335,7 +335,13 @@ export interface RootProps {
    * on disk. Absent on a build with no server.
    */
   readonly createChat?:
-    ((app: Bootstrapped, userId: string, keepConversations: boolean) => ChatController) | undefined;
+    | ((
+        app: Bootstrapped,
+        userId: string,
+        keepConversations: boolean,
+        holdMedia: NonNullable<ChatControllerDeps['holdMedia']>,
+      ) => ChatController)
+    | undefined;
   /** "Tanya AI" on the server, as the signed-in person. */
   readonly assistant?: AssistantPort | undefined;
   /** Beranda's saved charts on the server, as the signed-in person. */
@@ -910,7 +916,14 @@ export function Root({
     () =>
       app === null || createChat === undefined || !unlocked || sessionUserId === null
         ? undefined
-        : createChat(app, sessionUserId, personalDevice === true),
+        : createChat(app, sessionUserId, personalDevice === true, (messageId, sent) => {
+            // The upload queue sends only what something names: here, the message.
+            const client = mediaRef.current;
+            if (client === null) return;
+            void Promise.all(
+              sent.map((item) => client.attach(item, { id: messageId, userId: sessionUserId })),
+            ).then(() => client.notifyAttached());
+          }),
     [app, createChat, unlocked, sessionUserId, personalDevice],
   );
   useEffect(() => {

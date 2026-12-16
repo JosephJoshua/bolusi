@@ -80,6 +80,7 @@ import {
   type StoreVisits,
   type VisitStore,
   type VoiceRecorder,
+  type StaffChatPhotos,
 } from '@bolusi/modules/screen-kit';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
@@ -1209,6 +1210,20 @@ export default function App(props: AppProps): React.JSX.Element {
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own. Either way
   // it is a tab of the home surface; the tab bar names it Beranda when it sits inside.
   // Unread messages across the person's chats, on the Chat tab wherever they are.
+  // Photos in chat ride the same camera, gallery and checked download as every other photo.
+  const chatPhotoSource = props.repair ?? props.notes;
+  const chatPick = props.repair?.pickPhoto;
+  const chatPhotos = useMemo<StaffChatPhotos | undefined>(
+    () =>
+      chatPhotoSource === undefined
+        ? undefined
+        : {
+            capture: chatPhotoSource.capturePhoto,
+            pick: chatPick,
+            load: chatPhotoSource.loadThumbnail,
+          },
+    [chatPhotoSource, chatPick],
+  );
   const unreadChats = useSyncExternalStore(props.chat?.subscribe ?? subscribeToNothing, () =>
     props.chat === undefined ? 0 : unreadTotal(props.chat.state()),
   );
@@ -3053,6 +3068,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           syncChip={homeSyncChip}
                                           avatar={homeAvatar}
                                           onRegisterSurfaceNav={registerChatNav}
+                                          photos={chatPhotos}
                                         />
                                       </ShellTabsProvider>
                                     </View>

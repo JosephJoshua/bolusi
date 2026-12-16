@@ -22,7 +22,16 @@ import {
   LIST_PANE,
   listPaneGrid,
 } from '@bolusi/ui-web';
-import { Barcode, Ellipsis, FileSpreadsheet, Package, Plus, Table2, Tags } from 'lucide-react';
+import {
+  Barcode,
+  Ellipsis,
+  FileSpreadsheet,
+  Package,
+  Plus,
+  ShoppingCart,
+  Table2,
+  Tags,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ConsignedMark } from './ConsignedMark.js';
@@ -63,6 +72,7 @@ import {
   type PartFilter,
 } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { reorderListFact, reordersOf } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
@@ -95,6 +105,11 @@ export interface PartsPageProps {
   readonly openPart?: { readonly itemId: string } | undefined;
   /** Opens the servisan or sale a stock movement was for. */
   readonly openRecord?: RecordOpener | undefined;
+  /**
+   * "Pesan semua" on Perlu dipesan: Belanja's step that drafts the supplier orders and asks the
+   * Gudang. Absent for whoever may not buy.
+   */
+  readonly onOrderLow?: (() => void) | undefined;
 }
 
 /** The columns the parts table sorts by. */
@@ -111,11 +126,14 @@ interface LoadedParts {
   readonly rows: readonly ItemRow[];
   readonly total: number;
   readonly belowZero: number;
-  /** On Hampir habis: what this store asked for and still waits on, by part. */
+  /** On Perlu dipesan: what this store asked for and still waits on, by part. */
   readonly requested: ReadonlyMap<string, number>;
+  /** On Perlu dipesan: what to order and how long it lasts ("Pesan 12 · Cukup 4 hari lagi"). */
+  readonly toOrder: ReadonlyMap<string, string | null>;
 }
 
 const NOTHING_REQUESTED: ReadonlyMap<string, number> = new Map();
+const NOTHING_TO_ORDER: ReadonlyMap<string, string | null> = new Map();
 
 export function PartsPage({
   view,
@@ -126,6 +144,7 @@ export function PartsPage({
   onImportOlsera,
   openPart,
   openRecord,
+  onOrderLow,
 }: PartsPageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
@@ -165,11 +184,12 @@ export function PartsPage({
   );
   const query = useInventoryQuery<LoadedParts>(
     async (rt) => {
+      const now = rt.now?.() ?? Date.now();
       const { limit, offset, ...narrowing } = listInput(
         shownFilter,
         searchText,
         pageWindow(view),
-        rt.now?.() ?? Date.now(),
+        now,
       );
       const [page, count] = await Promise.all([
         rt.query('listItems', { ...narrowing, limit, offset, sort }),
@@ -179,8 +199,29 @@ export function PartsPage({
       const belowZero = canManage
         ? ((await rt.query('countBelowZero', {})).rows[0]?.count ?? 0)
         : 0;
-      const requested = shownFilter.stock === 'low' ? await requestedParts(rt) : NOTHING_REQUESTED;
-      return { scope, rows: page.rows, total: count.rows[0]?.count ?? 0, belowZero, requested };
+      const low = shownFilter.stock === 'low';
+      const requested = low ? await requestedParts(rt) : NOTHING_REQUESTED;
+      const reorders = low
+        ? await reordersOf(
+            rt,
+            page.rows.map((row) => row.id),
+            now,
+          )
+        : null;
+      const toOrder = new Map(
+        page.rows.map((row) => {
+          const reorder = reorders?.get(row.id);
+          return [row.id, reorder === undefined ? null : reorderListFact(reorder, row.pack)];
+        }),
+      );
+      return {
+        scope,
+        rows: page.rows,
+        total: count.rows[0]?.count ?? 0,
+        belowZero,
+        requested,
+        toOrder,
+      };
     },
     `desk.parts:${scope}:${String(reloadNonce)}`,
   );
@@ -258,7 +299,14 @@ export function PartsPage({
     return (id: string) => names.get(id);
   }, [shownCategories]);
   const requested = loaded?.requested ?? NOTHING_REQUESTED;
-  const columns = useMemo(() => partColumns(categoryName, requested), [categoryName, requested]);
+  const toOrder = loaded?.toOrder ?? NOTHING_TO_ORDER;
+  const columns = useMemo(
+    () => partColumns(categoryName, requested, toOrder),
+    [categoryName, requested, toOrder],
+  );
+  // On Perlu dipesan, ordering is the step to take: it leads, and adding a part steps back.
+  const ordersLow =
+    onOrderLow !== undefined && shownFilter.stock === 'low' && (loaded?.rows.length ?? 0) > 0;
   // Every item the view lets through, on all pages.
   const download: ListDownload = listDownload(
     itemSheet(
@@ -420,7 +468,7 @@ export function PartsPage({
         trail={place?.trail}
         trailLabel={t('core.nav.trail')}
         actions={
-          canManage || canSetUp || labels !== null ? (
+          canManage || canSetUp || labels !== null || ordersLow ? (
             <>
               {/* At a Gudang, Cetak label is the everyday step: it stays out, the setup folds. */}
               {labels === null ? null : (
@@ -463,11 +511,20 @@ export function PartsPage({
               {canManage ? (
                 <Button
                   label={ti('inventory.action.add')}
-                  variant="primary"
+                  variant={ordersLow ? 'secondary' : 'primary'}
                   icon={Plus}
                   shortcut="F2"
                   onClick={() => setAdding(true)}
                   data-testid="inventory.desk.add"
+                />
+              ) : null}
+              {ordersLow ? (
+                <Button
+                  label={ti('inventory.reorder.orderAll')}
+                  variant="primary"
+                  icon={ShoppingCart}
+                  onClick={onOrderLow}
+                  data-testid="inventory.desk.orderLow"
                 />
               ) : null}
             </>
@@ -668,6 +725,7 @@ type Column = ColumnDef<ItemRow, unknown>;
 function partColumns(
   categoryName: (id: string) => string | undefined,
   requested: ReadonlyMap<string, number>,
+  toOrder: ReadonlyMap<string, string | null>,
 ): Column[] {
   return [
     {
@@ -683,6 +741,14 @@ function partColumns(
           )}
           {row.consignedBy === null ? null : (
             <ConsignedMark testId={`inventory.desk.table.consigned.${row.id}`} />
+          )}
+          {(toOrder.get(row.id) ?? null) === null ? null : (
+            <span
+              className="text-small font-semibold text-text"
+              data-testid={`inventory.desk.table.toOrder.${row.id}`}
+            >
+              {toOrder.get(row.id)}
+            </span>
           )}
           {(requested.get(row.id) ?? 0) > 0 ? (
             <span

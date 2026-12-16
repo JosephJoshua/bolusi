@@ -99,7 +99,8 @@ import { billDiscountMigration } from './103-bill-discount.js';
 import { payLeavesMigration } from './104-pay-leaves.js';
 import { chatCacheMigration } from './105-chat-cache.js';
 import { supplierClaimsMigration } from './106-supplier-claims.js';
-import { titipJualMigration } from './107-titip-jual.js';
+import { inventoryReorderMigration } from './107-inventory-reorder.js';
+import { titipJualMigration } from './108-titip-jual.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -203,6 +204,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   payLeavesMigration,
   chatCacheMigration,
   supplierClaimsMigration,
+  inventoryReorderMigration,
   titipJualMigration,
 ];
 

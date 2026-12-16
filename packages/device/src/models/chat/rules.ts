@@ -33,11 +33,13 @@ export function lineStage(line: ChatLine): ChatMessageStage {
 }
 
 export function lineActions(line: ChatLine, now: number): readonly ChatLineAction[] {
-  return chatMessageSteps(lineStage(line), {
+  const steps = chatMessageSteps(lineStage(line), {
     mine: line.mine,
     edited: line.edited,
     age: now - line.sentAt,
   });
+  // Photos sent with no text leave nothing to copy.
+  return line.body.trim() === '' ? steps.filter((step) => step !== 'copy') : steps;
 }
 
 /** Whether the person may change the conversation this way (schemas chat-machine.ts). */

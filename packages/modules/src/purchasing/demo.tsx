@@ -625,6 +625,33 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return id;
   };
 
+  // Perlu dipesan reads these orders as restock-supplies.ts reads them on a device.
+  inventory.setDemoReorderSupplies(() =>
+    orders
+      .filter((order) => order.status !== 'cancelled')
+      .map((order) => {
+        const supplier = suppliers.find((one) => one.id === order.supplierId);
+        const draft = order.status === 'draft';
+        const firstIn = receipts
+          .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+          .map((receipt) => receipt.at)
+          .sort((a, b) => a - b)[0];
+        return {
+          source: { kind: 'supplier' as const, id: order.supplierId },
+          name: supplier?.name ?? null,
+          retired: supplier?.archived ?? true,
+          asked: !draft,
+          askedAt: order.orderedAt ?? order.createdAt,
+          arrivedAt: draft ? null : (firstIn ?? null),
+          lines: linesOf(order).map((line) => ({
+            itemId: line.itemId,
+            coming: draft ? 0 : Math.max(0, line.qty - line.received),
+            drafted: draft ? line.qty : 0,
+          })),
+        };
+      }),
+  );
+
   /** The receipt the demo's repriced delivery came on, once seeded. */
   let repricedReceipt: string | null = null;
   const recordVisit = (direction: 'in' | 'out', input: Input): { moveId: string } => {
@@ -659,40 +686,6 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
     ...returns.queries,
     ...claims.queries,
-    // As restock.ts reads it: the supplier last ordered from, and what is still coming.
-    restockParts: (input) => {
-      const itemIds = input['itemIds'] as string[];
-      const live = orders.filter((order) => order.status !== 'cancelled');
-      return Promise.resolve({
-        rows: itemIds.map((itemId) => {
-          const coming = live
-            .flatMap(linesOf)
-            .filter((line) => line.itemId === itemId)
-            .reduce((sum, line) => sum + Math.max(0, line.qty - line.received), 0);
-          const last = live
-            .filter(
-              (order) =>
-                order.status === 'ordered' &&
-                order.orderedAt !== null &&
-                order.lines.some((line) => line.itemId === itemId),
-            )
-            .map((order) => ({
-              order,
-              supplier: suppliers.find((one) => one.id === order.supplierId),
-            }))
-            .filter(({ supplier }) => supplier !== undefined && !supplier.archived)
-            .sort((a, b) => (b.order.orderedAt ?? 0) - (a.order.orderedAt ?? 0))[0];
-          return {
-            itemId,
-            supplierId: last?.supplier?.id ?? null,
-            supplierName: last?.supplier?.name ?? null,
-            coming,
-            consignedBy: inventory.demoConsignment.ownerOf(itemId),
-          };
-        }),
-        nextCursor: null,
-      });
-    },
     gudangAccounts: () => {
       const { gudangId, received, paid, owed, unpriced } = gudangAccount();
       return Promise.resolve({
@@ -1441,7 +1434,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
             paid: { entryId: newId('cash'), amount: 38_000 },
           },
     );
-    // Running low for "Pesan dari Hampir habis": two last bought from Mitra Ponsel Jayapura, and one never
+    // Running low for "Buat pesanan dari Perlu dipesan": two last bought from Mitra Ponsel Jayapura, and one never
     // ordered. A minimum above the shelf makes each low.
     for (const [i, above] of [
       [4, 6],

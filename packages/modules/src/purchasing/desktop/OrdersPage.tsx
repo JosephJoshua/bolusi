@@ -134,6 +134,8 @@ export interface OrdersPageProps {
   readonly openReturnId?: string | undefined;
   /** A supplier to open on their page, over the Supplier tab (from the search across places). */
   readonly openSupplierId?: string | undefined;
+  /** "Pesan semua" on Barang's Perlu dipesan: the restock dialog opens over the orders. */
+  readonly restock?: boolean | undefined;
   /** What a claimable part's source opens (the repair or the sale it came back from). */
   readonly openRecord?: RecordOpener | undefined;
 }
@@ -146,6 +148,7 @@ export function OrdersPage({
   newOrder,
   openSupplierId,
   openReturnId,
+  restock = false,
   openRecord: openClaimRecord,
 }: OrdersPageProps): React.JSX.Element {
   const [ordersView, setOrdersView] = useTableView(
@@ -173,7 +176,7 @@ export function OrdersPage({
   useToastScope(selectedId);
   const [task, setTask] = useState<
     'none' | 'new' | 'newBill' | 'newReturn' | 'newSupplier' | 'restock'
-  >(newOrder !== undefined ? 'new' : 'none');
+  >(newOrder !== undefined ? 'new' : restock ? 'restock' : 'none');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   // The order the form starts from: Tanya AI's, or one to a supplier picked on their page.
   const [orderStart, setOrderStart] = useState<OrderDraft | undefined>(newOrder);

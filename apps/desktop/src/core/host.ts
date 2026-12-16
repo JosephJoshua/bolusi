@@ -74,6 +74,7 @@ import {
   createFetchCharts,
   createFetchConversations,
   createFetchCountSheetReader,
+  createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
   createFetchStockElsewhere,
   createFetchReceiptReader,
@@ -415,6 +416,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const handoverPhotoCheckFor = createFetchHandoverPhotoCheck({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const countSheetReaderFor = createFetchCountSheetReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -736,6 +743,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       stockElsewhere: stockElsewhereFor,
       readReceipt: receiptReaderFor,
       readPriceList: priceListReaderFor,
+      checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
       ...(visitStoreId === undefined ? {} : { visitStoreId }),
@@ -1606,6 +1614,16 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       chatFor(userId).history(conversationId, before, limit),
     'chat.versions': (userId: string, messageId: string) => chatFor(userId).versions(messageId),
     'chat.people': (userId: string) => chatFor(userId).people(),
+    // A message's photos are uploaded once the message names them, like a change's.
+    'chat.holdMedia': async (
+      userId: string,
+      messageId: string,
+      media: readonly Pick<MediaRef, 'mediaId' | 'sha256'>[],
+    ): Promise<void> => {
+      const { client } = captureFor(userId);
+      for (const item of media) await client.attach(item, { id: messageId, userId });
+      client.notifyAttached();
+    },
     'chat.load': async (userId: string): Promise<ChatKept> => {
       const kept = await chatCacheFor(userId).load(userId);
       return {
@@ -1888,6 +1906,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'repair.readPriceList': (userId: string, mediaId: string) => {
       const read = repairFor(userId).readPriceList;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
+    // A handover photo held against the intake photo by the server's AI, as the person.
+    'repair.checkHandoverPhoto': (userId: string, ticketId: string, mediaId: string) => {
+      const check = repairFor(userId).checkHandoverPhoto;
+      return check === undefined ? Promise.resolve(null) : check(ticketId, mediaId);
     },
     'repair.loadThumbnail': (userId: string, ref: ThumbnailRef) =>
       repairFor(userId).loadThumbnail(ref),

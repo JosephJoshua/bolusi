@@ -30,14 +30,14 @@ import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import {
   ConsignmentDialog,
   CountDialog,
-  MinimumDialog,
+  ReorderDialog,
   ItemPackDialog,
   OpeningCostDialog,
   PartDialog,
   RusakDialog,
 } from './dialogs.js';
+import { reorderChip, reorderLines, useItemReorder } from '../reorder-view.js';
 import { SupplierWarrantyDialog, SupplierWarrantyRow } from './SupplierWarranty.js';
-import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { packLine } from '../item-pack-form.js';
 import { useItemConsignment } from '../consignment-form.js';
 import { optionValue } from '../product-options.js';
@@ -72,7 +72,7 @@ type Task =
   | 'addOption'
   | 'count'
   | 'archive'
-  | 'minimum'
+  | 'reorder'
   | 'pack'
   | 'consignment'
   | 'opening'
@@ -102,8 +102,8 @@ export function PartPane({
   const cost = useAverageCost(itemId);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTask] = useState<Task>('none');
-  const minimumQuery = useItemMinimum(itemId);
-  const minimum = minimumQuery.status === 'ready' ? minimumQuery.data : null;
+  const reorderQuery = useItemReorder(itemId);
+  const reorder = reorderQuery.status === 'ready' ? reorderQuery.data : null;
   const { note: done, say: setDone } = useDoneNote();
   const archive = useArchiveItem((archived) =>
     setDone(ti(archived ? 'inventory.done.archived' : 'inventory.done.restored')),
@@ -179,7 +179,7 @@ export function PartPane({
 
   function renderHeader(row: ItemDetailRow): React.JSX.Element {
     const below = row.onHand < 0;
-    const low = minimum !== null && !row.archived && runsLow(row, minimum);
+    const low = reorder !== null && !row.archived && reorder.needed;
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">
@@ -238,7 +238,7 @@ export function PartPane({
                   ) : low ? (
                     <span data-testid="inventory.desk.part.low">
                       <Chip
-                        label={lowLabel(row, minimum) ?? ''}
+                        label={reorder === null ? '' : (reorderChip(row, reorder) ?? '')}
                         icon={TriangleAlert}
                         tone="warning"
                       />
@@ -279,26 +279,32 @@ export function PartPane({
         {row.service ? null : (
           // What the stock is held to and bought in, each with its own change at the edge.
           <div className="flex flex-col gap-2">
-            {minimum === null ? null : (
+            {reorder === null ? null : (
               <div
                 className="flex items-start justify-between gap-3"
-                data-testid="inventory.desk.part.minimum"
+                data-testid="inventory.desk.part.reorder"
               >
                 {/* Its Ubah ends on the pane's right edge, as every pane action does. */}
                 <div className="min-w-0">
-                  <p className="tabular text-body text-text">{minimumLines(minimum).value}</p>
-                  <p className="text-small text-text-muted">{minimumLines(minimum).source}</p>
+                  <p className="tabular text-body text-text">
+                    {reorderLines(reorder, row.pack).value}
+                  </p>
+                  {reorderLines(reorder, row.pack).facts.map((fact) => (
+                    <p key={fact} className="text-small text-text-muted">
+                      {fact}
+                    </p>
+                  ))}
                 </div>
                 {canManage && !row.archived ? (
                   <Button
-                    label={ti('inventory.minimum.edit')}
+                    label={ti('inventory.reorder.edit')}
                     variant="text"
                     onClick={() => {
                       say(null);
-                      setTask('minimum');
+                      setTask('reorder');
                     }}
                     disabled={runner.busy}
-                    data-testid="inventory.desk.part.minimum.edit"
+                    data-testid="inventory.desk.part.reorder.edit"
                   />
                 ) : null}
               </div>
@@ -608,15 +614,15 @@ export function PartPane({
             }}
           />
         );
-      case 'minimum':
-        return minimum === null ? null : (
-          <MinimumDialog
+      case 'reorder':
+        return reorder === null ? null : (
+          <ReorderDialog
             part={row}
-            minimum={minimum}
+            row={reorder}
             onClose={() => setTask('none')}
             onDone={() => {
               setTask('none');
-              setDone(ti('inventory.minimum.saved'));
+              setDone(ti('inventory.reorder.saved'));
             }}
           />
         );

@@ -82,7 +82,7 @@ export interface OrderListProps {
   readonly place: PlaceHeader;
   readonly onOpenOrder: (orderId: string) => void;
   readonly onNewOrder: () => void;
-  /** "Pesan dari Hampir habis": order drafts from the parts running low. */
+  /** "Buat pesanan dari Perlu dipesan": order drafts from the parts running low. */
   readonly onRestock?: (() => void) | undefined;
   readonly onOpenBill: (billId: string) => void;
   readonly onNewBill: () => void;

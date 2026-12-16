@@ -21,6 +21,7 @@ import { assembleChunks, isAllowedMime, magicBytesMatch } from '../media/assembl
 import { mediaStorageKey, streamToBytes, type BlobStore } from '../media/blob-store.js';
 import { MEDIA_CHUNK_RATE_PER_MINUTE, mediaBlobStore } from '../media/config.js';
 import { renderMediaError } from '../media/errors.js';
+import { chatMediaReadable } from '../chat/service.js';
 import { mayReadMedia } from '../media/reads.js';
 import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from '../sync/read-set.js';
 import { sweepAbandonedUploads } from '../media/sweep.js';
@@ -186,6 +187,70 @@ export function createMediaRouter(deps: ServerDeps) {
     const person = await personOfSession(db, { token, device, now: deps.now() });
     if (person === null || !(await worksAt(db, person, storeId))) return [];
     return personalDeviceReadSet(db, device.tenantId, person, storeId, deps.readScope);
+  };
+
+  type Db = Parameters<Parameters<typeof withTenant>[1]>[0];
+  type ReadMedia = {
+    readonly id: string;
+    readonly deviceId: string;
+    readonly storeId: string | null;
+  };
+
+  /**
+   * Whether a change that names the item lets it be read here (media/reads.ts): `device` when the
+   * device itself may keep it, `person` when only the signed-in person's session opened it.
+   */
+  const readByChange = async (
+    db: Db,
+    device: DevicePrincipal,
+    token: string | undefined,
+    media: ReadMedia,
+  ): Promise<'device' | 'person' | null> => {
+    // Another store's photo only for a person visiting it, as they read it there; it is the
+    // person's read, not the device's.
+    if (media.storeId !== null && media.storeId !== device.storeId) {
+      const visitReads = await visitorReadSet(db, device, token, media.storeId);
+      if (visitReads.length === 0) return null;
+      const may = await mayReadMedia(db, deps.readScope, media, { ...device, readSet: visitReads });
+      return may ? 'person' : null;
+    }
+    const reads = await readerReadSet(db, device, token);
+    if (await mayReadMedia(db, deps.readScope, media, { ...device, readSet: reads.held })) {
+      return 'device';
+    }
+    if (reads.extra.length === 0) return null;
+    const readSet = [...reads.held, ...reads.extra];
+    return (await mayReadMedia(db, deps.readScope, media, { ...device, readSet }))
+      ? 'person'
+      : null;
+  };
+
+  /**
+   * Whether the item was sent in a chat the person here may read (chat/service.ts). The person is
+   * whoever the request proves: the owner of a phone that is one person's, which may keep the
+   * file, or the one signed in on a shared device, which may not.
+   */
+  const readInChat = async (
+    db: Db,
+    device: DevicePrincipal,
+    token: string | undefined,
+    media: ReadMedia,
+  ): Promise<'device' | 'person' | null> => {
+    const row = await db
+      .selectFrom('devices')
+      .select('personalUserId')
+      .where('id', '=', device.deviceId)
+      .executeTakeFirst();
+    if (row === undefined) return null;
+    const session =
+      row.personalUserId === null && token !== undefined
+        ? await personOfSession(db, { token, device, now: deps.now() })
+        : null;
+    const userId = row.personalUserId ?? session;
+    if (userId === null) return null;
+    const actor = { tenantId: device.tenantId, userId, deviceId: device.deviceId };
+    if (!(await chatMediaReadable(db, actor, media))) return null;
+    return row.personalUserId === null ? 'person' : 'device';
   };
 
   /** Server-authoritative received chunk indexes, ascending (api/03-media §3.3). */
@@ -549,6 +614,8 @@ export function createMediaRouter(deps: ServerDeps) {
             case 'ok':
               // A store cost's nota may be the photo that just arrived (ai/cost-nota-check.ts).
               deps.costNotaCheck?.(device.tenantId);
+              // Or a handover's photo (ai/handover-photo-check.ts).
+              deps.handoverPhotoCheck?.(device.tenantId);
               return c.json({ status: 'complete' as const });
             case 'already':
               return c.json({ status: 'complete' as const });
@@ -584,28 +651,10 @@ export function createMediaRouter(deps: ServerDeps) {
             return null;
           }
           const token = c.req.header(PERSON_SESSION_HEADER);
-          // Another store's photo only for a person visiting it, as they read it there; it is the
-          // person's read, not the device's.
-          if (media.storeId !== null && media.storeId !== device.storeId) {
-            const visitReads = await visitorReadSet(db, device, token, media.storeId);
-            if (visitReads.length === 0) return null;
-            if (
-              !(await mayReadMedia(db, deps.readScope, media, { ...device, readSet: visitReads }))
-            ) {
-              return null;
-            }
-            return { media, person: true };
-          }
-          const reads = await readerReadSet(db, device, token);
-          if (await mayReadMedia(db, deps.readScope, media, { ...device, readSet: reads.held })) {
-            return { media, person: false };
-          }
-          if (reads.extra.length === 0) return null;
-          const readSet = [...reads.held, ...reads.extra];
-          if (!(await mayReadMedia(db, deps.readScope, media, { ...device, readSet }))) {
-            return null;
-          }
-          return { media, person: true };
+          const byChange = await readByChange(db, device, token, media);
+          if (byChange !== null) return { media, person: byChange === 'person' };
+          const sentInChat = await readInChat(db, device, token, media);
+          return sentInChat === null ? null : { media, person: sentInChat === 'person' };
         });
         if (found === null) return renderMediaError(c, 'MEDIA_NOT_FOUND');
         const { media } = found;

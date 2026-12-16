@@ -7,7 +7,8 @@
 // changed for them since their cursor.
 import { z } from 'zod';
 
-import { zMsEpoch, zUuid } from './primitives.js';
+import { zMediaRefMime } from './media.js';
+import { zMsEpoch, zSha256Hex, zUuid, zUuidV7 } from './primitives.js';
 
 export const CHAT_KINDS = ['store', 'direct', 'group'] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
@@ -65,6 +66,24 @@ export function storeConversationId(storeId: string): string {
 }
 
 const zBody = z.string().min(1).max(CHAT_BODY_MAX);
+
+/** How many photos one message carries. */
+export const CHAT_MEDIA_MAX = 10;
+
+/**
+ * Something sent with a message. The file itself travels through the media upload, on its own and
+ * possibly later than the message; this names it and carries the hash a device checks it against.
+ * A person may open it while they may read the message (server media/reads.ts).
+ */
+export const zChatAttachment = z.strictObject({
+  kind: z.literal('image'),
+  mediaId: zUuidV7,
+  /** Of the file as uploaded: the device checks what it downloads against it. */
+  sha256: zSha256Hex,
+  mime: zMediaRefMime,
+  sizeBytes: z.number().int().min(1),
+});
+export type ChatAttachment = z.infer<typeof zChatAttachment>;
 const zTitle = z.string().trim().min(1).max(CHAT_TITLE_MAX);
 
 /**
@@ -104,7 +123,9 @@ export const zChatChange = z.discriminatedUnion('type', [
     changeId: zUuid,
     messageId: zUuid,
     conversationId: zUuid,
-    body: zBody,
+    /** The text; may be empty only beside something sent with it. */
+    body: z.string().max(CHAT_BODY_MAX),
+    media: z.array(zChatAttachment).max(CHAT_MEDIA_MAX).default([]),
     replyTo: zUuid.nullable(),
     /** The phone's clock when the person pressed send. */
     sentAt: zMsEpoch,
@@ -196,6 +217,8 @@ export const zChatMessage = z.object({
   authorId: zUuid,
   /** The text; empty once deleted, and for a line the app wrote itself. */
   body: z.string(),
+  /** What was sent with it; none once deleted. */
+  media: z.array(zChatAttachment).default([]),
   event: zChatEvent.nullable(),
   replyTo: zUuid.nullable(),
   sentAt: zMsEpoch,

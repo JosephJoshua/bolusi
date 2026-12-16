@@ -18,7 +18,9 @@ import {
   CHAT_PAGE_MAX,
   directConversationId,
   storeConversationId,
+  zChatAttachment,
   zChatEvent,
+  type ChatAttachment,
   type ChatChange,
   type ChatChangeResult,
   type ChatConversation,
@@ -505,6 +507,7 @@ async function applyChange(
         throw new Refused('notAllowed');
       }
       const conversation = await mustRead(db, actor, change.conversationId);
+      const media = sentWith(actor, change);
       let replyTo: string | null = null;
       if (change.replyTo !== null) {
         const original = await db
@@ -524,6 +527,24 @@ async function applyChange(
         replyTo,
         sentAt: change.sentAt,
       });
+      if (media.length > 0) {
+        await db
+          .insertInto('chatMessageMedia')
+          .values(
+            media.map((item, position) => ({
+              messageId: change.messageId,
+              position,
+              tenantId: actor.tenantId,
+              mediaId: item.mediaId,
+              deviceId: item.deviceId,
+              kind: item.kind,
+              mime: item.mime,
+              sha256: item.sha256,
+              sizeBytes: String(item.sizeBytes),
+            })),
+          )
+          .execute();
+      }
       return;
     }
     case 'message.edit':
@@ -604,6 +625,27 @@ async function applyChange(
  * Refuses a change to a conversation that the person's place in it does not allow (schemas
  * chat-machine.ts). Returns its present members, which the change goes on to use.
  */
+/**
+ * What a message is sent with, each named once and bound to the device sending it. A message says
+ * something: text, or at least one photo. A photo comes from a device, which uploads it, so a
+ * browser session with no device sends text only.
+ */
+function sentWith(
+  actor: ChatActor,
+  change: { readonly body: string; readonly media: readonly ChatAttachment[] },
+): (ChatAttachment & { readonly deviceId: string })[] {
+  if (change.media.length === 0) {
+    if (change.body.trim() === '') throw new Refused('notAllowed');
+    return [];
+  }
+  const { deviceId } = actor;
+  if (deviceId === null) throw new Refused('notAllowed');
+  if (new Set(change.media.map((item) => item.mediaId)).size !== change.media.length) {
+    throw new Refused('notAllowed');
+  }
+  return change.media.map((item) => ({ ...item, deviceId }));
+}
+
 async function mustStep(
   db: TenantDb,
   actor: ChatActor,
@@ -631,24 +673,83 @@ const MESSAGE_COLUMNS = [
   'changeSeq',
 ] as const;
 
-function wireMessage(row: {
-  id: string;
-  conversationId: string;
-  seq: string;
-  authorId: string;
-  body: string;
-  event: unknown;
-  replyTo: string | null;
-  sentAt: string;
-  editedAt: string | null;
-  deletedAt: string | null;
-}): ChatMessage {
+/** What each of these messages was sent with, in order. A deleted message's is not read. */
+async function mediaOf(
+  db: TenantDb,
+  rows: readonly { readonly id: string; readonly deletedAt: string | null }[],
+): Promise<Map<string, ChatAttachment[]>> {
+  const ids = rows.filter((row) => row.deletedAt === null).map((row) => row.id);
+  const found = new Map<string, ChatAttachment[]>();
+  if (ids.length === 0) return found;
+  const items = await db
+    .selectFrom('chatMessageMedia')
+    .select(['messageId', 'mediaId', 'kind', 'mime', 'sha256', 'sizeBytes'])
+    .where('messageId', 'in', ids)
+    .orderBy('messageId')
+    .orderBy('position')
+    .execute();
+  for (const item of items) {
+    const list = found.get(item.messageId) ?? [];
+    list.push(
+      zChatAttachment.parse({
+        kind: item.kind,
+        mediaId: item.mediaId,
+        sha256: item.sha256,
+        mime: item.mime,
+        sizeBytes: Number(item.sizeBytes),
+      }),
+    );
+    found.set(item.messageId, list);
+  }
+  return found;
+}
+
+/**
+ * Whether this person may open a file as something sent in chat: a message they may read now, not
+ * deleted, names it, and it came from the device that uploaded the file. So a message naming a
+ * photo another device took opens nothing, to its sender or anyone.
+ */
+export async function chatMediaReadable(
+  db: TenantDb,
+  actor: ChatActor,
+  media: { readonly id: string; readonly deviceId: string },
+): Promise<boolean> {
+  const named = await db
+    .selectFrom('chatMessageMedia as a')
+    .innerJoin('chatMessages as m', 'm.id', 'a.messageId')
+    .select('m.conversationId')
+    .where('a.mediaId', '=', media.id)
+    .where('a.deviceId', '=', media.deviceId)
+    .where('m.deletedAt', 'is', null)
+    .execute();
+  for (const conversationId of new Set(named.map((row) => row.conversationId))) {
+    if ((await readable(db, actor, conversationId)) !== null) return true;
+  }
+  return false;
+}
+
+function wireMessage(
+  row: {
+    id: string;
+    conversationId: string;
+    seq: string;
+    authorId: string;
+    body: string;
+    event: unknown;
+    replyTo: string | null;
+    sentAt: string;
+    editedAt: string | null;
+    deletedAt: string | null;
+  },
+  media: ReadonlyMap<string, ChatAttachment[]>,
+): ChatMessage {
   return {
     id: row.id,
     conversationId: row.conversationId,
     seq: Number(row.seq),
     authorId: row.authorId,
     body: row.body,
+    media: media.get(row.id) ?? [],
     event: row.event === null ? null : zChatEvent.parse(row.event),
     replyTo: row.replyTo,
     sentAt: Number(row.sentAt),
@@ -801,7 +902,8 @@ export async function syncChat(
   const cursor = hasMore && last !== undefined ? Number(last.changeSeq) : head;
 
   const messages = new Map<string, ChatMessage>();
-  for (const row of page) messages.set(row.id, wireMessage(row));
+  const pageMedia = await mediaOf(db, page);
+  for (const row of page) messages.set(row.id, wireMessage(row, pageMedia));
   for (const id of wanted) {
     const opening = await db
       .selectFrom('chatMessages')
@@ -811,7 +913,8 @@ export async function syncChat(
       .orderBy('seq', 'desc')
       .limit(CHAT_OPENING_PAGE)
       .execute();
-    for (const row of opening) messages.set(row.id, wireMessage(row));
+    const openingMedia = await mediaOf(db, opening);
+    for (const row of opening) messages.set(row.id, wireMessage(row, openingMedia));
   }
 
   const changed = [...visible.values()].filter(
@@ -845,7 +948,9 @@ export async function chatHistory(
     .orderBy('seq', 'desc')
     .limit(limit + 1)
     .execute();
-  return { messages: rows.slice(0, limit).map(wireMessage), hasMore: rows.length > limit };
+  const page = rows.slice(0, limit);
+  const media = await mediaOf(db, page);
+  return { messages: page.map((row) => wireMessage(row, media)), hasMore: rows.length > limit };
 }
 
 /**

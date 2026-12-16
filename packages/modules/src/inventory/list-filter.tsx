@@ -1,7 +1,7 @@
 // What the items list is narrowed to, on the phone and the PC: a stock view, a category, field
 // values and tags. Each app keeps one, so it outlives a trip into an item.
 import type { CategoryField } from './categories.js';
-import { INVENTORY_PERMISSION, TAG_FACET, minimumUsedSince } from './constants.js';
+import { INVENTORY_PERMISSION, TAG_FACET } from './constants.js';
 import type { InventoryKey } from './i18n.js';
 import {
   CONSIGNED_GOODS,
@@ -81,8 +81,8 @@ export function listInput(
     text,
     filter: filter.stock,
     owner: filter.owner ?? null,
-    // The minimums count the last 30 days of use, read against this device's clock.
-    usedSince: minimumUsedSince(now),
+    // "Perlu dipesan" counts the last days of use back from this device's clock.
+    now,
     categoryId: filter.categoryId,
     tags: [...filter.tags],
     values: Object.fromEntries(

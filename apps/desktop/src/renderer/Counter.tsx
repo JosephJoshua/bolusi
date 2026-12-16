@@ -69,6 +69,7 @@ import {
   type StoreVisits,
   type TableViewStore,
   type VisitStore,
+  type StaffChatPhotos,
 } from '@bolusi/modules/screen-kit';
 import type { CostPrefill } from '@bolusi/modules/money';
 import {
@@ -212,6 +213,8 @@ type Page =
       readonly returnId?: string | undefined;
       /** A new order Tanya AI filled in, with when it was asked, so each opens afresh. */
       readonly newOrder?: { readonly nonce: number; readonly draft: OrderDraft } | undefined;
+      /** "Pesan semua" on Perlu dipesan, with when it was asked, so each opens afresh. */
+      readonly restock?: number | undefined;
     }
   | {
       readonly kind: 'transfers';
@@ -426,6 +429,15 @@ function CounterPages({
     managesStaff: managesStaff(settings),
     chat: chat !== undefined,
   });
+  // Photos in chat ride the same camera, file picker and checked download as every other photo.
+  const chatPhotos = useMemo<StaffChatPhotos>(
+    () => ({
+      capture: repair.capturePhoto,
+      pick: repair.pickPhoto,
+      load: repair.loadThumbnail,
+    }),
+    [repair],
+  );
   const unreadChats = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
     chat === undefined ? 0 : unreadTotal(chat.state()),
   );
@@ -928,6 +940,11 @@ function CounterPages({
             onViewChange={setPartsList}
             onRegisterLeaveGuard={registerLeaveGuard}
             openPart={openPart}
+            onOrderLow={
+              buysHere && purchasing !== undefined
+                ? () => go({ kind: 'purchasing', restock: Date.now() })
+                : undefined
+            }
             openRecord={{
               kinds: [
                 ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
@@ -1231,7 +1248,7 @@ function CounterPages({
           }}
         />
       ) : page.kind === 'chat' && chat !== undefined ? (
-        <ChatPage controller={chat} now={Date.now} offline={offline} />
+        <ChatPage controller={chat} now={Date.now} offline={offline} photos={chatPhotos} />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage
           controls={assistant}
@@ -1380,8 +1397,9 @@ function CounterPages({
                 page.orderId ??
                 page.supplierId ??
                 page.returnId ??
-                String(page.newOrder?.nonce ?? '')
+                String(page.newOrder?.nonce ?? page.restock ?? '')
               }
+              restock={page.restock !== undefined}
               openOrderId={page.orderId}
               openReturnId={page.returnId}
               openSupplierId={page.supplierId}

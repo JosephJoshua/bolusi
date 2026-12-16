@@ -6,6 +6,7 @@ import {
   directConversationId,
   storeConversationId,
   type ChatConversation,
+  type ChatAttachment,
   type ChatMessage,
 } from '@bolusi/schemas';
 
@@ -34,6 +35,18 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 /** `size: 'none'` is a person nobody has written to yet. */
+/** A made-up photo of a message: no such file exists, the harness draws a stand-in for it. */
+export function demoChatPhoto(n: number): ChatAttachment {
+  const hex = n.toString(16).padStart(12, '0');
+  return {
+    kind: 'image',
+    mediaId: `01920000-0000-7000-8000-${hex}`,
+    sha256: hex.padStart(64, 'c'),
+    mime: 'image/jpeg',
+    sizeBytes: 120_000,
+  };
+}
+
 export function demoChatState(now: number, size: 'some' | 'none' = 'some'): ChatState {
   const people = [
     { userId: DEMO_CHAT_ME, name: 'Budi Santoso', storeIds: [SORONG], active: true },
@@ -72,6 +85,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       seq,
       authorId,
       body,
+      media: [],
       event: null,
       replyTo: null,
       sentAt: now - ago,
@@ -102,6 +116,10 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     25 * HOUR,
     'Pernah. Jumper dari kapasitor di sebelahnya, nanti saya kirim fotonya.',
   );
+  say(DEMO_CHAT_GROUP, DEMO_CHAT_ME, 24 * HOUR, 'Ini jalurnya.', { media: [demoChatPhoto(1)] });
+  say(DEMO_CHAT_GROUP, EKO, 23 * HOUR, '', {
+    media: [2, 3, 4, 5, 6].map((n) => demoChatPhoto(n)),
+  });
   say(DEMO_CHAT_GROUP, CITRA, 3 * HOUR, 'Terima kasih, Mas Budi. Sangat membantu.');
 
   say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.');
@@ -210,6 +228,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     messageId: id(1901),
     conversationId: DEMO_CHAT_GROUP,
     body: 'Fotonya menyusul.',
+    media: [],
     replyTo: id(1999),
     sentAt: now - 90 * MIN,
   });
@@ -223,6 +242,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     messageId: id(1902),
     conversationId: DEMO_CHAT_DIRECT,
     body: 'Notanya saya cetak sekarang.',
+    media: [],
     replyTo: null,
     sentAt: now - MIN,
   });
@@ -274,7 +294,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
     renameGroup: () => undefined,
     addMembers: () => undefined,
     removeMember: () => undefined,
-    send(conversationId, body, replyTo = null) {
+    send(conversationId, body, replyTo = null, media = []) {
       const messageId = next();
       set(
         withChange(state, {
@@ -283,6 +303,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
           messageId,
           conversationId,
           body,
+          media: [...media],
           replyTo,
           sentAt: now(),
         }),

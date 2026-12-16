@@ -797,7 +797,7 @@ Agreed with the owner on 2026-12-09.
   server refuses a day before it was sent). Both stores see it. A Kiriman still
   on its way after that day reads "Terlambat N hari" on both sides and is listed
   under "Kiriman terlambat" in Perlu dicek; parts on their way count against
-  Hampir habis at the receiving store.
+  Perlu dipesan at the receiving store.
 - **Built (Bayar ke Gudang):** each store's Tagihan in Belanja shows what it
   owes each Gudang: Kiriman arrivals at harga kirim, less parts it sent back
   to the Gudang (a Kiriman to it, at the cost frozen as they left, "Dikirim
@@ -812,17 +812,17 @@ Agreed with the owner on 2026-12-09.
   a drawer stays in Kas. The server refuses either in the other book. Owners
   still see these payments in Kas history and the account's money out.
 - **Built (Permintaan barang):** under Kiriman, a store asks the Gudang or
-  another store for parts ("Minta barang"), filled by hand or from Hampir habis
-  (up to each minimum, counting what is on its way). The store asked sends it as
+  another store for parts ("Minta barang"), filled by hand or from Perlu dipesan
+  (what it says to order, counting what is on its way). The store asked sends it as
   a Kiriman, from what it has (partly, if need be), or declines with a reason;
   the store that asked may withdraw it while it waits. Nothing moves until it is
   sent. The first answer stands; the server refuses a send that does not match
   its request.
-- **Built (Pesan dari Hampir habis):** in Belanja, the parts running low become
-  one order draft per supplier each was last ordered from (a placed order, a
-  supplier still on the list), each up to its minimum less what suppliers are
-  already sending, drafts included. Parts never ordered are listed apart to add
-  by hand. Nothing goes to a supplier until a draft is sent.
+- **Built (Buat pesanan dari Perlu dipesan):** in Belanja, or "Pesan semua" on
+  Perlu dipesan, the parts to order become one order draft per supplier (added to
+  a draft already started) and one Permintaan barang per store they come from,
+  each at what Perlu dipesan says. Parts with no source yet are listed apart to
+  add by hand. Nothing goes to a supplier until a draft is sent.
 - **Built (barcode labels):** at a Gudang, and at a store (Joseph 2026-12-11), from the counter PC, on one
   40×30 mm thermal label printer that takes TSPL (we chose the Xprinter
   XP-365B, USB, 203 dpi). "Cetak label" on Barang, on ticked parts and on a
@@ -1266,9 +1266,17 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   days (a store setting, 3 by default); those waiting for a part are counted apart.
   The owner sets it under Batas waktu; the board lists late work under Terlambat (for
   everyone, with its count on the tab), and a late row says how many days it has been in.
-- Running low means below a part's minimum stock. Bolusi suggests each minimum from the
-  last 30 days of use (about a week's worth); the owner can change any of them, or put one
-  back on the suggestion, from the part's page. Stok has a "Hampir habis" list of these parts.
+- Smart reordering (Joseph 2026-12-16): per part per store Bolusi counts "Pesan saat sisa" =
+  daily use × (arrival days + safety days), and the amount to order fills stock up to the
+  next order too ("Pesan tiap", a store setting, 14 days by default), less what is coming,
+  asked for or drafted, in whole packs. Daily use is the last 60 days, skipping days with
+  nothing on the shelf; no seasons. Arrival days are learned per supplier and per store a
+  part comes from (the middle of past supplies, the slowest above it as safety, 14 days
+  until one arrives); the owner may set them. The source is the part's last supplier or
+  store asked, and the owner may pin one. The owner's own "Pesan saat sisa" wins; 0 is
+  "Jangan dipesan lagi". Stok's "Perlu dipesan" lists the parts below it, what runs out
+  first on top, each as "Pesan 12 · Cukup 4 hari lagi". At a Gudang, use counts what it
+  sends to stores. Tanya AI and Beranda read the same numbers.
 - A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
   and supplier debt stay owner-only.
 - Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.
@@ -1546,6 +1554,10 @@ Chat is not written as signed operations: a conversation is read by its members
 rather than by a permission, and its history is paged instead of held whole on
 every device. The server keeps the conversations (`apps/server/src/chat`) and a
 device keeps a cache and an outbox.
+
+A photo sent in a chat rides the media upload like every other photo, and the
+server lets a person open it only while they may read its message: a member of the
+conversation, the message not deleted, the file uploaded by the device that sent it.
 
 ## Open product choices
 

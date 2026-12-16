@@ -3,6 +3,7 @@
 // message appears the moment it is written and wears a waiting mark until the server has it.
 import {
   directConversationId,
+  type ChatAttachment,
   type ChatConversation,
   type ChatEvent,
   type ChatMessage,
@@ -18,6 +19,8 @@ export interface ChatQuote {
   readonly id: string;
   readonly authorId: string;
   readonly body: string;
+  /** How many photos the answered message carries. */
+  readonly photos: number;
   readonly deleted: boolean;
 }
 
@@ -29,6 +32,8 @@ export interface ChatLine {
   readonly authorId: string;
   readonly mine: boolean;
   readonly body: string;
+  /** What was sent with it, in order; none once deleted. */
+  readonly media: readonly ChatAttachment[];
   /** Set for a line the app wrote itself ("Budi menambahkan Ani"). */
   readonly event: ChatEvent | null;
   /** The message this one answers; null when none, or when it is older than what is held. */
@@ -116,6 +121,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
           id: original.id,
           authorId: original.authorId,
           body: original.body,
+          photos: original.media.length,
           deleted: original.deleted,
         };
   };
@@ -132,6 +138,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       authorId: message.authorId,
       mine,
       body: deleted ? '' : (edit ?? message.body),
+      media: deleted ? [] : message.media,
       event: message.event,
       quote: quoteOf(message.replyTo, lines),
       sentAt: message.sentAt,
@@ -157,6 +164,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       authorId: state.userId,
       mine: true,
       body: change.body,
+      media: change.media,
       event: null,
       quote: quoteOf(change.replyTo, lines),
       sentAt: change.sentAt,

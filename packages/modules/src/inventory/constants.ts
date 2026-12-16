@@ -33,6 +33,18 @@ export const INVENTORY_COST_ENTITY = 'inventory_cost' as const;
  */
 export const INVENTORY_MINIMUM_ENTITY = 'inventory_minimum' as const;
 /**
+ * The owner's arrival days for one supply source (a supplier, or the store that sends), per store
+ * (reorder.ts). The entity id is the source's id; each store has its own row.
+ */
+export const INVENTORY_ARRIVAL_DAYS_ENTITY = 'inventory_arrival_days' as const;
+/** A store's "Pesan tiap" (reorder.ts). The entity id is the store's id. */
+export const INVENTORY_ORDER_EVERY_ENTITY = 'inventory_order_every' as const;
+/**
+ * Where a part is restocked from in a store, pinned by the owner (reorder.ts). The entity id is the
+ * item's id; each store has its own row.
+ */
+export const INVENTORY_REORDER_SOURCE_ENTITY = 'inventory_reorder_source' as const;
+/**
  * A Gudang's harga kirim markup for one category (owner decision 2026-12-09). The entity id is the
  * category's id; each Gudang has its own row.
  */
@@ -82,6 +94,9 @@ export const INVENTORY_TABLE = {
   opnameSheets: 'inventory_opname_sheets',
   opnameCounts: 'inventory_opname_counts',
   minimums: 'inventory_minimums',
+  arrivalDays: 'inventory_arrival_days',
+  orderEvery: 'inventory_order_every',
+  reorderSources: 'inventory_reorder_sources',
   markups: 'inventory_markups',
   markupHistory: 'inventory_markup_history',
   transferPrices: 'inventory_transfer_prices',
@@ -102,24 +117,8 @@ export function shippingPrice(averageCost: number, percent: number): number {
   return Math.round((averageCost * (100 + percent)) / 100);
 }
 
-/**
- * A part runs low below its minimum stock: the owner's number for this store, else what Bolusi
- * suggests (owner decision, 2026-12-01): about a week's worth of what the store used in the last 30
- * days, rounded up. A part nobody used has no suggested minimum, so it never runs low by itself.
- */
-export const MINIMUM_USE_DAYS = 30;
-export const MINIMUM_COVER_DAYS = 7;
+/** The most an owner's "Pesan saat sisa" may be. */
 export const MAX_MINIMUM = 9999;
-
-/** The suggested minimum for `used` parts taken in the last `MINIMUM_USE_DAYS` (the SQL mirrors it). */
-export function suggestedMinimum(used: number): number {
-  return used <= 0 ? 0 : Math.ceil((used * MINIMUM_COVER_DAYS) / MINIMUM_USE_DAYS);
-}
-
-/** Where the use a suggested minimum counts starts: `MINIMUM_USE_DAYS` before `now`. */
-export function minimumUsedSince(now: number): number {
-  return now - MINIMUM_USE_DAYS * 86_400_000;
-}
 
 /** Typed digits as a minimum; null when empty or too large. */
 export function parseMinimum(text: string): number | null {
@@ -178,8 +177,17 @@ export const INVENTORY_OP = {
   opnameRejected: 'inventory.opname_rejected',
   /** One part's stock set by an approved opname, as of when it was counted. */
   opnameStockAdjusted: 'inventory.opname_stock_adjusted',
-  /** The owner set this store's minimum stock of a part, or put it back to the suggested one. */
+  /**
+   * The owner set this store's "Pesan saat sisa" for a part (0: not ordered again), or put it back
+   * to the worked-out one.
+   */
   minimumSet: 'inventory.minimum_set',
+  /** The owner set how many days a supply source takes to reach this store, or put it back. */
+  arrivalDaysSet: 'inventory.arrival_days_set',
+  /** The owner set this store's "Pesan tiap", or put it back to the default. */
+  orderEverySet: 'inventory.order_every_set',
+  /** The owner pinned where this store restocks a part from, or put it back to the last source. */
+  reorderSourceSet: 'inventory.reorder_source_set',
   /** The Gudang's harga kirim markup for a category, or none (owners). */
   markupSet: 'inventory.markup_set',
   /** An owner's harga kirim for a part on a Kiriman from a Gudang, or none for the markup's. */

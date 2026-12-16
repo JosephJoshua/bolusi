@@ -26,10 +26,13 @@ import { t } from '@bolusi/i18n';
 import {
   useStaffChat,
   useStaffChatRoom,
+  type StaffChatPhotoSource,
+  type StaffChatPhotos,
   type StaffChatRoom,
   type StaffChatTarget,
+  type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
-import { CHAT_BODY_MAX } from '@bolusi/schemas';
+import { CHAT_BODY_MAX, type ChatAttachment } from '@bolusi/schemas';
 import {
   Banner,
   Button,
@@ -47,6 +50,7 @@ import {
 import { clsx } from 'clsx';
 import {
   Ban,
+  Camera,
   Check,
   CheckCheck,
   CircleAlert,
@@ -55,6 +59,7 @@ import {
   CornerUpLeft,
   EllipsisVertical,
   History,
+  ImagePlus,
   MessageSquarePlus,
   MessagesSquare,
   Pencil,
@@ -68,7 +73,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { GroupInfoDialog, PeopleDialog, VersionsDialog, type PeopleStep } from './ChatDialogs.js';
-import { ChatFaceMark } from './parts.js';
+import { ChatFaceMark, MessagePhotos, MessagePhotoViewer, StagedPhoto } from './parts.js';
 
 const TEST_ID = 'desktop.chat';
 
@@ -81,6 +86,8 @@ export interface ChatPageProps {
   readonly offline: boolean;
   /** The conversation open as the page shows (the layout walk); none otherwise. */
   readonly initialOpen?: string | undefined;
+  /** The camera, this PC's pictures and the photos themselves; absent where there are none. */
+  readonly photos?: StaffChatPhotos | undefined;
 }
 
 const TICK_ICON: Record<ChatTick, LucideIcon> = {
@@ -109,6 +116,7 @@ export function ChatPage({
   now,
   offline,
   initialOpen,
+  photos,
 }: ChatPageProps): React.JSX.Element {
   const state = useStaffChat(controller);
   const at = now();
@@ -213,6 +221,7 @@ export function ChatPage({
             conversationId={openId}
             now={at}
             onInfo={() => setInfoOf(openId)}
+            photos={photos}
           />
         )}
       </div>
@@ -340,12 +349,14 @@ function Room({
   conversationId,
   now,
   onInfo,
+  photos,
 }: {
   readonly controller: ChatController;
   readonly state: ChatState;
   readonly conversationId: string;
   readonly now: number;
   readonly onInfo: () => void;
+  readonly photos: StaffChatPhotos | undefined;
 }): React.JSX.Element | null {
   const names = useMemo(() => namesOf(state), [state]);
   const conversation = conversationsOf(state).get(conversationId);
@@ -365,9 +376,26 @@ function Room({
     onSent: useCallback(() => {
       atEnd.current = true;
     }, []),
+    capture: photos?.capture,
+    pick: photos?.pick,
   });
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{
+    readonly photos: readonly ChatAttachment[];
+    readonly index: number;
+    readonly title: string;
+  } | null>(null);
+  const loadPhoto = photos?.load;
+  const openPhoto = useCallback(
+    (entry: MessageEntry, index: number) =>
+      setViewing({
+        photos: entry.line.media,
+        index,
+        title: entry.line.mine ? t('auth.chat.you') : (names.person(entry.line.authorId) ?? '…'),
+      }),
+    [names],
+  );
 
   // New lines at the end keep the end on show; older ones fetched above leave the view where it is.
   useLayoutEffect(() => {
@@ -399,7 +427,7 @@ function Room({
   const targetOf = (entry: MessageEntry): StaffChatTarget => ({
     messageId: entry.line.id,
     author: entry.line.mine ? t('auth.chat.you') : (names.person(entry.line.authorId) ?? '…'),
-    text: entry.line.body,
+    text: entry.said,
   });
   const run = (action: ChatLineAction, entry: MessageEntry): void => {
     switch (action) {
@@ -411,7 +439,7 @@ function Room({
         void navigator.clipboard.writeText(entry.line.body).catch(() => undefined);
         return;
       case 'edit':
-        room.edit(targetOf(entry));
+        room.edit({ ...targetOf(entry), text: entry.line.body });
         field.current?.focus();
         return;
       case 'delete':
@@ -513,12 +541,24 @@ function Room({
                 entry={entry}
                 actions={lineActions(entry.line, now)}
                 onAct={run}
+                loadPhoto={loadPhoto}
+                onOpenPhoto={openPhoto}
               />
             ),
           )}
         </div>
       </div>
-      <Composer room={room} field={field} />
+      <Composer room={room} field={field} loadPhoto={loadPhoto} />
+      {viewing === null || loadPhoto === undefined ? null : (
+        <MessagePhotoViewer
+          photos={viewing.photos}
+          index={viewing.index}
+          load={loadPhoto}
+          title={viewing.title}
+          onIndexChange={(index) => setViewing({ ...viewing, index })}
+          onClose={() => setViewing(null)}
+        />
+      )}
       <ConfirmDialog
         open={deleting !== null}
         title={t('auth.chat.delete.title')}
@@ -549,12 +589,17 @@ function Bubble({
   entry,
   actions,
   onAct,
+  loadPhoto,
+  onOpenPhoto,
 }: {
   readonly entry: MessageEntry;
   readonly actions: readonly ChatLineAction[];
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
+  readonly loadPhoto: ThumbnailLoader | undefined;
+  readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
 }): React.JSX.Element {
   const { line } = entry;
+  const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
   const items: MenuItem[] = actions.map((action) => ({
     key: action,
     label: actionLabel(action, line),
@@ -574,7 +619,8 @@ function Bubble({
       <div className={clsx('flex max-w-[78%] items-start gap-1', line.mine && 'flex-row-reverse')}>
         <div
           className={clsx(
-            'flex min-w-0 flex-col gap-1 rounded-lg px-3 py-2',
+            'flex min-w-0 flex-col gap-1 rounded-lg',
+            hasPhotos ? 'px-1.5 pt-1.5 pb-2' : 'px-3 py-2',
             line.mine ? 'bg-info-bg' : 'bg-surface-alt',
           )}
         >
@@ -593,7 +639,19 @@ function Bubble({
               />
             </span>
           )}
-          <span className="flex flex-wrap items-end justify-end gap-x-3 gap-y-0.5">
+          {hasPhotos ? (
+            <MessagePhotos
+              photos={line.media}
+              load={loadPhoto}
+              onOpen={(index) => onOpenPhoto(entry, index)}
+            />
+          ) : null}
+          <span
+            className={clsx(
+              'flex flex-wrap items-end justify-end gap-x-3 gap-y-0.5',
+              hasPhotos && 'px-1.5',
+            )}
+          >
             {line.deleted ? (
               <span className="flex min-w-0 flex-auto items-center gap-1.5 text-body text-text-muted italic">
                 <Ban size={14} aria-hidden className="shrink-0" />
@@ -601,7 +659,7 @@ function Bubble({
               </span>
             ) : (
               <span className="min-w-0 flex-auto text-body break-words whitespace-pre-wrap text-text">
-                {entry.text}
+                {hasPhotos ? entry.text : entry.said}
               </span>
             )}
             <span className="flex shrink-0 items-center gap-1 text-small text-text-muted">
@@ -660,14 +718,32 @@ function Bubble({
   );
 }
 
+const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: LucideIcon; label: () => string }> = {
+  camera: { icon: Camera, label: () => t('auth.chat.photo.camera') },
+  file: { icon: ImagePlus, label: () => t('auth.chat.photo.computer') },
+};
+
 function Composer({
   room,
   field,
+  loadPhoto,
 }: {
   readonly room: StaffChatRoom;
   readonly field: React.RefObject<HTMLTextAreaElement | null>;
+  readonly loadPhoto: ThumbnailLoader | undefined;
 }): React.JSX.Element {
   const target = room.editing ?? room.replying;
+  const [onlySource, ...otherSources] = room.photoSources;
+  const addButton = (
+    <IconButton
+      icon={ImagePlus}
+      label={t('auth.chat.photo.add')}
+      {...(otherSources.length === 0 && onlySource !== undefined
+        ? { onClick: () => room.addPhoto(onlySource) }
+        : {})}
+      data-testid={`${TEST_ID}.photo.add`}
+    />
+  );
   return (
     <div
       className="border-t border-border px-6 py-3"
@@ -695,11 +771,63 @@ function Composer({
             <IconButton icon={X} label={t('auth.chat.stopReply')} size="sm" onClick={room.cancel} />
           </div>
         )}
+        {room.photos.length === 0 || loadPhoto === undefined ? null : (
+          <ul className="flex flex-wrap gap-2" data-testid={`${TEST_ID}.staged`}>
+            {room.photos.map((photo, index) => (
+              <li key={photo.mediaId} className="relative">
+                <StagedPhoto
+                  photo={photo}
+                  load={loadPhoto}
+                  alt={t('auth.chat.photo.position', {
+                    index: index + 1,
+                    total: room.photos.length,
+                  })}
+                />
+                <span className="absolute -top-2 -right-2 rounded-full bg-surface shadow-sm">
+                  <IconButton
+                    icon={X}
+                    label={t('auth.chat.photo.remove')}
+                    size="sm"
+                    onClick={() => room.removePhoto(photo.mediaId)}
+                    data-testid={`${TEST_ID}.staged.remove`}
+                  />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {room.photoFailed ? (
+          <p className="text-small text-danger" data-testid={`${TEST_ID}.photo.failed`}>
+            {t('auth.chat.photo.failed')}
+          </p>
+        ) : null}
         <ChatComposer
           ref={field}
+          leading={
+            loadPhoto === undefined ||
+            onlySource === undefined ? undefined : otherSources.length === 0 ? (
+              addButton
+            ) : (
+              <Menu
+                align="start"
+                tooltip={{ label: t('auth.chat.photo.add'), side: 'top' }}
+                trigger={addButton}
+                items={room.photoSources.map((source) => ({
+                  key: source,
+                  label: PHOTO_SOURCE[source].label(),
+                  icon: PHOTO_SOURCE[source].icon,
+                  onSelect: () => room.addPhoto(source),
+                }))}
+              />
+            )
+          }
           value={room.text}
           onChange={room.setText}
-          placeholder={t('auth.chat.composer.placeholder')}
+          placeholder={t(
+            room.photos.length > 0
+              ? 'auth.chat.composer.caption'
+              : 'auth.chat.composer.placeholder',
+          )}
           label={t('auth.chat.composer.field')}
           maxLength={CHAT_BODY_MAX}
           onSend={room.submit}
