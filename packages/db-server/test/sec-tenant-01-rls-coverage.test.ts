@@ -32,6 +32,8 @@ import { createTestDb, type TestDb } from './helpers/test-db.js';
  *  - `kysely_*`     — the migrator's own bookkeeping, written by the provisioning role only.
  *  - `phone_*`      — the crawled phone catalog (migration 0016): the same public models for every
  *                     tenant, written by the crawler as the table owner. App role gets SELECT only.
+ *  - `guess_windows` — the server's wrong-guess counters (migration 0135): hashed keys and counts,
+ *                     counted before the tenant is known (a login), no tenant rows.
  */
 const RLS_EXEMPT = new Set([
   'permissions',
@@ -40,6 +42,7 @@ const RLS_EXEMPT = new Set([
   'phone_catalog_brands',
   'phone_models',
   'phone_model_photos',
+  'guess_windows',
 ]);
 
 /** pg_policy.polcmd → the verbs a policy covers. '*' is Postgres's FOR ALL (all four). */
@@ -395,6 +398,7 @@ test('the RLS allowlist contains only genuinely global tables', async () => {
 
   expect(exemptWithTenantColumn).toEqual([]);
   expect([...RLS_EXEMPT].sort()).toEqual([
+    'guess_windows',
     'kysely_migration',
     'kysely_migration_lock',
     'permissions',

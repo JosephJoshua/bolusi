@@ -261,7 +261,7 @@ test('a replacement enrolment charges the REVOKE budget, not just the enrol budg
 
   // Burn the hourly revoke budget on the SAME counter the standalone endpoint charges.
   for (let i = 0; i < IDENTITY_LIMITS.revokePerTenantHour.limit; i += 1) {
-    h.rateStore.hit(
+    h.rateStore.hitNow(
       `revoke:${p.tenantId}`,
       IDENTITY_LIMITS.revokePerTenantHour.limit,
       IDENTITY_LIMITS.revokePerTenantHour.windowMs,

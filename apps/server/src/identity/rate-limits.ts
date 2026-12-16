@@ -5,6 +5,8 @@
 // The §9 limits are fixed-window counters / lockouts, not the per-minute token buckets api/00 §11
 // uses for the transport layer — a login lockout is "5 failures per 15 min → locked 15 min", which
 // a refilling bucket cannot express. So this surface carries its own `WindowLimitStore`.
+import type { GuessWindowStore } from '@bolusi/db-server';
+
 import { ApiError } from '../errors.js';
 
 export interface RateDecision {
@@ -15,13 +17,26 @@ export interface RateDecision {
 
 /**
  * A fixed-window counter store. A window opens at the first hit for a key and lasts `windowMs`;
- * counts within it accumulate; the window resets once elapsed.
+ * counts within it accumulate; the window resets once elapsed. A hit is counted when its promise
+ * settles, so a caller that awaits it before checking a guess has reserved that guess.
  */
 export interface WindowLimitStore {
   /** Increment `key`'s window count, then report whether it is within `limit`. */
-  hit(key: string, limit: number, windowMs: number, nowMs: number): RateDecision;
+  hit(key: string, limit: number, windowMs: number, nowMs: number): Promise<RateDecision>;
   /** Take back one earlier `hit` on `key` (e.g. a reserved login-failure slot that succeeded). */
-  refund(key: string, windowMs: number, nowMs: number): void;
+  refund(key: string, windowMs: number, nowMs: number): Promise<void>;
+}
+
+/** A window's answer for `limit`: allowed while its count is within it. */
+function decisionOf(
+  w: { readonly count: number; readonly startedAt: number },
+  limit: number,
+  windowMs: number,
+  nowMs: number,
+): RateDecision {
+  if (w.count <= limit) return { allowed: true, retryAfterSeconds: 0 };
+  const remainingMs = w.startedAt + windowMs - nowMs;
+  return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(remainingMs / 1000)) };
 }
 
 interface Window {
@@ -109,13 +124,17 @@ export class InMemoryWindowLimitStore implements WindowLimitStore {
     }
   }
 
-  #decision(w: Window, limit: number, windowMs: number, nowMs: number): RateDecision {
-    if (w.count <= limit) return { allowed: true, retryAfterSeconds: 0 };
-    const remainingMs = w.startedAt + windowMs - nowMs;
-    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(remainingMs / 1000)) };
+  hit(key: string, limit: number, windowMs: number, nowMs: number): Promise<RateDecision> {
+    return Promise.resolve(this.hitNow(key, limit, windowMs, nowMs));
   }
 
-  hit(key: string, limit: number, windowMs: number, nowMs: number): RateDecision {
+  refund(key: string, windowMs: number, nowMs: number): Promise<void> {
+    this.refundNow(key, windowMs, nowMs);
+    return Promise.resolve();
+  }
+
+  /** `hit`, answered at once: the in-memory windows need no wait. */
+  hitNow(key: string, limit: number, windowMs: number, nowMs: number): RateDecision {
     const windows = this.#windowsOf(key);
     let w = this.#open(key, windowMs, nowMs);
     windows.delete(key);
@@ -130,12 +149,38 @@ export class InMemoryWindowLimitStore implements WindowLimitStore {
     windows.set(key, w);
     w.limit = limit;
     w.count += 1;
-    return this.#decision(w, limit, windowMs, nowMs);
+    return decisionOf(w, limit, windowMs, nowMs);
   }
 
-  refund(key: string, windowMs: number, nowMs: number): void {
+  refundNow(key: string, windowMs: number, nowMs: number): void {
     const w = this.#open(key, windowMs, nowMs);
     if (w !== undefined) w.count = Math.max(0, w.count - 1);
+  }
+}
+
+/**
+ * The production store (migration 0135): the same windows in Postgres, so a restart hands out no
+ * fresh guesses. Ended windows are swept at most once a minute, after a hit.
+ */
+export class PostgresWindowLimitStore implements WindowLimitStore {
+  readonly #store: GuessWindowStore;
+  #lastSweepAt: number | undefined;
+
+  constructor(store: GuessWindowStore) {
+    this.#store = store;
+  }
+
+  async hit(key: string, limit: number, windowMs: number, nowMs: number): Promise<RateDecision> {
+    const w = await this.#store.hit(key, windowMs, nowMs);
+    if (this.#lastSweepAt === undefined || nowMs - this.#lastSweepAt >= SWEEP_INTERVAL_MS) {
+      this.#lastSweepAt = nowMs;
+      await this.#store.sweep(nowMs);
+    }
+    return decisionOf(w, limit, windowMs, nowMs);
+  }
+
+  refund(key: string, _windowMs: number, nowMs: number): Promise<void> {
+    return this.#store.refund(key, nowMs);
   }
 }
 

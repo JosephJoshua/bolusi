@@ -65,9 +65,9 @@ const LOWERCASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
  * §9 quota: 100 user-management mutations / tenant / day (create + patch + status + pin-verifier).
  * Charged only after the caller's permission checks pass, so refused calls cannot spend the budget.
  */
-function enforceUsersQuota(deps: ServerDeps, tenantId: string, now: number): void {
+async function enforceUsersQuota(deps: ServerDeps, tenantId: string, now: number): Promise<void> {
   enforce(
-    deps.identityRateStore.hit(
+    await deps.identityRateStore.hit(
       `users:${tenantId}`,
       IDENTITY_LIMITS.usersPerTenantDay.limit,
       IDENTITY_LIMITS.usersPerTenantDay.windowMs,
@@ -295,7 +295,7 @@ export function createUsersRouter(deps: ServerDeps) {
             if (body.pinVerifier !== null) {
               assertPlausibleAsOf(body.pinVerifier.asOf, t, ['pinVerifier'], undefined);
             }
-            enforceUsersQuota(deps, tenantId, t);
+            await enforceUsersQuota(deps, tenantId, t);
 
             const newUserId = uuidv7(t);
             const passwordVerifier =
@@ -393,7 +393,7 @@ export function createUsersRouter(deps: ServerDeps) {
             if (roles !== null && (await rolesConferOwnerPowers(db, roles))) {
               await requireTenantAdmin(db, acting, TENANT_ADMIN_PERMISSION);
             }
-            enforceUsersQuota(deps, tenantId, t);
+            await enforceUsersQuota(deps, tenantId, t);
 
             const patch: { name?: string; photoMediaId?: string | null } = {};
             if (body.name !== undefined) patch.name = body.name;
@@ -530,7 +530,7 @@ export function createUsersRouter(deps: ServerDeps) {
             if (targetUserId !== acting.userId && (await holdsOwnerPowers(db, targetUserId))) {
               await requireTenantAdmin(db, acting, PERM.userDeactivate);
             }
-            enforceUsersQuota(deps, tenantId, t);
+            await enforceUsersQuota(deps, tenantId, t);
 
             // LAST_ADMIN_PROTECTED (§5.4.4): deactivating the sole active tenant admin → 409. Server
             // endpoint check only — no projection guard, no Conflict record.
@@ -679,7 +679,7 @@ export function createUsersRouter(deps: ServerDeps) {
             if (targetUserId !== acting.userId && (await holdsOwnerPowers(db, targetUserId))) {
               await requireTenantAdmin(db, acting, PERM.userDeactivate);
             }
-            enforceUsersQuota(deps, tenantId, t);
+            await enforceUsersQuota(deps, tenantId, t);
             await closeDepartures(db, {
               userId: targetUserId,
               storeIds: await targetStoreIds(db, targetUserId),
@@ -775,7 +775,7 @@ export function createUsersRouter(deps: ServerDeps) {
               }
             }
             assertPlausibleAsOf(body.verifier.asOf, t, ['verifier'], device.deviceId);
-            enforceUsersQuota(deps, tenantId, t);
+            await enforceUsersQuota(deps, tenantId, t);
 
             // Greatest-asOf merge (§5.3): a stale POST is a no-op (idempotent convergence).
             const stored = await db
@@ -974,7 +974,7 @@ async function requireApprovalPinProof(
   if (proof.kind === 'password') {
     const { limit, windowMs } = IDENTITY_LIMITS.passwordPerUserDay;
     const key = `approval-password:${userId}`;
-    enforce(deps.identityRateStore.hit(key, limit, windowMs, now));
+    enforce(await deps.identityRateStore.hit(key, limit, windowMs, now));
     const row = await db
       .selectFrom('users')
       .select('passwordVerifier')
@@ -984,7 +984,7 @@ async function requireApprovalPinProof(
     if (verifier === null || !(await verifyPassword(proof.password, verifier))) {
       throw new ApiError('AUTH_INVALID_CREDENTIALS');
     }
-    deps.identityRateStore.refund(key, windowMs, now);
+    await deps.identityRateStore.refund(key, windowMs, now);
     return;
   }
   // An owner confirms it on the spot: one who works here, with owner powers over this person, and

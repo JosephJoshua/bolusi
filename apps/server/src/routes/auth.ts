@@ -43,7 +43,7 @@ export function createAuthRouter(deps: ServerDeps) {
 
           // §9: 30 requests / IP / hour (pre-auth, per source IP).
           enforce(
-            deps.identityRateStore.hit(
+            await deps.identityRateStore.hit(
               `login-ip:${ipRateKey(deps.clientIp(c))}`,
               IDENTITY_LIMITS.loginRequestsPerIp.limit,
               IDENTITY_LIMITS.loginRequestsPerIp.windowMs,
@@ -51,11 +51,11 @@ export function createAuthRouter(deps: ServerDeps) {
             ),
           );
           // §9: 5 failures / identifier / 15 min → locked. Each attempt reserves a failure slot
-          // synchronously, BEFORE the first await, and a success hands it back. Checking first and
+          // (one atomic count) BEFORE the password is checked, and a success hands it back. Checking first and
           // counting the failure after the KDF let concurrent wrong guesses all pass the check.
           const failKey = `login-fail:${body.loginIdentifier}`;
           enforce(
-            deps.identityRateStore.hit(
+            await deps.identityRateStore.hit(
               failKey,
               IDENTITY_LIMITS.loginFailPerIdentifier.limit,
               IDENTITY_LIMITS.loginFailPerIdentifier.windowMs,
@@ -78,7 +78,7 @@ export function createAuthRouter(deps: ServerDeps) {
 
           const ok = await deps.passwordKdf.verify(body.password, cred.passwordVerifier);
           if (!ok || cred.status !== 'active') return fail();
-          deps.identityRateStore.refund(
+          await deps.identityRateStore.refund(
             failKey,
             IDENTITY_LIMITS.loginFailPerIdentifier.windowMs,
             t,
@@ -258,7 +258,7 @@ export function createAuthRouter(deps: ServerDeps) {
             const acting = await resolveActingUser(c, db, deps.now());
             // §9: 5 / user / day.
             enforce(
-              deps.identityRateStore.hit(
+              await deps.identityRateStore.hit(
                 `password:${acting.userId}`,
                 IDENTITY_LIMITS.passwordPerUserDay.limit,
                 IDENTITY_LIMITS.passwordPerUserDay.windowMs,

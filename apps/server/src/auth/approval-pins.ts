@@ -95,13 +95,13 @@ export async function approvalPinMatches(
 ): Promise<boolean> {
   const { limit, windowMs } = IDENTITY_LIMITS.approvalPinFailPerUser;
   const key = `approval-pin-fail:${userId}`;
-  const budget = deps.identityRateStore.hit(key, limit, windowMs, now);
+  const budget = await deps.identityRateStore.hit(key, limit, windowMs, now);
   if (!budget.allowed) {
     throw new ApiError('APPROVAL_PIN_LOCKED', { retryAfterSeconds: budget.retryAfterSeconds });
   }
   const matched = await checkApprovalPin(db, deps.serverCrypto, userId, pin);
   if (!matched) return false;
-  deps.identityRateStore.refund(key, windowMs, now);
+  await deps.identityRateStore.refund(key, windowMs, now);
   // A sign-in PIN changed later to the same digits gives this one away with its verifier on shared
   // devices, so it counts as none: the person sets a new one.
   if (await sameAsSignIn(db, deps.serverCrypto, userId, pin)) {
