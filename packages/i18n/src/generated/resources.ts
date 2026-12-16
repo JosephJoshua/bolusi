@@ -1872,7 +1872,6 @@ const source = {
         },
         all: 'Lihat semua',
         lead: { all: 'Perubahan terbaru di atas' },
-        today: 'Hari ini',
       },
     },
     sync: {
@@ -3994,7 +3993,6 @@ export const resources = {
           },
           all: 'See all',
           lead: { all: 'Newest changes first' },
-          today: 'Today',
         },
       },
       sync: {

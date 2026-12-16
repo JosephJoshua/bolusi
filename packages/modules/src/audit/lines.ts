@@ -2,8 +2,8 @@
 // the web. The server sends what happened; this turns it into a title, the facts that matter, and
 // each field a staff change set, before and after.
 import {
-  formatDate,
-  formatDateTime,
+  formatDay,
+  formatDayTime,
   formatDuration,
   formatMoney,
   formatNumber,
@@ -103,8 +103,8 @@ export function refusalText(entry: AuditEntry): string | null {
 /** When it reached the server, where that reads differently from when it was made. */
 export function receivedText(entry: AuditEntry): string | null {
   if (entry.receivedAt === null) return null;
-  const received = formatDateTime(entry.receivedAt);
-  return received === formatDateTime(entry.at) ? null : received;
+  const received = formatDayTime(entry.receivedAt);
+  return received === formatDayTime(entry.at) ? null : received;
 }
 
 export interface AuditFlag {
@@ -238,9 +238,9 @@ export function mapLink(location: NonNullable<AuditEntry['location']>): string {
   return `https://www.google.com/maps/search/?api=1&query=${String(location.lat)},${String(location.lng)}`;
 }
 
-/** The day heading a line sits under. */
+/** The day heading a line sits under: "Hari ini", "Kemarin", then the date. */
 export function dayKey(at: number): string {
-  return formatDate(at);
+  return formatDay(at);
 }
 
 /** Who did it, and from where: the device, or the owner's account on the server. */

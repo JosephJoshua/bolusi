@@ -3,7 +3,7 @@
  * from the server as the signed-in owner. A line opens its whole story in a sheet: what was refused
  * and why, what a staff change held before, and the device, time and place it was made on.
  */
-import { formatDateTime, formatMoney, formatTime, joinFactsWhole, t } from '@bolusi/i18n';
+import { formatDayTime, formatMoney, formatTime, joinFactsWhole, t } from '@bolusi/i18n';
 import type { AuditEntry } from '@bolusi/schemas';
 import {
   AppShell,
@@ -196,7 +196,6 @@ export function AuditLogScreen({
     ...filters.areas.map((area) => areaLabel(area)),
     ...(preset === null ? [] : [t(`core.table.filter.${preset}`)]),
   ].filter((label): label is string => label !== null);
-  const today = dayKey(now());
   const days = groupByDay(log.entries ?? []);
   return (
     <AppShell
@@ -261,7 +260,7 @@ export function AuditLogScreen({
           {days.map(({ day, entries }) => (
             <View key={day} style={styles.day}>
               <Text style={styles.dayLabel} accessibilityRole="header">
-                {day === today ? t('auth.audit.today') : day}
+                {day}
               </Text>
               <Rows inset>
                 {entries.map((entry) => (
@@ -356,7 +355,7 @@ function AuditSheet({
   return (
     <Sheet
       title={auditTitle(entry)}
-      subtitle={[entry.userName ?? '–', formatDateTime(entry.at)].join(' · ')}
+      subtitle={[entry.userName ?? '–', formatDayTime(entry.at)].join(' · ')}
       closeLabel={t('core.action.close')}
       onClose={onClose}
       testID={testID}

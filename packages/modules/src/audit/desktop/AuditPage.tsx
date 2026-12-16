@@ -4,7 +4,7 @@
  * line's whole story in the pane beside it: the record, the numbers, what a staff change set
  * before and after, the device, the spot, and when it reached the server.
  */
-import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDay, formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import type { AuditEntry } from '@bolusi/schemas';
 import {
   Banner,
@@ -294,7 +294,7 @@ function auditColumns(manyStores: boolean, recordName: string | null): Column[] 
       cell: ({ row: { original: entry } }) => (
         <span className="flex flex-col">
           <span className="tabular text-body text-text">{formatTime(entry.at)}</span>
-          <span className="tabular text-small text-text-muted">{formatDate(entry.at)}</span>
+          <span className="tabular text-small text-text-muted">{formatDay(entry.at)}</span>
         </span>
       ),
     },
@@ -379,7 +379,7 @@ function AuditPane({
             {auditTitle(entry)}
           </h2>
           <p className="text-body text-text-muted">
-            {[entry.userName ?? '–', formatDateTime(entry.at)].join(' · ')}
+            {[entry.userName ?? '–', formatDayTime(entry.at)].join(' · ')}
           </p>
         </div>
         <IconButton
