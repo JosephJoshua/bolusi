@@ -629,5 +629,30 @@
   "everywhere": {
     "suppliers": "Suppliers",
     "orders": "Orders"
+  },
+  "notaOrder": {
+    "title": "Fill from a nota photo",
+    "start": "Photograph every page of the supplier’s nota.",
+    "take": "Take nota photo",
+    "page": "Page {number}",
+    "removePage": "Remove page {number}",
+    "budget": "This month’s AI limit is used up. Fill the order in by hand.",
+    "later": "The nota is not read yet because the device is offline.",
+    "unavailable": "AI is not available right now. Try again later or fill the order in by hand.",
+    "lines": "Items on the nota",
+    "supplier": "Supplier on the nota: {name}",
+    "notFound": "No item picked yet",
+    "leftOut": "Left out",
+    "pick": "Pick item",
+    "change": "Change",
+    "pickFor": "Item for the nota line: {text}",
+    "leaveOut": "Leave this line out",
+    "apply": "Fill {count} items into the order",
+    "applyNone": "No items to fill yet",
+    "takeFirst": "Take a photo of the nota first.",
+    "kept": "Nota photo: {count} pages",
+    "place": "Order and receive items",
+    "skipped": "{count} nota lines are not ordered.",
+    "lineQty": "On the nota: {text} · {qty} pcs"
   }
 }

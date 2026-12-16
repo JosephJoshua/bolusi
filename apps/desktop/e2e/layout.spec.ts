@@ -1000,8 +1000,49 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       'Tambah barang baru',
     );
     await check(`order-add-new-${size}`);
+    await page.getByTestId('purchasing.desk.form.part.search').fill('');
+
+    // Goods bought on the spot: the nota's photo fills the order, then Terima barang opens on it.
+    await page.getByTestId('purchasing.desk.form.fromNota').click();
+    // The camera opens at once; the demo's hands back a page.
+    const notaLines = page.locator(
+      '[data-testid^="purchasing.desk.notaOrder.line."][data-testid$=".name"]',
+    );
+    await expect(notaLines).toHaveCount(4);
+    // The line that is no part of Barang yet leads, to pick or leave out.
+    await expect(notaLines.first()).toHaveText('kabel data type c 1m');
+    await expect(page.getByTestId('purchasing.desk.notaOrder.skipped')).toContainText(
+      '1 baris nota tidak ikut dipesan.',
+    );
+    await expect(page.getByTestId('purchasing.desk.notaOrder.supplier')).toContainText(
+      'Sumber Jaya Sparepart',
+    );
+    await check(`nota-order-lines-${size}`);
+    await page
+      .locator('[data-testid^="purchasing.desk.notaOrder.line."][data-testid$=".change"]')
+      .first()
+      .click();
+    const notaPick = page.locator('[data-testid$=".pick.search"]');
+    await notaPick.fill('charger');
+    await expect(page.locator('[data-testid*=".pick.item."]').first()).toBeVisible();
+    await check(`nota-order-pick-${size}`);
+    await page.locator('[data-testid*=".pick.item."]').first().click();
+    await expect(notaLines.first()).not.toHaveText('kabel data type c 1m');
+    await page.getByTestId('purchasing.desk.notaOrder.apply').click();
+    await expect(page.getByTestId('purchasing.desk.form.notaKept')).toContainText(
+      'Foto nota: 1 halaman',
+    );
+    await expect(page.getByTestId('purchasing.desk.form.saveDraft')).toHaveCount(0);
+    await check(`nota-order-form-${size}`);
+    await page.getByRole('button', { name: 'Pesan dan terima barang', exact: true }).click();
+    // The same page, read once, with the line matched by hand already its part.
+    await expect(page.getByTestId('purchasing.desk.receive.nota.filter')).toContainText(
+      'Semua (4)',
+    );
+    await check(`nota-order-receive-${size}`);
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('purchasing.desk.form')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.receive')).toHaveCount(0);
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')
