@@ -1898,6 +1898,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('inventory.desk.part.reorder.edit').click();
     await expect(page.getByTestId('inventory.desk.reorder')).toBeVisible();
     await check(`reorder-${size}`);
+    // Below: where the part is ordered from, how long that takes, and the store's "Pesan tiap".
+    await page.getByTestId('inventory.desk.reorder.every').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('inventory.desk.reorder.arrival')).toBeVisible();
+    await check(`reorder-settings-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.reorder')).toHaveCount(0);
     // The part stays open behind the dialog; a second Escape closes it too.
