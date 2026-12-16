@@ -1435,6 +1435,23 @@ with the stores' habit of wrapping the phone in its slip and kept the slip.
   clock. The server checks only that it names this store's servisan, each once; a
   phone handed over on another device meanwhile simply leaves the list.
 
+## Riwayat perubahan: who changed what and when (2026-12-16)
+
+Agreed with the owner on 2026-12-16:
+
+- Only owners read it, for the stores they own. Business-wide changes (roles, the main owner's
+  settings) are the main owner's alone. Manajer do not see it.
+- It sits in Tim, and every servisan, item, customer and colleague opens its own history.
+- By default it shows changes taken in, changes the server refused (with the reason), and changes
+  to staff, roles, devices, limits and settings. Sign-ins, lockouts and refused attempts show only
+  when "Masuk & percobaan" is picked.
+- One plain line per change: what was done, the record and its figures, who and on which device.
+  Risky changes show before and after. A line opens its device, place, when it was made and when
+  it reached the server, and whether it was late or made on a wrong clock.
+- It is read live from the server after the PIN check and is never kept on the device, so it needs
+  internet. Owners can download it as Excel. There is no typed search: a record is found with its
+  own search, then opened from there.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on
