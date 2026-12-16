@@ -385,6 +385,14 @@ export type OutsideStockSinkKind = (typeof OUTSIDE_STOCK_SINK_KINDS)[number];
 export const RETURN_SINK_KINDS = ['supplier_return'] as const;
 
 /**
+ * Sends whose cost the server freezes as they leave (system-cost.ts): a Kiriman, which the
+ * receiving store takes in at that cost, and a return to a supplier, whose refused or replaced
+ * parts come back at it. A price learned later for parts that came before moves the shelf, never
+ * what is already away.
+ */
+export const FROZEN_SEND_KINDS: readonly string[] = ['transfer', 'supplier_return'];
+
+/**
  * Where sent parts go. A transfer on its way to another store, or an owner's settlement saying
  * parts the sender took back did arrive after all. A return to a supplier is
  * `OUTSIDE_STOCK_SINK_KINDS`, recorded by `inventory.stock_returned`.
