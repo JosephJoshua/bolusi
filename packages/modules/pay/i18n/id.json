@@ -177,7 +177,8 @@
     "doneFor": "Kasbon {name} dicatat.",
     "askedFor": "Permintaan kasbon dikirim ke pemilik.",
     "installmentHintEmpty": "Dipotong dari gaji setiap bulan sampai lunas.",
-    "current": "Sisa kasbon sekarang {amount}."
+    "current": "Sisa kasbon sekarang {amount}.",
+    "currentOver": "Lebih bayar kasbon {amount}."
   },
   "repay": {
     "title": "Terima cicilan kasbon",
@@ -310,6 +311,7 @@
       "bpjs": "BPJS",
       "pph21": "PPh 21"
     },
+    "overpaid": "Lebih bayar",
     "close": "Tutup"
   },
   "sheet": {

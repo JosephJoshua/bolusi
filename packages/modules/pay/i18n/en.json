@@ -177,7 +177,8 @@
     "doneFor": "Kasbon {amount} for {name} recorded.",
     "askedFor": "Advance request sent to the owner.",
     "installmentHintEmpty": "Taken from pay every month until paid off.",
-    "current": "Kasbon left now: {amount}."
+    "current": "Kasbon left now: {amount}.",
+    "currentOver": "Kasbon overpaid: {amount}."
   },
   "repay": {
     "title": "Take a kasbon installment",
@@ -310,6 +311,7 @@
       "bpjs": "BPJS",
       "pph21": "PPh 21"
     },
+    "overpaid": "Overpaid",
     "close": "Close"
   },
   "sheet": {

@@ -181,7 +181,9 @@ export function KasbonDialog({
       ) : null}
       {form.current === null || form.current === 0 || chosen === null ? null : (
         <Hint>
-          {tpay('pay.kasbon.current', { name: chosen, amount: formatMoney(form.current) })}
+          {form.current < 0
+            ? tpay('pay.kasbon.currentOver', { amount: formatMoney(-form.current) })
+            : tpay('pay.kasbon.current', { amount: formatMoney(form.current) })}
         </Hint>
       )}
       <div className="flex flex-col gap-1">
