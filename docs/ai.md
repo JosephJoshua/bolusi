@@ -196,7 +196,7 @@ the period before in words ("Rp 380.000 lebih sedikit dari Senin lalu": the same
 week, last week or last month up to the same day), and a week or month is drawn day by day with
 the period before in grey. A card the person may not read in the stores shown is left out,
 never shown as 0. When the cards cover only the device's own store, each one offers the list it
-counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Hampir habis
+counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Perlu dipesan
 when parts run low) or Tagihan supplier. Another store's lists are not on the device, so its cards
 offer none. The saved charts follow under "Grafik tersimpan".
 
@@ -309,7 +309,7 @@ built in three layers; the first two are counted, never guessed:
 
 1. **Fixed checks** we already know: cheating rules from Perlu dicek, and, in the
    summary's `checks`, servisan past the store's late days (`repair.late`) and
-   parts under their minimum (`inventory.low`).
+   parts to order, as Perlu dipesan counts them (`inventory.low`).
 2. **Outliers** (`GET /v1/ai/summary`, `ai/summary.ts`, 2026-12-05): received,
    handed back, cancelled, payments, refunds and store costs per store, each beside
    the store's usual day. The usual day comes from the store's own open days among

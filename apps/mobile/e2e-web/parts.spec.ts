@@ -103,7 +103,7 @@ test("a part used fast is to order: what to order, how long it lasts, and the ow
   await shoot('reorder-sheet');
   await page.getByTestId('inventory.part.reorderSheet.never').click();
   await page.getByTestId('inventory.part.reorderSheet.save').click();
-  await expect(reorder).toContainText('Jangan dipesan lagi');
+  await expect(reorder).toContainText('Tidak dipesan lagi');
   await expect(page.getByTestId('inventory.part.low')).toHaveCount(0);
   await shoot('part-never');
 

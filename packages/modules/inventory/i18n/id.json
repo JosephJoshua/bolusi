@@ -1217,12 +1217,13 @@
     "arrivesSet": "sampai {count} hari",
     "orderAt": "Pesan saat sisa {count}",
     "field": "Pesan saat sisa",
-    "hint": "Jika stok toko ini, termasuk yang sedang dikirim, kurang dari jumlah ini, barang masuk Perlu dipesan.",
+    "hint": "Masuk Perlu dipesan jika stok, termasuk yang sedang dikirim, kurang dari angka ini.",
     "neverCaption": "Barang ini tidak masuk Perlu dipesan.",
     "useWorked": "Gunakan hitungan Bolusi ({count})",
     "save": "Simpan",
     "bad": "Isi 1 sampai 9999.",
-    "saved": "Batas pesan disimpan.",
-    "orderAll": "Pesan semua"
+    "saved": "Pemesanan disimpan.",
+    "orderAll": "Pesan semua",
+    "neverState": "Tidak dipesan lagi"
   }
 }

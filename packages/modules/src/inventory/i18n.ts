@@ -181,6 +181,7 @@ export const INVENTORY_KEYS = [
   'inventory.reorder.bad',
   'inventory.reorder.saved',
   'inventory.reorder.orderAll',
+  'inventory.reorder.neverState',
   'inventory.filter.archived',
   'inventory.filter.outOfStock',
   'inventory.action.add',

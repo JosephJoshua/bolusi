@@ -85,7 +85,7 @@ export function reorderLines(
   const lasts = daysLeftText(row);
   const value =
     row.set === 0
-      ? ti('inventory.reorder.never')
+      ? ti('inventory.reorder.neverState')
       : row.needed && row.qty > 0
         ? orderText(row.qty, pack)
         : row.needed
