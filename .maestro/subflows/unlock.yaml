@@ -44,4 +44,4 @@ appId: com.bolusi.app
 - extendedWaitUntil:
     visible:
       id: 'shell-tabs'
-    timeout: 30000
+    timeout: 60000

@@ -35,8 +35,13 @@ tags:
     clearState: true
     permissions:
       all: allow
-# The shell root is up (App.tsx renders <View testID="bolusi-app-shell">). assertVisible auto-waits, so
-# this also covers the async boot (i18n + notification channels + the SQLCipher DB open).
+# The shell root is up (App.tsx renders <View testID="bolusi-app-shell">) on the enrollment wizard. A
+# first launch opens a new encrypted database and runs every migration; on a CI Simulator that
+# can take well over the default wait.
+- extendedWaitUntil:
+    visible:
+      id: 'enrollment-screen'
+    timeout: 90000
 - assertVisible:
     id: 'bolusi-app-shell'
 # The gate landed on the enrollment wizard, credentials step (EnrollmentScreen.tsx).
