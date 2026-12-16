@@ -10,7 +10,8 @@
  * - `text-overlap`: two pieces of visible text drawn over each other.
  * - `value-split`: an amount ("Rp 50.000"), a code ("PO-W4M-0002"), a phone number or a date
  *   ("20/07/2026") broken across lines.
- * - `page-overflow`: the page scrolls sideways.
+ * - `page-overflow`: the page scrolls sideways, or the window itself scrolls down: the app's own panes
+ *   scroll, so something escaped them (an absolutely placed label with no placed ancestor).
  * - `side-scroll`: a box inside it (a dialog, a form) scrolls sideways because its content does not
  *   fit, hiding part of it. A row meant to scroll sideways (a chip row, a photo strip, a wide table)
  *   says so with `data-scroll-x` (`dataSet={{ scrollX: 'row' }}` on the phone).
@@ -115,6 +116,13 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       'page-overflow',
       'page',
       `${String(document.documentElement.scrollWidth)}px wide in ${String(viewWidth)}px`,
+    );
+  }
+  if (document.documentElement.scrollHeight > viewHeight + 1) {
+    report(
+      'page-overflow',
+      'page',
+      `${String(document.documentElement.scrollHeight)}px tall in ${String(viewHeight)}px`,
     );
   }
 

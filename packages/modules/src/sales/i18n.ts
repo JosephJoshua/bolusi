@@ -11,6 +11,8 @@ export const SALES_KEYS = [
   'sales.deposit.none',
   'sales.deposit.take',
   'sales.deposit.add',
+  'sales.deposit.addShort',
+  'sales.deposit.takeShort',
   'sales.deposit.giveBack',
   'sales.deposit.title',
   'sales.deposit.amountHint',
