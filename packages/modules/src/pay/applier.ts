@@ -14,9 +14,10 @@ import {
   PAY_REPAYMENT_ENTITY,
   PAY_STORE_ATTENDANCE_ENTITY,
   PAY_ATTENDANCE_ENTITY,
+  PAY_LEAVE_ENTITY,
   PAY_STORE_ENTITY,
 } from './constants.js';
-import { LATE_GRACE_MINUTES, clockPlaceOf, type Spot } from './attendance.js';
+import { LATE_GRACE_MINUTES, clockPlaceOf, leaveLastDay, type Spot } from './attendance.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 import { BPJS_PROGRAMMES, type BpjsProgramme, type BpjsRates } from './bpjs.js';
@@ -512,6 +513,27 @@ export const payStoreAttendanceTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const payLeavesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    kind: 'text',
+    from_day: 'text',
+    to_day: 'text',
+    note: 'text',
+    created_by: 'text',
+    created_at: 'integer',
+    voided_by: 'text',
+    voided_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_LEAVE_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
 /** A clock and where its device was: the place comes from the signed envelope, never the payload. */
 export const clockedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{ kind: string; photo: unknown }>(op);
@@ -553,5 +575,43 @@ export const attendanceSetApplier: Applier = async (db, op) => {
       setBy: op.userId,
       setAt: op.timestamp,
     })
+    .execute();
+};
+
+export const leaveRecordedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{
+    userId: string;
+    kind: string;
+    fromDay: string;
+    days: number;
+    note: string | null;
+  }>(op);
+  await db
+    .insertInto('payLeaves')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: payload.userId,
+      kind: payload.kind,
+      fromDay: payload.fromDay,
+      toDay: leaveLastDay(payload),
+      note: payload.note,
+      createdBy: op.userId,
+      createdAt: op.timestamp,
+      voidedBy: null,
+      voidedAt: null,
+    })
+    .execute();
+};
+
+/** Leave taken away; a second (two devices, offline) changes nothing. */
+export const leaveVoidedApplier: Applier = async (db, op) => {
+  await db
+    .updateTable('payLeaves')
+    .set({ voidedBy: op.userId, voidedAt: op.timestamp })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('voidedAt', 'is', null)
     .execute();
 };
