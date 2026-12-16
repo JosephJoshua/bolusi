@@ -128,6 +128,7 @@ export const SALES_KEYS = [
   'sales.sell.inCart',
   'sales.sell.add',
   'sales.sell.cartEmpty',
+  'sales.sell.cartEmptyHint',
   'sales.sell.cartSummary',
   'sales.sell.toPay',
   'sales.sell.full',

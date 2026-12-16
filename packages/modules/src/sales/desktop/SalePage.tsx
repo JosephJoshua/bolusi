@@ -731,7 +731,8 @@ function CartPane({
   const [payingOld, setPayingOld] = useState(false);
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const next = saleNextStep(sale);
-  const hint = saleHint(sale);
+  // An empty cart says what to do in its own panel, so the footer does not say it again.
+  const hint = sale.lines.length === 0 ? null : saleHint(sale);
   const ifApproved = totalIfApproved(sale);
   // From anywhere on the page: F4 goes to how it is paid, Ctrl+Enter presses the main button, so
   // a sale goes from search to saved without the mouse (the same Ctrl+Enter as Servisan baru).
@@ -827,7 +828,11 @@ function CartPane({
       )}
       <div className="min-h-0 flex-1 overflow-auto px-4">
         {sale.lines.length === 0 ? (
-          <StatePanel icon={ShoppingCart} title={tsales('sales.sell.cartEmpty')} />
+          <StatePanel
+            icon={ShoppingCart}
+            title={tsales('sales.sell.cartEmpty')}
+            hint={tsales('sales.sell.cartEmptyHint')}
+          />
         ) : (
           <>
             <div className="flex items-center justify-between pt-3">

@@ -172,6 +172,7 @@
     "inCart": "{count} in cart",
     "add": "Add {name}",
     "cartEmpty": "Cart is empty",
+    "cartEmptyHint": "Search or scan an item, then press + on its row.",
     "cartSummary": "{pieces} items",
     "toPay": "Pay",
     "full": "A sale holds at most {max} different items.",

@@ -172,6 +172,7 @@
     "inCart": "{count} di keranjang",
     "add": "Tambah {name}",
     "cartEmpty": "Keranjang kosong",
+    "cartEmptyHint": "Cari atau pindai barang, lalu tekan + di barisnya.",
     "cartSummary": "{pieces} barang",
     "toPay": "Bayar",
     "full": "Satu penjualan paling banyak {max} jenis barang.",
