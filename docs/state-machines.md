@@ -7,25 +7,28 @@ page says where to look and what the shop sees.
 
 ## How a state is decided
 
-| Record                  | State held as                                | Offered on screen by                    | Shared with the rule?                 |
-| ----------------------- | -------------------------------------------- | --------------------------------------- | ------------------------------------- |
-| Servisan                | `outcome` × `location` columns               | `ticketActions` (`repair/flows.ts`)     | No: mirrors `repair/rules.ts` by hand |
-| Price line              | `status` column                              | `ticketActions` (`decidePrice`)         | No                                    |
-| Approval request        | `status` column, `closed` derived on read    | `approvals/queries.ts`                  | Yes (`requireWaiting`, `basis`)       |
-| Supplier order          | `status` + stage folded from deliveries      | `orderActions(orderStage)`              | Yes                                   |
-| Supplier bill / payment | `status` / `voidedAt`; balances folded       | `payments/balances.ts`                  | Yes                                   |
-| Supplier return         | folded from settlements (`returns/state.ts`) | `ReturnState.lines[].open`              | Yes                                   |
-| Transfer                | folded (`transfers/state.ts`)                | `transferActions`                       | Yes                                   |
-| Stock opname            | `stage` column                               | `opnameOpen`, `takesCountAt`, `view.ts` | Yes                                   |
-| Money entry             | `voidedBy`, `checkedOutcome`                 | Kas screens                             | Rules only                            |
-| QRIS charge             | server table (`apps/server/src/qris`)        | `qris-hooks.tsx`                        | Server only                           |
-| Op sync, sync loop      | `packages/core/src/state-machines`           | sync status screen                      | Explicit tables with parity tests     |
+| Record                  | State held as                                | Offered on screen by                         | Shared with the rule?                                       |
+| ----------------------- | -------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------- |
+| Servisan                | `outcome` × `location` columns               | `ticketActions` (`repair/flows.ts`)          | Yes (`repair/machine.ts`)                                   |
+| Price line              | `status` column                              | `ticketActions` (`decidePrice`)              | No                                                          |
+| Approval request        | `status` column, `closed` derived on read    | `approvals/queries.ts`                       | Yes (`requireWaiting`, `basis`)                             |
+| Supplier order          | `status` + stage folded from deliveries      | `orderActions(orderStage)`                   | Yes                                                         |
+| Supplier bill / payment | `status` / `voidedAt`; balances folded       | `payments/balances.ts`                       | Yes                                                         |
+| Supplier return         | folded from settlements (`returns/state.ts`) | `ReturnState.lines[].open`                   | Yes                                                         |
+| Transfer                | folded (`transfers/state.ts`)                | `transferActions`                            | Yes                                                         |
+| Stock opname            | `stage` column                               | `opnameOpen`, `takesCountAt`, `view.ts`      | Yes                                                         |
+| Sale                    | `settledAt`, `cancelledAt`                   | `saleAllows(saleStage)` (`sales/machine.ts`) | Yes                                                         |
+| Money entry             | `voidedBy`, `checkedOutcome`                 | Kas screens (`voidable`)                     | Cash moves and payouts: `cashMoveLock`, `countSettledSince` |
+| QRIS charge             | server table (`apps/server/src/qris`)        | `qris-hooks.tsx`                             | Server only                                                 |
+| Op sync, sync loop      | `packages/core/src/state-machines`           | sync status screen                           | Explicit tables with parity tests                           |
 
 Where a fold is shared, a screen cannot offer what the server refuses. The
-servisan is the one large machine whose screen side is written apart from its
-rules: `test/repair-flows.test.ts` runs every offered action through its
-command and checks every accepted one is offered, for each role and state, and
-`staleStep` re-checks an open step against `ticketActions`. Change both together.
+servisan's steps are one typed table, `repair/machine.ts` (`stepRefusal`): the
+rules refuse through it (`requireStep`), and `ticketActions`, `staleStep`, the
+approval asks and the demo runtime offer through it. Who may take a step
+(permissions, limits, the holder) and facts in other records (photos, the
+ledger) stay with the rule. `test/repair-flows.test.ts` still walks every role
+and state both ways.
 
 ## Servisan
 
@@ -239,7 +242,9 @@ one `stock_adjusted` per changed part; an approved opname missing some shows as
 Entries are facts; corrections are new entries. A payment is `live` → `voided`
 (owner or Manajer within the refund limit, drawer user), and a non-cash one is
 ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A cash move is
-voided until a later count of its drawer is settled. A count records what was
+voided until a later count of its drawer is settled; the same lock
+(`settledCountsThrough`, `countSettledSince`) hides Batalkan on Kas, Gaji and supplier or Gudang
+payments, so a cancel is never offered for a refusal. A count records what was
 counted. A blind count is saved when it is checked; while that check is off
 (also as its counter's device saw it: a change synced later can move it unseen),
 unexplained and unsettled, the next count of the drawer that store day must name

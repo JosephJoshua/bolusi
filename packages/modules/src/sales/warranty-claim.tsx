@@ -12,6 +12,7 @@ import { tsales } from './i18n.js';
 import type { SaleClaimRow, SaleRow } from './queries.js';
 import { warrantyEnds, withinReturnDays } from './returns.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
+import { saleAllows, saleStage } from './machine.js';
 
 /** One item of the sale as the claim sees it. */
 export interface ClaimLine {
@@ -87,8 +88,10 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
   const open = lines.filter((line) => line.open);
   const available =
     sale !== null &&
-    sale.settled &&
-    sale.cancelled === null &&
+    saleAllows(
+      saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+      'claimWarranty',
+    ) &&
     open.length > 0 &&
     sales.hasPermission(SALES_PERMISSION.sell);
   const chosen = open.find((line) => line.itemId === picked) ?? open[0] ?? null;

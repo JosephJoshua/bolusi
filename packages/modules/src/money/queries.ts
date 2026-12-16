@@ -35,6 +35,8 @@ import type { MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSources } from './payouts.js';
 import {
   accountVisibleTo,
+  cashMoveDrawers,
+  cashMoveLock,
   cashedOut,
   cashOutLimitOf,
   centralStoreIds,
@@ -44,6 +46,8 @@ import {
   drawerOpenTo,
   drawerRoles,
   savedCategories,
+  settledCountsThrough,
+  settledDeposits,
   voidCounted,
 } from './rules.js';
 import { zAccountRef } from './operations.js';
@@ -214,6 +218,11 @@ export interface MoneyEntryRow {
   readonly checkedAt: number | null;
   /** Saved from a form Tanya AI filled; history marks it. */
   readonly aiDrafted: boolean;
+  /**
+   * Why this standing cash move can no longer be cancelled, as its rule judges it
+   * (`cashMoveLock`); null for one that can and for every other record.
+   */
+  readonly voidLock: 'depositSettled' | 'laterCountSettled' | null;
 }
 
 export interface DocumentMoney {
@@ -242,6 +251,7 @@ function entryRow(
   row: Record<string, unknown>,
   names: ReadonlyMap<string, string>,
   drafted: ReadonlySet<string>,
+  voidLocks: ReadonlyMap<string, MoneyEntryRow['voidLock']>,
 ): MoneyEntryRow {
   const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
   return {
@@ -277,7 +287,33 @@ function entryRow(
     checkedByName: names.get((row['checkedBy'] as string | null) ?? '') ?? null,
     checkedAt: num(row['checkedAt']),
     aiDrafted: drafted.has(row['id'] as string),
+    voidLock: voidLocks.get(row['id'] as string) ?? null,
   };
+}
+
+/** For each standing cash move among `rows`, why it can no longer be cancelled (`cashMoveLock`). */
+async function cashMoveLocks(
+  qctx: Qctx,
+  rows: readonly Record<string, unknown>[],
+): Promise<ReadonlyMap<string, MoneyEntryRow['voidLock']>> {
+  const moves = rows
+    .filter((row) => row['kind'] === 'cash_moved' && row['voidedBy'] == null)
+    .map((row) => ({
+      id: row['id'] as string,
+      createdAt: Number(row['createdAt']),
+      drawer: (row['drawer'] as string | null) ?? null,
+      subKind: (row['subKind'] as string | null) ?? null,
+      account: (row['account'] as string | null) ?? null,
+    }));
+  if (moves.length === 0) return new Map();
+  const store = storeOf(qctx);
+  const through = await settledCountsThrough(qctx.db, store, moves.flatMap(cashMoveDrawers));
+  const deposits = await settledDeposits(
+    qctx.db,
+    store,
+    moves.map((move) => move.id),
+  );
+  return new Map(moves.map((move) => [move.id, cashMoveLock(move, through, deposits)]));
 }
 
 /** The records as the screens read them, each with the name of whoever recorded it. */
@@ -299,7 +335,9 @@ async function entryRows(
     qctx.db,
     rows.map((row) => row.id),
   );
-  return rows.map((row) => entryRow(row as unknown as Record<string, unknown>, names, drafted));
+  const records = rows as unknown as readonly Record<string, unknown>[];
+  const locks = await cashMoveLocks(qctx, records);
+  return records.map((row) => entryRow(row, names, drafted, locks));
 }
 
 export const documentMoneyInput = z.object({ kind: z.string().min(1).max(40), id: zUuid }).strict();
