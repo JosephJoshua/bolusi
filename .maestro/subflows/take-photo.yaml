@@ -1,0 +1,20 @@
+# The in-app camera: shoot, then keep the shot. On the Android emulator and the iOS Simulator
+# expo-camera returns a generated still, so this runs without a real camera.
+appId: com.bolusi.app
+---
+- extendedWaitUntil:
+    visible:
+      id: 'capture-shutter'
+    timeout: 20000
+- tapOn:
+    id: 'capture-shutter'
+- extendedWaitUntil:
+    visible:
+      id: 'capture-use'
+    timeout: 20000
+- tapOn:
+    id: 'capture-use'
+- extendedWaitUntil:
+    notVisible:
+      id: 'capture-screen'
+    timeout: 20000

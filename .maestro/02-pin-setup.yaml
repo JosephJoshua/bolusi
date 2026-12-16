@@ -1,0 +1,77 @@
+# The first unlock of a freshly enrolled phone: switcher, the PIN pad driven key by key, then the
+# new-phone setup ("Siapkan HP ini": permissions, paper) once, and the owner's home after it.
+#
+# Inherits the enrolled device from 01 (no clearState). The pad taps spell LANE_PIN ('314159',
+# packages/harness/src/harness-provision.ts); a wrong PIN leaves the pad on `wrong` and the setup
+# assert below fails.
+appId: com.bolusi.app
+tags:
+  - live
+  - pin
+---
+- launchApp:
+    permissions:
+      all: allow
+- assertVisible:
+    id: 'switcher-screen'
+- takeScreenshot:
+    path: pin-01-switcher
+- tapOn:
+    id: 'switcher-user-.*'
+- assertVisible:
+    id: 'pin-screen'
+- assertVisible:
+    id: 'pin-pad'
+- takeScreenshot:
+    path: pin-02-pad
+- tapOn:
+    id: 'pin-pad.key.3'
+- tapOn:
+    id: 'pin-pad.key.1'
+- tapOn:
+    id: 'pin-pad.key.4'
+- tapOn:
+    id: 'pin-pad.key.1'
+- tapOn:
+    id: 'pin-pad.key.5'
+- tapOn:
+    id: 'pin-pad.key.9'
+# The right PIN opens the session; a new phone first gets its setup. The launch granted camera and
+# notifications, so both rows read as allowed.
+- extendedWaitUntil:
+    visible:
+      id: 'setup.permissions'
+    timeout: 30000
+- assertVisible:
+    id: 'setup.camera.allowed'
+- assertVisible:
+    id: 'setup.notifications.allowed'
+- takeScreenshot:
+    path: pin-03-setup-permissions
+- tapOn:
+    id: 'setup.next'
+# Phones that print get a paper step; the default paper is kept.
+- runFlow:
+    when:
+      visible:
+        id: 'setup.paper'
+    commands:
+      - takeScreenshot:
+          path: pin-04-setup-paper
+      - tapOn:
+          id: 'setup.next'
+- assertVisible:
+    id: 'setup.done'
+- takeScreenshot:
+    path: pin-05-setup-done
+- tapOn:
+    id: 'setup.start'
+# The owner lands on Beranda (Perlu dicek first), with the tabs to every place.
+- extendedWaitUntil:
+    visible:
+      id: 'shell-tabs'
+    timeout: 30000
+- assertVisible:
+    id: 'attention'
+- takeScreenshot:
+    path: pin-06-home

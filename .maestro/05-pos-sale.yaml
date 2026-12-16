@@ -1,0 +1,70 @@
+# A sale at Jual on a business with nothing in Barang yet: the owner searches for the item, adds it to
+# Barang from Jual, prices it at Rp 45.000, and the customer pays cash with Rp 50.000. 06 counts that
+# cash in Kas.
+appId: com.bolusi.app
+tags:
+  - live
+  - sales
+---
+- runFlow: subflows/unlock.yaml
+- tapOn:
+    id: 'shell-tabs.sell'
+- assertVisible:
+    id: 'sales.sell'
+- tapOn:
+    id: 'sales.sell.search.field'
+- inputText: 'Holder HP motor'
+# Not in Barang: whoever may add items is offered to add it here.
+- tapOn:
+    id: 'sales.sell.addNew.cta'
+- assertVisible:
+    id: 'sales.sell.newItem'
+- takeScreenshot:
+    path: sale-01-new-item
+- tapOn:
+    id: 'sales.sell.newItem.primary'
+# Its price comes next; the first price field is the Umum price.
+- tapOn:
+    id: 'sales.priceStep\..*\.field'
+- inputText: '45000'
+- takeScreenshot:
+    path: sale-02-price
+- tapOn:
+    id: 'sales.priceStep.primary'
+# Back at Jual with the item in the cart.
+- assertVisible:
+    id: 'sales.sell.cart.pay'
+- takeScreenshot:
+    path: sale-03-cart
+- tapOn:
+    id: 'sales.sell.cart.pay'
+- assertVisible:
+    id: 'sales.sell.checkout.total'
+    text: '.*45\.000.*'
+- tapOn:
+    id: 'sales.sell.checkout.pay.line0.method.cash'
+- tapOn:
+    id: 'sales.sell.checkout.pay.line0.tendered.field'
+- inputText: '50000'
+- takeScreenshot:
+    path: sale-04-checkout
+- tapOn:
+    id: 'sales.sell.checkout.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'sales.sell.done.change'
+    timeout: 20000
+- assertVisible:
+    id: 'sales.sell.done.change'
+    text: '.*5\.000.*'
+- takeScreenshot:
+    path: sale-05-done
+- tapOn:
+    id: 'sales.sell.done.primary'
+# The sale is in today's Riwayat.
+- tapOn:
+    id: 'sell.sections.history'
+- assertVisible:
+    id: 'sales.history.row\.[^.]+'
+- takeScreenshot:
+    path: sale-06-history

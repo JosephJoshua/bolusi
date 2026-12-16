@@ -1,0 +1,42 @@
+# Kas after the day so far: the drawer holds the servisan's Rp 150.000 (04) and the sale's
+# Rp 45.000 (05), so the owner sees Rp 195.000 expected, counts exactly that and closes the drawer;
+# Riwayat then lists the count.
+appId: com.bolusi.app
+tags:
+  - live
+  - money
+---
+- runFlow: subflows/unlock.yaml
+- tapOn:
+    id: 'shell-tabs.kas'
+- assertVisible:
+    id: 'money.kas'
+- extendedWaitUntil:
+    visible:
+      id: 'money.kas.expected'
+      text: '.*195\.000.*'
+    timeout: 20000
+- takeScreenshot:
+    path: kas-01-drawer
+- tapOn:
+    id: 'money.kas.count'
+- assertVisible:
+    id: 'money.count'
+- tapOn:
+    id: 'money.count.counted.field'
+- inputText: '195000'
+- takeScreenshot:
+    path: kas-02-count
+- tapOn:
+    id: 'money.count.primary'
+# Counted right: back on Kas, the drawer reads as counted.
+- assertVisible:
+    id: 'money.kas.lastCount'
+- takeScreenshot:
+    path: kas-03-counted
+- tapOn:
+    id: 'money.kas.history'
+- assertVisible:
+    id: 'money.history'
+- takeScreenshot:
+    path: kas-04-history

@@ -1,0 +1,182 @@
+# A servisan from intake to pickup, as the owner runs it at the counter: take the phone in (customer,
+# phone, complaint, the intake photos, price), start the work with a before photo, mark it repaired
+# with an after photo, then hand it over for Rp 150.000 cash with a photo and the customer's
+# signature. 06 counts that cash in Kas.
+#
+# Every photo goes through the real in-app camera (subflows/take-photo.yaml).
+appId: com.bolusi.app
+tags:
+  - live
+  - repair
+---
+- runFlow: subflows/unlock.yaml
+- tapOn:
+    id: 'shell-tabs.repair'
+- assertVisible:
+    id: 'repair.board'
+- tapOn:
+    id: 'repair.board.newIntake'
+- assertVisible:
+    id: 'repair.intake.customer'
+- tapOn:
+    id: 'repair.intake.customer.name.field'
+- inputText: 'Ester Mandowen'
+- tapOn:
+    id: 'repair.intake.primary'
+# The phone: brand and model typed, no screen lock (the default).
+- assertVisible:
+    id: 'repair.intake.device'
+- tapOn:
+    id: 'repair.intake.device.brand.field'
+- inputText: 'Samsung'
+- tapOn:
+    id: 'repair.intake.device.model.field'
+- inputText: 'Galaxy A15'
+- takeScreenshot:
+    path: servisan-01-device
+- tapOn:
+    id: 'repair.intake.primary'
+- assertVisible:
+    id: 'repair.intake.condition'
+- tapOn:
+    id: 'repair.intake.condition.complaint.field'
+- inputText: 'Layar retak'
+- runFlow:
+    when:
+      visible:
+        id: 'repair.intake.condition.restOk'
+    commands:
+      - tapOn:
+          id: 'repair.intake.condition.restOk'
+- tapOn:
+    id: 'repair.intake.primary'
+# The photos: the primary action takes the next missing shot, until every angle has one and it moves
+# on to the price.
+- assertVisible:
+    id: 'repair.intake.photos'
+- repeat:
+    times: 12
+    while:
+      notVisible:
+        id: 'repair.intake.price'
+    commands:
+      - tapOn:
+          id: 'repair.intake.primary'
+      - runFlow:
+          when:
+            visible:
+              id: 'capture-screen'
+          file: subflows/take-photo.yaml
+- assertVisible:
+    id: 'repair.intake.price'
+- tapOn:
+    id: 'repair.intake.price.description.0.field'
+- inputText: 'Ganti LCD'
+- tapOn:
+    id: 'repair.intake.price.amount.0.field'
+- inputText: '150000'
+- takeScreenshot:
+    path: servisan-02-price
+- tapOn:
+    id: 'repair.intake.primary'
+- assertVisible:
+    id: 'repair.intake.review'
+- takeScreenshot:
+    path: servisan-03-review
+- tapOn:
+    id: 'repair.intake.primary'
+# Saved: the customer's slip comes first; printing is skipped here.
+- extendedWaitUntil:
+    visible:
+      id: 'repair.print'
+    timeout: 20000
+- tapOn:
+    id: 'repair.print.back'
+- assertVisible:
+    id: 'repair.ticket'
+- takeScreenshot:
+    path: servisan-04-ticket
+# Start the work: one before photo is required.
+- runFlow:
+    file: subflows/ticket-action.yaml
+    env:
+      ACTION: start
+- assertVisible:
+    id: 'repair.work.before'
+- tapOn:
+    id: 'repair.work.before.take.press'
+- runFlow: subflows/take-photo.yaml
+- tapOn:
+    id: 'repair.work.before.primary'
+# Repaired: one after photo.
+- runFlow:
+    file: subflows/ticket-action.yaml
+    env:
+      ACTION: markRepaired
+- assertVisible:
+    id: 'repair.work.after'
+- tapOn:
+    id: 'repair.work.after.take.press'
+- runFlow: subflows/take-photo.yaml
+- tapOn:
+    id: 'repair.work.after.primary'
+# Pickup: the whole Rp 150.000 in cash, a photo of the phone going home, the customer's signature.
+- runFlow:
+    file: subflows/ticket-action.yaml
+    env:
+      ACTION: handover
+- assertVisible:
+    id: 'repair.handover'
+- tapOn:
+    id: 'repair.handover.pay.line0.method.cash'
+- tapOn:
+    id: 'repair.handover.pay.line0.tendered.field'
+- inputText: '200000'
+- assertVisible:
+    id: 'repair.handover.pay.line0.change'
+    text: '.*50\.000.*'
+# Checks not ticked with the customer need a note; one note covers them.
+- runFlow:
+    when:
+      visible:
+        id: 'repair.handover.checkList'
+    commands:
+      - tapOn:
+          id: 'repair.handover.note.field'
+      - inputText: 'Dicek bersama pelanggan'
+- tapOn:
+    id: 'repair.handover.photo.press'
+- runFlow: subflows/take-photo.yaml
+- tapOn:
+    id: 'repair.handover.signature.press'
+- assertVisible:
+    id: 'signature-pad'
+- swipe:
+    start: 25%, 50%
+    end: 75%, 55%
+    duration: 800
+- swipe:
+    start: 30%, 58%
+    end: 70%, 45%
+    duration: 800
+- tapOn:
+    id: 'signature-save'
+- assertVisible:
+    id: 'repair.handover.signatureThumb'
+- takeScreenshot:
+    path: servisan-05-handover
+- tapOn:
+    id: 'repair.handover.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'repair.print'
+    timeout: 20000
+- tapOn:
+    id: 'repair.print.back'
+# Gone home with its signature on the record.
+- assertVisible:
+    id: 'repair.ticket'
+- assertVisible:
+    id: 'repair.ticket.photos.strip.signature'
+- takeScreenshot:
+    path: servisan-06-picked-up

@@ -71,6 +71,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - run: pnpm install --frozen-lockfile
       - name: build workspace packages (Metro resolves @bolusi/* through dist/)
         run: npx tsc -b
@@ -126,3 +130,17 @@ jobs:
             find "$HOME/Library/Logs/DiagnosticReports" -name 'Bolusi*' -exec head -150 {} \; || true
             exit 1
           fi
+      - name: Install Maestro CLI
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Maestro native E2E on the Simulator against the lane server
+        run: node scripts/harness-lane-e2e.mjs
+      - name: Upload Maestro artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-ios-e2e
+          path: maestro-artifacts/
+          if-no-files-found: warn
+          retention-days: 7
