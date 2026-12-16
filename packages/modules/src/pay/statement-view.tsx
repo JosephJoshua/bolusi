@@ -109,9 +109,12 @@ export function payLine(row: PayRow): string | null {
 
 /**
  * What the month would pay this person now: the salary set and the commission owed, less the
- * usual kasbon installment, as the payout counts it. Null before an owner set the salary.
+ * usual kasbon installment, as the payout counts it. Null before an owner set the salary, and for a
+ * reader who does not see kasbon until the month is paid: the installment that comes off it is not
+ * known to them, and a figure without it would be too high.
  */
 export function takeHome(row: PayRow): number | null {
+  if (row.paid === null && row.kasbon === null) return null;
   return rowFigures(row)?.paid ?? null;
 }
 

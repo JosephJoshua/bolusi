@@ -97,6 +97,8 @@ export type AssertHttpErrorCodeUnion = Expect<
     | 'CHANGE_REFUSED'
     // Least-privilege sync: a person session that is unknown, expired or no longer usable here.
     | 'PERSON_SESSION_INVALID'
+    // A browser asked for by someone with no sign-in PIN yet.
+    | 'PIN_NOT_SET'
     // Approval PINs: none set yet, or one easy to guess.
     | 'APPROVAL_PIN_NOT_SET'
     | 'APPROVAL_PIN_WEAK'
