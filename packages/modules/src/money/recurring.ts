@@ -1,0 +1,325 @@
+// A store's monthly costs ("Biaya rutin", owner decision 2026-12-16): rent, electricity, internet.
+// An owner lists each with what it usually costs and the day of the month it is due. From that day
+// it waits in Perlu dicek until it is recorded as a store cost ("Biaya toko", with its receipt like
+// any other) or an owner skips that month; a cost cancelled later brings the month back. Nothing is
+// recorded by itself: money only moves when someone pays it.
+//
+// Platform-free: the ops, appliers, rules and queries the server and both apps share.
+import { z } from 'zod';
+
+import type {
+  OpRule,
+  ProjectionApplier,
+  ProjectionTableManifest,
+  QueryContext,
+  QueryPage,
+} from '@bolusi/core';
+import { storeDayOf, storeMonth, zMoneyIdr, zUuid, type SignedOperation } from '@bolusi/schemas';
+
+import { zCategoryId } from './categories.js';
+import { MAX_AMOUNT, MONEY_PERMISSION, MONEY_RECURRING_ENTITY } from './constants.js';
+import { MONEY_REFUSALS } from './rules.js';
+import type { MoneyDatabase } from './schema.js';
+
+/** The latest day a cost may fall due, so every month has it. */
+export const RECURRING_DUE_DAY_MAX = 28;
+/** The most monthly costs a store lists. */
+export const RECURRING_MAX = 50;
+export const MAX_RECURRING_NAME = 60;
+/** How many months back an unpaid month still waits: older ones were paid outside Bolusi. */
+export const RECURRING_MONTHS_BACK = 2;
+
+export const zMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+
+export const recurringCostSavedPayload = z
+  .object({
+    name: z.string().trim().min(1).max(MAX_RECURRING_NAME),
+    category: zCategoryId.nullable(),
+    amount: zMoneyIdr.min(1).max(MAX_AMOUNT),
+    dueDay: z.number().int().min(1).max(RECURRING_DUE_DAY_MAX),
+    active: z.boolean(),
+  })
+  .strict();
+
+export const recurringCostSettledPayload = z
+  .object({ month: zMonth, entryId: zUuid.nullable() })
+  .strict();
+
+// ── projection ─────────────────────────────────────────────────────────────────────────────────
+
+export const moneyRecurringCostsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    name: 'text',
+    category: 'text',
+    amount: 'integer',
+    due_day: 'integer',
+    active: 'integer',
+    created_at: 'integer',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: MONEY_RECURRING_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const moneyRecurringSettledTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    recurring_id: 'text',
+    month: 'text',
+    entry_id: 'text',
+    settled_by: 'text',
+    settled_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: MONEY_RECURRING_ENTITY,
+  entityIdColumn: 'recurring_id',
+  projectionVersion: 1,
+};
+
+type Applier = ProjectionApplier<MoneyDatabase>;
+
+export const recurringCostSavedApplier: Applier = async (db, op) => {
+  const payload = op.payload as unknown as z.infer<typeof recurringCostSavedPayload>;
+  const values = {
+    name: payload.name,
+    category: payload.category,
+    amount: payload.amount,
+    dueDay: payload.dueDay,
+    active: payload.active ? 1 : 0,
+    updatedBy: op.userId,
+    updatedAt: op.timestamp,
+  };
+  await db
+    .insertInto('moneyRecurringCosts')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: op.storeId ?? '',
+      createdAt: op.timestamp,
+      ...values,
+    })
+    .onConflict((oc) => oc.column('id').doUpdateSet(values))
+    .execute();
+};
+
+export const recurringCostSettledApplier: Applier = async (db, op) => {
+  const payload = op.payload as unknown as z.infer<typeof recurringCostSettledPayload>;
+  await db
+    .insertInto('moneyRecurringSettled')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: op.storeId ?? '',
+      recurringId: op.entityId,
+      month: payload.month,
+      entryId: payload.entryId,
+      settledBy: op.userId,
+      settledAt: op.timestamp,
+    })
+    .execute();
+};
+
+// ── rules ──────────────────────────────────────────────────────────────────────────────────────
+
+type Rule = OpRule<MoneyDatabase>;
+const { refuse } = MONEY_REFUSALS;
+
+async function recurringOf(
+  db: Parameters<Rule>[1]['db'],
+  op: SignedOperation,
+): Promise<{ storeId: string } | undefined> {
+  return db
+    .selectFrom('moneyRecurringCosts')
+    .select('storeId')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+}
+
+/** A monthly cost is the store's own: changed only at the store it was listed at. */
+export const recurringCostSavedRule: Rule = async (op, { db }) => {
+  const saved = await recurringOf(db, op);
+  if (saved !== undefined && saved.storeId !== op.storeId) {
+    throw refuse('notThisStore', {
+      code: 'PERMISSION_DENIED',
+      details: { reason: 'restriction_violated', entityId: op.entityId },
+    });
+  }
+};
+
+/**
+ * A month done: by the store cost recorded for it in the same command (a cost of this store, not
+ * cancelled), or skipped by whoever keeps the store's accounts.
+ */
+export const recurringCostSettledRule: Rule = async (op, ctx) => {
+  const saved = await recurringOf(ctx.db, op);
+  if (saved === undefined || saved.storeId !== op.storeId) {
+    throw refuse('recurringNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: MONEY_RECURRING_ENTITY, entityId: op.entityId },
+    });
+  }
+  const { entryId } = op.payload as unknown as z.infer<typeof recurringCostSettledPayload>;
+  if (entryId === null) {
+    if (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts)) return;
+    throw refuse('recurringSkipOwners', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'entryId', issue: 'only an owner skips a month' },
+    });
+  }
+  const entry = await ctx.db
+    .selectFrom('moneyEntries')
+    .select(['storeId', 'subKind', 'voidedAt'])
+    .where('id', '=', entryId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (
+    entry === undefined ||
+    entry.storeId !== op.storeId ||
+    entry.subKind !== 'expense' ||
+    entry.voidedAt !== null
+  ) {
+    throw refuse('recurringEntryMismatch', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'entryId', issue: 'not a store cost of this store' },
+    });
+  }
+};
+
+// ── reading ────────────────────────────────────────────────────────────────────────────────────
+
+type Qctx = QueryContext<MoneyDatabase>;
+
+export interface RecurringCost {
+  readonly id: string;
+  readonly name: string;
+  readonly category: string | null;
+  readonly amount: number;
+  readonly dueDay: number;
+  readonly active: boolean;
+  readonly createdAt: number;
+}
+
+/** A month of a monthly cost still to pay: from its due day until recorded or skipped. */
+export interface RecurringDue {
+  readonly cost: RecurringCost;
+  /** `2026-12`. */
+  readonly month: string;
+  /** Its due day that month, `2026-12-05`. */
+  readonly dueOn: string;
+}
+
+/** `month` moved `by` months, `2026-12` + 1 = `2027-01`. */
+export function addMonths(month: string, by: number): string {
+  const [year = 0, index = 1] = month.split('-').map(Number);
+  const date = new Date(Date.UTC(year, index - 1 + by, 1));
+  return `${String(date.getUTCFullYear())}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function dueOn(month: string, dueDay: number): string {
+  return `${month}-${String(dueDay).padStart(2, '0')}`;
+}
+
+/**
+ * The months of `cost` still to pay at `at`: each from the last `RECURRING_MONTHS_BACK` months and
+ * this one whose due day has come, from the first due day after it was listed, that is not settled.
+ */
+export function dueMonths(
+  cost: RecurringCost,
+  settled: ReadonlySet<string>,
+  at: number,
+): readonly RecurringDue[] {
+  if (!cost.active) return [];
+  const today = storeDayOf(at);
+  const listed = storeDayOf(cost.createdAt);
+  const thisMonth = storeMonth(at);
+  const due: RecurringDue[] = [];
+  for (let back = RECURRING_MONTHS_BACK; back >= 0; back -= 1) {
+    const month = addMonths(thisMonth, -back);
+    const day = dueOn(month, cost.dueDay);
+    if (day > today || day < listed || settled.has(month)) continue;
+    due.push({ cost, month, dueOn: day });
+  }
+  return due;
+}
+
+async function costsOf(qctx: Qctx): Promise<RecurringCost[]> {
+  const rows = await qctx.db
+    .selectFrom('moneyRecurringCosts')
+    .selectAll()
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    // Those still reminding first, then by due day.
+    .orderBy('active', 'desc')
+    .orderBy('dueDay')
+    .orderBy('name')
+    .limit(RECURRING_MAX)
+    .execute();
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    amount: Number(row.amount),
+    dueDay: Number(row.dueDay),
+    active: Number(row.active) === 1,
+    createdAt: Number(row.createdAt),
+  }));
+}
+
+/** The store's monthly costs, for the owner's list. */
+export const recurringCostsQuery = {
+  name: 'recurringCosts',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({}).strict(),
+  handler: async (_input: object, qctx: Qctx): Promise<QueryPage<RecurringCost>> => ({
+    rows: await costsOf(qctx),
+    nextCursor: null,
+  }),
+} as const;
+
+/** The months of the store's monthly costs still to pay at `at`, oldest first. */
+export const recurringDueQuery = {
+  name: 'recurringDue',
+  permission: MONEY_PERMISSION.moveCash,
+  input: z.object({ at: z.number().int() }).strict(),
+  handler: async (input: { readonly at: number }, qctx: Qctx): Promise<QueryPage<RecurringDue>> => {
+    const costs = (await costsOf(qctx)).filter((cost) => cost.active);
+    if (costs.length === 0) return { rows: [], nextCursor: null };
+    const from = addMonths(storeMonth(input.at), -RECURRING_MONTHS_BACK);
+    // A month counts done by a skip, or by a cost still standing (a cancelled one brings it back).
+    const done = await qctx.db
+      .selectFrom('moneyRecurringSettled as s')
+      .leftJoin('moneyEntries as e', 'e.id', 's.entryId')
+      .select(['s.recurringId', 's.month'])
+      .where('s.tenantId', '=', qctx.tenantId)
+      .where('s.storeId', '=', qctx.storeId ?? '')
+      .where('s.month', '>=', from)
+      .where((eb) =>
+        eb.or([
+          eb('s.entryId', 'is', null),
+          eb('e.voidedAt', 'is', null).and('e.id', 'is not', null),
+        ]),
+      )
+      .execute();
+    const settled = new Map<string, Set<string>>();
+    for (const row of done) {
+      const months = settled.get(row.recurringId) ?? new Set<string>();
+      months.add(row.month);
+      settled.set(row.recurringId, months);
+    }
+    const rows = costs
+      .flatMap((cost) => dueMonths(cost, settled.get(cost.id) ?? new Set(), input.at))
+      .sort(
+        (a, b) => a.dueOn.localeCompare(b.dueOn) || a.cost.name.localeCompare(b.cost.name, 'id'),
+      );
+    return { rows, nextCursor: null };
+  },
+} as const;

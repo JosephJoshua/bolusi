@@ -77,7 +77,16 @@ import {
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { tn } from '../i18n.js';
 import { marginFacts, partSource, useMarginAnswers, type MarginFlag } from '../price-margins.js';
-import { useRepairQuery, useRepairThumbnail } from '../runtime.js';
+import { useRepairQuery, useRepairRuntime, useRepairThumbnail } from '../runtime.js';
+import type { CostPrefill } from '../../money/kas.js';
+import {
+  keepsRecurringCosts,
+  recurringDueCopy,
+  recurringPrefill,
+  useSkipRecurringMonth,
+  type RecurringDue,
+} from '../../money/recurring-forms.js';
+import { tm } from '../../money/i18n.js';
 import type { MediaRef } from '@bolusi/schemas';
 import { PricePartStep } from './PricePartStep.js';
 import { useState } from 'react';
@@ -104,6 +113,11 @@ export interface AttentionListProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
+  /**
+   * Kas's store-cost form filled in for a month of a monthly cost ("Biaya rutin"), where the receipt
+   * photo is taken and it is saved; absent where Kas does not open from here.
+   */
+  readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   readonly onOpenSyncStatus: () => void;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
   readonly heldWork?: HeldWorkPort | undefined;
@@ -124,6 +138,7 @@ export function AttentionList({
   visiting = false,
   onOpenOrder,
   onOpenCustomer,
+  onRecordCost,
   onOpenSyncStatus,
   heldWork,
   browsers,
@@ -163,12 +178,19 @@ export function AttentionList({
   const [pricing, setPricing] = useState<MarginFlag | null>(null);
   const [picking, setPicking] = useState<MarginFlag | null>(null);
   const answers = useMarginAnswers(() => setReloadNonce((n) => n + 1));
+  // A month of a monthly cost open in its sheet, and the one an owner is asked to skip.
+  const [dueOpen, setDueOpen] = useState<RecurringDue | null>(null);
+  const [skipping, setSkipping] = useState<RecurringDue | null>(null);
+  const money = useRepairRuntime().money;
+  const skipper = useSkipRecurringMonth(money, () => setReloadNonce((n) => n + 1));
+  const skips = !visiting && keepsRecurringCosts(money);
 
   const open = (item: AttentionItem, section: string): void => {
     if (item.section === 'requests') onOpenRequest(item.request);
     else if (item.section === 'wrongGrades') onOpenTicket?.(item.ticket.ticket.id);
     else if (item.section === 'margins') setPricing(item.margin);
     else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
+    else if (item.section === 'recurring') setDueOpen(item.due);
     else {
       setZoomed(false);
       setOpened({ section, row: item.flagged });
@@ -256,6 +278,50 @@ export function AttentionList({
           >
             <HeldDetail group={heldOpen} readAt={readAt} testID={`${testID}.heldWork.open`} />
           </Sheet>
+        ) : skipping !== null ? (
+          <ConfirmSheet
+            title={tm('money.recurring.skipTitle', {
+              name: skipping.cost.name,
+              month: recurringDueCopy(skipping).month,
+            })}
+            message={tm('money.recurring.skipMessage', {
+              name: skipping.cost.name,
+              month: recurringDueCopy(skipping).month,
+            })}
+            confirmLabel={tm('money.recurring.skip')}
+            tone="primary"
+            onConfirm={() => {
+              const due = skipping;
+              setSkipping(null);
+              skipper.skip(due);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setSkipping(null)}
+            testID={`${testID}.recurringCost.skipAsk`}
+          />
+        ) : dueOpen !== null ? (
+          <RecurringSheet
+            due={dueOpen}
+            onRecord={
+              onRecordCost === undefined || visiting
+                ? undefined
+                : () => {
+                    const due = dueOpen;
+                    setDueOpen(null);
+                    onRecordCost(recurringPrefill(due));
+                  }
+            }
+            onSkip={
+              skips
+                ? () => {
+                    setSkipping(dueOpen);
+                    setDueOpen(null);
+                  }
+                : undefined
+            }
+            onClose={() => setDueOpen(null)}
+            testID={`${testID}.recurringCost.open`}
+          />
         ) : askingAll !== null ? (
           // Marking many at once cannot be taken back, so it asks; one at a time is a step of its own.
           <ConfirmSheet
@@ -536,6 +602,7 @@ export function AttentionList({
                           onPress={
                             check.runner.busy ||
                             answers.runner.busy ||
+                            skipper.runner.busy ||
                             (item.section === 'wrongGrades' && onOpenTicket === undefined) ||
                             (item.section === 'bon' && onOpenCustomer === undefined)
                               ? undefined
@@ -937,7 +1004,66 @@ const SECTION_ROWS = 5;
 /** Who and when ("Budi Santoso · 19/07 15.00") stay on one line up to this long. */
 const META_UNBROKEN = 32;
 
+/**
+ * A month of a monthly cost: how much it usually is, the month and its due day, with "Catat", which
+ * opens Kas's store-cost form filled in, and for an owner "Lewati bulan ini" under it.
+ */
+function RecurringSheet({
+  due,
+  onRecord,
+  onSkip,
+  onClose,
+  testID,
+}: {
+  readonly due: RecurringDue;
+  readonly onRecord: (() => void) | undefined;
+  readonly onSkip: (() => void) | undefined;
+  readonly onClose: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const copy = recurringDueCopy(due);
+  return (
+    <Sheet
+      title={copy.title}
+      subtitle={copy.month}
+      closeLabel={t('core.action.close')}
+      onClose={onClose}
+      footer={
+        onRecord === undefined && onSkip === undefined ? undefined : (
+          <View style={styles.answers}>
+            {onRecord === undefined ? null : (
+              <Button
+                label={tm('money.recurring.record')}
+                onPress={onRecord}
+                testID={`${testID}.record`}
+              />
+            )}
+            {onSkip === undefined ? null : (
+              <View style={styles.skip}>
+                <TextButton
+                  label={tm('money.recurring.skip')}
+                  onPress={onSkip}
+                  testID={`${testID}.skip`}
+                />
+              </View>
+            )}
+          </View>
+        )
+      }
+      testID={testID}
+    >
+      <FactGrid>
+        <Fact label={tm('money.recurring.amount')} value={copy.amount} />
+        <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
+      </FactGrid>
+      <Text style={styles.recurringHint}>{tm('money.recurring.recordHint')}</Text>
+    </Sheet>
+  );
+}
+
 const styles = StyleSheet.create({
+  skip: { alignItems: 'center' },
+  recurringHint: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   placeSections: { paddingTop: space.md, paddingBottom: space.md },
   row: {
     minHeight: touch.rowMin,

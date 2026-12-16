@@ -1613,12 +1613,16 @@ export default function App(props: AppProps): React.JSX.Element {
         openSyncStatus();
         return;
       }
+      askNonce.current += 1;
+      const nonce = askNonce.current;
+      // A month of a monthly cost opens Kas's store-cost form filled in.
+      if (target.place === 'kas' && target.cost !== undefined) {
+        setKasOpen({ nonce, target: target.cost });
+      }
       if (target.place === 'kas' || target.place === 'sell') {
         selectTab(target.place, 'attention');
         return;
       }
-      askNonce.current += 1;
-      const nonce = askNonce.current;
       if (target.place === 'customer') {
         // Pelanggan, under Jual, opens on them.
         setCustomerOpen({ nonce, customerId: target.customerId });
@@ -2220,6 +2224,17 @@ export default function App(props: AppProps): React.JSX.Element {
                                     },
                                   ]
                                 : []),
+                              ...(canManageAccounts
+                                ? [
+                                    {
+                                      icon: 'calendar' as const,
+                                      title: tm('money.recurring.title'),
+                                      summary: tm('money.recurring.summary'),
+                                      onOpen: () => setRoute('moneyRecurring'),
+                                      testID: 'settings-money-recurring',
+                                    },
+                                  ]
+                                : []),
                             ],
                           },
                           {
@@ -2389,6 +2404,7 @@ export default function App(props: AppProps): React.JSX.Element {
                   if (
                     (shellZone.route === 'paymentMethods' ||
                       shellZone.route === 'moneyCategories' ||
+                      shellZone.route === 'moneyRecurring' ||
                       shellZone.route === 'moneyBooks') &&
                     moneyRuntime !== null
                   ) {
@@ -3292,6 +3308,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'receiptPrinter',
   'paymentMethods',
   'moneyCategories',
+  'moneyRecurring',
   'moneyBooks',
   'openingKit',
   'priceCategories',

@@ -50,6 +50,8 @@ export const SHELL_ROUTES = [
   'receiptPrinter',
   'paymentMethods',
   'moneyCategories',
+  // "Biaya rutin": the store's monthly costs that wait in Perlu dicek, from Settings.
+  'moneyRecurring',
   // "Peralatan dan pinjaman": the owners' equipment, loans and starting balances, from Settings.
   'moneyBooks',
   // "Mulai pakai Bolusi": what the store owed and was owed before Bolusi, from Kas (owners).
@@ -229,6 +231,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'receiptPrinter') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'paymentMethods') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'moneyCategories') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'moneyRecurring') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'priceCategories') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'warranties') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'cashRounding') return { kind: 'shellRoute', route: 'settings' };

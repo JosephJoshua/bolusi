@@ -1,0 +1,207 @@
+// Monthly store costs ("Biaya rutin", owner decision 2026-12-16): from its due day a month waits
+// until a store cost is recorded for it or an owner skips it; a cancelled cost brings it back.
+import { randomBytes } from 'node:crypto';
+
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
+import { storeMonth } from '@bolusi/schemas';
+
+import { MONEY_APPROVAL_KIND } from '../src/money/index.js';
+import { dueMonths, type RecurringCost, type RecurringDue } from '../src/money/recurring.js';
+import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+const DAY = 24 * 60 * 60 * 1000;
+const newId = createUuidV7Generator({ now: () => Date.now(), randomBytes: (n) => randomBytes(n) });
+
+let h: RepairHarness | null = null;
+afterEach(async () => {
+  await h?.close();
+  h = null;
+});
+
+async function denied(p: Promise<unknown>): Promise<void> {
+  const err = await p.then(
+    () => new Error('expected a refusal, but the call resolved'),
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(DomainError);
+  expect((err as DomainError).code).toBe('PERMISSION_DENIED');
+}
+
+async function refusedAs(p: Promise<unknown>, reason: string): Promise<void> {
+  const err = await p.then(
+    () => new Error(`expected ${reason}, but the rule passed`),
+    (e: unknown) => e,
+  );
+  expect(refusalKeyOf(err)).toBe(`money.refusal.${reason}`);
+}
+
+/** 2026-12-10 noon, store time (WIT, UTC+9). */
+const DEC_10 = Date.UTC(2026, 11, 10, 3);
+
+function cost(over: Partial<RecurringCost> = {}): RecurringCost {
+  return {
+    id: 'c',
+    name: 'Sewa',
+    category: null,
+    amount: 1_000_000,
+    dueDay: 5,
+    active: true,
+    createdAt: Date.UTC(2026, 6, 1),
+    ...over,
+  };
+}
+
+describe('which months wait', () => {
+  test('from the due day, the last two months and this one, unless settled or listed later', () => {
+    const months = (c: RecurringCost, settled: string[] = []) =>
+      dueMonths(c, new Set(settled), DEC_10).map((d) => d.month);
+    expect(months(cost())).toEqual(['2026-10', '2026-11', '2026-12']);
+    expect(months(cost({ dueDay: 11 }))).toEqual(['2026-10', '2026-11']);
+    expect(months(cost(), ['2026-11'])).toEqual(['2026-10', '2026-12']);
+    // Listed on 2026-11-20: November's due day had passed, so only December waits.
+    expect(months(cost({ createdAt: Date.UTC(2026, 10, 20) }))).toEqual(['2026-12']);
+    expect(months(cost({ active: false }))).toEqual([]);
+    expect(dueMonths(cost(), new Set(), DEC_10)[2]?.dueOn).toBe('2026-12-05');
+  });
+});
+
+describe('recorded, skipped, cancelled', () => {
+  test('a store cost pays its month; a skip is an owner’s; a cancelled cost brings it back', async () => {
+    h = await openRepairHarness(41);
+    const harness = h;
+    const { id } = (await harness.money(
+      'saveRecurringCost',
+      { name: 'Listrik', category: 'utilities', amount: 50_000, dueDay: 1 },
+      harness.storeOwnerId,
+    )) as { id: string };
+    // Staff may not list one.
+    await denied(
+      harness.money(
+        'saveRecurringCost',
+        { name: 'Air', category: null, amount: 10_000, dueDay: 1 },
+        harness.cashierId,
+      ),
+    );
+    expect((await harness.moneyQuery('recurringCosts', {}, harness.ownerId)).rows).toHaveLength(1);
+
+    // A month on, its first due day has come.
+    harness.advance(32 * DAY);
+    const due = async (): Promise<readonly RecurringDue[]> =>
+      (await harness.moneyQuery('recurringDue', { at: harness.now() }, harness.cashierId))
+        .rows as readonly RecurringDue[];
+    const waiting = await due();
+    expect(waiting.length).toBeGreaterThan(0);
+    const month = waiting[waiting.length - 1]!.month;
+    expect(month).toBe(storeMonth(harness.now()));
+
+    // A float so the cost can come out of the drawer, then the cost recorded for that month.
+    await harness.money(
+      'moveCash',
+      { kind: 'float', amount: 200_000, reason: 'Modal', account: null },
+      harness.cashierId,
+    );
+    const { entryId } = (await harness.money(
+      'moveCash',
+      {
+        kind: 'expense',
+        amount: 52_000,
+        reason: `Listrik ${month}`,
+        account: null,
+        category: 'utilities',
+        receipt: harness.photo(1),
+        recurring: { id, month },
+      },
+      harness.cashierId,
+    )) as { entryId: string };
+    expect((await due()).map((d) => d.month)).not.toContain(month);
+
+    // Cancelled: the month waits again.
+    await harness.money('voidCashMove', { entryId, reason: 'Salah jumlah' }, harness.storeOwnerId);
+    expect((await due()).map((d) => d.month)).toContain(month);
+
+    // A cashier cannot skip it; an owner can.
+    await denied(harness.money('skipRecurringMonth', { id, month }, harness.cashierId));
+    expect((await due()).map((d) => d.month)).toContain(month);
+    await harness.money('skipRecurringMonth', { id, month }, harness.storeOwnerId);
+    expect((await due()).map((d) => d.month)).not.toContain(month);
+
+    // As the server judges a month done: a skip only by whoever keeps the accounts; a cost only
+    // a standing store cost of this store.
+    const settledOps = (await harness.ownOps()).filter(
+      (op) => op.type === 'money.recurring_cost_settled',
+    );
+    const paid = settledOps.find((op) => (op.payload as { entryId: unknown }).entryId !== null)!;
+    const skip = settledOps.find((op) => (op.payload as { entryId: unknown }).entryId === null)!;
+    const keepsAccounts = (yes: boolean) => ({ holdsPermission: () => Promise.resolve(yes) });
+    await harness.checkRule(skip, undefined, keepsAccounts(true));
+    await refusedAs(
+      harness.checkRule(skip, undefined, keepsAccounts(false)),
+      'recurringSkipOwners',
+    );
+    // The cost it named was cancelled above, so it cannot pay a month again.
+    await refusedAs(harness.checkRule(paid), 'recurringEntryMismatch');
+    await refusedAs(
+      harness.checkRule({ ...paid, payload: { month, entryId: harness.storeId } }),
+      'recurringEntryMismatch',
+    );
+    await refusedAs(harness.checkRule({ ...skip, entityId: harness.storeId }), 'recurringNotFound');
+
+    // Stopped: nothing waits any more.
+    await harness.money(
+      'saveRecurringCost',
+      { id, name: 'Listrik', category: 'utilities', amount: 50_000, dueDay: 1, active: false },
+      harness.storeOwnerId,
+    );
+    expect(await due()).toEqual([]);
+  });
+});
+
+describe('rent above the drawer limit', () => {
+  test('asked and approved, the cost recorded afterwards still pays its month', async () => {
+    h = await openRepairHarness(42);
+    const harness = h;
+    const { id } = (await harness.money(
+      'saveRecurringCost',
+      { name: 'Sewa ruko', category: null, amount: 3_000_000, dueDay: 1 },
+      harness.storeOwnerId,
+    )) as { id: string };
+    harness.advance(32 * DAY);
+    const month = storeMonth(harness.now());
+    await harness.money(
+      'moveCash',
+      { kind: 'float', amount: 5_000_000, reason: 'Modal', account: null },
+      harness.cashierId,
+    );
+    const entryId = newId();
+    const recurring = { id, month };
+    const { requestId } = (await harness.approvals(
+      'requestApproval',
+      {
+        kind: MONEY_APPROVAL_KIND.cashOut,
+        input: { entryId, kind: 'expense', amount: 3_000_000, reason: 'Sewa ruko', recurring },
+        reason: 'Sewa ruko',
+      },
+      harness.cashierId,
+    )) as { requestId: string };
+    await harness.approvals('approveRequest', { requestId }, harness.storeOwnerId);
+    // What the counter records once the cash is out, as useRecordCashOut does.
+    await harness.money(
+      'moveCash',
+      {
+        kind: 'expense',
+        amount: 3_000_000,
+        reason: 'Sewa ruko',
+        account: null,
+        receipt: harness.photo(2),
+        entryId,
+        recurring,
+      },
+      harness.cashierId,
+    );
+    const due = (await harness.moneyQuery('recurringDue', { at: harness.now() }, harness.cashierId))
+      .rows as readonly RecurringDue[];
+    expect(due.map((d) => d.month)).not.toContain(month);
+  });
+});

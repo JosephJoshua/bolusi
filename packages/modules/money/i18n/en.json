@@ -34,7 +34,9 @@
     "depositOpeningVoided": "Deposit from before Bolusi cancelled",
     "depositKasbonRecorded": "Missing deposit made a kasbon",
     "bookRecorded": "Bookkeeping entry recorded",
-    "bookVoided": "Bookkeeping entry cancelled"
+    "bookVoided": "Bookkeeping entry cancelled",
+    "recurringCostSaved": "Monthly cost set",
+    "recurringCostSettled": "Monthly cost done"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -100,7 +102,10 @@
     "notDepositCustomer": "A deposit pays only for sales to the customer who left it.",
     "aboveDeposit": "More than this customer has left on deposit.",
     "depositSpent": "This deposit has already paid for a sale, so it cannot be cancelled.",
-    "depositOpenedTwice": "A deposit from before Bolusi is already recorded for this customer."
+    "depositOpenedTwice": "A deposit from before Bolusi is already recorded for this customer.",
+    "recurringNotFound": "This monthly cost was not found.",
+    "recurringEntryMismatch": "The store cost does not match this monthly cost.",
+    "recurringSkipOwners": "Only an owner can skip a month."
   },
   "method": {
     "cash": "Cash",
@@ -731,6 +736,61 @@
       "loan": "Cancel loan",
       "payment": "Cancel payment",
       "bank": "Cancel starting balance"
+    }
+  },
+  "recurring": {
+    "title": "Monthly costs",
+    "summary": "Rent, electricity and other monthly costs",
+    "intro": "Each month these show in Perlu dicek until recorded.",
+    "add": "Add a monthly cost",
+    "new": "New monthly cost",
+    "empty": "No monthly costs yet.",
+    "name": "Name",
+    "namePlaceholder": "For example: Rent, Electricity",
+    "category": "Category",
+    "amount": "Usual amount",
+    "amountHint": "You can still change it when recording.",
+    "dueDay": "Day due each month",
+    "fewer": "Earlier day",
+    "more": "Later day",
+    "dueDayHint": "Day 1 to 28.",
+    "save": "Save",
+    "stop": "Stop reminding",
+    "stopTitle": "Stop reminding {name}?",
+    "stopMessage": "Records already made stay.",
+    "stopKeep": "Back",
+    "stoppedTag": "Stopped",
+    "restart": "Save and remind again",
+    "missingName": "Enter a name.",
+    "missingAmount": "Enter the usual amount.",
+    "badDay": "Choose a day from 1 to 28.",
+    "added": "{name} added.",
+    "saved": "{name} saved.",
+    "stopped": "{name} will not be reminded again.",
+    "line": "{amount} · on day {day}",
+    "dueOn": "Due {date}",
+    "dueLabel": "Due",
+    "recordHint": "Press Record, then take a photo of the receipt or proof of payment.",
+    "reason": "{name} {month}",
+    "record": "Record",
+    "skip": "Skip this month",
+    "skipTitle": "Skip {name} for {month}?",
+    "skipMessage": "Use this if it was paid outside Bolusi. {name} {month} no longer shows in Perlu dicek.",
+    "skipped": "{name} for {month} skipped.",
+    "attentionTitle": "Monthly costs",
+    "month": {
+      "1": "January {year}",
+      "2": "February {year}",
+      "3": "March {year}",
+      "4": "April {year}",
+      "5": "May {year}",
+      "6": "June {year}",
+      "7": "July {year}",
+      "8": "August {year}",
+      "9": "September {year}",
+      "10": "October {year}",
+      "11": "November {year}",
+      "12": "December {year}"
     }
   }
 }

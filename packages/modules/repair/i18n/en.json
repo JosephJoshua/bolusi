@@ -1366,6 +1366,9 @@
       "late": "{days} days past due",
       "dueToday": "Due today",
       "overLimit": "Above the bon limit of {limit}"
+    },
+    "recurring": {
+      "title": "Monthly costs to record"
     }
   },
   "bulk": {

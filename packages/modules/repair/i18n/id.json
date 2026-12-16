@@ -1366,6 +1366,9 @@
       "late": "Lewat jatuh tempo {days} hari",
       "dueToday": "Jatuh tempo hari ini",
       "overLimit": "Melebihi batas bon {limit}"
+    },
+    "recurring": {
+      "title": "Biaya rutin belum dicatat"
     }
   },
   "bulk": {
