@@ -1700,21 +1700,12 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
 
 /** A part in another Kualitas: what was taken, warning-coloured, the servisan, what was agreed, then
  * the technician and when. */
-/** The Kualitas the customer agreed to, each once; null when none was named. */
-function agreedGradesLine(row: WrongGradeTicket): string | null {
-  const grades = [
-    ...new Set(row.agreed.flatMap((type) => (type.grade == null ? [] : [type.grade.label]))),
-  ];
-  return grades.length === 0 ? null : tn('repair.partGrade.agreed', { types: grades.join(', ') });
-}
-
 function wrongGradeLine(row: WrongGradeTicket, readAt: number): AttentionLine {
   return {
     what: row.parts.map(wrongPartText).join(', '),
     value: null,
     on: ticketLine(row.ticket),
-    // Only the Kualitas promised ("Disepakati: Original"): the repairs are on the servisan itself.
-    note: agreedGradesLine(row) ?? wrongGradeLines(row.parts, row.agreed).agreed,
+    note: wrongGradeLines(row.parts, row.agreed).agreed,
     meta: metaLine(row.ticket.technicianName, row.takenAt, readAt),
     tone: 'warning',
   };
