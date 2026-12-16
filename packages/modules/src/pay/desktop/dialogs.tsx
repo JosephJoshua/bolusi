@@ -144,7 +144,11 @@ export function KasbonDialog({
   const testId = 'pay.desk.kasbon';
   return (
     <PayDialog
-      title={tpay('pay.kasbon.title')}
+      title={
+        userId === null || chosen === null
+          ? tpay('pay.kasbon.title')
+          : tpay('pay.kasbon.titleFor', { name: chosen })
+      }
       runner={form.runner}
       dirty={form.dirty}
       onClose={onClose}

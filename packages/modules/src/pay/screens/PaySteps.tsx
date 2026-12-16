@@ -187,7 +187,11 @@ export function KasbonStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tpay('pay.kasbon.title')}
+      title={
+        userId === null || chosen === null
+          ? tpay('pay.kasbon.title')
+          : tpay('pay.kasbon.titleFor', { name: chosen })
+      }
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={

@@ -127,6 +127,7 @@ export const PAY_KEYS = [
   'pay.person.cancelRepayment',
   'pay.person.cancelPayout',
   'pay.kasbon.title',
+  'pay.kasbon.titleFor',
   'pay.kasbon.person',
   'pay.kasbon.personSearch',
   'pay.kasbon.personPick',
