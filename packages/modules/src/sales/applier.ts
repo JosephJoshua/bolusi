@@ -20,6 +20,7 @@ import {
   SALES_CASH_ROUNDING_ENTITY,
   SALES_PAKET_ENTITY,
   SALES_OPENING_BON_ENTITY,
+  SALES_QUOTE_ENTITY,
 } from './constants.js';
 import type {
   PriceCategoriesSetPayload,
@@ -34,6 +35,8 @@ import type {
   WarrantySetPayload,
   CashRoundingSetPayload,
   OpeningBonRecordedPayload,
+  QuoteCancelledPayload,
+  QuoteWrittenPayload,
 } from './operations.js';
 import { orderWordKey } from './order-words.js';
 import type { SalesDatabase } from './schema.js';
@@ -595,13 +598,26 @@ export const storePricesSetApplier: Applier = async (db, op) => {
  * A cart opened for a QR payment, or opened again as it changed: one row a cart, its number kept,
  * its customer, goods and discount as last opened (none from an app before they were kept).
  */
+/** What a checkout keeps of its cart; a quote only when it came from one, as carts before quotes. */
+export function checkoutCartOf(cart: {
+  readonly lines: CheckoutOpenedPayload['lines'];
+  readonly discount: CheckoutOpenedPayload['discount'];
+  readonly quoteId?: string | null | undefined;
+}): Record<string, unknown> {
+  return {
+    lines: cart.lines,
+    discount: cart.discount,
+    ...(cart.quoteId == null ? {} : { quoteId: cart.quoteId }),
+  };
+}
+
 export const checkoutOpenedApplier: Applier = async (db, op) => {
   const payload = payloadOf<CheckoutOpenedPayload | CheckoutOpenedPayloadV1>(op);
   const cart =
     'lines' in payload
       ? {
           customerId: payload.customerId,
-          cartJson: canonicalJson({ lines: payload.lines, discount: payload.discount }),
+          cartJson: canonicalJson(checkoutCartOf(payload)),
         }
       : { customerId: null, cartJson: null };
   await db
@@ -644,6 +660,8 @@ export const saleRecordedApplier: Applier = async (db, op) => {
       soldAt: op.timestamp,
       settledBy: null,
       settledAt: null,
+      // An op from before quotes carries none.
+      quoteId: payload.quoteId ?? null,
     })
     .execute();
   await db
@@ -838,6 +856,134 @@ export const openingBonVoidedApplier: Applier = async (db, op) => {
   await db
     .updateTable('salesOpeningBons')
     .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: reason })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+export const salesQuotesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    quote_number: 'text',
+    customer_id: 'text',
+    category_id: 'text',
+    origin: 'text',
+    total: 'integer',
+    discount: 'integer',
+    discount_reason: 'text',
+    pakets_json: 'text',
+    valid_until: 'integer',
+    note: 'text',
+    delivery: 'text',
+    written_by: 'text',
+    written_at: 'integer',
+    agreed_at: 'integer',
+    cancelled_by: 'text',
+    cancelled_at: 'integer',
+    cancel_reason: 'text',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_QUOTE_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const salesQuoteLinesTable: ProjectionTableManifest = {
+  columns: {
+    quote_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    position: 'integer',
+    item_id: 'text',
+    name: 'text',
+    qty: 'integer',
+    unit_price: 'integer',
+  },
+  primaryKey: ['quote_id', 'position'],
+  entityType: SALES_QUOTE_ENTITY,
+  entityIdColumn: 'quote_id',
+  projectionVersion: 1,
+};
+
+/**
+ * A quote written, or written again under its number: its lines are replaced whole. Who first wrote
+ * it and when stay; what it holds and until when follow the latest writing.
+ */
+export const quoteWrittenApplier: Applier = async (db, op) => {
+  const payload = payloadOf<QuoteWrittenPayload>(op);
+  const storeId = storeOf(op);
+  const row = {
+    quoteNumber: payload.quoteNumber,
+    customerId: payload.customerId,
+    categoryId: payload.categoryId,
+    total: payload.total,
+    discount: payload.discount?.amount ?? 0,
+    discountReason: payload.discount?.reason ?? null,
+    paketsJson: canonicalJson(payload.pakets),
+    validUntil: payload.validUntil,
+    note: payload.note,
+  };
+  const existing = await db
+    .selectFrom('salesQuotes')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (existing === undefined) {
+    await db
+      .insertInto('salesQuotes')
+      .values({
+        id: op.entityId,
+        tenantId: op.tenantId,
+        storeId,
+        ...row,
+        origin: 'store',
+        delivery: null,
+        writtenBy: op.userId,
+        writtenAt: op.timestamp,
+        agreedAt: null,
+        cancelledBy: null,
+        cancelledAt: null,
+        cancelReason: null,
+      })
+      .execute();
+  } else {
+    await db
+      .updateTable('salesQuotes')
+      .set(row)
+      .where('id', '=', op.entityId)
+      .where('tenantId', '=', op.tenantId)
+      .execute();
+    await db
+      .deleteFrom('salesQuoteLines')
+      .where('quoteId', '=', op.entityId)
+      .where('tenantId', '=', op.tenantId)
+      .execute();
+  }
+  await db
+    .insertInto('salesQuoteLines')
+    .values(
+      payload.lines.map((line, position) => ({
+        quoteId: op.entityId,
+        tenantId: op.tenantId,
+        storeId,
+        position,
+        itemId: line.itemId,
+        name: line.name,
+        qty: line.qty,
+        unitPrice: line.unitPrice,
+      })),
+    )
+    .execute();
+};
+
+export const quoteCancelledApplier: Applier = async (db, op) => {
+  const { reason } = payloadOf<QuoteCancelledPayload>(op);
+  await db
+    .updateTable('salesQuotes')
+    .set({ cancelledBy: op.userId, cancelledAt: op.timestamp, cancelReason: reason })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .execute();

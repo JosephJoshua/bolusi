@@ -398,8 +398,12 @@ WhatsApp message and a person presses send. All of it works offline.
 - **After pickup, only a review ask:** a store can ask customers for a review a
   few days after pickup, with a check that the phone works. Off until the owner
   sets the review link. Each customer is asked once, and an ask not sent within
-  two weeks of falling due is dropped ("Minta ulasan"). No "warranty ends soon"
-  message.
+  two weeks of falling due is dropped ("Minta ulasan").
+- **Follow-ups after pickup (2026-12-16):** Pelanggan's "Perlu dihubungi" lists
+  repaired phones whose warranty ends within 3 days, and phones that went home
+  3 months ago ("how is the phone"). Each is sent once per servisan from the
+  same tap-to-WhatsApp, and a follow-up not sent within two weeks drops off.
+  Warranty claims are never followed up.
 - **Past repairs:** each servisan lists the customer's other servisan in the
   store (when, phone, number, status, complaint and amount), each a tap away.
   Full customer records wait for the customer module.
@@ -1189,6 +1193,14 @@ checked by the server, and the whole sale works offline.
   customer's category (Reseller) is not applied. Stock, returns (pro-rata) and reports see
   only the items; each paket shows as its own line on the cart, struk, Faktur and Riwayat.
   The server checks each paket as it stood at the sale, its items and its saving.
+- **Penawaran and Pesanan (Joseph 2026-12-16):** a cart for a named customer may be saved as
+  a penawaran instead of sold ("Simpan penawaran"), its prices and discount holding until a
+  picked day (3, 7, 14 or 30 days; the server allows up to 90). It prints or goes by WhatsApp.
+  Jual's "Pesanan" section lists them; "Jadikan penjualan" puts one in the cart at its prices.
+  A penawaran never changes (a new price means withdrawing it and writing another), is sold
+  once, and holds no stock. Past its day, withdrawn or already sold, the cart is at the list
+  again. Discounts below the customer's prices follow the discount rules, checked on the
+  server. Reseller order links (Joseph yes 2026-12-16) also land in Pesanan.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
