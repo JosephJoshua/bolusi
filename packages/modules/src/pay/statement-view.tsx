@@ -15,6 +15,7 @@ import { accountLabel, drawerSourceLabel } from '../money/kas.js';
 
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import { SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
+import { payCancelAllowed } from './machine.js';
 import { bpjsRateText } from './bpjs.js';
 import {
   monthLabel,
@@ -267,8 +268,7 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       kind: 'advance' as const,
       row,
       undo:
-        // Not once its drawer was counted after it and that count settled: the rule refuses it.
-        row.voidedAt === null && !row.drawerSettled && can.manage
+        can.manage && payCancelAllowed('advance', { ...row, balance: kasbon.balance })
           ? { kind: 'advance' as const, id: row.id, amount: row.amount }
           : null,
     })),
@@ -276,11 +276,7 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       kind: 'repayment' as const,
       row,
       undo:
-        row.voidedAt === null &&
-        !row.drawerSettled &&
-        can.manage &&
-        row.via !== SALARY_REPAYMENT &&
-        row.via !== WRITTEN_OFF
+        can.manage && payCancelAllowed('repayment', row)
           ? { kind: 'repayment' as const, id: row.id, amount: row.amount }
           : null,
     })),
@@ -294,8 +290,10 @@ export function payoutUndo(
   row: PayoutRow,
   can: PayAbilities,
 ): PayUndo | null {
-  // Not once its drawer was counted after it and that count settled: the rule refuses it.
-  if (row.voidedAt !== null || row.drawerSettled || !can.manage) return null;
+  const newerStanding = statement.payouts.some(
+    (other) => other.voidedAt === null && other.createdAt > row.createdAt,
+  );
+  if (!can.manage || !payCancelAllowed('payout', { ...row, newerStanding })) return null;
   const repaymentId =
     statement.kasbon?.repayments.find((repayment) => repayment.payoutId === row.id)?.id ?? null;
   return { kind: 'payout', id: row.id, repaymentId, amount: row.paid };
@@ -330,9 +328,8 @@ export function correctionsOf(
 ): { readonly key: string; readonly label: string; readonly undo: PayUndo }[] {
   const out: { key: string; label: string; undo: PayUndo }[] = [];
   if (statement !== null) {
-    // Payouts are taken back newest first, one month at a time, as they were paid.
-    const latest = statement.payouts.find((row) => row.voidedAt === null);
-    for (const row of latest === undefined ? [] : [latest]) {
+    // Payouts are taken back newest first, one month at a time, as they were paid (machine.ts).
+    for (const row of statement.payouts) {
       const undo = payoutUndo(statement, row, can);
       if (undo !== null) {
         out.push({
