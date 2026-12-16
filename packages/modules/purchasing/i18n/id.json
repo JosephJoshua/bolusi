@@ -49,6 +49,7 @@
     "notaUsed": "Nota supplier ini sudah dicatat di tagihan lain.",
     "openingBillFixed": "Utang dari sebelum Bolusi tidak dapat diubah. Batalkan, lalu catat lagi.",
     "openingBillOwners": "Hanya pemilik yang dapat membatalkan utang dari sebelum Bolusi.",
+    "openingBillPaid": "Utang ini sudah dibayar sebagian, jadi tidak dapat dibatalkan.",
     "billOtherSupplier": "Tagihan ini milik supplier lain.",
     "sourceNotUsable": "Rekening ini tidak dapat digunakan untuk membayar supplier.",
     "paymentNotFound": "Pembayaran ini tidak ada di toko ini.",

@@ -63,14 +63,16 @@ export function olseraColumns(header: readonly string[]): Partial<Record<OlseraC
 
 /**
  * A number as Olsera writes it: a raw cell ("91047.62") or Indonesian text ("91.047,62",
- * "Rp 65.000"). Null when it holds no number.
+ * "Rp 65.000"), or a sheet typed the English way ("1,250,000"). A comma followed by exactly three
+ * digits groups thousands ("250,000" is 250000): Rupiah never has three decimals. Null when it
+ * holds no number.
  */
 export function olseraNumber(text: string): number | null {
   let s = text.replace(/rp/i, '').replace(/[\s ]/g, '');
   if (s === '' || s === '-') return null;
   const negative = s.startsWith('-');
   s = s.replace(/^[-+]/, '');
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) || /^\d+,\d+$/.test(s)) {
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) || /^\d+,(\d{1,2}|\d{4,})$/.test(s)) {
     s = s.replace(/\./g, '').replace(',', '.');
   } else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) {
     s = s.replace(/,/g, '');

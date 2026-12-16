@@ -67,6 +67,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'notChargeable',
     'chargeMismatch',
     'aboveCharged',
+    'notReducible',
     'aboveOwed',
     'accountNotUsable',
     'referenceRequired',
@@ -1257,7 +1258,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const { db } = ctx;
     const { document, amount } = payloadOf<{ document: MoneyDocument; amount: number }>(op);
     await requireFreshEntry(db, op);
-    await requireDocument(db, op, document);
+    const { source, lookup } = await requireDocument(db, op, document);
+    if (
+      source.reducible !== undefined &&
+      !(await source.reducible(db as unknown as Kysely<never>, lookup))
+    ) {
+      throw refuse('notReducible', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'document', issue: 'its charge is only taken off by its own cancel' },
+      });
+    }
     const store = storeOf(op);
     const charged = await documentTotal(db, store, document, 'charge_recorded');
     const reduced = await documentTotal(db, store, document, 'charge_reduced');
@@ -2152,14 +2162,19 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'document', issue: 'not a customer deposit' },
       });
     }
-    await requireDocument(db, op, document);
+    const { source, lookup } = await requireDocument(db, op, document);
+    // The same customer saved twice (two devices importing one sheet) still has one.
+    const same =
+      source.sameAs === undefined
+        ? [document.id]
+        : await source.sameAs(db as unknown as Kysely<never>, lookup);
     const standing = await db
       .selectFrom('moneyEntries')
       .select('id')
       .where('storeId', '=', storeOf(op))
       .where('kind', '=', 'deposit_opened')
       .where('documentKind', '=', document.kind)
-      .where('documentId', '=', document.id)
+      .where('documentId', 'in', same.length === 0 ? [document.id] : same)
       .where('voidedBy', 'is', null)
       .executeTakeFirst();
     if (standing !== undefined) {

@@ -60,6 +60,7 @@ export const PURCHASING_REFUSALS = defineRefusals(
     // A nota owed from before Bolusi (bills/rules.ts).
     'openingBillFixed',
     'openingBillOwners',
+    'openingBillPaid',
     'billOtherSupplier',
     'sourceNotUsable',
     'paymentNotFound',
