@@ -1,0 +1,250 @@
+// The words of the chat screens (product-scope.md, "Internal chat"), said once for the phone and
+// the PC: what a conversation is called, what its newest line reads in the list, how a line the
+// app wrote itself reads, and how a moment is told (a time today, "Kemarin", else the date).
+import { formatDate, formatTime, t } from '@bolusi/i18n';
+import {
+  storeDayBounds,
+  storeDayOf,
+  type ChatConversation,
+  type ChatEvent,
+  type ChatRefusal,
+} from '@bolusi/schemas';
+
+import { aiDayName } from '../ai-limits/model.js';
+
+import type { ChatLineAction } from './rules.js';
+import type { ChatState } from './state.js';
+import { inboxOf, timelineOf, type ChatLine, type ChatTick } from './view.js';
+
+/** The names the words are made of, from the device's own directory. */
+export interface ChatNames {
+  /** A person's name; null for someone the device does not know (shown as nothing rather than an id). */
+  readonly person: (userId: string) => string | null;
+  readonly store: (storeId: string) => string | null;
+}
+
+const DAY_MS = 86_400_000;
+
+function nameOf(names: ChatNames, me: string, userId: string): string {
+  return userId === me ? t('auth.chat.you') : (names.person(userId) ?? '…');
+}
+
+/** What a conversation is called: the store, the other person, or the group's own name. */
+export function conversationTitle(
+  conversation: ChatConversation,
+  me: string,
+  names: ChatNames,
+): string {
+  if (conversation.kind === 'group') return conversation.title ?? '';
+  if (conversation.kind === 'store') {
+    return (conversation.storeId === null ? null : names.store(conversation.storeId)) ?? '…';
+  }
+  const peer = conversation.members.find((member) => member.userId !== me);
+  return peer === undefined ? '…' : (names.person(peer.userId) ?? '…');
+}
+
+/** The quiet line under a conversation's title where it is open: who is in it. */
+export function conversationSubtitle(conversation: ChatConversation): string | null {
+  if (conversation.kind === 'direct') return null;
+  const count = t('auth.chat.members', { count: conversation.members.length });
+  return conversation.kind === 'store' ? `${t('auth.chat.storeKind')} · ${count}` : count;
+}
+
+/** A line the app wrote itself: "Budi menambahkan Ani, Citra". */
+export function eventText(
+  event: ChatEvent,
+  authorId: string,
+  me: string,
+  names: ChatNames,
+): string {
+  const name = nameOf(names, me, authorId);
+  switch (event.event) {
+    case 'created':
+      return t('auth.chat.event.created', { name });
+    case 'renamed':
+      return t('auth.chat.event.renamed', { name, title: event.title });
+    case 'added':
+      return t('auth.chat.event.added', {
+        name,
+        people: event.userIds.map((id) => nameOf(names, me, id)).join(', '),
+      });
+    case 'removed':
+      return t('auth.chat.event.removed', { name, person: nameOf(names, me, event.userId) });
+    case 'left':
+      return t('auth.chat.event.left', { name });
+  }
+}
+
+/** A moment in the list of conversations: the time today, "Kemarin", else the date. */
+export function listTime(at: number, now: number): string {
+  const today = storeDayBounds(now).start;
+  if (at >= today) return formatTime(at);
+  if (at >= today - DAY_MS) return t('auth.chat.day.yesterday');
+  return formatDate(at);
+}
+
+/** The heading over a day's lines in a conversation: "Hari ini", "Kemarin", "14 Desember 2026". */
+export function dayHeading(at: number, now: number): string {
+  const today = storeDayBounds(now).start;
+  if (at >= today) return t('auth.chat.day.today');
+  if (at >= today - DAY_MS) return t('auth.chat.day.yesterday');
+  return aiDayName(storeDayOf(at));
+}
+
+export function tickLabel(tick: ChatTick): string {
+  return t(`auth.chat.tick.${tick}`);
+}
+
+/** What sending a refused message again is called: without its answer when that is what failed. */
+export function retryLabel(line: ChatLine): string {
+  return t(line.refused === 'notFound' ? 'auth.chat.retryPlain' : 'auth.chat.retry');
+}
+
+/** What an action on a message is called in its menu. */
+export function actionLabel(action: ChatLineAction, line: ChatLine): string {
+  if (action === 'retry') return retryLabel(line);
+  if (action === 'discard') return t('auth.chat.discard');
+  return t(`auth.chat.action.${action}`);
+}
+
+export function refusalText(reason: ChatRefusal): string {
+  return t(`auth.chat.refused.${reason}`);
+}
+
+/**
+ * A message's text as drawn: a code ("SRV-0412") and an amount ("Rp 50.000") stay on one line
+ * where the text wraps. Copying and changing a message use what was typed.
+ */
+export function drawnText(body: string): string {
+  return body
+    .replace(/(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])/g, '\u2011')
+    .replace(/\bRp (?=\d)/g, 'Rp\u00A0');
+}
+
+function lineText(line: ChatLine, me: string, names: ChatNames): string {
+  if (line.event !== null) return eventText(line.event, line.authorId, me, names);
+  return line.deleted ? t('auth.chat.deleted') : line.body.replace(/\s+/g, ' ').trim();
+}
+
+/** One row of the list of conversations, in words. */
+export interface ChatInboxEntry {
+  readonly id: string;
+  readonly kind: ChatConversation['kind'];
+  readonly title: string;
+  /** The newest line: "Anda: Siap", "Ani: Stok ada" in a group, the bare text one to one. */
+  readonly preview: string;
+  /** Drawn quieter: a deleted message or a line the app wrote. */
+  readonly previewQuiet: boolean;
+  /** How far the person's own newest message got; null when the newest line is not theirs. */
+  readonly tick: ChatTick | null;
+  /** "14.30", "Kemarin", "12/12/2026"; empty for a conversation nobody wrote in yet. */
+  readonly time: string;
+  readonly unread: number;
+}
+
+export function inboxEntries(
+  state: ChatState,
+  names: ChatNames,
+  now: number,
+): readonly ChatInboxEntry[] {
+  return inboxOf(state).map(({ conversation, last, unread }) => {
+    let preview = '';
+    if (last !== null) {
+      const text = lineText(last, state.userId, names);
+      if (last.event !== null) preview = text;
+      // A message the server turned down says so in the list, in words.
+      else if (last.tick === 'refused') preview = t('auth.chat.tick.refused');
+      else if (last.mine) preview = t('auth.chat.preview.mine', { text });
+      else if (conversation.kind === 'direct') preview = text;
+      else {
+        preview = t('auth.chat.preview.other', {
+          name: names.person(last.authorId) ?? '…',
+          text,
+        });
+      }
+    }
+    return {
+      id: conversation.id,
+      kind: conversation.kind,
+      title: conversationTitle(conversation, state.userId, names),
+      preview,
+      previewQuiet: last !== null && (last.deleted || last.event !== null),
+      tick: last?.tick ?? null,
+      time: last === null ? '' : listTime(last.sentAt, now),
+      unread,
+    };
+  });
+}
+
+/** What one conversation's screen draws, top to bottom. */
+export type ChatEntry =
+  | { readonly kind: 'day'; readonly key: string; readonly text: string }
+  | { readonly kind: 'note'; readonly key: string; readonly text: string }
+  | {
+      readonly kind: 'message';
+      readonly key: string;
+      readonly line: ChatLine;
+      /** The writer's name over the bubble: in a group or store chat, on the first of a run. */
+      readonly author: string | null;
+      /** "Pesan dihapus" or the text. */
+      readonly text: string;
+      /** The message this one answers: whose, and what it said. */
+      readonly quote: { readonly author: string; readonly text: string } | null;
+      readonly time: string;
+      /** The tick's meaning in words, read aloud and shown beside a waiting or refused one. */
+      readonly tickLabel: string | null;
+      /** Why the server did not take it, in words. */
+      readonly refusal: string | null;
+    };
+
+export function conversationEntries(
+  state: ChatState,
+  conversationId: string,
+  names: ChatNames,
+  now: number,
+): readonly ChatEntry[] {
+  const conversation = state.conversations.get(conversationId);
+  const named = conversation !== undefined && conversation.kind !== 'direct';
+  const entries: ChatEntry[] = [];
+  let day = '';
+  let previous: ChatLine | null = null;
+  for (const line of timelineOf(state, conversationId)) {
+    const lineDay = storeDayOf(line.sentAt);
+    if (lineDay !== day) {
+      day = lineDay;
+      previous = null;
+      entries.push({ kind: 'day', key: `day:${lineDay}`, text: dayHeading(line.sentAt, now) });
+    }
+    if (line.event !== null) {
+      entries.push({
+        kind: 'note',
+        key: line.id,
+        text: eventText(line.event, line.authorId, state.userId, names),
+      });
+      previous = null;
+      continue;
+    }
+    entries.push({
+      kind: 'message',
+      key: line.id,
+      line,
+      author:
+        named && !line.mine && previous?.authorId !== line.authorId
+          ? (names.person(line.authorId) ?? '…')
+          : null,
+      text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
+      quote:
+        line.quote === null
+          ? null
+          : {
+              author: nameOf(names, state.userId, line.quote.authorId),
+              text: line.quote.deleted ? t('auth.chat.deleted') : drawnText(line.quote.body),
+            },
+      time: formatTime(line.sentAt),
+      tickLabel: line.tick === null ? null : tickLabel(line.tick),
+      refusal: line.refused === null ? null : refusalText(line.refused),
+    });
+    previous = line;
+  }
+  return entries;
+}

@@ -56,6 +56,8 @@ export interface OrderPaneProps {
   /** What the list's last task did ("Pesanan dipesan."), shown until dismissed. */
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
+  /** Opens on Terima barang: the order was just read from a nota, whose goods are here. */
+  readonly receiving?: boolean | undefined;
 }
 
 type Task =
@@ -71,6 +73,7 @@ export function OrderPane({
   onOpenBill,
   notice,
   onClearNotice,
+  receiving = false,
 }: OrderPaneProps): React.JSX.Element {
   const runtime = usePurchasingRuntime();
   const actionsFor = useOrderActions({
@@ -80,7 +83,7 @@ export function OrderPane({
   const { runner } = actionsFor;
   const storeName = useOrderStoreName();
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [task, setTaskState] = useState<Task>({ kind: 'none' });
+  const [task, setTaskState] = useState<Task>({ kind: receiving ? 'receive' : 'none' });
   const setTask = (kind: 'none' | 'edit' | 'receive' | 'cancel'): void => setTaskState({ kind });
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
   const sendsReturns = maySendReturns(runtime);

@@ -46,6 +46,7 @@ import { commissionBalance, type CommissionDb } from './commission.js';
 import {
   MONTH_PATTERN,
   PAY_ADVANCE_ENTITY,
+  PAY_LEAVE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
@@ -57,6 +58,7 @@ import { bpjsMonthAt } from './bpjs-records.js';
 import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
 import { taxMonthAt } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
+import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
 
@@ -80,6 +82,8 @@ export const PAY_REFUSALS = defineRefusals(
     'payoutNotFound',
     'alreadyVoided',
     'drawerSettled',
+    'writeOffStands',
+    'newerPayout',
     'monthPaid',
     'monthOutOfRange',
     'salaryAboveTerms',
@@ -102,6 +106,9 @@ export const PAY_REFUSALS = defineRefusals(
     'notOwnPhoto',
     // A clock's photo is taken for that clock: not an old one, nor one another clock used.
     'stalePhoto',
+    // Nobody records leave for themselves: whoever they report to records it.
+    'ownLeave',
+    'leaveNotFound',
   ],
   // Paid back beyond the kasbon this device knows: the server takes it (advances.ts), the form not.
   ['aboveBalance'] as const,
@@ -240,21 +247,31 @@ async function requireMoney(
 }
 
 /** Not once a later count of the drawer it came from or went into was settled. */
-async function requireDrawerOpen(
+/** The drawer this money moved through was counted after it and that count settled. */
+async function drawerSettledAfter(
   db: Db,
   op: SignedOperation,
   account: string,
   at: number,
-  entityType: string,
-): Promise<void> {
+): Promise<boolean> {
   const moneyDb = db as unknown as Kysely<MoneyDatabase>;
-  if (!(await isDrawerAccount(moneyDb, op, account))) return;
-  if (await settledCountAfter(moneyDb, op.storeId ?? '', account, at)) {
-    throw refuse('drawerSettled', {
-      code: 'INVALID_TRANSITION',
-      details: { entityType, entityId: op.entityId },
-    });
-  }
+  if (!(await isDrawerAccount(moneyDb, op, account))) return false;
+  return settledCountAfter(moneyDb, op.storeId ?? '', account, at);
+}
+
+/** A cancel the machine (machine.ts) allows, or the reason it gives. */
+function requireCancel<K extends PayCancel>(
+  op: SignedOperation,
+  entityType: string,
+  kind: K,
+  facts: PayCancelFacts[K],
+): void {
+  const reason = payCancelRefusal(kind, facts);
+  if (reason === null) return;
+  throw refuse(reason, {
+    code: reason === 'alreadyVoided' ? 'VALIDATION_FAILED' : 'INVALID_TRANSITION',
+    details: { entityType, entityId: op.entityId },
+  });
 }
 
 // ── terms ────────────────────────────────────────────────────────────────────────────────────
@@ -472,18 +489,15 @@ export const advanceVoidedRule: Rule = async (op, { db }) => {
       details: { entityType: PAY_ADVANCE_ENTITY, entityId: op.entityId },
     });
   }
-  if (advance.voidedAt !== null) {
-    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
-  }
   requireOther(op, advance.userId);
   // Only while nothing has come back off it: then the balance still holds all of it.
   const { balance } = await advanceBalance(db, scopeOf(op), advance.userId);
-  if (balance < Number(advance.amount)) {
-    throw refuse('advanceSettled', {
-      details: { entityType: PAY_ADVANCE_ENTITY, entityId: op.entityId },
-    });
-  }
-  await requireDrawerOpen(db, op, advance.account, Number(advance.createdAt), PAY_ADVANCE_ENTITY);
+  requireCancel(op, PAY_ADVANCE_ENTITY, 'advance', {
+    voidedAt: advance.voidedAt === null ? null : Number(advance.voidedAt),
+    drawerSettled: await drawerSettledAfter(db, op, advance.account, Number(advance.createdAt)),
+    amount: Number(advance.amount),
+    balance,
+  });
   await requireMoney(db, op, { kind: 'kasbon_granted', voided: true });
 };
 
@@ -501,26 +515,22 @@ export const repaymentVoidedRule: Rule = async (op, { db }) => {
       details: { entityType: PAY_REPAYMENT_ENTITY, entityId: op.entityId },
     });
   }
-  if (repayment.voidedAt !== null) {
-    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
-  }
   requireOther(op, repayment.userId);
-  if (repayment.via === SALARY_REPAYMENT) {
+  const voidedAt = repayment.voidedAt === null ? null : Number(repayment.voidedAt);
+  if (repayment.via === SALARY_REPAYMENT && voidedAt === null) {
     // An installment goes only with its payout, cancelled first in the same command.
     const payout = await db
       .selectFrom('payPayouts')
       .select(['voidedAt'])
       .where('id', '=', repayment.payoutId ?? '')
       .executeTakeFirst();
-    if (payout?.voidedAt === null || payout === undefined) {
-      throw refuse('repaymentNotAsPayout', {
-        code: 'INVALID_TRANSITION',
-        details: { entityType: PAY_REPAYMENT_ENTITY, entityId: op.entityId },
-      });
-    }
-    return;
+    if (payout !== undefined && payout.voidedAt !== null) return;
   }
-  await requireDrawerOpen(db, op, repayment.via, Number(repayment.createdAt), PAY_REPAYMENT_ENTITY);
+  requireCancel(op, PAY_REPAYMENT_ENTITY, 'repayment', {
+    voidedAt,
+    drawerSettled: await drawerSettledAfter(db, op, repayment.via, Number(repayment.createdAt)),
+    via: repayment.via,
+  });
   await requireMoney(db, op, { kind: 'kasbon_settled', voided: true });
 };
 
@@ -751,11 +761,21 @@ export const payoutVoidedRule: Rule = async (op, { db }) => {
       details: { entityType: PAY_PAYOUT_ENTITY, entityId: op.entityId },
     });
   }
-  if (payout.voidedAt !== null) {
-    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
-  }
   requireOther(op, payout.userId);
-  await requireDrawerOpen(db, op, payout.account, Number(payout.createdAt), PAY_PAYOUT_ENTITY);
+  const newer = await db
+    .selectFrom('payPayouts')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('userId', '=', payout.userId)
+    .where('voidedAt', 'is', null)
+    .where('createdAt', '>', payout.createdAt)
+    .executeTakeFirst();
+  requireCancel(op, PAY_PAYOUT_ENTITY, 'payout', {
+    voidedAt: payout.voidedAt === null ? null : Number(payout.voidedAt),
+    drawerSettled: await drawerSettledAfter(db, op, payout.account, Number(payout.createdAt)),
+    newerStanding: newer !== undefined,
+  });
 };
 
 // ── commission by hand ───────────────────────────────────────────────────────────────────────
@@ -769,6 +789,60 @@ export const commissionAdjustedRule: Rule = async (op, ctx) => {
     throw refuse('zeroAdjustment', {
       code: 'VALIDATION_FAILED',
       details: { field: 'amount', issue: 'not zero' },
+    });
+  }
+};
+
+// ── leave ──────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Leave for someone who works at this store, recorded by someone else: a Manajer does not excuse
+ * their own missing day. Its kind, days and note are the payload's own (operations.ts).
+ */
+export const leaveRecordedRule: Rule = async (op, ctx) => {
+  const { userId } = payloadOf<{ userId: string }>(op);
+  const taken = await ctx.db
+    .selectFrom('payLeaves')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) {
+    throw refuse('alreadyRecorded', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'id', issue: 'already exists' },
+    });
+  }
+  if (userId === op.userId) {
+    throw refuse('ownLeave', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'userId', issue: 'their own leave' },
+    });
+  }
+  await requireStaff(ctx, userId);
+};
+
+/** Leave of this store, still standing, taken away by someone other than whose it is. */
+export const leaveVoidedRule: Rule = async (op, { db }) => {
+  const leave = await db
+    .selectFrom('payLeaves')
+    .select(['userId', 'voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (leave === undefined) {
+    throw refuse('leaveNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PAY_LEAVE_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (leave.voidedAt !== null) {
+    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+  }
+  if (leave.userId === op.userId) {
+    throw refuse('ownLeave', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'userId', issue: 'their own leave' },
     });
   }
 };

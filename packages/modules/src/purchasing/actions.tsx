@@ -18,6 +18,7 @@ import {
   receiptCount,
   receiptItemsLine,
   receiptWhen,
+  fromNota,
   receiveInput,
   type OrderDraft,
 } from './order-form.js';
@@ -51,7 +52,12 @@ export function useSaveOrder(
             ? (
                 await runtime.run(
                   'draftOrder',
-                  orderInput(draft, place),
+                  // A nota's pages, and the lines matched by hand, go with the order only as it is placed.
+                  {
+                    ...orderInput(draft, place),
+                    notaPhotos: place ? [...(draft.notaPhotos ?? [])] : [],
+                    notaWords: place && fromNota(draft) ? [...(draft.notaWords ?? [])] : [],
+                  },
                   // An order Tanya AI drafted is saved with the AI mark.
                   draft.aiTurnId === undefined || draft.aiTurnId === null
                     ? undefined

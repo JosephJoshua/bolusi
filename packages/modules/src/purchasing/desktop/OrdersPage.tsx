@@ -179,6 +179,8 @@ export function OrdersPage({
   const [orderStart, setOrderStart] = useState<OrderDraft | undefined>(newOrder);
   // The return the form starts from: a supplier's claimable parts, already filled in.
   const [returnStart, setReturnStart] = useState<ReturnDraft | undefined>(undefined);
+  // The order just read from a nota, which opens on Terima barang.
+  const [receivingId, setReceivingId] = useState<string | null>(null);
   // The day the list was read on: overdue counts from its start.
   const today = dayStart(Date.now());
   const runtime = usePurchasingRuntime();
@@ -706,6 +708,7 @@ export function OrdersPage({
                   }}
                   notice={notice}
                   onClearNotice={() => setNotice(null)}
+                  receiving={receivingId === selectedId}
                 />
               )}
             </div>
@@ -719,13 +722,16 @@ export function OrdersPage({
             setOrderStart(undefined);
             setTask('none');
           }}
-          onDone={(orderId, placed) => {
+          onDone={(orderId, placed, receive) => {
             setOrderStart(undefined);
             setTask('none');
             // A new order is a running one: show it there, open beside the list.
             onFilterChange('open');
             setSelectedId(orderId);
-            setNotice(placed ? 'purchasing.done.placed' : 'purchasing.done.drafted');
+            setReceivingId(receive ? orderId : null);
+            setNotice(
+              receive ? null : placed ? 'purchasing.done.placed' : 'purchasing.done.drafted',
+            );
           }}
         />
       ) : task === 'newBill' ? (

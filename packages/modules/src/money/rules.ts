@@ -1225,6 +1225,38 @@ export function cashMoveLock(
   return later ? 'laterCountSettled' : null;
 }
 
+/** What a payment's cancel looks at on its document: money given back, and its deposit. */
+export interface PaymentVoidFacts {
+  /** Refunds and standing payments on the document, all accounts. */
+  readonly refunded: number;
+  readonly paidIn: number;
+  /** The same through the payment's own account. */
+  readonly refundedThrough: number;
+  readonly paidInThrough: number;
+  /** What is left of the deposit when the payment put money into one; null otherwise. */
+  readonly depositLeft: number | null;
+}
+
+/**
+ * Why a standing payment can no longer be cancelled, or null. The book never shows more given back
+ * than came in, on the document and through the payment's own account, so a payment whose money
+ * was already handed back stays. Money left as a deposit that already paid for something stays too.
+ * The rule and Kas's Batalkan read it alike.
+ */
+export function paymentVoidLock(
+  amount: number,
+  facts: PaymentVoidFacts,
+): 'paymentRefunded' | 'depositSpent' | null {
+  if (
+    facts.refunded > facts.paidIn - amount ||
+    facts.refundedThrough > facts.paidInThrough - amount
+  ) {
+    return 'paymentRefunded';
+  }
+  if (facts.depositLeft !== null && facts.depositLeft < amount) return 'depositSpent';
+  return null;
+}
+
 async function requireNoLaterSettledCount(
   db: Db,
   op: SignedOperation,
@@ -1566,25 +1598,27 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     if (entry.voidedBy !== null) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
-    // As with a refund, the book never shows more given back than came in, on the document and
-    // through the payment's own account: a payment whose money was already handed back stays, or
-    // re-recording it would pay the customer out twice and leave that account short.
     if (entry.documentKind !== null && entry.documentId !== null) {
       const document = { kind: entry.documentKind, id: entry.documentId };
-      for (const account of [undefined, entry.account ?? CASH_ACCOUNT]) {
-        const { refunded, paidIn } = await givenBackAndPaidIn(db, storeOf(op), document, account);
-        if (refunded > paidIn - Number(entry.amount)) {
-          throw refuse('paymentRefunded', {
-            details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
-          });
-        }
-      }
-    }
-    // Money left as a deposit that already paid a sale stays: cancelling it would leave the
-    // customer having spent money the store never had.
-    if (entry.documentKind === DEPOSIT_DOCUMENT_KIND && entry.documentId !== null) {
-      if ((await depositLeft(db, storeOf(op), entry.documentId)) < Number(entry.amount)) {
-        throw refuse('depositSpent', {
+      const all = await givenBackAndPaidIn(db, storeOf(op), document, undefined);
+      const through = await givenBackAndPaidIn(
+        db,
+        storeOf(op),
+        document,
+        entry.account ?? CASH_ACCOUNT,
+      );
+      const lock = paymentVoidLock(Number(entry.amount), {
+        refunded: all.refunded,
+        paidIn: all.paidIn,
+        refundedThrough: through.refunded,
+        paidInThrough: through.paidIn,
+        depositLeft:
+          entry.documentKind === DEPOSIT_DOCUMENT_KIND
+            ? await depositLeft(db, storeOf(op), entry.documentId)
+            : null,
+      });
+      if (lock !== null) {
+        throw refuse(lock, {
           details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
         });
       }

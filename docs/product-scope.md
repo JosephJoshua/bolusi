@@ -618,7 +618,7 @@ Agreed with the owner, as the first part of parts, purchasing and stock.
 - **Offline first:** two phones may take the last part; stock goes below zero
   and the owner sees it under "Stok minus" instead of the repair being blocked.
   Pieces taken below zero cost the average then; when priced stock comes in, the
-  difference to its price counts in Laba rugi as "Selisih harga stok minus".
+  difference to its price counts in Untung rugi as "Selisih harga beli".
   A count is the shelf at the moment it was made (by the phone's clock): a take
   made after it still comes off when it syncs, one made before is already in the
   count, and of two counts the later one stands.
@@ -1334,6 +1334,12 @@ Agreed with the owner on 2026-12-10.
   "Lihat absensi", owner decision 2026-12-11): the month's late tally per person, each
   day's in and out with notes, and each clock's photo and distance. Far clocks in Perlu
   dicek follow the same switch. Nothing is deducted from pay automatically.
+- **Leave (owner decision 2026-12-16):** whoever keeps Absensi records a person's Cuti, Izin,
+  Sakit or Libur from a day for 1 to 31 days, with an optional note, and can take it away; never
+  their own. A day the store was open (someone clocked there), that is over, on which someone who
+  had already started clocking at the store neither clocked nor had leave counts as "Tidak masuk".
+  Absensi's "Rekap bulan ini" shows each person's late days, missing days and leave days; the list
+  has a "Tidak masuk" filter, and the Excel file says it per day. No pay is cut for either.
 
 ## Laporan and Pembukuan (2026-12-09)
 
@@ -1473,6 +1479,39 @@ with the stores' habit of wrapping the phone in its slip and kept the slip.
   clock. The server checks only that it names this store's servisan, each once; a
   phone handed over on another device meanwhile simply leaves the list.
 
+## Internal chat (2026-12-16)
+
+Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
+
+- **Who talks:** every store has its own conversation for the people who work there
+  now, with nobody creating or maintaining it. Any two people can chat one to one,
+  across stores. Anyone can create a group and add people; only its admin renames
+  it or removes someone, and when the admin leaves the longest-standing member
+  takes over. Outsiders (a supplier, a courier) are people who can only chat:
+  added by an owner or Manajer, they see only the conversations they were added to.
+- **One device, both jobs:** a person's own phone carries their normal work and
+  their chats. On a shared store device a person's chats open after their PIN, and
+  the server takes a message only from a person it has proven itself.
+- **Owners read everything,** one-to-one chats included, and the app says so.
+- **Nothing is lost:** a message can be edited for 15 minutes and deleted by its
+  author. An edit shows "Diedit" and keeps every earlier text; a delete shows
+  "Pesan dihapus" and the server keeps the original for the owner. Messages are
+  kept forever.
+- **What can be sent:** text, voice notes (plain audio, no AI), photos, short
+  videos, PDF files, and any record as a card (servisan, barang, pelanggan,
+  penjualan, tagihan, kiriman). A card shows each reader only what their role may
+  see. No calls, no polls.
+- **Work on top:** an announcement lists who has read it ("Sudah dibaca", small and
+  inline), and any message can become a task for someone.
+- **Offline:** messages written offline wait with a clear mark and send on their
+  own. Each conversation shows sent and read ticks, replies to a message, reactions,
+  mentions, mute and search, the same on phone, PC and web.
+
+Chat is not written as signed operations: a conversation is read by its members
+rather than by a permission, and its history is paged instead of held whole on
+every device. The server keeps the conversations (`apps/server/src/chat`) and a
+device keeps a cache and an outbox.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on
@@ -1494,11 +1533,11 @@ phase/task workflow is retired.
 ## Deferred and excluded scope
 
 Agent mode is deferred to V2; e-Faktur/PPN remain separate later scope decisions
-(payroll extras are agreed above). Attendance, wholesale delivery, continuous GPS, chat, full
+(payroll extras are agreed above). Attendance, wholesale delivery, continuous GPS, full
 reporting, and desktop also remain later scope discussions.
 Their ideas and milestone context are retained in [product direction](product-direction.md).
 
-Vouchers/store credit/loyalty points, voice input/messages, delivery of repaired
+Vouchers/store credit/loyalty points, voice input, delivery of repaired
 phones, facial recognition/behavioral analysis and custom BI/query builders remain
 explicitly excluded unless the owner revisits them. They are not simply queued
 for the next release. Android/iOS parity remains part of the direction.

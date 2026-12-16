@@ -5,7 +5,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { CountSheetReading, NotaReading, OrderReading, ReceiptReading } from '@bolusi/schemas';
+import type {
+  CountSheetReading,
+  NotaReading,
+  OrderReading,
+  PriceListReading,
+  ReceiptReading,
+} from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { AiBudgetError } from '../../../src/ai/budget.js';
@@ -35,7 +41,9 @@ const READING: NotaReading = {
 let h: IdentityHarness;
 let dir: string;
 let calls: { feature: string; request: AiRequest<unknown> }[];
-let answer: (feature: string) => Promise<NotaReading | CountSheetReading | ReceiptReading>;
+let answer: (
+  feature: string,
+) => Promise<NotaReading | CountSheetReading | ReceiptReading | PriceListReading>;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'bolusi-ai-read-'));
@@ -293,6 +301,46 @@ test('a count sheet is read on its own: a row read twice is marked, and the nota
 
   // The counter, without the switch, may not.
   expect((await read(device.token, cashier, mediaId, 'count-sheet')).status).toBe(403);
+});
+
+test('a price list is read on its own, each price checked, and kept like any paper', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
+  const list: PriceListReading = {
+    lines: [
+      {
+        repair: 'LCD',
+        phones: 'iPhone 11',
+        grade: 'incell',
+        priceRp: 450_000,
+        priceText: '450',
+        sure: true,
+        top: 210,
+      },
+      {
+        repair: 'ganti batre',
+        phones: 'A12, A02s',
+        grade: null,
+        priceRp: 150,
+        priceText: '150',
+        sure: false,
+        top: 260,
+      },
+    ],
+  };
+  answer = () => Promise.resolve(list);
+
+  const res = await read(device.token, manager, mediaId, 'price-list');
+  expect(res.status).toBe(200);
+  // The second price lost its thousands: marked for the person to look at.
+  expect(res.body).toStrictEqual({ reading: list, priceChecks: [true, false] });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.feature).toBe('scan');
+  expect(calls[0]!.request.system).toContain('price list');
+
+  expect(await read(device.token, manager, mediaId, 'price-list')).toStrictEqual(res);
+  expect(calls).toHaveLength(1);
+  expect((await read(device.token, cashier, mediaId, 'price-list')).status).toBe(403);
 });
 
 test('a receipt is read with the categories offered, and a category not offered is dropped', async () => {

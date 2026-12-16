@@ -511,8 +511,24 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       ),
     };
   };
+  // Pages photographed before any order ("Isi dari foto nota"), each as the demo's AI read it.
+  const looseNota = new Map<string, ReadNotaRes>();
+  /** A nota for goods bought on the spot: parts of Barang in the supplier's shorthand, a few a page. */
+  const readLooseNota = async (mediaId: string): Promise<ReadNotaRes> => {
+    const kept = looseNota.get(mediaId);
+    if (kept !== undefined) return kept;
+    const parts = (await inventory.query('listItems', { limit: 50, stockOnly: true })).rows;
+    const page = demoLooseNota(
+      parts.map((part) => part.name),
+      looseNota.size,
+    );
+    looseNota.set(mediaId, page);
+    return page;
+  };
   /** The page a nota photo is: its place among the order's photos since its last delivery. */
   const notaPageOf = (mediaId: string): ReadNotaRes | null => {
+    const loose = looseNota.get(mediaId);
+    if (loose !== undefined) return loose;
     const photo = notaPhotos.find((one) => one.mediaId === mediaId);
     if (photo === undefined) return null;
     const order = find(photo.orderId);
@@ -621,6 +637,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       });
     },
     gudangAccount: () => Promise.resolve({ rows: [gudangAccount()], nextCursor: null }),
+    supplierWords: (input) => {
+      const words = supplierWords.get(String(input['supplierId'])) ?? new Map<string, string>();
+      return Promise.resolve({
+        rows: (input['words'] as string[]).flatMap((word) => {
+          const itemId = words.get(word);
+          return itemId === undefined ? [] : [{ word, itemId }];
+        }),
+        nextCursor: null,
+      });
+    },
     listSuppliers: (input) =>
       Promise.resolve({
         rows: suppliers
@@ -830,6 +856,17 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         aiDrafted: from !== undefined,
       };
       orders.push(order);
+      for (const photo of (input['notaPhotos'] ?? []) as { mediaId: string }[]) {
+        notaPhotos.push({ mediaId: photo.mediaId, orderId: id, addedAt: clock() });
+      }
+      const kept = supplierWords.get(order.supplierId) ?? new Map<string, string>();
+      for (const { itemId, text } of (input['notaWords'] ?? []) as {
+        itemId: string;
+        text: string;
+      }[]) {
+        if (order.lines.some((line) => line.itemId === itemId)) kept.set(notaWord(text), itemId);
+      }
+      supplierWords.set(order.supplierId, kept);
       return { orderId: id, orderNumber: order.orderNumber };
     },
     editOrder: async (input) => {
@@ -1334,8 +1371,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     gudangs: () => Promise.resolve([gudang]),
     capturePhoto: options.capturePhoto,
     readNota: async (mediaId: string): Promise<NotaReadOutcome> => {
-      const page = notaPageOf(mediaId);
-      return page === null ? { kind: 'notYet' } : { kind: 'read', result: page };
+      // A photo on no order yet is a nota for goods bought on the spot.
+      return { kind: 'read', result: notaPageOf(mediaId) ?? (await readLooseNota(mediaId)) };
     },
     loadPhoto: async (ref: ThumbnailRef) => {
       const page = notaPageOf(ref.mediaId);
@@ -1369,14 +1406,7 @@ const DEMO_NOTA_DISCOUNT_RP = 50_000;
  * as that part.
  */
 function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
-  const short = (name: string): string =>
-    name
-      .toLowerCase()
-      .replace('baterai', 'batre')
-      .replace('iphone', 'ip')
-      .replace('incell', 'inc')
-      .replace('kamera', 'kam')
-      .replace('original', 'ori');
+  const short = demoShorthand;
   const read = lines
     .filter((line) => stillToCome(line) > 0)
     .map((line, index) => {
@@ -1414,6 +1444,56 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
     });
   }
   return pages;
+}
+
+/** A part's name as a supplier jots it on a nota. */
+const demoShorthand = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace('baterai', 'batre')
+    .replace('iphone', 'ip')
+    .replace('incell', 'inc')
+    .replace('kamera', 'kam')
+    .replace('original', 'ori');
+
+/** Parts a page of a nota for goods bought on the spot lists. */
+const DEMO_LOOSE_PARTS = 3;
+
+/**
+ * Page `at` of a nota no order was typed for: the next few parts of Barang in the supplier's
+ * shorthand, and on the first page a line smudged and one that is no part of Barang yet.
+ */
+function demoLooseNota(names: readonly string[], at: number): ReadNotaRes {
+  const parts = names.slice(at * DEMO_LOOSE_PARTS, (at + 1) * DEMO_LOOSE_PARTS);
+  const lines = [
+    ...parts.map((name, index) => {
+      const qty = index + 2;
+      const unitRp = 85_000 * (index + 1);
+      return {
+        text: demoShorthand(name),
+        qty,
+        unitRp,
+        lineRp: qty * unitRp,
+        sure: !(at === 0 && index === 1),
+      };
+    }),
+    ...(at === 0
+      ? [{ text: 'kabel data type c 1m', qty: 10, unitRp: 8_000, lineRp: 80_000, sure: true }]
+      : []),
+  ].map((line, index) => ({ ...line, top: DEMO_LINE_Y + index * DEMO_LINE_STEP - 5 }));
+  return {
+    reading: {
+      supplier: at === 0 ? 'Sumber Jaya Sparepart' : null,
+      number: at === 0 ? 'SJ-0207' : null,
+      date: null,
+      lines,
+      totalRp: lines.reduce((sum, line) => sum + line.lineRp, 0),
+      discountRp: null,
+      shippingRp: null,
+    },
+    lineChecks: lines.map(() => true),
+    totalCheck: true,
+  };
 }
 
 /** A demo nota page drawn as the paper would look, so the screens have a page to show. */

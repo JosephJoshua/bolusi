@@ -1290,7 +1290,7 @@
         "cashCount": "Hitung kas",
         "kas": "Catatan Kas",
         "count": "Hitung stok",
-        "repriced": "Selisih harga stok minus",
+        "repriced": "Selisih harga beli",
         "lost": "Hilang di Kiriman",
         "found": "Ditemukan lagi",
         "credit": "Kredit supplier"
@@ -1403,5 +1403,116 @@
     "refusedTitle": "Permintaan ditolak",
     "refusedBody": "Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.",
     "startAgain": "Mulai lagi"
+  },
+  "chat": {
+    "title": "Chat",
+    "search": "Cari nama atau grup",
+    "new": "Chat baru",
+    "newGroup": "Grup baru",
+    "you": "Anda",
+    "storeKind": "Semua karyawan toko",
+    "members": "{count} anggota",
+    "ownerReads": "Pemilik dapat membaca chat ini.",
+    "empty": {
+      "title": "Belum ada chat",
+      "body": "Mulai chat dengan rekan kerja Anda.",
+      "none": "Belum ada pesan. Sapa lebih dulu."
+    },
+    "needsInternet": "Chat dibuka setelah perangkat terhubung internet.",
+    "preview": {
+      "mine": "Anda: {text}",
+      "other": "{name}: {text}"
+    },
+    "deleted": "Pesan dihapus",
+    "edited": "Diedit",
+    "event": {
+      "created": "{name} membuat grup ini",
+      "renamed": "{name} mengganti nama grup menjadi “{title}”",
+      "added": "{name} menambahkan {people}",
+      "removed": "{name} mengeluarkan {person}",
+      "left": "{name} keluar dari grup"
+    },
+    "day": {
+      "today": "Hari ini",
+      "yesterday": "Kemarin"
+    },
+    "composer": {
+      "field": "Pesan",
+      "placeholder": "Tulis pesan",
+      "send": "Kirim"
+    },
+    "tick": {
+      "waiting": "Menunggu dikirim",
+      "sent": "Terkirim",
+      "read": "Dibaca",
+      "refused": "Pesan tidak terkirim"
+    },
+    "refused": {
+      "notMember": "Anda bukan anggota chat ini lagi.",
+      "notFound": "Pesan yang dibalas sudah tidak ada.",
+      "notAllowed": "Anda tidak diizinkan melakukan ini.",
+      "unknownPerson": "Orang ini sudah tidak aktif.",
+      "editWindowClosed": "Pesan hanya dapat diubah dalam 15 menit setelah dikirim.",
+      "deleted": "Pesan ini sudah dihapus."
+    },
+    "retry": "Kirim ulang",
+    "discard": "Buang",
+    "waitingNote": "{count} pesan menunggu internet",
+    "older": "Lihat pesan sebelumnya",
+    "action": {
+      "reply": "Balas",
+      "edit": "Ubah",
+      "delete": "Hapus pesan",
+      "copy": "Salin",
+      "history": "Lihat sebelum diedit"
+    },
+    "replyingTo": "Membalas {name}",
+    "editing": "Mengubah pesan",
+    "stopReply": "Tutup balasan",
+    "delete": {
+      "title": "Hapus pesan ini?",
+      "body": "Semua orang akan melihat “Pesan dihapus”.",
+      "confirm": "Hapus pesan"
+    },
+    "versions": {
+      "title": "Sebelum diedit",
+      "failed": "Riwayat belum dapat dibuka. Coba lagi."
+    },
+    "pick": {
+      "title": "Chat baru",
+      "search": "Cari nama atau toko",
+      "empty": "Tidak ada nama yang cocok."
+    },
+    "group": {
+      "title": "Grup baru",
+      "name": "Nama grup",
+      "namePlaceholder": "Contoh: Teknisi Sorong",
+      "people": "Anggota",
+      "create": "Buat grup",
+      "needName": "Tulis nama grup terlebih dahulu.",
+      "needPeople": "Pilih minimal satu orang.",
+      "info": "Info grup",
+      "rename": "Ganti nama",
+      "add": "Tambah anggota",
+      "admin": "Admin",
+      "remove": "Keluarkan",
+      "leave": "Keluar dari grup",
+      "leaveConfirm": {
+        "title": "Keluar dari grup ini?",
+        "body": "Anda tidak lagi menerima pesan grup ini.",
+        "confirm": "Keluar"
+      },
+      "removeConfirm": {
+        "title": "Keluarkan {name}?",
+        "body": "{name} tidak lagi dapat membaca grup ini.",
+        "confirm": "Keluarkan"
+      }
+    },
+    "unread": "{count} pesan belum dibaca",
+    "allStores": "Semua toko",
+    "pickOne": "Pilih chat untuk membukanya.",
+    "more": "Pilihan pesan",
+    "picked": "{count} orang dipilih",
+    "retryPlain": "Kirim tanpa balasan"
   }
 }

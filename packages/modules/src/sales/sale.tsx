@@ -113,6 +113,8 @@ export interface Sale {
   /** The category the customer buys at, Umum's until the list loads. */
   readonly categoryId: string | null;
   readonly categoryName: string;
+  /** Whoever is selling may set sell prices themselves: an item with no price says where. */
+  readonly setsPrices: boolean;
   /** More than Umum on the list: only then is the category worth showing. */
   readonly hasCategories: boolean;
   readonly lines: readonly PricedLine[];
@@ -834,6 +836,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     },
     categoryId,
     categoryName: category === null ? '' : categoryName(category),
+    setsPrices: runtime.hasPermission(SALES_PERMISSION.setPrices),
     hasCategories: categoryRows.length > 1,
     lines,
     gross,

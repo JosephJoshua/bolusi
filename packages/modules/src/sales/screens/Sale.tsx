@@ -1259,7 +1259,12 @@ function CheckoutStep({
               )}
               {line.unitPrice === null ? (
                 <Text style={styles.warning}>
-                  {tsales('sales.checkout.noPrice', { category: sale.categoryName })}
+                  {tsales(
+                    sale.setsPrices ? 'sales.checkout.noPriceOwn' : 'sales.checkout.noPrice',
+                    {
+                      category: sale.categoryName,
+                    },
+                  )}
                 </Text>
               ) : null}
               {line.onHand !== null && overStock(line) ? (

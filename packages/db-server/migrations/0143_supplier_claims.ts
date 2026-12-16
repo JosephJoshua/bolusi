@@ -1,4 +1,4 @@
-// Supplier warranty claims (owner decision 2026-12-16). Mirrors client migration 104.
+// Supplier warranty claims (owner decision 2026-12-16). Mirrors client migration 106.
 // - Why parts went into Rusak (`inventory_movements.rusak_cause`): a supplier's fault, which the
 //   store may claim back, or the store's own. Null for every other movement and for moves made
 //   before the cause was asked.

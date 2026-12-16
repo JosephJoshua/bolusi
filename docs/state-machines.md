@@ -7,20 +7,21 @@ page says where to look and what the shop sees.
 
 ## How a state is decided
 
-| Record                  | State held as                                | Offered on screen by                         | Shared with the rule?                                       |
-| ----------------------- | -------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------- |
-| Servisan                | `outcome` × `location` columns               | `ticketActions` (`repair/flows.ts`)          | Yes (`repair/machine.ts`)                                   |
-| Price line              | `status` column                              | `ticketActions` (`decidePrice`)              | No                                                          |
-| Approval request        | `status` column, `closed` derived on read    | `approvals/queries.ts`                       | Yes (`requireWaiting`, `basis`)                             |
-| Supplier order          | `status` + stage folded from deliveries      | `orderActions(orderStage)`                   | Yes                                                         |
-| Supplier bill / payment | `status` / `voidedAt`; balances folded       | `payments/balances.ts`                       | Yes                                                         |
-| Supplier return         | folded from settlements (`returns/state.ts`) | `ReturnState.lines[].open`                   | Yes                                                         |
-| Transfer                | folded (`transfers/state.ts`)                | `transferActions`                            | Yes                                                         |
-| Stock opname            | `stage` column                               | `opnameOpen`, `takesCountAt`, `view.ts`      | Yes                                                         |
-| Sale                    | `settledAt`, `cancelledAt`                   | `saleAllows(saleStage)` (`sales/machine.ts`) | Yes                                                         |
-| Money entry             | `voidedBy`, `checkedOutcome`                 | Kas screens (`voidable`)                     | Cash moves and payouts: `cashMoveLock`, `countSettledSince` |
-| QRIS charge             | server table (`apps/server/src/qris`)        | `qris-hooks.tsx`                             | Server only                                                 |
-| Op sync, sync loop      | `packages/core/src/state-machines`           | sync status screen                           | Explicit tables with parity tests                           |
+| Record                  | State held as                                | Offered on screen by                         | Shared with the rule?                                   |
+| ----------------------- | -------------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
+| Servisan                | `outcome` × `location` columns               | `ticketActions` (`repair/flows.ts`)          | Yes (`repair/machine.ts`)                               |
+| Price line              | `status` column                              | `ticketActions` (`decidePrice`)              | No                                                      |
+| Approval request        | `status` column, `closed` derived on read    | `approvals/queries.ts`                       | Yes (`requireWaiting`, `basis`)                         |
+| Supplier order          | `status` + stage folded from deliveries      | `orderActions(orderStage)`                   | Yes                                                     |
+| Supplier bill / payment | `status` / `voidedAt`; balances folded       | `payments/balances.ts`                       | Yes                                                     |
+| Supplier return         | folded from settlements (`returns/state.ts`) | `ReturnState.lines[].open`                   | Yes                                                     |
+| Transfer                | folded (`transfers/state.ts`)                | `transferActions`                            | Yes                                                     |
+| Stock opname            | `stage` column                               | `opnameOpen`, `takesCountAt`, `view.ts`      | Yes                                                     |
+| Sale                    | `settledAt`, `cancelledAt`                   | `saleAllows(saleStage)` (`sales/machine.ts`) | Yes                                                     |
+| Money entry             | `voidedBy`, `checkedOutcome`                 | Kas screens (`voidable`)                     | Cash moves: `cashMoveLock`; payments: `paymentVoidLock` |
+| Kasbon, repayment, pay  | `voidedAt`; balance folded                   | `kasbonLines`, `payoutUndo`, opening kit     | Yes (`pay/machine.ts`)                                  |
+| QRIS charge             | server table (`apps/server/src/qris`)        | `qris-hooks.tsx`                             | Server only                                             |
+| Op sync, sync loop      | `packages/core/src/state-machines`           | sync status screen                           | Explicit tables with parity tests                       |
 
 Where a fold is shared, a screen cannot offer what the server refuses. The
 servisan's steps are one typed table, `repair/machine.ts` (`stepRefusal`): the
@@ -29,6 +30,13 @@ approval asks and the demo runtime offer through it. Who may take a step
 (permissions, limits, the holder) and facts in other records (photos, the
 ledger) stay with the rule. `test/repair-flows.test.ts` still walks every role
 and state both ways.
+
+Cancelling pay records is one table too, `pay/machine.ts` (`payCancelRefusal`):
+a kasbon only while all of it is still owed, an installment only with its
+payout, never a write-off, payouts newest first, and nothing whose drawer was
+counted and settled after it. A payment in Kas stays once its money went back
+or its Titipan was spent (`paymentVoidLock`); the rows carry the lock as
+`voidLock`, so Kas hides Batalkan where the server would refuse.
 
 ## Servisan
 

@@ -54,6 +54,18 @@ export interface AuthSessions {
   userId: string;
 }
 
+export interface ChatCache {
+  body: string;
+  updatedAt: number;
+  userId: string | null;
+}
+
+export interface ChatCacheConversations {
+  body: string;
+  conversationId: string;
+  userId: string;
+}
+
 export interface Conflicts {
   acknowledgedAt: number | null;
   acknowledgedBy: string | null;
@@ -585,6 +597,21 @@ export interface PayBpjsTerms {
   tenantId: string;
   userId: string;
   wage: number | null;
+}
+
+export interface PayLeaves {
+  createdAt: number;
+  createdBy: string;
+  fromDay: string;
+  id: string | null;
+  kind: string;
+  note: string | null;
+  storeId: string;
+  tenantId: string;
+  toDay: string;
+  userId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
 }
 
 export interface PayPayouts {
@@ -1564,6 +1591,8 @@ export interface DB {
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
+  chatCache: ChatCache;
+  chatCacheConversations: ChatCacheConversations;
   conflicts: Conflicts;
   deviceRegistry: DeviceRegistry;
   inventoryCategories: InventoryCategories;
@@ -1604,6 +1633,7 @@ export interface DB {
   payAttendance: PayAttendance;
   payBpjsSettings: PayBpjsSettings;
   payBpjsTerms: PayBpjsTerms;
+  payLeaves: PayLeaves;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
   payStoreAttendance: PayStoreAttendance;

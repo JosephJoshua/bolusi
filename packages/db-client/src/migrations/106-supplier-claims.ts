@@ -1,12 +1,12 @@
-// Client migration 104 — supplier warranty claims (owner decision 2026-12-16): why parts went into
+// Client migration 106 — supplier warranty claims (owner decision 2026-12-16): why parts went into
 // Rusak, how long a supplier (or one part) is covered, and how a return travels with what its
 // shipping cost. What is claimable is worked out on read; nothing of it is stored.
 //
-// Mirrors server migration 0140.
+// Mirrors server migration 0143.
 import type { ClientMigration } from './types.js';
 
 export const supplierClaimsMigration: ClientMigration = {
-  version: 104,
+  version: 106,
   name: 'supplier_claims',
   statements: [
     `ALTER TABLE inventory_movements ADD COLUMN rusak_cause TEXT`,

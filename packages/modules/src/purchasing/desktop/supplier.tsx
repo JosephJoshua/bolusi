@@ -495,7 +495,8 @@ function supplierColumns(): ColumnDef<SupplierRow, unknown>[] {
       header: tp('purchasing.supplier.name'),
       meta: { track: 'minmax(180px, 2fr)' },
       cell: ({ row: { original: row } }) => (
-        <OverflowText text={row.name} className="text-body font-semibold text-text" />
+        // A supplier's whole name ("CV Maju Jaya Elektronik Papua") wraps once before it is cut.
+        <OverflowText text={row.name} lines={2} className="text-body font-semibold text-text" />
       ),
     },
     {

@@ -23,7 +23,15 @@ import { useListFilterStep } from '../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { RestockStep } from './RestockStep.js';
-import { EMPTY_ORDER, addLine, draftChanged, draftOf, type OrderDraft } from '../order-form.js';
+import {
+  EMPTY_ORDER,
+  addLine,
+  draftChanged,
+  draftOf,
+  fromNota,
+  type OrderDraft,
+} from '../order-form.js';
+import { fillOrderFromNota, useNotaOrderOffered } from '../nota-order-fill.js';
 import type { OrderDetailRow, ReceiptCostRow, ReceiptRow, SupplierRow } from '../queries.js';
 import {
   EMPTY_BILL,
@@ -49,6 +57,7 @@ import { overReturnFor } from '../over-orders.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
 import { PartForm } from '../../inventory/screens/PartForm.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
+import { NotaOrderStep } from './NotaOrderStep.js';
 import { OrderForm } from './OrderForm.js';
 import { OrderList } from './OrderList.js';
 import { ReceiveStep } from './ReceiveStep.js';
@@ -114,6 +123,8 @@ type View =
     }
   | { readonly kind: 'form' }
   | { readonly kind: 'pick' }
+  /** "Isi dari foto nota": the nota's pages read into the order being written. */
+  | { readonly kind: 'formNota' }
   /** A part searched for and not on the list: added to it, then to the order. */
   | { readonly kind: 'newPart'; readonly name: string }
   | { readonly kind: 'formSupplier' }
@@ -220,6 +231,7 @@ export function PurchasingSurface({
   const [fromSupplier, setFromSupplier] = useState<string | null>(null);
   const inventory = useInventoryRuntime();
   const runtime = usePurchasingRuntime();
+  const notaOffered = useNotaOrderOffered();
   const toast = useToast();
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
@@ -364,6 +376,7 @@ export function PurchasingSurface({
           return;
         }
         case 'pick':
+        case 'formNota':
         case 'formSupplier':
         case 'formSupplierPick':
           setView({ kind: 'form' });
@@ -899,13 +912,42 @@ export function PurchasingSurface({
             onPickPart={() => setView({ kind: 'pick' })}
             onAddSupplier={() => setView({ kind: 'formSupplier' })}
             onPickSupplier={() => setView({ kind: 'formSupplierPick' })}
+            onFromNota={
+              notaOffered && writing?.orderId === undefined
+                ? () => setView({ kind: 'formNota' })
+                : undefined
+            }
             onDone={(orderId, placed) => {
               setWriting(null);
+              if (placed && fromNota(draft)) {
+                // Read from a nota, its goods are here: straight on to Terima barang, on its pages.
+                void runtime.query('getOrder', { orderId }).then(
+                  (page) => {
+                    const order = page.rows[0];
+                    if (order === undefined) openOrder(orderId, 'purchasing.done.placed');
+                    else setView({ kind: 'receive', order });
+                  },
+                  () => openOrder(orderId, 'purchasing.done.placed'),
+                );
+                return;
+              }
               openOrder(orderId, placed ? 'purchasing.done.placed' : 'purchasing.done.drafted');
             }}
             onCancel={closeForm}
             dirty={writing !== null && draftChanged(draft, writing.from)}
             onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'formNota':
+        return (
+          <NotaOrderStep
+            chrome={chrome}
+            supplierId={draft.supplierId}
+            onDone={(nota) => {
+              setDraft((now) => fillOrderFromNota(now, nota));
+              setView({ kind: 'form' });
+            }}
+            onCancel={() => setView({ kind: 'form' })}
           />
         );
       case 'pick':

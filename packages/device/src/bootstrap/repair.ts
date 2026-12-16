@@ -24,6 +24,7 @@ import {
   REPAIR_TICKET_ENTITY,
   catalogModelSearch,
   tn,
+  type PriceListReadOutcome,
 } from '@bolusi/modules/repair';
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
@@ -118,6 +119,9 @@ export function createSessionRepairRuntime(deps: {
   /** Other stores' stock read live for a user (`ai-transport.ts`); absent ⇒ none is shown. */
   readonly stockElsewhere?:
     ((userId: string) => NonNullable<InventoryRuntime['stockElsewhere']>) | undefined;
+  /** The server's price-list reader for a user (`ai-transport.ts`); absent ⇒ none is read. */
+  readonly readPriceList?:
+    ((userId: string) => (mediaId: string) => Promise<PriceListReadOutcome>) | undefined;
   /** The server's receipt reader for a user (`ai-transport.ts`); absent ⇒ no receipt is read. */
   readonly readReceipt?: ((userId: string) => ReceiptReader) | undefined;
   /** The server's order reader for a user (`ai-transport.ts`); absent ⇒ no order is read. */
@@ -207,6 +211,7 @@ export function createSessionRepairRuntime(deps: {
     // approval PIN, which the prompt this runtime's commands use asks for.
     qris: qrisPort === undefined ? undefined : askingDecision(qrisPort, askDecision),
     readReceipt: deps.readReceipt?.(identity.userId),
+    readPriceList: deps.readPriceList?.(identity.userId),
     readOrder: deps.readOrder?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,

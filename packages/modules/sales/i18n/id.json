@@ -201,6 +201,7 @@
     "total": "Total",
     "payment": "Dibayar dengan",
     "noPrice": "Belum ada harga {category}. Minta pemilik mengisinya di Barang.",
+    "noPriceOwn": "Belum ada harga {category}. Isi harganya di Barang.",
     "qtyTimes": "{qty} × {price}",
     "qtyLocked": "Jumlah {qty}",
     "lockedPaid": "Isi keranjang tidak dapat diubah setelah dibayar.",

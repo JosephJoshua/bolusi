@@ -249,7 +249,11 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
                 ready === null
                   ? null
                   : listDownload(
-                      paySheet(`${tpay('pay.place.title')} · ${monthText(ready.month)}`, can.view),
+                      paySheet(
+                        `${tpay('pay.place.title')} · ${monthText(ready.month)}`,
+                        can.view,
+                        can.kasbon,
+                      ),
                       () => Promise.resolve(rows),
                     )
               }
@@ -449,6 +453,11 @@ function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[
                 },
               ] satisfies Column[])
             : []),
+        ] satisfies Column[])
+      : []),
+    // Kasbon, only for who sees it: a bookkeeper's jabatan may see salaries without it, and holds none.
+    ...(can.view && can.kasbon
+      ? ([
           {
             id: 'deduction',
             accessorFn: (row) => rowFigures(row)?.deduction ?? -1,
@@ -461,28 +470,32 @@ function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[
           },
         ] satisfies Column[])
       : []),
-    {
-      id: 'kasbon',
-      accessorFn: (row) => row.kasbon?.balance ?? 0,
-      header: tpay('pay.desk.col.kasbon'),
-      // Not part of this month's sum, so the first to give way.
-      meta: { track: 'minmax(130px, 1fr)', align: 'end', fold: 1 },
-      cell: ({ row: { original: row } }) => {
-        const balance = row.kasbon?.balance ?? 0;
-        if (balance >= 0) return money(balance === 0 ? null : balance);
-        return (
-          <span
-            className="flex flex-col items-end"
-            data-testid={`pay.desk.table.overpaid.${row.person.id}`}
-          >
-            {money(-balance)}
-            <span className="whitespace-nowrap text-small text-text-muted">
-              {tpay('pay.desk.overpaid')}
-            </span>
-          </span>
-        );
-      },
-    },
+    ...(can.kasbon
+      ? ([
+          {
+            id: 'kasbon',
+            accessorFn: (row) => row.kasbon?.balance ?? 0,
+            header: tpay('pay.desk.col.kasbon'),
+            // Not part of this month's sum, so the first to give way.
+            meta: { track: 'minmax(130px, 1fr)', align: 'end', fold: 1 },
+            cell: ({ row: { original: row } }) => {
+              const balance = row.kasbon?.balance ?? 0;
+              if (balance >= 0) return money(balance === 0 ? null : balance);
+              return (
+                <span
+                  className="flex flex-col items-end"
+                  data-testid={`pay.desk.table.overpaid.${row.person.id}`}
+                >
+                  {money(-balance)}
+                  <span className="whitespace-nowrap text-small text-text-muted">
+                    {tpay('pay.desk.overpaid')}
+                  </span>
+                </span>
+              );
+            },
+          },
+        ] satisfies Column[])
+      : []),
     ...(can.view
       ? ([
           {
@@ -495,9 +508,17 @@ function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[
                 className="flex justify-end"
                 data-testid={`pay.desk.table.toPay.${row.person.id}`}
               >
-                <span className="tabular whitespace-nowrap text-body font-semibold text-text">
-                  {takeHome(row) === null ? '–' : formatMoney(takeHome(row)!)}
-                </span>
+                {takeHome(row) === null && row.terms !== null && row.kasbon === null ? (
+                  // Who does not see kasbon cannot know the installment that comes off it: the
+                  // figure shows once the month is paid.
+                  <span className="whitespace-nowrap text-body text-text-muted">
+                    {tpay('pay.person.unpaid')}
+                  </span>
+                ) : (
+                  <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                    {takeHome(row) === null ? '–' : formatMoney(takeHome(row)!)}
+                  </span>
+                )}
               </span>
             ),
           },

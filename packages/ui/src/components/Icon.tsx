@@ -214,6 +214,16 @@ export const ICON_GLYPHS = Object.freeze({
   storeFault: 'store-alert-outline',
   /** How a parcel travels: the courier and resi of a supplier return. */
   shipping: 'truck-delivery-outline',
+  /** Chat: the place where staff write to each other. */
+  chat: 'message-text-outline',
+  /** Chat: a message everyone it was for has read. (`check` is sent, `pending` is waiting.) */
+  read: 'check-all',
+  /** Chat: answer a message. */
+  reply: 'reply-outline',
+  /** Chat: copy a message's text. */
+  copy: 'content-copy',
+  /** Chat: leave a group. */
+  leave: 'logout',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;
