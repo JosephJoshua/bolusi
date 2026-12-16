@@ -49,6 +49,8 @@ export interface ChatMessageStepContext {
   readonly edited: boolean;
   /** How long ago it was sent, in ms. */
   readonly age: number;
+  /** It is a voice note: said, not written, so it has no text to copy or to change. */
+  readonly voice: boolean;
 }
 
 /**
@@ -60,6 +62,9 @@ export function chatMessageStep(
   step: ChatMessageStep,
   context: ChatMessageStepContext,
 ): ChatRefusal | 'impossible' | null {
+  if (context.voice && (step === 'copy' || step === 'edit' || step === 'history')) {
+    return 'impossible';
+  }
   switch (stage) {
     case 'note':
       return 'impossible';

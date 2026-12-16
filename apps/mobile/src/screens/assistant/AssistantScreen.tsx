@@ -57,6 +57,7 @@ import {
   Text,
   TextButton,
   ToggleChip,
+  VoicePanel as SharedVoicePanel,
   color,
   numeric,
   radius,
@@ -439,62 +440,23 @@ function Conversation({
 /** The microphone listening, then its words being written down: in place of the question field. */
 function VoicePanel({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Element {
   const level = useVoiceLevel(voice);
-  const recording = voice.state.kind === 'recording';
   return (
-    <View style={styles.voice} testID="assistant-voice" accessibilityLiveRegion="polite">
-      <View style={styles.voiceStatus}>
-        {recording ? (
-          <View style={styles.voiceMark}>
-            {/* The halo grows with the voice the microphone hears. */}
-            <View style={[styles.voiceHalo, { transform: [{ scale: 1 + level * 1.4 }] }]} />
-            <View style={styles.voiceDot} />
-          </View>
-        ) : (
-          <ActivityIndicator color={color.primary} />
-        )}
-        <View style={styles.voiceWords}>
-          <Text style={styles.voiceTitle} testID={`assistant-voice-${voice.state.kind}`}>
-            {voice.state.kind === 'recording'
-              ? voiceListening(voice.state.seconds)
-              : voice.state.kind === 'writing'
-                ? t('auth.assistant.voice.writing')
-                : t('auth.assistant.voice.speak')}
-          </Text>
-          {recording ? (
-            <Text style={styles.voiceLimit}>{t('auth.assistant.voice.limit')}</Text>
-          ) : null}
-        </View>
-        {recording ? null : (
-          <TextButton
-            label={t('auth.assistant.voice.cancel')}
-            onPress={voice.cancel}
-            edge="end"
-            testID="assistant-voice-cancel"
-          />
-        )}
-      </View>
-      {recording ? (
-        <View style={styles.voiceActions}>
-          <View style={styles.voiceAction}>
-            <Button
-              label={t('auth.assistant.voice.cancel')}
-              variant="secondary"
-              onPress={voice.cancel}
-              fill
-              testID="assistant-voice-cancel"
-            />
-          </View>
-          <View style={styles.voiceAction}>
-            <Button
-              label={t('auth.assistant.voice.done')}
-              onPress={voice.finish}
-              fill
-              testID="assistant-voice-done"
-            />
-          </View>
-        </View>
-      ) : null}
-    </View>
+    <SharedVoicePanel
+      recording={voice.state.kind === 'recording'}
+      level={level}
+      state={voice.state.kind}
+      title={
+        voice.state.kind === 'recording'
+          ? voiceListening(voice.state.seconds)
+          : voice.state.kind === 'writing'
+            ? t('auth.assistant.voice.writing')
+            : t('auth.assistant.voice.speak')
+      }
+      hint={t('auth.assistant.voice.limit')}
+      cancel={{ label: t('auth.assistant.voice.cancel'), onPress: voice.cancel }}
+      done={{ label: t('auth.assistant.voice.done'), onPress: voice.finish }}
+      testID="assistant-voice"
+    />
   );
 }
 
@@ -1012,28 +974,6 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
     marginBottom: space.sm,
   },
-  voice: {
-    gap: space.md,
-    padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: color.surfaceAlt,
-  },
-  voiceStatus: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  voiceMark: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  voiceHalo: {
-    position: 'absolute',
-    width: 14,
-    height: 14,
-    borderRadius: radius.full,
-    backgroundColor: color.danger,
-    opacity: 0.25,
-  },
-  voiceDot: { width: 14, height: 14, borderRadius: radius.full, backgroundColor: color.danger },
-  voiceWords: { flex: 1, gap: space.xs },
-  voiceTitle: { ...type.bodyBold, color: color.text },
-  voiceLimit: { ...type.caption, color: color.textMuted },
-  voiceActions: { flexDirection: 'row', gap: space.sm },
-  voiceAction: { flex: 1 },
   welcome: { alignItems: 'center', gap: space.md, paddingTop: space.md },
   welcomeIcon: {
     width: touch.min,

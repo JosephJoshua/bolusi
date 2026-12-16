@@ -140,3 +140,47 @@ test('photos go out with a message, show in its bubble and open whole', async ({
   await page.waitForTimeout(600);
   await shoot(page, 'photo-sent');
 });
+
+test('a voice note is recorded in place of the field, sent, and played from its bubble', async ({
+  page,
+}) => {
+  await open(page, 'group');
+  // Eko's note: a play button, a line and its length.
+  await expect(page.getByRole('button', { name: 'Putar pesan suara' }).first()).toBeVisible();
+  await expect(page.getByTestId('chat-room').first()).toContainText('7 detik');
+  await shoot(page, 'voice');
+
+  await page.getByRole('button', { name: 'Putar pesan suara' }).first().click();
+  await expect(page.getByRole('button', { name: 'Jeda' }).first()).toBeVisible();
+  await shoot(page, 'voice-playing');
+  await page.getByRole('button', { name: 'Jeda' }).first().click();
+  await expect(page.getByRole('button', { name: 'Jeda' })).toHaveCount(0);
+
+  // With nothing typed the round button is the microphone; typing turns it back into send.
+  await tap(page, 'chat-composer.speak');
+  await expect(page.getByTestId('chat-voice-recording').first()).toContainText('Merekam');
+  await page.waitForTimeout(1200);
+  await shoot(page, 'voice-recording');
+  await tap(page, 'chat-voice-cancel');
+  await expect(page.getByTestId('chat-voice')).toHaveCount(0);
+  await expect(page.getByTestId('chat-tick-waiting')).toHaveCount(0);
+
+  await tap(page, 'chat-composer.speak');
+  await page.waitForTimeout(1200);
+  await tap(page, 'chat-voice-done');
+  await expect(page.getByTestId('chat-voice')).toHaveCount(0);
+  await expect(page.getByTestId('chat-tick-waiting').last()).toBeVisible();
+  await page.waitForTimeout(600);
+  await shoot(page, 'voice-sent');
+
+  // A pressed voice note offers no copy and no edit.
+  await page
+    .getByRole('button', { name: /Eko Prasetyo, Pesan suara/ })
+    .last()
+    .click();
+  await expect(page.getByTestId('chat-actions').first()).toBeVisible();
+  await expect(page.getByTestId('chat-action-reply').first()).toBeVisible();
+  await expect(page.getByTestId('chat-action-copy')).toHaveCount(0);
+  await expect(page.getByTestId('chat-action-edit')).toHaveCount(0);
+  await shoot(page, 'voice-actions');
+});

@@ -10,7 +10,12 @@
 // chunk-PUT rate limit 600/min/device, others 120/min/device.
 import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { isVideoMime, MEDIA_READ_HEADER, PERSON_SESSION_HEADER } from '@bolusi/schemas';
+import {
+  isAudioMime,
+  isVideoMime,
+  MEDIA_READ_HEADER,
+  PERSON_SESSION_HEADER,
+} from '@bolusi/schemas';
 
 import { personOfSession, worksAt } from '../auth/person-sessions.js';
 import { requireDevice } from '../auth/principal.js';
@@ -29,6 +34,7 @@ import {
   DEVICE_DAILY_UPLOAD_BYTES,
   MEDIA_CHUNK_SIZE,
   MEDIA_MAX_SIZE_BYTES,
+  AUDIO_MAX_SIZE_BYTES,
   VIDEO_MAX_SIZE_BYTES,
   zMediaChunkParam,
   zMediaIdParam,
@@ -288,10 +294,17 @@ export function createMediaRouter(deps: ServerDeps) {
 
           // Media-code semantic checks (NOT VALIDATION_FAILED): allowlist + size cap (api/03 §3.1).
           if (!isAllowedMime(body.mime)) return renderMediaError(c, 'MIME_UNSUPPORTED');
-          // A clip is only ever a `video` item, and a `video` item only ever a clip.
+          // A clip is only ever a `video` item and a voice note only ever an `audio` item, and
+          // neither type holds anything else.
           const video = isVideoMime(body.mime);
+          const audio = isAudioMime(body.mime);
           if (video !== (body.type === 'video')) return renderMediaError(c, 'MIME_UNSUPPORTED');
-          const cap = video ? VIDEO_MAX_SIZE_BYTES : MEDIA_MAX_SIZE_BYTES;
+          if (audio !== (body.type === 'audio')) return renderMediaError(c, 'MIME_UNSUPPORTED');
+          const cap = video
+            ? VIDEO_MAX_SIZE_BYTES
+            : audio
+              ? AUDIO_MAX_SIZE_BYTES
+              : MEDIA_MAX_SIZE_BYTES;
           if (body.sizeBytes > cap) return renderMediaError(c, 'MEDIA_TOO_LARGE');
 
           // Clear this tenant's abandoned uploads in a transaction of its own, so neither side's

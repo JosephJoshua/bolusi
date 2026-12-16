@@ -70,6 +70,7 @@ import {
   type TableViewStore,
   type VisitStore,
   type StaffChatPhotos,
+  type StaffChatVoices,
 } from '@bolusi/modules/screen-kit';
 import type { CostPrefill } from '@bolusi/modules/money';
 import {
@@ -111,6 +112,7 @@ import {
   OverflowText,
   Sidebar,
   SidebarToggle,
+  useWebVoiceRecorder,
   type MenuItem,
 } from '@bolusi/ui-web';
 import {
@@ -317,6 +319,11 @@ interface CounterProps {
   readonly assistant?: AssistantControls | undefined;
   /** The person's staff chat; absent where this window cannot reach it. */
   readonly chat?: ChatController | undefined;
+  /**
+   * Keeping and playing voice notes in the chat. The microphone is this window's own unless one is
+   * handed in (the demo's, which hears a made-up voice).
+   */
+  readonly chatVoices?: Omit<StaffChatVoices, 'load'> | undefined;
   /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
   readonly overview?: OverviewControls | undefined;
   /** This PC's unfinished intake, kept across a lock, a restart or a switch to someone else. */
@@ -397,6 +404,7 @@ function CounterPages({
   assistant: assistantHere,
   overview: overviewHere,
   chat,
+  chatVoices,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
   // (the core offers no other action on a visit). Its own devices sell, take servisan and keep the
@@ -437,6 +445,18 @@ function CounterPages({
       load: repair.loadThumbnail,
     }),
     [repair],
+  );
+  const windowRecorder = useWebVoiceRecorder();
+  const chatVoiceKit = useMemo<StaffChatVoices | undefined>(
+    () =>
+      chatVoices === undefined
+        ? undefined
+        : {
+            ...chatVoices,
+            recorder: chatVoices.recorder ?? windowRecorder,
+            load: repair.loadThumbnail,
+          },
+    [chatVoices, repair, windowRecorder],
   );
   const unreadChats = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
     chat === undefined ? 0 : unreadTotal(chat.state()),
@@ -1248,7 +1268,13 @@ function CounterPages({
           }}
         />
       ) : page.kind === 'chat' && chat !== undefined ? (
-        <ChatPage controller={chat} now={Date.now} offline={offline} photos={chatPhotos} />
+        <ChatPage
+          controller={chat}
+          now={Date.now}
+          offline={offline}
+          photos={chatPhotos}
+          voices={chatVoiceKit}
+        />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage
           controls={assistant}

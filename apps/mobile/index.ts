@@ -78,7 +78,7 @@ import {
   expoCameraPermission,
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
-import { useNativeVoiceRecorder } from './src/media/native-voice.js';
+import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { expoGallery } from './src/media/native-gallery.js';
 import { pickSpreadsheet } from './src/media/native-documents.js';
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
@@ -810,6 +810,7 @@ function buildRootProps(): RootProps {
     scanPlatform: createExpoScanPlatform(),
     videoPlatform: createExpoVideoPlatform(),
     useVoiceRecorder: useNativeVoiceRecorder,
+    voiceDeck: createNativeVoiceDeck(),
     cameraPermission: expoCameraPermission,
     localeStore: fileLocaleStore,
     // Synchronous, so the splash lets go on this frame even while loading keeps the JS thread busy.

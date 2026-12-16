@@ -14,6 +14,7 @@ import type { SurfaceNav } from '../../navigation/surface.js';
 import { ChatInbox } from './ChatInbox.js';
 import { ChatInfo } from './ChatInfo.js';
 import { ChatPeople } from './ChatPeople.js';
+import type { ChatVoices } from './voice.js';
 import { ChatRoom } from './ChatRoom.js';
 
 export type ChatView =
@@ -51,6 +52,8 @@ export interface ChatHomeProps {
   readonly copyText?: ((text: string) => void) | undefined;
   /** The camera, the gallery and the photos themselves; absent where the device has none. */
   readonly photos?: StaffChatPhotos | undefined;
+  /** The microphone, the player and the voice notes themselves; absent where the device has none. */
+  readonly voices?: ChatVoices | undefined;
   /** Where the place opens (the visual harness); the list otherwise. */
   readonly initialView?: ChatView | undefined;
 }
@@ -64,6 +67,7 @@ export function ChatHome({
   onRegisterSurfaceNav,
   copyText,
   photos,
+  voices,
   initialView = INBOX,
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
@@ -121,6 +125,7 @@ export function ChatHome({
           onInfo={() => setView({ kind: 'info', id: view.id })}
           copyText={copyText}
           photos={photos}
+          voices={voices}
         />
       );
     case 'pick':

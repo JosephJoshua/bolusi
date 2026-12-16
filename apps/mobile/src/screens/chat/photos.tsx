@@ -5,7 +5,7 @@
 import { t } from '@bolusi/i18n';
 import { useStaffChatPhoto, type ThumbnailLoader } from '@bolusi/modules/screen-kit';
 import { ThumbnailView } from '@bolusi/modules/repair/screens';
-import type { ChatAttachment } from '@bolusi/schemas';
+import type { ChatPhoto as ChatPhotoItem } from '@bolusi/schemas';
 import { Text, color, radius, space, type } from '@bolusi/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -16,7 +16,7 @@ export function ChatPhoto({
   full = false,
   testID,
 }: {
-  readonly photo: ChatAttachment;
+  readonly photo: ChatPhotoItem;
   readonly load: ThumbnailLoader;
   /** The whole photo, uncropped, filling its parent (the viewer). */
   readonly full?: boolean;
@@ -36,7 +36,7 @@ export function ChatPhotoGrid({
   onLongPress,
   testID,
 }: {
-  readonly photos: readonly ChatAttachment[];
+  readonly photos: readonly ChatPhotoItem[];
   readonly load: ThumbnailLoader;
   readonly onOpen: (index: number) => void;
   readonly onLongPress?: (() => void) | undefined;

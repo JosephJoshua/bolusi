@@ -16,6 +16,7 @@ import {
   actionLabel,
   conversationEntries,
   retryLabel,
+  voiceLength,
   conversationSubtitle,
   conversationTitle,
   inboxEntries,
@@ -26,13 +27,15 @@ import { t } from '@bolusi/i18n';
 import {
   useStaffChat,
   useStaffChatRoom,
+  useVoiceLevel,
   type StaffChatPhotoSource,
   type StaffChatPhotos,
   type StaffChatRoom,
   type StaffChatTarget,
+  type StaffChatVoices,
   type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
-import { CHAT_BODY_MAX, type ChatAttachment } from '@bolusi/schemas';
+import { CHAT_BODY_MAX, type ChatPhoto as ChatAttachment } from '@bolusi/schemas';
 import {
   Banner,
   Button,
@@ -45,6 +48,7 @@ import {
   SearchField,
   Spinner,
   StatePanel,
+  VoiceBar,
   type MenuItem,
 } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
@@ -73,7 +77,13 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { GroupInfoDialog, PeopleDialog, VersionsDialog, type PeopleStep } from './ChatDialogs.js';
-import { ChatFaceMark, MessagePhotos, MessagePhotoViewer, StagedPhoto } from './parts.js';
+import {
+  ChatFaceMark,
+  MessagePhotos,
+  MessagePhotoViewer,
+  MessageVoice,
+  StagedPhoto,
+} from './parts.js';
 
 const TEST_ID = 'desktop.chat';
 
@@ -88,6 +98,8 @@ export interface ChatPageProps {
   readonly initialOpen?: string | undefined;
   /** The camera, this PC's pictures and the photos themselves; absent where there are none. */
   readonly photos?: StaffChatPhotos | undefined;
+  /** The microphone, the player and the voice notes themselves; absent where there are none. */
+  readonly voices?: StaffChatVoices | undefined;
 }
 
 const TICK_ICON: Record<ChatTick, LucideIcon> = {
@@ -117,6 +129,7 @@ export function ChatPage({
   offline,
   initialOpen,
   photos,
+  voices,
 }: ChatPageProps): React.JSX.Element {
   const state = useStaffChat(controller);
   const at = now();
@@ -222,6 +235,7 @@ export function ChatPage({
             now={at}
             onInfo={() => setInfoOf(openId)}
             photos={photos}
+            voices={voices}
           />
         )}
       </div>
@@ -350,6 +364,7 @@ function Room({
   now,
   onInfo,
   photos,
+  voices,
 }: {
   readonly controller: ChatController;
   readonly state: ChatState;
@@ -357,6 +372,7 @@ function Room({
   readonly now: number;
   readonly onInfo: () => void;
   readonly photos: StaffChatPhotos | undefined;
+  readonly voices: StaffChatVoices | undefined;
 }): React.JSX.Element | null {
   const names = useMemo(() => namesOf(state), [state]);
   const conversation = conversationsOf(state).get(conversationId);
@@ -378,6 +394,7 @@ function Room({
     }, []),
     capture: photos?.capture,
     pick: photos?.pick,
+    voices,
   });
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
@@ -542,6 +559,7 @@ function Room({
                 actions={lineActions(entry.line, now)}
                 onAct={run}
                 loadPhoto={loadPhoto}
+                voices={voices}
                 onOpenPhoto={openPhoto}
               />
             ),
@@ -591,14 +609,17 @@ function Bubble({
   onAct,
   loadPhoto,
   onOpenPhoto,
+  voices,
 }: {
   readonly entry: MessageEntry;
   readonly actions: readonly ChatLineAction[];
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
   readonly loadPhoto: ThumbnailLoader | undefined;
   readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
+  readonly voices: StaffChatVoices | undefined;
 }): React.JSX.Element {
   const { line } = entry;
+  const hasVoice = line.voice !== null && voices !== undefined;
   const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
   const items: MenuItem[] = actions.map((action) => ({
     key: action,
@@ -646,6 +667,13 @@ function Bubble({
               onOpen={(index) => onOpenPhoto(entry, index)}
             />
           ) : null}
+          {line.voice !== null && voices !== undefined ? (
+            <MessageVoice
+              voice={line.voice}
+              voices={voices}
+              testId={`${TEST_ID}.voice.${line.id}`}
+            />
+          ) : null}
           <span
             className={clsx(
               'flex flex-wrap items-end justify-end gap-x-3 gap-y-0.5',
@@ -659,7 +687,7 @@ function Bubble({
               </span>
             ) : (
               <span className="min-w-0 flex-auto text-body break-words whitespace-pre-wrap text-text">
-                {hasPhotos ? entry.text : entry.said}
+                {hasPhotos || hasVoice ? entry.text : entry.said}
               </span>
             )}
             <span className="flex shrink-0 items-center gap-1 text-small text-text-muted">
@@ -723,6 +751,13 @@ const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: LucideIcon; label: () =
   file: { icon: ImagePlus, label: () => t('auth.chat.photo.computer') },
 };
 
+const VOICE_PROBLEM = {
+  micDenied: 'auth.chat.voice.micDenied',
+  noMic: 'auth.chat.voice.noMic',
+  tooShort: 'auth.chat.voice.tooShort',
+  tooLong: 'auth.chat.voice.tooLong',
+} as const;
+
 function Composer({
   room,
   field,
@@ -733,6 +768,13 @@ function Composer({
   readonly loadPhoto: ThumbnailLoader | undefined;
 }): React.JSX.Element {
   const target = room.editing ?? room.replying;
+  const voiceLevel = useVoiceLevel(room.voice);
+  const voiceTrouble =
+    room.voice.state.kind === 'problem'
+      ? t(VOICE_PROBLEM[room.voice.state.problem])
+      : room.voice.state.kind === 'failed'
+        ? t('auth.chat.voice.notKept')
+        : null;
   const [onlySource, ...otherSources] = room.photoSources;
   const addButton = (
     <IconButton
@@ -801,40 +843,74 @@ function Composer({
             {t('auth.chat.photo.failed')}
           </p>
         ) : null}
-        <ChatComposer
-          ref={field}
-          leading={
-            loadPhoto === undefined ||
-            onlySource === undefined ? undefined : otherSources.length === 0 ? (
-              addButton
-            ) : (
-              <Menu
-                align="start"
-                tooltip={{ label: t('auth.chat.photo.add'), side: 'top' }}
-                trigger={addButton}
-                items={room.photoSources.map((source) => ({
-                  key: source,
-                  label: PHOTO_SOURCE[source].label(),
-                  icon: PHOTO_SOURCE[source].icon,
-                  onSelect: () => room.addPhoto(source),
-                }))}
-              />
-            )
-          }
-          value={room.text}
-          onChange={room.setText}
-          placeholder={t(
-            room.photos.length > 0
-              ? 'auth.chat.composer.caption'
-              : 'auth.chat.composer.placeholder',
-          )}
-          label={t('auth.chat.composer.field')}
-          maxLength={CHAT_BODY_MAX}
-          onSend={room.submit}
-          canSend={room.canSend}
-          send={t('auth.chat.composer.send')}
-          testId={`${TEST_ID}.composer`}
-        />
+        {voiceTrouble === null ? null : (
+          <p className="text-small text-danger" data-testid={`${TEST_ID}.voice.trouble`}>
+            {voiceTrouble}
+          </p>
+        )}
+        {room.voice.busy ? (
+          <VoiceBar
+            recording={room.voice.state.kind === 'recording'}
+            level={voiceLevel}
+            state={room.voice.state.kind}
+            title={
+              room.voice.state.kind === 'recording'
+                ? `${t('auth.chat.voice.recording')} ${voiceLength(room.voice.state.seconds * 1000)}`
+                : room.voice.state.kind === 'writing'
+                  ? t('auth.chat.voice.keeping')
+                  : t('auth.chat.voice.record')
+            }
+            cancel={{ label: t('auth.chat.voice.cancel'), onClick: room.voice.cancel }}
+            done={{ label: t('auth.chat.composer.send'), onClick: room.voice.finish, icon: Send }}
+            testId={`${TEST_ID}.recording`}
+          />
+        ) : (
+          <ChatComposer
+            ref={field}
+            speak={
+              room.canRecord
+                ? {
+                    label: t('auth.chat.voice.record'),
+                    onClick: () => {
+                      room.voice.dismiss();
+                      room.voice.start();
+                    },
+                  }
+                : undefined
+            }
+            leading={
+              loadPhoto === undefined ||
+              onlySource === undefined ? undefined : otherSources.length === 0 ? (
+                addButton
+              ) : (
+                <Menu
+                  align="start"
+                  tooltip={{ label: t('auth.chat.photo.add'), side: 'top' }}
+                  trigger={addButton}
+                  items={room.photoSources.map((source) => ({
+                    key: source,
+                    label: PHOTO_SOURCE[source].label(),
+                    icon: PHOTO_SOURCE[source].icon,
+                    onSelect: () => room.addPhoto(source),
+                  }))}
+                />
+              )
+            }
+            value={room.text}
+            onChange={room.setText}
+            placeholder={t(
+              room.photos.length > 0
+                ? 'auth.chat.composer.caption'
+                : 'auth.chat.composer.placeholder',
+            )}
+            label={t('auth.chat.composer.field')}
+            maxLength={CHAT_BODY_MAX}
+            onSend={room.submit}
+            canSend={room.canSend}
+            send={t('auth.chat.composer.send')}
+            testId={`${TEST_ID}.composer`}
+          />
+        )}
       </div>
     </div>
   );

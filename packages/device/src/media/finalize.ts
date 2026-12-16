@@ -8,7 +8,7 @@
 // rather than as an empty-string SHA-256 the drain would later call `HASH_MISMATCH` ("your evidence
 // rotted"). One home means a fix to that ordering reaches both capture paths.
 import type { MediaFilePort } from '@bolusi/core';
-import type { AnyMediaRef } from '@bolusi/schemas';
+import type { KeptMediaRef } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import type { CaptureIdentity } from './capture.js';
@@ -32,7 +32,7 @@ export interface FinalizeMediaDeps<DB> {
 }
 
 /** What varies between a photo, a signature and a clip: the produced bytes' location and identity. */
-export interface FinalizeMediaInput<R extends AnyMediaRef = AnyMediaRef> {
+export interface FinalizeMediaInput<R extends KeptMediaRef = KeptMediaRef> {
   /** The cache URI the produced bytes already live at (a compressed photo, or a written PNG). */
   readonly sourceUri: string;
   readonly mediaId: string;
@@ -43,13 +43,13 @@ export interface FinalizeMediaInput<R extends AnyMediaRef = AnyMediaRef> {
   readonly location: R['location'];
 }
 
-export interface FinalizedMedia<R extends AnyMediaRef = AnyMediaRef> {
+export interface FinalizedMedia<R extends KeptMediaRef = KeptMediaRef> {
   readonly localPath: string;
   /** The signed ref the command embeds (06 §4). Carries the MEASURED `sha256`/`sizeBytes`. */
   readonly ref: R;
 }
 
-export async function finalizeMediaCapture<DB, R extends AnyMediaRef>(
+export async function finalizeMediaCapture<DB, R extends KeptMediaRef>(
   deps: FinalizeMediaDeps<DB>,
   input: FinalizeMediaInput<R>,
 ): Promise<FinalizedMedia<R>> {

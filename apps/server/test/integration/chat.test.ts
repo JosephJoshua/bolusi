@@ -560,6 +560,96 @@ test('naming a photo another device took opens nothing, and a message must say s
   expect(statuses(empty)).toEqual(['notAllowed', 'notAllowed']);
 });
 
+/** A recorded voice note (WebM by its first bytes), uploaded whole from this device. */
+async function voiceNote(
+  seat: Seat,
+  device: { deviceId: string; token: string },
+  seed: string,
+  declared: { mime: string; type: string } = { mime: 'audio/webm', type: 'audio' },
+): Promise<{ status: number; note: ChatAttachment }> {
+  const bytes = buildImage(900, 'image/jpeg', seed);
+  bytes.set([0x1a, 0x45, 0xdf, 0xa3]);
+  const mediaId = id();
+  const auth = `Bearer ${device.token}`;
+  const init = {
+    sizeBytes: bytes.length,
+    sha256: sha256Hex(bytes),
+    ...declared,
+    metadata: {
+      capturedAt: h.clock.now(),
+      location: null,
+      userId: seat.userId,
+      deviceId: device.deviceId,
+    },
+  };
+  const started = await h.app.request(initReq(mediaId, init, auth));
+  if (started.status === 200) {
+    expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
+    expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(200);
+  }
+  return {
+    status: started.status,
+    note: {
+      kind: 'audio',
+      mediaId,
+      sha256: init.sha256,
+      mime: 'audio/webm',
+      sizeBytes: bytes.length,
+      durationMs: 7000,
+    },
+  };
+}
+
+test('a voice note is a message of its own: heard by the chat, never edited, gone once deleted', async () => {
+  const { deviceA, budi, citra } = await setup();
+  const room = directConversationId(budi.userId, citra.userId);
+  const { status, note } = await voiceNote(budi, deviceA, 'suara');
+  expect(status).toBe(200);
+  const shot = await photo(budi, deviceA, 'foto');
+  const second = (await voiceNote(budi, deviceA, 'suara-2')).note;
+  const messageId = id();
+
+  // Words, a photo or a second note beside it are refused; alone it is taken.
+  const tried = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    send(room, 'dengar ini', id(), [note]),
+    send(room, '', id(), [note, shot]),
+    send(room, '', id(), [note, second]),
+    send(room, '', messageId, [note]),
+  ]);
+  expect(statuses(tried)).toEqual(['ok', 'notAllowed', 'notAllowed', 'notAllowed', 'ok']);
+
+  // The other person gets it with its length and may fetch the file from her own store's device.
+  const hers = await sync(citra, [], { want: [room] });
+  expect(hers.messages.find((m) => m.id === messageId)?.media).toEqual([note]);
+  expect((await open(citra, note.mediaId)).status).toBe(200);
+  // The refused messages named the other note, and nothing opens it.
+  expect((await open(citra, second.mediaId)).status).toBe(404);
+
+  // Said, not written: there is no text to change.
+  const edited = await sync(budi, [{ type: 'message.edit', messageId, body: 'ralat' }]);
+  expect(statuses(edited)).toEqual(['notAllowed']);
+
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect((await open(citra, note.mediaId)).status).toBe(404);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)?.media).toEqual([]);
+});
+
+test('a recording is uploaded only as audio, and audio only as a recording', async () => {
+  const { deviceA, budi } = await setup();
+  // A sound file declared as a photo, and a photo's type given a sound file's kind.
+  expect((await voiceNote(budi, deviceA, 'a', { mime: 'audio/webm', type: 'image' })).status).toBe(
+    422,
+  );
+  expect((await voiceNote(budi, deviceA, 'b', { mime: 'image/jpeg', type: 'audio' })).status).toBe(
+    422,
+  );
+  expect((await voiceNote(budi, deviceA, 'c', { mime: 'audio/ogg', type: 'audio' })).status).toBe(
+    422,
+  );
+});
+
 test('an owner in a browser, with no device to upload from, sends text only', async () => {
   const { p, deviceA, budi } = await setup();
   const shot = await photo(budi, deviceA, 'web');

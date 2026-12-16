@@ -1533,6 +1533,27 @@
       "download": "Simpan foto",
       "gallery": "Pilih dari galeri",
       "computer": "Pilih dari komputer"
+    },
+    "voice": {
+      "name": "Pesan suara",
+      "record": "Rekam pesan suara",
+      "recording": "Merekam",
+      "send": "Kirim pesan suara",
+      "cancel": "Buang",
+      "play": "Putar pesan suara",
+      "pause": "Jeda",
+      "keeping": "Menyimpan rekaman",
+      "micDenied": "Izinkan mikrofon untuk merekam pesan suara.",
+      "noMic": "Mikrofon tidak ditemukan.",
+      "tooShort": "Rekaman terlalu singkat. Coba lagi.",
+      "tooLong": "Rekaman terlalu panjang.",
+      "notKept": "Rekaman tidak dapat disimpan. Coba lagi.",
+      "unavailable": "Pesan suara belum sampai",
+      "mismatch": "Pesan suara rusak",
+      "close": "Tutup",
+      "seconds": "{count} detik",
+      "minutes": "{count} menit",
+      "minutesSeconds": "{minutes} menit {seconds} detik"
     }
   }
 }

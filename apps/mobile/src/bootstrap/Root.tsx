@@ -136,7 +136,10 @@ import {
   type SignatureCapture,
   type VideoCapture,
   type VideoPlayback,
+  type VoiceClip,
+  type VoiceDeck,
   type VoiceRecorder,
+  voicePlaybackOf,
 } from '@bolusi/modules/screen-kit';
 
 /** How often the sync line's age is read again without anything else moving. */
@@ -364,6 +367,8 @@ export interface RootProps {
   readonly videoPlatform?: VideoPlatform | undefined;
   /** The microphone for questions asked out loud (`expo-audio`). `undefined` ⇒ no microphone. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
+  /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
+  readonly voiceDeck?: VoiceDeck | undefined;
   /**
    * The notification permission (Android 13+ POST_NOTIFICATIONS), bound over `expo-notifications` at
    * index.ts. `undefined` ⇒ never asked (tests, web). See `push/permission.ts` for when it asks.
@@ -411,6 +416,7 @@ export function Root({
   scanPlatform,
   videoPlatform,
   useVoiceRecorder,
+  voiceDeck,
   notificationPermission,
   hideSplash,
   checkForUpdate,
@@ -1069,6 +1075,20 @@ export function Root({
   });
   const videoAvailable = videoPlatformFixed !== null;
 
+  // Voice notes in chat: recorded by the same microphone as a spoken question, kept by the media
+  // client under the signed-in person, and played by the phone's one player.
+  const voiceIdentity = notes?.identity ?? null;
+  const chatVoices = useMemo(
+    () =>
+      voiceDeck === undefined || media === null || voiceIdentity === null
+        ? undefined
+        : {
+            keep: (clip: VoiceClip) => media.keepVoice(voiceIdentity, clip),
+            usePlayback: voicePlaybackOf(voiceDeck),
+          },
+    [media, voiceDeck, voiceIdentity],
+  );
+
   /**
    * THE IDLE TICK (task 133; api/02-auth §6.4) — the production caller `SessionManager.checkIdle()`
    * never had.
@@ -1593,6 +1613,7 @@ export function Root({
         }
         overview={overview}
         chat={chat}
+        chatVoices={chatVoices}
         useVoiceRecorder={useVoiceRecorder}
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={
