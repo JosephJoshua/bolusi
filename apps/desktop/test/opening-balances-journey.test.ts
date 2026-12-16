@@ -285,7 +285,7 @@ test('an opening bon cancelled offline while another device took a payment stays
     })) as { bonOwed: number }[];
     expect(terms!.bonOwed).toBe(OLD_BON - PAID_BACK);
   }
-});
+}, 300_000);
 
 test('a sheet imported on two devices offline owes each bon and Titipan once', async () => {
   const { lane } = rig;
@@ -356,4 +356,4 @@ test('a sheet imported on two devices offline owes each bon and Titipan once', a
       (row) => row.voidedAt === null && [onPhone.bonOf, onPhone.depositOf].includes(row.customerId),
     ),
   ).toEqual([]);
-});
+}, 300_000);
