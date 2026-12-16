@@ -9,6 +9,7 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import { MONEY_OP } from '../src/money/index.js';
 import type { MoneyEntryRow } from '../src/money/queries.js';
+import { voidAbilities, voidable } from '../src/money/kas.js';
 import { REPAIR_DOCUMENT_KIND, REPAIR_PERMISSION } from '../src/repair/index.js';
 import { openRepairHarness, intake, type RepairHarness } from './support/repair-harness.js';
 
@@ -842,12 +843,24 @@ describe('the drawer', () => {
       { counted: 70_000, note: '' },
       h.cashierId,
     )) as { entryId: string };
+    // Before the count is settled, Kas offers Batalkan.
+    const moveRow = async () =>
+      (
+        (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h!.storeOwnerId))
+          .rows as MoneyEntryRow[]
+      ).find((row) => row.id === move)!;
+    const owner = voidAbilities(() => true);
+    expect((await moveRow()).voidLock).toBeNull();
+    expect(voidable(await moveRow(), owner)).toBe(true);
     await h.money('adjustCash', { amount: -10_000, countId, reason: 'Kurang' }, h.storeOwnerId);
     await expectRefused(
       h.money('voidCashMove', { entryId: move, reason: 'Salah' }, h.storeOwnerId),
       'INVALID_TRANSITION',
       'laterCountSettled',
     );
+    // Kas reads the same lock, so Batalkan is no longer offered for a refusal.
+    expect((await moveRow()).voidLock).toBe('laterCountSettled');
+    expect(voidable(await moveRow(), owner)).toBe(false);
   });
 
   test('a count shows the difference against the book, and only an owner settles it', async () => {

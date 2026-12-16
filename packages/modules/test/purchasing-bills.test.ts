@@ -552,6 +552,26 @@ describe('what a part cost, by its bills', () => {
     );
   });
 
+  test('a discount larger than the ongkir lowers each part by its share of the value', () => {
+    expect(
+      landedCosts([
+        {
+          charges: 10_000,
+          discount: 50_000,
+          lines: [
+            { itemId: 'lcd', qty: 3, unitPrice: 100_000 },
+            { itemId: 'battery', qty: 2, unitPrice: 50_000 },
+          ],
+        },
+      ]),
+    ).toEqual(
+      new Map([
+        ['lcd', 90_000],
+        ['battery', 45_000],
+      ]),
+    );
+  });
+
   test('two bills for one part count by how many each billed, rounded half up', () => {
     expect(
       landedCosts([
@@ -691,6 +711,44 @@ describe('the bill prices what arrived', () => {
     // The first order's LCDs keep the price they had; the other order's take the bill's.
     expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 110_000]]);
     expect(await receipts(h, otherId)).toEqual([['LCD Redmi Note 10', 1, 110_000]]);
+  });
+
+  test('a discount on the nota comes off what is owed and off what each part cost, by value', async () => {
+    const h = await harness(7336);
+    const { supplierId, lcd, battery, orderId } = await partlyArrived(h);
+    const details = { supplierId, orderId, billedOn: BILLED_ON };
+    // Rp 400.000 of parts, Rp 10.000 ongkir, Rp 50.000 off: Rp 40.000 comes off the parts in all.
+    const { billId } = (await h.purchasing(
+      'recordBill',
+      { ...details, charges: 10_000, discount: 50_000, lines: lines(lcd, battery) },
+      h.ownerId,
+    )) as { billId: string };
+    expect(await bill(h, billId)).toMatchObject({
+      charges: 10_000,
+      discount: 50_000,
+      total: 360_000,
+      balance: 360_000,
+    });
+    expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 90_000]]);
+
+    // Corrected to no discount, the parts cost the nota's price and their ongkir again.
+    await h.purchasing(
+      'editBill',
+      { billId, ...details, charges: 10_000, discount: 0, lines: lines(lcd, battery) },
+      h.ownerId,
+    );
+    expect(await bill(h, billId)).toMatchObject({ charges: 10_000, discount: 0, total: 410_000 });
+    expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 102_500]]);
+
+    // A discount is taken off the parts: more than they come to is refused, ongkir or not.
+    await expectRefused(
+      h.purchasing(
+        'editBill',
+        { billId, ...details, charges: 10_000, discount: 400_001, lines: lines(lcd, battery) },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+    );
   });
 
   test('a bill whose ongkir would lift a part past any stock price is refused', async () => {

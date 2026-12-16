@@ -618,7 +618,7 @@ Agreed with the owner, as the first part of parts, purchasing and stock.
 - **Offline first:** two phones may take the last part; stock goes below zero
   and the owner sees it under "Stok minus" instead of the repair being blocked.
   Pieces taken below zero cost the average then; when priced stock comes in, the
-  difference to its price counts in Laba rugi as "Selisih harga stok minus".
+  difference to its price counts in Untung rugi as "Selisih harga beli".
   A count is the shelf at the moment it was made (by the phone's clock): a take
   made after it still comes off when it syncs, one made before is already in the
   count, and of two counts the later one stands.
@@ -718,8 +718,10 @@ Designed so a later warehouse is just another place stock moves between.
   The server checks every step, including that the other store is one of the
   business's.
 - **Buy price from the bill:** an order's open bills price its deliveries: the
-  nota's price plus the part's share of the ongkir, spread by value (by pieces
-  when every part is free), weighted across several bills. Recording, editing or
+  nota's price plus the part's share of the ongkir less the nota's discount
+  ("Diskon nota", never more than the parts come to), spread by value (by pieces
+  when every part is free), weighted across several bills. The first bill of an
+  order starts with the ongkir and discount AI read off its nota photos. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
   price. A price typed at a delivery stands until a bill for it changes. A
   delivery counted in after its bill (by a Kasir, whose phone holds no bills)
@@ -1332,6 +1334,12 @@ Agreed with the owner on 2026-12-10.
   "Lihat absensi", owner decision 2026-12-11): the month's late tally per person, each
   day's in and out with notes, and each clock's photo and distance. Far clocks in Perlu
   dicek follow the same switch. Nothing is deducted from pay automatically.
+- **Leave (owner decision 2026-12-16):** whoever keeps Absensi records a person's Cuti, Izin,
+  Sakit or Libur from a day for 1 to 31 days, with an optional note, and can take it away; never
+  their own. A day the store was open (someone clocked there), that is over, on which someone who
+  had already started clocking at the store neither clocked nor had leave counts as "Tidak masuk".
+  Absensi's "Rekap bulan ini" shows each person's late days, missing days and leave days; the list
+  has a "Tidak masuk" filter, and the Excel file says it per day. No pay is cut for either.
 
 ## Laporan and Pembukuan (2026-12-09)
 

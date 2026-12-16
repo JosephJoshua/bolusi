@@ -144,6 +144,8 @@ export type OrderStage = (typeof ORDER_STAGES)[number];
  * that a mistake cannot balloon a sync: a full receipt stays well under the push body limit.
  */
 export const MAX_ORDER_LINES = 500;
+/** Pages of one nota an order is read from ("Dari foto nota"). */
+export const MAX_NOTA_PAGES = 10;
 export const MAX_LINE_QTY = 10_000;
 /** Pieces on one bill line written in packs (`qty` packs of `packSize`). */
 export const MAX_LINE_PIECES = 100_000;

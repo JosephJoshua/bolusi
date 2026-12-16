@@ -650,6 +650,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Samsung A10 OLED');
     await check(`reports-profit-records-${size}`);
     await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.reports.open.profit.stock.amount').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('Selisih harga beli');
+    await check(`reports-profit-stock-${size}`);
+    await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Harta & utang' }).click();
     await page.getByTestId('desktop.reports.table.equity').waitFor();
     await check(`reports-balance-${size}`);
@@ -1000,8 +1004,49 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       'Tambah barang baru',
     );
     await check(`order-add-new-${size}`);
+    await page.getByTestId('purchasing.desk.form.part.search').fill('');
+
+    // Goods bought on the spot: the nota's photo fills the order, then Terima barang opens on it.
+    await page.getByTestId('purchasing.desk.form.fromNota').click();
+    // The camera opens at once; the demo's hands back a page.
+    const notaLines = page.locator(
+      '[data-testid^="purchasing.desk.notaOrder.line."][data-testid$=".name"]',
+    );
+    await expect(notaLines).toHaveCount(4);
+    // The line that is no part of Barang yet leads, to pick or leave out.
+    await expect(notaLines.first()).toHaveText('kabel data type c 1m');
+    await expect(page.getByTestId('purchasing.desk.notaOrder.skipped')).toContainText(
+      '1 baris nota tidak ikut dipesan.',
+    );
+    await expect(page.getByTestId('purchasing.desk.notaOrder.supplier')).toContainText(
+      'Sumber Jaya Sparepart',
+    );
+    await check(`nota-order-lines-${size}`);
+    await page
+      .locator('[data-testid^="purchasing.desk.notaOrder.line."][data-testid$=".change"]')
+      .first()
+      .click();
+    const notaPick = page.locator('[data-testid$=".pick.search"]');
+    await notaPick.fill('charger');
+    await expect(page.locator('[data-testid*=".pick.item."]').first()).toBeVisible();
+    await check(`nota-order-pick-${size}`);
+    await page.locator('[data-testid*=".pick.item."]').first().click();
+    await expect(notaLines.first()).not.toHaveText('kabel data type c 1m');
+    await page.getByTestId('purchasing.desk.notaOrder.apply').click();
+    await expect(page.getByTestId('purchasing.desk.form.notaKept')).toContainText(
+      'Foto nota: 1 halaman',
+    );
+    await expect(page.getByTestId('purchasing.desk.form.saveDraft')).toHaveCount(0);
+    await check(`nota-order-form-${size}`);
+    await page.getByRole('button', { name: 'Pesan dan terima barang', exact: true }).click();
+    // The same page, read once, with the line matched by hand already its part.
+    await expect(page.getByTestId('purchasing.desk.receive.nota.filter')).toContainText(
+      'Semua (4)',
+    );
+    await check(`nota-order-receive-${size}`);
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('purchasing.desk.form')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.receive')).toHaveCount(0);
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')
@@ -1111,6 +1156,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('purchasing.desk.billForm.supplier.search').fill('toko abdi');
     await page.getByRole('radio', { name: /Toko Abadi/ }).click();
     await check(`bill-form-search-${size}`);
+    // The end of the form: the ongkir and the nota's discount side by side, the total under them.
+    await page.getByTestId('purchasing.desk.billForm.discount').fill('5000');
+    await page.getByTestId('purchasing.desk.billForm.total').scrollIntoViewIfNeeded();
+    await check(`bill-form-totals-${size}`);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
@@ -1266,6 +1315,32 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`attendance-setting-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pay.attendance.desk.setting')).toHaveCount(0);
+    // Away days: Maria's missing day opened and given leave from it; then the form from the header.
+    await page
+      .getByTestId('pay.attendance.desk.filter')
+      .getByText(/Tidak masuk/)
+      .click();
+    await page.keyboard.press('Escape');
+    const table = page.getByTestId('pay.attendance.desk.table');
+    await expect(table.getByText('Sakit · Demam, ada surat dokter').first()).toBeVisible();
+    await check(`attendance-away-${size}`);
+    await table.getByText('Tidak masuk', { exact: true }).first().click();
+    await expect(page.getByTestId('pay.attendance.desk.day.recordLeave')).toBeVisible();
+    await check(`attendance-missing-day-${size}`);
+    await page.getByTestId('pay.attendance.desk.day.recordLeave').click();
+    await expect(page.getByTestId('pay.attendance.desk.leaveForm')).toBeVisible();
+    await page.getByTestId('pay.attendance.desk.leaveForm.kind').getByText('Izin').click();
+    await check(`attendance-leave-form-${size}`);
+    await page.getByTestId('pay.attendance.desk.leaveForm.submit').click();
+    await expect(page.getByTestId('pay.attendance.desk.notice')).toContainText('Izin Maria');
+    await expect(page.getByTestId('pay.attendance.desk.tally.u-maria')).toContainText(
+      'Izin 1 hari',
+    );
+    await page.getByTestId('pay.attendance.desk.leave').click();
+    await expect(page.getByTestId('pay.attendance.desk.leaveForm.people')).toBeVisible();
+    await check(`attendance-leave-new-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.attendance.desk.leaveForm')).toHaveCount(0);
 
     // Absen from the person menu: today at the store, and the button that clocks in.
     await page.getByTestId('desktop.person').click();

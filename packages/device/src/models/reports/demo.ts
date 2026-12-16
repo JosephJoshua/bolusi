@@ -1303,6 +1303,21 @@ export function demoRecords(
       );
       break;
     default:
+      if (open.table === 'profit' && open.row === 'stock') {
+        // Counts, a part sold before its stock came in, and a supplier's credit, as the server
+        // names them.
+        columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+        rows = split(cell, [4, 2, 1]).map((value, i) =>
+          record(
+            i,
+            '',
+            [value],
+            ['LCD Samsung A10 OLED', 'Baterai Oppo A58', 'RTR-0042'][i]!,
+            (['record.count', 'record.repriced', 'record.credit'] as const)[i],
+          ),
+        );
+        break;
+      }
       if (open.table === 'profit') {
         // The records add up to the line they open, as the server's do.
         columns.push({ id: 'amount', unit: 'rupiah', compares: false });

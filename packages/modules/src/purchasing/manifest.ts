@@ -110,6 +110,7 @@ import {
   nextOrderNumberQuery,
   orderCostsQuery,
   orderItemsQuery,
+  supplierWordsQuery,
   receiptOrdersQuery,
   repricedDeliveriesQuery,
 } from './queries.js';
@@ -248,6 +249,7 @@ export const purchasingModuleManifest = {
     getOrder: getOrderQuery,
     orderCosts: orderCostsQuery,
     orderItems: orderItemsQuery,
+    supplierWords: supplierWordsQuery,
     restockParts: restockPartsQuery,
     receiptOrders: receiptOrdersQuery,
     repricedDeliveries: repricedDeliveriesQuery,

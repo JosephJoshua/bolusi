@@ -232,6 +232,8 @@
     "opening": "Opening the store’s data…",
     "openFailed": "This computer’s data could not be opened",
     "openFailedHint": "Close the app and open it again. If it still happens, contact the store owner.",
+    "noStorage": "This browser cannot keep Bolusi’s data",
+    "noStorageHint": "Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).",
     "otherTab": "Bolusi is already open in another tab",
     "otherTabHint": "Close that tab, then reload this page.",
     "backTo": "Back to {name}",
@@ -1288,7 +1290,7 @@
         "cashCount": "Cash count",
         "kas": "Kas record",
         "count": "Stock count",
-        "repriced": "Below-zero stock price difference",
+        "repriced": "Buying price difference",
         "lost": "Lost in transfer",
         "found": "Found again",
         "credit": "Supplier credit"

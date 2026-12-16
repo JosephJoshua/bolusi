@@ -20,7 +20,7 @@ import type { GudangChoice } from '../runtime.js';
 import type { SupplierRow } from '../queries.js';
 import { useSupplierRefund } from '../refund.js';
 import { paymentLine, severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
-import type { PaymentRow } from '../payments/queries.js';
+import { paymentCancellable, type PaymentRow } from '../payments/queries.js';
 import { discardCopy } from './dialogs.js';
 import { PriceField } from './bills.js';
 
@@ -57,7 +57,7 @@ export function PaymentsSection({
                   </span>
                 ) : null}
               </span>
-              {!cancelled && mayCancel ? (
+              {paymentCancellable(payment) && mayCancel ? (
                 <Button
                   label={tp('purchasing.pay.void')}
                   aria-label={tp('purchasing.pay.voidLabel', {

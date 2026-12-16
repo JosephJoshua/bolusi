@@ -586,6 +586,21 @@ export interface PayBpjsTerms {
   wage: number | null;
 }
 
+export interface PayLeaves {
+  createdAt: number;
+  createdBy: string;
+  fromDay: string;
+  id: string | null;
+  kind: string;
+  note: string | null;
+  storeId: string;
+  tenantId: string;
+  toDay: string;
+  userId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
+}
+
 export interface PayPayouts {
   account: string;
   bpjs: Generated<number>;
@@ -754,6 +769,7 @@ export interface PurchasingBills {
   charges: number;
   createdAt: number;
   createdBy: string;
+  discount: Generated<number>;
   dueOn: number | null;
   id: string | null;
   note: string | null;
@@ -1571,6 +1587,7 @@ export interface DB {
   payAttendance: PayAttendance;
   payBpjsSettings: PayBpjsSettings;
   payBpjsTerms: PayBpjsTerms;
+  payLeaves: PayLeaves;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
   payStoreAttendance: PayStoreAttendance;

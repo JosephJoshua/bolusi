@@ -60,6 +60,8 @@ export interface BillDraft {
   /** Days typed when `term` is `other`. */
   readonly termDays: string;
   readonly charges: string;
+  /** The discount taken off the whole nota, as typed. */
+  readonly discount: string;
   readonly note: string;
   readonly lines: readonly BillDraftLine[];
 }
@@ -74,6 +76,7 @@ export const EMPTY_BILL: BillDraft = {
   term: 0,
   termDays: '',
   charges: '',
+  discount: '',
   note: '',
   lines: [],
 };
@@ -214,6 +217,7 @@ export function billDraftOf(bill: BillDetailRow, now: number): BillDraft {
     term,
     termDays: term === 'other' ? String(days) : '',
     charges: bill.charges === 0 ? '' : groupedRupiah(String(bill.charges)),
+    discount: bill.discount === 0 ? '' : groupedRupiah(String(bill.discount)),
     note: bill.note ?? '',
     lines: bill.lines.map((line) => ({
       itemId: line.itemId,
@@ -325,12 +329,23 @@ export const linePrice = (line: Pick<BillDraftLine, 'price'>): number | null =>
 export const chargesOf = (draft: Pick<BillDraft, 'charges'>): number =>
   parseRupiah(draft.charges, MAX_BILL_CHARGES) ?? 0;
 
-/** The total so far: every priced line and the charges. */
-export function draftTotal(draft: BillDraft): number {
+export const discountOf = (draft: Pick<BillDraft, 'discount'>): number =>
+  parseRupiah(draft.discount, MAX_BILL_CHARGES) ?? 0;
+
+/** What the priced lines come to, before charges and the discount. */
+export function draftParts(draft: Pick<BillDraft, 'lines'>): number {
   return billTotal(
     draft.lines.map((line) => ({ qty: line.qty, unitPrice: linePrice(line) ?? 0 })),
-    chargesOf(draft),
+    0,
   );
+}
+
+/**
+ * The total so far: every priced line and the charges, less the discount. Never below nothing: a
+ * discount typed before its parts is asked about by `billGap`, not shown as money owed back.
+ */
+export function draftTotal(draft: BillDraft): number {
+  return Math.max(0, draftParts(draft) + chargesOf(draft) - discountOf(draft));
 }
 
 /** What the draft still needs before it can be saved, first thing first; null when complete. */
@@ -338,6 +353,7 @@ export function billGap(draft: BillDraft, now: number): PurchasingKey | null {
   if (draft.supplierId === null) return 'purchasing.bill.gap.supplier';
   if (draft.lines.length === 0) return 'purchasing.bill.gap.lines';
   if (draft.lines.some((line) => linePrice(line) === null)) return 'purchasing.bill.gap.price';
+  if (discountOf(draft) > draftParts(draft)) return 'purchasing.bill.gap.discount';
   if (billedOnOf(draft, now) === null) return 'purchasing.bill.gap.date';
   if (termDaysOf(draft) === null) return 'purchasing.bill.gap.days';
   return null;
@@ -353,6 +369,7 @@ export function billInput(draft: BillDraft, now: number) {
     billedOn: billedOnOf(draft, now) ?? startOfDay(now),
     dueOn: dueOnOf(draft, now),
     charges: chargesOf(draft),
+    discount: discountOf(draft),
     note: trimmed(draft.note),
     lines: draft.lines.map((line) => ({
       itemId: line.itemId,

@@ -28,6 +28,7 @@ import {
 } from './queries.js';
 import { quoteStatus, type QuoteDetail, type QuoteRow } from './quotes.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
+import { saleAllows, saleStage } from './machine.js';
 
 type Input = Readonly<Record<string, unknown>>;
 
@@ -1043,7 +1044,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
       if (name === 'cancelSale') {
         const sale = recorded.get(String(input['saleId']));
-        if (sale === undefined || sale.cancelled !== null) {
+        if (
+          sale === undefined ||
+          !saleAllows(
+            saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+            'cancel',
+          )
+        ) {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
         deps.cancel?.({
@@ -1110,7 +1117,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const line = sale?.lines.find((one) => one.itemId === itemId);
         if (
           sale === undefined ||
-          sale.cancelled !== null ||
+          !saleAllows(
+            saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+            'claimWarranty',
+          ) ||
           line === undefined ||
           qty > line.qty - line.returned ||
           warrantyOf(itemId) === 0 ||
@@ -1145,7 +1155,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           qty: number;
           damaged: boolean;
         }[];
-        if (sale === undefined || sale.cancelled !== null) {
+        if (
+          sale === undefined ||
+          !saleAllows(
+            saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+            'return',
+          )
+        ) {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
         const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
