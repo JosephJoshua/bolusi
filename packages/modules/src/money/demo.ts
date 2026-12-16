@@ -953,7 +953,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             cost,
             month,
             settled: settledOf(cost.id).get(month) ?? null,
-            at: Date.now(),
+            at: now,
           });
           if (recurringMonthStepRefusal(stage, 'skip') !== null) {
             return Promise.reject(new DomainError('INVALID_TRANSITION'));
