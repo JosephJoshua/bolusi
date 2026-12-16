@@ -196,12 +196,16 @@ tags:
     timeout: 20000
 - tapOn:
     id: 'repair.print.back'
-# Gone home with its signature on the record.
+# Gone home: the history ends with the pickup and the checks ticked at handover.
 - assertVisible:
     id: 'repair.ticket'
 - scrollUntilVisible:
     element:
-      id: 'repair.ticket.photos.strip.signature'
+      id: 'repair.ticket.timeline'
     direction: DOWN
+- assertVisible:
+    text: 'HP diambil pelanggan'
+- assertVisible:
+    text: 'Diperiksa:.*'
 - takeScreenshot:
     path: servisan-06-picked-up
