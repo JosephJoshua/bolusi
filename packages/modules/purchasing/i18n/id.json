@@ -442,7 +442,7 @@
     "save": "Terima {amount}",
     "amountFirst": "Isi jumlah yang diterima terlebih dahulu.",
     "aboveCredit": "Paling banyak {amount}, sebesar kredit supplier ini.",
-    "hint": "Kredit supplier berkurang sebesar jumlah ini, dan uangnya masuk ke Kas."
+    "hint": "Kredit supplier berkurang sebesar jumlah ini."
   },
   "view": {
     "orders": "Pesanan",
