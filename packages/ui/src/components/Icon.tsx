@@ -209,6 +209,16 @@ export const ICON_GLYPHS = Object.freeze({
   summary: 'text-box-check-outline',
   /** Lists: "Unduh Excel", the list as a spreadsheet file (owners). */
   download: 'file-download-outline',
+  /** Chat: the place where staff write to each other. */
+  chat: 'message-text-outline',
+  /** Chat: a message everyone it was for has read. (`check` is sent, `pending` is waiting.) */
+  read: 'check-all',
+  /** Chat: answer a message. */
+  reply: 'reply-outline',
+  /** Chat: copy a message's text. */
+  copy: 'content-copy',
+  /** Chat: leave a group. */
+  leave: 'logout',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;
