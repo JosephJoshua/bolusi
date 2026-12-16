@@ -25,6 +25,7 @@ import { mayReadMedia } from '../media/reads.js';
 import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from '../sync/read-set.js';
 import { sweepAbandonedUploads } from '../media/sweep.js';
 import {
+  DEVICE_DAILY_UPLOAD_BYTES,
   MEDIA_CHUNK_SIZE,
   MEDIA_MAX_SIZE_BYTES,
   VIDEO_MAX_SIZE_BYTES,
@@ -36,6 +37,8 @@ import {
 import { enforceBucket, type RateLimitStore } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { createWithTenant } from '../tenant.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Init/complete-body byte cap (api/03-media §7). Small JSON envelope — a large one is a bug. */
 const MEDIA_JSON_BODY_LIMIT = 16 * 1024; // 16 KiB
@@ -304,6 +307,24 @@ export function createMediaRouter(deps: ServerDeps) {
               });
             }
 
+            // The device's day of uploads, finished or not, stays within its budget.
+            const now = deps.now();
+            const started = await db
+              .selectFrom('media')
+              .select((eb) => [
+                eb.fn.coalesce(eb.fn.sum<string>('byteSize'), eb.val('0')).as('bytes'),
+                eb.fn.min('createdAt').as('first'),
+              ])
+              .where('deviceId', '=', device.deviceId)
+              .where('createdAt', '>', String(now - DAY_MS))
+              .executeTakeFirstOrThrow();
+            if (Number(started.bytes) + body.sizeBytes > DEVICE_DAILY_UPLOAD_BYTES) {
+              const freesAt = Number(started.first ?? now) + DAY_MS;
+              throw new ApiError('RATE_LIMITED', {
+                retryAfterSeconds: Math.max(1, Math.ceil((freesAt - now) / 1000)),
+              });
+            }
+
             const totalChunks = Math.ceil(body.sizeBytes / MEDIA_CHUNK_SIZE);
             // `media`'s uniqueness is `(tenant_id, id)` (10-db §8; migration 0011, task 170 / D23 §2),
             // NOT global `id`. So an id another tenant already holds simply does NOT exist in this
@@ -337,7 +358,7 @@ export function createMediaRouter(deps: ServerDeps) {
                 chunksTotal: totalChunks,
                 storageKey: null,
                 status: 'receiving',
-                createdAt: deps.now(),
+                createdAt: now,
               })
               .onConflict((oc) => oc.columns(['tenantId', 'id']).doNothing())
               .executeTakeFirst();
@@ -607,6 +628,8 @@ export function createMediaRouter(deps: ServerDeps) {
           return renderMediaError(c, 'STORAGE_ERROR');
         }
         c.header('Content-Type', media.mimeType);
+        // Served as what its first bytes proved it is (complete's magic check), never sniffed as more.
+        c.header('X-Content-Type-Options', 'nosniff');
         c.header('Content-Length', String(Number(media.byteSize)));
         // streamToBytes returns a fresh, exact-size Uint8Array, so its backing buffer IS the file
         // bytes (c.body takes ArrayBuffer, not a view).
