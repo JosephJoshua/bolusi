@@ -2,7 +2,7 @@
 // Rusak, how long a supplier (or one part) is covered, and how a return travels with what its
 // shipping cost. What is claimable is worked out on read; nothing of it is stored.
 //
-// Mirrors server migration 0143.
+// Mirrors server migration 0144.
 import type { ClientMigration } from './types.js';
 
 export const supplierClaimsMigration: ClientMigration = {
