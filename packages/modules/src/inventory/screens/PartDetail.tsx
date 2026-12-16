@@ -6,7 +6,7 @@
 import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import { recordPress, type RecordOpener } from '../../screen-kit/record-opener.js';
 import { useDoneNote } from '../../screen-kit/index.js';
-import { formatDateTime, joinFactsWhole, t } from '@bolusi/i18n';
+import { formatDayTime, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -423,7 +423,7 @@ export function PartDetail({
                       key: movement.id,
                       title: movementLine(movement),
                       meta: joinFactsWhole(
-                        [formatDateTime(movement.at), movement.userName].filter(
+                        [formatDayTime(movement.at), movement.userName].filter(
                           (part) => part !== null,
                         ),
                       ),

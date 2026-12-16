@@ -678,7 +678,8 @@
     "when": "Paid {time}",
     "by": "by {name}",
     "noGoods": "Its items were not kept. Add the items bought again.",
-    "banner": "{count} paid carts not saved"
+    "banner": "{count} paid carts not saved",
+    "save": "Save now"
   },
   "bill": {
     "greeting": "Hello {name}, here is your bill:",

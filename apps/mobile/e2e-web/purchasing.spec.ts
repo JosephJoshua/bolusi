@@ -49,7 +49,8 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
     'Pesanan dibuat.',
   );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Dipesan');
-  await expect(page.getByTestId('purchasing.order.send')).toBeVisible();
+  // Sending to the supplier leads right after placing; receiving comes after.
+  await expect(page.getByTestId('purchasing.order.sendPrimary')).toBeVisible();
   await shoot(page, '02-placed');
 });
 
@@ -134,7 +135,7 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   await expect(toast).toHaveCount(0);
   // When it came leads on its own line, whole; a step's header carries no account menu.
   await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toHaveText(
-    /^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d$/,
+    /^[^ ]+\u00a0\d\d\.\d\d$/,
   );
   await expect(page.getByTestId('ui.avatarButton').filter({ visible: true })).toHaveCount(0);
   // Nothing is voided without a reason.
@@ -185,7 +186,7 @@ test('with two deliveries standing, the owner picks which one to void', async ({
   const sheet = page.getByTestId('purchasing.order.voidChoice.sheet');
   const choices = sheet.locator('[data-testid$=".primary"]');
   await expect(choices).toHaveCount(2);
-  await expect(choices.first()).toHaveText(/^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d · 1\u00a0barang$/);
+  await expect(choices.first()).toHaveText(/^[^ ]+\u00a0\d\d\.\d\d · 1\u00a0barang$/);
   await expect(choices.nth(1)).toHaveText(/ · 2\u00a0barang$/);
   await expect(sheet.locator('[data-testid$=".secondary"]').nth(1)).toHaveText(/×\u00a02$/);
   await shoot(page, 'void-receipt-choice');
@@ -222,16 +223,28 @@ test('a technician sees the stock in Barang but is not offered Belanja', async (
   await expect(page.getByTestId('items.sections')).toHaveCount(0);
 });
 
-test('a second tap on Pesan does not open Terima barang where Pesan was', async ({ page }) => {
+test('after Pesan the order is sent to the supplier first, and a double tap sends nothing', async ({
+  page,
+}) => {
   await openBuying(page);
   await rowWith(page, 'Draf').click();
   await tap(page, 'purchasing.order.place');
+  // Placed just now: sending it leads, where Pesan was.
+  const send = page.getByTestId('purchasing.order.sendPrimary').first();
+  await expect(send).toBeVisible();
+  // The double tap's second press lands on it: nothing is sent.
+  await send.click();
+  await expect(page.getByTestId('purchasing.order.receive')).toHaveCount(0);
+  // A deliberate press a moment later writes the order to the supplier (this browser has no
+  // WhatsApp, and says so).
+  await page.waitForTimeout(700);
+  await send.click();
+  await expect(
+    page.getByText('WhatsApp belum terpasang di perangkat ini.').filter({ visible: true }).first(),
+  ).toBeVisible();
+  // Receiving the goods is next.
   const receive = page.getByTestId('purchasing.order.receive').first();
   await expect(receive).toBeVisible();
-  // The double tap's second press lands where Pesan was, now Terima barang: nothing opens.
-  await receive.click();
-  await expect(page.getByTestId('purchasing.receive')).toHaveCount(0);
-  // A deliberate press a moment later opens it.
   await page.waitForTimeout(700);
   await receive.click();
   await expect(page.getByTestId('purchasing.receive').first()).toBeVisible();

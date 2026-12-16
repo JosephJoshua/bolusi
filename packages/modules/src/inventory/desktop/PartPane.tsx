@@ -3,7 +3,7 @@
 // list; the history stays either way. Live like the phone's: a sync redraws it.
 import { useDoneNote } from '../../screen-kit/index.js';
 import { recordPress, type RecordOpener } from '../../screen-kit/record-opener.js';
-import { formatDateTime, joinFactsWhole, t } from '@bolusi/i18n';
+import { formatDayTime, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -411,9 +411,7 @@ export function PartPane({
                   key: movement.id,
                   title: movementLine(movement),
                   meta: joinFactsWhole(
-                    [formatDateTime(movement.at), movement.userName].filter(
-                      (part) => part !== null,
-                    ),
+                    [formatDayTime(movement.at), movement.userName].filter((part) => part !== null),
                   ),
                   ...(movement.note === null ? {} : { detail: movement.note }),
                   onPress: recordPress(movementRecord(movement), movement.at, openRecord),

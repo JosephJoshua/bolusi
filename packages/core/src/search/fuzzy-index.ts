@@ -83,11 +83,11 @@ function post(postings: Postings, key: string, slot: number): void {
   list.push(slot);
 }
 
-/** Each bigram of `value` with how often it occurs. */
-function bigrams(value: string): Map<string, number> {
+/** Each bigram of `value`, behind `kind`, with how often it occurs. */
+function bigrams(kind: string, value: string): Map<string, number> {
   const out = new Map<string, number>();
   for (let i = 0; i + 1 < value.length; i += 1) {
-    const gram = value.slice(i, i + 2);
+    const gram = kind + value[i]! + value[i + 1]!;
     out.set(gram, (out.get(gram) ?? 0) + 1);
   }
   return out;
@@ -110,6 +110,25 @@ export class FuzzyIndex {
   constructor(documents: Iterable<SearchDocument> = []) {
     for (const doc of documents) this.upsert(doc);
     this.#trim();
+  }
+
+  /**
+   * The index of `documents`, built a slice at a time with `pause` between slices, so a screen keeps
+   * drawing while a year of servisan is indexed on a cheap phone (seconds of work at once).
+   */
+  static async build(
+    documents: readonly SearchDocument[],
+    pause: () => Promise<void>,
+    slice = 1000,
+  ): Promise<FuzzyIndex> {
+    const index = new FuzzyIndex();
+    for (let at = 0; at < documents.length; at += slice) {
+      if (at > 0) await pause();
+      const end = Math.min(at + slice, documents.length);
+      for (let i = at; i < end; i += 1) index.upsert(documents[i]!);
+    }
+    index.#trim();
+    return index;
   }
 
   #trim(): void {
@@ -142,15 +161,17 @@ export class FuzzyIndex {
     for (const term of new Set(prepared.words.compact)) post(this.#compact, term, slot);
     // A slot is posted once per occurrence, so the filter can count shared bigrams properly.
     const grams = new Map<string, number>();
-    const add = (kind: string, value: string) => {
-      for (const [gram, count] of bigrams(value)) {
-        const key = kind + gram;
-        grams.set(key, Math.max(grams.get(key) ?? 0, count));
+    for (const [kind, values] of [
+      ['p', prepared.phones],
+      ['n', prepared.numbers],
+      ['c', prepared.codes],
+    ] as const) {
+      for (const value of values) {
+        for (const [key, count] of bigrams(kind, value)) {
+          if (count > (grams.get(key) ?? 0)) grams.set(key, count);
+        }
       }
-    };
-    for (const phone of prepared.phones) add('p', phone);
-    for (const value of prepared.numbers) add('n', value);
-    for (const code of prepared.codes) add('c', code);
+    }
     for (const [gram, count] of grams)
       for (let i = 0; i < count; i += 1) post(this.#grams, gram, slot);
   }
@@ -280,8 +301,8 @@ export class FuzzyIndex {
   ): void {
     const needed = query.length - 1 - 3 * digitTolerance(query.length);
     const counts = new Uint16Array(this.#slots.length);
-    for (const [gram, inQuery] of bigrams(query)) {
-      const slots = this.#grams.get(kind + gram);
+    for (const [gram, inQuery] of bigrams(kind, query)) {
+      const slots = this.#grams.get(gram);
       if (slots === undefined) continue;
       // A slot's occurrences are adjacent in its posting list; each counts up to the query's own.
       let run = 0;

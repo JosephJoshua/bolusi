@@ -6,7 +6,7 @@
  */
 import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import {
-  formatDate,
+  formatDayInText,
   formatMoney,
   formatPhone,
   joinFactsWhole,
@@ -546,7 +546,7 @@ function FollowUpList({
             details={keepNumbersWhole(row.device)}
             meta={joinFactsWhole([
               row.ticketNumber,
-              tsales('sales.customerList.pickedUp', { date: formatDate(row.returnedAt) }),
+              tsales('sales.customerList.pickedUp', { date: formatDayInText(row.returnedAt) }),
             ])}
             selected={false}
             onPress={() => onOpen(row.customerId)}
@@ -601,7 +601,7 @@ const CustomerListRowView = memo(function CustomerListRowView({
       }
       chip={null}
       details={details === '' ? null : details}
-      meta={tsales('sales.customerList.lastVisit', { date: formatDate(row.lastAt) })}
+      meta={tsales('sales.customerList.lastVisit', { date: formatDayInText(row.lastAt) })}
       selected={false}
       onPress={() => onOpen(row.id)}
       testID={testID}
@@ -792,7 +792,7 @@ function CustomerBody({
           </Text>
         </InlineAction>
         <Text style={styles.since}>
-          {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
+          {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
         </Text>
       </View>
       <FactGrid>

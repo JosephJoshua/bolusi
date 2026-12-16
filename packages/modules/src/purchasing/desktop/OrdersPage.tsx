@@ -5,7 +5,7 @@
 // in the shared frame.
 import { notHere, useDoneNote, useToast, useToastScope } from '../../screen-kit/index.js';
 import { RestockDialog } from './RestockDialog.js';
-import { formatDate, t } from '@bolusi/i18n';
+import { formatDay, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -771,7 +771,7 @@ function orderColumns(): Column[] {
         <span className="flex min-w-0 flex-col">
           <RecordNumber value={row.orderNumber} />
           <span className="tabular text-small text-text-muted">
-            {formatDate(row.orderedAt ?? row.createdAt)}
+            {formatDay(row.orderedAt ?? row.createdAt, Date.now())}
           </span>
         </span>
       ),

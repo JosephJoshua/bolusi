@@ -3,7 +3,7 @@
 // price category they buy at, their bon limit and the bon they still owe. Each app only draws it.
 import { useState } from 'react';
 
-import { formatDate, formatMoney, formatPhone, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatMoney, formatPhone, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { normalizePhone, phoneInvalid } from '../repair/contact.js';
@@ -256,7 +256,7 @@ export function customerSaleLine(row: CustomerSaleRow): CustomerSaleLine {
             count: row.items.length - 1,
           })
         : (row.items[0] ?? ''),
-    detail: joinFactsWhole([formatDate(row.soldAt), keepCodeWhole(row.saleNumber)]),
+    detail: joinFactsWhole([formatDay(row.soldAt), keepCodeWhole(row.saleNumber)]),
     amount: row.total,
   };
 }

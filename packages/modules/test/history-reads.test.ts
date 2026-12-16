@@ -75,8 +75,9 @@ describe('reads at the counter', () => {
   });
 
   test.each([
-    [/from "money_entries" where .*"document_id" = \?/, 'idx_money_entries_document'],
-    [/from "money_lines" where .*"document_id" = \?/, 'idx_money_lines_document'],
+    // A read naming the store too may seek the store's document index instead: one seek either way.
+    [/from "money_entries" where .*"document_id" = \?/, 'idx_money_entries_(store_)?document'],
+    [/from "money_lines" where .*"document_id" = \?/, 'idx_money_lines_(store_)?document'],
     [/from "money_entries" where .*"related_entry_id" (=|in)/, 'idx_money_entries_related'],
     [/from "repair_tickets" where "customer_id" = \?/, 'idx_repair_tickets_customer'],
     [/"claim_of_ticket_id" = \?/, 'idx_repair_tickets_claim_of'],
@@ -94,7 +95,7 @@ describe('reads at the counter', () => {
     [/FROM "repair_tickets" t WHERE t.store_id = \?/, 'idx_repair_tickets_number'],
   ])('%s reads %s', (pattern, index) => {
     for (const [sql, plan] of plansOf(pattern)) {
-      expect(plan.join('\n'), sql).toContain(`INDEX ${index} `);
+      expect(plan.join('\n'), sql).toMatch(new RegExp(`INDEX ${index} `));
     }
   });
 });

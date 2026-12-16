@@ -249,7 +249,7 @@ export function ReportsPage({
                   key={`${shown.report}.${table.id}`}
                   table={table}
                   onOpen={records.open}
-                  fileTitle={`${t(`auth.reports.report.${shown.report}`)} ${table.title} ${shown.range}`}
+                  fileTitle={`${t(`auth.reports.file.${shown.report}`)} ${table.title} ${shown.range}`}
                 />
               ))}
             </div>

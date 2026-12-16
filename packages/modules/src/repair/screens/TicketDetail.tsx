@@ -5,7 +5,7 @@
  * where the change was made (05-operation-log §8).
  */
 import {
-  formatDateTime,
+  formatDayTime,
   formatMoney,
   formatPhone,
   joinFactsWhole,
@@ -1122,7 +1122,7 @@ export function TicketDetail({
                   {cancelled || row.estimatedReadyAt === null ? null : (
                     <Fact
                       label={tn('repair.ticket.readyBy')}
-                      value={keepNumbersWhole(formatDateTime(row.estimatedReadyAt))}
+                      value={keepNumbersWhole(formatDayTime(row.estimatedReadyAt))}
                       wide
                     />
                   )}
@@ -1188,7 +1188,7 @@ export function TicketDetail({
                       <Text style={styles.noteMeta} testID={`${testID}.note.meta`}>
                         {joinFactsWhole([
                           ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
-                          formatDateTime(row.cancelledAt),
+                          formatDayTime(row.cancelledAt),
                         ])}
                       </Text>
                     ) : null}

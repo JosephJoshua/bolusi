@@ -105,6 +105,26 @@ function setup(transactions?: TransactionBoundaries) {
 }
 
 describe('SearchIndexCache', () => {
+  test('with a timer, the first build pauses on it and still finds everything', async () => {
+    const bus = new InvalidationBus();
+    let scheduled = 0;
+    const timer = {
+      schedule: (_delayMs: number, fn: () => void) => {
+        scheduled += 1;
+        queueMicrotask(fn);
+        return () => undefined;
+      },
+    };
+    const cache = new SearchIndexCache(bus, timer);
+    const source = new FakeSource();
+    for (let i = 0; i < 2500; i += 1) source.rows.set(`p${i}`, `Pelanggan ${i}`);
+    source.rows.set('yw', 'Yohanis Wenda');
+    const index = await cache.index(source, db, scope);
+    expect(ids(index.search('yohanis', 10, DEFAULT_SYNONYMS))).toEqual(['yw']);
+    expect(index.size).toBe(2501);
+    expect(scheduled).toBe(2);
+  });
+
   test('loads once, then serves from memory while nothing changes', async () => {
     const { source, search } = setup();
     expect(await search('yohanis')).toEqual(['p1']);

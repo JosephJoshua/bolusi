@@ -20,6 +20,8 @@ import { t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  Button,
+  ButtonRow,
   ConfirmSheet,
   Icon,
   List,
@@ -275,27 +277,32 @@ export function DevicesScreen({
                 secondaryText={item.row.detail}
                 below={
                   <View style={styles.decide}>
-                    <TextButton
-                      label={t('auth.devices.refuse')}
-                      tone="danger"
-                      disabled={busy}
-                      onPress={() => {
-                        setNotice(null);
-                        setDeciding({ row: item.row, approve: false });
-                      }}
-                      accessibilityLabel={t('auth.devices.refuseLabel', { name: item.row.name })}
-                      testID={`devices-refuse-${item.row.id}`}
-                    />
-                    <TextButton
-                      label={t('auth.devices.approve')}
-                      disabled={busy}
-                      onPress={() => {
-                        setNotice(null);
-                        setDeciding({ row: item.row, approve: true });
-                      }}
-                      accessibilityLabel={t('auth.devices.approveLabel', { name: item.row.name })}
-                      testID={`devices-approve-${item.row.id}`}
-                    />
+                    <ButtonRow>
+                      <Button
+                        label={t('auth.devices.refuse')}
+                        variant="secondary"
+                        size="compact"
+                        disabled={busy}
+                        onPress={() => {
+                          setNotice(null);
+                          setDeciding({ row: item.row, approve: false });
+                        }}
+                        accessibilityLabel={t('auth.devices.refuseLabel', { name: item.row.name })}
+                        testID={`devices-refuse-${item.row.id}`}
+                      />
+                      <Button
+                        label={t('auth.devices.approve')}
+                        variant="secondary"
+                        size="compact"
+                        disabled={busy}
+                        onPress={() => {
+                          setNotice(null);
+                          setDeciding({ row: item.row, approve: true });
+                        }}
+                        accessibilityLabel={t('auth.devices.approveLabel', { name: item.row.name })}
+                        testID={`devices-approve-${item.row.id}`}
+                      />
+                    </ButtonRow>
                   </View>
                 }
                 testID={`devices-request-${item.row.id}`}
@@ -367,5 +374,5 @@ const styles = StyleSheet.create({
   aloneTitle: { ...type.bodyBold, color: color.text },
   aloneHint: { ...type.bodySm, color: color.textMuted },
   when: { ...type.bodySm, color: color.textMuted },
-  decide: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.lg },
+  decide: { marginTop: space.sm },
 });

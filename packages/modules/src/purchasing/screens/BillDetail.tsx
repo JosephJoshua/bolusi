@@ -5,7 +5,7 @@
  *
  * VoidBillStep — void a bill entered by mistake, with the reason. It stays in the history.
  */
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDayInText, formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -185,10 +185,10 @@ export function BillDetail({
               {row.voidedAt === null ? null : (
                 <Text style={styles.meta}>
                   {row.voidedByName === null
-                    ? tp('purchasing.bill.voided', { date: formatDateTime(row.voidedAt) })
+                    ? tp('purchasing.bill.voided', { date: formatDayTimeInText(row.voidedAt) })
                     : tp('purchasing.bill.voidedBy', {
                         name: row.voidedByName,
-                        date: formatDateTime(row.voidedAt),
+                        date: formatDayTimeInText(row.voidedAt),
                       })}
                 </Text>
               )}
@@ -299,7 +299,7 @@ export function BillDetail({
                             label={tp('purchasing.pay.void')}
                             accessibilityLabel={tp('purchasing.pay.voidLabel', {
                               amount: formatMoney(payment.amount),
-                              date: formatDate(payment.createdAt),
+                              date: formatDayInText(payment.createdAt),
                             })}
                             tone="danger"
                             onPress={() => onVoidPayment(row, payment)}
@@ -338,10 +338,10 @@ export function BillDetail({
 
         <Text style={styles.recorded}>
           {row.createdByName === null
-            ? tp('purchasing.bill.recordedAt', { date: formatDate(row.createdAt) })
+            ? tp('purchasing.bill.recordedAt', { date: formatDayInText(row.createdAt) })
             : tp('purchasing.bill.recorded', {
                 name: row.createdByName,
-                date: formatDate(row.createdAt),
+                date: formatDayInText(row.createdAt),
               })}
         </Text>
 
