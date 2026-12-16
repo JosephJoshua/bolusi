@@ -102,6 +102,7 @@ const source = {
         DEVICE_NOT_ENROLLED: 'Perangkat ini belum terdaftar. Daftarkan terlebih dahulu.',
         USER_DEACTIVATED: 'Akun Anda sudah dinonaktifkan. Hubungi pemilik toko.',
         PIN_RATE_LIMITED: 'Terlalu banyak PIN salah. Tunggu sebentar, lalu coba lagi.',
+        PIN_NOT_SET: 'Anda belum memiliki PIN. Minta pemilik membuatkan PIN Anda, lalu coba lagi.',
         PIN_LOCKED: 'PIN terkunci. Minta pemilik toko membuka atau membuatkan PIN baru.',
         LAST_ADMIN_PROTECTED: 'Harus selalu ada minimal satu pemilik utama yang aktif.',
         ROLE_IN_USE: 'Jabatan ini masih digunakan karyawan, jadi belum dapat dihapus.',
@@ -2182,6 +2183,8 @@ export const resources = {
           DEVICE_NOT_ENROLLED: 'This device isn’t enrolled yet. Enroll it first.',
           USER_DEACTIVATED: 'Your account has been deactivated. Contact the store owner.',
           PIN_RATE_LIMITED: 'Too many wrong PIN tries. Wait a moment, then try again.',
+          PIN_NOT_SET:
+            'You don’t have a PIN yet. Ask the owner to make one for you, then try again.',
           PIN_LOCKED: 'PIN locked. Ask the store owner to unlock it or set a new PIN.',
           LAST_ADMIN_PROTECTED: 'Not allowed. There must always be at least one active main owner.',
           ROLE_IN_USE:

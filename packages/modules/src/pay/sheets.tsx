@@ -5,8 +5,11 @@ import type { PayRow } from './forms.js';
 import { tpay } from './i18n.js';
 import { rowFigures, takeHome } from './statement-view.js';
 
-/** `title`: the board's month ("Gaji - Desember 2026"). `seesPay`: salaries are shown at all. */
-export function paySheet(title: string, seesPay: boolean): Sheet<PayRow> {
+/**
+ * `title`: the board's month ("Gaji - Desember 2026"). `seesPay`: salaries are shown at all.
+ * `seesKasbon`: kasbon is shown at all (a bookkeeper's jabatan may see salaries without it).
+ */
+export function paySheet(title: string, seesPay: boolean, seesKasbon: boolean): Sheet<PayRow> {
   return {
     title,
     columns: [
@@ -23,6 +26,10 @@ export function paySheet(title: string, seesPay: boolean): Sheet<PayRow> {
               header: tpay('pay.desk.col.commission'),
               value: (row) => rowFigures(row)?.commission ?? null,
             },
+          ] satisfies SheetColumn<PayRow>[])
+        : []),
+      ...(seesPay && seesKasbon
+        ? ([
             {
               kind: 'rp',
               header: tpay('pay.desk.col.deduction'),
@@ -33,11 +40,15 @@ export function paySheet(title: string, seesPay: boolean): Sheet<PayRow> {
             },
           ] satisfies SheetColumn<PayRow>[])
         : []),
-      {
-        kind: 'rp',
-        header: tpay('pay.desk.col.kasbon'),
-        value: (row) => row.kasbon?.balance ?? 0,
-      },
+      ...(seesKasbon
+        ? ([
+            {
+              kind: 'rp',
+              header: tpay('pay.desk.col.kasbon'),
+              value: (row) => row.kasbon?.balance ?? 0,
+            },
+          ] satisfies SheetColumn<PayRow>[])
+        : []),
       ...(seesPay
         ? ([
             { kind: 'rp', header: tpay('pay.desk.col.toPay'), value: takeHome },
