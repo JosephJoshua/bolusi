@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const PAGE: PublicOrderPage = {
-  store: { name: 'Gudang Jakarta', address: null, phone: '0812-4800-1234' },
+  store: { name: 'Gudang Jakarta', address: '', phone: '0812-4800-1234' },
   customerName: 'Konter Maju Jaya',
   items: [
     {
