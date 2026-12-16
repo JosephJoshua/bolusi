@@ -414,7 +414,7 @@ export interface RequestedPartRow {
 }
 
 /**
- * What this store asked other stores for and still waits on, by part: Hampir habis says so beside
+ * What this store asked other stores for and still waits on, by part: Perlu dipesan says so beside
  * the part, and filling a request or an order from it leaves it out so nothing is asked twice.
  */
 export async function requestedPartsHandler(

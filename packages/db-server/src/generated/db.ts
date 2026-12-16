@@ -389,6 +389,16 @@ export interface IdentityAudit {
   tenantId: string;
 }
 
+export interface InventoryArrivalDays {
+  days: number;
+  sourceId: string;
+  sourceKind: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface InventoryCategories {
   archived: number;
   createdAt: Int8;
@@ -552,6 +562,24 @@ export interface InventoryOpnameSheets {
   printedBy: string;
   storeId: string;
   tenantId: string;
+}
+
+export interface InventoryOrderEvery {
+  days: number;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
+export interface InventoryReorderSources {
+  itemId: string;
+  sourceId: string;
+  sourceKind: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
 }
 
 export interface InventoryStockRequests {
@@ -2080,6 +2108,7 @@ export interface DB {
   heldOperations: HeldOperations;
   idempotencyKeys: IdempotencyKeys;
   identityAudit: IdentityAudit;
+  inventoryArrivalDays: InventoryArrivalDays;
   inventoryCategories: InventoryCategories;
   inventoryCosts: InventoryCosts;
   inventoryItemFacets: InventoryItemFacets;
@@ -2093,6 +2122,8 @@ export interface DB {
   inventoryOpnameRecounts: InventoryOpnameRecounts;
   inventoryOpnames: InventoryOpnames;
   inventoryOpnameSheets: InventoryOpnameSheets;
+  inventoryOrderEvery: InventoryOrderEvery;
+  inventoryReorderSources: InventoryReorderSources;
   inventoryStockRequests: InventoryStockRequests;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;

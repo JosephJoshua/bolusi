@@ -7,7 +7,7 @@ import type { CategoryRow, ItemRow } from './queries.js';
 import { otherStoreId, storeName, type StoreChoice } from './transfers/form.js';
 import type { TransferRow } from './transfers/queries.js';
 
-/** `part`: the view the list is on ("Hampir habis"), in the file's name; null for every item. */
+/** `part`: the view the list is on ("Perlu dipesan"), in the file's name; null for every item. */
 export function itemSheet(
   part: string | null,
   categoryName: (id: string) => string | undefined,

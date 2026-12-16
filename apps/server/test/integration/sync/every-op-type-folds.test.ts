@@ -283,6 +283,25 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: part,
         payload: { minimum: null },
       },
+      // Perlu dipesan: a supplier's arrival days, how often this store orders, the part's source.
+      {
+        type: 'inventory.arrival_days_set',
+        entityType: 'inventory_arrival_days',
+        entityId: id(0x600),
+        payload: { sourceKind: 'supplier', days: 10 },
+      },
+      {
+        type: 'inventory.order_every_set',
+        entityType: 'inventory_order_every',
+        entityId: world.storeId,
+        payload: { days: 21 },
+      },
+      {
+        type: 'inventory.reorder_source_set',
+        entityType: 'inventory_reorder_source',
+        entityId: part,
+        payload: { source: { kind: 'supplier', id: id(0x600) } },
+      },
     ];
   };
   /** A supplier, an order drafted, edited and placed, a delivery and the stock it brings in; then

@@ -757,10 +757,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('nav.parts').click();
     await page.getByTestId('inventory.desk.table').waitFor();
     await check(`barang-owner-${size}`);
-    // Hampir habis says which parts this store already asked another store for.
+    // Perlu dipesan says which parts this store already asked another store for.
     await page
       .getByTestId('inventory.desk.views')
-      .getByRole('tab', { name: 'Hampir habis' })
+      .getByRole('tab', { name: 'Perlu dipesan' })
       .click();
     await page.locator('[data-testid^="inventory.desk.table.requested."]').first().waitFor();
     await check(`barang-low-${size}`);
@@ -1881,25 +1881,35 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
 
-    // A part used fast runs low below its suggested minimum, and the owner changes the minimum.
+    // A part used fast is to order: what to order, how long it lasts, and the owner's number.
     await page.getByTestId('inventory.desk.search').fill('');
-    await page.getByTestId('inventory.desk.views').getByText('Hampir habis').click();
+    await page.getByTestId('inventory.desk.views').getByText('Perlu dipesan').click();
+    await expect(
+      page.locator('[data-testid^="inventory.desk.table.toOrder."]').first(),
+    ).toContainText(/Pesan\W+\d+/u);
     await page
       .getByTestId('inventory.desk.parts')
       .getByRole('row', { name: /iPhone 11/ })
       .first()
       .click();
     await expect(page.getByTestId('inventory.desk.part.low')).toBeVisible();
-    await expect(page.getByTestId('inventory.desk.part.minimum')).toContainText('Minimum 4');
+    await expect(page.getByTestId('inventory.desk.part.reorder')).toContainText(/Pesan\W+\d+/u);
     await check(`part-low-${size}`);
-    await page.getByTestId('inventory.desk.part.minimum.edit').click();
-    await expect(page.getByTestId('inventory.desk.minimum')).toBeVisible();
-    await check(`minimum-${size}`);
+    await page.getByTestId('inventory.desk.part.reorder.edit').click();
+    await expect(page.getByTestId('inventory.desk.reorder')).toBeVisible();
+    await check(`reorder-${size}`);
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('inventory.desk.minimum')).toHaveCount(0);
+    await expect(page.getByTestId('inventory.desk.reorder')).toHaveCount(0);
     // The part stays open behind the dialog; a second Escape closes it too.
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.part.name')).toHaveCount(0);
+    // "Pesan semua": Belanja's step that drafts the orders and asks Toko Jayapura.
+    await page.getByTestId('inventory.desk.orderLow').click();
+    await expect(page.getByTestId('purchasing.desk.restock.ask.store-jayapura')).toBeVisible();
+    await check(`restock-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('nav.parts').click();
+    await page.getByTestId('inventory.desk.table').waitFor();
 
     // Counted stock with no buy price: the owner gives it its opening cost (Modal awal).
     await page.getByTestId('inventory.desk.views').getByText('Semua').first().click();

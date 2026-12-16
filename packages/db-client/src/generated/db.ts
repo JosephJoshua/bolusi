@@ -95,6 +95,16 @@ export interface DeviceRegistry {
   storeId: string | null;
 }
 
+export interface InventoryArrivalDays {
+  days: number;
+  sourceId: string;
+  sourceKind: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface InventoryCategories {
   archived: number;
   createdAt: number;
@@ -258,6 +268,24 @@ export interface InventoryOpnameSheets {
   printedBy: string;
   storeId: string;
   tenantId: string;
+}
+
+export interface InventoryOrderEvery {
+  days: number;
+  storeId: string | null;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface InventoryReorderSources {
+  itemId: string;
+  sourceId: string;
+  sourceKind: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
 }
 
 export interface InventoryStockRequests {
@@ -1595,6 +1623,7 @@ export interface DB {
   chatCacheConversations: ChatCacheConversations;
   conflicts: Conflicts;
   deviceRegistry: DeviceRegistry;
+  inventoryArrivalDays: InventoryArrivalDays;
   inventoryCategories: InventoryCategories;
   inventoryCosts: InventoryCosts;
   inventoryItemFacets: InventoryItemFacets;
@@ -1608,6 +1637,8 @@ export interface DB {
   inventoryOpnameRecounts: InventoryOpnameRecounts;
   inventoryOpnames: InventoryOpnames;
   inventoryOpnameSheets: InventoryOpnameSheets;
+  inventoryOrderEvery: InventoryOrderEvery;
+  inventoryReorderSources: InventoryReorderSources;
   inventoryStockRequests: InventoryStockRequests;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
