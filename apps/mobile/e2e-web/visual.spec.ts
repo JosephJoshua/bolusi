@@ -850,6 +850,11 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-records')).toContainText('LCD Samsung A10 OLED');
   await check(page, 'screens', 'reports-records-profit');
   await page.getByTestId('reports-records.close').click();
+  // Selisih stok names what each record is: a count, a part sold before its stock came in, a credit.
+  await page.getByTestId('reports-table-profit-stock').click();
+  await expect(page.getByTestId('reports-records')).toContainText('Selisih harga beli');
+  await check(page, 'screens', 'reports-records-profit-stock');
+  await page.getByTestId('reports-records.close').click();
 
   // Neraca: what the business holds and owes at the end of the month, and what is the owner's.
   await page.getByTestId('beranda-sections').getByText('Harta & utang').click();

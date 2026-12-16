@@ -30,6 +30,7 @@ import {
   PAY_STORE_ENTITY,
   PAY_ATTENDANCE_ENTITY,
   PAY_STORE_ATTENDANCE_ENTITY,
+  PAY_LEAVE_ENTITY,
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
@@ -50,7 +51,15 @@ import {
   type TaxMethod,
 } from './pph21.js';
 import { zAdvanceAccount, zPayAccount, zPayOutAccount } from './operations.js';
-import { zAttendanceKind, zGraceMinutes, zSpot, zStartMinutes } from './attendance.js';
+import {
+  zAttendanceKind,
+  zGraceMinutes,
+  zLeaveDays,
+  zLeaveKind,
+  zSpot,
+  zStartMinutes,
+  zStoreDay,
+} from './attendance.js';
 import { repaymentAccountOf } from './payout.js';
 import { PAY_REFUSALS } from './rules.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
@@ -203,6 +212,60 @@ export function setAttendanceHandler(
       graceMinutes: input.graceMinutes,
       spot: input.spot,
     },
+  });
+  return { ops: [op], result: null };
+}
+
+// ── leave ──────────────────────────────────────────────────────────────────────────────────────
+
+export const recordLeaveInput = z
+  .object({
+    userId: zUserId,
+    kind: zLeaveKind,
+    fromDay: zStoreDay,
+    days: zLeaveDays,
+    note: zOptionalText(MAX_PAY_NOTE),
+  })
+  .strict();
+export type RecordLeaveInput = z.input<typeof recordLeaveInput>;
+
+/** Someone's cuti, izin, sakit or libur from a day, for a number of days. */
+export function recordLeaveHandler(
+  input: z.output<typeof recordLeaveInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ leaveId: string }> {
+  if (ctx.storeId === null) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'storeId', issue: 'no store' });
+  }
+  const leaveId = ctx.newId();
+  const op = ctx.op({
+    type: PAY_OP.leaveRecorded,
+    entityType: PAY_LEAVE_ENTITY,
+    entityId: leaveId,
+    payload: {
+      userId: input.userId,
+      kind: input.kind,
+      fromDay: input.fromDay,
+      days: input.days,
+      note: input.note,
+    },
+  });
+  return { ops: [op], result: { leaveId } };
+}
+
+export const voidLeaveInput = z.object({ id: z.string().min(1) }).strict();
+export type VoidLeaveInput = z.input<typeof voidLeaveInput>;
+
+/** Leave recorded by mistake, taken away. */
+export function voidLeaveHandler(
+  input: z.output<typeof voidLeaveInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.leaveVoided,
+    entityType: PAY_LEAVE_ENTITY,
+    entityId: input.id,
+    payload: {},
   });
   return { ops: [op], result: null };
 }
