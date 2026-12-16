@@ -12,6 +12,7 @@ import {
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { formatMoney } from '@bolusi/i18n';
+import { SLOW_DAYS } from '@bolusi/modules/inventory';
 
 import { measurePermission, runMeasure } from './catalog.js';
 
@@ -137,11 +138,35 @@ export async function daySummary(
       now,
     );
     const values = new Map(res.rows.map((row) => [row.key, row.value]));
+    // Slow items stay slow for weeks: they are said only on a day that ends with more of them.
+    const before =
+      measure === 'inventory.slow'
+        ? new Map(
+            (
+              await runMeasure(
+                db,
+                {
+                  measure,
+                  from: daysBefore(day, 1),
+                  to: daysBefore(day, 1),
+                  by: 'store',
+                  storeIds: [...storeIds],
+                },
+                readable,
+                now,
+              )
+            ).rows.map((row) => [row.key, row.value]),
+          )
+        : null;
     for (const store of res.stores) {
       names.set(store.id, store.name);
+      const value = values.get(store.id) ?? 0;
       checks.set(store.id, [
         ...(checks.get(store.id) ?? []),
-        { measure, value: values.get(store.id) ?? 0 },
+        {
+          measure,
+          value: before !== null && value <= (before.get(store.id) ?? 0) ? 0 : value,
+        },
       ]);
     }
   }
@@ -229,9 +254,14 @@ function standing(figure: SummaryFigure): string | null {
 /** What the fixed checks found, as phrases; nothing when none is waiting. */
 function checked(check: SummaryRes['stores'][number]['checks'][number]): string | null {
   if (check.value === 0) return null;
-  return check.measure === 'repair.late'
-    ? `${String(check.value)} servisan terlambat`
-    : `${String(check.value)} barang perlu dipesan`;
+  switch (check.measure) {
+    case 'repair.late':
+      return `${String(check.value)} servisan terlambat`;
+    case 'inventory.low':
+      return `${String(check.value)} barang perlu dipesan`;
+    case 'inventory.slow':
+      return `${String(check.value)} barang tidak bergerak ${String(SLOW_DAYS)} hari`;
+  }
 }
 
 /** The day's own figures for one store, in one line: what came in, went back, and was paid. */
