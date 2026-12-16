@@ -132,8 +132,14 @@ tags:
       ACTION: handover
 - assertVisible:
     id: 'repair.handover'
-- tapOn:
-    id: 'repair.handover.pay.line0.method.cash'
+# Cash is the only way to pay on a new business, so no method is offered to pick.
+- runFlow:
+    when:
+      visible:
+        id: 'repair.handover.pay.line0.method.cash'
+    commands:
+      - tapOn:
+          id: 'repair.handover.pay.line0.method.cash'
 - tapOn:
     id: 'repair.handover.pay.line0.tendered.field'
 - inputText: '200000'

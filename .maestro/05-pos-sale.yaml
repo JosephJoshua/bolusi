@@ -41,8 +41,13 @@ tags:
 - assertVisible:
     id: 'sales.sell.checkout.total'
     text: '.*45\.000.*'
-- tapOn:
-    id: 'sales.sell.checkout.pay.line0.method.cash'
+- runFlow:
+    when:
+      visible:
+        id: 'sales.sell.checkout.pay.line0.method.cash'
+    commands:
+      - tapOn:
+          id: 'sales.sell.checkout.pay.line0.method.cash'
 - tapOn:
     id: 'sales.sell.checkout.pay.line0.tendered.field'
 - inputText: '50000'
