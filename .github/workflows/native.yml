@@ -123,6 +123,16 @@ jobs:
             | head -1)
           test -n "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
+          # Password AutoFill sits over a secure field and stops typed text after the first
+          # character (Maestro known issue); the enrollment password is such a field.
+          DATA="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE/data"
+          for PLIST in \
+            "$DATA/Library/UserConfigurationProfiles/EffectiveUserSettings.plist" \
+            "$DATA/Containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/UserSettings.plist"; do
+            plutil -replace restrictedBool.allowPasswordAutoFill.value -bool NO "$PLIST"
+          done
+          xcrun simctl shutdown "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" "$APP"
           xcrun simctl launch "$DEVICE" com.bolusi.app
           sleep 8
