@@ -1403,6 +1403,39 @@ of each entry is the opening balance (equity).
   (else the row is sent back). A row already in Bolusi is not entered twice.
 - An entry is cancelled with a reason while nothing has been paid or spent on it.
 
+## Supplier warranty claims and Titip jual (2026-12-16)
+
+Agreed with the owner 2026-12-16 ("yes to all"). Claims build on Rusak and "Retur ke supplier"
+above; they are not a second system.
+
+- **Supplier warranty days:** each supplier has a default ("garansi 7 hari") and a part may have
+  its own days, which win. A part's warranty runs from its last delivery from that supplier at the
+  store before it went to Rusak (average costing keeps no batches).
+- **Why a part broke:** whenever parts go to Rusak (a count, a technician's put-back, a sale's
+  Klaim garansi or a customer return) staff choose "Cacat dari supplier" or "Rusak di toko". Only
+  supplier faults can be claimed; store damage stays a store loss and shows in Perlu dicek as every
+  move into Rusak already does. Technicians are never charged automatically.
+- **Siap diklaim:** claimable Rusak parts grouped by supplier, each with its deadline and proof
+  (the servisan or sale it came from, the note or photo). One tap makes the return and a WhatsApp
+  text for the supplier. A claim that runs out within 2 days shows in Perlu dicek.
+- **While it is away:** a return keeps its courier and resi, added when sent or later, and may pay
+  its shipping from a drawer (Kas shows it as "Ongkir retur"). A return the supplier has not
+  answered 14 days after it left shows in Perlu dicek.
+- **Who:** whoever buys parts ("Belanja sparepart") may send a claim; settling it stays with
+  returns, and credit with whoever records bills.
+
+**Titip jual** (consignment): goods a supplier leaves at the store, paid only when they are gone.
+
+- An item is either the business's own or one supplier's Titip jual, never both; the same goods
+  bought outright are a second item. The owner sets a fixed payout per piece ("harga setor");
+  the store sets its own selling price. A new payout counts from then on.
+- Sold, used or written off like any item and counted in stock opname. Every piece that leaves
+  the business other than back to its supplier adds its payout to what is owed that supplier; a
+  customer return takes it off. Pieces missing at a count are owed like a sale.
+- Paid through the existing "Bayar supplier"; the supplier gets a WhatsApp statement of what sold,
+  what is left and what is owed. Unsold pieces may be taken back by the supplier at no cost.
+- Not the business's asset in Neraca; its cost reaches Laba rugi only as it sells, at the payout.
+
 ## Blocking a lost device (2026-11-25)
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last
