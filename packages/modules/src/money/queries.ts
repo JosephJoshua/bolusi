@@ -1097,6 +1097,60 @@ export const paymentChecksQuery = {
   handler: paymentChecksHandler,
 } as const;
 
+/**
+ * The documents `openBalances` must look at: those whose receivable is not square, and those with
+ * no charge yet (a delivered one is owed its charge, square or not). Each read from an index alone,
+ * so a year of settled sales costs little; the rest of a candidate is read by `balancesOf`.
+ */
+async function openCandidates(qctx: Qctx, store: string): Promise<string[]> {
+  const unsquare = await qctx.db
+    .selectFrom('moneyLines')
+    .select('documentId')
+    .where('storeId', '=', store)
+    .where('account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('documentId', 'is not', null)
+    .groupBy(['documentKind', 'documentId'])
+    .having(sql<number>`SUM(debit - credit)`, '<>', 0)
+    .execute();
+  const uncharged = await qctx.db
+    .selectFrom('moneyEntries')
+    .select('documentId')
+    .where('storeId', '=', store)
+    .where('documentId', 'is not', null)
+    .groupBy(['documentKind', 'documentId'])
+    .having(sql<number>`MAX(CASE WHEN kind = 'charge_recorded' THEN 1 ELSE 0 END)`, '=', 0)
+    .execute();
+  return [
+    ...new Set(
+      [...unsquare, ...uncharged].flatMap((row) =>
+        row.documentId === null ? [] : [row.documentId],
+      ),
+    ),
+  ];
+}
+
+/** Each of these documents' receivable here, summed, with when it was charged or first paid. */
+function balancesOf(qctx: Qctx, store: string, documentIds: readonly string[]) {
+  return qctx.db
+    .selectFrom('moneyLines as l')
+    .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
+    .select([
+      'l.documentKind',
+      'l.documentId',
+      sql<string>`MAX(e.document_label)`.as('documentLabel'),
+      sql<string | number>`SUM(l.debit - l.credit)`.as('balance'),
+      sql<
+        string | number | null
+      >`MIN(CASE WHEN e.kind = 'charge_recorded' THEN e.created_at END)`.as('chargedAt'),
+      sql<string | number>`MIN(e.created_at)`.as('firstAt'),
+    ])
+    .where('l.storeId', '=', store)
+    .where('l.account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('l.documentId', 'in', documentIds)
+    .groupBy(['l.documentKind', 'l.documentId'])
+    .execute();
+}
+
 // ── openBalances (settled documents not square: a customer still owes, or is owed) ─────────────
 //
 // Owed back happens when more was recorded than was due, as when two offline counters both took
@@ -1126,24 +1180,12 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
       qctx: Qctx,
     ): Promise<QueryPage<OpenBalanceRow>> => {
       const store = storeOf(qctx);
-      const groups = await qctx.db
-        .selectFrom('moneyLines as l')
-        .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
-        .select([
-          'l.documentKind',
-          'l.documentId',
-          sql<string>`MAX(e.document_label)`.as('documentLabel'),
-          sql<string | number>`SUM(l.debit - l.credit)`.as('balance'),
-          sql<
-            string | number | null
-          >`MIN(CASE WHEN e.kind = 'charge_recorded' THEN e.created_at END)`.as('chargedAt'),
-          sql<string | number>`MIN(e.created_at)`.as('firstAt'),
-        ])
-        .where('l.storeId', '=', store)
-        .where('l.account', '=', SYSTEM_ACCOUNT.receivable)
-        .where('l.documentId', 'is not', null)
-        .groupBy(['l.documentKind', 'l.documentId'])
-        .execute();
+      const groups = [];
+      // In chunks: SQLite caps how many values one statement binds.
+      const candidates = await openCandidates(qctx, store);
+      for (let at = 0; at < candidates.length; at += 400) {
+        groups.push(...(await balancesOf(qctx, store, candidates.slice(at, at + 400))));
+      }
       const rows: OpenBalanceRow[] = [];
       for (const group of groups) {
         const documentKind = group.documentKind ?? '';

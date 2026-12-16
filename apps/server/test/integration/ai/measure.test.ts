@@ -1051,6 +1051,58 @@ test("parts run low below the store's minimum: the owner's number, else a week o
   ]);
 });
 
+test('a low part reads its stock from the latest count, and parts sold count as used, as Barang', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const DAY = 24 * HOUR;
+  h.clock.set(NOV30 + 2 * DAY);
+  const lcd = await part(p.tenantId, manager, 'LCD Oppo A5');
+  const case_ = await part(p.tenantId, manager, 'Case Vivo Y21');
+  let n = 0;
+  const move = (itemId: string, kind: string, qty: number, at: number, counted?: number) =>
+    h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind,
+        qty,
+        at: String(at),
+        userId: manager,
+        place: 'stock',
+        counted: counted ?? null,
+      })
+      .execute();
+  await h.idb.db
+    .insertInto('inventoryMinimums')
+    .values({
+      storeId: storeA,
+      itemId: lcd,
+      tenantId: p.tenantId,
+      minimum: 5,
+      updatedBy: p.ownerUserId,
+      updatedAt: String(NOV30),
+    })
+    .execute();
+  // 6 in; a count found 5 (the counting phone expected 6). A take made before the count on another
+  // phone synced after it: the count already holds it, so 5 stand, at the minimum, not below it.
+  await move(lcd, 'received', 6, NOV30 - 10 * DAY);
+  await move(lcd, 'counted', -1, NOV30 - 2 * DAY, 5);
+  await move(lcd, 'taken', -1, NOV30 - 3 * DAY);
+  // Cases only sell at the counter: 14 sold in 30 days suggests 4, and 2 are left.
+  await move(case_, 'received', 16, NOV30 - 20 * DAY);
+  await move(case_, 'sold', -14, NOV30 - 5 * DAY);
+  const low = await measure(device.token, manager, {
+    measure: 'inventory.low',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'item',
+  });
+  expect(low.status).toBe(200);
+  expect(low.body.rows.map((row) => row.label)).toStrictEqual(['Case Vivo Y21']);
+});
+
 test('supplier bills add up by supplier for the owner only, a part narrowing them to its lines', async () => {
   const { p, storeA, device, manager } = await setup();
   const owner = p.ownerUserId;
