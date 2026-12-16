@@ -1484,7 +1484,7 @@
     "margin": {
       "title": "Batas persen untung",
       "label": "Batas persen untung (%)",
-      "hint": "Saat sparepart naik dan persen untung harga turun di bawah batas ini, harga masuk Perlu dicek.",
+      "hint": "Jika harga beli sparepart naik sampai untungnya di bawah batas ini, harga servis itu muncul di Perlu dicek.",
       "invalid": "Isi 1 sampai 90, atau kosongkan.",
       "off": "Kosongkan untuk mematikan",
       "value": "{percent}%",

@@ -33,6 +33,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
+import { StockFigure } from '../../inventory/desktop/StockFigure.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
@@ -414,8 +415,6 @@ function ProductRow({
   const add = (): void =>
     onAdd({ itemId: product.key, name: product.name, onHand: product.onHand });
   const count = lone ? qtyInCart(sale, product.key) : 0;
-  const stockTone = (onHand: number): string =>
-    onHand < 0 ? 'font-semibold text-danger' : onHand === 0 ? 'text-text-muted' : 'text-text';
   return (
     <tr
       className={`border-b border-border align-top ${lone ? 'cursor-pointer hover:bg-surface-alt' : ''}`}
@@ -452,9 +451,7 @@ function ProductRow({
                     <span className={option.onHand > 0 ? 'text-text' : 'text-text-muted'}>
                       {option.label}
                     </span>
-                    <span className={`tabular ${stockTone(option.onHand)}`}>
-                      {stockText(option.onHand)}
-                    </span>
+                    <StockFigure onHand={option.onHand} className="" />
                     {option.ownPrice === null ? null : (
                       <span className="tabular text-text-muted">
                         {formatMoney(option.ownPrice)}
@@ -474,9 +471,7 @@ function ProductRow({
         {!lone ? null : product.onHand === null ? (
           <span className="text-body text-text-muted">{pickStock(null)}</span>
         ) : (
-          <span className={`tabular text-body ${stockTone(product.onHand)}`}>
-            {stockText(product.onHand)}
-          </span>
+          <StockFigure onHand={product.onHand} />
         )}
       </td>
       <td className="tabular py-2 pl-3 text-right text-body font-semibold text-text">

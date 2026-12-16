@@ -1484,7 +1484,7 @@
     "margin": {
       "title": "Minimum margin",
       "label": "Margin limit (%)",
-      "hint": "When a part costs more and a price’s margin falls under this limit, the price goes to Perlu dicek.",
+      "hint": "If a part’s buy price rises until the profit falls under this limit, that repair price shows in Perlu dicek.",
       "invalid": "Enter 1 to 90, or leave it empty.",
       "off": "Leave empty to turn off",
       "value": "{percent}%",
