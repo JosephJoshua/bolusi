@@ -20,7 +20,7 @@ import {
   conversationTitle,
   type ChatEntry,
 } from '@bolusi/device/models/chat/words';
-import { formatDateTime, t } from '@bolusi/i18n';
+import { formatDayTime, t } from '@bolusi/i18n';
 import { useStaffChatRoom, type StaffChatTarget } from '@bolusi/modules/screen-kit';
 import { CHAT_BODY_MAX } from '@bolusi/schemas';
 import {
@@ -281,7 +281,7 @@ export function ChatRoom({
                 {versions.versions.map((version, index) => (
                   <View key={index} style={styles.version}>
                     <Text style={styles.versionText}>{version.body}</Text>
-                    <Text style={styles.meta}>{formatDateTime(version.replacedAt)}</Text>
+                    <Text style={styles.meta}>{formatDayTime(version.replacedAt)}</Text>
                   </View>
                 ))}
               </View>

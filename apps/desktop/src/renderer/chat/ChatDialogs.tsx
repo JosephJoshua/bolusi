@@ -17,7 +17,7 @@ import {
   conversationTitle,
   drawnText,
 } from '@bolusi/device/models/chat/words';
-import { formatDateTime, t } from '@bolusi/i18n';
+import { formatDayTime, t } from '@bolusi/i18n';
 import { useStaffChatPicker } from '@bolusi/modules/screen-kit';
 import { CHAT_GROUP_MEMBERS_MAX, CHAT_TITLE_MAX } from '@bolusi/schemas';
 import {
@@ -501,7 +501,7 @@ export function VersionsDialog({
                 {drawnText(version.body)}
               </span>
               <span className="text-small text-text-muted">
-                {formatDateTime(version.replacedAt)}
+                {formatDayTime(version.replacedAt)}
               </span>
             </li>
           ))}
