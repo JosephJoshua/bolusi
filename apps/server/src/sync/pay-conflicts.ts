@@ -6,6 +6,7 @@ import {
   PAY_OP,
   clockFar,
   clockTimeOff,
+  commissionOverpaid,
   kasbonOverpaid,
 } from '@bolusi/modules/pay';
 
@@ -45,4 +46,18 @@ export const PAY_KASBON_OVERPAID: InvariantCheck = {
   conflictKey: PAY_CONFLICT_KEY.kasbonOverpaid,
   severity: 'significant',
   fires: (db, op) => kasbonOverpaid(db as unknown as Parameters<typeof kasbonOverpaid>[0], op),
+};
+
+/**
+ * `pay:commission_overpaid`: a month's pay that paid more commission than was owed, made on a PC
+ * that had not heard of a return, refund or cancel since. The cash did go out, so it stands and the
+ * next payout takes the difference back; an owner sees it in Perlu dicek.
+ */
+export const PAY_COMMISSION_OVERPAID: InvariantCheck = {
+  name: 'pay:commission_overpaid',
+  appliesTo: [PAY_OP.salaryPaid],
+  conflictKey: PAY_CONFLICT_KEY.commissionOverpaid,
+  severity: 'significant',
+  fires: (db, op) =>
+    commissionOverpaid(db as unknown as Parameters<typeof commissionOverpaid>[0], op),
 };

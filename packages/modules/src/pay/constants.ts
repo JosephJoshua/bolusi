@@ -85,6 +85,11 @@ export const PAY_CONFLICT_KEY = {
   clockTimeOff: 'pay_attendance.time_off',
   /** Kasbon paid back beyond what was handed out: the store owes it back (advances.ts). */
   kasbonOverpaid: 'pay_repayment.overpaid',
+  /**
+   * A month's pay that paid more commission than was owed: made on a PC that had not heard of a
+   * return, refund or cancel since. It stands; the next payout takes the difference back.
+   */
+  commissionOverpaid: 'pay_payout.overpaid',
 } as const;
 
 /** Kasbon above a Manajer's store limit, asked of an owner (approvals). */
