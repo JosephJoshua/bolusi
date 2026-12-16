@@ -201,6 +201,7 @@
     "total": "Total",
     "payment": "Paid with",
     "noPrice": "No {category} price yet. Ask an owner to set it in Items.",
+    "noPriceOwn": "No {category} price yet. Set it in Items.",
     "qtyTimes": "{qty} × {price}",
     "qtyLocked": "Quantity {qty}",
     "lockedPaid": "The cart cannot change once it is paid.",

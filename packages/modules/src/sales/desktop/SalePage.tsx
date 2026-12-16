@@ -871,7 +871,12 @@ function CartPane({
               {sale.lines.map((line) => {
                 const lineHint =
                   line.unitPrice === null
-                    ? tsales('sales.checkout.noPrice', { category: sale.categoryName })
+                    ? tsales(
+                        sale.setsPrices ? 'sales.checkout.noPriceOwn' : 'sales.checkout.noPrice',
+                        {
+                          category: sale.categoryName,
+                        },
+                      )
                     : line.onHand !== null && overStock(line)
                       ? tsales('sales.checkout.overStock', { stock: stockText(line.onHand) })
                       : undefined;
