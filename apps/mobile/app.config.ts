@@ -232,6 +232,8 @@ const config: ExpoConfig = {
     // Release builds signed with the Play upload key when the build has it. See withReleaseSigning.ts.
     './plugins/withReleaseSigning',
     './plugins/withTextViewBoundsForWidth',
+    // Enough memory for Gradle to finish a release build. See withGradleMemory.ts.
+    './plugins/withGradleMemory',
   ],
 };
 
