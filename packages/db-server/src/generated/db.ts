@@ -1867,6 +1867,16 @@ export interface UserStores {
   userId: string;
 }
 
+export interface WebPushSubscriptions {
+  auth: string;
+  deviceId: string;
+  endpoint: string;
+  id: string;
+  p256dh: string;
+  tenantId: string;
+  updatedAt: Int8;
+}
+
 export interface DB {
   aiCalls: AiCalls;
   aiCharts: AiCharts;
@@ -2020,4 +2030,5 @@ export interface DB {
   userRoles: UserRoles;
   users: Users;
   userStores: UserStores;
+  webPushSubscriptions: WebPushSubscriptions;
 }

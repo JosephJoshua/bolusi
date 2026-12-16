@@ -1,6 +1,13 @@
 // What the preload hands the counter page as `window.bolusi`: a few narrow calls into the main
 // process, nothing that reaches Node itself. Types only, shared by the preload and the renderer.
 
+/** A browser's Web Push subscription, as `PushSubscription.toJSON()` gives it (base64url keys). */
+export interface WebPushSubscription {
+  readonly endpoint: string;
+  readonly p256dh: string;
+  readonly auth: string;
+}
+
 export interface PrinterInfo {
   /** The Windows printer name, which jobs are sent to. */
   readonly name: string;
@@ -103,6 +110,28 @@ export interface DesktopBridge {
   readonly window: WindowBridge;
   readonly startup: StartupBridge;
   readonly core: CoreBridge;
+  /** A browser's notifications: the web app gives its window this; the PC app has none. */
+  readonly browserPush?: BrowserPushBridge;
+}
+
+/** What a browser lets the app do about notifications, or that it has no push at all. */
+export type BrowserPushPermission = 'unsupported' | 'denied' | 'default' | 'granted';
+
+/** A browser's Web Push (apps/web bridge.ts and its service worker). */
+export interface BrowserPushBridge {
+  readonly permission: () => BrowserPushPermission;
+  /** Asks the person to allow notifications; call it straight from their click. */
+  readonly askPermission: () => Promise<BrowserPushPermission>;
+  /** This browser's subscription now; null without one, or one made with another key. */
+  readonly current: (publicKey: string) => Promise<WebPushSubscription | null>;
+  /** Subscribes with the server's key, replacing one made with another key. */
+  readonly subscribe: (publicKey: string) => Promise<WebPushSubscription>;
+  readonly unsubscribe: () => Promise<void>;
+  /**
+   * The place a clicked notification is about (its `data`): the one that opened the app, then each
+   * clicked while it is open.
+   */
+  readonly onOpen: (listener: (data: unknown) => void) => () => void;
 }
 
 /** The offline core's door: ask main for a port to it (on every page load, so a reload reconnects). */

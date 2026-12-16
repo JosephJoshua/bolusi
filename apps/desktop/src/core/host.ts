@@ -172,6 +172,9 @@ import type {
   RepairChange,
   SessionView,
   SignOutOutcome,
+  WebPushKeyOutcome,
+  WebPushSaveOutcome,
+  WebPushSubscription,
 } from './api.js';
 import { createHandoffClient } from './handoff.js';
 import { heldPermissions } from './permissions.js';
@@ -306,6 +309,34 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   // seed the genesis and every later op are signed with.
   const keystore = new SecretKeyStore(deps.secrets);
   const loadDeviceToken = (): Promise<string | null> => keystore.loadDeviceToken();
+  /**
+   * A call to the server as this personal device, for its signed-in person: the response, or
+   * `offline` when the server could not be reached and `failed` with no registration to send.
+   */
+  async function deviceRequest(
+    userId: string,
+    method: 'GET' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<Response | 'offline' | 'failed'> {
+    if (platform.personal === null || signedInUserId() !== userId) {
+      throw new DomainError('PERMISSION_DENIED');
+    }
+    const token = await loadDeviceToken();
+    if (token === null) return 'failed';
+    try {
+      return await (deps.fetchImpl ?? fetch)(`${deps.apiBaseUrl}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    } catch {
+      return 'offline';
+    }
+  }
   const mediaFiles = createMediaFiles(platform.files, platform.aead, platform.sha256, () =>
     dbKeyStore.getDatabaseEncryptionKey(),
   );
@@ -1356,6 +1387,37 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       await eraseThisPc();
       deps.onBlocked?.();
       return 'signedOut';
+    },
+
+    // ── Web Push (a personal browser's notifications, owner decision 2026-12-16) ───────────────
+    // The browser asks the server's key, then keeps its subscription on the server under this
+    // device. Only on a personal device, for its one person.
+    async 'push.webKey'(userId: string): Promise<WebPushKeyOutcome> {
+      const response = await deviceRequest(userId, 'GET', '/v1/push/web-key');
+      if (response === 'offline' || response === 'failed') return { kind: response };
+      if (!response.ok) return { kind: 'failed' };
+      const body = (await response.json()) as { publicKey?: unknown };
+      return {
+        kind: 'key',
+        publicKey: typeof body.publicKey === 'string' ? body.publicKey : null,
+      };
+    },
+    async 'push.saveWeb'(
+      userId: string,
+      subscription: WebPushSubscription,
+    ): Promise<WebPushSaveOutcome> {
+      const response = await deviceRequest(userId, 'PUT', '/v1/push/web-subscription', {
+        endpoint: subscription.endpoint,
+        p256dh: subscription.p256dh,
+        auth: subscription.auth,
+      });
+      if (response === 'offline' || response === 'failed') return response;
+      return response.ok ? 'saved' : 'failed';
+    },
+    async 'push.forgetWeb'(userId: string): Promise<WebPushSaveOutcome> {
+      const response = await deviceRequest(userId, 'DELETE', '/v1/push/web-subscription');
+      if (response === 'offline' || response === 'failed') return response;
+      return response.ok ? 'saved' : 'failed';
     },
 
     // ── PIN session ─────────────────────────────────────────────────────────────────────────────
