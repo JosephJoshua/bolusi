@@ -150,6 +150,19 @@ lines matched by hand in one command (`draftOrder` with `notaPhotos` and
 `notaWords`; a nota never rides a draft) and Terima barang opens on the same
 pages, already read, where counts and prices are checked as on any order.
 
+`POST /v1/ai/read/price-list` reads a photo of the shop's own repair price list,
+handwritten or printed (agreed 2026-12-16), under the same switch and kept the same
+way. The model copies each price with the repair, phones and part quality written
+for it, expands shop shorthand ("450", "1,2jt") and marks lines it could not read
+clearly; the server marks a price no shop writes (under Rp 1.000 or not a multiple
+of 100). On the device (`repair/price-read.ts`) the written repair and quality
+become the business's own names by the search's match with the shop's words ("LCD"
+is "Ganti layar"), and a written phone becomes the catalog's only when one model
+alone fits it. Nothing is saved by the reading: on the PC the lines land as new
+rows of the price sheet ("Lainnya", "Isi dari foto"), on the phone they are listed
+beside "Tambah harga" and the complete ones saved together. A line in doubt comes
+without its price and says what was read, so its price is typed from the paper.
+
 `POST /v1/ai/read/count-sheet` reads a photo of a filled opname count sheet the same
 way, under the same switch and kept the same way. The model copies each printed row
 number and part name with what is written in its Jumlah and Rusak boxes, marks rows it could not

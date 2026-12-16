@@ -9,7 +9,8 @@
 //   what the counting phone expected) is a loss at the average, one that finds more a gain. The first record of a part in the store is where its stock starts, not a gain.
 // - Stock below zero: pieces sold or used before they came in left at the average then; the priced
 //   receipt that brings the stock back up says what they really cost, and the difference counts
-//   (`CostFold.repriced`) on the day it came.
+//   (`CostFold.repriced`) on the day it came. So does what the last pieces out on a Kiriman or a
+//   supplier return took of the stock's worth past their frozen cost (a bill priced after they left).
 //
 // Receipts, sends and moves between places change what the store holds, not its profit: parts set
 // aside as Rusak still cost what they cost until a count writes them off or a supplier takes them.

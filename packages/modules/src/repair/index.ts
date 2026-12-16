@@ -55,6 +55,7 @@ export {
   type CustomerPriceAnswer,
   type CustomerStatusRead,
 } from './customer-status.js';
+export type { PriceListReadOutcome, PriceReadRow } from './price-read.js';
 export type {
   CustomerRow,
   QuoteLineRow,
