@@ -80,8 +80,7 @@ describe('held work', () => {
     expect(line.value).toBe('2 catatan');
     expect(line.on).toBe('HP Kasir');
     expect(line.note).toBe('2 servisan');
-    expect(line.meta).toContain('Nonaktif');
-    expect(line.meta).toContain('08.30');
+    expect(line.meta).toBe('Nonaktif hari ini 08.30');
     expect(heldLine(group(['repair.ticket_opened'], null), NOW).on).toBe('Perangkat tanpa nama');
   });
 });
