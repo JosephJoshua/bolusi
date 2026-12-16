@@ -540,11 +540,13 @@ function SaleList({
         {/* Money already in for a cart no device saved: a lasting state, said in words, while
             nothing is searched (the search results need the room). */}
         {sale.paidCarts.length === 0 || typed !== '' ? null : (
-          <View style={styles.addNew}>
-            <TextButton
-              label={tsales('sales.paid.banner', { count: sale.paidCarts.length })}
-              onPress={onOpenHeld}
-              edge="start"
+          // Money is in but no sale is recorded yet: a warning with its one move, saving it.
+          <View style={styles.paidBanner}>
+            <Banner
+              variant="warning"
+              message={tsales('sales.paid.banner', { count: sale.paidCarts.length })}
+              actionLabel={tsales('sales.paid.save')}
+              onAction={onOpenHeld}
               testID={`${testID}.paidOpen`}
             />
           </View>
@@ -1537,6 +1539,7 @@ const styles = StyleSheet.create({
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600' },
   // A text button on its own line keeps its full height (a large font wraps it).
   addNew: { alignItems: 'flex-start' },
+  paidBanner: { marginTop: space.sm },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   customer: {
     flexDirection: 'row',

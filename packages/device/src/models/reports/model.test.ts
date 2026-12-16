@@ -101,13 +101,13 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     'Selisih kas',
   ]);
   const abepura = table!.rows.find((row) => row.label === 'Toko Abepura')!;
-  expect(abepura.cells[0]).toMatchObject({ text: 'Rp 49.800.000', change: 'naik 6%' });
+  expect(abepura.cells[0]).toMatchObject({ text: 'Rp 49.800.000', change: '↑ naik 6%' });
   // A share moves by points; a shortfall keeps its sign, and growing it "naik".
   expect(abepura.cells[3]!.text).toMatch(/^\d+(,\d)?%$/);
-  expect(abepura.cells[3]!.change).toMatch(/^turun \d+,\d\u00a0poin$/);
+  expect(abepura.cells[3]!.change).toMatch(/^↓ turun \d+,\d\u00a0poin$/);
   expect(abepura.cells[5]).toMatchObject({
     text: '\u2212Rp\u00a035.000',
-    change: 'naik Rp\u00a035.000',
+    change: '↑ naik Rp\u00a035.000',
   });
   expect(table!.total!.label).toBe('Total');
 
@@ -217,10 +217,10 @@ test('a figure moves by its size: a growing cost goes up, a profit turned loss g
     ],
   });
   expect(model.tables[0]!.rows.map((row) => row.cells[0]!.change)).toStrictEqual([
-    'naik 4%',
-    'turun 10%',
-    'turun Rp\u00a01.500.000',
-    'naik Rp\u00a0300.000',
+    '↑ naik 4%',
+    '↓ turun 10%',
+    '↓ turun Rp\u00a01.500.000',
+    '↑ naik Rp\u00a0300.000',
   ]);
 });
 

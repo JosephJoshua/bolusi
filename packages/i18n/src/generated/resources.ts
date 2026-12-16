@@ -1396,8 +1396,8 @@ const source = {
         compared: 'Dibandingkan dengan {range}',
         asOf: 'Posisi {day}',
         days: '{count} hari',
-        up: 'naik {change}',
-        down: 'turun {change}',
+        up: '↑ naik {change}',
+        down: '↓ turun {change}',
         explain: {
           profit:
             'Pendapatan dihitung saat servisan diserahkan atau barang terjual, termasuk yang dibayar nanti.',
@@ -3327,8 +3327,8 @@ export const resources = {
           compared: 'Compared with {range}',
           asOf: 'As of {day}',
           days: '{count} days',
-          up: 'up {change}',
-          down: 'down {change}',
+          up: '↑ up {change}',
+          down: '↓ down {change}',
           explain: {
             profit:
               'Income counts when a servisan is handed over or goods are sold, including what is paid later.',

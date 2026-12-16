@@ -1091,8 +1091,8 @@
     "compared": "Compared with {range}",
     "asOf": "As of {day}",
     "days": "{count} days",
-    "up": "up {change}",
-    "down": "down {change}",
+    "up": "↑ up {change}",
+    "down": "↓ down {change}",
     "explain": {
       "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",

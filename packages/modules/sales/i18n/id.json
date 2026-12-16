@@ -678,7 +678,8 @@
     "when": "Dibayar {time}",
     "by": "oleh {name}",
     "noGoods": "Barangnya tidak tercatat. Masukkan lagi barang yang dibeli.",
-    "banner": "{count} keranjang sudah dibayar, belum disimpan"
+    "banner": "{count} keranjang sudah dibayar, belum disimpan",
+    "save": "Simpan sekarang"
   },
   "bill": {
     "greeting": "Halo {name}, berikut tagihan Anda:",

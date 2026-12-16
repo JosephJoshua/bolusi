@@ -1091,8 +1091,8 @@
     "compared": "Dibandingkan dengan {range}",
     "asOf": "Posisi {day}",
     "days": "{count} hari",
-    "up": "naik {change}",
-    "down": "turun {change}",
+    "up": "↑ naik {change}",
+    "down": "↓ turun {change}",
     "explain": {
       "profit": "Pendapatan dihitung saat servisan diserahkan atau barang terjual, termasuk yang dibayar nanti.",
       "methods": "Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.",
