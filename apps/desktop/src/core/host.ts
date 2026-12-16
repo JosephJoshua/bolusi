@@ -1614,6 +1614,16 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       chatFor(userId).history(conversationId, before, limit),
     'chat.versions': (userId: string, messageId: string) => chatFor(userId).versions(messageId),
     'chat.people': (userId: string) => chatFor(userId).people(),
+    // A message's photos are uploaded once the message names them, like a change's.
+    'chat.holdMedia': async (
+      userId: string,
+      messageId: string,
+      media: readonly Pick<MediaRef, 'mediaId' | 'sha256'>[],
+    ): Promise<void> => {
+      const { client } = captureFor(userId);
+      for (const item of media) await client.attach(item, { id: messageId, userId });
+      client.notifyAttached();
+    },
     'chat.load': async (userId: string): Promise<ChatKept> => {
       const kept = await chatCacheFor(userId).load(userId);
       return {

@@ -14,7 +14,9 @@ import { nodeColumnAead } from '@bolusi/test-support';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
+import { namesOf } from '../models/chat/rules.js';
 import { inboxOf, timelineOf, unreadTotal } from '../models/chat/view.js';
+import { inboxEntries } from '../models/chat/words.js';
 
 import { createChatController, type ChatCache, type ChatController } from './chat.js';
 import { CHAT_CACHE_MESSAGES_MAX, createChatCache, deleteChatCacheExcept } from './chat-cache.js';
@@ -48,7 +50,13 @@ function server() {
   };
   room(ROOM, 'group', [ME, ANI]);
   const changed = new Map<string, number>([[ROOM, 1]]);
-  const add = (conversationId: string, authorId: string, body: string, id: string): void => {
+  const add = (
+    conversationId: string,
+    authorId: string,
+    body: string,
+    id: string,
+    media: ChatMessage['media'] = [],
+  ): void => {
     seq += 1;
     messages.push({
       id,
@@ -56,6 +64,7 @@ function server() {
       seq,
       authorId,
       body,
+      media,
       event: null,
       replyTo: null,
       sentAt: seq,
@@ -82,7 +91,7 @@ function server() {
             continue;
           }
           if (!messages.some((m) => m.id === change.messageId)) {
-            add(change.conversationId, ME, change.body, change.messageId);
+            add(change.conversationId, ME, change.body, change.messageId, change.media);
             reads.set(change.conversationId, seq);
           }
         } else if (change.type === 'direct.open') {
@@ -188,12 +197,17 @@ const memory = (): ChatCache => {
   };
 };
 
-function device(s: ReturnType<typeof server>, cache: ChatCache = memory()): ChatController {
+function device(
+  s: ReturnType<typeof server>,
+  cache: ChatCache = memory(),
+  holdMedia?: (messageId: string, media: ChatMessage['media']) => void,
+): ChatController {
   let n = 0;
   return createChatController({
     userId: ME,
     transport: s.transport,
     cache,
+    ...(holdMedia === undefined ? {} : { holdMedia: (id, media) => holdMedia(id, [...media]) }),
     now: () => 1_000 + n,
     newId: () => {
       n += 1;
@@ -420,4 +434,36 @@ test('the people a chat names are listed with it, and kept only on a personal de
     const kept = await diskCache(keepConversations).load(ME);
     expect(kept?.people.has(ANI) ?? false).toBe(keepConversations);
   }
+});
+
+test('a photo goes out with its message, is held for upload, and stays with the line', async () => {
+  const s = server();
+  const held: [string, string[]][] = [];
+  const chat = device(s, memory(), (messageId, media) =>
+    held.push([messageId, media.map((item) => item.mediaId)]),
+  );
+  await chat.start();
+  s.setOnline(false);
+  const photo = {
+    kind: 'image' as const,
+    mediaId: '018f0000-0000-7000-8000-0000000000f1',
+    sha256: 'a'.repeat(64),
+    mime: 'image/jpeg' as const,
+    sizeBytes: 9_000,
+  };
+
+  const messageId = chat.send(ROOM, '', null, [photo]);
+  // Held under the message at once, so the upload does not wait for a connection.
+  expect(held).toEqual([[messageId, [photo.mediaId]]]);
+  expect(timelineOf(chat.state(), ROOM).map((l) => [l.tick, l.media])).toEqual([
+    ['waiting', [photo]],
+  ]);
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain('Foto');
+
+  s.setOnline(true);
+  await chat.sync();
+  expect(timelineOf(chat.state(), ROOM).map((l) => [l.tick, l.media])).toEqual([['sent', [photo]]]);
+  // Text alone holds nothing.
+  chat.send(ROOM, 'tanpa foto');
+  expect(held).toHaveLength(1);
 });

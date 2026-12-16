@@ -1514,6 +1514,10 @@ rather than by a permission, and its history is paged instead of held whole on
 every device. The server keeps the conversations (`apps/server/src/chat`) and a
 device keeps a cache and an outbox.
 
+A photo sent in a chat rides the media upload like every other photo, and the
+server lets a person open it only while they may read its message: a member of the
+conversation, the message not deleted, the file uploaded by the device that sent it.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on

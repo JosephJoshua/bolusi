@@ -6,7 +6,7 @@
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { waiting } from '@bolusi/device/models/chat/state';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
-import { useStaffChat } from '@bolusi/modules/screen-kit';
+import { useStaffChat, type StaffChatPhotos } from '@bolusi/modules/screen-kit';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
@@ -49,6 +49,8 @@ export interface ChatHomeProps {
   /** Published while a step is open, so hardware back closes it; null on the list. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
   readonly copyText?: ((text: string) => void) | undefined;
+  /** The camera, the gallery and the photos themselves; absent where the device has none. */
+  readonly photos?: StaffChatPhotos | undefined;
   /** Where the place opens (the visual harness); the list otherwise. */
   readonly initialView?: ChatView | undefined;
 }
@@ -61,6 +63,7 @@ export function ChatHome({
   avatar,
   onRegisterSurfaceNav,
   copyText,
+  photos,
   initialView = INBOX,
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
@@ -117,6 +120,7 @@ export function ChatHome({
           onBack={back}
           onInfo={() => setView({ kind: 'info', id: view.id })}
           copyText={copyText}
+          photos={photos}
         />
       );
     case 'pick':

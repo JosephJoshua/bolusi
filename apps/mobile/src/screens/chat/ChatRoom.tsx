@@ -21,8 +21,14 @@ import {
   type ChatEntry,
 } from '@bolusi/device/models/chat/words';
 import { formatDayTime, t } from '@bolusi/i18n';
-import { useStaffChatRoom, type StaffChatTarget } from '@bolusi/modules/screen-kit';
-import { CHAT_BODY_MAX } from '@bolusi/schemas';
+import {
+  useStaffChatRoom,
+  type StaffChatPhotoSource,
+  type StaffChatPhotos,
+  type StaffChatTarget,
+  type ThumbnailLoader,
+} from '@bolusi/modules/screen-kit';
+import { CHAT_BODY_MAX, type ChatAttachment } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -31,6 +37,7 @@ import {
   ConfirmSheet,
   Icon,
   ListRow,
+  PhotoViewer,
   Sheet,
   Text,
   ValueText,
@@ -44,9 +51,10 @@ import {
   type IconName,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ChatFaceView, TickIcon } from './parts.js';
+import { ChatPhoto, ChatPhotoGrid } from './photos.js';
 
 type MessageEntry = Extract<ChatEntry, { kind: 'message' }>;
 
@@ -61,7 +69,14 @@ export interface ChatRoomProps {
   readonly onInfo: () => void;
   /** Puts text on the device's clipboard; absent where the device cannot. */
   readonly copyText?: ((text: string) => void) | undefined;
+  /** The camera, the gallery and the photos themselves; absent where the device has none. */
+  readonly photos?: StaffChatPhotos | undefined;
 }
+
+const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: IconName; label: () => string }> = {
+  camera: { icon: 'camera', label: () => t('auth.chat.photo.camera') },
+  file: { icon: 'photos', label: () => t('auth.chat.photo.gallery') },
+};
 
 const ACTION_ICON: Record<ChatLineAction, IconName> = {
   reply: 'reply',
@@ -90,6 +105,7 @@ export function ChatRoom({
   onBack,
   onInfo,
   copyText,
+  photos,
 }: ChatRoomProps): React.JSX.Element {
   const names = useMemo(() => namesOf(state), [state]);
   const conversation = conversationsOf(state).get(conversationId);
@@ -102,8 +118,22 @@ export function ChatRoom({
     actions: controller,
     conversationId,
     unread: state.conversations.get(conversationId)?.unread ?? 0,
-    onSent: useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: true }), []),
+    onSent: useCallback(() => {
+      list.current?.scrollToOffset({ offset: 0, animated: true });
+      // Again once a photo's bubble has its height, so the newest line ends up whole on show.
+      setTimeout(() => list.current?.scrollToOffset({ offset: 0, animated: false }), 250);
+    }, []),
+    capture: photos?.capture,
+    pick: photos?.pick,
   });
+  const [choosingSource, setChoosingSource] = useState(false);
+  const [viewing, setViewing] = useState<{
+    readonly photos: readonly ChatAttachment[];
+    readonly index: number;
+    /** Whose message they are from. */
+    readonly from: string;
+  } | null>(null);
+  const loadPhoto = photos?.load;
   const [picked, setPicked] = useState<MessageEntry | null>(null);
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [versions, setVersions] = useState<Versions | null>(null);
@@ -122,7 +152,7 @@ export function ChatRoom({
   const targetOf = (entry: MessageEntry): StaffChatTarget => ({
     messageId: entry.line.id,
     author: entry.line.mine ? t('auth.chat.you') : (names.person(entry.line.authorId) ?? '…'),
-    text: entry.line.body,
+    text: entry.said,
   });
 
   const run = (action: ChatLineAction, entry: MessageEntry): void => {
@@ -135,7 +165,7 @@ export function ChatRoom({
         copyText?.(entry.line.body);
         return;
       case 'edit':
-        room.edit(targetOf(entry));
+        room.edit({ ...targetOf(entry), text: entry.line.body });
         return;
       case 'delete':
         setDeleting(entry);
@@ -167,12 +197,33 @@ export function ChatRoom({
     (action: ChatLineAction, entry: MessageEntry) => runRef.current(action, entry),
     [],
   );
+  const openPhoto = useCallback(
+    (entry: MessageEntry, index: number) =>
+      setViewing({
+        photos: entry.line.media,
+        index,
+        from: entry.line.mine ? t('auth.chat.you') : (names.person(entry.line.authorId) ?? '…'),
+      }),
+    [names],
+  );
   const renderEntry = useCallback(
     ({ item }: { readonly item: ChatEntry }) => (
-      <Entry entry={item} onPick={setPicked} onAct={act} />
+      <Entry
+        entry={item}
+        onPick={setPicked}
+        onAct={act}
+        loadPhoto={loadPhoto}
+        onOpenPhoto={openPhoto}
+      />
     ),
-    [act],
+    [act, loadPhoto, openPhoto],
   );
+  const addPhoto = (): void => {
+    const [only, ...others] = room.photoSources;
+    if (only === undefined) return;
+    if (others.length === 0) room.addPhoto(only);
+    else setChoosingSource(true);
+  };
 
   const pickedActions =
     picked === null
@@ -237,10 +288,52 @@ export function ChatRoom({
               />
             </View>
           )}
+          {room.photos.length === 0 || loadPhoto === undefined ? null : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.staged}
+              keyboardShouldPersistTaps="handled"
+              testID="chat-staged"
+            >
+              {room.photos.map((photo) => (
+                <View key={photo.mediaId} style={styles.stagedTile}>
+                  <ChatPhoto
+                    photo={photo}
+                    load={loadPhoto}
+                    testID={`chat-staged-${photo.mediaId}`}
+                  />
+                  <View style={styles.stagedRemove}>
+                    <ActionChip
+                      icon="close"
+                      label={t('auth.chat.photo.remove')}
+                      labelShown={false}
+                      onPress={() => room.removePhoto(photo.mediaId)}
+                      testID={`chat-staged-remove-${photo.mediaId}`}
+                    />
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+          {room.photoFailed ? (
+            <Text style={styles.photoFailed} testID="chat-photo-failed">
+              {t('auth.chat.photo.failed')}
+            </Text>
+          ) : null}
           <ChatComposer
+            attach={
+              loadPhoto === undefined || room.photoSources.length === 0
+                ? undefined
+                : { icon: 'camera', label: t('auth.chat.photo.add'), onPress: addPhoto }
+            }
             value={room.text}
             onChangeText={room.setText}
-            placeholder={t('auth.chat.composer.placeholder')}
+            placeholder={t(
+              room.photos.length > 0
+                ? 'auth.chat.composer.caption'
+                : 'auth.chat.composer.placeholder',
+            )}
             accessibilityLabel={t('auth.chat.composer.field')}
             maxLength={CHAT_BODY_MAX}
             onSend={room.submit}
@@ -251,7 +344,54 @@ export function ChatRoom({
         </View>
       }
       overlay={
-        deleting !== null ? (
+        viewing !== null && loadPhoto !== undefined ? (
+          <PhotoViewer
+            photos={viewing.photos.map((photo) => ({ key: photo.mediaId, label: viewing.from }))}
+            initialIndex={viewing.index}
+            renderImage={(index) => {
+              const photo = viewing.photos[index];
+              return photo === undefined ? null : (
+                <ChatPhoto photo={photo} load={loadPhoto} full testID={`chat-viewer-${index}`} />
+              );
+            }}
+            onClose={() => setViewing(null)}
+            labels={{
+              close: t('core.action.close'),
+              share: t('core.action.close'),
+              position: (index, total) => t('auth.chat.photo.position', { index, total }),
+              shareFailed: '',
+            }}
+            testID="chat-viewer"
+          />
+        ) : choosingSource ? (
+          <Sheet
+            title={t('auth.chat.photo.add')}
+            closeLabel={t('core.action.close')}
+            onClose={() => setChoosingSource(false)}
+            testID="chat-photo-sources"
+          >
+            <View style={styles.actions}>
+              {room.photoSources.map((source) => (
+                <ListRow
+                  key={source}
+                  primaryText={PHOTO_SOURCE[source].label()}
+                  leading={
+                    <Icon
+                      name={PHOTO_SOURCE[source].icon}
+                      size={size.iconInline}
+                      color={color.text}
+                    />
+                  }
+                  onPress={() => {
+                    setChoosingSource(false);
+                    room.addPhoto(source);
+                  }}
+                  testID={`chat-photo-source-${source}`}
+                />
+              ))}
+            </View>
+          </Sheet>
+        ) : deleting !== null ? (
           <ConfirmSheet
             title={t('auth.chat.delete.title')}
             message={t('auth.chat.delete.body')}
@@ -292,7 +432,7 @@ export function ChatRoom({
             title={
               picked.line.mine ? t('auth.chat.you') : (names.person(picked.line.authorId) ?? '…')
             }
-            subtitle={picked.text.replace(/\s+/g, ' ').slice(0, 80)}
+            subtitle={picked.said.replace(/\s+/g, ' ').slice(0, 80)}
             closeLabel={t('core.action.close')}
             onClose={() => setPicked(null)}
             testID="chat-actions"
@@ -369,14 +509,21 @@ export function ChatRoom({
 
 const entryKey = (entry: ChatEntry): string => entry.key;
 
+/** A photo waiting to be sent, over the field: large enough to tell which photo it is. */
+const STAGED = 72;
+
 const Entry = memo(function Entry({
   entry,
   onPick,
   onAct,
+  loadPhoto,
+  onOpenPhoto,
 }: {
   readonly entry: ChatEntry;
   readonly onPick: (entry: MessageEntry) => void;
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
+  readonly loadPhoto: ThumbnailLoader | undefined;
+  readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
 }): React.JSX.Element {
   if (entry.kind === 'day') {
     return (
@@ -395,24 +542,34 @@ const Entry = memo(function Entry({
   const { line } = entry;
   const [foot, setFoot] = useState(0);
   const open = line.deleted ? undefined : () => onPick(entry);
+  const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
+  // Photos with no text: the time stands on its own row under them.
+  const wordless = entry.text === '';
   return (
     <View style={[styles.message, line.mine ? styles.mine : styles.theirs]}>
       <Pressable
         accessibilityRole={open === undefined ? 'text' : 'button'}
-        accessibilityLabel={[entry.author, entry.text, entry.time, entry.tickLabel]
+        accessibilityLabel={[entry.author, entry.said, entry.time, entry.tickLabel]
           .filter((part) => part !== null)
           .join(', ')}
         onPress={open}
         onLongPress={open}
         style={({ pressed }) => [
           styles.bubble,
+          hasPhotos ? styles.bubblePhotos : null,
           line.mine ? styles.bubbleMine : styles.bubbleTheirs,
           pressed && open !== undefined ? styles.pressed : null,
         ]}
         testID={`chat-message-${line.id}`}
       >
         {entry.author === null ? null : (
-          <Text style={[styles.author, { color: identityColor(line.authorId) }]}>
+          <Text
+            style={[
+              styles.author,
+              hasPhotos ? styles.authorPhotos : null,
+              { color: identityColor(line.authorId) },
+            ]}
+          >
             {entry.author}
           </Text>
         )}
@@ -424,22 +581,44 @@ const Entry = memo(function Entry({
             </ValueText>
           </View>
         )}
-        <Text style={[styles.text, line.deleted ? styles.deleted : null]}>
-          {line.deleted ? (
-            <>
-              <Icon name="ban" size={size.iconChip} color={color.textMuted} />{' '}
-            </>
-          ) : null}
-          {entry.text}
-          {/* Room on the last line for the time, so a short message stays one line tall. */}
-          <View style={{ width: foot + space.sm, height: 1 }} />
-        </Text>
+        {hasPhotos ? (
+          <ChatPhotoGrid
+            photos={line.media}
+            load={loadPhoto}
+            onOpen={(index) => onOpenPhoto(entry, index)}
+            onLongPress={open}
+            testID={`chat-photos-${line.id}`}
+          />
+        ) : line.media.length > 0 ? (
+          <Text style={styles.meta}>{entry.said}</Text>
+        ) : null}
+        {wordless ? null : (
+          <Text
+            style={[
+              styles.text,
+              line.deleted ? styles.deleted : null,
+              hasPhotos ? styles.authorPhotos : null,
+            ]}
+          >
+            {line.deleted ? (
+              <>
+                <Icon name="ban" size={size.iconChip} color={color.textMuted} />{' '}
+              </>
+            ) : null}
+            {entry.text}
+            {/* Room on the last line for the time, so a short message stays one line tall. */}
+            <View style={{ width: foot + space.sm, height: 1 }} />
+          </Text>
+        )}
         <View
-          style={styles.foot}
+          style={wordless ? styles.footRow : styles.foot}
           onLayout={(event) => setFoot(Math.ceil(event.nativeEvent.layout.width))}
         >
           {line.edited && !line.deleted ? (
             <Text style={styles.meta}>{t('auth.chat.edited')}</Text>
+          ) : null}
+          {wordless && line.tick === 'waiting' && entry.tickLabel !== null ? (
+            <Text style={styles.meta}>{entry.tickLabel}</Text>
           ) : null}
           <Text style={styles.meta}>{entry.time}</Text>
           {line.tick === null || entry.tickLabel === null || line.deleted ? null : (
@@ -503,10 +682,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     gap: space.xs / 2,
   },
+  // Photos reach nearer the bubble's edge than words do.
+  bubblePhotos: { paddingHorizontal: space.xs, paddingTop: space.xs, paddingBottom: space.xs },
   bubbleMine: { backgroundColor: color.infoBg, borderBottomRightRadius: radius.xs },
   bubbleTheirs: { backgroundColor: color.surfaceAlt, borderBottomLeftRadius: radius.xs },
   pressed: { opacity: 0.7 },
   author: { ...type.caption, fontWeight: '600' },
+  // Lined up with a text bubble's words, which sit further in than photos do.
+  authorPhotos: { paddingHorizontal: space.md - space.xs },
   quote: {
     borderLeftWidth: 3,
     borderLeftColor: color.primary,
@@ -525,7 +708,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.xs,
   },
+  footRow: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    paddingHorizontal: space.md - space.xs,
+  },
   meta: { ...type.caption, color: color.textMuted },
+  staged: { gap: space.sm, paddingTop: space.sm, paddingRight: space.sm },
+  stagedTile: { width: STAGED, height: STAGED },
+  stagedRemove: { position: 'absolute', top: -space.sm, right: -space.sm },
+  photoFailed: { ...type.caption, color: color.danger },
   refusedBlock: { alignItems: 'flex-end' },
   refused: { ...type.caption, color: color.danger, textAlign: 'right' },
   refusedActions: { flexDirection: 'row', alignItems: 'center', gap: space.lg },

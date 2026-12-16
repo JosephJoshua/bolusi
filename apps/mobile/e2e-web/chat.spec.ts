@@ -106,3 +106,37 @@ test('Chat is a tab of the app with its unread count, and a conversation takes t
   await expect(page.getByTestId('shell-tabs')).toHaveCount(0);
   await shoot(page, 'tab-room');
 });
+
+test('photos go out with a message, show in its bubble and open whole', async ({ page }) => {
+  await open(page, 'group');
+  // One photo with words, and five with none: four tiles, the last saying how many more.
+  await expect(page.getByTestId('chat-room').first()).toContainText('Ini jalurnya.');
+  await expect(page.getByText('+1', { exact: true }).first()).toBeVisible();
+  await shoot(page, 'photos');
+
+  await page.getByRole('button', { name: 'Buka foto, 2 dari 5' }).first().click();
+  await expect(page.getByTestId('chat-viewer').first()).toContainText('2 dari 5');
+  await shoot(page, 'photo-viewer');
+  await page.getByRole('button', { name: 'Tutup' }).first().click();
+  await expect(page.getByTestId('chat-viewer')).toHaveCount(0);
+
+  // The camera or the gallery; the photo waits over the field and can be taken off again.
+  await tap(page, 'chat-composer.attach');
+  await expect(page.getByTestId('chat-photo-source-camera').first()).toBeVisible();
+  await shoot(page, 'photo-sources');
+  await tap(page, 'chat-photo-source-camera');
+  await tap(page, 'chat-composer.attach');
+  await tap(page, 'chat-photo-source-file');
+  await expect(page.getByTestId('chat-staged').first().getByRole('button')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Hapus foto' }).first().click();
+  await expect(page.getByTestId('chat-staged').first().getByRole('button')).toHaveCount(1);
+  await shoot(page, 'photo-staged');
+
+  // A photo needs no words to be sent.
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-staged')).toHaveCount(0);
+  await expect(page.getByTestId('chat-tick-waiting').last()).toBeVisible();
+  // The list settles on the new photo once its bubble has its height.
+  await page.waitForTimeout(600);
+  await shoot(page, 'photo-sent');
+});
