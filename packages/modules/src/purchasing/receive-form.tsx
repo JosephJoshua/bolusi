@@ -95,6 +95,9 @@ export interface NotaSummary {
   readonly totalRp: number | null;
   readonly linesRp: number | null;
   readonly totalOff: boolean;
+  /** The nota's own discount and ongkir, which no part's price carries; 0 when none. */
+  readonly discountRp: number;
+  readonly shippingRp: number;
   /** What the lines on no part of the order add up to, as far as their amounts were read. */
   readonly outsideRp: number;
 }
@@ -433,6 +436,8 @@ export function notaView(
           totalRp: match.totalRp,
           linesRp: match.linesRp,
           totalOff: match.totalOff,
+          discountRp: match.discountRp,
+          shippingRp: match.shippingRp,
           outsideRp: rows
             .filter((row) => row.itemId === null)
             .reduce((sum, row) => sum + (row.amountRp ?? 0), 0),
@@ -554,6 +559,12 @@ export function notaGap(summary: NotaSummary | null): string | null {
   const toCheck = summary.toCheck;
   const parts = [
     notaTotals(summary)?.outside ?? null,
+    summary.discountRp > 0
+      ? tp('purchasing.receive.nota.discount', { amount: formatMoney(summary.discountRp) })
+      : null,
+    summary.shippingRp > 0
+      ? tp('purchasing.receive.nota.shipping', { amount: formatMoney(summary.shippingRp) })
+      : null,
     toCheck > 0 ? tp('purchasing.receive.nota.unchecked', { count: toCheck }) : null,
   ].filter((one) => one !== null);
   return parts.length === 0 ? null : parts.join(' · ');
@@ -583,7 +594,9 @@ export function notaTotals(summary: NotaSummary | null): {
     match: false,
     off: tp('purchasing.receive.nota.totalOff', {
       lines: formatMoney(summary.linesRp),
-      diff: formatMoney(Math.abs(summary.totalRp - summary.linesRp)),
+      diff: formatMoney(
+        Math.abs(summary.totalRp - summary.linesRp - summary.shippingRp + summary.discountRp),
+      ),
     }),
   };
 }
