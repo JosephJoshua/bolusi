@@ -49,6 +49,7 @@ import {
   readAttention,
   unbrokenParts,
   useMarkAllCountsChecked,
+  useChangeRusakCause,
   useMarkCountChecked,
   type AttentionCount,
   type AttentionItem,
@@ -57,6 +58,8 @@ import {
   type AttentionSection,
   type FlaggedRow,
 } from '../attention.js';
+import type { RusakCause } from '../../inventory/constants.js';
+import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { useHeldWork, type HeldWorkPort } from '../held-work.js';
 import { useWaitingBrowsers, type WaitingBrowsersPort } from '../waiting-browsers.js';
@@ -87,6 +90,11 @@ export interface AttentionPageProps {
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
+  /**
+   * Belanja's Retur list, where "Siap diklaim" sits, or one return opened there; absent where
+   * Belanja does not open.
+   */
+  readonly onOpenReturns?: ((returnId?: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
@@ -116,6 +124,7 @@ export function AttentionPage({
   onOpenOrder,
   onOpenTicket,
   onOpenCustomer,
+  onOpenReturns,
   onOpenSyncStatus,
   onStartClaim,
   onOpenPart,
@@ -220,6 +229,7 @@ export function AttentionPage({
     setOpen(null);
     reload();
   });
+  const rusakCause = useChangeRusakCause(reload);
   const checkAll = useMarkAllCountsChecked(() => {
     setTicked(new Set());
     reload();
@@ -460,6 +470,9 @@ export function AttentionPage({
                             setDeciding(item.request);
                           // A customer's bon is followed up on their page.
                           else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
+                          // A claim is sent from Belanja's "Siap diklaim"; a return is chased there.
+                          else if (item.section === 'claimSoon') onOpenReturns?.();
+                          else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
                           // Another store's servisan is worked on its own devices.
                           else if (!(visiting && item.section === 'wrongGrades')) setOpen(item);
                         }}
@@ -513,6 +526,14 @@ export function AttentionPage({
                   key={shownOpen.id}
                   row={shownOpen.flagged}
                   busy={check.runner.busy}
+                  cause={
+                    shownOpen.flagged.rusak?.mayChange === true
+                      ? {
+                          value: rusakCause.causeOf(shownOpen.flagged),
+                          onChange: (cause) => rusakCause.change(shownOpen.flagged, cause),
+                        }
+                      : null
+                  }
                   onCheck={() => void check.mark(shownOpen.flagged)}
                   onOpenOrder={
                     onOpenOrder === undefined || shownOpen.flagged.orderId === undefined
@@ -589,6 +610,7 @@ export function AttentionPage({
 function FlaggedPane({
   row,
   busy,
+  cause,
   onCheck,
   onOpenOrder,
   onOpenTicket,
@@ -596,6 +618,11 @@ function FlaggedPane({
 }: {
   readonly row: FlaggedRow;
   readonly busy: boolean;
+  /** A move into Rusak an owner has open: why it broke, changed by picking the other. */
+  readonly cause: {
+    readonly value: RusakCause | null;
+    readonly onChange: (cause: RusakCause) => void;
+  } | null;
   readonly onCheck: () => void;
   /** Opens the supplier order a delivery came on, to send the extra back; null when none. */
   readonly onOpenOrder: (() => void) | null;
@@ -660,6 +687,13 @@ function FlaggedPane({
             record={row.label}
             detail={line.on ?? line.meta}
             testId={`${testId}.photo`}
+          />
+        )}
+        {cause === null ? null : (
+          <RusakCausePicker
+            value={cause.value}
+            onChange={cause.onChange}
+            testId={`${testId}.cause`}
           />
         )}
         <FactGrid>

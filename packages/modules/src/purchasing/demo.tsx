@@ -14,6 +14,7 @@ import { DEMO_WAITED_PART, type DemoInventoryRuntime } from '../inventory/demo.j
 import type { ItemPack } from '../inventory/item-pack.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
 import { allocate } from './payments/balances.js';
+import { demoClaims } from './claims/demo.js';
 import { demoReturns } from './returns/demo.js';
 import { sourceKindOf, type PaymentRow, type PaymentSourceRow } from './payments/queries.js';
 import type {
@@ -295,6 +296,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     itemName,
   });
 
+  const claims = demoClaims({
+    clock: () => clock(),
+    newId: (prefix) => newId(prefix),
+    userName: () => actor().name,
+    supplier: (supplierId) => suppliers.find((s) => s.id === supplierId) ?? null,
+    returnSupplier: (returnId) => returns.supplierOf(returnId),
+  });
+
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
     order.lines.map((line) => ({
       ...line,
@@ -570,6 +579,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   let repricedReceipt: string | null = null;
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
     ...returns.queries,
+    ...claims.queries,
     // As restock.ts reads it: the supplier last ordered from, and what is still coming.
     restockParts: (input) => {
       const itemIds = input['itemIds'] as string[];
@@ -770,6 +780,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   const commands: Record<string, (input: Input, from?: CommandFrom) => Promise<unknown>> = {
     ...returns.commands,
+    ...claims.commands,
+    // A return sent from Rusak uses up what was ready to claim.
+    sendReturn: async (input) => {
+      const sent = await returns.commands.sendReturn(input);
+      claims.consume(input['lines'] as { itemId: string; qty: number; place?: string }[]);
+      return sent;
+    },
     addSupplier: (input) => {
       const name = String(input['name']).trim();
       if (suppliers.some((s) => !s.archived && s.name.toLowerCase() === name.toLowerCase())) {
@@ -1212,7 +1229,57 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       0,
     );
     // Returns: one the supplier refused last week, one still partly with the supplier.
-    await returns.seed(parts, ['sup-1', 'sup-2'], (days) => day(days) + 10 * 3_600_000);
+    const waiting = await returns.seed(
+      parts,
+      ['sup-1', 'sup-2'],
+      (days) => day(days) + 10 * 3_600_000,
+    );
+    // Ready to claim: one whose warranty ends tomorrow and one with time left from the same
+    // supplier, one past its warranty, and one no delivery names a supplier for. The return sent
+    // over two weeks ago went by courier, its shipping paid from the drawer.
+    const lot = (
+      i: number,
+      qty: number,
+      supplierId: string | null,
+      delivered: number | null,
+      into: number,
+      source: { kind: 'repair_ticket'; id: string; label: string } | null,
+      note: string | null,
+    ) => ({
+      itemId: pick(i).id,
+      itemName: pick(i).name,
+      qty,
+      at: day(into) + 14 * 3_600_000,
+      supplierId,
+      deliveredAt: delivered === null ? null : day(delivered) + 9 * 3_600_000,
+      source,
+      note,
+    });
+    claims.seed(
+      [
+        lot(
+          0,
+          1,
+          'sup-1',
+          6,
+          1,
+          { kind: 'repair_ticket', id: 't-1', label: 'K7Q-0012' },
+          'Layar bergaris sejak dipasang',
+        ),
+        lot(2, 2, 'sup-1', 3, 0, null, 'Tidak menyala saat dites'),
+        lot(1, 1, 'sup-2', 16, 2, null, 'Sentuhan tidak berfungsi'),
+        lot(5, 1, null, null, 1, null, 'Konektor longgar'),
+      ],
+      waiting === null
+        ? { returnId: '', courier: null, resi: null, photo: null, paid: null }
+        : {
+            returnId: waiting,
+            courier: 'JNE',
+            resi: 'JP4471029385',
+            photo: null,
+            paid: { entryId: newId('cash'), amount: 38_000 },
+          },
+    );
     // Running low for "Pesan dari Hampir habis": two last bought from Mitra Ponsel Jayapura, and one never
     // ordered. A minimum above the shelf makes each low.
     for (const [i, above] of [

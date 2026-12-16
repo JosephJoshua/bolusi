@@ -707,6 +707,28 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     },
   ],
 
+  IconChoice: [
+    ...([null, 'supplier'] as const).map((value) => ({
+      id: value === null ? 'unanswered' : 'picked',
+      render: (l: GalleryLabels) => (
+        <componentInventory.IconChoice
+          label={l.primaryText}
+          options={[
+            {
+              value: 'supplier',
+              icon: 'supplierFault',
+              label: l.primaryText,
+              hint: l.secondaryText,
+            },
+            { value: 'store', icon: 'storeFault', label: l.action, hint: l.secondaryText },
+          ]}
+          value={value}
+          onChange={noop}
+        />
+      ),
+    })),
+  ],
+
   PhotoSlot: [
     {
       id: 'empty',

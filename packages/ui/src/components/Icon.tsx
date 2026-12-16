@@ -209,6 +209,11 @@ export const ICON_GLYPHS = Object.freeze({
   summary: 'text-box-check-outline',
   /** Lists: "Unduh Excel", the list as a spreadsheet file (owners). */
   download: 'file-download-outline',
+  /** Why a part broke: it came faulty from its supplier, or it broke in the store. */
+  supplierFault: 'truck-alert-outline',
+  storeFault: 'store-alert-outline',
+  /** How a parcel travels: the courier and resi of a supplier return. */
+  shipping: 'truck-delivery-outline',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;

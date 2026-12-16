@@ -71,6 +71,8 @@ import {
   creditWho,
 } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import type { ReturnShippingRow } from '../claims/queries.js';
+import { ReturnShippingSection } from './ClaimScreens.js';
 
 // ── the form ───────────────────────────────────────────────────────────────────────────────────
 
@@ -259,6 +261,8 @@ export interface ReturnDetailProps {
   readonly chrome: ScreenChrome;
   readonly onBack: () => void;
   readonly onSettle: (row: ReturnDetailRow) => void;
+  /** Opens the step that notes the courier, resi and shipping cost. */
+  readonly onShipping: (row: ReturnDetailRow, shipping: ReturnShippingRow) => void;
   /** Batalkan kredit: a credit note entered wrong (only for whoever reads the store's bills). */
   readonly onVoidCredit: (row: ReturnDetailRow, credit: ReturnCreditRow) => void;
   readonly notice: PurchasingKey | null;
@@ -272,6 +276,7 @@ export function ReturnDetail({
   chrome,
   onBack,
   onSettle,
+  onShipping,
   onVoidCredit,
   notice,
   onClearNotice,
@@ -280,6 +285,9 @@ export function ReturnDetail({
 }: ReturnDetailProps): React.JSX.Element {
   const runtime = usePurchasingRuntime();
   const settles = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
+  // How a return travels is read by whoever buys (the `returnShipping` read).
+  const readsShipping = runtime.hasPermission(PURCHASING_PERMISSION.buy);
+  const [sendFailed, setSendFailed] = useState(false);
   const readsCredit = runtime.hasPermission(PURCHASING_PERMISSION.bills);
   const [reloadNonce, setReloadNonce] = useState(0);
   const query = usePurchasingQuery(
@@ -312,7 +320,14 @@ export function ReturnDetail({
         ) : undefined
       }
       banner={
-        notice === null ? undefined : (
+        sendFailed ? (
+          <Banner
+            variant="info"
+            message={tp('purchasing.message.sendFailed')}
+            onPress={() => setSendFailed(false)}
+            testID={`${testID}.sendFailed`}
+          />
+        ) : notice === null ? undefined : (
           <Banner
             variant="info"
             message={tp(notice)}
@@ -371,6 +386,16 @@ export function ReturnDetail({
             {tp('purchasing.return.reasonLine', { reason: row.reason })}
           </Text>
         </Card>
+
+        {readsShipping ? (
+          <ReturnShippingSection
+            row={row}
+            nonce={reloadNonce}
+            onEdit={(shipping) => onShipping(row, shipping)}
+            onSendFailed={() => setSendFailed(true)}
+            testID={`${testID}.shipping`}
+          />
+        ) : null}
 
         <Section title={tp('purchasing.return.lines')} testID={`${testID}.lines`}>
           <Rows>

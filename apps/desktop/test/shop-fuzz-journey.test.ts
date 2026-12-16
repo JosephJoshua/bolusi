@@ -721,7 +721,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         await ownerAt('sales')('returnSale', {
           saleId: sale.id,
           reason: 'Tidak cocok',
-          lines: [{ itemId: line.itemId, qty: 1, damaged }],
+          lines: [{ itemId: line.itemId, qty: 1, damaged, cause: damaged ? 'store' : null }],
         });
         sale.back.set(line.itemId, (sale.back.get(line.itemId) ?? 0) + 1);
         if (!damaged) stock.set(line.itemId, stock.get(line.itemId)! + 1);

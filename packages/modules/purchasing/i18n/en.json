@@ -275,7 +275,12 @@
     "archive": "Archive",
     "archiveTitle": "Archive {name}?",
     "archiveMessage": "The supplier can no longer be picked for new orders. Order history is kept.",
-    "restore": "Make active again"
+    "restore": "Make active again",
+    "warranty": "Supplier warranty",
+    "warrantyUnit": "days",
+    "warrantyNone": "None",
+    "warrantyDays": "{count}-day warranty",
+    "warrantyTooLong": "At most {max} days."
   },
   "done": {
     "placed": "Order placed. Send it to the supplier on WhatsApp.",
@@ -457,7 +462,8 @@
   },
   "view": {
     "orders": "Orders",
-    "returns": "Returns"
+    "returns": "Returns",
+    "claims": "Ready to claim"
   },
   "return": {
     "title": "Return",
@@ -635,5 +641,80 @@
   "everywhere": {
     "suppliers": "Suppliers",
     "orders": "Orders"
+  },
+  "claim": {
+    "empty": "Nothing is ready to claim.",
+    "emptyHint": "Parts that came faulty from a supplier show here.",
+    "pieces": "{count} pcs",
+    "unknownSupplier": "Supplier not known",
+    "unknownHint": "Pick the supplier when making the return.",
+    "send": "Make return",
+    "reason": "Warranty claim",
+    "chip": {
+      "left": "{count} days left",
+      "today": "Last day",
+      "late": "Past warranty",
+      "until": "Until {date}"
+    },
+    "source": {
+      "repair": "Repair {label}",
+      "sale": "Sale {label}"
+    },
+    "into": "Into Rusak {date}",
+    "fact": {
+      "delivered": "Delivered by supplier",
+      "deadline": "Claim deadline",
+      "into": "Into Rusak",
+      "by": "By",
+      "source": "From",
+      "note": "Note"
+    },
+    "noDeadline": "No deadline",
+    "photo": "Photo of the part",
+    "open": {
+      "repair": "Open repair",
+      "sale": "Open sale"
+    },
+    "message": {
+      "greeting": "Hello {supplier}, we are sending return {number}:",
+      "reason": "Reason: {reason}",
+      "courier": "Courier: {courier}",
+      "resi": "Tracking no.: {resi}"
+    },
+    "whatsapp": "Send on WhatsApp",
+    "copy": "Copy message"
+  },
+  "shipping": {
+    "title": "Shipping",
+    "add": "Note shipping",
+    "edit": "Change",
+    "none": "No courier or tracking number yet.",
+    "courier": "Courier",
+    "resi": "Tracking no.",
+    "photo": "Photo of the receipt",
+    "photoTake": "Take photo",
+    "photoRetake": "Retake",
+    "cost": "Return shipping",
+    "costHint": "Fill in when shipping is paid from a drawer.",
+    "drawer": "Paid from",
+    "save": "Save",
+    "saved": "Shipping saved.",
+    "needPhoto": "Take a photo of the receipt as proof of the shipping cost.",
+    "needSomething": "Fill in the courier, tracking number or a photo.",
+    "kasReason": "Shipping for return {number}",
+    "paidFrom": "Paid from the drawer",
+    "aboveLimit": "Above today’s drawer limit. Record this shipping in Kas.",
+    "mainDrawer": "Main drawer",
+    "paid": "Return shipping {amount}",
+    "resiPhotoOpen": "View receipt photo"
+  },
+  "attention": {
+    "claimSoon": {
+      "value": "{count} pcs"
+    },
+    "unanswered": {
+      "value": "{count} pcs",
+      "sent": "Sent {days} days ago"
+    }
   }
 }

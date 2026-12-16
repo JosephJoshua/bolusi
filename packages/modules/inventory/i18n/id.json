@@ -1230,5 +1230,16 @@
     "saved": "Satuan beli disimpan.",
     "removed": "Satuan beli dihapus.",
     "preview": "1 {name} = {size} satuan"
+  },
+  "supplierWarranty": {
+    "label": "Garansi supplier",
+    "days": "{count} hari",
+    "follows": "Mengikuti supplier",
+    "edit": "Ubah",
+    "unit": "hari",
+    "hint": "Kosongkan agar mengikuti garansi supplier.",
+    "tooLong": "Paling lama {max} hari.",
+    "save": "Simpan",
+    "saved": "Garansi supplier disimpan."
   }
 }

@@ -1012,6 +1012,15 @@ export const INVENTORY_KEYS = [
   'inventory.rusak.causeChanged',
   'inventory.opType.rusakCauseChanged',
   'inventory.refusal.notIntoRusak',
+  'inventory.supplierWarranty.label',
+  'inventory.supplierWarranty.days',
+  'inventory.supplierWarranty.follows',
+  'inventory.supplierWarranty.edit',
+  'inventory.supplierWarranty.unit',
+  'inventory.supplierWarranty.hint',
+  'inventory.supplierWarranty.tooLong',
+  'inventory.supplierWarranty.save',
+  'inventory.supplierWarranty.saved',
 ] as const;
 
 export type InventoryKey = (typeof INVENTORY_KEYS)[number];

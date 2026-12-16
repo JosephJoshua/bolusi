@@ -6,6 +6,7 @@ import { ChipGrid, TextArea, TextField } from '@bolusi/ui-web';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
 import { MAX_COUNTED_QTY, TAG_FACET } from '../constants.js';
+import { RusakCausePicker } from './RusakCausePicker.js';
 import { useCountStock, useMoveRusak, useOpeningCost, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { useItemForm } from '../item-form.js';
@@ -440,6 +441,14 @@ export function RusakDialog({ part, move, onClose, onDone }: RusakDialogProps): 
       onSubmit={form.save}
       testId={testId}
     >
+      {move === 'toRusak' ? (
+        <RusakCausePicker
+          value={form.cause}
+          onChange={form.setCause}
+          missing={form.causeMissing}
+          testId={`${testId}.cause`}
+        />
+      ) : null}
       <QtyField
         label={ti('inventory.rusak.qty')}
         value={form.qty}

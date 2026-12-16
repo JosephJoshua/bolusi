@@ -60,6 +60,7 @@ import {
   readAttention,
   unbrokenParts,
   useMarkAllCountsChecked,
+  useChangeRusakCause,
   useMarkCountChecked,
   type AttentionCount,
   type AttentionItem,
@@ -67,6 +68,8 @@ import {
   type AttentionRequest,
   type FlaggedRow,
 } from '../attention.js';
+import type { RusakCause } from '../../inventory/constants.js';
+import { RusakCausePicker } from '../../inventory/screens/RusakCausePicker.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { heldLine, heldMade, heldSections, useHeldWork, type HeldWorkPort } from '../held-work.js';
 import {
@@ -104,6 +107,11 @@ export interface AttentionListProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
+  /**
+   * Belanja's Retur list, where "Siap diklaim" sits, or one return opened there; absent where
+   * Belanja does not open.
+   */
+  readonly onOpenReturns?: ((returnId?: string) => void) | undefined;
   readonly onOpenSyncStatus: () => void;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
   readonly heldWork?: HeldWorkPort | undefined;
@@ -124,6 +132,7 @@ export function AttentionList({
   visiting = false,
   onOpenOrder,
   onOpenCustomer,
+  onOpenReturns,
   onOpenSyncStatus,
   heldWork,
   browsers,
@@ -150,6 +159,7 @@ export function AttentionList({
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
+  const rusakCause = useChangeRusakCause(() => setReloadNonce((n) => n + 1));
   const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
   const [askingAll, setAskingAll] = useState<{
     section: string;
@@ -169,6 +179,8 @@ export function AttentionList({
     else if (item.section === 'wrongGrades') onOpenTicket?.(item.ticket.ticket.id);
     else if (item.section === 'margins') setPricing(item.margin);
     else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
+    else if (item.section === 'claimSoon') onOpenReturns?.();
+    else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
     else {
       setZoomed(false);
       setOpened({ section, row: item.flagged });
@@ -388,6 +400,14 @@ export function AttentionList({
             <FlaggedDetail
               row={opened.row}
               onZoom={() => setZoomed(true)}
+              cause={
+                opened.row.rusak?.mayChange === true
+                  ? {
+                      value: rusakCause.causeOf(opened.row),
+                      onChange: (cause) => rusakCause.change(opened.row, cause),
+                    }
+                  : null
+              }
               testID={`${opened.section}.open`}
             />
           </Sheet>
@@ -537,7 +557,9 @@ export function AttentionList({
                             check.runner.busy ||
                             answers.runner.busy ||
                             (item.section === 'wrongGrades' && onOpenTicket === undefined) ||
-                            (item.section === 'bon' && onOpenCustomer === undefined)
+                            (item.section === 'bon' && onOpenCustomer === undefined) ||
+                            ((item.section === 'claimSoon' || item.section === 'unanswered') &&
+                              onOpenReturns === undefined)
                               ? undefined
                               : () => open(item, section)
                           }
@@ -757,10 +779,16 @@ function HeldDetail({
 function FlaggedDetail({
   row,
   onZoom,
+  cause,
   testID,
 }: {
   readonly row: FlaggedRow;
   readonly onZoom: () => void;
+  /** A move into Rusak an owner has open: why it broke, changed by picking the other. */
+  readonly cause: {
+    readonly value: RusakCause | null;
+    readonly onChange: (cause: RusakCause) => void;
+  } | null;
   readonly testID: string;
 }): React.JSX.Element {
   const { line } = row;
@@ -788,6 +816,13 @@ function FlaggedDetail({
             <FlaggedPhoto photo={row.photo} testID={`${testID}.photoImage`} />
           </Pressable>
         </View>
+      )}
+      {cause === null ? null : (
+        <RusakCausePicker
+          value={cause.value}
+          onChange={cause.onChange}
+          testID={`${testID}.cause`}
+        />
       )}
       <FactGrid>
         {row.facts.map((fact, n) => (

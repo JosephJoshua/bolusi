@@ -5,11 +5,13 @@ import type { Kysely } from 'kysely';
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
-import { zMediaRef, type MediaRef } from '@bolusi/schemas';
+import { zMediaRef, zMsEpoch, type MediaRef } from '@bolusi/schemas';
 
 import { supplierFaultStock, type MovementRow } from '../../inventory/queries.js';
 import type { InventoryDatabase } from '../../inventory/schema.js';
 import { MONEY_PERMISSION } from '../../money/constants.js';
+import { cashedOutTodayQuery, drawersHandler } from '../../money/queries.js';
+import type { MoneyDatabase } from '../../money/schema.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import type { SalesDatabase } from '../../sales/schema.js';
 import { PURCHASING_PERMISSION } from '../constants.js';
@@ -33,6 +35,9 @@ export interface ClaimLotRow {
   readonly movementId: string;
   readonly itemId: string;
   readonly itemName: string;
+  /** What this store holds of the part, for the return's line. */
+  readonly onHand: number;
+  readonly rusak: number;
   readonly qty: number;
   /** When they went into Rusak, and who put them there. */
   readonly at: number;
@@ -40,6 +45,7 @@ export interface ClaimLotRow {
   /** Who delivered the part last before that; null when no delivery is on record. */
   readonly supplierId: string | null;
   readonly supplierName: string | null;
+  readonly supplierPhone: string | null;
   readonly deliveredAt: number | null;
   /** The last moment the supplier's warranty covers; null when unknown. */
   readonly deadline: number | null;
@@ -103,7 +109,7 @@ export async function claimableHandler(
           .execute(),
     qctx.db
       .selectFrom('purchasingSuppliers')
-      .select(['id', 'name', 'warrantyDays'])
+      .select(['id', 'name', 'phone', 'warrantyDays'])
       .where('tenantId', '=', qctx.tenantId)
       .execute(),
     qctx.db
@@ -144,12 +150,16 @@ export async function claimableHandler(
         movementId: lot.movementId,
         itemId: part.item.id,
         itemName: part.item.name,
+        onHand: part.item.onHand,
+        rusak: part.item.rusak,
         qty: lot.qty,
         at: lot.at,
         userName: movement.userName,
         supplierId: lot.supplierId,
         supplierName:
           lot.supplierId === null ? null : (supplierById.get(lot.supplierId)?.name ?? null),
+        supplierPhone:
+          lot.supplierId === null ? null : (supplierById.get(lot.supplierId)?.phone ?? null),
         deliveredAt: lot.deliveredAt,
         deadline: lot.deadline,
         source: sourceOf(movement, sales),
@@ -207,6 +217,8 @@ export interface ReturnShippingRow {
   readonly courier: string | null;
   readonly resi: string | null;
   readonly photo: MediaRef | null;
+  /** The supplier's WhatsApp number, for the message about the return; null without one. */
+  readonly supplierPhone: string | null;
   /** Shipping paid from a drawer, as Kas holds it; null when none stands. */
   readonly paid: { readonly entryId: string; readonly amount: number } | null;
 }
@@ -238,6 +250,14 @@ export async function returnShippingHandler(
     .where('storeId', '=', qctx.storeId)
     .where('returnId', '=', input.returnId)
     .executeTakeFirst();
+  const supplier = await qctx.db
+    .selectFrom('purchasingReturns as r')
+    .innerJoin('purchasingSuppliers as s', 's.id', 'r.supplierId')
+    .select('s.phone')
+    .where('r.tenantId', '=', qctx.tenantId)
+    .where('r.storeId', '=', qctx.storeId)
+    .where('r.id', '=', input.returnId)
+    .executeTakeFirst();
   const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
   const paid = qctx.hasPermission(MONEY_PERMISSION.read)
     ? await standingShipping(qctx.db, scope, input.returnId)
@@ -258,6 +278,7 @@ export async function returnShippingHandler(
         courier: tracking?.courier ?? null,
         resi: tracking?.resi ?? null,
         photo: photoOf(tracking?.photoJson ?? null),
+        supplierPhone: supplier?.phone ?? null,
         paid: last === null ? null : { entryId: last.id, amount: last.amount },
       },
     ],
@@ -270,4 +291,59 @@ export const returnShippingQuery = {
   permission: PURCHASING_PERMISSION.buy,
   input: returnShippingInput,
   handler: returnShippingHandler,
+} as const;
+
+// ── the drawers shipping can be paid from ──────────────────────────────────────────────────────
+
+export interface ShippingDrawerRow {
+  /** How Kas names it: `cash` for the main drawer, `account:<id>` for another. */
+  readonly ref: string;
+  /** Null for the main drawer until an owner names it. */
+  readonly name: string | null;
+  /** The most this person takes out of it in a day without a store owner; null for a store owner. */
+  readonly limit: number | null;
+  /** What this person already took out of it today. */
+  readonly takenToday: number;
+}
+
+export const shippingDrawersInput = z.object({ at: zMsEpoch }).strict();
+
+/**
+ * The drawers this person may pay a return's shipping from, each with its day's limit as Kas holds
+ * it. Empty for whoever does not take cash out or does not read Kas: their form offers no cost.
+ */
+export async function shippingDrawersHandler(
+  input: z.output<typeof shippingDrawersInput>,
+  qctx: Qctx,
+): Promise<QueryPage<ShippingDrawerRow>> {
+  if (
+    !qctx.hasPermission(MONEY_PERMISSION.read) ||
+    !qctx.hasPermission(MONEY_PERMISSION.moveCash)
+  ) {
+    return { rows: [], nextCursor: null };
+  }
+  const money = qctx as unknown as QueryContext<MoneyDatabase>;
+  const owner = qctx.hasPermission(MONEY_PERMISSION.manageAccounts);
+  const drawers = (await drawersHandler({ includeInactive: false }, money)).rows.filter(
+    (row) => row.usable && row.active,
+  );
+  const rows = await Promise.all(
+    drawers.map(async (drawer): Promise<ShippingDrawerRow> => {
+      const taken = await cashedOutTodayQuery.handler({ drawer: drawer.ref, at: input.at }, money);
+      return {
+        ref: drawer.ref,
+        name: drawer.name,
+        limit: owner ? null : drawer.cashOutLimit,
+        takenToday: taken.rows[0]?.total ?? 0,
+      };
+    }),
+  );
+  return { rows, nextCursor: null };
+}
+
+export const shippingDrawersQuery = {
+  name: 'shippingDrawers',
+  permission: PURCHASING_PERMISSION.buy,
+  input: shippingDrawersInput,
+  handler: shippingDrawersHandler,
 } as const;

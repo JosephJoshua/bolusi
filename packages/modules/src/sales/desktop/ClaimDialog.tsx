@@ -6,6 +6,7 @@ import { Button, Dialog, TextField } from '@bolusi/ui-web';
 import { Check } from 'lucide-react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
+import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { useToastScope } from '../../screen-kit/index.js';
 import { tsales } from '../i18n.js';
@@ -105,6 +106,13 @@ export function ClaimDialog({
             testId={`${testId}.qty`}
           />
         ) : null}
+        {chosen === null ? null : (
+          <RusakCausePicker
+            value={claim.cause}
+            onChange={claim.setCause}
+            testId={`${testId}.cause`}
+          />
+        )}
         <TextField
           label={tsales('sales.claim.reason')}
           value={claim.reason}

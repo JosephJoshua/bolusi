@@ -65,6 +65,7 @@ import {
   creditWho,
 } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { ReturnShippingBlock } from './claims.js';
 import { STAGE_ICON } from './stage.js';
 
 /** The credit choice that lowers no bill: held as the supplier's credit. */
@@ -245,6 +246,12 @@ export function ReturnPane({
                   <p className="text-body text-text">
                     {tp('purchasing.return.reasonLine', { reason: row.reason })}
                   </p>
+                  <ReturnShippingBlock
+                    row={row}
+                    nonce={reloadNonce}
+                    onSay={say}
+                    onChanged={() => setReloadNonce((n) => n + 1)}
+                  />
                   <Section title={tp('purchasing.return.lines')} testId={`${testId}.lines`}>
                     <ul className="flex flex-col">
                       {row.lines.map((line) => (

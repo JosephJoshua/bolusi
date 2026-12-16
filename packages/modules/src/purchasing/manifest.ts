@@ -110,7 +110,12 @@ import {
   purchasingReturnShippingTable,
   purchasingReturnTrackingTable,
 } from './claims/operations.js';
-import { claimableQuery, itemWarrantyQuery, returnShippingQuery } from './claims/queries.js';
+import {
+  claimableQuery,
+  itemWarrantyQuery,
+  returnShippingQuery,
+  shippingDrawersQuery,
+} from './claims/queries.js';
 import {
   getReturnQuery,
   listReturnsQuery,
@@ -304,6 +309,7 @@ export const purchasingModuleManifest = {
     claimable: claimableQuery,
     itemWarranty: itemWarrantyQuery,
     returnShipping: returnShippingQuery,
+    shippingDrawers: shippingDrawersQuery,
     gudangAccounts: gudangAccountsQuery,
     gudangAccount: gudangAccountQuery,
     gudangPayment: gudangPaymentQuery,

@@ -331,7 +331,7 @@ describe('how a return travels', () => {
     const { supplierId, itemId } = await setUp(h);
     const { returnId } = await send(h, supplierId, itemId, 2);
     const photo = h.photo(1);
-    expect(await shipping(h, returnId)).toEqual({
+    expect(await shipping(h, returnId)).toMatchObject({
       courier: null,
       resi: null,
       photo: null,

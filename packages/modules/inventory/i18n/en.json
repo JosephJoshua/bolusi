@@ -1230,5 +1230,16 @@
     "saved": "Buying unit saved.",
     "removed": "Buying unit removed.",
     "preview": "1 {name} = {size} pieces"
+  },
+  "supplierWarranty": {
+    "label": "Supplier warranty",
+    "days": "{count} days",
+    "follows": "Same as the supplier",
+    "edit": "Change",
+    "unit": "days",
+    "hint": "Leave empty to follow the supplier’s warranty.",
+    "tooLong": "At most {max} days.",
+    "save": "Save",
+    "saved": "Supplier warranty saved."
   }
 }

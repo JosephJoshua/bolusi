@@ -11,6 +11,7 @@ import { StyleSheet, View } from 'react-native';
 import { PickStep } from '../../screen-kit/screens/pick.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { useSupplierForm } from '../actions.js';
+import { MAX_WARRANTY_DAYS } from '../claims/claimable.js';
 import { MAX_PURCHASING_NOTE, MAX_SUPPLIER_NAME, MAX_SUPPLIER_PHONE } from '../constants.js';
 import { tp } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
@@ -42,6 +43,7 @@ export function SupplierForm({
     note,
     setNote,
     details,
+    warranty,
     changed,
     save,
     archiveCopy,
@@ -58,7 +60,7 @@ export function SupplierForm({
       onBack={onCancel}
       primaryLabel={tp('purchasing.supplier.save')}
       onPrimary={() => save(supplier?.archived ?? false)}
-      primaryDisabled={details.name === '' || unchanged}
+      primaryDisabled={details.name === '' || unchanged || warranty?.invalid === true}
       primaryHint={unchanged ? undefined : tp('purchasing.supplier.nameFirst')}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -98,6 +100,22 @@ export function SupplierForm({
           maxLength={MAX_SUPPLIER_PHONE}
           testID={`${testID}.phone`}
         />
+        {warranty === null ? null : (
+          <TextInput
+            label={tp('purchasing.supplier.warranty')}
+            value={warranty.text}
+            onChangeText={warranty.setText}
+            keyboardType="number-pad"
+            placeholder={tp('purchasing.supplier.warrantyNone')}
+            suffix={tp('purchasing.supplier.warrantyUnit')}
+            errorMessage={
+              warranty.invalid
+                ? tp('purchasing.supplier.warrantyTooLong', { max: MAX_WARRANTY_DAYS })
+                : undefined
+            }
+            testID={`${testID}.warranty`}
+          />
+        )}
         <TextInput
           label={tp('purchasing.supplier.note')}
           value={note}

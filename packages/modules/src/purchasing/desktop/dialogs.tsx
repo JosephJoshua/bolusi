@@ -23,6 +23,7 @@ import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { NotaReview } from './nota-review.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm, useVoidReceipt } from '../actions.js';
+import { MAX_WARRANTY_DAYS } from '../claims/claimable.js';
 import {
   MAX_LINE_QTY,
   MAX_PURCHASING_NOTE,
@@ -405,6 +406,7 @@ export function SupplierDialog({
     note,
     setNote,
     details,
+    warranty,
     changed,
     save,
     archiveCopy,
@@ -424,7 +426,9 @@ export function SupplierDialog({
         onClose={onClose}
         submitLabel={tp('purchasing.supplier.save')}
         onSubmit={() => save(supplier?.archived ?? false)}
-        submitDisabled={details.name === '' || (supplier !== undefined && !changed)}
+        submitDisabled={
+          details.name === '' || (supplier !== undefined && !changed) || warranty?.invalid === true
+        }
         hint={details.name === '' ? tp('purchasing.supplier.nameFirst') : null}
         // Back in use is a second way to finish; archiving is set apart in red, and asks first.
         secondary={
@@ -466,6 +470,22 @@ export function SupplierDialog({
           maxLength={MAX_SUPPLIER_PHONE}
           data-testid={`${testId}.phone`}
         />
+        {warranty === null ? null : (
+          <TextField
+            label={tp('purchasing.supplier.warranty')}
+            value={warranty.text}
+            onChange={(event) => warranty.setText(event.target.value)}
+            inputMode="numeric"
+            placeholder={tp('purchasing.supplier.warrantyNone')}
+            suffix={tp('purchasing.supplier.warrantyUnit')}
+            error={
+              warranty.invalid
+                ? tp('purchasing.supplier.warrantyTooLong', { max: MAX_WARRANTY_DAYS })
+                : undefined
+            }
+            data-testid={`${testId}.warranty`}
+          />
+        )}
         <TextArea
           label={tp('purchasing.supplier.note')}
           value={note}

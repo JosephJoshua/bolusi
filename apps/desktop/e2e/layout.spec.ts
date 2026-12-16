@@ -393,6 +393,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.damaged$/)
       .first()
       .click();
+    await page
+      .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.cause\.store$/)
+      .first()
+      .click();
     await page.getByTestId('sales.desk.history.sale.return.reason').fill('Retak di sudut');
     await check(`jual-return-ask-${size}`);
     await page.getByTestId('sales.desk.history.sale.return.primary').click();
@@ -424,6 +428,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.history.sale.more').click();
     await page.getByRole('menuitem', { name: 'Klaim garansi' }).click();
     await page.getByTestId('sales.desk.history.sale.claim.reason').fill('Retak sendiri');
+    await page.getByTestId('sales.desk.history.sale.claim.cause.supplier').click();
     await check(`jual-claim-${size}`);
     await page.getByTestId('sales.desk.history.sale.claim.primary').click();
     await expect(page.getByTestId('sales.desk.history.sale.claims')).toContainText('Retak sendiri');

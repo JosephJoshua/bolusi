@@ -275,7 +275,12 @@
     "archive": "Arsipkan",
     "archiveTitle": "Arsipkan {name}?",
     "archiveMessage": "Supplier tidak dapat dipilih lagi untuk pesanan baru. Riwayat pesanan tetap tersimpan.",
-    "restore": "Aktifkan kembali"
+    "restore": "Aktifkan kembali",
+    "warranty": "Garansi supplier",
+    "warrantyUnit": "hari",
+    "warrantyNone": "Tidak ada",
+    "warrantyDays": "Garansi {count} hari",
+    "warrantyTooLong": "Paling lama {max} hari."
   },
   "done": {
     "placed": "Pesanan dibuat. Kirim ke supplier melalui WhatsApp.",
@@ -457,7 +462,8 @@
   },
   "view": {
     "orders": "Pesanan",
-    "returns": "Retur"
+    "returns": "Retur",
+    "claims": "Siap diklaim"
   },
   "return": {
     "title": "Retur",
@@ -635,5 +641,80 @@
   "everywhere": {
     "suppliers": "Supplier",
     "orders": "Pesanan"
+  },
+  "claim": {
+    "empty": "Tidak ada barang yang siap diklaim.",
+    "emptyHint": "Barang rusak karena cacat dari supplier muncul di sini.",
+    "pieces": "{count} pcs",
+    "unknownSupplier": "Supplier belum diketahui",
+    "unknownHint": "Pilih supplier saat membuat retur.",
+    "send": "Buat retur",
+    "reason": "Klaim garansi",
+    "chip": {
+      "left": "Sisa {count} hari",
+      "today": "Hari terakhir",
+      "late": "Lewat garansi",
+      "until": "Sampai {date}"
+    },
+    "source": {
+      "repair": "Servisan {label}",
+      "sale": "Penjualan {label}"
+    },
+    "into": "Masuk Rusak {date}",
+    "fact": {
+      "delivered": "Diterima dari supplier",
+      "deadline": "Batas klaim",
+      "into": "Masuk Rusak",
+      "by": "Oleh",
+      "source": "Asal",
+      "note": "Catatan"
+    },
+    "noDeadline": "Tidak ada batas",
+    "photo": "Foto barang",
+    "open": {
+      "repair": "Buka servisan",
+      "sale": "Buka penjualan"
+    },
+    "message": {
+      "greeting": "Halo {supplier}, kami mengirim retur {number}:",
+      "reason": "Alasan: {reason}",
+      "courier": "Kurir: {courier}",
+      "resi": "No. resi: {resi}"
+    },
+    "whatsapp": "Kirim ke WhatsApp",
+    "copy": "Salin pesan"
+  },
+  "shipping": {
+    "title": "Pengiriman",
+    "add": "Catat pengiriman",
+    "edit": "Ubah",
+    "none": "Kurir dan resi belum dicatat.",
+    "courier": "Kurir",
+    "resi": "No. resi",
+    "photo": "Foto resi",
+    "photoTake": "Ambil foto",
+    "photoRetake": "Ambil ulang",
+    "cost": "Ongkir retur",
+    "costHint": "Isi jika ongkir dibayar dari laci.",
+    "drawer": "Dibayar dari",
+    "save": "Simpan",
+    "saved": "Pengiriman disimpan.",
+    "needPhoto": "Ambil foto resi sebagai bukti ongkir.",
+    "needSomething": "Isi kurir, resi, atau foto resi.",
+    "kasReason": "Ongkir retur {number}",
+    "paidFrom": "Dibayar dari laci",
+    "aboveLimit": "Di atas batas laci hari ini. Catat ongkir ini di Kas.",
+    "mainDrawer": "Laci utama",
+    "paid": "Ongkir retur {amount}",
+    "resiPhotoOpen": "Lihat foto resi"
+  },
+  "attention": {
+    "claimSoon": {
+      "value": "{count} pcs"
+    },
+    "unanswered": {
+      "value": "{count} pcs",
+      "sent": "Dikirim {days} hari lalu"
+    }
   }
 }

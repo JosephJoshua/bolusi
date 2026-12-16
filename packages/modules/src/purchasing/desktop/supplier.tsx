@@ -76,6 +76,9 @@ export function SupplierStandingDialog({
             ? undefined
             : wholeParts([
                 supplier.phone === null ? null : formatPhone(supplier.phone),
+                supplier.warrantyDays === null
+                  ? null
+                  : tp('purchasing.supplier.warrantyDays', { count: supplier.warrantyDays }),
                 supplier.note,
               ]) || undefined
         }

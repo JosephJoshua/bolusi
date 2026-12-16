@@ -28,6 +28,7 @@ import {
 } from '../take-part.js';
 import { discardCopy } from './dialogs.js';
 import { QtyField } from './fields.js';
+import { RusakCausePicker } from './RusakCausePicker.js';
 
 export interface UsedPartsSectionProps {
   readonly use: PartUse;
@@ -328,7 +329,7 @@ function PutBackDialog({
       title={ti('inventory.use.putBackTitle')}
       description={message}
       runner={runner}
-      dirty={rusak && (back.note.trim() !== '' || back.photo !== null)}
+      dirty={rusak && (back.note.trim() !== '' || back.photo !== null || back.cause !== null)}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.use.putBackAction')}
@@ -349,6 +350,11 @@ function PutBackDialog({
       />
       {rusak ? (
         <>
+          <RusakCausePicker
+            value={back.cause}
+            onChange={back.setCause}
+            testId="inventory.desk.putBack.cause"
+          />
           <TextArea
             label={ti('inventory.use.rusakNote')}
             placeholder={ti('inventory.use.rusakNotePlaceholder')}
