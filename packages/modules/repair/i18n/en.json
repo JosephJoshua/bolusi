@@ -266,7 +266,11 @@
     "payLaterRejectedNote": "Rejected by {name}: {note}",
     "title": "Phone pickup",
     "freeReason": "Reason",
-    "free": "Free handover"
+    "free": "Free handover",
+    "photoWarning": {
+      "otherPhone": "The phone in this photo looks different from the photo taken when it was left. Make sure it is this customer’s phone before handing it over.",
+      "newDamage": "This photo seems to show new damage. Check the phone with the customer before handing it over."
+    }
   },
   "intake": {
     "discard": "Discard intake",
@@ -1374,6 +1378,22 @@
       "late": "{days} days past due",
       "dueToday": "Due today",
       "overLimit": "Above the bon limit of {limit}"
+    },
+    "handoverPhoto": {
+      "title": "Handover photo differs",
+      "otherPhone": "The phone in the handover photo looks different",
+      "newDamage": "The handover photo seems to show new damage",
+      "note": "Compare the two photos.",
+      "returnedAt": "Handed over",
+      "before": "When left",
+      "after": "When handed over",
+      "missing": "No photo"
+    },
+    "claimSoon": {
+      "title": "Supplier warranty claims"
+    },
+    "unanswered": {
+      "title": "Returns not answered"
     }
   },
   "bulk": {

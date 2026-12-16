@@ -198,6 +198,8 @@ export const INVENTORY_OP = {
    * stock to the customer and their faulty ones into Rusak, which is one move from stock to Rusak.
    */
   itemWarrantySwapped: 'inventory.item_warranty_swapped',
+  /** An owner changed why a move into Rusak says its parts broke (`RUSAK_CAUSES`). */
+  rusakCauseChanged: 'inventory.rusak_cause_changed',
 } as const;
 
 /**
@@ -299,6 +301,24 @@ export type MovementKind = (typeof MOVEMENT_KINDS)[number];
  */
 export const STOCK_PLACES = ['stock', 'rusak'] as const;
 export type StockPlace = (typeof STOCK_PLACES)[number];
+
+/**
+ * Why parts went into Rusak: they came faulty from the supplier ("Cacat dari supplier"), which the
+ * store may claim back, or they broke at the store ("Rusak di toko"), which stays the store's loss.
+ * Null on a movement made before the cause was asked: never claimable until an owner names it.
+ */
+export const RUSAK_CAUSES = ['supplier', 'store'] as const;
+export type RusakCause = (typeof RUSAK_CAUSES)[number];
+
+/**
+ * The movement kinds that put parts into Rusak with a cause: set aside (`moved`), put back damaged
+ * (`put_back`), or come back faulty from a sale or a warranty swap (`sold`).
+ */
+export const INTO_RUSAK_KINDS = [
+  'moved',
+  'put_back',
+  'sold',
+] as const satisfies readonly MovementKind[];
 
 /** What one movement changed `place` by: every reader of a place's stock sums this. */
 export function placeQty(

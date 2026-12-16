@@ -1,7 +1,7 @@
 // How stock movements read in a history: what happened, and the signed change.
 import { keepNumbersWhole } from '@bolusi/i18n';
 
-import { OPNAME_USE_KIND, placeQty } from './constants.js';
+import { OPNAME_USE_KIND, placeQty, type RusakCause } from './constants.js';
 import { ti } from './i18n.js';
 import type { MovementRow } from './queries.js';
 
@@ -92,4 +92,11 @@ export function signedQty(qty: number): string {
 /** Stock as shown beside a part: a true minus sign below zero, so "−1" never reads as "- 1". */
 export function stockText(onHand: number): string {
   return onHand < 0 ? `−${String(-onHand)}` : String(onHand);
+}
+
+/** Why parts in Rusak broke, as a chip or a line says it; "not filled in" for a move before causes were asked. */
+export function rusakCauseLabel(cause: RusakCause | null): string {
+  if (cause === 'supplier') return ti('inventory.rusak.causeSupplier');
+  if (cause === 'store') return ti('inventory.rusak.causeStore');
+  return ti('inventory.rusak.causeUnknown');
 }

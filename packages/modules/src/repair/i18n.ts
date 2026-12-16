@@ -185,6 +185,16 @@ export const REPAIR_KEYS = [
   'repair.attention.partAfterCancel.takenAt',
   'repair.attention.fact.cancelledAt',
   'repair.attention.accessoryRemoved.title',
+  'repair.handover.photoWarning.otherPhone',
+  'repair.handover.photoWarning.newDamage',
+  'repair.attention.handoverPhoto.title',
+  'repair.attention.handoverPhoto.otherPhone',
+  'repair.attention.handoverPhoto.newDamage',
+  'repair.attention.handoverPhoto.note',
+  'repair.attention.handoverPhoto.returnedAt',
+  'repair.attention.handoverPhoto.before',
+  'repair.attention.handoverPhoto.after',
+  'repair.attention.handoverPhoto.missing',
   'repair.attention.fact.finishedAt',
   'repair.attention.fact.removedAt',
   'repair.attention.loweredCounts.title',
@@ -1469,6 +1479,8 @@ export const REPAIR_KEYS = [
   'repair.check.found',
   'repair.everywhere.tickets',
   'repair.everywhere.customers',
+  'repair.attention.claimSoon.title',
+  'repair.attention.unanswered.title',
 ] as const;
 
 export type RepairKey = (typeof REPAIR_KEYS)[number];
