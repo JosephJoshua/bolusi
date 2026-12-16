@@ -1,0 +1,183 @@
+// "Riwayat perubahan" in words: what each line of the log says, the same on the phone, the PC and
+// the web. The server sends what happened; this turns it into a title, the facts that matter, and
+// each field a staff change set, before and after.
+import {
+  formatDate,
+  formatDuration,
+  formatMoney,
+  formatNumber,
+  hasKey,
+  t,
+  translateOpType,
+  translateRejection,
+  type TranslationKey,
+} from '@bolusi/i18n';
+import type { AuditEntry, AuditKind, AuditValue } from '@bolusi/schemas';
+
+/** The parts of the app a line can belong to, in the order the filter offers them. */
+export const AUDIT_AREAS = [
+  'repair',
+  'sales',
+  'money',
+  'inventory',
+  'purchasing',
+  'pay',
+  'approvals',
+  'auth',
+  'notes',
+  'platform',
+] as const;
+export type AuditArea = (typeof AUDIT_AREAS)[number];
+
+/** What "Tampilkan" offers: changes (taken in, and to staff and settings), refusals, sign-ins. */
+export const AUDIT_SHOWS = ['changes', 'refused', 'access'] as const;
+export type AuditShow = (typeof AUDIT_SHOWS)[number];
+
+const SHOW_KINDS: Readonly<Record<AuditShow, readonly AuditKind[]>> = {
+  changes: ['work', 'admin'],
+  refused: ['refused'],
+  access: ['access'],
+};
+
+/** The kinds the server reads for what "Tampilkan" holds; none picked means its default. */
+export function kindsOf(shows: readonly AuditShow[]): readonly AuditKind[] | undefined {
+  return shows.length === 0 ? undefined : shows.flatMap((show) => SHOW_KINDS[show]);
+}
+
+export function areaLabel(area: string): string {
+  const key = `auth.audit.area.${area}`;
+  return hasKey(key) ? t(key as TranslationKey) : t('auth.audit.area.platform');
+}
+
+const camel = (words: string): string =>
+  words.replace(/[._]([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+
+/** What was done: the op's own label, or the staff change's. */
+export function auditTitle(entry: AuditEntry): string {
+  if (entry.kind === 'admin' || entry.kind === 'access') {
+    const key = `auth.audit.action.${camel(entry.type)}`;
+    if (hasKey(key)) return t(key as TranslationKey);
+    // An auth op type (auth.pin_reset) reads as its op label.
+    if (entry.type.startsWith('auth.')) return translateOpType(entry.type);
+    return t('auth.audit.action.unknown');
+  }
+  return translateOpType(entry.type);
+}
+
+/** The part and how many, as a fact. */
+export function partFact(part: NonNullable<AuditEntry['part']>): string {
+  return t('auth.audit.detail.part', { name: part.name, qty: formatNumber(part.qty) });
+}
+
+/**
+ * The facts after the title, most telling first: the record (servisan number, item, person), the
+ * amount, the part and how many. The note stays for the detail, where it has room.
+ */
+export function auditFacts(entry: AuditEntry): readonly string[] {
+  return [
+    ...(entry.subject === null ? [] : [entry.subject]),
+    ...(entry.amount === null ? [] : [formatMoney(entry.amount)]),
+    ...(entry.part === null || entry.part.name === entry.subject ? [] : [partFact(entry.part)]),
+    ...(entry.part !== null && entry.part.name === entry.subject
+      ? [t('auth.audit.detail.qty', { qty: formatNumber(entry.part.qty) })]
+      : []),
+  ];
+}
+
+/** Why the server refused it, in the words its rule gave. */
+export function refusalText(entry: AuditEntry): string | null {
+  return entry.refusal === null
+    ? null
+    : translateRejection(entry.refusal.code, entry.refusal.reason);
+}
+
+export interface AuditFlag {
+  readonly key: 'refused' | 'late' | 'clockOff' | 'assistant';
+  readonly label: string;
+  readonly tone: 'danger' | 'warning' | 'neutral';
+}
+
+/** What marks a line apart: refused, reached the server late, a clock that was off, Tanya AI. */
+export function auditFlags(entry: AuditEntry): readonly AuditFlag[] {
+  const flag = (key: AuditFlag['key'], tone: AuditFlag['tone']): AuditFlag => ({
+    key,
+    label: t(`auth.audit.chip.${key}` as TranslationKey),
+    tone,
+  });
+  return [
+    ...(entry.kind === 'refused' ? [flag('refused', 'danger')] : []),
+    ...(entry.late ? [flag('late', 'warning')] : []),
+    ...(entry.clockOff ? [flag('clockOff', 'warning')] : []),
+    ...(entry.byAssistant ? [flag('assistant', 'neutral')] : []),
+  ];
+}
+
+/** Fields that hold rupiah, and one that holds seconds. */
+const MONEY_FIELDS = new Set([
+  'priceDrop',
+  'refund',
+  'credit',
+  'stockLoss',
+  'advance',
+  'monthlyRp',
+]);
+const SECONDS_FIELDS = new Set(['idleLockSeconds']);
+
+function valueText(field: string, value: AuditValue): string {
+  if (value === null || value === '') return t('auth.audit.value.none');
+  if (typeof value === 'boolean') return t(value ? 'auth.audit.value.yes' : 'auth.audit.value.no');
+  if (typeof value === 'number') {
+    if (MONEY_FIELDS.has(field)) return formatMoney(value);
+    if (SECONDS_FIELDS.has(field)) {
+      return t('auth.audit.value.minutes', { count: Math.round(value / 60) });
+    }
+    return formatNumber(value);
+  }
+  const key = `auth.audit.value.${value}`;
+  return hasKey(key) ? t(key as TranslationKey) : value;
+}
+
+export interface AuditChangeLine {
+  readonly field: string;
+  readonly label: string;
+  readonly before: string;
+  readonly after: string;
+}
+
+/** Each field a staff change set, named, with what it held before. Unnamed fields stay out. */
+export function auditChanges(entry: AuditEntry): readonly AuditChangeLine[] {
+  return entry.changes.flatMap((change) => {
+    const key = `auth.audit.field.${change.field}`;
+    if (!hasKey(key)) return [];
+    return [
+      {
+        field: change.field,
+        label: t(key as TranslationKey),
+        before: valueText(change.field, change.before),
+        after: valueText(change.field, change.after),
+      },
+    ];
+  });
+}
+
+/** How long after it was made it reached the server, when that was long. */
+export function lateText(entry: AuditEntry): string | null {
+  return entry.late && entry.receivedAt !== null
+    ? t('auth.audit.detail.late', { duration: formatDuration(entry.receivedAt - entry.at) })
+    : null;
+}
+
+/** Where to see the spot it was made on a map. */
+export function mapLink(location: NonNullable<AuditEntry['location']>): string {
+  return `https://www.google.com/maps/search/?api=1&query=${String(location.lat)},${String(location.lng)}`;
+}
+
+/** The day heading a line sits under. */
+export function dayKey(at: number): string {
+  return formatDate(at);
+}
+
+/** Who did it, and from where: the device, or the owner's account on the server. */
+export function madeOn(entry: AuditEntry): string {
+  return entry.deviceId === null ? t('auth.audit.detail.server') : (entry.deviceName ?? '–');
+}

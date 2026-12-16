@@ -1135,6 +1135,7 @@ export default function App(props: AppProps): React.JSX.Element {
           visiting,
           overview: props.overview !== undefined,
           managesStaff: props.staff !== undefined || props.canUnlock || props.canReset,
+          readsAudit: props.staff !== undefined,
         });
   // Tim opens from the account menu: Absensi, Gaji and the colleagues' pages. A build without the
   // modules still has the colleagues' pages.
@@ -2341,6 +2342,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         onBack={() => setRoute('home')}
                         onOpenSyncStatus={() => leaveHome(() => setRoute('syncStatus'))}
                         onRegisterSurfaceNav={registerSurfaceNav}
+                        audit={props.staff?.auditLog}
                         staff={{
                           onOpenStaff:
                             props.staff === undefined ? undefined : () => setRoute('staff'),

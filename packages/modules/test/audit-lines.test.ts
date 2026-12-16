@@ -1,0 +1,158 @@
+// "Riwayat perubahan" in words (src/audit/lines.ts) and the query its filters make
+// (src/audit/filters.ts): what an owner reads for each line, and what the server is asked.
+import { beforeAll, describe, expect, test } from 'vitest';
+
+import { initI18n } from '@bolusi/i18n';
+import type { AuditEntry } from '@bolusi/schemas';
+
+import { NO_AUDIT_FILTERS, auditFilterCount, auditQuery } from '../src/audit/filters.js';
+import {
+  auditChanges,
+  auditFacts,
+  auditFlags,
+  auditTitle,
+  kindsOf,
+  lateText,
+  madeOn,
+} from '../src/audit/lines.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+});
+
+function entryOf(over: Partial<AuditEntry> = {}): AuditEntry {
+  return {
+    id: 'op-1',
+    kind: 'work',
+    type: 'auth.pin_reset',
+    area: 'auth',
+    at: Date.UTC(2026, 11, 16, 3, 0),
+    receivedAt: Date.UTC(2026, 11, 16, 3, 0),
+    late: false,
+    clockOff: false,
+    storeId: 'store-1',
+    storeName: 'Toko Sorong Kota',
+    userId: 'user-1',
+    userName: 'Andi',
+    deviceId: 'device-1',
+    deviceName: 'Komputer Kasir',
+    entityType: null,
+    entityId: null,
+    subject: null,
+    amount: null,
+    part: null,
+    note: null,
+    changes: [],
+    refusal: null,
+    location: null,
+    byAssistant: false,
+    ...over,
+  };
+}
+
+describe('audit lines', () => {
+  test('a staff change names what it set, before and after, in plain words', () => {
+    const entry = entryOf({
+      kind: 'admin',
+      type: 'user.deactivated',
+      deviceId: null,
+      deviceName: null,
+      changes: [
+        { field: 'status', before: 'active', after: 'deactivated' },
+        // A field without a name stays out rather than show a code.
+        { field: 'internalFlag', before: 1, after: 2 },
+      ],
+    });
+    expect(auditTitle(entry)).not.toMatch(/user\.|unknown/i);
+    expect(auditChanges(entry)).toEqual([
+      expect.objectContaining({ field: 'status', before: 'Aktif', after: 'Nonaktif' }),
+    ]);
+    // Made on the server by the owner's account, not on a device.
+    expect(madeOn(entry)).toBe('Lewat akun pemilik');
+  });
+
+  test('an idle lock in seconds reads in minutes; money reads as rupiah', () => {
+    const changes = auditChanges(
+      entryOf({
+        kind: 'admin',
+        type: 'role_limits.changed',
+        changes: [
+          { field: 'idleLockSeconds', before: 300, after: 900 },
+          { field: 'priceDrop', before: 50_000, after: 100_000 },
+        ],
+      }),
+    );
+    expect(changes.map((change) => [change.before, change.after])).toEqual([
+      ['5 menit', '15 menit'],
+      ['Rp 50.000', 'Rp 100.000'],
+    ]);
+  });
+
+  test('the record, the amount and the part come first; the part named once', () => {
+    expect(
+      auditFacts(
+        entryOf({ subject: 'SV-0042', amount: 150_000, part: { name: 'LCD A10', qty: 1 } }),
+      ),
+    ).toEqual(['SV-0042', 'Rp 150.000', 'LCD A10 · 1 pcs']);
+    expect(auditFacts(entryOf({ subject: 'LCD A10', part: { name: 'LCD A10', qty: 3 } }))).toEqual([
+      'LCD A10',
+      '3 pcs',
+    ]);
+  });
+
+  test('a refused, late, wrong-clock or Tanya AI line says so', () => {
+    const entry = entryOf({
+      kind: 'refused',
+      late: true,
+      clockOff: true,
+      byAssistant: true,
+      receivedAt: Date.UTC(2026, 11, 16, 5, 0),
+    });
+    expect(auditFlags(entry).map((flag) => flag.key)).toEqual([
+      'refused',
+      'late',
+      'clockOff',
+      'assistant',
+    ]);
+    expect(lateText(entry)).toMatch(/^Sampai di server .+ setelah dibuat\.$/);
+    expect(lateText(entryOf())).toBeNull();
+  });
+});
+
+describe('audit filters', () => {
+  test('nothing picked asks the server for its default lines', () => {
+    expect(auditQuery(NO_AUDIT_FILTERS, null)).toEqual({
+      kinds: undefined,
+      storeIds: undefined,
+      userIds: undefined,
+      areas: undefined,
+      entityId: undefined,
+      from: undefined,
+      to: undefined,
+      before: undefined,
+    });
+    expect(auditFilterCount(NO_AUDIT_FILTERS)).toBe(0);
+  });
+
+  test('"Perubahan" holds work and staff changes; a record and a page carry through', () => {
+    expect(kindsOf(['changes', 'access'])).toEqual(['work', 'admin', 'access']);
+    const filters = {
+      ...NO_AUDIT_FILTERS,
+      shows: ['refused' as const],
+      userIds: ['user-1'],
+      days: { from: '2026-12-16', to: '2026-12-16' },
+    };
+    const query = auditQuery(
+      filters,
+      'ticket-1',
+      '1765854000000:00000000-0000-4000-8000-000000000001',
+    );
+    expect(query.kinds).toEqual(['refused']);
+    expect(query.userIds).toEqual(['user-1']);
+    expect(query.entityId).toBe('ticket-1');
+    // One store day (WIT): its midnight to the next.
+    expect(query.to! - query.from!).toBe(24 * 60 * 60 * 1000);
+    expect(query.before).toMatch(/^\d+:/);
+    expect(auditFilterCount(filters)).toBe(3);
+  });
+});

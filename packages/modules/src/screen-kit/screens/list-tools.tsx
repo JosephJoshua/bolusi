@@ -39,6 +39,98 @@ export interface ListAction {
   readonly testID: string;
 }
 
+/** The list's own actions, with "Unduh Excel" last for whoever may download. */
+function useListActions(
+  own: readonly ListAction[],
+  download: ListDownload | null,
+  narrowed: boolean,
+  testID: string,
+): readonly ListAction[] {
+  const downloader = useListDownload(download, narrowed);
+  return downloader === null
+    ? own
+    : [
+        ...own,
+        {
+          icon: 'download',
+          label: downloader.label,
+          onPress: downloader.start,
+          busy: downloader.busy,
+          testID: `${testID}.download`,
+        },
+      ];
+}
+
+function ListActionButtons({
+  actions,
+}: {
+  readonly actions: readonly ListAction[];
+}): React.JSX.Element {
+  const buttons = actions.map((action) => {
+    const on = (action.badge ?? 0) > 0;
+    return (
+      <Pressable
+        key={action.testID}
+        accessibilityRole="button"
+        accessibilityLabel={on ? `${action.label}, ${String(action.badge)}` : action.label}
+        accessibilityState={{ busy: action.busy === true }}
+        disabled={action.busy === true}
+        onPress={action.onPress}
+        style={({ pressed }) => [
+          styles.action,
+          on ? styles.actionOn : null,
+          pressed ? styles.pressed : null,
+        ]}
+        hitSlop={space.xs}
+        testID={action.testID}
+      >
+        {action.busy === true ? (
+          <ActivityIndicator size="small" color={color.primary} />
+        ) : (
+          <Icon name={action.icon} size={size.iconInline} color={on ? color.primary : color.text} />
+        )}
+        {on ? (
+          <View style={styles.badge} testID={`${action.testID}.badge`}>
+            <Text style={styles.badgeText} maxFontSizeMultiplier={1.3}>
+              {String(action.badge)}
+            </Text>
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  });
+  return <>{buttons}</>;
+}
+
+/**
+ * A list's icon actions on one row with a line saying what it shows, for a list read a page at a
+ * time from the server, which a typed search would only half cover.
+ */
+export function ListToolsBar({
+  lead,
+  actions: own,
+  download,
+  narrowed,
+  testID,
+}: {
+  /** Already-localized: what the list shows now. */
+  readonly lead: string;
+  readonly actions: readonly ListAction[];
+  readonly download: ListDownload | null;
+  readonly narrowed: boolean;
+  readonly testID: string;
+}): React.JSX.Element {
+  const actions = useListActions(own, download, narrowed, testID);
+  return (
+    <View style={styles.bar} testID={`${testID}.tools`}>
+      <Text style={styles.lead} testID={`${testID}.shown`}>
+        {lead}
+      </Text>
+      <ListActionButtons actions={actions} />
+    </View>
+  );
+}
+
 /** The search field's own width around its placeholder: padding, magnifier, end padding, border. */
 const FIELD_CHROME = space.md + size.iconInline + space.sm + space.lg + 2;
 
@@ -76,20 +168,7 @@ export function ListSearchBar({
   /** The list's own: the search is `${testID}.search`, the row `${testID}.tools`. */
   readonly testID: string;
 }): React.JSX.Element {
-  const downloader = useListDownload(download, narrowed);
-  const actions: readonly ListAction[] =
-    downloader === null
-      ? own
-      : [
-          ...own,
-          {
-            icon: 'download',
-            label: downloader.label,
-            onPress: downloader.start,
-            busy: downloader.busy,
-            testID: `${testID}.download`,
-          },
-        ];
+  const actions = useListActions(own, download, narrowed, testID);
   const [barWidth, setBarWidth] = useState(0);
   // The placeholder's width on one line at the person's text size, measured off screen.
   const [hintWidth, setHintWidth] = useState(0);
@@ -102,39 +181,7 @@ export function ListSearchBar({
       : shortPlaceholder !== undefined && fits(shortWidth)
         ? shortPlaceholder
         : t('core.action.search');
-  const buttons = actions.map((action) => {
-    const on = (action.badge ?? 0) > 0;
-    return (
-      <Pressable
-        key={action.testID}
-        accessibilityRole="button"
-        accessibilityLabel={on ? `${action.label}, ${String(action.badge)}` : action.label}
-        accessibilityState={{ busy: action.busy === true }}
-        disabled={action.busy === true}
-        onPress={action.onPress}
-        style={({ pressed }) => [
-          styles.action,
-          on ? styles.actionOn : null,
-          pressed ? styles.pressed : null,
-        ]}
-        hitSlop={space.xs}
-        testID={action.testID}
-      >
-        {action.busy === true ? (
-          <ActivityIndicator size="small" color={color.primary} />
-        ) : (
-          <Icon name={action.icon} size={size.iconInline} color={on ? color.primary : color.text} />
-        )}
-        {on ? (
-          <View style={styles.badge} testID={`${action.testID}.badge`}>
-            <Text style={styles.badgeText} maxFontSizeMultiplier={1.3}>
-              {String(action.badge)}
-            </Text>
-          </View>
-        ) : null}
-      </Pressable>
-    );
-  });
+  const buttons = <ListActionButtons actions={actions} />;
   return (
     <View
       style={styles.bar}
@@ -347,6 +394,7 @@ const styles = StyleSheet.create({
   // Off screen: only its width is read (it wraps only past the whole bar, which moves the actions).
   hint: { ...type.bodySm, position: 'absolute', left: -10_000, top: 0, opacity: 0 },
   search: { flex: 1, minWidth: 0 },
+  lead: { ...type.bodySm, flex: 1, minWidth: 0, color: color.textMuted },
   action: {
     width: touch.min,
     height: touch.min,

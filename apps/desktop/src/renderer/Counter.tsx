@@ -39,6 +39,7 @@ import {
   opensOwnPay,
   tpay,
 } from '@bolusi/modules/pay/desktop';
+import { AuditPage } from '@bolusi/modules/audit/desktop';
 import {
   keptIntakeDraft,
   placeMap,
@@ -131,6 +132,7 @@ import {
   Wrench,
   LayoutDashboard,
   ChartColumn,
+  FileClock,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -209,6 +211,8 @@ type Page =
   | { readonly kind: 'attendance' }
   // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
   | { readonly kind: 'team' }
+  // Tim's Riwayat perubahan: who changed what and when, read live from the server.
+  | { readonly kind: 'audit' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | 'devices' | StoreBasicSetting }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
@@ -392,6 +396,7 @@ function CounterPages({
     visiting,
     overview: overview !== undefined,
     managesStaff: managesStaff(settings),
+    readsAudit: settings?.staff !== undefined,
   });
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own.
   const attentionInBeranda = shows(placesShown, 'beranda', 'attention');
@@ -512,6 +517,7 @@ function CounterPages({
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
   const showsPay = shows(placesShown, 'team', 'pay');
   const showsStaff = shows(placesShown, 'team', 'staff');
+  const showsAudit = shows(placesShown, 'team', 'audit');
   const teamTrail = [{ key: 'team', label: t('core.nav.team') }];
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
@@ -614,6 +620,17 @@ function CounterPages({
             icon: Users,
             active: page.kind === 'team',
             onSelect: () => go({ kind: 'team' }),
+          },
+        ]
+      : []),
+    ...(showsAudit
+      ? [
+          {
+            key: 'audit',
+            label: t('auth.audit.title'),
+            icon: FileClock,
+            active: page.kind === 'audit',
+            onSelect: () => go({ kind: 'audit' }),
           },
         ]
       : []),
@@ -988,6 +1005,7 @@ function CounterPages({
                           (page.kind === 'pay' && !showsPay) ||
                           (page.kind === 'attendance' && !showsAttendance) ||
                           (page.kind === 'team' && !showsStaff) ||
+                          (page.kind === 'audit' && !showsAudit) ||
                           (page.kind === 'parts' && !showsParts) ||
                           (page.kind === 'purchasing' && !showsPurchasing) ||
                           (page.kind === 'transfers' && !showsTransfers) ||
@@ -1343,6 +1361,8 @@ function CounterPages({
         <PayRuntimeProvider runtime={pay}>
           <AttendancePage now={Date.now} trail={teamTrail} />
         </PayRuntimeProvider>
+      ) : page.kind === 'audit' && showsAudit && settings?.staff !== undefined ? (
+        <AuditPage read={settings.staff.auditLog} now={Date.now} trail={teamTrail} />
       ) : page.kind === 'team' && showsStaff && settings !== undefined ? (
         <SettingsPage
           scope="staff"
