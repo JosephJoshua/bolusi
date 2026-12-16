@@ -8,6 +8,7 @@
  */
 import { formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import {
+  Banner,
   Button,
   Card,
   Columns,
@@ -56,6 +57,7 @@ import {
 import { useDiscardConfirm } from './discard.js';
 import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
+import { HANDOVER_PHOTO_WARNING_KEY, useHandoverPhotoWarning } from '../handover-photo-warning.js';
 import { freeHandoverLines } from '../free-handover.js';
 import { payLaterLines } from '../handover-payment.js';
 import { ta } from '../../approvals/i18n.js';
@@ -101,6 +103,7 @@ export function Handover({
   // than take a signature for a handover that would be refused.
   const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
   const ticket = query.status === 'ready' ? query.data : undefined;
+  const photoWarning = useHandoverPhotoWarning(ticketId, photo);
   const handover = useHandoverForm(
     ticketId,
     ticket,
@@ -462,6 +465,15 @@ export function Handover({
                   testID={`${testID}.signature`}
                 />
               </TileGrid>
+              {photoWarning === null ? null : (
+                <View style={styles.photoWarning}>
+                  <Banner
+                    variant="warning"
+                    message={tn(HANDOVER_PHOTO_WARNING_KEY[photoWarning])}
+                    testID={`${testID}.photoWarning`}
+                  />
+                </View>
+              )}
             </View>
             <View style={repairStyles.gap}>
               <TextInput
@@ -492,4 +504,5 @@ const styles = StyleSheet.create({
   totalLabel: { ...type.bodyBold, color: color.text },
   payLater: { gap: space.sm },
   proof: { marginTop: space.xl },
+  photoWarning: { marginTop: space.md },
 });

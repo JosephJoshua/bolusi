@@ -265,7 +265,11 @@
     "payLaterRejectedNote": "Ditolak {name}: {note}",
     "title": "Serah terima HP",
     "freeReason": "Alasan",
-    "free": "Serah terima gratis"
+    "free": "Serah terima gratis",
+    "photoWarning": {
+      "otherPhone": "HP di foto ini tampak berbeda dari foto saat HP diterima. Pastikan HP milik pelanggan ini sebelum diserahkan.",
+      "newDamage": "Foto ini tampak menunjukkan kerusakan baru. Periksa HP bersama pelanggan sebelum diserahkan."
+    }
   },
   "intake": {
     "discard": "Buang",
@@ -1372,6 +1376,16 @@
       "late": "Lewat jatuh tempo {days} hari",
       "dueToday": "Jatuh tempo hari ini",
       "overLimit": "Melebihi batas bon {limit}"
+    },
+    "handoverPhoto": {
+      "title": "Foto serah terima berbeda",
+      "otherPhone": "HP di foto serah terima tampak berbeda",
+      "newDamage": "Tampak ada kerusakan baru di foto serah terima",
+      "note": "Bandingkan kedua foto.",
+      "returnedAt": "Diserahkan",
+      "before": "Saat diterima",
+      "after": "Saat diserahkan",
+      "missing": "Foto tidak ada"
     }
   },
   "bulk": {

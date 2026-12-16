@@ -20,6 +20,8 @@ import {
   AiUsageRes,
   PutAiLimitReq,
   ReadCountSheetReq,
+  CheckHandoverPhotoReq,
+  CheckHandoverPhotoRes,
   ReadPriceListReq,
   ReadPriceListRes,
   ReadCountSheetRes,
@@ -91,6 +93,7 @@ import {
   type AiRunOptions,
 } from '../ai/gateway.js';
 import { checkNota, notaDoubts, notaRequest, notaRereadRequest } from '../ai/nota.js';
+import { intakePhotoOf, lookAtHandoverPhoto } from '../ai/handover-photo-check.js';
 import { checkPriceList, priceListRequest } from '../ai/price-list.js';
 import type { AiPart } from '../ai/providers.js';
 import { orderRequest } from '../ai/order-read.js';
@@ -542,6 +545,75 @@ export function createAiRouter(deps: ServerDeps) {
             res: ReadPriceListRes,
           }),
         ),
+      )
+      // The counter's warning before a phone leaves (ai/handover-photo-check.ts): the handover
+      // photo just taken here, held against the servisan's intake photo. Whoever may hand a phone
+      // over may ask, with or without the AI scan switch; the store pays, never the person. The
+      // look is kept, so the server's own check of the saved handover pays nothing more.
+      .post('/check/handover-photo', zJson(CheckHandoverPhotoReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const device = requireDevice(c);
+          const tenantId = tenantIdFromContext(c);
+          const storeId = device.storeId;
+          if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+          const { ticketId, mediaId } = c.req.valid('json');
+          const found = await withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, deps.now());
+            await requirePermission(db, {
+              actor: acting,
+              storeId,
+              permissionId: REPAIR_PERMISSION.handover,
+            });
+            const ticket = await db
+              .selectFrom('repairTickets')
+              .select('id')
+              .where('id', '=', ticketId)
+              .where('storeId', '=', storeId)
+              .executeTakeFirst();
+            const media = await db
+              .selectFrom('media')
+              .select(['id', 'status', 'mimeType', 'storageKey'])
+              .where('id', '=', mediaId)
+              // Only a photo this device took: the one its handover form holds.
+              .where('deviceId', '=', device.deviceId)
+              .executeTakeFirst();
+            if (
+              ticket === undefined ||
+              media === undefined ||
+              media.status !== 'complete' ||
+              media.storageKey === null
+            ) {
+              throw new ApiError('NOT_FOUND');
+            }
+            if (!READABLE_MIME.has(media.mimeType)) throw new ApiError('VALIDATION_FAILED');
+            return {
+              userId: acting.userId,
+              handover: { mediaId, mimeType: media.mimeType, storageKey: media.storageKey },
+              intake: await intakePhotoOf(db, ticketId),
+            };
+          });
+          // Nothing to hold it against: nothing to say.
+          if (found.intake === null) throw new ApiError('NOT_FOUND');
+          const ai = deps.ai;
+          if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
+          try {
+            const look = await lookAtHandoverPhoto(
+              { forTenant: deps.forTenant, now: deps.now, blobStore },
+              ai,
+              { tenantId, storeId, userId: null },
+              found.userId,
+              found.intake,
+              found.handover,
+            );
+            return c.json(CheckHandoverPhotoRes.parse(look));
+          } catch (error) {
+            if (error instanceof AiBudgetError) {
+              throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
+            }
+            if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
+            throw error;
+          }
+        }),
       )
       // A figure from the business catalog (ai/catalog.ts), for the assistant and saved charts: only
       // stores where the person may both ask AI and read what the measure counts.

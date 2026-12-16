@@ -144,6 +144,30 @@ test('an owner checks a priced servisan finished with no repair type, then marks
   await expect(page.getByTestId('attention.noRepairTypes')).toHaveCount(0);
 });
 
+test('an owner compares a flagged handover photo with the intake photo, then marks it checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.handoverPhotos');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Foto serah terima berbeda');
+  const row = page.getByTestId('attention.handoverPhoto.t-8');
+  await expect(row).toContainText('Tampak ada kerusakan baru di foto serah terima');
+  await shoot(page, 'phone-handover-photo');
+  await row.click();
+  await expect(page.getByTestId('attention.handoverPhotos.open')).toBeVisible();
+  await sheetUp(page, 'attention.handoverPhotos.open');
+  // The two photos side by side: the phone as it was left, and as it was handed back.
+  await expect(page.getByTestId('attention.handoverPhotos.open.compare')).toContainText(
+    'Saat diterima',
+  );
+  await expect(page.getByTestId('attention.handoverPhotos.open.compare.after')).toBeVisible();
+  await shoot(page, 'phone-handover-photo-open');
+  await page.getByTestId('attention.handoverPhotos.check').click();
+  await expect(page.getByTestId('attention.handoverPhotos')).toHaveCount(0);
+});
+
 test('an owner sees which accessory was taken off a servisan, by whom and why, and marks it checked', async ({
   page,
 }) => {

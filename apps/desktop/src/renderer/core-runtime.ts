@@ -265,6 +265,7 @@ export function createCoreRepairRuntime(deps: {
     ticketSyncStatuses: (ticketIds) => call('repair.ticketSyncStatuses', ticketIds),
     technicians: () => call('repair.technicians'),
     readPriceList: (mediaId) => call('repair.readPriceList', mediaId),
+    checkHandoverPhoto: (ticketId, mediaId) => call('repair.checkHandoverPhoto', ticketId, mediaId),
     loadThumbnail: (ref) => call('repair.loadThumbnail', ref),
     loadModelPhoto: (photo) => call('repair.loadModelPhoto', photo),
     statusSite: deps.statusSite,

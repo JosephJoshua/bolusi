@@ -865,7 +865,7 @@ function seedTickets(): TicketDetailRow[] {
         lines: [line('part', 'LCD Redmi Note 12', 550_000), line('labour', 'Pasang LCD', 75_000)],
         repairTypes: ['screen'],
         hoursAgo: 300,
-        extraPhotos: [photoRow('before:m10'), photoRow('after:m11')],
+        extraPhotos: [photoRow('before:m10'), photoRow('after:m11'), photoRow('handover')],
         location: 'returned',
         returnedBy: 'u-siti',
       }),
@@ -2698,6 +2698,14 @@ export function demoRepairRuntime(
         entityType: REPAIR_TICKET_ENTITY,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
+      // A handover whose photo the server's look found damage on that intake's did not show.
+      {
+        entryId: 't-8',
+        detectedAt: now - 2 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.handoverNewDamage,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-siti'],
+      },
       // A priced servisan finished with no repair type, which the list never judged.
       {
         entryId: 't-9',
@@ -3264,6 +3272,9 @@ export function demoRepairRuntime(
       priceListPages.set(mediaId, page);
       return Promise.resolve({ kind: 'read' as const, result: page });
     },
+    // One phone waiting for pickup looks damaged in its handover photo, so the warning shows.
+    checkHandoverPhoto: (ticketId: string) =>
+      Promise.resolve(ticketId === 't-11' ? ('newDamage' as const) : ('fine' as const)),
     captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     pickPhoto: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     recordVideo: () => Promise.resolve({ videoRef: demoVideo() }),

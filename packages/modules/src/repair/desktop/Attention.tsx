@@ -43,6 +43,7 @@ import {
   attentionCount,
   attentionEmpty,
   attentionGroups,
+  comparePhotos,
   flaggedPhotoCopy,
   attentionTime,
   describeAttentionRequest,
@@ -653,6 +654,9 @@ function FlaggedPane({
             )}
           </div>
         )}
+        {row.compare === undefined ? null : (
+          <ComparePhotos compare={row.compare} record={row.label} testId={`${testId}.compare`} />
+        )}
         {row.photo === null ? null : (
           <FlaggedPhoto
             photo={row.photo}
@@ -750,6 +754,72 @@ function FlaggedPhoto({
         }}
       />
     </figure>
+  );
+}
+
+/**
+ * A pair of servisan photos side by side (the phone as it was left, then as it was handed back),
+ * so the owner's eye goes from one to the other; pressing either opens the viewer on it, with the
+ * other one step away.
+ */
+function ComparePhotos({
+  compare,
+  record,
+  testId,
+}: {
+  readonly compare: NonNullable<FlaggedRow['compare']>;
+  /** The servisan they are photos of, which the viewer names under them. */
+  readonly record: string;
+  readonly testId: string;
+}): React.JSX.Element {
+  const sides = comparePhotos(compare);
+  const before = usePhotoState(compare.before);
+  const after = usePhotoState(compare.after);
+  const states = { before, after };
+  const [open, setOpen] = useState<number | null>(null);
+  const shown = sides.filter((side) => side.photo !== null);
+  return (
+    <div className="grid grid-cols-2 gap-3" data-testid={testId}>
+      {sides.map((side) => (
+        <figure key={side.key} className="flex min-w-0 flex-col gap-1">
+          <figcaption className="text-small text-text-muted">{side.label}</figcaption>
+          {side.photo === null ? (
+            <div className="flex h-[280px] items-center justify-center rounded-sm border border-border bg-surface-alt text-small text-text-muted">
+              {tn('repair.attention.handoverPhoto.missing')}
+            </div>
+          ) : (
+            <button
+              type="button"
+              aria-label={`${tn('repair.photo.open')}: ${side.label}`}
+              onClick={() => setOpen(shown.indexOf(side))}
+              data-testid={`${testId}.${side.key}`}
+              className="h-[280px] w-full cursor-zoom-in overflow-hidden rounded-sm border border-border bg-surface-alt"
+            >
+              <PhotoFace state={states[side.key]} labels={photoLabels()} alt={side.label} whole />
+            </button>
+          )}
+        </figure>
+      ))}
+      <PhotoViewer
+        photos={shown.map((side) => ({
+          key: side.photo!.mediaId,
+          caption: side.label,
+          group: record,
+          state: states[side.key],
+        }))}
+        index={open}
+        onIndexChange={setOpen}
+        onClose={() => setOpen(null)}
+        labels={{
+          ...photoLabels(),
+          close: t('core.action.close'),
+          previous: tn('repair.desk.photoPrevious'),
+          next: tn('repair.desk.photoNext'),
+          download: tn('repair.desk.photoDownload'),
+          position: (index) => shown[index]?.label ?? '',
+        }}
+      />
+    </div>
   );
 }
 

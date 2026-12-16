@@ -122,6 +122,9 @@ export function createSessionRepairRuntime(deps: {
   /** The server's price-list reader for a user (`ai-transport.ts`); absent ⇒ none is read. */
   readonly readPriceList?:
     ((userId: string) => (mediaId: string) => Promise<PriceListReadOutcome>) | undefined;
+  /** The server's handover photo check for a user (`ai-transport.ts`); absent ⇒ none is asked. */
+  readonly checkHandoverPhoto?:
+    ((userId: string) => NonNullable<RepairRuntime['checkHandoverPhoto']>) | undefined;
   /** The server's receipt reader for a user (`ai-transport.ts`); absent ⇒ no receipt is read. */
   readonly readReceipt?: ((userId: string) => ReceiptReader) | undefined;
   /** The server's order reader for a user (`ai-transport.ts`); absent ⇒ no order is read. */
@@ -212,6 +215,7 @@ export function createSessionRepairRuntime(deps: {
     qris: qrisPort === undefined ? undefined : askingDecision(qrisPort, askDecision),
     readReceipt: deps.readReceipt?.(identity.userId),
     readPriceList: deps.readPriceList?.(identity.userId),
+    checkHandoverPhoto: deps.checkHandoverPhoto?.(identity.userId),
     readOrder: deps.readOrder?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,

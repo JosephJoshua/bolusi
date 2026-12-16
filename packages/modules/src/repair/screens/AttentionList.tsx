@@ -39,7 +39,12 @@ import {
   useBleed,
   useDataArriving,
 } from '@bolusi/ui';
-import { capturedThumbnailRef, refusedMessage, useTick } from '../../screen-kit/index.js';
+import {
+  capturedThumbnailRef,
+  refusedMessage,
+  useTick,
+  type ThumbnailRef,
+} from '../../screen-kit/index.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import {
   ActionErrorBanner,
@@ -56,6 +61,7 @@ import {
   attentionCount,
   attentionEmpty,
   attentionGroups,
+  comparePhotos,
   flaggedPhotoCopy,
   readAttention,
   unbrokenParts,
@@ -149,6 +155,8 @@ export function AttentionList({
   const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
+  // Which of a pair of photos (intake's, the handover's) the viewer opens on.
+  const [zoomAt, setZoomAt] = useState(0);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
   const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
   const [askingAll, setAskingAll] = useState<{
@@ -321,6 +329,31 @@ export function AttentionList({
               </ButtonRow>
             </View>
           </Sheet>
+        ) : opened === null ? null : zoomed && opened.row.compare !== undefined ? (
+          <PhotoViewer
+            photos={comparePhotos(opened.row.compare).map((side) => ({
+              key: side.key,
+              label: side.label,
+            }))}
+            initialIndex={zoomAt}
+            renderImage={(index) => {
+              const side = comparePhotos(opened.row.compare!)[index];
+              return side === undefined ? null : (
+                <ComparePhoto
+                  photo={side.photo}
+                  testID={`${opened.section}.open.compareFull.${side.key}`}
+                />
+              );
+            }}
+            onClose={() => setZoomed(false)}
+            labels={{
+              close: t('core.action.close'),
+              share: t('core.action.close'),
+              position: (index) => comparePhotos(opened.row.compare!)[index]?.label ?? '',
+              shareFailed: '',
+            }}
+            testID={`${opened.section}.open.viewer`}
+          />
         ) : opened === null ? null : zoomed && opened.row.photo !== null ? (
           <PhotoViewer
             photos={[{ key: opened.row.photo.mediaId, label: flaggedPhotoCopy(opened.row).label }]}
@@ -387,7 +420,10 @@ export function AttentionList({
           >
             <FlaggedDetail
               row={opened.row}
-              onZoom={() => setZoomed(true)}
+              onZoom={(at = 0) => {
+                setZoomAt(at);
+                setZoomed(true);
+              }}
               testID={`${opened.section}.open`}
             />
           </Sheet>
@@ -760,7 +796,8 @@ function FlaggedDetail({
   testID,
 }: {
   readonly row: FlaggedRow;
-  readonly onZoom: () => void;
+  /** Opens the photo full screen; `at` picks one of a pair. */
+  readonly onZoom: (at?: number) => void;
   readonly testID: string;
 }): React.JSX.Element {
   const { line } = row;
@@ -775,13 +812,40 @@ function FlaggedDetail({
           </Text>
         )}
       </View>
+      {row.compare === undefined ? null : (
+        // Side by side, so the eye goes from the phone as it was left to the phone handed back.
+        <View style={styles.compare} testID={`${testID}.compare`}>
+          {comparePhotos(row.compare).map((side, index) => (
+            <View key={side.key} style={styles.compareSide}>
+              <Text style={styles.photoLabel}>{side.label}</Text>
+              {side.photo === null ? (
+                <View style={[styles.comparePhoto, styles.compareMissing]}>
+                  <Text style={styles.photoLabel}>
+                    {tn('repair.attention.handoverPhoto.missing')}
+                  </Text>
+                </View>
+              ) : (
+                <Pressable
+                  accessibilityRole="imagebutton"
+                  accessibilityLabel={side.label}
+                  onPress={() => onZoom(index)}
+                  style={styles.comparePhoto}
+                  testID={`${testID}.compare.${side.key}`}
+                >
+                  <ComparePhoto photo={side.photo} testID={`${testID}.compare.${side.key}.image`} />
+                </Pressable>
+              )}
+            </View>
+          ))}
+        </View>
+      )}
       {row.photo === null ? null : (
         <View style={styles.photoBlock}>
           <Text style={styles.photoLabel}>{flaggedPhotoCopy(row).hint}</Text>
           <Pressable
             accessibilityRole="imagebutton"
             accessibilityLabel={flaggedPhotoCopy(row).label}
-            onPress={onZoom}
+            onPress={() => onZoom()}
             style={styles.photo}
             testID={`${testID}.photo`}
           >
@@ -892,6 +956,18 @@ function FlaggedPhoto({
   return <ThumbnailView state={state} full testID={testID} />;
 }
 
+/** One of a pair of servisan photos, as the ticket shows its own. */
+function ComparePhoto({
+  photo,
+  testID,
+}: {
+  readonly photo: ThumbnailRef | null;
+  readonly testID: string;
+}): React.JSX.Element {
+  const state = useRepairThumbnail(photo);
+  return <ThumbnailView state={state} full testID={testID} />;
+}
+
 /** What else waits, with how many: the number is the news, so it leads in weight. */
 function CountRow({
   label,
@@ -982,6 +1058,15 @@ const styles = StyleSheet.create({
   detailValue: { ...type.heading, color: color.text, ...numeric },
   photoBlock: { gap: space.xs },
   photoLabel: { ...type.caption, color: color.textMuted },
+  compare: { flexDirection: 'row', columnGap: space.sm },
+  compareSide: { flex: 1, gap: space.xs },
+  comparePhoto: {
+    height: 220,
+    backgroundColor: color.surfaceAlt,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+  },
+  compareMissing: { alignItems: 'center', justifyContent: 'center', padding: space.sm },
   photo: {
     height: 320,
     backgroundColor: color.surfaceAlt,

@@ -419,3 +419,95 @@ test('a buyer’s order is read from pasted text each time, and from a screensho
   expect((await pasted(cashier, 'tg a14')).status).toBe(403);
   expect(calls).toHaveLength(3);
 });
+
+test('the counter’s handover photo is held against the intake photo once, charged to the store', async () => {
+  const { p, storeA, storeB, device, cashier } = await setup();
+  const technician = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'T',
+    storeIds: [storeA],
+    roleKeys: ['technician'],
+  });
+  const ticket = async (storeId: string, withIntake = true) => {
+    const id = uuidv7(h.clock.now());
+    const at = BigInt(h.clock.now());
+    await h.idb.db
+      .insertInto('repairTickets')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId,
+        ticketNumber: `T-${id.slice(-6)}`,
+        customerId: uuidv7(h.clock.now()),
+        deviceBrand: 'Samsung',
+        deviceModel: 'A14',
+        deviceColor: 'Hitam',
+        complaint: 'Layar retak',
+        intakeNotes: '',
+        checklistJson: '[]',
+        peripheralsJson: '[]',
+        quoteTotal: 0n,
+        outcome: 'repaired',
+        location: 'in_store',
+        createdAt: at,
+        createdBy: cashier,
+        updatedAt: at,
+      })
+      .execute();
+    if (withIntake) {
+      const front = await photo(p.tenantId, storeId, device.deviceId, cashier);
+      await h.idb.db
+        .insertInto('repairTicketPhotos')
+        .values({
+          tenantId: p.tenantId,
+          storeId,
+          ticketId: id,
+          slot: 'front',
+          mediaId: front,
+          mediaSha256: 'x'.repeat(64),
+          mediaMime: 'image/jpeg',
+          capturedAt: at,
+          addedAt: at,
+          addedBy: cashier,
+        })
+        .execute();
+    }
+    return id;
+  };
+  const check = async (userId: string, ticketId: string, mediaId: string) => {
+    const res = await h.app.request('http://srv.test/v1/ai/check/handover-photo', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+      body: JSON.stringify({ ticketId, mediaId }),
+    });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  answer = () => Promise.resolve({ samePhone: 'no', newDamage: 'unsure' });
+
+  const mine = await ticket(storeA);
+  const handover = await photo(p.tenantId, storeA, device.deviceId, cashier);
+  // A Kasir has no AI scan switch, and still gets the warning: it is the handover's own check.
+  const res = await check(cashier, mine, handover);
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({ verdict: 'otherPhone' });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.request.messages[0]!.parts.filter((part) => part.kind === 'image')).toHaveLength(
+    2,
+  );
+
+  // Kept by the handover photo: asked again, nothing more is paid.
+  expect(await check(cashier, mine, handover)).toStrictEqual(res);
+  expect(calls).toHaveLength(1);
+
+  // Whoever may not hand a phone over may not ask; another store's servisan is not found, and
+  // neither is a servisan with no intake photo to hold it against.
+  expect((await check(technician, mine, handover)).status).toBe(403);
+  const other = await photo(p.tenantId, storeA, device.deviceId, cashier);
+  expect((await check(cashier, await ticket(storeB), other)).status).toBe(404);
+  expect((await check(cashier, await ticket(storeA, false), other)).status).toBe(404);
+  expect(calls).toHaveLength(1);
+});
