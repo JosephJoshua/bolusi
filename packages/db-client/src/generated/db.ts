@@ -54,6 +54,18 @@ export interface AuthSessions {
   userId: string;
 }
 
+export interface ChatCache {
+  body: string;
+  updatedAt: number;
+  userId: string | null;
+}
+
+export interface ChatCacheConversations {
+  body: string;
+  conversationId: string;
+  userId: string;
+}
+
 export interface Conflicts {
   acknowledgedAt: number | null;
   acknowledgedBy: string | null;
@@ -1547,6 +1559,8 @@ export interface DB {
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
+  chatCache: ChatCache;
+  chatCacheConversations: ChatCacheConversations;
   conflicts: Conflicts;
   deviceRegistry: DeviceRegistry;
   inventoryCategories: InventoryCategories;

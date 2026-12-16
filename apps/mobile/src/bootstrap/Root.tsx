@@ -93,6 +93,7 @@ import {
   createAssistantControls,
   createOverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
+import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createStaffControls } from '@bolusi/device/bootstrap/staff';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
@@ -328,6 +329,13 @@ export interface RootProps {
   readonly staffAdmin?: StaffAdminPort | undefined;
   /** "Batas biaya AI": the server's month and limits (`/v1/ai/usage`, `/v1/ai/limits`). */
   readonly aiLimits?: AiLimitsPort | undefined;
+  /**
+   * The staff chat for one signed-in person (index.ts binds the server calls and the cache);
+   * `keepConversations` is true on a phone that is one person's own, so only there are chats kept
+   * on disk. Absent on a build with no server.
+   */
+  readonly createChat?:
+    ((app: Bootstrapped, userId: string, keepConversations: boolean) => ChatController) | undefined;
   /** "Tanya AI" on the server, as the signed-in person. */
   readonly assistant?: AssistantPort | undefined;
   /** Beranda's saved charts on the server, as the signed-in person. */
@@ -389,6 +397,7 @@ export function Root({
   uploadPinVerifier,
   staffAdmin,
   aiLimits,
+  createChat,
   assistant,
   charts,
   conversations,
@@ -893,6 +902,25 @@ export function Root({
   const sessionSnapshot = session?.snapshot() ?? null;
   const sessionUserId = sessionSnapshot?.session?.userId ?? null;
   const unlocked = sessionUserId !== null && !(sessionSnapshot?.locked ?? false);
+
+  // The signed-in person's chats: made at unlock, dropped at lock or a switch of person, so on a
+  // shared device nothing of one person's talk is in memory for the next.
+  const personalDevice = sessionSnapshot?.personalDevice ?? null;
+  const chat = useMemo(
+    () =>
+      app === null || createChat === undefined || !unlocked || sessionUserId === null
+        ? undefined
+        : createChat(app, sessionUserId, personalDevice === true),
+    [app, createChat, unlocked, sessionUserId, personalDevice],
+  );
+  useEffect(() => {
+    void chat?.start();
+  }, [chat]);
+  // The server's poke starts a sync cycle; the chats are fetched with each one that ends.
+  const lastSyncAt = sync?.syncState().lastSuccessfulSyncAt ?? null;
+  useEffect(() => {
+    if (lastSyncAt !== null) void chat?.sync();
+  }, [chat, lastSyncAt]);
 
   /**
    * The one-time notification ask: after someone unlocks on an enrolled device, so the sheet lands
@@ -1551,6 +1579,7 @@ export function Root({
             : createAssistantControls({ port: assistant, charts, conversations, session })
         }
         overview={overview}
+        chat={chat}
         useVoiceRecorder={useVoiceRecorder}
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={

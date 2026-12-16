@@ -81,6 +81,7 @@ import {
   type BusinessStores,
   type StaffDirectory,
 } from '@bolusi/core';
+import { deleteChatCacheExcept } from './chat-cache.js';
 import type { ClientDatabase } from '@bolusi/db-client';
 import { approvalKinds } from '@bolusi/modules';
 import { decisionPermissions as approvalDeciding } from '@bolusi/modules/approvals';
@@ -527,6 +528,12 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         await deleteWorkExcept(
           db,
           directory.map((user) => user.id),
+        ).catch(reportWorkStoreError);
+        // Their kept chats go the same way (chat-cache.ts).
+        await deleteChatCacheExcept(
+          db,
+          directory.map((user) => user.id),
+          (fn) => deps.app.db.transaction(() => fn()),
         ).catch(reportWorkStoreError);
         users = await Promise.all(
           directory.map(async (user) => {
