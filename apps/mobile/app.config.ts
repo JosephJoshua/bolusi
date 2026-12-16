@@ -114,6 +114,11 @@ const config: ExpoConfig = {
       { image: './assets/splash-icon.png', imageWidth: 200, backgroundColor: '#0B4A41' },
     ],
     'expo-dev-client',
+    // Every iOS module is compiled here: Expo's ready-made frameworks (ExpoPrint, ExpoVideo, ...) are
+    // built against a newer ExpoModulesCore than this app ships and stop the app at launch, and the
+    // ready-made ExpoPrint would skip our patch. Before quick-crypto: its plugin writes the same
+    // Podfile properties, and the first plugin listed writes them last.
+    ['expo-build-properties', { ios: { usePrecompiledModules: false } }],
     // quick-crypto ships its own config plugin (peer: expo-build-properties) — 08 §2.2.
     'react-native-quick-crypto',
     // ── iOS usage descriptions, made DELIBERATE (task 87, D18 §3) ─────────────────────────────
