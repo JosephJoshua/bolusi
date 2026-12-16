@@ -2,7 +2,7 @@
 // those still waiting first. A quote picked opens beside it with its lines and its last day, to
 // print or send to the buyer, to take into Jual as a sale, or to withdraw with a reason. The rules
 // live in `useQuotes` and `useQuoteView`; this only draws them.
-import { formatDate, formatMoney, t, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -108,7 +108,7 @@ export function QuotesPage({
           <span className="flex flex-col">
             <span className="tabular text-body text-text">{original.quoteNumber}</span>
             <span className="tabular text-small text-text-muted">
-              {formatDate(original.writtenAt)}
+              {formatDay(original.writtenAt)}
             </span>
           </span>
         ),
@@ -275,7 +275,7 @@ function QuoteState({ row }: { readonly row: QuoteRow }): React.JSX.Element {
         <span className="text-body text-text-muted">
           {row.status === 'sold' && row.saleNumber !== null
             ? tsales('sales.quote.soldAs', { number: keepCodeWhole(row.saleNumber) })
-            : tsales('sales.quote.validUntil', { date: formatDate(row.validUntil) })}
+            : tsales('sales.quote.validUntil', { date: formatDayInText(row.validUntil) })}
         </span>
       )}
     </span>
@@ -329,17 +329,17 @@ function QuotePane({
               <span className="text-body font-semibold text-text">{quote.customerName}</span>
               <br />
               {quote.writtenByName === null
-                ? tsales('sales.quote.written', { date: formatDate(quote.writtenAt) })
+                ? tsales('sales.quote.written', { date: formatDayInText(quote.writtenAt) })
                 : tsales('sales.quote.writtenBy', {
                     name: quote.writtenByName,
-                    date: formatDate(quote.writtenAt),
+                    date: formatDayInText(quote.writtenAt),
                   })}
               {quote.status === 'cancelled' ? null : (
                 <>
                   <br />
                   {quote.status === 'sold' && quote.saleNumber !== null
                     ? tsales('sales.quote.soldAs', { number: keepCodeWhole(quote.saleNumber) })
-                    : tsales('sales.quote.validUntil', { date: formatDate(quote.validUntil) })}
+                    : tsales('sales.quote.validUntil', { date: formatDayInText(quote.validUntil) })}
                 </>
               )}
             </p>

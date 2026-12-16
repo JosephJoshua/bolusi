@@ -1618,6 +1618,28 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/push/tokens'),
   },
+  // A browser's Web Push subscription (push/web-push.ts): always the bearer device's own.
+  'GET /v1/push/web-key': {
+    crossTenant: { kind: 'absent', reason: 'the server’s public key; no id is read' },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/push/web-key'),
+  },
+  'PUT /v1/push/web-subscription': {
+    crossTenant: {
+      kind: 'absent',
+      reason: 'binds to the bearer device; the body carries only the browser’s endpoint and keys',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PUT', () => '/v1/push/web-subscription'),
+  },
+  'DELETE /v1/push/web-subscription': {
+    crossTenant: { kind: 'absent', reason: 'removes the bearer device’s own subscription' },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('DELETE', () => '/v1/push/web-subscription'),
+  },
 
   // ── phone handoff ─────────────────────────────────────────────────────────────────────────────
   'POST /v1/handoff': {

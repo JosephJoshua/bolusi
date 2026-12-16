@@ -14,6 +14,14 @@ const FONT_SCALED_TEXT = {
   message:
     'Use Text from @bolusi/ui (and its TextInput field), so text redraws at a new system font size.',
 };
+// A day on a screen is said as people say it ("Hari ini", "Kemarin", "14 Des") through formatDay.
+// The full 14/12/2026 is for papers, sheets and messages, through screen-kit/paper-dates.ts.
+const PLAIN_DAYS = {
+  name: '@bolusi/i18n',
+  importNames: ['formatDate', 'formatDateTime'],
+  message:
+    'Screens say a day with formatDay / formatDayTime (or the InText forms inside a sentence). A printed paper, sheet or message uses paperDate from screen-kit/paper-dates.',
+};
 export default tseslint.config(
   {
     name: 'bolusi/ignores',
@@ -408,7 +416,7 @@ export default tseslint.config(
       '@typescript-eslint/no-restricted-imports': [
         'error',
         {
-          paths: [FONT_SCALED_TEXT],
+          paths: [FONT_SCALED_TEXT, PLAIN_DAYS],
         },
       ],
     },
@@ -431,6 +439,7 @@ export default tseslint.config(
           paths: [
             // Restated: this rule's options replace the font block's for the files both cover.
             FONT_SCALED_TEXT,
+            PLAIN_DAYS,
             {
               name: '@bolusi/ui-web',
               importNames: [
@@ -447,6 +456,14 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+  {
+    // The one place the full date is formatted, for papers, sheets and messages.
+    name: 'bolusi/paper-dates',
+    files: ['packages/modules/src/screen-kit/paper-dates.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { paths: [FONT_SCALED_TEXT] }],
     },
   },
   {

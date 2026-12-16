@@ -199,6 +199,7 @@ export const SALES_KEYS = [
   'sales.paid.by',
   'sales.paid.noGoods',
   'sales.paid.banner',
+  'sales.paid.save',
   'sales.receipt.jobName',
   'sales.receipt.date',
   'sales.receipt.seller',

@@ -4,7 +4,7 @@
  * part, so on a store device holding no costs the part still opens and only this section says it
  * needs internet. Never "Rp 0" for a price nobody has typed.
  */
-import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { border, color, numeric, space, type, Text, TextButton } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -102,7 +102,7 @@ function CostBody({
                         label: keepCodeWhole(receipt.label),
                       })}
                 </Text>
-                <Text style={styles.meta}>{formatDate(receipt.at)}</Text>
+                <Text style={styles.meta}>{formatDay(receipt.at)}</Text>
               </View>
               <Text style={receipt.unitCost === null ? styles.missing : styles.price}>
                 {receipt.unitCost === null

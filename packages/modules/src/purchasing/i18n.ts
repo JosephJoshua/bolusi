@@ -202,6 +202,8 @@ export const PURCHASING_KEYS = [
   'purchasing.receive.nota.whyNone',
   'purchasing.receive.nota.whyUnclear',
   'purchasing.receive.nota.whyLoose',
+  'purchasing.receive.nota.discount',
+  'purchasing.receive.nota.shipping',
   'purchasing.receive.nota.totalMatch',
   'purchasing.receive.nota.totalOff',
   'purchasing.receive.nota.onRow',

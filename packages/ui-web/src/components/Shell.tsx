@@ -7,7 +7,7 @@ import {
   PanelLeftOpen,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { IconButton } from './IconButton.js';
 import { Tooltip } from './Tooltip.js';
@@ -112,6 +112,28 @@ export function Sidebar({
   readonly onToggle?: (() => void) | undefined;
   readonly toggleLabels?: SidebarToggleLabels | undefined;
 }): React.JSX.Element {
+  // Alt+1 to Alt+9 open the places in the order they are listed, so the counter moves from
+  // Servisan to Jual without the mouse. Each place's tooltip names its key.
+  const places = nav.map((entry) => (isGroup(entry) ? entry.items[0] : entry));
+  const placeKey = (index: number): string | undefined =>
+    index < 9 ? `Alt+${String(index + 1)}` : undefined;
+  const openPlace = useRef(places);
+  openPlace.current = places;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!/^Digit[1-9]$/.test(event.code)) return;
+      const index = Number(event.code.slice('Digit'.length)) - 1;
+      // A dialog owns the keyboard while it is up.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]') !== null) return;
+      const place = openPlace.current[index];
+      if (place === undefined) return;
+      event.preventDefault();
+      place.onSelect();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   useEffect(() => {
     if (onToggle === undefined) return;
     const onKey = (event: KeyboardEvent): void => {
@@ -160,9 +182,15 @@ export function Sidebar({
           header === undefined && toggle === null && 'pt-3',
         )}
       >
-        {nav.map((entry) => {
+        {nav.map((entry, index) => {
           if (!isGroup(entry)) {
-            return <SidebarItem key={entry.key} item={entry} collapsed={collapsed} />;
+            return (
+              <SidebarItem
+                key={entry.key}
+                item={{ ...entry, shortcut: entry.shortcut ?? placeKey(index) }}
+                collapsed={collapsed}
+              />
+            );
           }
           const first = entry.items[0];
           if (first === undefined) return null;
@@ -180,6 +208,7 @@ export function Sidebar({
                   active: false,
                   // A folded place carries what waits in any of its sections.
                   count: entry.items.reduce((sum, item) => sum + (item.count ?? 0), 0),
+                  shortcut: placeKey(index),
                 }}
                 collapsed={collapsed}
                 expanded={false}

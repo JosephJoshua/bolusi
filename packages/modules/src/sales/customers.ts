@@ -18,13 +18,10 @@ import type { MoneyDatabase } from '../money/schema.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
-import { customerTermsHandler, type CustomerTermsRow } from './queries.js';
+import { termsOfCustomers, type CustomerTermsRow } from './queries.js';
 import type { SalesDatabase } from './schema.js';
 
 type Qctx = QueryContext<SalesDatabase>;
-
-/** `customerTerms` takes this many customers at once. */
-const TERMS_BATCH = 500;
 
 export interface CustomerListRow {
   readonly id: string;
@@ -49,12 +46,7 @@ export interface CustomerListRow {
 }
 
 async function termsOf(qctx: Qctx, ids: readonly string[]): Promise<Map<string, CustomerTermsRow>> {
-  const terms = new Map<string, CustomerTermsRow>();
-  for (let at = 0; at < ids.length; at += TERMS_BATCH) {
-    const page = await customerTermsHandler({ customerIds: ids.slice(at, at + TERMS_BATCH) }, qctx);
-    for (const row of page.rows) terms.set(row.customerId, row);
-  }
-  return terms;
+  return new Map((await termsOfCustomers(qctx, ids)).map((row) => [row.customerId, row]));
 }
 
 /**

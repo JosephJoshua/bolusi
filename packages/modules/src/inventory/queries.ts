@@ -168,52 +168,52 @@ const MAX_SEARCH_WINDOW = 2000;
 
 // ── shared pieces ──────────────────────────────────────────────────────────────────────────────
 
-/** Each part's latest count of `place` in this store (latest by when it was counted), as `rn = 1`. */
-function latestCounts(qctx: Qctx, place: StockPlace) {
-  return qctx.db
-    .selectFrom('inventoryMovements')
-    .select([
-      'itemId',
-      'counted',
-      'at',
-      'id',
-      sql<number>`row_number() over (partition by item_id order by at desc, id desc)`.as('rn'),
-    ])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId)
-    .where('kind', '=', 'counted')
-    .where('place', '=', place);
-}
-
 /**
  * This store's stock per part in one place, as a subquery to join: the latest count of that place,
  * plus every movement in or out of it made after that count. Made after, by when it happened on the
  * phone, not when it synced: a take made before the count is already in what was counted, one made
  * after still comes off, and of two counts the later one stands. Without a count it is the
  * movements alone. A movement's change to the place is constants.ts `placeQty`.
+ *
+ * One pass over the movements in the order they happened (the index's order), each marked with how
+ * many counts of the place come after it: those with none are the latest count and what followed.
+ * No join, so no database can pick a plan that rereads every count for every movement.
  */
-function stockByPart(qctx: Qctx, place: StockPlace, partIds?: readonly string[]) {
-  let query = qctx.db
-    .selectFrom('inventoryMovements as m')
-    .leftJoin(latestCounts(qctx, place).as('l'), (join) =>
-      join.onRef('l.itemId', '=', 'm.itemId').on('l.rn', '=', 1),
-    )
+function stockByPart(qctx: Qctx, place: StockPlace, partIds?: readonly string[] | 'none') {
+  const only = partIds === 'none' ? undefined : partIds;
+  let marked = qctx.db
+    .selectFrom('inventoryMovements')
+    .select([
+      'itemId',
+      'kind',
+      'place',
+      'fromPlace',
+      'qty',
+      'counted',
+      sql<number>`count(case when kind = 'counted' and place = ${place} then 1 end) over (
+        partition by item_id order by at, id rows between 1 following and unbounded following)`.as(
+        'later',
+      ),
+    ])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId);
+  if (only !== undefined) marked = marked.where('itemId', 'in', only);
+  // Read for the parts picked afterwards (`withStockOf`), so nothing is summed here.
+  if (partIds === 'none') marked = marked.where(sql<boolean>`1 = 0`);
+  return qctx.db
+    .selectFrom(marked.as('m'))
     .select([
       'm.itemId',
-      sql<number | string>`coalesce(max(l.counted), 0) + coalesce(sum(case
-        when m.kind <> 'counted' and (l.at is null or m.at > l.at or (m.at = l.at and m.id > l.id))
-        then (case when m.place = ${place} then m.qty else 0 end)
-          - (case when m.from_place = ${place} then m.qty else 0 end)
-        else 0 end), 0)`.as('onHand'),
+      sql<number | string>`coalesce(max(case
+        when m.later = 0 and m.kind = 'counted' and m.place = ${place} then m.counted end), 0)
+        + coalesce(sum(case when m.later = 0 and m.kind <> 'counted'
+          then (case when m.place = ${place} then m.qty else 0 end)
+            - (case when m.from_place = ${place} then m.qty else 0 end)
+          else 0 end), 0)`.as('onHand'),
     ])
-    .where('m.tenantId', '=', qctx.tenantId)
-    .where('m.storeId', '=', qctx.storeId)
     .groupBy('m.itemId');
-  if (partIds !== undefined) query = query.where('m.itemId', 'in', partIds);
-  return query;
 }
 
-/** Parts with this store's stock and its Rusak; `partIds` narrows the sums to those parts. */
 /** 1 when item `p` is in a Jasa category, else 0. */
 function serviceOf(qctx: Qctx) {
   return sql<number>`coalesce((${qctx.db
@@ -222,11 +222,18 @@ function serviceOf(qctx: Qctx) {
     .where('sc.id', '=', sql.ref<string>('p.categoryId'))}), 0)`;
 }
 
-function partsWithStock(qctx: Qctx, partIds?: readonly string[]) {
+/**
+ * Parts with this store's stock and its Rusak; `partIds` narrows the sums to those parts. With
+ * `'later'` the stock is left empty for `withStockOf` to read for just the rows the query keeps: a
+ * whole store's stock is a sum over every movement it ever made, and the database cannot narrow it
+ * to the parts the outer query picks.
+ */
+function partsWithStock(qctx: Qctx, partIds?: readonly string[] | 'later') {
+  const sums = partIds === 'later' ? 'none' : partIds;
   let query = qctx.db
     .selectFrom('inventoryItems as p')
-    .leftJoin(stockByPart(qctx, 'stock', partIds).as('s'), 's.itemId', 'p.id')
-    .leftJoin(stockByPart(qctx, 'rusak', partIds).as('r'), 'r.itemId', 'p.id')
+    .leftJoin(stockByPart(qctx, 'stock', sums).as('s'), 's.itemId', 'p.id')
+    .leftJoin(stockByPart(qctx, 'rusak', sums).as('r'), 'r.itemId', 'p.id')
     .select([
       'p.id',
       'p.name',
@@ -243,11 +250,26 @@ function partsWithStock(qctx: Qctx, partIds?: readonly string[]) {
     ])
     .where('p.tenantId', '=', qctx.tenantId);
 
-  if (partIds !== undefined) query = query.where('p.id', 'in', partIds);
+  if (partIds !== undefined && partIds !== 'later') query = query.where('p.id', 'in', partIds);
   return query;
 }
 
 type RawPart = Awaited<ReturnType<ReturnType<typeof partsWithStock>['execute']>>[number];
+
+/** Rows read with `partsWithStock(qctx, 'later')`, with their stock and Rusak filled in. */
+async function withStockOf<Row extends RawPart>(qctx: Qctx, rows: readonly Row[]): Promise<Row[]> {
+  if (rows.length === 0) return [];
+  const ids = [...new Set(rows.map((row) => row.id))];
+  const onHand = async (place: StockPlace) =>
+    new Map((await stockByPart(qctx, place, ids).execute()).map((row) => [row.itemId, row.onHand]));
+  const stock = await onHand('stock');
+  const rusak = await onHand('rusak');
+  return rows.map((row) => ({
+    ...row,
+    onHand: stock.get(row.id) ?? null,
+    rusak: rusak.get(row.id) ?? null,
+  }));
+}
 
 function toPart(row: RawPart): ItemRow {
   return {
@@ -507,17 +529,33 @@ function onTheWayOf(coming: ReadonlyMap<string, number>) {
   return sql<number>`(case ${sql.ref('p.id')} ${sql.join(cases, sql` `)} else 0 end)`;
 }
 
-/** The narrowing's query, with what is on its way read first when the low filter needs it. */
-async function filteredFor(qctx: Qctx, input: z.output<typeof itemsNarrowing>): Promise<ItemQuery> {
-  return filtered(qctx, input, input.filter === 'low' ? await onTheWay(qctx) : new Map());
+/** The filters that judge a part by its stock, so need every part's stock summed first. */
+const STOCK_FILTERS: ReadonlySet<PartFilter> = new Set(['low', 'belowZero', 'outOfStock']);
+
+/**
+ * The narrowing's query, with what is on its way read first when the low filter needs it. With
+ * `sumStock` false (no stock filter or sort) its rows' stock is read after, by `withStockOf`.
+ */
+async function filteredFor(
+  qctx: Qctx,
+  input: z.output<typeof itemsNarrowing>,
+  sumStock: boolean,
+): Promise<ItemQuery> {
+  return filtered(
+    qctx,
+    input,
+    input.filter === 'low' ? await onTheWay(qctx) : new Map(),
+    sumStock || STOCK_FILTERS.has(input.filter),
+  );
 }
 
 function filtered(
   qctx: Qctx,
   input: z.output<typeof itemsNarrowing>,
   coming: ReadonlyMap<string, number>,
+  sumStock: boolean,
 ): ItemQuery {
-  let query = partsWithStock(qctx);
+  let query = partsWithStock(qctx, sumStock ? undefined : 'later');
   query =
     input.filter === 'archived'
       ? query.where('p.archived', '=', 1)
@@ -616,13 +654,15 @@ async function rankedParts(
 ): Promise<ItemRow[]> {
   const index = await searchIndexFor(qctx, itemSearchSource);
   const synonyms = await shopSynonyms(qctx);
-  const query = await filteredFor(qctx, input);
+  const query = await filteredFor(qctx, input, false);
+  const summed = STOCK_FILTERS.has(input.filter);
   let window = Math.min(wanted, MAX_SEARCH_WINDOW);
   for (;;) {
     const ids = index.search(input.text, window, synonyms).map((hit) => hit.id);
     if (ids.length === 0) return [];
+    const rows = await query.where('p.id', 'in', ids).execute();
     const found = new Map(
-      (await query.where('p.id', 'in', ids).execute()).map((row) => [row.id, toPart(row)]),
+      (summed ? rows : await withStockOf(qctx, rows)).map((row) => [row.id, toPart(row)]),
     );
     const ranked = ids.map((id) => found.get(id)).filter((row) => row !== undefined);
     if (ranked.length >= wanted || ids.length < window || window >= MAX_SEARCH_WINDOW) {
@@ -657,8 +697,9 @@ export async function listItemsHandler(
     'name' | 'stock',
     'asc' | 'desc',
   ];
+  const byStock = column === 'stock';
   const rows = await (
-    await filteredFor(qctx, input)
+    await filteredFor(qctx, input, byStock)
   )
     .orderBy(
       column === 'name' ? sql`lower(p.name)` : sql`coalesce(${sql.ref('s.onHand')}, 0)`,
@@ -669,8 +710,10 @@ export async function listItemsHandler(
     .offset(input.offset)
     .execute();
   const more = rows.length > input.limit;
+  const page = rows.slice(0, input.limit);
+  const summed = byStock || STOCK_FILTERS.has(input.filter);
   return {
-    rows: rows.slice(0, input.limit).map(toPart),
+    rows: (summed ? page : await withStockOf(qctx, page)).map(toPart),
     nextCursor: more ? String(input.offset + input.limit) : null,
   };
 }
@@ -694,7 +737,7 @@ export async function countItemsHandler(
     return { rows: [{ count: ranked.length }], nextCursor: null };
   }
   const row = await qctx.db
-    .selectFrom((await filteredFor(qctx, input)).as('f'))
+    .selectFrom((await filteredFor(qctx, input, false)).as('f'))
     .select((eb) => eb.fn.countAll<number | string>().as('count'))
     .executeTakeFirst();
   return { rows: [{ count: Number(row?.count ?? 0) }], nextCursor: null };
@@ -814,12 +857,13 @@ export async function productOptionsHandler(
   input: z.output<typeof productOptionsInput>,
   qctx: Qctx,
 ): Promise<QueryPage<OptionRow>> {
-  const rows = await partsWithStock(qctx)
+  const read = await partsWithStock(qctx, 'later')
     .select('p.fieldValues')
     .where('p.productId', 'in', input.productIds)
     .orderBy(sql`lower(p.name)`)
     .orderBy('p.id')
     .execute();
+  const rows = await withStockOf(qctx, read);
   return {
     rows: rows.map((row) => ({ ...toPart(row), values: parseValues(row.fieldValues) })),
     nextCursor: null,
@@ -854,23 +898,26 @@ export async function importMatchesHandler(
   _input: z.output<typeof importMatchesInput>,
   qctx: Qctx,
 ): Promise<QueryPage<ImportMatchRow>> {
-  const here = qctx.db
-    .selectFrom('inventoryMovements as m')
-    .select('m.itemId')
-    .where('m.tenantId', '=', qctx.tenantId)
-    .where('m.storeId', '=', qctx.storeId)
-    .distinct();
   const rows = await qctx.db
     .selectFrom('inventoryItems as p')
-    .leftJoin(here.as('h'), 'h.itemId', 'p.id')
-    .select([
+    .select((eb) => [
       'p.id',
       'p.name',
       'p.barcode',
       'p.productId',
       'p.categoryId',
       'p.fieldValues',
-      'h.itemId as movedId',
+      // One index lookup per part: whether it ever moved in this store.
+      eb
+        .exists(
+          eb
+            .selectFrom('inventoryMovements as m')
+            .select('m.id')
+            .where('m.storeId', '=', qctx.storeId)
+            .whereRef('m.itemId', '=', 'p.id')
+            .where('m.tenantId', '=', qctx.tenantId),
+        )
+        .as('moved'),
     ])
     .where('p.tenantId', '=', qctx.tenantId)
     .orderBy('p.id')
@@ -883,7 +930,7 @@ export async function importMatchesHandler(
       productId: row.productId,
       categoryId: row.categoryId,
       values: parseValues(row.fieldValues),
-      stockedHere: row.movedId !== null,
+      stockedHere: Boolean(row.moved),
     })),
     nextCursor: null,
   };
@@ -1367,7 +1414,7 @@ export async function findByCodeHandler(
   qctx: Qctx,
 ): Promise<QueryPage<ItemRow>> {
   const code = input.code.replace(/\s+/g, '').toLowerCase();
-  const rows = await partsWithStock(qctx)
+  const rows = await partsWithStock(qctx, 'later')
     .where((eb) =>
       eb.or([
         eb(sql`lower(replace(p.barcode, ' ', ''))`, '=', code),
@@ -1378,7 +1425,7 @@ export async function findByCodeHandler(
     .orderBy(sql`lower(p.name)`)
     .limit(20)
     .execute();
-  return { rows: rows.map(toPart), nextCursor: null };
+  return { rows: (await withStockOf(qctx, rows)).map(toPart), nextCursor: null };
 }
 
 export const findByCodeQuery = {

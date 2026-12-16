@@ -1080,6 +1080,19 @@
       "stock": "Stock",
       "tax": "Tax"
     },
+    "file": {
+      "accountant": "For the accountant",
+      "cashflow": "Cash flow",
+      "balance": "Balance sheet",
+      "profit": "Profit and loss",
+      "stores": "Store comparison",
+      "money": "Money",
+      "sales": "Sales",
+      "repairs": "Repairs",
+      "staff": "Staff check",
+      "stock": "Stock",
+      "tax": "Tax"
+    },
     "period": {
       "thisMonth": "This month",
       "lastMonth": "Last month",
@@ -1091,14 +1104,14 @@
     "compared": "Compared with {range}",
     "asOf": "As of {day}",
     "days": "{count} days",
-    "up": "up {change}",
-    "down": "down {change}",
+    "up": "↑ up {change}",
+    "down": "↓ down {change}",
     "explain": {
       "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds."
     },
-    "points": "{points}\u00a0pts",
+    "fromTo": "from {before} to {now}",
     "new": "New",
     "column": {
       "account": "Account",
@@ -1342,7 +1355,7 @@
       "isPkp": "PKP",
       "change": "Change",
       "note": {
-        "person": "The first Rp\u00a0500 million of turnover each year is tax-free, counted from January.",
+        "person": "The first Rp 500 million of turnover each year is tax-free, counted from January.",
         "final": "PPh final is 0.5% of turnover, paid by the 15th of the next month.",
         "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
         "omzet": "Turnover is repair income, goods sold and other income from every store."
@@ -1350,6 +1363,19 @@
     }
   },
   "web": {
+    "push": {
+      "title": "Notifications",
+      "on": "On. You are told when something waits for your decision, even with Bolusi closed.",
+      "off": "Off. You are not told when something waits for your decision.",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "blocked": "Notifications are blocked in this browser. Allow them with the icon beside the site address, then reload the page.",
+      "unsupported": "This browser cannot show notifications.",
+      "offline": "No internet connection. Try again once you are connected.",
+      "failed": "Notifications could not be turned on. Try again.",
+      "offer": "Get notifications in this browser when something waits for your decision.",
+      "later": "Not now"
+    },
     "browserOn": "{browser} on {system}",
     "enrollTitle": "Sign in to Bolusi",
     "instruction": "Only once in this browser. Your data stays here until you sign out.",

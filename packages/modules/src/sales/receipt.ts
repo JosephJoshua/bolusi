@@ -2,12 +2,13 @@
 // receipt and as a WhatsApp message, built from what was recorded, so a reprint is the receipt the
 // customer got.
 import type { PrintHeader, ReceiptDocument } from '@bolusi/core';
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
+import { formatMoney } from '@bolusi/i18n';
 
 import { RETURN_DAYS } from './constants.js';
 import { tsales } from './i18n.js';
 import { paketsSaving, type SalePaket } from './paket.js';
 import { paketLabel } from './paket-copy.js';
+import { paperDateTime } from '../screen-kit/paper-dates.js';
 
 /** A payment as the receipt names it. */
 export interface ReceiptPayment {
@@ -134,7 +135,7 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
     header,
     meta: [
       { label: tsales('sales.receipt.number'), value: sale.saleNumber },
-      { label: tsales('sales.receipt.date'), value: formatDateTime(sale.soldAt) },
+      { label: tsales('sales.receipt.date'), value: paperDateTime(sale.soldAt) },
       ...(sale.sellerName === null
         ? []
         : [{ label: tsales('sales.receipt.seller'), value: sale.sellerName }]),
@@ -170,7 +171,7 @@ export function receiptMessage(sale: ReceiptSale, storeName: string): string {
       ? []
       : [tsales('sales.receipt.greeting', { name: sale.customerName })]),
     tsales('sales.receipt.messageTitle', { number: sale.saleNumber, store: storeName }),
-    formatDateTime(sale.soldAt),
+    paperDateTime(sale.soldAt),
     '',
     ...sale.lines.map((line) =>
       tsales('sales.receipt.messageLine', {

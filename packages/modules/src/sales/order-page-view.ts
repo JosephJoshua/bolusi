@@ -4,7 +4,7 @@
 //
 // Written for someone who may read little: short words, one action per card, the amounts in full,
 // and every state of their penawaran said the same way each time.
-import { formatDate, formatMoney } from '@bolusi/i18n';
+import { formatDayInText, formatMoney } from '@bolusi/i18n';
 import type { OrderQuoteStep, PublicOrderPage, PublicOrderRequest } from '@bolusi/schemas';
 import { MAX_ORDER_QTY } from '@bolusi/schemas';
 
@@ -79,7 +79,7 @@ export function orderQuoteView(quote: PublicOrderPage['quotes'][number]): OrderQ
     }),
     validUntil:
       waiting && !quote.fromLink
-        ? tsales('sales.orderPage.validUntil', { date: formatDate(quote.validUntil) })
+        ? tsales('sales.orderPage.validUntil', { date: formatDayInText(quote.validUntil) })
         : null,
     delivery:
       quote.delivery === null

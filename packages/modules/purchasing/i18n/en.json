@@ -238,6 +238,8 @@
       "colAmount": "Amount",
       "unchecked": "{count} still to check",
       "onPage": "See page {number}",
+      "discount": "Nota discount {amount} not yet taken off prices",
+      "shipping": "Shipping {amount} not yet in prices",
       "outside": "{amount} not on ordered parts",
       "settled": "Checked",
       "undo": "Undo",

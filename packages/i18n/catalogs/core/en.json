@@ -32,7 +32,25 @@
     "hoursAgo": "{count, plural, one {# hour ago} other {# hours ago}}",
     "daysAgo": "{count, plural, one {# day ago} other {# days ago}}",
     "durationSeconds": "{count, plural, one {# second} other {# seconds}}",
-    "durationMinutes": "{count, plural, one {# minute} other {# minutes}}"
+    "durationMinutes": "{count, plural, one {# minute} other {# minutes}}",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "tomorrow": "Tomorrow",
+    "dayTime": "{day} {time}",
+    "month": {
+      "m01": "Jan",
+      "m02": "Feb",
+      "m03": "Mar",
+      "m04": "Apr",
+      "m05": "May",
+      "m06": "Jun",
+      "m07": "Jul",
+      "m08": "Aug",
+      "m09": "Sep",
+      "m10": "Oct",
+      "m11": "Nov",
+      "m12": "Dec"
+    }
   },
   "settings": {
     "title": "Settings",

@@ -4,7 +4,8 @@
  * Each order row says who it is from, how far it has arrived and its stage.
  */
 import {
-  formatDate,
+  formatDay,
+  formatDayInText,
   formatMoney,
   formatPhone,
   keepNumbersWhole,
@@ -574,7 +575,7 @@ export const OrderListRow = memo(function OrderListRow({
   testID,
 }: OrderListRowProps): React.JSX.Element {
   const stage = STAGE_CHIP[row.stage];
-  const date = formatDate(row.orderedAt ?? row.createdAt);
+  const date = formatDay(row.orderedAt ?? row.createdAt, Date.now());
   const meta = bySupplier ? date : `${row.orderNumber} · ${date}`;
   const received = receivedText(row);
   return (
@@ -693,7 +694,7 @@ export const ReturnListRow = memo(function ReturnListRow({
   const chip = returnChip(row);
   const meta = wholeParts([
     bySupplier ? null : row.returnNumber,
-    tp('purchasing.return.sent', { date: formatDate(row.sentAt) }),
+    tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) }),
   ]);
   return (
     <RecordRow
