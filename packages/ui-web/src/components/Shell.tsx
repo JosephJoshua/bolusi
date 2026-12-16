@@ -381,8 +381,10 @@ export function PageHeader({
 }): React.JSX.Element {
   useBackGesture(onBack);
   return (
-    <header className="flex h-16 shrink-0 items-center gap-6 px-6">
-      <div className="flex min-w-0 items-center gap-2">
+    // One line when it fits; in a narrow window (a browser zoomed in) the page's own controls and
+    // its actions wrap under the title instead of covering it.
+    <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
+      <div className="flex min-w-0 shrink-0 items-center gap-2">
         {onBack === undefined ? null : (
           <IconButton
             icon={ArrowLeft}
@@ -427,9 +429,11 @@ export function PageHeader({
           {title}
         </h1>
       </div>
-      <div className="flex min-w-0 flex-1 items-center">{children}</div>
+      <div className="flex min-w-0 flex-1 basis-48 items-center">{children}</div>
       {actions === undefined ? null : (
-        <div className="flex shrink-0 items-center gap-3">{actions}</div>
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-3">
+          {actions}
+        </div>
       )}
     </header>
   );
