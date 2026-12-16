@@ -543,6 +543,8 @@ export const countCashInput = z
     firstCounted: z.number().int().min(0).max(MAX_AMOUNT).nullable().default(null),
     /** The blind count saved at its check that this count follows (`money.cash_counted` v3). */
     checkedCount: zUuid.nullable().default(null),
+    /** What the drawer should have held as this device knew it at the count (v4). */
+    expectedSeen: z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT).nullable().default(null),
   })
   .strict();
 export type CountCashInput = z.input<typeof countCashInput>;

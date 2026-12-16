@@ -240,7 +240,8 @@ Entries are facts; corrections are new entries. A payment is `live` → `voided`
 (owner or Manajer within the refund limit, drawer user), and a non-cash one is
 ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A cash move is
 voided until a later count of its drawer is settled. A count records what was
-counted. A blind count is saved when it is checked; while that check is off,
+counted. A blind count is saved when it is checked; while that check is off
+(also as its counter's device saw it: a change synced later can move it unseen),
 unexplained and unsettled, the next count of the drawer that store day must name
 it (`checkedCount`, kept in `related_entry_id`) and keeps its figure as
 `first_counted` where it differs, so leaving the form never hides it. An owner's

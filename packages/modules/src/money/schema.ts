@@ -67,6 +67,8 @@ export interface MoneyEntriesTable {
   receiptJson: string | null;
   /** A blind count counted again: the first figure checked against the drawer; null otherwise. */
   firstCounted: number | null;
+  /** A cash count: what the drawer should have held as the counting device knew it; null before v4. */
+  expectedSeen: number | null;
 }
 
 /** The double-entry lines. Each entry's lines balance: total debit = total credit. */
