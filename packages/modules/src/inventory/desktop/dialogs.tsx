@@ -15,6 +15,7 @@ import { useInventoryCatalog } from '../model-options.js';
 import { productName } from '../product-options.js';
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 import type { ItemDetailRow, ItemFitRow, ItemRow, ReorderRow } from '../queries.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { useReorderForm } from '../reorder-view.js';
 import { useItemPackForm } from '../item-pack-form.js';
 import { useConsignmentForm, type ItemConsignment } from '../consignment-form.js';
@@ -486,7 +487,7 @@ export function ReorderDialog({
   const testId = 'inventory.desk.reorder';
   return (
     <TaskDialog
-      title={ti('inventory.reorder.field')}
+      title={ti('inventory.reorder.label')}
       description={part.name}
       runner={form.runner}
       dirty={form.dirty}
@@ -526,6 +527,45 @@ export function ReorderDialog({
           onChange={form.setNever}
           testId={`${testId}.never`}
         />
+        {form.never ? null : (
+          <div role="group" aria-label={ti('inventory.reorder.sourceField')}>
+            <p className="mb-2 text-small font-semibold text-text">
+              {ti('inventory.reorder.sourceField')}
+            </p>
+            <PickList
+              options={form.sourceOptions}
+              value={form.source}
+              onChange={form.setSource}
+              label={ti('inventory.reorder.sourceField')}
+              searchHint={ti('inventory.reorder.sourceSearch')}
+              testId={`${testId}.source`}
+            />
+          </div>
+        )}
+        {form.arrival === null ? null : (
+          <TextField
+            label={form.arrival.label}
+            hint={form.arrival.hint}
+            value={form.arrival.text}
+            onChange={(event) => form.arrival?.setText(event.target.value)}
+            inputMode="numeric"
+            suffix={ti('inventory.reorder.daysUnit')}
+            error={form.arrival.error}
+            data-testid={`${testId}.arrival`}
+          />
+        )}
+        {form.orderEvery === null ? null : (
+          <TextField
+            label={ti('inventory.reorder.everyField')}
+            hint={ti('inventory.reorder.everyHint')}
+            value={form.orderEvery.text}
+            onChange={(event) => form.orderEvery?.setText(event.target.value)}
+            inputMode="numeric"
+            suffix={ti('inventory.reorder.daysUnit')}
+            error={form.orderEvery.error}
+            data-testid={`${testId}.every`}
+          />
+        )}
       </div>
     </TaskDialog>
   );

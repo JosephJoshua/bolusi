@@ -114,6 +114,22 @@ test("a part used fast is to order: what to order, how long it lasts, and the ow
   await shoot('reorder-sheet-set');
   await page.getByTestId('inventory.part.reorderSheet.worked').click();
   await expect(reorder).toContainText(/^Pesan \d+/);
+
+  // Ordered from Toko Jayapura from now on, which takes 21 days; the store orders every 30 days.
+  await expect(page.getByText('Pemesanan disimpan.')).toHaveCount(0, { timeout: 10_000 });
+  await page.getByTestId('inventory.part.reorder.edit').click();
+  const sheet = 'inventory.part.reorderSheet';
+  // Stores and suppliers are more than a handful: the pick is searched by name.
+  await page.getByTestId(`${sheet}.source.open`).click();
+  await page.getByTestId(`${sheet}.sourcePick.search`).locator('input').fill('Jayapura');
+  await shoot('reorder-source-pick');
+  await page.getByTestId(`${sheet}.sourcePick.store:store-jayapura`).click();
+  await page.getByTestId(`${sheet}.arrival.field`).fill('21');
+  await page.getByTestId(`${sheet}.every.field`).fill('30');
+  await page.waitForTimeout(400);
+  await shoot('reorder-sheet-source');
+  await page.getByTestId(`${sheet}.save`).click();
+  await expect(reorder).toContainText(/Dari\W+Toko\W+Jayapura,\W+sampai\W+21\W+hari/u);
 });
 
 test('an owner gives counted stock with no buy price its opening cost', async ({ page }) => {

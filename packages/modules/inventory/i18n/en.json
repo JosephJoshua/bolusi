@@ -1262,7 +1262,22 @@
     "bad": "Enter 1 to 9999.",
     "saved": "Ordering saved.",
     "orderAll": "Order all",
-    "neverState": "Not ordered again"
+    "neverState": "Not ordered again",
+    "sourceField": "Order from",
+    "sourceSearch": "Search stores or suppliers",
+    "sourceAuto": "Automatic",
+    "sourceAutoLast": "Last from {name}",
+    "sourceAutoNone": "Never ordered",
+    "sourceStore": "Stock request",
+    "sourceSupplier": "Supplier",
+    "arrivalField": "Days to arrive from {name}",
+    "arrivalFor": "For every part from {name}.",
+    "arrivalLearned": "Bolusi’s count: about {days} days, from the last {count} orders.",
+    "arrivalDefault": "Bolusi’s count: {days} days, as no order has arrived yet.",
+    "everyField": "Order every",
+    "everyHint": "For every part in this store.",
+    "daysUnit": "days",
+    "daysBad": "Enter 1 to {max} days."
   },
   "supplierWarranty": {
     "label": "Supplier warranty",

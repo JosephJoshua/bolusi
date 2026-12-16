@@ -640,6 +640,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const port = items.find((item) => item.name === 'Konektor cas micro USB universal');
   if (port !== undefined) pinnedSources.set(port.id, { kind: 'store', id: 'store-jayapura' });
   let orderEvery = DEFAULT_ORDER_EVERY_DAYS;
+  let orderEverySet = false;
   let supplies: () => readonly ReorderSupply[] = () => [];
   const sourceName = (source: ReorderSource): string | null =>
     source.kind === 'store'
@@ -685,7 +686,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     const arrival = arrivalDays(
       from === undefined
         ? []
-        : mine
+        : // As on a device: every supply from the source, whatever parts it brought.
+          supplies()
             .filter((one) => sourceKey(one.source) === sourceKey(from) && one.arrivedAt !== null)
             .map((one) => ({ askedAt: one.askedAt, arrivedAt: one.arrivedAt! })),
       from === undefined ? null : (arrivalSet.get(sourceKey(from)) ?? null),
@@ -704,6 +706,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       perDay: speed.perDay,
       set,
       source,
+      lastSource: last === undefined ? null : { ...last.source, name: sourceName(last.source) },
       arrival,
       orderEveryDays: orderEvery,
       packSize,
@@ -966,6 +969,31 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       page(
         (input['itemIds'] as readonly string[]).map((id) => reorderOf(id, Number(input['now']))),
       ),
+    reorderSources: () => {
+      const keys = new Map<string, ReorderSource>();
+      for (const one of supplies()) keys.set(sourceKey(one.source), one.source);
+      for (const key of arrivalSet.keys()) {
+        const [kind, id] = key.split(':') as [ReorderSource['kind'], string];
+        keys.set(key, { kind, id });
+      }
+      return page([
+        {
+          orderEveryDays: orderEvery,
+          orderEverySet,
+          sources: [...keys].map(([key, source]) => {
+            const past = supplies()
+              .filter((one) => sourceKey(one.source) === key && one.arrivedAt !== null)
+              .map((one) => ({ askedAt: one.askedAt, arrivedAt: one.arrivedAt! }));
+            return {
+              ...source,
+              name: sourceName(source),
+              learned: arrivalDays(past, null),
+              arrival: arrivalDays(past, arrivalSet.get(key) ?? null),
+            };
+          }),
+        },
+      ]);
+    },
     waitedItems: () => {
       const byItem = new Map<string, { ticketId: string; ticketNumber: string }[]>();
       for (const ticket of options.waited?.() ?? []) {
@@ -1340,6 +1368,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     setOrderEvery: (input) => {
       const days = input['days'] as number | null;
       orderEvery = days ?? DEFAULT_ORDER_EVERY_DAYS;
+      orderEverySet = days !== null;
       return { days };
     },
     setArrivalDays: (input) => {

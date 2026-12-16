@@ -47,7 +47,13 @@ import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
 import { packOf, type ItemPack } from './item-pack.js';
 import { stockByPart } from './stock-sql.js';
-import { reorderPlan, type ReorderRow } from './reorder-plan.js';
+import {
+  reorderPlan,
+  reorderSources,
+  type ReorderRow,
+  type ReorderSourcesView,
+  type SourceArrival,
+} from './reorder-plan.js';
 import { transferSupplies, type ReorderSupplySource } from './reorder-supplies.js';
 
 type Qctx = QueryContext<InventoryDatabase>;
@@ -1094,12 +1100,20 @@ async function planHere(
   );
   // A store a part comes from is named from the device's store list.
   const names = new Map(stores.map((store) => [store.id, store.name]));
+  const named = <T extends { kind: string; id: string; name: string | null }>(
+    source: T | null,
+  ): T | null =>
+    source !== null && source.kind === 'store'
+      ? { ...source, name: names.get(source.id) ?? null }
+      : source;
   return new Map(
     [...plan].map(([id, row]) => [
       id,
-      row.source !== null && row.source.kind === 'store'
-        ? { ...row, source: { ...row.source, name: names.get(row.source.id) ?? null } }
-        : row,
+      {
+        ...row,
+        source: named(row.source),
+        lastSource: named(row.lastSource),
+      },
     ]),
   );
 }
@@ -1136,6 +1150,48 @@ export function itemReordersQuery(supplies: ReorderSupplies) {
     input: itemReordersInput,
     handler: (input: z.output<typeof itemReordersInput>, qctx: Qctx) =>
       itemReordersHandler(input, qctx, supplies),
+  } as const;
+}
+
+// ── reorderSources ────────────────────────────────────────────────────────────────────────────
+
+export const reorderSourcesInput = z.object({ now: z.number().int().nonnegative() }).strict();
+export type ReorderSourcesInput = z.input<typeof reorderSourcesInput>;
+export type { ReorderSourcesView, SourceArrival };
+
+/** This store's "Pesan tiap" and each source's arrival days, as the reorder form changes them. */
+export async function reorderSourcesHandler(
+  input: z.output<typeof reorderSourcesInput>,
+  qctx: Qctx,
+  supplies: ReorderSupplies,
+): Promise<QueryPage<ReorderSourcesView>> {
+  if (qctx.storeId === null) return { rows: [], nextCursor: null };
+  const view = await reorderSources(
+    { db: qctx.db, tenantId: qctx.tenantId, storeId: qctx.storeId },
+    { now: input.now, supplies: [transferSupplies, ...supplies] },
+  );
+  // A store is named from the device's store list.
+  const names = new Map((await readStores(qctx.db)).map((store) => [store.id, store.name]));
+  return {
+    rows: [
+      {
+        ...view,
+        sources: view.sources.map((source) =>
+          source.kind === 'store' ? { ...source, name: names.get(source.id) ?? null } : source,
+        ),
+      },
+    ],
+    nextCursor: null,
+  };
+}
+
+export function reorderSourcesQuery(supplies: ReorderSupplies) {
+  return {
+    name: 'reorderSources',
+    permission: INVENTORY_PERMISSION.read,
+    input: reorderSourcesInput,
+    handler: (input: z.output<typeof reorderSourcesInput>, qctx: Qctx) =>
+      reorderSourcesHandler(input, qctx, supplies),
   } as const;
 }
 
