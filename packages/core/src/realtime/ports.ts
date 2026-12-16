@@ -46,8 +46,11 @@ export interface RealtimeTransportFactory {
 }
 
 export interface RealtimeControllerDeps {
-  /** Primary transport: the WebSocket (api/00 §12.1). */
-  readonly ws: RealtimeTransportFactory;
+  /**
+   * Primary transport: the WebSocket (api/00 §12.1). `null` where there is none to open (a browser
+   * cannot send the device token on the upgrade): the ladder then starts on SSE and never tries WS.
+   */
+  readonly ws: RealtimeTransportFactory | null;
   /** Fallback transport: the SSE stream (api/00 §12.2). */
   readonly sse: RealtimeTransportFactory;
   /**

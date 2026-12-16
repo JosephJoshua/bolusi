@@ -379,3 +379,40 @@ describe('RealtimeController — FR-1146: realtime never gates sync', () => {
     expect(triggerCount()).toBe(triggersAtPolling);
   });
 });
+
+describe('RealtimeController — a platform with no WebSocket (a browser)', () => {
+  test('starts on SSE at once and never schedules a WS retry while SSE holds', () => {
+    const { deps, sse, timer, triggerCount } = makeDeps({ ws: null });
+    const controller = new RealtimeController(deps);
+    controller.start();
+    expect(controller.state.rung).toBe('sse');
+    expect(sse.count).toBe(1);
+    sse.last.cb.onOpen();
+    expect(triggerCount()).toBe(1);
+    sse.last.cb.onMessage(POKE_FRAME);
+    expect(triggerCount()).toBe(2);
+    // Fifteen minutes of a live stream, its heartbeat arriving every 25 s.
+    for (let ms = 0; ms < DEGRADED_WS_RETRY_MS * 3; ms += 25_000) {
+      timer.advance(25_000);
+      sse.last.cb.onHeartbeat();
+    }
+    expect(timer.scheduled).not.toContain(DEGRADED_WS_RETRY_MS);
+    expect(sse.count).toBe(1);
+  });
+
+  test('from polling it tries SSE again every 5 minutes and comes back on it', () => {
+    const { deps, sse, timer } = makeDeps({ ws: null });
+    const controller = new RealtimeController(deps);
+    controller.start();
+    for (let i = 0; i < 3; i += 1) {
+      sse.last.cb.onError();
+      if (i < 2) timer.advance(SYNC_BACKOFF_SCHEDULE_MS[i] as number);
+    }
+    expect(controller.state.rung).toBe('polling');
+    const opened = sse.count;
+    timer.advance(DEGRADED_WS_RETRY_MS);
+    expect(sse.count).toBe(opened + 1);
+    sse.last.cb.onOpen();
+    expect(controller.state).toEqual({ rung: 'sse', connected: true });
+  });
+});
