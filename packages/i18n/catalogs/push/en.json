@@ -32,5 +32,9 @@
     "message": "So you know when something needs a look, even when the app is closed.",
     "allow": "Turn on",
     "later": "Not now"
+  },
+  "reorder": {
+    "title": "Parts to order",
+    "body": "Some parts will run out before a new order arrives. Tap to see what to order."
   }
 }

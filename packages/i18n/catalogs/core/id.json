@@ -78,7 +78,8 @@
     "other": "Lainnya",
     "appVersion": "Versi aplikasi",
     "deviceId": "ID perangkat",
-    "team": "Tim toko"
+    "team": "Tim toko",
+    "notifyReorder": "Barang yang perlu dipesan"
   },
   "language": {
     "id": "Bahasa Indonesia",

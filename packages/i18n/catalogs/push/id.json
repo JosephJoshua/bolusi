@@ -32,5 +32,9 @@
     "message": "Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.",
     "allow": "Aktifkan",
     "later": "Nanti saja"
+  },
+  "reorder": {
+    "title": "Barang perlu dipesan",
+    "body": "Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan."
   }
 }
