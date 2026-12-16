@@ -9,6 +9,7 @@ import {
   Banner,
   Button,
   color,
+  ConfirmSheet,
   EmptyState,
   ErrorState,
   Fact,
@@ -21,6 +22,7 @@ import {
   Sheet,
   size,
   space,
+  QuantityStepper,
   Text,
   TextButton,
   TextInput,
@@ -41,6 +43,7 @@ import {
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
 import {
   ActionErrorBanner,
   FlowScreen,
@@ -57,8 +60,11 @@ import {
   filterEmpty,
   filterOptions,
   lateText,
+  leaveDaysText,
+  leaveKindText,
+  leaveText,
   placeText,
-  tallyText,
+  tallyLines,
   startLine,
   useAttendance,
   useAttendanceForm,
@@ -68,8 +74,17 @@ import {
   type DayCheck,
   type PersonDay,
 } from '../attendance-view.js';
-import { FAR_METERS } from '../attendance.js';
-import type { AttendanceSetting, ClockRow } from '../attendance-queries.js';
+import { FAR_METERS, type LeaveKind } from '../attendance.js';
+import type { AttendanceSetting, ClockRow, LeaveRow } from '../attendance-queries.js';
+import {
+  LEAVE_KINDS,
+  LEAVE_MAX_DAYS,
+  LEAVE_STARTS,
+  MAX_LEAVE_NOTE,
+  useLeaveForm,
+  useLeaveRemove,
+  type LeaveStartWith,
+} from '../leave-form.js';
 import { tpay } from '../i18n.js';
 import { usePayRuntime } from '../runtime.js';
 import { monthText } from '../statement-view.js';
@@ -200,7 +215,13 @@ function TodayRow({
 // ── Absensi, beside Gaji ───────────────────────────────────────────────────────────────────────
 
 type AttendanceView =
-  { readonly kind: 'list' } | { readonly kind: 'setting'; readonly current: AttendanceSetting };
+  | { readonly kind: 'list' }
+  | { readonly kind: 'setting'; readonly current: AttendanceSetting }
+  | {
+      readonly kind: 'leave';
+      readonly start: LeaveStartWith;
+      readonly people: readonly { readonly id: string; readonly name: string }[];
+    };
 
 export interface AttendanceSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -225,6 +246,22 @@ export function AttendanceSurface({
     onRegisterBack?.(null);
     setView({ kind: 'list' });
   };
+  if (view.kind === 'leave') {
+    return (
+      <LeaveStep
+        chrome={chrome}
+        now={now}
+        start={view.start}
+        people={view.people}
+        onCancel={toList}
+        onDone={(leave) => {
+          setNotice(tpay('pay.leave.done', { kind: leaveKindText(leave.kind), name: leave.name }));
+          toList();
+        }}
+        onRegisterDiscardGuard={onRegisterDiscardGuard}
+      />
+    );
+  }
   if (view.kind === 'setting') {
     return (
       <AttendanceSettingStep
@@ -251,6 +288,12 @@ export function AttendanceSurface({
         onRegisterBack?.(toList);
         setView({ kind: 'setting', current });
       }}
+      onLeave={(start, people) => {
+        setNotice(null);
+        onRegisterBack?.(toList);
+        setView({ kind: 'leave', start, people });
+      }}
+      onNotice={setNotice}
     />
   );
 }
@@ -262,6 +305,8 @@ function AttendanceList({
   notice,
   onClearNotice,
   onSet,
+  onLeave,
+  onNotice,
   testID = 'pay.attendance',
 }: {
   readonly chrome: ScreenChrome;
@@ -270,6 +315,11 @@ function AttendanceList({
   readonly notice: string | null;
   readonly onClearNotice: () => void;
   readonly onSet: (current: AttendanceSetting) => void;
+  readonly onLeave: (
+    start: LeaveStartWith,
+    people: readonly { readonly id: string; readonly name: string }[],
+  ) => void;
+  readonly onNotice: (notice: string) => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const attendance = useAttendance(now);
@@ -309,6 +359,26 @@ function AttendanceList({
             dayCheck={attendance.dayCheck}
             onClose={() => setOpened(null)}
             onChecked={() => setOpened(null)}
+            onRecordLeave={
+              attendance.canRecordLeave &&
+              opened.person.absent &&
+              attendance.leavePeople.some((one) => one.id === opened.person.userId)
+                ? () => {
+                    setOpened(null);
+                    onLeave(
+                      { userId: opened.person.userId, day: opened.day.day },
+                      attendance.leavePeople,
+                    );
+                  }
+                : null
+            }
+            canRemoveLeave={
+              attendance.canRecordLeave && opened.person.userId !== attendance.readerId
+            }
+            onLeaveRemoved={(leave) => {
+              setOpened(null);
+              onNotice(tpay('pay.leave.removed', { kind: leaveKindText(leave.kind) }));
+            }}
             testID={`${testID}.open`}
           />
         )
@@ -342,6 +412,16 @@ function AttendanceList({
           ) : null}
         </View>
       )}
+      {attendance.canRecordLeave && attendance.leavePeople.length > 0 ? (
+        <View style={styles.leaveRow}>
+          <TextButton
+            label={tpay('pay.leave.add')}
+            onPress={() => onLeave({ userId: null, day: null }, attendance.leavePeople)}
+            edge="start"
+            testID={`${testID}.leave`}
+          />
+        </View>
+      ) : null}
       {read.status === 'loading' ? (
         <LoadingState variant="skeleton" />
       ) : read.status !== 'ready' ? (
@@ -351,16 +431,12 @@ function AttendanceList({
           onRetry={attendance.retry}
           testID={`${testID}.error`}
         />
-      ) : read.data.clocks.length === 0 ? (
+      ) : read.data.clocks.length === 0 && read.data.leaves.length === 0 ? (
         <EmptyState title={tpay('pay.attendance.empty')} testID={`${testID}.empty`} />
       ) : (
         <>
-          {setting?.startMinutes === null ? null : (
-            <Section
-              title={tpay('pay.attendance.lateTitle')}
-              count={tallies.length}
-              testID={`${testID}.late`}
-            >
+          {setting?.startMinutes === null && tallies.length === 0 ? null : (
+            <Section title={tpay('pay.attendance.lateTitle')} testID={`${testID}.late`}>
               {tallies.length === 0 ? (
                 <Text style={styles.muted}>{tpay('pay.attendance.noneLate')}</Text>
               ) : (
@@ -374,7 +450,16 @@ function AttendanceList({
                       <ValueText lines={2} style={[styles.rowName, styles.tallyName]}>
                         {tally.name}
                       </ValueText>
-                      <Text style={styles.tallyValue}>{tallyText(tally)}</Text>
+                      <View style={styles.tallyValues}>
+                        {tallyLines(tally).map((line) => (
+                          <Text
+                            key={line.text}
+                            style={[styles.tallyValue, line.warns ? null : styles.tallyQuiet]}
+                          >
+                            {line.text}
+                          </Text>
+                        ))}
+                      </View>
                     </View>
                   ))}
                 </Rows>
@@ -447,7 +532,14 @@ function DayRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[person.name, clockTimes(person), ...notes].join(', ')}
+      accessibilityLabel={[
+        person.name,
+        clockTimes(person),
+        ...(person.leave === null ? [] : [leaveText(person.leave)]),
+        ...notes,
+      ]
+        .filter((part) => part !== '')
+        .join(', ')}
       onPress={onPress}
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
@@ -459,7 +551,12 @@ function DayRow({
       <ValueText lines={2} style={styles.rowName}>
         {person.name}
       </ValueText>
-      <Text style={styles.muted}>{clockTimes(person)}</Text>
+      {clockTimes(person) === '' ? null : <Text style={styles.muted}>{clockTimes(person)}</Text>}
+      {person.leave === null ? null : (
+        <Text style={styles.leave} testID={`${testID}.leave`}>
+          {leaveText(person.leave)}
+        </Text>
+      )}
       {notes.map((note) => (
         <Text key={note} style={styles.late}>
           {note}
@@ -476,6 +573,9 @@ function PersonDaySheet({
   dayCheck,
   onClose,
   onChecked,
+  onRecordLeave,
+  canRemoveLeave,
+  onLeaveRemoved,
   testID,
 }: {
   readonly day: AttendanceDay;
@@ -483,9 +583,16 @@ function PersonDaySheet({
   readonly dayCheck: DayCheck;
   readonly onClose: () => void;
   readonly onChecked: () => void;
+  /** A missing day opened by whoever records leave: record it from here. */
+  readonly onRecordLeave: (() => void) | null;
+  readonly canRemoveLeave: boolean;
+  readonly onLeaveRemoved: (leave: LeaveRow) => void;
   readonly testID: string;
 }): React.JSX.Element {
   const check = dayCheck.check(person, onChecked);
+  const remover = useLeaveRemove(onLeaveRemoved);
+  const [confirming, setConfirming] = useState(false);
+  const runtime = usePayRuntime();
   const [zoomed, setZoomed] = useState<number | null>(null);
   const photos = person.clocks.filter(
     (clock): clock is ClockRow & { photo: MediaRef } => clock.photo !== null,
@@ -517,6 +624,24 @@ function PersonDaySheet({
     );
   }
   const notes = dayNotes(person);
+  const leave = person.leave;
+  if (confirming && leave !== null) {
+    return (
+      <ConfirmSheet
+        title={tpay('pay.leave.removeTitle', { kind: leaveKindText(leave.kind) })}
+        message={tpay('pay.leave.removeMessage')}
+        confirmLabel={tpay('pay.leave.removeConfirm')}
+        onConfirm={() => {
+          setConfirming(false);
+          remover.remove(leave);
+        }}
+        cancelLabel={tpay('pay.leave.removeKeep')}
+        onCancel={() => setConfirming(false)}
+        testID={`${testID}.removeConfirm`}
+      />
+    );
+  }
+  const errorCode = dayCheck.runner.errorCode ?? remover.runner.errorCode;
   return (
     <Sheet
       title={person.name}
@@ -524,7 +649,7 @@ function PersonDaySheet({
       closeLabel={t('core.action.close')}
       onClose={onClose}
       footer={
-        check === null ? undefined : (
+        check !== null ? (
           <Button
             label={tpay('pay.attendance.check')}
             onPress={check}
@@ -532,18 +657,59 @@ function PersonDaySheet({
             fill
             testID={`${testID}.check`}
           />
-        )
+        ) : onRecordLeave !== null ? (
+          <Button
+            label={tpay('pay.leave.add')}
+            onPress={onRecordLeave}
+            variant="secondary"
+            fill
+            testID={`${testID}.recordLeave`}
+          />
+        ) : undefined
       }
       testID={testID}
     >
       <View style={styles.sheetBody}>
-        {dayCheck.runner.errorCode === null ? null : (
+        {errorCode === null ? null : (
           <ActionErrorBanner
-            errorCode={dayCheck.runner.errorCode}
-            onDismiss={dayCheck.runner.clearError}
+            errorCode={errorCode}
+            onDismiss={() => {
+              dayCheck.runner.clearError();
+              remover.runner.clearError();
+            }}
             testID={`${testID}.error`}
           />
         )}
+        {leave === null ? null : (
+          <FactGrid>
+            <Fact
+              label={tpay('pay.leave.kindLabel')}
+              value={leaveKindText(leave.kind)}
+              testID={`${testID}.leaveKind`}
+            />
+            <Fact label={tpay('pay.leave.dates')} value={leaveDaysText(leave)} />
+            {leave.note === null ? null : (
+              <Fact label={tpay('pay.leave.noteFact')} value={leave.note} />
+            )}
+            <Fact
+              label={tpay('pay.leave.recordedBy')}
+              value={runtime.nameOf(leave.createdBy) ?? tpay('pay.attendance.someone')}
+            />
+          </FactGrid>
+        )}
+        {/* Taking leave away is quiet and set apart: the sheet's next step is to close it. */}
+        {leave !== null && canRemoveLeave ? (
+          <View style={styles.removeRow}>
+            <TextButton
+              label={tpay('pay.leave.remove')}
+              tone="danger"
+              onPress={() => setConfirming(true)}
+              disabled={remover.runner.busy}
+              edge="start"
+              testID={`${testID}.removeLeave`}
+            />
+          </View>
+        ) : null}
         {notes.length === 0 ? null : (
           <View style={styles.notes}>
             {notes.map((note) => (
@@ -599,6 +765,161 @@ function ClockPhoto({
   const runtime = usePayRuntime();
   const state = useThumbnailState(runtime.loadThumbnail, capturedThumbnailRef(photo));
   return <ThumbnailView state={state} full={full} testID={testID} />;
+}
+
+// ── leave ──────────────────────────────────────────────────────────────────────────────────────
+
+/** "Catat cuti atau izin": whose, which kind, from which day and for how many days, and why. */
+function LeaveStep({
+  chrome,
+  now,
+  start,
+  people,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.leave',
+}: {
+  readonly chrome: ScreenChrome;
+  readonly now: () => number;
+  readonly start: LeaveStartWith;
+  readonly people: readonly { readonly id: string; readonly name: string }[];
+  readonly onDone: (leave: { readonly kind: LeaveKind; readonly name: string }) => void;
+  readonly onCancel: () => void;
+  readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const form = useLeaveForm(start, people, now, onDone);
+  const discard = useDiscardConfirm({
+    dirty: form.dirty,
+    copy: {
+      title: tpay('pay.discard.title'),
+      message: tpay('pay.discard.message'),
+      confirm: tpay('pay.discard.confirm'),
+      keep: tpay('pay.discard.keep'),
+    },
+    onRegisterDiscardGuard,
+    testID,
+  });
+  // A store with many people finds one by name in a step of its own; the form keeps what was typed.
+  const [picking, setPicking] = useState(false);
+  const options = people.map((person) => ({ id: person.id, title: person.name }));
+  const { runner } = form;
+  if (picking) {
+    return (
+      <PickStep
+        chrome={chrome}
+        title={tpay('pay.leave.person')}
+        options={options}
+        value={form.userId}
+        onPick={(id) => {
+          form.setUserId(id);
+          setPicking(false);
+        }}
+        onCancel={() => setPicking(false)}
+        searchHint={tpay('pay.leave.personSearch')}
+        testID={`${testID}.personPick`}
+      />
+    );
+  }
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={
+        start.userId === null || form.name === null
+          ? tpay('pay.leave.title')
+          : tpay('pay.leave.titleFor', { name: form.name })
+      }
+      onBack={() => discard.requestLeave(onCancel)}
+      overlay={discard.overlay}
+      primaryLabel={tpay('pay.leave.save')}
+      onPrimary={form.submit}
+      primaryDisabled={form.missing !== null}
+      primaryHint={form.missing === null ? undefined : tpay(form.missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      {start.userId === null ? (
+        <View>
+          <Text style={styles.fieldLabel}>{tpay('pay.leave.person')}</Text>
+          <View testID={`${testID}.people`}>
+            <PickField
+              options={options}
+              value={form.userId}
+              onChange={form.setUserId}
+              onOpen={() => setPicking(true)}
+              placeholder={tpay('pay.leave.personPick')}
+              testID={`${testID}.person`}
+            />
+          </View>
+        </View>
+      ) : null}
+      <View style={start.userId === null ? styles.group : undefined}>
+        <Text style={styles.fieldLabel}>{tpay('pay.leave.kindLabel')}</Text>
+        <SegmentedControl<LeaveKind>
+          options={LEAVE_KINDS.map((kind) => ({ value: kind, label: leaveKindText(kind) }))}
+          value={form.kind}
+          onChange={form.setKind}
+          testID={`${testID}.kind`}
+        />
+      </View>
+      <View style={styles.group}>
+        <Text style={styles.fieldLabel}>{tpay('pay.leave.from')}</Text>
+        <SegmentedControl
+          options={LEAVE_STARTS.map((from) => ({
+            value: from,
+            label: tpay(
+              from === 'today'
+                ? 'pay.leave.today'
+                : from === 'yesterday'
+                  ? 'pay.leave.yesterday'
+                  : 'pay.leave.otherDay',
+            ),
+          }))}
+          value={form.from}
+          onChange={form.setFrom}
+          testID={`${testID}.from`}
+        />
+        {form.from === 'other' ? (
+          <View style={styles.field}>
+            <TextInput
+              label={tpay('pay.leave.dateField')}
+              value={form.fromText}
+              onChangeText={form.setFromText}
+              keyboardType="numbers-and-punctuation"
+              maxLength={10}
+              testID={`${testID}.date`}
+            />
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.group}>
+        <QuantityStepper
+          label={tpay('pay.leave.days')}
+          value={form.days}
+          onChange={form.setDays}
+          min={1}
+          max={LEAVE_MAX_DAYS}
+          decreaseLabel={tpay('pay.leave.fewer')}
+          increaseLabel={tpay('pay.leave.more')}
+          caption={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
+          testID={`${testID}.days`}
+        />
+      </View>
+      <View style={styles.group}>
+        <TextInput
+          label={tpay('pay.leave.note')}
+          value={form.note}
+          onChangeText={form.setNote}
+          maxLength={MAX_LEAVE_NOTE}
+          testID={`${testID}.note`}
+        />
+        <Text style={[styles.caption, styles.field]}>{tpay('pay.leave.noPay')}</Text>
+      </View>
+    </FlowScreen>
+  );
 }
 
 // ── the owner's setting ────────────────────────────────────────────────────────────────────────
@@ -722,14 +1043,16 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     gap: space.xs,
   },
-  tally: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.md,
-    paddingVertical: space.md,
-  },
-  tallyName: { flex: 1 },
+  tally: { paddingVertical: space.md, gap: space.xs },
+  tallyName: {},
+  tallyValues: { gap: space.xs },
   tallyValue: { ...type.bodySm, fontWeight: '600', color: color.warning },
+  tallyQuiet: { fontWeight: '400', color: color.textMuted },
+  removeRow: { marginTop: space.lg, alignItems: 'flex-start' },
+  leaveRow: { alignItems: 'flex-start', minHeight: touch.min, justifyContent: 'center' },
+  leave: { ...type.bodySm, color: color.text },
+  fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+  group: { marginTop: space.xl },
   startRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

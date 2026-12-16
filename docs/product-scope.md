@@ -1311,6 +1311,12 @@ Agreed with the owner on 2026-12-10.
   "Lihat absensi", owner decision 2026-12-11): the month's late tally per person, each
   day's in and out with notes, and each clock's photo and distance. Far clocks in Perlu
   dicek follow the same switch. Nothing is deducted from pay automatically.
+- **Leave (owner decision 2026-12-16):** whoever keeps Absensi records a person's Cuti, Izin,
+  Sakit or Libur from a day for 1 to 31 days, with an optional note, and can take it away; never
+  their own. A day the store was open (someone clocked there), that is over, on which someone who
+  had already started clocking at the store neither clocked nor had leave counts as "Tidak masuk".
+  Absensi's "Rekap bulan ini" shows each person's late days, missing days and leave days; the list
+  has a "Tidak masuk" filter, and the Excel file says it per day. No pay is cut for either.
 
 ## Laporan and Pembukuan (2026-12-09)
 
