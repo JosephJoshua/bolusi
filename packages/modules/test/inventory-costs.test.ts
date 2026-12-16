@@ -7,7 +7,13 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { serverStockCost } from '../src/index.js';
-import { foldCost, heldBefore, type CostMovement } from '../src/inventory/cost.js';
+import {
+  foldCost,
+  heldBefore,
+  shareOf,
+  sliceOf,
+  type CostMovement,
+} from '../src/inventory/cost.js';
 import { landedCosts } from '../src/purchasing/bills/landed.js';
 import { inventoryOperations } from '../src/inventory/operations.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
@@ -732,5 +738,19 @@ describe('Harga modal awal: the opening cost of stock that was counted, not boug
     expect(fold.at.get('b')).toBe(100);
     // (4 × 100 + 4 × 200) ÷ 8 = 150.
     expect(fold.average).toBe(150);
+  });
+});
+
+describe('pieces settled one after another', () => {
+  test('slices and what is still left add up to the whole worth, to the rupiah', () => {
+    // A last piece out took the odd rupiah: 3 pieces left on a return at 46.019.
+    const worth = 46_019;
+    const first = sliceOf(worth, 3, 0, 1);
+    const second = sliceOf(worth, 3, 1, 1);
+    const left = shareOf(worth, 1, 3);
+    expect(first + second + left).toBe(worth);
+    expect(sliceOf(worth, 3, 0, 3)).toBe(worth);
+    // Asking for more than is out takes what is out, never more.
+    expect(sliceOf(worth, 3, 2, 5)).toBe(left);
   });
 });
