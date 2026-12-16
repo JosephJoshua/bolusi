@@ -49,6 +49,18 @@ tags:
     path: sale-02-price
 - tapOn:
     id: 'sales.priceStep.primary'
+# A price is the owner's decision: the approval PIN confirms it (made here on a new business).
+- extendedWaitUntil:
+    visible:
+      id: 'approval-ask-screen'
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: 'approval-ask-screen'
+    commands:
+      - runFlow: subflows/approval-pin.yaml
 # Back at Jual with the item in the cart.
 - assertVisible:
     id: 'sales.sell.cart.pay'

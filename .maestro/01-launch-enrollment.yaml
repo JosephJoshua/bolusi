@@ -77,6 +77,7 @@ tags:
     id: 'enroll-store-[0-9a-f].*'
 # A device name is REQUIRED before binding: canSubmitConfirm gates enroll-bind on deviceNameError === null
 # (apps/mobile/src/screens/enrollment/model.ts) and the field starts empty, so type one.
+- runFlow: subflows/dismiss-save-password.yaml
 - tapOn:
     id: 'enroll-device-name.field'
 - inputText: 'Tablet Kasir'
