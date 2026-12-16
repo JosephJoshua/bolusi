@@ -79,6 +79,8 @@ describe('the owner reads the log', () => {
     expect(body.entries[0]!.storeName).not.toBeNull();
     expect(body.entries[0]!.userName).not.toBeNull();
     expect(body.next).toBeNull();
+    expect(body.stores.map((store) => store.id)).toEqual([pc.world.storeId]);
+    expect(body.people.map((person) => person.id)).toContain(ownerId);
   });
 
   test('pages without repeating or skipping a line', async () => {
@@ -206,6 +208,8 @@ describe('who may read it', () => {
     expect(ids).not.toContain(notes[0]!.id);
     expect(theirs.body.entries.some((e) => e.entityId === kasir)).toBe(false);
     expect(theirs.body.entries.every((e) => e.storeId === null || e.storeId === store2)).toBe(true);
+    expect(theirs.body.stores.map((store) => store.id)).toEqual([store2]);
+    expect(theirs.body.people.map((person) => person.id)).not.toContain(kasir);
     expect(
       (await read(h.controlAuth(tenantId, keeper), { storeId: pc.world.storeId })).status,
     ).toBe(403);

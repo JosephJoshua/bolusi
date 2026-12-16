@@ -111,8 +111,14 @@ export const zAuditEntry = z.object({
 });
 export type AuditEntry = z.infer<typeof zAuditEntry>;
 
+const zNamed = z.object({ id: zUuid, name: z.string() });
+
 export const zAuditPage = z.object({
   entries: z.array(zAuditEntry),
+  /** The stores this person may read the log of, for the filter. */
+  stores: z.array(zNamed),
+  /** Everyone who works at those stores, for the filter, leavers too. */
+  people: z.array(zNamed),
   /** Pass as `before` for the next page; null on the last. */
   next: z.string().nullable(),
 });

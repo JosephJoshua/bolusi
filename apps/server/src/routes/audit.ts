@@ -477,7 +477,33 @@ export function createAuditRouter(deps: ServerDeps) {
         ].sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
         const shown = rows.slice(0, limit);
         const last = shown.at(-1);
+        const stores = await db
+          .selectFrom('stores')
+          .select(['id', 'name'])
+          .where('id', 'in', granted.storeIds)
+          .orderBy('name')
+          .execute();
+        const people = await db
+          .selectFrom('users')
+          .select(['id', 'name'])
+          .where('isSystem', '=', false)
+          .where((eb) =>
+            mainOwner
+              ? eb.lit(true)
+              : eb(
+                  'id',
+                  'in',
+                  eb
+                    .selectFrom('userStores')
+                    .select('userStores.userId')
+                    .where('userStores.storeId', 'in', granted.storeIds),
+                ),
+          )
+          .orderBy('name')
+          .execute();
         return {
+          stores,
+          people,
           entries: await entries(db, shown),
           next: rows.length > limit && last !== undefined ? `${last.at}:${last.id}` : null,
         };

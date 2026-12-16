@@ -10,6 +10,7 @@
 // tries again, rather than a change that lands hours later on a device they no longer watch.
 import {
   PERSON_SESSION_HEADER,
+  zAuditPage,
   zHeldWorkDecided,
   zHeldWorkResponse,
   zUnsyncedDevicesResponse,
@@ -243,6 +244,20 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       const json = zHeldWorkResponse.safeParse(await call(actingUserId, 'GET', '/v1/held-work'));
       if (!json.success) throw new StaffAdminError('unexpected');
       return json.data.groups;
+    },
+
+    async auditLog({ actingUserId, query }) {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query)) {
+        if (value === undefined) continue;
+        params.set(key, Array.isArray(value) ? value.join(',') : String(value));
+      }
+      const search = params.toString();
+      const json = zAuditPage.safeParse(
+        await call(actingUserId, 'GET', `/v1/audit${search === '' ? '' : `?${search}`}`),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data;
     },
 
     async decideHeldWork({ actingUserId, deviceId, userId, storeId, decision }) {
