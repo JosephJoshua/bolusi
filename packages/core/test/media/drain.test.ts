@@ -303,6 +303,30 @@ describe('a refused op`s captures, released while a pass runs, never reach the s
     expect(completes).toBe(0);
   });
 
+  it('puts an item released mid-upload back to pending, so it goes up once the owner takes its op in', async () => {
+    await givenCapture(h, 'm-1', jpegBytes(50), { attachedToOperationId: 'gone' });
+    const putChunk = h.server.putChunk.bind(h.server);
+    let released = false;
+    h.server.putChunk = async (mediaId, index, bytes) => {
+      const response = await putChunk(mediaId, index, bytes);
+      if (!released) await releaseRefusedOpMedia(h.db, 'gone');
+      released = true;
+      return response;
+    };
+    const loop = loopFor(h);
+    loop.requestDrain('periodic');
+    await loop.settle();
+    expect((await readStatus(h.db, 'm-1')).uploadStatus).toBe('pending');
+
+    // Taken in after all: attached to its op again, and the next pass sends it whole.
+    await sql`UPDATE media_items SET attached_to_operation_id = 'gone' WHERE id = 'm-1'`.execute(
+      h.db,
+    );
+    loop.requestDrain('capture');
+    await loop.settle();
+    expect((await readStatus(h.db, 'm-1')).uploadStatus).toBe('uploaded');
+  });
+
   it('sends no chunk of an item released while its upload was starting', async () => {
     // QA: the refusal landed between init and the first chunk, and chunk 0 still went out.
     await givenCapture(h, 's-1', jpegBytes(3 * WIRE_CHUNK_SIZE), { attachedToOperationId: 'gone' });

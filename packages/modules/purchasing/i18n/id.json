@@ -49,6 +49,7 @@
     "notaUsed": "Nota supplier ini sudah dicatat di tagihan lain.",
     "openingBillFixed": "Utang dari sebelum Bolusi tidak dapat diubah. Batalkan, lalu catat lagi.",
     "openingBillOwners": "Hanya pemilik yang dapat membatalkan utang dari sebelum Bolusi.",
+    "openingBillPaid": "Utang ini sudah dibayar sebagian, jadi tidak dapat dibatalkan.",
     "billOtherSupplier": "Tagihan ini milik supplier lain.",
     "sourceNotUsable": "Rekening ini tidak dapat digunakan untuk membayar supplier.",
     "paymentNotFound": "Pembayaran ini tidak ada di toko ini.",
@@ -442,7 +443,7 @@
     "save": "Terima {amount}",
     "amountFirst": "Isi jumlah yang diterima terlebih dahulu.",
     "aboveCredit": "Paling banyak {amount}, sebesar kredit supplier ini.",
-    "hint": "Kredit supplier berkurang sebesar jumlah ini, dan uangnya masuk ke Kas."
+    "hint": "Kredit supplier berkurang sebesar jumlah ini."
   },
   "view": {
     "orders": "Pesanan",
@@ -461,7 +462,7 @@
     "sent": "Dikirim {date}",
     "reasonLine": "Alasan: {reason}",
     "lines": "Barang",
-    "lineSent": "{qty} dari {place}",
+    "lineSent": "{qty} pcs, diambil dari {place}",
     "line": {
       "replaced": "Diganti {qty}",
       "refused": "Ditolak {qty}",
@@ -583,8 +584,7 @@
     "noArrivals": "Belum ada kiriman dari Gudang ini yang diterima.",
     "aboveOwed": "Lebih dari yang belum dibayar. Kelebihannya mengurangi tagihan berikutnya.",
     "voidHint": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke {source}.",
-    "voidHintOwner": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke pemilik.",
-    "about": "Harga kirim barang yang sudah diterima, dikurangi yang dikirim balik dan pembayaran."
+    "voidHintOwner": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke pemilik."
   },
   "restock": {
     "action": "Pesan barang hampir habis",

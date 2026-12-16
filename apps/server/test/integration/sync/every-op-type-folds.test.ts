@@ -2771,3 +2771,138 @@ test('every report agrees with the others on the folded journey, and each figure
     }
   }
 });
+
+/**
+ * Records another store's owner may change from their own store: the business's part catalogue and
+ * supplier list are shared by every store, and the fold bookkeeping moves with any accepted op.
+ */
+const SHARED_ACROSS_STORES = new Set([
+  'projection_watermarks',
+  'purchasing_suppliers',
+  'purchasing_supplier_words',
+]);
+/** The log and the device directory, which every push writes. */
+const PUSH_BOOKKEEPING = new Set([
+  'operations',
+  'refused_operations',
+  'devices',
+  'device_anomalies',
+  'tenant_op_counters',
+  'person_sessions',
+  'kysely_migration',
+  'kysely_migration_lock',
+]);
+
+test('an owner of another store changes nothing of this store through any op type', async () => {
+  const world = await foldJourney();
+  // Holds every permission there, and works only there, on that store's own device.
+  const intruder = {
+    ...makeWorld(4404, serverCryptoPort),
+    tenantId: world.tenantId,
+    storeId: OTHER_STORE,
+  };
+  await db
+    .insertInto('devices')
+    .values({
+      id: intruder.deviceId,
+      tenantId: world.tenantId,
+      storeId: OTHER_STORE,
+      kind: 'member',
+      signingKeyPublic: intruder.publicKeyB64,
+      status: 'active',
+      enrolledAt: 1_726_000_000_000n,
+      lastSeq: 0n,
+      lastHash: null,
+      lastSyncAt: null,
+    })
+    .execute();
+  await db
+    .insertInto('users')
+    .values({
+      id: intruder.userId,
+      tenantId: world.tenantId,
+      name: 'Pemilik toko B',
+      status: 'active',
+      createdAt: 1_726_000_000_000n,
+    })
+    .execute();
+  await db
+    .insertInto('userStores')
+    .values({ userId: intruder.userId, storeId: OTHER_STORE, tenantId: world.tenantId })
+    .execute();
+  await db
+    .insertInto('userRoles')
+    .values({
+      tenantId: world.tenantId,
+      userId: intruder.userId,
+      roleId: id(7),
+      storeId: OTHER_STORE,
+    })
+    .execute();
+  const identity = await provenIdentity(db, intruder);
+  const builder = new ChainBuilder(intruder, serverCryptoPort);
+  await processPushBatch(productionDeps(), identity, [builder.genesis()]);
+
+  const tables = (
+    await sql<{ name: string }>`
+      SELECT table_name AS name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+    `.execute(db)
+  ).rows
+    .map((row) => row.name)
+    .filter((name) => !PUSH_BOOKKEEPING.has(name));
+  // Every row but the other store's own: what this store and the business hold.
+  const outsideB = async (): Promise<Map<string, Set<string>>> => {
+    const held = new Map<string, Set<string>>();
+    for (const table of tables) {
+      const rows = (
+        await sql<Record<string, unknown>>`SELECT * FROM ${sql.table(table)}`.execute(db)
+      ).rows;
+      held.set(
+        table,
+        new Set(
+          rows
+            .filter((row) => row.storeId !== OTHER_STORE)
+            .map((row) =>
+              JSON.stringify(row, (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v)),
+            ),
+        ),
+      );
+    }
+    return held;
+  };
+
+  // Each change of the journey, about this store's records, signed as B's owner in B.
+  const specs = journey(world).map((spec) => ({
+    ...spec,
+    storeId: spec.storeId === null ? null : OTHER_STORE,
+    userId: intruder.userId,
+  }));
+  const unitOf = resolveDeps({ forTenant: appForTenant }).opRegistry.unitOf;
+  const units = findUnits(
+    specs.map((spec) => ({
+      type: spec.type,
+      entityId: spec.entityId ?? '',
+      payload: spec.payload ?? {},
+    })),
+    unitOf,
+  );
+  const unitEnd = new Map(units.map((unit) => [unit.start, unit.end]));
+  const touched: string[] = [];
+  for (let start = 0; start < specs.length;) {
+    const end = unitEnd.get(start) ?? start;
+    const signed = specs.slice(start, end + 1).map((spec) => builder.append(spec));
+    const before = await outsideB();
+    await processPushBatch(productionDeps(), identity, signed);
+    const after = await outsideB();
+    for (const table of tables) {
+      if (SHARED_ACROSS_STORES.has(table)) continue;
+      const was = before.get(table)!;
+      const now = after.get(table)!;
+      if (was.size !== now.size || [...was].some((row) => !now.has(row)))
+        touched.push(`${signed.map((op) => op.type).join('+')} -> ${table}`);
+    }
+    start = end + 1;
+  }
+  expect(touched).toEqual([]);
+}, 300_000);

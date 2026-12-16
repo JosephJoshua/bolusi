@@ -89,7 +89,7 @@ const source = {
         CLOCK_AHEAD:
           'Jam di perangkat ini terlalu cepat. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
         CLOCK_BEHIND:
-          'Jam di perangkat ini tertinggal lebih dari sehari. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
+          'Tanggal dan jam di perangkat ini tertinggal. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
         NOT_ON_DEVICE: 'Perlu internet untuk membuka ini.',
         PIN_REFUSED: 'PIN Anda tidak diterima server.',
         HOME_STORE_ONLY: 'Ini hanya dapat dilakukan di perangkat toko itu sendiri.',
@@ -265,7 +265,7 @@ const source = {
       },
       bulk: {
         selected: '{count} dipilih',
-        clear: 'Batal pilih',
+        clear: 'Hapus pilihan',
         checkAll: 'Pilih semua',
         checkRow: 'Pilih {name}',
         refused: '{count} tidak dapat diubah:',
@@ -436,6 +436,8 @@ const source = {
       },
       staff: {
         loadFailed: 'Daftar karyawan belum dapat dimuat.',
+        offlineTitle: 'Belum terhubung internet',
+        offlineHint: 'Daftar karyawan muncul setelah HP ini terhubung internet.',
         title: 'Karyawan',
         add: 'Tambah karyawan',
         addTitle: 'Karyawan baru',
@@ -621,6 +623,8 @@ const source = {
       },
       limits: {
         loadFailed: 'Batas wewenang belum dapat dimuat.',
+        offlineTitle: 'Belum terhubung internet',
+        offlineHint: 'Batas wewenang muncul setelah HP ini terhubung internet.',
         title: 'Batas wewenang',
         settingsSummary: 'Diskon, pengembalian dana, bayar nanti, selisih stok, dan kasbon',
         formTitle: 'Batas {role}',
@@ -712,6 +716,8 @@ const source = {
       },
       roles: {
         loadFailed: 'Daftar jabatan belum dapat dimuat.',
+        offlineTitle: 'Belum terhubung internet',
+        offlineHint: 'Daftar jabatan muncul setelah HP ini terhubung internet.',
         title: 'Jabatan karyawan',
         settingsSummary: 'Atur hak setiap jabatan',
         intro: 'Pilih apa saja yang boleh dilakukan jabatan ini.',
@@ -858,6 +864,8 @@ const source = {
       },
       stores: {
         loadFailed: 'Daftar toko belum dapat dimuat.',
+        offlineTitle: 'Belum terhubung internet',
+        offlineHint: 'Daftar toko muncul setelah HP ini terhubung internet.',
         title: 'Toko & Gudang',
         settingsSummary: 'Tambah toko atau Gudang, dan ubah namanya',
         lead: 'Untuk menggunakan toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.',
@@ -904,6 +912,7 @@ const source = {
         neverSynced: 'belum pernah disinkronkan',
         blockedAt: 'diblokir {time}',
         blockedSection: 'Diblokir',
+        activeSection: 'Terdaftar',
         waitingSection: 'Menunggu persetujuan',
         attentionSection: 'Browser baru',
         requestDetail: 'Diminta {name} · {time}',
@@ -1287,7 +1296,7 @@ const source = {
           used: 'Sparepart terpakai',
           owed: 'Utang ke supplier',
           gudang: 'Utang toko ke Gudang',
-          profit: 'Laba rugi bulan ini',
+          profit: 'Laba rugi',
         },
         period: { today: 'Hari ini', week: 'Minggu ini', month: 'Bulan ini' },
         allStores: 'Semua toko',
@@ -1731,6 +1740,7 @@ const source = {
         explain:
           'HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.',
         explainPreparing: 'Jika koneksi terputus, proses dilanjutkan otomatis.',
+        explainInstalling: 'Jika koneksi terputus, unduhan dilanjutkan dari bagian terakhir.',
       },
       media: {
         failedTitle: 'Foto gagal dikirim',
@@ -1743,6 +1753,9 @@ const source = {
         mediaFailed: '{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.',
         rejectedExplain: 'Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.',
         rejectedBanner: '{count} perubahan ditolak.',
+        firstSyncInstalling: 'Langkah 2 dari 2 · Mengunduh dan memasang di komputer ini',
+        firstSyncExplain:
+          'Komputer ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.',
       },
       updateNeeded: {
         title: 'Perbarui aplikasi',
@@ -2005,7 +2018,7 @@ export const resources = {
           CLOCK_AHEAD:
             'This device’s clock is ahead. Turn on automatic date and time in settings, then try again.',
           CLOCK_BEHIND:
-            'This device’s clock is more than a day behind. Turn on automatic date and time in settings, then try again.',
+            'This device’s date and time are behind. Turn on automatic date and time in settings, then try again.',
           NOT_ON_DEVICE: 'Needs internet to open this.',
           PIN_REFUSED: 'The server did not accept your PIN.',
           HOME_STORE_ONLY: 'This can only be done on that store’s own devices.',
@@ -2356,6 +2369,8 @@ export const resources = {
         },
         staff: {
           loadFailed: 'The staff list could not be loaded.',
+          offlineTitle: 'Not connected to the internet',
+          offlineHint: 'The staff list shows once this phone is online.',
           title: 'Staff',
           add: 'Add staff',
           addTitle: 'New staff member',
@@ -2540,6 +2555,8 @@ export const resources = {
         },
         limits: {
           loadFailed: 'The limits could not be loaded.',
+          offlineTitle: 'Not connected to the internet',
+          offlineHint: 'The limits show once this phone is online.',
           title: 'Limits',
           settingsSummary: 'Discounts, refunds, pay later, stock loss and kasbon',
           formTitle: '{role} limits',
@@ -2630,6 +2647,8 @@ export const resources = {
         },
         roles: {
           loadFailed: 'The roles could not be loaded.',
+          offlineTitle: 'Not connected to the internet',
+          offlineHint: 'The roles show once this phone is online.',
           title: 'Staff roles',
           settingsSummary: 'Choose what each role can do',
           intro: 'Choose what this role can do.',
@@ -2775,6 +2794,8 @@ export const resources = {
         },
         stores: {
           loadFailed: 'The store list could not be loaded.',
+          offlineTitle: 'Not connected to the internet',
+          offlineHint: 'The stores show once this phone is online.',
           title: 'Stores & Gudang',
           settingsSummary: 'Add a store or Gudang, and rename them',
           lead: 'To use a new store, sign in as an owner on a new device, then pick that store.',
@@ -2821,6 +2842,7 @@ export const resources = {
           neverSynced: 'never synced',
           blockedAt: 'blocked {time}',
           blockedSection: 'Blocked',
+          activeSection: 'Registered',
           waitingSection: 'Waiting for approval',
           attentionSection: 'New browsers',
           requestDetail: 'Asked by {name} · {time}',
@@ -3200,7 +3222,7 @@ export const resources = {
             used: 'Parts used',
             owed: 'Owed to suppliers',
             gudang: 'Stores owe the Gudang',
-            profit: 'Profit and loss this month',
+            profit: 'Profit and loss',
           },
           period: { today: 'Today', week: 'This week', month: 'This month' },
           allStores: 'All stores',
@@ -3648,6 +3670,7 @@ export const resources = {
           explain:
             'A new phone downloads the store history. If it stops, it picks up where it left off.',
           explainPreparing: 'If the connection drops, it carries on by itself.',
+          explainInstalling: 'If the connection drops, the download picks up where it left off.',
         },
         media: {
           failedTitle: 'Photos didn’t send',
@@ -3663,6 +3686,9 @@ export const resources = {
           rejectedExplain: 'These changes didn’t count. Each one says why.',
           rejectedBanner:
             '{count, plural, one {# change was rejected by the server.} other {# changes were rejected by the server.}}',
+          firstSyncInstalling: 'Step 2 of 2 · Downloading and installing on this computer',
+          firstSyncExplain:
+            'A new computer downloads the store history. If it stops, it picks up where it left off.',
         },
         updateNeeded: {
           title: 'Update the app',

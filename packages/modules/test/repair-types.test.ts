@@ -314,6 +314,13 @@ describe('the warranty', () => {
     );
   });
 
+  test('on a screen the terms wrap whole, never "garansi" on one line and "30 hari" on the next', () => {
+    expect(warrantyLine(screen, null, true)).toBe('Ganti layar · garansi\u00A030\u00A0hari');
+    expect(
+      warrantyLine({ ...screen, item: 'x', label: 'Kena air', warrantyDays: 0 }, null, true),
+    ).toBe('Kena air · tanpa\u00A0garansi');
+  });
+
   test('records the terms the type had, or refuses one that is not offered', () => {
     const offered = [{ id: 'screen', label: null, warrantyDays: 30, needsVideo: false }];
     expect(recordRepairTypes(['screen'], offered)).toStrictEqual({

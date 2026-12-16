@@ -137,8 +137,9 @@ function worth(
 }
 
 /**
- * The amount this return takes off the sale, after the pieces already returned before it, at the
- * cash step in force at the store when it is returned.
+ * The amount this return takes off the sale, after what its earlier returns already gave back, at
+ * the cash step in force at the store when it is returned: a step changed between returns still
+ * gives back the whole total once every piece is back.
  */
 export function returnAmount(
   sale: {
@@ -158,7 +159,7 @@ export function returnAmount(
   if (pakets.length > 0) {
     return Math.max(0, worthWithPakets(sale.lines, pakets, sale.total, after, step) - refunded);
   }
-  return worth(sale.lines, sale.total, after, step) - worth(sale.lines, sale.total, before, step);
+  return Math.max(0, worth(sale.lines, sale.total, after, step) - refunded);
 }
 
 /**

@@ -68,6 +68,14 @@ async function memoryFiles(now = () => 1_000) {
   return sqliteFileStore(new sqlite3.oo1.DB(':memory:', 'c'), { now });
 }
 
+function contains(haystack: Uint8Array, needle: Uint8Array): boolean {
+  outer: for (let i = 0; i + needle.length <= haystack.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (haystack[i + j] !== needle[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
 describe('the file store', () => {
   test('writes, appends across pieces, and reads any range back', async () => {
     const files = await memoryFiles();
@@ -103,6 +111,23 @@ describe('the file store', () => {
     expect(() => files.size('media-cache/x.jpg')).toThrow();
     files.removeAll();
     expect(files.list('media-cache')).toEqual([]);
+  });
+
+  test('a removed photo leaves none of its bytes in the database', async () => {
+    const sqlite3 = await sqlite3InitModule();
+    const db = new sqlite3.oo1.DB(':memory:', 'c');
+    const files = sqliteFileStore(db);
+    const marker = new TextEncoder().encode('WEBCAM-CAPTURE-BYTES-0123456789');
+    const photo = new Uint8Array(300_000).fill(7);
+    photo.set(marker, 1_000);
+    photo.set(marker, 290_000);
+    files.write('media/one.jpg', photo);
+    files.write('media/two.jpg', photo);
+    expect(contains(sqlite3.capi.sqlite3_js_db_export(db), marker)).toBe(true);
+
+    files.remove('media/one.jpg');
+    files.removeAll();
+    expect(contains(sqlite3.capi.sqlite3_js_db_export(db), marker)).toBe(false);
   });
 
   test('a photo sealed in the browser reads back the same, as on the PC', async () => {

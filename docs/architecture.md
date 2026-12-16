@@ -102,8 +102,9 @@ behind adapters. Node tests do not establish native performance or correctness.
 - A change stamped more than 10 minutes ahead of the server clock is refused, so
   a wrong clock cannot win last-writer-wins. A device whose last sync found its
   clock that far ahead saves nothing until the clock is fixed. Nor does a device
-  whose clock reads more than a day before the server time it last saw, so work
-  cannot land silently on the wrong day.
+  whose clock reads before the server time it last saw by more than a day, or by
+  more than those 10 minutes on an earlier store day, so work cannot land
+  silently on the wrong day.
 - Old and new app versions share one tenant. A pulled change this build cannot fold
   (an unknown type, or a newer `schemaVersion`) stops the pull before its batch with
   `APP_UPDATE_REQUIRED`; the device keeps working and pushing, sync status asks for an
@@ -335,7 +336,11 @@ key.
   or moved, or the owner changed their roles or took rights from one of their
   roles: each a `staff_departures` row keeping those roles' rights then) is also
   kept whole, with the rest of its command, in `held_operations`
-  (`oplog/steps/departed.ts`). Owners who may deactivate staff there see it in
+  (`oplog/steps/departed.ts`). A later change of theirs from that device, made
+  before the change of role and refused by its rules while such work waits, may
+  build on it (a part taken for a repair whose start waits): it waits too, and is
+  judged again after it. Photos of held work go back on the device's upload queue
+  when it is taken in. Owners who may deactivate staff there see it in
   Perlu dicek and take in or turn down one person's changes from one device at
   one store together (`/v1/held-work`, an owner's decision, so the approval PIN on
   a shared device). A store visit's change is held at the store visited, and its

@@ -259,6 +259,14 @@ export interface Devices {
   tokenHash: string | null;
 }
 
+export interface GuessWindows {
+  count: number;
+  keyHash: string;
+  kind: string;
+  startedAt: Int8;
+  windowMs: Int8;
+}
+
 export interface HeldOperations {
   code: string | null;
   decidedAt: Int8 | null;
@@ -640,6 +648,7 @@ export interface MoneyEntries {
   documentKind: string | null;
   documentLabel: string | null;
   drawer: string | null;
+  expectedSeen: Int8 | null;
   firstCounted: Int8 | null;
   id: string;
   kind: string;
@@ -1877,6 +1886,7 @@ export interface DB {
   deviceAnomalies: DeviceAnomalies;
   deviceRequests: DeviceRequests;
   devices: Devices;
+  guessWindows: GuessWindows;
   heldOperations: HeldOperations;
   idempotencyKeys: IdempotencyKeys;
   identityAudit: IdentityAudit;

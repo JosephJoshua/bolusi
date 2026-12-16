@@ -60,7 +60,7 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
     'Dibayar setelah batal',
   );
   await expect(row).toContainText('K7Q-0007');
-  await expect(row).toContainText('Kasir belum dapat mengembalikannya.');
+  await expect(row).toContainText('kembalikan uangnya di servisan.');
   await shoot(page, 'phone-paid-after-cancel');
 });
 
@@ -454,7 +454,7 @@ test('an owner sees kasbon paid back after it was written off, and what the stor
   await expect(section).toContainText('Lebih bayar kasbon');
   // Budi paid 200.000 at the counter, offline, after his kasbon was written off.
   const row = page.getByTestId('attention.kasbonOverpaid.kr-over');
-  await expect(row).toContainText('Lebih Rp\u00a0200.000');
+  await expect(row).toContainText('Lebih\u00a0Rp\u00a0200.000');
   await expect(row).toContainText('Bayar kasbon Rp\u00a0200.000');
   await expect(row).toContainText('di Gaji');
   await row.scrollIntoViewIfNeeded();

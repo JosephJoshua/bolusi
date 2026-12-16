@@ -45,6 +45,13 @@ export const openingBonMoneyDocument: MoneyDocumentSource = {
     return (await bonQuery(db, lookup)) !== undefined;
   },
 
+  // Its charge comes off only with its cancel, which the server judged just before: a cancel refused
+  // because the bon was paid meanwhile leaves what is still owed in place.
+  async reducible(db, lookup) {
+    const bon = await bonQuery(db, lookup);
+    return bon !== undefined && bon.voidedAt !== null;
+  },
+
   // The customer's deposit may pay it, while it stands.
   async customer(db, lookup) {
     const bon = await bonQuery(db, lookup);

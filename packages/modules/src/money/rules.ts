@@ -67,6 +67,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'notChargeable',
     'chargeMismatch',
     'aboveCharged',
+    'notReducible',
     'aboveOwed',
     'accountNotUsable',
     'referenceRequired',
@@ -436,7 +437,16 @@ async function latestCount(
 ): Promise<LatestCount | null> {
   const row = await db
     .selectFrom('moneyEntries')
-    .select(['id', 'amount', 'reason', 'createdAt', 'createdBy', 'firstCounted', 'relatedEntryId'])
+    .select([
+      'id',
+      'amount',
+      'reason',
+      'createdAt',
+      'createdBy',
+      'firstCounted',
+      'relatedEntryId',
+      'expectedSeen',
+    ])
     .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_counted')
     .where((eb) =>
@@ -468,6 +478,7 @@ async function latestCount(
     firstCounted: row.firstCounted === null ? null : Number(row.firstCounted),
     checkedCount: row.relatedEntryId,
     difference: counted - (await countExpected(db, storeId, drawer, { id: row.id, createdAt })),
+    seenDifference: row.expectedSeen === null ? null : counted - Number(row.expectedSeen),
     settled: settled !== undefined,
   };
 }
@@ -849,27 +860,27 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
 }
 
 /**
- * What one person took out of a drawer between `from` and `before` for the owner and as store
- * costs together (`CASH_OUT_KINDS`), not counting cancelled ones: what a drawer's limit is held to
+ * What one person (or everyone) took out of a drawer between `from` and `before` for the owner and
+ * as store costs together (`CASH_OUT_KINDS`), not counting cancelled ones: what a drawer's limit is held to
  * over a store day.
  */
 export async function cashedOut(
   db: Db,
   storeId: string,
   move: {
-    readonly userId: string;
+    /** Whose cash-outs count; every person's when null. */
+    readonly userId: string | null;
     readonly drawer: string;
     readonly from: number;
     readonly before: number;
   },
 ): Promise<number> {
-  const row = await db
+  let query = db
     .selectFrom('moneyEntries')
     .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
     .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_moved')
     .where('subKind', 'in', CASH_OUT_KINDS)
-    .where('createdBy', '=', move.userId)
     .where('voidedBy', 'is', null)
     .where((eb) =>
       move.drawer === CASH_ACCOUNT
@@ -877,8 +888,9 @@ export async function cashedOut(
         : eb('drawer', '=', move.drawer),
     )
     .where('createdAt', '>=', move.from)
-    .where('createdAt', '<', move.before)
-    .executeTakeFirst();
+    .where('createdAt', '<', move.before);
+  if (move.userId !== null) query = query.where('createdBy', '=', move.userId);
+  const row = await query.executeTakeFirst();
   return Number(row?.total ?? 0);
 }
 
@@ -1246,7 +1258,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const { db } = ctx;
     const { document, amount } = payloadOf<{ document: MoneyDocument; amount: number }>(op);
     await requireFreshEntry(db, op);
-    await requireDocument(db, op, document);
+    const { source, lookup } = await requireDocument(db, op, document);
+    if (
+      source.reducible !== undefined &&
+      !(await source.reducible(db as unknown as Kysely<never>, lookup))
+    ) {
+      throw refuse('notReducible', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'document', issue: 'its charge is only taken off by its own cancel' },
+      });
+    }
     const store = storeOf(op);
     const charged = await documentTotal(db, store, document, 'charge_recorded');
     const reduced = await documentTotal(db, store, document, 'charge_reduced');
@@ -2141,14 +2162,19 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'document', issue: 'not a customer deposit' },
       });
     }
-    await requireDocument(db, op, document);
+    const { source, lookup } = await requireDocument(db, op, document);
+    // The same customer saved twice (two devices importing one sheet) still has one.
+    const same =
+      source.sameAs === undefined
+        ? [document.id]
+        : await source.sameAs(db as unknown as Kysely<never>, lookup);
     const standing = await db
       .selectFrom('moneyEntries')
       .select('id')
       .where('storeId', '=', storeOf(op))
       .where('kind', '=', 'deposit_opened')
       .where('documentKind', '=', document.kind)
-      .where('documentId', '=', document.id)
+      .where('documentId', 'in', same.length === 0 ? [document.id] : same)
       .where('voidedBy', 'is', null)
       .executeTakeFirst();
     if (standing !== undefined) {

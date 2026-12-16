@@ -68,6 +68,17 @@ export interface MoneyDocumentSource {
    * no deposit may (an anonymous sale, a cart before it is rung up, a servisan).
    */
   customer?(db: Kysely<never>, lookup: DocumentLookup): Promise<string | null>;
+  /**
+   * Whether its charge may be taken down now; absent for a kind whose charge always may. A bon from
+   * before Bolusi is only ever taken down by its own cancel, so its charge stands until that cancel
+   * does: a cancel refused on the server (paid meanwhile) leaves the debt as it was.
+   */
+  reducible?(db: Kysely<never>, lookup: DocumentLookup): Promise<boolean>;
+  /**
+   * Every document of this kind that is the same as this one, itself included: one customer saved
+   * twice by two devices offline (the same number). Absent for a kind that cannot be.
+   */
+  sameAs?(db: Kysely<never>, lookup: DocumentLookup): Promise<readonly string[]>;
 }
 
 /** The registered sources, by document kind. */

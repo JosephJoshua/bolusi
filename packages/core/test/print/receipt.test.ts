@@ -55,6 +55,35 @@ describe('receiptRows', () => {
     });
   });
 
+  test("a shop's name too long for one line goes on two, never cut", () => {
+    const rows = receiptRows(
+      { ...doc, header: { ...doc.header, name: 'Bolusi Servis dan Aksesoris HP Klasaman' } },
+      58,
+    );
+    expect(rows.slice(0, 2)).toEqual([
+      { kind: 'text', text: ' Bolusi Servis dan Aksesoris HP ', bold: true, tall: true },
+      { kind: 'text', text: '            Klasaman            ', bold: true, tall: true },
+    ]);
+  });
+
+  test('a count too long to sit beside its amount keeps its indent on its own line', () => {
+    const rows = receiptRows(
+      {
+        ...doc,
+        items: [
+          { name: 'LCD iPhone 15 Pro Max', detail: '3 x Rp 12.500.000', amount: 'Rp 37.500.000' },
+        ],
+      },
+      58,
+    );
+    const lines = rows.flatMap((row) => (row.kind === 'text' ? [row.text] : []));
+    const at = lines.indexOf('LCD iPhone 15 Pro Max'.padEnd(32));
+    expect(lines.slice(at + 1, at + 3)).toEqual([
+      '  3 x Rp 12.500.000             ',
+      '                   Rp 37.500.000',
+    ]);
+  });
+
   test('a long name wraps and the amount stays on the right', () => {
     const lines = receiptRows(doc, 58).flatMap((row) => (row.kind === 'text' ? [row.text] : []));
     expect(lines).toContain('Tempered glass 9D Samsung Galaxy');

@@ -1791,6 +1791,10 @@ export default function App(props: AppProps): React.JSX.Element {
         onTyped={scanning.onTyped}
         refused={scanning.refused}
         digits={scanning.digits}
+        readText={scanning.readText}
+        readTextLabel={scanning.readTextLabel}
+        reading={scanning.reading}
+        textMissing={scanning.textMissing}
       />
     ) : filming !== null ? (
       <VideoScreen
@@ -2471,6 +2475,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         controls={props.assistant}
                         useVoiceRecorder={props.useVoiceRecorder}
                         summaryDay={summaryOpen?.day}
+                        offline={props.sync.isOffline}
                         onClose={() => {
                           setSummaryOpen(null);
                           setRoute('home');

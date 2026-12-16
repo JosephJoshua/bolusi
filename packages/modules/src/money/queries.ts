@@ -355,6 +355,8 @@ export interface CashCountRow {
   readonly firstCounted: number | null;
   /** The blind count saved at its check that this one follows; null for any other count. */
   readonly checkedCount: string | null;
+  /** What the drawer should have held as the counting device knew it; null before it was kept. */
+  readonly expectedSeen: number | null;
 }
 
 export interface CashDrawer {
@@ -462,6 +464,7 @@ async function cashDrawerHandler(
       settled,
       firstCounted: count.firstCounted === null ? null : Number(count.firstCounted),
       checkedCount: count.relatedEntryId,
+      expectedSeen: count.expectedSeen === null ? null : Number(count.expectedSeen),
     });
   }
   return {
@@ -503,6 +506,28 @@ export const cashedOutTodayQuery = {
       from: day.start,
       before: day.end,
     });
+    return { rows: [{ total }], nextCursor: null };
+  },
+} as const;
+
+/**
+ * What everyone took out of a drawer between `from` and `before`, for the owner and as costs: what
+ * an approver reads beside a cash-out they are asked for. Null for a drawer the reader does not use,
+ * whose records are not theirs to read.
+ */
+export const drawerCashedOutQuery = {
+  name: 'drawerCashedOut',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({ drawer: z.string().min(1), from: zMsEpoch, before: zMsEpoch }).strict(),
+  handler: async (
+    input: { readonly drawer: string; readonly from: number; readonly before: number },
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly total: number | null }>> => {
+    const drawers = (await drawersHandler({ includeInactive: true }, qctx)).rows;
+    const usable = drawers.find((row) => row.ref === input.drawer)?.usable ?? false;
+    const total = usable
+      ? await cashedOut(qctx.db, storeOf(qctx), { userId: null, ...input })
+      : null;
     return { rows: [{ total }], nextCursor: null };
   },
 } as const;

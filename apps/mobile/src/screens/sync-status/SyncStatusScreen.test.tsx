@@ -470,7 +470,7 @@ describe('a new device in its first sync', () => {
     expect(textsIn(preparing.get('ui.syncChip.progress')).join('')).toBe('20%');
     const installing = renderSync({ ...setup, firstSync: { stage: 'installing', percent: 40 } });
     expect(textsIn(installing.get('sync-first-sync')).join('')).toContain(
-      t('sync.firstSync.installing') + t('sync.firstSync.explain'),
+      t('sync.firstSync.installing') + t('sync.firstSync.explainInstalling'),
     );
     expect(textsIn(installing.get('ui.syncChip.progress')).join('')).toBe('70%');
   });

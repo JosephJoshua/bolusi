@@ -5,7 +5,15 @@ import { DomainError } from '@bolusi/core';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_SERVICES } from '../inventory/demo-services.js';
-import { DAY_MS, DEFAULT_BON_DAYS, DEFAULT_CASH_ROUNDING, SALES_PERMISSION } from './constants.js';
+import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
+import {
+  DAY_MS,
+  DEFAULT_BON_DAYS,
+  DEFAULT_CASH_ROUNDING,
+  OPENING_BON_DOCUMENT_KIND,
+  SALES_DOCUMENT_KIND,
+  SALES_PERMISSION,
+} from './constants.js';
 import { learnedItems, orderWordKey } from './order-words.js';
 import { SALES_REFUSALS } from './rules.js';
 import { paketSaving, paketsSaving, type PaketItem, type SalePaket } from './paket.js';
@@ -692,6 +700,29 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                     updatedAt: null,
                   },
                 ],
+          nextCursor: null,
+        });
+      }
+      if (name === 'customerBons') {
+        const customerId = String(input['customerId']);
+        return Promise.resolve({
+          rows: [
+            ...sold
+              .filter((sale) => sale.customerId === customerId)
+              .map((sale) => ({
+                documentKind: SALES_DOCUMENT_KIND,
+                documentId: sale.id,
+                dueOn: null,
+              })),
+            ...openingBons
+              .filter((bon) => bon.customerId === customerId)
+              .map((bon) => ({
+                documentKind: OPENING_BON_DOCUMENT_KIND,
+                documentId: bon.id,
+                dueOn: bon.dueOn,
+              })),
+            { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: customerId, dueOn: null },
+          ],
           nextCursor: null,
         });
       }

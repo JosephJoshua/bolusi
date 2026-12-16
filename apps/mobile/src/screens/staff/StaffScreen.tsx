@@ -16,6 +16,7 @@ import {
   type StaffDraft,
   type StaffMember,
   type UnsyncedDevice,
+  staffAdminFailure,
 } from '@bolusi/core';
 import type { WebLoginControls } from '@bolusi/device/bootstrap/staff';
 import { t } from '@bolusi/i18n';
@@ -74,7 +75,7 @@ export interface StaffScreenProps {
 
 type Loaded =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'error' }
+  | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly directory: StaffDirectory };
 
 export function StaffScreen({
@@ -101,8 +102,8 @@ export function StaffScreen({
       const directory = await latestLoad();
       setLoaded({ kind: 'ready', directory });
       return directory;
-    } catch {
-      setLoaded({ kind: 'error' });
+    } catch (error) {
+      setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
       return null;
     }
   }, [latestLoad]);
@@ -292,9 +293,18 @@ export function StaffScreen({
         ? {
             kind: 'error',
             error: {
-              title: t('auth.staff.loadFailed'),
-              errorCode: 'UNEXPECTED',
-              detailsLabel: t('core.status.supportDetails'),
+              // No connection says so as the screen opens, not as a fault to report.
+              ...(loaded.kind === 'error' && loaded.offline
+                ? {
+                    title: t('auth.staff.offlineTitle'),
+                    hint: t('auth.staff.offlineHint'),
+                    offline: true,
+                  }
+                : {
+                    title: t('auth.staff.loadFailed'),
+                    errorCode: 'UNEXPECTED',
+                    detailsLabel: t('core.status.supportDetails'),
+                  }),
               retryLabel: t('core.action.retry'),
               onRetry: () => void reload(),
             },

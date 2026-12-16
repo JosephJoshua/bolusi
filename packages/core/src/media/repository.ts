@@ -171,6 +171,18 @@ export async function releaseRefusedOpMedia<DB>(
 }
 
 /**
+ * `uploading → pending` for an item a refusal released mid-upload (03 §4 `recover`): nothing is
+ * sending it any more. Unattached, it is not drained; if the owner takes the refused op in after all
+ * and its captures are attached again, it goes up from the start like any pending item.
+ */
+export async function markReleased<DB>(db: Kysely<DB>, id: string): Promise<void> {
+  await sql`
+    UPDATE media_items SET upload_status = 'pending'
+    WHERE id = ${id} AND upload_status = 'uploading'
+  `.execute(db);
+}
+
+/**
  * Whether `id` is still upload work: attached and not yet uploaded. A pass selects its items up
  * front, so a refusal can release one (`releaseRefusedOpMedia`) while the pass is still running;
  * the drain asks again before it sends the item and before it completes it.

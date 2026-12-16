@@ -51,6 +51,8 @@ export function FigureCard({
       <Text style={[styles.total, figure.totalDanger === true && styles.danger]}>
         {figure.totalText}
       </Text>
+      {/* The days it counts, right under the total they date: its own line, the full width. */}
+      <Text style={styles.figureMeta}>{figure.meta}</Text>
       {comparison === null ? null : (
         <Text style={styles.comparison} testID={`assistant-comparison-${figure.key}`}>
           {comparison}
@@ -66,8 +68,6 @@ export function FigureCard({
       )}
       {asideAction}
       {figure.filter === null ? null : <Text style={styles.filter}>{figure.filter}</Text>}
-      {/* Its own line, the full width, so the period and stores never squeeze the title. */}
-      <Text style={styles.figureMeta}>{figure.meta}</Text>
       {figure.days === null ? null : (
         <View style={styles.days}>
           <TrendChart

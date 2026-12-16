@@ -64,9 +64,10 @@ export function imeiInvalid(text: string): boolean {
  */
 export function imeisIn(text: string): string[] {
   const found: string[] = [];
-  // Digits grouped by spaces or dashes (`35 678910 445566 0`) are one IMEI, and a label's own digit
-  // can sit next to it (`IMEI1 356…`): every stretch of whole groups that makes 15 digits is tried.
-  for (const run of text.match(/\d[\d\s-]*\d/g) ?? []) {
+  // Digits grouped by spaces or dashes (`35 678910 445566 0`) are one IMEI: every stretch of whole
+  // groups that makes 15 digits is tried. A label's own digit (`IMEI1 35 678910 …`) is part of the
+  // label's word, so a run never starts on digits glued to letters.
+  for (const [, run = ''] of text.matchAll(/(?:^|[^A-Za-z\d])(\d[\d\s-]*\d)/g)) {
     const groups = run.split(/[\s-]+/);
     for (let start = 0; start < groups.length; start += 1) {
       let digits = '';
@@ -79,6 +80,44 @@ export function imeisIn(text: string): string[] {
     }
   }
   return found;
+}
+
+/** Letters text recognition reads in place of a digit on a printed label. */
+const LOOKALIKE_DIGITS: Readonly<Record<string, string>> = {
+  O: '0',
+  o: '0',
+  Q: '0',
+  D: '0',
+  I: '1',
+  l: '1',
+  '|': '1',
+  S: '5',
+  B: '8',
+};
+
+/**
+ * Every IMEI in text read off a box or a *#06# screen by the camera, line by line from the top, so
+ * IMEI 1 comes before IMEI 2 and digits on two lines are never joined into one. A word holding at
+ * least 8 digits has its look-alike letters read as digits (`35l23456789O123`); a label such as
+ * "IMEI" never does. The Luhn check still decides, so a misread digit fills no wrong IMEI. Numbers on
+ * a line labelled IMEI (or under one) come first: a box's other 15-digit runs pass Luhn 1 time in 10.
+ */
+export function imeisInPrint(lines: readonly string[]): string[] {
+  const labelled: string[] = [];
+  const other: string[] = [];
+  lines.forEach((line, index) => {
+    // A label and its slot number (`IMEI 1`, `IMEI2`) go first, so the slot never joins the IMEI.
+    const fixed = line
+      .replace(/(?:IMEI|MEID)\s*(?:\d(?!\d))?/gi, ' ')
+      .replace(/[^\s:;,/=]+/g, (word) =>
+        (word.match(/\d/g)?.length ?? 0) < 8
+          ? word
+          : word.replace(/[OoQDIl|SB]/g, (letter) => LOOKALIKE_DIGITS[letter] ?? letter),
+      );
+    const isLabelled = [line, lines[index - 1] ?? ''].some((text) => /IMEI|MEID/i.test(text));
+    for (const imei of imeisIn(fixed)) (isLabelled ? labelled : other).push(imei);
+  });
+  return [...labelled, ...other].filter((imei, index, all) => all.indexOf(imei) === index);
 }
 
 /**

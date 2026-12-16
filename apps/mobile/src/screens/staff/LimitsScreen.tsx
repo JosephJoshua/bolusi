@@ -63,7 +63,7 @@ export interface LimitsScreenProps {
 
 type Loaded =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'error' }
+  | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly roles: readonly LimitRole[] };
 
 export function LimitsScreen({
@@ -81,8 +81,8 @@ export function LimitsScreen({
   const reload = useCallback(async (): Promise<void> => {
     try {
       setLoaded({ kind: 'ready', roles: limitRoles(await latestLoad(), actor) });
-    } catch {
-      setLoaded({ kind: 'error' });
+    } catch (error) {
+      setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
     }
   }, [latestLoad, actor]);
   useEffect(() => {
@@ -143,9 +143,18 @@ export function LimitsScreen({
         ? {
             kind: 'error',
             error: {
-              title: t('auth.limits.loadFailed'),
-              errorCode: 'UNEXPECTED',
-              detailsLabel: t('core.status.supportDetails'),
+              // No connection says so as the screen opens, not as a fault to report.
+              ...(loaded.kind === 'error' && loaded.offline
+                ? {
+                    title: t('auth.limits.offlineTitle'),
+                    hint: t('auth.limits.offlineHint'),
+                    offline: true,
+                  }
+                : {
+                    title: t('auth.limits.loadFailed'),
+                    errorCode: 'UNEXPECTED',
+                    detailsLabel: t('core.status.supportDetails'),
+                  }),
               retryLabel: t('core.action.retry'),
               onRetry: () => void reload(),
             },
@@ -179,6 +188,7 @@ export function LimitsScreen({
           renderRow={(role) => (
             <ListRow
               primaryText={roleName(role)}
+              emphasis
               secondaryText={limitsSummary(role.limits)}
               onPress={() => {
                 setNotice(null);

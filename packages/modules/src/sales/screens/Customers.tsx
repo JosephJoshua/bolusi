@@ -78,6 +78,7 @@ import {
   useCustomerBill,
   useCustomerMoneyRuntime,
   useCustomerOwed,
+  type CustomerDebt,
 } from '../customer-owed.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
@@ -87,7 +88,6 @@ import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
-import type { NamedBalance } from '../../money/kas.js';
 
 export interface CustomersSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -128,7 +128,7 @@ type Shown =
     };
 
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
-const NO_OWED: readonly NamedBalance[] = [];
+const NO_OWED: readonly CustomerDebt[] = [];
 
 export function CustomersSurface({
   chrome,
@@ -602,7 +602,7 @@ function CustomerBody({
   readonly onBon: () => void;
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
-  readonly owedRows: readonly NamedBalance[];
+  readonly owedRows: readonly CustomerDebt[];
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
@@ -682,26 +682,34 @@ function CustomerBody({
           <Fact
             label={tsales('sales.deposit.label')}
             value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
-            wide
-            testID={`${testID}.deposit`}
-          >
-            {/* Two actions do not fit on the label's line at a large font: they wrap under the amount. */}
-            <View style={styles.depositActions}>
-              {row.deposit > 0 && deposits.giveBack ? (
+            // Taking more sits beside the label, as "Ubah" does; giving it back goes under the amount.
+            action={
+              deposits.take ? (
                 <TextButton
-                  label={tsales('sales.deposit.giveBack')}
-                  onPress={onDepositBack}
-                  testID={`${testID}.deposit.back`}
-                />
-              ) : null}
-              {deposits.take ? (
-                <TextButton
-                  label={tsales(row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take')}
+                  label={tsales(
+                    row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort',
+                  )}
+                  accessibilityLabel={tsales(
+                    row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
+                  )}
                   onPress={onDepositTake}
                   testID={`${testID}.deposit.take`}
                 />
-              ) : null}
-            </View>
+              ) : undefined
+            }
+            wide
+            testID={`${testID}.deposit`}
+          >
+            {row.deposit > 0 && deposits.giveBack ? (
+              <View style={styles.depositActions}>
+                <TextButton
+                  label={tsales('sales.deposit.giveBack')}
+                  onPress={onDepositBack}
+                  edge="start"
+                  testID={`${testID}.deposit.back`}
+                />
+              </View>
+            ) : null}
           </Fact>
         ) : null}
       </FactGrid>
@@ -939,7 +947,7 @@ function TermsStep({
             {tsales('sales.refusal.needsPhone')}
           </Text>
         ) : null}
-        <Rows>
+        <Rows style={styles.bleed}>
           {categories.map((category) => (
             <ListRow
               key={category.id}
@@ -1006,6 +1014,8 @@ function TermsStep({
 }
 
 const styles = StyleSheet.create({
+  // Choice rows reach through the gutter, so their text sits on the column's edge.
+  bleed: { marginHorizontal: -space.lg },
   owedAside: { alignItems: 'flex-end' },
   owedLabel: { ...type.caption, color: color.textMuted },
   body: { gap: space.lg },
@@ -1017,11 +1027,6 @@ const styles = StyleSheet.create({
   fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
   warning: { ...type.caption, color: color.warning, marginTop: space.xs },
-  depositActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: space.lg,
-    marginTop: space.xs,
-  },
+  depositActions: { flexDirection: 'row', marginTop: space.xs },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

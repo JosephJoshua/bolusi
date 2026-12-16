@@ -363,6 +363,35 @@ describe('a nota owed from before Bolusi', () => {
     );
     await h.purchasing('voidBill', { billId, reason: 'Salah jumlah' }, h.ownerId);
     expect(await bill(h, billId)).toMatchObject({ status: 'void', balance: 0 });
+    // The same supplier added again on another device has the same nota owed once.
+    const nota = (await opening(h, supplierId)).billId;
+    await h.purchasing(
+      'editSupplier',
+      { supplierId, name: 'Sumber Jaya', phone: null, note: null, archived: true },
+      h.storeOwnerId,
+    );
+    const again = await addSupplier(h, 'Sumber Jaya');
+    await expectRefused(opening(h, again), 'VALIDATION_FAILED');
+    await h.purchasing('voidBill', { billId: nota, reason: 'Salah jumlah' }, h.ownerId);
+    await opening(h, again);
+    // Once something was paid on one, it stands: a payment from another device keeps it owed.
+    const { billId: paidOn } = (await h.purchasing(
+      'recordOpeningBill',
+      {
+        supplierId: again,
+        supplierRef: 'LAMA-8',
+        billedOn: BILLED_ON,
+        dueOn: null,
+        amount: 300_000,
+        note: null,
+      },
+      h.ownerId,
+    )) as { billId: string };
+    await pay(h, { supplierId: again, billId: paidOn, amount: 100_000, source: 'owner' });
+    await expectRefused(
+      h.purchasing('voidBill', { billId: paidOn, reason: 'Salah jumlah' }, h.ownerId),
+      'INVALID_TRANSITION',
+    );
   });
 
   test('the server refuses an edit that would give it parts', async () => {

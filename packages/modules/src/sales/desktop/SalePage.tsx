@@ -249,8 +249,8 @@ export function SalePage({
                   >
                     <colgroup>
                       <col />
-                      <col className="w-[96px]" />
-                      <col className="w-[140px]" />
+                      <col className="w-[72px]" />
+                      <col className="w-[128px]" />
                       <col className="w-[52px]" />
                     </colgroup>
                     <thead>

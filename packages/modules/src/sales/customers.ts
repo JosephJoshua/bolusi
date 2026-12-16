@@ -6,17 +6,18 @@
 //   when they last came; the screens search, sort and page it on the device.
 // - `customer`: one customer with the terms they buy at and who last changed their details.
 // - `customerSales`: what one customer bought here, newest first.
+// - `customerBons`: the money documents a customer can owe on besides servisan, for their debts.
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
 import { zUuid } from '@bolusi/schemas';
 
-import { SYSTEM_ACCOUNT } from '../money/constants.js';
+import { DEPOSIT_DOCUMENT_KIND, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
-import { SALES_PERMISSION } from './constants.js';
+import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
 import { customerTermsHandler, type CustomerTermsRow } from './queries.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -278,4 +279,60 @@ export const customerSalesQuery = {
   permission: SALES_PERMISSION.read,
   input: customerSalesInput,
   handler: customerSalesHandler,
+} as const;
+
+export interface CustomerBonRow {
+  readonly documentKind: string;
+  readonly documentId: string;
+  /** A bon from before Bolusi falls due on the day the owner set; null for the others. */
+  readonly dueOn: number | null;
+}
+
+/**
+ * The money documents a customer of this store can owe on outside servisan: each of their sales
+ * (bon), each bon from before Bolusi, and their Titipan (owed once two phones offline spent past
+ * it). Kas's open balances are kept to these for their page and for "Lunasi bon".
+ */
+async function customerBonsHandler(
+  input: z.output<typeof customerSalesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<CustomerBonRow>> {
+  const storeId = qctx.storeId ?? '';
+  const sales = await qctx.db
+    .selectFrom('salesSales')
+    .select('id')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', storeId)
+    .where('customerId', '=', input.customerId)
+    .execute();
+  const opening = await qctx.db
+    .selectFrom('salesOpeningBons')
+    .select(['id', 'dueOn'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', storeId)
+    .where('customerId', '=', input.customerId)
+    .execute();
+  return {
+    rows: [
+      ...sales.map((sale) => ({
+        documentKind: SALES_DOCUMENT_KIND,
+        documentId: sale.id,
+        dueOn: null,
+      })),
+      ...opening.map((bon) => ({
+        documentKind: OPENING_BON_DOCUMENT_KIND,
+        documentId: bon.id,
+        dueOn: Number(bon.dueOn),
+      })),
+      { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: input.customerId, dueOn: null },
+    ],
+    nextCursor: null,
+  };
+}
+
+export const customerBonsQuery = {
+  name: 'customerBons',
+  permission: SALES_PERMISSION.read,
+  input: customerSalesInput,
+  handler: customerBonsHandler,
 } as const;

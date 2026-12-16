@@ -7,6 +7,7 @@
 import {
   PPH_FINAL_PERMILLE,
   PPH_FREE_OMZET,
+  monthAfter,
   monthEnd,
   monthStart,
   paysFinal,
@@ -114,9 +115,22 @@ export async function taxReport(
   // A closed month's row stays as it was closed (months.ts): a later change to the settings or a
   // late record changes the first open month, never a month already reported.
   const kept = new Map<string, readonly (number | null)[]>();
-  for (const close of await standingCloses(db)) {
+  const closes = await standingCloses(db);
+  for (const close of closes) {
     const row = close.figures[ALL_STORES]?.tax?.[0]?.rows.find((one) => one.key === close.month);
     if (row !== undefined) kept.set(close.month, row.values);
+  }
+  // A record that reached a closed month after it closed is omzet all the same: the first open
+  // month carries what the closed months hold now beyond what they were closed with, as Laba rugi
+  // carries it as Koreksi bulan lalu.
+  const lastClose = closes.at(-1);
+  const firstOpen = lastClose === undefined ? null : monthAfter(lastClose.month);
+  let late = 0;
+  if (firstOpen !== null && firstOpen.startsWith(String(year))) {
+    for (const [month, values] of kept) {
+      const live = await omzetOf(db, allStores, periodsOf(monthStart(month), monthEnd(month)).now);
+      late += live - Number(values[0] ?? 0);
+    }
   }
   for (let number = 1; number <= last; number += 1) {
     const month = `${String(year)}-${String(number).padStart(2, '0')}`;
@@ -124,7 +138,8 @@ export async function taxReport(
     const closed = kept.get(month);
     const omzet =
       closed === undefined
-        ? await omzetOf(db, allStores, periodsOf(monthStart(month), end).now)
+        ? (await omzetOf(db, allStores, periodsOf(monthStart(month), end).now)) +
+          (month === firstOpen ? late : 0)
         : Number(closed[0] ?? 0);
     const after = before + omzet;
     // What of the year so far is past the free part, less what was already past it.

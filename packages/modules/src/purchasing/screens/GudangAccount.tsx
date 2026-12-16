@@ -131,7 +131,6 @@ export function GudangAccount({
           <Text style={styles.balance} testID={`${testID}.standing`}>
             {gudangStandingText(row)}
           </Text>
-          <Text style={styles.meta}>{tp('purchasing.gudang.about')}</Text>
           <View style={styles.totals}>
             <AmountRow
               label={tp('purchasing.gudang.received')}

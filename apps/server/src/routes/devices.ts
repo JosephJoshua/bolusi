@@ -244,7 +244,7 @@ export function createDevicesRouter(deps: ServerDeps) {
                 // §9: 20 enrollments / tenant / day. Charged only once the caller is authorised, so a
                 // session that may not enrol cannot burn the tenant's budget with refused calls.
                 enforce(
-                  deps.identityRateStore.hit(
+                  await deps.identityRateStore.hit(
                     `enroll:${tenantId}`,
                     IDENTITY_LIMITS.enrollPerTenantDay.limit,
                     IDENTITY_LIMITS.enrollPerTenantDay.windowMs,
@@ -282,7 +282,7 @@ export function createDevicesRouter(deps: ServerDeps) {
                   // exists to bound how fast a control session can tear down a store's fleet; a second
                   // door into the same action has to charge the same meter or the cap is decorative.
                   enforce(
-                    deps.identityRateStore.hit(
+                    await deps.identityRateStore.hit(
                       `revoke:${tenantId}`,
                       IDENTITY_LIMITS.revokePerTenantHour.limit,
                       IDENTITY_LIMITS.revokePerTenantHour.windowMs,
@@ -355,7 +355,7 @@ export function createDevicesRouter(deps: ServerDeps) {
           if (device.storeId === null) throw new ApiError('INTERNAL'); // system device has no bundle
           const t = deps.now();
           enforce(
-            deps.identityRateStore.hit(
+            await deps.identityRateStore.hit(
               `bundle:${device.deviceId}`,
               IDENTITY_LIMITS.bundlePerDeviceHour.limit,
               IDENTITY_LIMITS.bundlePerDeviceHour.windowMs,
@@ -502,7 +502,7 @@ export function createDevicesRouter(deps: ServerDeps) {
             // §9: 20 revocations / tenant / hour, charged only after authorisation: a stolen device
             // sending refused revokes must not spend the budget the owner needs to revoke it.
             enforce(
-              deps.identityRateStore.hit(
+              await deps.identityRateStore.hit(
                 `revoke:${tenantId}`,
                 IDENTITY_LIMITS.revokePerTenantHour.limit,
                 IDENTITY_LIMITS.revokePerTenantHour.windowMs,

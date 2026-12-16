@@ -495,7 +495,7 @@
     },
     "action": {
       "receive": "Receive",
-      "settle": "Record what did not arrive",
+      "settle": "Record shortage",
       "settleOver": "Settle this transfer",
       "cancel": "Cancel transfer",
       "more": "More"
@@ -657,7 +657,7 @@
       "reviewHint": "Compare the counts with stock on record."
     },
     "sheet": {
-      "search": "Search name or code",
+      "search": "Search items",
       "filter": {
         "all": "All",
         "uncounted": "Not counted",
@@ -1046,7 +1046,7 @@
     "by": "Expected {date}",
     "daysBad": "Enter 0 to {max} days.",
     "edit": "Edit",
-    "add": "Add shipping info",
+    "add": "Add info",
     "title": "Shipping info",
     "arrival": "Expected arrival",
     "none": "Not known",

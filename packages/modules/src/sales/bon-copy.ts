@@ -1,5 +1,5 @@
 // The lines under the cart's bon switch, the same on the phone and the PC.
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, joinFactsWhole } from '@bolusi/i18n';
 
 import { tsales } from './i18n.js';
 
@@ -11,7 +11,8 @@ export function bonTermsLine(bon: {
   readonly owed: number;
   readonly room: number | null;
 }): string {
-  return [
+  // Each fact kept whole, so a narrow line wraps between them, never inside "Sisa Rp 1.650.000".
+  return joinFactsWhole([
     tsales('sales.bon.limit', { amount: formatMoney(bon.limit) }),
     ...(bon.owed > 0
       ? [
@@ -19,5 +20,5 @@ export function bonTermsLine(bon: {
           tsales('sales.bon.room', { amount: formatMoney(bon.room ?? 0) }),
         ]
       : []),
-  ].join(' · ');
+  ]);
 }

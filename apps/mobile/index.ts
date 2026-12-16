@@ -309,9 +309,10 @@ function createSync(
   app: Bootstrapped,
   onBundleRefreshed?: () => void | Promise<void>,
   onBundleChecked?: () => void | Promise<void>,
+  onMediaRequeued?: () => void,
 ): SyncClient | null {
   foregroundApp = app;
-  return buildSync(app, { background: true, onBundleRefreshed, onBundleChecked });
+  return buildSync(app, { background: true, onBundleRefreshed, onBundleChecked, onMediaRequeued });
 }
 
 /** `background: false` builds a client for one headless pass: the host drives it directly. */
@@ -321,11 +322,12 @@ function buildSync(
     readonly background: boolean;
     readonly onBundleRefreshed?: (() => void | Promise<void>) | undefined;
     readonly onBundleChecked?: (() => void | Promise<void>) | undefined;
+    readonly onMediaRequeued?: (() => void) | undefined;
   },
 ): SyncClient | null {
   if (app.deviceId === null) return null;
   const keystore = new SecureStoreKeyStore();
-  const { onBundleRefreshed, onBundleChecked } = options;
+  const { onBundleRefreshed, onBundleChecked, onMediaRequeued } = options;
   return createSyncClientForApp(app, {
     baseUrl: apiBaseUrl(),
     deviceId: app.deviceId,
@@ -339,6 +341,7 @@ function buildSync(
       : {}),
     ...(onBundleRefreshed === undefined ? {} : { onBundleRefreshed }),
     ...(onBundleChecked === undefined ? {} : { onBundleChecked }),
+    ...(onMediaRequeued === undefined ? {} : { onMediaRequeued }),
   });
 }
 

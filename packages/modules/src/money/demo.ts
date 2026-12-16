@@ -450,6 +450,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             .reduce((sum, e) => sum + e.amount, 0),
           firstCounted: count.firstCounted,
           checkedCount: count.relatedEntryId,
+          expectedSeen: null,
         };
       });
     return { expected: cashNow(ref), counts };
@@ -626,6 +627,21 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                 inDrawer(e) === input['drawer'] &&
                 e.voidedBy === null &&
                 e.createdAt >= from,
+            )
+            .reduce((sum, e) => sum + e.amount, 0);
+          return page([{ total }]);
+        }
+        case 'drawerCashedOut': {
+          const total = entries
+            .filter(
+              (e) =>
+                e.kind === 'cash_moved' &&
+                e.subKind !== null &&
+                isCashOut(e.subKind) &&
+                inDrawer(e) === input['drawer'] &&
+                e.voidedBy === null &&
+                e.createdAt >= Number(input['from']) &&
+                e.createdAt < Number(input['before']),
             )
             .reduce((sum, e) => sum + e.amount, 0);
           return page([{ total }]);

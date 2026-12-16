@@ -63,7 +63,8 @@
     "banner": "Setting up store data ({percent}%). You can keep working.",
     "chip": "Setting up store data {percent}%",
     "explain": "A new phone downloads the store history. If it stops, it picks up where it left off.",
-    "explainPreparing": "If the connection drops, it carries on by itself."
+    "explainPreparing": "If the connection drops, it carries on by itself.",
+    "explainInstalling": "If the connection drops, the download picks up where it left off."
   },
   "media": {
     "failedTitle": "Photos didn’t send",
@@ -75,7 +76,9 @@
     "offline": "Changes are saved on this computer and synced when it is online.",
     "mediaFailed": "{count, plural, one {# photo couldn’t be sent. It’s safe on this computer.} other {# photos couldn’t be sent. They’re safe on this computer.}}",
     "rejectedExplain": "These changes didn’t count. Each one says why.",
-    "rejectedBanner": "{count, plural, one {# change was rejected by the server.} other {# changes were rejected by the server.}}"
+    "rejectedBanner": "{count, plural, one {# change was rejected by the server.} other {# changes were rejected by the server.}}",
+    "firstSyncInstalling": "Step 2 of 2 · Downloading and installing on this computer",
+    "firstSyncExplain": "A new computer downloads the store history. If it stops, it picks up where it left off."
   },
   "updateNeeded": {
     "title": "Update the app",

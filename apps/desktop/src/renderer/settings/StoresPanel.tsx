@@ -33,12 +33,12 @@ import {
   StatePanel,
   TextField,
 } from '@bolusi/ui-web';
-import { CircleAlert, MapPin, Plus } from 'lucide-react';
+import { CircleAlert, MapPin, Plus, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Loaded =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'error' }
+  | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly business: BusinessStores };
 
 /** Which dialog is open: a new store, or one store's new name. */
@@ -56,8 +56,8 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
   const reload = useCallback(async (): Promise<void> => {
     try {
       setLoaded({ kind: 'ready', business: await latest.current.loadStores() });
-    } catch {
-      setLoaded({ kind: 'error' });
+    } catch (error: unknown) {
+      setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
     }
   }, []);
   useEffect(() => {
@@ -102,9 +102,15 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
         </div>
       ) : business === null ? (
         <StatePanel
-          icon={CircleAlert}
-          tone="danger"
-          title={t('auth.stores.loadFailed')}
+          // No connection says so as the page opens, not as a fault.
+          {...(loaded.kind === 'error' && loaded.offline
+            ? {
+                icon: WifiOff,
+                tone: 'neutral' as const,
+                title: t('auth.stores.offlineTitle'),
+                hint: t('auth.pc.settings.staffOffline'),
+              }
+            : { icon: CircleAlert, tone: 'danger' as const, title: t('auth.stores.loadFailed') })}
           action={
             <Button
               label={t('core.action.retry')}

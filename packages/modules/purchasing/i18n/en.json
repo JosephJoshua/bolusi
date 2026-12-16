@@ -49,6 +49,7 @@
     "notaUsed": "This supplier’s nota is already recorded on another bill.",
     "openingBillFixed": "A debt from before Bolusi cannot be changed. Cancel it, then record it again.",
     "openingBillOwners": "Only an owner can cancel a debt from before Bolusi.",
+    "openingBillPaid": "Part of this debt was already paid, so it cannot be cancelled.",
     "billOtherSupplier": "This bill belongs to another supplier.",
     "sourceNotUsable": "This account can’t be used to pay suppliers.",
     "paymentNotFound": "This payment isn’t in this store.",
@@ -442,7 +443,7 @@
     "save": "Receive {amount}",
     "amountFirst": "Enter the amount received first.",
     "aboveCredit": "At most {amount}, this supplier’s credit.",
-    "hint": "The supplier’s credit goes down by this amount, and the money goes into Kas."
+    "hint": "The supplier’s credit goes down by this amount."
   },
   "view": {
     "orders": "Orders",
@@ -461,7 +462,7 @@
     "sent": "Sent {date}",
     "reasonLine": "Reason: {reason}",
     "lines": "Items",
-    "lineSent": "{qty} from {place}",
+    "lineSent": "{qty} pcs, taken from {place}",
     "line": {
       "replaced": "Replaced {qty}",
       "refused": "Refused {qty}",
@@ -583,8 +584,7 @@
     "noArrivals": "No shipment from this Gudang has been received yet.",
     "aboveOwed": "More than is unpaid. The rest comes off the next bill.",
     "voidHint": "The Gudang bill goes up by this amount again, and the money goes back to {source}.",
-    "voidHintOwner": "The Gudang bill goes up by this amount again, and the money goes back to the owner.",
-    "about": "Shipping price of the items received, less what was sent back and what was paid."
+    "voidHintOwner": "The Gudang bill goes up by this amount again, and the money goes back to the owner."
   },
   "restock": {
     "action": "Order what runs low",

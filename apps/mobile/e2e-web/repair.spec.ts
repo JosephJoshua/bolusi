@@ -543,7 +543,7 @@ test('the counter asks to cancel: the fee in Rupiah with its reason, then the wa
   await tap(page, 'repair.ticket.more.cancel');
   await expect(page.getByTestId('repair.cancel.feeAmount')).toHaveText('Rp\u00A00');
   await expect(page.getByTestId('repair.cancel.feeBasis')).toHaveText(
-    'Biaya toko sebelum servisan mulai dikerjakan.',
+    'Biaya toko sebelum HP dikerjakan.',
   );
   await expect(page.getByTestId('repair.cancel.asks')).toHaveCount(0);
   await fill(page, 'repair.cancel.reason', 'Pelanggan tidak jadi');

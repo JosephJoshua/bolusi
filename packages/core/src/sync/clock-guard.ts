@@ -9,6 +9,8 @@
 // device had then. If the clock was moved back since (`now < receivedAt`), the reading is stale and
 // the guard stands aside until the next pull measures again; a clock moved forward after a pull is
 // caught by the server instead, and the next pull blocks the device.
+import { storeDayBounds } from '@bolusi/schemas';
+
 import { DomainError } from '../errors/domain-error.js';
 
 /** How far ahead of the server a timestamp may be. Covers response latency and ordinary drift. */
@@ -32,30 +34,38 @@ export function isDeviceClockAhead(reading: ClockReading, now: number): boolean 
 }
 
 /**
- * How far behind a device's clock may read. Work saved on a clock further back lands silently on
- * the wrong day in Kas and the reports (Joseph 2026-12-10).
+ * How far behind a device's clock may read on any day. Work saved on a clock further back lands
+ * silently on the wrong day in Kas and the reports (Joseph 2026-12-10).
  */
 export const CLOCK_BEHIND_MARGIN_MS = 24 * 60 * 60 * 1000;
 
 /**
- * True when this device's clock reads more than a day before a time the server already gave it.
- * Real time never runs back, so the clock is at least that far behind; once it is set right, it
- * reads past that time again.
+ * True when this device's clock reads before a time the server already gave it by more than a day,
+ * or by more than ordinary drift (`CLOCK_AHEAD_MARGIN_MS`) and on an earlier store day: work saved
+ * then would land on yesterday. Real time never runs back, so the clock is at least that far
+ * behind; once it is set right, it reads past that time again.
  */
 export function isDeviceClockBehind(reading: ClockReading, now: number): boolean {
-  return reading.lastServerTime !== null && now < reading.lastServerTime - CLOCK_BEHIND_MARGIN_MS;
+  const { lastServerTime } = reading;
+  if (lastServerTime === null) return false;
+  const behind = lastServerTime - now;
+  return (
+    behind > CLOCK_BEHIND_MARGIN_MS ||
+    (behind > CLOCK_AHEAD_MARGIN_MS &&
+      storeDayBounds(now).start < storeDayBounds(lastServerTime).start)
+  );
 }
 
 /**
  * Refuse a command on a device whose clock is known to run ahead (DomainError `CLOCK_AHEAD`) or to
- * be more than a day behind (`CLOCK_BEHIND`).
+ * be behind (`CLOCK_BEHIND`, `isDeviceClockBehind`).
  */
 export function assertDeviceClockTrusted(reading: ClockReading, now: number): void {
   if (isDeviceClockBehind(reading, now)) {
     throw new DomainError(
       'CLOCK_BEHIND',
       { behindMs: (reading.lastServerTime ?? 0) - now },
-      'this device clock reads more than a day before the server time it last saw',
+      'this device clock reads before the server time it last saw, on an earlier day or by more than a day',
     );
   }
   if (!isDeviceClockAhead(reading, now)) return;

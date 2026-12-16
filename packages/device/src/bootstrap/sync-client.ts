@@ -545,6 +545,8 @@ export interface SyncClientForAppConfig {
   readonly onBundleChecked?: () => void | Promise<void>;
   /** Trigger (d)'s native binding and the module-scope host (index.ts). */
   readonly background?: BackgroundBinding;
+  /** Captures went back on the upload queue (a refused change taken in): the media drain may run. */
+  readonly onMediaRequeued?: () => void;
 }
 
 /**
@@ -699,9 +701,11 @@ export function createSyncClientForApp(
     // its photos not yet sent, released at the refusal, go back on the upload queue.
     refoldReinstated: async (op) => {
       await app.engine.refoldEntityOf(op);
-      for (const ref of mediaRefsInPayload(op.payload)) {
+      const refs = mediaRefsInPayload(op.payload);
+      for (const ref of refs) {
         await attachMediaToOperation(app.db.db, ref, op);
       }
+      if (refs.length > 0) config.onMediaRequeued?.();
     },
     crypto: config.crypto,
     clock: config.clock,

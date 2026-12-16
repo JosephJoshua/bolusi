@@ -113,9 +113,6 @@ export function GudangPane({
                     >
                       {gudangStandingText(row)}
                     </p>
-                    <p className="mt-1 text-small text-text-muted">
-                      {tp('purchasing.gudang.about')}
-                    </p>
                   </div>
                   <IconButton
                     icon={X}

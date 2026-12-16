@@ -34,6 +34,7 @@ import {
   OPNAME_STAGE_CHIP,
   opnameProgressText,
   opnameScopeText,
+  sheetLabel,
   sheetPrintedText,
 } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
@@ -165,10 +166,7 @@ export function OpnameWork({
                 ]),
             ...papers.map((paper, i) => ({
               key: paper.sheetId,
-              label: ti('inventory.opname.paper.sheetLabel', {
-                date: formatDateTime(paper.printedAt),
-                name: paper.printedByName ?? '',
-              }),
+              label: sheetLabel(paper),
               icon: Keyboard,
               separated: i === 0 && printer !== null,
               onSelect: () => setTyping(paper),
@@ -382,10 +380,7 @@ export function OpnameWork({
           lines={loaded.sheet.lines}
           categories={categories}
           sheetId={typing.sheetId}
-          sheetLabel={ti('inventory.opname.paper.sheetLabel', {
-            date: formatDateTime(typing.printedAt),
-            name: typing.printedByName ?? '',
-          })}
+          sheetLabel={sheetLabel(typing)}
           onClose={() => setTask(null)}
           onDone={() => done('inventory.opname.scan.done')}
         />

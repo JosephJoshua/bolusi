@@ -5,6 +5,9 @@ import { expect, test } from 'vitest';
 import { demoRecords, demoReport } from './demo.js';
 import {
   openableFigures,
+  REPORT_PERIODS,
+  reportPeriodFor,
+  reportPeriods,
   reportFigureTitle,
   reportOpenOf,
   reportModel,
@@ -238,6 +241,22 @@ test('Neraca says the day it stood on once, in its header', () => {
   expect(model.range).toBe('Posisi 30\u00a0September\u00a02026');
   expect(model.compared).toBe('Dibandingkan dengan 31\u00a0Agustus\u00a02026');
   expect(model.tables.every((table) => table.asOf === null)).toBe(true);
+});
+
+test('Neraca saldo offers months and years, and a week open moves to this month', () => {
+  expect(reportPeriods('accountant')).toStrictEqual(['thisMonth', 'lastMonth', 'thisYear']);
+  expect(reportPeriods('profit')).toStrictEqual(REPORT_PERIODS);
+  expect(reportPeriodFor('accountant', 'last7')).toBe('thisMonth');
+  expect(reportPeriodFor('accountant', 'month:2026-10')).toBe('month:2026-10');
+  expect(reportPeriodFor('profit', 'last7')).toBe('last7');
+});
+
+test('Neraca saldo sets itself beside no earlier period, so its header names none', () => {
+  const model = reportModel(
+    demoReport('accountant', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
+  );
+  expect(model.range).toBe('1\u2060–\u206030\u00a0November\u00a02026');
+  expect(model.compared).toBe('');
 });
 
 test('a Laba rugi line opens records that add up to it, inside the period', () => {

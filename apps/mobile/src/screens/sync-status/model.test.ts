@@ -20,8 +20,10 @@ import {
   bannerCauses,
   dataArriving,
   FIRST_SYNC_BANNER_ID,
+  firstSyncLines,
   firstSyncPercent,
   isOfflineButHealthy,
+  lastContactLine,
   manualSync,
   manualSyncErrorShown,
   mediaQueue,
@@ -613,6 +615,23 @@ describe('a new device in its first sync', () => {
     const banner = selectBanner(bannerCauses(input({ state: neverSynced, firstSync: progress })));
     expect(banner?.cause).toStrictEqual({ kind: 'info', id: FIRST_SYNC_BANNER_ID });
     expect(banner?.variant).toBe('info');
+  });
+
+  test('a ready copy names the device that installs it, the PC as a computer', () => {
+    const installing = { stage: 'installing', percent: 40 } as const;
+    expect(firstSyncLines(installing, 'phone').progress).toContain('HP ini');
+    expect(firstSyncLines(installing, 'computer').progress).toContain('komputer ini');
+    expect(firstSyncLines(installing, 'computer').explain).not.toContain('komputer');
+    const history = { stage: 'history', historyStart: 0, reachedAt: 1, serverTime: 2 } as const;
+    expect(firstSyncLines(history, 'computer').explain).toContain('Komputer ini');
+    expect(firstSyncLines({ stage: 'preparing', percent: 10 }, 'computer').progress).toBe(
+      'Langkah 1 dari 2 · Server sedang menyusun data',
+    );
+  });
+
+  test('a device that has never synced has no last contact to report', () => {
+    expect(lastContactLine(input({ state: state({ lastSuccessfulSyncAt: null }) }))).toBeNull();
+    expect(lastContactLine(input())).toMatch(/^Terakhir terhubung /);
   });
 
   test('a real problem still outranks the setup banner', () => {

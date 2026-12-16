@@ -42,6 +42,7 @@
     "notChargeable": "Belum dapat ditagih karena servisan belum selesai atau HP sudah dilepas.",
     "chargeMismatch": "Servisan ini sudah diubah di perangkat lain, jadi tagihan tidak dicatat.",
     "aboveCharged": "Potongan lebih besar dari tagihan.",
+    "notReducible": "Tagihan ini hanya dapat dikurangi dengan membatalkannya.",
     "aboveOwed": "DP melebihi sisa yang harus dibayar.",
     "accountNotUsable": "Metode pembayaran ini tidak tersedia di toko ini.",
     "referenceRequired": "Isi kode approval dari struk EDC.",
@@ -710,8 +711,8 @@
     },
     "noBank": "Belum ada rekening bank. Tambahkan di Metode pembayaran.",
     "asOf": "Per {date}",
-    "wear": "Nilainya turun {amount} per bulan",
-    "paymentTotal": "Dibayar {total} · sisa {owed}",
+    "wear": "Susut {amount} per bulan",
+    "paymentTotal": "Sisa pinjaman jadi {owed}",
     "owedNow": "Sisa pinjaman {owed}",
     "save": {
       "equipment": "Simpan peralatan",

@@ -105,6 +105,9 @@ export interface StoreHistoryOptions {
   readonly openTickets?: number;
   /** Called after each simulated day, for progress output on long runs. */
   readonly onDay?: (day: number) => void;
+  /** Write into this business, store and people (cashier, technicians, nobody, owner, store
+   *  owner) instead of made-up ones, as `openRepairHarness` takes them. */
+  readonly shared?: { tenantId: string; storeId: string; users: readonly string[] };
 }
 
 export interface StoreHistory {
@@ -205,7 +208,7 @@ function imei(prng: Prng): string {
 /** Write `days × ticketsPerDay` ticket journeys and return the resulting signed op stream. */
 export async function writeStoreHistory(options: StoreHistoryOptions): Promise<StoreHistory> {
   const prng = mulberry32(options.seed);
-  const writer = await openRepairHarness(options.seed);
+  const writer = await openRepairHarness(options.seed, options.shared);
   const timings = { first: new Map(), last: new Map() } as const;
   let today: Timings | null = null;
   timeCalls(writer, () => today);

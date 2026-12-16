@@ -885,13 +885,15 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'shell-tabs.sell');
   await tap(page, 'sales.sell.orderOpen');
-  const read = page.getByTestId('sales.sell.order.read').first();
+  // The bottom button reads the message once there is one, then fills the cart.
+  const read = page.getByTestId('sales.sell.order.primary').first();
   await expect(read).toBeDisabled();
   await fill(
     page,
     'sales.sell.order.text',
     'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w 1\nkabel lightning 1m 2',
   );
+  await expect(read).toHaveText('Baca pesan');
   await shoot(page, 'order-pasted');
   await read.click();
   const lines = page.getByTestId(/^sales\.sell\.order\.line\.[^.]+$/);
@@ -925,7 +927,7 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   // The words matched by hand are learned: the same order again finds that case at once.
   await tap(page, 'sales.sell.orderOpen');
   await fill(page, 'sales.sell.order.text', 'softcase ip 13 biru 3');
-  await tap(page, 'sales.sell.order.read');
+  await tap(page, 'sales.sell.order.primary');
   await expect(lines.nth(1).getByTestId(/\.learned$/)).toBeVisible();
 });
 
@@ -939,7 +941,7 @@ test('a cart another phone lost after its QR was paid is saved here as its sale'
   await tap(page, 'sales.sell.paidOpen');
   const paid = page.getByTestId('sales.sell.held.paid-s-paid-demo').first();
   await expect(paid).toContainText('Tempered glass');
-  await expect(paid).toContainText('J-DEMO-Q1');
+  await expect(paid).toContainText(/J-\u2060?DEMO-\u2060?Q1/);
   await expect(paid).toContainText('oleh Rina');
   await shoot(page, 'paid-list');
   await paid.click();

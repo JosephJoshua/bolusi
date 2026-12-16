@@ -656,7 +656,7 @@ function GudangRow({
 }): React.JSX.Element {
   return (
     <RecordRow
-      title={tp('purchasing.gudang.title', { name: gudang.name })}
+      title={gudang.name}
       trailing={
         <Amount value={Math.max(0, account.owed)} tone={account.owed > 0 ? 'text' : 'muted'} />
       }

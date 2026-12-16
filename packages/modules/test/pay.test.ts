@@ -1284,6 +1284,22 @@ describe('in Kas', () => {
     expect(
       rows.filter((r) => r.account === 'opening_balance').map((r) => [r.kind, r.amount]),
     ).toEqual([['kasbon_granted', 750_000]]);
+    // Entered once per person: the same sheet imported on another device adds nothing.
+    await expectRefused(
+      h.pay(
+        'giveAdvance',
+        {
+          userId: h.technicianId,
+          amount: 750_000,
+          account: 'opening_balance',
+          reason: 'Kasbon lama',
+          installment: 250_000,
+        },
+        h.storeOwnerId,
+      ),
+      'VALIDATION_FAILED',
+      'pay.refusal.openingKasbonExists',
+    );
     await expectRefused(
       h.pay(
         'giveAdvance',
