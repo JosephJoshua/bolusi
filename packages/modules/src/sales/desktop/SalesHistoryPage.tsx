@@ -286,7 +286,8 @@ export function SalesHistoryPage({
                 </span>
                 <Button
                   label={tsales('sales.history.nextDay')}
-                  icon={ChevronRight}
+                  // The arrow after the word, pointing where it goes.
+                  trailing={<ChevronRight size={16} aria-hidden />}
                   variant="text"
                   size="sm"
                   onClick={history.next ?? (() => undefined)}

@@ -47,7 +47,7 @@ export function OrderFillDialog({
       size="lg"
       footer={
         <>
-          {fill.lines.length === 0 ? (
+          {fill.lines.length === 0 && fill.text.trim() === '' ? (
             <span className="mr-auto text-small text-text-muted">
               {tsales('sales.order.start')}
             </span>

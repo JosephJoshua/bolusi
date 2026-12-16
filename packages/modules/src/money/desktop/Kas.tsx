@@ -1034,7 +1034,7 @@ function History({
         </span>
         <Button
           label={tm('money.history.nextDay')}
-          icon={ChevronRight}
+          trailing={<ChevronRight size={16} aria-hidden />}
           variant="text"
           size="sm"
           onClick={() => goTo(shiftDay(day, 1))}

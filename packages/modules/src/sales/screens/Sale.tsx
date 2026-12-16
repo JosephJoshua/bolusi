@@ -4,8 +4,9 @@
  * category; a tap adds one, a product's colour is tapped on its own. "Bayar" opens the cart with
  * the payment under it, and the done step says the change. The rules live in `useSale`.
  */
-import { formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import { formatMoney, joinFactsWhole, keepCodeWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
+  AmountRow,
   AppShell,
   border,
   Button,
@@ -753,31 +754,29 @@ function PaketStep({
       onClearError={() => undefined}
       testID={testID}
     >
-      <Rows style={styles.bleed}>
-        {sale.paketList.map((paket) => {
-          const offered = sale.paketOffered(paket);
-          return (
-            <ListRow
-              key={paket.id}
-              primaryText={paket.name}
-              emphasis
-              secondaryText={paketItemsText(paket.items)}
-              trailing={<Text style={styles.heldTotal}>{formatMoney(paket.price)}</Text>}
-              below={
-                offered ? undefined : (
-                  <Text style={styles.warning}>
-                    {tsales('sales.paket.notOffered', { category: sale.categoryName })}
-                  </Text>
-                )
-              }
-              onPress={() => {
-                sale.addPaket(paket);
-                onDone();
-              }}
-              testID={`${testID}.${paket.id}`}
-            />
-          );
-        })}
+      <Rows>
+        {sale.paketList.map((paket) => (
+          <AmountRow
+            key={paket.id}
+            label={paket.name}
+            value={paket.price}
+            detail={paketItemsText(paket.items)}
+            detailWide
+            flag={
+              sale.paketOffered(paket)
+                ? null
+                : {
+                    text: tsales('sales.paket.notOffered', { category: sale.categoryName }),
+                    tone: 'warning',
+                  }
+            }
+            onPress={() => {
+              sale.addPaket(paket);
+              onDone();
+            }}
+            testID={`${testID}.${paket.id}`}
+          />
+        ))}
       </Rows>
     </FlowScreen>
   );
@@ -802,24 +801,29 @@ function HeldStep({
     sale.paidCarts.length === 0 ? null : (
       <>
         <Text style={[styles.details, styles.paidAbout]}>{tsales('sales.paid.about')}</Text>
-        <Rows style={styles.bleed}>
+        {/* The amount beside the first line, the facts under it the row's whole width (§4). */}
+        <Rows>
           {sale.paidCarts.map((one) => {
             const lines = paidLines(one);
+            const number = one.cart.checkout?.saleNumber ?? '';
+            // Its number leads beside the amount, as a sale's does; the goods and when go under it.
             return (
-              <ListRow
+              <AmountRow
                 key={one.cart.key}
-                primaryText={lines.title}
-                emphasis
-                secondaryText={one.noGoods ? undefined : lines.detail}
-                trailing={<Text style={styles.heldTotal}>{formatMoney(one.paid)}</Text>}
-                below={
-                  <>
-                    {one.noGoods ? <Text style={styles.warning}>{lines.detail}</Text> : null}
-                    <Text style={styles.details}>
-                      {[lines.when, lines.by].filter((part) => part !== '').join(' · ')}
-                    </Text>
-                  </>
-                }
+                label={number === '' ? lines.title : keepCodeWhole(number)}
+                value={one.paid}
+                detail={[
+                  ...(one.noGoods || number === '' ? [] : [lines.title]),
+                  ...(one.noGoods ? [] : [lines.detail]),
+                  joinFactsWhole([
+                    lines.when,
+                    one.openedByName === null
+                      ? ''
+                      : tsales('sales.paid.by', { name: one.openedByName }),
+                  ]),
+                ].join('\n')}
+                detailWide
+                flag={one.noGoods ? { text: lines.detail, tone: 'warning' } : null}
                 onPress={() => carryOn(one.cart.key)}
                 testID={`${testID}.${one.cart.key}`}
               />
@@ -830,28 +834,20 @@ function HeldStep({
     );
   const held =
     sale.held.length === 0 ? null : (
-      <Rows style={styles.bleed}>
+      <Rows>
         {sale.held.map((cart) => (
-          <ListRow
+          <AmountRow
             key={cart.key}
-            primaryText={heldLines(cart).title}
-            emphasis
-            secondaryText={heldLines(cart).detail}
-            trailing={
-              cart.total === null ? undefined : (
-                <Text style={styles.heldTotal}>{formatMoney(cart.total)}</Text>
-              )
-            }
-            below={
-              <>
-                <Text style={styles.details}>{heldWhen(cart)}</Text>
-                {cart.checkout === null ? null : (
-                  <Text style={styles.details}>
-                    {tsales('sales.held.qr', { number: cart.checkout.saleNumber })}
-                  </Text>
-                )}
-              </>
-            }
+            label={heldLines(cart).title}
+            value={cart.total ?? ''}
+            detail={[
+              heldLines(cart).detail,
+              heldWhen(cart),
+              ...(cart.checkout === null
+                ? []
+                : [tsales('sales.held.qr', { number: cart.checkout.saleNumber })]),
+            ].join('\n')}
+            detailWide
             onPress={() => carryOn(cart.key)}
             testID={`${testID}.${cart.key}`}
           />

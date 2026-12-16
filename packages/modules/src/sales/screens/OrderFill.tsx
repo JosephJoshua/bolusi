@@ -5,7 +5,6 @@
  */
 import { t } from '@bolusi/i18n';
 import {
-  Button,
   color,
   Icon,
   ListRow,
@@ -66,18 +65,26 @@ export function OrderFillStep({
     );
   }
   const status = orderFillStatus(fill);
+  // Nothing read yet from a typed message: reading it is the step, not filling the cart.
+  const readFirst = fill.lines.length === 0 && fill.text.trim() !== '' && fill.textStage !== 'read';
   return (
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.order.title')}
       onBack={onDone}
-      primaryLabel={orderApplyLabel(fill)}
-      onPrimary={() => {
-        fill.apply();
-        onDone();
-      }}
-      primaryDisabled={fill.ready === 0 || fill.busy}
-      primaryHint={fill.lines.length === 0 ? tsales('sales.order.start') : undefined}
+      primaryLabel={readFirst ? tsales('sales.order.read') : orderApplyLabel(fill)}
+      onPrimary={
+        readFirst
+          ? fill.readText
+          : () => {
+              fill.apply();
+              onDone();
+            }
+      }
+      primaryDisabled={readFirst ? fill.textStage === 'reading' : fill.ready === 0 || fill.busy}
+      primaryHint={
+        fill.lines.length === 0 && fill.text.trim() === '' ? tsales('sales.order.start') : undefined
+      }
       // Lines that go in past stock, said over the button so none goes in unseen.
       question={orderOverStockNote(fill) ?? undefined}
       busy={false}
@@ -96,25 +103,19 @@ export function OrderFillStep({
           autoCorrect={false}
           testID={`${testID}.text`}
         />
-        <View style={styles.actions}>
-          <Button
-            label={tsales('sales.order.read')}
-            variant="secondary"
-            onPress={fill.readText}
-            disabled={
-              fill.text.trim() === '' || fill.textStage === 'reading' || fill.textStage === 'read'
-            }
-            testID={`${testID}.read`}
-          />
-          {fill.shots === null ? null : (
-            <Button
+        {/* Reading the message is the bottom button until it is read (as on the PC); a screenshot
+            reads itself once picked. */}
+        {fill.shots === null ? null : (
+          <View style={styles.actions}>
+            <TextButton
               label={tsales('sales.order.shot')}
-              variant="secondary"
+              icon="photos"
+              edge="start"
               onPress={fill.shots.pick}
               testID={`${testID}.shot`}
             />
-          )}
-        </View>
+          </View>
+        )}
         {fill.shots === null || fill.shots.pages.length === 0 ? null : (
           <View style={styles.shots}>
             {fill.shots.pages.map((page, i) => (
@@ -302,7 +303,7 @@ function PickItemStep({
           testID={`${testID}.search`}
         />
       </View>
-      <Rows>
+      <Rows style={styles.bleed}>
         {found.map((pick) => (
           <ListRow
             key={pick.itemId}
@@ -317,6 +318,7 @@ function PickItemStep({
         {line.pick === null ? null : (
           <ListRow
             primaryText={tsales('sales.order.leaveOut')}
+            selected={false}
             onPress={() => onPick(null)}
             testID={`${testID}.leaveOut`}
           />
@@ -327,7 +329,9 @@ function PickItemStep({
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.md },
+  // Choice rows reach through the gutter, so their text sits on the column's edge.
+  bleed: { marginHorizontal: -space.lg },
+  actions: { flexDirection: 'row', marginTop: space.sm },
   shots: { marginTop: space.md, gap: space.xs },
   shot: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   shotText: { ...type.body, color: color.text, flex: 1 },
