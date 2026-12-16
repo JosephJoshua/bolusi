@@ -115,13 +115,25 @@ test('the owner sees the web sign-in under Karyawan', async () => {
   await shot(ownerPage, 'request-6-password');
 });
 
-test('the owner and the Manajer chat between their browsers', async () => {
-  const nav = (target: Page) => target.getByTestId('nav.chat');
+test('the owner’s browser knows the Manajer has a PIN', async () => {
   // The password dialog and the staff dialog from the step before close first.
   await ownerPage.keyboard.press('Escape');
   await expect(ownerPage.getByTestId('desktop.staff.web')).toHaveCount(0);
   await ownerPage.keyboard.press('Escape');
   await expect(ownerPage.getByRole('dialog')).toHaveCount(0);
+  await ownerPage.getByRole('button', { name: 'PIN karyawan', exact: true }).click();
+  // This browser holds only the owner's own PIN; the others' come from the bundle's list.
+  const row = ownerPage
+    .getByTestId('desktop.settings.staffPins.list')
+    .getByRole('listitem')
+    .filter({ hasText: manager.name });
+  await expect(row.getByRole('button', { name: 'Buat PIN baru' })).toBeVisible();
+  await expect(row).not.toContainText('Belum ada PIN');
+  await shot(ownerPage, 'request-8-pins');
+});
+
+test('the owner and the Manajer chat between their browsers', async () => {
+  const nav = (target: Page) => target.getByTestId('nav.chat');
   await nav(ownerPage).click();
   await ownerPage.getByTestId('desktop.chat.new').click();
   await ownerPage

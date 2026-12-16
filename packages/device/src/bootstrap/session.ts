@@ -65,6 +65,7 @@ import {
   readPinAttempt,
   readBusinessStores,
   readStaffDirectory,
+  readPinHolders,
   readVerifier,
   SessionManager,
   createWorkStore,
@@ -697,6 +698,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
           ),
         )
       ).flat();
+      const pinHolders = await readPinHolders(db);
       return Promise.all(
         directory.map(async (user) => {
           const [roleKeys, attempt, verifier] = await Promise.all([
@@ -708,7 +710,8 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
             id: user.id,
             name: user.name,
             roleKeys,
-            needsFirstPin: verifier === null,
+            // A personal device holds only its own person's verifier: the bundle names the others.
+            needsFirstPin: verifier === null && !pinHolders.has(user.id),
             // Caller-derived lockout (pin-target.ts's contract): the ONE lockout machine (task 14), read
             // fresh here and never re-derived in the screen. Locked iff this device's attempt row for this
             // user is at the hard-lock threshold.
