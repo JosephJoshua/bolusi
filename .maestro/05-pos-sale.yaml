@@ -15,8 +15,26 @@ tags:
     id: 'sales.sell.search.field'
 - inputText: 'Holder HP motor'
 # Not in Barang: whoever may add items is offered to add it here.
-- tapOn:
-    id: 'sales.sell.addNew.cta'
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'sales.sell.addNew.cta'
+    timeout: 20000
+# A tap that lands while the keyboard is still closing only closes it, so tap until Barang opens.
+- repeat:
+    times: 3
+    while:
+      notVisible:
+        id: 'sales.sell.newItem'
+    commands:
+      - tapOn:
+          id: 'sales.sell.addNew.cta'
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: 'sales.sell.newItem'
+          timeout: 5000
+          optional: true
 - assertVisible:
     id: 'sales.sell.newItem'
 - takeScreenshot:
