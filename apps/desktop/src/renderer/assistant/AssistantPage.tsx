@@ -87,8 +87,11 @@ export function AssistantPage({
   onBack,
   draftOpeners = NO_OPENERS,
   summaryDay,
+  offline = false,
 }: {
   readonly controls: AssistantControls;
+  /** This PC has no connection now: said as the page opens, and asking waits for one. */
+  readonly offline?: boolean | undefined;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
   /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
@@ -201,6 +204,7 @@ export function AssistantPage({
           transcribe={controls.transcribe}
           draftOpeners={draftOpeners}
           openFailed={openFailed}
+          offline={offline}
           verdicts={verdicts}
           figureFooter={(key, spec) => (
             <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
@@ -295,10 +299,12 @@ function Conversation({
   transcribe,
   draftOpeners,
   openFailed,
+  offline,
   verdicts,
   figureFooter,
 }: {
   readonly chat: ChatState<AssistantOutcome>;
+  readonly offline: boolean;
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
   readonly draftOpeners: DraftOpeners;
@@ -386,9 +392,11 @@ function Conversation({
         className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 [scrollbar-gutter:stable_both-edges]"
       >
         <div className="mx-auto flex max-w-[45rem] flex-col gap-6">
-          {openFailed === null ? null : (
+          {openFailed !== null ? (
             <Banner tone="danger" icon={CircleAlert} message={openFailed} />
-          )}
+          ) : offline ? (
+            <Banner tone="warning" icon={WifiOff} message={assistantFailure('offline')} />
+          ) : null}
           {chat.turns.length > 0 ? null : (
             <div
               className="flex flex-col items-center gap-4 pt-[12vh] text-center"
@@ -440,7 +448,7 @@ function Conversation({
         className="border-t border-border bg-surface px-6 py-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!voice.busy) chat.submit();
+          if (!voice.busy && !offline) chat.submit();
         }}
       >
         <div className="mx-auto flex max-w-[45rem] flex-col gap-2">
@@ -466,7 +474,7 @@ function Conversation({
               label={t('auth.assistant.field')}
               maxLength={ASSISTANT_QUESTION_MAX}
               onSend={chat.submit}
-              canSend={chat.canAsk}
+              canSend={chat.canAsk && !offline}
               send={t('auth.assistant.send')}
               stop={
                 chat.asking ? { label: t('auth.assistant.stop'), onClick: chat.stop } : undefined

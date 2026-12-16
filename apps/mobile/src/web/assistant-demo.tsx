@@ -1,6 +1,7 @@
 /**
  * "Tanya AI" in the visual harness: the real `AssistantScreen` over canned answers. `offline`
- * answers every question with no connection; `summaryDay` opens as the evening notification does.
+ * opens with no connection, said at once, and answers every question so; `summaryDay` opens as
+ * the evening notification does.
  */
 import {
   createDemoAssistantControls,
@@ -35,6 +36,7 @@ export function AssistantDemo({
       controls={controls}
       useVoiceRecorder={useDemoVoiceRecorder}
       summaryDay={summaryDay}
+      offline={offline}
       onClose={() => undefined}
     />
   );

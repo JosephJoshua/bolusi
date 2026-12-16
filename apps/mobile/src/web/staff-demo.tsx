@@ -162,10 +162,13 @@ export function StaffDemo({
   tenantAdmin = false,
   offline = false,
   unsynced = false,
+  unreachable = false,
 }: {
   readonly members: readonly StaffMember[];
   readonly tenantAdmin?: boolean;
   readonly offline?: boolean;
+  /** No connection as the screen opens: its first read fails, as a real phone's would. */
+  readonly unreachable?: boolean;
   /** A store device holds work not yet synced, so deactivating someone warns about it. */
   readonly unsynced?: boolean;
 }): React.JSX.Element {
@@ -217,7 +220,11 @@ export function StaffDemo({
   return (
     <StaffScreen
       actor={{ userId: STAFF_ACTOR, tenantAdmin }}
-      load={() => Promise.resolve(latest.current)}
+      load={
+        unreachable
+          ? () => Promise.reject(new StaffAdminError('offline'))
+          : () => Promise.resolve(latest.current)
+      }
       onCreate={async (draft) => {
         await server();
         const id = `u-new-${String(latest.current.members.length)}`;
@@ -265,9 +272,12 @@ export function StaffDemo({
 export function LimitsDemo({
   offline = false,
   extraRole = false,
+  unreachable = false,
 }: {
   readonly offline?: boolean;
   readonly extraRole?: boolean;
+  /** No connection as the screen opens: its first read fails, as a real phone's would. */
+  readonly unreachable?: boolean;
 }): React.JSX.Element {
   const latest = useRef<StaffDirectory>({
     roles: extraRole
@@ -290,7 +300,11 @@ export function LimitsDemo({
   return (
     <LimitsScreen
       actor={{ userId: STAFF_ACTOR, tenantAdmin: false }}
-      load={() => Promise.resolve(latest.current)}
+      load={
+        unreachable
+          ? () => Promise.reject(new StaffAdminError('offline'))
+          : () => Promise.resolve(latest.current)
+      }
       onSave={async (roleId, limits) => {
         await new Promise((resolve) => setTimeout(resolve, 600));
         if (offline) throw new StaffAdminError('offline');
@@ -310,7 +324,14 @@ export function LimitsDemo({
  * "Tugas karyawan" in the visual harness: the real `RolesScreen` over an in-memory stand-in for the
  * server, with one made role ("Kasir senior") held by nobody, so it can be deleted.
  */
-export function RolesDemo({ offline = false }: { readonly offline?: boolean }): React.JSX.Element {
+export function RolesDemo({
+  offline = false,
+  unreachable = false,
+}: {
+  readonly offline?: boolean;
+  /** No connection as the screen opens: its first read fails, as a real phone's would. */
+  readonly unreachable?: boolean;
+}): React.JSX.Element {
   const latest = useRef<StaffDirectory>({
     roles: [
       ...ROLES.slice(0, 3),
@@ -334,7 +355,11 @@ export function RolesDemo({ offline = false }: { readonly offline?: boolean }): 
   };
   return (
     <RolesScreen
-      load={() => Promise.resolve(latest.current)}
+      load={
+        unreachable
+          ? () => Promise.reject(new StaffAdminError('offline'))
+          : () => Promise.resolve(latest.current)
+      }
       onCreate={async (name, copyFromRoleId) => {
         await server();
         const source = latest.current.roles.find((role) => role.id === copyFromRoleId)!;
@@ -382,7 +407,14 @@ export function RolesDemo({ offline = false }: { readonly offline?: boolean }): 
 }
 
 /** "Toko & Gudang" for the main owner: the business's stores; offline refuses saving. */
-export function StoresDemo({ offline = false }: { readonly offline?: boolean }): React.JSX.Element {
+export function StoresDemo({
+  offline = false,
+  unreachable = false,
+}: {
+  readonly offline?: boolean;
+  /** No connection as the screen opens: its first read fails, as a real phone's would. */
+  readonly unreachable?: boolean;
+}): React.JSX.Element {
   const [stores] = useState(() =>
     createDemoStores({ id: 's-demo', name: 'Toko Sorong Kota', kind: 'store' }, async () => {
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -391,7 +423,7 @@ export function StoresDemo({ offline = false }: { readonly offline?: boolean }):
   );
   return (
     <StoresScreen
-      load={stores.loadStores}
+      load={unreachable ? () => Promise.reject(new StaffAdminError('offline')) : stores.loadStores}
       onAdd={stores.onAddStore}
       onRename={stores.onRenameStore}
       onClose={() => undefined}

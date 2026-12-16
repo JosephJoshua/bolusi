@@ -74,7 +74,7 @@ export interface RolesScreenProps {
 
 type Loaded =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'error' }
+  | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly directory: StaffDirectory };
 
 type Step =
@@ -116,8 +116,8 @@ export function RolesScreen({
   const reload = useCallback(async (): Promise<void> => {
     try {
       setLoaded({ kind: 'ready', directory: await latestLoad() });
-    } catch {
-      setLoaded({ kind: 'error' });
+    } catch (error) {
+      setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
     }
   }, [latestLoad]);
   useEffect(() => {
@@ -201,9 +201,18 @@ export function RolesScreen({
         ? {
             kind: 'error',
             error: {
-              title: t('auth.roles.loadFailed'),
-              errorCode: 'UNEXPECTED',
-              detailsLabel: t('core.status.supportDetails'),
+              // No connection says so as the screen opens, not as a fault to report.
+              ...(loaded.kind === 'error' && loaded.offline
+                ? {
+                    title: t('auth.roles.offlineTitle'),
+                    hint: t('auth.roles.offlineHint'),
+                    offline: true,
+                  }
+                : {
+                    title: t('auth.roles.loadFailed'),
+                    errorCode: 'UNEXPECTED',
+                    detailsLabel: t('core.status.supportDetails'),
+                  }),
               retryLabel: t('core.action.retry'),
               onRetry: () => void reload(),
             },

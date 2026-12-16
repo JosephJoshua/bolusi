@@ -137,6 +137,8 @@
   },
   "staff": {
     "loadFailed": "The staff list could not be loaded.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The staff list shows once this phone is online.",
     "title": "Staff",
     "add": "Add staff",
     "addTitle": "New staff member",
@@ -310,6 +312,8 @@
   },
   "limits": {
     "loadFailed": "The limits could not be loaded.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The limits show once this phone is online.",
     "title": "Limits",
     "settingsSummary": "Discounts, refunds, pay later, stock loss and kasbon",
     "formTitle": "{role} limits",
@@ -402,6 +406,8 @@
   },
   "roles": {
     "loadFailed": "The roles could not be loaded.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The roles show once this phone is online.",
     "title": "Staff roles",
     "settingsSummary": "Choose what each role can do",
     "intro": "Choose what this role can do.",
@@ -547,6 +553,8 @@
   },
   "stores": {
     "loadFailed": "The store list could not be loaded.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The stores show once this phone is online.",
     "title": "Stores & Gudang",
     "settingsSummary": "Add a store or Gudang, and rename them",
     "lead": "To use a new store, sign in as an owner on a new device, then pick that store.",
