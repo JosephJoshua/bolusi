@@ -133,6 +133,7 @@
     "reminded": "Reminded {count}x",
     "late": "Late {days} days",
     "remindWaited": "Ready {days} days",
+    "readyDaysAgo": "{days} days ago",
     "remindNth1": "First reminder",
     "remindNth2": "Second reminder",
     "remindNth3": "Third reminder"
@@ -421,7 +422,7 @@
     "beforeHint": "At least one, before you open the phone.",
     "beforeShot": "Before photo {n}",
     "beforeTitle": "Photos before the repair",
-    "partsNote": "Which part is needed? (optional)",
+    "partsNote": "Note (optional)",
     "repairNote": "What was done (optional)",
     "awaitedPart": "Part awaited",
     "awaitedPartOptional": "Part awaited (optional)",
@@ -1237,7 +1238,7 @@
     "kasDifference": "Cash differences to settle",
     "paidAfterCancel": {
       "title": "Paid after the cancel",
-      "note": "Set the cancel fee or give the money back on the repair. The counter cannot give it back yet."
+      "note": "Set the cancel fee or give the money back on the repair."
     },
     "countRedone": {
       "title": "Cash difference shrank unsettled",

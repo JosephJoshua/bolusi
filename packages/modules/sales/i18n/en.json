@@ -189,7 +189,7 @@
     "addMore": "Add items",
     "qty": "Quantity",
     "remove": "Remove",
-    "each": "{price}\u00a0each",
+    "each": "{price} each",
     "total": "Total",
     "payment": "Paid with",
     "noPrice": "No {category} price yet. Ask an owner to set it in Items.",
@@ -327,6 +327,8 @@
     "paid": "Payment taken.",
     "owedRepair": "Servisan {number}",
     "owedSale": "Bon {number}",
+    "owedOpening": "Bon from before Bolusi",
+    "owedDeposit": "Titipan shortfall",
     "nothingOwed": "Everything is paid.",
     "bonOver": "{amount} over the bon limit.",
     "owedShort": "Unpaid {amount}",
@@ -666,8 +668,8 @@
   "bill": {
     "greeting": "Hello {name}, here is your bill:",
     "greetingAt": "Hello {name}, here is your bill at {store}:",
-    "bonLine": "Bon {number}: {amount}, due {date}",
-    "repairLine": "Repair {number}: {amount}",
+    "line": "{what}: {amount}",
+    "dueLine": "{what}: {amount}, due {date}",
     "total": "Total: {amount}",
     "thanks": "Thank you."
   },

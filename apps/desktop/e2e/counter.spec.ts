@@ -1048,7 +1048,7 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
   await expect(row).toContainText('K7Q-0007');
   await row.click();
   await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
-    'Kasir belum dapat mengembalikannya.',
+    'kembalikan uangnya di servisan.',
   );
   await page.waitForTimeout(400);
   await shoot(page, { path: 'e2e/artifacts/attention-paid-after-cancel.png' });
