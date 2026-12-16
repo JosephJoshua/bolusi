@@ -465,6 +465,26 @@ test('an owner sees kasbon paid back after it was written off, and what the stor
   await shoot(page, 'phone-kasbon-overpaid-open');
 });
 
+test('an owner sees a month of pay that paid more commission than was owed', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.commissionOverpaids');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Lebih bayar komisi');
+  // Budi's last month went out before the office heard of a return on his sale.
+  const row = page.getByTestId('attention.commissionOverpaid.po-2');
+  await expect(row).toContainText('Lebih\u00a0Rp\u00a025.000');
+  await expect(row).toContainText('Komisi dibayar Rp\u00a0180.000');
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-commission-overpaid');
+  await row.click();
+  await sheetUp(page, 'attention.commissionOverpaids.open');
+  await expect(page.getByTestId('attention.commissionOverpaids.open').first()).toContainText(
+    'Oleh',
+  );
+  await shoot(page, 'phone-commission-overpaid-open');
+});
+
 test('an owner sees a Kiriman written off as lost and an arrival voided, and marks them checked', async ({
   page,
 }) => {
