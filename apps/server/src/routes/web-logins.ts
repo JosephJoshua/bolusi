@@ -6,9 +6,11 @@
 //   PUT  /v1/users/:userId/web-login        set the account name and password
 //   POST /v1/users/:userId/web-login/clear  take it away, and block the browsers it registered
 //
-// Whoever may reset the person's PIN may do this, as a decision, and an owner's is the main owner's
-// (the same rule as a PIN reset): it is a credential like the PIN. Nobody sets their own here; their
-// own password changes with POST /v1/auth/password.
+// Whoever may reset the person's PIN may do this, and an owner's is the main owner's (the same rule
+// as a PIN reset). Unlike a sign-in PIN, a password signs in somewhere that proves the person's
+// decisions (and can set their approval PIN), so setting or taking one away is itself a decision: on
+// a shared device it takes the approval PIN. Nobody sets their own here; their own password changes
+// with POST /v1/auth/password.
 import type { TenantDb } from '@bolusi/db-server';
 import { PutWebLoginReq } from '@bolusi/schemas';
 import { Hono, type Context } from 'hono';
@@ -36,8 +38,16 @@ function targetOf(c: Context<AppEnv>): string {
   return userId;
 }
 
-/** Throws unless `acting` may manage `targetUserId`'s sign-in. */
-async function authorize(db: TenantDb, acting: ActingUser, targetUserId: string): Promise<void> {
+/**
+ * Throws unless `acting` may manage `targetUserId`'s sign-in; a change to it also needs the acting
+ * owner's decisions proven (DECISION_PIN_REQUIRED on a shared device with a sign-in session only).
+ */
+async function authorize(
+  db: TenantDb,
+  acting: ActingUser,
+  targetUserId: string,
+  changes: boolean,
+): Promise<void> {
   const target = await db
     .selectFrom('users')
     .select(['id', 'isSystem'])
@@ -63,6 +73,9 @@ async function authorize(db: TenantDb, acting: ActingUser, targetUserId: string)
       reason: 'restriction_violated',
     });
   }
+  if (changes && !acting.provesDecisions) {
+    throw new ApiError('DECISION_PIN_REQUIRED', { permissionId: PERM.userResetPin });
+  }
 }
 
 export function createWebLoginRouter(deps: ServerDeps) {
@@ -74,7 +87,7 @@ export function createWebLoginRouter(deps: ServerDeps) {
         const userId = targetOf(c);
         const loginIdentifier = await withTenant(c, async (db) => {
           const acting = await resolveActingUser(c, db, deps.now());
-          await authorize(db, acting, userId);
+          await authorize(db, acting, userId, false);
           const row = await db
             .selectFrom('users')
             .select(['loginIdentifier', 'passwordVerifier'])
@@ -94,7 +107,7 @@ export function createWebLoginRouter(deps: ServerDeps) {
         const tenantId = tenantIdFromContext(c);
         await withTenant(c, async (db) => {
           const acting = await resolveActingUser(c, db, t);
-          await authorize(db, acting, userId);
+          await authorize(db, acting, userId, true);
           const passwordVerifier = await deps.passwordKdf.createVerifier(body.password);
           try {
             await db
@@ -128,7 +141,7 @@ export function createWebLoginRouter(deps: ServerDeps) {
         const tenantId = tenantIdFromContext(c);
         const blocked = await withTenant(c, async (db) => {
           const acting = await resolveActingUser(c, db, t);
-          await authorize(db, acting, userId);
+          await authorize(db, acting, userId, true);
           await db
             .updateTable('users')
             .set({ loginIdentifier: null, passwordVerifier: null })
