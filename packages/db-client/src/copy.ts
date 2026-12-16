@@ -411,6 +411,11 @@ function verifyCopiedRow(
     ['entity_type', op.entityType],
     ['entity_id', op.entityId],
     ['schema_version', op.schemaVersion],
+    ['timestamp_ms', op.timestamp],
+    ['source', op.source],
+    ['agent_initiated', op.agentInitiated ? 1 : 0],
+    ['agent_conversation_id', op.agentConversationId],
+    ['previous_hash', op.previousHash],
   ];
   for (const [column, value] of columns) {
     if (row[column] !== value) return 'bad_signature';

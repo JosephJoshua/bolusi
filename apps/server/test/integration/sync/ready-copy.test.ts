@@ -3,7 +3,16 @@
 // worker thread: a store device pushes a history, a new device of the same store installs the copy
 // over HTTP and pulls the rest, and a second new device replays everything. Every table of the two
 // must match, sealed columns sealed under each device's own key.
-import { mkdtempSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -20,7 +29,12 @@ import {
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { openDeviceDatabase } from '../../../src/sync/copy/builder.js';
-import { COPY_WARM_MS, CopyService } from '../../../src/sync/copy/service.js';
+import {
+  COPY_ABANDONED_MS,
+  COPY_RETRY_MS,
+  COPY_WARM_MS,
+  CopyService,
+} from '../../../src/sync/copy/service.js';
 import { SERVER_MODULES } from '../../../src/deps.js';
 import { makeSyncHarness, type PullBody, type SeededDevice, type SyncHarness } from './helpers.js';
 
@@ -302,6 +316,87 @@ describe('a new device set up from the ready copy', () => {
     await service.warm(device);
     await service.settle();
     expect(builds).toBe(1);
+    await service.close();
+  });
+
+  /** A service over its own copy of the built copies, counting builds that fail. */
+  function counting(dir: string, at: () => number) {
+    const counted = { builds: 0 };
+    const service = new CopyService({
+      dir,
+      pull: {
+        forTenant: h.forTenant,
+        now: at,
+        readScope: registerModules(SERVER_MODULES).operations,
+      },
+      now: at,
+      runBuild: () => {
+        counted.builds += 1;
+        return Promise.reject(new Error('counted only'));
+      },
+    });
+    return { service, counted };
+  }
+
+  const writerDevice = () => ({
+    tenantId: writer.world.tenantId,
+    deviceId: writer.world.deviceId,
+    storeId: writer.world.storeId,
+  });
+
+  test('a copy description left half written is skipped, and a new copy is prepared', async () => {
+    const dir = folder('copies-broken-');
+    cpSync(copyDir, dir, { recursive: true });
+    const scopes = join(dir, writer.world.tenantId);
+    for (const key of readdirSync(scopes)) {
+      for (const id of readdirSync(join(scopes, key, 'copies')))
+        writeFileSync(join(scopes, key, 'copies', id, 'copy.json'), '{"copyId":"');
+    }
+    const { service, counted } = counting(dir, () => h.clock.now());
+    expect((await service.offer(writerDevice())).status).toBe('preparing');
+    await service.settle();
+    expect(counted.builds).toBe(1);
+    await service.close();
+  });
+
+  test('builds that keep failing send devices to replay, and are tried again an hour later', async () => {
+    let now = h.clock.now();
+    const { service, counted } = counting(folder('copies-failing-'), () => now);
+    const statuses: string[] = [];
+    for (let ask = 0; ask < 4; ask += 1) {
+      statuses.push((await service.offer(writerDevice())).status);
+      await service.settle();
+    }
+    expect(statuses).toEqual(['preparing', 'preparing', 'preparing', 'unavailable']);
+    expect(counted.builds).toBe(3);
+    now += COPY_RETRY_MS;
+    await service.offer(writerDevice());
+    await service.settle();
+    expect(counted.builds).toBe(4);
+    await service.close();
+  });
+
+  test('a builder no device has used for a week is removed, the store copy stays', async () => {
+    const dir = folder('copies-prune-');
+    cpSync(copyDir, dir, { recursive: true });
+    const scopes = join(dir, writer.world.tenantId);
+    const [kept] = readdirSync(scopes);
+    const gone = join(scopes, 'f'.repeat(32));
+    mkdirSync(join(gone, 'copies', 'old'), { recursive: true });
+    const [real] = readdirSync(join(scopes, kept ?? '', 'copies'));
+    const described = JSON.parse(
+      readFileSync(join(scopes, kept ?? '', 'copies', real ?? '', 'copy.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    const builtAt = h.clock.now() - COPY_ABANDONED_MS;
+    writeFileSync(
+      join(gone, 'copies', 'old', 'copy.json'),
+      JSON.stringify({ ...described, copyId: 'old', builtAt }),
+    );
+    const { service } = counting(dir, () => h.clock.now() + COPY_WARM_MS);
+    await service.warm(writerDevice());
+    await service.settle();
+    expect(existsSync(gone)).toBe(false);
+    expect(existsSync(join(scopes, kept ?? ''))).toBe(true);
     await service.close();
   });
 });
