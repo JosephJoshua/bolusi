@@ -23,7 +23,7 @@ export function HeldWorkPanel({
   if (held.groups.length === 0 && !held.failed && held.stillRefused === 0) return null;
   const id = `${testId}.heldWork`;
   return (
-    <section className="flex flex-col gap-2 px-6 pb-4" data-testid={id}>
+    <section className="flex flex-col gap-2 px-6 pb-3" data-testid={id}>
       <h2 className="flex items-center gap-2 text-body font-semibold text-text">
         {tn('repair.attention.heldWork.title')}
         <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
@@ -55,18 +55,22 @@ export function HeldWorkPanel({
                   type="button"
                   disabled={held.busy}
                   onClick={() => setOpen(group)}
-                  className="flex w-full items-start gap-4 px-4 py-3 text-left hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
+                  className="flex w-full items-baseline gap-4 px-4 py-2 text-left hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
                   data-testid={`${id}.${group.userId}`}
                 >
-                  <span className="flex min-w-0 flex-1 flex-col">
+                  {/* One line a person, so a short window keeps its room for the table below. */}
+                  <span className="min-w-0 flex-1">
                     <span className="text-body font-semibold text-text">{line.what}</span>
                     <span className="text-small text-text-muted">
-                      {[line.on, line.note].filter((part) => part !== null).join(' · ')}
+                      {[line.on, line.note]
+                        .filter((part) => part !== null)
+                        .map((part) => ` · ${part}`)
+                        .join('')}
                     </span>
                   </span>
-                  <span className="flex shrink-0 flex-col items-end">
-                    <span className="tabular text-body font-semibold text-text">{line.value}</span>
-                    <span className="text-small text-text-muted">{line.meta}</span>
+                  <span className="shrink-0 text-small text-text-muted">{line.meta}</span>
+                  <span className="tabular shrink-0 text-body font-semibold text-text">
+                    {line.value}
                   </span>
                 </button>
               </li>
