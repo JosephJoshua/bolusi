@@ -135,6 +135,7 @@ function Gate({ dialogs }: { readonly dialogs: CaptureDialogs }): React.JSX.Elem
   if (core.mode === 'connecting') return <BootScreen failed={false} />;
   if (core.mode === 'unavailable') return <BootScreen failed />;
   if (core.mode === 'otherTab') return <OtherTabScreen />;
+  if (core.mode === 'noStorage') return <NoStorageScreen />;
   const { state } = core;
   if (state === null || state.phase === 'booting') return <BootScreen failed={false} />;
   if (state.phase === 'failed') return <BootScreen failed />;
@@ -157,6 +158,20 @@ function BootScreen({ failed }: { readonly failed: boolean }): React.JSX.Element
           <p className="text-body text-text-muted">{t('auth.pc.opening')}</p>
         </div>
       )}
+    </AuthLayout>
+  );
+}
+
+/** A browser that keeps no private storage cannot hold the web app's data. */
+function NoStorageScreen(): React.JSX.Element {
+  return (
+    <AuthLayout testId="boot.noStorage">
+      <StatePanel
+        icon={CircleAlert}
+        tone="danger"
+        title={t('auth.pc.noStorage')}
+        hint={t('auth.pc.noStorageHint')}
+      />
     </AuthLayout>
   );
 }

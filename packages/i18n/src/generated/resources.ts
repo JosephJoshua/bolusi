@@ -541,6 +541,9 @@ const source = {
         openFailed: 'Data di komputer ini belum dapat dibuka',
         openFailedHint:
           'Tutup aplikasi, lalu buka kembali. Jika masih gagal, hubungi pemilik toko.',
+        noStorage: 'Browser ini tidak dapat menyimpan data Bolusi',
+        noStorageHint:
+          'Buka Bolusi di Chrome, Edge, Firefox, atau Safari versi terbaru, di jendela biasa (bukan jendela pribadi atau penyamaran).',
         otherTab: 'Bolusi sudah terbuka di tab lain',
         otherTabHint: 'Tutup tab itu, lalu muat ulang halaman ini.',
         backTo: 'Kembali ke {name}',
@@ -2493,6 +2496,9 @@ export const resources = {
           openFailed: 'This computer’s data could not be opened',
           openFailedHint:
             'Close the app and open it again. If it still happens, contact the store owner.',
+          noStorage: 'This browser cannot keep Bolusi’s data',
+          noStorageHint:
+            'Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).',
           otherTab: 'Bolusi is already open in another tab',
           otherTabHint: 'Close that tab, then reload this page.',
           backTo: 'Back to {name}',
