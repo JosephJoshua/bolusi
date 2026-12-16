@@ -122,7 +122,7 @@
     "declinedByOwner": "Pemilik menolak perubahan ini. Tanyakan kepada pemilik sebelum mencatatnya lagi."
   },
   "rejection": {
-    "BAD_SIGNATURE": "Gagal diverifikasi server. Beri tahu pemilik toko.",
+    "BAD_SIGNATURE": "Server tidak dapat memeriksa perubahan ini. Beri tahu pemilik toko.",
     "CHAIN_BROKEN": "Riwayat di perangkat ini rusak dan pengiriman dihentikan. Segera beri tahu pemilik toko.",
     "CHAIN_GAP": "Ada perubahan yang tertinggal dan akan dikirim ulang otomatis.",
     "CHAIN_HALTED": "Menunggu perubahan sebelumnya selesai.",

@@ -1161,7 +1161,7 @@
     "preview": "Label preview",
     "printer": "Label printer",
     "printerSearch": "Search printers",
-    "noPrinters": "No printer is installed on this PC yet.",
+    "noPrinters": "No printer is installed on this computer yet.",
     "paper": "Paper",
     "paperHint": "Choose A4 paper and 100% scale in the print window.",
     "startAt": "Start at label number",

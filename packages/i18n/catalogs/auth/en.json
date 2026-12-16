@@ -1360,7 +1360,7 @@
     "thisBrowser": "This browser",
     "signOutTitle": "Sign out of this browser?",
     "signOutMessage": "Bolusi’s data in this browser will be erased. To open it again, sign in with your account name and password.",
-    "signOutUnsent": "{count} changes have not been sent and will be lost.",
+    "signOutUnsent": "{count} changes have not been synced and will be lost.",
     "signOutOffline": "Signing out needs the internet.",
     "signOutFailed": "Could not sign out. Try again.",
     "stay": "Stay signed in",
