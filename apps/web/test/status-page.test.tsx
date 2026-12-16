@@ -33,7 +33,14 @@ const IN_REPAIR: PublicRepairStatus = {
   ],
   estimatedReadyAt: Date.UTC(2026, 9, 30, 2),
   money: { total: 650_000, paid: 100_000 },
-  pendingPrices: [{ description: 'Baterai', amount: 250_000 }],
+  pendingPrices: [
+    {
+      lineId: '01920000-0000-7000-8000-000000000201',
+      description: 'Baterai',
+      amount: 250_000,
+      customerAnswers: true,
+    },
+  ],
   repairTypes: [{ item: 'screen', label: null, warrantyDays: 30 }],
   returnedAt: null,
   updatedAt: Date.UTC(2026, 9, 28, 3),
@@ -131,6 +138,125 @@ describe('a servisan in the store', () => {
     await screen.findByRole('heading', { level: 1 });
     expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Telepon' })).toBeNull();
+  });
+});
+
+describe('a price change waiting for the customer', () => {
+  const LINE = '01920000-0000-7000-8000-000000000201';
+  const AGREED: PublicRepairStatus = {
+    ...IN_REPAIR,
+    money: { total: 900_000, paid: 100_000 },
+    pendingPrices: [],
+  };
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  /** A server that shows `IN_REPAIR`, then answers the POST with `answer`. */
+  function serverWith(answer: { status: number; body: unknown }) {
+    return vi.fn<typeof fetch>((_url, init) =>
+      Promise.resolve(
+        init?.method === 'POST' ? json(answer.status, answer.body) : json(200, IN_REPAIR),
+      ),
+    );
+  }
+  const posted = (server: ReturnType<typeof serverWith>) =>
+    server.mock.calls.filter(([, init]) => init?.method === 'POST');
+
+  test('agreeing shows the new total, asks once more, then sends it and shows the new bill', async () => {
+    const server = serverWith({ status: 200, body: AGREED });
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    const pending = await screen.findByTestId('pending-prices');
+    expect(squashed(pending)).toContain('Baterai+Rp250.000');
+    expect(squashed(pending)).toContain('TotalbaruRp900.000');
+    // Nothing waits on the store alone here.
+    expect(screen.queryByTestId('store-prices')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Setuju' }));
+    // Nothing is sent before the customer confirms.
+    expect(posted(server)).toEqual([]);
+    expect(screen.getByText('Setujui biaya tambahan Rp 250.000?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, setuju' }));
+
+    expect(
+      await screen.findByText('Terima kasih. Toko akan melanjutkan perbaikan dengan harga baru.'),
+    ).toBeTruthy();
+    expect(server).toHaveBeenCalledWith(
+      `/v1/public/status/K7M2Q9XA4BRS/prices/${LINE}`,
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ answer: 'agree' }) }),
+    );
+    expect(screen.queryByTestId('pending-prices')).toBeNull();
+    expect(squashed(screen.getByTestId('money'))).toContain('TotalRp900.000');
+  });
+
+  test('declining says the store will get in touch; Kembali takes the question back', async () => {
+    const server = serverWith({ status: 200, body: { ...IN_REPAIR, pendingPrices: [] } });
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tidak setuju' }));
+    expect(screen.getByText('Tolak biaya tambahan Rp 250.000?')).toBeTruthy();
+    expect(
+      screen.getByText('Toko akan menghubungi Anda tentang kelanjutan servisan.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali' }));
+    expect(screen.getByRole('button', { name: 'Setuju' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tidak setuju' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, tolak' }));
+    expect(
+      await screen.findByText(
+        'Terima kasih. Toko akan menghubungi Anda tentang kelanjutan servisan.',
+      ),
+    ).toBeTruthy();
+    expect(server).toHaveBeenCalledWith(
+      `/v1/public/status/K7M2Q9XA4BRS/prices/${LINE}`,
+      expect.objectContaining({ body: JSON.stringify({ answer: 'decline' }) }),
+    );
+  });
+
+  test('one answered already says so and shows the page as it stands', async () => {
+    const server = serverWith({ status: 409, body: { error: { code: 'CHANGE_REFUSED' } } });
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Setuju' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, setuju' }));
+    expect(await screen.findByText('Perubahan harga ini sudah dijawab.')).toBeTruthy();
+    // The page read again after the refusal.
+    expect(server.mock.calls.filter(([, init]) => init?.method !== 'POST')).toHaveLength(2);
+  });
+
+  test('a lost connection says so beside the buttons and keeps the question open', async () => {
+    const server = vi.fn<typeof fetch>((_url, init) =>
+      init?.method === 'POST'
+        ? Promise.reject(new TypeError('offline'))
+        : Promise.resolve(json(200, IN_REPAIR)),
+    );
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Setuju' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, setuju' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(
+      'Jawaban belum dikirim. Periksa koneksi internet Anda, lalu coba lagi.',
+    );
+    expect(screen.getByRole('group').contains(alert)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Ya, setuju' })).toBeTruthy();
+  });
+
+  test('a change only the store settles stands apart, with no buttons', async () => {
+    const server = serverAnswering(200, {
+      ...IN_REPAIR,
+      pendingPrices: [{ ...IN_REPAIR.pendingPrices[0]!, amount: -50_000, customerAnswers: false }],
+    });
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    const store = await screen.findByTestId('store-prices');
+    expect(squashed(store)).toContain('Baterai−Rp50.000');
+    expect(store.textContent).toContain('Hubungi toko jika ada pertanyaan tentang perubahan ini.');
+    expect(screen.queryByTestId('pending-prices')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Setuju' })).toBeNull();
   });
 });
 

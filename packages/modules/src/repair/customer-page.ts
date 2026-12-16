@@ -39,6 +39,18 @@ const STEP_TONE: Readonly<Record<RepairStatusStep, CustomerStatusTone>> = {
   lost: 'danger',
 };
 
+/** A waiting price change; `answer` is set when the customer may agree or decline it here. */
+export interface CustomerPagePrice extends CustomerPageRow {
+  readonly lineId: string;
+  readonly answer: {
+    /** "Setujui biaya tambahan Rp 250.000?" */
+    readonly confirmAgree: string;
+    readonly confirmDecline: string;
+    /** The bill once agreed: "Rp 900.000". */
+    readonly newTotal: string;
+  } | null;
+}
+
 export interface CustomerPageRow {
   readonly label: string;
   readonly amount: string;
@@ -62,7 +74,7 @@ export interface CustomerPageView {
     readonly meta: string;
   }[];
   /** Price changes waiting for the customer's yes, signed: "+Rp 250.000". */
-  readonly pendingPrices: readonly CustomerPageRow[];
+  readonly pendingPrices: readonly CustomerPagePrice[];
   /**
    * Null once the phone was let go of (Tidak diambil) or lost: the customer pays nothing more, and
    * what happens to money paid is settled with the store (the hint says to contact it).
@@ -174,10 +186,21 @@ export function customerPageView(status: PublicRepairStatus): CustomerPageView {
         meta: formatDateTime(step.at),
       }))
       .reverse(),
-    pendingPrices: status.pendingPrices.map((line) => ({
-      label: line.description,
-      amount: formatSignedMoney(line.amount),
-    })),
+    pendingPrices: status.pendingPrices.map((line) => {
+      const values = { amount: formatMoney(line.amount) };
+      return {
+        lineId: line.lineId,
+        label: line.description,
+        amount: formatSignedMoney(line.amount),
+        answer: line.customerAnswers
+          ? {
+              confirmAgree: tn('repair.customerPage.pending.confirmAgree', values),
+              confirmDecline: tn('repair.customerPage.pending.confirmDecline', values),
+              newTotal: formatMoney(status.money.total + line.amount),
+            }
+          : null,
+      };
+    }),
     money: moneyOf(status),
     warranty: hasWarranty(status)
       ? status.repairTypes.map((type) =>

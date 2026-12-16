@@ -1679,6 +1679,23 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/public/status/0000000000'),
   },
+  'POST /v1/public/status/:code/prices/:lineId': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: the link code names one servisan in one tenant, and the line id is looked up only on that servisan (apps/server public-status.test.ts, a line of another servisan)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: the customer answers a price rise from the link on their slip, and the code is the credential',
+    },
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      () => '/v1/public/status/0000000000/prices/00000000-0000-7000-8000-000000000000',
+    ),
+  },
   'GET /v1/public/health': {
     crossTenant: {
       kind: 'absent',
