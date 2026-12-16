@@ -32,7 +32,7 @@
     "alreadyVoided": "This was already cancelled.",
     "drawerSettled": "The drawer was closed and settled after this, so it can no longer be cancelled.",
     "writeOffStands": "A kasbon write-off cannot be cancelled.",
-    "newerPayout": "Cancel the later month's pay first. Pay is cancelled newest first.",
+    "newerPayout": "Cancel the later month’s pay first. Pay is cancelled newest first.",
     "monthPaid": "This month is already paid.",
     "monthOutOfRange": "Pay is only for this month or one of the two before it.",
     "salaryAboveTerms": "The salary is more than the salary set for this person.",
