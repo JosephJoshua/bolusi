@@ -1288,7 +1288,7 @@
         "cashCount": "Cash count",
         "kas": "Kas record",
         "count": "Stock count",
-        "repriced": "Below-zero stock price difference",
+        "repriced": "Buying price difference",
         "lost": "Lost in transfer",
         "found": "Found again",
         "credit": "Supplier credit"

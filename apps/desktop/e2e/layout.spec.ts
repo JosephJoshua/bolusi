@@ -650,6 +650,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Samsung A10 OLED');
     await check(`reports-profit-records-${size}`);
     await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.reports.open.profit.stock.amount').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('Selisih harga beli');
+    await check(`reports-profit-stock-${size}`);
+    await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Harta & utang' }).click();
     await page.getByTestId('desktop.reports.table.equity').waitFor();
     await check(`reports-balance-${size}`);
