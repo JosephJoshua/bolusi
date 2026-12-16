@@ -1,6 +1,6 @@
 // A store transfer's actions on the phone and the PC: sending parts, receiving what arrived,
 // settling what never came (or came over), and cancelling a transfer. The screens only draw them.
-import { formatDateTime, joinFactsWhole } from '@bolusi/i18n';
+import { formatDayTime, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../../screen-kit/index.js';
@@ -173,7 +173,7 @@ export function useVoidArrival(
     runner,
     reason,
     setReason,
-    reference: joinFactsWhole([transfer.transferNumber, formatDateTime(arrival.at)]),
+    reference: joinFactsWhole([transfer.transferNumber, formatDayTime(arrival.at)]),
     summary: arrival.lines
       .map((line) => ti('inventory.transfer.detail.line', { name: line.name, qty: line.qty }))
       .join(', '),

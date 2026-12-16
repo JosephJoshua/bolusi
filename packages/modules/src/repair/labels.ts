@@ -2,8 +2,6 @@
 // peripheral, a photo slot) so either language reads them; a key this build does not know shows as
 // it was stored. An intake list item the owner named shows that name instead.
 import {
-  formatDate,
-  formatDateTime,
   formatMoney,
   formatPhone,
   formatSignedMoney,
@@ -44,6 +42,7 @@ import {
   type RepairTypeId,
   warrantyEnds,
 } from './intake-options.js';
+import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 const STATUS_KEY: Readonly<Record<TicketStatus, RepairKey>> = {
   received: 'repair.status.received',
@@ -241,7 +240,7 @@ export function warrantyTerms(type: RecordedRepairType, returnedAt: number | nul
     ? tn('repair.warranty.none')
     : ends === null
       ? tn('repair.warranty.days', { count: type.warrantyDays })
-      : tn('repair.warranty.until', { date: formatDate(ends) });
+      : tn('repair.warranty.until', { date: paperDate(ends) });
 }
 
 /**
@@ -479,7 +478,7 @@ export function historyEntry(event: TicketEventRow): {
         : translateOpType(event.kind),
     // A price the customer agreed to or declined on their status page is theirs, not the server's.
     meta: [
-      formatDateTime(event.at),
+      paperDateTime(event.at),
       event.detail['byCustomer'] === true ? tn('repair.history.byCustomer') : event.actorName,
     ]
       .filter((part) => part !== null)
@@ -555,7 +554,7 @@ export function downPaymentTitleKey(mode: 'record' | 'correct', holds: boolean):
 
 /** "Dikabari 2 kali, terakhir 28/11/2026 10.15 oleh Rina": how often the customer was reminded. */
 export function remindedLine(reminded: ReminderSummary): string {
-  const date = formatDateTime(reminded.lastAt);
+  const date = paperDateTime(reminded.lastAt);
   return reminded.lastBy === null
     ? tn('repair.ticket.remindedNoName', { count: reminded.count, date })
     : tn('repair.ticket.reminded', { count: reminded.count, date, name: reminded.lastBy });

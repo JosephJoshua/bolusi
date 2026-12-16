@@ -2,7 +2,7 @@
 // many and what is wrong; the same item is swapped at once, the faulty piece goes to Rusak, and no
 // money moves. Whoever sells may do it; the server judges the warranty days and the pieces the
 // customer still holds (rules.ts, `warrantyClaimedRule`), and every swap shows in Perlu dicek.
-import { formatDate } from '@bolusi/i18n';
+import { formatDayInText } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
@@ -68,7 +68,7 @@ export function claimLines(
 export function claimTerm(line: ClaimLine): string {
   if (line.ends === null) return tsales('sales.claim.noWarranty');
   return tsales(line.open ? 'sales.claim.until' : 'sales.claim.ended', {
-    date: formatDate(line.ends),
+    date: formatDayInText(line.ends),
   });
 }
 

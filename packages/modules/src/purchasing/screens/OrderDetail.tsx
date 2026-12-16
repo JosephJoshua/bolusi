@@ -79,6 +79,8 @@ export interface OrderDetailProps {
   /** What the last step did ("Pesanan dipesan."), shown until dismissed. */
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
+  /** Placed just now from the order form: sending it to the supplier is the next step. */
+  readonly justPlaced?: boolean | undefined;
   /** Beside the list on a wide screen: the list is in view, so there is no back arrow. */
   readonly hideBack?: boolean | undefined;
   readonly testID?: string | undefined;
@@ -97,6 +99,7 @@ export function OrderDetail({
   onVoidReceipt,
   notice,
   onClearNotice,
+  justPlaced = false,
   hideBack = false,
   testID = 'purchasing.order',
 }: OrderDetailProps): React.JSX.Element {
@@ -127,8 +130,12 @@ export function OrderDetail({
     setDone(key);
   };
 
+  // Placed just now, here or from the order form: the next step is sending it to the supplier, so
+  // that leads until it is sent; receiving the goods comes after.
+  const [sendNext, setSendNext] = useState(justPlaced);
   const place = (row: OrderDetailRow): void => {
     say(null);
+    setSendNext(true);
     actionsFor.place(row);
   };
 
@@ -157,6 +164,9 @@ export function OrderDetail({
     );
     const opened =
       url === null ? Share.share({ message: orderMessage(row, storeName) }) : Linking.openURL(url);
+    // Sent or not (no WhatsApp here), receiving leads after this press; the order's own "Kirim ke
+    // supplier" stays for another try.
+    setSendNext(false);
     opened.catch(() => setDone('purchasing.message.sendFailed'));
   };
 
@@ -165,9 +175,11 @@ export function OrderDetail({
       ? null
       : actions.includes('place')
         ? 'place'
-        : actions.includes('receive')
-          ? 'receive'
-          : null;
+        : sendNext && actions.includes('send')
+          ? 'send'
+          : actions.includes('receive')
+            ? 'receive'
+            : null;
   // "Pesan" becomes "Terima barang" in the same spot: a double tap does not open the next step.
   const primaryHeld = useJustReplaced(primary);
   // With nothing left to place or receive, the likeliest next step leads instead.
@@ -239,6 +251,15 @@ export function OrderDetail({
                     testID={`${testID}.newBill`}
                   />
                 )
+              ) : primary === 'send' ? (
+                <Button
+                  label={tp('purchasing.action.send')}
+                  onPress={() => {
+                    if (!primaryHeld) send(order);
+                  }}
+                  disabled={runner.busy}
+                  testID={`${testID}.sendPrimary`}
+                />
               ) : primary === 'place' ? (
                 <Button
                   label={tp('purchasing.action.place')}
@@ -357,7 +378,7 @@ export function OrderDetail({
                 {row.stage === 'cancelled' && row.cancelReason !== null ? (
                   <Text style={styles.meta}>{row.cancelReason}</Text>
                 ) : null}
-                {actions.includes('send') ? (
+                {actions.includes('send') && primary !== 'send' ? (
                   <View style={styles.send}>
                     <TextButton
                       label={tp('purchasing.action.send')}

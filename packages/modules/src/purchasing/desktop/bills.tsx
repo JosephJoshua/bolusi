@@ -1,7 +1,7 @@
 // Supplier bills on the counter PC, for whoever reads them: the bill open beside the Tagihan list,
 // an order's bills in its pane, and the dialogs that record, correct or void one. The form's state
 // and checks are the phone's (`bills/bill-form`).
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -123,11 +123,11 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
             title={tp('purchasing.bill.statusLate')}
           >
             <TriangleAlert size={16} role="img" aria-label={tp('purchasing.bill.statusLate')} />
-            {formatDate(row.dueOn!)}
+            {formatDay(row.dueOn!)}
           </span>
         ) : (
           <span className="tabular whitespace-nowrap text-body text-text">
-            {row.dueOn === null ? tp('purchasing.bill.noDue') : formatDate(row.dueOn)}
+            {row.dueOn === null ? tp('purchasing.bill.noDue') : formatDay(row.dueOn)}
           </span>
         );
       },
@@ -421,10 +421,10 @@ function BillBody({
             {bill.voidedAt === null ? null : (
               <p className="text-small text-text-muted">
                 {bill.voidedByName === null
-                  ? tp('purchasing.bill.voided', { date: formatDateTime(bill.voidedAt) })
+                  ? tp('purchasing.bill.voided', { date: formatDayTimeInText(bill.voidedAt) })
                   : tp('purchasing.bill.voidedBy', {
                       name: bill.voidedByName,
-                      date: formatDateTime(bill.voidedAt),
+                      date: formatDayTimeInText(bill.voidedAt),
                     })}
               </p>
             )}
@@ -491,10 +491,10 @@ function BillBody({
       </Section>
       <p className="text-small text-text-muted">
         {bill.createdByName === null
-          ? tp('purchasing.bill.recordedAt', { date: formatDate(bill.createdAt) })
+          ? tp('purchasing.bill.recordedAt', { date: formatDayInText(bill.createdAt) })
           : tp('purchasing.bill.recorded', {
               name: bill.createdByName,
-              date: formatDate(bill.createdAt),
+              date: formatDayInText(bill.createdAt),
             })}
       </p>
     </>

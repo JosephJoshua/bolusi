@@ -1080,6 +1080,19 @@
       "stock": "Stock",
       "tax": "Tax"
     },
+    "file": {
+      "accountant": "For the accountant",
+      "cashflow": "Cash flow",
+      "balance": "Balance sheet",
+      "profit": "Profit and loss",
+      "stores": "Store comparison",
+      "money": "Money",
+      "sales": "Sales",
+      "repairs": "Repairs",
+      "staff": "Staff check",
+      "stock": "Stock",
+      "tax": "Tax"
+    },
     "period": {
       "thisMonth": "This month",
       "lastMonth": "Last month",
@@ -1091,14 +1104,14 @@
     "compared": "Compared with {range}",
     "asOf": "As of {day}",
     "days": "{count} days",
-    "up": "up {change}",
-    "down": "down {change}",
+    "up": "↑ up {change}",
+    "down": "↓ down {change}",
     "explain": {
       "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds."
     },
-    "points": "{points} pts",
+    "fromTo": "from {before} to {now}",
     "new": "New",
     "column": {
       "account": "Account",

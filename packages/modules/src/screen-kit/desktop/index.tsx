@@ -298,3 +298,13 @@ export function TaskDialog({
   );
 }
 export { EverywhereDialog } from './everywhere.js';
+
+/**
+ * Moves the cursor to the control with this test id once the change that draws it has rendered:
+ * the next field after a choice made with the keyboard (a customer picked, a payment method).
+ */
+export function focusSoon(testId: string): void {
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus(),
+  );
+}

@@ -58,6 +58,11 @@ export function heldSummary(group: HeldWorkGroup): string {
   }).join(' · ');
 }
 
+/** A time said on its own ("Kemarin 21.48") as it reads after other words. */
+function inSentence(text: string): string {
+  return text.charAt(0).toLocaleLowerCase('id') + text.slice(1);
+}
+
 /** The group as a Perlu dicek row: who, how many, on which device, what about, when they left. */
 export function heldLine(group: HeldWorkGroup, readAt: number): AttentionLine {
   return {
@@ -71,7 +76,8 @@ export function heldLine(group: HeldWorkGroup, readAt: number): AttentionLine {
         : group.rolesChanged === true
           ? 'repair.attention.heldWork.rolesChanged'
           : 'repair.attention.heldWork.left',
-      { time: attentionTime(group.leftAt, readAt) },
+      // Inside the sentence: "Nonaktif kemarin 21.48", not "Kemarin".
+      { time: inSentence(attentionTime(group.leftAt, readAt)) },
     ),
     tone: 'text',
   };

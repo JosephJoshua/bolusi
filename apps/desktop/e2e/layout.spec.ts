@@ -633,7 +633,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
-    await page.getByRole('tab', { name: 'Kontrol karyawan' }).click();
+    await page.getByRole('tab', { name: 'Cek karyawan' }).click();
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`reports-staff-${size}`);
     // A figure opens the records it counts.
@@ -643,17 +643,17 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     // Laba rugi: each line beside the period before, the profit under them; a line opens its records.
-    await page.getByRole('tab', { name: 'Laba rugi' }).click();
+    await page.getByRole('tab', { name: 'Untung rugi' }).click();
     await page.getByTestId('desktop.reports.table.profit').waitFor();
     await check(`reports-profit-${size}`);
     await page.getByTestId('desktop.reports.open.profit.parts.amount').click();
     await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Samsung A10 OLED');
     await check(`reports-profit-records-${size}`);
     await page.keyboard.press('Escape');
-    await page.getByRole('tab', { name: 'Neraca' }).click();
+    await page.getByRole('tab', { name: 'Harta & utang' }).click();
     await page.getByTestId('desktop.reports.table.equity').waitFor();
     await check(`reports-balance-${size}`);
-    await page.getByRole('tab', { name: 'Arus kas' }).click();
+    await page.getByRole('tab', { name: 'Uang masuk & keluar' }).click();
     await page.getByTestId('desktop.reports.table.cashflow').waitFor();
     await check(`reports-cashflow-${size}`);
     await page.getByRole('tab', { name: 'Untuk akuntan' }).click();
@@ -662,7 +662,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
-    await page.getByRole('tab', { name: 'Uang' }).click();
+    await page.getByRole('tab', { name: 'Posisi uang' }).click();
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
     await check(`reports-money-${size}`);
     await page.getByTestId('desktop.reports.month').click();
@@ -670,7 +670,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.reports.range')).toContainText('Oktober');
     await check(`reports-month-${size}`);
     // Tutup bulan: October, the first open month, closes as shown, and opens again with a reason.
-    await page.getByRole('tab', { name: 'Laba rugi' }).click();
+    await page.getByRole('tab', { name: 'Untung rugi' }).click();
     await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
     await expect(page.getByTestId('desktop.reports.table.profit')).toContainText(
       'Koreksi bulan lalu',
