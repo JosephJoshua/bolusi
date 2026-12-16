@@ -1,0 +1,407 @@
+// Internal chat (product-scope.md, "Internal chat") over real Postgres and the real routes: who
+// reads which conversation, what each person may change, that nothing sent is ever lost to an edit
+// or a delete, and that a device names nobody the server has not proven.
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import {
+  CHAT_EDIT_WINDOW_MS,
+  CHAT_OPENING_PAGE,
+  directConversationId,
+  storeConversationId,
+  type ChatChange,
+  type ChatHistoryResponse,
+  type ChatSyncResponse,
+} from '@bolusi/schemas';
+
+import { uuidv7 } from '../../src/uuidv7.js';
+import {
+  asPerson,
+  makeIdentityHarness,
+  provision,
+  seedControlSession,
+  seedDevice,
+  seedUser,
+  type IdentityHarness,
+} from '../helpers/identity-app.js';
+
+let h: IdentityHarness;
+beforeEach(async () => {
+  h = await makeIdentityHarness();
+});
+afterEach(async () => {
+  await h.close();
+});
+
+/** One person on one device, with the proof the server asks for. */
+interface Seat {
+  readonly userId: string;
+  readonly token: string;
+  readonly headers: Record<string, string>;
+}
+
+async function setup() {
+  const p = await provision(h, {
+    tenantName: 'T',
+    storeNames: ['A', 'B'],
+    ownerName: 'O',
+    ownerLogin: `o-${Math.random()}`,
+  });
+  const [storeA, storeB] = p.storeIds as [string, string];
+  const deviceA = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const deviceB = await seedDevice(h, { tenantId: p.tenantId, storeId: storeB });
+  const seat = async (name: string, storeId: string, device: { token: string }): Promise<Seat> => {
+    const userId = await seedUser(h, {
+      tenantId: p.tenantId,
+      name,
+      storeIds: [storeId],
+      roleKeys: ['technician'],
+    });
+    return { userId, token: device.token, headers: await asPerson(h, device.token, userId) };
+  };
+  const budi = await seat('Budi', storeA, deviceA);
+  const ani = await seat('Ani', storeA, deviceA);
+  const citra = await seat('Citra', storeB, deviceB);
+  return { p, storeA, storeB, deviceA, deviceB, budi, ani, citra };
+}
+
+const id = () => uuidv7(h.clock.now());
+
+type Draft = ChatChange extends infer C
+  ? C extends ChatChange
+    ? Omit<C, 'changeId'>
+    : never
+  : never;
+
+async function sync(
+  seat: Seat,
+  changes: readonly Draft[] = [],
+  more: { cursor?: number; want?: string[] } = {},
+): Promise<ChatSyncResponse> {
+  const res = await h.app.request('http://srv.test/v1/chat/sync', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${seat.token}`,
+      'Content-Type': 'application/json',
+      ...seat.headers,
+    },
+    body: JSON.stringify({
+      cursor: more.cursor ?? 0,
+      want: more.want ?? [],
+      changes: changes.map((change) => ({ ...change, changeId: id() })),
+    }),
+  });
+  expect(res.status).toBe(200);
+  return (await res.json()) as ChatSyncResponse;
+}
+
+function send(conversationId: string, body: string, messageId = id()): Draft {
+  return {
+    type: 'message.send',
+    messageId,
+    conversationId,
+    body,
+    replyTo: null,
+    sentAt: h.clock.now(),
+  };
+}
+
+const statuses = (res: ChatSyncResponse) => res.results.map((r) => r.reason ?? r.status);
+
+function get(seat: Seat, path: string) {
+  return h.app.request(`http://srv.test/v1/chat${path}`, {
+    headers: { Authorization: `Bearer ${seat.token}`, ...seat.headers },
+  });
+}
+
+test('a store has its conversation for the people who work there, and for nobody else', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+
+  const first = await sync(budi, [send(room, 'LCD iPhone 11 masih ada?')]);
+  expect(statuses(first)).toEqual(['ok']);
+  expect(first.conversationIds).toEqual([room]);
+
+  const hers = await sync(ani, [], { want: [room] });
+  expect(hers.messages.map((m) => m.body)).toEqual(['LCD iPhone 11 masih ada?']);
+  const conversation = hers.conversations.find((c) => c.id === room);
+  expect(conversation).toMatchObject({ kind: 'store', storeId: storeA, unread: 1 });
+  expect(conversation?.members.map((m) => m.userId)).toEqual(
+    expect.arrayContaining([budi.userId, ani.userId]),
+  );
+  expect(conversation?.members.map((m) => m.userId)).not.toContain(citra.userId);
+
+  // Someone at another store neither sees it nor writes into it, nor reads its history.
+  const other = await sync(citra, [send(room, 'halo')], { want: [room] });
+  expect(statuses(other)).toEqual(['notMember']);
+  expect(other.conversationIds).not.toContain(room);
+  expect(other.messages).toEqual([]);
+  expect((await get(citra, `/conversations/${room}/messages?before=99`)).status).toBe(404);
+});
+
+test('reading moves the ticks: the writer sees who has read how far', async () => {
+  const { storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  await sync(budi, [send(room, 'satu'), send(room, 'dua')]);
+  const before = await sync(ani, [], { want: [room] });
+  const last = Math.max(...before.messages.map((m) => m.seq));
+
+  const read = await sync(ani, [{ type: 'read', conversationId: room, throughSeq: last }]);
+  expect(read.conversations.find((c) => c.id === room)?.unread).toBe(0);
+  // A read mark alone wakes no other device.
+  const pokes = h.pokes.length;
+  await sync(ani, [{ type: 'read', conversationId: room, throughSeq: last }]);
+  expect(h.pokes.length).toBe(pokes);
+
+  const seen = await sync(budi, [], { cursor: before.cursor });
+  const members = seen.conversations.find((c) => c.id === room)?.members ?? [];
+  expect(members.find((m) => m.userId === ani.userId)?.readSeq).toBe(last);
+  // What Budi wrote he has read himself.
+  expect(members.find((m) => m.userId === budi.userId)?.readSeq).toBe(last);
+});
+
+test('two people who each open their one-to-one chat offline write into one conversation', async () => {
+  const { budi, ani, citra } = await setup();
+  const room = directConversationId(budi.userId, citra.userId);
+  expect(directConversationId(citra.userId, budi.userId)).toBe(room);
+
+  const a = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    send(room, 'Bu, stok?'),
+  ]);
+  const b = await sync(citra, [{ type: 'direct.open', peerId: budi.userId }, send(room, 'Ada 3')]);
+  expect(statuses(a)).toEqual(['ok', 'ok']);
+  expect(statuses(b)).toEqual(['ok', 'ok']);
+
+  const both = await sync(budi, [], { want: [room] });
+  expect(both.messages.map((m) => m.body).sort()).toEqual(['Ada 3', 'Bu, stok?']);
+  expect(
+    both.conversations
+      .find((c) => c.id === room)
+      ?.members.map((m) => m.userId)
+      .sort(),
+  ).toEqual([budi.userId, citra.userId].sort());
+
+  // A third person is not in it, whatever id they name.
+  const third = await sync(ani, [send(room, 'ikut')], { want: [room] });
+  expect(statuses(third)).toEqual(['notMember']);
+  expect(third.conversationIds).not.toContain(room);
+  expect(third.messages).toEqual([]);
+});
+
+test('a group: anyone creates one, members add people, only an admin renames or removes', async () => {
+  const { budi, ani, citra } = await setup();
+  const room = id();
+  const made = await sync(budi, [
+    { type: 'group.create', conversationId: room, title: 'Teknisi', memberIds: [ani.userId] },
+    send(room, 'Selamat datang'),
+  ]);
+  expect(statuses(made)).toEqual(['ok', 'ok']);
+
+  const refused = await sync(ani, [
+    { type: 'group.rename', conversationId: room, title: 'Punya Ani' },
+    { type: 'members.remove', conversationId: room, userId: budi.userId },
+    { type: 'members.add', conversationId: room, userIds: [citra.userId] },
+  ]);
+  expect(statuses(refused)).toEqual(['notAllowed', 'notAllowed', 'ok']);
+
+  const joined = await sync(citra, [], { want: [room] });
+  expect(joined.conversationIds).toContain(room);
+  expect(joined.conversations.find((c) => c.id === room)?.title).toBe('Teknisi');
+  expect(joined.messages.flatMap((m) => (m.event === null ? [] : [m.event.event]))).toEqual(
+    expect.arrayContaining(['created', 'added']),
+  );
+
+  // Removed: the conversation is gone for her, and she can no longer write or read it.
+  await sync(budi, [{ type: 'members.remove', conversationId: room, userId: citra.userId }]);
+  const gone = await sync(citra, [send(room, 'masih di sini?')], { cursor: joined.cursor });
+  expect(statuses(gone)).toEqual(['notMember']);
+  expect(gone.conversationIds).not.toContain(room);
+  expect(gone.messages).toEqual([]);
+  expect((await get(citra, `/conversations/${room}/messages?before=999`)).status).toBe(404);
+
+  // The admin leaves: the longest-standing member can manage the group.
+  await sync(budi, [{ type: 'members.remove', conversationId: room, userId: budi.userId }]);
+  const heir = await sync(ani, [
+    { type: 'group.rename', conversationId: room, title: 'Teknisi A' },
+  ]);
+  expect(statuses(heir)).toEqual(['ok']);
+});
+
+test('an edit keeps the earlier text, only its author edits, and only for a while', async () => {
+  const { storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  const messageId = id();
+  await sync(budi, [send(room, 'Harga 150', messageId)]);
+
+  expect(statuses(await sync(ani, [{ type: 'message.edit', messageId, body: 'Harga 1' }]))).toEqual(
+    ['notAllowed'],
+  );
+  h.clock.advance(60_000);
+  const edited = await sync(budi, [{ type: 'message.edit', messageId, body: 'Harga 250' }]);
+  expect(statuses(edited)).toEqual(['ok']);
+
+  const seen = await sync(ani, [], { want: [room] });
+  expect(seen.messages.find((m) => m.id === messageId)).toMatchObject({ body: 'Harga 250' });
+  expect(seen.messages.find((m) => m.id === messageId)?.editedAt).not.toBeNull();
+  const versions = (await (await get(ani, `/messages/${messageId}/versions`)).json()) as {
+    versions: { body: string }[];
+  };
+  expect(versions.versions.map((v) => v.body)).toEqual(['Harga 150']);
+
+  h.clock.advance(CHAT_EDIT_WINDOW_MS);
+  // His sign-in session ran out meanwhile; he signs in again.
+  const later = { ...budi, headers: await asPerson(h, budi.token, budi.userId) };
+  const late = await sync(later, [{ type: 'message.edit', messageId, body: 'Harga 999' }]);
+  expect(statuses(late)).toEqual(['editWindowClosed']);
+});
+
+test('a deleted message leaves its mark and its text stays on the server', async () => {
+  const { p, storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  const messageId = id();
+  await sync(budi, [send(room, 'Uang kas saya pinjam dulu', messageId)]);
+
+  expect(statuses(await sync(ani, [{ type: 'message.delete', messageId }]))).toEqual([
+    'notAllowed',
+  ]);
+  const deleted = await sync(budi, [
+    { type: 'message.delete', messageId },
+    { type: 'message.delete', messageId },
+    { type: 'message.edit', messageId, body: 'bukan apa-apa' },
+  ]);
+  expect(statuses(deleted)).toEqual(['ok', 'ok', 'deleted']);
+
+  const seen = await sync(ani, [], { want: [room] });
+  const mark = seen.messages.find((m) => m.id === messageId);
+  expect(mark?.body).toBe('');
+  expect(mark?.deletedAt).not.toBeNull();
+  // The people in the conversation no longer read it anywhere.
+  expect((await get(ani, `/messages/${messageId}/versions`)).status).toBe(404);
+  const kept = await h.idb.db
+    .selectFrom('chatMessageVersions')
+    .select('body')
+    .where('tenantId', '=', p.tenantId)
+    .where('messageId', '=', messageId)
+    .execute();
+  expect(kept.map((row) => row.body)).toEqual(['Uang kas saya pinjam dulu']);
+});
+
+test('sending twice writes once, and nobody takes over another person’s message', async () => {
+  const { storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  const messageId = id();
+  await sync(budi, [send(room, 'sekali', messageId)]);
+  expect(statuses(await sync(budi, [send(room, 'sekali', messageId)]))).toEqual(['ok']);
+  expect(statuses(await sync(ani, [send(room, 'punya saya', messageId)]))).toEqual(['notAllowed']);
+  const all = await sync(ani, [], { want: [room] });
+  expect(all.messages.map((m) => m.body)).toEqual(['sekali']);
+});
+
+test('a cursor brings only what changed since, and older pages come on request', async () => {
+  const { storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  const total = CHAT_OPENING_PAGE + 5;
+  await sync(
+    budi,
+    Array.from({ length: total }, (_, i) => send(room, `pesan ${i + 1}`)),
+  );
+
+  // A device with no cache takes no backlog, only the newest page of what it asks for.
+  const opened = await sync(ani, [], { want: [room] });
+  expect(opened.opened).toEqual([room]);
+  expect(opened.messages).toHaveLength(CHAT_OPENING_PAGE);
+  const oldest = Math.min(...opened.messages.map((m) => m.seq));
+
+  const res = await get(ani, `/conversations/${room}/messages?before=${oldest}&limit=50`);
+  const older = (await res.json()) as ChatHistoryResponse;
+  expect(older.messages.map((m) => m.body)).toEqual([
+    'pesan 5',
+    'pesan 4',
+    'pesan 3',
+    'pesan 2',
+    'pesan 1',
+  ]);
+  expect(older.hasMore).toBe(false);
+
+  await sync(budi, [send(room, 'baru')]);
+  const next = await sync(ani, [], { cursor: opened.cursor });
+  expect(next.messages.map((m) => m.body)).toEqual(['baru']);
+  expect((await sync(ani, [], { cursor: next.cursor })).messages).toEqual([]);
+});
+
+test('a reply names a message of the same conversation', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  const original = id();
+  await sync(budi, [send(room, 'Siapa ambil obeng?', original)]);
+  const reply = await sync(ani, [{ ...send(room, 'Saya'), replyTo: original } as Draft]);
+  expect(statuses(reply)).toEqual(['ok']);
+
+  const elsewhere = directConversationId(ani.userId, citra.userId);
+  const crossed = await sync(ani, [
+    { type: 'direct.open', peerId: citra.userId },
+    { ...send(elsewhere, 'lihat ini'), replyTo: original } as Draft,
+  ]);
+  expect(statuses(crossed)).toEqual(['ok', 'notFound']);
+});
+
+test('a device names nobody it has not proven', async () => {
+  const { storeA, budi, citra, deviceB } = await setup();
+  const room = storeConversationId(storeA);
+  const body = JSON.stringify({ cursor: 0, want: [room], changes: [] });
+  const post = (token: string, headers: Record<string, string>) =>
+    h.app.request('http://srv.test/v1/chat/sync', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...headers },
+      body,
+    });
+  // The device token alone, naming Budi without his session.
+  expect((await post(budi.token, { 'X-Acting-User': budi.userId })).status).toBe(403);
+  // A device of another store cannot act as him either, even with someone else's session.
+  expect(
+    (await post(deviceB.token, { ...citra.headers, 'X-Acting-User': budi.userId })).status,
+  ).toBe(403);
+});
+
+test('an owner chats from a browser session, and someone deactivated reads nothing', async () => {
+  const { p, storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  await sync(budi, [send(room, 'pagi')]);
+  const owner: Seat = {
+    userId: p.ownerUserId,
+    token: await seedControlSession(h, { tenantId: p.tenantId, userId: p.ownerUserId }),
+    headers: {},
+  };
+  const direct = directConversationId(p.ownerUserId, budi.userId);
+  const sent = await sync(owner, [
+    { type: 'direct.open', peerId: budi.userId },
+    send(direct, 'Budi'),
+  ]);
+  expect(statuses(sent)).toEqual(['ok', 'ok']);
+
+  await h.idb.db
+    .updateTable('users')
+    .set({ status: 'deactivated' })
+    .where('id', '=', ani.userId)
+    .execute();
+  const res = await h.app.request('http://srv.test/v1/chat/sync', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${ani.token}`,
+      'Content-Type': 'application/json',
+      ...ani.headers,
+    },
+    body: JSON.stringify({ cursor: 0, want: [room], changes: [] }),
+  });
+  if (res.status === 200) {
+    const body = (await res.json()) as ChatSyncResponse;
+    expect(body.conversationIds).toEqual([]);
+    expect(body.messages).toEqual([]);
+  } else {
+    expect(res.status).toBe(403);
+  }
+  // Nobody opens a chat with someone who has left.
+  expect(statuses(await sync(budi, [{ type: 'direct.open', peerId: ani.userId }]))).toEqual([
+    'unknownPerson',
+  ]);
+});
