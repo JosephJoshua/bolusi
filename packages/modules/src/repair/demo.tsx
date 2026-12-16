@@ -99,11 +99,13 @@ import {
   PAY_ATTENDANCE_ENTITY,
   PAY_CONFLICT_KEY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
 } from '../pay/constants.js';
 import {
   DEMO_FAR_CLOCK_ID,
+  DEMO_OVERPAID_PAYOUT_ID,
   DEMO_OVERPAID_REPAYMENT_ID,
   DEMO_TIME_OFF_CLOCK_ID,
   demoPayRuntime,
@@ -2597,6 +2599,14 @@ export function demoRepairRuntime(
         conflictKey: PAY_CONFLICT_KEY.kasbonOverpaid,
         entityType: PAY_REPAYMENT_ENTITY,
         authors: ['u-siti'],
+      },
+      // Budi's last month's pay went out before the office heard of a return on his sale.
+      {
+        entryId: DEMO_OVERPAID_PAYOUT_ID,
+        detectedAt: now - 27 * 24 * 60 * 60 * 1000,
+        conflictKey: PAY_CONFLICT_KEY.commissionOverpaid,
+        entityType: PAY_PAYOUT_ENTITY,
+        authors: ['u-yosua'],
       },
       // A delivery that brought a part in over its order.
       {

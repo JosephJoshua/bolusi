@@ -1307,6 +1307,14 @@
       "note": "Give the excess back to the employee, then cancel this payment in Gaji.",
       "someone": "Employee"
     },
+    "commissionOverpaid": {
+      "title": "Commission paid over",
+      "value": "Over\u00a0{amount}",
+      "settled": "Back in order",
+      "paid": "Commission paid {amount}\u00a0· {month} pay",
+      "note": "The excess comes off the next pay.",
+      "someone": "Employee"
+    },
     "transferLost": {
       "title": "Lost in transfer",
       "value": "{count} lost",
