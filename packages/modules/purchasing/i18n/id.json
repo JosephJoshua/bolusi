@@ -66,6 +66,7 @@
     "returnOtherSupplier": "Retur ini milik supplier lain.",
     "notOnReturn": "Barang ini tidak ada di retur ini.",
     "moreThanOut": "Jumlahnya melebihi barang yang masih di supplier.",
+    "returnSettled": "Semua barang di retur ini sudah selesai.",
     "creditNotAllowed": "Hanya yang mencatat tagihan supplier yang dapat mengkreditkan barang retur.",
     "creditMissing": "Nota kredit ini tidak cocok dengan penyelesaian kredit di retur ini.",
     "aboveCredit": "Jumlah melebihi kredit supplier ini.",

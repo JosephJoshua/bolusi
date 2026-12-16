@@ -13,6 +13,7 @@ import {
 } from '../../screen-kit/index.js';
 import { MAX_COURIER, MAX_PAYMENT, MAX_RESI } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
+import { returnAllows, returnStage } from '../returns/machine.js';
 import type { ReturnRow } from '../returns/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { claimGroups, type ClaimGroup } from './claim-list.js';
@@ -59,6 +60,8 @@ export interface ShippingForm {
   readonly setCourier: (courier: string) => void;
   readonly resi: string;
   readonly setResi: (resi: string) => void;
+  /** Courier and resi can still change: the parts are still out (machine.ts). */
+  readonly tracks: boolean;
   readonly photo: MediaRef | null;
   /** Takes the resi's photo; null where the device has no camera wired. */
   readonly takePhoto: (() => void) | null;
@@ -72,11 +75,31 @@ export interface ShippingForm {
 
 export const SHIPPING_MAX = { courier: MAX_COURIER, resi: MAX_RESI } as const;
 
+/**
+ * Whether the return's shipping can still be noted: its courier and resi while the parts are out,
+ * or its cost while none is paid (machine.ts).
+ */
+export function shippingEditable(
+  row: Pick<ReturnRow, 'open'>,
+  shipping: Pick<ReturnShippingRow, 'paid'>,
+): boolean {
+  const stage = returnStage(row);
+  return (
+    returnAllows(stage, 'track') || (returnAllows(stage, 'payShipping') && shipping.paid === null)
+  );
+}
+
+/** Whether the supplier can be sent the return's WhatsApp text: while it still holds parts. */
+export function returnMessageOffered(row: Pick<ReturnRow, 'open'>): boolean {
+  return returnAllows(returnStage(row), 'message');
+}
+
 export function useShippingForm(
-  row: Pick<ReturnRow, 'id' | 'returnNumber'>,
+  row: Pick<ReturnRow, 'id' | 'returnNumber' | 'open'>,
   shipping: ReturnShippingRow,
   onDone: () => void,
 ): ShippingForm {
+  const tracks = returnAllows(returnStage(row), 'track');
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   const [courier, setCourier] = useState(shipping.courier ?? '');
@@ -95,11 +118,12 @@ export function useShippingForm(
   const offersCost = shipping.paid === null && drawer !== null;
   const amount = offersCost ? Math.min(MAX_PAYMENT, Number.parseInt(text, 10) || 0) : 0;
   const details = { courier: courier.trim() || null, resi: resi.trim() || null };
-  const changed =
-    details.courier !== shipping.courier ||
-    details.resi !== shipping.resi ||
-    photo?.mediaId !== shipping.photo?.mediaId ||
-    amount > 0;
+  const tracked =
+    tracks &&
+    (details.courier !== shipping.courier ||
+      details.resi !== shipping.resi ||
+      photo?.mediaId !== shipping.photo?.mediaId);
+  const changed = tracked || amount > 0;
 
   const key: PurchasingKey | null =
     details.courier === null && details.resi === null && photo === null && amount === 0
@@ -117,6 +141,7 @@ export function useShippingForm(
   const { capture } = useCapture(runner);
   return {
     runner,
+    tracks,
     courier,
     setCourier,
     resi,
@@ -156,6 +181,7 @@ export function useShippingForm(
             returnId: row.id,
             ...details,
             photo,
+            track: tracked,
             paid:
               amount > 0 && drawer !== null
                 ? {

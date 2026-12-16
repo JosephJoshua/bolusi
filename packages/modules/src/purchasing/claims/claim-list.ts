@@ -1,7 +1,7 @@
 // "Siap diklaim" as the phone and the PC both show it: the claimable lots grouped by supplier, each
 // with its deadline chip, the return a group starts, and the message about a return for WhatsApp.
 // Platform-free; the lots themselves come from the `claimable` query (claimable.ts works them out).
-import { formatDate } from '@bolusi/i18n';
+import { formatDayInText } from '@bolusi/i18n';
 
 import { whatsAppNumber, whatsAppUrl } from '../../shared/whatsapp.js';
 import { MAX_LINE_QTY } from '../constants.js';
@@ -58,7 +58,7 @@ export function claimChip(
     urgency === 'late'
       ? tp('purchasing.claim.chip.late')
       : urgency === 'ok'
-        ? tp('purchasing.claim.chip.until', { date: formatDate(lot.deadline) })
+        ? tp('purchasing.claim.chip.until', { date: formatDayInText(lot.deadline) })
         : left <= 0
           ? tp('purchasing.claim.chip.today')
           : tp('purchasing.claim.chip.left', { count: left });

@@ -66,6 +66,7 @@
     "returnOtherSupplier": "This return belongs to another supplier.",
     "notOnReturn": "This item is not on this return.",
     "moreThanOut": "That is more than is still with the supplier.",
+    "returnSettled": "Every part on this return is already settled.",
     "creditNotAllowed": "Only whoever records supplier bills can credit returned items.",
     "creditMissing": "This credit note does not match a credited settlement of this return.",
     "aboveCredit": "That is more than this supplier’s credit.",

@@ -10,6 +10,7 @@
 // first. Each lot keeps its own supplier and deadline: the part's last delivery at this store on or
 // before it went to Rusak, and that supplier's warranty days from the delivery's day.
 import { storeDayBounds } from '@bolusi/schemas';
+import { returnStage } from '../returns/machine.js';
 
 const DAY_MS = 86_400_000;
 
@@ -143,5 +144,5 @@ export function claimReminds(deadline: number | null, now: number): boolean {
 
 /** Whether a return with `open` pieces still at the supplier has waited long enough to nudge. */
 export function returnUnanswered(sentAt: number, open: number, now: number): boolean {
-  return open > 0 && now - sentAt >= RETURN_UNANSWERED_DAYS * DAY_MS;
+  return returnStage({ open }) === 'out' && now - sentAt >= RETURN_UNANSWERED_DAYS * DAY_MS;
 }

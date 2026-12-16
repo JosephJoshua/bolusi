@@ -77,6 +77,7 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'returnOtherSupplier',
     'notOnReturn',
     'moreThanOut',
+    'returnSettled',
     'creditNotAllowed',
     'creditMissing',
     'creditNotFound',

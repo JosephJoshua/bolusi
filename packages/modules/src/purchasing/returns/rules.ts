@@ -43,6 +43,7 @@ import type { PurchasingDatabase } from '../schema.js';
 import { requireDeviceNumber } from '../../shared/device-number.js';
 import type { ReturnSent, ReturnSettled, SupplierCredited } from './applier.js';
 import { loadReturnState, type ReturnState } from './state.js';
+import { returnStage, returnStepRefusal, type ReturnStep } from './machine.js';
 
 type Rule = OpRule<PurchasingDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -85,6 +86,17 @@ export async function requireReturn(
     });
   }
   return state;
+}
+
+/** Refuses `step` when the return's stage does not allow it (machine.ts). */
+export function requireReturnStep(state: ReturnState, step: ReturnStep): void {
+  const open = state.lines.reduce((sum, line) => sum + Math.max(0, line.open), 0);
+  const refusal = returnStepRefusal(returnStage({ open }), step);
+  if (refusal === null) return;
+  throw refuse(refusal, {
+    code: 'INVALID_TRANSITION',
+    details: { entityType: PURCHASING_RETURN_ENTITY, entityId: state.id },
+  });
 }
 
 /** How many of each part really left stock for a return: its `sent` movements. */
@@ -171,6 +183,7 @@ export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
   if (taken !== undefined) throw alreadyRecorded('settlementId');
   const payload = payloadOf<ReturnSettled>(op);
   const state = await requireReturn(db, op, payload.returnId);
+  requireReturnStep(state, 'settle');
   const left = await leftFor(db, op, payload.returnId);
   for (const line of payload.lines) {
     const out = state.lines.find((candidate) => candidate.itemId === line.itemId);

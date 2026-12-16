@@ -37,7 +37,7 @@ import {
   PURCHASING_RETURN_TRACKING_ENTITY,
   PURCHASING_SUPPLIER_ENTITY,
 } from '../constants.js';
-import { requireMaySendReturn, requireReturn } from '../returns/rules.js';
+import { requireMaySendReturn, requireReturn, requireReturnStep } from '../returns/rules.js';
 import { PURCHASING_REFUSALS, requireItems, requireSupplier } from '../rules.js';
 import type { PurchasingDatabase } from '../schema.js';
 import { MAX_WARRANTY_DAYS } from './claimable.js';
@@ -157,7 +157,7 @@ export const returnTrackedApplier: Applier = async (db, op) => {
 
 export const returnTrackedRule: Rule = async (op, { db, holdsPermission }) => {
   await requireMaySendReturn(op, holdsPermission);
-  await requireReturn(db, op, op.entityId);
+  requireReturnStep(await requireReturn(db, op, op.entityId), 'track');
 };
 
 // ── shipping ───────────────────────────────────────────────────────────────────────────────────
@@ -244,7 +244,7 @@ export async function standingShipping(
 export const returnShippingPaidRule: Rule = async (op, { db, holdsPermission }) => {
   await requireMaySendReturn(op, holdsPermission);
   const payload = payloadOf<ReturnShippingPaid>(op);
-  await requireReturn(db, op, payload.returnId);
+  requireReturnStep(await requireReturn(db, op, payload.returnId), 'payShipping');
   const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
   const standing = await standingShipping(db, scope, payload.returnId);
   if (standing.length > 0) {

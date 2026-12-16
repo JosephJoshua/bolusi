@@ -75,6 +75,8 @@ export const noteReturnShippingInput = z
     resi: zOptionalText(MAX_RESI),
     /** The resi's photo; the proof of the shipping cost when one is paid. */
     photo: zMediaRef.nullable().default(null),
+    /** Whether the courier, resi and photo are noted: only while the parts are out. */
+    track: z.boolean().default(true),
     /** Shipping paid from a drawer now; null when none is, or it was paid before. */
     paid: z
       .object({
@@ -89,6 +91,10 @@ export const noteReturnShippingInput = z
       .default(null),
   })
   .strict()
+  .refine((input) => input.track || input.paid !== null, {
+    message: 'nothing to note',
+    path: ['track'],
+  })
   .refine((input) => input.paid === null || input.photo !== null, {
     message: 'a paid shipping cost carries the photo of its resi',
     path: ['photo'],
@@ -104,14 +110,16 @@ export async function noteReturnShippingHandler(
   input: z.output<typeof noteReturnShippingInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ returnId: string; entryId: string | null }>> {
-  const ops: OpDraft[] = [
-    ctx.op({
-      type: PURCHASING_OP.returnTracked,
-      entityType: PURCHASING_RETURN_TRACKING_ENTITY,
-      entityId: input.returnId,
-      payload: { courier: input.courier, resi: input.resi, photo: input.photo },
-    }),
-  ];
+  const ops: OpDraft[] = input.track
+    ? [
+        ctx.op({
+          type: PURCHASING_OP.returnTracked,
+          entityType: PURCHASING_RETURN_TRACKING_ENTITY,
+          entityId: input.returnId,
+          payload: { courier: input.courier, resi: input.resi, photo: input.photo },
+        }),
+      ]
+    : [];
   let entryId: string | null = null;
   if (input.paid !== null) {
     const cost = await moveCashHandler(

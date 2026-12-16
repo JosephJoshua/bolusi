@@ -2,7 +2,7 @@
 // supplier's lots with their proof and the step that makes the return, a return's shipping in its
 // pane, and the dialog that notes its courier, resi and shipping cost. The rules live in
 // claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
-import { formatDate, formatMoney, t } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, t } from '@bolusi/i18n';
 import { Button, Chip, Dialog, Section, Segmented, TextField } from '@bolusi/ui-web';
 import {
   CalendarDays,
@@ -23,6 +23,8 @@ import {
   SHIPPING_MAX,
   useClaimable,
   useReturnShipping,
+  returnMessageOffered,
+  shippingEditable,
   useShippingForm,
 } from '../claims/claim-hooks.js';
 import {
@@ -211,11 +213,11 @@ function ClaimGroupDialog({
               <p className="text-small text-text-muted">
                 {wholeParts([
                   open === undefined ? source : null,
-                  tp('purchasing.claim.into', { date: formatDate(lot.at) }),
+                  tp('purchasing.claim.into', { date: formatDayInText(lot.at) }),
                   lot.userName,
                   lot.deliveredAt === null
                     ? null
-                    : `${tp('purchasing.claim.fact.delivered')} ${formatDate(lot.deliveredAt)}`,
+                    : `${tp('purchasing.claim.fact.delivered')} ${formatDayInText(lot.deliveredAt)}`,
                 ])}
               </p>
               {open === undefined || source === null ? null : (
@@ -306,7 +308,7 @@ export function ReturnShippingBlock({
             </p>
           )}
         </div>
-        {sends ? (
+        {sends && shippingEditable(row, shipping) ? (
           <Button
             label={tp(noted ? 'purchasing.shipping.edit' : 'purchasing.shipping.add')}
             variant="text"
@@ -315,7 +317,7 @@ export function ReturnShippingBlock({
           />
         ) : null}
       </div>
-      {sends && row.open > 0 ? (
+      {sends && returnMessageOffered(row) ? (
         <div className="mt-3">
           <Button
             label={tp(url === null ? 'purchasing.claim.copy' : 'purchasing.claim.whatsapp')}
@@ -378,24 +380,26 @@ function ShippingDialog({
       hint={form.dirty ? form.problem : null}
       testId={testId}
     >
-      <div className="grid grid-cols-2 gap-3">
-        <TextField
-          label={tp('purchasing.shipping.courier')}
-          value={form.courier}
-          onChange={(event) => form.setCourier(event.target.value)}
-          maxLength={SHIPPING_MAX.courier}
-          autoFocus
-          data-testid={`${testId}.courier`}
-        />
-        <TextField
-          label={tp('purchasing.shipping.resi')}
-          value={form.resi}
-          onChange={(event) => form.setResi(event.target.value)}
-          maxLength={SHIPPING_MAX.resi}
-          data-testid={`${testId}.resi`}
-        />
-      </div>
-      {form.takePhoto === null ? null : (
+      {form.tracks ? (
+        <div className="grid grid-cols-2 gap-3">
+          <TextField
+            label={tp('purchasing.shipping.courier')}
+            value={form.courier}
+            onChange={(event) => form.setCourier(event.target.value)}
+            maxLength={SHIPPING_MAX.courier}
+            autoFocus={form.tracks}
+            data-testid={`${testId}.courier`}
+          />
+          <TextField
+            label={tp('purchasing.shipping.resi')}
+            value={form.resi}
+            onChange={(event) => form.setResi(event.target.value)}
+            maxLength={SHIPPING_MAX.resi}
+            data-testid={`${testId}.resi`}
+          />
+        </div>
+      ) : null}
+      {form.takePhoto === null || (!form.tracks && cost === null) ? null : (
         <div className="flex items-center gap-3">
           <Button
             label={`${tp('purchasing.shipping.photo')}: ${tp(

@@ -11,6 +11,7 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderLineRow } from '../queries.js';
 import { wholeParts } from '../payments/pay-form.js';
 import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from './queries.js';
+import { returnStage } from './machine.js';
 import type { ReturnLineState } from './state.js';
 
 // ── writing a return ───────────────────────────────────────────────────────────────────────────
@@ -206,7 +207,7 @@ export function returnChip(row: Pick<ReturnRow, 'open'>): {
   readonly icon: 'pending' | 'check';
   readonly tone: 'neutral' | 'success';
 } {
-  return row.open > 0
+  return returnStage(row) === 'out'
     ? { key: 'purchasing.return.stage.open', icon: 'pending', tone: 'neutral' }
     : { key: 'purchasing.return.stage.settled', icon: 'check', tone: 'success' };
 }

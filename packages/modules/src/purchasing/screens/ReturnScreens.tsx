@@ -72,6 +72,7 @@ import {
 } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import type { ReturnShippingRow } from '../claims/queries.js';
+import { returnAllows, returnStage } from '../returns/machine.js';
 import { ReturnShippingSection } from './ClaimScreens.js';
 
 // ── the form ───────────────────────────────────────────────────────────────────────────────────
@@ -311,7 +312,7 @@ export function ReturnDetail({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       bottomAction={
-        found !== undefined && found.open > 0 && settles ? (
+        found !== undefined && returnAllows(returnStage(found), 'settle') && settles ? (
           <Button
             label={tp('purchasing.return.settleAction')}
             onPress={() => onSettle(found)}

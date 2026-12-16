@@ -4,7 +4,7 @@
  * page, and the step that notes its courier, resi and shipping cost. The rules live in
  * claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
  */
-import { formatDate, formatMoney, t } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney, t } from '@bolusi/i18n';
 import {
   AppShell,
   Button,
@@ -44,6 +44,8 @@ import {
   SHIPPING_MAX,
   useClaimable,
   useReturnShipping,
+  returnMessageOffered,
+  shippingEditable,
   useShippingForm,
 } from '../claims/claim-hooks.js';
 import {
@@ -207,7 +209,7 @@ export function ClaimGroupScreen({
                       ])}
                       meta={wholeParts([
                         claimSourceLine(lot),
-                        tp('purchasing.claim.into', { date: formatDate(lot.at) }),
+                        tp('purchasing.claim.into', { date: formatDayInText(lot.at) }),
                       ])}
                       selected={false}
                       onPress={() => setOpened(lot)}
@@ -278,20 +280,20 @@ function ClaimLotSheet({
           {source === null ? null : (
             <Fact label={tp('purchasing.claim.fact.source')} value={source} />
           )}
-          <Fact label={tp('purchasing.claim.fact.into')} value={formatDate(lot.at)} />
+          <Fact label={tp('purchasing.claim.fact.into')} value={formatDay(lot.at)} />
           {lot.userName === null ? null : (
             <Fact label={tp('purchasing.claim.fact.by')} value={lot.userName} />
           )}
           {lot.deliveredAt === null ? null : (
             <Fact
               label={tp('purchasing.claim.fact.delivered')}
-              value={formatDate(lot.deliveredAt)}
+              value={formatDay(lot.deliveredAt)}
             />
           )}
           <Fact
             label={tp('purchasing.claim.fact.deadline')}
             value={
-              lot.deadline === null ? tp('purchasing.claim.noDeadline') : formatDate(lot.deadline)
+              lot.deadline === null ? tp('purchasing.claim.noDeadline') : formatDay(lot.deadline)
             }
           />
         </FactGrid>
@@ -351,7 +353,7 @@ export function ReturnShippingSection({
     <Section title={tp('purchasing.shipping.title')} testID={testID}>
       <InlineAction
         action={
-          sends ? (
+          sends && shippingEditable(row, shipping) ? (
             <TextButton
               label={tp(noted ? 'purchasing.shipping.edit' : 'purchasing.shipping.add')}
               onPress={() => onEdit(shipping)}
@@ -381,7 +383,7 @@ export function ReturnShippingSection({
           {tp('purchasing.shipping.paid', { amount: formatMoney(shipping.paid.amount) })}
         </Text>
       )}
-      {sends && row.open > 0 ? (
+      {sends && returnMessageOffered(row) ? (
         <View style={styles.whatsapp}>
           <Button
             label={tp('purchasing.claim.whatsapp')}
@@ -434,24 +436,28 @@ export function ShippingStep({
       <Text style={styles.supplier}>{row.supplierName}</Text>
       <Text style={styles.meta}>{row.returnNumber}</Text>
       <View style={styles.fields}>
-        <TextInput
-          label={tp('purchasing.shipping.courier')}
-          value={form.courier}
-          onChangeText={form.setCourier}
-          autoCapitalize="characters"
-          maxLength={SHIPPING_MAX.courier}
-          testID={`${testID}.courier`}
-        />
-        <TextInput
-          label={tp('purchasing.shipping.resi')}
-          value={form.resi}
-          onChangeText={form.setResi}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          maxLength={SHIPPING_MAX.resi}
-          testID={`${testID}.resi`}
-        />
-        {form.takePhoto === null ? null : (
+        {form.tracks ? (
+          <>
+            <TextInput
+              label={tp('purchasing.shipping.courier')}
+              value={form.courier}
+              onChangeText={form.setCourier}
+              autoCapitalize="characters"
+              maxLength={SHIPPING_MAX.courier}
+              testID={`${testID}.courier`}
+            />
+            <TextInput
+              label={tp('purchasing.shipping.resi')}
+              value={form.resi}
+              onChangeText={form.setResi}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={SHIPPING_MAX.resi}
+              testID={`${testID}.resi`}
+            />
+          </>
+        ) : null}
+        {form.takePhoto === null || (!form.tracks && cost === null) ? null : (
           <TileGrid min={2} testID={`${testID}.photoTiles`}>
             <PhotoSlot
               label={tp('purchasing.shipping.photo')}

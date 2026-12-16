@@ -66,6 +66,7 @@ import {
 } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { ReturnShippingBlock } from './claims.js';
+import { returnAllows, returnStage } from '../returns/machine.js';
 import { STAGE_ICON } from './stage.js';
 
 /** The credit choice that lowers no bill: held as the supplier's credit. */
@@ -119,7 +120,7 @@ export function returnColumns(): ColumnDef<ReturnRow, unknown>[] {
     },
     {
       id: 'stage',
-      accessorFn: (row) => row.open > 0,
+      accessorFn: (row) => returnStage(row) === 'out',
       header: tp('purchasing.desk.col.stage'),
       meta: { track: 'minmax(150px, auto)' },
       enableSorting: false,
@@ -220,7 +221,7 @@ export function ReturnPane({
                       tone={returnChip(row).tone}
                     />
                   </span>
-                  {settles && row.open > 0 ? (
+                  {settles && returnAllows(returnStage(row), 'settle') ? (
                     <Button
                       label={tp('purchasing.return.settleAction')}
                       variant="primary"
