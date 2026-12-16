@@ -338,6 +338,8 @@ export function DataTable<T>({
     count: modelRows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
+    // Never shorter than rowHeight: the row's min height (and what an unmeasured row is taken as).
+    measureElement: (element) => Math.max(rowHeight, element.getBoundingClientRect().height),
     overscan: 8,
   });
   const items = virtualizer.getVirtualItems();
