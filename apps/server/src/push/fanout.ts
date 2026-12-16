@@ -52,6 +52,7 @@ import {
   composeDevice,
   composeDeviceRequest,
   composePart,
+  composePrice,
   composeSummary,
   composeSync,
   resolveLocale,
@@ -656,6 +657,43 @@ export async function sendPartArrived(
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'part',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * A customer agreed to or declined a price change on their status page: told to whoever asked for
+ * the change and the servisan's technician, on the devices they can use in its store.
+ */
+export async function sendPriceAnswered(
+  deps: PushDeliveryDeps,
+  params: {
+    tenantId: string;
+    storeId: string;
+    ticketId: string;
+    userIds: readonly string[];
+  },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const people = await currentPeople(db, deps.now(), params.storeId);
+      const out: OutgoingPush[] = [];
+      for (const userId of new Set(params.userIds)) {
+        if (!(await usableOnDevice(db, { storeId: params.storeId }, userId))) continue;
+        const theirs = people.filter((p) => p.userId === userId);
+        out.push(
+          ...outgoing(theirs, (r) => composePrice(params.ticketId, resolveLocale(localeRow(r)))),
+        );
+      }
+      return out;
+    });
+    await dispatch(deps, params.tenantId, 'price', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'price',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });

@@ -44,8 +44,21 @@ export const zPublicRepairStatus = z
         paid: zIdr,
       })
       .strict(),
-    /** Price changes the store is waiting for the customer to agree to. */
-    pendingPrices: z.array(z.object({ description: z.string(), amount: zIdr }).strict()),
+    /**
+     * Price changes the store is waiting for the customer to agree to. `customerAnswers`: the
+     * customer may agree or decline it here (a rise on an open servisan that is no warranty claim);
+     * anything else the store settles with them.
+     */
+    pendingPrices: z.array(
+      z
+        .object({
+          lineId: z.string(),
+          description: z.string(),
+          amount: zIdr,
+          customerAnswers: z.boolean(),
+        })
+        .strict(),
+    ),
     /**
      * The repair types and their warranty days, as the servisan recorded them, with the part grade
      * the customer agreed to (null or absent: none).
@@ -71,6 +84,10 @@ export const zPublicRepairStatus = z
   })
   .strict();
 export type PublicRepairStatus = z.infer<typeof zPublicRepairStatus>;
+
+/** The customer's answer to a price change on their status page (POST .../prices/:lineId). */
+export const zPublicPriceAnswer = z.object({ answer: z.enum(['agree', 'decline']) }).strict();
+export type PublicPriceAnswer = z.infer<typeof zPublicPriceAnswer>;
 
 /** A status page stays up this long after the warranty (or the pickup, without one) ends. */
 export const STATUS_PAGE_GRACE_MS = 30 * 24 * 60 * 60 * 1000;

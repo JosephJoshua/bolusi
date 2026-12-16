@@ -1426,14 +1426,23 @@ export const quoteChangedApplier: ProjectionApplier<RepairDatabase> = async (db,
     ...(payload.waitsForCustomer === undefined
       ? {}
       : { waitsForCustomer: payload.waitsForCustomer }),
+    ...answeredOnPage(op),
   });
 };
 
 export const quoteProposalDeclinedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { lineId, note } = payloadOf<{ lineId: string; note: string }>(op);
   await declineLine(db, op, lineId, { by: op.userId, at: op.timestamp, note });
-  await recordEvent(db, op, { lineId, note });
+  await recordEvent(db, op, { lineId, note, ...answeredOnPage(op) });
 };
+
+/**
+ * A price decision the server signed is the customer's own answer on their status page: the server
+ * writes no other (customer-status.ts `customerPriceAnswer`). The history names the customer for it.
+ */
+function answeredOnPage(op: ProjectionOperation): { byCustomer?: true } {
+  return op.source === 'system' ? { byCustomer: true } : {};
+}
 
 /**
  * The handover, with the checklist the counter went through (v3) kept in its history entry, where

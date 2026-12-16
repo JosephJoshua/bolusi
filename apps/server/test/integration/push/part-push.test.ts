@@ -9,6 +9,7 @@ import {
   InMemorySyncCoalescer,
   NO_LIVE_CONNECTIONS,
   sendPartArrived,
+  sendPriceAnswered,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
 import { validateComposedPush } from '../../../src/push/payload.js';
@@ -161,6 +162,33 @@ test('another store receiving the same part tells nobody here', async () => {
   const elsewhere = await h.seedStore(tech.tenantId, 'pp-elsewhere');
   await sendPartArrived(deps(), { tenantId: tech.tenantId, storeId: elsewhere, itemIds: [ic] });
   expect(port.allSent).toEqual([]);
+});
+
+test('a customer’s price answer tells who asked for it and the technician, each once', async () => {
+  const tech = await h.seedDevice('pa-tech');
+  const at = { tenantId: tech.tenantId, storeId: tech.storeId };
+  const cashier = await h.seedDeviceInTenant('pa-cashier', at);
+  const other = await h.seedDeviceInTenant('pa-other', at);
+  const tTech = await phoneOf(tech);
+  const tCashier = await phoneOf(cashier);
+  await phoneOf(other);
+  const ticketId = detUuid('ticket:pa');
+
+  await sendPriceAnswered(deps(), {
+    tenantId: tech.tenantId,
+    storeId: tech.storeId!,
+    ticketId,
+    userIds: [cashier.userId, tech.userId, tech.userId],
+  });
+
+  expect(port.allSent.map((m) => m.to).sort()).toEqual([tTech, tCashier].sort());
+  const push = port.allSent[0]!.push;
+  expect(push).toMatchObject({
+    data: { category: 'price', route: 'servisan', params: { ticketId } },
+    title: 'Pelanggan menjawab perubahan harga',
+    channelId: 'bolusi.price',
+  });
+  expect(() => validateComposedPush(push)).not.toThrow();
 });
 
 test('only a supplier delivery or a Kiriman arriving into stock counts as the part coming in', () => {

@@ -477,7 +477,13 @@ export function historyEntry(event: TicketEventRow): {
       event.kind === REPAIR_OP.quoteChanged && event.detail['waitsForCustomer'] === true
         ? tn('repair.price.waitingEvent')
         : translateOpType(event.kind),
-    meta: [formatDateTime(event.at), event.actorName].filter((part) => part !== null).join(' · '),
+    // A price the customer agreed to or declined on their status page is theirs, not the server's.
+    meta: [
+      formatDateTime(event.at),
+      event.detail['byCustomer'] === true ? tn('repair.history.byCustomer') : event.actorName,
+    ]
+      .filter((part) => part !== null)
+      .join(' · '),
     ...(detail === '' ? {} : { detail }),
   };
 }

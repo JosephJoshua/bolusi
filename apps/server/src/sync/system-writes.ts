@@ -37,7 +37,11 @@ export interface SystemWritesDeps {
 }
 
 /** The rule context for an op the server writes itself: nobody's permissions, the system's say. */
-function systemRuleContext(db: TenantDb, crypto: CryptoPort, now: number): OpRuleContext<DB> {
+export function systemRuleContext(
+  db: TenantDb,
+  crypto: CryptoPort,
+  now: number,
+): OpRuleContext<DB> {
   return {
     db: db as unknown as OpRuleContext<DB>['db'],
     bySystem: true,
