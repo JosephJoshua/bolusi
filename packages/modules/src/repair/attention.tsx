@@ -37,7 +37,6 @@ import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfe
 import { clockFarCopy } from '../pay/attendance-view.js';
 import {
   CASH_ACCOUNT,
-  isCashOut,
   MONEY_APPROVAL_KIND,
   MONEY_CONFLICT_KEY,
   MONEY_PERMISSION,
@@ -141,33 +140,22 @@ async function cashOutPlaces(
   const categories = reads
     ? ((await rt.money.query('moneyCategories', {})).rows[0]?.expense ?? null)
     : null;
-  // The cash already out on the earliest asked day through the latest: one read for them all.
-  const days = asked.map((row) => storeDayStart(row.requestedAt));
-  const entries = reads
-    ? (
-        await rt.money.query('moneyEntries', {
-          from: Math.min(...days),
-          to: Math.max(...asked.map((row) => row.requestedAt)) + 1,
-          limit: 500,
+  // The cash already out of each asked drawer on its request's day, before it was asked: summed by
+  // the store's records, so a busy day's sales never push a cash-out out of the count.
+  const outBefore = new Map<string, number | null>();
+  if (reads) {
+    for (const request of asked) {
+      const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
+      const total = (
+        await rt.money.query('drawerCashedOut', {
+          drawer: drawerRef,
+          from: storeDayStart(request.requestedAt),
+          before: request.requestedAt,
         })
-      ).rows
-    : null;
-  const dayOut = (request: ApprovalRow, drawerRef: string): number | null => {
-    if (entries === null) return null;
-    const start = storeDayStart(request.requestedAt);
-    return entries
-      .filter(
-        (entry) =>
-          entry.kind === 'cash_moved' &&
-          entry.voidedBy === null &&
-          entry.subKind !== null &&
-          isCashOut(entry.subKind) &&
-          (entry.drawer ?? CASH_ACCOUNT) === drawerRef &&
-          entry.createdAt >= start &&
-          entry.createdAt < request.requestedAt,
-      )
-      .reduce((sum, entry) => sum + entry.amount, 0);
-  };
+      ).rows[0]?.total;
+      outBefore.set(request.id, total ?? null);
+    }
+  }
   return (request) => {
     if (request.kind !== MONEY_APPROVAL_KIND.cashOut) return null;
     const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
@@ -178,7 +166,7 @@ async function cashOutPlaces(
     return {
       category:
         request.input['kind'] !== 'expense' || categories === null ? null : (item ?? 'other'),
-      dayOut: dayOut(request, drawerRef),
+      dayOut: outBefore.get(request.id) ?? null,
       from: drawer === null ? null : drawerSourceLine(drawer, several),
       to:
         typeof account === 'string'
