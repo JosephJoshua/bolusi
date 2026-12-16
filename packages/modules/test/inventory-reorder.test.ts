@@ -1,15 +1,24 @@
 // Smart reordering (inventory/reorder.ts, owner decision 2026-12-16): how fast a part goes, how long
 // a supply takes, and so what each store orders. The numbers alone, then through the real runtime:
 // Perlu dipesan, a part's numbers, the owner's settings and who may change them.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+
+import { initI18n } from '@bolusi/i18n';
 
 import { DomainError } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
+import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule } from '../src/index.js';
+import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { INVENTORY_OP, parseMinimum } from '../src/inventory/constants.js';
 import { minimumSetPayload } from '../src/inventory/operations.js';
-import { listItemsInput, type ReorderRow } from '../src/inventory/queries.js';
+import {
+  listItemsInput,
+  type ReorderRow,
+  type ReorderSourcesView,
+} from '../src/inventory/queries.js';
 import {
   DAY_MS,
   DEFAULT_ARRIVAL_DAYS,
@@ -21,6 +30,7 @@ import {
 } from '../src/inventory/reorder.js';
 import { reorderPlan } from '../src/inventory/reorder-plan.js';
 import { transferSupplies } from '../src/inventory/reorder-supplies.js';
+import { AUTO_SOURCE, sourceOptions } from '../src/inventory/reorder-view.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const DAY = DAY_MS;
@@ -263,6 +273,19 @@ describe('Perlu dipesan', () => {
       h.storeOwnerId,
     );
     expect((await numbers(h, lcd)).arrival).toMatchObject({ days: 21, from: 'set' });
+    // The form reads every source with its days, the owner's and what is learned without them.
+    const view = (await h.queryInventory('reorderSources', { now: h.now() }, h.storeOwnerId))
+      .rows[0] as ReorderSourcesView;
+    expect(view).toMatchObject({ orderEveryDays: 14, orderEverySet: false });
+    expect(view.sources).toEqual([
+      expect.objectContaining({
+        kind: 'supplier',
+        id: supplierId,
+        name: 'Mitra Ponsel',
+        arrival: expect.objectContaining({ days: 21, from: 'set' }) as unknown,
+        learned: expect.objectContaining({ days: 9, from: 'learned', supplies: 1 }) as unknown,
+      }),
+    ]);
     await h.runInventory(
       'setArrivalDays',
       { source: { kind: 'supplier', id: supplierId }, days: null },
@@ -288,11 +311,13 @@ describe('Perlu dipesan', () => {
       { itemId: lcd, source: { kind: 'store', id: gudang } },
       h.storeOwnerId,
     );
-    expect((await numbers(h, lcd)).source).toMatchObject({
-      kind: 'store',
-      id: gudang,
-      pinned: true,
-    });
+    const pinned = await numbers(h, lcd);
+    expect(pinned.source).toMatchObject({ kind: 'store', id: gudang, pinned: true });
+    // Never ordered before: taking the pin off goes back to no source.
+    expect(pinned.lastSource).toBeNull();
+    const view = (await h.queryInventory('reorderSources', { now: h.now() }, h.storeOwnerId))
+      .rows[0] as ReorderSourcesView;
+    expect(view).toMatchObject({ orderEveryDays: 30, orderEverySet: true, sources: [] });
   });
 });
 
@@ -390,5 +415,44 @@ describe('the owner’s settings', () => {
   test('Perlu dipesan needs the clock it counts back from', () => {
     expect(listItemsInput.safeParse({ filter: 'low' }).success).toBe(false);
     expect(listItemsInput.safeParse({ filter: 'low', now: 1 }).success).toBe(true);
+  });
+});
+
+describe('"Pesan dari"', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerInventoryCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('offers Otomatis first, then stores, then suppliers, each once, keeping a pinned one', () => {
+    const last = { kind: 'supplier' as const, id: 'sup-b', name: 'Bintang Part' };
+    const pinned = { kind: 'supplier' as const, id: 'sup-x', name: 'Lama', pinned: true };
+    const { options, choices } = sourceOptions(
+      { source: pinned, lastSource: last },
+      [{ id: 'gudang', name: 'Gudang Jakarta' }],
+      [
+        { id: 'sup-b', name: 'Bintang Part' },
+        { id: 'sup-a', name: 'Anugerah Cell' },
+      ],
+      [
+        { ...last, arrival: arrivalDays([], null), learned: arrivalDays([], null) },
+        {
+          kind: 'store',
+          id: 'gudang',
+          name: 'Gudang Jakarta',
+          arrival: arrivalDays([], null),
+          learned: arrivalDays([], null),
+        },
+      ],
+    );
+    expect(options.map((option) => option.id)).toEqual([
+      AUTO_SOURCE,
+      'store:gudang',
+      'supplier:sup-a',
+      'supplier:sup-b',
+      'supplier:sup-x',
+    ]);
+    expect(options[0]!.detail).toBe('Terakhir dari Bintang Part');
+    expect(choices.get('supplier:sup-x')).toEqual({ kind: 'supplier', id: 'sup-x', name: 'Lama' });
   });
 });

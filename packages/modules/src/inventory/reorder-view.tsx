@@ -1,18 +1,28 @@
 // A part's reordering in this store, on the phone and the PC (reorder.ts): how long it lasts, what
 // to order, where from and how soon it arrives, and the form for the owner's "Pesan saat sisa" (or
 // never again). The screens only draw them.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { joinFactsWhole } from '@bolusi/i18n';
 
+import { useSupplierChoices } from '../purchasing/supplier-choices.js';
+import type { PickOption } from '../screen-kit/pick-options.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
 import { parseMinimum } from './constants.js';
 import { ti } from './i18n.js';
 import type { ItemPack } from './item-pack.js';
-import type { ItemRow, ReorderRow } from './queries.js';
-import { REORDER_USE_DAYS } from './reorder.js';
+import type { ItemRow, ReorderRow, ReorderSourcesView, SourceArrival } from './queries.js';
+import {
+  DEFAULT_ORDER_EVERY_DAYS,
+  MAX_ARRIVAL_DAYS,
+  MAX_ORDER_EVERY_DAYS,
+  REORDER_USE_DAYS,
+  arrivalDays,
+} from './reorder.js';
+import { sourceKey, type ReorderSource } from './reorder-supplies.js';
 import { useInventoryQuery, useInventoryRuntime, type InventoryRuntime } from './runtime.js';
+import { useStores } from './transfers/stores.js';
 
 /** This store's reorder numbers for the part, counted on this device's clock. */
 export function useItemReorder(itemId: string): QueryState<ReorderRow | null> {
@@ -105,7 +115,7 @@ export function reorderLines(
   return { value, facts };
 }
 
-/** "Dari Gudang Jakarta, sampai ±10 hari", or how long a supply takes when its source is unknown. */
+/** "Dari Gudang Jakarta, sampai sekitar 10 hari", or how long a supply takes when its source is unknown. */
 function sourceFact(row: ReorderRow): string {
   const days =
     row.arrival.from === 'set'
@@ -114,6 +124,85 @@ function sourceFact(row: ReorderRow): string {
   return row.source?.name == null
     ? days
     : ti('inventory.reorder.from', { name: row.source.name, arrives: days });
+}
+
+/** A place the owner can pin a part to: `auto` (where it last came from) or a source's key. */
+export const AUTO_SOURCE = 'auto';
+
+/** The store's "Pesan tiap" and each source's arrival days, read live for the reorder form. */
+export function useReorderSources(): QueryState<ReorderSourcesView | null> {
+  const now = useInventoryRuntime().now?.() ?? Date.now();
+  const hour = Math.floor(now / 3_600_000);
+  return useInventoryQuery(
+    async (rt) => (await rt.query('reorderSources', { now })).rows[0] ?? null,
+    `reorderSources:${String(hour)}`,
+  );
+}
+
+interface SourceChoice extends ReorderSource {
+  readonly name: string;
+}
+
+/**
+ * Where a part can be ordered from: "Otomatis" first (where it last came from), then the stores
+ * (asked for with Minta barang), then the suppliers, each named once.
+ */
+export function sourceOptions(
+  row: Pick<ReorderRow, 'source' | 'lastSource'>,
+  stores: readonly { readonly id: string; readonly name: string }[],
+  suppliers: readonly { readonly id: string; readonly name: string }[],
+  known: readonly SourceArrival[],
+): {
+  readonly options: readonly PickOption[];
+  readonly choices: ReadonlyMap<string, SourceChoice>;
+} {
+  const choices = new Map<string, SourceChoice>();
+  const add = (source: ReorderSource, name: string | null): void => {
+    const key = sourceKey(source);
+    if (name === null || name === '' || choices.has(key)) return;
+    choices.set(key, { kind: source.kind, id: source.id, name });
+  };
+  for (const store of stores) add({ kind: 'store', id: store.id }, store.name);
+  for (const one of known.filter((source) => source.kind === 'store')) add(one, one.name);
+  for (const supplier of suppliers) add({ kind: 'supplier', id: supplier.id }, supplier.name);
+  for (const one of known.filter((source) => source.kind === 'supplier')) add(one, one.name);
+  // A pinned source stays a choice even when no list names it (a supplier this person cannot read).
+  if (row.source !== null) add(row.source, row.source.name);
+  const last = row.lastSource;
+  const auto: PickOption = {
+    id: AUTO_SOURCE,
+    title: ti('inventory.reorder.sourceAuto'),
+    detail:
+      last === null
+        ? ti('inventory.reorder.sourceAutoNone')
+        : ti('inventory.reorder.sourceAutoLast', {
+            name: last.name ?? choices.get(sourceKey(last))?.name ?? '',
+          }),
+  };
+  const sorted = [...choices].sort(([, a], [, b]) =>
+    a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'store' ? -1 : 1,
+  );
+  return {
+    options: [
+      auto,
+      ...sorted.map(([key, choice]) => ({
+        id: key,
+        title: choice.name,
+        detail:
+          choice.kind === 'store'
+            ? ti('inventory.reorder.sourceStore')
+            : ti('inventory.reorder.sourceSupplier'),
+      })),
+    ],
+    choices,
+  };
+}
+
+/** A typed number of days, or null when the box is empty; NaN when it is not 1 to `max`. */
+function daysOf(text: string, max: number): number | null {
+  if (text.trim() === '') return null;
+  const days = Number(text);
+  return Number.isInteger(days) && days >= 1 && days <= max ? days : Number.NaN;
 }
 
 export interface ReorderForm {
@@ -128,39 +217,161 @@ export interface ReorderForm {
   /** The owner's own number (or never again) is set, so Bolusi's is offered back. */
   readonly offersWorked: boolean;
   readonly worked: number;
+  /** "Pesan dari": `AUTO_SOURCE` or a source's key, among `sourceOptions`. */
+  readonly source: string;
+  readonly setSource: (key: string) => void;
+  readonly sourceOptions: readonly PickOption[];
+  /**
+   * How long a supply from the source picked takes, for every part from it: the field's label, the
+   * days typed, and what Bolusi works out; null while no source is known or the settings load.
+   */
+  readonly arrival: {
+    readonly label: string;
+    readonly hint: string;
+    readonly text: string;
+    readonly setText: (typed: string) => void;
+    readonly error: string | undefined;
+  } | null;
+  /** The store's "Pesan tiap", for every part here; null while it loads. */
+  readonly orderEvery: {
+    readonly text: string;
+    readonly setText: (typed: string) => void;
+    readonly error: string | undefined;
+  } | null;
   readonly dirty: boolean;
   readonly save: () => void;
   readonly useWorked: () => void;
 }
 
-/** Changing "Pesan saat sisa": a number, never again, or back to Bolusi's. `onDone` runs after. */
+const digits = (typed: string, length: number): string => typed.replace(/\D/g, '').slice(0, length);
+
+/**
+ * Changing a part's reordering: "Pesan saat sisa" (a number, never again, or back to Bolusi's), where
+ * it is ordered from, how long a supply from there takes, and the store's "Pesan tiap". Only what
+ * changed is saved. `onDone` runs after.
+ */
 export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => void): ReorderForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
+  const stores = useStores();
+  const suppliers = useSupplierChoices();
+  const settings = useReorderSources();
+  const view = settings.status === 'ready' ? settings.data : null;
   const [text, setText] = useState(row.set === 0 ? String(row.worked) : String(row.orderAt));
   const [never, setNever] = useState(row.set === 0);
+  const pinned = row.source?.pinned === true ? sourceKey(row.source) : AUTO_SOURCE;
+  const [source, setSource] = useState(pinned);
+  // The days typed per source, so going back to a source keeps what was typed for it.
+  const [arrivalTyped, setArrivalTyped] = useState<ReadonlyMap<string, string>>(new Map());
+  const [everyTyped, setEveryTyped] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
   const parsed = parseMinimum(text);
   const valid = parsed !== null && parsed > 0;
 
-  const send = (value: number | null): void => {
+  const { options, choices } = useMemo(
+    () => sourceOptions(row, stores, suppliers, view?.sources ?? []),
+    [row, stores, suppliers, view],
+  );
+  // The source a supply comes from with this pick: the one picked, or where it last came from.
+  const target: (ReorderSource & { readonly name: string | null }) | null =
+    source === AUTO_SOURCE ? row.lastSource : (choices.get(source) ?? null);
+  const targetKey = target === null ? null : sourceKey(target);
+  const known = view?.sources.find((one) => targetKey !== null && sourceKey(one) === targetKey);
+  const learned = known?.learned ?? arrivalDays([], null);
+  const arrivalSet = known?.arrival.from === 'set' ? known.arrival.days : null;
+  const arrivalText =
+    targetKey === null ? '' : (arrivalTyped.get(targetKey) ?? String(arrivalSet ?? learned.days));
+  const arrivalDaysTyped = daysOf(arrivalText, MAX_ARRIVAL_DAYS);
+  // The box shows the days counted now: unchanged, nothing is saved.
+  const arrivalChanged =
+    targetKey !== null &&
+    arrivalTyped.has(targetKey) &&
+    (arrivalDaysTyped === null
+      ? arrivalSet !== null
+      : arrivalDaysTyped !== (arrivalSet ?? learned.days));
+  const everyText = everyTyped ?? String(view?.orderEveryDays ?? DEFAULT_ORDER_EVERY_DAYS);
+  const everyDays = daysOf(everyText, MAX_ORDER_EVERY_DAYS);
+  const everyChanged =
+    view !== null &&
+    everyTyped !== null &&
+    (everyDays === null ? view.orderEverySet : everyDays !== view.orderEveryDays);
+  const sourceChanged = source !== pinned;
+  const minimumChanged = never !== (row.set === 0) || (!never && text !== String(row.orderAt));
+  const targetName =
+    target === null ? null : (choices.get(sourceKey(target))?.name ?? target.name ?? null);
+
+  const send = (minimum: number | null | undefined): void => {
     void runner
-      .run(() => runtime.run('setMinimum', { itemId, minimum: value }))
+      .run(async () => {
+        if (sourceChanged) {
+          const pick = source === AUTO_SOURCE ? null : (choices.get(source) ?? null);
+          await runtime.run('setReorderSource', {
+            itemId,
+            source: pick === null ? null : { kind: pick.kind, id: pick.id },
+          });
+        }
+        if (arrivalChanged && target !== null) {
+          await runtime.run('setArrivalDays', {
+            source: { kind: target.kind, id: target.id },
+            days: arrivalDaysTyped,
+          });
+        }
+        if (everyChanged) await runtime.run('setOrderEvery', { days: everyDays });
+        if (minimum !== undefined) await runtime.run('setMinimum', { itemId, minimum });
+        return true;
+      })
       .then((result) => {
         if (result !== undefined) onDone();
       });
   };
 
+  const arrivalBad = Number.isNaN(arrivalDaysTyped);
+  const everyBad = Number.isNaN(everyDays);
   return {
     runner,
     text,
-    setText: (typed) => setText(typed.replace(/\D/g, '').slice(0, 4)),
+    setText: (typed) => setText(digits(typed, 4)),
     never,
     setNever,
     error: attempted && !never && !valid ? ti('inventory.reorder.bad') : undefined,
     offersWorked: row.set !== null,
     worked: row.worked,
-    dirty: never !== (row.set === 0) || (!never && text !== String(row.orderAt)),
+    source,
+    setSource,
+    sourceOptions: options,
+    arrival:
+      never || targetKey === null || targetName === null || view === null
+        ? null
+        : {
+            label: ti('inventory.reorder.arrivalField', { name: targetName }),
+            hint: `${ti('inventory.reorder.arrivalFor', { name: targetName })} ${
+              learned.from === 'learned'
+                ? ti('inventory.reorder.arrivalLearned', {
+                    count: learned.supplies,
+                    days: learned.days,
+                  })
+                : ti('inventory.reorder.arrivalDefault', { days: learned.days })
+            }`,
+            text: arrivalText,
+            setText: (typed) =>
+              setArrivalTyped(new Map(arrivalTyped).set(targetKey, digits(typed, 2))),
+            error:
+              attempted && arrivalBad
+                ? ti('inventory.reorder.daysBad', { max: MAX_ARRIVAL_DAYS })
+                : undefined,
+          },
+    orderEvery:
+      never || view === null
+        ? null
+        : {
+            text: everyText,
+            setText: (typed) => setEveryTyped(digits(typed, 2)),
+            error:
+              attempted && everyBad
+                ? ti('inventory.reorder.daysBad', { max: MAX_ORDER_EVERY_DAYS })
+                : undefined,
+          },
+    dirty: minimumChanged || sourceChanged || arrivalChanged || everyChanged,
     save: () => {
       if (runner.busy) return;
       if (never) {
@@ -168,16 +379,17 @@ export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => vo
         else send(0);
         return;
       }
-      if (!valid) {
+      if (!valid || arrivalBad || everyBad) {
         setAttempted(true);
         return;
       }
       // The same number as now changes nothing.
-      if (parsed === row.orderAt && row.set !== null) {
+      const minimum = parsed === row.orderAt && row.set !== null ? undefined : parsed;
+      if (minimum === undefined && !sourceChanged && !arrivalChanged && !everyChanged) {
         onDone();
         return;
       }
-      send(parsed);
+      send(minimum);
     },
     useWorked: () => {
       if (!runner.busy) send(null);

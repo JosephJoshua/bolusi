@@ -72,6 +72,8 @@ export interface ReorderRow extends Reorder {
   /** The owner's "Pesan saat sisa" (0: never again), or null while it is worked out. */
   readonly set: number | null;
   readonly source: PartSource | null;
+  /** Where the part last came from, pinned or not: where it comes from once a pin is taken off. */
+  readonly lastSource: (ReorderSource & { readonly name: string | null }) | null;
   readonly arrival: ArrivalDays;
   readonly orderEveryDays: number;
   /** Pieces in the supplier's pack, or null when bought by the piece. */
@@ -172,30 +174,12 @@ export async function reorderPlan(
     }
   }
 
-  const supplies = (
-    await Promise.all(
-      options.supplies.map((source) =>
-        source.supplies({
-          db: db as never,
-          tenantId,
-          storeId,
-          since: until - ARRIVAL_HISTORY_DAYS * DAY_MS,
-        }),
-      ),
-    )
-  ).flat();
+  const supplies = await suppliesUntil(scope, until, options.supplies);
   const settings = await reorderSettings(scope);
   const coming = new Map<string, { coming: number; drafted: number }>();
   const lastSource = new Map<string, ReorderSupply>();
-  const pastBySource = new Map<string, PastSupply[]>();
+  const pastBySource = pastSupplies(supplies, until);
   for (const supply of supplies) {
-    if (supply.askedAt >= until) continue;
-    const key = sourceKey(supply.source);
-    if (supply.arrivedAt !== null && supply.arrivedAt < until) {
-      const past = pastBySource.get(key) ?? [];
-      past.push({ askedAt: supply.askedAt, arrivedAt: supply.arrivedAt });
-      pastBySource.set(key, past);
-    }
     for (const line of supply.lines) {
       const sum = coming.get(line.itemId) ?? { coming: 0, drafted: 0 };
       coming.set(line.itemId, {
@@ -228,10 +212,10 @@ export async function reorderPlan(
           ? null
           : { ...last.source, name: last.name, pinned: false };
     const key = source === null ? null : sourceKey(source);
-    const past = (key === null ? [] : (pastBySource.get(key) ?? []))
-      .sort((a, b) => b.askedAt - a.askedAt)
-      .slice(0, ARRIVAL_HISTORY_SUPPLIES);
-    const arrival = arrivalDays(past, key === null ? null : (settings.arrival.get(key) ?? null));
+    const arrival = arrivalDays(
+      key === null ? [] : latest(pastBySource.get(key)),
+      key === null ? null : (settings.arrival.get(key) ?? null),
+    );
     const set = pins.get(itemId) ?? null;
     const sum = coming.get(itemId) ?? { coming: 0, drafted: 0 };
     out.set(itemId, {
@@ -244,6 +228,7 @@ export async function reorderPlan(
       perDay: speed.perDay,
       set,
       source,
+      lastSource: last === undefined ? null : { ...last.source, name: last.name },
       arrival,
       orderEveryDays: settings.orderEvery,
       packSize: parts.get(itemId) ?? null,
@@ -262,10 +247,106 @@ export async function reorderPlan(
   return out;
 }
 
+/** Every supply asked for before `until` from the sources wired in, as far back as arrivals are learned. */
+async function suppliesUntil(
+  scope: Omit<ReorderScope, 'storeKind'>,
+  until: number,
+  sources: readonly ReorderSupplySource[],
+): Promise<readonly ReorderSupply[]> {
+  const { db, tenantId, storeId } = scope;
+  const all = await Promise.all(
+    sources.map((source) =>
+      source.supplies({
+        db: db as never,
+        tenantId,
+        storeId,
+        since: until - ARRIVAL_HISTORY_DAYS * DAY_MS,
+      }),
+    ),
+  );
+  return all.flat().filter((supply) => supply.askedAt < until);
+}
+
+/** The supplies that had arrived by `until`, by source key. */
+function pastSupplies(
+  supplies: readonly ReorderSupply[],
+  until: number,
+): ReadonlyMap<string, readonly PastSupply[]> {
+  const out = new Map<string, PastSupply[]>();
+  for (const supply of supplies) {
+    if (supply.arrivedAt === null || supply.arrivedAt >= until) continue;
+    const key = sourceKey(supply.source);
+    const past = out.get(key) ?? [];
+    past.push({ askedAt: supply.askedAt, arrivedAt: supply.arrivedAt });
+    out.set(key, past);
+  }
+  return out;
+}
+
+/** The newest supplies an arrival is learned from. */
+function latest(past: readonly PastSupply[] | undefined): readonly PastSupply[] {
+  return [...(past ?? [])].sort((a, b) => b.askedAt - a.askedAt).slice(0, ARRIVAL_HISTORY_SUPPLIES);
+}
+
+/** A source the store has had supplies from, or has the owner's days for, and how long it takes. */
+export interface SourceArrival extends ReorderSource {
+  /** A supplier's name; null for a store, named from the store list by whoever shows it. */
+  readonly name: string | null;
+  /** The days counted now: the owner's, else learned. */
+  readonly arrival: ArrivalDays;
+  /** What Bolusi works out without the owner's days. */
+  readonly learned: ArrivalDays;
+}
+
+export interface ReorderSourcesView {
+  /** The store's "Pesan tiap", and whether the owner set it. */
+  readonly orderEveryDays: number;
+  readonly orderEverySet: boolean;
+  readonly sources: readonly SourceArrival[];
+}
+
+/**
+ * The store's reorder settings as the owner changes them: "Pesan tiap", and every source it has had
+ * supplies from (or has days for) with how long a supply takes, learned the same way as the plan.
+ */
+export async function reorderSources(
+  scope: Omit<ReorderScope, 'storeKind'>,
+  options: Pick<ReorderPlanOptions, 'now' | 'supplies'>,
+): Promise<ReorderSourcesView> {
+  const supplies = await suppliesUntil(scope, options.now, options.supplies);
+  const settings = await reorderSettings(scope);
+  const past = pastSupplies(supplies, options.now);
+  const named = new Map<string, SourceArrival>();
+  const add = (source: ReorderSource, name: string | null): void => {
+    const key = sourceKey(source);
+    if (named.has(key)) return;
+    const learned = arrivalDays(latest(past.get(key)), null);
+    const set = settings.arrival.get(key);
+    named.set(key, {
+      kind: source.kind,
+      id: source.id,
+      name,
+      learned,
+      arrival: set === undefined ? learned : arrivalDays(latest(past.get(key)), set),
+    });
+  };
+  for (const supply of supplies) add(supply.source, supply.name);
+  for (const key of settings.arrival.keys()) {
+    const [kind, id] = key.split(':') as [ReorderSource['kind'], string];
+    add({ kind, id }, null);
+  }
+  return {
+    orderEveryDays: settings.orderEvery,
+    orderEverySet: settings.orderEverySet,
+    sources: [...named.values()],
+  };
+}
+
 /** The store's own reorder settings: arrival days by source, "Pesan tiap", and pinned sources. */
 export async function reorderSettings(scope: Omit<ReorderScope, 'storeKind'>): Promise<{
   readonly arrival: ReadonlyMap<string, number>;
   readonly orderEvery: number;
+  readonly orderEverySet: boolean;
   readonly sources: ReadonlyMap<string, ReorderSource>;
 }> {
   const { db, tenantId, storeId } = scope;
@@ -297,6 +378,7 @@ export async function reorderSettings(scope: Omit<ReorderScope, 'storeKind'>): P
       ]),
     ),
     orderEvery: every === undefined ? DEFAULT_ORDER_EVERY_DAYS : Number(every.days),
+    orderEverySet: every !== undefined,
     sources: new Map(
       sources.map((row) => [
         row.itemId,
