@@ -60,6 +60,8 @@ const RECORD_NAMES: Readonly<Record<string, NameTable>> = {
   repair_customer: { table: 'repairCustomers', label: 'name' },
   sales_customer: { table: 'repairCustomers', label: 'name' },
   inventory_item: { table: 'inventoryItems', label: 'name' },
+  inventory_minimum: { table: 'inventoryItems', label: 'name' },
+  sales_prices: { table: 'inventoryItems', label: 'name' },
   sales_sale: { table: 'salesSales', label: 'saleNumber' },
   purchasing_supplier: { table: 'purchasingSuppliers', label: 'name' },
   purchasing_bill: { table: 'purchasingBills', label: 'billNumber' },
@@ -71,6 +73,7 @@ const RECORD_NAMES: Readonly<Record<string, NameTable>> = {
   role: { table: 'roles', label: 'name' },
   device: { table: 'devices', label: 'name' },
   store: { table: 'stores', label: 'name' },
+  sales_price_categories: { table: 'salesPriceCategories', label: 'name' },
 };
 
 /** Each named record's words, keyed `entityType:id`, one read per kind of record. */
@@ -148,7 +151,10 @@ export async function opDetails(
         labelIn(payload['use']) ??
         text(payload['saleNumber']) ??
         (op.entityId === null ? null : (names.get(`${op.entityType}:${op.entityId}`) ?? null)) ??
-        text(payload['name']),
+        text(payload['name']) ??
+        // A stock movement is about its item: a count names the part it counted.
+        itemName ??
+        null,
       part:
         itemName !== undefined && Number.isInteger(qty)
           ? { name: itemName, qty: qty as number }

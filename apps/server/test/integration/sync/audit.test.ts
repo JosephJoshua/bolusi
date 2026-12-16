@@ -4,6 +4,7 @@
 import type { AuditPage, PushResponse, SignedOperation } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { serverOpRegistry } from '../../../src/deps.js';
 import { grantRole, seedUser } from '../oplog/helpers.js';
 import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
 
@@ -143,6 +144,92 @@ describe('the owner reads the log', () => {
 
     const onlyWork = await read(owner, { userIds: kasir, kinds: 'work' });
     expect(onlyWork.body.entries.some((e) => e.id === late.id)).toBe(false);
+  });
+});
+
+describe('before and after for synced changes', () => {
+  beforeEach(async () => {
+    await h.close();
+    h = await makeSyncHarness({ registry: serverOpRegistry });
+  });
+  const PART = '01920000-0000-7000-8000-0000000e0100';
+  const part = {
+    type: 'inventory.item_added',
+    entityType: 'inventory_item',
+    entityId: PART,
+    storeId: null,
+    payload: {
+      name: 'LCD Samsung Galaxy A14',
+      nameAuto: false,
+      code: null,
+      barcode: null,
+      categoryId: null,
+      values: {},
+      tags: [],
+      fits: [],
+    },
+  };
+  const minimum = (value: number | null) => ({
+    type: 'inventory.minimum_set',
+    entityType: 'inventory_minimum',
+    entityId: PART,
+    payload: { minimum: value },
+  });
+
+  test("an item's count, minimum and the value each replaced, on the item's own history", async () => {
+    const { pc, owner } = await storeWithNotes(9605);
+    const ops = [
+      pc.builder.append(part),
+      pc.builder.append(minimum(3)),
+      pc.builder.append({
+        type: 'inventory.stock_counted',
+        entityType: 'inventory_movement',
+        entityId: '01920000-0000-7000-8000-0000000e0101',
+        payload: { itemId: PART, counted: 9, expected: 12, note: 'Pecah di etalase' },
+      }),
+      pc.builder.append(minimum(5)),
+      pc.builder.append(minimum(5)),
+    ];
+    const pushed = await push(pc, ops);
+    expect(pushed.results.map((r) => r.status)).toEqual(ops.map(() => 'accepted'));
+
+    const { body } = await read(owner, { entityId: PART });
+    const changesOf = (n: number) => body.entries.find((e) => e.id === ops[n]!.id)?.changes;
+    // The first minimum is new, not a change; one set to what it was changes nothing.
+    expect(changesOf(1)).toEqual([]);
+    expect(changesOf(4)).toEqual([]);
+    expect(changesOf(3)).toEqual([{ field: 'minimum', of: null, before: 3, after: 5 }]);
+    // The count is the item's though it is a movement of its own, and reads the part it counted.
+    expect(body.entries.find((e) => e.id === ops[2]!.id)).toMatchObject({
+      subject: 'LCD Samsung Galaxy A14',
+      changes: [{ field: 'stockCount', of: null, before: 12, after: 9 }],
+    });
+  });
+
+  test("a colleague's pay reads the pay it replaced", async () => {
+    const { pc, tenantId, ownerId, owner } = await storeWithNotes(9606);
+    const kasir = await staffOf(tenantId);
+    // Pay is the owner's decision: made on their own phone, which proves it without a PIN.
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: ownerId })
+      .where('id', '=', pc.world.deviceId)
+      .execute();
+    const terms = (salary: number, commissionPercent: number | null) =>
+      pc.builder.append({
+        type: 'pay.terms_set',
+        entityType: 'pay_employee',
+        entityId: kasir,
+        payload: { salary, commissionPercent },
+      });
+    const ops = [terms(3_000_000, null), terms(3_500_000, 5)];
+    const pushed = await push(pc, ops);
+    expect(pushed.results.map((r) => r.status)).toEqual(['accepted', 'accepted']);
+    const { body } = await read(owner, { entityId: kasir, areas: 'pay' });
+    expect(body.entries.find((e) => e.id === ops[1]!.id)?.changes).toEqual([
+      { field: 'salary', of: null, before: 3_000_000, after: 3_500_000 },
+      { field: 'commissionPercent', of: null, before: null, after: 5 },
+    ]);
   });
 });
 

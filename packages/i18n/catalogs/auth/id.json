@@ -1493,7 +1493,20 @@
       "advance": "Kasbon",
       "idleLockSeconds": "Kunci otomatis",
       "monthlyRp": "Batas per bulan",
-      "loginIdentifier": "Akun web"
+      "loginIdentifier": "Akun web",
+      "cancelFeeCharged": "Biaya pembatalan (biasa → ditagih)",
+      "cancelFee": "Biaya pembatalan",
+      "cancelFeeBeforeWork": "Biaya pembatalan, belum mulai dikerjakan",
+      "cancelFeeAfterWork": "Biaya pembatalan, sudah mulai dikerjakan",
+      "repairPrice": "Harga servis",
+      "quoteLine": "Harga",
+      "stockCount": "Stok (tercatat → dihitung)",
+      "minimum": "Stok minimum",
+      "cashCount": "Uang di laci (tercatat → dihitung)",
+      "sellPrice": "Harga jual",
+      "bonLimit": "Batas bon",
+      "salary": "Gaji",
+      "commissionPercent": "Komisi"
     },
     "value": {
       "active": "Aktif",
@@ -1502,7 +1515,12 @@
       "yes": "Ya",
       "no": "Tidak",
       "none": "Tidak ada",
-      "minutes": "{count} menit"
+      "minutes": "{count} menit",
+      "percent": "{percent}%",
+      "suggested": "Saran",
+      "storeRate": "Ikut toko",
+      "umumPrice": "Harga Umum",
+      "categoryLimit": "Ikut kategori"
     },
     "all": "Lihat semua",
     "lead": {

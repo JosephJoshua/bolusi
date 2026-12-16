@@ -58,9 +58,9 @@ describe('audit lines', () => {
       deviceId: null,
       deviceName: null,
       changes: [
-        { field: 'status', before: 'active', after: 'deactivated' },
+        { field: 'status', of: null, before: 'active', after: 'deactivated' },
         // A field without a name stays out rather than show a code.
-        { field: 'internalFlag', before: 1, after: 2 },
+        { field: 'internalFlag', of: null, before: 1, after: 2 },
       ],
     });
     expect(auditTitle(entry)).not.toMatch(/user\.|unknown/i);
@@ -77,14 +77,34 @@ describe('audit lines', () => {
         kind: 'admin',
         type: 'role_limits.changed',
         changes: [
-          { field: 'idleLockSeconds', before: 300, after: 900 },
-          { field: 'priceDrop', before: 50_000, after: 100_000 },
+          { field: 'idleLockSeconds', of: null, before: 300, after: 900 },
+          { field: 'priceDrop', of: null, before: 50_000, after: 100_000 },
         ],
       }),
     );
     expect(changes.map((change) => [change.before, change.after])).toEqual([
       ['5 menit', '15 menit'],
       ['Rp 50.000', 'Rp 100.000'],
+    ]);
+  });
+
+  test('a synced change reads before and after, by category, with what an empty value means', () => {
+    const changes = auditChanges(
+      entryOf({
+        type: 'sales.prices_set',
+        changes: [
+          { field: 'sellPrice', of: 'Grosir', before: 95_000, after: 90_000 },
+          { field: 'sellPrice', of: null, before: null, after: 120_000 },
+          { field: 'commissionPercent', of: null, before: 5, after: null },
+          { field: 'stockCount', of: null, before: 4, after: 3 },
+        ],
+      }),
+    );
+    expect(changes.map((change) => [change.label, change.before, change.after])).toEqual([
+      ['Harga jual · Grosir', 'Rp\u00a095.000', 'Rp\u00a090.000'],
+      ['Harga jual', 'Harga Umum', 'Rp\u00a0120.000'],
+      ['Komisi', '5%', 'Ikut toko'],
+      ['Stok (tercatat → dihitung)', '4', '3'],
     ]);
   });
 

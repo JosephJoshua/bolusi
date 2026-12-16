@@ -1493,7 +1493,20 @@
       "advance": "Advance",
       "idleLockSeconds": "Auto lock",
       "monthlyRp": "Monthly limit",
-      "loginIdentifier": "Web account"
+      "loginIdentifier": "Web account",
+      "cancelFeeCharged": "Cancellation fee (usual → charged)",
+      "cancelFee": "Cancellation fee",
+      "cancelFeeBeforeWork": "Cancellation fee, work not started",
+      "cancelFeeAfterWork": "Cancellation fee, work started",
+      "repairPrice": "Repair price",
+      "quoteLine": "Price",
+      "stockCount": "Stock (recorded → counted)",
+      "minimum": "Minimum stock",
+      "cashCount": "Cash in drawer (recorded → counted)",
+      "sellPrice": "Selling price",
+      "bonLimit": "Bon limit",
+      "salary": "Pay",
+      "commissionPercent": "Commission"
     },
     "value": {
       "active": "Active",
@@ -1502,7 +1515,12 @@
       "yes": "Yes",
       "no": "No",
       "none": "None",
-      "minutes": "{count} min"
+      "minutes": "{count} min",
+      "percent": "{percent}%",
+      "suggested": "Suggested",
+      "storeRate": "Store’s rate",
+      "umumPrice": "Umum price",
+      "categoryLimit": "Category’s limit"
     },
     "all": "See all",
     "lead": {

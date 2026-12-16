@@ -100,6 +100,7 @@ const LINES: readonly Line[] = [
     subject: 'K7Q-0025',
     amount: 25_000,
     note: 'Pelanggan batal, sparepart tidak ada',
+    changes: [{ field: 'cancelFeeCharged', of: null, before: 50_000, after: 25_000 }],
   },
   {
     type: 'money.cash_moved',
@@ -121,6 +122,21 @@ const LINES: readonly Line[] = [
     subject: 'Tempered glass iPhone 13',
     part: { name: 'Tempered glass iPhone 13', qty: -3 },
     note: 'Pecah di etalase',
+    changes: [{ field: 'stockCount', of: null, before: 12, after: 9 }],
+  },
+  {
+    type: 'sales.prices_set',
+    entityType: 'inventory_item',
+    entity: 16,
+    ago: 4 * HOUR + 20 * MINUTE,
+    by: PEOPLE.andi,
+    on: DEVICES.andi,
+    store: null,
+    subject: 'Charger Samsung 25W',
+    changes: [
+      { field: 'sellPrice', of: 'Umum', before: 120_000, after: 135_000 },
+      { field: 'sellPrice', of: 'Grosir', before: 95_000, after: 105_000 },
+    ],
   },
   {
     type: 'role_limits.changed',
@@ -132,8 +148,8 @@ const LINES: readonly Line[] = [
     kind: 'admin',
     subject: 'Manajer',
     changes: [
-      { field: 'priceDrop', before: 50_000, after: 100_000 },
-      { field: 'refund', before: 0, after: 50_000 },
+      { field: 'priceDrop', of: null, before: 50_000, after: 100_000 },
+      { field: 'refund', of: null, before: 0, after: 50_000 },
     ],
   },
   {
@@ -157,7 +173,7 @@ const LINES: readonly Line[] = [
     store: null,
     kind: 'admin',
     subject: PEOPLE.selfina.name,
-    changes: [{ field: 'status', before: 'active', after: 'deactivated' }],
+    changes: [{ field: 'status', of: null, before: 'active', after: 'deactivated' }],
   },
   {
     type: 'repair.quote_changed',

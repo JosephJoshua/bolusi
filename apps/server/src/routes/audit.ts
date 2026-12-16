@@ -33,6 +33,7 @@ import { DENIAL_ACTION, PermissionDeniedError } from '../identity/denial-audit.j
 import { withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { zQuery } from '../middleware/validator-hook.js';
+import { auditValue, opChanges } from '../oplog/op-changes.js';
 import { asRecord, opDetails, recordNames } from '../oplog/op-details.js';
 import { createWithTenant } from '../tenant.js';
 
@@ -160,11 +161,13 @@ async function changes(
   if (query.areas !== undefined) qb = qb.where(inAreas('operations.type', query.areas));
   if (query.entityId !== undefined) {
     const entityId = query.entityId;
-    // Money taken or given back for a record is part of its story: a servisan's payments.
+    // Money taken or given back for a record is part of its story (a servisan's payments), and so
+    // is an item's stock moving (taken, counted, received).
     qb = qb.where((eb) =>
       eb.or([
         eb('operations.entityId', '=', entityId),
         sql<SqlBool>`${sql.ref('operations.payload')} -> 'document' ->> 'id' = ${entityId}`,
+        sql<SqlBool>`${sql.ref('operations.payload')} ->> 'itemId' = ${entityId}`,
       ]),
     );
   }
@@ -369,15 +372,12 @@ function fieldChanges(
   const was = asRecord(before);
   const now = asRecord(after);
   const plain = (field: string, value: unknown): AuditValue | undefined => {
-    if (value === undefined || value === null) return null;
-    if (typeof value === 'string' || typeof value === 'boolean') return value;
-    if (typeof value === 'number') return Number.isInteger(value) ? value : undefined;
     if (Array.isArray(value) && value.every((one) => typeof one === 'string')) {
       const of = ID_LISTS[field];
       if (of === undefined) return value.length;
       return value.map((id: string) => names.get(`${of}:${id}`) ?? '?').join(', ');
     }
-    return undefined;
+    return auditValue(value);
   };
   const out: AuditChange[] = [];
   for (const field of new Set([...Object.keys(was), ...Object.keys(now)])) {
@@ -386,7 +386,7 @@ function fieldChanges(
     const afterValue = plain(field, now[field]);
     if (beforeValue === undefined || afterValue === undefined) continue;
     if (beforeValue === afterValue) continue;
-    out.push({ field, before: beforeValue, after: afterValue });
+    out.push({ field, of: null, before: beforeValue, after: afterValue });
   }
   return out;
 }
@@ -398,6 +398,11 @@ function idsIn(value: unknown, field: string): string[] {
 
 async function entries(db: TenantDb, rows: readonly Row[]): Promise<AuditEntry[]> {
   const details = await opDetails(db, rows);
+  // Synced changes (refused ones too: what was tried) read their values from the op log.
+  const synced = await opChanges(
+    db,
+    rows.filter((row) => row.kind === 'work' || row.kind === 'refused'),
+  );
   const named = await recordNames(db, [
     ...rows.flatMap((row) => [
       ...(row.storeId === null ? [] : [{ entityType: 'store', entityId: row.storeId }]),
@@ -437,7 +442,7 @@ async function entries(db: TenantDb, rows: readonly Row[]): Promise<AuditEntry[]
       amount: detail.amount,
       part: detail.part,
       note: detail.note,
-      changes: fieldChanges(row.before, row.after, named),
+      changes: [...fieldChanges(row.before, row.after, named), ...(synced.get(row.id) ?? [])],
       refusal: row.refusal,
       location: location.success ? location.data : null,
       byAssistant: row.byAssistant,

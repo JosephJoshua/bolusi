@@ -19,6 +19,8 @@ export {
   type ModuleManifest,
   type ModuleMigration,
   type ModuleProjections,
+  type OperationAudit,
+  type OperationAuditField,
   type OperationDeclaration,
   // 01 §6's envelope scope (`storeId: null` = tenant-scoped).
   type OperationScope,

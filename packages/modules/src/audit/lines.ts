@@ -136,14 +136,33 @@ const MONEY_FIELDS = new Set([
   'stockLoss',
   'advance',
   'monthlyRp',
+  'cancelFeeCharged',
+  'cancelFee',
+  'cancelFeeBeforeWork',
+  'cancelFeeAfterWork',
+  'repairPrice',
+  'quoteLine',
+  'cashCount',
+  'sellPrice',
+  'bonLimit',
+  'salary',
 ]);
 const SECONDS_FIELDS = new Set(['idleLockSeconds']);
+const PERCENT_FIELDS = new Set(['commissionPercent']);
+/** What an empty value means where it is not simply none: the value it falls back to. */
+const NONE_WORDS: Readonly<Record<string, TranslationKey>> = {
+  minimum: 'auth.audit.value.suggested',
+  commissionPercent: 'auth.audit.value.storeRate',
+  sellPrice: 'auth.audit.value.umumPrice',
+  bonLimit: 'auth.audit.value.categoryLimit',
+};
 
 function valueText(field: string, value: AuditValue): string {
-  if (value === null || value === '') return t('auth.audit.value.none');
+  if (value === null || value === '') return t(NONE_WORDS[field] ?? 'auth.audit.value.none');
   if (typeof value === 'boolean') return t(value ? 'auth.audit.value.yes' : 'auth.audit.value.no');
   if (typeof value === 'number') {
     if (MONEY_FIELDS.has(field)) return formatMoney(value);
+    if (PERCENT_FIELDS.has(field)) return t('auth.audit.value.percent', { percent: value });
     if (SECONDS_FIELDS.has(field)) {
       return t('auth.audit.value.minutes', { count: Math.round(value / 60) });
     }
@@ -160,7 +179,10 @@ export interface AuditChangeLine {
   readonly after: string;
 }
 
-/** Each field a staff change set, named, with what it held before. Unnamed fields stay out. */
+/**
+ * Each value a change set, named, with what it held before; one of several (a price category) reads
+ * with its name. Unnamed fields stay out.
+ */
 export function auditChanges(entry: AuditEntry): readonly AuditChangeLine[] {
   return entry.changes.flatMap((change) => {
     const key = `auth.audit.field.${change.field}`;
@@ -168,7 +190,10 @@ export function auditChanges(entry: AuditEntry): readonly AuditChangeLine[] {
     return [
       {
         field: change.field,
-        label: t(key as TranslationKey),
+        label:
+          change.of === null
+            ? t(key as TranslationKey)
+            : `${t(key as TranslationKey)} · ${change.of}`,
         before: valueText(change.field, change.before),
         after: valueText(change.field, change.after),
       },

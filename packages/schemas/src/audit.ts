@@ -86,6 +86,8 @@ export type AuditValue = z.infer<typeof zAuditValue>;
 /** One field a change set, with what it held before. `field` names a copy key's last part. */
 export const zAuditChange = z.object({
   field: z.string(),
+  /** Which one of several the value is for (a price category's name); null for a single value. */
+  of: z.string().nullable(),
   before: zAuditValue,
   after: zAuditValue,
 });
