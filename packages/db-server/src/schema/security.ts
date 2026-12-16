@@ -62,7 +62,7 @@ export async function grantToApp(
  * with no GUC set → error → fail closed"). The two-arg form would return NULL and degrade the
  * predicate to "no rows" silently; the raising form makes a missing set_config loud.
  * SEC-TENANT-02/05 pin this behaviour instead of assuming it. The sub-select makes it one value per
- * query (an InitPlan) rather than a call and a cast per row scanned (migration 0139).
+ * query (an InitPlan) rather than a call and a cast per row scanned (migration 0141).
  */
 export async function enableTenantRls(
   db: Kysely<unknown>,
