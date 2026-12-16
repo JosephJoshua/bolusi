@@ -278,11 +278,11 @@ export function PartPane({
                   <p className="tabular text-body text-text">
                     {reorderLines(reorder, row.pack).value}
                   </p>
-                  {reorderLines(reorder, row.pack).facts === '' ? null : (
-                    <p className="text-small text-text-muted">
-                      {reorderLines(reorder, row.pack).facts}
+                  {reorderLines(reorder, row.pack).facts.map((fact) => (
+                    <p key={fact} className="text-small text-text-muted">
+                      {fact}
                     </p>
-                  )}
+                  ))}
                 </div>
                 {canManage && !row.archived ? (
                   <Button

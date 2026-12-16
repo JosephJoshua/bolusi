@@ -610,7 +610,7 @@
     "saveBoth": "Buat draf dan kirim permintaan",
     "saveAsks": "Kirim {count} permintaan barang",
     "asked": "{count} permintaan barang dikirim.",
-    "askHint": "Dikirim sekarang sebagai permintaan barang. Toko ini mengirim barangnya lewat Kiriman."
+    "askHint": "Dikirim sekarang sebagai permintaan barang."
   },
   "supplierPage": {
     "owed": "Belum dibayar",

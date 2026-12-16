@@ -610,7 +610,7 @@
     "saveBoth": "Make drafts and send requests",
     "saveAsks": "Send {count} stock requests",
     "asked": "{count} stock requests sent.",
-    "askHint": "Sent now as a stock request. That store sends the parts as a Kiriman."
+    "askHint": "Sent now as a stock request."
   },
   "supplierPage": {
     "owed": "Unpaid",

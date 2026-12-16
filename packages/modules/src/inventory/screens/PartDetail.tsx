@@ -297,11 +297,11 @@ export function PartDetail({
                     >
                       <View testID={`${testID}.reorder`}>
                         <Text style={styles.minimum}>{reorderLines(reorder, row.pack).value}</Text>
-                        {reorderLines(reorder, row.pack).facts === '' ? null : (
-                          <Text style={styles.minimumSource}>
-                            {reorderLines(reorder, row.pack).facts}
+                        {reorderLines(reorder, row.pack).facts.map((fact) => (
+                          <Text key={fact} style={styles.minimumSource}>
+                            {fact}
                           </Text>
-                        )}
+                        ))}
                       </View>
                     </InlineAction>
                   )}

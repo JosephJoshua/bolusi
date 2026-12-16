@@ -74,13 +74,14 @@ export function orderText(qty: number, pack: ItemPack | null): string {
 }
 
 /**
- * The part's reordering in a bold line and quieter facts. The bold line is what to do: order
- * ("Pesan 12"), nothing as it is on a draft, never again, or how long it lasts. The facts say why.
+ * The part's reordering in a bold line and quieter facts, one a line so none is cut. The bold line
+ * is what to do: order ("Pesan 12"), nothing as it is on a draft, never again, or how long it lasts.
+ * The facts say why.
  */
 export function reorderLines(
   row: ReorderRow,
   pack: ItemPack | null,
-): { readonly value: string; readonly facts: string } {
+): { readonly value: string; readonly facts: readonly string[] } {
   const lasts = daysLeftText(row);
   const value =
     row.set === 0
@@ -92,14 +93,15 @@ export function reorderLines(
           : row.perDay === 0 && row.set === null
             ? ti('inventory.reorder.unused', { days: REORDER_USE_DAYS })
             : (lasts ?? ti('inventory.reorder.enough'));
-  const facts = joinFactsWhole([
-    row.needed && lasts !== null ? lasts : '',
+  const facts = [
+    // At zero the stock and its chip already say "Stok habis".
+    row.needed && row.onHand > 0 && lasts !== null ? lasts : '',
     row.used > 0 ? ti('inventory.reorder.used', { count: row.used, days: REORDER_USE_DAYS }) : '',
     row.set === 0 ? '' : sourceFact(row),
     row.set === 0 || row.orderAt === 0
       ? ''
       : ti('inventory.reorder.orderAt', { count: row.orderAt }),
-  ]);
+  ].filter((fact) => fact !== '');
   return { value, facts };
 }
 

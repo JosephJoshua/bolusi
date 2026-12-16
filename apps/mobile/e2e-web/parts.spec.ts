@@ -62,7 +62,7 @@ test('counting a part three times records each, says a match as a match, and kee
   await shoot('part-history');
 });
 
-test('a part used fast runs low below its suggested minimum, and the owner changes it', async ({
+test("a part used fast is to order: what to order, how long it lasts, and the owner's number", async ({
   page,
 }) => {
   const shoot = (name: string) => check(page, 'parts', name);
@@ -74,8 +74,15 @@ test('a part used fast runs low below its suggested minimum, and the owner chang
   await page.getByTestId('inventory.filterStep.stock.low').click();
   await shoot('filter-low');
   await page.getByTestId('inventory.filterStep.primary').click();
-  // Fourteen iPhone 11 screens this month suggest four, and none is left.
-  await expect(page.getByText(/^LCD .*iPhone 11/).first()).toBeVisible();
+  // iPhone 11 screens used fast in the last weeks and none left: to order, and it says how many.
+  const lcd = page
+    .locator('[data-testid^="inventory.list.row."]')
+    .filter({ hasText: /^LCD .*iPhone 11/ })
+    .first();
+  await expect(lcd).toBeVisible();
+  await expect(lcd.locator('[data-testid$=".toOrder"]')).toHaveText(/^Pesan\s\d+\W+Stok\W+habis$/u);
+  // Ordering is the step to take here.
+  await expect(page.getByTestId('inventory.list.orderLow').first()).toHaveText('Pesan semua');
   // A part this store already asked another store for says so, so nobody asks twice.
   await expect(page.getByText(/\d+ sudah diminta/).first()).toBeVisible();
   await page
@@ -83,35 +90,30 @@ test('a part used fast runs low below its suggested minimum, and the owner chang
     .first()
     .scrollIntoViewIfNeeded();
   await shoot('low-list');
-  await page
-    .getByText(/^LCD .*iPhone 11/)
-    .first()
-    .click();
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Minimum 4');
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText(/\d+ terpakai/);
-  await expect(page.getByTestId('inventory.part.low')).toBeVisible();
+  await lcd.click();
+  const reorder = page.getByTestId('inventory.part.reorder');
+  await expect(reorder).toContainText(/^Pesan \d+/);
+  await expect(reorder).toContainText(/Terpakai\W+\d+\W+dalam\W+60\W+hari/u);
+  await expect(page.getByTestId('inventory.part.low')).toContainText('Stok habis');
   await shoot('part-low');
 
-  await page.getByTestId('inventory.part.minimum.edit').click();
-  // This store keeps none of these on the shelf: no minimum, so it is not running low.
-  const field = page.getByTestId('inventory.part.minimumSheet.value.field');
-  await expect(field).toHaveValue('4');
+  // "Jangan dipesan lagi": the part leaves Perlu dipesan.
+  await page.getByTestId('inventory.part.reorder.edit').click();
   await page.waitForTimeout(400);
-  await shoot('minimum-sheet');
-  await field.fill('0');
-  await page.getByTestId('inventory.part.minimumSheet.save').click();
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Tidak dipantau');
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Diubah dari saran (4)');
+  await shoot('reorder-sheet');
+  await page.getByTestId('inventory.part.reorderSheet.never').click();
+  await page.getByTestId('inventory.part.reorderSheet.save').click();
+  await expect(reorder).toContainText('Jangan dipesan lagi');
   await expect(page.getByTestId('inventory.part.low')).toHaveCount(0);
-  await shoot('part-minimum-set');
+  await shoot('part-never');
 
-  // Back on the suggestion.
-  await page.getByTestId('inventory.part.minimum.edit').click();
-  await expect(page.getByTestId('inventory.part.minimumSheet.suggested')).toBeVisible();
+  // Back on Bolusi's number.
+  await page.getByTestId('inventory.part.reorder.edit').click();
+  await expect(page.getByTestId('inventory.part.reorderSheet.worked')).toBeVisible();
   await page.waitForTimeout(400);
-  await shoot('minimum-sheet-set');
-  await page.getByTestId('inventory.part.minimumSheet.suggested').click();
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Minimum 4');
+  await shoot('reorder-sheet-set');
+  await page.getByTestId('inventory.part.reorderSheet.worked').click();
+  await expect(reorder).toContainText(/^Pesan \d+/);
 });
 
 test('an owner gives counted stock with no buy price its opening cost', async ({ page }) => {

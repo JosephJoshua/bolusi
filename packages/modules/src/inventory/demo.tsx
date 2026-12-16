@@ -530,6 +530,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const minimums = new Map<string, number>();
   const arrivalSet = new Map<string, number>();
   const pinnedSources = new Map<string, ReorderSource>();
+  // The universal charging port comes from Toko Jayapura: Perlu dipesan asks that store for it.
+  const port = items.find((item) => item.name === 'Konektor cas micro USB universal');
+  if (port !== undefined) pinnedSources.set(port.id, { kind: 'store', id: 'store-jayapura' });
   let orderEvery = DEFAULT_ORDER_EVERY_DAYS;
   let supplies: () => readonly ReorderSupply[] = () => [];
   const sourceName = (source: ReorderSource): string | null =>

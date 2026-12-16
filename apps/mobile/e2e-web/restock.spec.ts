@@ -1,6 +1,7 @@
 /**
  * "Buat pesanan dari Perlu dipesan" through the real phone screens, over the in-memory demo: the parts
- * running low, grouped by the supplier each was last ordered from, become one order draft each.
+ * to order, grouped by where each comes from, become one order draft per supplier and one request
+ * per store.
  *
  * HONEST CEILING: a browser approximation. A real device font is device QA.
  */
@@ -16,17 +17,36 @@ test('the parts running low become an order draft per supplier', async ({ page }
   const group = page.locator('[data-testid^="purchasing.restock.group."]').first();
   await expect(group).toContainText('Mitra Ponsel Jayapura');
   await expect(group).toContainText('sudah dipesan');
+  // A part Toko Jayapura sends is asked of that store in the same step.
+  await expect(page.getByTestId('purchasing.restock.ask.store-jayapura')).toContainText(
+    'Konektor cas micro USB universal',
+  );
   await shoot(page, 'restock', 'phone-01-plan');
   await page
-    .getByText(/^Buat 1 draf pesanan$/)
+    .getByText(/^Buat draf dan kirim permintaan$/)
     .last()
     .click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    '1 draf pesanan dibuat.',
+    '1 draf pesanan dibuat. 1 permintaan barang dikirim.',
   );
   const drafts = page
     .locator('[data-testid^="purchasing.orders.row."]')
     .filter({ hasText: 'Mitra Ponsel Jayapura' })
     .filter({ hasText: 'Draf' });
   await expect(drafts.first()).toBeVisible();
+});
+
+test('"Pesan semua" on Perlu dipesan opens the same step in Belanja', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page.getByTestId('items.sections.stock').first().click();
+  await page.getByTestId('inventory.list.filter').first().click();
+  await page.getByTestId('inventory.filterStep.stock.low').click();
+  await page.getByTestId('inventory.filterStep.primary').click();
+  await page.getByTestId('inventory.list.orderLow').first().click();
+  await expect(page.locator('[data-testid^="purchasing.restock.group."]').first()).toContainText(
+    'Mitra Ponsel Jayapura',
+  );
+  await shoot(page, 'restock', 'phone-02-from-list');
 });
