@@ -94,7 +94,9 @@ import { historyIndexesMigration } from './098-history-indexes.js';
 import { drawerBookIndexMigration } from './099-drawer-book-index.js';
 import { cashCountExpectedSeenMigration } from './100-cash-count-expected-seen.js';
 import { salesQuotesMigration } from './101-sales-quotes.js';
-import { repairQueueMigration } from './102-repair-queue.js';
+import { yearReadIndexesMigration } from './102-year-read-indexes.js';
+import { billDiscountMigration } from './103-bill-discount.js';
+import { repairQueueMigration } from './104-repair-queue.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -193,6 +195,8 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   drawerBookIndexMigration,
   cashCountExpectedSeenMigration,
   salesQuotesMigration,
+  yearReadIndexesMigration,
+  billDiscountMigration,
   repairQueueMigration,
 ];
 

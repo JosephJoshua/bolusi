@@ -303,7 +303,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type,
       entityType: 'purchasing_bill',
       entityId,
-      schemaVersion: type === 'purchasing.bill_voided' ? 1 : 2,
+      schemaVersion: type === 'purchasing.bill_voided' ? 1 : 3,
       payload,
     });
     // v2: the money side is recorded first, and the payment requires it.
@@ -344,6 +344,7 @@ function journey(world: ChainWorld): OpSpec[] {
       billedOn: 1_726_000_000_000,
       dueOn: 1_727_000_000_000,
       charges: 25_000,
+      discount: 5_000,
       note: null,
       lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 2, unitPrice: 350_000 }],
     };
@@ -1311,10 +1312,11 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 2,
     },
     { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
+    // The customer waits in the store while it is worked on.
+    onTicket('repair.customer_waiting_set', { waiting: true }),
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
     { ...onTicket('repair.marked_repaired', { note: '' }), schemaVersion: 2 },
     onTicket('repair.pickup_reminded', {}),
-    onTicket('repair.customer_waiting_set', { waiting: true }),
     onTicket('repair.ticket_details_corrected', {
       device: { brand: 'Samsung', model: 'Galaxy A15', color: 'Hitam', imei: null },
       reason: 'Salah ketik',

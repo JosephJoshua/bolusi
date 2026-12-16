@@ -3,7 +3,7 @@
  * way, partly arrived, or needing a check) or all of them. Each row says which store, how much has
  * arrived and its stage.
  */
-import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDay, t, translateErrorCode } from '@bolusi/i18n';
 import { AppShell, Button, List, type ListState, SegmentedControl, space } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -313,7 +313,7 @@ const TransferListRow = memo(function TransferListRow({
   const runtime = useInventoryRuntime();
   const chip = transferChip(row, runtime.now?.() ?? Date.now());
   const store = otherStoreText(row, stores);
-  const meta = `${row.transferNumber} · ${formatDate(row.sentAt)}`;
+  const meta = `${row.transferNumber} · ${formatDay(row.sentAt, runtime.now?.() ?? Date.now())}`;
   return (
     <RecordRow
       title={store}

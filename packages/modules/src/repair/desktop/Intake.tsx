@@ -95,7 +95,7 @@ import { useOwnershipVideo } from '../ownership-video.js';
 import { OwnershipVideoField } from './video.js';
 import { GradePicker } from './GradePicker.js';
 
-import { ActionError } from '../../screen-kit/desktop/index.js';
+import { ActionError, focusSoon } from '../../screen-kit/desktop/index.js';
 import { ModelPhoto, MoneyField, photoLabels, rupiahText, usePhotoState } from './parts.js';
 
 /** The sections in page order; the phone's review step is the summary column here. */
@@ -571,6 +571,28 @@ export function CustomerFields({
 
   const offered =
     matches.status === 'ready' ? matches.data.filter((row) => row.id !== currentCustomerId) : [];
+  // The customers found work like a suggestion list: ↓ from the name or phone moves into them,
+  // ↑/↓ move between them, Escape goes back to the phone.
+  const intoMatches = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key !== 'ArrowDown' || offered.length === 0) return;
+    event.preventDefault();
+    focusSoon(`repair.desk.intake.match.${offered[0]!.id}`);
+  };
+  const withinMatches = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
+    const at = buttons.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = at + (event.key === 'ArrowDown' ? 1 : -1);
+      if (next < 0) focusSoon('repair.desk.intake.phone');
+      else buttons[Math.min(next, buttons.length - 1)]?.focus();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      focusSoon('repair.desk.intake.phone');
+    }
+  };
 
   if (customer.kind === 'existing') {
     return (
@@ -589,7 +611,10 @@ export function CustomerFields({
           label={tn('repair.customer.change')}
           size="sm"
           icon={X}
-          onClick={() => update({ customer: { kind: 'new', name: '', phone: '' } })}
+          onClick={() => {
+            update({ customer: { kind: 'new', name: '', phone: '' } });
+            focusSoon('repair.desk.intake.name');
+          }}
           data-testid="repair.desk.intake.changeCustomer"
         />
       </div>
@@ -605,6 +630,7 @@ export function CustomerFields({
           error={nameError}
           autoFocus
           autoComplete="off"
+          onKeyDown={intoMatches}
           data-testid="repair.desk.intake.name"
         />
         <TextField
@@ -617,13 +643,15 @@ export function CustomerFields({
           inputMode="tel"
           autoComplete="off"
           error={phoneError}
+          onKeyDown={intoMatches}
           data-testid="repair.desk.intake.phone"
         />
       </div>
       {offered.length > 0 ? (
-        <div data-testid="repair.desk.intake.matches">
-          <p className="mb-1 text-small font-semibold text-text-muted">
+        <div data-testid="repair.desk.intake.matches" onKeyDown={withinMatches}>
+          <p className="mb-1 flex items-center gap-2 text-small font-semibold text-text-muted">
             {tn('repair.customer.existing')}
+            <Kbd>↓</Kbd>
           </p>
           <ul className="divide-y divide-border rounded-sm border border-border">
             {offered.map((row) => (
@@ -638,7 +666,10 @@ export function CustomerFields({
                   label={tn('repair.desk.useCustomer')}
                   aria-label={`${tn('repair.desk.useCustomer')}: ${row.name}`}
                   size="sm"
-                  onClick={() =>
+                  // Out of the Tab order: Tab from the phone goes on to the phone's details, so
+                  // typing on never picks someone by accident. ↓ from either field reaches them.
+                  tabIndex={-1}
+                  onClick={() => {
                     update({
                       customer: {
                         kind: 'existing',
@@ -646,8 +677,9 @@ export function CustomerFields({
                         name: row.name,
                         phone: row.phone,
                       },
-                    })
-                  }
+                    });
+                    focusSoon('repair.desk.intake.model');
+                  }}
                   data-testid={`repair.desk.intake.match.${row.id}`}
                 />
               </li>

@@ -89,15 +89,9 @@ import {
 import { zAccountRef } from '../money/operations.js';
 import { documentMoneyQuery, type DocumentMoney } from '../money/queries.js';
 import { refundSplit } from '../money/rules.js';
+import { readyToCollect } from './machine.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
-import {
-  REPAIR_REFUSALS,
-  checkDownPayment,
-  invalidTransition,
-  requireNotClosed,
-  requireOpen,
-  requireProposal,
-} from './rules.js';
+import { REPAIR_REFUSALS, checkDownPayment, requireProposal, requireStep } from './rules.js';
 import { STATUS_NONCE_BYTES, statusCodeFor, statusNonceFrom } from './status-link.js';
 import { formatTicketNumber } from './ticket-number.js';
 import {
@@ -767,15 +761,7 @@ export async function changeCancelFeeHandler(
   const ticket = await loadTicket(ctx, input.ticketId);
   // Held here too: once charged, a lower fee is only a cut off the charge, which money's rules
   // judge as any Kurangi tagihan and would take on a servisan that is not cancelled.
-  requireNotClosed(ticket, REPAIR_OP.cancelFeeChanged);
-  if (ticket.outcome !== 'cancelled') {
-    throw invalidTransition(
-      ticket,
-      REPAIR_OP.cancelFeeChanged,
-      'notCancelled',
-      'the servisan is not cancelled',
-    );
-  }
+  requireStep(ticket, 'cancelFee', ticket, REPAIR_OP.cancelFeeChanged);
   const money = await ticketMoney(ctx, ticket.id);
   const document = ticketDocument(ticket.id, ticket.ticketNumber);
   const feeOp = (fee: number) =>
@@ -1234,9 +1220,7 @@ export async function returnDeviceHandler(
   const ops: OpDraft[] = [];
   let balance = 0;
   // A phone that cannot leave yet is left to `deviceReturnedRule` to refuse, in its own words.
-  const settles =
-    ticket.location === 'in_store' &&
-    (ticket.outcome === 'repaired' || ticket.outcome === 'cancelled');
+  const settles = readyToCollect(ticket);
   if (settles) {
     const document = ticketDocument(ticket.id, ticket.ticketNumber);
     const money = await ticketMoney(ctx, ticket.id);
@@ -1529,7 +1513,7 @@ export async function recordDownPaymentHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ ticketId: string }>> {
   const ticket = await loadTicket(ctx, input.ticketId);
-  requireOpen(ticket, REPAIR_OP.downPaymentReceived);
+  requireStep(ticket, 'downPayment', ticket, REPAIR_OP.downPaymentReceived);
   checkDownPayment((ticket.downPayment ?? 0) + input.amount, ticket.quoteTotal);
   return {
     ops: [

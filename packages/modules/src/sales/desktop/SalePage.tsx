@@ -2,19 +2,21 @@
 // each priced at the customer's category with its stock, a click adding one; the cart and the
 // payment on the right, saved with Enter-free clicks only. The rules live in `useSale`, the same
 // as the phone's.
-import { formatDate, formatMoney, t, keepCodeWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
   ConfirmDialog,
   Dialog,
   IconButton,
+  Kbd,
   PageHeader,
   SearchField,
   Segmented,
   StatePanel,
   TextArea,
   TextField,
+  Tooltip,
   type Crumb,
 } from '@bolusi/ui-web';
 import {
@@ -24,7 +26,6 @@ import {
   MessageSquareText,
   PauseCircle,
   Plus,
-  QrCode,
   ShoppingCart,
   Tags,
   X,
@@ -97,6 +98,9 @@ export interface SalePageProps {
   readonly sellTo?: SellTo | null | undefined;
 }
 
+/** Header buttons show their words once the window leaves the search its room. */
+const WORDS_FROM_1360 = 'max-[1359px]:[&>span]:hidden';
+
 export function SalePage({
   place,
   keeping,
@@ -125,6 +129,22 @@ export function SalePage({
   const [retry, setRetry] = useState(0);
   const check = usePriceCheck(searchText, pages, sale.categoryId, retry);
   const searchRef = useRef<HTMLInputElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  // ↓ from the search reaches the items found; ↑/↓ move between their add buttons (and a colour's
+  // own buttons), Enter adds, and ↑ past the first goes back to the search.
+  const addButtons = (): HTMLElement[] => [
+    ...(tableRef.current?.querySelectorAll<HTMLElement>('tbody button:not(:disabled)') ?? []),
+  ];
+  const onResultsKey = (event: React.KeyboardEvent<HTMLTableElement>): void => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Escape') return;
+    const buttons = addButtons();
+    const at = buttons.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    event.preventDefault();
+    const next = event.key === 'Escape' ? -1 : at + (event.key === 'ArrowDown' ? 1 : -1);
+    if (next < 0) searchRef.current?.focus();
+    else buttons[Math.min(next, buttons.length - 1)]?.focus();
+  };
   const [picking, setPicking] = useState(false);
 
   useEffect(() => {
@@ -170,46 +190,53 @@ export function SalePage({
                 if (!added) setText((now) => (now === '' ? code : now));
               });
             }}
+            onPick={() => addButtons()[0]?.focus()}
             placeholder={tsales('sales.sell.search')}
             label={t('core.action.search')}
             clearLabel={t('core.action.clearSearch')}
             shortcut="/"
             autoFocus
-            className="w-full min-w-[260px] max-w-[520px]"
+            className="w-full min-w-[220px] max-w-[520px]"
             testId={`${testId}.search`}
           />
           {sale.paketList.length > 0 ? (
-            // An icon with its name as the tooltip: the bar keeps room for the search at 1024.
-            <span className="ml-3 shrink-0">
-              <IconButton
-                icon={Gift}
-                label={tsales('sales.paket.open')}
-                onClick={() => setPickingPaket(true)}
-                data-testid={`${testId}.paketsOpen`}
-              />
-            </span>
+            // Named in words at every size: a gift alone does not say Paket.
+            <Button
+              label={tsales('sales.paket.open')}
+              icon={Gift}
+              variant="secondary"
+              onClick={() => setPickingPaket(true)}
+              className="ml-3 shrink-0"
+              data-testid={`${testId}.paketsOpen`}
+            />
           ) : null}
           {fill.available ? (
-            // An icon with its name as the tooltip, like Paket: the search keeps its room.
-            <span className="ml-3 shrink-0">
-              <IconButton
-                icon={MessageSquareText}
-                label={tsales('sales.order.open')}
-                onClick={() => setReadingOrder(true)}
-                data-testid={`${testId}.orderOpen`}
-              />
-            </span>
+            // Named in words like Paket; only a narrow window keeps the icon alone, with the words
+            // as its name and tooltip, so the search keeps its room.
+            <Button
+              label={tsales('sales.order.open')}
+              icon={MessageSquareText}
+              variant="secondary"
+              onClick={() => setReadingOrder(true)}
+              className={`ml-3 shrink-0 ${WORDS_FROM_1360}`}
+              title={tsales('sales.order.open')}
+              aria-label={tsales('sales.order.open')}
+              data-testid={`${testId}.orderOpen`}
+            />
           ) : null}
           {otherCarts === null ? null : (
             // Paid and held carts open the same list: one button, so the bar never squeezes the search.
-            // Below 1280 the words leave and the count stays, with the words as its name and tooltip.
+            // Its count tells it apart, so its words are the first to leave: below 1600 the count
+            // stays, with the words as its name and tooltip.
             <Button
               label={otherCarts.label}
-              icon={sale.paidCarts.length > 0 ? QrCode : PauseCircle}
+              icon={sale.paidCarts.length > 0 ? ShoppingCart : PauseCircle}
               variant="secondary"
               onClick={() => setViewingHeld(true)}
-              className="ml-3 shrink-0 max-xl:[&>span]:hidden"
-              trailing={<b className="tabular font-semibold xl:hidden">{otherCarts.count}</b>}
+              className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden"
+              trailing={
+                <b className="tabular font-semibold min-[1600px]:hidden">{otherCarts.count}</b>
+              }
               title={otherCarts.label}
               aria-label={otherCarts.label}
               data-testid={`${testId}.heldOpen`}
@@ -249,6 +276,8 @@ export function SalePage({
               ) : (
                 <>
                   <table
+                    ref={tableRef}
+                    onKeyDown={onResultsKey}
                     className="w-full table-fixed border-collapse text-left"
                     data-testid={`${testId}.table`}
                   >
@@ -579,7 +608,7 @@ function QuoteSavedPane({
           <br />
           {tsales('sales.quote.savedFor', {
             name: saved.customerName,
-            date: formatDate(saved.validUntil),
+            date: formatDayInText(saved.validUntil),
           })}
         </p>
         <QuoteButtons view={view} onOpenSettings={onOpenSettings} testId={pane} />
@@ -660,7 +689,7 @@ function QuoteSaveDialog({
             testId={`${id}.days`}
           />
           <p className="text-small text-text-muted" data-testid={`${id}.until`}>
-            {tsales('sales.quote.validUntil', { date: formatDate(validUntil) })}
+            {tsales('sales.quote.validUntil', { date: formatDayInText(validUntil) })}
           </p>
         </div>
         <TextArea
@@ -678,6 +707,10 @@ function QuoteSaveDialog({
 }
 
 /** The right side: who buys, the cart, the total and the payment, or the sale just saved. */
+/** Keys named the same on every keyboard layout. */
+const PAY_KEY = 'F4';
+const SAVE_KEYS = 'Ctrl+Enter';
+
 function CartPane({
   sale,
   printer,
@@ -700,6 +733,29 @@ function CartPane({
   const next = saleNextStep(sale);
   const hint = saleHint(sale);
   const ifApproved = totalIfApproved(sale);
+  // From anywhere on the page: F4 goes to how it is paid, Ctrl+Enter presses the main button, so
+  // a sale goes from search to saved without the mouse (the same Ctrl+Enter as Servisan baru).
+  const keys = useRef({ next, busy: sale.runner.busy || sale.discount.runner.busy });
+  keys.current = { next, busy: sale.runner.busy || sale.discount.runner.busy };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (overlayOpen()) return;
+      if (event.key === PAY_KEY) {
+        const first = document.querySelector<HTMLElement>(
+          `[data-testid="${pane}.pay"] :is(input, button):not(:disabled)`,
+        );
+        if (first === null) return;
+        event.preventDefault();
+        first.focus();
+      } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        const { next: step, busy } = keys.current;
+        if (!step.disabled && !busy) step.run();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pane]);
   const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
   if (sale.quoteSaved !== null) {
     return (
@@ -937,8 +993,9 @@ function CartPane({
             ) : null}
             {sale.total !== null && sale.total > sale.bon.applied ? (
               <div className="pb-3">
-                <p className="mb-2 text-small font-semibold text-text">
+                <p className="mb-2 flex items-center justify-between text-small font-semibold text-text">
                   {tsales('sales.checkout.payment')}
+                  <Kbd>{PAY_KEY}</Kbd>
                 </p>
                 <PaymentLines
                   lines={sale.payment.lines}
@@ -972,15 +1029,17 @@ function CartPane({
             {hint}
           </p>
         )}
-        <Button
-          label={next.label}
-          variant="primary"
-          onClick={next.run}
-          disabled={next.disabled}
-          busy={sale.runner.busy || sale.discount.runner.busy}
-          className="w-full"
-          data-testid={`${pane}.save`}
-        />
+        <Tooltip label={next.label} shortcut={SAVE_KEYS}>
+          <Button
+            label={next.label}
+            variant="primary"
+            onClick={next.run}
+            disabled={next.disabled}
+            busy={sale.runner.busy || sale.discount.runner.busy}
+            className="w-full"
+            data-testid={`${pane}.save`}
+          />
+        </Tooltip>
         {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. */}
         {sale.customer !== null && sale.quote === null && sale.lines.length > 0 && !sale.locked ? (
           <Button

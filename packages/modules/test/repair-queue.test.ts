@@ -5,7 +5,10 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
 
-import { boardFilter } from '../src/repair/flows.js';
+import type { DeviceLocation, RepairOutcome } from '../src/repair/constants.js';
+
+import { boardFilter, customerWaits, waitingFact } from '../src/repair/flows.js';
+import { stepAllowed } from '../src/repair/machine.js';
 import {
   nextForTechnician,
   presentFrom,
@@ -193,6 +196,33 @@ describe('the work queue', () => {
       'PERMISSION_DENIED',
     );
     await h.run('cancelTicket', { ticketId, reason: 'Batal', fee: 0 }, h.ownerId);
+    await expect(
+      h.run('setCustomerWaiting', { ticketId, waiting: true }, h.cashierId),
+    ).rejects.toBeInstanceOf(DomainError);
+  });
+
+  test('waiting is a step of the machine: only while the phone is worked on in the store', () => {
+    const at = (outcome: RepairOutcome, location: DeviceLocation = 'in_store') => ({
+      outcome,
+      location,
+    });
+    for (const outcome of ['received', 'in_repair', 'waiting_for_parts'] as const) {
+      expect(stepAllowed('waiting', at(outcome))).toBe(true);
+    }
+    expect(stepAllowed('waiting', at('repaired'))).toBe(false);
+    expect(stepAllowed('waiting', at('cancelled'))).toBe(false);
+    expect(stepAllowed('waiting', at('in_repair', 'returned'))).toBe(false);
+    // The screens read the same step: a repaired phone neither offers it nor counts as waited for.
+    expect(waitingFact({ ...at('repaired'), waiting: true }, true)).toBeNull();
+    expect(customerWaits({ ...at('repaired'), waiting: true })).toBe(false);
+    expect(customerWaits({ ...at('in_repair'), waiting: true })).toBe(true);
+  });
+
+  test('a repaired phone is not marked as waited for', async () => {
+    const h = await harness(5705);
+    const ticketId = await openTicket(h, { technicianId: h.technicianId });
+    await h.run('startWork', { ticketId, beforePhotos: [h.photo(20)] }, h.technicianId);
+    await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(21)] }, h.technicianId);
     await expect(
       h.run('setCustomerWaiting', { ticketId, waiting: true }, h.cashierId),
     ).rejects.toBeInstanceOf(DomainError);

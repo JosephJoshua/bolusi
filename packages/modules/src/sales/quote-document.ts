@@ -2,11 +2,12 @@
 // amount, any paket and discount, the total and the day its prices hold until. Printed on the
 // store's document printer like a Faktur penjualan, from the quote as it was written.
 import type { PrintBlock, PrintDocument, PrintHeader } from '@bolusi/core';
-import { formatDate, formatMoney } from '@bolusi/i18n';
+import { formatMoney } from '@bolusi/i18n';
 
 import { tsales } from './i18n.js';
 import { paketsSaving, type SalePaket } from './paket.js';
 import { paketRows } from './receipt.js';
+import { paperDate } from '../screen-kit/paper-dates.js';
 
 export interface QuotePaper {
   readonly quoteNumber: string;
@@ -82,7 +83,7 @@ export function quoteDocument(quote: QuotePaper, header: PrintHeader): PrintDocu
     rows: discountRows(quote),
     totals: [
       { label: tsales('sales.invoice.total'), amount: formatMoney(quote.total), strong: true },
-      { label: tsales('sales.quote.paperValid'), amount: formatDate(quote.validUntil) },
+      { label: tsales('sales.quote.paperValid'), amount: paperDate(quote.validUntil) },
     ],
   };
   return {
@@ -90,7 +91,7 @@ export function quoteDocument(quote: QuotePaper, header: PrintHeader): PrintDocu
     header,
     title: tsales('sales.quote.paperTitle'),
     reference: quote.quoteNumber,
-    meta: [tsales('sales.invoice.date', { date: formatDate(quote.writtenAt) })],
+    meta: [tsales('sales.invoice.date', { date: paperDate(quote.writtenAt) })],
     blocks: [
       buyer,
       table,
@@ -127,7 +128,7 @@ export function quoteMessage(quote: QuotePaper, storeName: string): string {
     '',
     ...discountRows(quote).map((row) => `${row.label}: ${row.amount}`),
     `${tsales('sales.invoice.total')}: ${formatMoney(quote.total)}`,
-    tsales('sales.quote.validUntil', { date: formatDate(quote.validUntil) }),
+    tsales('sales.quote.validUntil', { date: paperDate(quote.validUntil) }),
     ...(quote.note === null ? [] : ['', quote.note]),
   ].join('\n');
 }

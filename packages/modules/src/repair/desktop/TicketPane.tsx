@@ -2,7 +2,14 @@
 // changes, every photo, the condition at intake and the history. Steps that need input open a
 // dialog; the rest run in place. Live like the phone's ticket: a change synced in from another
 // device redraws it, and an open dialog says when that change means it can no longer finish.
-import { formatDateTime, formatMoney, formatPhone, joinFactsWhole, t } from '@bolusi/i18n';
+import {
+  formatDayTime,
+  formatDayTimeInText,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -526,7 +533,7 @@ export function TicketPane({
             {row.customerPhone === null ? null : <CopyablePhone phone={row.customerPhone} />}
             <span>
               {tn('repair.desk.receivedBy', {
-                at: formatDateTime(row.createdAt),
+                at: formatDayTimeInText(row.createdAt),
                 name: row.createdByName ?? '–',
               })}
             </span>
@@ -540,7 +547,7 @@ export function TicketPane({
           >
             <span className="flex min-w-0 flex-1 items-center gap-2 text-body font-semibold text-on-danger-bg">
               <TriangleAlert size={16} className="shrink-0" aria-hidden />
-              {tn('repair.check.missingSince', { time: formatDateTime(row.missingSince) })}
+              {tn('repair.check.missingSince', { time: formatDayTimeInText(row.missingSince) })}
             </span>
             {checksPhones(can) ? (
               <Button
@@ -701,10 +708,7 @@ export function TicketPane({
             />
           )}
           {row.estimatedReadyAt === null ? null : (
-            <Fact
-              label={tn('repair.ticket.readyBy')}
-              value={formatDateTime(row.estimatedReadyAt)}
-            />
+            <Fact label={tn('repair.ticket.readyBy')} value={formatDayTime(row.estimatedReadyAt)} />
           )}
           {row.outcome === 'cancelled' ? (
             <Fact
@@ -732,7 +736,7 @@ export function TicketPane({
               <p className="text-small text-text-muted">
                 {joinFactsWhole([
                   ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
-                  formatDateTime(row.cancelledAt),
+                  formatDayTime(row.cancelledAt),
                 ])}
               </p>
             ) : null}

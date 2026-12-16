@@ -87,6 +87,7 @@ interface DemoBill {
   billedOn: number;
   dueOn: number | null;
   charges: number;
+  discount: number;
   note: string | null;
   status: BillStatus;
   createdAt: number;
@@ -234,6 +235,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       voidedAt: null,
       voidedByName: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   const gudangAccount = (): GudangAccountDetailRow => {
@@ -353,7 +355,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     allocate(
       bills
         .filter((b) => b.status === 'open')
-        .map((b) => ({ ...b, total: billTotal(b.lines, b.charges) })),
+        .map((b) => ({ ...b, total: billTotal(b.lines, b.charges - b.discount) })),
       [
         ...payments.filter((p) => p.voidedAt === null),
         ...returns.creditParts(),
@@ -374,9 +376,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,
+    drawerSettled: false,
   });
   const billRow = (bill: DemoBill): BillRow => {
-    const total = billTotal(bill.lines, bill.charges);
+    const total = billTotal(bill.lines, bill.charges - bill.discount);
     const paid = bill.status === 'open' ? (balances().paid.get(bill.id) ?? 0) : 0;
     return {
       ...billFields0(bill),
@@ -409,6 +412,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return {
       ...billRow(bill),
       charges: bill.charges,
+      discount: bill.discount,
       note: bill.note,
       createdBy: actor().userId,
       createdByName: actor().name,
@@ -461,6 +465,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: Number(input['billedOn']),
       dueOn,
       charges: Number(input['charges'] ?? 0),
+      discount: Number(input['discount'] ?? 0),
       note: (input['note'] as string | null | undefined) ?? null,
       lines: await Promise.all(
         (
@@ -648,7 +653,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const all = balances();
       const owed = bills
         .filter((b) => b.status === 'open' && b.supplierId === input['supplierId'])
-        .reduce((sum, b) => sum + billTotal(b.lines, b.charges) - (all.paid.get(b.id) ?? 0), 0);
+        .reduce(
+          (sum, b) => sum + billTotal(b.lines, b.charges - b.discount) - (all.paid.get(b.id) ?? 0),
+          0,
+        );
       return Promise.resolve({
         rows: [{ credit: all.credit.get(String(input['supplierId'])) ?? 0, owed }],
         nextCursor: null,
@@ -832,6 +840,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         billedOn: Number(input['billedOn']),
         dueOn: (input['dueOn'] as number | null | undefined) ?? null,
         charges: Number(input['amount']),
+        discount: 0,
         note: note === '' ? null : note,
         status: 'open',
         createdAt: clock(),
@@ -886,6 +895,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         voidedAt: null,
         voidedByName: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return Promise.resolve({ paymentId: gudangPayments[gudangPayments.length - 1]!.id });
     },
@@ -1100,6 +1110,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: day(5),
       dueOn: day(5) + 3 * DAY,
       charges: 45_000,
+      discount: 0,
       note: null,
       lines: priced(done, [185_000, 65_000]),
     });
@@ -1110,6 +1121,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: day(2),
       dueOn: day(2) + 14 * DAY,
       charges: 0,
+      discount: 0,
       note: 'Nota datang duluan',
       lines: priced(half, [350_000, 120_000, 25_000]),
     });
@@ -1120,6 +1132,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: day(1),
       dueOn: null,
       charges: 0,
+      discount: 0,
       note: null,
       lines: [{ itemId: pick(2).id, name: pick(2).name, qty: 10, unitPrice: 15_000, pack: null }],
     });
@@ -1131,6 +1144,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         billedOn: day(5),
         dueOn: null,
         charges: 0,
+        discount: 0,
         note: null,
         lines: priced(done, [185_000, 65_000]),
       },
@@ -1259,6 +1273,8 @@ const DEMO_PAGE_LINES = 12;
 const DEMO_LINE_Y = 190;
 const DEMO_LINE_STEP = 46;
 
+const DEMO_NOTA_DISCOUNT_RP = 50_000;
+
 /**
  * What the demo's AI reads off a nota for an order, page by page: each part still to come in a
  * supplier's shorthand, the second one by the supplier's own code and smudged, a line that is on no
@@ -1286,7 +1302,8 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
     ...read,
     { text: 'tempered glass 9d', qty: 5, unitRp: 10_000, lineRp: 50_000, sure: true },
   ];
-  const totalRp = all.reduce((sum, line) => sum + line.lineRp, 0);
+  // The supplier took a little off the whole nota, as they do for a regular.
+  const totalRp = all.reduce((sum, line) => sum + line.lineRp, 0) - DEMO_NOTA_DISCOUNT_RP;
   const pages: ReadNotaRes[] = [];
   for (let at = 0; at < all.length; at += DEMO_PAGE_LINES) {
     const last = at + DEMO_PAGE_LINES >= all.length;
@@ -1302,6 +1319,8 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
         date: null,
         lines: pageLines,
         totalRp: last ? totalRp : null,
+        discountRp: last ? DEMO_NOTA_DISCOUNT_RP : null,
+        shippingRp: null,
       },
       lineChecks: pageLines.map(() => true),
       totalCheck: last && pages.length === 0 ? true : null,
@@ -1342,7 +1361,11 @@ function notaPicture(page: ReadNotaRes): string {
     rows,
     reading.totalRp === null
       ? ''
-      : `<line x1="30" y1="${bottom - 20}" x2="730" y2="${bottom - 20}" stroke="#1d2a6b"/><text x="560" y="${bottom + 16}" text-anchor="end" font-weight="bold">TOTAL</text><text x="720" y="${bottom + 16}" text-anchor="end" font-weight="bold">${money(reading.totalRp)}</text>`,
+      : `<line x1="30" y1="${bottom - 20}" x2="730" y2="${bottom - 20}" stroke="#1d2a6b"/>${
+          reading.discountRp == null
+            ? ''
+            : `<text x="560" y="${bottom + 12}" text-anchor="end">DISKON</text><text x="720" y="${bottom + 12}" text-anchor="end">${money(reading.discountRp)}</text>`
+        }<text x="560" y="${bottom + 40}" text-anchor="end" font-weight="bold">TOTAL</text><text x="720" y="${bottom + 40}" text-anchor="end" font-weight="bold">${money(reading.totalRp)}</text>`,
     '</g></svg>',
   ].join('');
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

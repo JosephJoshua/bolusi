@@ -3,7 +3,13 @@
  * when, where money came from or went, the kasbon history newest first, and which line may be
  * cancelled by whom. The screens only draw these.
  */
-import { formatDate, formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
+import {
+  formatDay,
+  formatDayInText,
+  formatDayTime,
+  formatMoney,
+  keepNumbersWhole,
+} from '@bolusi/i18n';
 
 import { accountLabel, drawerSourceLabel } from '../money/kas.js';
 
@@ -173,12 +179,12 @@ export function monthText(month: string): string {
 
 /** A moment on screen that never splits between its date and time. */
 export function whenText(at: number): string {
-  return keepNumbersWhole(formatDateTime(at));
+  return keepNumbersWhole(formatDayTime(at));
 }
 
 /** A day on screen: `23/06/2026`. */
 export function dayText(at: number): string {
-  return formatDate(at);
+  return formatDay(at);
 }
 
 /** A phone's name on screen, its model number kept with the word before it ("Hot\u00A040"). */
@@ -261,7 +267,8 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       kind: 'advance' as const,
       row,
       undo:
-        row.voidedAt === null && can.manage
+        // Not once its drawer was counted after it and that count settled: the rule refuses it.
+        row.voidedAt === null && !row.drawerSettled && can.manage
           ? { kind: 'advance' as const, id: row.id, amount: row.amount }
           : null,
     })),
@@ -270,6 +277,7 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       row,
       undo:
         row.voidedAt === null &&
+        !row.drawerSettled &&
         can.manage &&
         row.via !== SALARY_REPAYMENT &&
         row.via !== WRITTEN_OFF
@@ -286,7 +294,8 @@ export function payoutUndo(
   row: PayoutRow,
   can: PayAbilities,
 ): PayUndo | null {
-  if (row.voidedAt !== null || !can.manage) return null;
+  // Not once its drawer was counted after it and that count settled: the rule refuses it.
+  if (row.voidedAt !== null || row.drawerSettled || !can.manage) return null;
   const repaymentId =
     statement.kasbon?.repayments.find((repayment) => repayment.payoutId === row.id)?.id ?? null;
   return { kind: 'payout', id: row.id, repaymentId, amount: row.paid };
@@ -341,7 +350,7 @@ export function correctionsOf(
         key: `${line.kind}.${line.row.id}`,
         label: tpay(
           line.kind === 'advance' ? 'pay.person.cancelAdvance' : 'pay.person.cancelRepayment',
-          { amount: formatMoney(line.row.amount), date: formatDate(line.row.createdAt) },
+          { amount: formatMoney(line.row.amount), date: formatDayInText(line.row.createdAt) },
         ),
         undo: line.undo,
       });

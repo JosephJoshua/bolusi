@@ -4,7 +4,7 @@
  * text the board shows one view of the queue. Technicians open on their own queue, everyone else on
  * all active repairs. A denied read is the Unauthorized state, never an empty board (FR-1036).
  */
-import { formatDateTime, formatMoney, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDayTime, formatMoney, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -766,7 +766,7 @@ const TicketRow = memo(function TicketRow({
     details,
     reason ?? '',
     feeChanged ? tn('repair.board.feeChanged') : '',
-    row.cancelledAt !== null && showCancel ? formatDateTime(row.cancelledAt) : '',
+    row.cancelledAt !== null && showCancel ? formatDayTime(row.cancelledAt) : '',
     customerWaits(row) ? tn('repair.board.waiting') : '',
     row.pendingProposals > 0 ? tn('repair.board.priceChangeWaiting') : '',
     approvalWaiting ? tn('repair.board.approvalWaiting') : '',
@@ -848,7 +848,7 @@ const TicketRow = memo(function TicketRow({
             ) : null}
             <Text style={styles.number} testID={`${testID}.number`}>
               {showCancel && row.cancelledAt !== null
-                ? `${formatDateTime(row.cancelledAt)} · ${row.ticketNumber}`
+                ? `${formatDayTime(row.cancelledAt)} · ${row.ticketNumber}`
                 : row.ticketNumber}
             </Text>
           </View>

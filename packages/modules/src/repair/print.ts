@@ -4,7 +4,7 @@
 //
 // Built from what the ticket recorded, in the current language. The phone's unlock code is never
 // printed: the slip leaves the store and the code is stored encrypted for a reason.
-import { formatDate, formatDateTime, formatMoney, formatPhone } from '@bolusi/i18n';
+import { formatMoney, formatPhone } from '@bolusi/i18n';
 import type {
   PrintAmountRow,
   PrintBlock,
@@ -38,6 +38,7 @@ import {
 } from './labels.js';
 import type { PrintSettings, QuoteLineRow, TicketDetailRow, TicketRefund } from './queries.js';
 import { statusAddress, statusQrText } from './status-link.js';
+import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 /** What a slip needs besides the ticket. */
 export interface SlipContext {
@@ -258,9 +259,9 @@ function conditionFields(ticket: TicketDetailRow): PrintField[] {
 
 /** The receipt the customer leaves with at intake: the phone as received and the price quoted. */
 export function intakeSlip(ticket: TicketDetailRow, ctx: SlipContext): PrintDocument {
-  const meta = [tn('repair.slip.received', { date: formatDateTime(ticket.createdAt) })];
+  const meta = [tn('repair.slip.received', { date: paperDateTime(ticket.createdAt) })];
   if (ticket.estimatedReadyAt !== null) {
-    meta.push(tn('repair.slip.readyBy', { date: formatDate(ticket.estimatedReadyAt) }));
+    meta.push(tn('repair.slip.readyBy', { date: paperDate(ticket.estimatedReadyAt) }));
   }
   // Who received the phone signs under the store's line, so it is not a field as well.
   const fields = customerFields(ticket);
@@ -335,9 +336,9 @@ export function intakeSlip(ticket: TicketDetailRow, ctx: SlipContext): PrintDocu
  */
 export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext): PrintDocument {
   const cancelled = ticket.outcome === 'cancelled';
-  const meta = [tn('repair.slip.received', { date: formatDateTime(ticket.createdAt) })];
+  const meta = [tn('repair.slip.received', { date: paperDateTime(ticket.createdAt) })];
   if (ticket.returnedAt !== null) {
-    meta.push(tn('repair.slip.returned', { date: formatDateTime(ticket.returnedAt) }));
+    meta.push(tn('repair.slip.returned', { date: paperDateTime(ticket.returnedAt) }));
   }
   const fields = customerFields(ticket);
   if (ticket.technicianName !== null) {
@@ -507,7 +508,7 @@ export function testPageDocument(
     header,
     title: tn('repair.testPage.title'),
     reference: paperLabel,
-    meta: [tn('repair.slip.printed', { date: formatDateTime(printedAt) })],
+    meta: [tn('repair.slip.printed', { date: paperDateTime(printedAt) })],
     blocks: [
       { kind: 'ruler', caption: tn('repair.testPage.ruler') },
       { kind: 'paragraph', text: tn('repair.testPage.check') },

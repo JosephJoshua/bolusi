@@ -1,0 +1,260 @@
+// The servisan's state machine: which step its state allows, and why not. One table, read by the
+// server's rules (rules.ts `requireStep`) and by every screen that offers a step (flows.ts
+// `ticketActions`, `staleStep`), so a button is offered exactly when the rule would take it.
+//
+// Only the record's own facts live here. Who may take a step (permissions, limits, the holder) and
+// what lives in other records (photos, the ledger, approvals) stay with the rule and the abilities.
+import {
+  HANDOVER_UNDO_WINDOW_MS,
+  IN_PROGRESS_OUTCOMES,
+  type DeviceLocation,
+  type RepairOutcome,
+} from './constants.js';
+import type { RepairRefusal } from './rules.js';
+
+/** Where a servisan stands: what happened to the repair and where the phone is. */
+export interface TicketStanding {
+  readonly outcome: RepairOutcome;
+  readonly location: DeviceLocation;
+}
+
+/** A servisan's standing as a row stores it: the columns hold only the machine's values. */
+export function standingOf(row: {
+  readonly outcome: string;
+  readonly location: string;
+}): TicketStanding {
+  return { outcome: row.outcome as RepairOutcome, location: row.location as DeviceLocation };
+}
+
+/** When it was first handed over; kept when a handover is taken back. */
+interface HandedOver {
+  readonly returnedAt: number | null;
+}
+
+/** A step and the facts beyond its standing that decide it. */
+export interface TicketStepFacts {
+  /** Ditunggu di toko: the customer waits for the phone while it is worked on. */
+  readonly waiting: TicketStanding;
+  /** Ambil: take it to work on. */
+  readonly claim: TicketStanding;
+  /** Ganti teknisi. */
+  readonly assign: TicketStanding;
+  /** Mulai, Lanjut, or Buka after a repair: work (re)starts. */
+  readonly start: TicketStanding;
+  /** Tunggu sparepart. */
+  readonly pause: TicketStanding;
+  /** Selesai. */
+  readonly finish: TicketStanding;
+  /** Work photos: before ones come with a (re)start, after ones with Selesai. */
+  readonly photos: TicketStanding & { readonly stage: 'before' | 'after' };
+  /** Ubah harga, usul harga, and deciding a proposal. */
+  readonly price: TicketStanding;
+  /** Jenis perbaikan: never on a warranty claim, whose types and warranty are its servisan's. */
+  readonly repairTypes: TicketStanding & { readonly claimOfTicketId: string | null };
+  /** DP taken at the counter. */
+  readonly downPayment: TicketStanding;
+  /** An owner's correction of a recorded DP. */
+  readonly correctDownPayment: TicketStanding;
+  /** Batalkan (the undo toast): a status or technician change taken back. */
+  readonly undo: TicketStanding;
+  /** Ubah data: intake's record put right. */
+  readonly correct: TicketStanding;
+  /** Batalkan servisan. */
+  readonly cancel: TicketStanding & HandedOver;
+  /** Serah terima. */
+  readonly handover: TicketStanding & { readonly pendingProposals: number };
+  /** The handover slip (the customer's bill and receipt). */
+  readonly handoverSlip: TicketStanding;
+  /** A reminder to collect. */
+  readonly remindPickup: TicketStanding;
+  /** Asking for a review. */
+  readonly askReview: TicketStanding;
+  /** A warranty or after-repair follow-up: a repaired phone that went home, never a claim. */
+  readonly followUp: TicketStanding & { readonly claimOfTicketId: string | null };
+  /** Batalkan serah terima, at `at`. */
+  readonly undoHandover: TicketStanding &
+    HandedOver & { readonly at: number; readonly claimed: boolean };
+  /** Ubah biaya batal. */
+  readonly cancelFee: TicketStanding;
+  /** Buka lagi. */
+  readonly reopenCancelled: TicketStanding & HandedOver;
+  /** Lepas HP: finished before `waitedFrom` (the store's not-collected line). */
+  readonly release: TicketStanding & {
+    readonly readyAt: number | null;
+    readonly waitedFrom: number;
+  };
+  /** HP hilang. */
+  readonly markLost: TicketStanding;
+}
+
+export type TicketStepName = keyof TicketStepFacts;
+
+/** Why a step is refused: the reason the person reads, and a line for the log. */
+export interface StepRefusal {
+  readonly reason: RepairRefusal;
+  readonly why: string;
+}
+
+/** Why a servisan in `outcome` cannot take a step that needs another: its state, in their words. */
+const OUTCOME_REFUSAL: Readonly<Record<RepairOutcome, RepairRefusal>> = {
+  received: 'notStarted',
+  in_repair: 'inRepair',
+  waiting_for_parts: 'waitingForParts',
+  repaired: 'repaired',
+  cancelled: 'cancelled',
+};
+
+/** Lepas HP and HP hilang are final: nothing about the servisan, its fee or its money changes. */
+function closed(ticket: TicketStanding): StepRefusal | null {
+  if (ticket.location === 'released') return { reason: 'released', why: 'the phone was released' };
+  if (ticket.location === 'lost') return { reason: 'lost', why: 'the phone was lost' };
+  return null;
+}
+
+/** A phone still in the store: not handed back, let go of or lost. */
+function inStore(ticket: TicketStanding): StepRefusal | null {
+  if (ticket.location === 'returned') {
+    return { reason: 'returned', why: 'the device has already been returned' };
+  }
+  return closed(ticket);
+}
+
+/** Still being worked on: in the store and not cancelled. */
+export function servisanOpen(ticket: TicketStanding): boolean {
+  return open(ticket) === null;
+}
+
+function open(ticket: TicketStanding): StepRefusal | null {
+  const away = inStore(ticket);
+  if (away !== null) return away;
+  if (ticket.outcome === 'cancelled')
+    return { reason: 'cancelled', why: 'the ticket is cancelled' };
+  return null;
+}
+
+/** Open, and in one of `allowed`. */
+function openIn(ticket: TicketStanding, allowed: readonly RepairOutcome[]): StepRefusal | null {
+  const shut = open(ticket);
+  if (shut !== null) return shut;
+  if (allowed.includes(ticket.outcome)) return null;
+  return { reason: OUTCOME_REFUSAL[ticket.outcome], why: `not allowed while ${ticket.outcome}` };
+}
+
+/** Ready to collect: repaired or cancelled, still in the store. */
+export function readyToCollect(ticket: TicketStanding): boolean {
+  return waitingPickup(ticket) === null;
+}
+
+function waitingPickup(ticket: TicketStanding): StepRefusal | null {
+  const away = inStore(ticket);
+  if (away !== null) return away;
+  if (finished(ticket)) return null;
+  return { reason: 'notFinished', why: 'repair is not finished' };
+}
+
+function finished(ticket: Pick<TicketStanding, 'outcome'>): boolean {
+  return ticket.outcome === 'repaired' || ticket.outcome === 'cancelled';
+}
+
+function cancelled(ticket: TicketStanding): StepRefusal | null {
+  return ticket.outcome === 'cancelled'
+    ? null
+    : { reason: 'notCancelled', why: 'the servisan is not cancelled' };
+}
+
+/** The outcomes work can be (re)started from: new, paused, or reopened after a repair. */
+const STARTABLE: readonly RepairOutcome[] = ['received', 'waiting_for_parts', 'repaired'];
+
+const GUARDS: {
+  readonly [S in TicketStepName]: (facts: TicketStepFacts[S]) => StepRefusal | null;
+} = {
+  // A finished phone waits for its customer by the not-collected clock, not the queue.
+  waiting: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
+  claim: open,
+  assign: open,
+  start: (t) => openIn(t, STARTABLE),
+  pause: (t) => openIn(t, ['received', 'in_repair']),
+  finish: (t) => openIn(t, ['in_repair']),
+  photos: (t) => openIn(t, t.stage === 'before' ? STARTABLE : ['in_repair']),
+  price: open,
+  repairTypes: (t) =>
+    open(t) ??
+    (t.claimOfTicketId === null
+      ? null
+      : { reason: 'claimWithTypes', why: 'a claim with repair types' }),
+  downPayment: open,
+  correctDownPayment: closed,
+  undo: open,
+  correct: inStore,
+  // A handover taken back was charged and paid for: it goes home again, it is not cancelled.
+  cancel: (t) =>
+    open(t) ??
+    (t.returnedAt === null
+      ? null
+      : { reason: 'handedOverBefore', why: 'it was handed over before' }),
+  // Undecided proposals could change what a repaired phone costs; on a cancelled one they can no
+  // longer be decided, so they do not keep the phone in the store.
+  handover: (t) =>
+    waitingPickup(t) ??
+    (t.outcome === 'repaired' && t.pendingProposals > 0
+      ? { reason: 'priceChangesPending', why: 'price proposals are undecided' }
+      : null),
+  handoverSlip: (t) =>
+    t.location === 'returned' || finished(t)
+      ? null
+      : { reason: 'notFinished', why: 'not ready to hand over' },
+  remindPickup: waitingPickup,
+  askReview: (t) => {
+    if (t.location !== 'returned') {
+      return { reason: 'notReturned', why: 'the phone has not been handed over' };
+    }
+    if (t.outcome !== 'repaired')
+      return { reason: OUTCOME_REFUSAL[t.outcome], why: 'not repaired' };
+    return null;
+  },
+  followUp: (t) =>
+    GUARDS.askReview(t) ??
+    (t.claimOfTicketId === null
+      ? null
+      : { reason: 'claimNoFollowUp', why: 'a warranty claim is not followed up' }),
+  // Counted from the first handover, so taking it back again and again never stretches it; a
+  // warranty claim already counts from this pickup.
+  undoHandover: (t) => {
+    if (t.location !== 'returned') {
+      return { reason: 'notReturned', why: 'the phone has not been handed over' };
+    }
+    if (t.returnedAt === null || t.at - t.returnedAt > HANDOVER_UNDO_WINDOW_MS) {
+      return { reason: 'undoTooLate', why: 'the handover was too long ago' };
+    }
+    if (t.claimed) return { reason: 'handoverHasClaim', why: 'a warranty claim names it' };
+    return null;
+  },
+  // What a cancel costs stays the canceller's to put right, before pickup or after.
+  cancelFee: (t) => closed(t) ?? cancelled(t),
+  // Taking a cancel back while the phone is here and was never handed over.
+  reopenCancelled: (t) =>
+    inStore(t) ??
+    cancelled(t) ??
+    (t.returnedAt === null
+      ? null
+      : { reason: 'handedOverBefore', why: 'it was handed over before' }),
+  release: (t) =>
+    waitingPickup(t) ??
+    (t.readyAt !== null && t.readyAt < t.waitedFrom
+      ? null
+      : { reason: 'notUncollected', why: 'not waited long enough' }),
+  markLost: inStore,
+};
+
+/** Why the servisan's state refuses `step`, or null when its state allows it. */
+export function stepRefusal<S extends TicketStepName>(
+  step: S,
+  facts: TicketStepFacts[S],
+): StepRefusal | null {
+  return GUARDS[step](facts);
+}
+
+/** Whether the servisan's state allows `step`. */
+export function stepAllowed<S extends TicketStepName>(step: S, facts: TicketStepFacts[S]): boolean {
+  return stepRefusal(step, facts) === null;
+}

@@ -23,6 +23,7 @@ import {
 import { tsales } from './i18n.js';
 import type { SaleRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
+import { saleAllows, saleStage } from './machine.js';
 
 /**
  * Where taking a sale back stands for this person: not theirs to do or ask; theirs to do; to ask;
@@ -80,8 +81,9 @@ export function saleCancelStatus(
    */
   counted?: number,
 ): SaleCancelStatus {
-  if (sale.cancelled !== null) return 'cancelled';
-  if (!sale.settled) return 'unavailable';
+  const stage = saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null });
+  if (stage === 'cancelled') return 'cancelled';
+  if (!saleAllows(stage, 'cancel')) return 'unavailable';
   // Every piece already came back by returns: nothing is left to cancel.
   if (sale.lines.every((line) => line.returned >= line.qty)) return 'unavailable';
   // What its returns already took off is not taken again.

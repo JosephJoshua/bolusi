@@ -1,6 +1,6 @@
 // The ownership video on the phone screens: at intake one tile that records or retakes it, and on
 // the servisan the clip that was taken, to play back.
-import { formatDateTime } from '@bolusi/i18n';
+import { formatDayTimeInText } from '@bolusi/i18n';
 import { Icon, PhotoSlot, TextButton, TileGrid, color, size, space, Text } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -73,7 +73,7 @@ export function TicketVideoSection({
     <Section title={tn('repair.video.title')} testID={testID}>
       <View style={styles.column}>
         <Text style={repairStyles.muted} testID={`${testID}.recordedAt`}>
-          {tn('repair.video.recordedAt', { at: formatDateTime(clip.latest.capturedAt) })}
+          {tn('repair.video.recordedAt', { at: formatDayTimeInText(clip.latest.capturedAt) })}
         </Text>
         <OwnershipVideoTile video={clip.video} onPlay={clip.play} testID={`${testID}.tile`} />
       </View>

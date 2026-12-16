@@ -3,7 +3,7 @@
  * for whoever runs it what the counts differ by. The count sheet, the review and a paper sheet open
  * from here; its next step is the bottom action: end the counting, or approve.
  */
-import { formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -230,7 +230,7 @@ export function OpnameDetail({
     const counters = row.counters.map((counter) => counter.name ?? '').filter(Boolean);
     const facts = [
       ti('inventory.opname.detail.started', {
-        date: formatDateTime(row.startedAt),
+        date: formatDayTimeInText(row.startedAt),
         name: row.startedByName ?? '',
       }),
       ...(row.closedAt === null
@@ -238,7 +238,7 @@ export function OpnameDetail({
         : [
             ti('inventory.opname.detail.closed', {
               stage: chip.label,
-              date: formatDateTime(row.closedAt),
+              date: formatDayTimeInText(row.closedAt),
               name: row.closedByName ?? '',
             }),
           ]),

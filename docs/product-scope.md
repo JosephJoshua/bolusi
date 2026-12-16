@@ -617,6 +617,8 @@ Agreed with the owner, as the first part of parts, purchasing and stock.
   part never changes the price.
 - **Offline first:** two phones may take the last part; stock goes below zero
   and the owner sees it under "Stok minus" instead of the repair being blocked.
+  Pieces taken below zero cost the average then; when priced stock comes in, the
+  difference to its price counts in Laba rugi as "Selisih harga stok minus".
   A count is the shelf at the moment it was made (by the phone's clock): a take
   made after it still comes off when it syncs, one made before is already in the
   count, and of two counts the later one stands.
@@ -716,8 +718,10 @@ Designed so a later warehouse is just another place stock moves between.
   The server checks every step, including that the other store is one of the
   business's.
 - **Buy price from the bill:** an order's open bills price its deliveries: the
-  nota's price plus the part's share of the ongkir, spread by value (by pieces
-  when every part is free), weighted across several bills. Recording, editing or
+  nota's price plus the part's share of the ongkir less the nota's discount
+  ("Diskon nota", never more than the parts come to), spread by value (by pieces
+  when every part is free), weighted across several bills. The first bill of an
+  order starts with the ongkir and discount AI read off its nota photos. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
   price. A price typed at a delivery stands until a bill for it changes. A
   delivery counted in after its bill (by a Kasir, whose phone holds no bills)

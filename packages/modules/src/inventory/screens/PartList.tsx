@@ -13,9 +13,11 @@ import {
   Button,
   color,
   ConfirmSheet,
+  Icon,
   List,
   type ListState,
   numeric,
+  size,
   space,
   Text,
   touch,
@@ -465,12 +467,16 @@ const PartListRow = memo(
           </View>
         ) : (
           <View style={styles.stock}>
-            <Text
-              style={[styles.count, below ? styles.countBelow : null]}
-              testID={`${testID}.stock`}
-            >
-              {stockText(row.onHand)}
-            </Text>
+            {/* Below zero is a mistake to look into: a warning mark, not the colour alone. */}
+            <View style={styles.countLine}>
+              {below ? <Icon name="warning" size={size.iconChip} color={color.danger} /> : null}
+              <Text
+                style={[styles.count, below ? styles.countBelow : null]}
+                testID={`${testID}.stock`}
+              >
+                {stockText(row.onHand)}
+              </Text>
+            </View>
             <Text style={styles.stockLabel}>{ti('inventory.list.stock')}</Text>
           </View>
         )}
@@ -509,6 +515,7 @@ const styles = StyleSheet.create({
   // A status, not a description: the info tone sets it apart from the code and fits line.
   requested: { ...type.bodySm, color: color.info, fontWeight: '600', marginTop: space.xs },
   stock: { alignItems: 'flex-end', flexShrink: 0 },
+  countLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   count: { ...type.heading, color: color.text, ...numeric },
   countBelow: { color: color.danger },
   stockLabel: { ...type.caption, color: color.textMuted },

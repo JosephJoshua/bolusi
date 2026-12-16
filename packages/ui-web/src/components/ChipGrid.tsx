@@ -38,6 +38,27 @@ export function ChipGrid<V extends string>({
   const box = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(0);
+  // One Tab stop for the whole grid, as for any group of options: the arrows move between cells
+  // and Space picks, so ten repairs are one keystroke to pass, not ten.
+  const [cursor, setCursor] = useState(0);
+  const at = Math.min(cursor, options.length - 1);
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    const across = Math.max(columns, 1);
+    const step: Record<string, number> = {
+      ArrowRight: 1,
+      ArrowLeft: -1,
+      ArrowDown: across,
+      ArrowUp: -across,
+    };
+    let next: number | null = null;
+    if (event.key in step) next = at + step[event.key]!;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = options.length - 1;
+    if (next === null || next < 0 || next >= options.length) return;
+    event.preventDefault();
+    setCursor(next);
+    event.currentTarget.querySelectorAll<HTMLElement>('button')[next]?.focus();
+  };
 
   useLayoutEffect(() => {
     const measure = (): void => {
@@ -78,6 +99,7 @@ export function ChipGrid<V extends string>({
         role="group"
         aria-label={label}
         data-testid={testId}
+        onKeyDown={skipTab ? undefined : onKeyDown}
         className={clsx('gap-2', columns === 0 ? 'flex flex-wrap' : 'grid')}
         style={
           columns === 0
@@ -85,13 +107,16 @@ export function ChipGrid<V extends string>({
             : { gridTemplateColumns: `repeat(${String(columns)}, minmax(0, 1fr))` }
         }
       >
-        {options.map((option) => (
+        {options.map((option, index) => (
           <ToggleChip
             key={option.value}
             label={option.label}
             selected={isSelected(option.value)}
-            onToggle={() => onToggle(option.value)}
-            skipTab={skipTab}
+            onToggle={() => {
+              setCursor(index);
+              onToggle(option.value);
+            }}
+            skipTab={skipTab || index !== at}
             fill={columns > 0}
             testId={testIdOf?.(option.value)}
           />

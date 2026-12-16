@@ -232,6 +232,8 @@
     "opening": "Opening the store’s data…",
     "openFailed": "This computer’s data could not be opened",
     "openFailedHint": "Close the app and open it again. If it still happens, contact the store owner.",
+    "noStorage": "This browser cannot keep Bolusi’s data",
+    "noStorageHint": "Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).",
     "otherTab": "Bolusi is already open in another tab",
     "otherTabHint": "Close that tab, then reload this page.",
     "backTo": "Back to {name}",
@@ -1082,6 +1084,19 @@
       "stock": "Stock",
       "tax": "Tax"
     },
+    "file": {
+      "accountant": "For the accountant",
+      "cashflow": "Cash flow",
+      "balance": "Balance sheet",
+      "profit": "Profit and loss",
+      "stores": "Store comparison",
+      "money": "Money",
+      "sales": "Sales",
+      "repairs": "Repairs",
+      "staff": "Staff check",
+      "stock": "Stock",
+      "tax": "Tax"
+    },
     "period": {
       "thisMonth": "This month",
       "lastMonth": "Last month",
@@ -1093,14 +1108,14 @@
     "compared": "Compared with {range}",
     "asOf": "As of {day}",
     "days": "{count} days",
-    "up": "up {change}",
-    "down": "down {change}",
+    "up": "↑ up {change}",
+    "down": "↓ down {change}",
     "explain": {
       "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds."
     },
-    "points": "{points}\u00a0pts",
+    "fromTo": "from {before} to {now}",
     "new": "New",
     "column": {
       "account": "Account",
@@ -1277,6 +1292,7 @@
         "cashCount": "Cash count",
         "kas": "Kas record",
         "count": "Stock count",
+        "repriced": "Below-zero stock price difference",
         "lost": "Lost in transfer",
         "found": "Found again",
         "credit": "Supplier credit"
@@ -1344,7 +1360,7 @@
       "isPkp": "PKP",
       "change": "Change",
       "note": {
-        "person": "The first Rp\u00a0500 million of turnover each year is tax-free, counted from January.",
+        "person": "The first Rp 500 million of turnover each year is tax-free, counted from January.",
         "final": "PPh final is 0.5% of turnover, paid by the 15th of the next month.",
         "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
         "omzet": "Turnover is repair income, goods sold and other income from every store."

@@ -2,7 +2,7 @@
 // many and what is wrong; the same item is swapped at once, the faulty piece goes to Rusak, and no
 // money moves. Whoever sells may do it; the server judges the warranty days and the pieces the
 // customer still holds (rules.ts, `warrantyClaimedRule`), and every swap shows in Perlu dicek.
-import { formatDate } from '@bolusi/i18n';
+import { formatDayInText } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
@@ -12,6 +12,7 @@ import { tsales } from './i18n.js';
 import type { SaleClaimRow, SaleRow } from './queries.js';
 import { warrantyEnds, withinReturnDays } from './returns.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
+import { saleAllows, saleStage } from './machine.js';
 
 /** One item of the sale as the claim sees it. */
 export interface ClaimLine {
@@ -68,7 +69,7 @@ export function claimLines(
 export function claimTerm(line: ClaimLine): string {
   if (line.ends === null) return tsales('sales.claim.noWarranty');
   return tsales(line.open ? 'sales.claim.until' : 'sales.claim.ended', {
-    date: formatDate(line.ends),
+    date: formatDayInText(line.ends),
   });
 }
 
@@ -87,8 +88,10 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
   const open = lines.filter((line) => line.open);
   const available =
     sale !== null &&
-    sale.settled &&
-    sale.cancelled === null &&
+    saleAllows(
+      saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+      'claimWarranty',
+    ) &&
     open.length > 0 &&
     sales.hasPermission(SALES_PERMISSION.sell);
   const chosen = open.find((line) => line.itemId === picked) ?? open[0] ?? null;

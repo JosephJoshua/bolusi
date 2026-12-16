@@ -3,6 +3,7 @@
 // supplier's credit, are read from the payments. Drawer cash leaves the drawer's book only as the
 // owner's payment says, and comes back only when that payment is cancelled.
 import { sql } from 'kysely';
+import { paymentCancellable } from '../src/purchasing/payments/queries.js';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
@@ -701,12 +702,17 @@ describe('paying from another drawer', () => {
       { counted: 95_000, drawer: ref, note: '' },
       h.managerId,
     )) as { entryId: string };
+    expect((await bill(h, billId)).payments[0]).toMatchObject({ drawerSettled: false });
     await h.money('adjustCash', { amount: -5_000, countId, reason: 'Kurang' }, h.ownerId);
     await expectRefused(
       h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah' }, h.ownerId),
       'INVALID_TRANSITION',
       'money.refusal.laterCountSettled',
     );
+    // The bill reads the same lock, so Batalkan is no longer offered for a refusal.
+    const payment = (await bill(h, billId)).payments[0]!;
+    expect(payment).toMatchObject({ drawerSettled: true });
+    expect(paymentCancellable(payment)).toBe(false);
   });
 });
 
@@ -828,7 +834,7 @@ describe('how a bill reads in the list', () => {
     // The dot holds to the part before it, so no line starts with one.
     expect(lines.details?.split('\u00a0· ')).toEqual([
       'Total\u00a0Rp\u00a01.500.000',
-      expect.stringMatching(/^Jatuh tempo \d\d\/\u2060\d\d\/\u20602026$/),
+      expect.stringMatching(/^Jatuh tempo \d{1,2}\u00a0\p{L}+$/u),
     ]);
     expect(lines.meta.split('\u00a0· ')).toEqual([
       'TG-\u2060W4M-\u20600002',

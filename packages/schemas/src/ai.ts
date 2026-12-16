@@ -114,9 +114,21 @@ export const NotaReading = z
       .nullable(),
     lines: z.array(NotaLine).max(200),
     totalRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
+    /**
+     * A discount taken off the whole nota and an ongkir added to it, when the paper prints them:
+     * the lines less the one plus the other make the total. Absent from readings kept before they
+     * were asked.
+     */
+    discountRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable().optional(),
+    shippingRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable().optional(),
   })
   .strict();
 export type NotaReading = z.infer<typeof NotaReading>;
+
+/** What a nota adds to its lines to make its total: its ongkir less its discount. */
+export function notaAdjustRp(reading: Pick<NotaReading, 'discountRp' | 'shippingRp'>): number {
+  return (reading.shippingRp ?? 0) - (reading.discountRp ?? 0);
+}
 
 /**
  * The reading with the server's own arithmetic beside it: for each line whether quantity times
