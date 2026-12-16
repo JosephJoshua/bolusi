@@ -39,6 +39,7 @@ import { createRoleLimitsRouter } from './routes/role-limits.js';
 import { createRolesRouter } from './routes/roles.js';
 import { createDeviceRequestsRouter } from './routes/device-requests.js';
 import { createTenantRouter } from './routes/tenant.js';
+import { createAuditRouter } from './routes/audit.js';
 import { createHeldWorkRouter } from './routes/held-work.js';
 import { createUsersRouter } from './routes/users.js';
 import { createWebLoginRouter } from './routes/web-logins.js';
@@ -225,6 +226,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/users', createUsersRouter(deps))
       .route('/v1/users', createWebLoginRouter(deps))
       .route('/v1/held-work', createHeldWorkRouter(deps))
+      .route('/v1/audit', createAuditRouter(deps))
       .route('/v1/tenant', createTenantRouter(deps))
       .route('/v1/role-limits', createRoleLimitsRouter(deps))
       .route('/v1/ai', createAiRouter(deps))
