@@ -19,7 +19,7 @@ import {
   ChipGrid,
 } from '@bolusi/ui-web';
 import { Check, Printer, Signature } from 'lucide-react';
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
 import { QrisDialog } from '../../money/desktop/QrisDialog.js';
@@ -27,6 +27,7 @@ import { canSimulateQris } from '../../money/qris.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
+import { HANDOVER_PHOTO_WARNING_KEY, useHandoverPhotoWarning } from '../handover-photo-warning.js';
 import { freeHandoverLines } from '../free-handover.js';
 import { payLaterLines } from '../handover-payment.js';
 import {
@@ -1569,6 +1570,12 @@ export function HandoverDialog({
   const [signature, setSignature] = useState<MediaRef | null>(null);
   const [note, setNote] = useState('');
   const handover = useHandoverForm(ticketId, ticket, { photo, signature, note }, onDone);
+  const photoWarning = useHandoverPhotoWarning(ticketId, photo);
+  // The warning arrives a moment after the photo, under it: bring it into sight once.
+  const warningRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (photoWarning !== null) warningRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [photoWarning]);
   const { runner, accounts, balance, due, qris, payment, checks, changeCheck } = handover;
   const cancelled = ticket.outcome === 'cancelled';
   const { downPayment, reduced } = ticket;
@@ -1842,6 +1849,11 @@ export function HandoverDialog({
             testId="repair.desk.handover.signature"
           />
         </div>
+        {photoWarning === null ? null : (
+          <div className="mt-4" data-testid="repair.desk.handover.photoWarning" ref={warningRef}>
+            <Banner tone="warning" message={tn(HANDOVER_PHOTO_WARNING_KEY[photoWarning])} />
+          </div>
+        )}
         <TextArea
           className="mt-4"
           label={tn(checks.noteNeeded ? 'repair.handover.noteNeeded' : 'repair.handover.note')}
