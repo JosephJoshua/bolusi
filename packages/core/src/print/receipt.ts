@@ -63,13 +63,16 @@ const text = (value: string, bold = false, tall = false): ReceiptRow => ({
   tall,
 });
 
-/** Label on the left, value on the right; a value that does not fit goes on its own lines. */
-function split(label: string, value: string, columns: number): string[] {
-  if (label.length + 1 + value.length <= columns) {
-    return [padRight(label, columns - value.length) + value];
+/**
+ * Label on the left, value on the right; a value that does not fit goes on its own lines. Every
+ * line of the label keeps `indent`.
+ */
+function split(label: string, value: string, columns: number, indent = ''): string[] {
+  if (indent.length + label.length + 1 + value.length <= columns) {
+    return [padRight(indent + label, columns - value.length) + value];
   }
   return [
-    ...wrapText(label, columns).map((line) => padRight(line, columns)),
+    ...wrapText(label, columns - indent.length).map((line) => padRight(indent + line, columns)),
     ...wrapText(value, columns).map((line) => padLeft(line, columns)),
   ];
 }
@@ -84,8 +87,9 @@ export function receiptRows(doc: ReceiptDocument, width: ReceiptWidth): ReceiptR
       rows.push(text(center(line, columns), bold));
   };
   if (doc.header.logo?.mono != null) rows.push({ kind: 'image', image: doc.header.logo });
-  // The shop's name stands out: bold and double height, so it fits one line or is cut.
-  rows.push(text(center(ascii(doc.header.name).slice(0, columns), columns), true, true));
+  // The shop's name stands out: bold and double height (the width stays), on as many lines as it takes.
+  for (const line of wrapText(ascii(doc.header.name), columns))
+    rows.push(text(center(line, columns), true, true));
   for (const line of doc.header.lines) centred(line);
   rows.push({ kind: 'blank' });
   for (const field of doc.meta) {
@@ -96,7 +100,7 @@ export function receiptRows(doc: ReceiptDocument, width: ReceiptWidth): ReceiptR
   for (const item of doc.items) {
     for (const line of wrapText(ascii(item.name), columns))
       rows.push(text(padRight(line, columns)));
-    for (const line of split(`  ${ascii(item.detail)}`, ascii(item.amount), columns)) {
+    for (const line of split(ascii(item.detail), ascii(item.amount), columns, '  ')) {
       rows.push(text(line));
     }
   }
