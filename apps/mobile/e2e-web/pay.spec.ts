@@ -361,3 +361,59 @@ test('an owner reads Absensi beside Gaji: late this month, a day, and the settin
   await expect(page.getByTestId('pay.attendanceSet.grace')).toBeVisible();
   await shoot(page, '25-attendance-setting');
 });
+
+test('a missing day and leave in Absensi: Tidak masuk, a day opened, leave recorded and taken away', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
+  await openTeam(page, 'attendance');
+  // The month's rekap: Maria missed a day nobody explained; Budi was sick two days.
+  await expect(page.getByTestId('pay.attendance.late.u-maria')).toContainText('Tidak masuk 1 hari');
+  await expect(page.getByTestId('pay.attendance.late.u-budi')).toContainText('Sakit 2 hari');
+  await page
+    .getByTestId('pay.attendance.filter')
+    .getByText(/Tidak masuk/)
+    .click();
+  const maria = page
+    .locator('[data-testid^="pay.attendance.day."][data-testid$=".u-maria"]')
+    .first();
+  await maria.scrollIntoViewIfNeeded();
+  await shoot(page, '26-attendance-away');
+  // Maria's missing day opened: leave is recorded from it, for her and that day.
+  await maria.click();
+  await sheetUp(page, 'pay.attendance.open');
+  await expect(page.getByTestId('pay.attendance.open.recordLeave')).toBeVisible();
+  await shoot(page, '27-attendance-missing-day');
+  await tap(page, 'pay.attendance.open.recordLeave');
+  await expect(page.getByTestId('pay.leave')).toBeVisible();
+  await expect(page.getByTestId('pay.leave.people')).toHaveCount(0);
+  await page.getByTestId('pay.leave.kind').getByText('Izin').click();
+  await fill(page, 'pay.leave.note', 'Urusan keluarga');
+  await shoot(page, '28-leave-form');
+  await tap(page, 'pay.leave.primary');
+  await expect(page.getByTestId('pay.attendance.notice')).toContainText(
+    'Izin Maria Kogoya tercatat.',
+  );
+  await expect(page.getByTestId('pay.attendance.late.u-maria')).toContainText('Izin 1 hari');
+  await expect(page.getByTestId('pay.attendance.late.u-maria')).not.toContainText('Tidak masuk');
+  // Budi's sick day opened: what was recorded, by whom, and taken away after asking.
+  await page
+    .locator('[data-testid^="pay.attendance.day."][data-testid$=".u-budi"]')
+    .filter({ hasText: 'Sakit · Demam' })
+    .first()
+    .click();
+  await sheetUp(page, 'pay.attendance.open');
+  await expect(page.getByTestId('pay.attendance.open.leaveKind')).toContainText('Sakit');
+  await shoot(page, '29-leave-day');
+  await tap(page, 'pay.attendance.open.removeLeave');
+  await expect(page.getByTestId('pay.attendance.open.removeConfirm')).toBeVisible();
+  await shoot(page, '30-leave-remove');
+  await tap(page, 'pay.attendance.open.removeConfirm.confirm');
+  await expect(page.getByTestId('pay.attendance.notice')).toContainText('Catatan Sakit dihapus.');
+  // The form from the list picks the person first.
+  await tap(page, 'pay.attendance.leave');
+  await expect(page.getByTestId('pay.leave.people')).toBeVisible();
+  await page.getByTestId('pay.leave.from').getByText('Tanggal lain').click();
+  await shoot(page, '31-leave-form-new');
+});

@@ -87,6 +87,7 @@ interface DemoBill {
   billedOn: number;
   dueOn: number | null;
   charges: number;
+  discount: number;
   note: string | null;
   status: BillStatus;
   createdAt: number;
@@ -234,6 +235,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       voidedAt: null,
       voidedByName: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   const gudangAccount = (): GudangAccountDetailRow => {
@@ -353,7 +355,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     allocate(
       bills
         .filter((b) => b.status === 'open')
-        .map((b) => ({ ...b, total: billTotal(b.lines, b.charges) })),
+        .map((b) => ({ ...b, total: billTotal(b.lines, b.charges - b.discount) })),
       [
         ...payments.filter((p) => p.voidedAt === null),
         ...returns.creditParts(),
@@ -374,9 +376,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,
+    drawerSettled: false,
   });
   const billRow = (bill: DemoBill): BillRow => {
-    const total = billTotal(bill.lines, bill.charges);
+    const total = billTotal(bill.lines, bill.charges - bill.discount);
     const paid = bill.status === 'open' ? (balances().paid.get(bill.id) ?? 0) : 0;
     return {
       ...billFields0(bill),
@@ -409,6 +412,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return {
       ...billRow(bill),
       charges: bill.charges,
+      discount: bill.discount,
       note: bill.note,
       createdBy: actor().userId,
       createdByName: actor().name,
@@ -461,6 +465,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: Number(input['billedOn']),
       dueOn,
       charges: Number(input['charges'] ?? 0),
+      discount: Number(input['discount'] ?? 0),
       note: (input['note'] as string | null | undefined) ?? null,
       lines: await Promise.all(
         (
@@ -478,8 +483,24 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       ),
     };
   };
+  // Pages photographed before any order ("Isi dari foto nota"), each as the demo's AI read it.
+  const looseNota = new Map<string, ReadNotaRes>();
+  /** A nota for goods bought on the spot: parts of Barang in the supplier's shorthand, a few a page. */
+  const readLooseNota = async (mediaId: string): Promise<ReadNotaRes> => {
+    const kept = looseNota.get(mediaId);
+    if (kept !== undefined) return kept;
+    const parts = (await inventory.query('listItems', { limit: 50, stockOnly: true })).rows;
+    const page = demoLooseNota(
+      parts.map((part) => part.name),
+      looseNota.size,
+    );
+    looseNota.set(mediaId, page);
+    return page;
+  };
   /** The page a nota photo is: its place among the order's photos since its last delivery. */
   const notaPageOf = (mediaId: string): ReadNotaRes | null => {
+    const loose = looseNota.get(mediaId);
+    if (loose !== undefined) return loose;
     const photo = notaPhotos.find((one) => one.mediaId === mediaId);
     if (photo === undefined) return null;
     const order = find(photo.orderId);
@@ -587,6 +608,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       });
     },
     gudangAccount: () => Promise.resolve({ rows: [gudangAccount()], nextCursor: null }),
+    supplierWords: (input) => {
+      const words = supplierWords.get(String(input['supplierId'])) ?? new Map<string, string>();
+      return Promise.resolve({
+        rows: (input['words'] as string[]).flatMap((word) => {
+          const itemId = words.get(word);
+          return itemId === undefined ? [] : [{ word, itemId }];
+        }),
+        nextCursor: null,
+      });
+    },
     listSuppliers: (input) =>
       Promise.resolve({
         rows: suppliers
@@ -648,7 +679,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const all = balances();
       const owed = bills
         .filter((b) => b.status === 'open' && b.supplierId === input['supplierId'])
-        .reduce((sum, b) => sum + billTotal(b.lines, b.charges) - (all.paid.get(b.id) ?? 0), 0);
+        .reduce(
+          (sum, b) => sum + billTotal(b.lines, b.charges - b.discount) - (all.paid.get(b.id) ?? 0),
+          0,
+        );
       return Promise.resolve({
         rows: [{ credit: all.credit.get(String(input['supplierId'])) ?? 0, owed }],
         nextCursor: null,
@@ -785,6 +819,17 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         aiDrafted: from !== undefined,
       };
       orders.push(order);
+      for (const photo of (input['notaPhotos'] ?? []) as { mediaId: string }[]) {
+        notaPhotos.push({ mediaId: photo.mediaId, orderId: id, addedAt: clock() });
+      }
+      const kept = supplierWords.get(order.supplierId) ?? new Map<string, string>();
+      for (const { itemId, text } of (input['notaWords'] ?? []) as {
+        itemId: string;
+        text: string;
+      }[]) {
+        if (order.lines.some((line) => line.itemId === itemId)) kept.set(notaWord(text), itemId);
+      }
+      supplierWords.set(order.supplierId, kept);
       return { orderId: id, orderNumber: order.orderNumber };
     },
     editOrder: async (input) => {
@@ -832,6 +877,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         billedOn: Number(input['billedOn']),
         dueOn: (input['dueOn'] as number | null | undefined) ?? null,
         charges: Number(input['amount']),
+        discount: 0,
         note: note === '' ? null : note,
         status: 'open',
         createdAt: clock(),
@@ -886,6 +932,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         voidedAt: null,
         voidedByName: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return Promise.resolve({ paymentId: gudangPayments[gudangPayments.length - 1]!.id });
     },
@@ -1100,6 +1147,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: day(5),
       dueOn: day(5) + 3 * DAY,
       charges: 45_000,
+      discount: 0,
       note: null,
       lines: priced(done, [185_000, 65_000]),
     });
@@ -1110,6 +1158,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: day(2),
       dueOn: day(2) + 14 * DAY,
       charges: 0,
+      discount: 0,
       note: 'Nota datang duluan',
       lines: priced(half, [350_000, 120_000, 25_000]),
     });
@@ -1120,6 +1169,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: day(1),
       dueOn: null,
       charges: 0,
+      discount: 0,
       note: null,
       lines: [{ itemId: pick(2).id, name: pick(2).name, qty: 10, unitPrice: 15_000, pack: null }],
     });
@@ -1131,6 +1181,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         billedOn: day(5),
         dueOn: null,
         charges: 0,
+        discount: 0,
         note: null,
         lines: priced(done, [185_000, 65_000]),
       },
@@ -1233,8 +1284,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     gudangs: () => Promise.resolve([gudang]),
     capturePhoto: options.capturePhoto,
     readNota: async (mediaId: string): Promise<NotaReadOutcome> => {
-      const page = notaPageOf(mediaId);
-      return page === null ? { kind: 'notYet' } : { kind: 'read', result: page };
+      // A photo on no order yet is a nota for goods bought on the spot.
+      return { kind: 'read', result: notaPageOf(mediaId) ?? (await readLooseNota(mediaId)) };
     },
     loadPhoto: async (ref: ThumbnailRef) => {
       const page = notaPageOf(ref.mediaId);
@@ -1268,14 +1319,7 @@ const DEMO_NOTA_DISCOUNT_RP = 50_000;
  * as that part.
  */
 function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
-  const short = (name: string): string =>
-    name
-      .toLowerCase()
-      .replace('baterai', 'batre')
-      .replace('iphone', 'ip')
-      .replace('incell', 'inc')
-      .replace('kamera', 'kam')
-      .replace('original', 'ori');
+  const short = demoShorthand;
   const read = lines
     .filter((line) => stillToCome(line) > 0)
     .map((line, index) => {
@@ -1313,6 +1357,56 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
     });
   }
   return pages;
+}
+
+/** A part's name as a supplier jots it on a nota. */
+const demoShorthand = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace('baterai', 'batre')
+    .replace('iphone', 'ip')
+    .replace('incell', 'inc')
+    .replace('kamera', 'kam')
+    .replace('original', 'ori');
+
+/** Parts a page of a nota for goods bought on the spot lists. */
+const DEMO_LOOSE_PARTS = 3;
+
+/**
+ * Page `at` of a nota no order was typed for: the next few parts of Barang in the supplier's
+ * shorthand, and on the first page a line smudged and one that is no part of Barang yet.
+ */
+function demoLooseNota(names: readonly string[], at: number): ReadNotaRes {
+  const parts = names.slice(at * DEMO_LOOSE_PARTS, (at + 1) * DEMO_LOOSE_PARTS);
+  const lines = [
+    ...parts.map((name, index) => {
+      const qty = index + 2;
+      const unitRp = 85_000 * (index + 1);
+      return {
+        text: demoShorthand(name),
+        qty,
+        unitRp,
+        lineRp: qty * unitRp,
+        sure: !(at === 0 && index === 1),
+      };
+    }),
+    ...(at === 0
+      ? [{ text: 'kabel data type c 1m', qty: 10, unitRp: 8_000, lineRp: 80_000, sure: true }]
+      : []),
+  ].map((line, index) => ({ ...line, top: DEMO_LINE_Y + index * DEMO_LINE_STEP - 5 }));
+  return {
+    reading: {
+      supplier: at === 0 ? 'Sumber Jaya Sparepart' : null,
+      number: at === 0 ? 'SJ-0207' : null,
+      date: null,
+      lines,
+      totalRp: lines.reduce((sum, line) => sum + line.lineRp, 0),
+      discountRp: null,
+      shippingRp: null,
+    },
+    lineChecks: lines.map(() => true),
+    totalCheck: true,
+  };
 }
 
 /** A demo nota page drawn as the paper would look, so the screens have a page to show. */

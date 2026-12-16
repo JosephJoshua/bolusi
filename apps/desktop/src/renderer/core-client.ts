@@ -25,7 +25,8 @@ export type CoreConnection =
   | { readonly mode: 'live'; readonly client: Client }
   | { readonly mode: 'demo' }
   | { readonly mode: 'unavailable' }
-  | { readonly mode: 'otherTab' };
+  | { readonly mode: 'otherTab' }
+  | { readonly mode: 'noStorage' };
 
 // Every failure, so a new one crosses the window boundary as itself (the type refuses a gap).
 const STAFF_FAILURES = Object.keys({
@@ -170,7 +171,10 @@ function requestPort(): Promise<CoreConnection> {
         resolve({ mode: 'live', client });
       } else {
         resolve({
-          mode: data.mode === 'demo' || data.mode === 'otherTab' ? data.mode : 'unavailable',
+          mode:
+            data.mode === 'demo' || data.mode === 'otherTab' || data.mode === 'noStorage'
+              ? data.mode
+              : 'unavailable',
         });
       }
     };

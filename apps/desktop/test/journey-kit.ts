@@ -227,13 +227,19 @@ export async function switchTo(device: Device, userId: string, pin: string): Pro
   await signIn(device, userId, pin);
 }
 
-/** Sync now and wait until nothing is left to send (changes and photos) and a pull has run. */
+/**
+ * Sync now and wait until nothing is left to send (changes and photos) and a cycle that ended after
+ * the request has pushed and pulled: an idle loop read right after the request may not have started.
+ */
 export async function settle(device: Device): Promise<void> {
+  const before = (await device.state()).sync?.state.lastSuccessfulSyncAt ?? null;
   await device.call('test.requestSync');
   await until(
     async () => (await device.state()).sync,
     (sync) =>
       sync !== null &&
+      sync.state.lastSuccessfulSyncAt !== null &&
+      sync.state.lastSuccessfulSyncAt !== before &&
       sync.pendingOperationCount === 0 &&
       sync.pendingMediaCount === 0 &&
       sync.loopState === 'idle' &&

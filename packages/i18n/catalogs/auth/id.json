@@ -232,6 +232,8 @@
     "opening": "Membuka data toko…",
     "openFailed": "Data di komputer ini belum dapat dibuka",
     "openFailedHint": "Tutup aplikasi, lalu buka kembali. Jika masih gagal, hubungi pemilik toko.",
+    "noStorage": "Browser ini tidak dapat menyimpan data Bolusi",
+    "noStorageHint": "Buka Bolusi di Chrome, Edge, Firefox, atau Safari versi terbaru, di jendela biasa (bukan jendela pribadi atau penyamaran).",
     "otherTab": "Bolusi sudah terbuka di tab lain",
     "otherTabHint": "Tutup tab itu, lalu muat ulang halaman ini.",
     "backTo": "Kembali ke {name}",
@@ -1288,7 +1290,7 @@
         "cashCount": "Hitung kas",
         "kas": "Catatan Kas",
         "count": "Hitung stok",
-        "repriced": "Selisih harga stok minus",
+        "repriced": "Selisih harga beli",
         "lost": "Hilang di Kiriman",
         "found": "Ditemukan lagi",
         "credit": "Kredit supplier"

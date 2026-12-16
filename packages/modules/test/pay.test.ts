@@ -836,6 +836,45 @@ describe('kasbon', () => {
     );
   });
 
+  test('a kasbon from a drawer is no longer offered to cancel once a later count was settled', async () => {
+    const h = await harness(9207);
+    await h.money('moveCash', { kind: 'float', amount: 600_000, reason: 'Modal' }, h.storeOwnerId);
+    await h.pay(
+      'giveAdvance',
+      {
+        userId: h.technicianId,
+        amount: 500_000,
+        account: 'cash',
+        reason: 'Kontrakan',
+        installment: 100_000,
+      },
+      h.storeOwnerId,
+    );
+    const grant = await lastOp(h, 'pay.advance_granted');
+    const advance = async () =>
+      (
+        (await h.payQuery('kasbon', { userId: h.technicianId }, h.storeOwnerId)).rows[0] as {
+          advances: { id: string; drawerSettled: boolean }[];
+        }
+      ).advances[0]!;
+    expect(await advance()).toMatchObject({ id: grant.entityId, drawerSettled: false });
+    const { expected } = (await h.moneyQuery('cashDrawer', { drawer: 'cash' }, h.storeOwnerId))
+      .rows[0] as { expected: number };
+    const { entryId: countId } = (await h.money(
+      'countCash',
+      { counted: expected - 10_000, note: '' },
+      h.storeOwnerId,
+    )) as { entryId: string };
+    await h.money('adjustCash', { amount: -10_000, countId, reason: 'Kurang' }, h.storeOwnerId);
+    await expectRefused(
+      h.pay('voidAdvance', { id: grant.entityId, reason: 'Salah' }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'money.refusal.laterCountSettled',
+    );
+    // The statement reads the same lock, so "Lainnya" stops offering the cancel.
+    expect(await advance()).toMatchObject({ drawerSettled: true });
+  });
+
   test('only an owner writes off what is left', async () => {
     const h = await harness(9203);
     await h.pay(

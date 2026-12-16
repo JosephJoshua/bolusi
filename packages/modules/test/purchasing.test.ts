@@ -322,6 +322,79 @@ describe('an order from draft to received', () => {
     ]);
   });
 
+  test('an order read from a nota is placed with its pages and the lines matched by hand, in one step', async () => {
+    const h = await harness(7122);
+    const supplierId = await addSupplier(h);
+    const lcd = await addItem(h, 'LCD Redmi Note 10');
+    const battery = await addItem(h, 'Baterai Redmi Note 10');
+    const other = await addItem(h, 'Kamera');
+    const photo = (n: number) => ({ ...h.photo(n), userId: h.storeOwnerId });
+    const lines = [
+      { itemId: lcd, qty: 3 },
+      { itemId: battery, qty: 2 },
+    ];
+    // The goods are here: a nota never rides a draft, and words only come off a nota.
+    await expectRefused(
+      h.purchasing(
+        'draftOrder',
+        { supplierId, note: null, lines, notaPhotos: [photo(1)] },
+        h.storeOwnerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await expectRefused(
+      h.purchasing(
+        'draftOrder',
+        { supplierId, note: null, lines, place: true, notaWords: [{ itemId: lcd, text: 'x' }] },
+        h.storeOwnerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    const page = photo(2);
+    await expectRefused(
+      h.purchasing(
+        'draftOrder',
+        { supplierId, note: null, lines, place: true, notaPhotos: [page, page] },
+        h.storeOwnerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+
+    const pages = [photo(3), photo(4)];
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      {
+        supplierId,
+        note: null,
+        lines,
+        place: true,
+        notaPhotos: pages,
+        notaWords: [
+          { itemId: lcd, text: 'KD-7781  Ori' },
+          // No part of this order: it teaches nothing.
+          { itemId: other, text: 'kam rn10' },
+        ],
+      },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    const row = await order(h, orderId);
+    expect(row.stage).toBe('ordered');
+    expect(row.notaPhotos.map((one) => one.mediaId).sort()).toEqual(
+      pages.map((one) => one.mediaId).sort(),
+    );
+    // Terima barang takes the hand-matched line as that part at once.
+    expect(row.supplierWords).toEqual([{ word: 'kd-7781 ori', itemId: lcd }]);
+    expect(
+      (
+        await h.purchasingQuery(
+          'supplierWords',
+          { supplierId, words: ['kd-7781 ori', 'kam rn10'] },
+          h.storeOwnerId,
+        )
+      ).rows,
+    ).toEqual([{ word: 'kd-7781 ori', itemId: lcd }]);
+  });
+
   test('a draft cannot be received, nor a part that is not on the order', async () => {
     const h = await harness(7106);
     const supplierId = await addSupplier(h);

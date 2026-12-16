@@ -93,6 +93,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     checkedByName: null,
     checkedAt: null,
     aiDrafted: false,
+    voidLock: null,
     checkedCount: null,
     drawer: null,
     firstCounted: null,
@@ -693,6 +694,8 @@ describe('history', () => {
     expect(voidable(entry({ kind: 'cash_counted' }), owner)).toBe(false);
     const move = entry({ kind: 'cash_moved', subKind: 'float' });
     expect(voidable(move, owner)).toBe(true);
+    // Not once a later count of its drawer was settled: the rule refuses it (cashMoveLock).
+    expect(voidable({ ...move, voidLock: 'laterCountSettled' }, owner)).toBe(false);
     // A manager may cancel a payment within limits, but settling the drawer is the owner's.
     expect(voidable(move, { payments: true, askPayments: true, cashMoves: false })).toBe(false);
     expect(voidKind(move).command).toBe('voidCashMove');

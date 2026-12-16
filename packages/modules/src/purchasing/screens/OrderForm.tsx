@@ -4,6 +4,7 @@
  * The draft is held by the surface, so picking a part or adding a supplier and coming back keeps it.
  */
 import {
+  Button,
   QuantityStepper,
   SegmentedControl,
   TextButton,
@@ -30,6 +31,7 @@ import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
 import {
   canSave,
+  fromNota,
   lineQtyLabel,
   linePiecesText,
   lineUnits,
@@ -53,6 +55,8 @@ export interface OrderFormProps {
   readonly onAddSupplier: () => void;
   /** Opens the supplier pick step, for a list too long to show in place. */
   readonly onPickSupplier: () => void;
+  /** Opens "Isi dari foto nota"; absent where it is not offered (a draft being finished, no AI). */
+  readonly onFromNota?: (() => void) | undefined;
   readonly onDone: (orderId: string, placed: boolean) => void;
   readonly onCancel: () => void;
   /** Something is filled in that a back press would lose. */
@@ -69,6 +73,7 @@ export function OrderForm({
   onPickPart,
   onAddSupplier,
   onPickSupplier,
+  onFromNota,
   onDone,
   onCancel,
   dirty,
@@ -95,6 +100,7 @@ export function OrderForm({
 
   const save = (place: boolean): void => saveOrder(draft, place);
   const missing = orderMissing(draft);
+  const nota = fromNota(draft);
 
   return (
     <FlowScreen
@@ -102,24 +108,45 @@ export function OrderForm({
       title={tp(orderId === undefined ? 'purchasing.form.newTitle' : 'purchasing.form.editTitle')}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
-      primaryLabel={tp('purchasing.action.place')}
+      // Goods on a nota are already here: the order is placed and goes straight to Terima barang.
+      primaryLabel={tp(nota ? 'purchasing.notaOrder.place' : 'purchasing.action.place')}
       onPrimary={() => save(true)}
       primaryDisabled={!canSave(draft)}
       primaryHint={missing === null ? undefined : tp(missing)}
-      secondary={{
-        label: tp('purchasing.action.saveDraft'),
-        onPress: () => save(false),
-        disabled: !canSave(draft),
-        testID: `${testID}.saveDraft`,
-      }}
+      secondary={
+        nota
+          ? undefined
+          : {
+              label: tp('purchasing.action.saveDraft'),
+              onPress: () => save(false),
+              disabled: !canSave(draft),
+              testID: `${testID}.saveDraft`,
+            }
+      }
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
       testID={testID}
     >
+      {onFromNota === undefined ? null : (
+        <View style={styles.nota}>
+          <Button
+            label={tp('purchasing.receive.nota.take')}
+            onPress={onFromNota}
+            variant="secondary"
+            size="compact"
+            testID={`${testID}.fromNota`}
+          />
+          {nota ? (
+            <Text style={styles.caption} testID={`${testID}.notaKept`}>
+              {tp('purchasing.notaOrder.kept', { count: draft.notaPhotos?.length ?? 0 })}
+            </Text>
+          ) : null}
+        </View>
+      )}
       <Section
         title={tp('purchasing.form.supplier')}
-        first
+        first={onFromNota === undefined}
         action={
           <TextButton
             label={tp('purchasing.supplier.add')}
@@ -226,6 +253,7 @@ export function OrderForm({
 
 const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
+  nota: { alignItems: 'flex-start', gap: space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   bleed: { marginHorizontal: -space.lg },
   line: {
