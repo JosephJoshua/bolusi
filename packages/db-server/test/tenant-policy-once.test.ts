@@ -1,7 +1,7 @@
 // Tenant policies read the request's tenant once per query: the setting sits in a sub-select, which
 // Postgres plans as one value, not a call and a cast for each row a report scans (migration 0139).
 // A new table gets the form from `enableTenantRls`; this sweep refuses any policy that does not.
-import { sql } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { down, up } from '../migrations/0139_tenant_policy_once.js';
@@ -40,13 +40,15 @@ test('every tenant policy reads the tenant once per query', async () => {
 });
 
 test('the migration turns the per-row form back and forth without touching anything else', async () => {
+  // A migration runs on the schema-level handle.
+  const schema = testDb.db as unknown as Kysely<unknown>;
   const before = await tenantExpressions();
-  await down(testDb.db);
+  await down(schema);
   const perRow = await tenantExpressions();
   expect(perRow.filter(once)).toEqual([]);
   expect(perRow).toHaveLength(before.length);
-  await up(testDb.db);
+  await up(schema);
   // Applying it twice changes nothing more.
-  await up(testDb.db);
+  await up(schema);
   expect((await tenantExpressions()).sort()).toEqual([...before].sort());
 });
