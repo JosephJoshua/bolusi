@@ -19,6 +19,7 @@ import { ticketStatus } from './flows.js';
 import { warrantyUntil, type RecordedRepairType } from './intake-options.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import type { RepairDatabase } from './schema.js';
+import { standingOf, stepAllowed } from './machine.js';
 
 type Db = Kysely<RepairDatabase & MoneyDatabase>;
 
@@ -79,11 +80,9 @@ export function customerAnswersPrice(
   },
   line: { readonly amount: number },
 ): boolean {
+  // A price is decided while the servisan is open, as its rule holds it (machine.ts).
   return (
-    line.amount > 0 &&
-    ticket.location === 'in_store' &&
-    ticket.outcome !== 'cancelled' &&
-    ticket.claimOfTicketId === null
+    line.amount > 0 && stepAllowed('price', standingOf(ticket)) && ticket.claimOfTicketId === null
   );
 }
 
@@ -280,7 +279,7 @@ export async function customerPriceAnswer(
   if (line.status !== 'proposed') return { kind: 'decided' };
   const amount = num(line.amount);
   if (!customerAnswersPrice(ticket, { amount })) {
-    return ticket.location === 'in_store' && ticket.outcome !== 'cancelled'
+    return stepAllowed('price', standingOf(ticket))
       ? { kind: 'storeDecides' }
       : { kind: 'decided' };
   }

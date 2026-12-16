@@ -103,7 +103,9 @@ store's items happens on the device. A photo is read once: the reading is kept i
 
 A discount taken off the whole nota and an ongkir added to it are read too, so the
 lines less the one plus the other must make the total; the review says them beside
-the total ("Diskon nota", "Ongkir"), because no part's price carries them. A page
+the total ("Diskon nota", "Ongkir"), because no part's price carries them until the
+order's bill is recorded: the bill form opens with both filled from the reading,
+and the bill spreads them over what each part cost. A page
 whose first reading leaves anything to look at (a line read unclearly, sums that are
 off, lines that do not make the total) is read once more by the stronger model
 (`scanReread`), told which lines were doubted, and the reading with fewer doubts is

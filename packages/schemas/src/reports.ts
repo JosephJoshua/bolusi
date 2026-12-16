@@ -118,6 +118,7 @@ export const REPORT_TERMS = [
   'record.cashCount',
   'record.kas',
   'record.count',
+  'record.repriced',
   'record.lost',
   'record.found',
   'record.credit',

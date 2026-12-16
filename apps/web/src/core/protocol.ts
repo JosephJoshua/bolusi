@@ -7,5 +7,19 @@ export interface CoreWorkerInit {
   readonly appVersion: string;
 }
 
+/** The core's calls are served on the port: the page hands it to the window. */
+export const CORE_WORKER_SERVING = 'bolusi:core-serving';
+
+/**
+ * The core could not start before serving: `storage` false when the browser keeps no private
+ * storage for it (an old browser, or a private window that refuses it).
+ */
+export const CORE_WORKER_FAILED = 'bolusi:core-failed';
+
+export interface CoreWorkerFailed {
+  readonly type: typeof CORE_WORKER_FAILED;
+  readonly storage: boolean;
+}
+
 /** The worker erased a blocked browser: the page starts a fresh one. */
 export const CORE_WORKER_RESTART = 'bolusi:core-restart';
