@@ -134,6 +134,17 @@ test('the counter takes a repair in and lands on the new ticket', async ({ page 
   await shoot(page, 'device-pattern');
   await tap(page, 'repair.intake.primary');
   await fill(page, 'repair.intake.condition.complaint', 'Mati total');
+  // What the store's past servisan of this phone with a like complaint turned out to be: a press
+  // picks that repair, another takes it back.
+  await expect(page.getByTestId('repair.intake.condition.hint.noPower')).toContainText(
+    '6 servisan · biasanya Rp 150.000',
+  );
+  await tap(page, 'repair.intake.condition.hint.noPower');
+  const hintBox = page.getByTestId('repair.intake.condition.hint.noPower.box');
+  await expect(hintBox).not.toBeEmpty();
+  await shoot(page, 'intake-hints');
+  await tap(page, 'repair.intake.condition.hint.noPower');
+  await expect(hintBox).toBeEmpty();
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
   // The primary action walks round the phone, one missing shot per tap.

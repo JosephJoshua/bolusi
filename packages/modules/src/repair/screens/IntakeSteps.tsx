@@ -17,6 +17,7 @@ import {
   border,
   color,
   numeric,
+  radius,
   space,
   type,
   Text,
@@ -68,6 +69,7 @@ import {
 import { useSettledValue, type VideoMediaRef } from '../../screen-kit/index.js';
 import type { PaymentAccountRow } from '../../money/queries.js';
 import { PaymentMethodField } from '../../money/screens/PaymentMethodField.js';
+import type { IntakeHintsView } from '../intake-hints-view.js';
 import type { IntakeOption, IntakeOptionLists } from '../intake-options.js';
 import {
   CatalogPhoto,
@@ -513,10 +515,13 @@ export function ConditionStep({
   options,
   complaintError,
   gradeError,
+  hints,
   testID,
 }: StepProps & {
   readonly complaintError: string | undefined;
   readonly gradeError?: string | undefined;
+  /** What like servisan of this phone turned out to be; null when there is nothing to show. */
+  readonly hints: IntakeHintsView | null;
 }): React.JSX.Element {
   const { width, fontScale } = useWindowDimensions();
   const stackChecks = width - CHECK_ROW_CHROME < CHECK_ROW_TEXT * fontScale;
@@ -532,6 +537,24 @@ export function ConditionStep({
         multiline
         testID={`${testID}.complaint`}
       />
+      {/* A suggestion from the store's own past servisan; a press picks that repair below. */}
+      {hints === null ? null : (
+        <View style={styles.hints} testID={`${testID}.hints`}>
+          <Text style={styles.hintBasis}>{hints.basis}</Text>
+          <Rows>
+            {hints.lines.map((line) => (
+              <ListRow
+                key={line.repairType}
+                primaryText={line.label}
+                secondaryText={line.detail}
+                checked={line.picked}
+                onPress={() => toggleRepairType(line.repairType)}
+                testID={`${testID}.hint.${line.repairType}`}
+              />
+            ))}
+          </Rows>
+        </View>
+      )}
       {/* What the counter expects to fix; the technician can change it after the diagnosis. A claim
           repairs what its servisan did, so it has none of its own. */}
       {options.repairTypes.length === 0 || draft.claimOf !== null ? null : (
@@ -1172,6 +1195,23 @@ const CHECK_ROW_TEXT = 340;
 const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
+  // A quiet box: a suggestion to read, not a field to fill in.
+  hints: {
+    marginTop: space.md,
+    paddingTop: space.md,
+    borderRadius: radius.md,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surfaceAlt,
+    overflow: 'hidden',
+  },
+  hintBasis: {
+    ...type.bodySm,
+    color: color.text,
+    fontWeight: '600',
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
   // The list's price under the amount, the way down on its own line under it.
   listed: { marginTop: space.xs, alignItems: 'flex-start' },
   listedNote: { ...type.caption, color: color.textMuted },

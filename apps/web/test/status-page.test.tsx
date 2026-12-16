@@ -62,6 +62,22 @@ function serverAnswering(status: number, body: unknown) {
 const squashed = (el: HTMLElement): string => el.textContent!.replace(/\s/g, '');
 
 describe('a servisan in the store', () => {
+  test('shows the technician’s note in plain words when the server wrote one', async () => {
+    const explanation = 'Layar HP Anda perlu diganti dan sparepartnya sedang dipesan.';
+    const waiting: PublicRepairStatus = { ...IN_REPAIR, status: 'waiting_for_parts', explanation };
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, waiting)} />);
+
+    expect((await screen.findByTestId('status-explanation')).textContent).toBe(explanation);
+    expect(screen.getByText('Penjelasan dari teknisi')).toBeTruthy();
+    cleanup();
+
+    // No note, no block: the page reads as before.
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, IN_REPAIR)} />);
+    await screen.findByRole('heading', { level: 1, name: 'Sedang diperbaiki' });
+    expect(screen.queryByTestId('status-explanation')).toBeNull();
+    expect(screen.queryByText('Penjelasan dari teknisi')).toBeNull();
+  });
+
   test('leads with the status, then what is owed, the price waiting for a yes and the history', async () => {
     const server = serverAnswering(200, IN_REPAIR);
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);

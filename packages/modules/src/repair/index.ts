@@ -54,6 +54,7 @@ export {
   statusPageEndsAt,
   type CustomerPriceAnswer,
   type CustomerStatusRead,
+  type StatusNoteSource,
 } from './customer-status.js';
 export type { PriceListReadOutcome, PriceReadRow } from './price-read.js';
 export type {

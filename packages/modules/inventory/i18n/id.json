@@ -114,11 +114,11 @@
     "clearSearch": "Hapus pencarian",
     "emptyHint": "Barang yang ditambahkan akan muncul di sini.",
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
-    "noBelowZero": "Tidak ada stok minus.",
+    "noBelowZero": "Tidak ada stok di bawah 0.",
     "noArchived": "Belum ada barang yang diarsipkan.",
     "stock": "Stok",
     "stockCount": "Stok: {count}",
-    "belowZero": "Stok minus",
+    "belowZero": "Stok di bawah 0",
     "archived": "Diarsipkan",
     "noOutOfStock": "Tidak ada stok habis.",
     "noFilterMatches": "Tidak ada barang yang cocok dengan filter ini.",
@@ -139,7 +139,7 @@
   "filter": {
     "active": "Semua",
     "low": "Hampir habis",
-    "belowZero": "Stok minus",
+    "belowZero": "Stok di bawah 0",
     "archived": "Diarsipkan",
     "outOfStock": "Stok habis"
   },
