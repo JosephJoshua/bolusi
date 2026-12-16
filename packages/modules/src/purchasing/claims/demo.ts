@@ -106,7 +106,11 @@ export function demoClaims(options: DemoClaimsOptions) {
         return Promise.resolve({ rows: [row], nextCursor: null });
       },
       shippingDrawers: () => {
-        const rows: ShippingDrawerRow[] = [{ ref: 'cash', name: null, limit: null, takenToday: 0 }];
+        // The main drawer near its day's limit and a second one, so the pick and the limit both show.
+        const rows: ShippingDrawerRow[] = [
+          { ref: 'cash', name: null, limit: 100_000, takenToday: 70_000 },
+          { ref: 'account:demo-aksesori', name: 'Laci aksesori', limit: null, takenToday: 0 },
+        ];
         return Promise.resolve({ rows, nextCursor: null });
       },
     },

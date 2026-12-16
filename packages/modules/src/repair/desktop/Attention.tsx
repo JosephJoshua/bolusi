@@ -10,6 +10,7 @@ import { t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
+  Chip,
   ConfirmDialog,
   Fact,
   FactGrid,
@@ -25,7 +26,7 @@ import {
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { useDataArriving } from '@bolusi/ui/arrival';
-import { ClipboardCheck, X } from 'lucide-react';
+import { ClipboardCheck, Clock, TriangleAlert, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
@@ -176,6 +177,7 @@ export function AttentionPage({
     () => ({
       on: sectionItems?.some((item) => item.line.on !== null) ?? false,
       note: sectionItems?.some((item) => item.line.note !== null) ?? false,
+      meta: sectionItems?.some((item) => item.line.meta !== '') ?? false,
     }),
     [sectionItems],
   );
@@ -667,7 +669,9 @@ function FlaggedPane({
             {line.on === null ? null : (
               <p className="break-words text-body text-text-muted">{line.on}</p>
             )}
-            {line.note === null ? null : (
+            {line.note === null ? null : line.noteChip !== undefined ? (
+              <NoteChip label={line.note} tone={line.noteChip} />
+            ) : (
               <p
                 className={
                   line.noteWarns === true
@@ -818,7 +822,9 @@ function WhatCell({
       {!withOn || line.on === null ? null : (
         <OverflowText text={line.on} className="text-small text-text-muted" />
       )}
-      {!withNote || line.note === null ? null : (
+      {!withNote || line.note === null ? null : line.noteChip !== undefined ? (
+        <NoteChip label={line.note} tone={line.noteChip} />
+      ) : (
         <OverflowText
           text={line.note}
           className={
@@ -842,6 +848,21 @@ function itemTicketNumber(item: AttentionItem): string {
   return '';
 }
 
+/** A deadline as its chip: a clock while it is close, the warning sign once it has passed. */
+function NoteChip({
+  label,
+  tone,
+}: {
+  label: string;
+  tone: 'warning' | 'danger';
+}): React.JSX.Element {
+  return (
+    <span className="flex">
+      <Chip label={label} icon={tone === 'danger' ? TriangleAlert : Clock} tone={tone} />
+    </span>
+  );
+}
+
 /**
  * The same columns in every section: what, what it is on, why, who and when, then the value. Beside
  * an open pane who and when goes first (the pane says it), then why, then what it is on; `hidden`
@@ -849,7 +870,7 @@ function itemTicketNumber(item: AttentionItem): string {
  */
 function attentionColumns(
   hidden: readonly string[],
-  filled: { readonly on: boolean; readonly note: boolean },
+  filled: { readonly on: boolean; readonly note: boolean; readonly meta: boolean },
 ): ColumnDef<AttentionItem, unknown>[] {
   const columns: ColumnDef<AttentionItem, unknown>[] = [
     {
@@ -887,7 +908,9 @@ function attentionColumns(
       enableSorting: false,
       meta: { track: 'minmax(220px, 3fr)', fold: 2 },
       cell: ({ row: { original: item } }) =>
-        item.line.note === null ? null : (
+        item.line.note === null ? null : item.line.noteChip !== undefined ? (
+          <NoteChip label={item.line.note} tone={item.line.noteChip} />
+        ) : (
           <OverflowText
             text={item.line.note}
             lines={2}
@@ -920,7 +943,10 @@ function attentionColumns(
     },
   ];
   return columns.filter(
-    (column) => (column.id !== 'on' || filled.on) && (column.id !== 'note' || filled.note),
+    (column) =>
+      (column.id !== 'on' || filled.on) &&
+      (column.id !== 'note' || filled.note) &&
+      (column.id !== 'meta' || filled.meta),
   );
 }
 

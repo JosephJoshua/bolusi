@@ -1,6 +1,7 @@
-// Supplier claims on the PC: the suppliers with parts ready to claim above the returns table, one
-// supplier's lots with their proof and the step that makes the return, a return's shipping in its
-// pane, and the dialog that notes its courier, resi and shipping cost. The rules live in
+// Supplier claims on the PC: the suppliers with parts ready to claim above the returns table (two
+// at most, the rest in a dialog, so the table keeps its room in a short window), one supplier's
+// lots with their proof and the step that makes the return, a return's shipping in its pane, and
+// the dialog that notes its courier, resi and shipping cost. The rules live in
 // claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
 import { formatDayInText, formatMoney, t } from '@bolusi/i18n';
 import { Button, Chip, Dialog, Section, Segmented, TextField } from '@bolusi/ui-web';
@@ -30,6 +31,7 @@ import {
 import {
   claimChip,
   claimDraft,
+  claimLateNote,
   claimSourceLine,
   returnMessage,
   returnMessageUrl,
@@ -68,9 +70,49 @@ function LotChip({
 
 // ── the suppliers with something to claim ──────────────────────────────────────────────────────
 
+/** As many suppliers as sit above the returns table; the rest are behind "Lihat semua". */
+const SHOWN_ABOVE_RETURNS = 2;
+
 /**
- * "Siap diklaim" above the returns table: one row a supplier, the soonest deadline on its chip.
- * Nothing is drawn while there is nothing to claim.
+ * One supplier as a row: its name, how many pieces and its soonest deadline, each in a column of
+ * its own so counts and chips line up down the list.
+ */
+function ClaimGroupButton({
+  group,
+  now,
+  onOpen,
+  testId,
+}: {
+  readonly group: ClaimGroup;
+  readonly now: number;
+  readonly onOpen: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="grid min-h-10 w-full cursor-pointer grid-cols-[minmax(0,1fr)_4rem_10.5rem_1rem] items-center gap-3 rounded-sm px-2 py-1.5 text-left hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+      data-testid={testId}
+    >
+      <span className="min-w-0 break-words text-body font-semibold text-text">
+        {groupTitle(group)}
+      </span>
+      <span className="tabular text-right text-body text-text">
+        {tp('purchasing.claim.pieces', { count: group.pieces })}
+      </span>
+      <span className="flex">
+        <LotChip lot={group.lots[0]!} now={now} />
+      </span>
+      <ChevronRight aria-hidden size={16} className="text-text-muted" />
+    </button>
+  );
+}
+
+/**
+ * "Siap diklaim" above the returns table: the two suppliers to claim from first, the soonest
+ * deadline on each chip, and "Lihat semua" for the rest. Nothing is drawn while there is nothing
+ * to claim.
  */
 export function ClaimsPanel({
   onMakeReturn,
@@ -83,39 +125,66 @@ export function ClaimsPanel({
   const query = useClaimable();
   const [now] = useState(() => Date.now());
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [listing, setListing] = useState(false);
   if (query.status !== 'ready' || query.data.length === 0) return null;
+  const groups = query.data;
   const testId = 'purchasing.desk.claims';
-  const opened = query.data.find((group) => group.key === openKey) ?? null;
+  const opened = groups.find((group) => group.key === openKey) ?? null;
   return (
     <section
       aria-label={tp('purchasing.view.claims')}
-      className="shrink-0 border-b border-border px-6 py-3"
+      className="shrink-0 border-b border-border px-6 py-2"
       data-testid={testId}
     >
-      <h3 className="mb-1 text-small font-semibold text-text-muted">
-        {tp('purchasing.view.claims')}
-      </h3>
-      <ul className="flex max-h-40 flex-col overflow-y-auto">
-        {query.data.map((group) => (
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <h3 className="text-heading font-semibold text-text">{tp('purchasing.view.claims')}</h3>
+        {groups.length > SHOWN_ABOVE_RETURNS ? (
+          <Button
+            label={`${tp('purchasing.claim.all')} (${String(groups.length)})`}
+            variant="text"
+            onClick={() => setListing(true)}
+            data-testid={`${testId}.all`}
+          />
+        ) : null}
+      </div>
+      <ul className="-mx-2 flex flex-col divide-y divide-border">
+        {groups.slice(0, SHOWN_ABOVE_RETURNS).map((group) => (
           <li key={group.key}>
-            <button
-              type="button"
-              onClick={() => setOpenKey(group.key)}
-              className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-1.5 text-left hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-              data-testid={`${testId}.${group.key}`}
-            >
-              <span className="min-w-0 flex-1 break-words text-body font-semibold text-text">
-                {groupTitle(group)}
-              </span>
-              <span className="tabular shrink-0 text-body text-text-muted">
-                {tp('purchasing.claim.pieces', { count: group.pieces })}
-              </span>
-              <LotChip lot={group.lots[0]!} now={now} />
-              <ChevronRight aria-hidden size={16} className="shrink-0 text-text-muted" />
-            </button>
+            <ClaimGroupButton
+              group={group}
+              now={now}
+              onOpen={() => setOpenKey(group.key)}
+              testId={`${testId}.${group.key}`}
+            />
           </li>
         ))}
       </ul>
+      {listing ? (
+        <Dialog
+          open
+          onRequestClose={() => setListing(false)}
+          title={tp('purchasing.view.claims')}
+          closeLabel={t('core.action.close')}
+          size="md"
+          testId={`${testId}.list`}
+        >
+          <ul className="-mx-2 flex flex-col divide-y divide-border">
+            {groups.map((group) => (
+              <li key={group.key}>
+                <ClaimGroupButton
+                  group={group}
+                  now={now}
+                  onOpen={() => {
+                    setListing(false);
+                    setOpenKey(group.key);
+                  }}
+                  testId={`${testId}.list.${group.key}`}
+                />
+              </li>
+            ))}
+          </ul>
+        </Dialog>
+      ) : null}
       {opened === null ? null : (
         <ClaimGroupDialog
           group={opened}
@@ -148,6 +217,7 @@ function ClaimGroupDialog({
 }): React.JSX.Element {
   const runtime = usePurchasingRuntime();
   const testId = 'purchasing.desk.claimGroup';
+  const lateNote = claimLateNote(group);
   return (
     <Dialog
       open
@@ -162,6 +232,12 @@ function ClaimGroupDialog({
       size="md"
       footer={
         <>
+          {/* One line beside the buttons: the supplier may refuse what is past its warranty. */}
+          {lateNote === null ? null : (
+            <p className="mr-auto text-small text-danger" data-testid={`${testId}.late`}>
+              {lateNote}
+            </p>
+          )}
           <Button
             label={t('core.action.back')}
             variant="secondary"
@@ -210,18 +286,18 @@ function ClaimGroupDialog({
               {lot.note === null ? null : (
                 <p className="break-words text-body text-text">{lot.note}</p>
               )}
-              <p className="text-small text-text-muted">
-                {wholeParts([
-                  open === undefined ? source : null,
-                  tp('purchasing.claim.into', { date: formatDayInText(lot.at) }),
-                  lot.userName,
-                  lot.deliveredAt === null
-                    ? null
-                    : `${tp('purchasing.claim.fact.delivered')} ${formatDayInText(lot.deliveredAt)}`,
-                ])}
-              </p>
-              {open === undefined || source === null ? null : (
-                <div>
+              <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 flex-1 text-small text-text-muted">
+                  {wholeParts([
+                    open === undefined ? source : null,
+                    tp('purchasing.claim.into', { date: formatDayInText(lot.at) }),
+                    lot.userName,
+                    lot.deliveredAt === null
+                      ? null
+                      : `${tp('purchasing.claim.fact.delivered')} ${formatDayInText(lot.deliveredAt)}`,
+                  ])}
+                </p>
+                {open === undefined || source === null ? null : (
                   <Button
                     label={source}
                     variant="text"
@@ -231,8 +307,8 @@ function ClaimGroupDialog({
                     }}
                     data-testid={`${testId}.lot.${lot.movementId}.open`}
                   />
-                </div>
-              )}
+                )}
+              </div>
             </li>
           );
         })}
@@ -302,11 +378,6 @@ export function ReturnShippingBlock({
               {tp('purchasing.shipping.photo')}
             </p>
           )}
-          {shipping.paid === null ? null : (
-            <p className="tabular text-body text-text" data-testid={`${testId}.paid`}>
-              {tp('purchasing.shipping.paid', { amount: formatMoney(shipping.paid.amount) })}
-            </p>
-          )}
         </div>
         {sends && shippingEditable(row, shipping) ? (
           <Button
@@ -317,6 +388,9 @@ export function ReturnShippingBlock({
           />
         ) : null}
       </div>
+      {shipping.paid === null ? null : (
+        <ShippingPaid amount={shipping.paid.amount} testId={testId} />
+      )}
       {sends && returnMessageOffered(row) ? (
         <div className="mt-3">
           <Button
@@ -340,6 +414,28 @@ export function ReturnShippingBlock({
         />
       ) : null}
     </Section>
+  );
+}
+
+/** The shipping cost as a fact: what it is and where it was paid from, the amount at the right. */
+function ShippingPaid({
+  amount,
+  testId,
+}: {
+  readonly amount: number;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <div
+      className="flex items-start justify-between gap-3 border-t border-border pt-2"
+      data-testid={`${testId}.paid`}
+    >
+      <div className="min-w-0">
+        <p className="text-body text-text">{tp('purchasing.shipping.cost')}</p>
+        <p className="text-small text-text-muted">{tp('purchasing.shipping.paidFrom')}</p>
+      </div>
+      <p className="tabular shrink-0 text-body font-semibold text-text">{formatMoney(amount)}</p>
+    </div>
   );
 }
 
@@ -402,11 +498,11 @@ function ShippingDialog({
       {form.takePhoto === null || (!form.tracks && cost === null) ? null : (
         <div className="flex items-center gap-3">
           <Button
-            label={`${tp('purchasing.shipping.photo')}: ${tp(
+            label={tp(
               form.photo === null
                 ? 'purchasing.shipping.photoTake'
                 : 'purchasing.shipping.photoRetake',
-            )}`}
+            )}
             variant="secondary"
             onClick={form.takePhoto}
             data-testid={`${testId}.photo`}
@@ -445,9 +541,7 @@ function ShippingDialog({
         </>
       )}
       {shipping.paid === null ? null : (
-        <p className="tabular text-body text-text" data-testid={`${testId}.paid`}>
-          {tp('purchasing.shipping.paid', { amount: formatMoney(shipping.paid.amount) })}
-        </p>
+        <ShippingPaid amount={shipping.paid.amount} testId={testId} />
       )}
     </TaskDialog>
   );

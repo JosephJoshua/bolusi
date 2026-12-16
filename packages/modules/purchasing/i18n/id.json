@@ -277,8 +277,7 @@
     "archiveTitle": "Arsipkan {name}?",
     "archiveMessage": "Supplier tidak dapat dipilih lagi untuk pesanan baru. Riwayat pesanan tetap tersimpan.",
     "restore": "Aktifkan kembali",
-    "warranty": "Garansi supplier",
-    "warrantyUnit": "hari",
+    "warranty": "Lama garansi (hari)",
     "warrantyNone": "Tidak ada",
     "warrantyDays": "Garansi {count} hari",
     "warrantyTooLong": "Paling lama {max} hari."
@@ -650,10 +649,14 @@
     "unknownSupplier": "Supplier belum diketahui",
     "unknownHint": "Pilih supplier saat membuat retur.",
     "send": "Buat retur",
+    "all": "Lihat semua",
+    "lateAll": "Garansi supplier sudah lewat.",
+    "lateSome": "Garansi sebagian barang sudah lewat.",
     "reason": "Klaim garansi",
     "chip": {
-      "left": "Sisa {count} hari",
-      "today": "Hari terakhir",
+      "left": "{count} hari lagi",
+      "today": "Hari ini terakhir",
+      "tomorrow": "Besok terakhir",
       "late": "Lewat garansi",
       "until": "Sampai {date}"
     },
@@ -680,7 +683,7 @@
       "greeting": "Halo {supplier}, kami mengirim retur {number}:",
       "reason": "Alasan: {reason}",
       "courier": "Kurir: {courier}",
-      "resi": "No. resi: {resi}"
+      "resi": "Nomor resi: {resi}"
     },
     "whatsapp": "Kirim ke WhatsApp",
     "copy": "Salin pesan"
@@ -691,10 +694,10 @@
     "edit": "Ubah",
     "none": "Kurir dan resi belum dicatat.",
     "courier": "Kurir",
-    "resi": "No. resi",
+    "resi": "Nomor resi",
     "photo": "Foto resi",
-    "photoTake": "Ambil foto",
-    "photoRetake": "Ambil ulang",
+    "photoTake": "Ambil foto resi",
+    "photoRetake": "Ambil ulang foto resi",
     "cost": "Ongkir retur",
     "costHint": "Isi jika ongkir dibayar dari laci.",
     "drawer": "Dibayar dari",
@@ -706,7 +709,6 @@
     "paidFrom": "Dibayar dari laci",
     "aboveLimit": "Di atas batas laci hari ini. Catat ongkir ini di Kas.",
     "mainDrawer": "Laci utama",
-    "paid": "Ongkir retur {amount}",
     "resiPhotoOpen": "Lihat foto resi"
   },
   "attention": {

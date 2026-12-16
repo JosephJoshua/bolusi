@@ -96,7 +96,7 @@ for (const [width, height] of [
 
     // Perlu dicek, where an owner opens: both reminders, each a section of its own.
     await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
-    await page.getByRole('tab', { name: /Klaim hampir lewat/ }).click();
+    await page.getByRole('tab', { name: /Klaim garansi supplier/ }).click();
     await check(`attention-claim-soon-${size}`);
     await page.getByRole('tab', { name: /Retur belum dijawab/ }).click();
     await check(`attention-unanswered-${size}`);
@@ -105,7 +105,16 @@ for (const [width, height] of [
     await page.getByTestId('nav.parts').first().click();
     await page.getByTestId('inventory.desk.parts').getByRole('row').nth(1).click();
     await page.getByTestId('inventory.desk.part.rusakActions').getByRole('button').first().click();
+    // The button waits, saying what is missing: first the cause, then the reason.
+    const move = page.getByTestId('inventory.desk.toRusak').getByRole('button', {
+      name: 'Pindahkan',
+      exact: true,
+    });
+    await expect(move).toBeDisabled();
+    await expect(page.getByText('Pilih penyebab rusak terlebih dahulu.')).toBeVisible();
+    await check(`to-rusak-empty-${size}`);
     await page.getByTestId('inventory.desk.toRusak.cause.supplier').click();
+    await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
     await check(`to-rusak-cause-${size}`);
     await leave('inventory.desk.toRusak');
 
@@ -147,7 +156,12 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.views.returns').click();
     await expect(page.getByTestId('purchasing.desk.claims')).toBeVisible();
     await check(`returns-with-claims-${size}`);
-    await page.locator('[data-testid^="purchasing.desk.claims."]').first().click();
+    // Two suppliers show; "Lihat semua" lists them all, those past their warranty last.
+    await page.getByTestId('purchasing.desk.claims.all').click();
+    await expect(page.getByTestId('purchasing.desk.claims.list')).toBeVisible();
+    await check(`claims-all-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('purchasing.desk.claims.sup-1').click();
     await expect(page.getByTestId('purchasing.desk.claimGroup')).toBeVisible();
     await check(`claims-supplier-${size}`);
     await page.getByTestId('purchasing.desk.claimGroup.send').click();
@@ -164,5 +178,24 @@ for (const [width, height] of [
     await check(`return-shipping-${size}`);
     await page.getByTestId('purchasing.desk.return.shipping.edit').click();
     await check(`shipping-dialog-${size}`);
+    await leave('purchasing.desk.shipping');
+
+    // A new return pays its shipping from a drawer: the resi's photo first, then the day's limit.
+    await page.getByTestId('purchasing.desk.claims.sup-1').click();
+    await page.getByTestId('purchasing.desk.claimGroup.send').click();
+    await page
+      .getByTestId('purchasing.desk.returnForm')
+      .getByRole('button', { name: 'Kirim retur', exact: true })
+      .click();
+    await expect(page.getByTestId('purchasing.desk.returnForm')).toHaveCount(0);
+    await page.getByTestId('purchasing.desk.return.shipping.edit').click();
+    await page.getByTestId('purchasing.desk.shipping.courier').fill('JNE');
+    await page.getByTestId('purchasing.desk.shipping.cost').fill('45000');
+    await expect(page.getByText('Ambil foto resi sebagai bukti ongkir.').first()).toBeVisible();
+    await check(`shipping-pay-needs-photo-${size}`);
+    await page.getByTestId('purchasing.desk.shipping.photo').click();
+    await expect(page.getByText(/Di atas batas laci/)).toBeVisible();
+    await page.getByTestId('purchasing.desk.shipping.drawer').scrollIntoViewIfNeeded();
+    await check(`shipping-pay-above-limit-${size}`);
   });
 }

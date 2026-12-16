@@ -55,7 +55,7 @@ import {
   wholeParts,
 } from '../payments/pay-form.js';
 import type { ReturnRow } from '../returns/queries.js';
-import { ClaimGroupRows } from './ClaimScreens.js';
+import { ClaimsSection } from './ClaimScreens.js';
 import { returnChip, returnProgress } from '../returns/return-form.js';
 import { gudangStandingText, useGudangAccounts } from '../gudang/account.js';
 import type { GudangAccountRow } from '../gudang/queries.js';
@@ -95,6 +95,8 @@ export interface OrderListProps {
   readonly onNewReturn: () => void;
   /** Opens one supplier's parts ready to claim ("Siap diklaim"). */
   readonly onOpenClaims: (groupKey: string) => void;
+  /** Opens every supplier with parts ready to claim. */
+  readonly onOpenAllClaims: () => void;
   /**
    * The order open beside the list on a wide screen: its row is marked, and a new order steps back
    * to an outlined button so the open order's next step is the one filled action on screen.
@@ -123,6 +125,7 @@ export function OrderList({
   onOpenReturn,
   onNewReturn,
   onOpenClaims,
+  onOpenAllClaims,
   selectedId = null,
   onFilterStep,
   testID = 'purchasing.orders',
@@ -518,8 +521,9 @@ export function OrderList({
         // What can still be claimed from a supplier scrolls with the returns already sent, above them.
         header={
           returns && buys && !searching && !notHere(query) ? (
-            <ClaimGroupRows
+            <ClaimsSection
               onOpen={onOpenClaims}
+              onOpenAll={onOpenAllClaims}
               selectedKey={selectedId}
               testID={`${testID}.claims`}
             />

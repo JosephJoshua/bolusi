@@ -107,7 +107,6 @@ export function SupplierForm({
             onChangeText={warranty.setText}
             keyboardType="number-pad"
             placeholder={tp('purchasing.supplier.warrantyNone')}
-            suffix={tp('purchasing.supplier.warrantyUnit')}
             errorMessage={
               warranty.invalid
                 ? tp('purchasing.supplier.warrantyTooLong', { max: MAX_WARRANTY_DAYS })

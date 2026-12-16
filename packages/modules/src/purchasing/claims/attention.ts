@@ -11,7 +11,7 @@ import { claimGroups, type ClaimGroup } from './claim-list.js';
 const RETURN_PAGE = 500;
 
 export interface ClaimReminders {
-  /** Per supplier, only the lots whose deadline is close or just passed; soonest first. */
+  /** Per supplier, only the lots whose deadline is close or just passed; those still open first. */
   readonly claims: readonly ClaimGroup[];
   /** Open returns sent long ago, the longest wait first. */
   readonly unanswered: readonly ReturnRow[];
@@ -31,7 +31,10 @@ export async function readClaimReminders(
   const lots = (await purchasing.query('claimable', {})).rows;
   const open = (await purchasing.query('listReturns', { filter: 'open', limit: RETURN_PAGE })).rows;
   return {
-    claims: claimGroups(lots.filter((lot) => claimReminds(lot.deadline, now))),
+    claims: claimGroups(
+      lots.filter((lot) => claimReminds(lot.deadline, now)),
+      now,
+    ),
     unanswered: open
       .filter((row) => returnUnanswered(row.sentAt, row.open, now))
       .sort((a, b) => a.sentAt - b.sentAt),

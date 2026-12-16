@@ -301,6 +301,8 @@ export interface AttentionLine {
   readonly note: string | null;
   /** The note is what went wrong (a cost above its nota), so it reads in warning colour. */
   readonly noteWarns?: true | undefined;
+  /** The note is a deadline drawn as a chip with its icon: close in `warning`, passed in `danger`. */
+  readonly noteChip?: 'warning' | 'danger' | undefined;
   /** Who and when, muted: "Siti Rahayu · 20 menit lalu". */
   readonly meta: string;
   /** `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record. */
@@ -1634,13 +1636,25 @@ export function useChangeRusakCause(onDone: () => void): {
     picked.get(row.entityId) ?? row.rusak?.cause ?? null;
   const change = (row: FlaggedRow, cause: RusakCause): void => {
     const inventory = runtime.inventory;
-    if (inventory === undefined || cause === shown(row)) return;
+    const before = shown(row);
+    if (inventory === undefined || cause === before) return;
+    const record = (to: RusakCause) =>
+      inventory.run('changeRusakCause', { movementId: row.entityId, cause: to });
     void runner
-      .run(() => inventory.run('changeRusakCause', { movementId: row.entityId, cause }))
+      .run(() => record(cause))
       .then((done) => {
         if (done === undefined) return;
         setPicked((was) => new Map(was).set(row.entityId, cause));
-        say(ti('inventory.rusak.causeChanged'));
+        // Batalkan records the cause it had; a move that never had one cannot go back to none.
+        const undo =
+          before === null
+            ? undefined
+            : async (): Promise<void> => {
+                await record(before);
+                setPicked((was) => new Map(was).set(row.entityId, before));
+                onDone();
+              };
+        say(ti('inventory.rusak.causeChanged'), undo, [row.entityId]);
         onDone();
       });
   };
@@ -1892,15 +1906,16 @@ function bonLine(bon: BonCustomer, readAt: number): AttentionLine {
 
 /**
  * A supplier's claim running out: the supplier and how many pieces, the parts, then the soonest
- * deadline in warning colour. Nobody did anything, so there is no who and when.
+ * deadline as its chip, red once it has passed. Nobody did anything, so there is no who and when.
  */
 function claimLine(group: ClaimGroup, readAt: number): AttentionLine {
+  const chip = claimChip(group.lots[0]!, readAt);
   return {
     what: group.supplierName ?? tp('purchasing.claim.unknownSupplier'),
     value: tp('purchasing.attention.claimSoon.value', { count: group.pieces }),
     on: [...new Set(group.lots.map((lot) => lot.itemName))].join(' · '),
-    note: claimChip(group.lots[0]!, readAt)?.label ?? null,
-    noteWarns: true,
+    note: chip?.label ?? null,
+    noteChip: chip?.tone === 'danger' ? 'danger' : 'warning',
     meta: '',
     tone: 'text',
   };

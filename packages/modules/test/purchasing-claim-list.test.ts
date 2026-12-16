@@ -13,6 +13,7 @@ import {
   claimChip,
   claimDraft,
   claimGroups,
+  claimLateNote,
   returnMessage,
   returnMessageUrl,
 } from '../src/purchasing/claims/claim-list.js';
@@ -54,11 +55,14 @@ beforeAll(() => {
 
 describe('the list by supplier', () => {
   test('lots group by supplier, those with none last, and pieces add up', () => {
-    const groups = claimGroups([
-      lot({ movementId: 'a', supplierId: null, supplierName: null, deadline: null }),
-      lot({ movementId: 'b', qty: 2 }),
-      lot({ movementId: 'c', itemId: 'it-2', itemName: 'Baterai Vivo Y12' }),
-    ]);
+    const groups = claimGroups(
+      [
+        lot({ movementId: 'a', supplierId: null, supplierName: null, deadline: null }),
+        lot({ movementId: 'b', qty: 2 }),
+        lot({ movementId: 'c', itemId: 'it-2', itemName: 'Baterai Vivo Y12' }),
+      ],
+      NOW,
+    );
     expect(groups.map((group) => [group.key, group.pieces, group.lots.length])).toEqual([
       ['sup-1', 3, 2],
       ['unknown', 1, 1],
@@ -68,12 +72,15 @@ describe('the list by supplier', () => {
   test('a deadline reads as a date, then days left, its last day, and past', () => {
     expect(claimChip(lot({ deadline: null }), NOW)).toBeNull();
     expect(claimChip(lot({ deadline: NOW + 10 * DAY }), NOW)?.tone).toBe('neutral');
+    expect(claimChip(lot({ deadline: NOW + 10 * DAY }), NOW)?.label).toMatch(/^Sampai 26\sDes$/);
+    expect(claimChip(lot({ deadline: NOW + 4 * DAY }), NOW)?.label).toBe('4 hari lagi');
     expect(claimChip(lot({ deadline: NOW + 2 * DAY }), NOW)).toEqual({
-      label: 'Sisa 2 hari',
+      label: '2 hari lagi',
       tone: 'warning',
     });
+    expect(claimChip(lot({ deadline: NOW + DAY }), NOW)?.label).toBe('Besok terakhir');
     expect(claimChip(lot({ deadline: NOW + 60_000 }), NOW)).toEqual({
-      label: 'Hari terakhir',
+      label: 'Hari ini terakhir',
       tone: 'warning',
     });
     expect(claimChip(lot({ deadline: NOW - DAY }), NOW)).toEqual({
@@ -82,12 +89,39 @@ describe('the list by supplier', () => {
     });
   });
 
-  test('a group starts a return from Rusak for its supplier, never above what Rusak holds', () => {
-    const [group] = claimGroups([
-      lot({ movementId: 'a', qty: 2 }),
-      lot({ movementId: 'b', qty: 2 }),
-      lot({ movementId: 'c', itemId: 'it-2', itemName: 'Baterai Vivo Y12', rusak: 1, onHand: 0 }),
+  test('suppliers still within warranty come first, one wholly past it last and saying so', () => {
+    const groups = claimGroups(
+      [
+        lot({ movementId: 'late', supplierId: 'sup-9', deadline: NOW - 3 * DAY }),
+        lot({ movementId: 'none', supplierId: null, supplierName: null, deadline: null }),
+        lot({ movementId: 'old', supplierId: 'sup-1', deadline: NOW - DAY }),
+        lot({ movementId: 'open', supplierId: 'sup-1', deadline: NOW + 5 * DAY }),
+      ],
+      NOW,
+    );
+    expect(groups.map((group) => [group.key, group.late])).toEqual([
+      ['sup-1', 'some'],
+      ['unknown', 'none'],
+      ['sup-9', 'all'],
     ]);
+    // Within a supplier the lot that can still be claimed leads, so its chip is the group's.
+    expect(groups[0]!.lots.map((row) => row.movementId)).toEqual(['open', 'old']);
+    expect(groups.map(claimLateNote)).toEqual([
+      'Garansi sebagian barang sudah lewat.',
+      null,
+      'Garansi supplier sudah lewat.',
+    ]);
+  });
+
+  test('a group starts a return from Rusak for its supplier, never above what Rusak holds', () => {
+    const [group] = claimGroups(
+      [
+        lot({ movementId: 'a', qty: 2 }),
+        lot({ movementId: 'b', qty: 2 }),
+        lot({ movementId: 'c', itemId: 'it-2', itemName: 'Baterai Vivo Y12', rusak: 1, onHand: 0 }),
+      ],
+      NOW,
+    );
     expect(claimDraft(group!)).toEqual({
       supplierId: 'sup-1',
       reason: 'Klaim garansi',
@@ -121,7 +155,7 @@ describe('the message to the supplier', () => {
       ].join('\n'),
     );
     const sent = returnMessage(row, { courier: 'JNE', resi: 'JP4471029385' }, null);
-    expect(sent).toContain('Kurir: JNE\nNo. resi: JP4471029385');
+    expect(sent).toContain('Kurir: JNE\nNomor resi: JP4471029385');
     expect(sent.endsWith('Terima kasih.')).toBe(true);
   });
 

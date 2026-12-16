@@ -1328,9 +1328,9 @@
     },
     "commissionOverpaid": {
       "title": "Lebih bayar komisi",
-      "value": "Lebih {amount}",
+      "value": "Lebih\u00a0{amount}",
       "settled": "Sudah sesuai",
-      "paid": "Komisi dibayar {amount} · Gaji {month}",
+      "paid": "Komisi dibayar {amount}\u00a0· Gaji {month}",
       "note": "Kelebihannya dipotong dari gaji berikutnya.",
       "someone": "Karyawan"
     },
@@ -1368,7 +1368,7 @@
       "overLimit": "Melebihi batas bon {limit}"
     },
     "claimSoon": {
-      "title": "Klaim hampir lewat"
+      "title": "Klaim garansi supplier"
     },
     "unanswered": {
       "title": "Retur belum dijawab"

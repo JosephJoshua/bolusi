@@ -1328,9 +1328,9 @@
     },
     "commissionOverpaid": {
       "title": "Commission paid over",
-      "value": "Over {amount}",
+      "value": "Over\u00a0{amount}",
       "settled": "Back in order",
-      "paid": "Commission paid {amount} · {month} pay",
+      "paid": "Commission paid {amount}\u00a0· {month} pay",
       "note": "The excess comes off the next pay.",
       "someone": "Employee"
     },
@@ -1368,7 +1368,7 @@
       "overLimit": "Above the bon limit of {limit}"
     },
     "claimSoon": {
-      "title": "Claims about to expire"
+      "title": "Supplier warranty claims"
     },
     "unanswered": {
       "title": "Returns not answered"

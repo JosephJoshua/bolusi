@@ -102,13 +102,11 @@ export interface MoveRusakForm {
   /** Stock and Rusak once the move is saved, said under the number as it changes. */
   readonly caption: string;
   readonly dirty: boolean;
-  /** A save was tried without the reason every move needs. */
-  readonly noteMissing: boolean;
   /** Into Rusak only: whose fault the damage is; null until picked, and null for a move back. */
   readonly cause: RusakCause | null;
   readonly setCause: (cause: RusakCause) => void;
-  /** A save into Rusak was tried with no cause picked. */
-  readonly causeMissing: boolean;
+  /** What still stops the save, said in one line beside its button; null when it can go. */
+  readonly problem: string | null;
   readonly save: () => void;
 }
 
@@ -118,19 +116,19 @@ export function useMoveRusak(part: ItemRow, move: RusakMove, onDone: () => void)
   const runner = useActionRunner();
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
-  const [noNote, setNoNote] = useState(false);
   const [cause, setCause] = useState<RusakCause | null>(null);
-  const [noCause, setNoCause] = useState(false);
   const max = Math.max(1, move === 'toRusak' ? part.onHand : part.rusak);
   const sign = move === 'toRusak' ? 1 : -1;
+  // The cause first: it is the first thing asked.
+  const problem =
+    move === 'toRusak' && cause === null
+      ? ti('inventory.rusak.causeHint')
+      : note.trim() === ''
+        ? ti('inventory.rusak.reasonMissing')
+        : null;
 
   const save = (): void => {
-    const causeMissing = move === 'toRusak' && cause === null;
-    if (note.trim() === '' || causeMissing) {
-      setNoNote(note.trim() === '');
-      setNoCause(causeMissing);
-      return;
-    }
+    if (problem !== null) return;
     void runner
       .run(() =>
         move === 'toRusak' && cause !== null
@@ -148,22 +146,15 @@ export function useMoveRusak(part: ItemRow, move: RusakMove, onDone: () => void)
     setQty,
     max,
     note,
-    setNote: (next) => {
-      setNote(next);
-      setNoNote(false);
-    },
+    setNote,
     caption: ti('inventory.rusak.after', {
       stock: part.onHand - sign * qty,
       rusak: part.rusak + sign * qty,
     }),
     dirty: qty !== 1 || note !== '' || cause !== null,
-    noteMissing: noNote,
     cause,
-    setCause: (next) => {
-      setCause(next);
-      setNoCause(false);
-    },
-    causeMissing: noCause,
+    setCause,
+    problem,
     save,
   };
 }

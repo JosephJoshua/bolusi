@@ -15,6 +15,7 @@ import {
   Banner,
   Button,
   ButtonRow,
+  Chip,
   ConfirmSheet,
   EmptyState,
   Fact,
@@ -729,7 +730,15 @@ function LineText({
           </Text>
         )}
       </View>
-      {line.note === null ? null : (
+      {line.note === null ? null : line.noteChip !== undefined ? (
+        <View style={styles.noteChip}>
+          <Chip
+            label={line.note}
+            icon={line.noteChip === 'danger' ? 'warning' : 'clock'}
+            tone={line.noteChip}
+          />
+        </View>
+      ) : (
         <Text style={[styles.note, line.noteWarns === true && styles.noteWarns]}>{line.note}</Text>
       )}
       {context === '' ? null : <Text style={styles.meta}>{context}</Text>}
@@ -989,6 +998,7 @@ const styles = StyleSheet.create({
   note: { ...type.bodySm, color: color.text },
   onlyLists: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   noteWarns: { color: color.warning, fontWeight: '600' },
+  noteChip: { flexDirection: 'row', marginTop: space.xs },
   meta: { ...type.caption, color: color.textMuted },
   // "Lihat semua" on the rows' left edge (past the button's own padding), "Tandai semua" at the
   // right end, so the two read as different kinds of step.

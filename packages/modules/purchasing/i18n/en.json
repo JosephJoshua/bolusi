@@ -277,8 +277,7 @@
     "archiveTitle": "Archive {name}?",
     "archiveMessage": "The supplier can no longer be picked for new orders. Order history is kept.",
     "restore": "Make active again",
-    "warranty": "Supplier warranty",
-    "warrantyUnit": "days",
+    "warranty": "Warranty length (days)",
     "warrantyNone": "None",
     "warrantyDays": "{count}-day warranty",
     "warrantyTooLong": "At most {max} days."
@@ -650,10 +649,14 @@
     "unknownSupplier": "Supplier not known",
     "unknownHint": "Pick the supplier when making the return.",
     "send": "Make return",
+    "all": "See all",
+    "lateAll": "The supplier’s warranty has passed.",
+    "lateSome": "The warranty on some parts has passed.",
     "reason": "Warranty claim",
     "chip": {
       "left": "{count} days left",
-      "today": "Last day",
+      "today": "Last day today",
+      "tomorrow": "Last day tomorrow",
       "late": "Past warranty",
       "until": "Until {date}"
     },
@@ -680,7 +683,7 @@
       "greeting": "Hello {supplier}, we are sending return {number}:",
       "reason": "Reason: {reason}",
       "courier": "Courier: {courier}",
-      "resi": "Tracking no.: {resi}"
+      "resi": "Tracking number: {resi}"
     },
     "whatsapp": "Send on WhatsApp",
     "copy": "Copy message"
@@ -691,10 +694,10 @@
     "edit": "Change",
     "none": "No courier or tracking number yet.",
     "courier": "Courier",
-    "resi": "Tracking no.",
+    "resi": "Tracking number",
     "photo": "Photo of the receipt",
-    "photoTake": "Take photo",
-    "photoRetake": "Retake",
+    "photoTake": "Take receipt photo",
+    "photoRetake": "Retake receipt photo",
     "cost": "Return shipping",
     "costHint": "Fill in when shipping is paid from a drawer.",
     "drawer": "Paid from",
@@ -706,7 +709,6 @@
     "paidFrom": "Paid from the drawer",
     "aboveLimit": "Above today’s drawer limit. Record this shipping in Kas.",
     "mainDrawer": "Main drawer",
-    "paid": "Return shipping {amount}",
     "resiPhotoOpen": "View receipt photo"
   },
   "attention": {

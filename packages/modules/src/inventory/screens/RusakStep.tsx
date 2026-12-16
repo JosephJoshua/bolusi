@@ -53,6 +53,8 @@ export function RusakStep({
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti(`inventory.rusak.${move}.save`)}
       onPrimary={form.save}
+      primaryDisabled={form.problem !== null}
+      primaryHint={form.problem ?? undefined}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
@@ -67,7 +69,6 @@ export function RusakStep({
           <RusakCausePicker
             value={form.cause}
             onChange={form.setCause}
-            missing={form.causeMissing}
             testID={`${testID}.cause`}
           />
         ) : null}
@@ -86,7 +87,6 @@ export function RusakStep({
           label={ti('inventory.rusak.reason')}
           value={form.note}
           onChangeText={form.setNote}
-          errorMessage={form.noteMissing ? ti('inventory.rusak.reasonMissing') : undefined}
           maxLength={MAX_NOTE}
           multiline
           testID={`${testID}.note`}

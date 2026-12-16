@@ -439,15 +439,12 @@ export function RusakDialog({ part, move, onClose, onDone }: RusakDialogProps): 
       onClose={onClose}
       submitLabel={ti(`inventory.rusak.${move}.save`)}
       onSubmit={form.save}
+      submitDisabled={form.problem !== null}
+      hint={form.problem}
       testId={testId}
     >
       {move === 'toRusak' ? (
-        <RusakCausePicker
-          value={form.cause}
-          onChange={form.setCause}
-          missing={form.causeMissing}
-          testId={`${testId}.cause`}
-        />
+        <RusakCausePicker value={form.cause} onChange={form.setCause} testId={`${testId}.cause`} />
       ) : null}
       <QtyField
         label={ti('inventory.rusak.qty')}
@@ -463,7 +460,6 @@ export function RusakDialog({ part, move, onClose, onDone }: RusakDialogProps): 
         label={ti('inventory.rusak.reason')}
         value={form.note}
         onChange={(event) => form.setNote(event.target.value)}
-        error={form.noteMissing ? ti('inventory.rusak.reasonMissing') : undefined}
         maxLength={MAX_NOTE}
         rows={2}
         data-testid={`${testId}.note`}

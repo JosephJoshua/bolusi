@@ -477,7 +477,6 @@ export function SupplierDialog({
             onChange={(event) => warranty.setText(event.target.value)}
             inputMode="numeric"
             placeholder={tp('purchasing.supplier.warrantyNone')}
-            suffix={tp('purchasing.supplier.warrantyUnit')}
             error={
               warranty.invalid
                 ? tp('purchasing.supplier.warrantyTooLong', { max: MAX_WARRANTY_DAYS })

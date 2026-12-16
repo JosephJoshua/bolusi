@@ -55,7 +55,7 @@ import { ReceiveStep } from './ReceiveStep.js';
 import { SupplierRefundStep } from './RefundStep.js';
 import { SupplierForm, SupplierPickStep } from './SupplierScreens.js';
 import { SupplierPage } from './SupplierPage.js';
-import { ClaimGroupScreen, ShippingStep } from './ClaimScreens.js';
+import { ClaimGroupScreen, ClaimListScreen, ShippingStep } from './ClaimScreens.js';
 import { ReturnDetail, ReturnForm, SettleReturnStep, VoidCreditStep } from './ReturnScreens.js';
 import type { ReturnShippingRow } from '../claims/queries.js';
 import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
@@ -126,7 +126,10 @@ type View =
   | { readonly kind: 'returnPick' }
   | { readonly kind: 'returnSupplier' }
   | { readonly kind: 'returnSupplierForm' }
-  | { readonly kind: 'claims'; readonly groupKey: string }
+  /** Every supplier with parts ready to claim ("Lihat semua"). */
+  | { readonly kind: 'claimList' }
+  /** One supplier's parts; `fromAll` when opened from the whole list, where back returns. */
+  | { readonly kind: 'claims'; readonly groupKey: string; readonly fromAll?: boolean }
   | {
       readonly kind: 'returnShipping';
       readonly row: ReturnDetailRow;
@@ -285,6 +288,7 @@ export function PurchasingSurface({
     view.kind === 'bill' ||
     view.kind === 'return' ||
     view.kind === 'claims' ||
+    view.kind === 'claimList' ||
     view.kind === 'gudang' ||
     view.kind === 'supplierPage';
   const split = useListDetailSplit() && beside;
@@ -310,7 +314,11 @@ export function PurchasingSurface({
           return;
         case 'gudang':
         case 'restock':
+        case 'claimList':
           setView({ kind: 'list' });
+          return;
+        case 'claims':
+          setView(view.fromAll === true ? { kind: 'claimList' } : { kind: 'list' });
           return;
         case 'gudangPay':
         case 'gudangVoid':
@@ -492,6 +500,10 @@ export function PurchasingSurface({
         setFromSupplier(null);
         if (groupKey !== openId) setView({ kind: 'claims', groupKey });
       }}
+      onOpenAllClaims={() => {
+        setFromSupplier(null);
+        setView({ kind: 'claimList' });
+      }}
       selectedId={split ? openId : null}
     />
   );
@@ -574,12 +586,19 @@ export function PurchasingSurface({
         chrome={paneChrome}
         hideBack={split}
         groupKey={view.groupKey}
-        onBack={leaveRecord}
+        onBack={() => setView(view.fromAll === true ? { kind: 'claimList' } : { kind: 'list' })}
         onMakeReturn={(draft) => {
           setReturnDraft(draft);
           setView({ kind: 'returnForm' });
         }}
         openRecord={openRecord}
+      />
+    ) : view.kind === 'claimList' ? (
+      <ClaimListScreen
+        chrome={paneChrome}
+        hideBack={split}
+        onBack={() => setView({ kind: 'list' })}
+        onOpen={(groupKey) => setView({ kind: 'claims', groupKey, fromAll: true })}
       />
     ) : view.kind === 'supplierPage' ? (
       <SupplierPage
@@ -641,6 +660,7 @@ export function PurchasingSurface({
       case 'bill':
       case 'return':
       case 'claims':
+      case 'claimList':
       case 'gudang':
       case 'supplierPage':
         return null;

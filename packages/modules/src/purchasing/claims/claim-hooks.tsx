@@ -21,8 +21,10 @@ import type { ReturnShippingRow, ShippingDrawerRow } from './queries.js';
 
 /** The lots ready to claim, by supplier. */
 export function useClaimable(): QueryState<readonly ClaimGroup[]> {
+  // The day the list is read on: what is past its warranty goes last.
+  const [now] = useState(() => Date.now());
   return usePurchasingQuery(
-    async (rt) => claimGroups((await rt.query('claimable', {})).rows),
+    async (rt) => claimGroups((await rt.query('claimable', {})).rows, now),
     'claimable',
   );
 }

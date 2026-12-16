@@ -377,11 +377,9 @@ export function ReturnDetail({
               testID={`${testID}.stage`}
             />
           </View>
+          <Text style={styles.meta}>{row.returnNumber}</Text>
           <Text style={styles.meta}>
-            {wholeParts([
-              row.returnNumber,
-              tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) }),
-            ])}
+            {tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) })}
           </Text>
           <Text style={styles.note}>
             {tp('purchasing.return.reasonLine', { reason: row.reason })}

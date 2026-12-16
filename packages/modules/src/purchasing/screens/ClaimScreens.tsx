@@ -1,11 +1,12 @@
 /**
- * Supplier claims on the phone: the suppliers with parts ready to claim above the returns, one
- * supplier's lots with their proof and the step that makes the return, a return's shipping on its
- * page, and the step that notes its courier, resi and shipping cost. The rules live in
- * claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
+ * Supplier claims on the phone: the suppliers with parts ready to claim above the returns (two at
+ * most, the rest a tap away), one supplier's lots with their proof and the step that makes the
+ * return, a return's shipping on its page, and the step that notes its courier, resi and shipping
+ * cost. The rules live in claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
  */
-import { formatDay, formatDayInText, formatMoney, t } from '@bolusi/i18n';
+import { formatDay, formatDayInText, t } from '@bolusi/i18n';
 import {
+  AmountRow,
   AppShell,
   Button,
   Card,
@@ -16,19 +17,22 @@ import {
   Icon,
   InlineAction,
   PhotoSlot,
+  Rows,
   SegmentedControl,
   Sheet,
   Text,
   TextButton,
   TextInput,
-  TileGrid,
+  ValueText,
   color,
   size,
   space,
+  numeric,
+  touch,
   type,
 } from '@bolusi/ui';
 import { useState } from 'react';
-import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import type { RecordOpener } from '../../screen-kit/index.js';
 import { recordPress } from '../../screen-kit/record-opener.js';
@@ -51,6 +55,7 @@ import {
 import {
   claimChip,
   claimDraft,
+  claimLateNote,
   claimSourceLine,
   returnMessage,
   returnMessageUrl,
@@ -59,7 +64,7 @@ import {
 import type { ClaimLotRow, ReturnShippingRow } from '../claims/queries.js';
 import { sendsReturns } from '../constants.js';
 import { tp } from '../i18n.js';
-import { wholeParts } from '../payments/pay-form.js';
+import { digitsText } from '../../money/payment-entry.js';
 import type { ReturnDetailRow } from '../returns/queries.js';
 import type { ReturnDraft } from '../returns/return-form.js';
 import { useOrderStoreName, usePurchasingRuntime } from '../runtime.js';
@@ -77,42 +82,173 @@ function partNames(group: ClaimGroup): string {
 
 // ── the suppliers with something to claim ──────────────────────────────────────────────────────
 
+/** As many suppliers as sit above the returns; the rest are behind "Lihat semua". */
+const SHOWN_ABOVE_RETURNS = 2;
+
 /**
- * "Siap diklaim" above the returns: one row a supplier, the soonest deadline on its chip. Nothing
+ * One supplier in the short list above the returns: its name with how many pieces, and its
+ * soonest deadline on a chip under it.
+ */
+function ClaimGroupLine({
+  group,
+  now,
+  selected,
+  onPress,
+  testID,
+}: {
+  readonly group: ClaimGroup;
+  readonly now: number;
+  readonly selected: boolean;
+  readonly onPress: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const chip = claimChip(group.lots[0]!, now);
+  const pieces = tp('purchasing.claim.pieces', { count: group.pieces });
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={[groupTitle(group), pieces, chip?.label ?? null]
+        .filter((part) => part !== null)
+        .join(', ')}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      android_ripple={{ color: color.surfaceAlt }}
+      style={({ pressed }) => [
+        styles.groupLine,
+        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
+      ]}
+    >
+      <View style={styles.groupTop}>
+        <ValueText lines={2} style={styles.groupName}>
+          {groupTitle(group)}
+        </ValueText>
+        <Text style={styles.groupPieces}>{pieces}</Text>
+      </View>
+      {chip === null ? null : (
+        <View style={styles.chipLine}>
+          <Chip label={chip.label} icon={CHIP_ICON[chip.tone]} tone={chip.tone} />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * "Siap diklaim" above the returns: the two suppliers to claim from first, each a line with its
+ * soonest deadline, and "Lihat semua" for the rest, so the returns stay in sight under it. Nothing
  * is drawn while there is nothing to claim.
  */
-export function ClaimGroupRows({
+export function ClaimsSection({
   onOpen,
+  onOpenAll,
   selectedKey,
   testID,
 }: {
   readonly onOpen: (key: string) => void;
+  /** Opens every supplier with something to claim. */
+  readonly onOpenAll: () => void;
   readonly selectedKey: string | null;
   readonly testID: string;
 }): React.JSX.Element | null {
   const query = useClaimable();
   const [now] = useState(() => Date.now());
   if (query.status !== 'ready' || query.data.length === 0) return null;
+  const groups = query.data;
   return (
     <View testID={testID}>
-      <Text style={styles.heading}>{tp('purchasing.view.claims')}</Text>
-      {query.data.map((group) => {
-        const chip = claimChip(group.lots[0]!, now);
-        return (
-          <RecordRow
-            key={group.key}
-            title={groupTitle(group)}
-            chip={chip === null ? null : { ...chip, icon: CHIP_ICON[chip.tone] }}
-            details={tp('purchasing.claim.pieces', { count: group.pieces })}
-            meta={partNames(group)}
-            selected={group.key === selectedKey}
-            onPress={() => onOpen(group.key)}
-            testID={`${testID}.${group.key}`}
-          />
-        );
-      })}
-      <Text style={styles.heading}>{tp('purchasing.view.returns')}</Text>
+      <Section
+        title={tp('purchasing.view.claims')}
+        count={groups.length}
+        first
+        action={
+          groups.length > SHOWN_ABOVE_RETURNS ? (
+            <TextButton
+              label={tp('purchasing.claim.all')}
+              onPress={onOpenAll}
+              testID={`${testID}.all`}
+            />
+          ) : undefined
+        }
+      >
+        <Rows>
+          {groups.slice(0, SHOWN_ABOVE_RETURNS).map((group) => (
+            <ClaimGroupLine
+              key={group.key}
+              group={group}
+              now={now}
+              selected={group.key === selectedKey}
+              onPress={() => onOpen(group.key)}
+              testID={`${testID}.${group.key}`}
+            />
+          ))}
+        </Rows>
+      </Section>
+      {/* The returns already sent follow under their own title. */}
+      <Section title={tp('purchasing.view.returns')}>{null}</Section>
     </View>
+  );
+}
+
+export interface ClaimListScreenProps {
+  readonly chrome: ScreenChrome;
+  readonly onBack: () => void;
+  readonly onOpen: (groupKey: string) => void;
+  readonly hideBack?: boolean | undefined;
+  readonly testID?: string | undefined;
+}
+
+/** "Lihat semua": every supplier with something to claim, each with its parts by name. */
+export function ClaimListScreen({
+  chrome,
+  onBack,
+  onOpen,
+  hideBack = false,
+  testID = 'purchasing.claimList',
+}: ClaimListScreenProps): React.JSX.Element {
+  const query = useClaimable();
+  const [now] = useState(() => Date.now());
+  return (
+    <AppShell
+      scrollable
+      title={tp('purchasing.view.claims')}
+      titleVariant="detail"
+      onBack={hideBack ? undefined : onBack}
+      backLabel={t('core.action.back')}
+      syncChip={chrome.syncChip}
+      avatar={chrome.avatar}
+      testID={testID}
+    >
+      <QueryView query={query} onBack={onBack} onRetry={() => undefined} testID={testID}>
+        {(groups) =>
+          groups.length === 0 ? (
+            <EmptyState
+              title={tp('purchasing.claim.empty')}
+              hint={tp('purchasing.claim.emptyHint')}
+              testID={`${testID}.empty`}
+            />
+          ) : (
+            <Rows testID={`${testID}.rows`}>
+              {groups.map((group) => {
+                const chip = claimChip(group.lots[0]!, now);
+                return (
+                  <RecordRow
+                    key={group.key}
+                    title={groupTitle(group)}
+                    chip={chip === null ? null : { ...chip, icon: CHIP_ICON[chip.tone] }}
+                    details={tp('purchasing.claim.pieces', { count: group.pieces })}
+                    meta={partNames(group)}
+                    selected={false}
+                    onPress={() => onOpen(group.key)}
+                    testID={`${testID}.${group.key}`}
+                  />
+                );
+              })}
+            </Rows>
+          )
+        }
+      </QueryView>
+    </AppShell>
   );
 }
 
@@ -146,6 +282,7 @@ export function ClaimGroupScreen({
   const [opened, setOpened] = useState<ClaimLotRow | null>(null);
   const group =
     query.status === 'ready' ? query.data.find((row) => row.key === groupKey) : undefined;
+  const lateNote = group === undefined ? null : claimLateNote(group);
   return (
     <AppShell
       scrollable
@@ -157,11 +294,19 @@ export function ClaimGroupScreen({
       avatar={chrome.avatar}
       bottomAction={
         group !== undefined && sendsReturns(runtime) ? (
-          <Button
-            label={tp('purchasing.claim.send')}
-            onPress={() => onMakeReturn(claimDraft(group))}
-            testID={`${testID}.send`}
-          />
+          <View>
+            {/* One line over the button: the supplier may refuse what is past its warranty. */}
+            {lateNote === null ? null : (
+              <Text style={styles.lateNote} testID={`${testID}.late`}>
+                {lateNote}
+              </Text>
+            )}
+            <Button
+              label={tp('purchasing.claim.send')}
+              onPress={() => onMakeReturn(claimDraft(group))}
+              testID={`${testID}.send`}
+            />
+          </View>
         ) : undefined
       }
       overlay={
@@ -195,7 +340,7 @@ export function ClaimGroupScreen({
                     : tp('purchasing.claim.pieces', { count: group.pieces })}
                 </Text>
               </Card>
-              <View style={styles.lots}>
+              <Rows style={styles.lots}>
                 {group.lots.map((lot) => {
                   const chip = claimChip(lot, now);
                   return (
@@ -203,21 +348,22 @@ export function ClaimGroupScreen({
                       key={lot.movementId}
                       title={lot.itemName}
                       chip={chip === null ? null : { ...chip, icon: CHIP_ICON[chip.tone] }}
-                      details={wholeParts([
-                        tp('purchasing.claim.pieces', { count: lot.qty }),
-                        lot.note,
-                      ])}
-                      meta={wholeParts([
+                      details={[tp('purchasing.claim.pieces', { count: lot.qty }), lot.note]
+                        .filter((line) => line !== null)
+                        .join('\n')}
+                      meta={[
                         claimSourceLine(lot),
                         tp('purchasing.claim.into', { date: formatDayInText(lot.at) }),
-                      ])}
+                      ]
+                        .filter((line) => line !== null)
+                        .join('\n')}
                       selected={false}
                       onPress={() => setOpened(lot)}
                       testID={`${testID}.lot.${lot.movementId}`}
                     />
                   );
                 })}
-              </View>
+              </Rows>
             </View>
           )
         }
@@ -350,50 +496,65 @@ export function ReturnShippingSection({
   };
 
   return (
-    <Section title={tp('purchasing.shipping.title')} testID={testID}>
-      <InlineAction
-        action={
-          sends && shippingEditable(row, shipping) ? (
-            <TextButton
-              label={tp(noted ? 'purchasing.shipping.edit' : 'purchasing.shipping.add')}
-              onPress={() => onEdit(shipping)}
-              testID={`${testID}.edit`}
-            />
-          ) : null
-        }
-      >
-        {noted ? (
-          <View>
-            <Text style={styles.lineName} testID={`${testID}.travel`}>
-              {wholeParts([shipping.courier, shipping.resi]) || tp('purchasing.shipping.photo')}
-            </Text>
-            {shipping.photo === null ? null : (
-              <View style={styles.photoLine}>
-                <Icon name="attachment" size={size.iconInline} color={color.textMuted} />
-                <Text style={styles.meta}>{tp('purchasing.shipping.photo')}</Text>
-              </View>
-            )}
-          </View>
-        ) : (
-          <Text style={styles.meta}>{tp('purchasing.shipping.none')}</Text>
-        )}
-      </InlineAction>
-      {shipping.paid === null ? null : (
-        <Text style={styles.paid} testID={`${testID}.paid`}>
-          {tp('purchasing.shipping.paid', { amount: formatMoney(shipping.paid.amount) })}
-        </Text>
-      )}
-      {sends && returnMessageOffered(row) ? (
-        <View style={styles.whatsapp}>
-          <Button
+    <Section
+      title={tp('purchasing.shipping.title')}
+      action={
+        sends && returnMessageOffered(row) ? (
+          <TextButton
             label={tp('purchasing.claim.whatsapp')}
-            variant="secondary"
             onPress={send}
-            fill
             testID={`${testID}.whatsapp`}
           />
+        ) : undefined
+      }
+      testID={testID}
+    >
+      <Rows>
+        <View style={styles.travel}>
+          <InlineAction
+            action={
+              sends && shippingEditable(row, shipping) ? (
+                <TextButton
+                  label={tp(noted ? 'purchasing.shipping.edit' : 'purchasing.shipping.add')}
+                  onPress={() => onEdit(shipping)}
+                  edge="end"
+                  testID={`${testID}.edit`}
+                />
+              ) : null
+            }
+          >
+            {noted ? (
+              // The courier, then the resi under it: two facts, no dot to dangle at a line's end.
+              <View testID={`${testID}.travel`}>
+                {shipping.courier === null ? null : (
+                  <Text style={styles.lineName}>{shipping.courier}</Text>
+                )}
+                {shipping.resi === null ? null : (
+                  <Text style={shipping.courier === null ? styles.lineName : styles.resi}>
+                    {shipping.resi}
+                  </Text>
+                )}
+                {shipping.photo === null ? null : (
+                  <View style={styles.photoLine}>
+                    <Icon name="attachment" size={size.iconInline} color={color.textMuted} />
+                    <Text style={styles.meta}>{tp('purchasing.shipping.photo')}</Text>
+                  </View>
+                )}
+              </View>
+            ) : (
+              <Text style={styles.meta}>{tp('purchasing.shipping.none')}</Text>
+            )}
+          </InlineAction>
         </View>
-      ) : null}
+        {shipping.paid === null ? null : (
+          <AmountRow
+            label={tp('purchasing.shipping.cost')}
+            detail={tp('purchasing.shipping.paidFrom')}
+            value={shipping.paid.amount}
+            testID={`${testID}.paid`}
+          />
+        )}
+      </Rows>
     </Section>
   );
 }
@@ -419,6 +580,7 @@ export function ShippingStep({
 }: ShippingStepProps): React.JSX.Element {
   const form = useShippingForm(row, shipping, onDone);
   const { cost } = form;
+  const needPhoto = tp('purchasing.shipping.needPhoto');
   return (
     <FlowScreen
       chrome={chrome}
@@ -458,25 +620,31 @@ export function ShippingStep({
           </>
         ) : null}
         {form.takePhoto === null || (!form.tracks && cost === null) ? null : (
-          <TileGrid min={2} testID={`${testID}.photoTiles`}>
-            <PhotoSlot
-              label={tp('purchasing.shipping.photo')}
-              actionLabel={tp(
-                form.photo === null
-                  ? 'purchasing.shipping.photoTake'
-                  : 'purchasing.shipping.photoRetake',
-              )}
-              image={form.photo === null ? null : <View style={styles.photoTaken} />}
-              onPress={form.takePhoto}
-              testID={`${testID}.photo`}
-            />
-          </TileGrid>
+          // A thumbnail, with what it proves beside it, so the cost under it stays in sight.
+          <View style={styles.photoRow}>
+            <View style={styles.photoTile}>
+              <PhotoSlot
+                label={tp('purchasing.shipping.photo')}
+                actionLabel={tp(
+                  form.photo === null
+                    ? 'purchasing.shipping.photoTake'
+                    : 'purchasing.shipping.photoRetake',
+                )}
+                image={form.photo === null ? null : <View style={styles.photoTaken} />}
+                onPress={form.takePhoto}
+                testID={`${testID}.photo`}
+              />
+            </View>
+            {cost === null || form.photo !== null || form.problem === needPhoto ? null : (
+              <Text style={styles.photoHint}>{needPhoto}</Text>
+            )}
+          </View>
         )}
         {cost === null ? null : (
           <View style={styles.cost}>
             <TextInput
               label={tp('purchasing.shipping.cost')}
-              value={cost.text}
+              value={digitsText(cost.text)}
               onChangeText={cost.setText}
               keyboardType="number-pad"
               prefix={tp('purchasing.desk.currency')}
@@ -500,9 +668,12 @@ export function ShippingStep({
           </View>
         )}
         {shipping.paid === null ? null : (
-          <Text style={styles.paid} testID={`${testID}.paid`}>
-            {tp('purchasing.shipping.paid', { amount: formatMoney(shipping.paid.amount) })}
-          </Text>
+          <AmountRow
+            label={tp('purchasing.shipping.cost')}
+            detail={tp('purchasing.shipping.paidFrom')}
+            value={shipping.paid.amount}
+            testID={`${testID}.paid`}
+          />
         )}
       </View>
     </FlowScreen>
@@ -510,13 +681,17 @@ export function ShippingStep({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    ...type.caption,
-    fontWeight: '600',
-    color: color.textMuted,
-    marginTop: space.md,
-    marginBottom: space.xs,
+  groupLine: {
+    minHeight: touch.rowMin,
+    marginHorizontal: -space.lg,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    gap: space.xs,
   },
+  groupTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  groupName: { ...type.bodyBold, color: color.text, flex: 1 },
+  groupPieces: { ...type.bodySm, ...numeric, color: color.text },
+  lateNote: { ...type.bodySm, color: color.danger, marginBottom: space.sm, textAlign: 'center' },
   supplier: { ...type.heading, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted },
   note: { ...type.body, color: color.text },
@@ -524,10 +699,14 @@ const styles = StyleSheet.create({
   sheet: { gap: space.md },
   chipLine: { flexDirection: 'row' },
   photoLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
+  travel: { paddingBottom: space.md },
   lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
-  paid: { ...type.bodySm, color: color.text, marginTop: space.sm },
-  whatsapp: { marginTop: space.md },
+  resi: { ...type.bodySm, color: color.text },
   fields: { gap: space.lg, marginTop: space.lg },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  // About a third of a phone's row: a thumbnail, as photos are everywhere else.
+  photoTile: { flexBasis: '30%', flexGrow: 0, flexShrink: 0 },
+  photoHint: { ...type.bodySm, color: color.textMuted, flex: 1 },
   cost: { gap: space.xs },
   drawers: { gap: space.xs, marginTop: space.sm },
   hint: { ...type.caption, color: color.textMuted },

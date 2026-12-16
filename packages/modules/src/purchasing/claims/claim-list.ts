@@ -18,34 +18,72 @@ export interface ClaimGroup {
   readonly supplierId: string | null;
   readonly supplierName: string | null;
   readonly pieces: number;
-  /** Soonest deadline first, as the query orders them. */
+  /**
+   * The lots still within their warranty first, soonest deadline first, then those with no
+   * deadline, then those whose warranty has passed. The first is the one the group's chip shows.
+   */
   readonly lots: readonly ClaimLotRow[];
+  /** How many of its lots are past their warranty: the supplier may refuse those. */
+  readonly late: 'none' | 'some' | 'all';
 }
 
-/** The lots by supplier, the supplier whose deadline is soonest first; lots with no supplier last. */
-export function claimGroups(lots: readonly ClaimLotRow[]): ClaimGroup[] {
+/** Where a lot stands in a list: within its warranty (0), no deadline (1), past it (2). */
+function standing(lot: Pick<ClaimLotRow, 'deadline'>, now: number): 0 | 1 | 2 {
+  const urgency = claimUrgency(lot.deadline, now);
+  return urgency === 'late' ? 2 : urgency === 'none' ? 1 : 0;
+}
+
+/**
+ * The lots by supplier. What can still be claimed comes first, the soonest deadline on top; lots
+ * with no supplier follow, and a supplier whose every lot is past its warranty comes last.
+ */
+export function claimGroups(lots: readonly ClaimLotRow[], now: number): ClaimGroup[] {
   const groups = new Map<string, ClaimLotRow[]>();
   for (const lot of lots) {
     const key = lot.supplierId ?? 'unknown';
     groups.set(key, [...(groups.get(key) ?? []), lot]);
   }
+  const last = Number.MAX_SAFE_INTEGER;
+  const byStanding = (a: ClaimLotRow, b: ClaimLotRow): number =>
+    standing(a, now) - standing(b, now) || (a.deadline ?? last) - (b.deadline ?? last);
   return [...groups.entries()]
-    .map(([key, rows]) => ({
-      key,
-      supplierId: rows[0]!.supplierId,
-      supplierName: rows[0]!.supplierName,
-      pieces: rows.reduce((sum, lot) => sum + lot.qty, 0),
-      lots: rows,
-    }))
-    .sort((a, b) => Number(a.supplierId === null) - Number(b.supplierId === null));
+    .map(([key, unordered]): ClaimGroup => {
+      const rows = [...unordered].sort(byStanding);
+      const late = rows.filter((lot) => standing(lot, now) === 2).length;
+      return {
+        key,
+        supplierId: rows[0]!.supplierId,
+        supplierName: rows[0]!.supplierName,
+        pieces: rows.reduce((sum, lot) => sum + lot.qty, 0),
+        lots: rows,
+        late: late === 0 ? 'none' : late === rows.length ? 'all' : 'some',
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.late === 'all') - Number(b.late === 'all') ||
+        Number(a.supplierId === null) - Number(b.supplierId === null) ||
+        byStanding(a.lots[0]!, b.lots[0]!),
+    );
+}
+
+/** What a return made from the group should know first: its warranty has passed; null when none has. */
+export function claimLateNote(group: Pick<ClaimGroup, 'late'>): string | null {
+  return group.late === 'none'
+    ? null
+    : tp(group.late === 'all' ? 'purchasing.claim.lateAll' : 'purchasing.claim.lateSome');
 }
 
 const CHIP_TONE = { ok: 'neutral', soon: 'warning', late: 'danger' } as const;
 
+/** Past this many days a deadline is said as its day ("Sampai 14 Agu"), not counted. */
+const COUNTED_DAYS = 7;
+
 /**
- * A lot's deadline as its chip says it: how long is left in warning colour from two days out, red
- * once it has passed (the lot can still be sent), the date while there is time, and nothing when
- * the supplier gives no days.
+ * A lot's deadline as its chip says it, the way people say a day: "Hari ini terakhir", "Besok
+ * terakhir", "4 hari lagi", and the day itself when it is further off. In warning colour from two
+ * days out, red once it has passed (the lot can still be sent), and nothing when the supplier
+ * gives no days.
  */
 export function claimChip(
   lot: Pick<ClaimLotRow, 'deadline'>,
@@ -57,11 +95,13 @@ export function claimChip(
   const label =
     urgency === 'late'
       ? tp('purchasing.claim.chip.late')
-      : urgency === 'ok'
-        ? tp('purchasing.claim.chip.until', { date: formatDayInText(lot.deadline) })
-        : left <= 0
-          ? tp('purchasing.claim.chip.today')
-          : tp('purchasing.claim.chip.left', { count: left });
+      : left <= 0
+        ? tp('purchasing.claim.chip.today')
+        : left === 1
+          ? tp('purchasing.claim.chip.tomorrow')
+          : left <= COUNTED_DAYS
+            ? tp('purchasing.claim.chip.left', { count: left })
+            : tp('purchasing.claim.chip.until', { date: formatDayInText(lot.deadline, now) });
   return { label, tone: CHIP_TONE[urgency] };
 }
 
