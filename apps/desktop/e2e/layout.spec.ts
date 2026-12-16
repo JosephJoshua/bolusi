@@ -976,6 +976,24 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .click();
     await expect(page.getByTestId('repair.desk.prices.grid')).toBeVisible();
     await check(`prices-sheet-${size}`);
+    // "Isi dari foto": the shop's own list read from a photo lands as new rows to check.
+    await page.getByTestId('repair.desk.prices.more').click();
+    await page.getByRole('menuitem', { name: 'Isi dari foto' }).click();
+    const listCamera = page.getByTestId('desktop.camera');
+    await listCamera.getByTestId('desktop.camera.shoot').click();
+    await listCamera.getByTestId('desktop.camera.use').click();
+    await expect(listCamera).toBeHidden();
+    await expect(page.getByTestId('repair.desk.prices.read.added')).toContainText(
+      '6 harga dari foto',
+    );
+    await expect(page.getByTestId('repair.desk.prices.grid')).toContainText('Samsung Galaxy A55');
+    // The pointer rests off the sheet, so no row shows its hover controls.
+    await page.mouse.move(0, 0);
+    await check(`prices-read-${size}`);
+    await page.getByTestId('repair.desk.prices.discard').click();
+    await page.getByTestId('repair.desk.prices.discardConfirm.confirm').click();
+    await expect(page.getByTestId('repair.desk.prices.read.added')).toHaveCount(0);
+    await expect(page.getByTestId('repair.desk.prices.discardConfirm')).toBeHidden();
     for (const [place, row] of [
       ['Belanja', 'purchasing.desk.table'],
       ['Kiriman', 'inventory.desk.transfers.table'],

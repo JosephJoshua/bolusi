@@ -194,6 +194,48 @@ export const ReadCountSheetRes = z.object({
 });
 export type ReadCountSheetRes = z.infer<typeof ReadCountSheetRes>;
 
+// ============ POST /v1/ai/read/price-list ============
+/** Read a shop's own repair price list (often handwritten) from a photo uploaded from this store. */
+export const ReadPriceListReq = z.object({ mediaId: z.string().uuid() }).strict();
+
+/** The most one price may be, as a repair line allows. */
+export const PRICE_LIST_MAX_RP = 1_000_000_000;
+
+/**
+ * One price as the paper gives it: a repair, the phones it is for, a part quality when written,
+ * and the price. A table cell is one line, with its row's and column's headings filled in.
+ */
+export const PriceListLine = z
+  .object({
+    /** The repair as written ("LCD", "ganti batre"). */
+    repair: z.string().max(200),
+    /** The phone or phones as written, separated by commas. */
+    phones: z.string().max(500),
+    /** The part quality as written ("ori", "kw", "incell"); null when none is. */
+    grade: z.string().max(100).nullable(),
+    /** The price in whole rupiah; null when it could not be read. */
+    priceRp: z.number().int().min(0).max(PRICE_LIST_MAX_RP).nullable(),
+    /** The price exactly as written ("450", "1,2jt"), to check the rupiah against. */
+    priceText: z.string().max(50),
+    /** False when the line is blurred, crossed out, overwritten or could be read two ways. */
+    sure: z.boolean(),
+    /** Where the line sits down the photo, in thousandths of its height from the top edge. */
+    top: z.number().int().min(0).max(1000).nullable(),
+  })
+  .strict();
+export type PriceListLine = z.infer<typeof PriceListLine>;
+
+export const PriceListReading = z.object({ lines: z.array(PriceListLine).max(1000) }).strict();
+export type PriceListReading = z.infer<typeof PriceListReading>;
+
+/** The reading, and per line whether its price looks like a shop's price (the server's own check). */
+export const ReadPriceListRes = z.object({
+  reading: PriceListReading,
+  /** One per line: false when the price is missing, under Rp 1.000 or not in whole hundreds. */
+  priceChecks: z.array(z.boolean()),
+});
+export type ReadPriceListRes = z.infer<typeof ReadPriceListRes>;
+
 // ============ POST /v1/ai/read/receipt ============
 /** A category the person may file the cost under, as their form offers it. */
 export const ReceiptCategoryChoice = z
