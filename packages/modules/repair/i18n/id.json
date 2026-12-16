@@ -133,6 +133,7 @@
     "reminded": "Dikabari {count} kali",
     "late": "Terlambat {days} hari",
     "remindWaited": "Sudah siap {days} hari",
+    "readyDaysAgo": "{days} hari lalu",
     "remindNth1": "Pengingat pertama",
     "remindNth2": "Pengingat kedua",
     "remindNth3": "Pengingat ketiga"
@@ -144,8 +145,8 @@
     "consequenceFree": "HP dikembalikan tanpa biaya.",
     "noFee": "Tanpa biaya",
     "fee": "Biaya pembatalan",
-    "beforeWork": "Biaya toko sebelum servisan mulai dikerjakan.",
-    "afterWork": "Biaya toko setelah servisan mulai dikerjakan.",
+    "beforeWork": "Biaya toko sebelum HP dikerjakan.",
+    "afterWork": "Biaya toko setelah HP mulai dikerjakan.",
     "changeFee": "Ubah",
     "changeFeeLabel": "Ubah biaya pembatalan",
     "feeInput": "Biaya yang dibayar pelanggan",
@@ -419,7 +420,7 @@
     "beforeHint": "Minimal satu, sebelum HP dibongkar.",
     "beforeShot": "Foto sebelum {n}",
     "beforeTitle": "Foto sebelum dikerjakan",
-    "partsNote": "Sparepart yang dibutuhkan (opsional)",
+    "partsNote": "Catatan (opsional)",
     "repairNote": "Yang diperbaiki (opsional)",
     "awaitedPart": "Sparepart ditunggu",
     "awaitedPartOptional": "Sparepart ditunggu (opsional)",
@@ -1235,7 +1236,7 @@
     "kasDifference": "Selisih kas belum diselesaikan",
     "paidAfterCancel": {
       "title": "Dibayar setelah batal",
-      "note": "Atur biaya pembatalan atau kembalikan uangnya di servisan. Kasir belum dapat mengembalikannya."
+      "note": "Atur biaya pembatalan atau kembalikan uangnya di servisan."
     },
     "countRedone": {
       "title": "Selisih kas berkurang tanpa diselesaikan",
@@ -1299,7 +1300,7 @@
       "value": "Lebih {amount}",
       "settled": "Sudah sesuai",
       "paid": "Bayar kasbon {amount}",
-      "note": "Kembalikan kelebihannya ke karyawan, lalu batalkan pembayaran ini di Gaji.",
+      "note": "Kembalikan kelebihannya, lalu batalkan di Gaji.",
       "someone": "Karyawan"
     },
     "transferLost": {

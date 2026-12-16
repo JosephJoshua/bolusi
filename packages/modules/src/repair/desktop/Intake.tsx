@@ -1331,7 +1331,7 @@ function PriceFields({
   return (
     <div className="flex flex-col gap-6">
       <div data-testid="repair.desk.intake.lines" tabIndex={-1} className="focus:outline-none">
-        <div className="grid grid-cols-[13rem_minmax(0,1fr)_168px_36px] items-center gap-x-3 border-b border-border pb-2 text-small font-semibold text-text-muted">
+        <div className="grid grid-cols-[9.5rem_minmax(0,1fr)_148px_36px] items-center gap-x-3 border-b border-border pb-2 text-small font-semibold text-text-muted">
           <span>{tn('repair.desk.priceKind')}</span>
           <span>{tn('repair.price.description')}</span>
           <span className="text-right">{tn('repair.desk.amountColumn')}</span>
@@ -1342,7 +1342,7 @@ function PriceFields({
             line.description.trim() === '' && line.amount !== 0 ? lineError : undefined;
           return (
             <div key={index} className="border-b border-border py-2">
-              <div className="grid grid-cols-[13rem_minmax(0,1fr)_168px_36px] items-center gap-x-3">
+              <div className="grid grid-cols-[9.5rem_minmax(0,1fr)_148px_36px] items-center gap-x-3">
                 <Segmented
                   label={tn('repair.desk.priceKind')}
                   size="sm"

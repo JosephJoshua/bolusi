@@ -987,6 +987,7 @@ export const REPAIR_KEYS = [
   'repair.board.empty.review',
   'repair.board.reminded',
   'repair.board.remindWaited',
+  'repair.board.readyDaysAgo',
   'repair.board.remindNth1',
   'repair.board.remindNth2',
   'repair.board.remindNth3',
