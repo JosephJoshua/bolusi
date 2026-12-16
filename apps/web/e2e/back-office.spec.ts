@@ -107,8 +107,9 @@ test('Keluar ends the browser’s registration and erases it', async () => {
 test('a browser that keeps no private storage says so instead of opening forever', async ({
   browser,
 }) => {
-  // A private window or an old browser: the core's worker finds no OPFS.
-  const bare = await browser.newContext();
+  // A private window or an old browser: the core's worker finds no OPFS. The app's service worker
+  // stays off so the worker's file is fetched where the test can change it.
+  const bare = await browser.newContext({ serviceWorkers: 'block' });
   await bare.route(/\/assets\/worker-[^/]*\.js$/, async (route) => {
     const response = await route.fetch();
     const body = `delete StorageManager.prototype.getDirectory;\n${await response.text()}`;
