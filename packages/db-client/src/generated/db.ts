@@ -202,7 +202,7 @@ export interface InventoryMinimums {
 
 export interface InventoryMovementOwners {
   itemId: string;
-  movementId: string | null;
+  movementId: string;
   storeId: string;
   supplierId: string | null;
   tenantId: string;
