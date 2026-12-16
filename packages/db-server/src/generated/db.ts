@@ -874,6 +874,21 @@ export interface PayBpjsTerms {
   wage: Int8 | null;
 }
 
+export interface PayLeaves {
+  createdAt: Int8;
+  createdBy: string;
+  fromDay: string;
+  id: string;
+  kind: string;
+  note: string | null;
+  storeId: string;
+  tenantId: string;
+  toDay: string;
+  userId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+}
+
 export interface PayPayouts {
   account: string;
   bpjs: Generated<Int8>;
@@ -2040,6 +2055,7 @@ export interface DB {
   payAttendance: PayAttendance;
   payBpjsSettings: PayBpjsSettings;
   payBpjsTerms: PayBpjsTerms;
+  payLeaves: PayLeaves;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
   payStoreAttendance: PayStoreAttendance;

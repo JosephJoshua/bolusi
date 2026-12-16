@@ -49,7 +49,7 @@ class Refused extends Error {
   }
 }
 
-/** The next number of the tenant's chat counter, held until the transaction ends (0140_chat.ts). */
+/** The next number of the tenant's chat counter, held until the transaction ends (0141_chat.ts). */
 async function nextSeq(db: TenantDb, tenantId: string): Promise<number> {
   const row = await db
     .insertInto('chatFeeds')

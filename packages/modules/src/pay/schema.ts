@@ -204,6 +204,24 @@ export interface PayStoreAttendanceTable {
   setAt: number;
 }
 
+/** One leave ("Cuti", "Izin", "Sakit", "Libur") of one person at a store. Keyed by its own id. */
+export interface PayLeavesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** `cuti`, `izin`, `sakit` or `libur` (attendance.ts). */
+  kind: string;
+  /** Its first and last store day, `2026-12-16`: compared as text. */
+  fromDay: string;
+  toDay: string;
+  note: string | null;
+  createdBy: string;
+  createdAt: number;
+  voidedBy: string | null;
+  voidedAt: number | null;
+}
+
 export interface PayDatabase {
   payTerms: PayTermsTable;
   payStoreRates: PayStoreRatesTable;
@@ -218,4 +236,5 @@ export interface PayDatabase {
   payAdjustments: PayAdjustmentsTable;
   payAttendance: PayAttendanceTable;
   payStoreAttendance: PayStoreAttendanceTable;
+  payLeaves: PayLeavesTable;
 }
