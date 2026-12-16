@@ -1,5 +1,5 @@
 // Smart reordering (inventory/reorder.ts, owner decision 2026-12-16): the owner's say over what
-// Bolusi works out per store. Mirrors client migration 101.
+// Bolusi works out per store. Mirrors client migration 102.
 //
 // Only the owner's own numbers are rows: arrival days for a supply source (a supplier, or the store
 // that sends), the store's "Pesan tiap", and where a part is restocked from. Setting them is

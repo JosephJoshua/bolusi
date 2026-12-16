@@ -669,9 +669,9 @@ export function PartsPage({
           printer={labels}
           start={labelling}
           onClose={() => setLabelling(null)}
-          onDone={(count) => {
+          onDone={(message) => {
             setLabelling(null);
-            toast?.({ message: ti('inventory.label.done', { count }), tone: 'success' });
+            toast?.({ message, tone: 'success' });
           }}
         />
       ) : null}

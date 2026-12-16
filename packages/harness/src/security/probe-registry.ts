@@ -1618,6 +1618,28 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/push/tokens'),
   },
+  // A browser's Web Push subscription (push/web-push.ts): always the bearer device's own.
+  'GET /v1/push/web-key': {
+    crossTenant: { kind: 'absent', reason: 'the server’s public key; no id is read' },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/push/web-key'),
+  },
+  'PUT /v1/push/web-subscription': {
+    crossTenant: {
+      kind: 'absent',
+      reason: 'binds to the bearer device; the body carries only the browser’s endpoint and keys',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PUT', () => '/v1/push/web-subscription'),
+  },
+  'DELETE /v1/push/web-subscription': {
+    crossTenant: { kind: 'absent', reason: 'removes the bearer device’s own subscription' },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('DELETE', () => '/v1/push/web-subscription'),
+  },
 
   // ── phone handoff ─────────────────────────────────────────────────────────────────────────────
   'POST /v1/handoff': {
@@ -1656,6 +1678,23 @@ export const PROBE_REGISTRY: ProbeRegistry = {
         'bearer-exempt by design: the customer has no account, so the link code printed on their slip is the credential',
     },
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/public/status/0000000000'),
+  },
+  'POST /v1/public/status/:code/prices/:lineId': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: the link code names one servisan in one tenant, and the line id is looked up only on that servisan (apps/server public-status.test.ts, a line of another servisan)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: the customer answers a price rise from the link on their slip, and the code is the credential',
+    },
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      () => '/v1/public/status/0000000000/prices/00000000-0000-7000-8000-000000000000',
+    ),
   },
   'GET /v1/public/health': {
     crossTenant: {

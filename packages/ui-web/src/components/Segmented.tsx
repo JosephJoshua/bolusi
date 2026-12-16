@@ -63,8 +63,10 @@ export function Segmented<T extends string>({
   useLayoutEffect(() => {
     const measure = (): void => {
       const width = probe.current?.scrollWidth ?? 0;
-      // In a row that scrolls sideways the options keep one line, however narrow the row.
-      setStacked(!keepWidth && width > roomIn(box.current) + 0.5);
+      // In a row that scrolls sideways the options keep one line, however narrow the row: a
+      // table's toolbar marks its row, so a list's own tabs there never stand as a list over it.
+      const scrolls = keepWidth || (box.current?.closest('[data-scroll-x="row"]') ?? null) !== null;
+      setStacked(!scrolls && width > roomIn(box.current) + 0.5);
     };
     measure();
     const parent = box.current?.parentElement;

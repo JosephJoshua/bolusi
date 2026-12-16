@@ -12,6 +12,18 @@ import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
 import type { SaleReceipt } from '../receipt-actions.js';
 
+/** Opens WhatsApp on the buyer's number with the text, or the share sheet without a number. */
+export function sendByWhatsApp(message: {
+  readonly text: string;
+  readonly number: string | null;
+}): Promise<unknown> {
+  return message.number === null
+    ? Share.share({ message: message.text })
+    : Linking.openURL(
+        (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(message.number, message.text),
+      );
+}
+
 export function ReceiptActions({
   receipt,
   testID,
@@ -24,13 +36,7 @@ export function ReceiptActions({
     const message = receipt.message;
     if (message === null) return;
     setSendFailed(false);
-    const opened =
-      message.number === null
-        ? Share.share({ message: message.text })
-        : Linking.openURL(
-            (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(message.number, message.text),
-          );
-    opened.catch(() => setSendFailed(true));
+    sendByWhatsApp(message).catch(() => setSendFailed(true));
   };
   return (
     <>

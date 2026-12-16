@@ -43,7 +43,9 @@
     "deviceReleased": "Phone released",
     "storeLateDaysChanged": "Late-work limit changed",
     "deviceLost": "Phone lost",
-    "ticketReopened": "Servisan reopened"
+    "ticketReopened": "Servisan reopened",
+    "warrantyReminded": "Told the warranty ends",
+    "checkInAsked": "Asked how the phone is"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -861,7 +863,9 @@
     "released": "This phone was already released.",
     "notUncollected": "This phone has not waited past the uncollected days yet.",
     "lost": "This phone is already marked lost.",
-    "closedDownPayment": "This servisan is closed. Give the customer money back through Kas."
+    "closedDownPayment": "This servisan is closed. Give the customer money back through Kas.",
+    "claimNoFollowUp": "A warranty claim is not followed up.",
+    "followUpAlreadySent": "The customer was already contacted about this."
   },
   "paper": {
     "title": "Slip paper",
@@ -1003,7 +1007,21 @@
     },
     "pending": {
       "title": "Needs your approval",
-      "hint": "The price changed. Contact the store to accept or decline it."
+      "agree": "Agree",
+      "decline": "Disagree",
+      "confirmAgree": "Agree to the extra {amount}?",
+      "confirmDecline": "Decline the extra {amount}?",
+      "confirmDeclineHint": "The store will contact you about the repair.",
+      "agreeYes": "Yes, agree",
+      "declineYes": "Yes, decline",
+      "back": "Back",
+      "agreed": "Thank you. The store will continue the repair at the new price.",
+      "declined": "Thank you. The store will contact you about the repair.",
+      "decided": "This price change was already answered.",
+      "failed": "Your answer was not sent. Check your internet connection, then try again.",
+      "newTotal": "New total",
+      "storeTitle": "Price changes",
+      "storeHint": "Contact the store if you have questions about this change."
     },
     "money": {
       "title": "Cost",
@@ -1117,7 +1135,8 @@
     "fee": "Cancellation bill: {amount}",
     "noFee": "Cancellation bill: no charge",
     "settlement": "Settled: {text}",
-    "reopenedTo": "Back to: {status}"
+    "reopenedTo": "Back to: {status}",
+    "byCustomer": "Customer, on the status page"
   },
   "cancelFee": {
     "title": "Cancellation bill",
@@ -1301,7 +1320,7 @@
     },
     "kasbonOverpaid": {
       "title": "Kasbon paid back over",
-      "value": "Over\u00a0{amount}",
+      "value": "Over {amount}",
       "settled": "Back in order",
       "paid": "Kasbon paid {amount}",
       "note": "Give the excess back to the employee, then cancel this payment in Gaji.",
@@ -1668,5 +1687,20 @@
     "newCustomers": "{count} new customers",
     "noCash": "No money goes into or out of the drawer.",
     "savedAs": "Entered for {name}, who has this number in Bolusi."
+  },
+  "followUp": {
+    "title": "To contact",
+    "empty": "No customers to contact today.",
+    "send": "Send message",
+    "warrantyEndsToday": "Warranty ends today",
+    "warrantyEndsTomorrow": "Warranty ends tomorrow",
+    "warrantyEndsIn": "Warranty ends in {count} days",
+    "checkInDue": "{months} months since the repair",
+    "warranty": "Hello {name}, the warranty on the repair of your {device} ends {date}.",
+    "warrantyAt": "Hello {name}, the warranty on the repair of your {device} at {store} ends {date}.",
+    "warrantyAsk": "If anything is still wrong with the phone, please come to the store before then.",
+    "checkIn": "Hello {name}, it has been {months} months since your {device} was repaired.",
+    "checkInAt": "Hello {name}, it has been {months} months since your {device} was repaired at {store}.",
+    "checkInAsk": "How is the phone doing? If anything is wrong, we are happy to help."
   }
 }

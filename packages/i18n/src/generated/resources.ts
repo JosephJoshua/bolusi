@@ -54,6 +54,7 @@ const source = {
         notifySummary: 'Ringkasan toko setiap malam',
         notifyApproval: 'Permintaan dari karyawan',
         notifyPart: 'Sparepart yang ditunggu',
+        notifyPrice: 'Jawaban harga dari pelanggan',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -1650,6 +1651,20 @@ const source = {
         },
       },
       web: {
+        push: {
+          title: 'Notifikasi',
+          on: 'Aktif. Anda diberi tahu saat ada yang menunggu keputusan, meski Bolusi tidak dibuka.',
+          off: 'Mati. Anda tidak diberi tahu saat ada yang menunggu keputusan.',
+          turnOn: 'Nyalakan',
+          turnOff: 'Matikan',
+          blocked:
+            'Notifikasi diblokir di browser ini. Izinkan lewat ikon di samping alamat situs, lalu muat ulang halaman.',
+          unsupported: 'Browser ini tidak dapat menampilkan notifikasi.',
+          offline: 'Tidak ada internet. Coba lagi saat sudah tersambung.',
+          failed: 'Notifikasi belum dapat dinyalakan. Coba lagi.',
+          offer: 'Dapatkan notifikasi di browser ini saat ada yang menunggu keputusan Anda.',
+          later: 'Nanti saja',
+        },
         browserOn: '{browser} di {system}',
         enrollTitle: 'Masuk ke Bolusi',
         instruction: 'Cukup sekali di browser ini. Data tetap tersimpan sampai Anda keluar.',
@@ -1909,6 +1924,10 @@ const source = {
         title: 'Sparepart sudah datang',
         body: 'Sparepart untuk servisan Anda sudah datang. Ketuk untuk melihat.',
       },
+      price: {
+        title: 'Pelanggan menjawab perubahan harga',
+        body: 'Pelanggan sudah menjawab perubahan harga servisan. Ketuk untuk melihat.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -1984,6 +2003,7 @@ export const resources = {
           notifySummary: 'Nightly store summary',
           notifyApproval: 'Requests from staff',
           notifyPart: 'Parts you wait for',
+          notifyPrice: 'Customer price answers',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -3576,6 +3596,20 @@ export const resources = {
           },
         },
         web: {
+          push: {
+            title: 'Notifications',
+            on: 'On. You are told when something waits for your decision, even with Bolusi closed.',
+            off: 'Off. You are not told when something waits for your decision.',
+            turnOn: 'Turn on',
+            turnOff: 'Turn off',
+            blocked:
+              'Notifications are blocked in this browser. Allow them with the icon beside the site address, then reload the page.',
+            unsupported: 'This browser cannot show notifications.',
+            offline: 'No internet connection. Try again once you are connected.',
+            failed: 'Notifications could not be turned on. Try again.',
+            offer: 'Get notifications in this browser when something waits for your decision.',
+            later: 'Not now',
+          },
           browserOn: '{browser} on {system}',
           enrollTitle: 'Sign in to Bolusi',
           instruction: 'Only once in this browser. Your data stays here until you sign out.',
@@ -3847,6 +3881,10 @@ export const resources = {
           body: 'A request is waiting for your decision. Tap to view.',
         },
         part: { title: 'Part arrived', body: 'The part for your repair has arrived. Tap to view.' },
+        price: {
+          title: 'Customer answered a price change',
+          body: 'A customer answered a price change on a servisan. Tap to view.',
+        },
         permission: {
           title: 'Turn on notifications?',
           message: 'So you know when something needs a look, even when the app is closed.',

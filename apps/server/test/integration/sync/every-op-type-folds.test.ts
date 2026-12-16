@@ -1593,6 +1593,8 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 3,
     },
     onTicket('repair.review_asked', {}),
+    onTicket('repair.warranty_reminded', {}),
+    onTicket('repair.check_in_asked', {}),
     // pay: commission on at the store, a colleague's salary, a kasbon, a month's pay taken back,
     // each with its money side in Kas
     {
@@ -2105,6 +2107,29 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'sales_order_word',
       entityId: id(0x95f),
       payload: { customerId: customer, said: 'LCD a14', itemId: part },
+    },
+    // "Penawaran": the counter quotes the Reseller customer an LCD for the week, then withdraws it.
+    {
+      type: 'sales.quote_issued',
+      entityType: 'sales_quote',
+      entityId: id(0x9f0),
+      payload: {
+        quoteNumber: `P-${formatTicketNumber(world.deviceId, 1)}`,
+        customerId: customer,
+        categoryId: id(0x900),
+        lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 1, unitPrice: 400_000 }],
+        discount: null,
+        pakets: [],
+        total: 400_000,
+        validUntil: RELEASED_AT + 7 * 86_400_000,
+        note: 'Harga minggu ini',
+      },
+    },
+    {
+      type: 'sales.quote_cancelled',
+      entityType: 'sales_quote',
+      entityId: id(0x9f0),
+      payload: { reason: 'Diganti' },
     },
     // "Mulai pakai Bolusi": the owner copies a bon from the paper book, cancels it as entered on
     // the wrong customer, and enters the customer's old Titipan, then cancels that too.

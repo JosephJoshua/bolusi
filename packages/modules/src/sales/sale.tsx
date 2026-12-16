@@ -67,6 +67,7 @@ import {
 import type { CartPick } from './order-match.js';
 import { bonState, NO_BON, type BonDraft, type BonState } from './sale-bon.js';
 import { applyPakets, paketSaving, paketsSaving, type SalePaket } from './paket.js';
+import { quoteHolds, type QuoteDetail } from './quotes.js';
 
 /** One item in the cart as the counter picked it. */
 export interface CartLine {
@@ -207,6 +208,37 @@ export interface Sale {
   readonly hold: () => void;
   /** Carry on with a held cart; the cart in hand, if any, is held in its place. */
   readonly resume: (key: string) => void;
+  /**
+   * "Penawaran": the quote the cart was made from, read; `holds` while its prices still count (not
+   * past its last day nor withdrawn). Null for a cart at the list.
+   */
+  readonly quote: {
+    readonly detail: QuoteDetail | null;
+    readonly holds: boolean;
+    /** Lets go of the quote: the cart is at the list again. */
+    readonly detach: () => void;
+  } | null;
+  /**
+   * Takes a quote into the cart to be sold, the cart in hand set aside first; false when it cannot
+   * be (a QR open, or no room to set the cart aside).
+   */
+  readonly fromQuote: (detail: QuoteDetail) => boolean;
+  /** The cart may be kept as a quote: a named customer, every price, no QR, not from a quote. */
+  readonly canQuote: boolean;
+  /** "Simpan penawaran": the cart kept as a quote until `validUntil`, then emptied. */
+  readonly saveQuote: (validUntil: number, note: string) => void;
+  /** The quote just saved, until it is closed or a new cart starts. */
+  readonly quoteSaved: QuoteSaved | null;
+  readonly closeQuoteSaved: () => void;
+}
+
+/** A quote just saved from the cart: what its done step shows. */
+export interface QuoteSaved {
+  readonly quoteId: string;
+  readonly quoteNumber: string;
+  readonly total: number;
+  readonly customerName: string;
+  readonly validUntil: number;
 }
 
 /** The device's kept carts, from the app's device drafts. */
@@ -266,6 +298,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     restored?.current?.customer ?? null,
   );
   const [cart, setCart] = useState<readonly CartLine[]>(restored?.current?.lines ?? []);
+  // "Penawaran": the quote the cart was made from, whose prices it charges while it holds.
+  const [quoteId, setQuoteId] = useState<string | null>(restored?.current?.quoteId ?? null);
+  const [quoteSaved, setQuoteSaved] = useState<QuoteSaved | null>(null);
   const [held, setHeld] = useState<readonly CartDraft[]>(restored?.held ?? []);
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(null);
   const [done, setDone] = useState<SaleDone | null>(null);
@@ -345,13 +380,33 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const lastPrices = useRef<ReadonlyMap<string, readonly CategoryPrice[]>>(new Map());
   if (prices.status === 'ready') lastPrices.current = prices.data;
 
+  const quoteRead = useSalesQuery(
+    async (rt) =>
+      quoteId === null
+        ? null
+        : ((await rt.query('quote', { quoteId, now: now() })).rows[0] ?? null),
+    `saleQuote:${quoteId ?? ''}`,
+  );
+  const quote = quoteRead.status === 'ready' ? quoteRead.data : null;
+  // Past its last day, withdrawn, or sold once already, the quote lends nothing: the cart is at the
+  // list again (rules.ts `quoteHeld`).
+  const quoteNow =
+    quote !== null &&
+    quote.customerId === customer?.id &&
+    quoteHolds(quote, now()) &&
+    (quote.saleId === null || quote.saleId === cartId);
+  const quoted = new Map(quoteNow ? quote.lines.map((line) => [line.itemId, line.unitPrice]) : []);
+
   const read = lastPrices.current;
   const lines: readonly PricedLine[] = cart.map((line) => {
-    const unitPrice = priceIn(read, line.itemId, categoryId);
+    const unitPrice = quoted.get(line.itemId) ?? priceIn(read, line.itemId, categoryId);
     return { ...line, unitPrice, amount: unitPrice === null ? null : unitPrice * line.qty };
   });
 
-  const pricesRead = cart.every((line) => read.has(line.itemId));
+  // A quote named by the cart is read before its prices count: else a total would jump.
+  const pricesRead =
+    cart.every((line) => read.has(line.itemId)) &&
+    (quoteId === null || quoteRead.status !== 'loading');
   const unpriced = pricesRead ? lines.filter((line) => line.unitPrice === null) : [];
   const gross =
     pricesRead && unpriced.length === 0
@@ -365,10 +420,14 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     gross: net,
     cartId: mintCartId,
     knownCartId: cartId,
+    quoted:
+      quoteNow && quote.discount > 0
+        ? { amount: quote.discount, gross: quote.total + quote.discount }
+        : null,
   });
   const total = net === null ? null : net - discount.applied;
   const paketsSent = pakets.map(({ paketId, count }) => ({ paketId, count }));
-  const discountReady = ['none', 'own', 'approved'].includes(discount.status);
+  const discountReady = ['none', 'own', 'approved', 'quoted'].includes(discount.status);
   const appliedDiscount =
     discount.applied > 0 ? { amount: discount.applied, reason: discountDraft.reason.trim() } : null;
   const pieces = cart.reduce((sum, line) => sum + line.qty, 0);
@@ -498,6 +557,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setCartId(null);
     setDiscountDraft(NO_DISCOUNT);
     setBonDraft(NO_BON);
+    setQuoteId(null);
     keys.current = 0;
   };
 
@@ -516,11 +576,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             saleId: cartId,
             discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
             bon: bonDraft.on ? bonDraft : null,
+            quoteId,
             total,
             heldAt: null,
           };
     onDraft(current === null && held.length === 0 ? null : { current, held: [...held] });
-  }, [onDraft, customer, cart, checkout, cartId, discountDraft, bonDraft, total, held]);
+  }, [onDraft, customer, cart, checkout, cartId, discountDraft, bonDraft, quoteId, total, held]);
 
   const inHand = (heldAt: number): CartDraft => ({
     key: `held-${String(heldAt)}-${String(held.length)}`,
@@ -530,6 +591,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     saleId: cartId,
     discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
     bon: bonDraft.on ? bonDraft : null,
+    quoteId,
     total,
     heldAt,
   });
@@ -543,6 +605,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setCartId(checkoutId.current);
     setDiscountDraft(entry.discount ?? NO_DISCOUNT);
     setBonDraft(entry.bon ?? NO_BON);
+    setQuoteId(entry.quoteId);
     keys.current = 0;
   };
   const canHold =
@@ -588,9 +651,80 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setDone(null);
     runner.clearError();
   };
+  // "Penawaran": the cart priced for its named customer, kept as a quote instead of sold.
+  const canQuote =
+    customer !== null &&
+    cart.length > 0 &&
+    quoteId === null &&
+    gross !== null &&
+    discountReady &&
+    checkout === null &&
+    !heldByQr &&
+    done === null;
+  const saveQuote = (validUntil: number, note: string): void => {
+    if (!canQuote || customer === null) return;
+    const id = mintCartId();
+    const buyer = customer.name;
+    void runner
+      .run(() =>
+        runtime.run('writeQuote', {
+          quoteId: id,
+          customerId: customer.id,
+          lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+          discount: appliedDiscount,
+          pakets: paketsSent,
+          validUntil,
+          note: note.trim() === '' ? null : note.trim(),
+        }),
+      )
+      .then((result) => {
+        if (result === undefined) return;
+        setQuoteSaved({
+          quoteId: result.quoteId,
+          quoteNumber: result.quoteNumber,
+          total: result.total,
+          customerName: buyer,
+          validUntil,
+        });
+        clear();
+      });
+  };
+  // A quote taken into the cart to be sold: the cart in hand is set aside first.
+  const fromQuote = (detail: QuoteDetail): boolean => {
+    if (qris.blocking > 0 || qris.pending > 0) return false;
+    if (cart.length > 0) {
+      if (!canHold) return false;
+      setHeld((all) => [...all, inHand(Date.now())]);
+    }
+    clear();
+    setCustomer({
+      id: detail.customerId,
+      name: detail.customerName,
+      phone: detail.customerPhone,
+      categoryId: detail.categoryId,
+    });
+    setCart(
+      detail.lines.map((line) => ({
+        itemId: line.itemId,
+        name: line.name,
+        qty: line.qty,
+        onHand: line.onHand,
+      })),
+    );
+    setQuoteId(detail.id);
+    if (detail.discount > 0) {
+      setDiscountDraft({ amount: detail.discount, reason: detail.discountReason ?? '' });
+    }
+    setDone(null);
+    setQuoteSaved(null);
+    runner.clearError();
+    return true;
+  };
+
   const startNew = (): void => {
     clear();
     setDone(null);
+    setQuoteSaved(null);
     runner.clearError();
   };
 
@@ -609,6 +743,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
           lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
           discount: appliedDiscount,
           pakets: paketsSent,
+          quoteId: quoteNow ? quoteId : null,
         }),
       )
       .then((opened) => {
@@ -636,6 +771,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             bon: bonNow.applied,
             rounding,
             pakets: paketsSent,
+            quoteId: quoteNow ? quoteId : null,
           }),
         )
         .then((result) => {
@@ -689,8 +825,11 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     customer,
     // Only what the cart keeps: a row from the list carries its category's name besides.
     setCustomer: (picked) => {
-      // Bon is the customer's own: another customer starts without it.
-      if (picked?.id !== customer?.id) setBonDraft(NO_BON);
+      // Bon and a quote are the customer's own: another customer starts without them.
+      if (picked?.id !== customer?.id) {
+        setBonDraft(NO_BON);
+        setQuoteId(null);
+      }
       setCustomer(picked === null ? null : keptCustomer(picked));
     },
     categoryId,
@@ -765,6 +904,13 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     canHold,
     hold,
     resume,
+    quote:
+      quoteId === null ? null : { detail: quote, holds: quoteNow, detach: () => setQuoteId(null) },
+    fromQuote,
+    canQuote,
+    saveQuote,
+    quoteSaved,
+    closeQuoteSaved: () => setQuoteSaved(null),
   };
 }
 
@@ -1036,26 +1182,36 @@ export function saleNextStep(sale: Sale): {
  * A sale to start for a customer picked elsewhere (their page). `nonce` is when it was asked
  * (`Date.now()`): each is taken once, so a screen mounted again with the same request starts nothing.
  */
-export interface SellTo {
-  readonly nonce: number;
-  readonly customer: SaleCustomerRow;
-}
+export type SellTo =
+  | { readonly nonce: number; readonly customer: SaleCustomerRow }
+  /** "Jadikan penjualan" on a quote in Pesanan: the quote taken into the cart (`fromQuote`). */
+  | { readonly nonce: number; readonly quote: QuoteDetail };
 
 const sellToTaken = new Set<number>();
 
 /**
  * Takes `sellTo` into the cart once: the customer becomes the buyer. A cart already filled for
  * anyone else (a walk-in too) is held first, or, while it is being paid or with no room to hold it,
- * left as it is with a note why; `onTaken` runs either way (the screen shows its cart).
+ * left as it is with a note why; `onTaken` runs either way (the screen shows its cart). A quote is
+ * taken into the cart in place of a customer (`fromQuote`).
  */
-export function useSellTo(sale: Sale, sellTo: SellTo | null, onTaken?: () => void): void {
+export function useSellTo(
+  sale: Sale,
+  sellTo: SellTo | null,
+  onTaken?: (taken: SellTo) => void,
+): void {
   const toast = useToast();
   useEffect(() => {
     if (sellTo === null || sellToTaken.has(sellTo.nonce)) return;
     sellToTaken.add(sellTo.nonce);
-    onTaken?.();
+    onTaken?.(sellTo);
     if (sale.done !== null) sale.startNew();
-    else if (sale.lines.length > 0 && sale.customer?.id !== sellTo.customer.id) {
+    if ('quote' in sellTo) {
+      if (!sale.fromQuote(sellTo.quote)) {
+        toast?.({ message: tsales('sales.quote.cantTake'), tone: 'neutral' });
+      }
+      return;
+    } else if (sale.lines.length > 0 && sale.customer?.id !== sellTo.customer.id) {
       // Being paid, or no room to hold it: the cart stays as it is, and says why the customer waits.
       if (!sale.canHold) {
         toast?.({

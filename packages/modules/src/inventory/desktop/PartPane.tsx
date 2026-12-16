@@ -570,9 +570,9 @@ export function PartPane({
             printer={labels}
             start={[{ id: row.id, name: row.name }]}
             onClose={() => setTask('none')}
-            onDone={(count) => {
+            onDone={(message) => {
               setTask('none');
-              setDone(ti('inventory.label.done', { count }));
+              setDone(message);
             }}
           />
         );

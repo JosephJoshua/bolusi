@@ -1,5 +1,6 @@
 // What a browser does differently from a counter PC, against a real server: it prints on office
-// paper through its own print window, and takes a photo from its webcam or a saved picture.
+// paper through its own print window, shelf labels on A4 sheets, and takes a photo from its webcam
+// or a saved picture.
 import { expect, test, type Page } from '@playwright/test';
 
 import { ownerBrowser, shot, startLane, type RunningLane } from './lane.js';
@@ -49,6 +50,53 @@ test('a test page goes to the browser’s print window', async () => {
     .poll(() => page.evaluate(() => (window as { __prints?: number }).__prints ?? 0))
     .toBe(1);
   await shot(page, 'print-2-test-page');
+});
+
+test('shelf labels print on an A4 sheet, from the first unused place', async () => {
+  await page.getByTestId('nav.parts').first().click();
+  await page.getByTestId('inventory.desk.add').click();
+  const form = page.getByTestId('inventory.desk.form');
+  await form.getByTestId('inventory.desk.form.name').fill('Tempered glass Redmi Note 13');
+  await form.getByRole('button', { name: 'Simpan' }).click();
+  await expect(form).toHaveCount(0);
+
+  await page.getByTestId('inventory.desk.labelsOpen').click();
+  const dialog = page.getByTestId('inventory.desk.labels');
+  await expect(dialog).toContainText('36 per lembar A4');
+  const search = dialog.getByTestId('inventory.desk.labels.part.search');
+  await (
+    (await search.evaluate((node) => node.tagName)) === 'INPUT' ? search : search.locator('input')
+  ).fill('tempered');
+  await page.locator('[data-testid^="inventory.desk.labels.part.choice."]').first().click();
+  // No label printer to pick in a browser: the sheet, and where on it the first label goes.
+  await expect(dialog.getByTestId('inventory.desk.labels.printer')).toHaveCount(0);
+  // It has no sell price yet: a plain barcode label.
+  await dialog.getByTestId('inventory.desk.labels.withPrice').click();
+  await dialog
+    .locator('input[data-testid^="inventory.desk.labels.line."][data-testid$=".copies"]')
+    .fill('3');
+  await dialog.getByTestId('inventory.desk.labels.sheet.map.7').click();
+  await expect(dialog.getByTestId('inventory.desk.labels.sheet.startAt')).toHaveValue('7');
+  await expect(dialog.getByTestId('inventory.desk.labels.sheet.count')).toHaveText('1 lembar');
+  await shot(page, 'labels-1-sheet');
+
+  const before = await page.evaluate(() => (window as { __prints?: number }).__prints ?? 0);
+  await dialog.getByRole('button', { name: 'Cetak 3 label' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as { __prints?: number }).__prints ?? 0))
+    .toBe(before + 1);
+  await expect(page.getByText('Jendela cetak dibuka.')).toBeVisible();
+  const sheet = await page.evaluate(
+    () =>
+      [...document.querySelectorAll('iframe')]
+        .map((frame) => frame.srcdoc)
+        .find((html) => html.includes('class="sheet"')) ?? '',
+  );
+  expect(sheet).toContain('@page{size:A4;margin:0}');
+  expect(sheet.match(/<div class="cell"><\/div>/g)).toHaveLength(6);
+  expect(sheet.match(/<use href="#l0"\/>/g)).toHaveLength(3);
+  expect(sheet).toContain('Tempered glass');
+  await shot(page, 'labels-2-printed');
 });
 
 test('a photo comes from the webcam or from a saved picture', async () => {

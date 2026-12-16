@@ -20,6 +20,7 @@ import {
 import { KasPage, MoneyRuntimeProvider, recordsCosts, tm } from '@bolusi/modules/money/desktop';
 import {
   CustomersPage,
+  QuotesPage,
   receiptPrinter,
   SalePage,
   SalesHistoryPage,
@@ -118,6 +119,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
+  FileText,
   Package,
   Settings,
   ShoppingBag,
@@ -144,6 +146,7 @@ import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
+import { BrowserAlertsOffer, type PushPlace } from './browser-push.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
@@ -157,6 +160,7 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
   'intake',
   'check',
   'sell',
+  'quotes',
   'settings',
   'team',
   'setup',
@@ -177,6 +181,8 @@ type Page =
   // Selling over the counter: the items, the cart and the payment.
   // `sellTo`: a customer's page started a sale to them.
   | { readonly kind: 'sell'; readonly sellTo?: SellTo | undefined }
+  // Pesanan: the quotes written for named buyers, beside Jual.
+  | { readonly kind: 'quotes' }
   | {
       readonly kind: 'salesHistory';
       /** A sale opened from a customer's page, shown on its day. */
@@ -323,6 +329,12 @@ interface CounterProps {
    */
   readonly visitLanding?: 'kas' | null | undefined;
   readonly onVisitLanding?: ((place: 'kas' | null) => void) | undefined;
+  /**
+   * The place a clicked notification is about (the web app), kept by the window across the remount
+   * a store visit causes; `onPushOpened` once it is opened.
+   */
+  readonly pushOpened?: { readonly place: PushPlace; readonly nonce: number } | null | undefined;
+  readonly onPushOpened?: (() => void) | undefined;
 }
 
 const NOTHING = (): void => undefined;
@@ -362,6 +374,8 @@ function CounterPages({
   stores,
   visitLanding = null,
   onVisitLanding = NOTHING,
+  pushOpened = null,
+  onPushOpened = NOTHING,
   assistant: assistantHere,
   overview: overviewHere,
 }: CounterProps): React.JSX.Element {
@@ -489,6 +503,7 @@ function CounterPages({
   const showsKas = shows(placesShown, 'kas', 'kas');
   // Jual, for whoever may sell, wherever the store keeps a counter.
   const showsSale = shows(placesShown, 'sell', 'sale');
+  const showsQuotes = shows(placesShown, 'sell', 'quotes');
   // Riwayat penjualan and Pelanggan, for whoever reads the store's sales.
   const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // A cart left open at Jual (an idle lock, a restart) is where the counter carries on.
@@ -552,6 +567,17 @@ function CounterPages({
             icon: ShoppingBag,
             active: page.kind === 'sell',
             onSelect: () => go({ kind: 'sell' }),
+          },
+        ]
+      : []),
+    ...(showsQuotes
+      ? [
+          {
+            key: 'quotes',
+            label: tsales('sales.quotes.title'),
+            icon: FileText,
+            active: page.kind === 'quotes',
+            onSelect: () => go({ kind: 'quotes' }),
           },
         ]
       : []),
@@ -771,6 +797,48 @@ function CounterPages({
     setSelectedTicketId(ticketId);
     go({ kind: 'board' });
   };
+  // A clicked notification opens its place. One about another store's request opens that store
+  // (a visit lands on its Perlu dicek); anything else of this store's is opened at home, so a visit
+  // is left first and the remounted pages open it.
+  const openPushed = useRef<() => void>(NOTHING);
+  openPushed.current = () => {
+    if (pushOpened === null) return;
+    const place = pushOpened.place;
+    const here = stores?.visiting ?? stores?.home ?? null;
+    if (place.kind === 'approvals') {
+      const there =
+        place.storeId === null || here === null || place.storeId === here.id
+          ? null
+          : storeSwitch.list.status === 'ready'
+            ? (storeSwitch.list.stores.find((store) => store.id === place.storeId) ?? null)
+            : null;
+      onPushOpened();
+      if (there !== null) storeSwitch.choose(there);
+      else if (showsAttention) go({ kind: 'attention' });
+      return;
+    }
+    if (visiting && stores !== undefined) {
+      storeSwitch.choose(stores.home);
+      return;
+    }
+    onPushOpened();
+    switch (place.kind) {
+      case 'devices':
+        if (settings.devices !== undefined) go({ kind: 'settings', section: 'devices' });
+        return;
+      case 'summary':
+        if (assistant !== undefined) go({ kind: 'assistant', summaryDay: place.day });
+        return;
+      case 'servisan':
+        if (showsRepair) openTicket(place.ticketId);
+        return;
+    }
+  };
+  const pushNonce = pushOpened?.nonce ?? null;
+  const storesReady = storeSwitch.list.status === 'ready';
+  useEffect(() => {
+    if (pushNonce !== null) openPushed.current();
+  }, [pushNonce, storesReady]);
   const openSaleRecord = (sale: { readonly id: string; readonly at: number }): void =>
     go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
   // The search over every place shown here, each hit opened where its record lives.
@@ -1000,6 +1068,7 @@ function CounterPages({
                           (page.kind === 'transfers' && !showsTransfers) ||
                           (page.kind === 'priceCheck' && !showsPriceCheck) ||
                           (page.kind === 'sell' && !showsSale) ||
+                          (page.kind === 'quotes' && !showsQuotes) ||
                           (page.kind === 'salesHistory' && !showsSalesRecords) ||
                           (page.kind === 'customers' && !showsSalesRecords) ||
                           (page.kind === 'opname' && !showsOpname),
@@ -1207,6 +1276,21 @@ function CounterPages({
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
+      ) : page.kind === 'quotes' && showsQuotes && sales !== null ? (
+        <SalesRuntimeProvider runtime={sales}>
+          <QuotesPage
+            place={{ title: tsales('sales.quotes.title'), trail: sellTrail }}
+            now={Date.now}
+            receiptPrinter={saleReceipts}
+            documentPrinter={documentPrinter}
+            onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+            onSell={
+              showsSale
+                ? (quote) => go({ kind: 'sell', sellTo: { nonce: Date.now(), quote } })
+                : undefined
+            }
+          />
+        </SalesRuntimeProvider>
       ) : page.kind === 'salesHistory' && showsSalesRecords && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <SalesHistoryPage
@@ -1321,6 +1405,7 @@ function CounterPages({
                   onOpen: () => go({ kind: 'settings', section: 'devices' }),
                 }
           }
+          notice={visiting ? undefined : <BrowserAlertsOffer alerts={settings.browserAlerts} />}
         />
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />

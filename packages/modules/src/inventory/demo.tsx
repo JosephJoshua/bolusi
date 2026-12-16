@@ -100,6 +100,7 @@ const DEMO_SCANNED_CODE = '6941059648208';
 function demoLabelPrinter(): LabelPrinter {
   let chosen: string | null = null;
   return {
+    kind: 'roll',
     list: () =>
       Promise.resolve([
         { name: 'Xprinter XP-365B', label: 'Xprinter XP-365B' },

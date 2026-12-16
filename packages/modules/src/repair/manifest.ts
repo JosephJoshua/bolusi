@@ -141,6 +141,7 @@ import {
   uncollectedDaysQuery,
   reminderSettingsQuery,
 } from './queries.js';
+import { listFollowUpsQuery } from './follow-ups.js';
 import type { RepairDatabase } from './schema.js';
 
 export const repairModuleManifest = {
@@ -544,6 +545,7 @@ export const repairModuleManifest = {
     pricePartChoices: pricePartChoicesQuery,
     lastPhoneCheck: lastPhoneCheckQuery,
     reminderSettings: reminderSettingsQuery,
+    listFollowUps: listFollowUpsQuery,
     lateDays: lateDaysQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;
