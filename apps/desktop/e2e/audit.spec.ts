@@ -85,3 +85,18 @@ test('the log narrows to one person', async () => {
   await expect(row('Servisan diterima')).toHaveCount(0);
   await shoot(page, { path: join(ARTIFACTS, 'one-person.png') });
 });
+
+test('a servisan opens its own history, and back returns to it', async () => {
+  await openPlace(page, 'Servisan');
+  await page.getByTestId('nav.repair').click();
+  await page.getByTestId('repair.desk.board').getByText('Maria Kogoya').first().click();
+  const number = (await page.getByTestId('repair.desk.ticket.number').innerText()).trim();
+  await page.getByTestId('repair.desk.ticket.more').click();
+  await page.getByRole('menuitem', { name: 'Riwayat perubahan' }).click();
+  await expect(page.getByTestId('audit.desk')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(`Riwayat ${number}`);
+  await expect(row('Servisan diterima')).toBeVisible();
+  await shoot(page, { path: join(ARTIFACTS, 'record.png') });
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('repair.desk.ticket.customer')).toHaveText('Maria Kogoya');
+});

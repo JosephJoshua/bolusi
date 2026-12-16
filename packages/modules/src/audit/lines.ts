@@ -79,9 +79,10 @@ export function partFact(part: NonNullable<AuditEntry['part']>): string {
  * The facts after the title, most telling first: the record (servisan number, item, person), the
  * amount, the part and how many. The note stays for the detail, where it has room.
  */
-export function auditFacts(entry: AuditEntry): readonly string[] {
+export function auditFacts(entry: AuditEntry, recordName: string | null = null): readonly string[] {
+  // On a record's own history its name would only repeat on every line.
   return [
-    ...(entry.subject === null ? [] : [entry.subject]),
+    ...(entry.subject === null || entry.subject === recordName ? [] : [entry.subject]),
     ...(entry.amount === null ? [] : [formatMoney(entry.amount)]),
     ...(entry.part === null || entry.part.name === entry.subject ? [] : [partFact(entry.part)]),
     ...(entry.part !== null && entry.part.name === entry.subject

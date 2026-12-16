@@ -268,6 +268,7 @@ export function AuditLogScreen({
                   <AuditRow
                     key={entry.id}
                     entry={entry}
+                    recordName={record?.name ?? null}
                     onPress={() => setOpenedId(entry.id)}
                     testID={`${testID}.entry.${entry.id}`}
                   />
@@ -305,15 +306,17 @@ function groupByDay(
 
 function AuditRow({
   entry,
+  recordName,
   onPress,
   testID,
 }: {
   readonly entry: AuditEntry;
+  readonly recordName: string | null;
   readonly onPress: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const flags = auditFlags(entry);
-  const facts = auditFacts(entry);
+  const facts = auditFacts(entry, recordName);
   return (
     <ListRow
       primaryText={auditTitle(entry)}

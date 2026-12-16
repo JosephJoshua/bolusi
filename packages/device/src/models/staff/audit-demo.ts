@@ -247,8 +247,14 @@ export function createDemoAuditLog(
   wait: () => Promise<void> = () => Promise.resolve(),
 ): (query: AuditQuery) => Promise<AuditPage> {
   const all = entriesAt(now);
-  return async (raw) => {
+  // A record the demo's log does not hold (a demo servisan, item or customer) reads as the demo's
+  // own servisan, so its history is never empty in the demo.
+  const recordOf = (id: string): string =>
+    all.some((entry) => entry.entityId === id) ? id : idOf(TICKET);
+  return async (asked) => {
     await wait();
+    const raw =
+      asked.entityId === undefined ? asked : { ...asked, entityId: recordOf(asked.entityId) };
     const query = zAuditQuery.parse(
       Object.fromEntries(
         Object.entries(raw)

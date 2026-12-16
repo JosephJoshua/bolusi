@@ -298,3 +298,4 @@ export function TaskDialog({
   );
 }
 export { EverywhereDialog } from './everywhere.js';
+export { HistoryButton } from './history-button.js';

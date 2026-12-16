@@ -5,7 +5,7 @@
 //
 // A new person has no PIN. Right after adding, the owner is offered "Buat PIN", the same new-PIN
 // dialog as "PIN karyawan": one PIN flow, not two.
-import { useDoneNote, useToastScope } from '@bolusi/modules/screen-kit';
+import { useDoneNote, useRecordHistory, useToastScope } from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
   type StaffActor,
@@ -56,6 +56,7 @@ import {
   UserRound,
   Users,
   WifiOff,
+  History,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -456,6 +457,9 @@ function PersonDialog({
     if (dirty) setAsk('discard');
     else onClose();
   };
+  // Who changed this person's record and when, for an owner; offered while nothing is unsaved.
+  const openHistory = useRecordHistory();
+  const offersHistory = editing !== null && openHistory !== null && !dirty;
 
   const run = (work: () => Promise<void>): void => {
     setBusy(true);
@@ -508,8 +512,22 @@ function PersonDialog({
                 variant="dangerText"
                 onClick={() => setAsk('deactivate')}
                 disabled={busy}
-                className="mr-auto"
+                className={offersHistory ? undefined : 'mr-auto'}
                 data-testid="desktop.staff.deactivate"
+              />
+            )}
+            {!offersHistory || editing === null || openHistory === null ? null : (
+              <Button
+                label={t('auth.audit.title')}
+                variant="text"
+                icon={History}
+                onClick={() => {
+                  onClose();
+                  openHistory({ id: editing.id, name: editing.name });
+                }}
+                disabled={busy}
+                className="-ml-2 mr-auto"
+                data-testid="desktop.staff.history"
               />
             )}
             <Button label={t('core.action.back')} onClick={leave} disabled={busy} />

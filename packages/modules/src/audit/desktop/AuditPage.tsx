@@ -107,7 +107,8 @@ export function AuditPage({
   // The store only where there are several, and not while a line is open beside the list.
   const storeColumn = log.stores.length > 1 && selectedId === null;
   const manyStores = log.stores.length > 1;
-  const columns = useMemo(() => auditColumns(storeColumn), [storeColumn]);
+  const recordName = entity?.name ?? null;
+  const columns = useMemo(() => auditColumns(storeColumn, recordName), [storeColumn, recordName]);
   const set = (change: Partial<AuditFilters>) => {
     setSelectedId(null);
     setFilters((current) => ({ ...current, ...change }));
@@ -283,7 +284,7 @@ function FlagChips({ entry }: { readonly entry: AuditEntry }): React.JSX.Element
   );
 }
 
-function auditColumns(manyStores: boolean): Column[] {
+function auditColumns(manyStores: boolean, recordName: string | null): Column[] {
   return [
     {
       id: 'time',
@@ -304,7 +305,7 @@ function auditColumns(manyStores: boolean): Column[] {
       meta: { track: 'minmax(240px, 2fr)' },
       // What was done, marked when refused, late or off clock; the record and the figures under it.
       cell: ({ row: { original: entry } }) => {
-        const facts = auditFacts(entry);
+        const facts = auditFacts(entry, recordName);
         return (
           <span className="flex min-w-0 flex-col">
             <span className="flex min-w-0 items-center gap-2">

@@ -71,3 +71,20 @@ test('the log narrows to one person, and says a filter is on', async ({ page }) 
   }
   await shoot(page, '05-one-person');
 });
+
+test('a servisan opens its own history over the servisan, and back returns to it', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner&held=1');
+  await page.getByTestId('shell-tabs.repair').first().click();
+  await page.getByTestId('repair.board.row.t-2').first().click();
+  await page.getByTestId('repair.ticket.more.open').filter({ visible: true }).first().click();
+  await page.getByTestId('repair.ticket.action.history').first().click();
+  const history = page.getByTestId('record-history');
+  await expect(history).toBeVisible();
+  await expect(history.locator('[data-testid^="record-history.entry."]').first()).toBeVisible();
+  await shoot(page, '06-servisan');
+  await page.getByTestId('record-history').getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(history).toHaveCount(0);
+  await expect(page.getByTestId('repair.ticket').filter({ visible: true }).first()).toBeVisible();
+});

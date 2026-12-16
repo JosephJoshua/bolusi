@@ -40,7 +40,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { rejectedCount } from '../../screen-kit/index.js';
+import { rejectedCount, useRecordHistory } from '../../screen-kit/index.js';
 import { TicketVideoSection } from './video.js';
 import { WrongGradeSection } from './WrongGradeSection.js';
 import { PastRepairs } from './PastRepairs.js';
@@ -192,6 +192,7 @@ export function TicketPane({
   onOpenTicket,
   answerRequestId,
 }: TicketPaneProps): React.JSX.Element {
+  const openHistory = useRecordHistory();
   const {
     runtime,
     can,
@@ -414,6 +415,16 @@ export function TicketPane({
             },
           ]
         : []),
+      // Who changed this servisan and when, for an owner.
+      ...(openHistory === null
+        ? []
+        : [
+            {
+              key: 'history',
+              label: t('auth.audit.title'),
+              onSelect: () => openHistory({ id: row.id, name: row.ticketNumber }),
+            },
+          ]),
       // Final moves last and in red, as in the phone's "Lainnya"; HP hilang only here.
       ...finalActions(actions, 'menu').map((action) => ({
         key: action,

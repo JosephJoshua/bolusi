@@ -26,7 +26,12 @@ import { CalendarClock, MessageCircle, SearchX, Users, Wrench, X } from 'lucide-
 import { useMemo, useState } from 'react';
 
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
-import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import {
+  QueryPanel,
+  TaskDialog,
+  type DiscardCopy,
+  HistoryButton,
+} from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
@@ -558,6 +563,7 @@ function CustomerPane({
                     data-testid={`${pane}.edit`}
                   />
                 ) : null}
+                <HistoryButton record={{ id: row.id, name: row.name }} testId={`${pane}.history`} />
                 <IconButton
                   icon={X}
                   label={t('core.action.close')}
