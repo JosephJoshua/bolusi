@@ -629,5 +629,30 @@
   "everywhere": {
     "suppliers": "Supplier",
     "orders": "Pesanan"
+  },
+  "notaOrder": {
+    "title": "Isi dari foto nota",
+    "start": "Foto semua halaman nota supplier.",
+    "take": "Ambil foto nota",
+    "page": "Halaman {number}",
+    "removePage": "Hapus halaman {number}",
+    "budget": "Batas biaya AI bulan ini sudah habis. Isi pesanan secara manual.",
+    "later": "Nota belum terbaca karena perangkat belum terhubung internet.",
+    "unavailable": "AI sedang tidak dapat digunakan. Coba lagi nanti atau isi pesanan secara manual.",
+    "lines": "Barang di nota",
+    "supplier": "Supplier di nota: {name}",
+    "notFound": "Barang belum dipilih",
+    "leftOut": "Tidak dimasukkan",
+    "pick": "Pilih barang",
+    "change": "Ganti",
+    "pickFor": "Barang untuk baris nota: {text}",
+    "leaveOut": "Jangan masukkan baris ini",
+    "apply": "Isi {count} barang ke pesanan",
+    "applyNone": "Belum ada barang untuk diisi",
+    "takeFirst": "Foto nota terlebih dahulu.",
+    "kept": "Foto nota: {count} halaman",
+    "place": "Pesan dan terima barang",
+    "skipped": "{count} baris nota tidak ikut dipesan.",
+    "lineQty": "Di nota: {text} · {qty} pcs"
   }
 }
