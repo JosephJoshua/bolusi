@@ -19,6 +19,7 @@ import {
   countNeedsReason,
   type OutsideStockSinkKind,
   INVENTORY_CATEGORY_ENTITY,
+  FROZEN_SEND_KINDS,
   INVENTORY_ITEM_ENTITY,
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_OP,
@@ -585,9 +586,11 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
       .where('tenantId', '=', op.tenantId)
       .where('storeId', '=', op.storeId ?? '')
       .executeTakeFirst();
-    // A Kiriman's parts leaving are priced only by the server, frozen when they left.
+    // A Kiriman's or a return's parts leaving are priced only by the server, frozen when they left.
     const frozenSend =
-      movement?.kind === 'sent' && movement.useKind === 'transfer' && ctx.bySystem === true;
+      movement?.kind === 'sent' &&
+      FROZEN_SEND_KINDS.includes(movement.useKind ?? '') &&
+      ctx.bySystem === true;
     if (
       movement === undefined ||
       (movement.kind !== 'received' && !frozenSend) ||

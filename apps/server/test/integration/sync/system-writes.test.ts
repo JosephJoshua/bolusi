@@ -1031,3 +1031,96 @@ test('a bill that prices the sender’s delivery prices the Kiriman that took it
     { movementId: id(0x64), unitCost: landed, userId: SYSTEM_USER },
   ]);
 });
+
+test('a supplier return is frozen at the average as it leaves, so a late bill never moves what comes back', async () => {
+  const s = await store(7508);
+  const [, , , , , bill] = orderedAndBilled(s.pc.deviceId);
+  await s.pushPc([
+    ...orderedAndBilled(s.pc.deviceId).slice(0, 5),
+    {
+      type: 'inventory.stock_counted',
+      entityType: 'inventory_movement',
+      entityId: id(0x70),
+      timestamp: T0 + 5,
+      payload: { itemId: SCREEN, counted: 2, expected: 0, note: null },
+    },
+    {
+      type: 'inventory.opening_cost_set',
+      entityType: 'inventory_cost',
+      entityId: id(0x70),
+      timestamp: T0 + 6,
+      payload: { itemId: SCREEN, unitCost: 100_000 },
+    },
+  ]);
+  // Two more come in before their bill: at the average until it is entered.
+  await s.pushPhone(receivedOn(s.pc.deviceId, T0 + 10));
+  const returnId = id(0x71);
+  const label = `RT-${formatTicketNumber(s.pc.deviceId, 1)}`;
+  const settlement = id(0x73);
+  await s.pushPc([
+    {
+      type: 'purchasing.return_sent',
+      entityType: 'purchasing_return',
+      entityId: returnId,
+      timestamp: T0 + 20,
+      payload: {
+        returnNumber: label,
+        supplierId: SUPPLIER,
+        orderId: ORDER,
+        reason: 'Layar bergaris',
+        lines: [{ itemId: SCREEN, name: 'LCD Samsung A14', qty: 2, place: 'stock' }],
+      },
+    },
+    {
+      type: 'inventory.stock_returned',
+      entityType: 'inventory_movement',
+      entityId: id(0x72),
+      timestamp: T0 + 20,
+      payload: {
+        itemId: SCREEN,
+        qty: 2,
+        place: 'stock',
+        sink: { kind: 'supplier_return', id: returnId, label },
+      },
+    },
+  ]);
+  // Frozen as they leave, at the average then.
+  expect(await costs(s.pc.storeId)).toContainEqual({
+    movementId: id(0x72),
+    unitCost: '100000',
+    userId: SYSTEM_USER,
+  });
+  await s.pushPc([
+    {
+      type: 'purchasing.return_settled',
+      entityType: 'purchasing_return_settlement',
+      entityId: settlement,
+      timestamp: T0 + 30,
+      payload: { returnId, outcome: 'refused', note: null, lines: [{ itemId: SCREEN, qty: 2 }] },
+    },
+    {
+      type: 'inventory.stock_received',
+      entityType: 'inventory_movement',
+      entityId: id(0x74),
+      timestamp: T0 + 30,
+      payload: {
+        itemId: SCREEN,
+        qty: 2,
+        source: { kind: 'return_refused', id: settlement, label },
+      },
+    },
+  ]);
+  // The bill comes last and prices the earlier delivery: the shelf's average moves, the parts that
+  // were away do not.
+  await s.pushPc([{ ...bill!, timestamp: T0 + 2_000 }]);
+  const priced = new Map((await costs()).map((row) => [row.movementId, row.unitCost]));
+  expect(priced.get(id(0x72))).toBe('100000');
+  expect(priced.get(id(0x74))).toBe('100000');
+  // What left on the return is what came back: Neraca's return worth and the shelf agree.
+  const { costedItems } = await import('@bolusi/modules/inventory');
+  const fold = (
+    await costedItems(db as never, { tenantId: s.pc.tenantId, storeId: s.pc.storeId }, [SCREEN])
+  ).get(SCREEN)!.fold;
+  expect(fold.moved.get(id(0x72))).toBe(-200_000);
+  expect(fold.moved.get(id(0x74))).toBe(200_000);
+});
