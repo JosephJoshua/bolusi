@@ -48,6 +48,9 @@ jobs:
           api-level: 36
           arch: x86_64
           profile: pixel_6
+          # The default 2 GB left the emulator's adb dropping offline between flows.
+          ram-size: 4096M
+          cores: 3
           script: bash scripts/emulator-gates.sh
       - name: Upload Maestro artifacts
         if: always()

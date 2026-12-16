@@ -9,9 +9,14 @@ tags:
   - live
   - pin
 ---
-- launchApp:
-    permissions:
-      all: allow
+# The emulator's adb can drop for a moment between flows; a launch then fails at once, so it is
+# tried again.
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          permissions:
+            all: allow
 - assertVisible:
     id: 'switcher-screen'
 - takeScreenshot:

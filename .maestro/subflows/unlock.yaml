@@ -5,9 +5,14 @@
 # import the constant; a wrong PIN leaves the pad on `wrong`, so the home assert below fails.
 appId: com.bolusi.app
 ---
-- launchApp:
-    permissions:
-      all: allow
+# The emulator's adb can drop for a moment between flows; a launch then fails at once, so it is
+# tried again.
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          permissions:
+            all: allow
 - assertVisible:
     id: 'switcher-screen'
 - tapOn:
