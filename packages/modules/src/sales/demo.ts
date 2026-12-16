@@ -404,6 +404,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         onHand: item.onHand,
       })),
       discount: null,
+      quoteId: null,
       openedByName: 'Rina',
       paidAt: bonNow - 25 * 60_000,
     };

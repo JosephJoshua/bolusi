@@ -17,7 +17,9 @@
     "serviceTakenBack": "Jasa dikembalikan",
     "paketSet": "Paket diatur",
     "openingBonRecorded": "Bon sebelum Bolusi dicatat",
-    "openingBonVoided": "Bon sebelum Bolusi dibatalkan"
+    "openingBonVoided": "Bon sebelum Bolusi dibatalkan",
+    "quoteWritten": "Penawaran dibuat",
+    "quoteCancelled": "Penawaran dibatalkan"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -68,7 +70,13 @@
     "staleCategories": "Daftar kategori harga sudah diubah di perangkat lain. Buka daftar terbaru, lalu ulangi perubahan Anda.",
     "openingBonTwice": "Bon sebelum Bolusi untuk pelanggan ini sudah dicatat.",
     "openingBonNotFound": "Bon sebelum Bolusi ini tidak ditemukan atau sudah dibatalkan.",
-    "openingBonPaid": "Bon ini sudah dibayar sebagian, jadi tidak dapat dibatalkan."
+    "openingBonPaid": "Bon ini sudah dibayar sebagian, jadi tidak dapat dibatalkan.",
+    "quoteWrittenTwice": "Penawaran ini sudah disimpan.",
+    "quoteNumberNotThisDevice": "Nomor penawaran bukan dari perangkat ini.",
+    "quoteNumberUsed": "Nomor penawaran sudah digunakan.",
+    "quoteNotFound": "Penawaran ini bukan untuk pelanggan ini di toko ini.",
+    "quoteCancelled": "Penawaran ini sudah dibatalkan.",
+    "wrongValidUntil": "Penawaran berlaku 1 sampai 90 hari."
   },
   "category": {
     "umum": "Umum"

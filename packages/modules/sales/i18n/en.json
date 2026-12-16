@@ -17,7 +17,9 @@
     "serviceTakenBack": "Service taken back",
     "paketSet": "Paket set",
     "openingBonRecorded": "Bon from before Bolusi recorded",
-    "openingBonVoided": "Bon from before Bolusi cancelled"
+    "openingBonVoided": "Bon from before Bolusi cancelled",
+    "quoteWritten": "Quotation written",
+    "quoteCancelled": "Quotation cancelled"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -68,7 +70,13 @@
     "staleCategories": "The price category list was changed on another device. Open the latest list and make your change again.",
     "openingBonTwice": "A bon from before Bolusi is already recorded for this customer.",
     "openingBonNotFound": "This bon from before Bolusi was not found or is already cancelled.",
-    "openingBonPaid": "Part of this bon is already paid, so it cannot be cancelled."
+    "openingBonPaid": "Part of this bon is already paid, so it cannot be cancelled.",
+    "quoteWrittenTwice": "This quotation is already saved.",
+    "quoteNumberNotThisDevice": "The quotation number is not from this device.",
+    "quoteNumberUsed": "The quotation number is already used.",
+    "quoteNotFound": "This quotation is not for this customer in this store.",
+    "quoteCancelled": "This quotation is already cancelled.",
+    "wrongValidUntil": "A quotation is valid for 1 to 90 days."
   },
   "category": {
     "umum": "Umum"
