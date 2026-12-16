@@ -99,6 +99,19 @@ describe('where the nota stands', () => {
       'Rp\u00a0200.000 tidak masuk barang pesanan · 3 baris belum dicek',
     );
   });
+
+  test('a discount and an ongkir on the nota are said beside the total, which they make', () => {
+    const second = page([line('baterai samsung a55')], 575_000);
+    const match = matchNota(ORDER, [
+      page([line('lcd iphone 11 incell hitam'), line('tempered glass')]),
+      { ...second, reading: { ...second.reading, discountRp: 50_000, shippingRp: 25_000 } },
+    ]);
+    const view = notaView(ORDER, pages('read', 'read'), match, new Set());
+    expect(notaTotals(view.summary)).toMatchObject({ match: true, off: null });
+    expect(notaGap(view.summary)).toContain(
+      ' · Diskon nota Rp\u00a050.000 belum dipotong dari harga · Ongkir Rp\u00a025.000 belum masuk harga · ',
+    );
+  });
 });
 
 describe('the lines as rows', () => {

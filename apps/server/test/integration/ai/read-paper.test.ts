@@ -35,7 +35,7 @@ const READING: NotaReading = {
 let h: IdentityHarness;
 let dir: string;
 let calls: { feature: string; request: AiRequest<unknown> }[];
-let answer: () => Promise<NotaReading | CountSheetReading | ReceiptReading>;
+let answer: (feature: string) => Promise<NotaReading | CountSheetReading | ReceiptReading>;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'bolusi-ai-read-'));
@@ -45,7 +45,11 @@ beforeEach(async () => {
   const ai: AiGateway = {
     async run(_caller, feature, request) {
       calls.push({ feature, request: request as AiRequest<unknown> });
-      return { value: (await answer()) as never, model: 'gemini-3.5-flash-lite', costMilliRp: 900 };
+      return {
+        value: (await answer(feature)) as never,
+        model: 'gemini-3.5-flash-lite',
+        costMilliRp: 900,
+      };
     },
   };
   h = await makeIdentityHarness({ deps: () => ({ ai }) });
@@ -140,15 +144,62 @@ test('a manager reads a nota: lines as written, and the line that does not add u
     lineChecks: [true, false],
     totalCheck: true,
   });
-  expect(calls).toHaveLength(1);
-  expect(calls[0]!.feature).toBe('scan');
+  // Its doubts earned a second look, which read the same, so the first reading stands.
+  expect(calls.map((call) => call.feature)).toEqual(['scan', 'scanReread']);
   const image = calls[0]!.request.messages[0]!.parts[0]!;
   expect(image).toMatchObject({ kind: 'image', mimeType: 'image/jpeg' });
 
-  // The same photo again is the kept reading, and no second call.
+  // The same photo again is the kept reading, and no further call.
   const again = await read(device.token, manager, mediaId);
   expect(again).toStrictEqual(res);
-  expect(calls).toHaveLength(1);
+  expect(calls).toHaveLength(2);
+});
+
+test('a doubtful nota is read once more by the stronger model, and the clearer reading is kept', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const clear: NotaReading = {
+    ...READING,
+    lines: [READING.lines[0]!, { ...READING.lines[1]!, lineRp: 450_000, sure: true }],
+    totalRp: 1_300_000,
+    discountRp: 50_000,
+    shippingRp: null,
+  };
+  answer = (feature) => Promise.resolve(feature === 'scanReread' ? clear : READING);
+
+  const res = await read(
+    device.token,
+    manager,
+    await photo(p.tenantId, storeA, device.deviceId, manager),
+  );
+  expect(res.body).toStrictEqual({ reading: clear, lineChecks: [true, true], totalCheck: true });
+  // The second look is the same photo, told which line was doubted.
+  const second = calls[1]!.request.messages[0]!.parts;
+  expect(second[0]).toMatchObject({ kind: 'image' });
+  expect(second[1]).toMatchObject({ kind: 'text', text: expect.stringContaining('- bat a55 ori') });
+  // Both calls are what the reading cost.
+  const kept = await h.idb.db.selectFrom('aiReads').select(['costMrp']).executeTakeFirstOrThrow();
+  expect(Number(kept.costMrp)).toBe(1800);
+
+  // A reading with nothing to look at is not read twice.
+  calls = [];
+  answer = () => Promise.resolve(clear);
+  await read(device.token, manager, await photo(p.tenantId, storeA, device.deviceId, manager));
+  expect(calls.map((call) => call.feature)).toEqual(['scan']);
+});
+
+test('with no budget left for the second look, the first reading stands', async () => {
+  const { p, storeA, device, manager } = await setup();
+  answer = (feature) =>
+    feature === 'scanReread'
+      ? Promise.reject(new AiBudgetError('feature', 'scanReread'))
+      : Promise.resolve(READING);
+  const res = await read(
+    device.token,
+    manager,
+    await photo(p.tenantId, storeA, device.deviceId, manager),
+  );
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({ reading: READING, lineChecks: [true, false] });
 });
 
 test('the counter, without the switch, may not; nor may anyone read another store’s photo', async () => {
@@ -237,7 +288,8 @@ test('a count sheet is read on its own: a row read twice is marked, and the nota
   expect(calls).toHaveLength(1);
   answer = () => Promise.resolve(READING);
   expect((await read(device.token, manager, mediaId)).body).toMatchObject({ reading: READING });
-  expect(calls).toHaveLength(2);
+  // The nota reading is its own two calls: the read and its second look.
+  expect(calls).toHaveLength(3);
 
   // The counter, without the switch, may not.
   expect((await read(device.token, cashier, mediaId, 'count-sheet')).status).toBe(403);
