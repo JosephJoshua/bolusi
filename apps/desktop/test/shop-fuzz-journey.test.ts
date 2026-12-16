@@ -21,6 +21,7 @@
 import { appendFileSync } from 'node:fs';
 import { HARNESS_XENDIT_KEY } from '@bolusi/harness';
 import { abilitiesOf, permissionsFor } from '@bolusi/modules';
+import { costedItems } from '@bolusi/modules/inventory';
 import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -1800,12 +1801,27 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     },
   ];
 
+  /** A device left alone past the store's idle time locks; its person signs in again, as at a shop. */
+  async function signBackIn(): Promise<void> {
+    const people: [Device, string, string][] = [
+      [depot, owner, lane.pin],
+      [ownerPhone, owner, lane.pin],
+      [bench, technician, TECH_PIN],
+    ];
+    if (counterAs === 'owner') people.push([counter, owner, lane.pin]);
+    if (counterAs === 'cashier') people.push([counter, cashier, CASHIER_PIN]);
+    for (const [device, userId, pin] of people) {
+      if ((await device.state()).session?.active === undefined) await signIn(device, userId, pin);
+    }
+  }
+
   const total = steps.reduce((sum, step) => sum + step.weight, 0);
   for (let n = 0; n < STEPS; n += 1) {
     let roll = rnd.next() * total;
     const step = steps.find((one) => (roll -= one.weight) < 0) ?? steps[0]!;
     note(`${String(n)}. ${step.name}`);
     try {
+      await signBackIn();
       if (!(await step.run())) log.pop();
     } catch (error) {
       surprises.push(`step ${String(n)} ${step.name}: ${String(error)}`);
@@ -2067,6 +2083,32 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         1,
       ),
     });
+  }
+  if (trace !== undefined) {
+    // Each book's breakdown and every part's cost fold, to diff two lengths of one walk.
+    appendFileSync(
+      trace,
+      `${books.map((b) => `${b.who} ${b.equity} ${b.fromProfit}: ${b.breakdown}`).join('\n')}\n`,
+    );
+    const names = await sql<{ id: string; name: string }>`
+      SELECT id, name FROM inventory_items WHERE tenant_id = ${lane.tenantId}`.execute(db);
+    const itemIds = names.rows.map((row) => row.id);
+    for (const storeId of [lane.storeId, gudangId]) {
+      const folds = await costedItems(db as never, { tenantId: lane.tenantId, storeId }, itemIds);
+      for (const [itemId, { rows, fold }] of folds) {
+        const name = names.rows.find((row) => row.id === itemId)?.name;
+        const lines = [...rows]
+          .sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1))
+          .map(
+            (m) =>
+              `   ${m.kind} ${m.qty} ${m.place} ${m.useKind} cost=${m.unitCost} moved=${fold.moved.get(m.id)} repriced=${fold.repriced.get(m.id) ?? 0} worth=${fold.worth.get(m.id)}`,
+          );
+        appendFileSync(
+          trace,
+          `ITEM ${storeId === gudangId ? 'Gudang' : 'Toko'} ${name} worth=${fold.value} average=${fold.average}\n${lines.join('\n')}\n`,
+        );
+      }
+    }
   }
   const off = books.filter((book) => book.equity !== book.fromProfit);
   expect(
