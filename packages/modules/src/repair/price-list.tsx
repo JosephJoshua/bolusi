@@ -106,12 +106,15 @@ export type PriceStart =
   | { readonly kind: 'edit'; readonly row: PriceRow }
   | { readonly kind: 'copy'; readonly row: PriceRow }
   /** A repair the list has no price for yet ("Belum ada harga"), with what it was charged. */
-  | { readonly kind: 'gap'; readonly gap: PriceGapRow };
+  | { readonly kind: 'gap'; readonly gap: PriceGapRow }
+  /** A line read from a photo of the shop's own list ("Isi dari foto"), to complete and save. */
+  | { readonly kind: 'read'; readonly draft: PriceDraft; readonly note: string };
 
 function draftFrom(start: PriceStart): PriceDraft {
   if (start.kind === 'new') {
     return { repairType: '', models: [], grade: null, amount: 0, storeAmount: null };
   }
+  if (start.kind === 'read') return start.draft;
   if (start.kind === 'gap') {
     const { gap } = start;
     return {

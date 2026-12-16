@@ -20,6 +20,8 @@ import {
   AiUsageRes,
   PutAiLimitReq,
   ReadCountSheetReq,
+  ReadPriceListReq,
+  ReadPriceListRes,
   ReadCountSheetRes,
   AskReq,
   type AskEvent,
@@ -89,6 +91,7 @@ import {
   type AiRunOptions,
 } from '../ai/gateway.js';
 import { checkNota, notaDoubts, notaRequest, notaRereadRequest } from '../ai/nota.js';
+import { checkPriceList, priceListRequest } from '../ai/price-list.js';
 import type { AiPart } from '../ai/providers.js';
 import { orderRequest } from '../ai/order-read.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
@@ -139,7 +142,7 @@ function undraftedMessage(planned: Exclude<PlannedMessage, { kind: 'draft' }>): 
 
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
 /** What a kept reading is of; the `ai_reads.kind` check holds the same list. */
-type AiReadKind = 'nota' | 'countSheet' | 'receipt' | 'order';
+type AiReadKind = 'nota' | 'countSheet' | 'receipt' | 'order' | 'priceList';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -527,6 +530,16 @@ export function createAiRouter(deps: ServerDeps) {
             request: countSheetRequest,
             check: checkCountSheet,
             res: ReadCountSheetRes,
+          }),
+        ),
+      )
+      .post('/read/price-list', zJson(ReadPriceListReq), (c) =>
+        withIdentityErrors(c, () =>
+          readPhoto(c, c.req.valid('json').mediaId, {
+            kind: 'priceList',
+            request: priceListRequest,
+            check: checkPriceList,
+            res: ReadPriceListRes,
           }),
         ),
       )

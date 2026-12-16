@@ -74,6 +74,7 @@ import {
   createFetchCharts,
   createFetchConversations,
   createFetchCountSheetReader,
+  createFetchPriceListReader,
   createFetchStockElsewhere,
   createFetchReceiptReader,
   createFetchOrderReader,
@@ -408,6 +409,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const priceListReaderFor = createFetchPriceListReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const countSheetReaderFor = createFetchCountSheetReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -728,6 +735,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
       readReceipt: receiptReaderFor,
+      readPriceList: priceListReaderFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
       ...(visitStoreId === undefined ? {} : { visitStoreId }),
@@ -1876,6 +1884,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'repair.ticketSyncStatuses': (userId: string, ticketIds: readonly string[]) =>
       repairFor(userId).ticketSyncStatuses(ticketIds),
     'repair.technicians': (userId: string) => repairFor(userId).technicians(),
+    // The shop's own price list read from a photo by the server's AI, as the person.
+    'repair.readPriceList': (userId: string, mediaId: string) => {
+      const read = repairFor(userId).readPriceList;
+      return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
     'repair.loadThumbnail': (userId: string, ref: ThumbnailRef) =>
       repairFor(userId).loadThumbnail(ref),
     'repair.loadModelPhoto': (

@@ -21,6 +21,7 @@ import {
   shopWordsSchema,
   type PaperSettings,
 } from '@bolusi/core';
+import type { ReadPriceListRes } from '@bolusi/schemas';
 import type {
   AnyMediaRef,
   MediaRef,
@@ -3250,6 +3251,11 @@ export function demoRepairRuntime(
     technicians: () =>
       Promise.resolve(TECHNICIANS.map((id) => ({ id, name: NAMES.get(id) ?? id }))),
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
+    readPriceList: (mediaId: string) => {
+      const page = priceListPages.get(mediaId) ?? demoPriceListPage(priceListPages.size);
+      priceListPages.set(mediaId, page);
+      return Promise.resolve({ kind: 'read' as const, result: page });
+    },
     captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     pickPhoto: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     recordVideo: () => Promise.resolve({ videoRef: demoVideo() }),
@@ -3329,4 +3335,33 @@ function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
     at: Math.max(HARNESS_NOW - 90 * 60_000, (HARNESS_NOW + localMidnight(HARNESS_NOW)) / 2),
   };
   return [...discounts, cashOut];
+}
+
+/** The demo's handwritten price list, page by page as photographed; a third photo is no list. */
+const priceListPages = new Map<string, ReadPriceListRes>();
+function demoPriceListPage(at: number): ReadPriceListRes {
+  const line = (
+    repair: string,
+    phones: string,
+    grade: string | null,
+    priceText: string,
+    priceRp: number | null,
+    sure = true,
+  ) => ({ repair, phones, grade, priceRp, priceText, sure, top: null });
+  const pages = [
+    [
+      line('LCD', 'A55', 'ori', '950', 950_000),
+      line('LCD', 'A55', 'kw', '550', 550_000),
+      line('batre', 'redmi 13c', null, '175', 175_000),
+      line('konektor cas', 'A58, Y17s', null, '120', 120_000),
+      line('LCD', 'ip 13', 'ori', '1,2jt', 1_200_000, false),
+      line('ganti mesin', 'A14', null, '45', 45),
+    ],
+    [line('LCD', 'Hot 40 pro', 'kw', '425', 425_000)],
+  ];
+  const lines = pages[at] ?? [];
+  return {
+    reading: { lines },
+    priceChecks: lines.map((one) => one.priceRp !== null && one.priceRp >= 1_000),
+  };
 }
