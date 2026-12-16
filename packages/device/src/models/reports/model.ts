@@ -29,6 +29,17 @@ import { aiDayName, aiMonthName } from '../ai-limits/model.js';
 export const REPORT_PERIODS = ['thisMonth', 'lastMonth', 'last7', 'thisYear'] as const;
 export type ReportPreset = (typeof REPORT_PERIODS)[number];
 
+/** The quick periods a report offers: Neraca saldo closes books by month or year, never by a week. */
+export function reportPeriods(report: ReportId): readonly ReportPreset[] {
+  return report === 'accountant' ? REPORT_PERIODS.filter((one) => one !== 'last7') : REPORT_PERIODS;
+}
+
+/** The period a report opens on when picked: the one open, unless it does not offer it. */
+export function reportPeriodFor(report: ReportId, period: string): string {
+  const preset = REPORT_PERIODS.find((one) => one === period);
+  return preset === undefined || reportPeriods(report).includes(preset) ? period : 'thisMonth';
+}
+
 /** A period as asked: a quick choice, or a whole calendar month (`YYYY-MM`). */
 export type ReportPeriod =
   | { readonly kind: 'preset'; readonly preset: ReportPreset }
@@ -397,9 +408,9 @@ export function reportModel(res: ReportRes): ReportModel {
         res.report === 'tax'
         ? reportRangeText(`${res.to.slice(0, 4)}-01-01`, res.to)
         : reportRangeText(res.from, res.to),
-    // Pajak sets each month beside nothing but the year so far.
+    // Pajak sets each month beside nothing but the year so far; Neraca saldo has no earlier column.
     compared:
-      res.report === 'tax'
+      res.report === 'tax' || res.report === 'accountant'
         ? ''
         : t('auth.reports.compared', {
             range: standing

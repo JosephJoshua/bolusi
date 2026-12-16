@@ -1033,6 +1033,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['many', { members: STAFF_MANY }],
       ['empty', { members: STAFF_DEMO.filter((m) => m.id === STAFF_ACTOR) }],
       ['offline', { members: STAFF_DEMO, offline: true }],
+      ['unreachable', { members: STAFF_DEMO, unreachable: true }],
       ['unsynced', { members: STAFF_DEMO, unsynced: true }],
     ] as const
   ).map(([state, props]) => ({
@@ -1147,6 +1148,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['ready', {}],
       ['list', { extraRole: true }],
       ['offline', { offline: true }],
+      ['unreachable', { unreachable: true }],
     ] as const
   ).map(([state, props]) => ({
     screen: 'limits',
@@ -1186,6 +1188,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
     [
       ['ready', {}],
       ['offline', { offline: true }],
+      ['unreachable', { unreachable: true }],
     ] as const
   ).map(([state, props]) => ({
     screen: 'roles',
@@ -1202,6 +1205,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
     [
       ['ready', {}],
       ['offline', { offline: true }],
+      ['unreachable', { unreachable: true }],
     ] as const
   ).map(([state, props]) => ({
     screen: 'stores',

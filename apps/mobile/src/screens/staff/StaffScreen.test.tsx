@@ -116,6 +116,17 @@ describe('the list', () => {
     expect(screen.query(`staff-inactive-${GONE.id}`)).not.toBeNull();
   });
 
+  test('with no connection as it opens, it says so rather than a fault to report', async () => {
+    const { screen } = setup({
+      load: vi.fn(() => Promise.reject(new StaffAdminError('offline'))),
+    });
+    await flush();
+    const texts = textsIn(screen.get('staff-screen')).join(' | ');
+    expect(texts).toContain(t('auth.staff.offlineTitle'));
+    expect(texts).toContain(t('auth.staff.offlineHint'));
+    expect(texts).not.toContain(t('auth.staff.loadFailed'));
+  });
+
   test('a store owner cannot open themselves or another owner', async () => {
     const { screen } = setup();
     await flush();

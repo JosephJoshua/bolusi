@@ -5,7 +5,8 @@
 import { reportLoader, type OverviewControls } from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
-  REPORT_PERIODS,
+  reportPeriodFor,
+  reportPeriods,
   openableFigures,
   reportFigureTitle,
   reportMonths,
@@ -69,7 +70,12 @@ export function ReportsPage({
   readonly controls: OverviewControls;
 }): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
-  const report = useReport<ReportModel, ReportId, ChartsFailure>(load, 'stores', 'thisMonth');
+  const report = useReport<ReportModel, ReportId, ChartsFailure>(
+    load,
+    'stores',
+    'thisMonth',
+    reportPeriodFor,
+  );
   // The store switch offers what the report for every store covered, kept while one is shown.
   const [stores, setStores] = useState<ReportModel['stores']>([]);
   useEffect(() => {
@@ -136,7 +142,7 @@ export function ReportsPage({
           ) : (
             <div className="flex flex-wrap items-center gap-3">
               <Segmented
-                options={REPORT_PERIODS.map((preset) => ({
+                options={reportPeriods(report.report).map((preset) => ({
                   value: preset,
                   label: t(`auth.reports.period.${preset}`),
                 }))}
@@ -545,7 +551,11 @@ function RecordsDialog({
                     className={clsx(index < table.rows.length - 1 && 'border-b border-border')}
                     data-testid={`${testId}.${row.key}`}
                   >
-                    <th scope="row" className="px-3 py-2 text-left align-top font-normal">
+                    {/* A record's number is a code: never split at its hyphen. */}
+                    <th
+                      scope="row"
+                      className="px-3 py-2 text-left align-top font-normal whitespace-nowrap"
+                    >
                       {row.label}
                     </th>
                     <td className="px-3 py-2 align-top whitespace-nowrap tabular-nums text-text-muted">
@@ -605,10 +615,11 @@ function ReportTable({
 }): React.JSX.Element {
   const download = useListDownload(reportDownload(table, fileTitle), false);
   const testId = `${TEST_ID}.table.${table.id}`;
+  const narrow = table.columns.length <= 2;
   // A narrow table keeps its figures near their names on a wide screen: a method and its amount
   // never sit a screen apart.
   return (
-    <div className={table.columns.length <= 2 ? 'max-w-3xl' : 'max-w-6xl'}>
+    <div className={narrow ? 'max-w-3xl' : 'max-w-6xl'}>
       <Section
         title={table.title}
         testId={testId}
@@ -633,9 +644,17 @@ function ReportTable({
         {table.rows.length === 0 ? (
           <p className="text-body text-text-muted">{t('auth.reports.emptyTable')}</p>
         ) : (
-          <div className="overflow-x-auto rounded-sm border border-border bg-surface">
+          // A narrow table (a name and two figures, as Neraca saldo) never runs wider than its
+          // column, so it scrolls with the page and its headings stay in view; a wide one scrolls
+          // sideways in its own box on a small window.
+          <div
+            className={clsx(
+              'rounded-sm border border-border bg-surface',
+              narrow ? 'overflow-x-clip' : 'overflow-x-auto',
+            )}
+          >
             <table className="w-full border-collapse text-body">
-              <thead>
+              <thead className={narrow ? 'sticky -top-4 z-10' : undefined}>
                 <tr className="border-b border-border bg-surface-alt">
                   <th
                     scope="col"

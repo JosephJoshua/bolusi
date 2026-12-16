@@ -2239,6 +2239,14 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
     ['2026-01', 300_000_000, 0, 0],
     ['2026-02', 300_000_000, 300_000_000, 1_500_000],
   ]);
+  // A January sale that reaches the server after January closed is omzet all the same: February,
+  // the first open month, carries it, so the year's PPh misses nothing.
+  await sold(storeB, Date.UTC(2026, 0, 20, 2), 10_000_000);
+  const late = (await report(p.ownerUserId, year)).body.tables[0]!;
+  expect(late.rows.map((row) => [row.key, ...row.values])).toEqual([
+    ['2026-01', 300_000_000, 0, 0],
+    ['2026-02', 310_000_000, 310_000_000, 1_550_000],
+  ]);
 
   // Off again: nothing counted; every change is in the audit.
   expect(await set(p.ownerUserId, null)).toBe(200);

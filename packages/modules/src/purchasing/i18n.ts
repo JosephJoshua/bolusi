@@ -404,7 +404,6 @@ export const PURCHASING_KEYS = [
   'purchasing.gudang.aboveOwed',
   'purchasing.gudang.voidHint',
   'purchasing.gudang.voidHintOwner',
-  'purchasing.gudang.about',
   'purchasing.opType.gudangPaid',
   'purchasing.opType.gudangPaymentVoided',
   'purchasing.refusal.notAGudang',

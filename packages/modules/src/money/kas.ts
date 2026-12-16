@@ -1066,6 +1066,7 @@ export function resumeCount(
       firstCounted: latest.firstCounted,
       checkedCount: latest.checkedCount,
       difference: latest.difference,
+      seenDifference: latest.expectedSeen === null ? null : latest.counted - latest.expectedSeen,
       settled: latest.settled !== 0,
       createdAt: latest.countedAt,
     },

@@ -31,7 +31,7 @@ export function Section({
 
 export function FactGrid({ children }: { readonly children: ReactNode }): React.JSX.Element {
   return (
-    <dl className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-6 gap-y-4">
+    <dl className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-6 gap-y-4">
       {children}
     </dl>
   );

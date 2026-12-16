@@ -376,7 +376,6 @@ export function SaleDetailStep({
                       label={tsales('sales.history.detail.open')}
                       accessibilityLabel={tsales('sales.history.detail.customer')}
                       onPress={() => onOpenCustomer(receipt.customerId!)}
-                      edge="end"
                       testID={`${testID}.customer`}
                     />
                   }

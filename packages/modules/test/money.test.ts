@@ -1010,6 +1010,32 @@ describe('the drawer', () => {
       await h.money('countCash', { counted: 100_000, note: '' }, h.cashierId);
     });
 
+    test('a check that came out even on its device is not open, though a later change moves it', async () => {
+      h = await openRepairHarness(9627);
+      await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+      // The counter's device had not heard of the Modal yet: Rp 0 counted, Rp 0 shown, even.
+      const { entryId } = (await h.money(
+        'countCash',
+        { counted: 0, note: '', expectedSeen: 0 },
+        h.cashierId,
+      )) as { entryId: string };
+      const counts = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
+      expect(counts[0]).toMatchObject({ id: entryId, difference: -100_000, expectedSeen: 0 });
+      // Its difference is the owner's to settle; the next count stands on its own.
+      await h.money(
+        'countCash',
+        { counted: 100_000, note: '', expectedSeen: 100_000 },
+        h.cashierId,
+      );
+      // Off where it was made, it stays open as before.
+      await h.money('countCash', { counted: 90_000, note: '', expectedSeen: 100_000 }, h.cashierId);
+      await expectRefused(
+        h.money('countCash', { counted: 100_000, note: '' }, h.cashierId),
+        'VALIDATION_FAILED',
+        'checkSkipped',
+      );
+    });
+
     test('a follow-up still off says why; a check explained keeps its own figure', async () => {
       h = await openRepairHarness(9623);
       await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);

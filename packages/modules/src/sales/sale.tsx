@@ -7,7 +7,7 @@
 // takes a QR only for a bill it knows, so the cart is opened first (`openCheckout`) under the
 // number its sale will carry; the QR's payment reaches this device by sync, and the sale is rung up
 // after it under the same id, the QR counted. Nothing leaves stock before the money is in.
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
@@ -797,8 +797,12 @@ export function paidUpByQr(
  */
 export function checkoutLine(sale: Sale): string | undefined {
   // The change to hand back, once it is all paid: said over the save so it is never below the fold.
-  if (sale.ready && sale.payment.entry.change > 0) {
-    return tsales('sales.checkout.changeLine', { amount: formatMoney(sale.payment.entry.change) });
+  // With what it comes to, so the counter checks both as the money is handed back.
+  if (sale.ready && sale.payment.entry.change > 0 && sale.total !== null) {
+    return joinFactsWhole([
+      tsales('sales.checkout.dueLine', { amount: formatMoney(sale.total + sale.rounding) }),
+      tsales('sales.checkout.changeLine', { amount: formatMoney(sale.payment.entry.change) }),
+    ]);
   }
   if (sale.total === null) return undefined;
   const now = sale.total + sale.rounding - sale.bon.applied;
@@ -807,7 +811,7 @@ export function checkoutLine(sale: Sale): string | undefined {
   if (qrLine !== undefined) {
     const method =
       sale.accounts.find((account) => `account:${account.id}` === qrLine.account)?.name ?? 'QRIS';
-    return tsales('sales.checkout.qrLine', { amount, method });
+    return tsales('sales.checkout.qrLine', { amount, method: joinFactsWhole([method]) });
   }
   return sale.bon.applied > 0
     ? tsales('sales.checkout.dueNowLine', { amount })

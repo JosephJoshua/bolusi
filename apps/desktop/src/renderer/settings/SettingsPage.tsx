@@ -64,6 +64,7 @@ import { Compass } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { CounterPerson } from '../Counter.js';
+import { useToastScope } from '@bolusi/modules/screen-kit';
 import { MediaSettings } from '../media-choice.js';
 import { StartWithWindows } from '../startup.js';
 import { useAppVersion } from '../updates.js';
@@ -345,10 +346,19 @@ export function SettingsPage({
       ? (groups[0]?.items[0]?.value ?? 'staff')
       : 'account';
 
+  // Each section is a screen of its own: a note saved in Batas biaya AI goes when Toko opens.
+  useToastScope(current);
+
   return (
     <>
       <PageHeader
-        title={scope === 'staff' ? t('auth.staff.title') : t('core.settings.title')}
+        title={
+          scope === 'staff'
+            ? // Tim's sections each name the page they open: Batas wewenang is not Karyawan.
+              (groups.flatMap((group) => group.items).find((item) => item.value === current)
+                ?.label ?? t('auth.staff.title'))
+            : t('core.settings.title')
+        }
         trail={trail}
         trailLabel={trail === undefined ? undefined : t('core.nav.trail')}
       />

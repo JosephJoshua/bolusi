@@ -92,6 +92,7 @@ import { payAttendanceGraceMigration } from './096-pay-attendance-grace.js';
 import { salesOpeningBonsMigration } from './097-sales-opening-bons.js';
 import { historyIndexesMigration } from './098-history-indexes.js';
 import { drawerBookIndexMigration } from './099-drawer-book-index.js';
+import { cashCountExpectedSeenMigration } from './100-cash-count-expected-seen.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -188,6 +189,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesOpeningBonsMigration,
   historyIndexesMigration,
   drawerBookIndexMigration,
+  cashCountExpectedSeenMigration,
 ];
 
 export interface RunMigrationsOptions {

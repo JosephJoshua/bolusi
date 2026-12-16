@@ -79,6 +79,8 @@ export interface AssistantScreenProps {
   readonly draftOpeners?: DraftOpeners | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
   readonly summaryDay?: string | undefined;
+  /** The phone has no connection now: said as the screen opens, and asking waits for one. */
+  readonly offline?: boolean | undefined;
 }
 
 const NO_RECORDER = (): undefined => undefined;
@@ -94,6 +96,7 @@ export function AssistantScreen({
   onClose,
   draftOpeners = NO_OPENERS,
   summaryDay,
+  offline = false,
 }: AssistantScreenProps): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
@@ -205,9 +208,15 @@ export function AssistantScreen({
         )
       }
       banner={
-        openFailed === null ? undefined : (
+        openFailed !== null ? (
           <Banner variant="danger" message={openFailed} testID="assistant-open-failed" />
-        )
+        ) : offline ? (
+          <Banner
+            variant="warning"
+            message={assistantFailure('offline')}
+            testID="assistant-offline"
+          />
+        ) : undefined
       }
       bottomAction={
         inHistory ? undefined : (
@@ -234,7 +243,7 @@ export function AssistantScreen({
                 accessibilityLabel={t('auth.assistant.field')}
                 maxLength={ASSISTANT_QUESTION_MAX}
                 onSend={chat.submit}
-                canSend={chat.canAsk}
+                canSend={chat.canAsk && !offline}
                 send={t('auth.assistant.send')}
                 stop={
                   chat.asking ? { label: t('auth.assistant.stop'), onPress: chat.stop } : undefined

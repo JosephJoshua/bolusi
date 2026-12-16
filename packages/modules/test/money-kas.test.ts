@@ -114,6 +114,7 @@ function count(overrides: Partial<CashCountRow>): CashCountRow {
     settled: 0,
     firstCounted: null,
     checkedCount: null,
+    expectedSeen: null,
     ...overrides,
   };
 }
@@ -851,6 +852,10 @@ describe('the blind count', () => {
       resumeCount([{ ...open, countedAt: Date.UTC(2026, 9, 27, 14, 0) }], now, seeing),
     ).toBeNull();
     expect(resumeCount([], now, seeing)).toBeNull();
+    // Even on its counter's device, it moved only when a change made before it synced later:
+    // nobody saw it off, so nothing is taken up. Off there too, it is.
+    expect(resumeCount([{ ...open, expectedSeen: 0 }], now, seeing)).toBeNull();
+    expect(resumeCount([{ ...open, expectedSeen: 480_000 }], now, seeing)).not.toBeNull();
     // Its own counter counting blind takes it up whatever its note; a colleague does not.
     const noted = { ...open, note: 'Kurang' };
     expect(resumeCount([noted], now, { userId: 'u', blind: true })).not.toBeNull();

@@ -2,7 +2,7 @@
 // stage's chip, the count sheet's search and filters, a typed count, and the review's filters and
 // totals. The commands and rules judge everything again; these only keep the screens honest.
 import { FuzzyIndex, type Synonyms } from '@bolusi/core';
-import { formatDateTime, formatNumber, formatTime } from '@bolusi/i18n';
+import { formatDateTime, formatNumber, formatTime, joinFactsWhole } from '@bolusi/i18n';
 
 import { MAX_COUNTED_QTY, type OpnameStage } from '../constants.js';
 import { ti } from '../i18n.js';
@@ -185,6 +185,22 @@ export function sheetPrintedText(printedAt: number, now: number): string {
   return new Date(printedAt).toDateString() === new Date(now).toDateString()
     ? formatTime(printedAt)
     : formatDateTime(printedAt);
+}
+
+/** A printed sheet by when and who, the name kept whole when it wraps. */
+export function sheetLabel(sheet: {
+  readonly printedAt: number;
+  readonly printedByName: string | null;
+}): string {
+  return ti('inventory.opname.paper.sheetLabel', {
+    date: formatDateTime(sheet.printedAt),
+    name: joinFactsWhole([sheet.printedByName ?? '']),
+  });
+}
+
+/** "Dihitung Andi Pratama", the name kept whole when it wraps. */
+export function countedByText(name: string): string {
+  return ti('inventory.opname.sheet.countedBy', { name: joinFactsWhole([name]) });
 }
 
 /** Who may count this line now: a part sent back is counted again by someone else. */

@@ -38,7 +38,8 @@ export function FieldFrame({
   children,
 }: FieldFrameProps & { readonly id: string; readonly children: ReactNode }): React.JSX.Element {
   return (
-    <div className={clsx('flex flex-col gap-1', className)}>
+    // Placed, so a label kept for screen readers (absolutely placed) stays inside the scrolling pane.
+    <div className={clsx('relative flex flex-col gap-1', className)}>
       {labelHidden ? (
         <label htmlFor={id} className="sr-only">
           {label}

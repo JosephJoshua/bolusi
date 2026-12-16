@@ -338,6 +338,8 @@ export function DataTable<T>({
     count: modelRows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
+    // Never shorter than rowHeight: the row's min height (and what an unmeasured row is taken as).
+    measureElement: (element) => Math.max(rowHeight, element.getBoundingClientRect().height),
     overscan: 8,
   });
   const items = virtualizer.getVirtualItems();
@@ -545,6 +547,10 @@ export function DataTable<T>({
               return (
                 <div
                   key={row.id}
+                  // Measured: a row whose content is taller than rowHeight (a long name over
+                  // several chips) grows instead of spilling over the next row.
+                  ref={virtualizer.measureElement}
+                  data-index={item.index}
                   role="row"
                   id={`${rowIdPrefix}${String(item.index)}`}
                   aria-rowindex={item.index + 2}
@@ -563,7 +569,7 @@ export function DataTable<T>({
                   )}
                   style={{
                     gridTemplateColumns: template,
-                    height: rowHeight,
+                    minHeight: rowHeight,
                     transform: `translateY(${String(item.start)}px)`,
                   }}
                 >

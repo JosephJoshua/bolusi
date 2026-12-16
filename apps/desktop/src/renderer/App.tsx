@@ -730,6 +730,7 @@ function LiveCounter({
             )
           }
           onOpenSyncStatus={() => setSyncOpen(true)}
+          offline={state.sync?.isOffline === true}
           refused={state.sync?.rejected.length ?? 0}
           settings={settings}
           assistant={assistant}

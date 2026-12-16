@@ -4,13 +4,27 @@
  * action that changes it ("Ganti" for the technician): at the end of its label's line, so it never
  * wraps under the value onto a line of its own and the values side by side stay level. A `wide` fact
  * takes the whole row, for a value too long to share it (a device ID, a list one per line). Values
- * wrap, never truncate.
+ * wrap, never truncate; one that may not wrap at all (a date with its time, kept whole) takes the
+ * whole row by itself once a large font leaves half a row too narrow for it.
  */
 import type { ReactNode } from 'react';
 import { Text } from '../text.js';
 import { StyleSheet, View } from 'react-native';
 
 import { color, size, space, type } from '../tokens.js';
+import { useViewport } from '../viewport.js';
+
+/**
+ * Characters times text scale past which a value with no space to wrap at outgrows half a phone's
+ * row: "21/07/2026 11.00" (16, kept whole) at 1.3x does, a phone number at 1.3x and the date at 1x
+ * do not.
+ */
+const WHOLE_HALF_ROW = 19;
+
+/** Whether a value can only break where a line is full (no plain space in it) and is too long for half a row. */
+function outgrowsHalf(value: string, textScale: number): boolean {
+  return !/[ \t\n]/.test(value) && value.length * textScale > WHOLE_HALF_ROW;
+}
 
 /**
  * How far a TextButton (drawn `size.control` tall) reaches past a line of text it sits on: it takes
@@ -55,15 +69,17 @@ export function Fact({
   children,
   testID,
 }: FactProps): React.JSX.Element {
+  const { textScale } = useViewport();
+  const whole = wide || outgrowsHalf(value, textScale);
   return (
-    <View style={[styles.fact, wide ? styles.wide : null]}>
+    <View style={[styles.fact, whole ? styles.wide : null]}>
       {action === undefined || action === null ? (
         <Text style={styles.label}>{label}</Text>
       ) : (
         <View style={styles.labelRow}>
           <Text style={styles.label}>{label}</Text>
           {/* A TextButton's padding is hit area: its text lines up with the value's right edge. */}
-          <View style={[styles.labelAction, wide ? styles.labelActionWide : null]}>{action}</View>
+          <View style={[styles.labelAction, whole ? styles.labelActionWide : null]}>{action}</View>
         </View>
       )}
       <Text style={styles.value} testID={testID} selectable>

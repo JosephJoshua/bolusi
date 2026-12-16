@@ -70,11 +70,16 @@ export function lateHint(
   );
 }
 
-/** Each noted part on its own line, "label · value"; empty when nothing was noted. */
+/** Each noted part as a fact; the resi last and `wide`; empty when nothing was noted. */
 export function trackingFacts(
   transfer: Pick<TransferDetailRow, 'carrier' | 'resi' | 'boxes' | 'expectedOn'>,
-): readonly { readonly key: string; readonly label: string; readonly value: string }[] {
-  const facts: { key: string; label: string; value: string }[] = [];
+): readonly {
+  readonly key: string;
+  readonly label: string;
+  readonly value: string;
+  readonly wide?: boolean;
+}[] {
+  const facts: { key: string; label: string; value: string; wide?: boolean }[] = [];
   if (transfer.expectedOn !== null) {
     facts.push({
       key: 'expected',
@@ -89,14 +94,20 @@ export function trackingFacts(
       value: transfer.carrier,
     });
   }
-  if (transfer.resi !== null) {
-    facts.push({ key: 'resi', label: ti('inventory.tracking.resi'), value: transfer.resi });
-  }
   if (transfer.boxes !== null) {
     facts.push({
       key: 'boxes',
       label: ti('inventory.tracking.boxes'),
       value: formatNumber(transfer.boxes),
+    });
+  }
+  // A resi is one long code: it takes the whole row so it never breaks in two.
+  if (transfer.resi !== null) {
+    facts.push({
+      key: 'resi',
+      label: ti('inventory.tracking.resi'),
+      value: transfer.resi,
+      wide: true,
     });
   }
   return facts;

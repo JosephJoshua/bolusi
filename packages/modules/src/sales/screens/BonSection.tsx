@@ -100,5 +100,5 @@ const styles = StyleSheet.create({
   overdue: { ...type.bodySm, color: color.warning },
   beforeSwitch: { marginBottom: space.md },
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600', marginTop: space.sm },
-  paidNow: { ...type.body, color: color.text, fontWeight: '600', marginTop: space.sm, ...numeric },
+  paidNow: { ...type.body, color: color.text, fontWeight: '600', marginTop: space.md, ...numeric },
 });

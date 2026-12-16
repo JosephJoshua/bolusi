@@ -2475,6 +2475,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         controls={props.assistant}
                         useVoiceRecorder={props.useVoiceRecorder}
                         summaryDay={summaryOpen?.day}
+                        offline={props.sync.isOffline}
                         onClose={() => {
                           setSummaryOpen(null);
                           setRoute('home');

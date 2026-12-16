@@ -13,7 +13,7 @@ import { TextButton } from './TextButton.js';
 export interface BulkBarProps {
   /** Already-localized ("3 dipilih"). */
   readonly countLabel: string;
-  /** Already-localized ("Batal pilih"). */
+  /** Already-localized ("Hapus pilihan"). */
   readonly clearLabel: string;
   readonly onClear: () => void;
   /** The step for the ticked rows, usually one primary `Button`. */

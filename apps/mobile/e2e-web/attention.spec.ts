@@ -454,7 +454,7 @@ test('an owner sees kasbon paid back after it was written off, and what the stor
   await expect(section).toContainText('Lebih bayar kasbon');
   // Budi paid 200.000 at the counter, offline, after his kasbon was written off.
   const row = page.getByTestId('attention.kasbonOverpaid.kr-over');
-  await expect(row).toContainText('Lebih Rp\u00a0200.000');
+  await expect(row).toContainText('Lebih\u00a0Rp\u00a0200.000');
   await expect(row).toContainText('Bayar kasbon Rp\u00a0200.000');
   await expect(row).toContainText('di Gaji');
   await row.scrollIntoViewIfNeeded();
