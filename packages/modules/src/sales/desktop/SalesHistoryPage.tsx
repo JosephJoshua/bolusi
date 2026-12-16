@@ -1,7 +1,14 @@
 // Riwayat penjualan on the counter PC: the store's sales one day at a time in the shared table
 // (search, sort, columns, paging, "Unduh Excel"). A sale picked in the table opens beside it with
 // what was sold and how it was paid, and its receipt to print again or send.
-import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import {
+  formatDate,
+  formatDateTime,
+  formatDayTime,
+  formatMoney,
+  formatTime,
+  t,
+} from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -465,7 +472,7 @@ function SalePane({
           </h2>
           {sale === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
-              {formatDateTime(sale.soldAt)}
+              {formatDayTime(sale.soldAt, Date.now())}
               <br />
               {receipt.customerId === null || onOpenCustomer === undefined ? (
                 saleWhoLine(sale)

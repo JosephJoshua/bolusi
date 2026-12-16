@@ -3,7 +3,7 @@
 // is read whole (open ones are few, the full list the newest few hundred), so it searches, filters,
 // sorts and pages here, where the other stores' names are known.
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
-import { formatDate, t } from '@bolusi/i18n';
+import { formatDay, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -466,7 +466,9 @@ function transferColumns(stores: readonly StoreChoice[], now: number): Column[] 
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <RecordNumber value={row.transferNumber} />
-          <span className="tabular text-small text-text-muted">{formatDate(row.sentAt)}</span>
+          <span className="tabular text-small text-text-muted">
+            {formatDay(row.sentAt, Date.now())}
+          </span>
         </span>
       ),
     },

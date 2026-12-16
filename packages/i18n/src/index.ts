@@ -37,6 +37,8 @@ export { isPresetRoleKey, translateRoleKey } from './role.js';
 export {
   formatDate,
   formatDateTime,
+  formatDay,
+  formatDayTime,
   formatDuration,
   formatMoney,
   formatSignedMoney,

@@ -5,6 +5,7 @@
  */
 import {
   formatDate,
+  formatDay,
   formatMoney,
   formatPhone,
   keepNumbersWhole,
@@ -574,7 +575,7 @@ export const OrderListRow = memo(function OrderListRow({
   testID,
 }: OrderListRowProps): React.JSX.Element {
   const stage = STAGE_CHIP[row.stage];
-  const date = formatDate(row.orderedAt ?? row.createdAt);
+  const date = formatDay(row.orderedAt ?? row.createdAt, Date.now());
   const meta = bySupplier ? date : `${row.orderNumber} · ${date}`;
   const received = receivedText(row);
   return (

@@ -4,7 +4,7 @@
  * owes or is owed on the right; Riwayat lists a day's records, where an owner cancels a payment.
  * Each task opens as a dialog over the page.
  */
-import { formatDate, formatMoney, formatSignedMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDate, formatDay, formatMoney, formatSignedMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -1030,7 +1030,7 @@ function History({
           className="min-w-40 text-center text-body font-semibold text-text"
           data-testid={`${testId}.day`}
         >
-          {day === today ? tm('money.history.today') : formatDate(day)}
+          {day === today ? tm('money.history.today') : formatDay(day, today)}
         </span>
         <Button
           label={tm('money.history.nextDay')}

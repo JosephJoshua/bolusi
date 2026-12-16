@@ -3,7 +3,14 @@
  * to what was sold and how it was paid, with "Cetak ulang" and "Kirim struk" for a customer who
  * comes back for the receipt. The day and the search live in `useSalesHistory`.
  */
-import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import {
+  formatDate,
+  formatDateTime,
+  formatDayTime,
+  formatMoney,
+  formatTime,
+  t,
+} from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -357,14 +364,14 @@ export function SaleDetailStep({
         <>
           {receipt.customerId === null || onOpenCustomer === undefined ? (
             <Text style={styles.facts} testID={`${testID}.facts`}>
-              {`${formatDateTime(sale.soldAt)}\n${saleWhoLine(sale)}`}
+              {`${formatDayTime(sale.soldAt, Date.now())}\n${saleWhoLine(sale)}`}
             </Text>
           ) : (
             <>
               <Text style={styles.facts} testID={`${testID}.facts`}>
                 {sale.sellerName === null
-                  ? formatDateTime(sale.soldAt)
-                  : `${formatDateTime(sale.soldAt)}\n${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
+                  ? formatDayTime(sale.soldAt, Date.now())
+                  : `${formatDayTime(sale.soldAt, Date.now())}\n${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
               </Text>
               {/* The buyer on a line of their own, opening their page in Pelanggan. */}
               <View style={styles.customer}>

@@ -4,7 +4,7 @@
  * with its reason; the books reverse it (money/applier.ts).
  */
 import { useVoidPayment } from '../void-ask.js';
-import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatDay, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Amount,
   AmountRow,
@@ -302,7 +302,7 @@ export function KasHistory({
         />
       </View>
       <DayStepper
-        label={day === today ? tm('money.history.today') : formatDate(day)}
+        label={day === today ? tm('money.history.today') : formatDay(day, today)}
         previousLabel={tm('money.history.previousDay')}
         nextLabel={tm('money.history.nextDay')}
         onPrevious={() => goTo(shiftDay(day, -1))}

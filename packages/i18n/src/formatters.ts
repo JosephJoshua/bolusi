@@ -233,6 +233,51 @@ export function formatDateTime(msEpoch: number): string {
   return `${formatDate(msEpoch)} ${formatTime(msEpoch)}`;
 }
 
+/** The store-clock calendar day of an instant, as a whole count of days since the epoch. */
+function storeDayNumber(msEpoch: number): number {
+  return Math.floor(onStoreClock(msEpoch) / DAY_MS);
+}
+
+const MONTH_KEYS = [
+  'core.time.month.m01',
+  'core.time.month.m02',
+  'core.time.month.m03',
+  'core.time.month.m04',
+  'core.time.month.m05',
+  'core.time.month.m06',
+  'core.time.month.m07',
+  'core.time.month.m08',
+  'core.time.month.m09',
+  'core.time.month.m10',
+  'core.time.month.m11',
+  'core.time.month.m12',
+] as const;
+
+/**
+ * A day as people say it, on the store's clock: `Hari ini`, `Kemarin`, `14 Des`, and `14 Des 2025`
+ * only for another year. For lists and rows; a printed paper keeps `formatDate`. Month names come
+ * from the catalog: Hermes' Intl month names are not relied on.
+ */
+export function formatDay(msEpoch: number, now: number): string {
+  const days = storeDayNumber(now) - storeDayNumber(msEpoch);
+  if (days === 0) return t('core.time.today');
+  if (days === 1) return t('core.time.yesterday');
+  const at = new Date(onStoreClock(msEpoch));
+  const month = t(MONTH_KEYS[at.getUTCMonth()] ?? 'core.time.month.m01');
+  const day = `${String(at.getUTCDate())}\u00A0${month}`;
+  return at.getUTCFullYear() === new Date(onStoreClock(now)).getUTCFullYear()
+    ? day
+    : `${day}\u00A0${String(at.getUTCFullYear())}`;
+}
+
+/** `Hari ini 14.30`, `14 Des 09.05`: `formatDay` with the time, never split between the two. */
+export function formatDayTime(msEpoch: number, now: number): string {
+  return t('core.time.dayTime', {
+    day: formatDay(msEpoch, now),
+    time: formatTime(msEpoch),
+  }).replaceAll(' ', '\u00A0');
+}
+
 /**
  * §5.3: `Intl.RelativeTimeFormat` is unreliable on Hermes and is never used — relative time is
  * catalog copy instead. Callers compute `deltaMs` server-relative (api/01-sync §7); raw

@@ -32,7 +32,24 @@
     "hoursAgo": "{count} jam lalu",
     "daysAgo": "{count} hari lalu",
     "durationSeconds": "{count} detik",
-    "durationMinutes": "{count} menit"
+    "durationMinutes": "{count} menit",
+    "today": "Hari ini",
+    "yesterday": "Kemarin",
+    "dayTime": "{day} {time}",
+    "month": {
+      "m01": "Jan",
+      "m02": "Feb",
+      "m03": "Mar",
+      "m04": "Apr",
+      "m05": "Mei",
+      "m06": "Jun",
+      "m07": "Jul",
+      "m08": "Agu",
+      "m09": "Sep",
+      "m10": "Okt",
+      "m11": "Nov",
+      "m12": "Des"
+    }
   },
   "settings": {
     "title": "Pengaturan",

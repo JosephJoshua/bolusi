@@ -1,6 +1,6 @@
 // Riwayat penjualan, shared by the phone and the PC: the store's sales one store day at a time,
 // newest first, searched by number, customer, item, seller or amount, and downloaded as a sheet.
-import { formatDate, formatMoney } from '@bolusi/i18n';
+import { formatDate, formatDay, formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { dayStart } from '../money/kas.js';
@@ -94,7 +94,7 @@ export function useSalesDay(
   return {
     day,
     isToday,
-    dayLabel: isToday ? tsales('sales.history.today') : formatDate(day),
+    dayLabel: isToday ? tsales('sales.history.today') : formatDay(day, today),
     previous: () => goTo(shiftDay(day, -1)),
     next: isToday ? null : () => goTo(shiftDay(day, 1)),
     toToday: () => onDay(null),
