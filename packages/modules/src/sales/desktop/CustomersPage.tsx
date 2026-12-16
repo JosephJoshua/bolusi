@@ -2,10 +2,11 @@
 // seen first, searched by name or number; a customer opens beside it with their servisan, what
 // they bought, and the price category and bon limit they buy at, which an owner or Manajer changes
 // there. The rules are the phone's (customer-page.tsx).
-import { formatDate, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatDate, formatMoney, formatPhone, t, translateErrorCode } from '@bolusi/i18n';
 import {
   Banner,
   Button,
+  Chip,
   ChoiceList,
   Fact,
   FactGrid,
@@ -21,7 +22,7 @@ import {
   type ColumnDef,
   type Crumb,
 } from '@bolusi/ui-web';
-import { SearchX, Users, X } from 'lucide-react';
+import { CalendarClock, MessageCircle, SearchX, Users, Wrench, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
@@ -54,6 +55,7 @@ import {
   BON_MODE_LABEL,
   CUSTOMERS_SHOWN_NONE,
   customersShownOptions,
+  followUpsMatching,
   CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
@@ -79,6 +81,9 @@ import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
 import { depositAccess } from '../customer-deposit.js';
 import { DepositDialog } from './CustomerDeposit.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
+import type { FollowUpRow } from '../../repair/follow-ups.js';
+import { useFollowUps } from '../../repair/follow-ups-view.js';
+import { tn } from '../../repair/i18n.js';
 
 import { tsales } from '../i18n.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
@@ -89,6 +94,7 @@ const ROW_BUTTON =
   '-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-4 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none';
 const NO_DEBTS: readonly CustomerDebt[] = [];
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
+const NO_FOLLOW_UPS: readonly FollowUpRow[] = [];
 const testId = 'sales.desk.customers';
 
 export interface CustomersPageProps {
@@ -131,7 +137,97 @@ export function CustomersPage({
     () => (everyone === null ? null : customersShown(everyone, which)),
     [everyone, which],
   );
-  const choices = customersShownOptions(everyone, which);
+  const followUps = useFollowUps(Date.now);
+  const dueRows = followUps.query.status === 'ready' ? followUps.query.data : NO_FOLLOW_UPS;
+  const choices = customersShownOptions(everyone, which, dueRows.length);
+  const [followUpView, setFollowUpView] = useTableView('sales.followUps', () =>
+    tableView<Readonly<Record<string, never>>, string>(NO_FACETS),
+  );
+  const dueShown = useMemo(() => followUpsMatching(dueRows, view.text), [dueRows, view.text]);
+  const lead =
+    choices.length > 1 ? (
+      <Segmented
+        label={tsales('sales.customerList.shown')}
+        options={choices.map((value) => ({
+          value,
+          label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
+        }))}
+        value={which}
+        onChange={setWhich}
+        testId={`${testId}.shown`}
+      />
+    ) : undefined;
+  const followUpColumns = useMemo(
+    (): ColumnDef<FollowUpRow, unknown>[] => [
+      {
+        id: 'name',
+        header: tsales('sales.customerList.col.name'),
+        meta: { track: 'minmax(180px, 2fr)' },
+        cell: ({ row }) => (
+          <span className="flex min-w-0 flex-col">
+            <span className="break-words text-body font-semibold text-text">
+              {row.original.customerName}
+            </span>
+            <span className="text-small text-text-muted">
+              {formatPhone(row.original.customerPhone)}
+            </span>
+          </span>
+        ),
+      },
+      {
+        id: 'reason',
+        header: tsales('sales.customerList.col.followUp'),
+        // Wide enough for the longest chip, "Garansi berakhir 3 hari lagi", on one line.
+        meta: { track: 'minmax(250px, 2fr)' },
+        cell: ({ row }) => (
+          <Chip
+            label={followUps.reason(row.original)}
+            icon={row.original.kind === 'warranty' ? CalendarClock : Wrench}
+            tone={row.original.kind === 'warranty' ? 'warning' : 'neutral'}
+          />
+        ),
+      },
+      {
+        id: 'repair',
+        header: tsales('sales.customerList.col.repair'),
+        meta: { track: 'minmax(180px, 2fr)', fold: 1 },
+        cell: ({ row }) => (
+          <span className="flex min-w-0 flex-col">
+            <span className="break-words text-body text-text">{row.original.device}</span>
+            <span className="text-small text-text-muted">{row.original.ticketNumber}</span>
+          </span>
+        ),
+      },
+      {
+        id: 'returnedAt',
+        header: tsales('sales.customerList.col.pickedUp'),
+        meta: { track: '120px', align: 'end', fold: 2 },
+        cell: ({ row }) => <span className="tabular">{formatDate(row.original.returnedAt)}</span>,
+      },
+      {
+        id: 'send',
+        header: '',
+        meta: { track: '160px', align: 'end' },
+        cell: ({ row }) => (
+          <Button
+            size="sm"
+            icon={MessageCircle}
+            label={tn('repair.followUp.send')}
+            disabled={followUps.runner.busy}
+            onClick={(event) => {
+              event.stopPropagation();
+              void followUps.send(row.original, (url) => {
+                window.open(url, '_blank', 'noopener');
+                return Promise.resolve();
+              });
+            }}
+            data-testid={`${testId}.followUps.send.${row.original.ticketId}.${row.original.kind}`}
+          />
+        ),
+      },
+    ],
+    [followUps],
+  );
   const shown = useMemo(
     () => (all === null ? { rows: [], total: 0 } : viewRows(all, view, how, synonyms)),
     [all, view, how, synonyms],
@@ -232,72 +328,115 @@ export function CustomersPage({
       <div className="flex min-h-0 flex-1 flex-col @container">
         <div className={listPaneGrid(selectedId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
-            <TableFrame
-              view={view}
-              onViewChange={setView}
-              rows={shown.rows}
-              total={all === null ? null : shown.total}
-              loading={query.status === 'loading'}
-              columns={columns}
-              lockedColumns={['name']}
-              getRowId={(row) => row.id}
-              filtered={which !== 'all'}
-              lead={
-                choices.length > 1 ? (
-                  <Segmented
-                    label={tsales('sales.customerList.shown')}
-                    options={choices.map((value) => ({
-                      value,
-                      label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
-                    }))}
-                    value={which}
-                    onChange={setWhich}
-                    testId={`${testId}.shown`}
-                  />
-                ) : undefined
-              }
-              download={
-                all === null
-                  ? null
-                  : listDownload(customerSheet(place.title, categories), () =>
-                      Promise.resolve(viewRows(all, everyRow(view), how, synonyms).rows),
-                    )
-              }
-              onResetFilters={() => {
-                setWhich('all');
-                setView(changeView(view, { text: '' }));
-              }}
-              selectedId={selectedId}
-              onSelect={(row) => setSelectedId(row.id)}
-              empty={
-                <StatePanel
-                  icon={Users}
-                  title={
-                    all !== null && all.length > 0
-                      ? t('core.status.noMatches')
-                      : everyone !== null && everyone.length > 0
-                        ? tsales(CUSTOMERS_SHOWN_NONE[which])
-                        : tsales('sales.customerList.empty')
-                  }
-                />
-              }
-              problem={
-                query.status === 'error' ? (
+            {which === 'followUp' ? (
+              <TableFrame
+                view={{ ...followUpView, text: view.text }}
+                onViewChange={setFollowUpView}
+                rows={dueShown}
+                total={followUps.query.status === 'ready' ? dueShown.length : null}
+                loading={followUps.query.status === 'loading'}
+                columns={followUpColumns}
+                lockedColumns={['name', 'send']}
+                getRowId={(row) => `${row.ticketId}:${row.kind}`}
+                lead={lead}
+                paged={false}
+                filtered
+                download={null}
+                onResetFilters={() => {
+                  setWhich('all');
+                  setView(changeView(view, { text: '' }));
+                }}
+                selectedId={
+                  selectedId === null
+                    ? null
+                    : (() => {
+                        const row = dueShown.find((one) => one.customerId === selectedId);
+                        return row === undefined ? null : `${row.ticketId}:${row.kind}`;
+                      })()
+                }
+                onSelect={(row) => setSelectedId(row.customerId)}
+                empty={
                   <StatePanel
-                    icon={SearchX}
-                    title={tsales('sales.customers.loadFailed')}
-                    action={
-                      <Button
-                        label={t('core.action.retry')}
-                        onClick={() => setRetry((n) => n + 1)}
-                      />
+                    icon={Users}
+                    title={
+                      dueRows.length > 0
+                        ? t('core.status.noMatches')
+                        : tsales('sales.customerList.noneFollowUp')
                     }
                   />
-                ) : undefined
-              }
-              label={place.title}
-              testId={`${testId}.table`}
-            />
+                }
+                problem={
+                  followUps.query.status === 'error' ? (
+                    <StatePanel
+                      icon={SearchX}
+                      title={tsales('sales.customers.loadFailed')}
+                      action={<Button label={t('core.action.retry')} onClick={followUps.retry} />}
+                    />
+                  ) : followUps.runner.errorCode !== null ? (
+                    <Banner
+                      tone="danger"
+                      message={translateErrorCode(followUps.runner.errorCode)}
+                    />
+                  ) : undefined
+                }
+                label={tsales('sales.customerList.showFollowUp')}
+                testId={`${testId}.followUps`}
+              />
+            ) : (
+              <TableFrame
+                view={view}
+                onViewChange={setView}
+                rows={shown.rows}
+                total={all === null ? null : shown.total}
+                loading={query.status === 'loading'}
+                columns={columns}
+                lockedColumns={['name']}
+                getRowId={(row) => row.id}
+                filtered={which !== 'all'}
+                lead={lead}
+                download={
+                  all === null
+                    ? null
+                    : listDownload(customerSheet(place.title, categories), () =>
+                        Promise.resolve(viewRows(all, everyRow(view), how, synonyms).rows),
+                      )
+                }
+                onResetFilters={() => {
+                  setWhich('all');
+                  setView(changeView(view, { text: '' }));
+                }}
+                selectedId={selectedId}
+                onSelect={(row) => setSelectedId(row.id)}
+                empty={
+                  <StatePanel
+                    icon={Users}
+                    title={
+                      all !== null && all.length > 0
+                        ? t('core.status.noMatches')
+                        : everyone !== null && everyone.length > 0
+                          ? tsales(CUSTOMERS_SHOWN_NONE[which])
+                          : tsales('sales.customerList.empty')
+                    }
+                  />
+                }
+                problem={
+                  query.status === 'error' ? (
+                    <StatePanel
+                      icon={SearchX}
+                      title={tsales('sales.customers.loadFailed')}
+                      action={
+                        <Button
+                          label={t('core.action.retry')}
+                          onClick={() => setRetry((n) => n + 1)}
+                        />
+                      }
+                    />
+                  ) : undefined
+                }
+                label={place.title}
+                testId={`${testId}.table`}
+              />
+            )}
           </div>
           {selectedId === null ? null : (
             <div className={LIST_PANE}>

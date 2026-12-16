@@ -98,3 +98,12 @@ export {
   type AwaitedPart,
   type TicketAwaitingPart,
 } from './awaited-part.js';
+export {
+  followUpDue,
+  followUpMessage,
+  followUpReason,
+  followUpUrl,
+  FOLLOW_UP_OP,
+  type FollowUpKind,
+  type FollowUpRow,
+} from './follow-ups.js';
