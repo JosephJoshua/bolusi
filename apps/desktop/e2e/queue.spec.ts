@@ -111,6 +111,11 @@ for (const [width, height] of [
     await check(`${size}-skills`);
     await page.getByTestId('repair.desk.skills.row.u-budi.all').click();
     await page.getByTestId('repair.desk.skills.row.u-budi.type.screen').click();
+    // Shot from the top of the page, as it opened: a click leaves the scroll wherever the chip was,
+    // which can park a chip right at the save bar's edge.
+    await page
+      .getByTestId('repair.desk.skills')
+      .evaluate((panel) => panel.scrollIntoView({ block: 'start' }));
     await check(`${size}-skills-narrowed`);
     await page.getByTestId('repair.desk.skills.save').click();
     await expect(page.getByTestId('toast')).toContainText('Keahlian teknisi disimpan.');
