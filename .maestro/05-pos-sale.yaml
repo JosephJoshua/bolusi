@@ -15,7 +15,9 @@ tags:
     id: 'sales.sell.search.field'
 - inputText: 'Holder HP motor'
 # Not in Barang: whoever may add items is offered to add it here.
-- hideKeyboard
+# iOS has no standard dismiss on this keyboard; the tap below still lands once it is gone.
+- hideKeyboard:
+    optional: true
 - extendedWaitUntil:
     visible:
       id: 'sales.sell.addNew.cta'

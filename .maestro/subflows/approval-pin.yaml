@@ -47,12 +47,15 @@ appId: com.bolusi.app
                 id: 'approval-setup-pad.key.4'
             - tapOn:
                 id: 'approval-setup-pad.key.6'
+      # A PIN made for a waiting change approves it and returns straight to it; the done page
+      # shows only when the change still needs the new PIN.
       - extendedWaitUntil:
-          visible:
-            id: 'approval-setup-finish'
+          notVisible:
+            id: 'approval-setup-pad'
           timeout: 20000
       - tapOn:
           id: 'approval-setup-finish'
+          optional: true
 - runFlow:
     when:
       visible:
