@@ -13,6 +13,14 @@ export interface TicketStanding {
   readonly location: DeviceLocation;
 }
 
+/** A servisan's standing as a row stores it: the columns hold only the machine's values. */
+export function standingOf(row: {
+  readonly outcome: string;
+  readonly location: string;
+}): TicketStanding {
+  return { outcome: row.outcome as RepairOutcome, location: row.location as DeviceLocation };
+}
+
 /** When it was first handed over; kept when a handover is taken back. */
 interface HandedOver {
   readonly returnedAt: number | null;
