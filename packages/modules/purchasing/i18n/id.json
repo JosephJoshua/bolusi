@@ -461,7 +461,7 @@
     "sent": "Dikirim {date}",
     "reasonLine": "Alasan: {reason}",
     "lines": "Barang",
-    "lineSent": "{qty} dari {place}",
+    "lineSent": "{qty} pcs, diambil dari {place}",
     "line": {
       "replaced": "Diganti {qty}",
       "refused": "Ditolak {qty}",
@@ -583,8 +583,7 @@
     "noArrivals": "Belum ada kiriman dari Gudang ini yang diterima.",
     "aboveOwed": "Lebih dari yang belum dibayar. Kelebihannya mengurangi tagihan berikutnya.",
     "voidHint": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke {source}.",
-    "voidHintOwner": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke pemilik.",
-    "about": "Harga kirim barang yang sudah diterima, dikurangi yang dikirim balik dan pembayaran."
+    "voidHintOwner": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke pemilik."
   },
   "restock": {
     "action": "Pesan barang hampir habis",

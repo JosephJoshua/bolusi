@@ -7,7 +7,7 @@
  * VoidPaymentStep, VoidGudangPaymentStep — cancel a payment recorded by mistake, with the reason.
  * It stays in the history.
  */
-import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDate, formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 import { color, space, Text, TextInput, SegmentedControl, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -145,9 +145,10 @@ function PaymentFormStep({
       {/* Who is paid leads; the bill's number and what is left on it sit under the name. */}
       <Text style={styles.value}>{payee}</Text>
       <Text style={styles.meta}>
-        {reference === null ? null : `${reference} · `}
+        {/* "Sisa Rp 540.000" moves to the next line whole; the dot holds to the number before it. */}
+        {reference === null ? null : `${reference}\u00a0· `}
         <Text style={styles.owed} testID={`${testID}.balance`}>
-          {owed}
+          {joinFactsWhole([owed])}
         </Text>
       </Text>
 

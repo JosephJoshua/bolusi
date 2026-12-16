@@ -30,6 +30,7 @@ import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from '../../opname/queries.js';
 import {
+  countedByText,
   SHEET_FILTERS,
   countBlocked,
   lineByCode,
@@ -284,9 +285,7 @@ const CountRow = memo(function CountRow({
   testID,
 }: CountRowProps): React.JSX.Element {
   const who =
-    line.countedByName === null || line.recount
-      ? null
-      : ti('inventory.opname.sheet.countedBy', { name: line.countedByName });
+    line.countedByName === null || line.recount ? null : countedByText(line.countedByName);
   const rusak =
     line.countedRusak === null
       ? null

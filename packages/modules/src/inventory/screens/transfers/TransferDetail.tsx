@@ -282,6 +282,7 @@ export function TransferDetail({
                 key={fact.key}
                 label={fact.label}
                 value={fact.value}
+                wide={fact.wide}
                 testID={`${testID}.tracking.${fact.key}`}
               />
             ))}

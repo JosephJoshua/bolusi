@@ -3,7 +3,7 @@
  * type in, print one, send parts back for a recount, approve, or cancel. Their rules and commands
  * live in the shared opname/actions; these only draw them.
  */
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
+import { formatMoney } from '@bolusi/i18n';
 import {
   AmountRow,
   Banner,
@@ -33,7 +33,7 @@ import {
 } from '../../opname/actions.js';
 import { MAX_OPNAME_NOTE } from '../../opname/operations.js';
 import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from '../../opname/queries.js';
-import { SHEET_FILTERS } from '../../opname/view.js';
+import { SHEET_FILTERS, sheetLabel } from '../../opname/view.js';
 import type { CategoryRow } from '../../queries.js';
 import { useInventoryQuery } from '../../runtime.js';
 
@@ -187,10 +187,7 @@ export function PaperStep({
         {papers.map((paper) => (
           <ListRow
             key={paper.sheetId}
-            primaryText={ti('inventory.opname.paper.sheetLabel', {
-              date: formatDateTime(paper.printedAt),
-              name: paper.printedByName ?? '',
-            })}
+            primaryText={sheetLabel(paper)}
             selected={typing?.sheetId === paper.sheetId}
             onPress={() => onPick(paper)}
             testID={`${testID}.sheet.${paper.sheetId}`}

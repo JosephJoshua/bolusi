@@ -261,6 +261,7 @@ export function TransferPane({
                     key={fact.key}
                     label={fact.label}
                     value={fact.value}
+                    wide={fact.wide}
                     testId={`${testId}.tracking.${fact.key}`}
                   />
                 ))}

@@ -461,7 +461,7 @@
     "sent": "Sent {date}",
     "reasonLine": "Reason: {reason}",
     "lines": "Items",
-    "lineSent": "{qty} from {place}",
+    "lineSent": "{qty} pcs, taken from {place}",
     "line": {
       "replaced": "Replaced {qty}",
       "refused": "Refused {qty}",
@@ -583,8 +583,7 @@
     "noArrivals": "No shipment from this Gudang has been received yet.",
     "aboveOwed": "More than is unpaid. The rest comes off the next bill.",
     "voidHint": "The Gudang bill goes up by this amount again, and the money goes back to {source}.",
-    "voidHintOwner": "The Gudang bill goes up by this amount again, and the money goes back to the owner.",
-    "about": "Shipping price of the items received, less what was sent back and what was paid."
+    "voidHintOwner": "The Gudang bill goes up by this amount again, and the money goes back to the owner."
   },
   "restock": {
     "action": "Order what runs low",

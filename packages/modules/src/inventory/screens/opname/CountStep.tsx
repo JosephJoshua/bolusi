@@ -15,7 +15,7 @@ import { MAX_COUNTED_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useCountPart } from '../../opname/actions.js';
 import type { OpnameRow, OpnameSheetLine } from '../../opname/queries.js';
-import { nextCountable } from '../../opname/view.js';
+import { countedByText, nextCountable } from '../../opname/view.js';
 import { useInventoryRuntime } from '../../runtime.js';
 
 export interface CountStepProps {
@@ -56,9 +56,7 @@ export function CountStep({
   const [rusak, setRusak] = useState<number | null>(line.countedRusak);
   const next = scanned ? null : nextCountable(lines, line.itemId, runtime.userId);
   const who =
-    line.countedByName === null || line.recount
-      ? null
-      : ti('inventory.opname.sheet.countedBy', { name: line.countedByName });
+    line.countedByName === null || line.recount ? null : countedByText(line.countedByName);
   const details = [line.code, who].filter((part): part is string => part !== null);
 
   return (

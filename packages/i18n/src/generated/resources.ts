@@ -265,7 +265,7 @@ const source = {
       },
       bulk: {
         selected: '{count} dipilih',
-        clear: 'Batal pilih',
+        clear: 'Hapus pilihan',
         checkAll: 'Pilih semua',
         checkRow: 'Pilih {name}',
         refused: '{count} tidak dapat diubah:',
