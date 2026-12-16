@@ -34,6 +34,7 @@ export {
   COST_RECEIPTS_SHOWN,
   MOVEMENTS_SHOWN,
   PART_FILTERS,
+  onTheWay,
   type CostReceiptRow,
   type ItemCostInput,
   type ItemCostRow,

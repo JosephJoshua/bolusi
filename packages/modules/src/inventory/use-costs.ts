@@ -43,7 +43,19 @@ export async function costedItems(
     }
     const movements = await db
       .selectFrom('inventoryMovements')
-      .selectAll()
+      .select([
+        'id',
+        'itemId',
+        'at',
+        'kind',
+        'qty',
+        'place',
+        'fromPlace',
+        'counted',
+        'useLabel',
+        'useKind',
+        'useId',
+      ])
       .where('tenantId', '=', scope.tenantId)
       .where('storeId', '=', scope.storeId)
       .where('itemId', 'in', ids)

@@ -9,15 +9,17 @@
 // day, 5,000 items, weekly deliveries, a Kas day close; DAYS, TICKETS_PER_DAY, SALES_PER_DAY,
 // CATALOG_ITEMS change it), by one counter device of the store, signed with that device's key and
 // dated a year back. The changes go straight into the op log as accepted, in the order the device
-// made them: the server's own read models are not folded, so this is for setup and sync timing, not
-// for checking the server's rules. The device and its five staff are added to the business.
+// made them, without the server's rules, so this is for timing, not for checking them. With
+// `FOLD=1` each change is also folded into the server's read models, as an accepted push does, for
+// timing Beranda and Laporan over the year. The device and its five staff are added to the business.
 import { parseArgs } from 'node:util';
 
-import { signedCoreJcsOf } from '@bolusi/core';
-import { forTenant } from '@bolusi/db-server';
+import { registerModules, signedCoreJcsOf } from '@bolusi/core';
+import { createServerProjectionEngine, forTenant } from '@bolusi/db-server';
 import { opensslPort } from '@bolusi/test-support';
 
 import { writeStoreHistory } from '../../../packages/modules/scripts/store-history.js';
+import { SERVER_MODULES } from '../src/deps.js';
 import { uuidv7 } from '../src/uuidv7.js';
 
 const STAFF = [
@@ -136,41 +138,52 @@ async function main(): Promise<void> {
       .executeTakeFirstOrThrow(),
   );
   let serverSeq = Number(counter.nextServerSeq);
+  const fold = process.env['FOLD'] === '1';
+  const { projections } = registerModules(SERVER_MODULES);
   const insertStarted = performance.now();
   for (let start = 0; start < ops.length; start += INSERT_BATCH) {
     const batch = ops.slice(start, start + INSERT_BATCH);
     await forTenant(tenantId, async (db) => {
-      await db
-        .insertInto('operations')
-        .values(
-          batch.map((op) => ({
-            id: op.id,
-            tenantId: op.tenantId,
-            storeId: op.storeId,
-            userId: op.userId,
-            deviceId: op.deviceId,
-            seq: op.seq,
-            type: op.type,
-            entityType: op.entityType,
-            entityId: op.entityId,
-            schemaVersion: op.schemaVersion,
-            payload: JSON.stringify(op.payload),
-            timestampMs: op.timestamp,
-            location: op.location === null ? null : JSON.stringify(op.location),
-            source: op.source,
-            agentInitiated: op.agentInitiated,
-            agentConversationId: op.agentConversationId,
-            previousHash: op.previousHash,
-            hash: op.hash,
-            signature: op.signature,
-            signedCoreJcs: signedCoreJcsOf(op, opensslPort),
-            serverSeq: serverSeq++,
-            receivedAt: op.timestamp,
-            clockSkewFlagged: false,
-            otherStoreId: null,
-          })),
-        )
-        .execute();
+      const row = (op: (typeof batch)[number]) => ({
+        id: op.id,
+        tenantId: op.tenantId,
+        storeId: op.storeId,
+        userId: op.userId,
+        deviceId: op.deviceId,
+        seq: op.seq,
+        type: op.type,
+        entityType: op.entityType,
+        entityId: op.entityId,
+        schemaVersion: op.schemaVersion,
+        payload: JSON.stringify(op.payload),
+        timestampMs: op.timestamp,
+        location: op.location === null ? null : JSON.stringify(op.location),
+        source: op.source,
+        agentInitiated: op.agentInitiated,
+        agentConversationId: op.agentConversationId,
+        previousHash: op.previousHash,
+        hash: op.hash,
+        signature: op.signature,
+        signedCoreJcs: signedCoreJcsOf(op, opensslPort),
+        serverSeq: serverSeq++,
+        receivedAt: op.timestamp,
+        clockSkewFlagged: false,
+        otherStoreId: null,
+      });
+      if (fold) {
+        // One at a time, as an accepted push is: a fold may read the log, and must not see an op
+        // it is yet to fold.
+        const engine = createServerProjectionEngine(db as never, tenantId, projections, {
+          batchWatermarks: true,
+        });
+        for (const op of batch) {
+          await db.insertInto('operations').values(row(op)).execute();
+          await engine.applyPulledOp(op);
+        }
+        await engine.advancePulledWatermarks(serverSeq - 1);
+      } else {
+        await db.insertInto('operations').values(batch.map(row)).execute();
+      }
       await db
         .updateTable('tenantOpCounters')
         .set({ nextServerSeq: String(serverSeq) })

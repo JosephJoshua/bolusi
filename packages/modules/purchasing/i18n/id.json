@@ -238,6 +238,8 @@
       "colAmount": "Jumlah",
       "unchecked": "{count} baris belum dicek",
       "onPage": "Lihat di hal. {number}",
+      "discount": "Diskon nota {amount} belum dipotong dari harga",
+      "shipping": "Ongkir {amount} belum masuk harga",
       "outside": "{amount} tidak masuk barang pesanan",
       "settled": "Sudah dicek",
       "undo": "Batalkan",
