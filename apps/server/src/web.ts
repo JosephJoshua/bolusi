@@ -5,8 +5,9 @@
 // Built assets carry a content hash in their name and are cached for good; every other path gets
 // index.html (the app picks its page by path, e.g. /c/<code>), never cached, so a new build reaches
 // customers on their next visit. The back office is its own build under /app/: its assets are
-// /app/assets/*, and every other /app path gets app/index.html. The server's own paths (API, handoff, updates) are never
-// answered here.
+// /app/assets/*, its service worker and notification icon sit beside its page (never cached, so a
+// new worker is picked up), and every other /app path gets app/index.html. The server's own paths
+// (API, handoff, updates) are never answered here.
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 
@@ -28,6 +29,9 @@ const TYPES: Readonly<Record<string, string>> = {
 
 /** The back office's own build, under this path. */
 const APP_PREFIX = '/app';
+
+/** Files of the back office's build that sit beside its page rather than under assets/. */
+const APP_ROOT_FILES = new Set([`${APP_PREFIX}/sw.js`, `${APP_PREFIX}/icon-192.png`]);
 
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache',
@@ -87,6 +91,17 @@ export function webSite(dir: string): MiddlewareHandler<AppEnv> {
     if (path.startsWith(assets)) {
       await next();
       return;
+    }
+    if (APP_ROOT_FILES.has(path)) {
+      const file = fileUnder(root, path);
+      const bytes = file === null ? null : await readOrNull(file);
+      if (file === null || bytes === null) {
+        await next();
+        return;
+      }
+      for (const [name, value] of Object.entries(PAGE_HEADERS)) c.header(name, value);
+      c.header('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
+      return c.body(new Uint8Array(bytes));
     }
     const page = await readOrNull(join(root, inApp ? 'app' : '', 'index.html'));
     if (page === null) {

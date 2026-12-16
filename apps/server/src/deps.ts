@@ -360,6 +360,9 @@ export interface ServerDeps {
   /** Tell the owners' phones at closing that the evening summary is ready (ai/summary-push.ts);
    *  production only, since tests send it by hand. */
   readonly summaryPush?: boolean;
+  /** This server's VAPID public key (push/web-push.ts), which browsers subscribe with; absent ⇒
+   *  Web Push is off and the web app offers no notifications. */
+  readonly webPushPublicKey?: string;
   /** Tell approval requests whose push a restart dropped (push/fanout.ts sweep); production only,
    *  since tests run the sweep by hand. */
   readonly approvalPushSweep?: boolean;
@@ -538,6 +541,9 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.qrisSweep === true ? { qrisSweep: true } : {}),
     ...(overrides.summaryPush === true ? { summaryPush: true } : {}),
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
+    ...(overrides.webPushPublicKey === undefined
+      ? {}
+      : { webPushPublicKey: overrides.webPushPublicKey }),
     ...(overrides.ai === undefined ? {} : { ai: overrides.ai }),
     ...(overrides.onStub !== undefined ? { onStub: overrides.onStub } : {}),
     ...(overrides.webDir !== undefined ? { webDir: overrides.webDir } : {}),

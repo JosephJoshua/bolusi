@@ -68,6 +68,21 @@ const zConfig = z.object({
   // OPTIONAL. Where error alerts go (alerts.ts): an https URL taking a plain-text POST, such as an
   // ntfy.sh topic. Unset = errors reach the journal only.
   ALERT_URL: z.url({ protocol: /^https$/ }).optional(),
+  // OPTIONAL, together. Web Push for the back office in a browser (push/web-push.ts): this server's
+  // VAPID key pair in base64url (`pnpm --filter @bolusi/server web-push-keys` makes one) and who runs
+  // it, as `mailto:` or an https URL, for the push services. Unset ⇒ browsers offer no notifications.
+  WEB_PUSH_PUBLIC_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{87}$/)
+    .optional(),
+  WEB_PUSH_PRIVATE_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
+  WEB_PUSH_SUBJECT: z
+    .string()
+    .regex(/^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/)
+    .optional(),
 });
 
 export type ServerConfig = {
@@ -95,6 +110,12 @@ export type ServerConfig = {
   readonly qrisTestTenants?: readonly string[];
   /** Where error alerts are POSTed; absent ⇒ none are sent. */
   readonly alertUrl?: string;
+  /** This server's VAPID keys for browsers' Web Push; absent ⇒ browsers get no notifications. */
+  readonly webPush?: {
+    readonly publicKey: string;
+    readonly privateKey: string;
+    readonly subject: string;
+  };
   /** Present when at least one AI provider key is set. */
   readonly ai?: {
     readonly geminiApiKey?: string;
@@ -115,6 +136,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   if (!parsed.success) {
     const detail = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Invalid server configuration (security-guide §10): ${detail}`);
+  }
+  const { WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY, WEB_PUSH_SUBJECT } = parsed.data;
+  const webPushSet = [WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY, WEB_PUSH_SUBJECT].filter(
+    (value) => value !== undefined,
+  ).length;
+  if (webPushSet !== 0 && webPushSet !== 3) {
+    throw new Error(
+      'Invalid server configuration (security-guide §10): WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY and WEB_PUSH_SUBJECT are set together or not at all',
+    );
   }
   let trustedProxies: BlockList | undefined;
   const proxies = parsed.data.TRUSTED_PROXY_CIDRS?.trim();
@@ -161,6 +191,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     ...(parsed.data.WEB_DIR === undefined ? {} : { webDir: parsed.data.WEB_DIR }),
     ...(parsed.data.COPY_DIR === undefined ? {} : { copyDir: parsed.data.COPY_DIR }),
     ...(parsed.data.ALERT_URL === undefined ? {} : { alertUrl: parsed.data.ALERT_URL }),
+    ...(WEB_PUSH_PUBLIC_KEY === undefined ||
+    WEB_PUSH_PRIVATE_KEY === undefined ||
+    WEB_PUSH_SUBJECT === undefined
+      ? {}
+      : {
+          webPush: {
+            publicKey: WEB_PUSH_PUBLIC_KEY,
+            privateKey: WEB_PUSH_PRIVATE_KEY,
+            subject: WEB_PUSH_SUBJECT,
+          },
+        }),
     ...(parsed.data.APP_UPDATES_REPO === undefined
       ? {}
       : { appUpdatesRepo: parsed.data.APP_UPDATES_REPO }),
