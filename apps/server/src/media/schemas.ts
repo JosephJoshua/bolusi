@@ -35,6 +35,13 @@ export const MEDIA_MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10,485,760
 /** A video clip's cap, shared with the devices so they refuse a clip the server would. */
 export { VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
 
+/**
+ * What one device may start uploading in a day, counted by the sizes its inits declare: a busy
+ * counter's photos and intake clips stay far below it, while a device sending junk cannot fill the
+ * server's disk for every store. Past it, init answers RATE_LIMITED and the device retries later.
+ */
+export const DEVICE_DAILY_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024;
+
 /** Server-dictated chunk size, pinned (api/03-media §4). */
 export const MEDIA_CHUNK_SIZE = 262_144; // 256 KiB
 

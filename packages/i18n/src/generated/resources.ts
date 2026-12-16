@@ -124,7 +124,7 @@ const source = {
           'Pemilik menolak perubahan ini. Tanyakan kepada pemilik sebelum mencatatnya lagi.',
       },
       rejection: {
-        BAD_SIGNATURE: 'Gagal diverifikasi server. Beri tahu pemilik toko.',
+        BAD_SIGNATURE: 'Server tidak dapat memeriksa perubahan ini. Beri tahu pemilik toko.',
         CHAIN_BROKEN:
           'Riwayat di perangkat ini rusak dan pengiriman dihentikan. Segera beri tahu pemilik toko.',
         CHAIN_GAP: 'Ada perubahan yang tertinggal dan akan dikirim ulang otomatis.',
@@ -1661,7 +1661,7 @@ const source = {
         signOutTitle: 'Keluar dari browser ini?',
         signOutMessage:
           'Data Bolusi di sini akan dihapus. Untuk membukanya lagi, masuk dengan nama akun dan kata sandi.',
-        signOutUnsent: '{count} perubahan belum terkirim dan akan hilang.',
+        signOutUnsent: '{count} perubahan belum disinkronkan dan akan hilang.',
         signOutOffline: 'Perlu internet untuk keluar.',
         signOutFailed: 'Belum dapat keluar. Coba lagi.',
         stay: 'Tetap masuk',
@@ -1784,7 +1784,7 @@ const source = {
         pending: 'Belum disinkronkan',
         uploading: 'Mengirim foto…',
         uploaded: 'Foto disinkronkan',
-        failed: 'Gagal mengirim. Ketuk untuk mencoba lagi.',
+        failed: 'Belum dapat dikirim. Ketuk untuk mencoba lagi.',
         waitingForConnection: 'Menunggu koneksi',
       },
       action: {
@@ -2059,7 +2059,7 @@ export const resources = {
             'The owner turned this change down. Ask the owner before recording it again.',
         },
         rejection: {
-          BAD_SIGNATURE: 'Failed the server check. Tell the store owner.',
+          BAD_SIGNATURE: 'The server could not check this change. Tell the store owner.',
           CHAIN_BROKEN:
             'This device’s history is broken and sending stopped. Tell the store owner now.',
           CHAIN_GAP: 'Something was missing. Resending automatically.',
@@ -3587,7 +3587,7 @@ export const resources = {
           signOutTitle: 'Sign out of this browser?',
           signOutMessage:
             'Bolusi’s data in this browser will be erased. To open it again, sign in with your account name and password.',
-          signOutUnsent: '{count} changes have not been sent and will be lost.',
+          signOutUnsent: '{count} changes have not been synced and will be lost.',
           signOutOffline: 'Signing out needs the internet.',
           signOutFailed: 'Could not sign out. Try again.',
           stay: 'Stay signed in',

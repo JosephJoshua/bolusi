@@ -122,7 +122,7 @@
     "declinedByOwner": "The owner turned this change down. Ask the owner before recording it again."
   },
   "rejection": {
-    "BAD_SIGNATURE": "Failed the server check. Tell the store owner.",
+    "BAD_SIGNATURE": "The server could not check this change. Tell the store owner.",
     "CHAIN_BROKEN": "This device’s history is broken and sending stopped. Tell the store owner now.",
     "CHAIN_GAP": "Something was missing. Resending automatically.",
     "CHAIN_HALTED": "Waiting on an earlier change.",
