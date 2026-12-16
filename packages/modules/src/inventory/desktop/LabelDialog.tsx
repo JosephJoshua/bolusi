@@ -1,12 +1,18 @@
 // Cetak label on the counter PC: the parts and how many labels of each, with the price for a shelf
-// label, a preview of the label as the printer draws it, and the label printer. The rules live in
-// label-form.tsx.
+// label, a preview of the label as the printer draws it, and the label printer; in a browser, the
+// A4 sheet and where on it the first label goes. The rules live in label-form.tsx.
 import { Banner, IconButton, Switch } from '@bolusi/ui-web';
 import { X } from 'lucide-react';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
-import { MAX_LABEL_COPIES, type LabelLayout } from '../barcode-label.js';
+import {
+  LABEL_SHEET,
+  LABELS_PER_SHEET,
+  labelSvgMarkup,
+  MAX_LABEL_COPIES,
+  type LabelLayout,
+} from '../barcode-label.js';
 import { ti } from '../i18n.js';
 import { labelLineCaption, lineLayout, useLabelForm, type LabelLine } from '../label-form.js';
 import type { LabelPrinter } from '../runtime.js';
@@ -23,8 +29,8 @@ export function LabelDialog({
   /** Parts already chosen (ticked on the list, or the open part), one label each. */
   readonly start: readonly { readonly id: string; readonly name: string }[];
   readonly onClose: () => void;
-  /** Gets how many labels went to the printer. */
-  readonly onDone: (count: number) => void;
+  /** Gets what to tell once the labels went to the printer or the print dialog. */
+  readonly onDone: (message: string) => void;
 }): React.JSX.Element {
   const form = useLabelForm(printer, start, onDone);
   const testId = 'inventory.desk.labels';
@@ -32,7 +38,7 @@ export function LabelDialog({
   return (
     <TaskDialog
       title={ti('inventory.label.title')}
-      description={ti('inventory.label.lead')}
+      description={ti(form.onSheets ? 'inventory.label.leadSheets' : 'inventory.label.lead')}
       runner={form.runner}
       dirty={form.lines.length > start.length}
       discard={{
@@ -58,7 +64,8 @@ export function LabelDialog({
           <Banner tone="danger" message={form.problem} />
         </div>
       )}
-      {/* Parts on the left; what the label looks like and where it prints on the right. */}
+      {/* Parts on the left, with the A4 sheet under them in a browser; what the label looks like
+          and, on the PC, its printer on the right. */}
       <div className="grid grid-cols-[minmax(0,1fr)_17rem] gap-8">
         <div role="group" aria-label={ti('inventory.label.parts')}>
           <p className="mb-2 text-small font-semibold text-text">{ti('inventory.label.parts')}</p>
@@ -77,6 +84,11 @@ export function LabelDialog({
               ))}
             </ul>
           )}
+          {form.onSheets ? (
+            <div className="mt-6 border-t border-border pt-5">
+              <SheetPlace form={form} testId={`${testId}.sheet`} />
+            </div>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-6">
@@ -96,23 +108,25 @@ export function LabelDialog({
             </div>
           )}
 
-          <div>
-            <p className="mb-2 text-small font-semibold text-text">
-              {ti('inventory.label.printer')}
-            </p>
-            {form.printers.length === 0 ? (
-              <p className="text-body text-text-muted">{ti('inventory.label.noPrinters')}</p>
-            ) : (
-              <PickList
-                options={form.printers.map((p) => ({ id: p.name, title: p.label }))}
-                value={form.chosen}
-                onChange={form.choose}
-                label={ti('inventory.label.printer')}
-                searchHint={ti('inventory.label.printerSearch')}
-                testId={`${testId}.printer`}
-              />
-            )}
-          </div>
+          {form.onSheets ? null : (
+            <div>
+              <p className="mb-2 text-small font-semibold text-text">
+                {ti('inventory.label.printer')}
+              </p>
+              {form.printers.length === 0 ? (
+                <p className="text-body text-text-muted">{ti('inventory.label.noPrinters')}</p>
+              ) : (
+                <PickList
+                  options={form.printers.map((p) => ({ id: p.name, title: p.label }))}
+                  value={form.chosen}
+                  onChange={form.choose}
+                  label={ti('inventory.label.printer')}
+                  searchHint={ti('inventory.label.printerSearch')}
+                  testId={`${testId}.printer`}
+                />
+              )}
+            </div>
+          )}
         </div>
       </div>
     </TaskDialog>
@@ -163,14 +177,6 @@ function LabelPreview({
   readonly testId: string;
 }): React.JSX.Element {
   const bar = layout.barcode;
-  let x = bar.x;
-  const rects = bar.widths.map((width, i) => {
-    const at = x;
-    x += width * bar.module;
-    return i % 2 === 0 ? (
-      <rect key={i} x={at} y={bar.y} width={width * bar.module} height={bar.height} />
-    ) : null;
-  });
   return (
     <svg
       viewBox={`0 0 ${String(layout.width)} ${String(layout.height)}`}
@@ -184,41 +190,76 @@ function LabelPreview({
       // The printer's own fonts in label dots, not the app's type: the layout check leaves it out.
       data-qa-ignore=""
       data-testid={testId}
-    >
-      <g fill="#000" fontFamily="ui-monospace, Consolas, monospace" fontSize={layout.charHeight}>
-        {layout.lines.map((line) => (
-          <text
-            key={line.y}
-            x={line.x}
-            y={line.y + layout.charHeight - 4}
-            textLength={line.text.length * layout.charWidth}
-            lengthAdjust="spacingAndGlyphs"
-          >
-            {line.text}
-          </text>
-        ))}
-        {layout.price === null ? null : (
-          <text
-            x={layout.price.x}
-            y={layout.price.y + layout.price.charHeight - 5}
-            textLength={layout.price.text.length * layout.price.charWidth}
-            lengthAdjust="spacingAndGlyphs"
-            fontSize={layout.price.charHeight}
-            fontWeight={700}
-          >
-            {layout.price.text}
-          </text>
-        )}
-        {rects}
-        <text
-          x={layout.width / 2}
-          y={bar.textY + layout.charHeight - 4}
-          textAnchor="middle"
-          fontSize={layout.charHeight - 2}
+      // The same drawing the A4 sheet prints (barcode-label.ts), its text escaped there.
+      dangerouslySetInnerHTML={{ __html: labelSvgMarkup(layout) }}
+    />
+  );
+}
+
+/**
+ * The A4 sheet in a browser: where on it the first label goes, typed or picked on a small map of the
+ * sheet, and how many sheets the print takes.
+ */
+function SheetPlace({
+  form,
+  testId,
+}: {
+  readonly form: ReturnType<typeof useLabelForm>;
+  readonly testId: string;
+}): React.JSX.Element {
+  const places = Array.from({ length: LABELS_PER_SHEET }, (_, i) => i + 1);
+  const lastOnFirst = form.startAt + form.total - 1;
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-small font-semibold text-text">{ti('inventory.label.paper')}</p>
+          {form.total === 0 ? null : (
+            <p className="text-small text-text-muted" data-testid={`${testId}.count`}>
+              {ti('inventory.label.sheets', { count: form.sheets })}
+            </p>
+          )}
+        </div>
+        <p className="text-small text-text-muted">{ti('inventory.label.paperHint')}</p>
+      </div>
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <QtyField
+            label={ti('inventory.label.startAt')}
+            value={form.startAt}
+            onChange={form.setStartAt}
+            min={1}
+            max={LABELS_PER_SHEET}
+            hint={`${ti('inventory.label.startAtHint')} ${ti('inventory.label.sheetUsed')}`}
+            testId={`${testId}.startAt`}
+          />
+        </div>
+        {/* The first sheet at a glance: used places grey, the labels this print puts there blue.
+            A click picks the first place too; the field beside it is what reads out. */}
+        <div
+          aria-hidden="true"
+          className="mt-7 grid shrink-0 gap-px rounded-sm border border-border bg-border p-px"
+          style={{ gridTemplateColumns: `repeat(${String(LABEL_SHEET.columns)}, 1.25rem)` }}
+          data-testid={`${testId}.map`}
         >
-          {bar.text}
-        </text>
-      </g>
-    </svg>
+          {places.map((place) => (
+            <button
+              key={place}
+              type="button"
+              tabIndex={-1}
+              onClick={() => form.setStartAt(place)}
+              className={`h-3.5 cursor-pointer ${
+                place < form.startAt
+                  ? 'bg-text-disabled'
+                  : place <= Math.max(lastOnFirst, form.startAt)
+                    ? 'bg-primary'
+                    : 'bg-surface'
+              }`}
+              data-testid={`${testId}.map.${String(place)}`}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

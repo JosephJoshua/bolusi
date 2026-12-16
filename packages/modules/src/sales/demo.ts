@@ -26,6 +26,7 @@ import {
   type DaySaleRow,
   type SaleRow,
 } from './queries.js';
+import { quoteStatus, type QuoteDetail, type QuoteRow } from './quotes.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 
 type Input = Readonly<Record<string, unknown>>;
@@ -220,6 +221,38 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const category = deps.categoryOf?.(itemId) ?? null;
     return category === null ? 0 : (warranties.get(category) ?? 0);
   };
+  /** Quotes written in this preview ("Penawaran"), as written; what became of them is read. */
+  const quotes = new Map<
+    string,
+    Omit<QuoteDetail, 'status' | 'pieces' | 'lines'> & {
+      lines: { itemId: string; name: string; qty: number; unitPrice: number }[];
+    }
+  >();
+  let quoteCount = 0;
+  const quoteNow = (now: number, id: string): QuoteDetail | null => {
+    const quote = quotes.get(id);
+    if (quote === undefined) return null;
+    return {
+      ...quote,
+      pieces: quote.lines.reduce((sum, line) => sum + line.qty, 0),
+      status: quoteStatus(quote, now),
+      lines: quote.lines.map((line) => ({
+        ...line,
+        onHand:
+          deps.isService?.(line.itemId) === true
+            ? null
+            : (deps.itemNamed?.(line.name)?.onHand ?? null),
+      })),
+    };
+  };
+  /** A quote's price for an item while it holds for this sale, else null. */
+  const quotedPrice = (quoteId: unknown, saleId: unknown, itemId: string): number | null => {
+    const quote = typeof quoteId === 'string' ? quotes.get(quoteId) : undefined;
+    if (quote === undefined || quote.cancelledAt !== null) return null;
+    if (quote.saleId !== null && quote.saleId !== saleId) return null;
+    if ((deps.now ?? Date.now)() > quote.validUntil) return null;
+    return quote.lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
+  };
   /** Buyers' words matched in this preview ("Isi dari pesan"), oldest first. */
   const learnedWords: { said: string; itemId: string; customerId: string | null }[] = [];
   /** Customers added at the till, before the demo's own. */
@@ -404,6 +437,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         onHand: item.onHand,
       })),
       discount: null,
+      quoteId: null,
       openedByName: 'Rina',
       paidAt: bonNow - 25 * 60_000,
     };
@@ -465,6 +499,40 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     query: (name, input) => {
       if (name === 'priceCategories')
         return Promise.resolve({ rows: categories, nextCursor: null });
+      if (name === 'quotes') {
+        const now = Number(input['now']);
+        const rows: QuoteRow[] = [...quotes.keys()]
+          .map((id) => quoteNow(now, id)!)
+          .sort((a, b) => b.writtenAt - a.writtenAt)
+          .map((quote): QuoteRow => ({
+            id: quote.id,
+            quoteNumber: quote.quoteNumber,
+            customerId: quote.customerId,
+            customerName: quote.customerName,
+            customerPhone: quote.customerPhone,
+            origin: quote.origin,
+            total: quote.total,
+            pieces: quote.pieces,
+            validUntil: quote.validUntil,
+            writtenAt: quote.writtenAt,
+            writtenByName: quote.writtenByName,
+            agreedAt: quote.agreedAt,
+            cancelledAt: quote.cancelledAt,
+            saleId: quote.saleId,
+            saleNumber: quote.saleNumber,
+            status: quote.status,
+          }));
+        return Promise.resolve({ rows, nextCursor: null });
+      }
+      if (name === 'quote') {
+        const now = Number(input['now']);
+        const id =
+          typeof input['quoteId'] === 'string'
+            ? input['quoteId']
+            : [...quotes.values()].find((quote) => quote.quoteNumber === input['quoteNumber'])?.id;
+        const quote = id === undefined ? null : quoteNow(now, id);
+        return Promise.resolve({ rows: quote === null ? [] : [quote], nextCursor: null });
+      }
       if (name === 'itemPrices') {
         const itemIds = input['itemIds'] as readonly string[];
         return Promise.resolve({
@@ -871,7 +939,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           (sum, line) =>
             sum +
             line.qty *
-              (pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ?? 0),
+              (quotedPrice(input['quoteId'], input['saleId'] ?? input['checkoutId'], line.itemId) ??
+                pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ??
+                0),
           0,
         );
       };
@@ -894,6 +964,70 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       };
       const totalOf = (): number =>
         grossOf() - paketsSaving(paketsOf()) - (discountOf()?.amount ?? 0);
+      if (name === 'writeQuote') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const customerId = input['customerId'] as string;
+        const customer = [...added, ...(deps.customers?.() ?? [])].find(
+          (row) => row.id === customerId,
+        );
+        const categoryId = categoryOf(customerId);
+        const lines = input['lines'] as readonly { itemId: string; qty: number }[];
+        const id = input['quoteId'] as string;
+        quoteCount += 1;
+        const quoteNumber = `P-DEMO-${String(quoteCount).padStart(4, '0')}`;
+        const total = totalOf();
+        const at = (deps.now ?? Date.now)();
+        quotes.set(id, {
+          id,
+          quoteNumber,
+          customerId,
+          customerName: customer?.name ?? '',
+          customerPhone: customer?.phone ?? null,
+          origin: 'store',
+          total,
+          validUntil: Number(input['validUntil']),
+          writtenAt: at,
+          writtenByName: deps.sellerName?.() ?? null,
+          agreedAt: null,
+          cancelledAt: null,
+          saleId: null,
+          saleNumber: null,
+          categoryId,
+          discount: discountOf()?.amount ?? 0,
+          discountReason: discountOf()?.reason ?? null,
+          pakets: paketsOf().map((paket) => ({
+            paketId: paket.paketId,
+            name: paket.name,
+            count: paket.count,
+            saving: paket.saving,
+          })),
+          note: (input['note'] as string | null) ?? null,
+          delivery: null,
+          cancelReason: null,
+          lines: lines.map((line) => ({
+            itemId: line.itemId,
+            name: deps.itemName?.(line.itemId) ?? line.itemId,
+            qty: line.qty,
+            unitPrice:
+              pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ?? 0,
+          })),
+        });
+        deps.notify();
+        return Promise.resolve({ quoteId: id, quoteNumber, total });
+      }
+      if (name === 'cancelQuote') {
+        const quote = quotes.get(input['quoteId'] as string);
+        if (quote === undefined) return Promise.reject(new DomainError('ENTITY_NOT_FOUND'));
+        quotes.set(quote.id, {
+          ...quote,
+          cancelledAt: (deps.now ?? Date.now)(),
+          cancelReason: input['reason'] as string,
+        });
+        deps.notify();
+        return Promise.resolve({ quoteId: quote.id });
+      }
       if (name === 'openCheckout') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -1093,7 +1227,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             name: deps.itemName?.(line.itemId) ?? line.itemId,
             qty: line.qty,
             unitPrice:
-              pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ?? 0,
+              quotedPrice(input['quoteId'], sale.id, line.itemId) ??
+              pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ??
+              0,
             returned: 0,
             warrantyDays: 0,
             service: deps.isService?.(line.itemId) ?? false,
@@ -1103,6 +1239,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           claims: [],
         });
         deps.sell?.(sale);
+        const fromQuote =
+          typeof input['quoteId'] === 'string' ? quotes.get(input['quoteId']) : undefined;
+        if (fromQuote !== undefined && fromQuote.saleId === null) {
+          quotes.set(fromQuote.id, {
+            ...fromQuote,
+            saleId: sale.id,
+            saleNumber: sale.saleNumber,
+          });
+        }
         if (customerId !== null) {
           sold.push({
             id: sale.id,

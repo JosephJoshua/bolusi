@@ -2053,8 +2053,9 @@ export default function App(props: AppProps): React.JSX.Element {
                             ? props.canDecideConflicts === true
                             : category === 'approval'
                               ? props.canDecideApprovals === true
-                              : category === 'part'
-                                ? // Told to whoever works on servisan, whose part came in.
+                              : category === 'part' || category === 'price'
+                                ? // Told to whoever works on servisan: a part came in, or a
+                                  // customer answered a price change.
                                   props.repair !== undefined &&
                                   repairAbilities(props.repair.hasPermission).work
                                 : category !== 'summary' ||

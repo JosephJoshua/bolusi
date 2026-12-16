@@ -1,0 +1,94 @@
+/**
+ * Penawaran on the phone: the counter prices a cart for a Reseller and keeps it as a quote instead
+ * of selling it; Pesanan lists it, opens it, and turns it into a sale at the quoted prices. A quote
+ * no longer wanted is withdrawn with a reason. Screenshots go to `artifacts/quotes/`.
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+const fill = (page: Page, testID: string, text: string) =>
+  page.getByTestId(`${testID}.field`).first().fill(text);
+const shoot = (page: Page, name: string) => check(page, 'quotes', name);
+
+async function quoteForAgustina(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+  await rows.nth(0).click();
+  await rows.nth(0).click();
+  await rows.nth(1).click();
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Agustina Rumbiak', { exact: true }).first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await page.getByTestId('sales.sell.checkout.quoteOpen').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'checkout');
+  await tap(page, 'sales.sell.checkout.quoteOpen');
+  await expect(page.getByTestId('sales.sell.quote.buyer').first()).toHaveText('Agustina Rumbiak');
+  await tap(page, 'sales.sell.quote.days.14');
+  await fill(page, 'sales.sell.quote.note', 'Ongkir ke Aimas dihitung terpisah.');
+  await shoot(page, 'save');
+  await tap(page, 'sales.sell.quote.primary');
+  await expect(page.getByTestId('sales.sell.quoteSaved.outcome').first()).toContainText(
+    'Penawaran tersimpan',
+  );
+  await page.waitForTimeout(800);
+  await shoot(page, 'saved');
+  await tap(page, 'sales.sell.quoteSaved.primary');
+}
+
+test('the counter keeps a Reseller’s cart as a quote, then sells it from Pesanan', async ({
+  page,
+}) => {
+  await quoteForAgustina(page);
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+
+  await tap(page, 'sell.sections.quotes');
+  const row = page.getByTestId(/^sales\.quotes\.row\.[^.]+$/).first();
+  await expect(row).toContainText('Agustina Rumbiak');
+  await shoot(page, 'list');
+  await row.click();
+  await expect(page.getByTestId('sales.quotes.quote.buyer').first()).toHaveText('Agustina Rumbiak');
+  await shoot(page, 'detail');
+  await page.getByTestId('sales.quotes.quote.total').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'detail-lines');
+
+  await tap(page, 'sales.quotes.quote.primary');
+  await expect(page.getByTestId('sales.sell.checkout.quote').first()).toContainText(
+    'Harga penawaran',
+  );
+  await shoot(page, 'from-quote');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await tap(page, 'sales.sell.done.primary');
+
+  // Sold: it leaves the waiting list, and the Terjual view names its sale.
+  await tap(page, 'sell.sections.quotes');
+  await expect(page.getByTestId('sales.quotes.noMatches').first()).toContainText(
+    'Tidak ada penawaran yang menunggu.',
+  );
+  await tap(page, 'sales.quotes.filter.sold');
+  await expect(page.getByTestId(/^sales\.quotes\.row\.[^.]+$/).first()).toContainText('J-');
+  await shoot(page, 'list-sold');
+});
+
+test('a quote no longer wanted is withdrawn with a reason', async ({ page }) => {
+  await quoteForAgustina(page);
+  await tap(page, 'sell.sections.quotes');
+  await page
+    .getByTestId(/^sales\.quotes\.row\.[^.]+$/)
+    .first()
+    .click();
+  await page.getByTestId('sales.quotes.quote.cancelOpen').first().scrollIntoViewIfNeeded();
+  await tap(page, 'sales.quotes.quote.cancelOpen');
+  await fill(page, 'sales.quotes.quote.cancel.reason', 'Pelanggan tidak jadi pesan');
+  await shoot(page, 'cancel');
+  await tap(page, 'sales.quotes.quote.cancel.primary');
+  await expect(page.getByTestId('sales.quotes.quote.cancelled').first()).toBeVisible();
+  await shoot(page, 'cancelled');
+});

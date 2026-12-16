@@ -20,8 +20,12 @@ import { resolveDeps, SERVER_MODULES } from '../../src/deps.js';
 import { serverCryptoPort } from '../../src/oplog/crypto.js';
 import { processPushBatch } from '../../src/oplog/pipeline.js';
 import { InMemoryRateLimitStore } from '../../src/middleware/rate-limit.js';
-import { PUBLIC_STATUS_IP_PER_MINUTE } from '../../src/routes/public-status.js';
-import { grantRole, provenIdentity, seedWorld } from './oplog/helpers.js';
+import {
+  PUBLIC_PRICE_ANSWER_IP_PER_MINUTE,
+  PUBLIC_STATUS_IP_PER_MINUTE,
+} from '../../src/routes/public-status.js';
+import type { SystemSigner } from '../../src/oplog/system-op.js';
+import { grantRole, provenIdentity, seedDevice, seedUser, seedWorld } from './oplog/helpers.js';
 import { readError } from '../helpers/http.js';
 
 const NOW = 1_726_100_000_000;
@@ -272,7 +276,14 @@ test('a link code shows the customer their servisan, without a token', async () 
     ],
     estimatedReadyAt: 1_726_200_000_000,
     money: { total: 650_000, paid: 100_000 },
-    pendingPrices: [{ description: 'Baterai', amount: 250_000 }],
+    pendingPrices: [
+      {
+        lineId: expect.any(String),
+        description: 'Baterai',
+        amount: 250_000,
+        customerAnswers: true,
+      },
+    ],
     repairTypes: [
       { item: 'screen', label: null, warrantyDays: 30, grade: { item: 'original', label: null } },
     ],
@@ -392,4 +403,178 @@ test('lookups are limited per IP', async () => {
 
   expect(limited.status).toBe(429);
   expect(limited.headers.get('retry-after')).not.toBeNull();
+});
+
+// ── The customer answers a price change ─────────────────────────────────────────────────────────
+
+/** The business's system actor and device, as provisioning makes them; returns their signer. */
+async function seedSystem(world: ChainWorld, seed: number): Promise<SystemSigner> {
+  const system: ChainWorld = {
+    ...makeWorld(seed + 500, serverCryptoPort),
+    tenantId: world.tenantId,
+    storeId: world.storeId,
+  };
+  await seedUser(db, world.tenantId, system.userId);
+  await db.updateTable('users').set({ isSystem: true }).where('id', '=', system.userId).execute();
+  await seedDevice(db, system, { deviceKind: 'system' });
+  return (hash) => serverCryptoPort.sign(hash, system.secretKey);
+}
+
+/** The status app with the business's system key, recording what it hands off after answering. */
+function answerApp(sign: SystemSigner, perIpStore = new InMemoryRateLimitStore()) {
+  const dispatched: (() => Promise<void>)[] = [];
+  const server = createApp({
+    forTenant: appForTenant,
+    authDirectory: directory,
+    now: () => NOW,
+    perIpStore,
+    clientIp: () => '203.0.113.7',
+    systemKeyStore: { getSystemSigner: () => sign },
+    deliveryDispatcher: {
+      dispatch: (run: () => Promise<void>) => void dispatched.push(run),
+      flush: () => Promise.resolve(),
+    },
+  });
+  return { server, dispatched };
+}
+
+const answer = (
+  server: ReturnType<typeof answerApp>['server'],
+  code: string,
+  line: string,
+  body: unknown,
+) =>
+  server.request(`${BASE}/${code}/prices/${line}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+async function lineOf(id: string) {
+  return db
+    .selectFrom('repairQuoteLines')
+    .select(['status', 'customerAgreed', 'decidedBy'])
+    .where('id', '=', id)
+    .executeTakeFirstOrThrow();
+}
+
+test('the customer agrees to a price rise: the store’s bill takes it, as theirs', async () => {
+  const { world, code } = await pushServisan(4201);
+  const sign = await seedSystem(world, 4201);
+  const { server, dispatched } = answerApp(sign);
+  const line = idsOf(4201)(0x201);
+
+  const res = await answer(server, code, line, { answer: 'agree' });
+
+  expect(res.status).toBe(200);
+  expect(res.headers.get('cache-control')).toBe('no-store');
+  const status = zPublicRepairStatus.parse(await res.json());
+  expect(status.money).toEqual({ total: 900_000, paid: 100_000 });
+  expect(status.pendingPrices).toEqual([]);
+  expect(await lineOf(line)).toMatchObject({ status: 'applied', customerAgreed: 1 });
+  // Signed by the business's system device, and the history names the customer for it.
+  const op = await db
+    .selectFrom('operations')
+    .innerJoin('devices', 'devices.id', 'operations.deviceId')
+    .select(['operations.type', 'devices.kind'])
+    .where('operations.entityId', '=', idsOf(4201)(2))
+    .where('operations.type', '=', 'repair.quote_changed')
+    .executeTakeFirstOrThrow();
+  expect(op.kind).toBe('system');
+  const event = await db
+    .selectFrom('repairTicketEvents')
+    .select('detailJson')
+    .where('kind', '=', 'repair.quote_changed')
+    .executeTakeFirstOrThrow();
+  expect(JSON.parse(event.detailJson)).toMatchObject({ byCustomer: true, customerAgreed: true });
+  // The store is woken to sync, and whoever asked for it is told.
+  expect(dispatched.length).toBeGreaterThan(0);
+  const quoteTotal = await db
+    .selectFrom('repairTickets')
+    .select('quoteTotal')
+    .where('id', '=', idsOf(4201)(2))
+    .executeTakeFirstOrThrow();
+  expect(Number(quoteTotal.quoteTotal)).toBe(900_000);
+});
+
+test('the customer declines: the bill stays, and the change cannot be answered again', async () => {
+  const { world, code } = await pushServisan(4202);
+  const { server } = answerApp(await seedSystem(world, 4202));
+  const line = idsOf(4202)(0x201);
+
+  const declined = await answer(server, code, line, { answer: 'decline' });
+  expect(declined.status).toBe(200);
+  expect(zPublicRepairStatus.parse(await declined.json()).money.total).toBe(650_000);
+  expect(await lineOf(line)).toMatchObject({ status: 'declined' });
+
+  const again = await answer(server, code, line, { answer: 'agree' });
+  expect(again.status).toBe(409);
+  expect((await readError(again)).error).toMatchObject({
+    code: 'CHANGE_REFUSED',
+    details: { reason: 'decided' },
+  });
+  expect(await lineOf(line)).toMatchObject({ status: 'declined' });
+});
+
+test('a lower price is the store’s call: the page offers no answer and the server takes none', async () => {
+  const { world, code } = await pushServisan(4203, undefined, ({ onTicket, id }) => [
+    onTicket('repair.quote_change_proposed', {
+      lineId: id(0x202),
+      kind: 'discount',
+      description: 'Potongan',
+      amount: -50_000,
+      reason: 'Pelanggan tetap',
+    }),
+  ]);
+  const { server } = answerApp(await seedSystem(world, 4203));
+
+  const page = zPublicRepairStatus.parse(await (await server.request(`${BASE}/${code}`)).json());
+  expect(page.pendingPrices.map((p) => [p.description, p.customerAnswers])).toEqual([
+    ['Baterai', true],
+    ['Potongan', false],
+  ]);
+  const res = await answer(server, code, idsOf(4203)(0x202), { answer: 'agree' });
+  expect(res.status).toBe(409);
+  expect((await readError(res)).error.details).toEqual({ reason: 'storeDecides' });
+  expect(await lineOf(idsOf(4203)(0x202))).toMatchObject({ status: 'proposed' });
+});
+
+test('a cancelled servisan takes no answer', async () => {
+  const { world, code } = await pushServisan(4204, undefined, ({ onTicket }) => [
+    {
+      ...onTicket('repair.ticket_cancelled', { reason: 'Batal', fee: 0, standardFee: 0 }),
+      schemaVersion: 2,
+    },
+  ]);
+  const { server } = answerApp(await seedSystem(world, 4204));
+
+  const res = await answer(server, code, idsOf(4204)(0x201), { answer: 'agree' });
+
+  expect(res.status).toBe(409);
+  expect((await readError(res)).error.details).toEqual({ reason: 'decided' });
+});
+
+test('a line of another servisan, an unknown code or a bad answer is refused', async () => {
+  const a = await pushServisan(4205);
+  const b = await pushServisan(4206);
+  const { server } = answerApp(await seedSystem(a.world, 4205));
+
+  // B's line through A's code: not A's servisan.
+  expect((await answer(server, a.code, idsOf(4206)(0x201), { answer: 'agree' })).status).toBe(404);
+  expect(
+    (await answer(server, 'K7M2Q9XA4BRT', idsOf(4205)(0x201), { answer: 'agree' })).status,
+  ).toBe(404);
+  expect((await answer(server, a.code, idsOf(4205)(0x201), { answer: 'maybe' })).status).toBe(422);
+  expect(await lineOf(idsOf(4206)(0x201))).toMatchObject({ status: 'proposed' });
+  expect(b.code).not.toBe(a.code);
+});
+
+test('answers are limited per IP', async () => {
+  const { world, code } = await pushServisan(4207);
+  const { server } = answerApp(await seedSystem(world, 4207));
+
+  for (let i = 0; i < PUBLIC_PRICE_ANSWER_IP_PER_MINUTE; i += 1) {
+    expect((await answer(server, code, idsOf(4207)(0x2ff), { answer: 'agree' })).status).toBe(404);
+  }
+  expect((await answer(server, code, idsOf(4207)(0x201), { answer: 'agree' })).status).toBe(429);
 });

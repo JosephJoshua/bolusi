@@ -43,7 +43,9 @@
     "deviceReleased": "HP dilepas",
     "storeLateDaysChanged": "Batas servisan terlambat diubah",
     "deviceLost": "HP hilang",
-    "ticketReopened": "Servisan dibuka lagi"
+    "ticketReopened": "Servisan dibuka lagi",
+    "warrantyReminded": "Dikabari garansi berakhir",
+    "checkInAsked": "Ditanya kabar HP"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -861,7 +863,9 @@
     "released": "HP ini sudah dilepas.",
     "notUncollected": "HP ini belum melewati batas hari tidak diambil.",
     "lost": "HP ini sudah ditandai hilang.",
-    "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan melalui Kas."
+    "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan melalui Kas.",
+    "claimNoFollowUp": "Klaim garansi tidak perlu dihubungi lagi.",
+    "followUpAlreadySent": "Pelanggan sudah dihubungi untuk ini."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1003,7 +1007,21 @@
     },
     "pending": {
       "title": "Perlu persetujuan Anda",
-      "hint": "Harga berubah. Hubungi toko untuk menyetujui atau menolak."
+      "agree": "Setuju",
+      "decline": "Tidak setuju",
+      "confirmAgree": "Setujui biaya tambahan {amount}?",
+      "confirmDecline": "Tolak biaya tambahan {amount}?",
+      "confirmDeclineHint": "Toko akan menghubungi Anda tentang kelanjutan servisan.",
+      "agreeYes": "Ya, setuju",
+      "declineYes": "Ya, tolak",
+      "back": "Kembali",
+      "agreed": "Terima kasih. Toko akan melanjutkan perbaikan dengan harga baru.",
+      "declined": "Terima kasih. Toko akan menghubungi Anda tentang kelanjutan servisan.",
+      "decided": "Perubahan harga ini sudah dijawab.",
+      "failed": "Jawaban belum dikirim. Periksa koneksi internet Anda, lalu coba lagi.",
+      "newTotal": "Total baru",
+      "storeTitle": "Perubahan harga",
+      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini."
     },
     "money": {
       "title": "Biaya",
@@ -1117,7 +1135,8 @@
     "fee": "Biaya pembatalan: {amount}",
     "noFee": "Tanpa biaya pembatalan",
     "settlement": "Penyelesaian: {text}",
-    "reopenedTo": "Kembali ke: {status}"
+    "reopenedTo": "Kembali ke: {status}",
+    "byCustomer": "Pelanggan, lewat halaman status"
   },
   "cancelFee": {
     "title": "Biaya pembatalan",
@@ -1301,7 +1320,7 @@
     },
     "kasbonOverpaid": {
       "title": "Lebih bayar kasbon",
-      "value": "Lebih\u00a0{amount}",
+      "value": "Lebih {amount}",
       "settled": "Sudah sesuai",
       "paid": "Bayar kasbon {amount}",
       "note": "Kembalikan kelebihannya, lalu batalkan di Gaji.",
@@ -1668,5 +1687,20 @@
     "newCustomers": "{count} pelanggan baru",
     "noCash": "Tidak ada uang yang masuk atau keluar laci.",
     "savedAs": "Dicatat untuk {name}, pemilik nomor ini di Bolusi."
+  },
+  "followUp": {
+    "title": "Perlu dihubungi",
+    "empty": "Tidak ada pelanggan yang perlu dihubungi hari ini.",
+    "send": "Kirim pesan",
+    "warrantyEndsToday": "Garansi berakhir hari ini",
+    "warrantyEndsTomorrow": "Garansi berakhir besok",
+    "warrantyEndsIn": "Garansi berakhir {count} hari lagi",
+    "checkInDue": "Sudah {months} bulan sejak servis",
+    "warranty": "Halo {name}, garansi servisan HP {device} berakhir {date}.",
+    "warrantyAt": "Halo {name}, garansi servisan HP {device} di {store} berakhir {date}.",
+    "warrantyAsk": "Jika masih ada keluhan pada HP, silakan datang ke toko sebelum tanggal tersebut.",
+    "checkIn": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki.",
+    "checkInAt": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki di {store}.",
+    "checkInAsk": "Bagaimana kondisi HP Anda sekarang? Jika ada keluhan, kami siap membantu."
   }
 }
