@@ -38,6 +38,9 @@ let rowSeq = 0;
 const NEW = 'new:';
 export const newSheetRow = (): SheetRow => ({ id: `${NEW}${String((rowSeq += 1))}`, cells: {} });
 const isNew = (id: string): boolean => id.startsWith(NEW);
+/** Whether anything was typed in a row's price columns. */
+const rowTyped = (row: SheetRow): boolean =>
+  PRICE_COLUMNS.some((c) => (row.cells[c] ?? '').trim() !== '');
 
 export interface SheetProgress {
   readonly done: number;
@@ -104,6 +107,7 @@ export function usePriceSheet({
   const runtime = useRepairRuntime();
   const search = useMemo(() => catalogModelSearch(runtime), [runtime]);
   const [edits, setEdits] = useState<Edits>(NO_EDITS);
+  const spare = useRef(newSheetRow());
   const [strict, setStrict] = useState(false);
   const [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const [progress, setProgress] = useState<SheetProgress | null>(null);
@@ -142,7 +146,13 @@ export function usePriceSheet({
         id: row.id,
         cells: edits.changed.get(row.id) ?? savedCells.get(row.id) ?? {},
       }));
-    return [...listed, ...edits.added];
+    // Like a sheet's next line, an empty row is always last to type a new price into, so an empty
+    // list can be started too.
+    const all = [...listed, ...edits.added];
+    const last = all.at(-1);
+    if (last !== undefined && isNew(last.id) && !rowTyped(last)) return all;
+    if (edits.added.some((row) => row.id === spare.current.id)) spare.current = newSheetRow();
+    return [...all, spare.current];
   }, [saved, savedCells, edits, shownIds]);
 
   // Each phone typed on the sheet, looked up once in the catalog.
@@ -207,7 +217,7 @@ export function usePriceSheet({
   const pending = useMemo(
     () => [
       ...[...edits.changed].map(([id, cells]) => ({ id, cells })),
-      ...edits.added.filter((row) => PRICE_COLUMNS.some((c) => (row.cells[c] ?? '').trim() !== '')),
+      ...edits.added.filter(rowTyped),
     ],
     [edits],
   );

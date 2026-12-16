@@ -227,8 +227,10 @@ export function TwoLines({
 }): React.JSX.Element {
   return (
     <span className="block min-w-0">
+      {/* A long name or phone wraps once before it is cut: it is how the counter finds the row. */}
       <OverflowText
         text={first}
+        lines={2}
         className={`text-body ${strong ? 'font-semibold' : ''} text-text`}
       />
       {second === '' ? null : <OverflowText text={second} className="text-small text-text-muted" />}
