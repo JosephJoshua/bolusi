@@ -144,9 +144,14 @@ export function PaymentLines({
                   }))}
                   value={account}
                   onChange={(next) => {
-                    // Paying all of it in cash: the money the customer hands over is what is
-                    // typed next, so the cursor goes there.
-                    if (lines.length === 1 && lineKind(next, accounts) === 'cash') {
+                    // Paying all of a known amount in cash: the money the customer hands over is
+                    // what is typed next, so the cursor goes there. With no amount yet (a deposit),
+                    // the amount is typed first and the cursor stays.
+                    if (
+                      lines.length === 1 &&
+                      line.amount !== '' &&
+                      lineKind(next, accounts) === 'cash'
+                    ) {
                       focusSoon(`${id}.tendered`);
                     }
                     set(line.key, {
