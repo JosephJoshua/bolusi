@@ -36,7 +36,7 @@ function entryOf(over: Partial<AuditEntry> = {}): AuditEntry {
     userName: 'Andi',
     deviceId: 'device-1',
     deviceName: 'Komputer Kasir',
-    entityType: null,
+    entityType: 'user',
     entityId: null,
     subject: null,
     amount: null,
