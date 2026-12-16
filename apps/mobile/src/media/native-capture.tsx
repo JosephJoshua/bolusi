@@ -27,14 +27,16 @@
  * pauses the preview, so that note does not apply here, and merging the two sentences would have
  * been a fabricated platform rule sitting next to a real one.
  */
+import { requireOptionalNativeModule } from 'expo';
 import { Camera, CameraView } from 'expo-camera';
+import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { useEffect, useRef } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 
 import { createExpoCameraCapture, type CameraCapturePort } from '@bolusi/device/media/capture';
 import type { CapturePlatform } from './CaptureHost.js';
-import type { ScanPlatform } from './ScanHost.js';
+import type { ScanPlatform, TextReader } from './ScanHost.js';
 import type { PermissionPort } from '../push/permission.js';
 
 /**
@@ -149,19 +151,67 @@ const SCANNED_CODES = [
   'datamatrix',
 ] as const;
 
+/** The on-device text reader (`modules/text-reader`): ML Kit on Android, Vision on iOS. */
+interface TextReaderModule {
+  readLines(uri: string): Promise<string[]>;
+}
+
+/**
+ * Null in a build made before the reader was added (an update can reach one): the scanner then
+ * reads codes only and offers no "Baca tulisan".
+ */
+const textReader = requireOptionalNativeModule<TextReaderModule>('TextReader');
+
+/**
+ * The scanner's viewfinder. Once the camera can take a still it publishes a text reader: one
+ * silent still, read on this device and deleted straight after.
+ */
+function ScannerPreview({
+  onCode,
+  publishReader,
+}: {
+  readonly onCode: (code: string) => void;
+  readonly publishReader: (reader: TextReader | null) => void;
+}): React.JSX.Element {
+  const view = useRef<CameraView | null>(null);
+  useEffect(() => () => publishReader(null), [publishReader]);
+  return (
+    <CameraView
+      ref={(instance) => {
+        view.current = instance;
+      }}
+      style={styles.fill}
+      facing="back"
+      {...CAPTURE_SIZE}
+      barcodeScannerSettings={{ barcodeTypes: [...SCANNED_CODES] }}
+      onBarcodeScanned={(result) => onCode(result.data)}
+      onCameraReady={() => {
+        const reader = textReader;
+        if (reader === null) return;
+        publishReader(async () => {
+          const instance = view.current;
+          if (instance === null) throw new Error('the camera is closed');
+          const still = await instance.takePictureAsync({ quality: 0.8, shutterSound: false });
+          try {
+            return await reader.readLines(still.uri);
+          } finally {
+            const file = new File(still.uri);
+            if (file.exists) file.delete();
+          }
+        });
+      }}
+    />
+  );
+}
+
 /** The code scanner for the items list and form: the same camera, reading codes instead of photos. */
 export function createExpoScanPlatform(): ScanPlatform {
   return {
     async ensurePermission(): Promise<boolean> {
       return (await Camera.requestCameraPermissionsAsync()).granted;
     },
-    renderScanner: (onCode) => (
-      <CameraView
-        style={styles.fill}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: [...SCANNED_CODES] }}
-        onBarcodeScanned={(result) => onCode(result.data)}
-      />
+    renderScanner: (onCode, publishReader) => (
+      <ScannerPreview onCode={onCode} publishReader={publishReader} />
     ),
   };
 }

@@ -81,6 +81,38 @@ export function imeisIn(text: string): string[] {
   return found;
 }
 
+/** Letters text recognition reads in place of a digit on a printed label. */
+const LOOKALIKE_DIGITS: Readonly<Record<string, string>> = {
+  O: '0',
+  o: '0',
+  Q: '0',
+  D: '0',
+  I: '1',
+  l: '1',
+  '|': '1',
+  S: '5',
+  B: '8',
+};
+
+/**
+ * Every IMEI in text read off a box or a *#06# screen by the camera, line by line from the top, so
+ * IMEI 1 comes before IMEI 2 and digits on two lines are never joined into one. A stretch holding
+ * at least 8 digits has its look-alike letters read as digits (`35l23456789O123`); the Luhn check
+ * then still decides, so a misread digit never fills the field with a wrong IMEI.
+ */
+export function imeisInPrint(lines: readonly string[]): string[] {
+  const found: string[] = [];
+  for (const line of lines) {
+    const fixed = line.replace(/[\dOoQDIl|SB](?:[\dOoQDIl|SB\s-]*[\dOoQDIl|SB])?/g, (stretch) =>
+      (stretch.match(/\d/g)?.length ?? 0) < 8
+        ? stretch
+        : stretch.replace(/[OoQDIl|SB]/g, (letter) => LOOKALIKE_DIGITS[letter] ?? letter),
+    );
+    for (const imei of imeisIn(fixed)) if (!found.includes(imei)) found.push(imei);
+  }
+  return found;
+}
+
 /**
  * What the IMEI field keeps of what was typed or pasted: the IMEI itself when pasted text holds
  * exactly one among other words (`IMEI: 356…` copied from a chat), otherwise its digits, spaces and

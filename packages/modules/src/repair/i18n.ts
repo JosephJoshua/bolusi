@@ -394,6 +394,7 @@ export const REPAIR_KEYS = [
   'repair.device.scanImei',
   'repair.device.scanImeiHint',
   'repair.device.scanNoImei',
+  'repair.device.scanTextNoImei',
   'repair.device.released',
   'repair.device.servicedBefore',
   'repair.device.tablet',

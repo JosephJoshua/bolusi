@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.textreader'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.textreader"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // The Latin model bundled in the app (about 4 MB), so reading works on a phone that has never
+  // been online since install, unlike the Play services model, which downloads on first use.
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

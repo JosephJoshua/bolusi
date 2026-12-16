@@ -1,9 +1,10 @@
 // Reading a phone's IMEI with the camera instead of typing it: the barcode on its box, or the one
-// many phones show on the *#06# screen. A build without a camera scanner (the counter PC, which
-// takes a USB scanner as typing) offers no scan. The code is read on this device, never sent.
+// many phones show on the *#06# screen, or else the IMEI printed as text beside it. A build without
+// a camera scanner (the counter PC, which takes a USB scanner as typing) offers no scan. The code
+// and the text are read on this device, never sent.
 import { useState } from 'react';
 
-import { imeisIn } from './contact.js';
+import { imeisIn, imeisInPrint } from './contact.js';
 import { tn } from './i18n.js';
 import { useRepairRuntime } from './runtime.js';
 
@@ -18,7 +19,8 @@ export interface ImeiScan {
 /**
  * The scanner for the IMEI field. The camera passes over a box's other barcodes (EAN, serial
  * number) and stops at the first code holding an IMEI; the field takes the first IMEI in it (a
- * dual-SIM box's QR code lists IMEI 1 first). A scanner that ignores `accept` and hands back a
+ * dual-SIM box's QR code lists IMEI 1 first). Read from printed text, IMEI 1 is the first line
+ * from the top holding one. A scanner that ignores `accept` and hands back a
  * code with none fills nothing and says what to scan instead.
  */
 export function useImeiScan(onImei: (imei: string) => void): ImeiScan {
@@ -35,6 +37,10 @@ export function useImeiScan(onImei: (imei: string) => void): ImeiScan {
               hint: tn('repair.device.scanImeiHint'),
               refused: tn('repair.device.scanNoImei'),
               digits: true,
+              fromText: {
+                pick: (lines) => imeisInPrint(lines)[0],
+                missing: tn('repair.device.scanTextNoImei'),
+              },
             }).then(
               (code) => {
                 if (code === null) return;

@@ -1791,6 +1791,9 @@ export default function App(props: AppProps): React.JSX.Element {
         onTyped={scanning.onTyped}
         refused={scanning.refused}
         digits={scanning.digits}
+        readText={scanning.readText}
+        reading={scanning.reading}
+        textMissing={scanning.textMissing}
       />
     ) : filming !== null ? (
       <VideoScreen

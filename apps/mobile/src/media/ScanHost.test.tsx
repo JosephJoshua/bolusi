@@ -1,12 +1,13 @@
 // The code scanner's host and screen: the first code read (and accepted) ends the scan with that
 // code, back ends it with null, a declined camera says so, and a build without a camera offers no scan at all.
-import { act } from 'react';
+// A scan that takes its code from printed text reads the text in view on "Baca tulisan".
+import { act, useEffect } from 'react';
 import { View } from 'react-native';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { fire, render, textsIn, type RenderResult } from '../../../../packages/ui/test/render.js';
 
-import { useScanHost, type ScanHost, type ScanPlatform } from './ScanHost.js';
+import { useScanHost, type ScanHost, type ScanPlatform, type TextReader } from './ScanHost.js';
 import { ScanScreen } from './ScanScreen.js';
 
 let mounted: RenderResult | null = null;
@@ -15,17 +16,42 @@ afterEach(() => {
   mounted = null;
 });
 
-/** A camera that reads whatever the test hands `read`. */
-function fakeCamera(granted = true) {
+/**
+ * A camera that reads whatever the test hands `read`; with `lines`, a build that reads printed text,
+ * each still reading the next of them (an Error read fails).
+ */
+function fakeCamera(granted = true, lines?: (readonly string[] | Error)[]) {
   let read: ((code: string) => void) | null = null;
+  let stills = 0;
+  const reader: TextReader = () => {
+    stills += 1;
+    const next = lines?.shift() ?? [];
+    return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+  };
   const platform: ScanPlatform = {
     ensurePermission: () => Promise.resolve(granted),
-    renderScanner: (onCode) => {
+    renderScanner: (onCode, publishReader) => {
       read = onCode;
-      return <View testID="fake-scanner" />;
+      return (
+        <FakeScanner publish={lines === undefined ? undefined : () => publishReader(reader)} />
+      );
     },
   };
-  return { platform, read: (code: string) => act(() => read?.(code)) };
+  return {
+    platform,
+    read: (code: string) => act(() => read?.(code)),
+    stills: () => stills,
+  };
+}
+
+/** The camera becomes ready after it mounts, as a real one does. */
+function FakeScanner({
+  publish,
+}: {
+  readonly publish: (() => void) | undefined;
+}): React.JSX.Element {
+  useEffect(() => publish?.(), [publish]);
+  return <View testID="fake-scanner" />;
 }
 
 function mount(platform: ScanPlatform | null): { readonly host: () => ScanHost } {
@@ -44,6 +70,9 @@ function mount(platform: ScanPlatform | null): { readonly host: () => ScanHost }
         onTyped={host.surface.onTyped}
         refused={host.surface.refused}
         digits={host.surface.digits}
+        readText={host.surface.readText}
+        reading={host.surface.reading}
+        textMissing={host.surface.textMissing}
       />
     );
   }
@@ -152,5 +181,63 @@ describe('the code scanner', () => {
     await settle();
     expect(result).toBe('356789012345678');
     expect(mounted!.query('scan-screen')).toBeNull();
+  });
+
+  test('a scan taking its code from printed text reads the text in view on request', async () => {
+    const camera = fakeCamera(true, [
+      ['Galaxy A15', 'S/N R58M12ABCDE'],
+      new Error('camera busy'),
+      ['IMEI 1: 356789104455660', 'IMEI 2: 351234567890124'],
+    ]);
+    const { host } = mount(camera.platform);
+    let result: string | null | undefined;
+    await act(async () => {
+      void host().scanCode!({
+        accept: (code) => code.startsWith('35'),
+        fromText: {
+          pick: (lines) => lines.join(' ').match(/35\d{13}/)?.[0],
+          missing: 'No IMEI read',
+        },
+      }).then((code) => (result = code));
+    });
+    await settle();
+    // Text with no code says what to do and the camera keeps looking.
+    await act(async () => fire(mounted!.get('scan-read-text'), 'onPress'));
+    await settle();
+    expect(textsIn(mounted!.get('scan-text-missing')).join(' ')).toContain('No IMEI read');
+    expect(result).toBeUndefined();
+    // A still that fails to read says the same, rather than spin.
+    await act(async () => fire(mounted!.get('scan-read-text'), 'onPress'));
+    await settle();
+    expect(mounted!.query('scan-text-missing')).not.toBeNull();
+    // The first code in the text ends the scan.
+    await act(async () => fire(mounted!.get('scan-read-text'), 'onPress'));
+    await settle();
+    expect(result).toBe('356789104455660');
+    expect(camera.stills()).toBe(3);
+    expect(mounted!.query('scan-screen')).toBeNull();
+  });
+
+  test('a scan for codes only, or a build that cannot read text, offers no text reading', async () => {
+    const reads = fakeCamera(true, [['356789104455660']]);
+    const first = mount(reads.platform);
+    await act(async () => {
+      void first.host().scanCode!();
+    });
+    await settle();
+    expect(mounted!.query('scan-viewfinder')).not.toBeNull();
+    expect(mounted!.query('scan-read-text')).toBeNull();
+    mounted!.unmount();
+
+    const codesOnly = fakeCamera();
+    const second = mount(codesOnly.platform);
+    await act(async () => {
+      void second.host().scanCode!({
+        fromText: { pick: (lines) => lines[0], missing: 'No code read' },
+      });
+    });
+    await settle();
+    expect(mounted!.query('scan-viewfinder')).not.toBeNull();
+    expect(mounted!.query('scan-read-text')).toBeNull();
   });
 });

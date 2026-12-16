@@ -49,6 +49,7 @@ import { StyleSheet, View } from 'react-native';
 import App from '../../App.js';
 import { BrandIntro } from '../bootstrap/BrandIntro.js';
 import { CaptureScreen, type CaptureScreenState } from '../media/CaptureScreen.js';
+import { ScanScreen } from '../media/ScanScreen.js';
 import { SignaturePadScreen, type SignaturePadState } from '../media/SignaturePadScreen.js';
 import {
   initialEnrollmentState,
@@ -671,6 +672,37 @@ function captureScreen(state: string, kind: CaptureScreenState): React.JSX.Eleme
         onUsePhoto={noop}
         onRetry={noop}
         onBack={noop}
+      />
+    </ApproxFrame>
+  );
+}
+
+/** The IMEI scan, which also reads the IMEI printed on the box. */
+function imeiScanScreen(state: string, read: 'idle' | 'reading' | 'missing'): React.JSX.Element {
+  return (
+    <ApproxFrame screen="scan" state={state}>
+      <ScanScreen
+        state={{ kind: 'scanning' }}
+        hint="Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#."
+        preview={
+          <View testID="scan-web-placeholder" style={styles.cameraPlaceholder}>
+            <Text style={styles.cameraPlaceholderText}>
+              Camera preview unavailable on web (device-only) — RNW approximation
+            </Text>
+          </View>
+        }
+        syncChip={slot('harness-scan-chip')}
+        avatar={slot('harness-scan-avatar')}
+        onBack={noop}
+        onTyped={() => false}
+        digits
+        readText={noop}
+        reading={read === 'reading'}
+        textMissing={
+          read === 'missing'
+            ? 'IMEI tidak terbaca. Dekatkan kamera ke tulisan IMEI, lalu baca lagi.'
+            : undefined
+        }
       />
     </ApproxFrame>
   );
@@ -1457,6 +1489,11 @@ export const ENTRIES: readonly HarnessEntry[] = [
     state: 'lowStorage',
     render: () => captureScreen('lowStorage', { kind: 'refused_low_storage' }),
   },
+
+  // IMEI scan — the camera looking, reading the printed text, and text with no IMEI in it.
+  { screen: 'scan', state: 'imei', render: () => imeiScanScreen('imei', 'idle') },
+  { screen: 'scan', state: 'reading', render: () => imeiScanScreen('reading', 'reading') },
+  { screen: 'scan', state: 'missing', render: () => imeiScanScreen('missing', 'missing') },
 
   // Signature (media) — loading / unauthorized / ready / error.
   {

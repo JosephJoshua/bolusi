@@ -1808,6 +1808,7 @@ const source = {
         hint: 'Arahkan kamera ke barcode atau kode QR.',
         typeLabel: 'Atau ketik kodenya',
         useTyped: 'Gunakan kode',
+        readText: 'Baca tulisan',
         typedRefused: 'Kode ini bukan yang diminta di sini.',
       },
       video: {
@@ -3741,6 +3742,7 @@ export const resources = {
           hint: 'Point the camera at a barcode or QR code.',
           typeLabel: 'Or type the code',
           useTyped: 'Use this code',
+          readText: 'Read the text',
           typedRefused: 'This is not the code asked for here.',
         },
         video: {

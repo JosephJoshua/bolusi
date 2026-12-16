@@ -222,6 +222,7 @@
     "scanImei": "Scan IMEI",
     "scanImeiHint": "Point the camera at the IMEI barcode on the box or on the *#06# screen.",
     "scanNoImei": "That code isn’t an IMEI. Scan the IMEI barcode on the box or on the *#06# screen.",
+    "scanTextNoImei": "No IMEI could be read. Hold the camera closer to the printed IMEI and read again.",
     "scanFailed": "The camera couldn’t open. Type the IMEI.",
     "passcodeLabel": "Screen lock",
     "modelHint": "e.g. Galaxy A55, Redmi Note 13",

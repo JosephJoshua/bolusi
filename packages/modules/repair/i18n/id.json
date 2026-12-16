@@ -222,6 +222,7 @@
     "scanImei": "Pindai IMEI",
     "scanImeiHint": "Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#.",
     "scanNoImei": "Kode itu bukan IMEI. Pindai barcode IMEI di dus HP atau di layar *#06#.",
+    "scanTextNoImei": "IMEI tidak terbaca. Dekatkan kamera ke tulisan IMEI, lalu baca lagi.",
     "scanFailed": "Kamera tidak dapat dibuka. Ketik IMEI secara manual.",
     "passcodeLabel": "Kunci layar",
     "modelHint": "Contoh: Galaxy A55",

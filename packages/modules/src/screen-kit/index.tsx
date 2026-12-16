@@ -36,6 +36,7 @@ export type {
   PhotoCapture,
   ScanCode,
   ScanRequest,
+  ScanTextRead,
   SignatureCapture,
   VideoCapture,
   VideoMediaRef,

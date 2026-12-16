@@ -34,6 +34,19 @@ export interface ScanRequest {
   readonly refused?: string;
   /** The code is digits only (an IMEI): typing opens the number pad. */
   readonly digits?: boolean;
+  /**
+   * The code may also be read from printed text (the IMEI printed under a box's barcode): the
+   * scanner then offers to read the text in view, on this device. Absent ⇒ codes only.
+   */
+  readonly fromText?: ScanTextRead;
+}
+
+/** How a scan takes its code from text read off the camera. */
+export interface ScanTextRead {
+  /** The code in the lines read, top to bottom; undefined when they hold none. */
+  readonly pick: (lines: readonly string[]) => string | undefined;
+  /** What the person is told when the text read holds no code, saying what to aim at. Already-localized. */
+  readonly missing: string;
 }
 
 /**

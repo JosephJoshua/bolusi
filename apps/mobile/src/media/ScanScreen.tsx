@@ -1,16 +1,19 @@
 // The scanner surface: the viewfinder fills the screen with a frame to aim the code into and one
-// line saying what to do. A scan needs no button: the first code the camera reads ends it. A code
-// the camera cannot read (a worn label) is typed under the viewfinder instead.
+// line saying what to do. A scan needs no button: the first code the camera reads ends it. A scan
+// that also takes its code from printed text offers "Baca tulisan" under the viewfinder for a box
+// whose barcode will not read. A code the camera cannot read at all is typed there instead.
 import { t } from '@bolusi/i18n';
 import {
   AppShell,
   Button,
+  Icon,
   LoadingState,
   TextInput,
   UnauthorizedState,
   border,
   color,
   radius,
+  size,
   space,
   type,
   Text,
@@ -35,6 +38,12 @@ export interface ScanScreenProps {
   readonly refused?: string | undefined;
   /** Typing opens the number pad. */
   readonly digits?: boolean | undefined;
+  /** Read the printed text in view; absent when this scan or this build cannot. */
+  readonly readText?: (() => void) | undefined;
+  /** The text is being read. */
+  readonly reading?: boolean | undefined;
+  /** What the last text read is told when it held no code. */
+  readonly textMissing?: string | undefined;
 }
 
 export function ScanScreen({
@@ -47,6 +56,9 @@ export function ScanScreen({
   onTyped,
   refused: refusedText,
   digits = false,
+  readText,
+  reading = false,
+  textMissing,
 }: ScanScreenProps): React.JSX.Element {
   const [typed, setTyped] = useState('');
   const [refused, setRefused] = useState(false);
@@ -110,6 +122,26 @@ export function ScanScreen({
           </View>
         </View>
       )}
+      {scanning && readText !== undefined && !strip ? (
+        <View style={styles.readText}>
+          <View style={styles.readTextButton}>
+            <Button
+              label={t('media.scan.readText')}
+              variant="secondary"
+              size="compact"
+              busy={reading}
+              onPress={readText}
+              testID="scan-read-text"
+            />
+          </View>
+          {textMissing !== undefined ? (
+            <View style={styles.missingRow} testID="scan-text-missing">
+              <Icon name="warning" size={size.iconChip} color={color.danger} />
+              <Text style={styles.missingText}>{textMissing}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {scanning ? (
         <View style={styles.typed}>
           <TextInput
@@ -170,6 +202,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   typed: { marginTop: space.md },
+  readText: { marginTop: space.md },
+  // Its own width, not the screen's: a secondary step among content, under the bottom bar's one.
+  readTextButton: { alignSelf: 'flex-start' },
+  missingRow: { flexDirection: 'row', alignItems: 'center', marginTop: space.xs },
+  missingText: { ...type.bodySm, color: color.danger, marginLeft: space.xs, flex: 1 },
   // Fits the strip's height, at the same shape, rather than a width the strip cannot hold.
   frameEdgeStrip: { width: undefined, height: '100%' },
   hint: {
