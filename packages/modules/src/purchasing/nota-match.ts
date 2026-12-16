@@ -55,6 +55,10 @@ export interface NotaMatch {
   readonly linesRp: number | null;
   /** The nota's lines do not make its total. */
   readonly totalOff: boolean;
+  /** A discount taken off the whole nota, across its pages; 0 when none is printed. */
+  readonly discountRp: number;
+  /** An ongkir added to the nota, across its pages; 0 when none is printed. */
+  readonly shippingRp: number;
 }
 
 /** Whether a line needs a person's look before saving. */
@@ -145,7 +149,9 @@ function documentOf(text: string) {
 function totalsOf(
   pages: readonly ReadNotaRes[],
   read: readonly NotaFill[],
-): Pick<NotaMatch, 'totalRp' | 'linesRp' | 'totalOff'> {
+): Pick<NotaMatch, 'totalRp' | 'linesRp' | 'totalOff' | 'discountRp' | 'shippingRp'> {
+  const discountRp = pages.reduce((sum, page) => sum + (page.reading.discountRp ?? 0), 0);
+  const shippingRp = pages.reduce((sum, page) => sum + (page.reading.shippingRp ?? 0), 0);
   const totalRp = pages.reduce<number | null>((last, page) => page.reading.totalRp ?? last, null);
   const linesRp = read.some((line) => line.amountRp === null)
     ? null
@@ -154,8 +160,8 @@ function totalsOf(
   const totalOff =
     pages.length === 1
       ? pages[0]!.totalCheck === false
-      : totalRp !== null && linesRp !== null && totalRp !== linesRp;
-  return { totalRp, linesRp, totalOff };
+      : totalRp !== null && linesRp !== null && totalRp !== linesRp + shippingRp - discountRp;
+  return { totalRp, linesRp, totalOff, discountRp, shippingRp };
 }
 
 /**
