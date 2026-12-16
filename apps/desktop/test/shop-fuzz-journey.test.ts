@@ -19,6 +19,7 @@
 //
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
 import { appendFileSync } from 'node:fs';
+import { abilitiesOf, permissionsFor } from '@bolusi/modules';
 import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -35,6 +36,7 @@ import {
   signIn,
   switchTo,
   until,
+  waitForPeople,
   type Device,
   type Row,
 } from './journey-kit.js';
@@ -148,7 +150,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     kind: 'password',
     password: lane.oneTimePassword,
   });
-  const staff = await counter.call<{ roles: { id: string; key: string }[] }>('staff.list', owner);
+  const staff = await counter.call<{
+    roles: { id: string; key: string; permissionIds: readonly string[] }[];
+  }>('staff.list', owner);
   const roleId = (key: string) => staff.roles.find((role) => role.key === key)!.id;
   const { userId: cashier } = await counter.call<{ userId: string }>('staff.create', owner, {
     name: 'Maria Kambu',
@@ -324,7 +328,8 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const banked: { id: string; amount: number }[] = [];
   let costsToday = 0;
   let receipts = 0;
-  let counterAs: 'owner' | 'cashier' = 'owner';
+  /** Who is signed in at the counter; nobody once the owner changed the Kasir's role there. */
+  let counterAs: 'owner' | 'cashier' | 'nobody' = 'owner';
   let counterOnline = true;
   let benchOnline = true;
   const surprises: string[] = [];
@@ -337,18 +342,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     await settle(counter);
     if (counterAs !== 'owner') await switchTo(counter, owner, lane.pin);
     counterAs = 'owner';
-    // The walk runs a day's work in minutes, past the server's requests-per-minute cap for one
-    // device; the cap's answer reads as 'locked', and a moment later the approval opens.
-    await until(
-      async () => {
-        const opened = await approve(counter);
-        if (opened === 'locked') await new Promise((resolve) => setTimeout(resolve, 1_000));
-        return opened;
-      },
-      (opened) => opened === 'opened',
-      "the owner's approval",
-      60_000,
-    );
+    await openApproval(counter);
     // The owner's own reads (bills, kasbon) come down after they sign in, as their screens wait for.
     const lastBill = bills.at(-1)?.id;
     await until(
@@ -378,16 +372,84 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     }
     await settle(counter);
     await settle(depot);
+    await openApproval(depot);
+  }
+  /** The owner's approval PIN, opened on a device for their decisions there. */
+  async function openApproval(device: Device): Promise<void> {
+    // The walk runs a day's work in minutes, past the server's requests-per-minute cap for one
+    // device; the cap's answer reads as 'locked', and a moment later the approval opens.
     await until(
       async () => {
-        const opened = await approve(depot);
+        const opened = await approve(device);
         if (opened === 'locked') await new Promise((resolve) => setTimeout(resolve, 1_000));
         return opened;
       },
       (opened) => opened === 'opened',
-      "the owner's approval at the Gudang",
+      `the owner's approval on ${device.name}`,
       60_000,
     );
+  }
+  /**
+   * The owner, from their phone, moves `person` (working offline on `device`) from `roleKey` to
+   * `otherKey`, or takes `abilities` from their role itself; the device comes back online, its
+   * work waits for the owner, who takes it in or turns it down; then the owner puts it back.
+   */
+  async function changeRoleWhileOffline(
+    device: Device,
+    person: string,
+    roleKey: string,
+    otherKey: string,
+    abilities: readonly string[],
+    online: () => void,
+  ): Promise<{ how: 'person' | 'role'; decision: 'accept' | 'decline' }> {
+    const role = staff.roles.find((one) => one.key === roleKey)!;
+    const how = rnd.pick(['person', 'role'] as const);
+    await settle(ownerPhone);
+    await openApproval(ownerPhone);
+    if (how === 'person') {
+      await ownerPhone.call('staff.update', owner, person, { roleIds: [roleId(otherKey)] });
+    } else {
+      const on = new Set(abilitiesOf(role.permissionIds));
+      for (const ability of abilities) on.delete(ability);
+      await ownerPhone.call('staff.updateRole', owner, role.id, {
+        permissionIds: permissionsFor(on),
+      });
+    }
+    await settle(ownerPhone);
+    await device.setOnline(true);
+    online();
+    await settle(device);
+    const held = (await device.state()).sync!.rejected.map((row) => row.opId);
+    await settle(ownerPhone);
+    const groups = await ownerPhone.call<{ userId: string }[]>('heldWork.list', owner);
+    if (groups.length !== 1 || groups[0]!.userId !== person || held.length === 0) {
+      surprises.push(
+        `${roleKey} changed by ${how}: ${String(groups.length)} held groups, ${String(held.length)} held changes`,
+      );
+    }
+    const decision = rnd.chance(0.6) ? 'accept' : 'decline';
+    await openApproval(ownerPhone);
+    for (const group of groups) {
+      await ownerPhone.call('heldWork.decide', owner, group, decision);
+    }
+    await settle(ownerPhone);
+    await settle(device);
+    await settle(ownerPhone);
+    for (const id of held) {
+      heldForOwner.add(id);
+      if (decision === 'decline') declined.add(id);
+    }
+    // The owner puts things back as they were.
+    if (how === 'person') {
+      await ownerPhone.call('staff.update', owner, person, { roleIds: [role.id] });
+    } else {
+      await ownerPhone.call('staff.updateRole', owner, role.id, {
+        permissionIds: permissionsFor(abilitiesOf(role.permissionIds)),
+      });
+    }
+    await settle(ownerPhone);
+    await settle(device);
+    return { how, decision };
   }
   async function asCashier(): Promise<void> {
     if (counterAs !== 'cashier') await switchTo(counter, cashier, CASHIER_PIN);
@@ -426,6 +488,71 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     } else credit(sale.account, balance);
     note(`  gave back ${-balance} by ${sale.account}`);
   }
+
+  // ── Mulai pakai Bolusi: what was owed and left from before, copied from the paper books ─────
+  /** What those openings put on Neraca with no Laba rugi behind them. */
+  let openingBooks = 0;
+  const oldBons: { id: string; customerId: string }[] = [];
+  if (rnd.chance(0.7)) {
+    const amount = rnd.int(2, 12) * 25_000;
+    const { bonId } = (await ownerAt('sales')('recordOpeningBon', {
+      customerId: customers[0]!,
+      amount,
+      dueOn: Date.now() + 10 * 86_400_000,
+      note: 'Buku bon',
+    })) as { bonId: string };
+    oldBons.push({ id: bonId, customerId: customers[0]! });
+    openingBooks += amount;
+    note(`opening bon ${String(amount)}`);
+  }
+  if (rnd.chance(0.7)) {
+    const amount = rnd.int(2, 12) * 25_000;
+    await ownerAt('money')('openDeposit', { customerId: customers[1]!, amount, note: null });
+    deposits.set(customers[1]!, amount);
+    openingBooks -= amount;
+    note(`opening deposit ${String(amount)}`);
+  }
+  if (rnd.chance(0.7)) {
+    const amount = rnd.int(1, 8) * 100_000;
+    const { billId } = (await ownerAt('purchasing')('recordOpeningBill', {
+      supplierId,
+      supplierRef: 'Nota lama',
+      billedOn: storeDayBounds(Date.now()).start,
+      dueOn: null,
+      amount,
+      note: null,
+    })) as { billId: string };
+    bills.push({ id: billId, owed: amount });
+    openingBooks -= amount;
+    note(`opening bill ${String(amount)}`);
+  }
+  if (rnd.chance(0.7)) {
+    const amount = rnd.int(1, 4) * 50_000;
+    await ownerAt('pay')('giveAdvance', {
+      userId: technician,
+      amount,
+      account: 'opening_balance',
+      reason: 'Kasbon sebelum Bolusi',
+      installment: 50_000,
+    });
+    kasbon += amount;
+    openingBooks += amount;
+    note(`opening kasbon ${String(amount)}`);
+  }
+  await settle(counter);
+
+  // ── The owner's phone, where they change roles while the counter PC is offline ──────────────
+  const ownerPhone = await rig.openDevice('HP Pemilik');
+  await waitForPeople(ownerPhone);
+  await settle(ownerPhone);
+  await signIn(ownerPhone, owner, lane.pin);
+  await settle(ownerPhone);
+  /** Changes the owner turned down after a role change: refused by design, nothing of them counts. */
+  const declined = new Set<string>();
+  /** Every change held for the owner: its first refusal stays on the server's record. */
+  const heldForOwner = new Set<string>();
+  /** Requests for parts the store sent the Gudang, still waiting. */
+  const requests: { id: string; itemId: string; qty: number }[] = [];
 
   // ── Opening: the cashier puts the float in the drawer ──────────────────────────────────────
   await asCashier();
@@ -677,13 +804,31 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           qty: 1,
           use: { kind: 'repair_ticket', id: ticket.id, label: ticket.number },
         });
-        stock.set(part.id, stock.get(part.id)! - 1);
         await tech('repair')('markRepaired', {
           ticketId: ticket.id,
           afterPhotos: [await photo(bench)],
         });
+        const where = benchOnline ? '' : ' offline';
+        if (!benchOnline && rnd.chance(0.4)) {
+          // Meanwhile the owner moves the technician to the counter, or takes the bench work
+          // from the technician role: the repair waits for the owner.
+          const { how, decision } = await changeRoleWhileOffline(
+            bench,
+            technician,
+            'technician',
+            'cashier',
+            ['repairWork', 'stockUse'],
+            () => {
+              benchOnline = true;
+            },
+          );
+          await bench.call('session.lock');
+          await signIn(bench, technician, TECH_PIN);
+          note(`  ${ticket.number} repaired${where}, role changed by ${how}, ${decision}`);
+          if (decision === 'decline') return true;
+        } else note(`  ${ticket.number} repaired with ${part.name}${where}`);
+        stock.set(part.id, stock.get(part.id)! - 1);
         ticket.stage = 'repaired';
-        note(`  ${ticket.number} repaired with ${part.name}${benchOnline ? '' : ' offline'}`);
         return true;
       },
     },
@@ -1176,13 +1321,32 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       async run() {
         const held = [...gudangStock].filter(([, qty]) => qty > 0);
         if (held.length === 0) return false;
-        const [itemId, onHand] = rnd.pick(held);
-        const qty = rnd.int(1, Math.min(3, onHand));
+        // What the store asked for, when the Gudang holds some of it; else what it chooses.
+        const asked = requests.find((one) => (gudangStock.get(one.itemId) ?? 0) > 0);
+        if (asked !== undefined) {
+          // The ask reaches the Gudang once the store's PC is online.
+          if (!counterOnline) {
+            await counter.setOnline(true);
+            counterOnline = true;
+          }
+          await settle(counter);
+          await settle(depot);
+        }
+        const [itemId, onHand] =
+          asked === undefined
+            ? rnd.pick(held)
+            : ([asked.itemId, gudangStock.get(asked.itemId)!] as const);
+        const qty =
+          asked === undefined
+            ? rnd.int(1, Math.min(3, onHand))
+            : rnd.int(1, Math.min(asked.qty, onHand));
         const { transferId } = (await atGudang('inventory')('sendTransfer', {
           toStoreId: lane.storeId,
           note: null,
           lines: [{ itemId, qty }],
+          ...(asked === undefined ? {} : { requestId: asked.id }),
         })) as { transferId: string };
+        if (asked !== undefined) requests.splice(requests.indexOf(asked), 1);
         await settle(depot);
         gudangStock.set(itemId, onHand - qty);
         kirimans.push({ id: transferId, itemId, open: qty });
@@ -1286,6 +1450,115 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
     },
     {
+      name: 'pay an old bon',
+      weight: 1,
+      async run() {
+        const old = oldBons.length === 0 ? undefined : rnd.pick(oldBons);
+        if (old === undefined) return false;
+        const document = { kind: 'sales.opening_bon', id: old.id, label: 'Bon sebelum Bolusi' };
+        await asCashier();
+        const owed = Number((await moneyOf({ kind: document.kind, id: old.id }))['balance']);
+        if (owed <= 0) return false;
+        const amount = rnd.chance(0.5) ? owed : Math.max(1, Math.floor(owed / 2));
+        await kasir('money')('receivePayments', {
+          document,
+          payments: [{ account: 'cash', amount, tendered: amount }],
+        });
+        cash += amount;
+        note(`  old bon paid ${String(amount)} of ${String(owed)}`);
+        return true;
+      },
+    },
+    {
+      name: 'ask the Gudang',
+      weight: 1,
+      async run() {
+        const item = rnd.pick(items.filter((one) => GUDANG.some((g) => g.name === one.name)));
+        if (requests.some((one) => one.itemId === item.id)) return false;
+        await asOwner();
+        const qty = rnd.int(1, 4);
+        const { requestId } = (await ownerAt('inventory')('requestStock', {
+          fromStoreId: gudangId,
+          note: null,
+          lines: [{ itemId: item.id, qty }],
+        })) as { requestId: string };
+        requests.push({ id: requestId, itemId: item.id, qty });
+        note(`  asked ${item.name} ${String(qty)}`);
+        return true;
+      },
+    },
+    {
+      name: 'role change while offline',
+      weight: 1,
+      async run() {
+        // The counter's earlier work reaches the server first: only this episode's waits.
+        await asCashier();
+        if (!counterOnline) {
+          await counter.setOnline(true);
+          counterOnline = true;
+        }
+        await settle(counter);
+        await counter.setOnline(false);
+        counterOnline = false;
+        const made: { itemId: string; qty: number; price: number; sale: Sale }[] = [];
+        for (let n = rnd.int(1, 2); n > 0; n -= 1) {
+          const item = rnd.pick(saleItems);
+          const taken = made.filter((one) => one.itemId === item.id).length;
+          if ((stock.get(item.id) ?? 0) - taken < 1) continue;
+          const sold = (await kasir('sales')('recordSale', {
+            customerId: null,
+            lines: [{ itemId: item.id, qty: 1 }],
+            payments: [{ account: 'cash', amount: item.price, tendered: item.price }],
+          })) as { saleId: string; saleNumber: string };
+          made.push({
+            itemId: item.id,
+            qty: 1,
+            price: item.price,
+            sale: {
+              id: sold.saleId,
+              number: sold.saleNumber,
+              account: 'cash',
+              lines: [{ itemId: item.id, qty: 1 }],
+              back: new Map(),
+              cancelled: false,
+              counted: false,
+              customerId: null,
+              bon: 0,
+              paidBack: [],
+            },
+          });
+        }
+        if (made.length === 0) {
+          await counter.setOnline(true);
+          counterOnline = true;
+          return false;
+        }
+        // Meanwhile, from their phone, the owner moves the Kasir to the bench, or takes selling
+        // from the Kasir role itself.
+        const { how, decision } = await changeRoleWhileOffline(
+          counter,
+          cashier,
+          'cashier',
+          'technician',
+          ['salesSell', 'salesDiscount'],
+          () => {
+            counterOnline = true;
+          },
+        );
+        if (decision === 'accept') {
+          for (const one of made) {
+            stock.set(one.itemId, stock.get(one.itemId)! - one.qty);
+            cash += one.price;
+            sales.push(one.sale);
+          }
+        }
+        await counter.call('session.lock');
+        counterAs = 'nobody';
+        note(`  ${String(made.length)} sold offline, role changed by ${how}, ${decision}`);
+        return true;
+      },
+    },
+    {
       name: 'network',
       weight: 2,
       async run() {
@@ -1364,19 +1637,32 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const why = `seed ${String(SEED)}\n${log.join('\n')}`;
   expect(surprises, why).toEqual([]);
 
-  // ── Nothing was refused or set aside ────────────────────────────────────────────────────────
-  for (const device of [counter, bench, depot]) {
+  // ── Nothing was refused or set aside, but what the owner turned down after a role change ────
+  for (const device of [counter, bench, depot, ownerPhone]) {
     const sync = (await device.state()).sync!;
     expect(
-      { device: device.name, rejected: sync.rejected, quarantined: sync.quarantined },
+      {
+        device: device.name,
+        rejected: sync.rejected.filter((row) => !declined.has(row.opId)),
+        quarantined: sync.quarantined,
+      },
       why,
     ).toEqual({ device: device.name, rejected: [], quarantined: [] });
   }
   const db = running.server.db;
-  const refused = await sql<{ op: string; code: string }>`
-    SELECT type AS op, code, reason FROM refused_operations WHERE tenant_id = ${lane.tenantId}
+  const refused = await sql<{ id: string; op: string; code: string }>`
+    SELECT id, type AS op, code, reason FROM refused_operations WHERE tenant_id = ${lane.tenantId}
   `.execute(db);
-  expect(refused.rows, why).toEqual([]);
+  expect(
+    refused.rows.filter((row) => !heldForOwner.has(row.id)),
+    why,
+  ).toEqual([]);
+  // Every held change was decided: taken in, or turned down, as the owner chose.
+  const undecided = await sql<{ id: string; status: string }>`
+    SELECT id, status FROM held_operations
+    WHERE tenant_id = ${lane.tenantId} AND status NOT IN ('accepted', 'declined')
+  `.execute(db);
+  expect(undecided.rows, why).toEqual([]);
 
   // ── The server's books: every record balances; the drawer, bank and stock are the walk's ────
   // Kas's lines and the owners' book's (payouts from a bank or the owner's own money).
@@ -1508,7 +1794,12 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     {
       equity,
       fromProfit:
-        netProfit + ownerFlows + (flows['flow.started'] ?? 0) + openingStock + gudangOpening,
+        netProfit +
+        ownerFlows +
+        (flows['flow.started'] ?? 0) +
+        openingStock +
+        gudangOpening +
+        openingBooks,
     },
     `${why}\n${breakdown}`,
   ).toEqual({ equity, fromProfit: equity });
@@ -1522,7 +1813,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
   // by its harga kirim margins and losses, less what it was paid (the owner's).
   for (const [storeId, opening, fromOwner] of [
-    [lane.storeId, openingStock, null],
+    [lane.storeId, openingStock + openingBooks, null],
     [gudangId, gudangOpening, toGudang],
   ] as const) {
     const own = await report('balance', storeId);
@@ -1556,6 +1847,10 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   let bonLeft = 0;
   for (const sale of sales) {
     bonLeft += Math.max(0, Number((await moneyOf({ kind: 'sales.sale', id: sale.id }))['balance']));
+  }
+  for (const old of oldBons) {
+    const money = await moneyOf({ kind: 'sales.opening_bon', id: old.id });
+    bonLeft += Math.max(0, Number(money['balance']));
   }
   expect(assets['asset.receivable'] ?? 0, breakdown).toBe(bonLeft);
   const supplierBook = (await read(counter, 'purchasing', 'supplierCredit', { supplierId }))[0]!;

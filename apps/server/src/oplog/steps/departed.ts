@@ -78,6 +78,44 @@ export async function departureHolding(
   return (await checkPermission(op, device, registry, restored)) === null ? departure : null;
 }
 
+/** Who made `op` and where: the key of the owner's group it would wait in. */
+export function heldGroupKey(op: SignedOperation, device: DeviceRecord): string | null {
+  const storeId = actingStoreOf(op, device);
+  return storeId === null ? null : `${op.userId}|${storeId}`;
+}
+
+/**
+ * Whether `op`, refused by its type's rules, waits for the owner with its author's earlier work
+ * from this device: work the owner has yet to take in may be what it builds on (a part taken for a
+ * repair whose start waits), so the owner decides it with that work, and it is judged again after
+ * it. Only an op made inside the membership a departure ended, as the work it follows.
+ */
+export async function waitsBehindHeld(
+  db: TenantDb,
+  op: SignedOperation,
+  device: DeviceRecord,
+  heldInBatch: ReadonlySet<string>,
+): Promise<boolean> {
+  const key = heldGroupKey(op, device);
+  if (key === null) return false;
+  const storeId = key.slice(key.indexOf('|') + 1);
+  if (departureEnding(await departuresOf(db, op.userId, storeId), op.timestamp) === null) {
+    return false;
+  }
+  if (heldInBatch.has(key)) return true;
+  const waiting = await db
+    .selectFrom('heldOperations')
+    .select('id')
+    .where('deviceId', '=', device.id)
+    .where('userId', '=', op.userId)
+    .where('storeId', '=', storeId)
+    .where('status', 'in', ['waiting', 'deciding'])
+    .where('seq', '<', String(op.seq))
+    .limit(1)
+    .executeTakeFirst();
+  return waiting !== undefined;
+}
+
 /** Keep a refused op whole for the owner to decide (Perlu dicek). Once per op. */
 export async function holdOp(
   db: TenantDb,

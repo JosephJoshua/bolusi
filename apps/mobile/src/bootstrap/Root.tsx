@@ -194,6 +194,7 @@ export interface RootProps {
     app: Bootstrapped,
     onBundleRefreshed?: () => void | Promise<void>,
     onBundleChecked?: () => void | Promise<void>,
+    onMediaRequeued?: () => void,
   ) => SyncClient | null;
   /**
    * Wire the enrollment caller over a booted app (api/02-auth §4) — injected for the same reason as
@@ -563,6 +564,8 @@ export function Root({
             : async () => {
                 await sessionRef.current?.drainVerifiers(uploadPinVerifier);
               },
+          // Photos of a refused change the owner took in go back on the upload queue.
+          () => mediaRef.current?.notifyAttached(),
         ) ?? null;
       if (client === null || disposed) {
         client?.stop();

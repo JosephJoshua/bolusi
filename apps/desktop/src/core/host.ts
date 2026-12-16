@@ -970,6 +970,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       netInfo: deps.netInfo,
       ...fetchOptions,
       webSocketImpl: platform.realtimeSocket,
+      onMediaRequeued: () => media?.notifyAttached(),
       onBundleRefreshed: async () => {
         await enroll.evaluator.onBundleRefresh();
         await session?.refreshSettings();
