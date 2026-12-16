@@ -121,6 +121,28 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .boundingBox();
     expect(due!.y + due!.height).toBeLessThanOrEqual(dueRow!.y + dueRow!.height);
     await check(`board-remind-${size}`);
+    // At handover the photo is compared with intake's at once: a clear difference warns the counter.
+    await page.getByText('Agustina Rumbiak').first().click();
+    await page.getByTestId('repair.desk.ticket.action.handover').click();
+    await page.getByTestId('repair.desk.handover').waitFor();
+    await page.getByTestId('repair.desk.handover.photo').click();
+    const proofCamera = page.getByTestId('desktop.camera');
+    await proofCamera.getByTestId('desktop.camera.shoot').click();
+    await proofCamera.getByTestId('desktop.camera.use').click();
+    await expect(proofCamera).toBeHidden();
+    await expect(page.getByTestId('repair.desk.handover.photoWarning')).toContainText(
+      'tampak menunjukkan kerusakan baru',
+    );
+    await page.getByTestId('repair.desk.handover.photoWarning').scrollIntoViewIfNeeded();
+    await check(`handover-photo-warning-${size}`);
+    await page
+      .getByTestId('repair.desk.handover')
+      .getByRole('button', { name: 'Kembali', exact: true })
+      .click();
+    // Leaving with a photo taken asks first.
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+    await expect(page.getByTestId('repair.desk.handover')).toBeHidden();
+    await page.keyboard.press('Escape');
     await page.getByTestId('repair.desk.board.views.late').click();
     await expect(page.getByText(/^Terlambat \d+ hari$/).first()).toBeVisible();
     await check(`board-late-${size}`);
@@ -784,6 +806,20 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('tagihan Rp');
     await check(`perlu-dicek-bill-repriced-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // A handover whose photo the server's look found unlike intake's: both photos side by side.
+    await page.getByRole('tab', { name: /Foto serah terima berbeda/ }).click();
+    await page.getByTestId('repair.desk.attention.handoverPhotos').waitFor();
+    await check(`perlu-dicek-handover-photo-${size}`);
+    await page
+      .locator('[data-testid^="repair.desk.attention.handoverPhotos.row."]')
+      .first()
+      .click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.flagged.compare')).toContainText(
+      'Saat diserahkan',
+    );
+    await check(`perlu-dicek-handover-photo-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // A return made while the internet was down that reached the server after its days ran out.
     await page.getByRole('tab', { name: /Sampai setelah batas waktu/ }).click();

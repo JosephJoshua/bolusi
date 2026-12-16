@@ -49,6 +49,7 @@ import {
   createFetchConversations,
   createFetchCountSheetReader,
   createFetchStockElsewhere,
+  createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
   createFetchReceiptReader,
   createFetchNotaReader,
@@ -600,6 +601,12 @@ function createRepair(
     }),
     // And the shop's own price list, into the price list's rows.
     readPriceList: createFetchPriceListReader({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // A handover photo held against the intake photo, before the phone leaves.
+    checkHandoverPhoto: createFetchHandoverPhotoCheck({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

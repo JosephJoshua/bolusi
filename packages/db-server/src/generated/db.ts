@@ -339,6 +339,14 @@ export interface GuessWindows {
   windowMs: Int8;
 }
 
+export interface HandoverPhotoChecks {
+  checkedAt: Int8;
+  mediaId: string;
+  outcome: string;
+  tenantId: string;
+  ticketId: string;
+}
+
 export interface HeldOperations {
   code: string | null;
   decidedAt: Int8 | null;
@@ -2068,6 +2076,7 @@ export interface DB {
   deviceRequests: DeviceRequests;
   devices: Devices;
   guessWindows: GuessWindows;
+  handoverPhotoChecks: HandoverPhotoChecks;
   heldOperations: HeldOperations;
   idempotencyKeys: IdempotencyKeys;
   identityAudit: IdentityAudit;

@@ -614,6 +614,8 @@ export function createMediaRouter(deps: ServerDeps) {
             case 'ok':
               // A store cost's nota may be the photo that just arrived (ai/cost-nota-check.ts).
               deps.costNotaCheck?.(device.tenantId);
+              // Or a handover's photo (ai/handover-photo-check.ts).
+              deps.handoverPhotoCheck?.(device.tenantId);
               return c.json({ status: 'complete' as const });
             case 'already':
               return c.json({ status: 'complete' as const });
