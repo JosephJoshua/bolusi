@@ -1298,7 +1298,7 @@
     },
     "kasbonOverpaid": {
       "title": "Kasbon paid back over",
-      "value": "Over {amount}",
+      "value": "Over\u00a0{amount}",
       "settled": "Back in order",
       "paid": "Kasbon paid {amount}",
       "note": "Give the excess back to the employee, then cancel this payment in Gaji.",
