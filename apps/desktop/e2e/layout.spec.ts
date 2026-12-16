@@ -987,11 +987,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       '6 harga dari foto',
     );
     await expect(page.getByTestId('repair.desk.prices.grid')).toContainText('Samsung Galaxy A55');
+    // The read rows follow the list directly; the sheet's empty last line stays last.
+    await expect(page.getByTestId('repair.desk.prices.grid.cell.29.models')).toContainText(
+      'Samsung Galaxy A55',
+    );
     // The pointer rests off the sheet, so no row shows its hover controls.
     await page.mouse.move(0, 0);
     await check(`prices-read-${size}`);
-    await page.getByTestId('repair.desk.prices.more').click();
-    await page.getByRole('menuitem', { name: 'Buang perubahan' }).click();
+    await page.getByTestId('repair.desk.prices.discard').click();
     await page.getByTestId('repair.desk.prices.discardConfirm.confirm').click();
     await expect(page.getByTestId('repair.desk.prices.read.added')).toHaveCount(0);
     await expect(page.getByTestId('repair.desk.prices.discardConfirm')).toBeHidden();

@@ -939,8 +939,7 @@ test('the owner raises the prices shown on the sheet, checks them, and saves', a
   const before = Number((await amount.innerText()).replace(/\D/g, ''));
   const rupiah = (n: number): string => n.toLocaleString('id-ID');
 
-  await page.getByTestId('repair.desk.prices.more').click();
-  await page.getByRole('menuitem', { name: 'Ubah harga' }).click();
+  await page.getByTestId('repair.desk.prices.adjust').click();
   const dialog = page.getByTestId('repair.desk.prices.adjust');
   await dialog.getByRole('radio', { name: 'Rupiah' }).click();
   await page.getByTestId('repair.desk.prices.adjust.value').fill('10000');
@@ -953,8 +952,7 @@ test('the owner raises the prices shown on the sheet, checks them, and saves', a
   // Batalkan puts the old prices back; applied again, they save with the sheet's Simpan.
   await page.getByTestId('toast.action').click();
   await expect(amount).toContainText(rupiah(before));
-  await page.getByTestId('repair.desk.prices.more').click();
-  await page.getByRole('menuitem', { name: 'Ubah harga' }).click();
+  await page.getByTestId('repair.desk.prices.adjust').click();
   await dialog.getByRole('radio', { name: 'Rupiah' }).click();
   await page.getByTestId('repair.desk.prices.adjust.value').fill('10000');
   await page.getByTestId('repair.desk.prices.adjust.apply').click();

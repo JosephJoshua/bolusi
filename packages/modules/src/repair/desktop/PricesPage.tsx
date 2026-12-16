@@ -24,18 +24,7 @@ import {
   type Crumb,
   type GridColumn,
 } from '@bolusi/ui-web';
-import {
-  ArrowUpDown,
-  Camera,
-  Check,
-  Ellipsis,
-  Percent,
-  Plus,
-  ReceiptText,
-  Store,
-  Undo2,
-  Wrench,
-} from 'lucide-react';
+import { Camera, Check, Ellipsis, Percent, Plus, ReceiptText, Store, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
@@ -747,75 +736,71 @@ function PriceSheetPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
-            {/* Behind "Lainnya", so the header fits a small counter PC with unsaved changes too:
-                filling the list from a photo of the shop's own, raising or lowering the shown
-                prices at once, the margin check (the owner's minimum, under which a dearer part
-                sends a price to Perlu dicek, and the part each price watches), and throwing the
-                unsaved changes away. */}
-            <Menu
-              trigger={
-                <IconButton
-                  icon={Ellipsis}
-                  label={tn('repair.action.more')}
-                  data-testid={`${testId}.more`}
-                />
-              }
-              items={[
-                ...(readOffered
-                  ? [
-                      {
-                        key: 'read',
-                        label: tn('repair.prices.read.action'),
-                        icon: Camera,
-                        disabled: saving || photo.reading,
-                        onSelect: () => {
-                          setReadAdded(0);
-                          photo.take();
+            {margin === undefined && !readOffered ? null : (
+              // Behind "Lainnya": filling the list from a photo of the shop's own, and the margin
+              // check (the owner's minimum, under which a dearer part sends a price to Perlu
+              // dicek, and the part each price watches).
+              <Menu
+                trigger={
+                  <IconButton
+                    icon={Ellipsis}
+                    label={tn('repair.action.more')}
+                    data-testid={`${testId}.more`}
+                  />
+                }
+                items={[
+                  ...(readOffered
+                    ? [
+                        {
+                          key: 'read',
+                          label: tn('repair.prices.read.action'),
+                          icon: Camera,
+                          disabled: saving || photo.reading,
+                          onSelect: () => {
+                            setReadAdded(0);
+                            photo.take();
+                          },
                         },
-                      },
-                    ]
-                  : []),
-                {
-                  key: 'adjust',
-                  label: tn('repair.prices.adjust.action'),
-                  icon: ArrowUpDown,
-                  disabled: saving || priced === 0,
-                  onSelect: () => setAdjusting(true),
-                },
-                ...(margin === undefined
-                  ? []
-                  : [
-                      {
-                        key: 'margin',
-                        label:
-                          margin === null
-                            ? tn('repair.prices.margin.title')
-                            : `${tn('repair.prices.margin.title')} ${tn('repair.prices.margin.value', { percent: margin })}`,
-                        icon: Percent,
-                        onSelect: () => setMarginOpen(true),
-                      },
-                      {
-                        key: 'parts',
-                        label: tn('repair.prices.margin.parts'),
-                        icon: Wrench,
-                        onSelect: () => setPartsOpen(true),
-                      },
-                    ]),
-                ...(dirty
-                  ? [
-                      {
-                        key: 'discard',
-                        label: tn('repair.prices.sheet.discard'),
-                        icon: Undo2,
-                        tone: 'danger' as const,
-                        separated: true,
-                        disabled: saving,
-                        onSelect: () => setDiscarding(true),
-                      },
-                    ]
-                  : []),
-              ]}
+                      ]
+                    : []),
+                  ...(margin === undefined
+                    ? []
+                    : [
+                        {
+                          key: 'margin',
+                          label:
+                            margin === null
+                              ? tn('repair.prices.margin.title')
+                              : `${tn('repair.prices.margin.title')} ${tn('repair.prices.margin.value', { percent: margin })}`,
+                          icon: Percent,
+                          onSelect: () => setMarginOpen(true),
+                        },
+                        {
+                          key: 'parts',
+                          label: tn('repair.prices.margin.parts'),
+                          icon: Wrench,
+                          onSelect: () => setPartsOpen(true),
+                        },
+                      ]),
+                ]}
+              />
+            )}
+            <Button
+              label={tn('repair.prices.adjust.action')}
+              icon={Percent}
+              disabled={saving || priced === 0}
+              onClick={() => setAdjusting(true)}
+              data-testid={`${testId}.adjust`}
             />
+            {dirty ? (
+              <Button
+                label={tn('repair.prices.sheet.discard')}
+                variant="text"
+                disabled={saving}
+                onClick={() => setDiscarding(true)}
+                data-testid={`${testId}.discard`}
+              />
+            ) : null}
             <Button
               label={
                 saving
