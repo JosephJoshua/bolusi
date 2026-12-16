@@ -721,6 +721,14 @@ export const SALES_KEYS = [
   'sales.quotes.col.validUntil',
   'sales.quotes.col.status',
   'sales.quotes.col.total',
+  'sales.opType.quoteIssued',
+  'sales.opType.quoteCancelled',
+  'sales.refusal.quoteCancelled',
+  'sales.refusal.quoteNotFound',
+  'sales.refusal.quoteNumberNotThisDevice',
+  'sales.refusal.quoteNumberUsed',
+  'sales.refusal.quoteWrittenTwice',
+  'sales.refusal.wrongValidUntil',
 ] as const;
 
 export type SalesKey = (typeof SALES_KEYS)[number];

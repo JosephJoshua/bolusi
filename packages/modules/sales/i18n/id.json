@@ -18,7 +18,7 @@
     "paketSet": "Paket diatur",
     "openingBonRecorded": "Bon sebelum Bolusi dicatat",
     "openingBonVoided": "Bon sebelum Bolusi dibatalkan",
-    "quoteWritten": "Penawaran dibuat",
+    "quoteIssued": "Penawaran dibuat",
     "quoteCancelled": "Penawaran dibatalkan"
   },
   "refusal": {
