@@ -64,7 +64,8 @@ Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
   promise of time.
 - **Diagnosis hints** at intake, for technicians and Kasir too: what past servisan
   of the same model and complaint turned out to be, and their usual price. Both are
-  counted from the business's own servisan; a model only writes the words.
+  counted from the store's own servisan on the device; as built no model is called
+  (see "Diagnosis hints" below).
 - **Handwritten price lists** are read from a photo into the price list, reviewed
   line by line like a nota.
 - **KTP** is read on the device, on an unpaid bon and Titipan. The PC, which has no
@@ -84,12 +85,46 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 | Nota, count sheet, price list pages | Rp 50 to 150 a page | Rp 15.000  |
 | Drafted messages                    | Rp 1 to 10          | Rp 30.000  |
 | Handover photo check                | Rp 6 a servisan     | Rp 180.000 |
-| Diagnosis hint                      | Rp 1,4 a servisan   | Rp 42.000  |
+| Diagnosis hint                      | Rp 0 (counted)      | Rp 0       |
 | Status page explanation             | Rp 1 a servisan     | Rp 30.000  |
 
-About Rp 510.000 a month, Rp 51.000 a store. The three per-servisan features must
-stay at these sizes (small photos, the cheap text model), or the total passes the
+About Rp 470.000 a month, Rp 47.000 a store. The per-servisan features must stay at
+these sizes (small photos, the cheap text model), or the total passes the
 Rp 1.000.000 ceiling.
+
+## Status page explanation
+
+The customer's status page shows the technician's note in plain words under
+"Penjelasan dari teknisi" (`ai/status-text.ts`). The note is the latest one for where the
+servisan stands: what is awaited ("Menunggu sparepart", with the part named) or what
+was done ("Selesai diperbaiki", kept after pickup). It is written when a customer
+first opens the page, on the `writing` feature charged to the servisan's store, and
+kept per servisan in `repair_status_texts` with a hash of the note, so a note is
+paid for once and a changed note is written again. The page waits 1,5 seconds for a
+first writing and is served without one after that; the next visit has it.
+
+The model sees the phone, the repair types, the part and the note with long numbers
+taken out, never the customer. Its answer is checked on the server: anything that
+names money, a time, or a promise is thrown away and the page shows no explanation.
+With no key or a spent limit nothing is kept, so a later visit tries again. The
+staff's own words never reach the page.
+
+## Diagnosis hints
+
+The intake's condition step shows "Servisan serupa di toko ini" once the phone and
+the complaint are typed (`repair/intake-hints.ts`, query `intakeHints`): the repairs
+this store's repaired servisan of the same phone with a like complaint ended with,
+the most common first, each with how many had it and the usual price. A press picks
+that repair. It is counted on the device from the store's own servisan of the past
+year, so it works with no connection, costs nothing and no model words it; everyone
+who reads servisan sees it.
+
+A complaint is like another by the search's own fuzzy match with the shop's words
+("matot" finds "mati total"); the phone is the same by its catalog keys ("A14" is
+"Galaxy A14"). Fewer than 3 like servisan, or a repair only one of them had, show
+nothing. The usual price is the middle of what was charged when that repair was the
+servisan's only one, the lower middle on an even count. Warranty claims are not
+counted and a claim's intake shows no hint.
 
 ## Reading paper
 
@@ -149,6 +184,19 @@ when the list clearly has it. The order is then placed with its pages and the
 lines matched by hand in one command (`draftOrder` with `notaPhotos` and
 `notaWords`; a nota never rides a draft) and Terima barang opens on the same
 pages, already read, where counts and prices are checked as on any order.
+
+`POST /v1/ai/read/price-list` reads a photo of the shop's own repair price list,
+handwritten or printed (agreed 2026-12-16), under the same switch and kept the same
+way. The model copies each price with the repair, phones and part quality written
+for it, expands shop shorthand ("450", "1,2jt") and marks lines it could not read
+clearly; the server marks a price no shop writes (under Rp 1.000 or not a multiple
+of 100). On the device (`repair/price-read.ts`) the written repair and quality
+become the business's own names by the search's match with the shop's words ("LCD"
+is "Ganti layar"), and a written phone becomes the catalog's only when one model
+alone fits it. Nothing is saved by the reading: on the PC the lines land as new
+rows of the price sheet ("Lainnya", "Isi dari foto"), on the phone they are listed
+beside "Tambah harga" and the complete ones saved together. A line in doubt comes
+without its price and says what was read, so its price is typed from the paper.
 
 `POST /v1/ai/read/count-sheet` reads a photo of a filled opname count sheet the same
 way, under the same switch and kept the same way. The model copies each printed row

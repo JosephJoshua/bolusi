@@ -84,6 +84,8 @@ export interface CostFold {
    * Priced receipts that came in with the stock at or below zero, by id: what the pieces that had
    * left below zero cost at this price, less what they left at (negative when they cost more). Those
    * pieces were counted at the average when they left; the receipt finally says what they cost.
+   * Also frozen sends (a Kiriman, a supplier return) whose pieces took more or less of the stock's
+   * worth than their frozen cost: the difference, while `moved` holds the frozen worth they carry.
    */
   readonly repriced: ReadonlyMap<string, number>;
 }
@@ -191,16 +193,17 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
         // (system-cost.ts): what the receiving store took it in at, or what refused and replaced
         // parts come back at. A movement that synced late, or a price learned late, before it moves
         // neither side. The last pieces out take what is left; the worth never goes below 0.
+        // What they take past (or short of) their frozen worth is a price difference, counted
+        // (`repriced`): the pieces carry only their frozen worth to the other store or supplier.
         // Unfrozen, it leaves at the average.
         move(movement);
         const after = total();
         if (movement.unitCost !== null && average !== null) {
-          const change =
-            after <= 0
-              ? -value + after * average
-              : Math.max((after - onHand) * movement.unitCost, -value);
+          const frozen = (after - onHand) * movement.unitCost;
+          const change = after <= 0 ? -value + after * average : Math.max(frozen, -value);
           value += change;
-          moved.set(movement.id, change);
+          moved.set(movement.id, frozen);
+          if (change !== frozen) repriced.set(movement.id, change - frozen);
           if (after > 0) average = roundedAverage(value, after);
         } else {
           shift(movement, after - onHand, onHand);

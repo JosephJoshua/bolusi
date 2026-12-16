@@ -151,6 +151,18 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(input('repair.desk.intake.line.0.description')).toHaveValue(
       'Ganti layar (Original)',
     );
+    // The store's past servisan of this phone with a like complaint, as a suggestion.
+    await page
+      .locator(
+        'textarea[data-testid="repair.desk.intake.complaint"], [data-testid="repair.desk.intake.complaint"] textarea',
+      )
+      .first()
+      .fill('Layar retak');
+    await expect(page.getByTestId('repair.desk.intake.hint.screen')).toContainText(
+      '9 servisan · biasanya Rp 450.000',
+    );
+    await page.getByTestId('repair.desk.intake.hints').scrollIntoViewIfNeeded();
+    await check(`intake-hints-${size}`);
     await input('repair.desk.intake.line.0.amount').fill('400000');
     await expect(page.getByTestId('repair.desk.intake.line.0.listed')).toContainText('Rp 450.000');
     await page.getByTestId('repair.desk.intake.lines').scrollIntoViewIfNeeded();
@@ -976,6 +988,28 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .click();
     await expect(page.getByTestId('repair.desk.prices.grid')).toBeVisible();
     await check(`prices-sheet-${size}`);
+    // "Isi dari foto": the shop's own list read from a photo lands as new rows to check.
+    await page.getByTestId('repair.desk.prices.more').click();
+    await page.getByRole('menuitem', { name: 'Isi dari foto' }).click();
+    const listCamera = page.getByTestId('desktop.camera');
+    await listCamera.getByTestId('desktop.camera.shoot').click();
+    await listCamera.getByTestId('desktop.camera.use').click();
+    await expect(listCamera).toBeHidden();
+    await expect(page.getByTestId('repair.desk.prices.read.added')).toContainText(
+      '6 harga dari foto',
+    );
+    await expect(page.getByTestId('repair.desk.prices.grid')).toContainText('Samsung Galaxy A55');
+    // The read rows follow the list directly; the sheet's empty last line stays last.
+    await expect(page.getByTestId('repair.desk.prices.grid.cell.29.models')).toContainText(
+      'Samsung Galaxy A55',
+    );
+    // The pointer rests off the sheet, so no row shows its hover controls.
+    await page.mouse.move(0, 0);
+    await check(`prices-read-${size}`);
+    await page.getByTestId('repair.desk.prices.discard').click();
+    await page.getByTestId('repair.desk.prices.discardConfirm.confirm').click();
+    await expect(page.getByTestId('repair.desk.prices.read.added')).toHaveCount(0);
+    await expect(page.getByTestId('repair.desk.prices.discardConfirm')).toBeHidden();
     for (const [place, row] of [
       ['Belanja', 'purchasing.desk.table'],
       ['Kiriman', 'inventory.desk.transfers.table'],

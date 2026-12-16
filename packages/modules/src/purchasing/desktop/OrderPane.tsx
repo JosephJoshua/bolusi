@@ -9,10 +9,10 @@ import {
   ConfirmDialog,
   IconButton,
   Menu,
+  RecordNumber,
   Section,
   StatePanel,
   Timeline,
-  RecordNumber,
 } from '@bolusi/ui-web';
 import { Ellipsis, SearchX, Send, X } from 'lucide-react';
 import { useState } from 'react';
@@ -197,7 +197,8 @@ export function OrderPane({
             {more.length === 0 ? null : (
               <Menu
                 trigger={
-                  <IconButton
+                  <Button
+                    size="sm"
                     icon={Ellipsis}
                     label={tp('purchasing.action.more')}
                     disabled={runner.busy}

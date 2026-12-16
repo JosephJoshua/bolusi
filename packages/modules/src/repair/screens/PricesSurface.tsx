@@ -8,19 +8,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDoneNote, type DiscardGuard, type PlaceStep } from '../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tn } from '../i18n.js';
-import type { PriceStart } from '../price-list.js';
+import { usePriceGrades, usePriceTypes, type PriceStart } from '../price-list.js';
+import { usePriceListReadOffered, usePriceReadList } from '../price-read-form.js';
 import type { PriceAdjustFilter } from '../price-adjust.js';
 import { PriceAdjustStep } from './PriceAdjustStep.js';
 import { PriceForm } from './PriceForm.js';
 import { PriceGapsStep } from './PriceGapsStep.js';
 import { PriceMarginStep } from './PriceMarginStep.js';
 import { PriceList } from './PriceList.js';
+import { PriceReadStep } from './PriceReadStep.js';
 
 type View =
   | { readonly kind: 'list' }
   | { readonly kind: 'form'; readonly start: PriceStart }
   | { readonly kind: 'adjust'; readonly filter: PriceAdjustFilter }
   | { readonly kind: 'gaps' }
+  | { readonly kind: 'read' }
   | { readonly kind: 'margin' };
 
 export interface PricesSurfaceProps {
@@ -46,6 +49,12 @@ export function PricesSurface({
   const [formKey, setFormKey] = useState(0);
   // Said in a toast; kept on the list only where no toast host is drawn.
   const { note: notice, say: setNotice } = useDoneNote();
+  // "Isi dari foto": what was read stays here while one line is completed in the form.
+  const readOffered = usePriceListReadOffered();
+  const readTypes = usePriceTypes('business');
+  const readGrades = usePriceGrades();
+  const read = usePriceReadList(readTypes, readGrades?.all ?? null);
+  const [readKey, setReadKey] = useState<string | null>(null);
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
     (guard: DiscardGuard | null): void => {
@@ -104,6 +113,27 @@ export function PricesSurface({
       />
     );
   }
+  if (view.kind === 'read') {
+    return (
+      <PriceReadStep
+        chrome={chrome}
+        list={read}
+        onOpen={(item) => {
+          setReadKey(item.key);
+          openForm({
+            kind: 'read',
+            draft: item.draft,
+            note: item.note,
+          });
+        }}
+        onSaved={(count, left) => {
+          setNotice(tn('repair.prices.sheet.saved', { count }));
+          if (left === 0) setView({ kind: 'list' });
+        }}
+        onBack={() => setView({ kind: 'list' })}
+      />
+    );
+  }
   if (view.kind === 'form') {
     return (
       <PriceForm
@@ -113,14 +143,18 @@ export function PricesSurface({
         onDone={(saved) => {
           setNotice(tn('repair.prices.saved', { price: saved }));
           // A price added from "Belum ada harga" goes back there for the next one.
-          setView(view.start.kind === 'gap' ? { kind: 'gaps' } : { kind: 'list' });
+          if (view.start.kind === 'read') {
+            // The line completed by hand leaves the read list; the rest wait there.
+            if (readKey !== null) read.drop(readKey);
+            setView({ kind: 'read' });
+          } else setView(view.start.kind === 'gap' ? { kind: 'gaps' } : { kind: 'list' });
         }}
         onRemoved={() => {
           setNotice(tn('repair.prices.removed'));
           setView({ kind: 'list' });
         }}
         onCopy={(row) => openForm({ kind: 'copy', row })}
-        onCancel={() => setView({ kind: 'list' })}
+        onCancel={() => setView(view.start.kind === 'read' ? { kind: 'read' } : { kind: 'list' })}
         onRegisterDiscardGuard={registerGuard}
       />
     );
@@ -134,6 +168,8 @@ export function PricesSurface({
       onOpenPrice={(row) => openForm({ kind: 'edit', row })}
       onAddPrice={() => openForm({ kind: 'new' })}
       onGaps={() => setView({ kind: 'gaps' })}
+      onRead={readOffered ? () => setView({ kind: 'read' }) : undefined}
+      readWaiting={read.waiting.length + read.ready.length}
       onMargin={() => setView({ kind: 'margin' })}
       onAdjust={(shown) => {
         setFilter(shown);

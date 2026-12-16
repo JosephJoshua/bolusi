@@ -21,6 +21,7 @@
 import { appendFileSync } from 'node:fs';
 import { HARNESS_XENDIT_KEY } from '@bolusi/harness';
 import { abilitiesOf, permissionsFor } from '@bolusi/modules';
+import { costedItems } from '@bolusi/modules/inventory';
 import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -98,7 +99,8 @@ interface ReportTable {
 interface Item {
   readonly id: string;
   readonly name: string;
-  readonly price: number;
+  /** The Umum price now: the owner may raise it while a penawaran holds the old one. */
+  price: number;
   readonly cost: number;
   /** Sold at the counter, or taken into a servisan. */
   readonly use: 'sale' | 'part';
@@ -580,6 +582,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   /** The nota comes: the owner records the bill of a delivery counted in before. */
   async function recordBill(index: number): Promise<void> {
     const delivery = unbilled[index]!;
+    const value = delivery.qty * delivery.unit;
+    const charges = rnd.chance(0.3) ? rnd.pick([5_000, 12_500, 15_000]) : 0;
+    const discount = rnd.chance(0.4) ? rnd.int(1, Math.max(1, Math.floor(value / 10))) : 0;
     await asOwner();
     const { billId } = (await ownerAt('purchasing')('recordBill', {
       supplierId,
@@ -587,11 +592,15 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       supplierRef: `SJ-${String(bills.length + 1)}`,
       billedOn: storeDayBounds(Date.now()).start,
       dueOn: null,
+      // Some notas add ongkir, some take a discount off the whole nota: both spread over the parts.
+      charges,
+      discount,
       lines: [{ itemId: delivery.itemId, qty: delivery.qty, unitPrice: delivery.unit }],
     })) as { billId: string };
-    bills.push({ id: billId, owed: delivery.qty * delivery.unit });
+    const total = delivery.qty * delivery.unit + charges - discount;
+    bills.push({ id: billId, owed: total });
     unbilled.splice(index, 1);
-    note(`  bill ${String(delivery.qty * delivery.unit)}`);
+    note(`  bill ${String(total)} (ongkir ${String(charges)}, discount ${String(discount)})`);
   }
 
   type Step = { readonly name: string; readonly weight: number; run(): Promise<boolean> };
@@ -702,6 +711,89 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         cash += amount;
         deposits.set(customerId, (deposits.get(customerId) ?? 0) + amount);
         note(`  deposit ${amount}`);
+        return true;
+      },
+    },
+    {
+      // Penawaran: the owner quotes a customer, maybe with a discount; the price list may move
+      // after; the customer buys at the quote, or it is withdrawn.
+      name: 'sell from a penawaran',
+      weight: 3,
+      async run() {
+        const lines = new Map<string, number>();
+        for (let n = rnd.int(1, 2); n > 0; n -= 1) {
+          const item = rnd.pick(saleItems);
+          if ((stock.get(item.id) ?? 0) - (lines.get(item.id) ?? 0) < 1) continue;
+          lines.set(item.id, (lines.get(item.id) ?? 0) + 1);
+        }
+        if (lines.size === 0) return false;
+        const customerId = rnd.pick(customers);
+        const gross = [...lines].reduce(
+          (sum, [id, qty]) => sum + qty * items.find((item) => item.id === id)!.price,
+          0,
+        );
+        const discount = rnd.chance(0.5)
+          ? { amount: rnd.int(1, Math.floor(gross / 10)), reason: 'Pelanggan grosir' }
+          : null;
+        const quoteLines = [...lines].map(([itemId, qty]) => ({ itemId, qty }));
+        await asOwner();
+        const quoteId = uuidv7();
+        const quote = (await ownerAt('sales')('writeQuote', {
+          quoteId,
+          customerId,
+          lines: quoteLines,
+          discount,
+          pakets: [],
+          validUntil: Date.now() + 7 * 86_400_000,
+          note: null,
+        })) as { quoteId: string; quoteNumber: string; total: number };
+        const quoted = gross - (discount?.amount ?? 0);
+        if (quote.total !== quoted) surprises.push(`quote total ${quote.total} != ${quoted}`);
+        note(
+          `  ${quote.quoteNumber} ${String(quote.total)}${discount ? ' less ' + String(discount.amount) : ''}`,
+        );
+        // The list moves after the quote: the quote keeps its price.
+        if (rnd.chance(0.4)) {
+          const item = items.find((one) => one.id === quoteLines[0]!.itemId)!;
+          item.price += 5_000;
+          await ownerAt('sales')('setPrices', {
+            itemId: item.id,
+            prices: [{ categoryId: umum['id'], price: item.price }],
+          });
+          note(`  ${item.name} now ${String(item.price)}`);
+        }
+        if (rnd.chance(0.25)) {
+          await ownerAt('sales')('cancelQuote', { quoteId, reason: 'Pelanggan batal' });
+          note('  withdrawn');
+          return true;
+        }
+        await settle(counter);
+        await asCashier();
+        const sold = (await kasir('sales')('recordSale', {
+          customerId,
+          lines: quoteLines,
+          quoteId,
+          discount,
+          payments: [{ account: 'cash', amount: quote.total, tendered: quote.total }],
+        })) as { saleId: string; saleNumber: string; total: number };
+        if (sold.total !== quote.total) {
+          surprises.push(`sale from ${quote.quoteNumber} ${sold.total} != ${quote.total}`);
+        }
+        for (const [id, qty] of lines) stock.set(id, stock.get(id)! - qty);
+        credit('cash', quote.total);
+        sales.push({
+          id: sold.saleId,
+          number: sold.saleNumber,
+          account: 'cash',
+          lines: quoteLines,
+          back: new Map(),
+          cancelled: false,
+          counted: false,
+          customerId,
+          bon: 0,
+          paidBack: [],
+        });
+        note(`  ${sold.saleNumber} at the quote, cash`);
         return true;
       },
     },
@@ -1709,12 +1801,27 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     },
   ];
 
+  /** A device left alone past the store's idle time locks; its person signs in again, as at a shop. */
+  async function signBackIn(): Promise<void> {
+    const people: [Device, string, string][] = [
+      [depot, owner, lane.pin],
+      [ownerPhone, owner, lane.pin],
+      [bench, technician, TECH_PIN],
+    ];
+    if (counterAs === 'owner') people.push([counter, owner, lane.pin]);
+    if (counterAs === 'cashier') people.push([counter, cashier, CASHIER_PIN]);
+    for (const [device, userId, pin] of people) {
+      if ((await device.state()).session?.active === undefined) await signIn(device, userId, pin);
+    }
+  }
+
   const total = steps.reduce((sum, step) => sum + step.weight, 0);
   for (let n = 0; n < STEPS; n += 1) {
     let roll = rnd.next() * total;
     const step = steps.find((one) => (roll -= one.weight) < 0) ?? steps[0]!;
     note(`${String(n)}. ${step.name}`);
     try {
+      await signBackIn();
       if (!(await step.run())) log.pop();
     } catch (error) {
       surprises.push(`step ${String(n)} ${step.name}: ${String(error)}`);
@@ -1976,6 +2083,32 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         1,
       ),
     });
+  }
+  if (trace !== undefined) {
+    // Each book's breakdown and every part's cost fold, to diff two lengths of one walk.
+    appendFileSync(
+      trace,
+      `${books.map((b) => `${b.who} ${b.equity} ${b.fromProfit}: ${b.breakdown}`).join('\n')}\n`,
+    );
+    const names = await sql<{ id: string; name: string }>`
+      SELECT id, name FROM inventory_items WHERE tenant_id = ${lane.tenantId}`.execute(db);
+    const itemIds = names.rows.map((row) => row.id);
+    for (const storeId of [lane.storeId, gudangId]) {
+      const folds = await costedItems(db as never, { tenantId: lane.tenantId, storeId }, itemIds);
+      for (const [itemId, { rows, fold }] of folds) {
+        const name = names.rows.find((row) => row.id === itemId)?.name;
+        const lines = [...rows]
+          .sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1))
+          .map(
+            (m) =>
+              `   ${m.kind} ${m.qty} ${m.place} ${m.useKind} cost=${m.unitCost} moved=${fold.moved.get(m.id)} repriced=${fold.repriced.get(m.id) ?? 0} worth=${fold.worth.get(m.id)}`,
+          );
+        appendFileSync(
+          trace,
+          `ITEM ${storeId === gudangId ? 'Gudang' : 'Toko'} ${name} worth=${fold.value} average=${fold.average}\n${lines.join('\n')}\n`,
+        );
+      }
+    }
   }
   const off = books.filter((book) => book.equity !== book.fromProfit);
   expect(

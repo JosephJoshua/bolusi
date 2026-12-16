@@ -49,6 +49,7 @@ import {
   createFetchConversations,
   createFetchCountSheetReader,
   createFetchStockElsewhere,
+  createFetchPriceListReader,
   createFetchReceiptReader,
   createFetchNotaReader,
   createFetchOrderReader,
@@ -593,6 +594,12 @@ function createRepair(
     }),
     // And a store cost's receipt, with the categories it may suggest.
     readReceipt: createFetchReceiptReader({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // And the shop's own price list, into the price list's rows.
+    readPriceList: createFetchPriceListReader({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

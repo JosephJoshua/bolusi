@@ -102,6 +102,7 @@ const source = {
         DEVICE_NOT_ENROLLED: 'Perangkat ini belum terdaftar. Daftarkan terlebih dahulu.',
         USER_DEACTIVATED: 'Akun Anda sudah dinonaktifkan. Hubungi pemilik toko.',
         PIN_RATE_LIMITED: 'Terlalu banyak PIN salah. Tunggu sebentar, lalu coba lagi.',
+        PIN_NOT_SET: 'Anda belum memiliki PIN. Minta pemilik membuatkan PIN Anda, lalu coba lagi.',
         PIN_LOCKED: 'PIN terkunci. Minta pemilik toko membuka atau membuatkan PIN baru.',
         LAST_ADMIN_PROTECTED: 'Harus selalu ada minimal satu pemilik utama yang aktif.',
         ROLE_IN_USE: 'Jabatan ini masih digunakan karyawan, jadi belum dapat dihapus.',
@@ -439,7 +440,7 @@ const source = {
       },
       unrecognised: {
         title: 'HP ini perlu didaftarkan ulang',
-        body: 'Server tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.',
+        body: 'Bolusi tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.',
         action: 'Daftarkan ulang HP ini',
       },
       opType: {
@@ -570,7 +571,7 @@ const source = {
         hidePassword: 'Sembunyikan kata sandi',
         unrecognised: {
           title: 'Komputer ini perlu didaftarkan ulang',
-          body: 'Server tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.',
+          body: 'Bolusi tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.',
           action: 'Daftarkan ulang komputer ini',
         },
         unsyncedBody:
@@ -973,7 +974,7 @@ const source = {
       approval: {
         title: 'PIN persetujuan',
         summary:
-          'Untuk menyetujui keputusan di perangkat bersama. Hanya dicek server, tidak disimpan di perangkat.',
+          'Untuk menyetujui keputusan di perangkat bersama. Hanya dicek oleh Bolusi, tidak disimpan di perangkat.',
         set: 'Atur',
         ask: {
           title: 'PIN persetujuan',
@@ -1903,7 +1904,7 @@ const source = {
       firstSync: {
         title: 'Menyiapkan data toko',
         progress: 'Riwayat sampai {date} · {percent}%',
-        preparing: 'Langkah 1 dari 2 · Server sedang menyusun data',
+        preparing: 'Langkah 1 dari 2 · Data sedang disiapkan',
         installing: 'Langkah 2 dari 2 · Mengunduh dan memasang di HP ini',
         banner: 'Menyiapkan data toko ({percent}%). Anda tetap dapat bekerja.',
         chip: 'Menyiapkan data toko {percent}%',
@@ -1981,7 +1982,7 @@ const source = {
         refusedTitle: 'Penyimpanan hampir habis',
         refusedBody: 'Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.',
       },
-      upload: { persistentFailure: '{count} foto belum sampai ke server.' },
+      upload: { persistentFailure: '{count} foto belum terkirim.' },
       scan: {
         title: 'Pindai kode',
         hint: 'Arahkan kamera ke barcode atau kode QR.',
@@ -2204,6 +2205,8 @@ export const resources = {
           DEVICE_NOT_ENROLLED: 'This device isn’t enrolled yet. Enroll it first.',
           USER_DEACTIVATED: 'Your account has been deactivated. Contact the store owner.',
           PIN_RATE_LIMITED: 'Too many wrong PIN tries. Wait a moment, then try again.',
+          PIN_NOT_SET:
+            'You don’t have a PIN yet. Ask the owner to make one for you, then try again.',
           PIN_LOCKED: 'PIN locked. Ask the store owner to unlock it or set a new PIN.',
           LAST_ADMIN_PROTECTED: 'Not allowed. There must always be at least one active main owner.',
           ROLE_IN_USE:
