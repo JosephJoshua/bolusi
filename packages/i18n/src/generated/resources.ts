@@ -1651,6 +1651,20 @@ const source = {
         },
       },
       web: {
+        push: {
+          title: 'Notifikasi',
+          on: 'Aktif. Anda diberi tahu saat ada yang menunggu keputusan, meski Bolusi tidak dibuka.',
+          off: 'Mati. Anda tidak diberi tahu saat ada yang menunggu keputusan.',
+          turnOn: 'Nyalakan',
+          turnOff: 'Matikan',
+          blocked:
+            'Notifikasi diblokir di browser ini. Izinkan lewat ikon di samping alamat situs, lalu muat ulang halaman.',
+          unsupported: 'Browser ini tidak dapat menampilkan notifikasi.',
+          offline: 'Tidak ada internet. Coba lagi saat sudah tersambung.',
+          failed: 'Notifikasi belum dapat dinyalakan. Coba lagi.',
+          offer: 'Dapatkan notifikasi di browser ini saat ada yang menunggu keputusan Anda.',
+          later: 'Nanti saja',
+        },
         browserOn: '{browser} di {system}',
         enrollTitle: 'Masuk ke Bolusi',
         instruction: 'Cukup sekali di browser ini. Data tetap tersimpan sampai Anda keluar.',
@@ -3733,6 +3747,20 @@ export const resources = {
           },
         },
         web: {
+          push: {
+            title: 'Notifications',
+            on: 'On. You are told when something waits for your decision, even with Bolusi closed.',
+            off: 'Off. You are not told when something waits for your decision.',
+            turnOn: 'Turn on',
+            turnOff: 'Turn off',
+            blocked:
+              'Notifications are blocked in this browser. Allow them with the icon beside the site address, then reload the page.',
+            unsupported: 'This browser cannot show notifications.',
+            offline: 'No internet connection. Try again once you are connected.',
+            failed: 'Notifications could not be turned on. Try again.',
+            offer: 'Get notifications in this browser when something waits for your decision.',
+            later: 'Not now',
+          },
           browserOn: '{browser} on {system}',
           enrollTitle: 'Sign in to Bolusi',
           instruction: 'Only once in this browser. Your data stays here until you sign out.',

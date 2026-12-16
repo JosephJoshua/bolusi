@@ -1,7 +1,7 @@
 // The nota reply's shape is enforced, and the server's arithmetic marks what does not add up.
 import { describe, expect, test } from 'vitest';
 
-import { checkNota, parseNota } from './nota.js';
+import { checkNota, notaDoubts, notaRereadRequest, parseNota } from './nota.js';
 
 const line = (qty: number | null, unitRp: number | null, lineRp: number | null) => ({
   text: 'lcd a55',
@@ -48,5 +48,42 @@ describe('a nota reply', () => {
     });
     expect(checkNota(reading([line(1, null, null)], 900_000)).totalCheck).toBeNull();
     expect(checkNota(reading([], 900_000)).totalCheck).toBeNull();
+  });
+
+  test('with a discount or an ongkir makes its total from the lines less the one plus the other', () => {
+    const lines = [line(2, 450_000, 900_000), line(1, 100_000, 100_000)];
+    expect(checkNota({ ...reading(lines, 950_000), discountRp: 50_000 }).totalCheck).toBe(true);
+    expect(
+      checkNota({ ...reading(lines, 975_000), discountRp: 50_000, shippingRp: 25_000 }).totalCheck,
+    ).toBe(true);
+    // The discount is on the paper, yet the total is still not what the lines come to.
+    expect(checkNota({ ...reading(lines, 900_000), discountRp: 50_000 }).totalCheck).toBe(false);
+    // A reading kept before these were asked has neither.
+    expect(checkNota(reading(lines, 1_000_000)).totalCheck).toBe(true);
+  });
+
+  test('counts what a person would have to look at, and the second look is told where', () => {
+    const clean = checkNota(reading([line(2, 450_000, 900_000)], 900_000));
+    expect(notaDoubts(clean)).toBe(0);
+    const doubted = checkNota(
+      reading(
+        [
+          line(2, 450_000, 900_000),
+          { ...line(1, 80_000, 80_000), text: 'bat a12', sure: false },
+          { ...line(3, 150_000, 400_000), text: 'lcd ip 11' },
+        ],
+        2_000_000,
+      ),
+    );
+    // One line unclear, one whose sums are off, and the total.
+    expect(notaDoubts(doubted)).toBe(3);
+    const ask = notaRereadRequest({ kind: 'image', mimeType: 'image/jpeg', base64: '' }, doubted)
+      .messages[0]?.parts[1];
+    expect(ask).toMatchObject({ kind: 'text' });
+    const text = ask?.kind === 'text' ? ask.text : '';
+    expect(text).toContain('- bat a12');
+    expect(text).toContain('- lcd ip 11');
+    expect(text).not.toContain('- lcd a55');
+    expect(text).toContain('did not add up');
   });
 });

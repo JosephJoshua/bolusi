@@ -1350,6 +1350,19 @@
     }
   },
   "web": {
+    "push": {
+      "title": "Notifications",
+      "on": "On. You are told when something waits for your decision, even with Bolusi closed.",
+      "off": "Off. You are not told when something waits for your decision.",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "blocked": "Notifications are blocked in this browser. Allow them with the icon beside the site address, then reload the page.",
+      "unsupported": "This browser cannot show notifications.",
+      "offline": "No internet connection. Try again once you are connected.",
+      "failed": "Notifications could not be turned on. Try again.",
+      "offer": "Get notifications in this browser when something waits for your decision.",
+      "later": "Not now"
+    },
     "browserOn": "{browser} on {system}",
     "enrollTitle": "Sign in to Bolusi",
     "instruction": "Only once in this browser. Your data stays here until you sign out.",

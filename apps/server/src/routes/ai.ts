@@ -88,7 +88,7 @@ import {
   type AiRequest,
   type AiRunOptions,
 } from '../ai/gateway.js';
-import { checkNota, notaRequest } from '../ai/nota.js';
+import { checkNota, notaDoubts, notaRequest, notaRereadRequest } from '../ai/nota.js';
 import type { AiPart } from '../ai/providers.js';
 import { orderRequest } from '../ai/order-read.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
@@ -246,6 +246,14 @@ export function createAiRouter(deps: ServerDeps) {
       request: (photo: AiPart & { kind: 'image' }) => AiRequest<T>;
       check: (reading: T) => R;
       res: z.ZodType<R>;
+      /**
+       * A second look by the stronger model when the first reading leaves `doubts`: the reading
+       * with fewer is kept. Without budget or a model for it, the first reading stands.
+       */
+      reread?: {
+        doubts: (checked: R) => number;
+        request: (photo: AiPart & { kind: 'image' }, first: R) => AiRequest<T>;
+      };
     },
   ): Promise<Response> {
     const device = requireDevice(c);
@@ -299,17 +307,15 @@ export function createAiRouter(deps: ServerDeps) {
     const ai = deps.ai;
     if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
     const bytes = await streamToBytes(await blobStore.getStream(found.media.storageKey!));
+    const photo = {
+      kind: 'image',
+      mimeType: found.media.mimeType,
+      base64: Buffer.from(bytes).toString('base64'),
+    } as const;
+    const caller = { tenantId, storeId, userId: found.userId };
     let result;
     try {
-      result = await ai.run(
-        { tenantId, storeId, userId: found.userId },
-        'scan',
-        reader.request({
-          kind: 'image',
-          mimeType: found.media.mimeType,
-          base64: Buffer.from(bytes).toString('base64'),
-        }),
-      );
+      result = await ai.run(caller, 'scan', reader.request(photo));
     } catch (error) {
       if (error instanceof AiBudgetError) {
         throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
@@ -318,7 +324,24 @@ export function createAiRouter(deps: ServerDeps) {
       throw error;
     }
 
-    const body = reader.check(result.value);
+    let body = reader.check(result.value);
+    let costMilliRp = result.costMilliRp;
+    let model = result.model;
+    const doubts = reader.reread?.doubts(body) ?? 0;
+    if (reader.reread !== undefined && doubts > 0) {
+      try {
+        const second = await ai.run(caller, 'scanReread', reader.reread.request(photo, body));
+        costMilliRp += second.costMilliRp;
+        const again = reader.check(second.value);
+        if (reader.reread.doubts(again) < doubts) {
+          body = again;
+          model = second.model;
+        }
+      } catch (error) {
+        if (!(error instanceof AiBudgetError) && !(error instanceof AiUnavailableError))
+          throw error;
+      }
+    }
     await withTenant(c, (db) =>
       db
         .insertInto('aiReads')
@@ -327,8 +350,8 @@ export function createAiRouter(deps: ServerDeps) {
           mediaId,
           kind: reader.kind,
           result: JSON.stringify(body),
-          model: result.model,
-          costMrp: String(result.costMilliRp),
+          model,
+          costMrp: String(costMilliRp),
           readBy: found.userId,
           createdAt: String(deps.now()),
         })
@@ -491,6 +514,7 @@ export function createAiRouter(deps: ServerDeps) {
           readPhoto(c, c.req.valid('json').mediaId, {
             kind: 'nota',
             request: notaRequest,
+            reread: { doubts: notaDoubts, request: notaRereadRequest },
             check: checkNota,
             res: ReadNotaRes,
           }),

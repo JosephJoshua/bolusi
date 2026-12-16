@@ -52,6 +52,45 @@ what was paid (`cost_mrp`) and the listed price (`list_mrp`). A spent free quota
 (HTTP 429) hands over to the paid key, and the free key has its own breaker. A
 free key's project must have no billing, or the provider charges it.
 
+## More features and the running cost (agreed 2026-12-16)
+
+Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
+
+- **Handover photo check.** One small intake photo against one small handover photo.
+  A phone that looks like another phone, or shows damage the intake photo did not,
+  warns the counter before the customer leaves and goes to Perlu dicek for owners.
+- **Status page explanation.** The technician's notes become a few plain sentences
+  for the customer, shown without a staff step. Never a part cost, blame, or a
+  promise of time.
+- **Diagnosis hints** at intake, for technicians and Kasir too: what past servisan
+  of the same model and complaint turned out to be, and their usual price. Both are
+  counted from the business's own servisan; a model only writes the words.
+- **Handwritten price lists** are read from a photo into the price list, reviewed
+  line by line like a nota.
+- **KTP** is read on the device, on an unpaid bon and Titipan. The PC, which has no
+  text reader, may use the free Gemini key.
+- **Slow items** are a counted measure in Tanya AI and the evening summary. They and
+  any reorder advice read the reorder numbers Barang and Belanja already count.
+- Old paper servisan books are not read in.
+
+Estimated cost on paid keys for 10 stores (30.000 servisan a month, Rp 17.000 a
+dollar, prices in `models.ts`); a call on a free key costs Rp 0:
+
+| Feature                             | Each use            | A month    |
+| ----------------------------------- | ------------------- | ---------- |
+| Tanya AI question                   | Rp 60 to 100        | Rp 50.000  |
+| Nightly look                        | Rp 3.000 a night    | Rp 90.000  |
+| Biaya toko nota check               | Rp 50               | Rp 75.000  |
+| Nota, count sheet, price list pages | Rp 50 to 150 a page | Rp 15.000  |
+| Drafted messages                    | Rp 1 to 10          | Rp 30.000  |
+| Handover photo check                | Rp 6 a servisan     | Rp 180.000 |
+| Diagnosis hint                      | Rp 1,4 a servisan   | Rp 42.000  |
+| Status page explanation             | Rp 1 a servisan     | Rp 30.000  |
+
+About Rp 510.000 a month, Rp 51.000 a store. The three per-servisan features must
+stay at these sizes (small photos, the cheap text model), or the total passes the
+Rp 1.000.000 ceiling.
+
 ## Reading paper
 
 `POST /v1/ai/read/nota` reads a supplier's nota from a photo the store already
@@ -61,6 +100,14 @@ marks lines it could not read clearly; the server then checks each line's
 quantity times price and the lines against the total. Matching lines to the
 store's items happens on the device. A photo is read once: the reading is kept in
 `ai_reads`, so asking again costs nothing.
+
+A discount taken off the whole nota and an ongkir added to it are read too, so the
+lines less the one plus the other must make the total; the review says them beside
+the total ("Diskon nota", "Ongkir"), because no part's price carries them. A page
+whose first reading leaves anything to look at (a line read unclearly, sums that are
+off, lines that do not make the total) is read once more by the stronger model
+(`scanReread`), told which lines were doubted, and the reading with fewer doubts is
+kept. With no budget or model for the second look, the first reading stands.
 
 Notas run to hundreds of lines, so this is the server's vision model reading each
 page, never on-device text recognition (that is for small things such as an

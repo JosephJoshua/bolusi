@@ -25,6 +25,26 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ DATABASE_URL: '' })).toThrow(/DATABASE_URL/);
   });
 
+  test('takes the Web Push keys and subject together or not at all', () => {
+    const keys = {
+      WEB_PUSH_PUBLIC_KEY: `B${'A'.repeat(86)}`,
+      WEB_PUSH_PRIVATE_KEY: 'A'.repeat(43),
+      WEB_PUSH_SUBJECT: 'mailto:ops@example.com',
+    };
+    expect(loadConfig({ DATABASE_URL: 'postgres://x', ...keys }).webPush).toEqual({
+      publicKey: keys.WEB_PUSH_PUBLIC_KEY,
+      privateKey: keys.WEB_PUSH_PRIVATE_KEY,
+      subject: keys.WEB_PUSH_SUBJECT,
+    });
+    expect(loadConfig({ DATABASE_URL: 'postgres://x' }).webPush).toBeUndefined();
+    expect(() =>
+      loadConfig({ DATABASE_URL: 'postgres://x', ...keys, WEB_PUSH_SUBJECT: '' }),
+    ).toThrow(/together/);
+    expect(() =>
+      loadConfig({ DATABASE_URL: 'postgres://x', ...keys, WEB_PUSH_SUBJECT: 'ops@example.com' }),
+    ).toThrow(/WEB_PUSH_SUBJECT/);
+  });
+
   test('takes an https ALERT_URL only', () => {
     expect(
       loadConfig({ DATABASE_URL: 'postgres://x', ALERT_URL: 'https://ntfy.sh/t' }).alertUrl,

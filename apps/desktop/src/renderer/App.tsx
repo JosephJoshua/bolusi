@@ -72,6 +72,7 @@ import {
   type SignOutOutcome,
 } from '../core/api.js';
 import type { Client } from '../main/rpc.js';
+import { useBrowserAlerts, usePushOpened } from './browser-push.js';
 
 import { EnrolScreen } from './auth/EnrolScreen.js';
 import { RequestWaitingScreen } from './auth/RequestWaitingScreen.js';
@@ -470,9 +471,17 @@ function LiveCounter({
     [client, grants, userId, storeName, capture, state.statusSite],
   );
 
-  const settings = useSettingsAccess(client, state, session, userId, approval, (about) =>
+  const baseSettings = useSettingsAccess(client, state, session, userId, approval, (about) =>
     askDecision.current(about),
   );
+  // A browser's notifications: switched in Pengaturan, offered on Perlu dicek; none on a PC.
+  const browserAlerts = useBrowserAlerts(client, userId, state.deviceInfo?.deviceId ?? null);
+  const settings = useMemo(
+    () => (browserAlerts === undefined ? baseSettings : { ...baseSettings, browserAlerts }),
+    [baseSettings, browserAlerts],
+  );
+  // The place a clicked notification is about, opened once the person is signed in.
+  const [pushOpened, donePushOpened] = usePushOpened();
   // "Tanya AI": the core asks the server as this person; a call that fails is an answer it explains.
   const canAskAi = session.canAskAi;
   const assistant = useMemo(
@@ -738,6 +747,8 @@ function LiveCounter({
           restoredDraft={restoredDraft}
           onDraftChange={onDraftChange}
           salesKeeping={salesKeeping}
+          pushOpened={pushOpened}
+          onPushOpened={donePushOpened}
           setupPending={state.setupFor === userId}
           onSetupDone={() => void client.call('device.finishSetup').catch(() => undefined)}
         />
