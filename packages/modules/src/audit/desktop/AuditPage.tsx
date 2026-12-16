@@ -36,7 +36,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 
 import { ChoiceFacet, DayFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { listDownload } from '../../screen-kit/sheet.js';
@@ -428,19 +428,37 @@ function AuditPane({
             <Section title={t('auth.audit.detail.changes')}>
               <table className="w-full text-body" data-testid={`${testId}.changes`}>
                 <thead>
-                  <tr className="text-left text-small text-text-muted">
+                  <tr className="text-small text-text-muted">
                     <th className="pb-2 font-normal" />
-                    <th className="pb-2 font-normal">{t('auth.audit.detail.before')}</th>
-                    <th className="pb-2 font-normal">{t('auth.audit.detail.after')}</th>
+                    {/* One entry's changes are all counts or none (a count sets one value). */}
+                    <th className="pb-2 text-right font-normal">{changes[0]!.beforeWord}</th>
+                    <th className="pb-2 text-right font-normal">{changes[0]!.afterWord}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {changes.map((change) => (
-                    <tr key={change.field}>
-                      <td className="py-2 pr-3 text-text-muted">{change.label}</td>
-                      <td className="tabular py-2 pr-3 text-text-muted">{change.before}</td>
-                      <td className="tabular py-2 font-semibold text-text">{change.after}</td>
-                    </tr>
+                    <Fragment key={change.key}>
+                      <tr>
+                        <td className="py-2 pr-3 text-text-muted">{change.label}</td>
+                        <td className="tabular py-2 pr-3 text-right text-text-muted">
+                          {change.before}
+                        </td>
+                        <td className="tabular py-2 text-right font-semibold text-text">
+                          {change.after}
+                        </td>
+                      </tr>
+                      {change.difference === null ? null : (
+                        <tr>
+                          <td className="py-2 pr-3 text-text-muted">
+                            {t('auth.audit.detail.difference')}
+                          </td>
+                          <td />
+                          <td className="tabular py-2 text-right font-semibold text-text">
+                            {change.difference}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

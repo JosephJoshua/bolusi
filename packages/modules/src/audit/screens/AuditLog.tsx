@@ -398,17 +398,27 @@ function AuditSheet({
             <Text style={styles.partLabel} accessibilityRole="header">
               {t('auth.audit.detail.changes')}
             </Text>
-            {changes.map((change) => (
-              <View key={change.field} style={styles.change}>
-                <Text style={styles.changeField}>{change.label}</Text>
-                <Text style={styles.changeValues}>
-                  {t('auth.audit.detail.before')} <Text style={styles.before}>{change.before}</Text>
-                </Text>
-                <Text style={styles.changeValues}>
-                  {t('auth.audit.detail.after')} <Text style={styles.after}>{change.after}</Text>
-                </Text>
-              </View>
-            ))}
+            <View style={styles.changes}>
+              {changes.map((change) => (
+                <View key={change.key} style={styles.change}>
+                  <Text style={styles.changeField}>{change.label}</Text>
+                  <Text style={styles.changeValues}>
+                    <Text style={styles.changeWord}>{change.beforeWord} </Text>
+                    <Text style={styles.before}>{change.before}</Text>
+                  </Text>
+                  <Text style={styles.changeValues}>
+                    <Text style={styles.changeWord}>{change.afterWord} </Text>
+                    <Text style={styles.after}>{change.after}</Text>
+                  </Text>
+                  {change.difference === null ? null : (
+                    <Text style={styles.changeValues}>
+                      <Text style={styles.changeWord}>{t('auth.audit.detail.difference')} </Text>
+                      <Text style={styles.after}>{change.difference}</Text>
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </View>
           </View>
         )}
         <View style={styles.part}>
@@ -445,9 +455,11 @@ const styles = StyleSheet.create({
   sheet: { gap: space.lg },
   part: { gap: space.sm },
   partLabel: { ...type.bodySm, fontWeight: '600', color: color.textMuted },
+  changes: { gap: space.md },
   change: { gap: space.xs },
-  changeField: { ...type.bodySm, color: color.textMuted },
+  changeField: { ...type.body, fontWeight: '600', color: color.text },
   changeValues: { ...type.body, color: color.textMuted },
+  changeWord: { ...type.bodySm, color: color.textMuted },
   before: { color: color.textMuted },
   after: { color: color.text, fontWeight: '600' },
 });

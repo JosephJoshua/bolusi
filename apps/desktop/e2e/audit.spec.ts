@@ -73,6 +73,15 @@ test('the owner reads who changed what, and a line’s whole story beside the li
   await shoot(page, { path: join(ARTIFACTS, 'limits-1024x520.png') });
 });
 
+test('a price change reads each category before and after', async () => {
+  await openAudit();
+  await row('Charger Samsung 25W').click();
+  const changes = page.getByTestId('audit.desk.pane.changes');
+  await expect(changes).toContainText('Harga jual · Grosir');
+  await expect(changes).toContainText('Rp\u00a0105.000');
+  await shoot(page, { path: join(ARTIFACTS, 'prices.png') });
+});
+
 test('the log narrows to one person', async () => {
   await openAudit();
   await page.getByTestId('audit.desk.filter.person').click();

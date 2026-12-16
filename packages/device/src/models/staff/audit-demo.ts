@@ -120,7 +120,6 @@ const LINES: readonly Line[] = [
     ago: 4 * HOUR,
     by: PEOPLE.daniel,
     subject: 'Tempered glass iPhone 13',
-    part: { name: 'Tempered glass iPhone 13', qty: -3 },
     note: 'Pecah di etalase',
     changes: [{ field: 'stockCount', of: null, before: 12, after: 9 }],
   },

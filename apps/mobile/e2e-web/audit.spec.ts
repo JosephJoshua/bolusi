@@ -56,6 +56,23 @@ test('an owner reads who changed what, newest first under each day', async ({ pa
   await shoot(page, '03-limits');
 });
 
+test('a price change and a stock count read before and after', async ({ page }) => {
+  await openAudit(page);
+  await entry(page, 'Charger Samsung 25W').click();
+  await sheetUp(page, 'audit.log.open');
+  const prices = page.getByTestId('audit.log.open.changes');
+  await expect(prices).toContainText('Harga jual · Grosir');
+  await expect(prices).toContainText('Rp\u00a095.000');
+  await expect(prices).toContainText('Rp\u00a0105.000');
+  await shoot(page, '07-prices');
+  await page.getByTestId('audit.log.open.close').click();
+
+  await entry(page, 'Tempered glass iPhone 13').click();
+  await sheetUp(page, 'audit.log.open');
+  await expect(page.getByTestId('audit.log.open.changes')).toContainText('Selisih −3');
+  await shoot(page, '08-count');
+});
+
 test('the log narrows to one person, and says a filter is on', async ({ page }) => {
   await openAudit(page);
   await page.getByTestId('audit.log.filterOpen').click();

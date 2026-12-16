@@ -172,11 +172,31 @@ function valueText(field: string, value: AuditValue): string {
   return hasKey(key) ? t(key as TranslationKey) : value;
 }
 
+/** Counts compare what was on record with what was there; their difference is the point. */
+const COUNT_FIELDS = new Set(['stockCount', 'cashCount']);
+
 export interface AuditChangeLine {
+  /** Unique among one entry's lines (a price list names each category). */
+  readonly key: string;
   readonly field: string;
   readonly label: string;
+  /** "Sebelum", or "Tercatat" for a count. */
+  readonly beforeWord: string;
   readonly before: string;
+  /** "Sesudah", or "Dihitung" for a count. */
+  readonly afterWord: string;
   readonly after: string;
+  /** For a count, how far off the record was ("−3", "Rp\u00a020.000" short or over); else null. */
+  readonly difference: string | null;
+}
+
+function differenceText(field: string, before: AuditValue, after: AuditValue): string | null {
+  if (!COUNT_FIELDS.has(field) || typeof before !== 'number' || typeof after !== 'number') {
+    return null;
+  }
+  const off = after - before;
+  const size = MONEY_FIELDS.has(field) ? formatMoney(Math.abs(off)) : formatNumber(Math.abs(off));
+  return off < 0 ? `\u2212${size}` : off > 0 ? `+${size}` : size;
 }
 
 /**
@@ -187,15 +207,20 @@ export function auditChanges(entry: AuditEntry): readonly AuditChangeLine[] {
   return entry.changes.flatMap((change) => {
     const key = `auth.audit.field.${change.field}`;
     if (!hasKey(key)) return [];
+    const count = COUNT_FIELDS.has(change.field);
     return [
       {
+        key: `${change.field}:${change.of ?? ''}`,
         field: change.field,
         label:
           change.of === null
             ? t(key as TranslationKey)
             : `${t(key as TranslationKey)} · ${change.of}`,
+        beforeWord: t(count ? 'auth.audit.detail.recorded' : 'auth.audit.detail.before'),
         before: valueText(change.field, change.before),
+        afterWord: t(count ? 'auth.audit.detail.counted' : 'auth.audit.detail.after'),
         after: valueText(change.field, change.after),
+        difference: differenceText(change.field, change.before, change.after),
       },
     ];
   });

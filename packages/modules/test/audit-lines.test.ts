@@ -104,8 +104,16 @@ describe('audit lines', () => {
       ['Harga jual · Grosir', 'Rp\u00a095.000', 'Rp\u00a090.000'],
       ['Harga jual', 'Harga Umum', 'Rp\u00a0120.000'],
       ['Komisi', '5%', 'Ikut toko'],
-      ['Stok (tercatat → dihitung)', '4', '3'],
+      ['Stok', '4', '3'],
     ]);
+    // A count compares the record with what was there, and says how far off it was.
+    expect(changes[3]).toMatchObject({
+      beforeWord: 'Tercatat',
+      afterWord: 'Dihitung',
+      difference: '\u22121',
+    });
+    expect(changes[0]).toMatchObject({ beforeWord: 'Sebelum', difference: null });
+    expect(new Set(changes.map((change) => change.key)).size).toBe(changes.length);
   });
 
   test('the record, the amount and the part come first; the part named once', () => {
