@@ -53,7 +53,8 @@ import {
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { ChatFaceView, ChatPhoto, ChatPhotoGrid, TickIcon } from './parts.js';
+import { ChatFaceView, TickIcon } from './parts.js';
+import { ChatPhoto, ChatPhotoGrid } from './photos.js';
 
 type MessageEntry = Extract<ChatEntry, { kind: 'message' }>;
 
