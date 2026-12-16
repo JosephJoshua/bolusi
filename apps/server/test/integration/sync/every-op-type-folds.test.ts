@@ -1651,6 +1651,19 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0xa7c),
       payload: { kind: 'in', photo: photo(40) },
     },
+    // Leave for a colleague, then taken away.
+    {
+      type: 'pay.leave_recorded',
+      entityType: 'pay_leave',
+      entityId: id(0xa7d),
+      payload: { userId: ASKER, kind: 'sakit', fromDay: '2026-12-14', days: 2, note: null },
+    },
+    {
+      type: 'pay.leave_voided',
+      entityType: 'pay_leave',
+      entityId: id(0xa7d),
+      payload: {},
+    },
     {
       type: 'money.kasbon_granted',
       entityType: 'money_entry',

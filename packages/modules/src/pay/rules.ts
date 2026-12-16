@@ -46,6 +46,7 @@ import { commissionBalance, type CommissionDb } from './commission.js';
 import {
   MONTH_PATTERN,
   PAY_ADVANCE_ENTITY,
+  PAY_LEAVE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
@@ -102,6 +103,9 @@ export const PAY_REFUSALS = defineRefusals(
     'notOwnPhoto',
     // A clock's photo is taken for that clock: not an old one, nor one another clock used.
     'stalePhoto',
+    // Nobody records leave for themselves: whoever they report to records it.
+    'ownLeave',
+    'leaveNotFound',
   ],
   // Paid back beyond the kasbon this device knows: the server takes it (advances.ts), the form not.
   ['aboveBalance'] as const,
@@ -769,6 +773,60 @@ export const commissionAdjustedRule: Rule = async (op, ctx) => {
     throw refuse('zeroAdjustment', {
       code: 'VALIDATION_FAILED',
       details: { field: 'amount', issue: 'not zero' },
+    });
+  }
+};
+
+// ── leave ──────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Leave for someone who works at this store, recorded by someone else: a Manajer does not excuse
+ * their own missing day. Its kind, days and note are the payload's own (operations.ts).
+ */
+export const leaveRecordedRule: Rule = async (op, ctx) => {
+  const { userId } = payloadOf<{ userId: string }>(op);
+  const taken = await ctx.db
+    .selectFrom('payLeaves')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) {
+    throw refuse('alreadyRecorded', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'id', issue: 'already exists' },
+    });
+  }
+  if (userId === op.userId) {
+    throw refuse('ownLeave', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'userId', issue: 'their own leave' },
+    });
+  }
+  await requireStaff(ctx, userId);
+};
+
+/** Leave of this store, still standing, taken away by someone other than whose it is. */
+export const leaveVoidedRule: Rule = async (op, { db }) => {
+  const leave = await db
+    .selectFrom('payLeaves')
+    .select(['userId', 'voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (leave === undefined) {
+    throw refuse('leaveNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PAY_LEAVE_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (leave.voidedAt !== null) {
+    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+  }
+  if (leave.userId === op.userId) {
+    throw refuse('ownLeave', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'userId', issue: 'their own leave' },
     });
   }
 };

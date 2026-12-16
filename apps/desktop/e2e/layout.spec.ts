@@ -650,6 +650,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Samsung A10 OLED');
     await check(`reports-profit-records-${size}`);
     await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.reports.open.profit.stock.amount').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('Selisih harga beli');
+    await check(`reports-profit-stock-${size}`);
+    await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Harta & utang' }).click();
     await page.getByTestId('desktop.reports.table.equity').waitFor();
     await check(`reports-balance-${size}`);
@@ -1270,6 +1274,32 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`attendance-setting-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pay.attendance.desk.setting')).toHaveCount(0);
+    // Away days: Maria's missing day opened and given leave from it; then the form from the header.
+    await page
+      .getByTestId('pay.attendance.desk.filter')
+      .getByText(/Tidak masuk/)
+      .click();
+    await page.keyboard.press('Escape');
+    const table = page.getByTestId('pay.attendance.desk.table');
+    await expect(table.getByText('Sakit · Demam, ada surat dokter').first()).toBeVisible();
+    await check(`attendance-away-${size}`);
+    await table.getByText('Tidak masuk', { exact: true }).first().click();
+    await expect(page.getByTestId('pay.attendance.desk.day.recordLeave')).toBeVisible();
+    await check(`attendance-missing-day-${size}`);
+    await page.getByTestId('pay.attendance.desk.day.recordLeave').click();
+    await expect(page.getByTestId('pay.attendance.desk.leaveForm')).toBeVisible();
+    await page.getByTestId('pay.attendance.desk.leaveForm.kind').getByText('Izin').click();
+    await check(`attendance-leave-form-${size}`);
+    await page.getByTestId('pay.attendance.desk.leaveForm.submit').click();
+    await expect(page.getByTestId('pay.attendance.desk.notice')).toContainText('Izin Maria');
+    await expect(page.getByTestId('pay.attendance.desk.tally.u-maria')).toContainText(
+      'Izin 1 hari',
+    );
+    await page.getByTestId('pay.attendance.desk.leave').click();
+    await expect(page.getByTestId('pay.attendance.desk.leaveForm.people')).toBeVisible();
+    await check(`attendance-leave-new-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.attendance.desk.leaveForm')).toHaveCount(0);
 
     // Absen from the person menu: today at the store, and the button that clocks in.
     await page.getByTestId('desktop.person').click();
