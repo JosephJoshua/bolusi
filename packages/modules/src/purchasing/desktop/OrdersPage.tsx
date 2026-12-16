@@ -375,7 +375,7 @@ export function OrdersPage({
         buys ? (
           <Button
             label={tp('purchasing.list.new')}
-            variant="primary"
+            variant="secondary"
             icon={Plus}
             onClick={() => setTask('new')}
           />

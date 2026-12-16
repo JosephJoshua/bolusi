@@ -185,7 +185,7 @@ export function RequestsSection({
               title={ti('inventory.request.emptyList')}
               action={
                 asks ? (
-                  <Button label={ti('inventory.request.new')} variant="primary" onClick={onAsk} />
+                  <Button label={ti('inventory.request.new')} variant="secondary" onClick={onAsk} />
                 ) : undefined
               }
             />
