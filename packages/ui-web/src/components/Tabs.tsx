@@ -72,14 +72,21 @@ export function Tabs<T extends string>({
   }, []);
   // The chosen tab in sight, clear of the fade, whenever it changes or the row is resized (an
   // open servisan narrows the board).
+  // The row that scrolls is this one, or, when the tabs lead a table's toolbar and keep their whole
+  // width, the toolbar row around them.
   const reveal = useCallback((): void => {
     const el = list.current;
     const tab = refs.current.get(value);
-    if (el !== null && tab !== undefined) {
-      const left = tab.offsetLeft - FADE;
-      const right = tab.offsetLeft + tab.offsetWidth + FADE;
-      if (left < el.scrollLeft) el.scrollLeft = Math.max(0, left);
-      else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
+    const scroller = el === null ? null : sidewaysScroller(el);
+    if (scroller !== null && tab !== undefined) {
+      const box = scroller.getBoundingClientRect();
+      const at = tab.getBoundingClientRect();
+      const left = at.left - box.left + scroller.scrollLeft - FADE;
+      const right = at.right - box.left + scroller.scrollLeft + FADE;
+      if (left < scroller.scrollLeft) scroller.scrollLeft = Math.max(0, left);
+      else if (right > scroller.scrollLeft + scroller.clientWidth) {
+        scroller.scrollLeft = right - scroller.clientWidth;
+      }
     }
     updateEdges();
   }, [value, updateEdges]);
@@ -89,6 +96,8 @@ export function Tabs<T extends string>({
     reveal();
     const observer = new ResizeObserver(reveal);
     observer.observe(el);
+    const row = el.parentElement?.closest<HTMLElement>('[data-scroll-x]');
+    if (row != null) observer.observe(row);
     return () => observer.disconnect();
   }, [layoutKey, reveal]);
   // A mouse has no sideways wheel: its wheel scrolls the row while the pointer is over it.
@@ -193,6 +202,14 @@ export function Tabs<T extends string>({
       )}
     </div>
   );
+}
+
+/** The closest sideways-scrolling row, from `el` out, that has more than it shows; null when none. */
+function sidewaysScroller(el: HTMLElement): HTMLElement | null {
+  for (let at: HTMLElement | null = el; at !== null; at = at.parentElement) {
+    if (at.dataset['scrollX'] !== undefined && at.scrollWidth > at.clientWidth + 1) return at;
+  }
+  return null;
 }
 
 /** How far an edge with more tabs behind it fades: enough to read as "more", not to hide a tab. */
