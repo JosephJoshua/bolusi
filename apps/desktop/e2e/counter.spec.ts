@@ -1293,3 +1293,23 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await page.setViewportSize({ width: 1024, height: 520 });
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'lost', 'lost-small.png') });
 });
+
+test('an owner answers a request on its Perlu dicek row, without opening it', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.attention').click();
+  await page.getByTestId('repair.desk.attention.requests').waitFor();
+  const answers = page.locator(
+    '[data-testid^="repair.desk.attention.answer."][data-testid$=".approve"]',
+  );
+  const before = await answers.count();
+  expect(before).toBeGreaterThan(0);
+  await page.waitForTimeout(400);
+  await shoot(page, { path: 'e2e/artifacts/attention-answer-rows.png' });
+  await answers.first().click();
+  // Answered on the row: no dialog opens, the row leaves, and a toast says so.
+  await expect(page.getByTestId('approvals.desk.dialog')).toHaveCount(0);
+  await expect(page.getByText('Disetujui dan dicatat.')).toBeVisible();
+  await expect(answers).toHaveCount(before - 1);
+});

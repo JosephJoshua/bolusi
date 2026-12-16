@@ -289,7 +289,7 @@ export function SalePage({
                       <col />
                       <col className="w-[72px]" />
                       <col className="w-[128px]" />
-                      <col className="w-[52px]" />
+                      <col className="w-[104px]" />
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border text-small text-text-muted">
@@ -489,9 +489,11 @@ function ProductRow({
       </td>
       <td className="py-1 pl-2 text-right">
         {lone ? (
-          <IconButton
+          <Button
             icon={Plus}
-            label={tsales('sales.sell.add', { name: product.name })}
+            size="sm"
+            label={tsales('sales.sell.addShort')}
+            aria-label={tsales('sales.sell.add', { name: product.name })}
             onClick={(event) => {
               // The row adds it too: one click, one piece.
               event.stopPropagation();

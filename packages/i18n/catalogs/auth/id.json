@@ -804,6 +804,7 @@
         "used": "Sparepart terpakai",
         "stock": "Stok barang",
         "low": "Barang perlu dipesan",
+        "slow": "Barang tidak bergerak",
         "unpriced": "Barang belum ada harga beli",
         "owedToGudang": "Utang toko ke Gudang ini"
       },
@@ -931,7 +932,8 @@
           "costs": "Biaya toko {value}"
         },
         "inventory": {
-          "low": "{value} barang perlu dipesan"
+          "low": "{value} barang perlu dipesan",
+          "slow": "{value} barang tidak bergerak 90 hari"
         }
       },
       "usualNone": "biasanya tidak ada",

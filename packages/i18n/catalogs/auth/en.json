@@ -804,6 +804,7 @@
         "used": "Spare parts used",
         "stock": "Items in stock",
         "low": "Items to order",
+        "slow": "Slow items",
         "unpriced": "Items without a buy price",
         "owedToGudang": "Stores owe this Gudang"
       },
@@ -931,7 +932,8 @@
           "costs": "Store costs of {value}"
         },
         "inventory": {
-          "low": "{value} items to order"
+          "low": "{value} items to order",
+          "slow": "{value} items not moved for 90 days"
         }
       },
       "usualNone": "usually none",

@@ -26,16 +26,17 @@ import {
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { useDataArriving } from '@bolusi/ui/arrival';
-import { ClipboardCheck, Clock, TriangleAlert, X } from 'lucide-react';
+import { Check, ClipboardCheck, Clock, TriangleAlert, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
+import { useApprovalAnswers } from '../../approvals/decide.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
-import { refusedMessage, useTick } from '../../screen-kit/index.js';
+import { refusedMessage, useDoneNote, useTick } from '../../screen-kit/index.js';
 import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
@@ -182,7 +183,30 @@ export function AttentionPage({
     }),
     [sectionItems],
   );
-  const columns = useMemo(() => attentionColumns(hiddenColumns, filled), [hiddenColumns, filled]);
+  // A request this person may answer is approved or rejected on its row, with no note; the row
+  // still opens it in full. One beyond their limit only opens, to say why.
+  const done = useDoneNote();
+  const inline = useApprovalAnswers(runtime.approvals, (notice) => {
+    done.say(notice);
+    setOpen(null);
+    reload();
+  });
+  const answersHere = (item: AttentionItem): boolean =>
+    item.section === 'requests' && inline.answerable(item.request.request);
+  const answerCell =
+    sectionItems?.some(answersHere) === true
+      ? (item: AttentionItem): ReactNode =>
+          !answersHere(item) || item.section !== 'requests' ? null : (
+            <RowAnswer
+              what={item.line.what}
+              busy={inline.answering === item.request.request.id}
+              disabled={inline.runner.busy}
+              onAnswer={(approve) => inline.answer(item.request.request, approve)}
+              testId={`${TEST_ID}.answer.${item.id}`}
+            />
+          )
+      : null;
+  const columns = attentionColumns(hiddenColumns, filled, answerCell);
   const synonyms = useShopSynonyms();
   const [view, setView] = useTableView('repair.attention.items', () =>
     tableView<typeof NO_KINDS>(NO_KINDS),
@@ -391,6 +415,10 @@ export function AttentionPage({
                       <ActionError
                         errorCode={check.runner.errorCode}
                         onDismiss={check.runner.clearError}
+                      />
+                      <ActionError
+                        errorCode={inline.runner.errorCode}
+                        onDismiss={inline.runner.clearError}
                       />
                       {checkAll.bulk.refused.length === 0 ? null : (
                         <Banner
@@ -895,8 +923,10 @@ function WhatCell({
       {!withNote || line.note === null ? null : line.noteChip !== undefined ? (
         <NoteChip label={line.note} tone={line.noteChip} />
       ) : (
+        // Why it is asked, read before answering on the row: two lines, not one.
         <OverflowText
           text={line.note}
+          lines={2}
           className={
             line.noteWarns === true
               ? 'text-small font-semibold text-warning'
@@ -941,6 +971,7 @@ function NoteChip({
 function attentionColumns(
   hidden: readonly string[],
   filled: { readonly on: boolean; readonly note: boolean; readonly meta: boolean },
+  answer: ((item: AttentionItem) => ReactNode) | null,
 ): ColumnDef<AttentionItem, unknown>[] {
   const columns: ColumnDef<AttentionItem, unknown>[] = [
     {
@@ -1011,6 +1042,18 @@ function attentionColumns(
           <span className="tabular text-body font-semibold text-text">{item.line.value}</span>
         ),
     },
+    ...(answer === null
+      ? []
+      : [
+          {
+            id: 'answer',
+            header: tn('repair.attention.col.answer'),
+            enableSorting: false,
+            enableHiding: false,
+            meta: { track: '216px', align: 'end' },
+            cell: ({ row: { original: item } }) => answer(item),
+          } satisfies ColumnDef<AttentionItem, unknown>,
+        ]),
   ];
   return columns.filter(
     (column) =>
@@ -1040,4 +1083,50 @@ function attentionRowHeight(items: readonly AttentionItem[], hidden: readonly st
       items.some(({ line }) => (column === 'meta' ? line.meta !== '' : line[column] !== null)),
   ).length;
   return (wraps ? 76 : 60) + 18 * under;
+}
+
+/**
+ * A request answered on its row: Tolak beside Setujui, each naming the row to a screen reader. Both
+ * are outlined, since a list of rows would otherwise show many filled buttons at once; the red cross
+ * and green tick tell them apart at a glance.
+ * A click here answers; it does not also open the row.
+ */
+function RowAnswer({
+  what,
+  busy,
+  disabled,
+  onAnswer,
+  testId,
+}: {
+  readonly what: string;
+  readonly busy: boolean;
+  readonly disabled: boolean;
+  readonly onAnswer: (approve: boolean) => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <span className="flex justify-end gap-2" onClick={(event) => event.stopPropagation()}>
+      <Button
+        label={ta('approvals.action.reject')}
+        size="sm"
+        icon={X}
+        aria-label={`${ta('approvals.action.reject')}: ${what}`}
+        className="[&>svg]:text-danger"
+        disabled={disabled}
+        onClick={() => onAnswer(false)}
+        data-testid={`${testId}.reject`}
+      />
+      <Button
+        label={ta('approvals.action.approve')}
+        size="sm"
+        icon={Check}
+        aria-label={`${ta('approvals.action.approve')}: ${what}`}
+        className="[&>svg]:text-success"
+        busy={busy}
+        disabled={disabled}
+        onClick={() => onAnswer(true)}
+        data-testid={`${testId}.approve`}
+      />
+    </span>
+  );
 }
