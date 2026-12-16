@@ -741,7 +741,7 @@ function Row({
             </span>
           )}
           {cell.change === null ? null : (
-            <span className="block text-small whitespace-nowrap text-text-muted tabular-nums">
+            <span className="block text-small whitespace-normal text-text-muted tabular-nums">
               {cell.change}
             </span>
           )}
