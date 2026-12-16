@@ -195,6 +195,8 @@ export function createAuthRouter(deps: ServerDeps) {
                 ])
                 .where('deviceRequests.claimHash', '=', claimHash)
                 .where('deviceRequests.deviceId', '=', body.deviceId)
+                // Locked: an owner clearing the web login meanwhile refuses it first or waits.
+                .forUpdate('deviceRequests')
                 .executeTakeFirst();
               // A wrong key, device or business all read the same: nothing to collect.
               if (request === undefined) throw new ApiError('NOT_FOUND');
@@ -214,15 +216,19 @@ export function createAuthRouter(deps: ServerDeps) {
                 requestHash: sha256Hex(JSON.stringify(body)),
                 now: t,
                 execute: async () => {
-                  // The person still works at that store.
+                  // The person still works at that store, and still has their web sign-in.
                   const member = await db
                     .selectFrom('userStores')
                     .innerJoin('users', 'users.id', 'userStores.userId')
-                    .select('users.status')
+                    .select(['users.status', 'users.passwordVerifier'])
                     .where('userStores.userId', '=', request.userId)
                     .where('userStores.storeId', '=', request.storeId)
                     .executeTakeFirst();
-                  if (member === undefined || member.status !== 'active') {
+                  if (
+                    member === undefined ||
+                    member.status !== 'active' ||
+                    member.passwordVerifier === null
+                  ) {
                     throw new ApiError('NOT_FOUND');
                   }
                   const res = await registerDevice(db, {

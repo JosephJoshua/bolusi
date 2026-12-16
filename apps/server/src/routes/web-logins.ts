@@ -14,6 +14,7 @@
 import type { TenantDb } from '@bolusi/db-server';
 import { PutWebLoginReq } from '@bolusi/schemas';
 import { Hono, type Context } from 'hono';
+import { sql } from 'kysely';
 
 import { resolveActingUser, type ActingUser } from '../auth/acting-user.js';
 import { mayManageOwnerPin, requirePermissionInStores } from '../auth/permissions.js';
@@ -154,12 +155,18 @@ export function createWebLoginRouter(deps: ServerDeps) {
             .where('userId', '=', userId)
             .where('revokedAt', 'is', null)
             .execute();
-          // So do the browsers it opened, and requests still waiting.
+          // So do the browsers it opened, requests still waiting, and approved ones the browser has
+          // not collected yet (the claim reads the request locked, so it sees the refusal).
           await db
             .updateTable('deviceRequests')
             .set({ status: 'refused', decidedBy: acting.userId, decidedAt: BigInt(t) })
             .where('userId', '=', userId)
-            .where('status', '=', 'pending')
+            .where((eb) =>
+              eb.or([
+                eb('status', '=', 'pending'),
+                eb.and([eb('status', '=', 'approved'), eb('registeredAt', 'is', null)]),
+              ]),
+            )
             .execute();
           const registered = await db
             .selectFrom('deviceRequests')
@@ -167,8 +174,22 @@ export function createWebLoginRouter(deps: ServerDeps) {
             .where('userId', '=', userId)
             .where('registeredAt', 'is not', null)
             .execute();
+          // A browser the person set up themselves (a peer owner, or a role that sets devices up)
+          // came through no request: it is known by its enrolment, as a web device of theirs.
+          const enrolled = await db
+            .selectFrom('identityAudit')
+            .select('entityId')
+            .where('action', '=', 'device.enrolled')
+            .where('entityType', '=', 'device')
+            .where(sql<string>`after->>'platform'`, '=', 'web')
+            .where(sql<string>`after->>'personalUserId'`, '=', userId)
+            .execute();
+          const browsers = new Set([
+            ...registered.map((row) => row.deviceId),
+            ...enrolled.flatMap((row) => (row.entityId === null ? [] : [row.entityId])),
+          ]);
           const newlyBlocked: string[] = [];
-          for (const { deviceId } of registered) {
+          for (const deviceId of browsers) {
             const outcome = await revokeDevice(db, {
               tenantId,
               deviceId,
