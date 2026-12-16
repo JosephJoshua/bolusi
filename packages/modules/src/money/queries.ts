@@ -510,6 +510,28 @@ export const cashedOutTodayQuery = {
   },
 } as const;
 
+/**
+ * What everyone took out of a drawer between `from` and `before`, for the owner and as costs: what
+ * an approver reads beside a cash-out they are asked for. Null for a drawer the reader does not use,
+ * whose records are not theirs to read.
+ */
+export const drawerCashedOutQuery = {
+  name: 'drawerCashedOut',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({ drawer: z.string().min(1), from: zMsEpoch, before: zMsEpoch }).strict(),
+  handler: async (
+    input: { readonly drawer: string; readonly from: number; readonly before: number },
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly total: number | null }>> => {
+    const drawers = (await drawersHandler({ includeInactive: true }, qctx)).rows;
+    const usable = drawers.find((row) => row.ref === input.drawer)?.usable ?? false;
+    const total = usable
+      ? await cashedOut(qctx.db, storeOf(qctx), { userId: null, ...input })
+      : null;
+    return { rows: [{ total }], nextCursor: null };
+  },
+} as const;
+
 /** The drawer a count of this store was of, read by an adjustment's command to name it. */
 export const countDrawerQuery = {
   name: 'countDrawer',

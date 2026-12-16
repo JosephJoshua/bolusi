@@ -158,6 +158,6 @@ describe('held changes, opened', () => {
       heldGroup([change(1, 'x.a', READ_AT - 72 * HOUR), change(2, 'x.b', READ_AT - HOUR)]),
       READ_AT,
     );
-    expect(mixed[0]!.rows.map((r) => r.when)).toEqual(['07/12 12.00', '10/12 11.00']);
+    expect(mixed[0]!.rows.map((r) => r.when)).toEqual(['07/12 12.\u206000', '10/12 11.\u206000']);
   });
 });

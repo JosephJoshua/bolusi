@@ -26,6 +26,19 @@ describe('returnAmount', () => {
     ).toBe(83_000);
   });
 
+  test('the step changing between returns still gives back the whole total', () => {
+    // The case came back at Rp 100 steps; the store moved to Rp 1.000 before the glasses came back.
+    const first = returnAmount(sale, new Map(), [{ itemId: 'case', qty: 1 }], 100, 0);
+    const last = returnAmount(
+      sale,
+      new Map([['case', 1]]),
+      [{ itemId: 'glass', qty: 2 }],
+      1_000,
+      first,
+    );
+    expect(first + last).toBe(83_000);
+  });
+
   test('never more than the total, even when the total is not on the step', () => {
     const odd = { total: 1_150, lines: [{ itemId: 'a', qty: 100, unitPrice: 12 }] };
     expect(returnAmount(odd, new Map(), [{ itemId: 'a', qty: 99 }], 1_000, 0)).toBe(1_000);

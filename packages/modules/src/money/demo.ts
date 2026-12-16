@@ -631,6 +631,21 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             .reduce((sum, e) => sum + e.amount, 0);
           return page([{ total }]);
         }
+        case 'drawerCashedOut': {
+          const total = entries
+            .filter(
+              (e) =>
+                e.kind === 'cash_moved' &&
+                e.subKind !== null &&
+                isCashOut(e.subKind) &&
+                inDrawer(e) === input['drawer'] &&
+                e.voidedBy === null &&
+                e.createdAt >= Number(input['from']) &&
+                e.createdAt < Number(input['before']),
+            )
+            .reduce((sum, e) => sum + e.amount, 0);
+          return page([{ total }]);
+        }
         case 'drawers':
           return page(drawerRows.filter((row) => input['includeInactive'] === true || row.active));
         case 'moneyCategories':

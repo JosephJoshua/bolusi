@@ -1,0 +1,86 @@
+import { initI18n, keepCodeWhole } from '@bolusi/i18n';
+import { beforeAll, describe, expect, test } from 'vitest';
+
+import { customerBill, owedLine, type CustomerDebt } from '../src/sales/customer-owed.js';
+import { registerSalesCatalog } from '../src/sales/i18n.js';
+import enCatalog from '../sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../sales/i18n/id.json' with { type: 'json' };
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerSalesCatalog({ id: idCatalog, en: enCatalog });
+});
+
+const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 11, 16, 3);
+
+function debt(over: Partial<CustomerDebt>): CustomerDebt {
+  return {
+    documentKind: 'sales.sale',
+    documentId: 'd',
+    documentLabel: 'J-K7Q-0042',
+    balance: 50_000,
+    since: NOW - 3 * DAY,
+    customer: 'Yakobus Mandowen',
+    dueOn: null,
+    ...over,
+  };
+}
+
+describe('a customer debt as their page lists it', () => {
+  test('a sale on bon falls due by the category days and opens its sale', () => {
+    const line = owedLine(debt({}), 14, NOW);
+    expect(line).toMatchObject({
+      label: `Bon ${keepCodeWhole('J-K7Q-0042')}`,
+      overdue: false,
+      saleId: 'd',
+    });
+    expect(owedLine(debt({}), 2, NOW).overdue).toBe(true);
+  });
+
+  test('a bon from before Bolusi falls due on its own day and opens nothing', () => {
+    const opening = debt({
+      documentKind: 'sales.opening_bon',
+      documentLabel: 'Bon sebelum Bolusi',
+      dueOn: NOW - DAY,
+    });
+    expect(owedLine(opening, 30, NOW)).toMatchObject({
+      label: 'Bon sebelum Bolusi',
+      overdue: true,
+      saleId: null,
+      ticketId: null,
+    });
+  });
+
+  test('Titipan spent past what was in it is owed with no due date', () => {
+    const short = debt({ documentKind: 'customer_deposit', documentLabel: 'Titipan' });
+    expect(owedLine(short, 1, NOW)).toMatchObject({
+      label: 'Kekurangan titipan',
+      overdue: false,
+      saleId: null,
+    });
+  });
+
+  test('the WhatsApp bill names each debt, with a due date only where one applies', () => {
+    const bill = customerBill(
+      { name: 'Yakobus', phone: '0813-4455-6677' },
+      [
+        debt({}),
+        debt({
+          documentKind: 'sales.opening_bon',
+          documentId: 'o',
+          documentLabel: 'Bon sebelum Bolusi',
+          dueOn: NOW + DAY,
+        }),
+        debt({ documentKind: 'customer_deposit', documentId: 'c', documentLabel: 'Titipan' }),
+      ],
+      14,
+      null,
+    );
+    const lines = bill!.text.split('\n');
+    expect(lines[1]).toMatch(/^- Bon J-K7Q-0042: Rp 50\.000, jatuh tempo /);
+    expect(lines[2]).toMatch(/^- Bon sebelum Bolusi: Rp 50\.000, jatuh tempo /);
+    expect(lines[3]).toBe('- Kekurangan titipan: Rp 50.000');
+    expect(lines[4]).toBe('Total: Rp 150.000');
+  });
+});

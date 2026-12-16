@@ -60,7 +60,7 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
     'Dibayar setelah batal',
   );
   await expect(row).toContainText('K7Q-0007');
-  await expect(row).toContainText('Kasir belum dapat mengembalikannya.');
+  await expect(row).toContainText('kembalikan uangnya di servisan.');
   await shoot(page, 'phone-paid-after-cancel');
 });
 
