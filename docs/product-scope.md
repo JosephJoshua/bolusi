@@ -618,7 +618,7 @@ Agreed with the owner, as the first part of parts, purchasing and stock.
 - **Offline first:** two phones may take the last part; stock goes below zero
   and the owner sees it under "Stok minus" instead of the repair being blocked.
   Pieces taken below zero cost the average then; when priced stock comes in, the
-  difference to its price counts in Laba rugi as "Selisih harga stok minus".
+  difference to its price counts in Untung rugi as "Selisih harga beli".
   A count is the shelf at the moment it was made (by the phone's clock): a take
   made after it still comes off when it syncs, one made before is already in the
   count, and of two counts the later one stands.
