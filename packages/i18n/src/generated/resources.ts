@@ -54,6 +54,7 @@ const source = {
         notifySummary: 'Ringkasan toko setiap malam',
         notifyApproval: 'Permintaan dari karyawan',
         notifyPart: 'Sparepart yang ditunggu',
+        notifyPrice: 'Jawaban harga dari pelanggan',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -1909,6 +1910,10 @@ const source = {
         title: 'Sparepart sudah datang',
         body: 'Sparepart untuk servisan Anda sudah datang. Ketuk untuk melihat.',
       },
+      price: {
+        title: 'Pelanggan menjawab perubahan harga',
+        body: 'Pelanggan sudah menjawab perubahan harga servisan. Ketuk untuk melihat.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -1984,6 +1989,7 @@ export const resources = {
           notifySummary: 'Nightly store summary',
           notifyApproval: 'Requests from staff',
           notifyPart: 'Parts you wait for',
+          notifyPrice: 'Customer price answers',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -3847,6 +3853,10 @@ export const resources = {
           body: 'A request is waiting for your decision. Tap to view.',
         },
         part: { title: 'Part arrived', body: 'The part for your repair has arrived. Tap to view.' },
+        price: {
+          title: 'Customer answered a price change',
+          body: 'A customer answered a price change on a servisan. Tap to view.',
+        },
         permission: {
           title: 'Turn on notifications?',
           message: 'So you know when something needs a look, even when the app is closed.',

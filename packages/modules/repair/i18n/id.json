@@ -1003,7 +1003,21 @@
     },
     "pending": {
       "title": "Perlu persetujuan Anda",
-      "hint": "Harga berubah. Hubungi toko untuk menyetujui atau menolak."
+      "agree": "Setuju",
+      "decline": "Tidak setuju",
+      "confirmAgree": "Setujui biaya tambahan {amount}?",
+      "confirmDecline": "Tolak biaya tambahan {amount}?",
+      "confirmDeclineHint": "Toko akan menghubungi Anda tentang kelanjutan servisan.",
+      "agreeYes": "Ya, setuju",
+      "declineYes": "Ya, tolak",
+      "back": "Kembali",
+      "agreed": "Terima kasih. Toko akan melanjutkan perbaikan dengan harga baru.",
+      "declined": "Terima kasih. Toko akan menghubungi Anda tentang kelanjutan servisan.",
+      "decided": "Perubahan harga ini sudah dijawab.",
+      "failed": "Jawaban belum dikirim. Periksa koneksi internet Anda, lalu coba lagi.",
+      "newTotal": "Total baru",
+      "storeTitle": "Perubahan harga",
+      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini."
     },
     "money": {
       "title": "Biaya",
@@ -1117,7 +1131,8 @@
     "fee": "Biaya pembatalan: {amount}",
     "noFee": "Tanpa biaya pembatalan",
     "settlement": "Penyelesaian: {text}",
-    "reopenedTo": "Kembali ke: {status}"
+    "reopenedTo": "Kembali ke: {status}",
+    "byCustomer": "Pelanggan, lewat halaman status"
   },
   "cancelFee": {
     "title": "Biaya pembatalan",
@@ -1301,7 +1316,7 @@
     },
     "kasbonOverpaid": {
       "title": "Lebih bayar kasbon",
-      "value": "Lebih\u00a0{amount}",
+      "value": "Lebih {amount}",
       "settled": "Sudah sesuai",
       "paid": "Bayar kasbon {amount}",
       "note": "Kembalikan kelebihannya, lalu batalkan di Gaji.",
