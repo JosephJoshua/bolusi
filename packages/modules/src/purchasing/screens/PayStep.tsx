@@ -7,7 +7,7 @@
  * VoidPaymentStep, VoidGudangPaymentStep — cancel a payment recorded by mistake, with the reason.
  * It stays in the history.
  */
-import { formatDate, formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 import { color, space, Text, TextInput, SegmentedControl, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -229,7 +229,7 @@ export function VoidPaymentStep({
       form={useVoidPayment(payment, onDone)}
       headline={`${formatMoney(payment.amount)} · ${bill.supplierName}`}
       meta={[
-        formatDate(payment.createdAt),
+        formatDay(payment.createdAt),
         sourceLabel(
           { kind: payment.sourceKind, name: payment.accountName },
           payment.severalDrawers,

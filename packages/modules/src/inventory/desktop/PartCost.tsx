@@ -1,7 +1,7 @@
 // What a part costs this store, on the counter PC, for people who may see buy prices: the average
 // cost per piece and what the latest deliveries cost. Read apart from the part (`itemCost`), as on
 // the phone, so on a PC holding no costs only this section says it needs internet.
-import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { Button, Section } from '@bolusi/ui-web';
 import { useState } from 'react';
 
@@ -92,7 +92,7 @@ function CostBody({ cost }: { readonly cost: ItemCostRow }): React.JSX.Element {
                         label: keepCodeWhole(receipt.label),
                       })}
                 </div>
-                <div className="tabular text-small text-text-muted">{formatDate(receipt.at)}</div>
+                <div className="tabular text-small text-text-muted">{formatDay(receipt.at)}</div>
               </div>
               <span
                 className={

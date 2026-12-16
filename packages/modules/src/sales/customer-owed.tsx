@@ -2,7 +2,7 @@
 // open balances Kas lists, kept to this customer's servisan and sales, oldest first. "Terima
 // bayaran" on their page takes one payment over all of them (money/receive-debt.tsx). The screens
 // only draw it.
-import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { useMemo } from 'react';
 
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION } from '../money/constants.js';
@@ -178,9 +178,9 @@ export function owedLine(debt: CustomerDebt, bonDays: number, now: number): Owed
     // A bon says when it falls due rather than since when: that date is what the counter acts on.
     detail:
       due === null
-        ? tsales('sales.customerList.since', { date: formatDate(debt.since) })
+        ? tsales('sales.customerList.since', { date: formatDayInText(debt.since) })
         : tsales(overdue ? 'sales.customerList.overdue' : 'sales.customerList.due', {
-            date: formatDate(due),
+            date: formatDayInText(due),
           }),
     overdue,
     ticketId: debt.documentKind === REPAIR_DOCUMENT_KIND ? debt.documentId : null,
@@ -205,7 +205,7 @@ export function customerBill(
     const what = tsales(due === null ? 'sales.bill.line' : 'sales.bill.dueLine', {
       what: debtLabel(debt, false),
       amount: formatMoney(debt.balance),
-      date: due === null ? '' : formatDate(due),
+      date: due === null ? '' : formatDay(due),
     });
     return `- ${what}`;
   });

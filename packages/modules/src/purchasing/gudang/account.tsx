@@ -1,6 +1,6 @@
 // What a store owes its Gudangs, the same on the phone and the PC: which Gudangs there are, how each
 // account reads, and the lines its page shows. The screens only lay it out.
-import { formatDate, formatMoney } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney } from '@bolusi/i18n';
 import { useEffect, useState } from 'react';
 
 import { opensBills } from '../constants.js';
@@ -82,8 +82,8 @@ export function gudangStandingText(account: Pick<GudangAccountRow, 'owed'>): str
 /** When a Kiriman on the account moved: "Diterima 28/11/2026", or "Dikirim balik 28/11/2026". */
 export function gudangKirimanWhen(arrival: GudangArrivalRow): string {
   return arrival.sentBack === true
-    ? tp('purchasing.gudang.sentBackLine', { date: formatDate(arrival.at) })
-    : tp('purchasing.gudang.arrivedLine', { date: formatDate(arrival.at) });
+    ? tp('purchasing.gudang.sentBackLine', { date: formatDayInText(arrival.at) })
+    : tp('purchasing.gudang.arrivedLine', { date: formatDayInText(arrival.at) });
 }
 
 /** "28/11/2026 · BCA Toko": when a payment was made and from where. */
@@ -92,7 +92,7 @@ export function gudangPaymentWhen(payment: GudangPaymentRow): string {
     { kind: payment.sourceKind, name: payment.accountName },
     payment.severalDrawers,
   );
-  return tp('purchasing.pay.line', { date: formatDate(payment.createdAt), source });
+  return tp('purchasing.pay.line', { date: formatDay(payment.createdAt), source });
 }
 
 /** "28/11/2026 · BCA Toko · TRF 0912": the payment in one line, as a confirm names it. */

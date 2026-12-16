@@ -3,7 +3,7 @@
 // the pane (the send dialog comes filled from the request) or declines with why; the store that
 // asked withdraws one still waiting. It reads and offers what the phone's does (request-forms).
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
-import { formatDate, t } from '@bolusi/i18n';
+import { formatDay, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -236,7 +236,7 @@ function requestColumns(stores: readonly StoreChoice[]): Column[] {
       header: ti('inventory.transfer.desk.col.date'),
       meta: { track: 'minmax(110px, 1fr)' },
       cell: ({ row: { original: row } }) => (
-        <span className="tabular text-body text-text">{formatDate(row.createdAt)}</span>
+        <span className="tabular text-body text-text">{formatDay(row.createdAt)}</span>
       ),
     },
     {

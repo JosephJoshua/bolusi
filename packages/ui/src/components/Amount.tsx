@@ -10,9 +10,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
 
 import { Text } from '../text.js';
-import { color, numeric, space, touch, type } from '../tokens.js';
+import { color, numeric, size, space, touch, type } from '../tokens.js';
 import { useViewport } from '../viewport.js';
 import { FreshGlow } from './FreshGlow.js';
+import { Icon } from './Icon.js';
 
 /** `struck`: a record that no longer counts (a cancelled payment). */
 export type AmountTone = 'text' | 'muted' | 'danger' | 'struck';
@@ -133,6 +134,9 @@ export function AmountRow({
         {detail}
       </Text>
     );
+  // Money short reads by its mark as well as its red, for a reader who doesn't go by colour.
+  const short =
+    tone === 'danger' ? <Icon name="warning" size={size.iconChip} color={color.danger} /> : null;
   const flagText =
     flag === undefined || flag === null ? null : (
       <Text style={[styles.flag, styles[flag.tone]]} testID={`${testID}.flag`}>
@@ -167,20 +171,26 @@ export function AmountRow({
           )}
         </View>
         {valueDetail === undefined || valueDetail === null || valueDetail === '' ? (
-          <Text
-            style={[strong ? styles.strong : styles.rowValue, styles.valueEnd, toneStyle(tone)]}
-            testID={`${testID}.value`}
-          >
-            {shown}
-          </Text>
-        ) : (
-          <View style={styles.valueStack}>
+          <View style={[styles.valueLine, styles.valueEnd]}>
+            {short}
             <Text
               style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
               testID={`${testID}.value`}
             >
               {shown}
             </Text>
+          </View>
+        ) : (
+          <View style={styles.valueStack}>
+            <View style={styles.valueLine}>
+              {short}
+              <Text
+                style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
+                testID={`${testID}.value`}
+              >
+                {shown}
+              </Text>
+            </View>
             <Text style={styles.valueDetail} testID={`${testID}.valueDetail`}>
               {valueDetail}
             </Text>
@@ -292,4 +302,5 @@ const styles = StyleSheet.create({
   },
   // On the label's line or, when it moved under it, at the row's end.
   valueEnd: { marginLeft: 'auto' },
+  valueLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 },
 });

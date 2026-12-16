@@ -14,9 +14,11 @@ import {
   color,
   ConfirmSheet,
   EmptyState,
+  Icon,
   numeric,
   PhotoSlot,
   SegmentedControl,
+  size,
   space,
   Text,
   TextButton,
@@ -143,15 +145,21 @@ export function Line({
   return (
     <View style={styles.line}>
       <Text style={strong ? styles.lineLabelStrong : styles.lineLabel}>{label}</Text>
-      <Text
-        style={[
-          strong ? styles.lineValueStrong : styles.lineValue,
-          tone === 'danger' && styles.danger,
-        ]}
-        testID={testID}
-      >
-        {value}
-      </Text>
+      {/* Money short reads by its mark as well as its red. */}
+      <View style={styles.lineValueRow}>
+        {tone === 'danger' ? (
+          <Icon name="warning" size={size.iconChip} color={color.danger} />
+        ) : null}
+        <Text
+          style={[
+            strong ? styles.lineValueStrong : styles.lineValue,
+            tone === 'danger' && styles.danger,
+          ]}
+          testID={testID}
+        >
+          {value}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -1007,6 +1015,13 @@ const styles = StyleSheet.create({
     marginLeft: 'auto',
   },
   danger: { color: color.danger },
+  lineValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    flexShrink: 0,
+    marginLeft: 'auto',
+  },
   // A recount's first figure, apart from the sum under a hairline.
   firstCount: {
     ...type.bodySm,

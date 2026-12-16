@@ -3,11 +3,12 @@
 // amount, the total, what was paid and what is still owed on bon with its due date. Built from the
 // sale as recorded, so a reprint matches the goods that left the store.
 import type { PrintBlock, PrintDocument, PrintHeader } from '@bolusi/core';
-import { formatDate, formatMoney } from '@bolusi/i18n';
+import { formatMoney } from '@bolusi/i18n';
 
 import { tsales } from './i18n.js';
 import type { SalePaket } from './paket.js';
 import { paketRows } from './receipt.js';
+import { paperDate } from '../screen-kit/paper-dates.js';
 
 export interface InvoiceSale {
   readonly saleNumber: string;
@@ -90,7 +91,7 @@ export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDo
     // By when, right under what is owed.
     ...(sale.dueAt === null
       ? []
-      : [{ label: tsales('sales.invoice.dueAt'), amount: formatDate(sale.dueAt) }]),
+      : [{ label: tsales('sales.invoice.dueAt'), amount: paperDate(sale.dueAt) }]),
   ];
   const money: PrintBlock = {
     kind: 'amounts',
@@ -124,7 +125,7 @@ export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDo
     header,
     title: tsales('sales.invoice.title'),
     reference: sale.saleNumber,
-    meta: [tsales('sales.invoice.date', { date: formatDate(sale.soldAt) })],
+    meta: [tsales('sales.invoice.date', { date: paperDate(sale.soldAt) })],
     // The money follows the lines at full width, never beside them: a long list needs the room.
     blocks: [buyer, table, money],
     aside: [],

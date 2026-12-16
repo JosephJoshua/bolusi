@@ -1,6 +1,6 @@
 // What the order and receive forms hold, on the phone and the PC alike: the same lines, the same
 // checks before saving, the same input to the commands. Platform-free and pure.
-import { formatDate, formatDateTime, formatPhone } from '@bolusi/i18n';
+import { formatDayInText, formatDayTime, formatPhone } from '@bolusi/i18n';
 
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../inventory/constants.js';
 import type { PickOption } from '../screen-kit/pick-options.js';
@@ -52,8 +52,8 @@ export function orderDates(
 ): string[] {
   return [
     row.orderedAt === null
-      ? tp('purchasing.order.created', { date: formatDate(row.createdAt) })
-      : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) }),
+      ? tp('purchasing.order.created', { date: formatDayInText(row.createdAt) })
+      : tp('purchasing.order.ordered', { date: formatDayInText(row.orderedAt) }),
     ...(row.aiDrafted ? [tp('purchasing.order.fromAi')] : []),
   ];
 }
@@ -378,7 +378,7 @@ export interface OrderHistoryEntry {
  */
 export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHistoryEntry[] {
   const meta = (at: number, name: string | null): string =>
-    [formatDateTime(at), name].filter((part): part is string => part !== null).join(' · ');
+    [formatDayTime(at), name].filter((part): part is string => part !== null).join(' · ');
   const entries: (OrderHistoryEntry & { readonly at: number })[] = [];
   for (const receipt of receipts) {
     entries.push({
@@ -466,7 +466,7 @@ export function receiptCount(receipt: Pick<ReceiptRow, 'lines'>): number {
 
 /** When a delivery came, never split between the date and the time ("21/07/2026 03.01"). */
 export function receiptWhen(receipt: Pick<ReceiptRow, 'at'>): string {
-  return formatDateTime(receipt.at).replaceAll(' ', '\u00a0');
+  return formatDayTime(receipt.at).replaceAll(' ', '\u00a0');
 }
 
 /**

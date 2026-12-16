@@ -1,7 +1,7 @@
 // What the store owes a Gudang on the counter PC: a line above the bills, and the pane it opens,
 // with what came in at harga kirim, the payments, and Bayar ke Gudang. The figures and forms are
 // the phone's (gudang/account.tsx, pay.tsx).
-import { formatDate, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import { Banner, Button, IconButton, Section, StatePanel } from '@bolusi/ui-web';
 import { SearchX, Warehouse, X } from 'lucide-react';
 import { useState } from 'react';
@@ -192,7 +192,7 @@ export function GudangPane({
                                   label={tp('purchasing.pay.void')}
                                   aria-label={tp('purchasing.pay.voidLabel', {
                                     amount: formatMoney(payment.amount),
-                                    date: formatDate(payment.createdAt),
+                                    date: formatDayInText(payment.createdAt),
                                   })}
                                   variant="dangerText"
                                   onClick={() => {

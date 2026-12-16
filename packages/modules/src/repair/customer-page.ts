@@ -4,12 +4,13 @@
 //
 // Written for the customer, not the counter: their phone is "HP-mu", the steps are what they wait
 // for ("Sedang diperbaiki", "Siap diambil"), and nothing names staff or internal states.
-import { formatDate, formatDateTime, formatMoney, formatSignedMoney } from '@bolusi/i18n';
+import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
 import type { PublicRepairStatus, RepairStatusStep } from '@bolusi/schemas';
 
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { tn, type RepairKey } from './i18n.js';
 import { warrantyLine } from './labels.js';
+import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 // What the web page needs besides the view, so it loads this entry and not the whole module.
 export { registerRepairCatalog, tn } from './i18n.js';
@@ -103,7 +104,7 @@ function statusHint(status: PublicRepairStatus): string | null {
     case 'waiting_for_parts':
       return status.estimatedReadyAt === null
         ? null
-        : tn('repair.customerPage.hint.estimate', { date: formatDate(status.estimatedReadyAt) });
+        : tn('repair.customerPage.hint.estimate', { date: paperDate(status.estimatedReadyAt) });
     case 'repaired': {
       const due = status.money.total - status.money.paid;
       return due > 0
@@ -115,7 +116,7 @@ function statusHint(status: PublicRepairStatus): string | null {
     case 'returned':
       return status.returnedAt === null
         ? null
-        : tn('repair.customerPage.hint.returned', { date: formatDate(status.returnedAt) });
+        : tn('repair.customerPage.hint.returned', { date: paperDate(status.returnedAt) });
     case 'released':
       return tn('repair.customerPage.hint.released');
     case 'lost':
@@ -183,7 +184,7 @@ export function customerPageView(status: PublicRepairStatus): CustomerPageView {
       .map((step, index) => ({
         key: `${step.step}-${String(index)}`,
         title: tn(STEP_KEY[step.step]),
-        meta: formatDateTime(step.at),
+        meta: paperDateTime(step.at),
       }))
       .reverse(),
     pendingPrices: status.pendingPrices.map((line) => {
@@ -215,6 +216,6 @@ export function customerPageView(status: PublicRepairStatus): CustomerPageView {
         : null,
     whatsAppUrl: number === null ? null : whatsAppUrl(number, greeting),
     phoneUrl: number === null ? null : `tel:+${number}`,
-    updated: tn('repair.customerPage.updated', { date: formatDateTime(status.updatedAt) }),
+    updated: tn('repair.customerPage.updated', { date: paperDateTime(status.updatedAt) }),
   };
 }
