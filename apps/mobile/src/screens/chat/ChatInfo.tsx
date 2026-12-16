@@ -186,7 +186,7 @@ export function ChatInfo({
                 leading={<Avatar userId={row.userId} initials={row.initials} size="row" />}
                 trailing={
                   row.admin ? (
-                    <Chip label={t('auth.chat.group.admin')} icon="check" tone="neutral" />
+                    <Chip label={t('auth.chat.group.admin')} icon="limits" tone="neutral" />
                   ) : runs && !row.me ? (
                     <TextButton
                       label={t('auth.chat.group.remove')}

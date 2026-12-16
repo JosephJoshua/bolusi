@@ -1395,10 +1395,10 @@
     "newGroup": "Grup baru",
     "you": "Anda",
     "storeKind": "Semua karyawan toko",
-    "members": "{count} orang",
-    "ownerReads": "Pemilik dapat membaca percakapan ini.",
+    "members": "{count} anggota",
+    "ownerReads": "Pemilik dapat membaca chat ini.",
     "empty": {
-      "title": "Belum ada percakapan",
+      "title": "Belum ada chat",
       "body": "Mulai chat dengan rekan kerja Anda.",
       "none": "Belum ada pesan. Sapa lebih dulu."
     },
@@ -1429,10 +1429,10 @@
       "waiting": "Menunggu dikirim",
       "sent": "Terkirim",
       "read": "Dibaca",
-      "refused": "Tidak terkirim"
+      "refused": "Pesan tidak terkirim"
     },
     "refused": {
-      "notMember": "Anda tidak lagi berada di percakapan ini.",
+      "notMember": "Anda bukan anggota chat ini lagi.",
       "notFound": "Pesan yang dibalas sudah tidak ada.",
       "notAllowed": "Anda tidak diizinkan melakukan ini.",
       "unknownPerson": "Orang ini sudah tidak aktif.",
@@ -1464,7 +1464,7 @@
     },
     "pick": {
       "title": "Chat baru",
-      "search": "Cari nama",
+      "search": "Cari nama atau toko",
       "empty": "Tidak ada nama yang cocok."
     },
     "group": {
@@ -1492,6 +1492,7 @@
         "confirm": "Keluarkan"
       }
     },
-    "unread": "{count} pesan belum dibaca"
+    "unread": "{count} pesan belum dibaca",
+    "allStores": "Semua toko"
   }
 }

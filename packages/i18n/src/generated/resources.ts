@@ -1699,10 +1699,10 @@ const source = {
         newGroup: 'Grup baru',
         you: 'Anda',
         storeKind: 'Semua karyawan toko',
-        members: '{count} orang',
-        ownerReads: 'Pemilik dapat membaca percakapan ini.',
+        members: '{count} anggota',
+        ownerReads: 'Pemilik dapat membaca chat ini.',
         empty: {
-          title: 'Belum ada percakapan',
+          title: 'Belum ada chat',
           body: 'Mulai chat dengan rekan kerja Anda.',
           none: 'Belum ada pesan. Sapa lebih dulu.',
         },
@@ -1723,10 +1723,10 @@ const source = {
           waiting: 'Menunggu dikirim',
           sent: 'Terkirim',
           read: 'Dibaca',
-          refused: 'Tidak terkirim',
+          refused: 'Pesan tidak terkirim',
         },
         refused: {
-          notMember: 'Anda tidak lagi berada di percakapan ini.',
+          notMember: 'Anda bukan anggota chat ini lagi.',
           notFound: 'Pesan yang dibalas sudah tidak ada.',
           notAllowed: 'Anda tidak diizinkan melakukan ini.',
           unknownPerson: 'Orang ini sudah tidak aktif.',
@@ -1753,7 +1753,11 @@ const source = {
           confirm: 'Hapus pesan',
         },
         versions: { title: 'Sebelum diedit', failed: 'Riwayat belum dapat dibuka. Coba lagi.' },
-        pick: { title: 'Chat baru', search: 'Cari nama', empty: 'Tidak ada nama yang cocok.' },
+        pick: {
+          title: 'Chat baru',
+          search: 'Cari nama atau toko',
+          empty: 'Tidak ada nama yang cocok.',
+        },
         group: {
           title: 'Grup baru',
           name: 'Nama grup',
@@ -1780,6 +1784,7 @@ const source = {
           },
         },
         unread: '{count} pesan belum dibaca',
+        allStores: 'Semua toko',
       },
     },
     sync: {
@@ -3787,7 +3792,7 @@ export const resources = {
             title: 'Before edits',
             failed: 'The history could not be opened. Try again.',
           },
-          pick: { title: 'New chat', search: 'Search a name', empty: 'No matching name.' },
+          pick: { title: 'New chat', search: 'Search a name or store', empty: 'No matching name.' },
           group: {
             title: 'New group',
             name: 'Group name',
@@ -3814,6 +3819,7 @@ export const resources = {
             },
           },
           unread: '{count, plural, one {# unread message} other {# unread messages}}',
+          allStores: 'All stores',
         },
       },
       sync: {

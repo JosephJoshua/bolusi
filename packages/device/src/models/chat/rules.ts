@@ -1,6 +1,7 @@
 // What a person may do with a message or a group on the chat screens, and who they can pick to
 // write to (product-scope.md, "Internal chat"). The server decides for real (chat/service.ts);
 // these keep the phone and the PC from offering what it would refuse.
+import { t } from '@bolusi/i18n';
 import { CHAT_EDIT_WINDOW_MS, type ChatConversation, type ChatPerson } from '@bolusi/schemas';
 
 import { initialsOf } from '../switcher/model.js';
@@ -58,10 +59,14 @@ function pickOf(state: ChatState, person: ChatPerson): ChatPick {
     userId: person.userId,
     name: person.name,
     initials: initialsOf(person.name),
-    stores: person.storeIds
-      .map((id) => state.stores.get(id))
-      .filter((name): name is string => name !== undefined)
-      .join(', '),
+    // Someone at every store (an owner) reads as that, not as a list of them all.
+    stores:
+      state.stores.size > 1 && person.storeIds.length >= state.stores.size
+        ? t('auth.chat.allStores')
+        : person.storeIds
+            .map((id) => state.stores.get(id))
+            .filter((name): name is string => name !== undefined)
+            .join(', '),
   };
 }
 
@@ -136,14 +141,12 @@ export function namesOf(state: ChatState): {
 
 /** How a conversation is pictured in a list: a person, a group's letters, or a store. */
 export type ChatFace =
-  | { readonly kind: 'person' | 'group'; readonly id: string; readonly initials: string }
-  | { readonly kind: 'store' };
+  | { readonly kind: 'person'; readonly id: string; readonly initials: string }
+  | { readonly kind: 'store' | 'group' };
 
 export function faceOf(conversation: ChatConversation, me: string, title: string): ChatFace {
   if (conversation.kind === 'store') return { kind: 'store' };
-  if (conversation.kind === 'group') {
-    return { kind: 'group', id: conversation.id, initials: initialsOf(title) };
-  }
+  if (conversation.kind === 'group') return { kind: 'group' };
   const peer = conversation.members.find((member) => member.userId !== me);
   return { kind: 'person', id: peer?.userId ?? conversation.id, initials: initialsOf(title) };
 }

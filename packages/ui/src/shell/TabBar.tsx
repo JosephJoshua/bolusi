@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: color.surfaceAlt },
   // Over the icon's top right corner, out of the flow, so a count moves no tab.
-  count: { position: 'absolute', top: -space.xs, left: space.md },
+  count: { position: 'absolute', top: -space.sm, left: space.md },
   label: { ...type.caption, color: color.textMuted, textAlign: 'center' },
   labelSelected: { color: color.primary, fontWeight: '700' },
 });

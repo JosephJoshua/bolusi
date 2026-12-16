@@ -139,6 +139,8 @@ export function inboxEntries(
     if (last !== null) {
       const text = lineText(last, state.userId, names);
       if (last.event !== null) preview = text;
+      // A message the server turned down says so in the list, in words.
+      else if (last.tick === 'refused') preview = t('auth.chat.tick.refused');
       else if (last.mine) preview = t('auth.chat.preview.mine', { text });
       else if (conversation.kind === 'direct') preview = text;
       else {

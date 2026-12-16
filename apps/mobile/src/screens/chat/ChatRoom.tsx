@@ -34,6 +34,7 @@ import {
   ValueText,
   TextButton,
   color,
+  identityColor,
   radius,
   size,
   space,
@@ -169,9 +170,17 @@ export function ChatRoom({
     }
   };
 
-  const renderEntry = useCallback(
-    ({ item }: { readonly item: ChatEntry }) => <Entry entry={item} onPick={setPicked} />,
+  const runRef = useRef(run);
+  runRef.current = run;
+  const act = useCallback(
+    (action: ChatLineAction, entry: MessageEntry) => runRef.current(action, entry),
     [],
+  );
+  const renderEntry = useCallback(
+    ({ item }: { readonly item: ChatEntry }) => (
+      <Entry entry={item} onPick={setPicked} onAct={act} />
+    ),
+    [act],
   );
 
   const pickedActions =
@@ -193,13 +202,15 @@ export function ChatRoom({
         conversation === undefined || conversation.kind === 'direct' ? (
           <View testID="chat-no-info" />
         ) : (
-          <ActionChip
-            icon="staff"
-            label={t('auth.chat.group.info')}
-            labelShown={false}
-            onPress={onInfo}
-            testID="chat-info"
-          />
+          <View style={styles.headerAction}>
+            <ActionChip
+              icon="staff"
+              label={t('auth.chat.group.info')}
+              labelShown={false}
+              onPress={onInfo}
+              testID="chat-info"
+            />
+          </View>
         )
       }
       banner={
@@ -370,9 +381,11 @@ const entryKey = (entry: ChatEntry): string => entry.key;
 const Entry = memo(function Entry({
   entry,
   onPick,
+  onAct,
 }: {
   readonly entry: ChatEntry;
   readonly onPick: (entry: MessageEntry) => void;
+  readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
 }): React.JSX.Element {
   if (entry.kind === 'day') {
     return (
@@ -407,7 +420,11 @@ const Entry = memo(function Entry({
         ]}
         testID={`chat-message-${line.id}`}
       >
-        {entry.author === null ? null : <Text style={styles.author}>{entry.author}</Text>}
+        {entry.author === null ? null : (
+          <Text style={[styles.author, { color: identityColor(line.authorId) }]}>
+            {entry.author}
+          </Text>
+        )}
         {entry.quote === null ? null : (
           <View style={styles.quote}>
             <Text style={styles.quoteAuthor}>{entry.quote.author}</Text>
@@ -417,6 +434,11 @@ const Entry = memo(function Entry({
           </View>
         )}
         <Text style={[styles.text, line.deleted ? styles.deleted : null]}>
+          {line.deleted ? (
+            <>
+              <Icon name="ban" size={size.iconChip} color={color.textMuted} />{' '}
+            </>
+          ) : null}
           {entry.text}
           {/* Room on the last line for the time, so a short message stays one line tall. */}
           <View style={{ width: foot + space.sm, height: 1 }} />
@@ -435,18 +457,35 @@ const Entry = memo(function Entry({
         </View>
       </Pressable>
       {line.tick === 'refused' ? (
-        <Text style={styles.refused} testID="chat-refused">
-          {entry.refusal === null
-            ? t('auth.chat.tick.refused')
-            : `${t('auth.chat.tick.refused')}. ${entry.refusal}`}
-        </Text>
+        <View style={styles.refusedBlock} testID="chat-refused">
+          <Text style={styles.refused}>
+            {entry.refusal === null
+              ? t('auth.chat.tick.refused')
+              : `${t('auth.chat.tick.refused')}. ${entry.refusal}`}
+          </Text>
+          <View style={styles.refusedActions}>
+            <TextButton
+              label={t('auth.chat.discard')}
+              tone="danger"
+              onPress={() => onAct('discard', entry)}
+              testID="chat-refused-discard"
+            />
+            <TextButton
+              label={t('auth.chat.retry')}
+              icon="send"
+              onPress={() => onAct('retry', entry)}
+              edge="end"
+              testID="chat-refused-retry"
+            />
+          </View>
+        </View>
       ) : null}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  lines: { paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.xs },
+  lines: { paddingVertical: space.sm, gap: space.xs },
   top: { alignItems: 'center', gap: space.sm, paddingVertical: space.lg },
   topNote: { ...type.caption, color: color.textMuted, textAlign: 'center' },
   day: {
@@ -476,7 +515,7 @@ const styles = StyleSheet.create({
   bubbleMine: { backgroundColor: color.infoBg, borderBottomRightRadius: radius.xs },
   bubbleTheirs: { backgroundColor: color.surfaceAlt, borderBottomLeftRadius: radius.xs },
   pressed: { opacity: 0.7 },
-  author: { ...type.caption, fontWeight: '600', color: color.primary },
+  author: { ...type.caption, fontWeight: '600' },
   quote: {
     borderLeftWidth: 3,
     borderLeftColor: color.primary,
@@ -486,7 +525,7 @@ const styles = StyleSheet.create({
   quoteAuthor: { ...type.caption, fontWeight: '600', color: color.primary },
   quoteText: { ...type.caption, color: color.textMuted },
   text: { ...type.body, color: color.text },
-  deleted: { fontStyle: 'italic', color: color.textMuted },
+  deleted: { ...type.bodySm, fontStyle: 'italic', color: color.textMuted },
   foot: {
     position: 'absolute',
     right: space.md,
@@ -496,7 +535,10 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   meta: { ...type.caption, color: color.textMuted },
+  refusedBlock: { alignItems: 'flex-end' },
   refused: { ...type.caption, color: color.danger, textAlign: 'right' },
+  refusedActions: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  headerAction: { paddingRight: space.sm },
   composer: { gap: space.sm },
   target: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   targetBar: {

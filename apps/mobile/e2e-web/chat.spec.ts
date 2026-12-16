@@ -21,7 +21,7 @@ test('the list shows who wrote last, what is unread and what still waits', async
   await shoot(page, 'inbox-offline');
 
   await open(page, 'empty');
-  await expect(page.getByTestId('chat-inbox').first()).toContainText('Belum ada percakapan');
+  await expect(page.getByTestId('chat-inbox').first()).toContainText('Belum ada chat');
   await shoot(page, 'inbox-empty');
 });
 
@@ -43,6 +43,18 @@ test('a message is written, answered and waits with a clock until it is sent', a
   await tap(page, 'chat-action-reply');
   await expect(page.getByTestId('chat-target').first()).toContainText('Membalas Ani Wijayanti');
   await shoot(page, 'replying');
+  await page.getByTestId('chat-composer.field').first().fill('Baik.');
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-target')).toHaveCount(0);
+  await shoot(page, 'reply-sent');
+
+  // The person's own message can be changed for 15 minutes, and deleted after a question.
+  await page.getByText('Sudah selesai, silakan diserahkan.').first().click();
+  await expect(page.getByTestId('chat-action-edit').first()).toBeVisible();
+  await shoot(page, 'own-message-actions');
+  await tap(page, 'chat-action-delete');
+  await expect(page.getByTestId('chat-delete').first()).toBeVisible();
+  await shoot(page, 'delete-confirm');
 });
 
 test('a store chat and a group show who wrote each line', async ({ page }) => {
@@ -52,7 +64,8 @@ test('a store chat and a group show who wrote each line', async ({ page }) => {
   await shoot(page, 'store');
 
   await open(page, 'group');
-  await expect(page.getByTestId('chat-refused').first()).toContainText('Tidak terkirim');
+  await expect(page.getByTestId('chat-refused').first()).toContainText('Pesan tidak terkirim');
+  await expect(page.getByTestId('chat-refused-retry').first()).toBeVisible();
   await shoot(page, 'group');
 
   await tap(page, 'chat-info');
@@ -70,7 +83,7 @@ test('a chat or a group starts from the list of colleagues', async ({ page }) =>
 
   await open(page, 'new-group');
   await tap(page, 'chat-people-submit');
-  await expect(page.getByTestId('chat-people-problem').first()).toBeVisible();
+  await expect(page.getByText('Tulis nama grup terlebih dahulu.').first()).toBeVisible();
   await shoot(page, 'new-group-problem');
   await page.getByTestId('chat-group-name.field').first().fill('Kasir Sorong');
   await page.getByText('Ani Wijayanti').first().click();

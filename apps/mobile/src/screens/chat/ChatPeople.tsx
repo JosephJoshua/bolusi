@@ -57,6 +57,7 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
   const [title, setTitle] = useState('');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(NOBODY);
   const [problem, setProblem] = useState<string | null>(null);
+  const [nameMissing, setNameMissing] = useState(false);
   const without = mode.kind === 'add' ? mode.members : NOBODY;
   const people = useMemo(() => pickPeople(state, query, without), [state, query, without]);
   const room = CHAT_GROUP_MEMBERS_MAX - 1 - without.size;
@@ -78,14 +79,16 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
   const many = mode.kind !== 'pick';
   const renderRow = useCallback(
     (pick: ChatPick) => (
-      <ListRow
-        primaryText={pick.name}
-        secondaryText={pick.stores === '' ? undefined : pick.stores}
-        leading={<Avatar userId={pick.userId} initials={pick.initials} size="row" />}
-        onPress={() => onPerson(pick.userId)}
-        {...(many ? { checked: chosen.has(pick.userId) } : {})}
-        testID={`chat-person-${pick.userId}`}
-      />
+      <View style={styles.bleed}>
+        <ListRow
+          primaryText={pick.name}
+          secondaryText={pick.stores === '' ? undefined : pick.stores}
+          leading={<Avatar userId={pick.userId} initials={pick.initials} size="row" />}
+          onPress={() => onPerson(pick.userId)}
+          {...(many ? { checked: chosen.has(pick.userId) } : {})}
+          testID={`chat-person-${pick.userId}`}
+        />
+      </View>
     ),
     [chosen, many, onPerson],
   );
@@ -95,9 +98,10 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
       ? { kind: 'empty', empty: { title: t('auth.chat.pick.empty') } }
       : { kind: 'ready', items: people };
 
+  const action = mode.kind === 'group' ? t('auth.chat.group.create') : t('auth.chat.group.add');
   const submit = (): void => {
     if (mode.kind === 'group') {
-      if (title.trim() === '') setProblem(t('auth.chat.group.needName'));
+      if (title.trim() === '') setNameMissing(true);
       else if (chosen.size === 0) setProblem(t('auth.chat.group.needPeople'));
       else mode.onCreate(title, [...chosen]);
     } else if (mode.kind === 'add') {
@@ -129,11 +133,9 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
         mode.kind === 'pick' ? undefined : (
           <Button
             label={
-              mode.kind === 'group'
-                ? t('auth.chat.group.create')
-                : chosen.size === 0
-                  ? t('auth.chat.group.add')
-                  : `${t('auth.chat.group.add')} (${String(chosen.size)})`
+              chosen.size === 0
+                ? action
+                : `${action} (${t('auth.chat.members', { count: chosen.size })})`
             }
             onPress={submit}
             testID="chat-people-submit"
@@ -154,9 +156,10 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
                 label={t('auth.chat.group.name')}
                 value={title}
                 onChangeText={(text) => {
-                  setProblem(null);
+                  setNameMissing(false);
                   setTitle(text);
                 }}
+                errorMessage={nameMissing ? t('auth.chat.group.needName') : undefined}
                 placeholder={t('auth.chat.group.namePlaceholder')}
                 maxLength={CHAT_TITLE_MAX}
                 autoCapitalize="words"
@@ -181,7 +184,6 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
                     </View>
                   }
                   onPress={mode.onGroup}
-                  showChevron
                   testID="chat-new-group"
                 />
               </View>
@@ -197,7 +199,7 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
 const keyOf = (pick: ChatPick): string => pick.userId;
 
 const styles = StyleSheet.create({
-  head: { paddingHorizontal: space.lg, gap: space.md, paddingBottom: space.sm },
+  head: { gap: space.md, paddingBottom: space.sm },
   bleed: { marginHorizontal: -space.lg },
   groupIcon: {
     width: size.avatarRow,

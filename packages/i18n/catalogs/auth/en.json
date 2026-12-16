@@ -1464,7 +1464,7 @@
     },
     "pick": {
       "title": "New chat",
-      "search": "Search a name",
+      "search": "Search a name or store",
       "empty": "No matching name."
     },
     "group": {
@@ -1492,6 +1492,7 @@
         "confirm": "Remove"
       }
     },
-    "unread": "{count, plural, one {# unread message} other {# unread messages}}"
+    "unread": "{count, plural, one {# unread message} other {# unread messages}}",
+    "allStores": "All stores"
   }
 }

@@ -1,7 +1,7 @@
 /** Small pieces the chat screens share: a conversation's face, and a message's tick. */
 import type { ChatFace } from '@bolusi/device/models/chat/rules';
 import type { ChatTick } from '@bolusi/device/models/chat/view';
-import { Avatar, Icon, color, radius, size, type IconName } from '@bolusi/ui';
+import { Avatar, Icon, color, radius, size, useFontScale, type IconName } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 /** A person's or a group's letters on their own colour; a store's is the storefront. */
@@ -12,10 +12,14 @@ export function ChatFaceView({
   readonly face: ChatFace;
   readonly testID?: string;
 }): React.JSX.Element {
-  if (face.kind === 'store') {
+  if (face.kind !== 'person') {
     return (
       <View style={styles.store} testID={testID}>
-        <Icon name="store" size={size.iconInline} color={color.primary} />
+        <Icon
+          name={face.kind === 'store' ? 'store' : 'staff'}
+          size={size.iconInline}
+          color={color.primary}
+        />
       </View>
     );
   }
@@ -37,11 +41,13 @@ export function TickIcon({
   readonly tick: ChatTick;
   readonly label: string;
 }): React.JSX.Element {
+  // The mark grows with the words beside it.
+  const scale = Math.min(useFontScale(), 1.3);
   return (
     <View accessible accessibilityLabel={label} testID={`chat-tick-${tick}`}>
       <Icon
         name={TICK_ICON[tick]}
-        size={size.iconChip}
+        size={Math.round(size.iconChip * scale)}
         color={
           tick === 'read' ? color.primary : tick === 'refused' ? color.danger : color.textMuted
         }

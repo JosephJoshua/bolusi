@@ -109,6 +109,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
 
   say(direct2, JOSEPH, 5 * HOUR, 'Budi, servisan iPhone 13 milik Pak Yance tolong didahulukan.');
   say(direct2, DEMO_CHAT_ME, 5 * HOUR - 4 * MIN, 'Siap, Pak. Hari ini selesai.');
+  say(direct2, JOSEPH, 30 * MIN, 'Terima kasih. Kabari saya setelah diserahkan.');
 
   const asked = say(DEMO_CHAT_STORE, ANI, 30 * HOUR, 'LCD iPhone 11 masih ada?');
   say(
@@ -174,19 +175,24 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       [DEMO_CHAT_ME, ANI, FITRI, JOSEPH].map((userId) => member(userId, false, 0)),
       { storeId: SORONG, unread: 2 },
     ),
-    conversation(
-      DEMO_CHAT_DIRECT,
-      'direct',
-      [member(DEMO_CHAT_ME, false, seq), member(ANI, false, mine.seq)],
-      { unread: 1 },
-    ),
+    conversation(DEMO_CHAT_DIRECT, 'direct', [
+      member(DEMO_CHAT_ME, false, seq),
+      member(ANI, false, mine.seq),
+    ]),
     conversation(
       DEMO_CHAT_GROUP,
       'group',
       [member(CITRA, true, seq), member(DEMO_CHAT_ME, false, seq), member(EKO, false, seq)],
       { title: 'Teknisi Papua Barat' },
     ),
-    conversation(direct2, 'direct', [member(DEMO_CHAT_ME, false, seq), member(JOSEPH, false, seq)]),
+    conversation(
+      direct2,
+      'direct',
+      [member(DEMO_CHAT_ME, false, seq), member(JOSEPH, false, seq)],
+      {
+        unread: 1,
+      },
+    ),
     conversation(direct3, 'direct', [member(DEMO_CHAT_ME, false, seq), member(DEWI, false, 0)]),
   ];
 
@@ -204,12 +210,12 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     messageId: id(1901),
     conversationId: DEMO_CHAT_GROUP,
     body: 'Fotonya menyusul.',
-    replyTo: null,
+    replyTo: id(1999),
     sentAt: now - 90 * MIN,
   });
   state = {
     ...state,
-    outbox: state.outbox.map((pending) => ({ ...pending, refused: 'notMember' as const })),
+    outbox: state.outbox.map((pending) => ({ ...pending, refused: 'notFound' as const })),
   };
   return withChange(state, {
     changeId: id(902),

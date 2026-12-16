@@ -169,7 +169,9 @@ const InboxRow = memo(function InboxRow({
       <ChatFaceView face={face} />
       <View style={styles.words}>
         <View style={styles.line}>
-          <Text style={[styles.title, unread ? styles.titleUnread : null]}>{entry.title}</Text>
+          <ValueText lines={1} style={[styles.title, unread ? styles.titleUnread : null]}>
+            {entry.title}
+          </ValueText>
           {entry.time === '' ? null : (
             <Text style={[styles.time, unread ? styles.timeUnread : null]}>{entry.time}</Text>
           )}
@@ -186,6 +188,7 @@ const InboxRow = memo(function InboxRow({
                   styles.previewText,
                   entry.previewQuiet ? styles.previewQuiet : null,
                   unread ? styles.previewUnread : null,
+                  entry.tick === 'refused' ? styles.previewRefused : null,
                 ]}
               >
                 {entry.preview}
@@ -200,12 +203,14 @@ const InboxRow = memo(function InboxRow({
 });
 
 const styles = StyleSheet.create({
-  search: { paddingHorizontal: space.lg, paddingBottom: space.sm },
+  search: { paddingBottom: space.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
     minHeight: touch.row,
+    // Through the screen's gutter, so a pressed row is lit edge to edge.
+    marginHorizontal: -space.lg,
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
   },
@@ -220,4 +225,5 @@ const styles = StyleSheet.create({
   previewText: { flex: 1, ...type.bodySm, color: color.textMuted },
   previewQuiet: { fontStyle: 'italic' },
   previewUnread: { color: color.text },
+  previewRefused: { color: color.danger },
 });
