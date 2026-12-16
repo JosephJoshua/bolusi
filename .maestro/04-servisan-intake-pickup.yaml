@@ -17,7 +17,7 @@ tags:
 - tapOn:
     id: 'repair.board.newIntake'
 - assertVisible:
-    id: 'repair.intake.customer'
+    id: 'repair.intake.customer.name'
 - tapOn:
     id: 'repair.intake.customer.name.field'
 - inputText: 'Ester Mandowen'
@@ -25,7 +25,7 @@ tags:
     id: 'repair.intake.primary'
 # The phone: brand and model typed, no screen lock (the default).
 - assertVisible:
-    id: 'repair.intake.device'
+    id: 'repair.intake.device.brand'
 - tapOn:
     id: 'repair.intake.device.brand.field'
 - inputText: 'Samsung'
@@ -37,7 +37,7 @@ tags:
 - tapOn:
     id: 'repair.intake.primary'
 - assertVisible:
-    id: 'repair.intake.condition'
+    id: 'repair.intake.condition.complaint'
 - tapOn:
     id: 'repair.intake.condition.complaint.field'
 - inputText: 'Layar retak'
@@ -53,12 +53,12 @@ tags:
 # The photos: the primary action takes the next missing shot, until every angle has one and it moves
 # on to the price.
 - assertVisible:
-    id: 'repair.intake.photos'
+    id: 'repair.intake.photos.grid'
 - repeat:
     times: 12
     while:
       notVisible:
-        id: 'repair.intake.price'
+        id: 'repair.intake.price.description.0'
     commands:
       - tapOn:
           id: 'repair.intake.primary'
@@ -68,7 +68,7 @@ tags:
               id: 'capture-screen'
           file: subflows/take-photo.yaml
 - assertVisible:
-    id: 'repair.intake.price'
+    id: 'repair.intake.price.description.0'
 - tapOn:
     id: 'repair.intake.price.description.0.field'
 - inputText: 'Ganti LCD'
@@ -80,7 +80,7 @@ tags:
 - tapOn:
     id: 'repair.intake.primary'
 - assertVisible:
-    id: 'repair.intake.review'
+    id: 'repair.intake.review.total'
 - takeScreenshot:
     path: servisan-03-review
 - tapOn:
