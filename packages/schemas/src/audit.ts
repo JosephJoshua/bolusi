@@ -20,33 +20,42 @@ export const AUDIT_DEFAULT_KINDS: readonly AuditKind[] = ['work', 'refused', 'ad
 
 export const AUDIT_PAGE_MAX = 100;
 
-/** `GET /v1/audit` query: every filter optional; `before` is the last page's `next`. */
-export const zAuditQuery = z.strictObject({
-  storeId: zUuid.optional(),
-  /** Who did it. */
-  userId: zUuid.optional(),
-  /** One record: changes to it, and money taken or given back for it. */
-  entityId: zUuid.optional(),
-  /** One part of the app: the op type's module (`repair`, `inventory`, `money`, ...). */
-  area: z
+/** A comma-separated list of `item`s in a query string, each once. */
+function zList<T extends z.ZodType<string>>(item: T, max: number) {
+  return z
     .string()
-    .regex(/^[a-z][a-z0-9_]*$/)
-    .max(32)
-    .optional(),
-  /** Comma-separated kinds; absent means {@link AUDIT_DEFAULT_KINDS}. */
-  kinds: z
-    .string()
-    .max(64)
+    .max(max * 40)
     .transform((value, ctx) => {
-      const parts = value.split(',').filter((part) => part !== '');
-      const parsed = z.array(zAuditKind).min(1).safeParse(parts);
+      const parsed = z
+        .array(item)
+        .min(1)
+        .max(max)
+        .safeParse(value.split(',').filter((part) => part !== ''));
       if (!parsed.success) {
-        ctx.addIssue({ code: 'custom', message: 'unknown kind' });
+        ctx.addIssue({ code: 'custom', message: 'bad list' });
         return z.NEVER;
       }
-      return [...new Set(parsed.data)];
-    })
-    .optional(),
+      return [...new Set(parsed.data)] as z.output<T>[];
+    });
+}
+
+const zArea = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]*$/)
+  .max(32);
+
+/** `GET /v1/audit` query: every filter optional; `before` is the last page's `next`. */
+export const zAuditQuery = z.strictObject({
+  /** Comma-separated store ids. */
+  storeIds: zList(zUuid, 50).optional(),
+  /** Who did it: comma-separated user ids. */
+  userIds: zList(zUuid, 50).optional(),
+  /** One record: changes to it, and money taken or given back for it. */
+  entityId: zUuid.optional(),
+  /** Parts of the app: the op type's module (`repair`, `inventory`, `money`, ...), comma-separated. */
+  areas: zList(zArea, 20).optional(),
+  /** Comma-separated kinds; absent means {@link AUDIT_DEFAULT_KINDS}. */
+  kinds: zList(zAuditKind, AUDIT_KINDS.length).optional(),
   /** Made at or after (ms epoch). */
   from: z.coerce.number().int().min(0).optional(),
   /** Made before (ms epoch). */
@@ -57,7 +66,18 @@ export const zAuditQuery = z.strictObject({
     .optional(),
   limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).optional(),
 });
-export type AuditQuery = z.input<typeof zAuditQuery>;
+/** What a client asks: lists as arrays (the transport joins them). */
+export interface AuditQuery {
+  readonly storeIds?: readonly string[] | undefined;
+  readonly userIds?: readonly string[] | undefined;
+  readonly entityId?: string | undefined;
+  readonly areas?: readonly string[] | undefined;
+  readonly kinds?: readonly AuditKind[] | undefined;
+  readonly from?: number | undefined;
+  readonly to?: number | undefined;
+  readonly before?: string | undefined;
+  readonly limit?: number | undefined;
+}
 
 /** A value shown before or after a change: plain, never an object. */
 export const zAuditValue = z.union([z.string(), z.number().int(), z.boolean(), z.null()]);

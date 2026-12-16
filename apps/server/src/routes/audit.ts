@@ -103,6 +103,11 @@ function inPage(at: string, id: string, query: Query): RawBuilder<SqlBool> {
   return sql<SqlBool>`(${sql.join(parts, sql` and `)})`;
 }
 
+/** The op type's module is one of `areas`. */
+function inAreas(type: string, areas: readonly string[]): RawBuilder<SqlBool> {
+  return sql<SqlBool>`split_part(${sql.ref(type)}, '.', 1) in (${sql.join(areas)})`;
+}
+
 /** Which op types a set of kinds takes in, for the `operations` and `refused_operations` reads. */
 function typesWanted(eb: ExpressionBuilder<DB, 'operations'>, kinds: readonly AuditKind[]) {
   const special = [...OP_KIND.keys()];
@@ -151,8 +156,8 @@ async function changes(
         ...(reach.business ? [eb('operations.storeId', 'is', null)] : []),
       ]),
     );
-  if (query.userId !== undefined) qb = qb.where('operations.userId', '=', query.userId);
-  if (query.area !== undefined) qb = qb.where('operations.type', 'like', `${query.area}.%`);
+  if (query.userIds !== undefined) qb = qb.where('operations.userId', 'in', query.userIds);
+  if (query.areas !== undefined) qb = qb.where(inAreas('operations.type', query.areas));
   if (query.entityId !== undefined) {
     const entityId = query.entityId;
     // Money taken or given back for a record is part of its story: a servisan's payments.
@@ -220,8 +225,10 @@ async function refused(
         ...(reach.business ? [eb('devices.storeId', 'is', null)] : []),
       ]),
     );
-  if (query.userId !== undefined) qb = qb.where('refusedOperations.userId', '=', query.userId);
-  if (query.area !== undefined) qb = qb.where('refusedOperations.type', 'like', `${query.area}.%`);
+  if (query.userIds !== undefined) {
+    qb = qb.where('refusedOperations.userId', 'in', query.userIds);
+  }
+  if (query.areas !== undefined) qb = qb.where(inAreas('refusedOperations.type', query.areas));
   if (query.entityId !== undefined) {
     qb = qb.where('refusedOperations.entityId', '=', query.entityId);
   }
@@ -262,7 +269,7 @@ async function adminChanges(
   const admin = kinds.includes('admin');
   const access = kinds.includes('access');
   if (!admin && !access) return [];
-  if (query.area !== undefined && query.area !== 'auth') return [];
+  if (query.areas !== undefined && !query.areas.includes('auth')) return [];
   const { storeIds } = reach;
   let qb = db
     .selectFrom('identityAudit')
@@ -312,7 +319,9 @@ async function adminChanges(
     });
   if (!admin) qb = qb.where('identityAudit.action', 'in', ACCESS_ACTIONS);
   if (!access) qb = qb.where('identityAudit.action', 'not in', ACCESS_ACTIONS);
-  if (query.userId !== undefined) qb = qb.where('identityAudit.actorUserId', '=', query.userId);
+  if (query.userIds !== undefined) {
+    qb = qb.where('identityAudit.actorUserId', 'in', query.userIds);
+  }
   if (query.entityId !== undefined) qb = qb.where('identityAudit.entityId', '=', query.entityId);
   const rows = await qb
     .where(inPage('identityAudit.at', 'identityAudit.id', query))
@@ -459,14 +468,15 @@ export function createAuditRouter(deps: ServerDeps) {
           });
         // None at all is a denial, never an empty log (security-guide §2.2).
         if (granted.storeIds.length === 0) throw deny(null);
-        if (query.storeId !== undefined && !granted.storeIds.includes(query.storeId)) {
-          throw deny(query.storeId);
+        const outside = query.storeIds?.find((id) => !granted.storeIds.includes(id));
+        if (outside !== undefined) {
+          throw deny(outside);
         }
         const mainOwner = await isTenantAdmin(db, acting.tenantId, acting.userId);
         const reach: Reach =
-          query.storeId === undefined
+          query.storeIds === undefined
             ? { storeIds: granted.storeIds, business: mainOwner }
-            : { storeIds: [query.storeId], business: false };
+            : { storeIds: query.storeIds, business: false };
         const kinds = query.kinds ?? AUDIT_DEFAULT_KINDS;
         const limit = query.limit ?? DEFAULT_PAGE;
         // Each source gives its newest page; together, the newest `limit` of all three.

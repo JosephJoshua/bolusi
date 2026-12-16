@@ -109,7 +109,7 @@ const LINES: readonly Line[] = [
     by: PEOPLE.yohanis,
     amount: 75_000,
     note: 'Beli air galon dan lakban',
-    refusal: { code: 'RULE_VIOLATED', reason: 'money.refusal.overDrawerLimit' },
+    refusal: { code: 'RULE_VIOLATED', reason: 'money.refusal.receiptRequired' },
     kind: 'refused',
   },
   {
@@ -251,20 +251,22 @@ export function createDemoAuditLog(
     await wait();
     const query = zAuditQuery.parse(
       Object.fromEntries(
-        Object.entries(raw).map(([key, value]) => [
-          key,
-          Array.isArray(value) ? value.join(',') : value,
-        ]),
+        Object.entries(raw)
+          .filter(([, value]) => value !== undefined)
+          .map(([key, value]) => [
+            key,
+            Array.isArray(value) ? value.join(',') : String(value as string | number),
+          ]),
       ),
     );
     const kinds = query.kinds ?? AUDIT_DEFAULT_KINDS;
     const matching = all.filter(
       (entry) =>
         kinds.includes(entry.kind) &&
-        (query.storeId === undefined || entry.storeId === query.storeId) &&
-        (query.userId === undefined || entry.userId === query.userId) &&
+        (query.storeIds === undefined || query.storeIds.includes(entry.storeId ?? '')) &&
+        (query.userIds === undefined || query.userIds.includes(entry.userId ?? '')) &&
         (query.entityId === undefined || entry.entityId === query.entityId) &&
-        (query.area === undefined || entry.area === query.area) &&
+        (query.areas === undefined || query.areas.includes(entry.area)) &&
         (query.from === undefined || entry.at >= query.from) &&
         (query.to === undefined || entry.at < query.to),
     );

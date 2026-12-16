@@ -638,7 +638,7 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     }),
     unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
     unassignedStoreRequest: (ctx) => ({
-      path: `/v1/audit?storeId=${ctx.tenantAStore2Id}`,
+      path: `/v1/audit?storeIds=${ctx.tenantAStore2Id}`,
       init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
     }),
     unauthenticated: UNAUTH_DENIED,

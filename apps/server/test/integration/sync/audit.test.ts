@@ -61,7 +61,7 @@ async function storeWithNotes(seed: number) {
 describe('the owner reads the log', () => {
   test('newest first, with who, where and on which device', async () => {
     const { pc, ownerId, owner, notes } = await storeWithNotes(9601);
-    const { status, body } = await read(owner, { area: 'notes' });
+    const { status, body } = await read(owner, { areas: 'notes' });
     expect(status).toBe(200);
     expect(body.entries.map((e) => e.id)).toEqual([notes[1]!.id, notes[0]!.id]);
     expect(body.entries[0]).toMatchObject({
@@ -85,12 +85,12 @@ describe('the owner reads the log', () => {
 
   test('pages without repeating or skipping a line', async () => {
     const { owner, notes } = await storeWithNotes(9602);
-    const first = await read(owner, { area: 'notes', limit: '1' });
+    const first = await read(owner, { areas: 'notes', limit: '1' });
     expect(first.body.entries.map((e) => e.id)).toEqual([notes[1]!.id]);
     expect(first.body.next).not.toBeNull();
-    const second = await read(owner, { area: 'notes', limit: '1', before: first.body.next! });
+    const second = await read(owner, { areas: 'notes', limit: '1', before: first.body.next! });
     expect(second.body.entries.map((e) => e.id)).toEqual([notes[0]!.id]);
-    const third = await read(owner, { area: 'notes', limit: '1', before: second.body.next ?? '' });
+    const third = await read(owner, { areas: 'notes', limit: '1', before: second.body.next ?? '' });
     expect(second.body.next === null || third.body.entries.length === 0).toBe(true);
   });
 
@@ -98,17 +98,17 @@ describe('the owner reads the log', () => {
     const { pc, ownerId, owner, notes } = await storeWithNotes(9603);
     const record = await read(owner, { entityId: notes[0]!.entityId });
     expect(record.body.entries.map((e) => e.id)).toEqual([notes[0]!.id]);
-    const theirs = await read(owner, { userId: ownerId, area: 'notes' });
+    const theirs = await read(owner, { userIds: ownerId, areas: 'notes' });
     expect(theirs.body.entries).toHaveLength(2);
     const span = await read(owner, {
-      area: 'notes',
+      areas: 'notes',
       from: String(notes[1]!.timestamp),
       to: String(notes[1]!.timestamp + 1),
     });
     expect(span.body.entries.map((e) => e.id)).toEqual([notes[1]!.id]);
     const elsewhere = await read(owner, {
-      area: 'notes',
-      storeId: await h.seedStore(pc.world.tenantId, 9653),
+      areas: 'notes',
+      storeIds: await h.seedStore(pc.world.tenantId, 9653),
     });
     expect(elsewhere.status).toBe(200);
     expect(elsewhere.body.entries).toEqual([]);
@@ -128,7 +128,7 @@ describe('the owner reads the log', () => {
     const late = pc.builder.append(note('after she left', { userId: kasir }));
     expect((await push(pc, [late])).results[0]!.status).toBe('rejected');
 
-    const { body } = await read(owner, { userId: kasir });
+    const { body } = await read(owner, { userIds: kasir });
     const refused = body.entries.find((e) => e.id === late.id);
     expect(refused).toMatchObject({ kind: 'refused', type: 'notes.note_created', userId: kasir });
     expect(refused!.refusal?.code).toBeTruthy();
@@ -141,7 +141,7 @@ describe('the owner reads the log', () => {
       changes: [{ field: 'status', before: 'active', after: 'deactivated' }],
     });
 
-    const onlyWork = await read(owner, { userId: kasir, kinds: 'work' });
+    const onlyWork = await read(owner, { userIds: kasir, kinds: 'work' });
     expect(onlyWork.body.entries.some((e) => e.id === late.id)).toBe(false);
   });
 });
@@ -211,7 +211,7 @@ describe('who may read it', () => {
     expect(theirs.body.stores.map((store) => store.id)).toEqual([store2]);
     expect(theirs.body.people.map((person) => person.id)).not.toContain(kasir);
     expect(
-      (await read(h.controlAuth(tenantId, keeper), { storeId: pc.world.storeId })).status,
+      (await read(h.controlAuth(tenantId, keeper), { storeIds: pc.world.storeId })).status,
     ).toBe(403);
   });
 
@@ -220,7 +220,7 @@ describe('who may read it', () => {
     const other = await storeWithNotes(9607);
     const mine = await read(other.owner);
     expect(mine.body.entries.every((e) => e.storeId !== pc.world.storeId)).toBe(true);
-    const asked = await read(other.owner, { storeId: pc.world.storeId });
+    const asked = await read(other.owner, { storeIds: pc.world.storeId });
     expect(asked.status).toBe(403);
   });
 
