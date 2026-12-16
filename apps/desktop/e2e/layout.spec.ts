@@ -151,6 +151,18 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(input('repair.desk.intake.line.0.description')).toHaveValue(
       'Ganti layar (Original)',
     );
+    // The store's past servisan of this phone with a like complaint, as a suggestion.
+    await page
+      .locator(
+        'textarea[data-testid="repair.desk.intake.complaint"], [data-testid="repair.desk.intake.complaint"] textarea',
+      )
+      .first()
+      .fill('Layar retak');
+    await expect(page.getByTestId('repair.desk.intake.hint.screen')).toContainText(
+      '9 servisan · biasanya Rp 450.000',
+    );
+    await page.getByTestId('repair.desk.intake.hints').scrollIntoViewIfNeeded();
+    await check(`intake-hints-${size}`);
     await input('repair.desk.intake.line.0.amount').fill('400000');
     await expect(page.getByTestId('repair.desk.intake.line.0.listed')).toContainText('Rp 450.000');
     await page.getByTestId('repair.desk.intake.lines').scrollIntoViewIfNeeded();

@@ -68,6 +68,8 @@ export interface CustomerPageView {
   readonly tone: CustomerStatusTone;
   /** One line under the status: when it should be done, or what to do now. */
   readonly statusHint: string | null;
+  /** The technician's note in plain words, as the server wrote it for the customer; null for none. */
+  readonly explanation: string | null;
   /** Changes of step, newest first. */
   readonly steps: readonly {
     readonly key: string;
@@ -180,6 +182,7 @@ export function customerPageView(status: PublicRepairStatus): CustomerPageView {
     status: tn(STEP_KEY[status.status]),
     tone: STEP_TONE[status.status],
     statusHint: statusHint(status),
+    explanation: status.explanation?.trim() || null,
     steps: status.steps
       .map((step, index) => ({
         key: `${step.step}-${String(index)}`,

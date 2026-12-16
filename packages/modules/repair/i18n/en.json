@@ -204,7 +204,12 @@
     "restOk": "Mark the rest OK",
     "notesLabel": "Notes",
     "repairTypes": "Repair type",
-    "grade": "Grade for {name}"
+    "grade": "Grade for {name}",
+    "hints": {
+      "basis": "From {total} repairs of {phone} with a similar complaint at this store",
+      "share": "{count} repairs",
+      "shareUsual": "{share} · usually {amount}"
+    }
   },
   "customer": {
     "change": "Choose another customer",
@@ -1061,7 +1066,8 @@
       "placeholder": "For example: K7M2Q9XA4BRS",
       "submit": "Check",
       "invalid": "The code is 12 letters and numbers. Please check it."
-    }
+    },
+    "explanation": "From the technician"
   },
   "video": {
     "title": "Ownership video",

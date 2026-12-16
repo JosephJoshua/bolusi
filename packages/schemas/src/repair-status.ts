@@ -1,6 +1,7 @@
 // What a customer's status page receives for a servisan (GET /v1/public/status/:code). Defined once
 // for the server, which builds it from its records, and the web page, which shows it. Only what the
-// customer already knows or is owed: no names of staff, no photos, no unlock code, no notes.
+// customer already knows or is owed: no names of staff, no photos, no unlock code, no notes as
+// the staff wrote them.
 import { z } from 'zod';
 
 export const REPAIR_STATUS_STEPS = [
@@ -77,6 +78,11 @@ export const zPublicRepairStatus = z
         })
         .strict(),
     ),
+    /**
+     * What the technician noted, in a few plain sentences written for the customer (docs/ai.md,
+     * "Status page explanation"); absent when there is no note to explain or none was written.
+     */
+    explanation: z.string().optional(),
     /** When the phone went home (the warranty counts from here); null while it is in the store. */
     returnedAt: zMs.nullable(),
     /** When the store last changed anything on it, as far as the server has heard. */

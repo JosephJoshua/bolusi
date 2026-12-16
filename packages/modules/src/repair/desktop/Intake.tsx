@@ -4,6 +4,7 @@
 // same checks, the same `openTicket` input, kept across an idle lock and released only on save or
 // discard.
 import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
+import { useIntakeHints, type IntakeHintsView } from '../intake-hints-view.js';
 import { useListedQuote } from '../intake-prices.js';
 import type { ListedLine } from '../listed-quote.js';
 import { formatMoney, formatPhone, t } from '@bolusi/i18n';
@@ -192,6 +193,7 @@ export function IntakePage({
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
   const quote = useListedQuote(draft, setDraft, options);
+  const hints = useIntakeHints(draft, options, now);
   const problemsBy = useMemo(
     () =>
       Object.fromEntries(
@@ -388,6 +390,7 @@ export function IntakePage({
                   options={options}
                   complaintError={problemText('complaint')}
                   gradeError={problemText('grade')}
+                  hints={hints}
                 />
               </IntakeSection>
               <IntakeSection n={4} section="photos" complete={problemsBy.photos.length === 0}>
@@ -1064,12 +1067,14 @@ function ConditionFields({
   options,
   complaintError,
   gradeError,
+  hints,
 }: {
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
   readonly options: IntakeOptionLists;
   readonly complaintError: string | undefined;
   readonly gradeError: string | undefined;
+  readonly hints: IntakeHintsView | null;
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6">
@@ -1081,6 +1086,41 @@ function ConditionFields({
         rows={2}
         data-testid="repair.desk.intake.complaint"
       />
+      {/* A suggestion from the store's own past servisan; a press picks that repair below. */}
+      {hints === null ? null : (
+        <div className="rounded-lg bg-surface-alt p-4" data-testid="repair.desk.intake.hints">
+          <p className="text-small font-semibold text-text">{hints.basis}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {hints.lines.map((line) => (
+              <button
+                key={line.repairType}
+                type="button"
+                aria-pressed={line.picked}
+                onClick={() => update({ repairTypes: toggled(draft.repairTypes, line.repairType) })}
+                data-testid={`repair.desk.intake.hint.${line.repairType}`}
+                className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-md border bg-surface px-3 py-1.5 text-left hover:border-primary focus-visible:outline-2 focus-visible:outline-primary ${
+                  line.picked ? 'border-primary' : 'border-border'
+                }`}
+              >
+                <span
+                  aria-hidden
+                  className={`flex size-5 shrink-0 items-center justify-center rounded-xs border-2 ${
+                    line.picked ? 'border-primary bg-primary text-on-primary' : 'border-text-muted'
+                  }`}
+                >
+                  {line.picked ? <Check className="size-3.5" strokeWidth={3} /> : null}
+                </span>
+                <span>
+                  <span className="block text-body font-semibold text-text">{line.label}</span>
+                  <span className="block text-small text-text-muted tabular-nums">
+                    {line.detail}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {/* What the counter expects to fix; the technician can change it after the diagnosis. A claim
           repairs what its servisan did, so it has none of its own. */}
       {options.repairTypes.length === 0 || draft.claimOf !== null ? null : (

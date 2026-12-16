@@ -204,7 +204,12 @@
     "restOk": "Sisanya normal",
     "notesLabel": "Catatan",
     "repairTypes": "Jenis servisan",
-    "grade": "Kualitas untuk {name}"
+    "grade": "Kualitas untuk {name}",
+    "hints": {
+      "basis": "Dari {total} servisan {phone} dengan keluhan serupa di toko ini",
+      "share": "{count} servisan",
+      "shareUsual": "{share} · biasanya {amount}"
+    }
   },
   "customer": {
     "change": "Ganti pelanggan",
@@ -1061,7 +1066,8 @@
       "placeholder": "Contoh: K7M2Q9XA4BRS",
       "submit": "Cek",
       "invalid": "Kode terdiri dari 12 huruf dan angka. Periksa kembali."
-    }
+    },
+    "explanation": "Penjelasan dari teknisi"
   },
   "video": {
     "title": "Video kepemilikan",
