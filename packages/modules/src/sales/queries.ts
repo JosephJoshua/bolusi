@@ -579,6 +579,8 @@ export const saleCheckoutInput = z.object({ checkoutId: zUuid }).strict();
 export interface CheckoutCart {
   readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
   readonly discount: SaleDiscount | null;
+  /** "Penawaran": the quote the cart was made from; absent when none. */
+  readonly quoteId?: string;
 }
 
 export interface SaleCheckoutRow {
@@ -649,6 +651,8 @@ export interface LostCartRow {
   /** Its goods, as named now; null when an app before carts were kept opened it. */
   readonly lines: readonly LostCartLine[] | null;
   readonly discount: SaleDiscount | null;
+  /** "Penawaran": the quote the cart was made from; null when none. */
+  readonly quoteId: string | null;
   readonly openedByName: string | null;
   /** When the first payment came in. */
   readonly paidAt: number;
@@ -755,6 +759,7 @@ async function lostCartsHandler(
                 onHand: stock.get(line.itemId) ?? 0,
               })),
       discount: kept?.discount ?? null,
+      quoteId: kept?.quoteId ?? null,
       openedByName: people.get(cart.openedBy) ?? null,
       paidAt: Number(cart.paidAt),
     };

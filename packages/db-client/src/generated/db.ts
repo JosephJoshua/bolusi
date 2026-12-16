@@ -1336,6 +1336,40 @@ export interface SalesPrices {
   tenantId: string;
 }
 
+export interface SalesQuoteLines {
+  itemId: string;
+  name: string;
+  position: number;
+  qty: number;
+  quoteId: string;
+  storeId: string;
+  tenantId: string;
+  unitPrice: number;
+}
+
+export interface SalesQuotes {
+  agreedAt: number | null;
+  cancelledAt: number | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  categoryId: string;
+  customerId: string;
+  delivery: string | null;
+  discount: number;
+  discountReason: string | null;
+  id: string | null;
+  note: string | null;
+  origin: string;
+  paketsJson: string;
+  quoteNumber: string;
+  storeId: string;
+  tenantId: string;
+  total: number;
+  validUntil: number;
+  writtenAt: number;
+  writtenBy: string;
+}
+
 export interface SalesReturnLines {
   damaged: number;
   itemId: string;
@@ -1390,6 +1424,7 @@ export interface SalesSales {
   discountReason: string | null;
   id: string | null;
   pieces: number;
+  quoteId: string | null;
   rounding: Generated<number>;
   saleNumber: string;
   settledAt: number | null;
@@ -1614,6 +1649,8 @@ export interface DB {
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
   salesPrices: SalesPrices;
+  salesQuoteLines: SalesQuoteLines;
+  salesQuotes: SalesQuotes;
   salesReturnLines: SalesReturnLines;
   salesReturns: SalesReturns;
   salesSaleLines: SalesSaleLines;
