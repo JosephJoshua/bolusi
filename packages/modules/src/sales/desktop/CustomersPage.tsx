@@ -2,7 +2,14 @@
 // seen first, searched by name or number; a customer opens beside it with their servisan, what
 // they bought, and the price category and bon limit they buy at, which an owner or Manajer changes
 // there. The rules are the phone's (customer-page.tsx).
-import { formatDate, formatMoney, formatPhone, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  formatDay,
+  formatDayInText,
+  formatMoney,
+  formatPhone,
+  t,
+  translateErrorCode,
+} from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -202,7 +209,7 @@ export function CustomersPage({
         id: 'returnedAt',
         header: tsales('sales.customerList.col.pickedUp'),
         meta: { track: '120px', align: 'end', fold: 2 },
-        cell: ({ row }) => <span className="tabular">{formatDate(row.original.returnedAt)}</span>,
+        cell: ({ row }) => <span className="tabular">{formatDay(row.original.returnedAt)}</span>,
       },
       {
         id: 'send',
@@ -305,7 +312,7 @@ export function CustomersPage({
         header: tsales('sales.customerList.col.lastAt'),
         enableSorting: true,
         meta: { track: '136px', align: 'end' },
-        cell: ({ row }) => <span className="tabular">{formatDate(row.original.lastAt)}</span>,
+        cell: ({ row }) => <span className="tabular">{formatDay(row.original.lastAt)}</span>,
       },
     ],
     [categories],
@@ -525,7 +532,7 @@ function CustomerPane({
                       at the end of the line that says how long they have been a customer. */}
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     <p className="text-small text-text-muted">
-                      {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
+                      {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
                     </p>
                     {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
                       <Button

@@ -1262,6 +1262,8 @@ const DEMO_PAGE_LINES = 12;
 const DEMO_LINE_Y = 190;
 const DEMO_LINE_STEP = 46;
 
+const DEMO_NOTA_DISCOUNT_RP = 50_000;
+
 /**
  * What the demo's AI reads off a nota for an order, page by page: each part still to come in a
  * supplier's shorthand, the second one by the supplier's own code and smudged, a line that is on no
@@ -1289,7 +1291,8 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
     ...read,
     { text: 'tempered glass 9d', qty: 5, unitRp: 10_000, lineRp: 50_000, sure: true },
   ];
-  const totalRp = all.reduce((sum, line) => sum + line.lineRp, 0);
+  // The supplier took a little off the whole nota, as they do for a regular.
+  const totalRp = all.reduce((sum, line) => sum + line.lineRp, 0) - DEMO_NOTA_DISCOUNT_RP;
   const pages: ReadNotaRes[] = [];
   for (let at = 0; at < all.length; at += DEMO_PAGE_LINES) {
     const last = at + DEMO_PAGE_LINES >= all.length;
@@ -1305,6 +1308,8 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
         date: null,
         lines: pageLines,
         totalRp: last ? totalRp : null,
+        discountRp: last ? DEMO_NOTA_DISCOUNT_RP : null,
+        shippingRp: null,
       },
       lineChecks: pageLines.map(() => true),
       totalCheck: last && pages.length === 0 ? true : null,
@@ -1345,7 +1350,11 @@ function notaPicture(page: ReadNotaRes): string {
     rows,
     reading.totalRp === null
       ? ''
-      : `<line x1="30" y1="${bottom - 20}" x2="730" y2="${bottom - 20}" stroke="#1d2a6b"/><text x="560" y="${bottom + 16}" text-anchor="end" font-weight="bold">TOTAL</text><text x="720" y="${bottom + 16}" text-anchor="end" font-weight="bold">${money(reading.totalRp)}</text>`,
+      : `<line x1="30" y1="${bottom - 20}" x2="730" y2="${bottom - 20}" stroke="#1d2a6b"/>${
+          reading.discountRp == null
+            ? ''
+            : `<text x="560" y="${bottom + 12}" text-anchor="end">DISKON</text><text x="720" y="${bottom + 12}" text-anchor="end">${money(reading.discountRp)}</text>`
+        }<text x="560" y="${bottom + 40}" text-anchor="end" font-weight="bold">TOTAL</text><text x="720" y="${bottom + 40}" text-anchor="end" font-weight="bold">${money(reading.totalRp)}</text>`,
     '</g></svg>',
   ].join('');
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

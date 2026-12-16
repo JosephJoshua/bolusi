@@ -1,6 +1,7 @@
 // The pieces the money dialogs on the counter PC share: the dialog frame with its refusal banner,
 // asking before something typed is dropped, an amount field and a label beside its amount.
 import { TextField } from '@bolusi/ui-web';
+import { TriangleAlert } from 'lucide-react';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 
@@ -87,6 +88,10 @@ export function AmountLine({
         ].join(' ')}
         data-testid={testId}
       >
+        {/* Money short reads by its mark as well as its red. */}
+        {tone === 'danger' ? (
+          <TriangleAlert size={16} aria-hidden className="mr-1 inline align-[-2px]" />
+        ) : null}
         {value}
       </span>
     </div>

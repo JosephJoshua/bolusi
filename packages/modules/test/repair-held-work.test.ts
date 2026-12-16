@@ -80,8 +80,7 @@ describe('held work', () => {
     expect(line.value).toBe('2 catatan');
     expect(line.on).toBe('HP Kasir');
     expect(line.note).toBe('2 servisan');
-    expect(line.meta).toContain('Nonaktif');
-    expect(line.meta).toContain('08.30');
+    expect(line.meta).toBe('Nonaktif hari ini 08.30');
     expect(heldLine(group(['repair.ticket_opened'], null), NOW).on).toBe('Perangkat tanpa nama');
   });
 });
@@ -158,6 +157,6 @@ describe('held changes, opened', () => {
       heldGroup([change(1, 'x.a', READ_AT - 72 * HOUR), change(2, 'x.b', READ_AT - HOUR)]),
       READ_AT,
     );
-    expect(mixed[0]!.rows.map((r) => r.when)).toEqual(['07/12 12.\u206000', '10/12 11.\u206000']);
+    expect(mixed[0]!.rows.map((r) => r.when)).toEqual(['7 Des 12.\u206000', '10 Des 11.\u206000']);
   });
 });

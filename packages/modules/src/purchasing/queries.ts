@@ -129,11 +129,41 @@ export function orderStage(
   status: OrderStatus,
   lines: readonly { readonly qty: number; readonly received: number }[],
 ): OrderStage {
+  return stageOf(status, totalsOf(lines));
+}
+
+/** An order's lines summed: how many, the pieces ordered and arrived, and the lines by how they stand. */
+interface OrderTotals {
+  readonly lines: number;
+  readonly orderedQty: number;
+  readonly receivedQty: number;
+  /** Lines something arrived on. */
+  readonly arrived: number;
+  /** Lines with parts still to come. */
+  readonly short: number;
+  /** Lines more arrived on than were ordered. */
+  readonly over: number;
+}
+
+function totalsOf(
+  lines: readonly { readonly qty: number; readonly received: number }[],
+): OrderTotals {
+  return {
+    lines: lines.length,
+    orderedQty: lines.reduce((sum, line) => sum + line.qty, 0),
+    receivedQty: lines.reduce((sum, line) => sum + line.received, 0),
+    arrived: lines.filter((line) => line.received !== 0).length,
+    short: lines.filter((line) => line.received < line.qty).length,
+    over: lines.filter((line) => line.received > line.qty).length,
+  };
+}
+
+function stageOf(status: OrderStatus, totals: OrderTotals): OrderStage {
   if (status === 'draft' || status === 'cancelled') return status;
-  if (lines.every((line) => line.received === 0)) return 'ordered';
+  if (totals.arrived === 0) return 'ordered';
   // Anything still to come keeps it open, even when another line came over.
-  if (lines.some((line) => line.received < line.qty)) return 'partial';
-  return lines.some((line) => line.received > line.qty) ? 'over' : 'received';
+  if (totals.short > 0) return 'partial';
+  return totals.over > 0 ? 'over' : 'received';
 }
 
 /** Whether some part came in above what was ordered, even while other parts are still to come. */
@@ -220,9 +250,64 @@ export async function linesOf(
   return byOrder;
 }
 
+/**
+ * `totalsOf` each order's lines, summed in the database: a list of a year's orders reads a few
+ * numbers per order, not every line. A delivery an owner voided no longer counts, as in `linesOf`.
+ */
+async function orderTotalsOf(
+  qctx: Qctx,
+  orderIds: readonly string[],
+): Promise<Map<string, OrderTotals>> {
+  const totals = new Map<string, OrderTotals>();
+  // In chunks: SQLite caps how many values one statement binds.
+  for (let at = 0; at < orderIds.length; at += 400) {
+    const ids = orderIds.slice(at, at + 400);
+    const received = qctx.db
+      .selectFrom('purchasingReceiptLines as rl')
+      .innerJoin('purchasingReceipts as r', 'r.id', 'rl.receiptId')
+      .select(['rl.orderId', 'rl.itemId', (eb) => eb.fn.sum<number | string>('rl.qty').as('qty')])
+      .where('rl.tenantId', '=', qctx.tenantId)
+      .where('rl.orderId', 'in', ids)
+      .where('r.voidedAt', 'is', null)
+      .groupBy(['rl.orderId', 'rl.itemId']);
+    const got = sql<number>`coalesce(${sql.ref('rc.qty')}, 0)`;
+    const rows = await qctx.db
+      .selectFrom('purchasingOrderLines as l')
+      .leftJoin(received.as('rc'), (join) =>
+        join.onRef('rc.orderId', '=', 'l.orderId').onRef('rc.itemId', '=', 'l.itemId'),
+      )
+      .select((eb) => [
+        'l.orderId',
+        eb.fn.countAll<number | string>().as('lines'),
+        eb.fn.sum<number | string>('l.qty').as('orderedQty'),
+        sql<number | string>`sum(${got})`.as('receivedQty'),
+        sql<number | string>`sum(case when ${got} <> 0 then 1 else 0 end)`.as('arrived'),
+        sql<number | string>`sum(case when ${got} < l.qty then 1 else 0 end)`.as('short'),
+        sql<number | string>`sum(case when ${got} > l.qty then 1 else 0 end)`.as('over'),
+      ])
+      .where('l.tenantId', '=', qctx.tenantId)
+      .where('l.orderId', 'in', ids)
+      .groupBy('l.orderId')
+      .execute();
+    for (const row of rows) {
+      totals.set(row.orderId, {
+        lines: Number(row.lines),
+        orderedQty: Number(row.orderedQty),
+        receivedQty: Number(row.receivedQty),
+        arrived: Number(row.arrived),
+        short: Number(row.short),
+        over: Number(row.over),
+      });
+    }
+  }
+  return totals;
+}
+
+const NO_LINES = totalsOf([]);
+
 type RawOrder = Awaited<ReturnType<ReturnType<typeof storeOrders>['execute']>>[number];
 
-function toOrder(row: RawOrder, lines: readonly OrderLineRow[]): OrderRow {
+function toOrder(row: RawOrder, totals: OrderTotals): OrderRow {
   const status = row.status as OrderStatus;
   return {
     id: row.id,
@@ -230,10 +315,10 @@ function toOrder(row: RawOrder, lines: readonly OrderLineRow[]): OrderRow {
     supplierId: row.supplierId,
     supplierName: row.supplierName,
     status,
-    stage: orderStage(status, lines),
-    lineCount: lines.length,
-    orderedQty: lines.reduce((sum, line) => sum + line.qty, 0),
-    receivedQty: lines.reduce((sum, line) => sum + line.received, 0),
+    stage: stageOf(status, totals),
+    lineCount: totals.lines,
+    orderedQty: totals.orderedQty,
+    receivedQty: totals.receivedQty,
     createdAt: Number(row.createdAt),
     orderedAt: row.orderedAt === null ? null : Number(row.orderedAt),
   };
@@ -341,12 +426,12 @@ export async function listOrdersHandler(
       ? query.where('o.status', 'in', ['draft', 'ordered'])
       : query.where('o.status', 'in', ['ordered', 'cancelled']);
   const raw = await query.orderBy('o.createdAt', 'desc').orderBy('o.id', 'desc').execute();
-  const lines = await linesOf(
+  const totals = await orderTotalsOf(
     qctx,
     raw.map((row) => row.id),
   );
   const orders = raw
-    .map((row) => toOrder(row, lines.get(row.id) ?? []))
+    .map((row) => toOrder(row, totals.get(row.id) ?? NO_LINES))
     .filter((order) => orderKept(order, input, qctx.hasPermission(PURCHASING_PERMISSION.buy)));
   return tablePage(orders, input, ORDER_TABLE, await shopSynonyms(qctx));
 }
@@ -452,7 +537,7 @@ export async function getOrderHandler(
   return {
     rows: [
       {
-        ...toOrder(row, lines),
+        ...toOrder(row, totalsOf(lines)),
         supplierPhone: row.supplierPhone,
         note: row.note,
         createdBy: row.createdBy,

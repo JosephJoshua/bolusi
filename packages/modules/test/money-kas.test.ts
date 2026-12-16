@@ -1,6 +1,6 @@
 // The Kas arithmetic the phone and the PC share: money in by method, counts left to settle, today's
 // count and what customers owe or are owed.
-import { formatDateTime, formatMoney, initI18n, joinFactsWhole } from '@bolusi/i18n';
+import { formatDayTime, formatMoney, initI18n, joinFactsWhole } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import enCatalog from '../money/i18n/en.json' with { type: 'json' };
@@ -1036,7 +1036,7 @@ describe('Cocokkan mutasi', () => {
     expect(line.title).toBe('Oktovianus Wanimbo Tabuni');
     expect(line.method).toBe('Transfer BRI');
     expect(line.facts).toEqual([
-      joinFactsWhole(['Transfer BRI', formatDateTime(taken.createdAt)]),
+      joinFactsWhole(['Transfer BRI', formatDayTime(taken.createdAt)]),
       joinFactsWhole(['K-12', 'Ref. Budi S.']),
     ]);
     // Facts wrap whole: no line ends on a "·", and no fact splits across lines.
@@ -1051,7 +1051,7 @@ describe('Cocokkan mutasi', () => {
     expect(checkLine(taken, [transfer], null).title).toBe('K-12');
     const bare = checkLine({ ...taken, documentLabel: null }, [transfer], null);
     expect(bare.title).toBe('Transfer BRI');
-    expect(bare.facts[0]).toBe(joinFactsWhole([formatDateTime(taken.createdAt)]));
+    expect(bare.facts[0]).toBe(joinFactsWhole([formatDayTime(taken.createdAt)]));
   });
 
   test('one flagged missing says who flagged it and when, and can only be found now', () => {
@@ -1063,7 +1063,7 @@ describe('Cocokkan mutasi', () => {
     };
     const line = checkLine(flagged, [transfer], null);
     expect(line.state).toBe('missing');
-    expect(line.checkedBy).toBe(`Ditandai oleh Andi\u00a0· ${formatDateTime(taken.createdAt)}`);
+    expect(line.checkedBy).toBe(`Ditandai oleh Andi\u00a0· ${formatDayTime(taken.createdAt)}`);
     expect(line.answers).toEqual(['matched']);
     expect(
       checksCount({
@@ -1207,7 +1207,7 @@ describe('a cash-out request as a line', () => {
     // The date and its time never part.
     expect(waiting).not.toMatch(/\d \d/);
     expect(waiting.replace(/\u2060/g, '').replace(/\u00A0/g, ' ')).toContain(
-      formatDateTime(request.requestedAt),
+      formatDayTime(request.requestedAt).replace(/\u00A0/g, ' '),
     );
   });
 });

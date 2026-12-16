@@ -2,7 +2,7 @@
 // written, how a return reads in the list, and what settling some of it offers. The commands and
 // rules judge the result again; these only keep the screens from offering what they would refuse.
 // Platform-free and pure.
-import { formatDateTime } from '@bolusi/i18n';
+import { formatDayTime, formatDayTimeInText } from '@bolusi/i18n';
 
 import type { StockPlace } from '../../inventory/constants.js';
 import { parseRupiah } from '../../shared/rupiah.js';
@@ -326,7 +326,7 @@ export function creditWho(credit: ReturnCreditRow): string {
     key: 'purchasing.return.creditRecorded' | 'purchasing.return.creditVoidedBy',
     name: string | null,
     at: number,
-  ) => (name === null ? formatDateTime(at) : tp(key, { name, date: formatDateTime(at) }));
+  ) => (name === null ? formatDayTime(at) : tp(key, { name, date: formatDayTimeInText(at) }));
   return wholeParts([
     who('purchasing.return.creditRecorded', credit.createdByName, credit.createdAt),
     who('purchasing.return.creditVoidedBy', credit.voidedByName, credit.voidedAt ?? 0),

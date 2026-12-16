@@ -153,6 +153,26 @@ describe('FuzzyIndex', () => {
     expect(matched).toBeGreaterThan(250);
   });
 
+  test('built a slice at a time, pausing between slices, it answers as one built at once', async () => {
+    const docs = corpus(2500, 5);
+    const whole = new FuzzyIndex(docs);
+    let pauses = 0;
+    const sliced = await FuzzyIndex.build(
+      docs,
+      () => {
+        pauses += 1;
+        return Promise.resolve();
+      },
+      1000,
+    );
+    expect(pauses).toBe(2);
+    for (const query of queries(docs, 100, 6)) {
+      expect(sliced.search(query, 1000, DEFAULT_SYNONYMS), query).toEqual(
+        whole.search(query, 1000, DEFAULT_SYNONYMS),
+      );
+    }
+  });
+
   test('stays identical to a fresh index as documents are replaced and removed', () => {
     const docs = corpus(2000, 3);
     const index = new FuzzyIndex(docs);

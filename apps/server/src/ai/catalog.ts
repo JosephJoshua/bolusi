@@ -18,6 +18,7 @@ import {
   INVENTORY_PERMISSION,
   MINIMUM_COVER_DAYS,
   MINIMUM_USE_DAYS,
+  onTheWay,
 } from '@bolusi/modules/inventory';
 import {
   CASH_ACCOUNT,
@@ -369,7 +370,10 @@ async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
 /**
  * Parts running low at the end of the last day, or now when that is today: usable stock below the
  * store's minimum, the owner's number else a week of the last 30 days' use, as Barang's "Hampir
- * habis" view reads it. A part with no minimum never runs low; an archived part is not counted.
+ * habis" view reads it. A part with no minimum never runs low; an archived part or Jasa is not
+ * counted. Stock is the latest count plus what moved after it (inventory queries `stockByPart`), and
+ * read now, what is on its way on a Kiriman counts as in, as Barang shows it; Barang keeps no past
+ * Kiriman, so an earlier day is read without them.
  */
 async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
   const at = Math.min(args.beforeMs, args.now);
@@ -384,16 +388,33 @@ async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
     args.filter.part === undefined
       ? sql<boolean>`TRUE`
       : namedIn(sql.ref('p.item_id'), 'inventory_items', args.filter.part);
-  const { rows } = await sql<{ key: string; value: string }>`
-    WITH moved AS (
-      SELECT m.store_id, m.item_id,
-        SUM(CASE WHEN m.place = 'stock' THEN m.qty ELSE 0 END
-          - CASE WHEN m.from_place = 'stock' THEN m.qty ELSE 0 END) AS on_hand,
-        -SUM(CASE WHEN m.kind IN ('taken', 'put_back') AND m.place = 'stock'
-          AND m.at >= ${since}::bigint THEN m.qty ELSE 0 END) AS used
+  const { rows } = await sql<{
+    key: string;
+    tenant: string;
+    store: string;
+    item: string;
+    stock: string;
+    minimum: string;
+  }>`
+    WITH marked AS (
+      SELECT m.store_id, m.item_id, m.kind, m.place, m.from_place, m.qty, m.counted, m.at,
+        COUNT(CASE WHEN m.kind = 'counted' AND m.place = 'stock' THEN 1 END) OVER (
+          PARTITION BY m.store_id, m.item_id ORDER BY m.at, m.id
+          ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS later
       FROM inventory_movements m
       WHERE m.store_id IN (${stores}) AND m.at < ${at}::bigint
-      GROUP BY m.store_id, m.item_id
+    ), moved AS (
+      SELECT store_id, item_id,
+        COALESCE(MAX(CASE WHEN later = 0 AND kind = 'counted' AND place = 'stock'
+          THEN counted END), 0)
+        + COALESCE(SUM(CASE WHEN later = 0 AND kind <> 'counted'
+          THEN (CASE WHEN place = 'stock' THEN qty ELSE 0 END)
+            - (CASE WHEN from_place = 'stock' THEN qty ELSE 0 END)
+          ELSE 0 END), 0) AS on_hand,
+        -SUM(CASE WHEN kind IN ('taken', 'put_back', 'sold') AND place = 'stock'
+          AND at >= ${since}::bigint THEN qty ELSE 0 END) AS used
+      FROM marked
+      GROUP BY store_id, item_id
     ), set_minimums AS (
       SELECT n.store_id, n.item_id, n.minimum FROM inventory_minimums n
       WHERE n.store_id IN (${stores})
@@ -407,11 +428,27 @@ async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
           ELSE 0 END) AS minimum
       FROM moved s FULL JOIN set_minimums n ON n.store_id = s.store_id AND n.item_id = s.item_id
     )
-    SELECT ${key} AS key, COUNT(*) AS value
+    SELECT ${key} AS key, i.tenant_id AS tenant, p.store_id AS store, p.item_id AS item,
+      p.on_hand AS stock, p.minimum AS minimum
     FROM p JOIN inventory_items i ON i.id = p.item_id
     WHERE i.archived = 0 AND p.minimum > 0 AND p.on_hand < p.minimum AND ${part}
-    GROUP BY 1`.execute(db);
-  return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
+      AND COALESCE((SELECT c.service FROM inventory_categories c WHERE c.id = i.category_id), 0) = 0`.execute(
+    db,
+  );
+  const coming = new Map<string, ReadonlyMap<string, number>>();
+  if (at === args.now) {
+    for (const row of rows) {
+      if (coming.has(row.store)) continue;
+      const qctx = { db, tenantId: row.tenant, storeId: row.store };
+      coming.set(row.store, await onTheWay(qctx as never));
+    }
+  }
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const stock = Number(row.stock) + (coming.get(row.store)?.get(row.item) ?? 0);
+    if (stock < Number(row.minimum)) counts.set(row.key, (counts.get(row.key) ?? 0) + 1);
+  }
+  return [...counts].map(([key, value]) => ({ key, value }));
 }
 
 /**

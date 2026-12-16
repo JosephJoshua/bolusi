@@ -72,19 +72,35 @@ function emptyLines(): Record<ProfitLine, number> {
 
 type Folded = Map<string, Awaited<ReturnType<typeof costedItems>>>;
 
+type ItemFold = Folded extends Map<string, Map<string, infer Fold>> ? Fold : never;
+
+/**
+ * The folds already read on each connection, by store and part. A fold covers a part's whole
+ * history, so a report showing two dates (Neraca now and before, its stock, returns and deliveries)
+ * reads each part once; the next request runs on a connection of its own and reads afresh.
+ */
+const foldsRead = new WeakMap<TenantDb, Map<string, Map<string, ItemFold>>>();
+
 /** Each store's parts, folded once and only for the parts asked. */
 async function foldsOf(
   db: TenantDb,
   tenantId: string,
   itemsByStore: ReadonlyMap<string, ReadonlySet<string>>,
 ): Promise<Folded> {
+  const read = foldsRead.get(db) ?? new Map<string, Map<string, ItemFold>>();
+  foldsRead.set(db, read);
   const out: Folded = new Map();
   for (const [storeId, items] of itemsByStore) {
-    out.set(
-      storeId,
+    const known = read.get(storeId) ?? new Map<string, ItemFold>();
+    read.set(storeId, known);
+    const missing = [...items].filter((itemId) => !known.has(itemId));
+    if (missing.length > 0) {
       // The projection's reader: the same fold a device runs for one part's cost.
-      await costedItems(db as never, { tenantId, storeId }, [...items]),
-    );
+      const folded = await costedItems(db as never, { tenantId, storeId }, missing);
+      for (const [itemId, fold] of folded) known.set(itemId, fold);
+    }
+    // A map of its own: `atSenderCost` replaces entries in it for a business read as one.
+    out.set(storeId, new Map([...items].map((itemId) => [itemId, known.get(itemId)!] as const)));
   }
   return out;
 }

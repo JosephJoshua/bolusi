@@ -6,7 +6,6 @@
 //
 // Only repaired phones that went home, never a warranty claim, and only for a customer with a
 // number WhatsApp takes. One not sent within REVIEW_WINDOW_DAYS of falling due is let go.
-import { formatDate } from '@bolusi/i18n';
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
@@ -23,6 +22,7 @@ import { MAX_WARRANTY_DAYS, warrantyUntil, type RecordedRepairType } from './int
 import { dayClock, storeDay } from './reminders.js';
 import type { RepairDatabase } from './schema.js';
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
+import { paperDate } from '../screen-kit/paper-dates.js';
 
 const DAY_MS = 86_400_000;
 
@@ -174,7 +174,7 @@ export function followUpMessage(row: FollowUpRow, storeName: string | null): str
     row.kind === 'warranty'
       ? tn(storeName === null ? 'repair.followUp.warranty' : 'repair.followUp.warrantyAt', {
           ...values,
-          date: formatDate(row.warrantyEnds ?? row.returnedAt),
+          date: paperDate(row.warrantyEnds ?? row.returnedAt),
         })
       : tn(storeName === null ? 'repair.followUp.checkIn' : 'repair.followUp.checkInAt', {
           ...values,
