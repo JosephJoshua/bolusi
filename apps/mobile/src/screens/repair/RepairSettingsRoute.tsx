@@ -1,6 +1,7 @@
 /**
  * The repair settings reached from Settings: the intake lists (`intakeOptions` route), the
  * cancellation fees (`cancelFees`), when a phone left in the store is flagged (`uncollectedDays`),
+ * which repairs each technician does (`technicianSkills`),
  * what the slips print (`printSettings`), this phone's paper (`printPaper`, anyone who prints),
  * its Bluetooth receipt printer (`receiptPrinter`),
  * the main owner's search words (`searchWords`), and "Mulai menggunakan Bolusi" (`openingKit`, opened
@@ -15,6 +16,7 @@ import {
   PaperScreen,
   PrintSettingsScreen,
   RepairRuntimeProvider,
+  TechnicianSkillsScreen,
   UncollectedDaysScreen,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
@@ -29,6 +31,7 @@ export type RepairSettingsPage =
   | 'intakeOptions'
   | 'cancelFees'
   | 'uncollectedDays'
+  | 'technicianSkills'
   | 'printSettings'
   | 'printPaper'
   | 'receiptPrinter'
@@ -78,6 +81,12 @@ export function RepairSettingsRoute({
         />
       ) : page === 'uncollectedDays' ? (
         <UncollectedDaysScreen
+          chrome={{ syncChip, avatar: null }}
+          onClose={onClose}
+          onRegisterDiscardGuard={registerDiscardGuard}
+        />
+      ) : page === 'technicianSkills' ? (
+        <TechnicianSkillsScreen
           chrome={{ syncChip, avatar: null }}
           onClose={onClose}
           onRegisterDiscardGuard={registerDiscardGuard}

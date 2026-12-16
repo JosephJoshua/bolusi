@@ -20,6 +20,7 @@ import {
   SecretField,
   Skeleton,
   Segmented,
+  Switch,
   TextArea,
   TextField,
   ChipGrid,
@@ -78,7 +79,9 @@ import {
   PRICE_KIND_KEY,
   optionLabel,
   readyLabel,
+  technicianFacts,
 } from '../labels.js';
+import { useIntakeQueue } from '../intake-queue.js';
 import {
   useIntakeOptionSettings,
   usePaymentAccounts,
@@ -442,6 +445,7 @@ export function IntakePage({
                   draft={draft}
                   update={update}
                   options={options}
+                  now={now()}
                   kinds={priceKinds(runtime.hasPermission(REPAIR_PERMISSION.discount))}
                   lineError={problemText('incompleteLine')}
                   totalError={
@@ -1342,10 +1346,13 @@ function PriceFields({
   accounts,
   referenceError,
   listed,
+  now,
 }: {
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
   readonly options: IntakeOptionLists;
+  /** The screen's clock: who is at work today, for the suggested technician. */
+  readonly now: number;
   readonly kinds: readonly PriceKind[];
   /** The list's price for each picked repair it prices, by a line's `listed`. */
   readonly listed: ReadonlyMap<string, ListedLine>;
@@ -1528,7 +1535,62 @@ function PriceFields({
           testId="repair.desk.intake.ready"
         />
       </div>
+      <QueueFields draft={draft} update={update} options={options} now={now} />
     </div>
+  );
+}
+
+/**
+ * Whether the customer waits in the store, and who gets the work: the counter picks, the one who
+ * suits it best is named under the choice.
+ */
+function QueueFields({
+  draft,
+  update,
+  options,
+  now,
+}: {
+  readonly draft: IntakeDraft;
+  readonly update: (patch: Partial<IntakeDraft>) => void;
+  readonly options: IntakeOptionLists;
+  readonly now: number;
+}): React.JSX.Element {
+  const queue = useIntakeQueue(draft, options, update, now);
+  return (
+    <>
+      <Switch
+        label={tn('repair.intake.waiting')}
+        caption={tn('repair.intake.waitingHint')}
+        checked={draft.waiting}
+        onChange={queue.setWaiting}
+        testId="repair.desk.intake.waiting"
+      />
+      {queue.assigns ? (
+        <div>
+          <p className="mb-2 text-small font-semibold text-text">
+            {tn('repair.ticket.technician')}
+          </p>
+          <Segmented
+            label={tn('repair.ticket.technician')}
+            options={queue.options}
+            value={queue.technician}
+            onChange={queue.pickTechnician}
+            testId="repair.desk.intake.technician"
+          />
+          {queue.suggested === null ? null : (
+            <p
+              className="mt-2 text-small text-text-muted"
+              data-testid="repair.desk.intake.suggested"
+            >
+              {tn('repair.intake.suggested', {
+                name: queue.suggested.name,
+                facts: technicianFacts(queue.suggested),
+              })}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </>
   );
 }
 

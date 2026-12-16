@@ -4,7 +4,12 @@
 //
 // Only the record's own facts live here. Who may take a step (permissions, limits, the holder) and
 // what lives in other records (photos, the ledger, approvals) stay with the rule and the abilities.
-import { HANDOVER_UNDO_WINDOW_MS, type DeviceLocation, type RepairOutcome } from './constants.js';
+import {
+  HANDOVER_UNDO_WINDOW_MS,
+  IN_PROGRESS_OUTCOMES,
+  type DeviceLocation,
+  type RepairOutcome,
+} from './constants.js';
 import type { RepairRefusal } from './rules.js';
 
 /** Where a servisan stands: what happened to the repair and where the phone is. */
@@ -28,6 +33,8 @@ interface HandedOver {
 
 /** A step and the facts beyond its standing that decide it. */
 export interface TicketStepFacts {
+  /** Ditunggu di toko: the customer waits for the phone while it is worked on. */
+  readonly waiting: TicketStanding;
   /** Ambil: take it to work on. */
   readonly claim: TicketStanding;
   /** Ganti teknisi. */
@@ -161,6 +168,8 @@ const STARTABLE: readonly RepairOutcome[] = ['received', 'waiting_for_parts', 'r
 const GUARDS: {
   readonly [S in TicketStepName]: (facts: TicketStepFacts[S]) => StepRefusal | null;
 } = {
+  // A finished phone waits for its customer by the not-collected clock, not the queue.
+  waiting: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
   claim: open,
   assign: open,
   start: (t) => openIn(t, STARTABLE),

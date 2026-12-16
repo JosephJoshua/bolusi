@@ -102,6 +102,8 @@ import {
   type TicketAction,
   type TicketStep,
   repairedDoneKey,
+  waitingFact,
+  customerWaits,
 } from '../flows.js';
 import { useTicketPage, waitingCancel, waitingKinds } from '../ticket-page.js';
 import { flaggedMissing } from '../phone-check.js';
@@ -238,6 +240,7 @@ export function TicketDetail({
     changed,
     runInPlace,
     markFound,
+    setWaiting,
   } = useTicketPage(ticketId, 'ticket');
   const [step, setStep] = useState<Step>(() =>
     answerRequestId !== undefined
@@ -443,8 +446,10 @@ export function TicketDetail({
     case 'assign':
       return (
         <AssignStep
+          now={now()}
           {...stepProps}
           currentTechnicianId={ticket?.technicianId ?? null}
+          repairTypes={(ticket?.repairTypes ?? []).map((type) => type.item)}
           onDone={() => {
             closeStep();
             changed(tn('repair.done.assigned'), 'repair.technician_assigned');
@@ -965,6 +970,7 @@ export function TicketDetail({
           testID={`${testID}.action.${action}`}
         />
       ) : null;
+    const wait = waitingFact(row, can.intake);
     // Who told the customer their phone waits, and when: so nobody messages them twice in a day.
     const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
     // The counter and owners call the customer about a phone left too long; technicians need not.
@@ -994,6 +1000,14 @@ export function TicketDetail({
                     onPressRejected={onOpenSyncStatus}
                     testID={`${testID}.sync`}
                   />
+                  {customerWaits(row) ? (
+                    <Chip
+                      label={tn('repair.board.waiting')}
+                      icon="customer"
+                      tone="warning"
+                      testID={`${testID}.waiting`}
+                    />
+                  ) : null}
                   {cancelAsked === undefined ? null : (
                     <Chip
                       label={tn('repair.approval.cancelWaiting')}
@@ -1091,6 +1105,27 @@ export function TicketDetail({
                       value={row.technicianName ?? tn('repair.ticket.unassigned')}
                       action={contextual('assign')}
                       testID={`${testID}.technician`}
+                      wide
+                    />
+                  )}
+                  {wait === null ? null : (
+                    <Fact
+                      label={tn('repair.ticket.customer')}
+                      value={tn(wait.waiting ? 'repair.ticket.waits' : 'repair.ticket.comesBack')}
+                      action={
+                        wait.canChange ? (
+                          <TextButton
+                            label={t('core.action.edit')}
+                            accessibilityLabel={tn(
+                              wait.waiting ? 'repair.ticket.markLeft' : 'repair.ticket.markWaits',
+                            )}
+                            onPress={() => setWaiting(!wait.waiting)}
+                            disabled={runner.busy}
+                            testID={`${testID}.waiting.change`}
+                          />
+                        ) : undefined
+                      }
+                      testID={`${testID}.waiting`}
                       wide
                     />
                   )}

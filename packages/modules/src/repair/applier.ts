@@ -39,6 +39,7 @@ import {
   REPAIR_PRICE_COST_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
+  REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
@@ -278,6 +279,34 @@ export const repairStoreLateTable: ProjectionTableManifest = {
   primaryKey: ['store_id'],
   entityType: REPAIR_STORE_LATE_ENTITY,
   entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const repairStoreSkillsTable: ProjectionTableManifest = {
+  columns: {
+    store_id: 'text',
+    tenant_id: 'text',
+    skills_json: 'text',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['store_id'],
+  entityType: REPAIR_STORE_SKILLS_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const repairTicketWaitingTable: ProjectionTableManifest = {
+  columns: {
+    ticket_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    since: 'integer',
+    set_by: 'text',
+  },
+  primaryKey: ['ticket_id'],
+  entityType: REPAIR_TICKET_ENTITY,
+  entityIdColumn: 'ticket_id',
   projectionVersion: 1,
 };
 
@@ -1984,6 +2013,50 @@ export const storeLateDaysChangedApplier: ProjectionApplier<RepairDatabase> = as
     .insertInto('repairStoreLate')
     .values({ storeId, tenantId: op.tenantId, ...values })
     .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
+    .execute();
+};
+
+export const storeSkillsChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const storeId = storeIdOf(op);
+  if (op.entityId !== storeId) return;
+  const { technicians } = payloadOf<{ technicians: readonly object[] }>(op);
+  const values = {
+    skillsJson: canonicalJson(technicians),
+    updatedBy: op.userId,
+    updatedAt: op.timestamp,
+  };
+  await db
+    .insertInto('repairStoreSkills')
+    .values({ storeId, tenantId: op.tenantId, ...values })
+    .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
+    .execute();
+};
+
+/**
+ * The customer waits in the store, or no longer does. Waiting keeps the time it was first said, so
+ * saying it again does not send the servisan back in the queue.
+ */
+export const customerWaitingSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { waiting } = payloadOf<{ waiting: boolean }>(op);
+  await recordEvent(db, op, { waiting });
+  if (!waiting) {
+    await db
+      .deleteFrom('repairTicketWaiting')
+      .where('ticketId', '=', op.entityId)
+      .where('tenantId', '=', op.tenantId)
+      .execute();
+    return;
+  }
+  await db
+    .insertInto('repairTicketWaiting')
+    .values({
+      ticketId: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeIdOf(op),
+      since: op.timestamp,
+      setBy: op.userId,
+    })
+    .onConflict((oc) => oc.column('ticketId').doNothing())
     .execute();
 };
 

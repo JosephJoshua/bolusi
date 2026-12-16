@@ -13,6 +13,8 @@ import {
   repairStoreIntakeOptionsTable,
   repairStorePrintSettingsTable,
   repairStoreLateTable,
+  repairStoreSkillsTable,
+  repairTicketWaitingTable,
   repairStoreUncollectedTable,
   repairPhoneCheckItemsTable,
   repairPhoneChecksTable,
@@ -27,6 +29,10 @@ import {
   applyProposalInput,
   assignTechnicianHandler,
   assignTechnicianInput,
+  setCustomerWaitingHandler,
+  setCustomerWaitingInput,
+  setTechnicianSkillsHandler,
+  setTechnicianSkillsInput,
   cancelTicketHandler,
   cancelTicketInput,
   changeCancelFeeHandler,
@@ -138,6 +144,7 @@ import {
   searchTicketsQuery,
   ticketBrandsQuery,
   lateDaysQuery,
+  technicianSkillsQuery,
   uncollectedDaysQuery,
   reminderSettingsQuery,
 } from './queries.js';
@@ -174,6 +181,8 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.phoneCheckItems]: repairPhoneCheckItemsTable,
       [REPAIR_TABLE.storeReminders]: repairStoreRemindersTable,
       [REPAIR_TABLE.storeLate]: repairStoreLateTable,
+      [REPAIR_TABLE.storeSkills]: repairStoreSkillsTable,
+      [REPAIR_TABLE.waiting]: repairTicketWaitingTable,
     },
   },
 
@@ -258,6 +267,11 @@ export const repairModuleManifest = {
       isDangerous: true,
       decision: true,
       description: "Can fix a customer's name or phone number, whatever servisan they have.",
+    },
+    [REPAIR_PERMISSION.setSkills]: {
+      scope: 'store',
+      isDangerous: false,
+      description: 'Can choose which kinds of repair each technician at the store takes.',
     },
     [REPAIR_PERMISSION.setPrintSettings]: {
       scope: 'store',
@@ -516,6 +530,16 @@ export const repairModuleManifest = {
       input: recordReminderInput,
       handler: recordReminderHandler,
     },
+    setTechnicianSkills: {
+      permission: REPAIR_PERMISSION.setSkills,
+      input: setTechnicianSkillsInput,
+      handler: setTechnicianSkillsHandler,
+    },
+    setCustomerWaiting: {
+      permission: REPAIR_PERMISSION.intake,
+      input: setCustomerWaitingInput,
+      handler: setCustomerWaitingHandler,
+    },
   },
 
   queries: {
@@ -547,6 +571,7 @@ export const repairModuleManifest = {
     reminderSettings: reminderSettingsQuery,
     listFollowUps: listFollowUpsQuery,
     lateDays: lateDaysQuery,
+    technicianSkills: technicianSkillsQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;
 

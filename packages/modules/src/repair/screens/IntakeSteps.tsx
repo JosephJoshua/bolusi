@@ -10,6 +10,7 @@ import {
   PatternLock,
   PhotoSlot,
   SegmentedControl,
+  SwitchRow,
   TextButton,
   InlineAction,
   TextInput,
@@ -41,7 +42,9 @@ import {
   optionLabel,
   pickedRepairTypeLabel,
   readyLabel,
+  technicianFacts,
 } from '../labels.js';
+import { useIntakeQueue } from '../intake-queue.js';
 import {
   INTAKE_STEPS,
   capturedThumbnailRef,
@@ -834,8 +837,11 @@ export function PriceStep({
   accounts,
   referenceError,
   listed,
+  now,
   testID,
 }: StepProps & {
+  /** The screen's clock: who is at work today, for the suggested technician. */
+  readonly now: number;
   /** The list's price for each picked repair it prices, by a line's `listed`. */
   readonly listed: ReadonlyMap<string, ListedLine>;
   readonly lineError: string | undefined;
@@ -1004,7 +1010,56 @@ export function PriceStep({
           testID={`${testID}.ready`}
         />
       </Section>
+      <QueueChoices draft={draft} update={update} options={options} now={now} testID={testID} />
     </View>
+  );
+}
+
+/**
+ * Whether the customer waits in the store, and who gets the work: the counter picks, the one who
+ * suits it best is named under the choice.
+ */
+function QueueChoices({
+  draft,
+  update,
+  options,
+  now,
+  testID,
+}: Pick<StepProps, 'draft' | 'update' | 'options' | 'testID'> & {
+  readonly now: number;
+}): React.JSX.Element {
+  const queue = useIntakeQueue(draft, options, update, now);
+  return (
+    <>
+      <View style={repairStyles.gap}>
+        <SwitchRow
+          label={tn('repair.intake.waiting')}
+          caption={tn('repair.intake.waitingHint')}
+          value={draft.waiting}
+          onValueChange={queue.setWaiting}
+          testID={`${testID}.waiting`}
+        />
+      </View>
+      {queue.assigns ? (
+        <Section title={tn('repair.ticket.technician')}>
+          <SegmentedControl
+            options={queue.options}
+            value={queue.technician}
+            onChange={queue.pickTechnician}
+            size="compact"
+            testID={`${testID}.technician`}
+          />
+          {queue.suggested === null ? null : (
+            <Text style={repairStyles.muted} testID={`${testID}.suggested`}>
+              {tn('repair.intake.suggested', {
+                name: queue.suggested.name,
+                facts: technicianFacts(queue.suggested),
+              })}
+            </Text>
+          )}
+        </Section>
+      ) : null}
+    </>
   );
 }
 
