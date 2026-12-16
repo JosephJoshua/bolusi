@@ -2,7 +2,14 @@
 // write to (product-scope.md, "Internal chat"). The server decides for real (chat/service.ts);
 // these keep the phone and the PC from offering what it would refuse.
 import { t } from '@bolusi/i18n';
-import { CHAT_EDIT_WINDOW_MS, type ChatConversation, type ChatPerson } from '@bolusi/schemas';
+import {
+  chatMessageStage,
+  chatMessageSteps,
+  type ChatConversation,
+  type ChatMessageStage,
+  type ChatMessageStep,
+  type ChatPerson,
+} from '@bolusi/schemas';
 
 import { initialsOf } from '../switcher/model.js';
 
@@ -10,21 +17,24 @@ import type { ChatState } from './state.js';
 import type { ChatLine } from './view.js';
 
 /** What a held message offers, in the order the menu shows it. */
-export type ChatLineAction = 'reply' | 'copy' | 'edit' | 'history' | 'delete' | 'retry' | 'discard';
+export type ChatLineAction = ChatMessageStep;
+
+/** The stage of a line the device holds (schemas chat-machine.ts). */
+export function lineStage(line: ChatLine): ChatMessageStage {
+  return chatMessageStage({
+    note: line.event !== null,
+    deleted: line.deleted,
+    taken: line.seq !== null,
+    refused: line.refused !== null,
+  });
+}
 
 export function lineActions(line: ChatLine, now: number): readonly ChatLineAction[] {
-  if (line.event !== null || line.deleted) return [];
-  // Not with the server yet: it can be sent again once refused, or dropped.
-  if (line.seq === null) {
-    return [...(line.refused === null ? [] : (['retry'] as const)), 'copy', 'discard'];
-  }
-  return [
-    'reply',
-    'copy',
-    ...(line.mine && now - line.sentAt < CHAT_EDIT_WINDOW_MS ? (['edit'] as const) : []),
-    ...(line.edited ? (['history'] as const) : []),
-    ...(line.mine ? (['delete'] as const) : []),
-  ];
+  return chatMessageSteps(lineStage(line), {
+    mine: line.mine,
+    edited: line.edited,
+    age: now - line.sentAt,
+  });
 }
 
 /** Whether the person runs this group: they rename it and take people out. */

@@ -8,7 +8,8 @@
 //   - Nothing is ever removed: an edit or a delete keeps the earlier text (`chat_message_versions`).
 import type { TenantDb } from '@bolusi/db-server';
 import {
-  CHAT_EDIT_WINDOW_MS,
+  chatMessageStage,
+  chatMessageStep,
   CHAT_GROUP_MEMBERS_MAX,
   CHAT_OPENING_PAGE,
   CHAT_PAGE_MAX,
@@ -528,24 +529,37 @@ async function applyChange(
     case 'message.delete': {
       const message = await db
         .selectFrom('chatMessages')
-        .select(['id', 'conversationId', 'authorId', 'body', 'event', 'receivedAt', 'deletedAt'])
+        .select([
+          'id',
+          'conversationId',
+          'authorId',
+          'body',
+          'event',
+          'receivedAt',
+          'editedAt',
+          'deletedAt',
+        ])
         .where('id', '=', change.messageId)
         .executeTakeFirst();
       if (message === undefined) throw new Refused('notFound');
       await mustRead(db, actor, message.conversationId);
-      if (message.authorId !== actor.userId || message.event !== null) {
-        throw new Refused('notAllowed');
-      }
-      if (message.deletedAt !== null) {
-        if (change.type === 'message.delete') return;
-        throw new Refused('deleted');
-      }
-      if (change.type === 'message.edit') {
-        if (message.body === change.body) return;
-        if (now - Number(message.receivedAt) > CHAT_EDIT_WINDOW_MS) {
-          throw new Refused('editWindowClosed');
-        }
-      }
+      const mine = message.authorId === actor.userId;
+      const stage = chatMessageStage({
+        note: message.event !== null,
+        deleted: message.deletedAt !== null,
+        taken: true,
+        refused: false,
+      });
+      // Sent twice, a change that already happened is not refused.
+      const done =
+        change.type === 'message.delete' ? stage === 'deleted' : message.body === change.body;
+      if (mine && stage !== 'note' && done) return;
+      const refusal = chatMessageStep(stage, change.type === 'message.edit' ? 'edit' : 'delete', {
+        mine,
+        edited: message.editedAt !== null,
+        age: now - Number(message.receivedAt),
+      });
+      if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
       await db
         .insertInto('chatMessageVersions')
         .values({
