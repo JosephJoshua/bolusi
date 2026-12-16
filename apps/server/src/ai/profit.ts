@@ -637,7 +637,7 @@ export async function heldParts(
 /**
  * What the stores owed suppliers just before `beforeMs` for parts already counted in whose bill was
  * not recorded yet: each delivery's pieces past what the order's standing bills billed by then, at
- * the worth they added to the stock (their typed price, or the average they came in at). Bills pay
+ * what they cost (their typed price, or the average they came in at). Bills pay
  * an order's earliest deliveries first. Neraca holds it as Utang, so goods bought on credit never
  * read as the owner's until the nota comes.
  */
@@ -699,7 +699,11 @@ export async function unbilledDeliveries(
     const qty = Number(row.qty);
     const pieces = Math.min(left, qty);
     unbilled.set(k, left - pieces);
-    const worth = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
+    // What the delivery cost: what it added to the stock, less what it re-priced of pieces taken
+    // below zero before it came (`CostFold.repriced`, which Laba rugi counts).
+    const fold = folds.get(row.storeId)?.get(row.itemId)?.fold;
+    const added = fold?.moved.get(row.id) ?? null;
+    const worth = added === null ? null : added - (fold?.repriced.get(row.id) ?? 0);
     if (worth !== null) owed += pieces === qty ? worth : shareOf(worth, pieces, qty);
   }
   return owed;

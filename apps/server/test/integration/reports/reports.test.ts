@@ -1800,6 +1800,105 @@ test('Neraca holds money paid to a supplier ahead of their bills as Harta', asyn
   ]);
 });
 
+test('parts used below zero cost what the next delivery cost, in Laba rugi and in what it owes', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Baterai Oppo A58');
+  const by = p.ownerUserId;
+  // Twelve used from ten on the shelf: two below zero, at the average then, 100.000.
+  await moved(
+    p.tenantId,
+    storeA,
+    by,
+    itemId,
+    'taken',
+    12,
+    NOV15 - DAY,
+    'repair_ticket',
+    uuidv7(NOV15),
+  );
+  // Then three come in at 103.000 each, their bill not entered yet.
+  const supplierId = uuidv7(OCT15 + 7);
+  await h.idb.db
+    .insertInto('purchasingSuppliers')
+    .values({
+      id: supplierId,
+      tenantId: p.tenantId,
+      name: 'Jaya Cell',
+      archived: 0,
+      createdAt: String(OCT15),
+      createdBy: by,
+      updatedAt: String(OCT15),
+      updatedBy: by,
+    })
+    .execute();
+  const orderId = uuidv7(NOV15 - 2 * DAY);
+  await h.idb.db
+    .insertInto('purchasingOrders')
+    .values({
+      id: orderId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      supplierId,
+      orderNumber: 'PO-1',
+      status: 'ordered',
+      createdAt: String(NOV15 - 2 * DAY),
+      createdBy: by,
+      updatedAt: String(NOV15 - 2 * DAY),
+    })
+    .execute();
+  const receiptId = uuidv7(NOV15);
+  await h.idb.db
+    .insertInto('purchasingReceipts')
+    .values({
+      id: receiptId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      orderId,
+      at: String(NOV15),
+      userId: by,
+    })
+    .execute();
+  const movementId = uuidv7(NOV15 + 1);
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: movementId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'received',
+      qty: 3,
+      at: String(NOV15),
+      userId: by,
+      useKind: 'purchase_receipt',
+      useId: receiptId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryCosts')
+    .values({
+      movementId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      unitCost: '103000',
+      userId: by,
+      at: String(NOV15),
+    })
+    .execute();
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const [assets, debts, equity] = (await report(by, { report: 'balance', ...november })).body
+    .tables;
+  expect(assets!.rows.find((row) => row.term === 'asset.stock')?.values[0]).toBe(103_000);
+  // The store owes the delivery's price, not what it added to a shelf that was below zero.
+  expect(debts!.rows.find((row) => row.term === 'debt.unbilled')?.values[0]).toBe(309_000);
+  // The two used below zero cost 3.000 more each than they were counted at.
+  const profit = (await report(by, { report: 'profit', ...november })).body.tables[0];
+  expect(profit?.total?.values[0]).toBe(-1_206_000);
+  expect(equity!.total).toMatchObject({ values: [-206_000], before: [1_000_000] });
+});
+
 test('Neraca owes parts counted in before their bill at what they added, then the bill', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, report } = await setup();
