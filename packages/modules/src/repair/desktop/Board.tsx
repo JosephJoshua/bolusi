@@ -20,7 +20,16 @@ import {
   listPaneGrid,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { ClipboardList, CloudOff, ListChecks, Plus, TriangleAlert } from 'lucide-react';
+import {
+  ClipboardList,
+  CloudOff,
+  Hand,
+  ListChecks,
+  Plus,
+  TriangleAlert,
+  UserRound,
+  UsersRound,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChoiceFacet, DayFacet, TableFrame } from '../../screen-kit/desktop/table.js';
@@ -53,6 +62,7 @@ import {
   lateBefore,
   OVERDUE_KEY,
   overdue,
+  customerWaits,
   uncollectedBefore,
   boardReminderStep,
   type Overdue,
@@ -67,6 +77,8 @@ import { SEARCH_TICKETS_MAX, type PhoneCheckRow, type TicketSummaryRow } from '.
 import { tn } from '../i18n.js';
 import { reminderNthLine, statusLabel } from '../labels.js';
 import { readApprovals, useRepairQuery, useRepairRuntime, type RepairRuntime } from '../runtime.js';
+import { useNextTicket } from '../queue-hooks.js';
+import { TechnicianWorkDialog } from './TechnicianWork.js';
 import { ticketSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import type { ReminderStep } from '../reminders.js';
@@ -186,6 +198,8 @@ export function RepairBoardPage({
 }: RepairBoardPageProps): React.JSX.Element {
   const runtime = useRepairRuntime();
   const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
+  const next = useNextTicket(onSelectTicket);
+  const [teamOpen, setTeamOpen] = useState(false);
   const state = filters ?? boardFilters(can);
   const { view, text, facets, sort, page, pageSize } = state;
   /** Any change but a page turn starts again from the first page. */
@@ -528,26 +542,59 @@ export function RepairBoardPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="repair.desk.board">
+      {teamOpen ? (
+        <TechnicianWorkDialog
+          now={clock()}
+          onShowTechnician={(userId) =>
+            update({ view: 'active', text: '', facets: { ...NO_FACETS, technicians: [userId] } })
+          }
+          onShowUnassigned={() => update({ view: 'unassigned', text: '', facets: NO_FACETS })}
+          onClose={() => setTeamOpen(false)}
+        />
+      ) : null}
       <PageHeader
         title={tn('repair.board.title')}
         actions={
-          can.intake ? (
-            <Button
-              label={tn(
-                waitingDraft === 'claim'
-                  ? 'repair.action.resumeClaim'
-                  : waitingDraft === 'intake'
-                    ? 'repair.action.resumeIntake'
-                    : 'repair.action.newIntake',
-              )}
-              // One filled button on screen: an open servisan has its own next step.
-              variant={selectedTicketId === null ? 'primary' : 'secondary'}
-              icon={Plus}
-              shortcut="F2"
-              onClick={onNewIntake}
-              data-testid="repair.desk.board.newIntake"
-            />
-          ) : undefined
+          <>
+            {can.assign ? (
+              <Button
+                label={tn('repair.team.title')}
+                variant="secondary"
+                icon={UsersRound}
+                onClick={() => setTeamOpen(true)}
+                data-testid="repair.desk.board.team"
+              />
+            ) : null}
+            {next.next === null ||
+            (can.intake && view !== 'mine' && view !== 'unassigned') ? null : (
+              // "Ambil servisan berikutnya": the technician's own next job, on their work lists.
+              <Button
+                label={tn('repair.queue.takeNext')}
+                variant={can.intake || selectedTicketId !== null ? 'secondary' : 'primary'}
+                icon={Hand}
+                onClick={next.take}
+                busy={next.runner.busy}
+                data-testid="repair.desk.board.takeNext"
+              />
+            )}
+            {can.intake ? (
+              <Button
+                label={tn(
+                  waitingDraft === 'claim'
+                    ? 'repair.action.resumeClaim'
+                    : waitingDraft === 'intake'
+                      ? 'repair.action.resumeIntake'
+                      : 'repair.action.newIntake',
+                )}
+                // One filled button on screen: an open servisan has its own next step.
+                variant={selectedTicketId === null ? 'primary' : 'secondary'}
+                icon={Plus}
+                shortcut="F2"
+                onClick={onNewIntake}
+                data-testid="repair.desk.board.newIntake"
+              />
+            ) : null}
+          </>
         }
       >
         <SearchField
@@ -704,6 +751,7 @@ export function RepairBoardPage({
             {assigningMany ? (
               <AssignManyDialog
                 tickets={tickedRows}
+                now={clock()}
                 onClose={() => setAssigningMany(false)}
                 onDone={(outcome) => {
                   setAssigningMany(false);
@@ -887,6 +935,15 @@ function boardColumns({
             >
               <TriangleAlert size={14} aria-hidden />
               {warning}
+            </span>
+          ) : customerWaits(row) ? (
+            // The customer waits in the store: this goes first.
+            <span
+              className="flex items-center gap-1 text-small font-semibold text-warning"
+              data-testid="repair.desk.board.waiting"
+            >
+              <UserRound size={14} aria-hidden />
+              {tn('repair.board.waiting')}
             </span>
           ) : due !== null ? (
             <span className="text-small text-text-muted" data-testid="repair.desk.board.due">

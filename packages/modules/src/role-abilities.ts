@@ -63,6 +63,8 @@ export const ROLE_ABILITY_GROUPS = [
       // A store price replaces the list's and lowers the floor an intake is held to, so it is its
       // own risky switch, kept off every preset (owner decision 2026-12-01).
       { id: 'repairStorePrices', permissionIds: [R.setStorePrices], requires: ['repairView'] },
+      // "Keahlian teknisi": which repairs each technician takes, for the queue (Joseph 2026-12-16).
+      { id: 'repairSkills', permissionIds: [R.setSkills], requires: ['repairView'] },
     ],
   },
   {
@@ -211,6 +213,7 @@ export const PRESET_ROLE_ABILITIES = {
     'repairCancel',
     'repairDownPayment',
     'repairWarranty',
+    'repairSkills',
     'stockView',
     'stockUse',
     'stockCount',

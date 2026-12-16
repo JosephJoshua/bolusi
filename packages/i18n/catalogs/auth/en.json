@@ -476,6 +476,8 @@
       "repairSettingsHint": "Form options, cancel fees, printing and uncollected phones",
       "repairStorePrices": "Store prices",
       "repairStorePricesHint": "This store’s own prices in the price list",
+      "repairSkills": "Technician skills",
+      "repairSkillsHint": "Which repairs each technician takes",
       "moneyView": "See cash",
       "moneyViewHint": "Cash balance and payment history",
       "moneyReceive": "Take payments",

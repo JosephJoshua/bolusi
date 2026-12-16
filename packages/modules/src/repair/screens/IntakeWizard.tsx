@@ -438,6 +438,7 @@ export function IntakeWizard({
             update={update}
             options={options}
             listed={quote.listed}
+            now={now()}
             lineError={problemText('incompleteLine')}
             accounts={accounts}
             referenceError={problemText('downPaymentReference')}

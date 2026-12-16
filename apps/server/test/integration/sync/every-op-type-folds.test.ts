@@ -1134,6 +1134,12 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { days: 5 },
     },
     {
+      type: 'repair.store_skills_changed',
+      entityType: 'repair_store_skills',
+      entityId: world.storeId,
+      payload: { technicians: [{ userId: world.userId, repairTypes: ['battery', 'screen'] }] },
+    },
+    {
       type: 'repair.store_reminders_changed',
       entityType: 'repair_store_reminders',
       entityId: world.storeId,
@@ -1308,6 +1314,7 @@ function journey(world: ChainWorld): OpSpec[] {
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
     { ...onTicket('repair.marked_repaired', { note: '' }), schemaVersion: 2 },
     onTicket('repair.pickup_reminded', {}),
+    onTicket('repair.customer_waiting_set', { waiting: true }),
     onTicket('repair.ticket_details_corrected', {
       device: { brand: 'Samsung', model: 'Galaxy A15', color: 'Hitam', imei: null },
       reason: 'Salah ketik',

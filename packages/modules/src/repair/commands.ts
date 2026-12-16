@@ -20,6 +20,7 @@ import {
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
   REPAIR_STORE_REMINDERS_ENTITY,
+  REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
@@ -54,6 +55,7 @@ import {
   zOptionId,
   zRecordedOption,
   storeLateDaysChangedPayload,
+  storeSkillsChangedPayload,
   storeRemindersChangedPayload,
 } from './operations.js';
 import {
@@ -67,6 +69,7 @@ import {
   searchCustomersQuery,
   standardCancelFee,
   lateDaysQuery,
+  technicianSkillsQuery,
   uncollectedDaysQuery,
   reminderSettingsQuery,
   type CancelFees,
@@ -334,6 +337,10 @@ export const openTicketInput = z
     downPaymentAccount: zAccountRef.default(CASH_ACCOUNT),
     /** An EDC approval code, or a transfer's reference. */
     downPaymentReference: zReference,
+    /** The customer waits in the store for the phone, so the work goes first in the queue. */
+    waiting: z.boolean().default(false),
+    /** The technician the counter gives the work to; null leaves it for a technician to take. */
+    technicianId: z.uuid().nullable().default(null),
   })
   .strict();
 export type OpenTicketInput = z.input<typeof openTicketInput>;
@@ -424,6 +431,16 @@ export async function openTicketHandler(
     }),
     ticketOp(ctx, ticketId, REPAIR_OP.statusLinkMade, statusLinkFor(ctx, ticketId)),
   );
+  if (input.waiting) {
+    ops.push(ticketOp(ctx, ticketId, REPAIR_OP.customerWaitingSet, { waiting: true }));
+  }
+  if (input.technicianId !== null) {
+    ops.push(
+      ticketOp(ctx, ticketId, REPAIR_OP.technicianAssigned, {
+        technicianId: input.technicianId,
+      }),
+    );
+  }
   if (input.downPayment > 0) {
     const total = input.quoteLines.reduce((sum, line) => sum + line.amount, 0);
     checkDownPayment(input.downPayment, total);
@@ -912,6 +929,66 @@ export async function setLateDaysHandler(
       }),
     ],
     result: { days: input.days },
+  };
+}
+
+export const setTechnicianSkillsInput = storeSkillsChangedPayload;
+export type SetTechnicianSkillsInput = z.input<typeof setTechnicianSkillsInput>;
+
+/**
+ * Set which repair types each of this store's technicians takes. A technician left out takes every
+ * repair; the list is kept in a fixed order so the same choice never records a change.
+ */
+export async function setTechnicianSkillsHandler(
+  input: z.output<typeof setTechnicianSkillsInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ technicians: number }>> {
+  if (ctx.storeId === null) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'technicians', issue: 'this device has no store' },
+      'a store-less device cannot set which repairs its technicians take',
+    );
+  }
+  const technicians = sortedSkills(input.technicians);
+  const current = sortedSkills((await ctx.query(technicianSkillsQuery, {})).rows);
+  if (JSON.stringify(current) === JSON.stringify(technicians)) throw nothingChanged('technicians');
+  return {
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.storeSkillsChanged,
+        entityType: REPAIR_STORE_SKILLS_ENTITY,
+        entityId: ctx.storeId,
+        payload: { technicians },
+      }),
+    ],
+    result: { technicians: technicians.length },
+  };
+}
+
+function sortedSkills(
+  rows: readonly { readonly userId: string; readonly repairTypes: readonly string[] }[],
+): { userId: string; repairTypes: string[] }[] {
+  return rows
+    .map((row) => ({ userId: row.userId, repairTypes: [...row.repairTypes].sort() }))
+    .sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
+}
+
+export const setCustomerWaitingInput = z
+  .object({ ticketId: z.string().min(1), waiting: z.boolean() })
+  .strict();
+export type SetCustomerWaitingInput = z.input<typeof setCustomerWaitingInput>;
+
+/** The customer waits in the store for the phone, or has left and comes back for it later. */
+export async function setCustomerWaitingHandler(
+  input: z.output<typeof setCustomerWaitingInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  if (ticket.waiting === input.waiting) throw nothingChanged('waiting');
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.customerWaitingSet, { waiting: input.waiting })],
+    result: { ticketId: ticket.id },
   };
 }
 
