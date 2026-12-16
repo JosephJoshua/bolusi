@@ -1574,6 +1574,8 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 3,
     },
     onTicket('repair.review_asked', {}),
+    onTicket('repair.warranty_reminded', {}),
+    onTicket('repair.check_in_asked', {}),
     // pay: commission on at the store, a colleague's salary, a kasbon, a month's pay taken back,
     // each with its money side in Kas
     {

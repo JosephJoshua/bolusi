@@ -132,6 +132,12 @@ export interface OutgoingPush {
   readonly to: string;
   readonly deviceId: string;
   readonly push: ComposedPush;
+  /** A browser's subscription (web-push.ts): the push goes to its push service, not to Expo. */
+  readonly web?: {
+    readonly endpoint: string;
+    readonly p256dh: string;
+    readonly auth: string;
+  };
 }
 
 // ── The SEC-RT-03 audit schema (api/04-push §4; security-guide §9.2) ─────────────────────────────

@@ -10,6 +10,7 @@ import type { ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { Locale } from '@bolusi/i18n';
 
 import type { ApprovalPinPort, ConfirmingOwner } from '../approval-pin.js';
+import type { BrowserAlerts } from '../browser-push.js';
 
 export interface StaffPinAccess {
   readonly canUnlock: boolean;
@@ -43,6 +44,8 @@ export interface SettingsAccess {
   readonly renameDevice?: ((name: string) => Promise<void>) | undefined;
   /** Switch this PC's language, for anyone signed in; the window follows once it is saved. */
   readonly chooseLocale?: ((locale: Locale) => Promise<void>) | undefined;
+  /** This browser's notifications (the web app); absent on a PC. */
+  readonly browserAlerts?: BrowserAlerts | undefined;
   /** Their approval PIN, for someone who makes owner's or manager's decisions here. */
   readonly approvalPin?:
     | {

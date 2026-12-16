@@ -292,7 +292,10 @@
       "purchases": "Purchases",
       "lastAt": "Last visit",
       "owed": "Unpaid",
-      "deposit": "Deposit"
+      "deposit": "Deposit",
+      "followUp": "Reason",
+      "repair": "Repair",
+      "pickedUp": "Handed over"
     },
     "since": "Since {date}",
     "category": "Price category",
@@ -345,7 +348,10 @@
     "sendBill": "Send bill",
     "showDeposit": "With deposit",
     "noneDeposit": "No customer has a deposit.",
-    "depositShort": "Deposit {amount}"
+    "depositShort": "Deposit {amount}",
+    "showFollowUp": "To contact",
+    "noneFollowUp": "No customers to contact today.",
+    "pickedUp": "Handed over {date}"
   },
   "receipt": {
     "bon": "Bon",
