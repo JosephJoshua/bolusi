@@ -34,15 +34,19 @@ export const timerReceiptScheduler: ReceiptScheduler = {
   },
 };
 
-/** Delete a device's push-token row (§8). Idempotent; no-op if already gone (e.g. revoked). */
+/**
+ * Delete a device's push-token row (§8), or a browser's subscription. Idempotent; no-op if already
+ * gone (e.g. revoked).
+ */
 export async function deleteTokenForDevice(
   forTenant: ForTenant,
   tenantId: string,
   deviceId: string,
 ): Promise<void> {
-  await forTenant(tenantId, (db) =>
-    db.deleteFrom('pushTokens').where('deviceId', '=', deviceId).execute(),
-  );
+  await forTenant(tenantId, async (db) => {
+    await db.deleteFrom('pushTokens').where('deviceId', '=', deviceId).execute();
+    await db.deleteFrom('webPushSubscriptions').where('deviceId', '=', deviceId).execute();
+  });
 }
 
 /** A receipt to poll later: the Expo receipt id and the device it belongs to. */

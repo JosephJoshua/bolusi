@@ -38,3 +38,17 @@ export interface PushTokenRegisterResponse {
  * §11 delegation.
  */
 export const PUSH_REGISTER_PER_DAY = { limit: 30, windowMs: 24 * 60 * 60 * 1000 } as const;
+
+/** `PUT /v1/push/web-subscription` body: a browser's subscription, as `PushSubscription.toJSON()`
+ *  gives its endpoint and keys (base64url). The endpoint must be a browser push service's. */
+export const zWebPushSubscriptionBody = z.strictObject({
+  endpoint: z.url({ protocol: /^https$/ }).max(2048),
+  p256dh: z.string().regex(/^[A-Za-z0-9_-]{86,88}$/),
+  auth: z.string().regex(/^[A-Za-z0-9_-]{22,24}$/),
+});
+export type WebPushSubscriptionBody = z.infer<typeof zWebPushSubscriptionBody>;
+
+/** `GET /v1/push/web-key`: the server's VAPID public key, or null with Web Push off. */
+export interface WebPushKeyResponse {
+  readonly publicKey: string | null;
+}
