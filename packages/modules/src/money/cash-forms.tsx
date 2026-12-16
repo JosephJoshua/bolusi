@@ -1,7 +1,13 @@
 // The cash drawer's own steps, the same on the phone and the PC: counting it, moving money in or
 // out of it, and settling a count that came out different. Each app only draws the form.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
-import { formatDate, formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
+import {
+  formatDayInText,
+  formatDayTime,
+  formatDayTimeInText,
+  formatMoney,
+  keepNumbersWhole,
+} from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useEffect, useRef, useState } from 'react';
 
@@ -294,7 +300,7 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
     amount,
     filled !== null && filled === page?.mediaId,
     Date.now(),
-    { money: formatMoney, date: (day) => formatDate(Date.parse(`${day}T00:00:00Z`)) },
+    { money: formatMoney, date: (day) => formatDayInText(Date.parse(`${day}T00:00:00Z`)) },
   );
   const takeReceipt = (): void => {
     void runner
@@ -478,10 +484,10 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
     /** Who counted and when, the name and the date each kept whole. */
     countedBy:
       counter === null
-        ? keepNumbersWhole(formatDateTime(live.countedAt))
+        ? keepNumbersWhole(formatDayTime(live.countedAt))
         : tm('money.settle.countedBy', {
             name: counter.replace(/ /g, '\u00A0'),
-            time: keepNumbersWhole(formatDateTime(live.countedAt)),
+            time: keepNumbersWhole(formatDayTimeInText(live.countedAt)),
           }),
     /** What still stops settling, said by the disabled button on the phone and the PC. */
     hint: !open ? tm('money.settle.closed') : reason.trim() === '' ? tm('money.settle.hint') : null,

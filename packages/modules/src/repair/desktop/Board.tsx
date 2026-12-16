@@ -4,7 +4,7 @@
 // one queue. Either way the toolbar's filters narrow it, a header sorts it and the footer pages it.
 // Keyboard first: "/" searches, arrows move, Enter moves into the open servisan, Esc closes it, F2
 // starts intake.
-import { formatDate, formatMoney, formatPhone, formatTime, t } from '@bolusi/i18n';
+import { formatDay, formatMoney, formatPhone, formatTime, t } from '@bolusi/i18n';
 import {
   Banner,
   BulkBar,
@@ -928,7 +928,7 @@ function boardColumns({
       enableSorting: !showCancel && !showReady,
       cell: ({ row: { original: row } }) => {
         const at = showCancel ? row.cancelledAt : showReady ? row.readyAt : row.createdAt;
-        return at === null ? null : <TwoLines first={formatDate(at)} second={formatTime(at)} />;
+        return at === null ? null : <TwoLines first={formatDay(at)} second={formatTime(at)} />;
       },
     },
     {

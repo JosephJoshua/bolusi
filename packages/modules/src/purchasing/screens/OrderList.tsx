@@ -4,8 +4,8 @@
  * Each order row says who it is from, how far it has arrived and its stage.
  */
 import {
-  formatDate,
   formatDay,
+  formatDayInText,
   formatMoney,
   formatPhone,
   keepNumbersWhole,
@@ -694,7 +694,7 @@ export const ReturnListRow = memo(function ReturnListRow({
   const chip = returnChip(row);
   const meta = wholeParts([
     bySupplier ? null : row.returnNumber,
-    tp('purchasing.return.sent', { date: formatDate(row.sentAt) }),
+    tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) }),
   ]);
   return (
     <RecordRow

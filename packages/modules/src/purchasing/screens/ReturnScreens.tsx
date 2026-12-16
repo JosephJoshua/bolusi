@@ -3,7 +3,7 @@
  * Rusak, and why), a return as it stands (what is still with the supplier and what came of the
  * rest), and the step that records what the supplier did with some of the parts.
  */
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDayInText, formatDayTime, formatMoney, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -364,7 +364,7 @@ export function ReturnDetail({
           <Text style={styles.meta}>
             {wholeParts([
               row.returnNumber,
-              tp('purchasing.return.sent', { date: formatDate(row.sentAt) }),
+              tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) }),
             ])}
           </Text>
           <Text style={styles.note}>
@@ -446,8 +446,8 @@ export function ReturnDetail({
                     )}
                     <Text style={styles.caption}>
                       {settlement.userName === null
-                        ? formatDateTime(settlement.at)
-                        : `${settlement.userName} · ${formatDateTime(settlement.at)}`}
+                        ? formatDayTime(settlement.at)
+                        : `${settlement.userName} · ${formatDayTime(settlement.at)}`}
                     </Text>
                   </View>
                 );

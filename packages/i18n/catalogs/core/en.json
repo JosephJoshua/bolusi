@@ -35,6 +35,7 @@
     "durationMinutes": "{count, plural, one {# minute} other {# minutes}}",
     "today": "Today",
     "yesterday": "Yesterday",
+    "tomorrow": "Tomorrow",
     "dayTime": "{day} {time}",
     "month": {
       "m01": "Jan",

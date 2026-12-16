@@ -1,6 +1,6 @@
 // Riwayat penjualan, shared by the phone and the PC: the store's sales one store day at a time,
 // newest first, searched by number, customer, item, seller or amount, and downloaded as a sheet.
-import { formatDate, formatDay, formatMoney } from '@bolusi/i18n';
+import { formatDay, formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { dayStart } from '../money/kas.js';
@@ -14,6 +14,7 @@ import type { DaySaleRow } from './queries.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
 import { useSalesQuery } from './runtime.js';
 import { salesSheet } from './sheets.js';
+import { paperDate } from '../screen-kit/paper-dates.js';
 
 export interface DaySales {
   readonly rows: readonly DaySaleRow[];
@@ -116,7 +117,7 @@ export function useSalesDay(
     emptyTitle: tsales(isToday ? 'sales.history.noneToday' : 'sales.history.noneDay'),
     download: (rows) =>
       query.status === 'ready'
-        ? listDownload(salesSheet(`${tsales('sales.history.title')} · ${formatDate(day)}`), () =>
+        ? listDownload(salesSheet(`${tsales('sales.history.title')} · ${paperDate(day)}`), () =>
             Promise.resolve(rows()),
           )
         : null,

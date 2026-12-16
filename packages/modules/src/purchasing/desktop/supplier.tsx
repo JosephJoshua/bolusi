@@ -1,7 +1,7 @@
 // Belanja's Supplier tab on the counter PC, and one supplier opened from it: what this store still has running
 // with them (bills left to pay, orders with parts to come, returns with parts still there) and its
 // credit. A record opens beside the Belanja table; "Pesan barang" starts an order to them.
-import { formatDate, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney, formatPhone, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -231,7 +231,7 @@ function Standing({
               lines={[
                 wholeParts([
                   tp('purchasing.list.parts', { count: order.lineCount }),
-                  formatDate(order.orderedAt ?? order.createdAt),
+                  formatDay(order.orderedAt ?? order.createdAt),
                 ]),
               ]}
               onClick={() => onOpen({ kind: 'order', id: order.id })}
@@ -255,7 +255,7 @@ function Standing({
               lines={[
                 wholeParts([
                   returnProgress(ret),
-                  tp('purchasing.return.sent', { date: formatDate(ret.sentAt) }),
+                  tp('purchasing.return.sent', { date: formatDayInText(ret.sentAt) }),
                 ]),
               ]}
               onClick={() => onOpen({ kind: 'return', id: ret.id })}

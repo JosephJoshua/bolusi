@@ -3,14 +3,7 @@
  * to what was sold and how it was paid, with "Cetak ulang" and "Kirim struk" for a customer who
  * comes back for the receipt. The day and the search live in `useSalesHistory`.
  */
-import {
-  formatDate,
-  formatDateTime,
-  formatDayTime,
-  formatMoney,
-  formatTime,
-  t,
-} from '@bolusi/i18n';
+import { formatDayInText, formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -202,7 +195,7 @@ export function SalesHistorySurface({
             // A receipt number from another day: the same row as the day's, with its date.
             <View>
               <Rows>
-                {saleRow(elsewhere, formatDateTime(elsewhere.soldAt), `${testID}.byNumber`)}
+                {saleRow(elsewhere, formatDayTime(elsewhere.soldAt), `${testID}.byNumber`)}
               </Rows>
             </View>
           ) : history.all.length === 0 ? (
@@ -321,7 +314,7 @@ export function SaleDetailStep({
     receipt.bonDueAt === null
       ? undefined
       : tsales(receipt.bonDueAt < now() ? 'sales.customerList.overdue' : 'sales.customerList.due', {
-          date: formatDate(receipt.bonDueAt),
+          date: formatDayInText(receipt.bonDueAt),
         });
   return (
     <FlowScreen
@@ -499,7 +492,7 @@ export function SaleDetailStep({
                 <AmountRow
                   key={index}
                   label={tsales('sales.history.detail.bonPaid', {
-                    date: formatDate(payment.at),
+                    date: formatDayInText(payment.at),
                     method: payment.method,
                   })}
                   value={payment.amount}
@@ -519,7 +512,7 @@ export function SaleDetailStep({
                 <AmountRow
                   key={`refund-${String(index)}`}
                   label={tsales('sales.history.detail.refunded', {
-                    date: formatDate(refund.at),
+                    date: formatDayInText(refund.at),
                     method: refund.method,
                   })}
                   value={-refund.amount}
@@ -850,7 +843,7 @@ function SaleReturns({
             key={row.id}
             label={returnByLine(row)}
             detail={[
-              formatDateTime(row.at),
+              formatDayTime(row.at),
               row.reason,
               ...row.lines.map((line) =>
                 tsales(line.damaged ? 'sales.return.lineDamaged' : 'sales.return.line', {
@@ -964,7 +957,7 @@ function SaleClaims({
                   row.byName === null
                     ? tsales('sales.claim.byLineUnknown')
                     : tsales('sales.claim.byLine', { name: row.byName }),
-                  formatDateTime(row.at),
+                  formatDayTime(row.at),
                 ].join(' · '),
                 tsales('sales.claim.reasonLine', { reason: row.reason }),
               ].join('\n')}

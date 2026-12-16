@@ -35,6 +35,7 @@
     "durationMinutes": "{count} menit",
     "today": "Hari ini",
     "yesterday": "Kemarin",
+    "tomorrow": "Besok",
     "dayTime": "{day} {time}",
     "month": {
       "m01": "Jan",

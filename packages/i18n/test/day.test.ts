@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { formatDay, formatDayTime, initI18n, setLocale } from '../src/index.js';
+import {
+  formatDay,
+  formatDayInText,
+  formatDayTime,
+  formatDayTimeInText,
+  initI18n,
+  setLocale,
+} from '../src/index.js';
 
 const NBSP = ' ';
 // 16 Dec 2026 10.00 WIT (UTC+9) is 01.00 UTC.
@@ -29,5 +36,19 @@ describe('formatDay', () => {
     expect(formatDayTime(NOW + 4.5 * HOUR, NOW)).toBe(`Hari${NBSP}ini${NBSP}14.30`);
     setLocale('en');
     expect(formatDay(Date.UTC(2026, 4, 2, 1), NOW)).toBe(`2${NBSP}May`);
+  });
+});
+
+describe('a day inside a sentence', () => {
+  beforeEach(() => {
+    initI18n();
+    setLocale('id');
+  });
+
+  it('starts lower case and says tomorrow', () => {
+    expect(formatDayInText(NOW, NOW)).toBe('hari ini');
+    expect(formatDayInText(NOW + 24 * HOUR, NOW)).toBe('besok');
+    expect(formatDayTimeInText(NOW - 24 * HOUR, NOW)).toBe(`kemarin${NBSP}10.00`);
+    expect(formatDayInText(Date.UTC(2026, 11, 20, 1), NOW)).toBe(`20${NBSP}Des`);
   });
 });

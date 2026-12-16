@@ -287,6 +287,7 @@ export function DevicesScreen({
                           setNotice(null);
                           setDeciding({ row: item.row, approve: false });
                         }}
+                        accessibilityLabel={t('auth.devices.refuseLabel', { name: item.row.name })}
                         testID={`devices-refuse-${item.row.id}`}
                       />
                       <Button
@@ -298,6 +299,7 @@ export function DevicesScreen({
                           setNotice(null);
                           setDeciding({ row: item.row, approve: true });
                         }}
+                        accessibilityLabel={t('auth.devices.approveLabel', { name: item.row.name })}
                         testID={`devices-approve-${item.row.id}`}
                       />
                     </ButtonRow>

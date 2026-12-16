@@ -5,7 +5,7 @@
  * the payment under it, and the done step says the change. The rules live in `useSale`.
  */
 import {
-  formatDate,
+  formatDayInText,
   formatMoney,
   joinFactsWhole,
   keepCodeWhole,
@@ -1458,7 +1458,7 @@ function QuoteSaveStep({
             testID={`${testID}.days`}
           />
           <Text style={styles.quoteUntil} testID={`${testID}.until`}>
-            {tsales('sales.quote.validUntil', { date: formatDate(validUntil) })}
+            {tsales('sales.quote.validUntil', { date: formatDayInText(validUntil) })}
           </Text>
         </View>
         <TextInput
@@ -1519,7 +1519,7 @@ function QuoteSavedStep({
         <Text style={styles.bonLine} testID={`${testID}.for`}>
           {tsales('sales.quote.savedFor', {
             name: saved.customerName,
-            date: formatDate(saved.validUntil),
+            date: formatDayInText(saved.validUntil),
           })}
         </Text>
       </OutcomeState>

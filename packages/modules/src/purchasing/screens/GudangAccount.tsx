@@ -3,7 +3,7 @@
  * less what was paid. Paid from here (Bayar ke Gudang), and a payment made by mistake is cancelled
  * here.
  */
-import { formatDate, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -181,7 +181,7 @@ export function GudangAccount({
                             label={tp('purchasing.pay.void')}
                             accessibilityLabel={tp('purchasing.pay.voidLabel', {
                               amount: formatMoney(payment.amount),
-                              date: formatDate(payment.createdAt),
+                              date: formatDayInText(payment.createdAt),
                             })}
                             tone="danger"
                             onPress={() => onVoidPayment(payment)}

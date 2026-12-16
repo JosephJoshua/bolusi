@@ -96,7 +96,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     'Pembayaran masuk',
     'Pendapatan',
     'Laba',
-    'Margin',
+    'Persen untung',
     'Servisan selesai',
     'Selisih kas',
   ]);
@@ -104,7 +104,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   expect(abepura.cells[0]).toMatchObject({ text: 'Rp 49.800.000', change: '↑ naik 6%' });
   // A share moves by points; a shortfall keeps its sign, and growing it "naik".
   expect(abepura.cells[3]!.text).toMatch(/^\d+(,\d)?%$/);
-  expect(abepura.cells[3]!.change).toMatch(/^↓ turun \d+,\d\u00a0poin$/);
+  expect(abepura.cells[3]!.change).toMatch(/^↓ turun dari \d+(,\d)?% jadi \d+(,\d)?%$/);
   expect(abepura.cells[5]).toMatchObject({
     text: '\u2212Rp\u00a035.000',
     change: '↑ naik Rp\u00a035.000',
@@ -189,7 +189,7 @@ test('a row opens each list once, those with something first; records read when 
   expect(listed.columns.map((column) => column.unit)).toStrictEqual(['time', 'rupiah']);
   expect(listed.detailHeader).toBe('Keterangan');
   expect(listed.rows[0]!.detail).toBe('Toko Abepura');
-  expect(listed.rows[0]!.cells[0]!.text).toMatch(/^\d{2}\/\d{2}\/2026 \d{2}\.\d{2}$/);
+  expect(listed.rows[0]!.cells[0]!.text).toMatch(/^[^ ]+\u00a0\d{2}\.\d{2}$/);
 });
 
 test('a figure moves by its size: a growing cost goes up, a profit turned loss goes down', () => {

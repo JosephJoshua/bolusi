@@ -1,9 +1,10 @@
 // How a held cart reads in the list, the same on the phone and the PC.
-import { formatDate, formatDayTime, formatTime } from '@bolusi/i18n';
+import { formatDayTimeInText, formatTime } from '@bolusi/i18n';
 
 import { cartPieces, type CartDraft } from './cart-draft.js';
 import { tsales } from './i18n.js';
 import type { LostCartRow } from './queries.js';
+import { dayOf } from '../screen-kit/days.js';
 
 /**
  * A held cart's two lines: the customer, then what is in it ("3 barang · Tempered glass, Softcase");
@@ -42,9 +43,9 @@ export function paidLines(paid: PaidCart): {
     // The time alone today, as a held cart's; with its date when it was paid before today.
     when: tsales('sales.paid.when', {
       time:
-        formatDate(paid.paidAt) === formatDate(Date.now())
+        dayOf(paid.paidAt) === dayOf(Date.now())
           ? formatTime(paid.paidAt)
-          : formatDayTime(paid.paidAt, Date.now()),
+          : formatDayTimeInText(paid.paidAt, Date.now()),
     }),
     // The number, unless it is already the title, then who opened it.
     by: [

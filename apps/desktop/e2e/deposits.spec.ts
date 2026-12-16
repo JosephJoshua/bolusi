@@ -187,7 +187,7 @@ for (const [width, height] of [
     // ── Laporan › Neraca owes customers' deposits on a line of their own ──────────────────────
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.reports').click();
-    await page.getByRole('tab', { name: 'Neraca' }).click();
+    await page.getByRole('tab', { name: 'Harta & utang' }).click();
     await expect(page.getByTestId('desktop.reports.table.debts')).toContainText(
       'Titipan pelanggan',
     );

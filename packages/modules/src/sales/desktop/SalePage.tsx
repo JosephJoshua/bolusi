@@ -2,7 +2,7 @@
 // each priced at the customer's category with its stock, a click adding one; the cart and the
 // payment on the right, saved with Enter-free clicks only. The rules live in `useSale`, the same
 // as the phone's.
-import { formatDate, formatMoney, t, keepCodeWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -608,7 +608,7 @@ function QuoteSavedPane({
           <br />
           {tsales('sales.quote.savedFor', {
             name: saved.customerName,
-            date: formatDate(saved.validUntil),
+            date: formatDayInText(saved.validUntil),
           })}
         </p>
         <QuoteButtons view={view} onOpenSettings={onOpenSettings} testId={pane} />
@@ -689,7 +689,7 @@ function QuoteSaveDialog({
             testId={`${id}.days`}
           />
           <p className="text-small text-text-muted" data-testid={`${id}.until`}>
-            {tsales('sales.quote.validUntil', { date: formatDate(validUntil) })}
+            {tsales('sales.quote.validUntil', { date: formatDayInText(validUntil) })}
           </p>
         </div>
         <TextArea

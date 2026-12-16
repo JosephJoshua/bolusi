@@ -804,7 +804,7 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-table-stores-total')).toHaveCount(0);
   await check(page, 'screens', 'reports-one-store');
   // Uang: how customers paid, what is still owed, by age.
-  await page.getByTestId('beranda-sections').getByText('Uang').click();
+  await page.getByTestId('beranda-sections').getByText('Posisi uang').click();
   await expect(page.getByTestId('reports-table-methods')).toContainText('Tunai');
   await check(page, 'screens', 'reports-money');
   await page.getByTestId('reports-table-suppliers').scrollIntoViewIfNeeded();
@@ -843,7 +843,7 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await page.getByTestId('reports-records.close').click();
 
   // Laba rugi: each line beside the period before, then the profit; a line opens its records.
-  await page.getByTestId('beranda-sections').getByText('Laba rugi').click();
+  await page.getByTestId('beranda-sections').getByText('Untung rugi').click();
   await expect(page.getByTestId('reports-table-profit')).toContainText('Laba bersih');
   await check(page, 'screens', 'reports-profit');
   await page.getByTestId('reports-table-profit-parts').click();
@@ -852,7 +852,7 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await page.getByTestId('reports-records.close').click();
 
   // Neraca: what the business holds and owes at the end of the month, and what is the owner's.
-  await page.getByTestId('beranda-sections').getByText('Neraca').click();
+  await page.getByTestId('beranda-sections').getByText('Harta & utang').click();
   await expect(page.getByTestId('reports-table-assets')).toContainText('Total harta');
   await expect(page.getByTestId('reports-table-debts')).toContainText('Titipan pelanggan');
   await check(page, 'screens', 'reports-balance');
@@ -862,7 +862,7 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await check(page, 'screens', 'reports-balance-equity');
 
   // Arus kas: the money there was, what came in and went out, and what was left.
-  await page.getByTestId('beranda-sections').getByText('Arus kas').click();
+  await page.getByTestId('beranda-sections').getByText('Uang masuk & keluar').click();
   await expect(page.getByTestId('reports-table-cashflow')).toContainText('Uang di akhir');
   await check(page, 'screens', 'reports-cashflow');
 

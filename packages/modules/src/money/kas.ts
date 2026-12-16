@@ -1,7 +1,7 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
 import { opensRecord, type RecordOpener } from '../screen-kit/record-opener.js';
-import { formatDate, formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import { formatDayInText, formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 
 import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
@@ -364,7 +364,7 @@ export interface NamedBalance extends OpenBalanceRow {
 export function owedDetail(row: NamedBalance): string {
   return joinFactsWhole([
     row.customer === null ? '' : row.documentLabel,
-    tm('money.kas.since', { date: formatDate(row.since) }),
+    tm('money.kas.since', { date: formatDayInText(row.since) }),
   ]);
 }
 

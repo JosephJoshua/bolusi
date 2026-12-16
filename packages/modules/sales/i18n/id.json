@@ -455,7 +455,7 @@
     "summary": "{count} penjualan · {amount}",
     "openSale": "Buka penjualan",
     "actions": "Lainnya",
-    "foundOn": "Penjualan {number} dari tanggal {date}."
+    "foundOn": "Penjualan {number} dari {date}."
   },
   "discount": {
     "open": "Beri diskon",

@@ -135,7 +135,7 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   await expect(toast).toHaveCount(0);
   // When it came leads on its own line, whole; a step's header carries no account menu.
   await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toHaveText(
-    /^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d$/,
+    /^[^ ]+\u00a0\d\d\.\d\d$/,
   );
   await expect(page.getByTestId('ui.avatarButton').filter({ visible: true })).toHaveCount(0);
   // Nothing is voided without a reason.
@@ -186,7 +186,7 @@ test('with two deliveries standing, the owner picks which one to void', async ({
   const sheet = page.getByTestId('purchasing.order.voidChoice.sheet');
   const choices = sheet.locator('[data-testid$=".primary"]');
   await expect(choices).toHaveCount(2);
-  await expect(choices.first()).toHaveText(/^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d · 1\u00a0barang$/);
+  await expect(choices.first()).toHaveText(/^[^ ]+\u00a0\d\d\.\d\d · 1\u00a0barang$/);
   await expect(choices.nth(1)).toHaveText(/ · 2\u00a0barang$/);
   await expect(sheet.locator('[data-testid$=".secondary"]').nth(1)).toHaveText(/×\u00a02$/);
   await shoot(page, 'void-receipt-choice');

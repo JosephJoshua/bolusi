@@ -7,8 +7,15 @@
 // shown a number they cannot act on.
 import { normalizeText } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
-import { storeClock, storeDayBounds } from '@bolusi/schemas';
-import { formatDate, formatMoney, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
+import { storeDayBounds } from '@bolusi/schemas';
+import {
+  formatDay,
+  formatMoney,
+  formatShortDate,
+  formatTime,
+  keepNumbersWhole,
+  t,
+} from '@bolusi/i18n';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { approvalKindKey, ta } from '../approvals/i18n.js';
@@ -335,17 +342,12 @@ function wholeTime(at: number): string {
   return formatTime(at).replaceAll('.', '.\u2060');
 }
 
-/** A date and its time that a large font moves to the next line whole, never split between them. */
-function wholeDateTime(at: number): string {
-  return `${keepNumbersWhole(formatDate(at))}\u00A0${wholeTime(at)}`;
-}
-
 /**
  * A fact's date and time, each kept whole: in a half-width fact at a large font the time may go
  * under its date, but neither splits.
  */
 function factDateTime(at: number): string {
-  return `${keepNumbersWhole(formatDate(at))} ${wholeTime(at)}`;
+  return `${keepNumbersWhole(formatDay(at))} ${wholeTime(at)}`;
 }
 
 /** Midnight of the store day `at` falls on. */
@@ -355,7 +357,7 @@ function dayStart(at: number): number {
 
 /**
  * When something happened, one form across Perlu dicek so a column of them reads evenly: "Hari ini
- * 14.30", "Kemarin 20.31", then "27/11 18.25", with the year only when it is not this one.
+ * 14.30", "Kemarin 20.31", then "27 Nov 18.25", with the year only when it is not this one.
  */
 export function attentionTime(at: number, readAt: number): string {
   const time = formatTime(at);
@@ -370,11 +372,10 @@ export function daysBefore(at: number, readAt: number): number {
   return Math.round((dayStart(readAt) - dayStart(at)) / (24 * 60 * 60 * 1000));
 }
 
-/** "27/11 18.25", with the year only when it is not this one: for a column that must not mix forms. */
+/** "27 Nov 18.25", with the year only when it is not this one: for a column that must not mix forms. */
 export function attentionDateTime(at: number, readAt: number): string {
-  if (storeClock(at).year !== storeClock(readAt).year) return wholeDateTime(at);
-  // The date without its year (`27/11`), joined to the time so the two never part.
-  return `${formatDate(at).slice(0, 5)}\u00A0${wholeTime(at)}`;
+  // "27 Nov", the year only when it is not this one, joined to the time so the two never part.
+  return `${keepNumbersWhole(formatShortDate(at, readAt))}\u00A0${wholeTime(at)}`;
 }
 
 /** Who and when, the same on every row; someone the device does not know is left out. */
@@ -460,7 +461,7 @@ function notaRow(change: CountChange, readAt: number): FlaggedRow {
   const row = cashRow(change, readAt);
   const nota = change.nota ?? { totalRp: null, date: null };
   const total = nota.totalRp === null ? null : formatMoney(nota.totalRp);
-  const date = nota.date === null ? null : keepNumbersWhole(formatDate(notaDay(nota.date)));
+  const date = nota.date === null ? null : keepNumbersWhole(formatDay(notaDay(nota.date)));
   const over = nota.totalRp !== null && change.entry.amount > nota.totalRp;
   const old =
     nota.date !== null &&
