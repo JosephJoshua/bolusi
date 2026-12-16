@@ -103,7 +103,7 @@ jobs:
           PLIST="$APP/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = 'com.bolusi.app'
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$PLIST" \
-            | grep -qF 'Izinkan aplikasi memakai kamera untuk ambil foto.'
+            | grep -qF 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.'
           /usr/libexec/PlistBuddy -c 'Print :NSLocationWhenInUseUsageDescription' "$PLIST" \
             | grep -qF 'Izinkan aplikasi memakai lokasi'
       - name: boot Simulator, install + launch the app
