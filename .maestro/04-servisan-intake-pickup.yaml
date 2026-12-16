@@ -185,7 +185,7 @@ tags:
 - tapOn:
     id: 'signature-save'
 - assertVisible:
-    id: 'repair.handover.signatureThumb'
+    id: 'repair.handover.signature.done'
 - takeScreenshot:
     path: servisan-05-handover
 - tapOn:
