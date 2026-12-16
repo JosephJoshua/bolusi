@@ -44,12 +44,25 @@ export function recurringLine(cost: RecurringCost): string {
   return tm('money.recurring.line', { amount: formatMoney(cost.amount), day: cost.dueDay });
 }
 
+const MONTH_KEYS = [
+  'jan',
+  'feb',
+  'mar',
+  'apr',
+  'may',
+  'jun',
+  'jul',
+  'aug',
+  'sep',
+  'oct',
+  'nov',
+  'dec',
+] as const;
+
 /** "Desember 2026" for `2026-12`. */
 function monthName(month: string): string {
   const [year = 0, index = 1] = month.split('-').map(Number);
-  return tm(`money.recurring.month.${String(index)}` as 'money.recurring.month.1', {
-    year,
-  });
+  return tm(`money.recurring.month.${MONTH_KEYS[index - 1] ?? 'jan'}`, { year });
 }
 
 /** A month still to pay as Perlu dicek names it: what, which month, how much, since when. */

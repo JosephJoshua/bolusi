@@ -751,7 +751,7 @@
     "namePlaceholder": "Contoh: Sewa toko, Listrik",
     "category": "Kategori",
     "amount": "Biaya biasanya",
-    "amountHint": "Saat dicatat, jumlahnya masih bisa diubah.",
+    "amountHint": "Saat dicatat, jumlahnya masih dapat diubah.",
     "dueDay": "Tanggal bayar setiap bulan",
     "fewer": "Tanggal sebelumnya",
     "more": "Tanggal berikutnya",
@@ -781,18 +781,18 @@
     "skipped": "{name} {month} dilewati.",
     "attentionTitle": "Biaya rutin",
     "month": {
-      "1": "Januari {year}",
-      "2": "Februari {year}",
-      "3": "Maret {year}",
-      "4": "April {year}",
-      "5": "Mei {year}",
-      "6": "Juni {year}",
-      "7": "Juli {year}",
-      "8": "Agustus {year}",
-      "9": "September {year}",
-      "10": "Oktober {year}",
-      "11": "November {year}",
-      "12": "Desember {year}"
+      "jan": "Januari {year}",
+      "feb": "Februari {year}",
+      "mar": "Maret {year}",
+      "apr": "April {year}",
+      "may": "Mei {year}",
+      "jun": "Juni {year}",
+      "jul": "Juli {year}",
+      "aug": "Agustus {year}",
+      "sep": "September {year}",
+      "oct": "Oktober {year}",
+      "nov": "November {year}",
+      "dec": "Desember {year}"
     }
   }
 }
