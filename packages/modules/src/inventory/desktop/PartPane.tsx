@@ -216,48 +216,6 @@ export function PartPane({
                   {ti('inventory.detail.rusak', { count: row.rusak })}
                 </p>
               ) : null}
-              {minimum === null ? null : (
-                <div
-                  className="mt-2 flex items-start gap-3"
-                  data-testid="inventory.desk.part.minimum"
-                >
-                  {/* Its Ubah lines up with the Satuan beli's below. */}
-                  <div className="w-56">
-                    <p className="tabular text-body text-text">{minimumLines(minimum).value}</p>
-                    <p className="text-small text-text-muted">{minimumLines(minimum).source}</p>
-                  </div>
-                  {canManage && !row.archived ? (
-                    <Button
-                      label={ti('inventory.minimum.edit')}
-                      variant="text"
-                      onClick={() => {
-                        say(null);
-                        setTask('minimum');
-                      }}
-                      disabled={runner.busy}
-                      data-testid="inventory.desk.part.minimum.edit"
-                    />
-                  ) : null}
-                </div>
-              )}
-              <div className="mt-2 flex items-start gap-3" data-testid="inventory.desk.part.pack">
-                <div className="w-56">
-                  <p className="text-body text-text">{packLine(row.pack)}</p>
-                  <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
-                </div>
-                {canManage && !row.archived ? (
-                  <Button
-                    label={ti('inventory.pack.edit')}
-                    variant="text"
-                    onClick={() => {
-                      say(null);
-                      setTask('pack');
-                    }}
-                    disabled={runner.busy}
-                    data-testid="inventory.desk.part.pack.edit"
-                  />
-                ) : null}
-              </div>
               {below || low || row.archived ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {below ? (
@@ -302,6 +260,56 @@ export function PartPane({
                   }}
                   disabled={runner.busy}
                   data-testid="inventory.desk.part.count"
+                />
+              ) : null}
+            </div>
+          </div>
+        )}
+        {row.service ? null : (
+          // What the stock is held to and bought in, each with its own change at the edge.
+          <div className="flex flex-col gap-2">
+            {minimum === null ? null : (
+              <div
+                className="flex items-start justify-between gap-3"
+                data-testid="inventory.desk.part.minimum"
+              >
+                {/* Its Ubah ends on the pane's right edge, as every pane action does. */}
+                <div className="min-w-0">
+                  <p className="tabular text-body text-text">{minimumLines(minimum).value}</p>
+                  <p className="text-small text-text-muted">{minimumLines(minimum).source}</p>
+                </div>
+                {canManage && !row.archived ? (
+                  <Button
+                    label={ti('inventory.minimum.edit')}
+                    variant="text"
+                    onClick={() => {
+                      say(null);
+                      setTask('minimum');
+                    }}
+                    disabled={runner.busy}
+                    data-testid="inventory.desk.part.minimum.edit"
+                  />
+                ) : null}
+              </div>
+            )}
+            <div
+              className="flex items-start justify-between gap-3"
+              data-testid="inventory.desk.part.pack"
+            >
+              <div className="min-w-0">
+                <p className="text-body text-text">{packLine(row.pack)}</p>
+                <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
+              </div>
+              {canManage && !row.archived ? (
+                <Button
+                  label={ti('inventory.pack.edit')}
+                  variant="text"
+                  onClick={() => {
+                    say(null);
+                    setTask('pack');
+                  }}
+                  disabled={runner.busy}
+                  data-testid="inventory.desk.part.pack.edit"
                 />
               ) : null}
             </div>

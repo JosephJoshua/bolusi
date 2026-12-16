@@ -18,7 +18,6 @@ import {
   SegmentedControl,
   space,
   Text,
-  TextButton,
   touch,
   type,
 } from '@bolusi/ui';
@@ -228,19 +227,17 @@ export function CountList({
                   testID: `${testID}.scan`,
                 }
           }
+          photo={
+            onScan === undefined || !editable
+              ? undefined
+              : {
+                  label: ti('inventory.opname.scan.action'),
+                  onPress: onScan,
+                  testID: `${testID}.fromPhoto`,
+                }
+          }
           testID={`${testID}.search`}
         />
-        {onScan === undefined || !editable ? null : (
-          <View style={styles.fromPhoto}>
-            <TextButton
-              label={ti('inventory.opname.scan.action')}
-              icon="camera"
-              edge="start"
-              onPress={onScan}
-              testID={`${testID}.fromPhoto`}
-            />
-          </View>
-        )}
       </View>
       <View style={styles.filters}>
         <SegmentedControl<SheetFilter>
@@ -341,7 +338,6 @@ const CountRow = memo(function CountRow({
 
 const styles = StyleSheet.create({
   search: { marginBottom: space.sm },
-  fromPhoto: { alignSelf: 'flex-start', marginTop: space.xs },
   filters: { marginBottom: space.xs },
   group: {
     ...type.caption,

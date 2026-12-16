@@ -495,7 +495,7 @@
     },
     "action": {
       "receive": "Terima barang",
-      "settle": "Catat yang belum sampai",
+      "settle": "Catat kekurangan",
       "settleOver": "Selesaikan kiriman",
       "cancel": "Batalkan kiriman",
       "more": "Lainnya"
@@ -657,7 +657,7 @@
       "reviewHint": "Bandingkan hasil hitung dengan stok sistem."
     },
     "sheet": {
-      "search": "Cari nama atau kode",
+      "search": "Cari barang",
       "filter": {
         "all": "Semua",
         "uncounted": "Belum dihitung",
@@ -1046,7 +1046,7 @@
     "by": "Perkiraan tiba {date}",
     "daysBad": "Isi 0 sampai {max} hari.",
     "edit": "Ubah",
-    "add": "Isi info pengiriman",
+    "add": "Isi info",
     "title": "Info pengiriman",
     "arrival": "Perkiraan tiba",
     "none": "Belum tahu",
