@@ -52,6 +52,8 @@ export interface PushRouteRequest {
   readonly approvalStoreId?: string;
   /** A servisan whose awaited part came in, which Servisan opens (route `home`). */
   readonly ticketId?: string;
+  /** A link order or an agreed quote, which Pesanan in Jual opens (route `home`). */
+  readonly quoteId?: string;
 }
 
 /**
@@ -84,6 +86,7 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
     };
   }
   if (nav.screen === 'servisan') return { route: 'home', ticketId: nav.params.ticketId };
+  if (nav.screen === 'quotes') return { route: 'home', quoteId: nav.params.quoteId };
   // A device alert (one blocked, or a new browser waiting for approval) opens Perangkat, where the
   // owner acts on it; the shell shows Sync Status instead to someone who cannot open Perangkat.
   if (nav.screen === 'devices') return { route: 'devices' };

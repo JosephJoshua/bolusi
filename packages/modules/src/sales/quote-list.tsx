@@ -8,6 +8,8 @@ import { useEffect, useState } from 'react';
 import {
   useActionRunner,
   useDoneNote,
+  useLiveQuery,
+  type LiveSource,
   useShopSynonyms,
   type ActionRunner,
   type DocumentPrinter,
@@ -20,7 +22,7 @@ import { DAY_MS, MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
 import { tsales, type SalesKey } from './i18n.js';
 import { quoteDocument, quoteMessage, type QuotePaper } from './quote-document.js';
 import type { QuoteDetail, QuoteRow, QuoteStatus } from './quotes.js';
-import { useSalesQuery, useSalesRuntime } from './runtime.js';
+import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
 
 /** The list's filter: what still waits for the buyer, what was sold, or everything. */
 export type QuoteFilter = 'active' | 'sold' | 'all';
@@ -87,6 +89,32 @@ export function useQuotes(now: () => number): Quotes {
   };
 }
 
+/**
+ * What waits for the counter in Pesanan: an order from a customer's link not taken up yet, and a
+ * quote the customer agreed to. The count on Jual.
+ */
+export function ordersWaiting(rows: readonly QuoteRow[]): number {
+  return rows.filter(
+    (row) => (row.origin === 'link' && row.status === 'open') || row.status === 'agreed',
+  ).length;
+}
+
+const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
+
+/** `ordersWaiting`, kept live, for whoever sells here; 0 for anyone else or without selling. */
+export function useOrdersWaiting(runtime: SalesRuntime | null, now: () => number): number {
+  const sells = runtime !== null && runtime.hasPermission(SALES_PERMISSION.sell);
+  const state = useLiveQuery<LiveSource, number>(
+    runtime ?? NO_SOURCE,
+    async () =>
+      runtime === null || !sells
+        ? 0
+        : ordersWaiting((await runtime.query('quotes', { now: now() })).rows),
+    `ordersWaiting:${sells ? 'on' : 'off'}`,
+  );
+  return state.status === 'ready' ? state.data : 0;
+}
+
 export function quoteFilterLabel(filter: QuoteFilter): string {
   return tsales(`sales.quotes.filter.${filter}` as SalesKey);
 }
@@ -105,9 +133,42 @@ export function quoteFlag(
   return null;
 }
 
+/** What sets a listed quote apart: ordered from the buyer's link, agreed by the buyer. */
+export function quoteMarks(
+  row: Pick<QuoteRow, 'origin' | 'agreedAt' | 'status'>,
+): { readonly kind: 'link' | 'agreed'; readonly text: string }[] {
+  const live = row.status === 'open' || row.status === 'agreed';
+  return [
+    ...(row.origin === 'link'
+      ? [{ kind: 'link' as const, text: tsales('sales.quote.fromLink') }]
+      : []),
+    ...(live && row.agreedAt !== null
+      ? [{ kind: 'agreed' as const, text: tsales('sales.quote.agreedByCustomer') }]
+      : []),
+  ];
+}
+
+/** An opened quote's lines about the buyer's side: their link order, pickup or delivery, agreeing. */
+export function quoteBuyerLines(
+  quote: Pick<QuoteDetail, 'origin' | 'delivery' | 'agreedAt'>,
+): string[] {
+  return [
+    ...(quote.origin === 'link' ? [tsales('sales.quote.orderedByLink')] : []),
+    ...(quote.delivery === 'pickup'
+      ? [tsales('sales.quote.orderPickup')]
+      : quote.delivery === 'delivery'
+        ? [tsales('sales.quote.orderDelivery')]
+        : []),
+    ...(quote.agreedAt === null
+      ? []
+      : [tsales('sales.quote.agreedOn', { date: formatDate(quote.agreedAt) })]),
+  ];
+}
+
 /** A row's second line: how many pieces, and until when its prices hold or what became of it. */
 export function quoteRowDetail(row: QuoteRow): string {
   return [
+    ...quoteMarks(row).map((mark) => mark.text),
     tsales('sales.history.pieces', { count: row.pieces }),
     row.status === 'sold' && row.saleNumber !== null
       ? tsales('sales.quote.soldAs', { number: keepCodeWhole(row.saleNumber) })

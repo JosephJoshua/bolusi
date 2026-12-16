@@ -30,11 +30,13 @@ export {
   findControlSessionByTokenHash,
   findLoginCredential,
   findStatusLink,
+  findOrderLink,
   findEveningTenants,
   findUnpaidQrisCharges,
   type DeviceAuthRecord,
   type UnpaidQrisChargeRecord,
   type StatusLinkRecord,
+  type OrderLinkRecord,
   type ControlSessionAuthRecord,
   type LoginCredentialRecord,
 } from './auth-entry.js';
@@ -52,6 +54,7 @@ export {
   loginCredentialQuery,
   mapControlSessionRow,
   statusLinkQuery,
+  orderLinkQuery,
   unpaidQrisChargesQuery,
   eveningTenantsQuery,
 } from './auth-lookup-queries.js';

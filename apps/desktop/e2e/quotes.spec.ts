@@ -102,7 +102,8 @@ for (const [width, height] of [
 
     await nav('Pesanan');
     const table = page.getByTestId('sales.desk.quotes.table');
-    await expect(table.getByRole('row')).toHaveCount(2);
+    // The quote just written, and the demo reseller's order from their link.
+    await expect(table.getByRole('row')).toHaveCount(3);
     await check(`list-${size}`);
     await table.getByRole('row').nth(1).click();
     await expect(page.getByTestId('sales.desk.quotes.quote.facts')).toBeVisible();

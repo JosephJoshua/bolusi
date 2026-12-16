@@ -174,6 +174,8 @@ export interface CustomerRow extends CustomerTermsRow {
   /** Who last changed their name or number, and when; null when never changed. */
   readonly updatedBy: string | null;
   readonly updatedAt: number | null;
+  /** The code of their standing order link; null while they have none. */
+  readonly orderCode: string | null;
 }
 
 export const customerInput = z.object({ customerId: zUuid }).strict();
@@ -191,6 +193,13 @@ async function customerHandler(
     .executeTakeFirst();
   if (row === undefined) return { rows: [], nextCursor: null };
   const terms = (await termsOf(qctx, [row.id])).get(row.id)!;
+  const link = await qctx.db
+    .selectFrom('salesOrderLinks')
+    .select('code')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('customerId', '=', row.id)
+    .executeTakeFirst();
   const changed = Number(row.updatedAt) !== Number(row.createdAt);
   return {
     rows: [
@@ -202,6 +211,7 @@ async function customerHandler(
         createdAt: Number(row.createdAt),
         updatedBy: changed ? row.updatedBy : null,
         updatedAt: changed ? Number(row.updatedAt) : null,
+        orderCode: link?.code ?? null,
       },
     ],
     nextCursor: null,

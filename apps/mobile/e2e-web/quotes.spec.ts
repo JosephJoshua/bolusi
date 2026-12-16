@@ -67,11 +67,12 @@ test('the counter keeps a Reseller’s cart as a quote, then sells it from Pesan
   await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
   await tap(page, 'sales.sell.done.primary');
 
-  // Sold: it leaves the waiting list, and the Terjual view names its sale.
+  // Sold: it leaves the waiting list, where only the demo reseller's link order is left, and the
+  // Terjual view names its sale.
   await tap(page, 'sell.sections.quotes');
-  await expect(page.getByTestId('sales.quotes.noMatches').first()).toContainText(
-    'Tidak ada penawaran yang menunggu.',
-  );
+  const waiting = page.getByTestId(/^sales\.quotes\.row\.[^.]+$/);
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting.first()).toContainText('Dari link pelanggan');
   await tap(page, 'sales.quotes.filter.sold');
   await expect(page.getByTestId(/^sales\.quotes\.row\.[^.]+$/).first()).toContainText('J-');
   await shoot(page, 'list-sold');

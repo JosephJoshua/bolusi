@@ -465,6 +465,14 @@ export async function stockHere<DB>(
   return new Map(rows.map((row) => [row.itemId, Number(row.onHand)]));
 }
 
+/** This store's stock of every item it ever held, for a reseller's order page (sales/order-page.ts). */
+export async function stockAllHere<DB>(
+  qctx: QueryContext<DB>,
+): Promise<ReadonlyMap<string, number>> {
+  const rows = await stockByPart(qctx as unknown as Qctx, 'stock').execute();
+  return new Map(rows.map((row) => [row.itemId, Number(row.onHand)]));
+}
+
 /**
  * What is on its way to this store, by part: sent to it on Kiriman still in transit, less what
  * already arrived or was settled. It counts against Hampir habis: the part is coming.

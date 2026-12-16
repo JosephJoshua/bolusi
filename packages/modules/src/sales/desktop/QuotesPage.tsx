@@ -19,7 +19,18 @@ import {
   type Crumb,
   type MenuItem,
 } from '@bolusi/ui-web';
-import { Ban, Clock, Ellipsis, FileText, Printer, Send, ShoppingBag, X } from 'lucide-react';
+import {
+  Ban,
+  Clock,
+  Ellipsis,
+  FileText,
+  Link,
+  Printer,
+  Send,
+  ShoppingBag,
+  ThumbsUp,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -39,7 +50,9 @@ import {
   QUOTE_FILTERS,
   QUOTE_ROWS,
   quoteFilterLabel,
+  quoteBuyerLines,
   quoteFlag,
+  quoteMarks,
   quoteStatusLabel,
   useQuotes,
   useQuoteView,
@@ -245,16 +258,26 @@ export function QuotesPage({
 /** Until when a listed quote holds, or what became of it. */
 function QuoteState({ row }: { readonly row: QuoteRow }): React.JSX.Element {
   const flag = quoteFlag(row.status);
-  if (flag !== null) {
-    return (
-      <Chip label={flag.text} icon={row.status === 'cancelled' ? Ban : Clock} tone={flag.tone} />
-    );
-  }
+  const marks = quoteMarks(row);
   return (
-    <span className="text-body text-text-muted">
-      {row.status === 'sold' && row.saleNumber !== null
-        ? tsales('sales.quote.soldAs', { number: keepCodeWhole(row.saleNumber) })
-        : tsales('sales.quote.validUntil', { date: formatDate(row.validUntil) })}
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {marks.map((mark) => (
+        <Chip
+          key={mark.kind}
+          label={mark.text}
+          icon={mark.kind === 'link' ? Link : ThumbsUp}
+          tone={mark.kind === 'link' ? 'info' : 'success'}
+        />
+      ))}
+      {flag !== null ? (
+        <Chip label={flag.text} icon={row.status === 'cancelled' ? Ban : Clock} tone={flag.tone} />
+      ) : (
+        <span className="text-body text-text-muted">
+          {row.status === 'sold' && row.saleNumber !== null
+            ? tsales('sales.quote.soldAs', { number: keepCodeWhole(row.saleNumber) })
+            : tsales('sales.quote.validUntil', { date: formatDate(row.validUntil) })}
+        </span>
+      )}
     </span>
   );
 }
@@ -367,6 +390,16 @@ function QuotePane({
                 ) : null}
                 {quote.status === 'cancelled' ? null : (
                   <QuoteButtons view={view} onOpenSettings={onOpenSettings} testId={pane} />
+                )}
+                {quoteBuyerLines(quote).length === 0 ? null : (
+                  <ul
+                    className="flex flex-col gap-1 text-body text-text"
+                    data-testid={`${pane}.buyer`}
+                  >
+                    {quoteBuyerLines(quote).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
                 )}
                 <QuoteLinesList quote={quote} testId={pane} />
                 {quote.note === null ? null : (

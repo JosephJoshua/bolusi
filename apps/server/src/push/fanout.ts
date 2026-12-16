@@ -34,6 +34,7 @@ import { approvalKinds } from '@bolusi/modules';
 import { APPROVAL_ENTITY, APPROVAL_OP, decisionNeeds } from '@bolusi/modules/approvals';
 import { ticketsAwaitingParts } from '@bolusi/modules/repair';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import type { Kysely } from 'kysely';
 
 import type { AuthDirectory } from '../auth/directory.js';
@@ -51,6 +52,7 @@ import {
   composeConflict,
   composeDevice,
   composeDeviceRequest,
+  composeOrder,
   composePart,
   composePrice,
   composeSummary,
@@ -694,6 +696,50 @@ export async function sendPriceAnswered(
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'price',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `order` (Joseph 2026-12-16): a reseller ordered from their link, or agreed to the store's
+ * penawaran. Told to whoever sells in that store, on the devices of the store they are the current
+ * person of.
+ */
+export async function sendLinkOrder(
+  deps: PushDeliveryDeps,
+  params: {
+    tenantId: string;
+    storeId: string;
+    quoteId: string;
+    kind: 'ordered' | 'agreed';
+  },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const sellers: Recipient[] = [];
+      for (const person of await currentPeople(db, deps.now(), params.storeId)) {
+        if (
+          await hasPermission(db, {
+            userId: person.userId,
+            tenantId: params.tenantId,
+            storeId: params.storeId,
+            permissionId: SALES_PERMISSION.sell,
+          })
+        ) {
+          sellers.push(person);
+        }
+      }
+      return outgoing(sellers, (r) =>
+        composeOrder(params.quoteId, params.kind, resolveLocale(localeRow(r))),
+      );
+    });
+    await dispatch(deps, params.tenantId, 'order', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'order',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });

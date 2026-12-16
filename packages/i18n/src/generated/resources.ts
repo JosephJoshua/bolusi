@@ -55,6 +55,7 @@ const source = {
         notifyApproval: 'Permintaan dari karyawan',
         notifyPart: 'Sparepart yang ditunggu',
         notifyPrice: 'Jawaban harga dari pelanggan',
+        notifyOrder: 'Pesanan dari link pelanggan',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -1914,6 +1915,12 @@ const source = {
         title: 'Pelanggan menjawab perubahan harga',
         body: 'Pelanggan sudah menjawab perubahan harga servisan. Ketuk untuk melihat.',
       },
+      order: {
+        title: 'Pesanan baru dari link',
+        body: 'Ada pelanggan yang memesan dari link pesanan. Ketuk untuk melihat.',
+        agreedTitle: 'Pelanggan setuju penawaran',
+        agreedBody: 'Pelanggan sudah menyetujui penawaran. Ketuk untuk melihat.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -1990,6 +1997,7 @@ export const resources = {
           notifyApproval: 'Requests from staff',
           notifyPart: 'Parts you wait for',
           notifyPrice: 'Customer price answers',
+          notifyOrder: 'Orders from customer links',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -3856,6 +3864,12 @@ export const resources = {
         price: {
           title: 'Customer answered a price change',
           body: 'A customer answered a price change on a servisan. Tap to view.',
+        },
+        order: {
+          title: 'New order from a link',
+          body: 'A customer ordered from their order link. Tap to view.',
+          agreedTitle: 'Customer agreed to a quotation',
+          agreedBody: 'A customer agreed to a quotation. Tap to view.',
         },
         permission: {
           title: 'Turn on notifications?',

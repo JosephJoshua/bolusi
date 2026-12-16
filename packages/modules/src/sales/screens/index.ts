@@ -24,3 +24,4 @@ export { QuotesSurface, type QuotesSurfaceProps } from './Quotes.js';
 export type { QuoteDetail } from '../quotes.js';
 export { ReceiptPrinterScreen, type ReceiptPrinterScreenProps } from './ReceiptPrinter.js';
 export { salesSearchSources } from '../everywhere.js';
+export { useOrdersWaiting } from '../quote-list.js';
