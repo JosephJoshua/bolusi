@@ -53,6 +53,7 @@ import {
   composeDeviceRequest,
   composePart,
   composePrice,
+  composeReorder,
   composeSummary,
   composeSync,
   resolveLocale,
@@ -734,6 +735,45 @@ export async function sendPriceAnswered(
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'price',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `reorder` (smart reordering): parts of a store will run out before a new order could arrive. Told
+ * to whoever buys for that store (Belanja sparepart), on the devices they use there.
+ */
+export async function sendReorderNeeded(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; storeId: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const out: OutgoingPush[] = [];
+      for (const person of await currentPeople(db, deps.now(), params.storeId)) {
+        const buys = await hasPermission(db, {
+          userId: person.userId,
+          tenantId: params.tenantId,
+          storeId: params.storeId,
+          permissionId: PURCHASING_PERMISSION.buy,
+        });
+        if (buys) {
+          out.push(
+            ...outgoing([person], (r) =>
+              composeReorder(params.storeId, resolveLocale(localeRow(r))),
+            ),
+          );
+        }
+      }
+      return out;
+    });
+    await dispatch(deps, params.tenantId, 'reorder', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'reorder',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });

@@ -49,6 +49,7 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
       'approval',
       'part',
       'price',
+      'reorder',
     ]);
   });
 
@@ -66,6 +67,7 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
       approval: false,
       part: false,
       price: false,
+      reorder: false,
     });
   });
 

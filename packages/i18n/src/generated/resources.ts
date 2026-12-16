@@ -84,6 +84,7 @@ const source = {
         appVersion: 'Versi aplikasi',
         deviceId: 'ID perangkat',
         team: 'Tim toko',
+        notifyReorder: 'Barang yang perlu dipesan',
       },
       language: { id: 'Bahasa Indonesia', en: 'English' },
       unauthorized: { askOwner: 'Minta pemilik toko untuk memberi akses.' },
@@ -2094,6 +2095,10 @@ const source = {
         allow: 'Aktifkan',
         later: 'Nanti saja',
       },
+      reorder: {
+        title: 'Barang perlu dipesan',
+        body: 'Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan.',
+      },
     },
     permission: {},
     role: {
@@ -2193,6 +2198,7 @@ export const resources = {
           appVersion: 'App version',
           deviceId: 'Device ID',
           team: 'Store team',
+          notifyReorder: 'Parts to order',
         },
         language: { id: 'Bahasa Indonesia', en: 'English' },
         unauthorized: { askOwner: 'Ask your store owner for access.' },
@@ -4206,6 +4212,10 @@ export const resources = {
           message: 'So you know when something needs a look, even when the app is closed.',
           allow: 'Turn on',
           later: 'Not now',
+        },
+        reorder: {
+          title: 'Parts to order',
+          body: 'Some parts will run out before a new order arrives. Tap to see what to order.',
         },
       },
       permission: {},

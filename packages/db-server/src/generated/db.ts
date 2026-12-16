@@ -582,6 +582,19 @@ export interface InventoryReorderSources {
   updatedBy: string;
 }
 
+export interface InventoryRunoutDays {
+  day: string;
+  sentAt: Int8;
+  tenantId: string;
+}
+
+export interface InventoryRunoutParts {
+  itemId: string;
+  storeId: string;
+  tenantId: string;
+  toldAt: Int8;
+}
+
 export interface InventoryStockRequests {
   closedAs: string | null;
   closedAt: Int8 | null;
@@ -2124,6 +2137,8 @@ export interface DB {
   inventoryOpnameSheets: InventoryOpnameSheets;
   inventoryOrderEvery: InventoryOrderEvery;
   inventoryReorderSources: InventoryReorderSources;
+  inventoryRunoutDays: InventoryRunoutDays;
+  inventoryRunoutParts: InventoryRunoutParts;
   inventoryStockRequests: InventoryStockRequests;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
