@@ -442,7 +442,7 @@
     "save": "Receive {amount}",
     "amountFirst": "Enter the amount received first.",
     "aboveCredit": "At most {amount}, this supplier’s credit.",
-    "hint": "The supplier’s credit goes down by this amount, and the money goes into Kas."
+    "hint": "The supplier’s credit goes down by this amount."
   },
   "view": {
     "orders": "Orders",

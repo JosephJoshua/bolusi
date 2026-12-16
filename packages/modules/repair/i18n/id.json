@@ -1120,6 +1120,7 @@
     "title": "Biaya pembatalan",
     "paid": "Biaya sekarang {bill}, sudah dibayar {amount}.",
     "unpaid": "Biaya sekarang {bill}.",
+    "refund": "Kelebihan {amount} perlu dikembalikan ke pelanggan.",
     "input": "Biaya baru",
     "reason": "Alasan perubahan",
     "save": "Simpan biaya",

@@ -813,6 +813,7 @@ export function ChangeCancelFeeStep({
       )}
       <TextInput
         label={tn('repair.cancelFee.input')}
+        prefix={tn('repair.desk.currency')}
         value={feeText}
         onChangeText={(text) => {
           if (acceptsRupiahText(text)) setFeeText(groupedRupiah(text));
@@ -822,6 +823,11 @@ export function ChangeCancelFeeStep({
         autoFocus
         testID={`${testID}.feeInput`}
       />
+      {form.refund === null ? null : (
+        <Text style={[repairStyles.caption, styles.refund]} testID={`${testID}.refund`}>
+          {form.refund}
+        </Text>
+      )}
       <View style={repairStyles.gap}>
         <TextInput
           label={tn('repair.cancelFee.reason')}
@@ -915,6 +921,7 @@ export function DownPaymentStep({
         />
         <Text style={repairStyles.caption} testID={`${testID}.total`}>
           {tn('repair.downPayment.ofTotal', { amount: formatMoney(total) })}
+          {correcting ? `. ${tn('repair.downPayment.removeHint')}` : ''}
         </Text>
       </View>
       {form.asksMethod ? (
@@ -942,7 +949,6 @@ export function DownPaymentStep({
             multiline
             testID={`${testID}.reason`}
           />
-          <Text style={repairStyles.caption}>{tn('repair.downPayment.removeHint')}</Text>
           {form.limitLine === null ? null : (
             <Text style={repairStyles.caption} testID={`${testID}.limit`}>
               {form.limitLine}
@@ -1461,6 +1467,7 @@ const styles = StyleSheet.create({
   proposalLabel: { ...type.caption, color: color.textMuted, marginTop: space.md },
   proposalReason: { ...type.bodySm, color: color.text },
   consequence: { marginBottom: space.md },
+  refund: { marginTop: space.sm },
   // The caption and its link share one centre line; the link's text lines up with the box's right
   // edge, not its padded hit box, which may overhang the box's padding.
   feeLabel: { ...type.caption, color: color.textMuted },

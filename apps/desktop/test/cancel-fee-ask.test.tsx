@@ -55,12 +55,17 @@ it('asks an owner for a cancelled servisan’s fee beyond the manager’s limit'
     target: { value: 'Pelanggan lama' },
   });
   await waitFor(() => expect(screen.queryByTestId('repair.desk.cancelFee.asks')).toBeNull());
+  expect(screen.queryByTestId('repair.desk.cancelFee.refund')).toBeNull();
   expect(byTestId('repair.desk.cancelFee.submit').textContent).toBe('Simpan biaya');
   fireEvent.change(fee, { target: { value: '90000' } });
   await waitFor(() =>
     expect(byTestId('repair.desk.cancelFee.asks').textContent).toBe(
       'Melebihi batas Anda, jadi perlu persetujuan.',
     ),
+  );
+  // Below what was paid, the form says what goes back to the customer.
+  expect(byTestId('repair.desk.cancelFee.refund').textContent).toBe(
+    'Kelebihan Rp\u00A010.000 perlu dikembalikan ke pelanggan.',
   );
   expect(byTestId('repair.desk.cancelFee.submit').textContent).toBe('Minta persetujuan');
   fireEvent.click(byTestId('repair.desk.cancelFee.submit'));

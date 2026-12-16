@@ -150,7 +150,13 @@ export function AmountRow({
       {freshId === undefined ? null : <FreshGlow id={freshId} />}
       {/* The amount sits level with the label's first line, however far the detail wraps. */}
       <View style={styles.rowContent}>
-        <View style={[styles.rowText, stacked && styles.rowTextStacked]}>
+        <View
+          style={[
+            styles.rowText,
+            typeof value === 'string' && styles.rowTextBesideWords,
+            stacked && styles.rowTextStacked,
+          ]}
+        >
           <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
           {below ? null : (
             <>
@@ -249,9 +255,12 @@ const styles = StyleSheet.create({
     columnGap: space.md,
     rowGap: space.xs,
   },
-  // The label keeps a fair share of a narrow row: a value in words ("Kurang Rp 5.000") wraps at
-  // its spaces instead of squeezing the label to a few letters a line at a large font.
-  rowText: { flex: 1, minWidth: '55%' },
+  // The label takes what the amount leaves and wraps there; the amount moves under it only when
+  // even a fair share of the row is not left for the label.
+  rowText: { flex: 1, minWidth: '40%' },
+  // Beside a value in words ("Kurang Rp 5.000") the label keeps more: the words wrap at their
+  // spaces instead of squeezing the label to a few letters a line at a large font.
+  rowTextBesideWords: { minWidth: '55%' },
   rowTextStacked: { minWidth: '100%' },
   // Level with the amount, on the label's first line.
   action: { alignSelf: 'flex-start' },

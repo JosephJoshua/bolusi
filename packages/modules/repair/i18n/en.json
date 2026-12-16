@@ -1120,6 +1120,7 @@
     "title": "Cancellation bill",
     "paid": "Billed {bill} now, {amount} paid.",
     "unpaid": "Billed {bill} now.",
+    "refund": "The extra {amount} must go back to the customer.",
     "input": "New bill",
     "reason": "Why the change?",
     "save": "Save bill",

@@ -166,6 +166,11 @@ export function useChangeCancelFee(
       paid > 0
         ? tn('repair.cancelFee.paid', { bill: formatMoney(current), amount: formatMoney(paid) })
         : tn('repair.cancelFee.unpaid', { bill: formatMoney(current) }),
+    /** What the customer is owed back once the new fee is below what they paid; null otherwise. */
+    refund:
+      changed && fee < paid
+        ? tn('repair.cancelFee.refund', { amount: formatMoney(paid - fee) })
+        : null,
     /** Why it goes to an owner, while it does. */
     askedBecause: ask.asking ? tn(askedBecauseKey(true)) : null,
     /** What is still missing before it can be saved. */

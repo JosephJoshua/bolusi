@@ -1328,10 +1328,17 @@ function PriceFields({
     update({ lines: lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
   const addLine = (): void => update({ lines: [...lines, EMPTY_LINE] });
   const selectAmount = useSelectOnFocus({});
+  // The kind's column fits its choices: Diskon, for whoever may give one, makes it a third wider.
+  const columns =
+    kinds.length > 2
+      ? 'grid-cols-[13rem_minmax(0,1fr)_148px_36px]'
+      : 'grid-cols-[9.5rem_minmax(0,1fr)_148px_36px]';
   return (
     <div className="flex flex-col gap-6">
       <div data-testid="repair.desk.intake.lines" tabIndex={-1} className="focus:outline-none">
-        <div className="grid grid-cols-[9.5rem_minmax(0,1fr)_148px_36px] items-center gap-x-3 border-b border-border pb-2 text-small font-semibold text-text-muted">
+        <div
+          className={`grid ${columns} items-center gap-x-3 border-b border-border pb-2 text-small font-semibold text-text-muted`}
+        >
           <span>{tn('repair.desk.priceKind')}</span>
           <span>{tn('repair.price.description')}</span>
           <span className="text-right">{tn('repair.desk.amountColumn')}</span>
@@ -1342,7 +1349,7 @@ function PriceFields({
             line.description.trim() === '' && line.amount !== 0 ? lineError : undefined;
           return (
             <div key={index} className="border-b border-border py-2">
-              <div className="grid grid-cols-[9.5rem_minmax(0,1fr)_148px_36px] items-center gap-x-3">
+              <div className={`grid ${columns} items-center gap-x-3`}>
                 <Segmented
                   label={tn('repair.desk.priceKind')}
                   size="sm"

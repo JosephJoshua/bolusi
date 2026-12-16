@@ -467,8 +467,21 @@ function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[
       header: tpay('pay.desk.col.kasbon'),
       // Not part of this month's sum, so the first to give way.
       meta: { track: 'minmax(130px, 1fr)', align: 'end', fold: 1 },
-      cell: ({ row: { original: row } }) =>
-        money((row.kasbon?.balance ?? 0) === 0 ? null : (row.kasbon?.balance ?? null)),
+      cell: ({ row: { original: row } }) => {
+        const balance = row.kasbon?.balance ?? 0;
+        if (balance >= 0) return money(balance === 0 ? null : balance);
+        return (
+          <span
+            className="flex flex-col items-end"
+            data-testid={`pay.desk.table.overpaid.${row.person.id}`}
+          >
+            {money(-balance)}
+            <span className="whitespace-nowrap text-small text-text-muted">
+              {tpay('pay.desk.overpaid')}
+            </span>
+          </span>
+        );
+      },
     },
     ...(can.view
       ? ([

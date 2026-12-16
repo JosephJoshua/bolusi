@@ -7,6 +7,7 @@ import { Banner, Button, ConfirmDialog, Dialog } from '@bolusi/ui-web';
 import { useState } from 'react';
 
 import { heldMade, heldSections, heldLine, type HeldWork } from '../held-work.js';
+import { unbrokenParts } from '../attention.js';
 import { tn } from '../i18n.js';
 
 export function HeldWorkPanel({
@@ -62,9 +63,10 @@ export function HeldWorkPanel({
                   <span className="min-w-0 flex-1">
                     <span className="text-body font-semibold text-text">{line.what}</span>
                     <span className="text-small text-text-muted">
+                      {/* Wrapping between its parts, never inside one ("1 stok"). */}
                       {[line.on, line.note]
                         .filter((part) => part !== null)
-                        .map((part) => ` · ${part}`)
+                        .map((part) => `\u00A0· ${unbrokenParts(part)}`)
                         .join('')}
                     </span>
                   </span>

@@ -545,7 +545,11 @@ function RecordsDialog({
                     className={clsx(index < table.rows.length - 1 && 'border-b border-border')}
                     data-testid={`${testId}.${row.key}`}
                   >
-                    <th scope="row" className="px-3 py-2 text-left align-top font-normal">
+                    {/* A record's number is a code: never split at its hyphen. */}
+                    <th
+                      scope="row"
+                      className="px-3 py-2 text-left align-top font-normal whitespace-nowrap"
+                    >
                       {row.label}
                     </th>
                     <td className="px-3 py-2 align-top whitespace-nowrap tabular-nums text-text-muted">
