@@ -26,7 +26,7 @@ import {
 } from '@bolusi/ui-web';
 import { useDataArriving } from '@bolusi/ui/arrival';
 import { ClipboardCheck, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
@@ -101,6 +101,9 @@ export interface AttentionPageProps {
   readonly heldWork?: HeldWorkPort | undefined;
   /** Browsers waiting for this owner's approval, opened on Perangkat; online only. */
   readonly browsers?: WaitingBrowsersPort | undefined;
+  /** A note from the app above the lists, such as the web app's offer of notifications; it
+   *  brings its own room (px-6 pb-3, as the held work below). */
+  readonly notice?: ReactNode;
 }
 
 const TEST_ID = 'repair.desk.attention';
@@ -118,6 +121,7 @@ export function AttentionPage({
   onOpenPart,
   heldWork,
   browsers,
+  notice,
   servisan = true,
   visiting = false,
 }: AttentionPageProps): React.JSX.Element {
@@ -340,6 +344,7 @@ export function AttentionPage({
       <div className="flex min-h-0 flex-1 flex-col @container">
         <div className={listPaneGrid(shownOpen !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
+            {notice}
             <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
             {query.status !== 'ready' || waitingForData ? (
               <QueryPanel query={waitingForData ? LOADING : query} onRetry={reload}>

@@ -25,9 +25,10 @@ point for that conversation.
   Windows counter PCs get an Electron desktop app from the first repair slice.
   A back-office web app (2026-12-13) serves owners, Manajer and a bookkeeper away
   from the store: the PC app's screens and offline core in a browser tab, holding
-  only that person's data, A4/PDF printing (shelf labels on A4 sheets, owner
-  decision 2026-12-16), and an owner's approval before a non-owner's new
-  browser is let in.
+  only that person's data, A4/PDF printing (shelf labels on A4 sheets), browser
+  notifications for owners who only use the web (both owner decisions
+  2026-12-16), and an owner's approval before a non-owner's new browser is let
+  in.
 - Auditable business events, recoverable mistakes and honest evidence. Stock and
   money must reconcile; signatures and location alone do not prove a human claim.
 - Simple workflows for shop staff, with deeper financial and operational views

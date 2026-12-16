@@ -96,6 +96,19 @@ export interface RepairChange {
 /** What "Keluar" on a personal device came to. */
 export type SignOutOutcome = 'signedOut' | 'offline' | 'failed';
 
+export type { WebPushSubscription } from '../main/bridge.js';
+
+/**
+ * The server's key a browser subscribes to its notifications with: null where the server sends
+ * none; `offline` or `failed` when it could not be asked.
+ */
+export type WebPushKeyOutcome =
+  | { readonly kind: 'key'; readonly publicKey: string | null }
+  | { readonly kind: 'offline' | 'failed' };
+
+/** Whether the server keeps this browser's subscription now. */
+export type WebPushSaveOutcome = 'saved' | 'offline' | 'failed';
+
 /** Events the core pushes to the window. */
 export const CORE_EVENTS = {
   state: 'state',
