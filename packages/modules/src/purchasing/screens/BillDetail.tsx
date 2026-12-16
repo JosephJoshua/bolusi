@@ -140,7 +140,8 @@ export function BillDetail({
   function renderBill(row: BillDetailRow): React.JSX.Element {
     const open = row.status === 'open';
     const settled = open && row.balance === 0;
-    const parts = row.total - row.charges;
+    const parts = row.total - row.charges + row.discount;
+    const adds = row.charges !== 0 || row.discount !== 0;
     const hints = row.lines.map(billLineHint);
     const chip = billChip(row, dayStart(Date.now()));
     return (
@@ -229,7 +230,7 @@ export function BillDetail({
           </Rows>
           <View style={styles.totals}>
             {/* Parts' sum only when there is more than one part to add up. */}
-            {row.charges === 0 || row.lines.length < 2 ? null : (
+            {!adds || row.lines.length < 2 ? null : (
               <AmountRow
                 label={tp('purchasing.bill.subtotal')}
                 value={parts}
@@ -247,7 +248,15 @@ export function BillDetail({
                 testID={`${testID}.charges`}
               />
             )}
-            {row.charges === 0 ? null : <RowDivider />}
+            {row.discount === 0 ? null : (
+              <AmountRow
+                label={tp('purchasing.bill.discount')}
+                value={-row.discount}
+                tone="muted"
+                testID={`${testID}.discount`}
+              />
+            )}
+            {adds ? <RowDivider /> : null}
             <AmountRow
               label={tp('purchasing.bill.total')}
               value={row.total}

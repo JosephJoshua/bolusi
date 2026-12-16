@@ -91,14 +91,16 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   await tap(page, 'purchasing.billForm.term.14');
   await expect(page.getByTestId('purchasing.billForm.due')).toContainText('Jatuh tempo');
   await page.getByTestId('purchasing.billForm.charges.field').first().fill('10000');
-  await expect(page.getByTestId('purchasing.billForm.total')).toContainText('95.000');
+  await page.getByTestId('purchasing.billForm.discount.field').first().fill('5000');
+  await expect(page.getByTestId('purchasing.billForm.total')).toContainText('90.000');
   await shoot(page, '03-form');
   await page.getByText('Simpan tagihan', { exact: true }).last().click();
 
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Tagihan dicatat.',
   );
-  await expect(page.getByTestId('purchasing.bill.total')).toContainText('95.000');
+  await expect(page.getByTestId('purchasing.bill.discount')).toContainText('5.000');
+  await expect(page.getByTestId('purchasing.bill.total')).toContainText('90.000');
   await shoot(page, '04-recorded');
 });
 

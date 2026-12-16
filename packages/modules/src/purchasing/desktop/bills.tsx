@@ -453,14 +453,20 @@ function BillBody({
           ))}
         </ul>
         <dl className="mt-2 flex flex-col gap-1">
-          {bill.charges === 0 || bill.lines.length < 2 ? null : (
-            <TotalLine label={tp('purchasing.bill.subtotal')} value={bill.total - bill.charges} />
+          {(bill.charges === 0 && bill.discount === 0) || bill.lines.length < 2 ? null : (
+            <TotalLine
+              label={tp('purchasing.bill.subtotal')}
+              value={bill.total - bill.charges + bill.discount}
+            />
           )}
           {bill.charges === 0 ? null : (
             <TotalLine
               label={tp(bill.opening ? 'purchasing.bill.openingAmount' : 'purchasing.bill.charges')}
               value={bill.charges}
             />
+          )}
+          {bill.discount === 0 ? null : (
+            <TotalLine label={tp('purchasing.bill.discount')} value={-bill.discount} />
           )}
           {/* The total gets the line above it, as on the phone. */}
           <div className="mt-1 border-t border-border pt-2">
@@ -881,6 +887,13 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
           onChange={(charges) => setDraft({ ...draft, charges })}
           max={MAX_BILL_CHARGES}
           testId={`${testId}.charges`}
+        />
+        <PriceField
+          label={tp('purchasing.bill.discount')}
+          value={draft.discount}
+          onChange={(discount) => setDraft({ ...draft, discount })}
+          max={MAX_BILL_CHARGES}
+          testId={`${testId}.discount`}
         />
         <div className="flex items-end justify-between gap-4 pb-2" data-testid={`${testId}.total`}>
           <span className="text-body font-semibold text-text">{tp('purchasing.bill.total')}</span>

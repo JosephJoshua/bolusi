@@ -79,7 +79,7 @@ export interface PurchasingReceiptLinesTable {
 /**
  * A supplier's bill for one nota, in one store: its own record, entered before the parts come
  * (paid ahead, or the nota came first) or after. It is compared with its order's deliveries when
- * read, never blocked by them. Its total is its lines plus its charges.
+ * read, never blocked by them. Its total is its lines plus its `charges`.
  */
 export interface PurchasingBillsTable {
   id: string;
@@ -96,8 +96,13 @@ export interface PurchasingBillsTable {
   billedOn: number;
   /** When it must be paid by ("tempo"), or null for no set date. */
   dueOn: number | null;
-  /** Ongkir and other charges on the nota beyond its parts, whole rupiah. */
+  /**
+   * Everything the nota adds to its parts, whole rupiah: its ongkir and other charges less its
+   * discount, so below 0 when the discount is the larger (bills/applier.ts `billAdds`).
+   */
   charges: number;
+  /** The discount taken off the whole nota, already inside `charges`; kept to show it apart. */
+  discount: number;
   note: string | null;
   /** `BillStatus`. */
   status: string;
