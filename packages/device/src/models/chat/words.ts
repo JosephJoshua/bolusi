@@ -98,6 +98,16 @@ export function refusalText(reason: ChatRefusal): string {
   return t(`auth.chat.refused.${reason}`);
 }
 
+/**
+ * A message's text as drawn: a code ("SRV-0412") and an amount ("Rp 50.000") stay on one line
+ * where the text wraps. Copying and changing a message use what was typed.
+ */
+export function drawnText(body: string): string {
+  return body
+    .replace(/(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])/g, '\u2011')
+    .replace(/\bRp (?=\d)/g, 'Rp\u00A0');
+}
+
 function lineText(line: ChatLine, me: string, names: ChatNames): string {
   if (line.event !== null) return eventText(line.event, line.authorId, me, names);
   return line.deleted ? t('auth.chat.deleted') : line.body.replace(/\s+/g, ' ').trim();
@@ -207,13 +217,13 @@ export function conversationEntries(
         named && !line.mine && previous?.authorId !== line.authorId
           ? (names.person(line.authorId) ?? '…')
           : null,
-      text: line.deleted ? t('auth.chat.deleted') : line.body,
+      text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
       quote:
         line.quote === null
           ? null
           : {
               author: nameOf(names, state.userId, line.quote.authorId),
-              text: line.quote.deleted ? t('auth.chat.deleted') : line.quote.body,
+              text: line.quote.deleted ? t('auth.chat.deleted') : drawnText(line.quote.body),
             },
       time: formatTime(line.sentAt),
       tickLabel: line.tick === null ? null : tickLabel(line.tick),

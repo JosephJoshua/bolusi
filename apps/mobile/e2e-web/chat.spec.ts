@@ -1,0 +1,81 @@
+/**
+ * Chat on the phone: the list of conversations, one of each kind, writing and answering a
+ * message, and starting a chat or a group. Screenshots go to `artifacts/chat/`.
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+
+const shoot = (page: Page, name: string) => check(page, 'chat', name);
+const open = (page: Page, state: string) => page.goto(`/?screen=chat&state=${state}`);
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+
+test('the list shows who wrote last, what is unread and what still waits', async ({ page }) => {
+  await open(page, 'ready');
+  await expect(page.getByTestId('chat-inbox').first()).toContainText('Bolusi Sorong');
+  await expect(page.getByTestId('chat-unread').first()).toBeVisible();
+  await shoot(page, 'inbox');
+
+  await open(page, 'offline');
+  await expect(page.getByTestId('chat-waiting').first()).toBeVisible();
+  await shoot(page, 'inbox-offline');
+
+  await open(page, 'empty');
+  await expect(page.getByTestId('chat-inbox').first()).toContainText('Belum ada percakapan');
+  await shoot(page, 'inbox-empty');
+});
+
+test('a message is written, answered and waits with a clock until it is sent', async ({ page }) => {
+  await open(page, 'direct');
+  await expect(page.getByTestId('chat-room').first()).toContainText('QRIS');
+  await shoot(page, 'direct');
+
+  await page.getByTestId('chat-composer.field').first().fill('Terima kasih, Ani.');
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-room').first()).toContainText('Terima kasih, Ani.');
+  await expect(page.getByTestId('chat-tick-waiting').last()).toBeVisible();
+  await shoot(page, 'direct-sent');
+
+  // A pressed message offers what can be done with it.
+  await page.getByText('Pelanggan membayar dengan QRIS', { exact: false }).first().click();
+  await expect(page.getByTestId('chat-action-reply').first()).toBeVisible();
+  await shoot(page, 'message-actions');
+  await tap(page, 'chat-action-reply');
+  await expect(page.getByTestId('chat-target').first()).toContainText('Membalas Ani Wijayanti');
+  await shoot(page, 'replying');
+});
+
+test('a store chat and a group show who wrote each line', async ({ page }) => {
+  await open(page, 'store');
+  await expect(page.getByTestId('chat-room').first()).toContainText('Pesan dihapus');
+  await expect(page.getByTestId('chat-room').first()).toContainText('Diedit');
+  await shoot(page, 'store');
+
+  await open(page, 'group');
+  await expect(page.getByTestId('chat-refused').first()).toContainText('Tidak terkirim');
+  await shoot(page, 'group');
+
+  await tap(page, 'chat-info');
+  await expect(page.getByTestId('chat-info-screen').first()).toContainText('Admin');
+  await shoot(page, 'group-info');
+});
+
+test('a chat or a group starts from the list of colleagues', async ({ page }) => {
+  await open(page, 'pick');
+  await expect(page.getByTestId('chat-people-pick').first()).toContainText('Citra Rumbiak');
+  await shoot(page, 'pick');
+  await page.getByTestId('chat-people-search.field').first().fill('manokwari');
+  await expect(page.getByTestId('chat-people-pick').first()).not.toContainText('Ani Wijayanti');
+  await shoot(page, 'pick-search');
+
+  await open(page, 'new-group');
+  await tap(page, 'chat-people-submit');
+  await expect(page.getByTestId('chat-people-problem').first()).toBeVisible();
+  await shoot(page, 'new-group-problem');
+  await page.getByTestId('chat-group-name.field').first().fill('Kasir Sorong');
+  await page.getByText('Ani Wijayanti').first().click();
+  await page.getByText('Fitri Handayani').first().click();
+  await shoot(page, 'new-group');
+  await tap(page, 'chat-people-submit');
+  await expect(page.getByTestId('chat-room').first()).toContainText('Kasir Sorong');
+});
