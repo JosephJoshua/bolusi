@@ -1785,6 +1785,8 @@ const source = {
         },
         unread: '{count} pesan belum dibaca',
         allStores: 'Semua toko',
+        pickOne: 'Pilih chat untuk membukanya.',
+        more: 'Pilihan pesan',
       },
     },
     sync: {
@@ -3820,6 +3822,8 @@ export const resources = {
           },
           unread: '{count, plural, one {# unread message} other {# unread messages}}',
           allStores: 'All stores',
+          pickOne: 'Pick a chat to open it.',
+          more: 'Message options',
         },
       },
       sync: {

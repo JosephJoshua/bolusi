@@ -87,6 +87,15 @@ import {
   type AssistantControls,
   type OverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
+import type { ChatCache } from '@bolusi/device/bootstrap/chat';
+import { createChatCache } from '@bolusi/device/bootstrap/chat-cache';
+import { createChatTransport, type ChatTransport } from '@bolusi/device/bootstrap/chat-transport';
+import {
+  packChatState,
+  unpackChatState,
+  type ChatKept,
+  type PackedChatState,
+} from '@bolusi/device/models/chat/pack';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
@@ -140,6 +149,7 @@ import {
   isVideoMime,
   type AiFindingVerdict,
   type ChartSpec,
+  type ChatSyncRequest,
   type MonthCloseReq,
   type OverviewPeriod,
   type TaxSettings,
@@ -374,6 +384,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const chatTransport = createChatTransport({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const assistant = createFetchAssistant({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -430,6 +446,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   });
 
   let app: Bootstrapped | null = null;
+  let chatCaches: ChatCache | null = null;
   let enrollment: AppEnrollment | null = null;
   let session: AppSessionController | null = null;
   let sync: SyncClient | null = null;
@@ -817,6 +834,28 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     const current = actingSession(session, userId);
     if (!current.snapshot().canSetLimits) throw new StaffAdminError('denied');
     return createAiLimitControls({ port: aiLimits, session: current });
+  }
+
+  /** The staff chat's server calls as the person signed in now; anyone signed in may chat. */
+  function chatFor(userId: string): ChatTransport {
+    actingSession(session, userId);
+    return chatTransport(userId);
+  }
+
+  /**
+   * Where the person's chats are kept between runs. A shared PC keeps only what waits to be sent;
+   * a browser that is one person's own keeps their conversations too, sealed.
+   */
+  function chatCacheFor(userId: string): ChatCache {
+    actingSession(session, userId);
+    const booted = app;
+    if (booted === null) throw new DomainError('NOT_AUTHENTICATED');
+    chatCaches ??= createChatCache(booted.db.db, {
+      keepConversations: platform.personal !== null,
+      now: () => clock.now(),
+      transaction: (fn) => booted.db.transaction(() => fn()),
+    });
+    return chatCaches;
   }
 
   /** "Tanya AI" as the person signed in now: someone who may ask. */
@@ -1552,6 +1591,24 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),
     'aiLimits.set': (userId: string, target: AiLimitRow, monthlyRp: number | null) =>
       aiLimitsFor(userId).set(target, monthlyRp),
+
+    // ── Chat (the server keeps every conversation; the window holds them, the core fetches) ────
+    'chat.sync': (userId: string, request: ChatSyncRequest) => chatFor(userId).sync(request),
+    'chat.history': (userId: string, conversationId: string, before: number, limit: number) =>
+      chatFor(userId).history(conversationId, before, limit),
+    'chat.versions': (userId: string, messageId: string) => chatFor(userId).versions(messageId),
+    'chat.people': (userId: string) => chatFor(userId).people(),
+    'chat.load': async (userId: string): Promise<ChatKept> => {
+      const kept = await chatCacheFor(userId).load(userId);
+      return {
+        state: kept === null ? null : packChatState(kept),
+        keepsConversations: platform.personal !== null,
+      };
+    },
+    'chat.save': async (userId: string, packed: PackedChatState): Promise<void> => {
+      if (packed.userId !== userId) throw new DomainError('PERMISSION_DENIED');
+      await chatCacheFor(userId).save(unpackChatState(packed));
+    },
 
     // ── Tanya AI (online only; answered on the server, as the signed-in person) ────────────────
     'assistant.ask': async (

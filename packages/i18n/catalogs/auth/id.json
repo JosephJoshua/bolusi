@@ -1493,6 +1493,8 @@
       }
     },
     "unread": "{count} pesan belum dibaca",
-    "allStores": "Semua toko"
+    "allStores": "Semua toko",
+    "pickOne": "Pilih chat untuk membukanya.",
+    "more": "Pilihan pesan"
   }
 }

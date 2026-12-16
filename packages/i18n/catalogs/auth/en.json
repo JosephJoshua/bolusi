@@ -1493,6 +1493,8 @@
       }
     },
     "unread": "{count, plural, one {# unread message} other {# unread messages}}",
-    "allStores": "All stores"
+    "allStores": "All stores",
+    "pickOne": "Pick a chat to open it.",
+    "more": "Message options"
   }
 }

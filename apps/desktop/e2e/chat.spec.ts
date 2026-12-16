@@ -1,0 +1,150 @@
+// Chat on the PC: the list of conversations beside the open one, writing and answering a message,
+// starting a chat or a group, and who is in a group. Checked against the layout rules at the
+// counter sizes. Screenshots go to e2e/artifacts/chat/.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
+
+import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
+import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
+
+import { pointerAway } from './pointer.js';
+import { shoot } from './shoot.js';
+
+const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'chat');
+const LADDER = Object.values(desktopType).map((style) => style.size);
+const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
+
+let app: ElectronApplication;
+
+test.afterEach(async () => {
+  await app
+    .evaluate(({ app: electronApp }) => setImmediate(() => electronApp.exit(0)))
+    .catch(() => undefined);
+  await app.close().catch(() => undefined);
+});
+
+async function check(page: Page, name: string): Promise<void> {
+  await pointerAway(page);
+  await page.waitForTimeout(250);
+  await shoot(page, { path: path.join(ARTIFACTS, `${name}.png`) });
+  await expectCleanLayout(
+    page,
+    {
+      ladder: LADDER,
+      fontScale: 1,
+      minTarget: 24,
+      primaryFill: themeVariables()['--b-primary'] ?? '',
+    },
+    name,
+  );
+}
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`staff chat with each other at ${String(width)}×${String(height)}`, async () => {
+    test.setTimeout(120_000);
+    const dataDir = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: dataDir };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width, height });
+    await page.getByTestId('repair.desk.board').waitFor();
+    const size = `${String(width)}x${String(height)}`;
+
+    // The sidebar counts what is unread before Chat is opened.
+    await expect(page.getByTestId('nav.chat.count')).toHaveText('3');
+    await page.getByTestId('nav.chat').click();
+    await expect(page.getByTestId('desktop.chat.none')).toBeVisible();
+    await check(page, `list-${size}`);
+
+    // The store's chat: reading it clears its count.
+    const list = page.getByTestId('desktop.chat.list');
+    await list.getByText('Bolusi Sorong').click();
+    const room = page.getByTestId('desktop.chat.room');
+    await expect(room.getByText('Pemilik dapat membaca chat ini.')).toBeVisible();
+    await expect(page.getByTestId('nav.chat.count')).toHaveText('1');
+    await check(page, `store-${size}`);
+
+    // A message is written and shows at once, newest at the bottom.
+    const field = room.getByRole('textbox', { name: 'Pesan' });
+    await field.fill('Stok LCD A12 tinggal dua.');
+    await field.press('Enter');
+    const sent = room.getByTestId('desktop.chat.message').last();
+    await expect(sent).toContainText('Stok LCD A12 tinggal dua.');
+    await expect(field).toHaveValue('');
+
+    // Answering a message keeps what it answers over the field until it is sent.
+    await room.getByTestId('desktop.chat.more').first().click();
+    await page.getByRole('menuitem', { name: 'Balas' }).click();
+    await expect(page.getByTestId('desktop.chat.target')).toBeVisible();
+    await field.fill('Siap.');
+    await check(page, `reply-${size}`);
+    await field.press('Enter');
+    await expect(page.getByTestId('desktop.chat.target')).toHaveCount(0);
+
+    // A changed message shows what it said before; the person's own can be deleted, after asking.
+    const own = room
+      .getByTestId('desktop.chat.message')
+      .filter({ hasText: 'Sedang saya kerjakan' });
+    await own.getByTestId('desktop.chat.more').click();
+    await expect(page.getByRole('menuitem', { name: 'Hapus pesan' })).toBeVisible();
+    await check(page, `own-menu-${size}`);
+    await page.getByRole('menuitem', { name: 'Lihat sebelum diedit' }).click();
+    await expect(page.getByTestId('desktop.chat.versions')).toContainText('selesai pukul 15.00');
+    await check(page, `versions-${size}`);
+    await page.getByTestId('desktop.chat.versions').getByRole('button', { name: 'Tutup' }).click();
+    await own.getByTestId('desktop.chat.more').click();
+    await page.getByRole('menuitem', { name: 'Hapus pesan' }).click();
+    await expect(page.getByTestId('desktop.chat.delete')).toBeVisible();
+    await check(page, `delete-${size}`);
+    await page
+      .getByTestId('desktop.chat.delete')
+      .getByRole('button', { name: 'Hapus pesan' })
+      .click();
+    await expect(own).toHaveCount(0);
+    await expect(room.getByText('Pesan dihapus')).toHaveCount(2);
+
+    // A group: its people, and a message the server refused with what to do about it.
+    await list.getByText('Teknisi Papua Barat').click();
+    await expect(room.getByTestId('desktop.chat.refused')).toBeVisible();
+    await check(page, `group-${size}`);
+    await page.getByTestId('desktop.chat.info').click();
+    await expect(page.getByTestId('desktop.chat.infoDialog')).toBeVisible();
+    await check(page, `group-info-${size}`);
+    await page
+      .getByTestId('desktop.chat.infoDialog')
+      .getByRole('button', { name: 'Tutup' })
+      .click();
+
+    // A new chat: everyone by name with their store; a group needs a name and someone in it.
+    await page.getByTestId('desktop.chat.new').click();
+    await expect(page.getByTestId('desktop.chat.people.pick')).toBeVisible();
+    await check(page, `new-chat-${size}`);
+    await page.getByTestId('desktop.chat.newGroup').click();
+    await page.getByTestId('desktop.chat.people.submit').click();
+    await expect(page.getByText('Tulis nama grup terlebih dahulu.')).toBeVisible();
+    await page.getByTestId('desktop.chat.group.name').fill('Kasir Sorong');
+    await page.getByTestId('desktop.chat.people.group').getByText('Fitri Handayani').click();
+    await page.getByTestId('desktop.chat.people.group').getByText('Dewi Lestari').click();
+    await check(page, `new-group-${size}`);
+    await page.getByTestId('desktop.chat.people.submit').click();
+    await expect(room.getByRole('heading', { name: 'Kasir Sorong' })).toBeVisible();
+    await expect(list.getByText('Kasir Sorong')).toBeVisible();
+  });
+}
