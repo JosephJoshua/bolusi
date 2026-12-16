@@ -32,6 +32,8 @@ export const PAY_KEYS = [
   'pay.refusal.payoutNotFound',
   'pay.refusal.alreadyVoided',
   'pay.refusal.drawerSettled',
+  'pay.refusal.writeOffStands',
+  'pay.refusal.newerPayout',
   'pay.refusal.monthPaid',
   'pay.refusal.monthOutOfRange',
   'pay.refusal.salaryAboveTerms',
