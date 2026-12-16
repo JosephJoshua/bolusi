@@ -179,7 +179,11 @@ async function store(seed: number) {
     const ticketId = id(n * 0x10);
     const ticketNumber = formatTicketNumber(world.deviceId, n);
     const document = { kind: 'repair.ticket', id: ticketId, label: ticketNumber };
-    const onTicket = (type: string, payload: object, schemaVersion?: number): OpSpec => ({
+    const onTicket = (
+      type: string,
+      payload: Record<string, unknown>,
+      schemaVersion?: number,
+    ): OpSpec => ({
       type,
       entityType: 'repair_ticket',
       entityId: ticketId,

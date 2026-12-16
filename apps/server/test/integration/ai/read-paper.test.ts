@@ -10,6 +10,7 @@ import type {
   NotaReading,
   OrderReading,
   PriceListReading,
+  HandoverPhotoLook,
   ReceiptReading,
 } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -43,7 +44,9 @@ let dir: string;
 let calls: { feature: string; request: AiRequest<unknown> }[];
 let answer: (
   feature: string,
-) => Promise<NotaReading | CountSheetReading | ReceiptReading | PriceListReading>;
+) => Promise<
+  NotaReading | CountSheetReading | ReceiptReading | PriceListReading | HandoverPhotoLook
+>;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'bolusi-ai-read-'));
