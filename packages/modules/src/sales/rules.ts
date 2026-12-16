@@ -64,7 +64,10 @@ import type {
   OrderWordLearnedPayload,
   OpeningBonRecordedPayload,
   QuoteWrittenPayload,
+  QuoteOrderedPayload,
+  OrderLinkSetPayload,
 } from './operations.js';
+import { orderCodeFor } from './order-link.js';
 import type { SalesDatabase } from './schema.js';
 import { warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
@@ -140,6 +143,10 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'quoteNotFound',
   'quoteCancelled',
   'wrongValidUntil',
+  'onlyByServer',
+  'orderLinkOff',
+  'wrongLinkCode',
+  'quoteNotAgreeable',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -427,32 +434,44 @@ export const cashRoundingSetRule: Rule = (op) => {
  * The category a customer bought at when the sale was made: the last change before it, else Umum.
  * A category taken off the list before then sold at Umum; one taken off after still stood.
  */
-async function categoryAt(db: Db, op: SignedOperation, customerId: string): Promise<string> {
+function categoryAt(db: Db, op: SignedOperation, customerId: string): Promise<string> {
+  return customerCategoryAt(
+    db,
+    { tenantId: op.tenantId, storeId: op.storeId ?? '' },
+    customerId,
+    op.timestamp,
+  );
+}
+
+/** A customer's price category at `at`: their own while it stood on the list, else Umum (the tenant id). */
+export async function customerCategoryAt(
+  db: Db,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  customerId: string,
+  at: number,
+): Promise<string> {
   const last = await db
     .selectFrom('salesCustomerCategories')
     .select('categoryId')
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
     .where('customerId', '=', customerId)
-    .where('setAt', '<=', op.timestamp)
+    .where('setAt', '<=', at)
     .orderBy('setAt', 'desc')
     .orderBy('id', 'desc')
     .limit(1)
     .executeTakeFirst();
   const categoryId = last?.categoryId ?? null;
-  if (categoryId === null) return op.tenantId;
+  if (categoryId === null) return scope.tenantId;
   const listed = await db
     .selectFrom('salesPriceCategories')
     .select(['archived', 'updatedAt'])
     .where('id', '=', categoryId)
-    .where('tenantId', '=', op.tenantId)
+    .where('tenantId', '=', scope.tenantId)
     .executeTakeFirst();
   // An archived category's last change is its archiving: the list saves never touch it again.
-  if (
-    listed === undefined ||
-    (Number(listed.archived) === 1 && Number(listed.updatedAt) <= op.timestamp)
-  ) {
-    return op.tenantId;
+  if (listed === undefined || (Number(listed.archived) === 1 && Number(listed.updatedAt) <= at)) {
+    return scope.tenantId;
   }
   return categoryId;
 }
@@ -807,8 +826,61 @@ function quoteDiscountHeld(quote: QuoteHeld | null, amount: number, gross: numbe
  * writer's own or approved for it, and held for a while: after now, at most 90 days.
  */
 export const quoteWrittenRule: Rule = async (op, ctx) => {
-  const { db } = ctx;
   const payload = payloadOf<QuoteWrittenPayload>(op);
+  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
+  await requireQuoteHead(op, ctx, payload, since);
+  await requirePaketsHeld(ctx.db, op, payload.lines, payload.pakets, since);
+  const net =
+    payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
+    paketsSaving(payload.pakets);
+  requireQuoteTotal(payload.total, net - (payload.discount?.amount ?? 0));
+  if (payload.discount !== null) {
+    await requireDiscountAllowed(op, ctx, payload.discount.amount, net);
+  }
+};
+
+/**
+ * A reseller's order from their link: written only by the server, for a customer whose link is on,
+ * at their category's prices then and nothing off.
+ */
+export const quoteOrderedRule: Rule = async (op, ctx) => {
+  if (ctx.bySystem !== true) {
+    throw refuse('onlyByServer', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'type', issue: 'written only by the server' },
+    });
+  }
+  const payload = payloadOf<QuoteOrderedPayload>(op);
+  const link = await ctx.db
+    .selectFrom('salesOrderLinks')
+    .select('code')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('customerId', '=', payload.customerId)
+    .executeTakeFirst();
+  if (link?.code == null) {
+    throw refuse('orderLinkOff', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'customerId', issue: 'no order link on' },
+    });
+  }
+  await requireQuoteHead(op, ctx, payload, op.timestamp);
+  requireQuoteTotal(
+    payload.total,
+    payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0),
+  );
+};
+
+/** What a store's quote and a link order both hold to: their number, buyer, prices and last day. */
+async function requireQuoteHead(
+  op: SignedOperation,
+  { db }: Parameters<Rule>[1],
+  payload: Pick<
+    QuoteWrittenPayload,
+    'quoteNumber' | 'customerId' | 'categoryId' | 'lines' | 'validUntil'
+  >,
+  since: number,
+): Promise<void> {
   const written = await db
     .selectFrom('salesQuotes')
     .select('id')
@@ -845,22 +917,7 @@ export const quoteWrittenRule: Rule = async (op, ctx) => {
       details: { field: 'categoryId', issue: `expected ${expected}` },
     });
   }
-  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
   await requireListedLines(db, op, payload.lines, payload.categoryId, since, null);
-  await requirePaketsHeld(db, op, payload.lines, payload.pakets, since);
-  const net =
-    payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
-    paketsSaving(payload.pakets);
-  const total = net - (payload.discount?.amount ?? 0);
-  if (total !== payload.total) {
-    throw refuse('wrongTotal', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'total', issue: `expected ${String(total)}` },
-    });
-  }
-  if (payload.discount !== null) {
-    await requireDiscountAllowed(op, ctx, payload.discount.amount, net);
-  }
   if (
     payload.validUntil <= op.timestamp ||
     payload.validUntil > op.timestamp + MAX_QUOTE_DAYS * DAY_MS
@@ -868,6 +925,82 @@ export const quoteWrittenRule: Rule = async (op, ctx) => {
     throw refuse('wrongValidUntil', {
       code: 'VALIDATION_FAILED',
       details: { field: 'validUntil', issue: `within ${String(MAX_QUOTE_DAYS)} days` },
+    });
+  }
+}
+
+function requireQuoteTotal(total: number, expected: number): void {
+  if (total === expected) return;
+  throw refuse('wrongTotal', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'total', issue: `expected ${String(expected)}` },
+  });
+}
+
+/**
+ * "Setuju" from the buyer's link: written only by the server, for a store's quote still waiting for
+ * them (not withdrawn, not sold, not past its last day, not agreed already).
+ */
+export const quoteAgreedRule: Rule = async (op, ctx) => {
+  if (ctx.bySystem !== true) {
+    throw refuse('onlyByServer', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'type', issue: 'written only by the server' },
+    });
+  }
+  const quote = await ctx.db
+    .selectFrom('salesQuotes')
+    .select(['origin', 'validUntil', 'agreedAt', 'cancelledAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (quote === undefined) {
+    throw refuse('quoteNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: SALES_QUOTE_ENTITY, entityId: op.entityId },
+    });
+  }
+  const sold = await ctx.db
+    .selectFrom('salesSales')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('quoteId', '=', op.entityId)
+    .where('cancelledAt', 'is', null)
+    .executeTakeFirst();
+  if (
+    quote.origin !== 'store' ||
+    quote.agreedAt !== null ||
+    quote.cancelledAt !== null ||
+    Number(quote.validUntil) < op.timestamp ||
+    sold !== undefined
+  ) {
+    throw refuse('quoteNotAgreeable', {
+      code: 'INVALID_TRANSITION',
+      details: { field: 'entityId', issue: 'not waiting for the buyer' },
+    });
+  }
+};
+
+/**
+ * "Link pesanan": for a customer of this store with a phone, the store can reach them about the
+ * order. A code is the hash of its nonce and where the link lives, so a code copied from another
+ * link cannot be recorded here.
+ */
+export const orderLinkSetRule: Rule = async (op, ctx) => {
+  const customer = await requireCustomer(ctx.db, op);
+  const { nonce, code } = payloadOf<OrderLinkSetPayload>(op);
+  if (nonce === null || code === null) return;
+  requirePhone(customer, 'entityId');
+  const expected = orderCodeFor(
+    { tenantId: op.tenantId, storeId: op.storeId ?? '', customerId: op.entityId },
+    nonce,
+    ctx.sha256,
+  );
+  if (code !== expected) {
+    throw refuse('wrongLinkCode', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'code', issue: 'not the code of this nonce here' },
     });
   }
 };

@@ -33,6 +33,7 @@ import { createPushRouter } from './routes/push.js';
 import { createPayRouter } from './routes/pay.js';
 import { createQrisRouter, createXenditCallbackRouter } from './routes/qris.js';
 import { createRealtimeRouter } from './routes/realtime.js';
+import { createPublicOrderRouter } from './routes/public-order.js';
 import { createPublicStatusRouter } from './routes/public-status.js';
 import { createSyncRouter } from './routes/sync.js';
 import { createRoleLimitsRouter } from './routes/role-limits.js';
@@ -236,6 +237,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/catalog', createCatalogRouter(deps))
       .route('/v1/handoff', createHandoffRouter(deps))
       .route('/v1/public/status', createPublicStatusRouter(deps))
+      .route('/v1/public/order', createPublicOrderRouter(deps))
       // Uptime checks and the deploy script: answers once the server is listening.
       .get('/v1/public/health', (c) => c.text('ok'))
       .route('/v1/money/qris', createQrisRouter(deps))

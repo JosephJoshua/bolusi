@@ -78,6 +78,13 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(resolvePushRoute({ route: 'servisan', params: {} })).toBeNull();
   });
 
+  test('a link order opens Pesanan on it; one with no id is ignored', () => {
+    const data = { category: 'order', route: 'quotes', params: { quoteId: DEVICE_ID } };
+    expect(resolvePushRoute(data)).toEqual({ screen: 'quotes', params: { quoteId: DEVICE_ID } });
+    expect(resolvePushRequest(data)).toEqual({ route: 'home', quoteId: DEVICE_ID });
+    expect(resolvePushRoute({ route: 'quotes', params: { quoteId: 7 } })).toBeNull();
+  });
+
   test('a sync data-only payload (no route) resolves to null', () => {
     expect(resolvePushRoute({ category: 'sync' })).toBeNull();
   });

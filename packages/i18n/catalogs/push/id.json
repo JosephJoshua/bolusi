@@ -27,6 +27,12 @@
     "title": "Pelanggan menjawab perubahan harga",
     "body": "Pelanggan sudah menjawab perubahan harga servisan. Ketuk untuk melihat."
   },
+  "order": {
+    "title": "Pesanan baru dari link",
+    "body": "Ada pelanggan yang memesan dari link pesanan. Ketuk untuk melihat.",
+    "agreedTitle": "Pelanggan setuju penawaran",
+    "agreedBody": "Pelanggan sudah menyetujui penawaran. Ketuk untuk melihat."
+  },
   "permission": {
     "title": "Aktifkan notifikasi?",
     "message": "Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.",

@@ -27,6 +27,12 @@
     "title": "Customer answered a price change",
     "body": "A customer answered a price change on a servisan. Tap to view."
   },
+  "order": {
+    "title": "New order from a link",
+    "body": "A customer ordered from their order link. Tap to view.",
+    "agreedTitle": "Customer agreed to a quotation",
+    "agreedBody": "A customer agreed to a quotation. Tap to view."
+  },
   "permission": {
     "title": "Turn on notifications?",
     "message": "So you know when something needs a look, even when the app is closed.",

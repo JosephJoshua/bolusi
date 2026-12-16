@@ -19,7 +19,10 @@
     "openingBonRecorded": "Bon sebelum Bolusi dicatat",
     "openingBonVoided": "Bon sebelum Bolusi dibatalkan",
     "quoteIssued": "Penawaran dibuat",
-    "quoteCancelled": "Penawaran dibatalkan"
+    "quoteCancelled": "Penawaran dibatalkan",
+    "quoteOrdered": "Pesanan dari link",
+    "quoteAgreed": "Penawaran disetujui pelanggan",
+    "orderLinkSet": "Link pesanan diubah"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -76,7 +79,11 @@
     "quoteNumberUsed": "Nomor penawaran sudah digunakan.",
     "quoteNotFound": "Penawaran ini bukan untuk pelanggan ini di toko ini.",
     "quoteCancelled": "Penawaran ini sudah dibatalkan.",
-    "wrongValidUntil": "Penawaran berlaku 1 sampai 90 hari."
+    "wrongValidUntil": "Penawaran berlaku 1 sampai 90 hari.",
+    "onlyByServer": "Hanya server yang dapat mencatat ini.",
+    "orderLinkOff": "Link pesanan pelanggan ini sudah dimatikan.",
+    "wrongLinkCode": "Kode link ini bukan untuk pelanggan ini di toko ini.",
+    "quoteNotAgreeable": "Penawaran ini tidak lagi menunggu persetujuan pelanggan."
   },
   "category": {
     "umum": "Umum"
@@ -791,11 +798,17 @@
     "summary": "{amount} · berlaku sampai {date}",
     "copied": "Penawaran disalin. Tempel di WhatsApp pelanggan.",
     "cancelWhat": "Harga penawaran ini tidak berlaku lagi.",
-    "noteLabel": "Catatan"
+    "noteLabel": "Catatan",
+    "fromLink": "Dari link pelanggan",
+    "agreedByCustomer": "Pelanggan setuju",
+    "orderedByLink": "Dipesan pelanggan lewat link pesanan.",
+    "orderPickup": "Pelanggan mengambil di toko.",
+    "orderDelivery": "Minta dikirim. Tambahkan ongkir saat menjual.",
+    "agreedOn": "Pelanggan setuju pada {date}."
   },
   "quotes": {
     "title": "Pesanan",
-    "search": "Cari penawaran",
+    "search": "Cari pesanan",
     "filter": {
       "active": "Berjalan",
       "sold": "Terjual",
@@ -805,7 +818,7 @@
     "noneHint": "Di Jual, pilih pelanggan dan barangnya, lalu tekan Simpan penawaran.",
     "noMatches": "Tidak ada penawaran yang cocok.",
     "col": {
-      "number": "No. penawaran",
+      "number": "Nomor",
       "customer": "Pelanggan",
       "pieces": "Jumlah",
       "validUntil": "Berlaku sampai",
@@ -817,5 +830,85 @@
       "sold": "Belum ada penawaran yang terjual.",
       "all": "Belum ada penawaran."
     }
+  },
+  "orderPage": {
+    "title": "Pesan barang",
+    "forCustomer": "Untuk {name}",
+    "search": "Cari barang",
+    "all": "Semua",
+    "available": "Tersedia",
+    "soldOut": "Habis",
+    "add": "Tambah {name}",
+    "less": "Kurangi {name}",
+    "qty": "Jumlah {name}",
+    "none": "Tidak ada barang yang cocok.",
+    "noGoods": "Toko belum memiliki barang untuk dipesan.",
+    "cartOpen": "Lihat pesanan",
+    "cartCount": "{count} barang",
+    "cartTitle": "Pesanan Anda",
+    "back": "Kembali",
+    "cartEmpty": "Belum ada barang. Ketuk + pada barang untuk menambah.",
+    "each": "{qty} × {price}",
+    "total": "Total",
+    "deliveryQuestion": "Barang diambil atau dikirim?",
+    "pickup": "Saya ambil di toko",
+    "delivery": "Kirim ke saya",
+    "deliveryHint": "Ongkos kirim ditambah oleh toko.",
+    "note": "Catatan untuk toko",
+    "noteHint": "Boleh dikosongkan.",
+    "send": "Kirim pesanan",
+    "sentTitle": "Pesanan sudah dikirim",
+    "sentHint": "Toko akan memeriksa pesanan lalu menghubungi Anda.",
+    "sentNumber": "Nomor pesanan",
+    "again": "Pesan lagi",
+    "quotesTitle": "Pesanan dan penawaran Anda",
+    "needsYouTitle": "Penawaran untuk Anda",
+    "step": {
+      "needsYou": "Menunggu persetujuan Anda",
+      "agreed": "Anda sudah setuju",
+      "sent": "Menunggu toko",
+      "done": "Sudah diproses toko",
+      "cancelled": "Dibatalkan"
+    },
+    "validUntil": "Harga berlaku sampai {date}",
+    "discount": "Potongan",
+    "agree": "Setuju",
+    "agreed": "Terima kasih. Toko sudah diberi tahu.",
+    "pickedUp": "Diambil",
+    "sentToYou": "Dikirim",
+    "refusal": {
+      "soldOut": "Barang ini baru saja habis dan sudah dihapus dari pesanan: {names}.",
+      "notOffered": "Barang ini tidak dijual lagi dan sudah dihapus dari pesanan: {names}.",
+      "pricesChanged": "Harga baru saja berubah. Periksa totalnya lagi, lalu kirim.",
+      "decided": "Penawaran ini sudah tidak menunggu persetujuan.",
+      "tooFast": "Tunggu sebentar, lalu coba lagi."
+    },
+    "notFoundTitle": "Link tidak berlaku",
+    "notFoundHint": "Minta link pesanan yang baru ke toko.",
+    "errorTitle": "Tidak dapat terhubung",
+    "errorHint": "Periksa internet Anda, lalu coba lagi.",
+    "retry": "Coba lagi",
+    "chat": "Chat toko",
+    "deliveryMissing": "Pilih dulu: diambil atau dikirim."
+  },
+  "orderLink": {
+    "title": "Link pesanan",
+    "on": "Aktif. Pelanggan dapat memesan lewat link ini.",
+    "none": "Tidak aktif",
+    "needsPhone": "Isi nomor HP pelanggan dulu",
+    "make": "Buat link",
+    "send": "Kirim link",
+    "replace": "Ganti link",
+    "off": "Matikan link",
+    "replaceTitle": "Ganti link pesanan?",
+    "replaceHint": "Link lama tidak dapat digunakan lagi. Kirim link baru ke pelanggan.",
+    "offTitle": "Matikan link pesanan?",
+    "offHint": "Pelanggan tidak dapat memesan lewat link lagi.",
+    "message": "Halo {name}, ini link untuk memesan barang dari kami. Harganya sudah harga untuk Anda:\n{url}",
+    "made": "Link pesanan dibuat. Kirim ke pelanggan.",
+    "replaced": "Link pesanan diganti. Kirim link baru ke pelanggan.",
+    "turnedOff": "Link pesanan dimatikan.",
+    "copy": "Salin link",
+    "copied": "Link disalin."
   }
 }

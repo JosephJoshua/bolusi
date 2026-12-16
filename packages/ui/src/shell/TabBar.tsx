@@ -14,7 +14,7 @@ import { Text } from '../text.js';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { Icon, type IconName } from '../components/Icon.js';
-import { border, color, size, space, touch, type } from '../tokens.js';
+import { border, color, numeric, radius, size, space, touch, type } from '../tokens.js';
 import { ViewportProvider, useViewport } from '../viewport.js';
 
 export interface TabBarTab<K extends string> {
@@ -22,6 +22,8 @@ export interface TabBarTab<K extends string> {
   /** Already-localized. */
   readonly label: string;
   readonly icon: IconName;
+  /** New work waiting in the place ("Jual" with 2 orders from links), as a dot with the number. */
+  readonly count?: number | undefined;
 }
 
 export interface TabBarProps<K extends string> {
@@ -165,6 +167,21 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: color.surfaceAlt },
   label: { ...type.caption, color: color.textMuted, textAlign: 'center' },
+  // Over the icon's top end, as phones mark unread messages; ringed so it parts from the icon.
+  count: {
+    position: 'absolute',
+    top: -space.sm,
+    left: space.md,
+    minWidth: 22,
+    paddingHorizontal: space.xs,
+    borderRadius: radius.full,
+    borderWidth: 2,
+    borderColor: color.surface,
+    backgroundColor: color.danger,
+    alignItems: 'center',
+  },
+  // One line, no lineHeight, as a pill's label (Android 15+ drops words with one).
+  countText: { fontSize: type.caption.fontSize, fontWeight: '700', color: color.onDanger },
   labelSelected: { color: color.primary, fontWeight: '700' },
 });
 
@@ -232,7 +249,9 @@ export function TabBar<K extends string>({
               key={tab.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: chosen }}
-              accessibilityLabel={tab.label}
+              accessibilityLabel={
+                (tab.count ?? 0) > 0 ? `${tab.label}, ${String(tab.count)}` : tab.label
+              }
               onPress={() => onSelect(tab.key)}
               style={({ pressed }) => [
                 styles.tab,
@@ -242,7 +261,16 @@ export function TabBar<K extends string>({
               ]}
               testID={`${testID}.${tab.key}`}
             >
-              <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
+              <View>
+                <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
+                {(tab.count ?? 0) > 0 ? (
+                  <View style={styles.count} testID={`${testID}.${tab.key}.count`}>
+                    <Text style={[styles.countText, numeric]} maxFontSizeMultiplier={maxScale}>
+                      {(tab.count ?? 0) > 99 ? '99+' : String(tab.count)}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
               <Text
                 style={[styles.label, chosen && styles.labelSelected]}
                 maxFontSizeMultiplier={maxScale}

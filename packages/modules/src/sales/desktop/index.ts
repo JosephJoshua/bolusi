@@ -22,3 +22,4 @@ export { SalesHistoryPage, type SalesHistoryPageProps } from './SalesHistoryPage
 export { QuotesPage, type QuotesPageProps } from './QuotesPage.js';
 export type { QuoteDetail } from '../quotes.js';
 export { salesSearchSources } from '../everywhere.js';
+export { useOrdersWaiting } from '../quote-list.js';

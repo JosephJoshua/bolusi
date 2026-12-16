@@ -19,6 +19,8 @@ export interface NavItem {
   readonly active: boolean;
   readonly onSelect: () => void;
   readonly shortcut?: string | undefined;
+  /** New work waiting there ("Pesanan" with 2 orders from links), as a number beside the label. */
+  readonly count?: number | undefined;
 }
 
 /**
@@ -204,6 +206,8 @@ export function Sidebar({
                   label: entry.label,
                   icon: Icon,
                   active: false,
+                  // A folded place carries what waits in any of its sections.
+                  count: entry.items.reduce((sum, item) => sum + (item.count ?? 0), 0),
                   shortcut: placeKey(index),
                 }}
                 collapsed={collapsed}
@@ -270,9 +274,10 @@ function SidebarItem({
   /** A place's folded row. */
   readonly expanded?: boolean | undefined;
 }): React.JSX.Element {
+  const count = item.count ?? 0;
   return (
     <Tooltip
-      label={item.label}
+      label={count > 0 ? `${item.label} (${String(count)})` : item.label}
       shortcut={item.shortcut}
       side="right"
       disabled={!collapsed && item.shortcut === undefined}
@@ -281,11 +286,13 @@ function SidebarItem({
         type="button"
         aria-current={item.active ? 'page' : undefined}
         aria-label={collapsed ? item.label : undefined}
+        // The count is read after the name, which stays the place's own.
+        aria-description={count > 0 ? String(count) : undefined}
         aria-expanded={expanded}
         onClick={item.onSelect}
         data-testid={`nav.${item.key}`}
         className={clsx(
-          'flex cursor-pointer items-center gap-3 rounded-sm text-body font-semibold transition-colors',
+          'relative flex cursor-pointer items-center gap-3 rounded-sm text-body font-semibold transition-colors',
           collapsed
             ? 'min-h-8 justify-center py-1'
             : nested
@@ -299,6 +306,21 @@ function SidebarItem({
         {nested && !collapsed ? null : <item.icon size={18} aria-hidden className="shrink-0" />}
         {collapsed ? null : (
           <span className="flex-1 break-words text-left leading-tight">{item.label}</span>
+        )}
+        {count <= 0 ? null : collapsed ? (
+          <span
+            aria-hidden
+            className="absolute right-1 top-1 size-2.5 animate-pop-in rounded-full bg-danger ring-2 ring-surface-alt"
+            data-testid={`nav.${item.key}.count`}
+          />
+        ) : (
+          <span
+            aria-hidden
+            className="tabular min-w-6 animate-pop-in rounded-full bg-danger px-1.5 text-center text-small font-bold text-on-danger"
+            data-testid={`nav.${item.key}.count`}
+          >
+            {count > 99 ? '99+' : String(count)}
+          </span>
         )}
       </button>
     </Tooltip>

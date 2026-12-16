@@ -322,8 +322,8 @@ export interface SalesOpeningBonsTable {
 
 /**
  * "Penawaran": goods priced for a named customer before they buy. Its prices hold until
- * `validUntil`; a sale made from it by then may charge them. Written again under the same number
- * while no sale came of it.
+ * `validUntil`; a sale made from it by then may charge them, once. Never written again: a change
+ * is the quote withdrawn and another written.
  */
 export interface SalesQuotesTable {
   id: string;
@@ -355,6 +355,21 @@ export interface SalesQuotesTable {
   cancelledBy: string | null;
   cancelledAt: number | null;
   cancelReason: string | null;
+}
+
+/**
+ * "Link pesanan": a customer's standing order link in one store. The code is the link's only
+ * credential; a null code is a link turned off.
+ */
+export interface SalesOrderLinksTable {
+  customerId: string;
+  tenantId: string;
+  storeId: string;
+  /** Twelve Crockford base32 characters, a hash of `nonce` and where the link lives. */
+  code: string | null;
+  nonce: string | null;
+  setBy: string;
+  setAt: number;
 }
 
 /** One item on a quote, at the price it holds. */
@@ -391,6 +406,7 @@ export interface SalesDatabase {
   salesSalePakets: SalesSalePaketsTable;
   salesOpeningBons: SalesOpeningBonsTable;
   salesQuotes: SalesQuotesTable;
+  salesOrderLinks: SalesOrderLinksTable;
   salesQuoteLines: SalesQuoteLinesTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;

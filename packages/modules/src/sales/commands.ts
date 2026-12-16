@@ -1,4 +1,5 @@
 // The `sales` commands. Whether each op may be recorded is its rule's (rules.ts).
+import { ORDER_NONCE_BYTES, orderCodeFor, orderNonceFrom } from './order-link.js';
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
@@ -38,6 +39,7 @@ import {
   SALES_OPENING_BON_ENTITY,
   SALES_QUOTE_ENTITY,
   MAX_QUOTE_NOTE,
+  SALES_ORDER_LINK_ENTITY,
 } from './constants.js';
 import {
   openingBonRecordedPayload,
@@ -160,6 +162,41 @@ export function setCustomerCategoryHandler(
       }),
     ],
     result: null,
+  };
+}
+
+export const setOrderLinkInput = z.object({ customerId: zUuid, on: z.boolean() }).strict();
+export type SetOrderLinkInput = z.input<typeof setOrderLinkInput>;
+
+/**
+ * "Link pesanan": a new link for the customer (`on`), whose code replaces any before it, or their
+ * link turned off. Returns the new code.
+ */
+export function setOrderLinkHandler(
+  input: z.output<typeof setOrderLinkInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ readonly code: string | null }> {
+  requireStore(ctx, 'customerId');
+  let link: { nonce: string | null; code: string | null } = { nonce: null, code: null };
+  if (input.on) {
+    const nonce = orderNonceFrom(ctx.randomBytes(ORDER_NONCE_BYTES));
+    const owner = {
+      tenantId: ctx.tenantId,
+      storeId: ctx.storeId ?? '',
+      customerId: input.customerId,
+    };
+    link = { nonce, code: orderCodeFor(owner, nonce, ctx.sha256) };
+  }
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.orderLinkSet,
+        entityType: SALES_ORDER_LINK_ENTITY,
+        entityId: input.customerId,
+        payload: link,
+      }),
+    ],
+    result: { code: link.code },
   };
 }
 

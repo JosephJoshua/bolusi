@@ -551,6 +551,9 @@ test('an owner sees a customer whose bon is overdue and opens their page', async
   await row.scrollIntoViewIfNeeded();
   await shoot(page, 'phone-bon');
   await row.click();
-  await expect(page.getByText('Yulianus Wenda').first()).toBeVisible();
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await expect(
+    page.getByText('Yulianus Wenda', { exact: true }).filter({ visible: true }).first(),
+  ).toBeVisible();
   await shoot(page, 'phone-bon-customer');
 });

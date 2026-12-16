@@ -19,6 +19,7 @@ import {
   loginCredentialQuery,
   mapControlSessionRow,
   statusLinkQuery,
+  orderLinkQuery,
   eveningTenantsQuery,
   unpaidQrisChargesQuery,
 } from './auth-lookup-queries.js';
@@ -93,6 +94,22 @@ export interface StatusLinkRecord {
  */
 export async function findStatusLink(code: string): Promise<StatusLinkRecord | undefined> {
   const { rows } = await statusLinkQuery(code).execute(getDb());
+  return rows.length === 1 ? rows[0] : undefined;
+}
+
+/** Where a reseller's order link points: the customer, their store and tenant (migration 0139). */
+export interface OrderLinkRecord {
+  readonly tenantId: string;
+  readonly storeId: string;
+  readonly customerId: string;
+}
+
+/**
+ * Resolve a reseller's order link code (the only credential their page has) to its customer.
+ * Cross-tenant, definer-gated. Undefined when no link, or more than one, carries the code.
+ */
+export async function findOrderLink(code: string): Promise<OrderLinkRecord | undefined> {
+  const { rows } = await orderLinkQuery(code).execute(getDb());
   return rows.length === 1 ? rows[0] : undefined;
 }
 

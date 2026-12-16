@@ -33,6 +33,7 @@ export const PUSH_CATEGORIES = [
   'approval',
   'part',
   'price',
+  'order',
 ] as const;
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 
@@ -80,6 +81,16 @@ export type PricePushData = {
 };
 
 /**
+ * A reseller ordered from their link, or agreed to the store's penawaran: opens it in Pesanan. Its
+ * id, never what was ordered.
+ */
+export type OrderPushData = {
+  readonly category: 'order';
+  readonly route: 'quotes';
+  readonly params: { readonly quoteId: string };
+};
+
+/**
  * A composed push MINUS the recipient token (`to`), which the fanout attaches per device. `sync` is
  * data-only — no `title`, `body`, or `channelId`; the visible categories carry all three, and
  * `channelId` is `bolusi.<category>` — the shared `pushChannelId` scheme (`@bolusi/schemas`) the
@@ -123,6 +134,12 @@ export type ComposedPush =
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.price';
+    }
+  | {
+      readonly data: OrderPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.order';
     };
 
 /** A composed push addressed to a device — what the `PushPort` sends. Carries `deviceId` so tickets
@@ -178,6 +195,12 @@ const zPriceData = z.strictObject({
   params: z.strictObject({ ticketId: z.uuid() }),
 });
 
+const zOrderData = z.strictObject({
+  category: z.literal('order'),
+  route: z.literal('quotes'),
+  params: z.strictObject({ quoteId: z.uuid() }),
+});
+
 export const zComposedPush = z.discriminatedUnion('__kind', [
   z.strictObject({ __kind: z.literal('sync'), data: zSyncData }),
   z.strictObject({
@@ -221,6 +244,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.price'),
+  }),
+  z.strictObject({
+    __kind: z.literal('order'),
+    data: zOrderData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.order'),
   }),
 ]);
 
@@ -345,5 +375,22 @@ export function composePrice(ticketId: string, locale: Locale): ComposedPush {
     title: pushString(locale, 'push.price.title'),
     body: pushString(locale, 'push.price.body'),
     channelId: pushChannelId('price'),
+  };
+}
+
+/**
+ * `order` — visible; a reseller ordered from their link (`ordered`) or agreed to the store's
+ * penawaran (`agreed`), deep link to it in Pesanan.
+ */
+export function composeOrder(
+  quoteId: string,
+  kind: 'ordered' | 'agreed',
+  locale: Locale,
+): ComposedPush {
+  return {
+    data: { category: 'order', route: 'quotes', params: { quoteId } },
+    title: pushString(locale, kind === 'ordered' ? 'push.order.title' : 'push.order.agreedTitle'),
+    body: pushString(locale, kind === 'ordered' ? 'push.order.body' : 'push.order.agreedBody'),
+    channelId: pushChannelId('order'),
   };
 }

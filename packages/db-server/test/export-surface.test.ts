@@ -45,6 +45,7 @@ const EXPECTED_EXPORTS = [
   // Migration 0028: the customer's status page resolves its link code the same way, through one
   // definer function that returns where the servisan lives and nothing else.
   'findStatusLink',
+  'findOrderLink',
   // Migration 0037: the server's own check of unpaid QRIS charges lists them by tenant and id only.
   'findUnpaidQrisCharges',
   // Migration 0077: the evening summary push lists the businesses with a phone to tell, ids only.
@@ -61,6 +62,7 @@ const EXPECTED_EXPORTS = [
   'mapControlSessionRow',
   // The status page's lookup, on the same terms (the emulator lane serves the page too).
   'statusLinkQuery',
+  'orderLinkQuery',
   'unpaidQrisChargesQuery',
   'eveningTenantsQuery',
   // Task 47: the server watermark store (10-db §8). It CONSUMES a tenant-bound handle rather
