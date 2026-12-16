@@ -115,7 +115,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   what follows it. Items in a group are `space.sm` to `space.md` apart.
 - Use the width. One answer from a short set (how it was paid, which day, a
   filter) is a `SegmentedControl`: equal cells across the whole content width,
-  as many to a row as keep every label on one line, never a few pills sized to
+  as many to a row as keep every label on one line (a set that would otherwise
+  stack may share one row with labels on two lines), never a few pills sized to
   their text with half the row empty. A short checklist is a `CheckGrid`. Lint
   `bolusi/single-choice-control` refuses `ToggleChip`s used as radios, on the
   phone and the PC. On the PC one choice is `Segmented`: one line, and a list

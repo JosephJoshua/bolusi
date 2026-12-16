@@ -222,13 +222,27 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
     const ib = at(b);
     if (ia < 0 || ib < 0) return false;
     const [upper, lower] = ia < ib ? [a, b] : [b, a];
-    for (const node of stack.slice(Math.min(ia, ib), Math.max(ia, ib))) {
-      if (upper.contains(node) || node.contains(lower)) continue;
+    const filled = (node: Element): boolean => {
       const fill = /rgba?\(([^)]+)\)/
         .exec(getComputedStyle(node).backgroundColor)?.[1]
         ?.split(/[\s,/]+/);
-      if (fill !== undefined && fill.length >= 3 && Number(fill[3] ?? 1) > 0.6) return false;
+      return fill !== undefined && fill.length >= 3 && Number(fill[3] ?? 1) > 0.6;
+    };
+    for (const node of stack.slice(Math.min(ia, ib), Math.max(ia, ib))) {
+      if (upper.contains(node) || node.contains(lower)) continue;
+      if (filled(node)) return false;
     }
+    // A sticky header (a table's headings) slides over the rows under it: its own fill, or a row's
+    // that hit-testing leaves out of the stack, hides them where it covers them.
+    const raised: Element[] = [];
+    for (let up: Element | null = upper; up !== null && !up.contains(lower); up = up.parentElement)
+      raised.push(up);
+    if (raised.some((node) => ['sticky', 'fixed'].includes(getComputedStyle(node).position)))
+      for (const node of raised) {
+        const box = node.getBoundingClientRect();
+        const inside = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+        if (inside && filled(node)) return false;
+      }
     return true;
   };
   const boxes = texts.map((el) => {
