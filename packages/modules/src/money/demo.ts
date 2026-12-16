@@ -169,6 +169,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     checkedByName: null,
     checkedAt: null,
     aiDrafted: false,
+    voidLock: null,
     amountHidden: false,
     ...fields,
     createdByName: options.nameOf?.(fields.createdBy ?? 'u-siti') ?? null,

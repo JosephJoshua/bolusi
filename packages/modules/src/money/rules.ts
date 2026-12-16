@@ -1126,9 +1126,31 @@ export async function voidCounted(
 }
 
 /**
- * Whether an owner settled a count of this drawer made after `at`. A drawer record from before it
- * is then part of a book that owner put right: cancelling it would open the difference again.
- * Exported for the modules whose records take drawer cash (a supplier payment, pay).
+ * For each of these drawers, when its latest count an owner settled was made. A drawer record from
+ * before it is part of a book that owner put right: cancelling it would open the difference again.
+ */
+export async function settledCountsThrough(
+  db: Db,
+  storeId: string,
+  drawers: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  if (drawers.length === 0) return new Map();
+  const rows = await db
+    .selectFrom('moneyEntries as a')
+    .innerJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
+    .select((eb) => ['c.drawer', eb.fn.max<number | string>('c.createdAt').as('at')])
+    .where('a.storeId', '=', storeId)
+    .where('a.kind', '=', 'cash_adjusted')
+    .where('c.kind', '=', 'cash_counted')
+    .where('c.drawer', 'in', [...new Set(drawers)])
+    .groupBy('c.drawer')
+    .execute();
+  return new Map(rows.map((row) => [row.drawer ?? CASH_ACCOUNT, Number(row.at)]));
+}
+
+/**
+ * Whether an owner settled a count of this drawer made after `at`. Exported for the modules whose
+ * records take drawer cash (a supplier payment, pay).
  */
 export async function settledCountAfter(
   db: Db,
@@ -1136,17 +1158,59 @@ export async function settledCountAfter(
   drawer: string,
   at: number,
 ): Promise<boolean> {
-  const settled = await db
-    .selectFrom('moneyEntries as a')
-    .innerJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
-    .select('a.id')
-    .where('a.storeId', '=', storeId)
-    .where('a.kind', '=', 'cash_adjusted')
-    .where('c.kind', '=', 'cash_counted')
-    .where('c.createdAt', '>', at)
-    .where('c.drawer', '=', drawer)
-    .executeTakeFirst();
-  return settled !== undefined;
+  return ((await settledCountsThrough(db, storeId, [drawer])).get(drawer) ?? -Infinity) > at;
+}
+
+/** The deposits among `ids` an owner settled as a kasbon or a loss, while that settlement stands. */
+export async function settledDeposits(
+  db: Db,
+  storeId: string,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .selectFrom('moneyEntries')
+    .select('relatedEntryId')
+    .where('relatedEntryId', 'in', [...ids])
+    .where('storeId', '=', storeId)
+    .where('kind', 'in', [...DEPOSIT_SETTLING_KINDS])
+    .where('voidedAt', 'is', null)
+    .execute();
+  return new Set(rows.flatMap((row) => (row.relatedEntryId === null ? [] : [row.relatedEntryId])));
+}
+
+/** The drawers a cash move moved cash in: a transfer between drawers moved it in both. */
+export function cashMoveDrawers(entry: {
+  readonly drawer: string | null;
+  readonly subKind: string | null;
+  readonly account: string | null;
+}): readonly string[] {
+  return [
+    entry.drawer ?? CASH_ACCOUNT,
+    ...(entry.subKind === 'transfer' && entry.account !== null ? [entry.account] : []),
+  ];
+}
+
+/**
+ * Why a standing cash move can no longer be cancelled, or null: a deposit settled as a kasbon or a
+ * loss, or a later count of one of its drawers settled. The rule and Kas's Batalkan read it alike.
+ */
+export function cashMoveLock(
+  entry: {
+    readonly id: string;
+    readonly createdAt: number;
+    readonly drawer: string | null;
+    readonly subKind: string | null;
+    readonly account: string | null;
+  },
+  settledThrough: ReadonlyMap<string, number>,
+  deposits: ReadonlySet<string>,
+): 'depositSettled' | 'laterCountSettled' | null {
+  if (deposits.has(entry.id)) return 'depositSettled';
+  const later = cashMoveDrawers(entry).some(
+    (drawer) => (settledThrough.get(drawer) ?? -Infinity) > entry.createdAt,
+  );
+  return later ? 'laterCountSettled' : null;
 }
 
 async function requireNoLaterSettledCount(
@@ -1591,13 +1655,17 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     if (entry.voidedBy !== null) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
-    await requireDepositUnsettled(db, op, op.entityId);
     // A transfer moved cash in two drawers: a settled count of either stops its void.
-    for (const drawer of [
-      entry.drawer ?? CASH_ACCOUNT,
-      ...(entry.subKind === 'transfer' && entry.account !== null ? [entry.account] : []),
-    ]) {
-      await requireNoLaterSettledCount(db, op, drawer, Number(entry.createdAt));
+    const lock = cashMoveLock(
+      { ...entry, createdAt: Number(entry.createdAt) },
+      await settledCountsThrough(db, storeOf(op), cashMoveDrawers(entry)),
+      await settledDeposits(db, storeOf(op), [op.entityId]),
+    );
+    if (lock !== null) {
+      throw refuse(lock, {
+        code: 'INVALID_TRANSITION',
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+      });
     }
     // Only someone who uses the drawer, and for a transfer both drawers, takes a move back.
     await requireDrawerUse(ctx, op, entry.drawer ?? CASH_ACCOUNT);
