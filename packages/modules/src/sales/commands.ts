@@ -72,6 +72,7 @@ import {
   type SalePaket,
 } from './paket.js';
 import { returnAmount } from './returns.js';
+import { saleAllows, saleStage } from './machine.js';
 
 export const setPriceCategoriesInput = z
   .object({
@@ -639,7 +640,10 @@ export async function cancelSaleHandler(
   requireStore(ctx, 'saleId');
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
-  if (sale.cancelled !== null) throw invalid('saleId', 'already cancelled');
+  if (
+    !saleAllows(saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }), 'cancel')
+  )
+    throw invalid('saleId', 'not a standing sale');
   // Everything already came back by returns: nothing is left to cancel.
   if (sale.lines.every((line) => line.returned >= line.qty)) {
     throw invalid('saleId', 'all returned');
@@ -734,7 +738,10 @@ export async function returnSaleHandler(
   requireStore(ctx, 'saleId');
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
-  if (sale.cancelled !== null) throw invalid('saleId', 'cancelled');
+  if (
+    !saleAllows(saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }), 'return')
+  )
+    throw invalid('saleId', 'not a standing sale');
   const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
   for (const line of input.lines) {
     const sold = sale.lines.find((one) => one.itemId === line.itemId);

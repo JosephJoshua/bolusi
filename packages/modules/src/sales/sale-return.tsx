@@ -26,6 +26,7 @@ import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './ret
 import { tsales } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 import { cashBackAfter, useMoneyBack, type ReturnBackLine } from './sale-cancel.js';
+import { saleAllows, saleStage } from './machine.js';
 
 /**
  * Where a return stands for this person: nothing left or not theirs; theirs to take; to ask; asked
@@ -210,7 +211,10 @@ export function saleReturnStatus(
   },
   request: Pick<ApprovalRow, 'status'> | null,
 ): SaleReturnStatus {
-  if (sale.cancelled !== null || !sale.settled) return 'unavailable';
+  if (
+    !saleAllows(saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }), 'return')
+  )
+    return 'unavailable';
   if (sale.lines.every((line) => line.returned >= line.qty)) return 'unavailable';
   if (!own.holds && !own.sells) return 'unavailable';
   if (request?.status === 'waiting') return 'waiting';
