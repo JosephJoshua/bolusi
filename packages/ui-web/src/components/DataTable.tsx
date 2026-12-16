@@ -545,6 +545,10 @@ export function DataTable<T>({
               return (
                 <div
                   key={row.id}
+                  // Measured: a row whose content is taller than rowHeight (a long name over
+                  // several chips) grows instead of spilling over the next row.
+                  ref={virtualizer.measureElement}
+                  data-index={item.index}
                   role="row"
                   id={`${rowIdPrefix}${String(item.index)}`}
                   aria-rowindex={item.index + 2}
@@ -563,7 +567,7 @@ export function DataTable<T>({
                   )}
                   style={{
                     gridTemplateColumns: template,
-                    height: rowHeight,
+                    minHeight: rowHeight,
                     transform: `translateY(${String(item.start)}px)`,
                   }}
                 >

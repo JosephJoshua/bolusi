@@ -612,10 +612,12 @@ export function SettleReturnStep({
               {form.bills.map((bill) => (
                 <ListRow
                   key={bill.id}
-                  primaryText={tp('purchasing.return.settle.billOwed', {
-                    bill: bill.billNumber,
-                    amount: formatMoney(bill.balance),
-                  })}
+                  primaryText={wholeParts([
+                    tp('purchasing.return.settle.billOwed', {
+                      bill: bill.billNumber,
+                      amount: formatMoney(bill.balance),
+                    }),
+                  ])}
                   secondaryText={bill.supplierRef ?? undefined}
                   selected={draft.billId === bill.id}
                   onPress={() => form.set({ billId: bill.id })}

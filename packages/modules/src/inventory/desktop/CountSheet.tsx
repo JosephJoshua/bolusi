@@ -22,6 +22,7 @@ import { ti } from '../i18n.js';
 import { countBoxKey, useCountSaver, type CountSaveState } from '../opname/count-saver.js';
 import type { OpnameSheetLine } from '../opname/queries.js';
 import {
+  countedByText,
   SHEET_FILTERS,
   countBlocked,
   lineByCode,
@@ -244,7 +245,7 @@ function CountRow({
       ? null
       : line.countedByName === null
         ? null
-        : ti('inventory.opname.sheet.countedBy', { name: line.countedByName });
+        : countedByText(line.countedByName);
   return (
     <div className="flex items-center gap-4 border-b border-border py-2.5" data-testid={testId}>
       <div className="min-w-0 flex-1">
