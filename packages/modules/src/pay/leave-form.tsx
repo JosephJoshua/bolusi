@@ -1,11 +1,12 @@
 // Recording and removing leave ("Cuti", "Izin", "Sakit", "Libur"; owner decision 2026-12-16), the
 // same on the phone and the PC: who, which kind, from which day and for how many days, and why.
 // Each app only draws the form. Nothing here touches pay: a day away is only not counted missing.
-import { formatDate } from '@bolusi/i18n';
+import { formatDay } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS, storeDayOf } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
+import { paperDate } from '../screen-kit/paper-dates.js';
 import { parseDay } from '../purchasing/bills/bill-form.js';
 
 import {
@@ -25,9 +26,14 @@ export { LEAVE_KINDS, LEAVE_MAX_DAYS, MAX_PAY_NOTE as MAX_LEAVE_NOTE };
 export type LeaveStart = 'today' | 'yesterday' | 'other';
 export const LEAVE_STARTS: readonly LeaveStart[] = ['today', 'yesterday', 'other'];
 
+/** A store day's moment, its noon on the store's clock. */
+function dayAt(day: string): number {
+  return Date.parse(`${day}T12:00:00Z`) - STORE_UTC_OFFSET_MS;
+}
+
 /** "14/12/2026" for a store day, as the date field takes it. */
 function dayText(day: string): string {
-  return formatDate(Date.parse(`${day}T12:00:00Z`) - STORE_UTC_OFFSET_MS);
+  return paperDate(dayAt(day));
 }
 
 /** What a leave form opens with: a person and a day already known (a missing day opened), or none. */
@@ -110,11 +116,11 @@ export function useLeaveForm(
     setDays: (next: number) => setDaysText(String(Math.min(LEAVE_MAX_DAYS, Math.max(1, next)))),
     note,
     setNote,
-    /** "Sampai 16/12/2026" once it covers more than a day and its first day is known. */
+    /** "Sampai 18 Des" (or "Besok") once it covers more than a day and its first day is known. */
     until:
       fromDay === null || days === null || days === 1
         ? null
-        : dayText(leaveLastDay({ fromDay, days })),
+        : formatDay(dayAt(leaveLastDay({ fromDay, days }))),
     missing,
     dirty:
       userId !== start.userId ||
