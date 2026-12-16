@@ -38,6 +38,7 @@ import {
   capturedThumbnailRef,
   useListDownload,
   useThumbnailState,
+  type ActionRunner,
   type DiscardGuard,
 } from '../../screen-kit/index.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
@@ -329,6 +330,12 @@ function AttendanceList({
     attendance.filter !== 'all',
   );
   const [opened, setOpened] = useState<{ day: AttendanceDay; person: PersonDay } | null>(null);
+  // Leave asked to be taken away: asked again over the screen, in place of the day's sheet.
+  const [removing, setRemoving] = useState<LeaveRow | null>(null);
+  const remover = useLeaveRemove((leave) => {
+    setOpened(null);
+    onNotice(tpay('pay.leave.removed', { kind: leaveKindText(leave.kind) }));
+  });
   const start = setting === null ? null : startLine(setting);
   return (
     <AppShell
@@ -352,7 +359,21 @@ function AttendanceList({
         )
       }
       overlay={
-        opened === null ? null : (
+        removing !== null ? (
+          <ConfirmSheet
+            title={tpay('pay.leave.removeTitle', { kind: leaveKindText(removing.kind) })}
+            message={tpay('pay.leave.removeMessage')}
+            confirmLabel={tpay('pay.leave.removeConfirm')}
+            onConfirm={() => {
+              const leave = removing;
+              setRemoving(null);
+              remover.remove(leave);
+            }}
+            cancelLabel={tpay('pay.leave.removeKeep')}
+            onCancel={() => setRemoving(null)}
+            testID={`${testID}.open.removeConfirm`}
+          />
+        ) : opened === null ? null : (
           <PersonDaySheet
             day={opened.day}
             person={opened.person}
@@ -372,13 +393,12 @@ function AttendanceList({
                   }
                 : null
             }
-            canRemoveLeave={
+            onRemoveLeave={
               attendance.canRecordLeave && opened.person.userId !== attendance.readerId
+                ? setRemoving
+                : null
             }
-            onLeaveRemoved={(leave) => {
-              setOpened(null);
-              onNotice(tpay('pay.leave.removed', { kind: leaveKindText(leave.kind) }));
-            }}
+            remover={remover.runner}
             testID={`${testID}.open`}
           />
         )
@@ -574,8 +594,8 @@ function PersonDaySheet({
   onClose,
   onChecked,
   onRecordLeave,
-  canRemoveLeave,
-  onLeaveRemoved,
+  onRemoveLeave,
+  remover,
   testID,
 }: {
   readonly day: AttendanceDay;
@@ -585,13 +605,13 @@ function PersonDaySheet({
   readonly onChecked: () => void;
   /** A missing day opened by whoever records leave: record it from here. */
   readonly onRecordLeave: (() => void) | null;
-  readonly canRemoveLeave: boolean;
-  readonly onLeaveRemoved: (leave: LeaveRow) => void;
+  /** Asks to take the day's leave away; null for whoever may not. */
+  readonly onRemoveLeave: ((leave: LeaveRow) => void) | null;
+  /** Taking leave away, run by the screen so its question sits over the screen. */
+  readonly remover: ActionRunner;
   readonly testID: string;
 }): React.JSX.Element {
   const check = dayCheck.check(person, onChecked);
-  const remover = useLeaveRemove(onLeaveRemoved);
-  const [confirming, setConfirming] = useState(false);
   const runtime = usePayRuntime();
   const [zoomed, setZoomed] = useState<number | null>(null);
   const photos = person.clocks.filter(
@@ -625,23 +645,7 @@ function PersonDaySheet({
   }
   const notes = dayNotes(person);
   const leave = person.leave;
-  if (confirming && leave !== null) {
-    return (
-      <ConfirmSheet
-        title={tpay('pay.leave.removeTitle', { kind: leaveKindText(leave.kind) })}
-        message={tpay('pay.leave.removeMessage')}
-        confirmLabel={tpay('pay.leave.removeConfirm')}
-        onConfirm={() => {
-          setConfirming(false);
-          remover.remove(leave);
-        }}
-        cancelLabel={tpay('pay.leave.removeKeep')}
-        onCancel={() => setConfirming(false)}
-        testID={`${testID}.removeConfirm`}
-      />
-    );
-  }
-  const errorCode = dayCheck.runner.errorCode ?? remover.runner.errorCode;
+  const errorCode = dayCheck.runner.errorCode ?? remover.errorCode;
   return (
     <Sheet
       title={person.name}
@@ -675,7 +679,7 @@ function PersonDaySheet({
             errorCode={errorCode}
             onDismiss={() => {
               dayCheck.runner.clearError();
-              remover.runner.clearError();
+              remover.clearError();
             }}
             testID={`${testID}.error`}
           />
@@ -698,13 +702,13 @@ function PersonDaySheet({
           </FactGrid>
         )}
         {/* Taking leave away is quiet and set apart: the sheet's next step is to close it. */}
-        {leave !== null && canRemoveLeave ? (
+        {leave !== null && onRemoveLeave !== null ? (
           <View style={styles.removeRow}>
             <TextButton
               label={tpay('pay.leave.remove')}
               tone="danger"
-              onPress={() => setConfirming(true)}
-              disabled={remover.runner.busy}
+              onPress={() => onRemoveLeave(leave)}
+              disabled={remover.busy}
               edge="start"
               testID={`${testID}.removeLeave`}
             />
