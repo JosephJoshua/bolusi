@@ -26,7 +26,25 @@ export const NO_DISCOUNT: DiscountDraft = { amount: null, reason: '' };
  * not asked; asked and waiting; approved; or turned down.
  */
 export type DiscountStatus =
-  'none' | 'incomplete' | 'tooLarge' | 'own' | 'ask' | 'waiting' | 'approved' | 'rejected';
+  | 'none'
+  | 'incomplete'
+  | 'tooLarge'
+  | 'own'
+  | 'quoted'
+  | 'ask'
+  | 'waiting'
+  | 'approved'
+  | 'rejected';
+
+/**
+ * The discount a quote the cart was made from still holds ("Penawaran"): up to that much, on a cart
+ * no smaller than it was weighed against. The server judges it the same (rules.ts `quoteHeld`).
+ */
+export interface QuotedDiscount {
+  readonly amount: number;
+  /** The quote's lines less pakets, before its discount. */
+  readonly gross: number;
+}
 
 export interface SaleDiscount {
   readonly draft: DiscountDraft;
@@ -68,12 +86,16 @@ export function discountStatus(
   gross: number | null,
   own: { readonly holds: boolean; readonly limit: number | null },
   request: Pick<ApprovalRow, 'status' | 'input'> | null,
+  quoted: QuotedDiscount | null = null,
 ): DiscountStatus {
   if (draft.amount === null && draft.reason.trim() === '') return 'none';
   if (gross !== null && draft.amount !== null && draft.amount >= gross) return 'tooLarge';
   if (!complete(draft)) return 'incomplete';
   const amount = draft.amount!;
   if (!asksApproval(own.holds, own.limit, amount)) return 'own';
+  if (quoted !== null && gross !== null && amount <= quoted.amount && gross >= quoted.gross) {
+    return 'quoted';
+  }
   if (request === null) return 'ask';
   // A request for less than is typed now covers none of it, nor one weighed against a bigger cart
   // than this one now (goods taken off since): it is asked again.
@@ -94,6 +116,8 @@ export function useSaleDiscount(options: {
   readonly cartId: () => string;
   /** The cart's id once minted, to read its requests by. */
   readonly knownCartId: string | null;
+  /** A quote the cart was made from, while it holds. */
+  readonly quoted?: QuotedDiscount | null | undefined;
 }): SaleDiscount {
   const sales = useSalesRuntime();
   const money = useMoneyRuntime();
@@ -109,8 +133,9 @@ export function useSaleDiscount(options: {
     `saleDiscountAsks:${knownCartId ?? ''}`,
   );
   const request = latestMine(requests.status === 'ready' ? requests.data : []);
-  const status = discountStatus(draft, gross, { holds, limit }, request);
-  const applied = status === 'own' || status === 'approved' ? (draft.amount ?? 0) : 0;
+  const status = discountStatus(draft, gross, { holds, limit }, request, options.quoted ?? null);
+  const applied =
+    status === 'own' || status === 'approved' || status === 'quoted' ? (draft.amount ?? 0) : 0;
   return {
     draft,
     setAmount: (amount) => onDraft({ ...draft, amount }),
@@ -127,7 +152,7 @@ export function useSaleDiscount(options: {
     decidedBy: request?.decidedByName ?? null,
     runner,
     needsAsk: status === 'ask' || status === 'rejected',
-    settled: status === 'waiting' || status === 'approved',
+    settled: status === 'waiting' || status === 'approved' || status === 'quoted',
     ask: () => {
       if (status !== 'ask' && status !== 'rejected') return;
       if (gross === null || draft.amount === null) return;
@@ -161,6 +186,8 @@ export function discountStatusLine(
     case 'waiting':
       // The bar under the cart says it, beside "Minta persetujuan".
       return limit === null ? null : { text: limit, tone: 'muted' };
+    case 'quoted':
+      return { text: tsales('sales.discount.quoted'), tone: 'muted' };
     case 'approved':
       return {
         text:
