@@ -16,6 +16,16 @@ them instead of one-off values.
 - So: fast to scan, hard to make mistakes, works offline, readable at arm's
   length, one-handed on a phone. Every role can do its whole job on a phone
   only or a computer only.
+- **Design for someone who may never have finished primary school** (owner,
+  2026-12-16). Many staff read slowly or barely. Every screen must work for
+  them: clear, complete words (cut a word only where an unmistakable icon
+  carries the meaning), a clear icon and colour beside each state and action,
+  one obvious next step, no jargon or abbreviations, numbers and dates said
+  the way people speak ("besok", "2 hari lagi"), and forgiving input (typos,
+  any number format, an undo or a confirm before anything that loses work).
+  If a screen needs reading to be understood, it is not done.
+- **And it must still look beautiful:** calm layout, smooth transitions, and
+  small responses to every tap (§11). Simple never means plain or cheap.
 
 ## 2. Hierarchy: one thing leads
 

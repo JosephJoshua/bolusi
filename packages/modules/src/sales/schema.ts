@@ -147,6 +147,8 @@ export interface SalesSalesTable {
   cancelledBy: string | null;
   cancelledAt: number | null;
   cancelReason: string | null;
+  /** The quote it was made from ("Penawaran"), whose prices it kept; null for most sales. */
+  quoteId: string | null;
 }
 
 /** One item on a sale, at the price it sold for. An item is on a sale once. */
@@ -318,6 +320,55 @@ export interface SalesOpeningBonsTable {
   voidReason: string | null;
 }
 
+/**
+ * "Penawaran": goods priced for a named customer before they buy. Its prices hold until
+ * `validUntil`; a sale made from it by then may charge them. Written again under the same number
+ * while no sale came of it.
+ */
+export interface SalesQuotesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** `P-K7Q-0003`, minted on the device that wrote it. */
+  quoteNumber: string;
+  customerId: string;
+  /** The category its prices came from when written. */
+  categoryId: string;
+  /** 'store': written at the counter; 'link': ordered by the customer from their link. */
+  origin: string;
+  /** Integer IDR: its lines less pakets and the discount. */
+  total: number;
+  discount: number;
+  discountReason: string | null;
+  /** JSON `[{ paketId, name, count, saving }]`, as a sale keeps them; `[]` when none. */
+  paketsJson: string;
+  /** ms epoch: its prices hold up to this moment. */
+  validUntil: number;
+  /** A note to the buyer, printed with it. */
+  note: string | null;
+  /** 'pickup' or 'delivery' as the buyer asked, or null when not said. */
+  delivery: string | null;
+  writtenBy: string;
+  writtenAt: number;
+  /** When the buyer said yes to it from their link; null while they have not. */
+  agreedAt: number | null;
+  cancelledBy: string | null;
+  cancelledAt: number | null;
+  cancelReason: string | null;
+}
+
+/** One item on a quote, at the price it holds. */
+export interface SalesQuoteLinesTable {
+  quoteId: string;
+  tenantId: string;
+  storeId: string;
+  position: number;
+  itemId: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+}
+
 export interface SalesDatabase {
   salesPriceCategories: SalesPriceCategoriesTable;
   salesCustomerCategories: SalesCustomerCategoriesTable;
@@ -339,6 +390,8 @@ export interface SalesDatabase {
   salesPaketVersions: SalesPaketVersionsTable;
   salesSalePakets: SalesSalePaketsTable;
   salesOpeningBons: SalesOpeningBonsTable;
+  salesQuotes: SalesQuotesTable;
+  salesQuoteLines: SalesQuoteLinesTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */

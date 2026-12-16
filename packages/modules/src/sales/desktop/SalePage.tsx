@@ -2,7 +2,7 @@
 // each priced at the customer's category with its stock, a click adding one; the cart and the
 // payment on the right, saved with Enter-free clicks only. The rules live in `useSale`, the same
 // as the phone's.
-import { formatMoney, t } from '@bolusi/i18n';
+import { formatDate, formatMoney, t, keepCodeWhole } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -11,12 +11,15 @@ import {
   IconButton,
   PageHeader,
   SearchField,
+  Segmented,
   StatePanel,
+  TextArea,
   TextField,
   type Crumb,
 } from '@bolusi/ui-web';
 import {
   CircleCheck,
+  FileText,
   Gift,
   MessageSquareText,
   PauseCircle,
@@ -40,6 +43,8 @@ import { useScanSell } from '../scan-sell.js';
 import { useNewItem } from '../new-item.js';
 import { useOrderFill } from '../order-fill.js';
 import { DiscountPanel, DiscountRows } from './DiscountPanel.js';
+import { QuoteButtons } from './QuotesPage.js';
+import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from '../quote-list.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
@@ -55,7 +60,7 @@ import {
   overlayOpen,
   typingInField,
 } from '../../screen-kit/desktop/index.js';
-import { MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
+import { MAX_QUOTE_NOTE, MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
 import { heldLines, heldWhen, paidLines } from '../held.js';
 import { paketItemsText } from '../paket-settings.js';
 import { overStock, pickStock } from '../pick-stock.js';
@@ -541,6 +546,137 @@ function DonePane({
   );
 }
 
+/** The quote just saved: its number and total, printed or sent to the buyer, then a new cart. */
+function QuoteSavedPane({
+  sale,
+  printer,
+  documents,
+  onOpenSettings,
+  frame,
+  pane,
+}: {
+  readonly sale: Sale;
+  readonly printer: ReceiptPrinter | null;
+  readonly documents: DocumentPrinter | null;
+  readonly onOpenSettings: (() => void) | undefined;
+  readonly frame: string;
+  readonly pane: string;
+}): React.JSX.Element {
+  const saved = sale.quoteSaved!;
+  const view = useQuoteView(saved.quoteId, Date.now, printer, documents);
+  return (
+    <aside className={frame} data-testid={`${pane}.quoteSaved`}>
+      <div className="flex items-center gap-2 px-4 pb-3 pt-[17px]">
+        <CircleCheck className="size-6 shrink-0 text-success" aria-hidden />
+        <h2 className="text-title font-semibold text-text">{tsales('sales.quote.saved')}</h2>
+      </div>
+      <div className="flex flex-1 flex-col gap-4 px-4">
+        <p className="tabular text-body text-text-muted">
+          {tsales('sales.quote.savedSummary', {
+            number: keepCodeWhole(saved.quoteNumber),
+            amount: formatMoney(saved.total),
+          })}
+          <br />
+          {tsales('sales.quote.savedFor', {
+            name: saved.customerName,
+            date: formatDate(saved.validUntil),
+          })}
+        </p>
+        <QuoteButtons view={view} onOpenSettings={onOpenSettings} testId={pane} />
+      </div>
+      <div className="border-t border-border p-4">
+        <Button
+          label={tsales('sales.quote.new')}
+          variant="primary"
+          onClick={sale.closeQuoteSaved}
+          className="w-full"
+          autoFocus
+          data-testid={`${pane}.new`}
+        />
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * "Simpan penawaran": the cart, priced for its customer, kept as a quote until the day picked, with
+ * a note for the buyer; nothing is sold and no stock moves.
+ */
+function QuoteSaveDialog({
+  sale,
+  onClose,
+  testId: id,
+}: {
+  readonly sale: Sale;
+  readonly onClose: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const [days, setDays] = useState<string>('7');
+  const [note, setNote] = useState('');
+  const validUntil = quoteValidUntil(Date.now(), Number(days));
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tsales('sales.quote.save')}
+      closeLabel={t('core.action.close')}
+      size="sm"
+      banner={<ActionError errorCode={sale.runner.errorCode} onDismiss={sale.runner.clearError} />}
+      footer={
+        <>
+          <Button
+            label={t('core.action.back')}
+            variant="secondary"
+            onClick={onClose}
+            data-testid={`${id}.close`}
+          />
+          <Button
+            label={tsales('sales.quote.save')}
+            variant="primary"
+            busy={sale.runner.busy}
+            onClick={() => sale.saveQuote(validUntil, note)}
+            data-testid={`${id}.primary`}
+          />
+        </>
+      }
+      testId={id}
+    >
+      <div className="flex flex-col gap-4">
+        <div>
+          <div className="text-body font-semibold text-text">{sale.customer?.name ?? ''}</div>
+          <div className="tabular text-title font-semibold text-text" data-testid={`${id}.total`}>
+            {sale.total === null ? '…' : formatMoney(sale.total)}
+          </div>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Segmented
+            label={tsales('sales.quote.validFor')}
+            options={QUOTE_DAY_CHOICES.map((count) => ({
+              value: String(count),
+              label: tsales('sales.quote.days', { count }),
+            }))}
+            value={days}
+            onChange={setDays}
+            testId={`${id}.days`}
+          />
+          <p className="text-small text-text-muted" data-testid={`${id}.until`}>
+            {tsales('sales.quote.validUntil', { date: formatDate(validUntil) })}
+          </p>
+        </div>
+        <TextArea
+          label={tsales('sales.quote.note')}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder={tsales('sales.quote.notePlaceholder')}
+          maxLength={MAX_QUOTE_NOTE}
+          rows={3}
+          data-testid={`${id}.note`}
+        />
+      </div>
+    </Dialog>
+  );
+}
+
 /** The right side: who buys, the cart, the total and the payment, or the sale just saved. */
 function CartPane({
   sale,
@@ -557,6 +693,7 @@ function CartPane({
 }): React.JSX.Element {
   const pane = `${testId}.cart`;
   const [clearing, setClearing] = useState(false);
+  const [quoting, setQuoting] = useState(false);
   const [discounting, setDiscounting] = useState(false);
   const [payingOld, setPayingOld] = useState(false);
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
@@ -564,6 +701,19 @@ function CartPane({
   const hint = saleHint(sale);
   const ifApproved = totalIfApproved(sale);
   const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
+  if (sale.quoteSaved !== null) {
+    return (
+      <QuoteSavedPane
+        sale={sale}
+        printer={printer}
+        documents={documents}
+        onOpenSettings={onOpenSettings}
+        frame={frame}
+        pane={pane}
+      />
+    );
+  }
+  const fromQuote = sale.quote === null ? null : quoteCartLine(sale.quote);
   if (sale.done !== null) {
     return (
       <DonePane
@@ -599,6 +749,26 @@ function CartPane({
           {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
         </span>
       </button>
+      {/* A cart taken from a quote says whether its prices still hold, and lets go of it. */}
+      {fromQuote === null ? null : (
+        <div className="px-4 pt-3" data-testid={`${pane}.quote`}>
+          <Banner
+            tone={fromQuote.variant}
+            message={fromQuote.message}
+            action={
+              sale.locked ? undefined : (
+                <Button
+                  label={tsales('sales.quote.detach')}
+                  size="sm"
+                  variant="text"
+                  onClick={() => sale.quote?.detach()}
+                  data-testid={`${pane}.quoteDetach`}
+                />
+              )
+            }
+          />
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-auto px-4">
         {sale.lines.length === 0 ? (
           <StatePanel icon={ShoppingCart} title={tsales('sales.sell.cartEmpty')} />
@@ -811,7 +981,27 @@ function CartPane({
           className="w-full"
           data-testid={`${pane}.save`}
         />
+        {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. */}
+        {sale.customer !== null && sale.quote === null && sale.lines.length > 0 && !sale.locked ? (
+          <Button
+            label={tsales('sales.quote.save')}
+            icon={FileText}
+            variant="text"
+            size="sm"
+            onClick={() => setQuoting(true)}
+            disabled={!sale.canQuote}
+            className="self-center"
+            data-testid={`${pane}.quoteOpen`}
+          />
+        ) : null}
       </div>
+      {quoting && sale.canQuote ? (
+        <QuoteSaveDialog
+          sale={sale}
+          onClose={() => setQuoting(false)}
+          testId={`${pane}.quoteSave`}
+        />
+      ) : null}
       <ChangeCheckDialog check={sale.changeCheck} testId={pane} />
       {sale.payment.qris.open !== null && sale.payment.qrisPort !== undefined ? (
         <QrisDialog

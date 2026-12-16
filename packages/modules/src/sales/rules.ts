@@ -44,6 +44,10 @@ import {
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_OPENING_BON_ENTITY,
   OPENING_BON_DOCUMENT_KIND,
+  QUOTE_NUMBER_PREFIX,
+  MAX_QUOTE_DAYS,
+  DAY_MS,
+  SALES_QUOTE_ENTITY,
 } from './constants.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
@@ -60,6 +64,7 @@ import type {
   WarrantyClaimedPayload,
   OrderWordLearnedPayload,
   OpeningBonRecordedPayload,
+  QuoteWrittenPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { warrantyDaysAt } from './warranty-days.js';
@@ -130,6 +135,12 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'openingBonTwice',
   'openingBonNotFound',
   'openingBonPaid',
+  'quoteWrittenTwice',
+  'quoteNumberNotThisDevice',
+  'quoteNumberUsed',
+  'quoteNotFound',
+  'quoteCancelled',
+  'wrongValidUntil',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -580,57 +591,13 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     });
   }
 
-  const itemIds = payload.lines.map((line) => line.itemId);
-  const items = new Map(
-    (
-      await db
-        .selectFrom('inventoryItems')
-        .select(['id', 'archived', 'updatedAt'])
-        .where('tenantId', '=', op.tenantId)
-        .where('id', 'in', itemIds)
-        .execute()
-    ).map((row) => [row.id, row]),
-  );
-  for (const itemId of itemIds) {
-    const item = items.get(itemId);
-    if (item === undefined) {
-      throw refuse('itemNotFound', {
-        code: 'ENTITY_NOT_FOUND',
-        details: { field: 'lines', entityId: itemId },
-      });
-    }
-    // Sold before it was taken off the list (by the phone's time) still counts: it left the shelf.
-    if (Number(item.archived) === 1 && Number(item.updatedAt) <= op.timestamp) {
-      throw refuse('itemArchived', { details: { field: 'lines', entityId: itemId } });
-    }
-  }
-
-  // Each item at its category's price here as it stood when the sale was made: a price changed
-  // since does not refuse it, and a sale stamped earlier only finds the prices of that time. A
-  // phone offline since it last synced may still sell at any price that stood since then, as it
-  // had not heard of the change (Joseph 2026-12-10); so too a paket and the rounding step.
+  // A quote it was made from lends its prices while it holds ("Penawaran").
   const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
-  const readings = await pricesSince(
-    db,
-    { tenantId: op.tenantId, storeId: op.storeId },
-    itemIds,
-    since,
-    op.timestamp,
-  );
-  for (const line of payload.lines) {
-    const known = readings.flatMap(
-      (prices) => sellPrice(prices, line.itemId, payload.categoryId, op.tenantId) ?? [],
-    );
-    if (known.length === 0) {
-      throw refuse('noPrice', { details: { field: 'lines', entityId: line.itemId } });
-    }
-    if (!known.includes(line.unitPrice)) {
-      throw refuse('wrongPrice', {
-        code: 'VALIDATION_FAILED',
-        details: { field: 'lines', entityId: line.itemId, issue: `expected ${String(known[0])}` },
-      });
-    }
-  }
+  const quote =
+    payload.quoteId == null
+      ? null
+      : await quoteHeld(db, op, payload.quoteId, payload.customerId, since);
+  await requireListedLines(db, op, payload.lines, payload.categoryId, since, quote?.prices ?? null);
   // An op from before pakets carries none.
   const pakets = payload.pakets ?? [];
   await requirePaketsHeld(db, op, payload.lines, pakets, since);
@@ -667,7 +634,10 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   }
   // An op from before discounts carries none at all. Weighed against the cart before its cash
   // rounding, as the discount was asked for.
-  if (payload.discount != null) {
+  if (
+    payload.discount != null &&
+    !quoteDiscountHeld(quote, payload.discount.amount, beforeRounding + payload.discount.amount)
+  ) {
     await requireDiscountAllowed(
       op,
       ctx,
@@ -698,6 +668,231 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
         details: { field: 'total', issue: `at least ${String(paid)}` },
       });
     }
+  }
+};
+
+/**
+ * Every item on the business's list (one taken off it after the op still sold), each at its
+ * category's price here as it stood when the op was made: a price changed since does not refuse
+ * it, and an op stamped earlier only finds the prices of that time. A phone offline since it last
+ * synced may still use any price that stood since then, as it had not heard of the change (Joseph
+ * 2026-12-10). `held` adds the prices a quote holds for its items.
+ */
+async function requireListedLines(
+  db: Db,
+  op: SignedOperation,
+  lines: readonly { readonly itemId: string; readonly unitPrice: number }[],
+  categoryId: string,
+  since: number,
+  held: ReadonlyMap<string, number> | null,
+): Promise<void> {
+  const itemIds = lines.map((line) => line.itemId);
+  const items = new Map(
+    (
+      await db
+        .selectFrom('inventoryItems')
+        .select(['id', 'archived', 'updatedAt'])
+        .where('tenantId', '=', op.tenantId)
+        .where('id', 'in', itemIds)
+        .execute()
+    ).map((row) => [row.id, row]),
+  );
+  for (const itemId of itemIds) {
+    const item = items.get(itemId);
+    if (item === undefined) {
+      throw refuse('itemNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { field: 'lines', entityId: itemId },
+      });
+    }
+    // Sold before it was taken off the list (by the phone's time) still counts: it left the shelf.
+    if (Number(item.archived) === 1 && Number(item.updatedAt) <= op.timestamp) {
+      throw refuse('itemArchived', { details: { field: 'lines', entityId: itemId } });
+    }
+  }
+  const readings = await pricesSince(
+    db,
+    { tenantId: op.tenantId, storeId: op.storeId },
+    itemIds,
+    since,
+    op.timestamp,
+  );
+  for (const line of lines) {
+    const known = readings.flatMap(
+      (prices) => sellPrice(prices, line.itemId, categoryId, op.tenantId) ?? [],
+    );
+    const quoted = held?.get(line.itemId);
+    if (quoted !== undefined) known.push(quoted);
+    if (known.length === 0) {
+      throw refuse('noPrice', { details: { field: 'lines', entityId: line.itemId } });
+    }
+    if (!known.includes(line.unitPrice)) {
+      throw refuse('wrongPrice', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'lines', entityId: line.itemId, issue: `expected ${String(known[0])}` },
+      });
+    }
+  }
+}
+
+/** What a quote still lends a sale made from it: its prices and its discount. */
+interface QuoteHeld {
+  readonly prices: ReadonlyMap<string, number>;
+  readonly discount: number;
+  /** Its lines less pakets: the cart its discount was weighed against. */
+  readonly gross: number;
+}
+
+/**
+ * The quote a sale names, of this store and this customer. It lends its prices only while it holds:
+ * made by its last day, and before it was withdrawn (as the phone knew, since it last synced).
+ * Null once it no longer holds: the sale is then judged at the list.
+ */
+async function quoteHeld(
+  db: Db,
+  op: SignedOperation,
+  quoteId: string,
+  customerId: string | null,
+  since: number,
+): Promise<QuoteHeld | null> {
+  const quote = await db
+    .selectFrom('salesQuotes')
+    .select(['customerId', 'total', 'discount', 'validUntil', 'cancelledAt'])
+    .where('id', '=', quoteId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (quote === undefined || quote.customerId !== customerId) {
+    throw refuse('quoteNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { field: 'quoteId', entityId: quoteId },
+    });
+  }
+  if (op.timestamp > Number(quote.validUntil)) return null;
+  if (quote.cancelledAt !== null && since >= Number(quote.cancelledAt)) return null;
+  // One sale per quote: a second would take its prices, and any discount, twice.
+  const sold = await db
+    .selectFrom('salesSales')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('quoteId', '=', quoteId)
+    .where('cancelledAt', 'is', null)
+    .where('id', '!=', op.entityId)
+    .executeTakeFirst();
+  if (sold !== undefined) return null;
+  const lines = await db
+    .selectFrom('salesQuoteLines')
+    .select(['itemId', 'unitPrice'])
+    .where('quoteId', '=', quoteId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+  const discount = Number(quote.discount);
+  return {
+    prices: new Map(lines.map((line) => [line.itemId, Number(line.unitPrice)])),
+    discount,
+    gross: Number(quote.total) + discount,
+  };
+}
+
+/**
+ * A quote's discount carries to its sale: no more than it was, on a cart no smaller than it was
+ * weighed against (fewer goods would make the same discount a larger share).
+ */
+function quoteDiscountHeld(quote: QuoteHeld | null, amount: number, gross: number): boolean {
+  return quote !== null && amount <= quote.discount && gross >= quote.gross;
+}
+
+/**
+ * "Penawaran": written once, under a number its device minted, for a customer of this store, each
+ * item at their category's price as a sale would be, its pakets and total right, any discount the
+ * writer's own or approved for it, and held for a while: after now, at most 90 days.
+ */
+export const quoteWrittenRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
+  const payload = payloadOf<QuoteWrittenPayload>(op);
+  const written = await db
+    .selectFrom('salesQuotes')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (written !== undefined) {
+    throw refuse('quoteWrittenTwice', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'entityId', issue: 'already written' },
+    });
+  }
+  await requireDeviceNumber(db, op, {
+    number: payload.quoteNumber,
+    prefix: QUOTE_NUMBER_PREFIX,
+    table: 'sales_quotes',
+    column: 'quote_number',
+    notThisDevice: () =>
+      refuse('quoteNumberNotThisDevice', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'quoteNumber', issue: 'not minted by this device' },
+      }),
+    used: () =>
+      refuse('quoteNumberUsed', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'quoteNumber', issue: 'already used' },
+      }),
+  });
+  await requireCustomer(db, op, payload.customerId);
+  const expected = await categoryAt(db, op, payload.customerId);
+  if (payload.categoryId !== expected) {
+    throw refuse('wrongCategory', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'categoryId', issue: `expected ${expected}` },
+    });
+  }
+  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
+  await requireListedLines(db, op, payload.lines, payload.categoryId, since, null);
+  await requirePaketsHeld(db, op, payload.lines, payload.pakets, since);
+  const net =
+    payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
+    paketsSaving(payload.pakets);
+  const total = net - (payload.discount?.amount ?? 0);
+  if (total !== payload.total) {
+    throw refuse('wrongTotal', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'total', issue: `expected ${String(total)}` },
+    });
+  }
+  if (payload.discount !== null) {
+    await requireDiscountAllowed(op, ctx, payload.discount.amount, net);
+  }
+  if (
+    payload.validUntil <= op.timestamp ||
+    payload.validUntil > op.timestamp + MAX_QUOTE_DAYS * DAY_MS
+  ) {
+    throw refuse('wrongValidUntil', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'validUntil', issue: `within ${String(MAX_QUOTE_DAYS)} days` },
+    });
+  }
+};
+
+/** "Batalkan penawaran": a quote of this store, not withdrawn yet. */
+export const quoteCancelledRule: Rule = async (op, { db }) => {
+  const quote = await db
+    .selectFrom('salesQuotes')
+    .select('cancelledAt')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (quote === undefined) {
+    throw refuse('quoteNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: SALES_QUOTE_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (quote.cancelledAt !== null) {
+    throw refuse('quoteCancelled', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'entityId', issue: 'already withdrawn' },
+    });
   }
 };
 

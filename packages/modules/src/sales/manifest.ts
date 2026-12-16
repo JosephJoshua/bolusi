@@ -23,6 +23,8 @@ import {
   salesSalePaketsTable,
   salesWarrantyClaimsTable,
   salesOrderWordsTable,
+  salesQuotesTable,
+  salesQuoteLinesTable,
 } from './applier.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
@@ -65,7 +67,12 @@ import {
   claimWarrantyInput,
   learnOrderWordsHandler,
   learnOrderWordsInput,
+  writeQuoteHandler,
+  writeQuoteInput,
+  cancelQuoteHandler,
+  cancelQuoteInput,
 } from './commands.js';
+import { nextQuoteNumberQuery, quoteQuery, quotesQuery } from './quotes.js';
 import { SALES_MODULE_ID, SALES_PERMISSION, SALES_TABLE } from './constants.js';
 import { SALES_OPERATIONS } from './operations.js';
 import {
@@ -184,6 +191,8 @@ export const salesModuleManifest = {
       [SALES_TABLE.paketVersions]: salesPaketVersionsTable,
       [SALES_TABLE.salePakets]: salesSalePaketsTable,
       [SALES_TABLE.openingBons]: salesOpeningBonsTable,
+      [SALES_TABLE.quotes]: salesQuotesTable,
+      [SALES_TABLE.quoteLines]: salesQuoteLinesTable,
     },
   },
 
@@ -277,6 +286,16 @@ export const salesModuleManifest = {
       input: learnOrderWordsInput,
       handler: learnOrderWordsHandler,
     },
+    writeQuote: {
+      permission: P.sell,
+      input: writeQuoteInput,
+      handler: writeQuoteHandler,
+    },
+    cancelQuote: {
+      permission: P.sell,
+      input: cancelQuoteInput,
+      handler: cancelQuoteHandler,
+    },
   },
 
   queries: {
@@ -303,6 +322,9 @@ export const salesModuleManifest = {
     pakets: paketsQuery,
     saleByNumber: saleByNumberQuery,
     orderWords: orderWordsQuery,
+    quotes: quotesQuery,
+    quote: quoteQuery,
+    nextQuoteNumber: nextQuoteNumberQuery,
   },
 } as const satisfies ModuleManifest<SalesDatabase>;
 

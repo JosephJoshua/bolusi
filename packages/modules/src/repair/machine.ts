@@ -62,6 +62,8 @@ export interface TicketStepFacts {
   readonly remindPickup: TicketStanding;
   /** Asking for a review. */
   readonly askReview: TicketStanding;
+  /** A warranty or after-repair follow-up: a repaired phone that went home, never a claim. */
+  readonly followUp: TicketStanding & { readonly claimOfTicketId: string | null };
   /** Batalkan serah terima, at `at`. */
   readonly undoHandover: TicketStanding &
     HandedOver & { readonly at: number; readonly claimed: boolean };
@@ -201,6 +203,11 @@ const GUARDS: {
       return { reason: OUTCOME_REFUSAL[t.outcome], why: 'not repaired' };
     return null;
   },
+  followUp: (t) =>
+    GUARDS.askReview(t) ??
+    (t.claimOfTicketId === null
+      ? null
+      : { reason: 'claimNoFollowUp', why: 'a warranty claim is not followed up' }),
   // Counted from the first handover, so taking it back again and again never stretches it; a
   // warranty claim already counts from this pickup.
   undoHandover: (t) => {
