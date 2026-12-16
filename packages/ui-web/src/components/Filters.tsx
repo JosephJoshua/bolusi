@@ -444,6 +444,7 @@ export function FilterToggle({
   onChange,
   icon: Icon,
   collapse = false,
+  shortLabel,
   testId,
 }: {
   readonly label: string;
@@ -455,6 +456,8 @@ export function FilterToggle({
    * tooltip, so the label is never cut off. Needs an icon.
    */
   readonly collapse?: boolean | undefined;
+  /** With `collapse`: a word or two kept beside the icon in a narrow toolbar, so it is never an icon alone. */
+  readonly shortLabel?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const collapsible = collapse && Icon !== undefined;
@@ -474,9 +477,16 @@ export function FilterToggle({
     >
       {Icon === undefined ? null : <Icon size={14} aria-hidden />}
       {collapsible ? (
-        <span aria-hidden className="hidden whitespace-nowrap @min-[54rem]:inline">
-          {label}
-        </span>
+        <>
+          <span aria-hidden className="hidden whitespace-nowrap @min-[54rem]:inline">
+            {label}
+          </span>
+          {shortLabel === undefined ? null : (
+            <span aria-hidden className="whitespace-nowrap @min-[54rem]:hidden">
+              {shortLabel}
+            </span>
+          )}
+        </>
       ) : (
         label
       )}

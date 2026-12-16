@@ -92,6 +92,7 @@
     "noMatches": "No repair matches that search.",
     "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
+    "priceChangeShort": "Price check",
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",
     "title": "Repairs",
@@ -1328,9 +1329,9 @@
     },
     "commissionOverpaid": {
       "title": "Commission paid over",
-      "value": "Over\u00a0{amount}",
+      "value": "Over {amount}",
       "settled": "Back in order",
-      "paid": "Commission paid {amount}\u00a0· {month} pay",
+      "paid": "Commission paid {amount} · {month} pay",
       "note": "The excess comes off the next pay.",
       "someone": "Employee"
     },
