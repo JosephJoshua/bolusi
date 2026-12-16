@@ -21,6 +21,7 @@ export const purchasingBillsTable: ProjectionTableManifest = {
     billed_on: 'integer',
     due_on: 'integer',
     charges: 'integer',
+    discount: 'integer',
     note: 'text',
     status: 'text',
     created_by: 'text',
@@ -63,6 +64,8 @@ export interface BillDetails {
   readonly billedOn: number;
   readonly dueOn: number | null;
   readonly charges: number;
+  /** Absent from a bill written before the nota's discount was kept. */
+  readonly discount?: number;
   readonly note: string | null;
   readonly lines: readonly {
     readonly itemId: string;
@@ -109,9 +112,24 @@ function detailColumns(payload: BillDetails) {
     supplierRef: payload.supplierRef,
     billedOn: payload.billedOn,
     dueOn: payload.dueOn,
-    charges: payload.charges,
+    ...billAdds(payload.charges, payload.discount ?? 0),
     note: payload.note,
   };
+}
+
+/**
+ * What a bill's row keeps beyond its parts. `charges` is everything the nota adds to them, its
+ * ongkir and other charges less its discount, so it is below 0 when the discount is the larger:
+ * every reader that sums a bill's parts and `charges` has what is owed, and spreads over the parts
+ * what they really cost. `discount` is kept beside it only to show the two apart (`billOngkir`).
+ */
+export function billAdds(ongkir: number, discount: number) {
+  return { charges: ongkir - discount, discount };
+}
+
+/** The ongkir and other charges a bill's row was written with, before its discount came off. */
+export function billOngkir(row: { readonly charges: number; readonly discount: number }): number {
+  return row.charges + row.discount;
 }
 
 export const billRecordedApplier: Applier = async (db, op) => {
@@ -164,7 +182,7 @@ export const openingBillRecordedApplier: Applier = async (db, op) => {
       supplierRef: payload.supplierRef,
       billedOn: payload.billedOn,
       dueOn: payload.dueOn,
-      charges: payload.amount,
+      ...billAdds(payload.amount, 0),
       note: payload.note,
       status: 'open',
       createdBy: op.userId,

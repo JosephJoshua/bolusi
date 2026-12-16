@@ -37,6 +37,7 @@ import type {
   GudangPaymentRow,
 } from '../gudang/queries.js';
 import { usePurchasingRuntime, type GudangChoice } from '../runtime.js';
+import { paymentCancellable } from '../payments/queries.js';
 
 export interface GudangAccountProps {
   readonly gudang: GudangChoice;
@@ -175,7 +176,7 @@ export function GudangAccount({
                         <Text style={styles.rowMeta}>
                           {tp('purchasing.pay.voided', { reason: payment.voidReason ?? '' })}
                         </Text>
-                      ) : pays ? (
+                      ) : pays && paymentCancellable(payment) ? (
                         <View style={styles.rowAction}>
                           <TextButton
                             label={tp('purchasing.pay.void')}

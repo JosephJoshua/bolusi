@@ -1019,6 +1019,7 @@ export interface PurchasingBills {
   charges: Int8;
   createdAt: Int8;
   createdBy: string;
+  discount: Generated<Int8>;
   dueOn: Int8 | null;
   id: string;
   note: string | null;

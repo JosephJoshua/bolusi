@@ -1,9 +1,9 @@
-// Client migration 103: leave in attendance, cuti, izin, sakit or libur from a store day for a
-// number of days (`pay`). Mirrors server migration 0139.
+// Client migration 104: leave in attendance, cuti, izin, sakit or libur from a store day for a
+// number of days (`pay`). Mirrors server migration 0140.
 import type { ClientMigration } from './types.js';
 
 export const payLeavesMigration: ClientMigration = {
-  version: 103,
+  version: 104,
   name: 'pay_leaves',
   statements: [
     `CREATE TABLE pay_leaves (
