@@ -22,7 +22,8 @@ import {
   space,
   type ListState,
 } from '@bolusi/ui';
-import { useCallback, useMemo, useState } from 'react';
+import { useStaffChatPicker } from '@bolusi/modules/screen-kit';
+import { useCallback, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 export type ChatPeopleMode =
@@ -53,27 +54,18 @@ export interface ChatPeopleProps {
 const NOBODY: ReadonlySet<string> = new Set();
 
 export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.Element {
-  const [query, setQuery] = useState('');
-  const [title, setTitle] = useState('');
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(NOBODY);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [nameMissing, setNameMissing] = useState(false);
   const without = mode.kind === 'add' ? mode.members : NOBODY;
-  const people = useMemo(() => pickPeople(state, query, without), [state, query, without]);
-  const room = CHAT_GROUP_MEMBERS_MAX - 1 - without.size;
-
-  const toggle = useCallback(
-    (userId: string) => {
-      setProblem(null);
-      setChosen((was) => {
-        const next = new Set(was);
-        if (next.has(userId)) next.delete(userId);
-        else if (next.size < room) next.add(userId);
-        return next;
-      });
+  const picker = useStaffChatPicker({
+    named: mode.kind === 'group',
+    room: CHAT_GROUP_MEMBERS_MAX - 1 - without.size,
+    onDone: (title, userIds) => {
+      if (mode.kind === 'group') mode.onCreate(title, userIds);
+      else if (mode.kind === 'add') mode.onAdd(userIds);
     },
-    [room],
-  );
+  });
+  const { query, setQuery, title, setTitle, chosen, toggle, nameMissing, submit } = picker;
+  const problem = picker.peopleMissing ? t('auth.chat.group.needPeople') : null;
+  const people = useMemo(() => pickPeople(state, query, without), [state, query, without]);
 
   const onPerson = mode.kind === 'pick' ? mode.onPerson : toggle;
   const many = mode.kind !== 'pick';
@@ -99,17 +91,6 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
       : { kind: 'ready', items: people };
 
   const action = mode.kind === 'group' ? t('auth.chat.group.create') : t('auth.chat.group.add');
-  const submit = (): void => {
-    if (mode.kind === 'group') {
-      if (title.trim() === '') setNameMissing(true);
-      else if (chosen.size === 0) setProblem(t('auth.chat.group.needPeople'));
-      else mode.onCreate(title, [...chosen]);
-    } else if (mode.kind === 'add') {
-      if (chosen.size === 0) setProblem(t('auth.chat.group.needPeople'));
-      else mode.onAdd([...chosen]);
-    }
-  };
-
   return (
     <AppShell
       title={
@@ -155,10 +136,7 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
               <TextInput
                 label={t('auth.chat.group.name')}
                 value={title}
-                onChangeText={(text) => {
-                  setNameMissing(false);
-                  setTitle(text);
-                }}
+                onChangeText={setTitle}
                 errorMessage={nameMissing ? t('auth.chat.group.needName') : undefined}
                 placeholder={t('auth.chat.group.namePlaceholder')}
                 maxLength={CHAT_TITLE_MAX}

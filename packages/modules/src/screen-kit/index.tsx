@@ -161,8 +161,10 @@ export {
 } from './chat.js';
 export {
   useStaffChat,
+  useStaffChatPicker,
   useStaffChatRoom,
   type StaffChatOlder,
+  type StaffChatPicker,
   type StaffChatRoom,
   type StaffChatRoomActions,
   type StaffChatSource,

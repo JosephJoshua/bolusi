@@ -289,9 +289,17 @@ export function createDemoChatController(initial: ChatState, now: () => number):
       );
       return messageId;
     },
-    edit: () => undefined,
-    remove: () => undefined,
-    markRead: () => undefined,
+    edit: (messageId, body) =>
+      set(withChange(state, { changeId: next(), type: 'message.edit', messageId, body })),
+    remove: (messageId) =>
+      set(withChange(state, { changeId: next(), type: 'message.delete', messageId })),
+    markRead(conversationId) {
+      const conversation = state.conversations.get(conversationId);
+      if (conversation === undefined || conversation.unread === 0) return;
+      const conversations = new Map(state.conversations);
+      conversations.set(conversationId, { ...conversation, unread: 0 });
+      set({ ...state, conversations });
+    },
     retry: (changeId) => set(withRetry(state, changeId)),
     discard: (changeId) => set(withoutPending(state, changeId)),
     loadOlder: () => Promise.resolve('none'),
