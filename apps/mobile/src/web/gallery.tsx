@@ -697,10 +697,11 @@ function imeiScanScreen(state: string, read: 'idle' | 'reading' | 'missing'): Re
         onTyped={() => false}
         digits
         readText={noop}
+        readTextLabel="Baca angka IMEI"
         reading={read === 'reading'}
         textMissing={
           read === 'missing'
-            ? 'IMEI tidak terbaca. Dekatkan kamera ke tulisan IMEI, lalu baca lagi.'
+            ? 'IMEI belum dapat dibaca. Dekatkan kamera ke angka IMEI, lalu coba lagi.'
             : undefined
         }
       />

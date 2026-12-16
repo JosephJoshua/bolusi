@@ -1792,6 +1792,7 @@ export default function App(props: AppProps): React.JSX.Element {
         refused={scanning.refused}
         digits={scanning.digits}
         readText={scanning.readText}
+        readTextLabel={scanning.readTextLabel}
         reading={scanning.reading}
         textMissing={scanning.textMissing}
       />

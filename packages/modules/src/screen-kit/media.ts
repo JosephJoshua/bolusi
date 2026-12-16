@@ -45,6 +45,8 @@ export interface ScanRequest {
 export interface ScanTextRead {
   /** The code in the lines read, top to bottom; undefined when they hold none. */
   readonly pick: (lines: readonly string[]) => string | undefined;
+  /** The button that reads the text, naming what it reads ("Baca angka IMEI"). Already-localized. */
+  readonly label: string;
   /** What the person is told when the text read holds no code, saying what to aim at. Already-localized. */
   readonly missing: string;
 }

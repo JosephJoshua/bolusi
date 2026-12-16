@@ -52,6 +52,8 @@ export interface ScanSurface {
   readonly reading: boolean;
   /** What the last text read is told when it held no code; cleared by the next read. */
   readonly textMissing: string | undefined;
+  /** The text-reading button's label, from the screen that asked. */
+  readonly readTextLabel: string | undefined;
 }
 
 export interface ScanHost {
@@ -73,11 +75,17 @@ export function useScanHost(platform: ScanPlatform | null): ScanHost {
   const [reader, setReader] = useState<TextReader | null>(null);
   const [reading, setReading] = useState(false);
   const [textMissing, setTextMissing] = useState(false);
+  // Set at once, not on the next render, so a double tap takes one still.
+  const readingNow = useRef(false);
+  // Counts ended scans: a read still running when its scan ended must not touch the next one.
+  const ended = useRef(0);
 
   const settle = useCallback((code: string | null): void => {
     const resolve = pending.current;
     if (resolve === null) return;
     pending.current = null;
+    ended.current += 1;
+    readingNow.current = false;
     setState(null);
     setReading(false);
     setTextMissing(false);
@@ -132,30 +140,32 @@ export function useScanHost(platform: ScanPlatform | null): ScanHost {
   // One still at a time: the code in its text ends the scan, else the person is told what to aim at
   // and the camera keeps looking for a barcode meanwhile.
   const readText = useCallback((): void => {
-    if (reader === null || fromText === undefined || reading) return;
+    if (reader === null || fromText === undefined || readingNow.current) return;
+    const scan = ended.current;
+    const missed = (): void => {
+      readingNow.current = false;
+      setReading(false);
+      setTextMissing(true);
+    };
+    readingNow.current = true;
     setReading(true);
     setTextMissing(false);
     reader().then(
       (lines) => {
-        if (pending.current === null) return;
+        if (ended.current !== scan) return;
         const code = fromText.pick(lines);
-        if (code !== undefined && (accept.current?.(code) ?? true)) {
-          settle(code);
-          return;
-        }
-        setReading(false);
-        setTextMissing(true);
+        if (code !== undefined && (accept.current?.(code) ?? true)) settle(code);
+        else missed();
       },
       () => {
-        if (pending.current === null) return;
-        setReading(false);
-        setTextMissing(true);
+        if (ended.current === scan) missed();
       },
     );
-  }, [reader, fromText, reading, settle]);
+  }, [reader, fromText, settle]);
 
   const onTyped = useCallback(
     (code: string): boolean => {
+      setTextMissing(false);
       const typed = code.trim();
       if (typed === '' || !(accept.current?.(typed) ?? true)) return false;
       settle(typed);
@@ -178,6 +188,7 @@ export function useScanHost(platform: ScanPlatform | null): ScanHost {
             readText: scanning && reader !== null && fromText !== undefined ? readText : undefined,
             reading,
             textMissing: textMissing ? fromText?.missing : undefined,
+            readTextLabel: fromText?.label,
           },
     [
       state,

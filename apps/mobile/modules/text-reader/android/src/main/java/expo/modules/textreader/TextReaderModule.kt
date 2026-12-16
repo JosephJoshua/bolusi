@@ -2,6 +2,7 @@ package expo.modules.textreader
 
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import expo.modules.kotlin.Promise
@@ -10,7 +11,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 // Reads the printed text in a photo on this device (ML Kit's bundled Latin model), for the IMEI
-// printed on a phone box. Lines come back top to bottom, block by block as ML Kit orders them.
+// printed on a phone box. Lines come back in reading order: rows from the top, each left to right.
 class TextReaderModule : Module() {
   private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
@@ -31,9 +32,7 @@ class TextReaderModule : Module() {
         return@AsyncFunction
       }
       recognizer.process(image)
-        .addOnSuccessListener { text ->
-          promise.resolve(text.textBlocks.flatMap { block -> block.lines.map { it.text } })
-        }
+        .addOnSuccessListener { text -> promise.resolve(inReadingOrder(text)) }
         .addOnFailureListener { error ->
           promise.reject(CodedException("READ_FAILED", error.message ?: "The text could not be read", error))
         }
@@ -42,5 +41,24 @@ class TextReaderModule : Module() {
     OnDestroy {
       recognizer.close()
     }
+  }
+
+  // ML Kit's block order is not promised to run top to bottom. Lines are sorted by their top edge,
+  // a line whose middle sits within half a line of a row's first line joins that row, and each
+  // row reads left to right.
+  private fun inReadingOrder(text: Text): List<String> {
+    val lines = text.textBlocks.flatMap { it.lines }.filter { it.boundingBox != null }
+    val rows = mutableListOf<MutableList<Text.Line>>()
+    for (line in lines.sortedBy { it.boundingBox!!.top }) {
+      val box = line.boundingBox!!
+      val row = rows.lastOrNull()
+      val first = row?.first()?.boundingBox
+      if (row != null && first != null && box.centerY() - first.centerY() < first.height() / 2) {
+        row.add(line)
+      } else {
+        rows.add(mutableListOf(line))
+      }
+    }
+    return rows.flatMap { row -> row.sortedBy { it.boundingBox!!.left }.map { it.text } }
   }
 }

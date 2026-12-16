@@ -39,6 +39,7 @@ export function useImeiScan(onImei: (imei: string) => void): ImeiScan {
               digits: true,
               fromText: {
                 pick: (lines) => imeisInPrint(lines)[0],
+                label: tn('repair.device.scanReadImei'),
                 missing: tn('repair.device.scanTextNoImei'),
               },
             }).then(

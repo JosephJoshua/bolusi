@@ -35,7 +35,6 @@
     "hint": "Arahkan kamera ke barcode atau kode QR.",
     "typeLabel": "Atau ketik kodenya",
     "useTyped": "Gunakan kode",
-    "readText": "Baca tulisan",
     "typedRefused": "Kode ini bukan yang diminta di sini."
   },
   "video": {

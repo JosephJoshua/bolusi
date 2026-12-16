@@ -35,7 +35,6 @@
     "hint": "Point the camera at a barcode or QR code.",
     "typeLabel": "Or type the code",
     "useTyped": "Use this code",
-    "readText": "Read the text",
     "typedRefused": "This is not the code asked for here."
   },
   "video": {

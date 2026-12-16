@@ -71,6 +71,7 @@ function mount(platform: ScanPlatform | null): { readonly host: () => ScanHost }
         refused={host.surface.refused}
         digits={host.surface.digits}
         readText={host.surface.readText}
+        readTextLabel={host.surface.readTextLabel}
         reading={host.surface.reading}
         textMissing={host.surface.textMissing}
       />
@@ -196,6 +197,7 @@ describe('the code scanner', () => {
         accept: (code) => code.startsWith('35'),
         fromText: {
           pick: (lines) => lines.join(' ').match(/35\d{13}/)?.[0],
+          label: 'Read the IMEI',
           missing: 'No IMEI read',
         },
       }).then((code) => (result = code));
@@ -233,11 +235,56 @@ describe('the code scanner', () => {
     const second = mount(codesOnly.platform);
     await act(async () => {
       void second.host().scanCode!({
-        fromText: { pick: (lines) => lines[0], missing: 'No code read' },
+        fromText: { pick: (lines) => lines[0], label: 'Read', missing: 'No code read' },
       });
     });
     await settle();
     expect(mounted!.query('scan-viewfinder')).not.toBeNull();
     expect(mounted!.query('scan-read-text')).toBeNull();
+  });
+
+  test('a double tap takes one still, and a read still running after back leaves the next scan alone', async () => {
+    let finish: ((lines: readonly string[]) => void) | null = null;
+    let stills = 0;
+    const reader: TextReader = () => {
+      stills += 1;
+      return new Promise((resolve) => (finish = resolve));
+    };
+    const platform: ScanPlatform = {
+      ensurePermission: () => Promise.resolve(true),
+      renderScanner: (_onCode, publishReader) => (
+        <FakeScanner publish={() => publishReader(reader)} />
+      ),
+    };
+    const { host } = mount(platform);
+    const fromText = {
+      pick: (lines: readonly string[]) => lines[0],
+      label: 'Read',
+      missing: 'None',
+    };
+    let first: string | null | undefined;
+    await act(async () => {
+      void host().scanCode!({ fromText }).then((code) => (first = code));
+    });
+    await settle();
+    act(() => {
+      fire(mounted!.get('scan-read-text'), 'onPress');
+      fire(mounted!.get('scan-read-text'), 'onPress');
+    });
+    expect(stills).toBe(1);
+    fire(mounted!.get('scan-screen.back'), 'onPress');
+    await settle();
+    expect(first).toBeNull();
+    let second: string | null | undefined;
+    await act(async () => {
+      void host().scanCode!({ fromText }).then((code) => (second = code));
+    });
+    await settle();
+    // The first scan's still finishes now: the open scan neither ends nor shows a miss.
+    await act(async () => finish?.(['356789104455660']));
+    await settle();
+    expect(second).toBeUndefined();
+    expect(mounted!.query('scan-text-missing')).toBeNull();
+    expect(mounted!.query('scan-viewfinder')).not.toBeNull();
   });
 });

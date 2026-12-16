@@ -195,8 +195,13 @@ function ScannerPreview({
           try {
             return await reader.readLines(still.uri);
           } finally {
-            const file = new File(still.uri);
-            if (file.exists) file.delete();
+            // A still left behind is only a cache file: failing to delete it must not hide the read.
+            try {
+              const file = new File(still.uri);
+              if (file.exists) file.delete();
+            } catch {
+              // Nothing to tell the person; the OS clears the cache.
+            }
           }
         });
       }}
