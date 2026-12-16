@@ -15,7 +15,6 @@ import { useInventoryCatalog } from '../model-options.js';
 import { productName } from '../product-options.js';
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 import type { ItemDetailRow, ItemFitRow, ItemRow, ReorderRow } from '../queries.js';
-import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { useReorderForm } from '../reorder-view.js';
 import { useItemPackForm } from '../item-pack-form.js';
 import { useConsignmentForm, type ItemConsignment } from '../consignment-form.js';
