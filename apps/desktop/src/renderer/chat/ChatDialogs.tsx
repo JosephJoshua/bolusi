@@ -186,7 +186,7 @@ function PeopleStepDialog({
               label={
                 picker.chosen.size === 0
                   ? action
-                  : `${action} (${t('auth.chat.members', { count: picker.chosen.size })})`
+                  : `${action} (${t('auth.chat.picked', { count: picker.chosen.size })})`
               }
               variant="primary"
               onClick={picker.submit}
@@ -198,20 +198,25 @@ function PeopleStepDialog({
       testId={`${TEST_ID}.people.${step.kind}`}
     >
       <div className="flex flex-col gap-3">
-        {step.kind === 'group' ? (
-          <TextField
-            label={t('auth.chat.group.name')}
-            value={picker.title}
-            onChange={(event) => picker.setTitle(event.target.value)}
-            error={picker.nameMissing ? t('auth.chat.group.needName') : undefined}
-            placeholder={t('auth.chat.group.namePlaceholder')}
-            maxLength={CHAT_TITLE_MAX}
-            autoFocus
-            data-testid={`${TEST_ID}.group.name`}
-          />
-        ) : null}
-        {/* The search stays in reach while a long list of people scrolls under it. */}
-        <div className="sticky -top-4 z-10 bg-surface py-1">
+        {/* What is asked stays in reach while a long list of people scrolls under it. */}
+        <div className="sticky -top-4 z-10 flex flex-col gap-3 bg-surface pt-1 pb-1">
+          {step.kind === 'group' ? (
+            <TextField
+              label={t('auth.chat.group.name')}
+              value={picker.title}
+              onChange={(event) => picker.setTitle(event.target.value)}
+              error={picker.nameMissing ? t('auth.chat.group.needName') : undefined}
+              placeholder={t('auth.chat.group.namePlaceholder')}
+              maxLength={CHAT_TITLE_MAX}
+              autoFocus
+              data-testid={`${TEST_ID}.group.name`}
+            />
+          ) : null}
+          {step.kind === 'group' ? (
+            <span className="pt-2 text-small font-semibold text-text-muted">
+              {t('auth.chat.group.people')}
+            </span>
+          ) : null}
           <SearchField
             value={picker.query}
             onChange={picker.setQuery}

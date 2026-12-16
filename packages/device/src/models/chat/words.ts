@@ -12,6 +12,7 @@ import {
 
 import { aiDayName } from '../ai-limits/model.js';
 
+import type { ChatLineAction } from './rules.js';
 import type { ChatState } from './state.js';
 import { inboxOf, timelineOf, type ChatLine, type ChatTick } from './view.js';
 
@@ -92,6 +93,18 @@ export function dayHeading(at: number, now: number): string {
 
 export function tickLabel(tick: ChatTick): string {
   return t(`auth.chat.tick.${tick}`);
+}
+
+/** What sending a refused message again is called: without its answer when that is what failed. */
+export function retryLabel(line: ChatLine): string {
+  return t(line.refused === 'notFound' ? 'auth.chat.retryPlain' : 'auth.chat.retry');
+}
+
+/** What an action on a message is called in its menu. */
+export function actionLabel(action: ChatLineAction, line: ChatLine): string {
+  if (action === 'retry') return retryLabel(line);
+  if (action === 'discard') return t('auth.chat.discard');
+  return t(`auth.chat.action.${action}`);
 }
 
 export function refusalText(reason: ChatRefusal): string {

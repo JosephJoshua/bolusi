@@ -13,7 +13,9 @@ import {
 import { waiting, type ChatState } from '@bolusi/device/models/chat/state';
 import { conversationsOf, type ChatTick } from '@bolusi/device/models/chat/view';
 import {
+  actionLabel,
   conversationEntries,
+  retryLabel,
   conversationSubtitle,
   conversationTitle,
   inboxEntries,
@@ -37,7 +39,6 @@ import {
   identityColor,
   Menu,
   OverflowText,
-  PageHeader,
   SearchField,
   Spinner,
   StatePanel,
@@ -136,20 +137,8 @@ export function ChatPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
-      <PageHeader
-        title={t('auth.chat.title')}
-        actions={
-          <Button
-            label={t('auth.chat.new')}
-            icon={MessageSquarePlus}
-            variant="secondary"
-            onClick={() => setPeople({ kind: 'pick' })}
-            data-testid={`${TEST_ID}.new`}
-          />
-        }
-      />
       {offline && held > 0 ? (
-        <div className="px-6 pb-3">
+        <div className="px-6 pt-3">
           <Banner
             tone="warning"
             icon={WifiOff}
@@ -157,9 +146,22 @@ export function ChatPage({
           />
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1 border-t border-border">
-        <aside className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border 2xl:w-80">
-          <div className="p-3">
+      <div className="flex min-h-0 flex-1">
+        <aside className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border xl:w-90">
+          <div className="flex flex-col gap-3 p-3 pt-4">
+            <div className="flex items-center gap-2 pl-1">
+              <h1 className="min-w-0 flex-1 text-title font-bold text-text">
+                {t('auth.chat.title')}
+              </h1>
+              <Button
+                label={t('auth.chat.new')}
+                icon={MessageSquarePlus}
+                variant="secondary"
+                size="sm"
+                onClick={() => setPeople({ kind: 'pick' })}
+                data-testid={`${TEST_ID}.new`}
+              />
+            </div>
             <SearchField
               value={query}
               onChange={setQuery}
@@ -332,12 +334,6 @@ const ACTION_ICON: Record<ChatLineAction, LucideIcon> = {
   discard: Trash2,
 };
 
-function actionLabel(action: ChatLineAction): string {
-  if (action === 'retry') return t('auth.chat.retry');
-  if (action === 'discard') return t('auth.chat.discard');
-  return t(`auth.chat.action.${action}`);
-}
-
 function Room({
   controller,
   state,
@@ -383,6 +379,16 @@ function Room({
   }, [entries]);
   useEffect(() => {
     field.current?.focus();
+  }, []);
+  // The field growing (a second line, the bar of what is answered) keeps the end on show too.
+  useEffect(() => {
+    const box = scroller.current;
+    if (box === null) return;
+    const watch = new ResizeObserver(() => {
+      if (atEnd.current) box.scrollTop = box.scrollHeight;
+    });
+    watch.observe(box);
+    return () => watch.disconnect();
   }, []);
 
   if (conversation === undefined) return null;
@@ -551,7 +557,7 @@ function Bubble({
   const { line } = entry;
   const items: MenuItem[] = actions.map((action) => ({
     key: action,
-    label: actionLabel(action),
+    label: actionLabel(action, line),
     icon: ACTION_ICON[action],
     tone: action === 'delete' || action === 'discard' ? 'danger' : 'plain',
     onSelect: () => onAct(action, entry),
@@ -600,6 +606,7 @@ function Bubble({
             )}
             <span className="flex shrink-0 items-center gap-1 text-small text-text-muted">
               {line.edited && !line.deleted ? <span>{t('auth.chat.edited')}</span> : null}
+              {line.tick === 'waiting' ? <span>{entry.tickLabel}</span> : null}
               <span>{entry.time}</span>
               {line.tick === null || line.deleted ? null : (
                 <span className="inline-flex" role="img" aria-label={entry.tickLabel ?? undefined}>
@@ -618,7 +625,7 @@ function Bubble({
                 icon={EllipsisVertical}
                 label={t('auth.chat.more')}
                 size="sm"
-                className="shrink-0 opacity-40 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+                className="shrink-0"
                 data-testid={`${TEST_ID}.more`}
               />
             }
@@ -636,7 +643,7 @@ function Bubble({
             {entry.refusal}
           </span>
           <Button
-            label={t('auth.chat.retry')}
+            label={retryLabel(line)}
             variant="text"
             size="sm"
             onClick={() => onAct('retry', entry)}

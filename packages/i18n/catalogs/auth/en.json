@@ -1495,6 +1495,8 @@
     "unread": "{count, plural, one {# unread message} other {# unread messages}}",
     "allStores": "All stores",
     "pickOne": "Pick a chat to open it.",
-    "more": "Message options"
+    "more": "Message options",
+    "picked": "{count} picked",
+    "retryPlain": "Send without the reply"
   }
 }

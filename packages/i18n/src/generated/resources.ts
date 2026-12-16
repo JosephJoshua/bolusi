@@ -1787,6 +1787,8 @@ const source = {
         allStores: 'Semua toko',
         pickOne: 'Pilih chat untuk membukanya.',
         more: 'Pilihan pesan',
+        picked: '{count} orang dipilih',
+        retryPlain: 'Kirim tanpa balasan',
       },
     },
     sync: {
@@ -3824,6 +3826,8 @@ export const resources = {
           allStores: 'All stores',
           pickOne: 'Pick a chat to open it.',
           more: 'Message options',
+          picked: '{count} picked',
+          retryPlain: 'Send without the reply',
         },
       },
       sync: {

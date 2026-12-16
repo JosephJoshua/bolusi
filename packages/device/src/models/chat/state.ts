@@ -95,9 +95,15 @@ export function withoutPending(state: ChatState, changeId: string): ChatState {
 export function withRetry(state: ChatState, changeId: string): ChatState {
   return {
     ...state,
-    outbox: state.outbox.map((item) =>
-      item.change.changeId === changeId ? { ...item, refused: null } : item,
-    ),
+    outbox: state.outbox.map((item) => {
+      if (item.change.changeId !== changeId) return item;
+      // The message it answered is gone: it goes out again as a message of its own.
+      const change =
+        item.change.type === 'message.send' && item.refused === 'notFound'
+          ? { ...item.change, replyTo: null }
+          : item.change;
+      return { change, refused: null };
+    }),
   };
 }
 

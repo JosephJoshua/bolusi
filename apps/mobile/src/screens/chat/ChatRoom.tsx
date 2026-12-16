@@ -13,7 +13,9 @@ import {
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import {
+  actionLabel,
   conversationEntries,
+  retryLabel,
   conversationSubtitle,
   conversationTitle,
   type ChatEntry,
@@ -70,17 +72,6 @@ const ACTION_ICON: Record<ChatLineAction, IconName> = {
   retry: 'send',
   discard: 'discard',
 };
-
-function actionLabel(action: ChatLineAction): string {
-  switch (action) {
-    case 'retry':
-      return t('auth.chat.retry');
-    case 'discard':
-      return t('auth.chat.discard');
-    default:
-      return t(`auth.chat.action.${action}`);
-  }
-}
 
 type Versions =
   | { readonly kind: 'loading' }
@@ -310,7 +301,7 @@ export function ChatRoom({
               {pickedActions.map((action) => (
                 <ListRow
                   key={action}
-                  primaryText={actionLabel(action)}
+                  primaryText={actionLabel(action, picked.line)}
                   leading={
                     <Icon
                       name={ACTION_ICON[action]}
@@ -471,7 +462,7 @@ const Entry = memo(function Entry({
               testID="chat-refused-discard"
             />
             <TextButton
-              label={t('auth.chat.retry')}
+              label={retryLabel(entry.line)}
               icon="send"
               onPress={() => onAct('retry', entry)}
               edge="end"

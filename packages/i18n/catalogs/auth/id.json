@@ -1495,6 +1495,8 @@
     "unread": "{count} pesan belum dibaca",
     "allStores": "Semua toko",
     "pickOne": "Pilih chat untuk membukanya.",
-    "more": "Pilihan pesan"
+    "more": "Pilihan pesan",
+    "picked": "{count} orang dipilih",
+    "retryPlain": "Kirim tanpa balasan"
   }
 }

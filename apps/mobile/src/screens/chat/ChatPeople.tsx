@@ -116,7 +116,7 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
             label={
               chosen.size === 0
                 ? action
-                : `${action} (${t('auth.chat.members', { count: chosen.size })})`
+                : `${action} (${t('auth.chat.picked', { count: chosen.size })})`
             }
             onPress={submit}
             testID="chat-people-submit"
