@@ -64,7 +64,8 @@ Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
   promise of time.
 - **Diagnosis hints** at intake, for technicians and Kasir too: what past servisan
   of the same model and complaint turned out to be, and their usual price. Both are
-  counted from the business's own servisan; a model only writes the words.
+  counted from the store's own servisan on the device; as built no model is called
+  (see "Diagnosis hints" below).
 - **Handwritten price lists** are read from a photo into the price list, reviewed
   line by line like a nota.
 - **KTP** is read on the device, on an unpaid bon and Titipan. The PC, which has no
@@ -84,11 +85,11 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 | Nota, count sheet, price list pages | Rp 50 to 150 a page | Rp 15.000  |
 | Drafted messages                    | Rp 1 to 10          | Rp 30.000  |
 | Handover photo check                | Rp 6 a servisan     | Rp 180.000 |
-| Diagnosis hint                      | Rp 1,4 a servisan   | Rp 42.000  |
+| Diagnosis hint                      | Rp 0 (counted)      | Rp 0       |
 | Status page explanation             | Rp 1 a servisan     | Rp 30.000  |
 
-About Rp 510.000 a month, Rp 51.000 a store. The three per-servisan features must
-stay at these sizes (small photos, the cheap text model), or the total passes the
+About Rp 470.000 a month, Rp 47.000 a store. The per-servisan features must stay at
+these sizes (small photos, the cheap text model), or the total passes the
 Rp 1.000.000 ceiling.
 
 ## Status page explanation
@@ -107,6 +108,23 @@ taken out, never the customer. Its answer is checked on the server: anything tha
 names money, a time, or a promise is thrown away and the page shows no explanation.
 With no key or a spent limit nothing is kept, so a later visit tries again. The
 staff's own words never reach the page.
+
+## Diagnosis hints
+
+The intake's condition step shows "Servisan serupa di toko ini" once the phone and
+the complaint are typed (`repair/intake-hints.ts`, query `intakeHints`): the repairs
+this store's repaired servisan of the same phone with a like complaint ended with,
+the most common first, each with how many had it and the usual price. A press picks
+that repair. It is counted on the device from the store's own servisan of the past
+year, so it works with no connection, costs nothing and no model words it; everyone
+who reads servisan sees it.
+
+A complaint is like another by the search's own fuzzy match with the shop's words
+("matot" finds "mati total"); the phone is the same by its catalog keys ("A14" is
+"Galaxy A14"). Fewer than 3 like servisan, or a repair only one of them had, show
+nothing. The usual price is the middle of what was charged when that repair was the
+servisan's only one, the lower middle on an even count. Warranty claims are not
+counted and a claim's intake shows no hint.
 
 ## Reading paper
 

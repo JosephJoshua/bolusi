@@ -204,7 +204,12 @@
     "restOk": "Mark the rest OK",
     "notesLabel": "Notes",
     "repairTypes": "Repair type",
-    "grade": "Grade for {name}"
+    "grade": "Grade for {name}",
+    "hints": {
+      "basis": "From {total} repairs of {phone} with a similar complaint at this store",
+      "share": "{count} repairs",
+      "shareUsual": "{share} · usually {amount}"
+    }
   },
   "customer": {
     "change": "Choose another customer",

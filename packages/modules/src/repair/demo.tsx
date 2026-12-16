@@ -79,6 +79,7 @@ import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from 
 import { stepRefusal, type TicketStepFacts, type TicketStepName } from './machine.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
+import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
 import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
 import { catalogKeys } from './device-models.js';
@@ -1590,6 +1591,13 @@ export function demoRepairRuntime(
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
     lateDays: () => page([{ days: lateLimit }]),
     ...prices.queries,
+    // A year of the demo shop's servisan for whichever phone is at the counter.
+    intakeHints: (input) =>
+      page([
+        String(input['model']).trim() === ''
+          ? NO_HINTS
+          : intakeHints(DEMO_HINT_TICKETS, String(input['complaint'])),
+      ]),
     // The demo's own month of servisan, against its list, as the device's query reads them.
     priceGaps: async () => {
       const listed = new Set<string>();
@@ -3336,6 +3344,29 @@ function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
   };
   return [...discounts, cashOut];
 }
+
+const hintTickets = (
+  complaint: string,
+  types: readonly string[],
+  charges: readonly number[],
+): HintTicket[] =>
+  charges.map((charged) => ({
+    complaint,
+    types: types.map((item) => ({ item, label: null })),
+    charged,
+  }));
+
+/** What the demo shop repaired over the past year, for the intake's diagnosis hints. */
+const DEMO_HINT_TICKETS: readonly HintTicket[] = [
+  ...hintTickets('Layar retak', ['screen'], [450_000, 450_000, 475_000, 450_000, 500_000]),
+  ...hintTickets('Layar retak, sentuhan tidak jalan', ['screen'], [450_000, 480_000]),
+  ...hintTickets('Layar retak dan baterai boros', ['screen', 'battery'], [600_000, 620_000]),
+  ...hintTickets('Mati total', ['noPower'], [150_000, 200_000, 150_000, 175_000]),
+  ...hintTickets('Mati total setelah kena air', ['noPower', 'waterDamage'], [350_000, 300_000]),
+  ...hintTickets('Mati total, tidak dapat dicas', ['battery'], [180_000, 180_000, 200_000]),
+  ...hintTickets('Tidak dapat dicas', ['chargingPort'], [120_000, 120_000, 150_000, 120_000]),
+  ...hintTickets('Dicas lama penuh', ['battery'], [180_000, 200_000]),
+];
 
 /** The demo's handwritten price list, page by page as photographed; a third photo is no list. */
 const priceListPages = new Map<string, ReadPriceListRes>();
