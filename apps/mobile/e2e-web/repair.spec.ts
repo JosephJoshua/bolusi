@@ -323,6 +323,22 @@ test('the picked queue is still picked after opening a servisan and coming back'
   await expect(page.getByTestId('repair.board.row.t-1')).toHaveCount(0);
 });
 
+test('a handover photo that shows new damage warns the counter before the phone leaves', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-11');
+  await tap(page, 'repair.ticket.action.handover');
+  await expect(page.getByTestId('repair.handover.photoWarning')).toHaveCount(0);
+  await tap(page, 'repair.handover.photo.press');
+  await expect(page.getByTestId('repair.handover.photoWarning')).toContainText(
+    'tampak menunjukkan kerusakan baru',
+  );
+  await page.getByTestId('repair.handover.photoWarning').scrollIntoViewIfNeeded();
+  await shoot(page, 'handover-photo-warning');
+});
+
 test('handover takes the rest of the bill, then the photo and the signature', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.views.pickup');

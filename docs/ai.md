@@ -126,6 +126,25 @@ nothing. The usual price is the middle of what was charged when that repair was 
 servisan's only one, the lower middle on an even count. Warranty claims are not
 counted and a claim's intake shows no hint.
 
+## Handover photo check
+
+The handover's proof photo is compared with the servisan's intake photo (the front
+one first) in one look, kept by the handover photo (`ai_reads` kind `handoverCheck`),
+so it is paid once however often it is asked. The model answers two things only:
+the same phone or not, and new damage yes, no or unsure. Only a clear answer raises
+anything: unsure counts as fine, another phone outranks new damage, and a servisan
+with no intake photo is not looked at.
+
+- **At the counter** (`POST /v1/ai/check/handover-photo`, hook
+  `useHandoverPhotoWarning`): as soon as the photo is taken, a warning under it says
+  what looks different and to check with the customer. It needs the handover
+  permission, not the AI scan switch; the store pays. It never blocks the handover,
+  and with no connection it says nothing.
+- **For owners** (`ai/handover-photo-check.ts`): once the handover and its photo have
+  reached the server, the same look (free if the counter already asked) flags the
+  servisan in Perlu dicek under "Foto serah terima berbeda", with both photos side by
+  side. Handovers older than 14 days are not looked at.
+
 ## Reading paper
 
 `POST /v1/ai/read/nota` reads a supplier's nota from a photo the store already

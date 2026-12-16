@@ -69,11 +69,13 @@ import {
   boardFilter,
   flagsMissing,
   flagsUncollected,
+  photoThumbnailRef,
   repairAbilities,
   uncollectedBefore,
 } from './flows.js';
 import {
   readAccessoryRemovals,
+  readHandoverPhotoFlags,
   readBelowList,
   readCancelFeesLow,
   readNoRepairType,
@@ -81,6 +83,7 @@ import {
   type AccessoryRemoval,
   type BelowListTicket,
   type CancelFeeLow,
+  type HandoverPhotoFlag,
   type NoRepairTypeTicket,
   type PartAfterCancel,
 } from './below-list-flags.js';
@@ -101,6 +104,7 @@ import {
   useDoneNote,
   type ActionRunner,
   type BulkRunner,
+  type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
 import { useRepairRuntime, type RepairRuntime } from './runtime.js';
@@ -276,6 +280,7 @@ export const FLAGGED_KINDS = [
   'cancelFee',
   'partAfterCancel',
   'accessory',
+  'handoverPhoto',
   'order',
   'billPrice',
   'clock',
@@ -339,6 +344,12 @@ export interface FlaggedRow {
    * is none.
    */
   readonly photo: MediaRef | null;
+  /**
+   * Two photos to hold against each other, in place of `photo`: the phone as it was left and as
+   * it was handed back (the server's handover photo check). Either is null when it is gone.
+   */
+  readonly compare?:
+    { readonly before: ThumbnailRef | null; readonly after: ThumbnailRef | null } | undefined;
   /** What the photo is of, which names it on screen; `nota` where absent. */
   readonly photoOf?: 'nota' | 'part' | 'person' | undefined;
   /** The supplier order a delivery came on, which the opened record offers to open. */
@@ -602,6 +613,18 @@ function rusakRow(
   };
 }
 
+/** A flagged record's pair of photos, each with its name: the phone as left, then as handed back. */
+export function comparePhotos(compare: NonNullable<FlaggedRow['compare']>): readonly {
+  readonly key: 'before' | 'after';
+  readonly label: string;
+  readonly photo: ThumbnailRef | null;
+}[] {
+  return [
+    { key: 'before', label: tn('repair.attention.handoverPhoto.before'), photo: compare.before },
+    { key: 'after', label: tn('repair.attention.handoverPhoto.after'), photo: compare.after },
+  ];
+}
+
 /** How a flagged record's photo is named: its label, and the hint over the tile that opens it. */
 export function flaggedPhotoCopy(row: Pick<FlaggedRow, 'photoOf'>): {
   readonly label: string;
@@ -789,6 +812,44 @@ function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
     },
     facts: [
       { label: tn('repair.attention.fact.removedAt'), value: factDateTime(at) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
+/**
+ * A handover whose photo does not look like the intake photo: what the look saw, the servisan,
+ * then who handed it back and when. The opened record shows the two photos side by side.
+ */
+function handoverPhotoRow(flag: HandoverPhotoFlag, readAt: number): FlaggedRow {
+  const { conflictId, ticket, saw, before, after, by, at } = flag;
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    compare: {
+      before: before === null ? null : photoThumbnailRef(before),
+      after: after === null ? null : photoThumbnailRef(after),
+    },
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at,
+    ticketId: ticket.id,
+    line: {
+      what: tn(
+        saw === 'otherPhone'
+          ? 'repair.attention.handoverPhoto.otherPhone'
+          : 'repair.attention.handoverPhoto.newDamage',
+      ),
+      value: null,
+      on: ticketLine(ticket),
+      note: tn('repair.attention.handoverPhoto.note'),
+      meta: metaLine(by, at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.handoverPhoto.returnedAt'), value: factDateTime(at) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
   };
@@ -1167,6 +1228,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     cancelFee,
     partAfterCancel,
     accessory,
+    handoverPhoto,
     order,
     billPrice,
     clock,
@@ -1186,6 +1248,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCancelFeesLow(rt, rt.conflicts),
     readPartsAfterCancel(rt, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
+    readHandoverPhotoFlags(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readOverDeliveries(rt.purchasing, rt.conflicts)
       : null,
@@ -1240,6 +1303,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'accessory',
       rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
+    },
+    {
+      kind: 'handoverPhoto',
+      rows: byTime((handoverPhoto ?? []).map((flag) => handoverPhotoRow(flag, now))),
     },
     { kind: 'order', rows: byTime((order ?? []).map((delivery) => orderRow(delivery, now))) },
     {
@@ -1728,6 +1795,7 @@ export const ATTENTION_SECTIONS = [
   'partAfterCancel',
   'margins',
   'accessory',
+  'handoverPhoto',
   'order',
   'billPrice',
   'clock',
@@ -1759,6 +1827,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   cancelFee: { title: 'repair.attention.cancelFeeLow.title', id: 'cancelFeeLow' },
   partAfterCancel: { title: 'repair.attention.partAfterCancel.title', id: 'partAfterCancel' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
+  handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
