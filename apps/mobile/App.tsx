@@ -23,7 +23,15 @@ import {
   Rows,
 } from '@bolusi/ui';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { SafeAreaInsetsContext, type EdgeInsets } from 'react-native-safe-area-context';
 import { Linking, Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
 
@@ -119,6 +127,7 @@ import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
+import { ChatHome } from './src/screens/chat/ChatHome.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
   BerandaSections,
@@ -172,6 +181,8 @@ import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
+import type { ChatController } from '@bolusi/device/bootstrap/chat';
+import { unreadTotal } from '@bolusi/device/models/chat/view';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
@@ -431,6 +442,8 @@ export interface AppProps {
   readonly aiLimits?: AiLimitControls | undefined;
   /** "Tanya AI"; absent for someone who may not ask, so the account menu has no row for it. */
   readonly assistant?: AssistantControls | undefined;
+  /** The signed-in person's chats; absent where the device cannot reach the staff chat. */
+  readonly chat?: ChatController | undefined;
   /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
   readonly overview?: OverviewControls | undefined;
   /** The microphone for Tanya AI's questions asked out loud; absent where nothing can record. */
@@ -1135,6 +1148,7 @@ export default function App(props: AppProps): React.JSX.Element {
           visiting,
           overview: props.overview !== undefined,
           managesStaff: props.staff !== undefined || props.canUnlock || props.canReset,
+          chat: props.chat !== undefined,
         });
   // Tim opens from the account menu: Absensi, Gaji and the colleagues' pages. A build without the
   // modules still has the colleagues' pages.
@@ -1194,6 +1208,10 @@ export default function App(props: AppProps): React.JSX.Element {
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own. Either way
   // it is a tab of the home surface; the tab bar names it Beranda when it sits inside.
+  // Unread messages across the person's chats, on the Chat tab wherever they are.
+  const unreadChats = useSyncExternalStore(props.chat?.subscribe ?? subscribeToNothing, () =>
+    props.chat === undefined ? 0 : unreadTotal(props.chat.state()),
+  );
   const attentionInBeranda = sectionsOf(placesShown, 'beranda').includes('attention');
   const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
@@ -1505,10 +1523,13 @@ export default function App(props: AppProps): React.JSX.Element {
    * leaving home still asks about a half-done intake on the hidden Servisan, after showing it.
    */
   const repairNavRef = useRef<SurfaceNav | null>(null);
-  const placeNavRef = useRef<Readonly<Record<'kas' | 'items' | 'sell', SurfaceNav | null>>>({
+  const placeNavRef = useRef<
+    Readonly<Record<'kas' | 'items' | 'sell' | 'chat', SurfaceNav | null>>
+  >({
     kas: null,
     items: null,
     sell: null,
+    chat: null,
   });
   const tabRef = useRef<HomeTab>(tab);
   const backTabRef = useRef<HomeTab>(backTab);
@@ -1587,6 +1608,15 @@ export default function App(props: AppProps): React.JSX.Element {
     (nav: SurfaceNav | null): void => {
       placeNavRef.current = { ...placeNavRef.current, sell: nav };
       setSellTabs(placeTabsShow(nav));
+      syncHomeNav();
+    },
+    [syncHomeNav],
+  );
+  const [chatTabs, setChatTabs] = useState(true);
+  const registerChatNav = useCallback(
+    (nav: SurfaceNav | null): void => {
+      placeNavRef.current = { ...placeNavRef.current, chat: nav };
+      setChatTabs(placeTabsShow(nav));
       syncHomeNav();
     },
     [syncHomeNav],
@@ -2818,11 +2848,13 @@ export default function App(props: AppProps): React.JSX.Element {
                               ? kasTabs
                               : tab === 'sell'
                                 ? sellTabs
-                                : itemsTabs;
+                                : tab === 'chat'
+                                  ? chatTabs
+                                  : itemsTabs;
                       const tabs =
                         tabsShow && barTabs.length > 1 ? (
                           <TabBar
-                            tabs={barTabs.map((key) => homeTabItem(key, showsDrawer))}
+                            tabs={barTabs.map((key) => homeTabItem(key, showsDrawer, unreadChats))}
                             selected={tab === 'attention' && attentionInBeranda ? 'beranda' : tab}
                             onSelect={selectBarTab}
                             variant={tabsAsRail ? 'rail' : 'bar'}
@@ -3007,6 +3039,20 @@ export default function App(props: AppProps): React.JSX.Element {
                                                 }
                                               : undefined
                                           }
+                                        />
+                                      </ShellTabsProvider>
+                                    </View>
+                                  ) : null}
+                                  {tab === 'chat' && props.chat !== undefined ? (
+                                    <View style={FILL}>
+                                      <ShellTabsProvider tabs={bottomTabs('chat')}>
+                                        <ChatHome
+                                          controller={props.chat}
+                                          now={props.clock ?? systemClock.now}
+                                          offline={props.sync.isOffline}
+                                          syncChip={homeSyncChip}
+                                          avatar={homeAvatar}
+                                          onRegisterSurfaceNav={registerChatNav}
                                         />
                                       </ShellTabsProvider>
                                     </View>
@@ -3244,8 +3290,16 @@ type HomeTab = Exclude<PlaceKey, 'team'>;
 
 /** A place's tab: its name, read at render so it follows the language, and its icon. */
 /** The home tabs; Kas without the drawer is Gaji alone, as on the PC. */
-function homeTabItem(key: HomeTab, showsDrawer: boolean): TabBarTab<HomeTab> {
+function homeTabItem(key: HomeTab, showsDrawer: boolean, unreadChats: number): TabBarTab<HomeTab> {
   switch (key) {
+    case 'chat':
+      return {
+        key,
+        label: t('auth.chat.title'),
+        icon: 'chat',
+        count: unreadChats,
+        ...(unreadChats > 0 ? { countLabel: t('auth.chat.unread', { count: unreadChats }) } : {}),
+      };
     case 'beranda':
       return { key, label: t('auth.charts.title'), icon: 'beranda' };
     case 'attention':
@@ -3265,6 +3319,7 @@ function homeTabItem(key: HomeTab, showsDrawer: boolean): TabBarTab<HomeTab> {
   }
 }
 
+const subscribeToNothing = (): (() => void) => () => undefined;
 const FILL = { flex: 1 } as const;
 const HIDDEN = { display: 'none' } as const;
 /** A visit keeps no repair draft: the home store's half-done work stays as it was. */

@@ -191,7 +191,7 @@ const InboxRow = memo(function InboxRow({
                 {entry.preview}
               </ValueText>
             </View>
-            {unread ? <CountBadge count={entry.unread} selected testID="chat-unread" /> : null}
+            {unread ? <CountBadge count={entry.unread} unseen testID="chat-unread" /> : null}
           </View>
         )}
       </View>

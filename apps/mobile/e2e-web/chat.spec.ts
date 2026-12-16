@@ -79,3 +79,17 @@ test('a chat or a group starts from the list of colleagues', async ({ page }) =>
   await tap(page, 'chat-people-submit');
   await expect(page.getByTestId('chat-room').first()).toContainText('Kasir Sorong');
 });
+
+test('Chat is a tab of the app with its unread count, and a conversation takes the whole screen', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('3');
+  await tap(page, 'shell-tabs.chat');
+  await expect(page.getByTestId('chat-inbox').first()).toContainText('Teknisi Papua Barat');
+  await shoot(page, 'tab');
+  await page.getByText('Bolusi Sorong').first().click();
+  await expect(page.getByTestId('chat-room').first()).toBeVisible();
+  await expect(page.getByTestId('shell-tabs')).toHaveCount(0);
+  await shoot(page, 'tab-room');
+});

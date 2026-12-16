@@ -34,6 +34,11 @@ const VIEWS = {
 export type ChatDemoState = keyof typeof VIEWS;
 export const CHAT_DEMO_STATES = Object.keys(VIEWS) as readonly ChatDemoState[];
 
+/** The same chats under the whole app's tabs. */
+export function createDemoShellChat(): ReturnType<typeof createDemoChatController> {
+  return createDemoChatController(demoChatState(NOW), () => NOW);
+}
+
 export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JSX.Element {
   const [controller] = useState(() =>
     createDemoChatController(demoChatState(NOW, state === 'empty' ? 'none' : 'some'), () => NOW),
