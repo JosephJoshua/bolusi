@@ -190,3 +190,36 @@ export function inIndonesia(spot: Spot): boolean {
 export function spotText(spot: Spot): string {
   return `${(spot.latE6 / 1e6).toFixed(6)}, ${(spot.lngE6 / 1e6).toFixed(6)}`;
 }
+
+// ── leave ──────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Why someone is away (owner decision 2026-12-16): annual leave, leave asked for, sick, or a day
+ * off. A day with leave is not missing; nothing comes off pay for it, nor for a missing day.
+ */
+export const LEAVE_KINDS = ['cuti', 'izin', 'sakit', 'libur'] as const;
+export type LeaveKind = (typeof LEAVE_KINDS)[number];
+export const zLeaveKind = z.enum(LEAVE_KINDS);
+
+/** The most days one leave covers: a longer absence is recorded again for the next month. */
+export const LEAVE_MAX_DAYS = 31;
+
+export const zLeaveDays = z.number().int().min(1).max(LEAVE_MAX_DAYS);
+
+/** A store day as `2026-12-16`, store time: leave is kept by day, never by moment. */
+export const zStoreDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((day) => new Date(`${day}T00:00:00Z`).toISOString().startsWith(day), 'not a date');
+
+const DAY_MS = 86_400_000;
+
+/** The store day `days` after `day` (`2026-12-31` + 1 is `2027-01-01`). */
+export function addStoreDays(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** The last day a leave covers. */
+export function leaveLastDay(leave: { readonly fromDay: string; readonly days: number }): string {
+  return addStoreDays(leave.fromDay, leave.days - 1);
+}

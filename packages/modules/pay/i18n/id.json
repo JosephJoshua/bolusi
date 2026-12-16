@@ -15,7 +15,9 @@
     "taxSet": "PPh 21 diatur",
     "taxTermsSet": "Status PTKP karyawan diatur",
     "attendanceClocked": "Absen tercatat",
-    "attendanceSet": "Aturan absen diatur"
+    "attendanceSet": "Aturan absen diatur",
+    "leaveRecorded": "Cuti atau izin dicatat",
+    "leaveVoided": "Cuti atau izin dihapus"
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
@@ -53,7 +55,9 @@
     "taxNotAsSet": "PPh 21 harus sesuai pengaturan saat ini. Buka lagi Bayar gaji.",
     "yearNotSettled": "PPh 21 setahun dihitung di bulan Desember atau saat karyawan berhenti.",
     "notOwnPhoto": "Foto absen harus diambil sendiri di perangkat ini.",
-    "stalePhoto": "Ambil foto absen baru untuk absen ini."
+    "stalePhoto": "Ambil foto absen baru untuk absen ini.",
+    "ownLeave": "Cuti atau izin Anda sendiri dicatat oleh atasan.",
+    "leaveNotFound": "Catatan cuti atau izin ini tidak ditemukan."
   },
   "place": {
     "title": "Gaji"
@@ -399,9 +403,8 @@
   "attendance": {
     "title": "Absensi",
     "someone": "Karyawan",
-    "lateTitle": "Terlambat bulan ini",
-    "tally": "{count} kali, {duration}",
-    "noneLate": "Tidak ada yang terlambat.",
+    "lateTitle": "Rekap bulan ini",
+    "noneLate": "Tidak ada yang terlambat atau tidak masuk.",
     "empty": "Belum ada absen di bulan ini.",
     "noStart": "Atur jam masuk agar keterlambatan terhitung.",
     "setup": "Atur jam masuk",
@@ -448,7 +451,15 @@
     "emptyOpen": "Semua absen yang ditandai sudah dicek.",
     "check": "Tandai sudah dicek",
     "checked": "Absen ditandai sudah dicek.",
-    "seeMap": "Lihat di peta"
+    "seeMap": "Lihat di peta",
+    "tallyLate": "Terlambat {count} kali, {duration}",
+    "tallyAbsent": "Tidak masuk {count} hari",
+    "tallyLeave": "{kind} {count} hari",
+    "absent": "Tidak masuk",
+    "filterAway": "Tidak masuk",
+    "emptyAway": "Semua masuk di bulan ini.",
+    "leaveDays": "{from} sampai {to}",
+    "leaveRecorded": "Dicatat {name}"
   },
   "attendanceSet": {
     "title": "Aturan absen",
@@ -468,5 +479,46 @@
     "graceUnit": "menit",
     "badGrace": "Tulis 0 sampai 120 menit.",
     "spotAbroad": "Titik ini di luar Indonesia. Periksa lagi angkanya."
+  },
+  "leave": {
+    "kind": {
+      "cuti": "Cuti",
+      "izin": "Izin",
+      "sakit": "Sakit",
+      "libur": "Libur"
+    },
+    "add": "Catat cuti atau izin",
+    "title": "Catat cuti atau izin",
+    "titleFor": "Cuti atau izin {name}",
+    "person": "Karyawan",
+    "personPick": "Pilih karyawan",
+    "personSearch": "Cari nama karyawan",
+    "kindLabel": "Jenis",
+    "from": "Mulai",
+    "today": "Hari ini",
+    "yesterday": "Kemarin",
+    "otherDay": "Tanggal lain",
+    "dateField": "Tanggal (hh/bb/tttt)",
+    "days": "Berapa hari",
+    "until": "Sampai {date}",
+    "note": "Catatan (opsional)",
+    "save": "Simpan",
+    "missingPerson": "Pilih karyawan dulu.",
+    "badDate": "Tulis tanggal seperti 14/12/2026.",
+    "done": "{kind} {name} tercatat.",
+    "noPay": "Gaji tidak dipotong otomatis.",
+    "remove": "Hapus",
+    "removeTitle": "Hapus catatan {kind} ini?",
+    "removeMessage": "Hari tanpa absen akan dihitung tidak masuk.",
+    "removeConfirm": "Hapus",
+    "removeKeep": "Kembali",
+    "removed": "Catatan {kind} dihapus.",
+    "recordedBy": "Dicatat oleh",
+    "dates": "Tanggal",
+    "noteFact": "Catatan",
+    "fewer": "Kurangi hari",
+    "more": "Tambah hari",
+    "badDays": "Isi 1 sampai 31 hari.",
+    "daysUnit": "hari"
   }
 }

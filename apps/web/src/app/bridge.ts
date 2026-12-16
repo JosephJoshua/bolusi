@@ -10,7 +10,13 @@ import {
 
 import { browserPush } from './push.js';
 
-import { CORE_WORKER_RESTART, type CoreWorkerInit } from '../core/protocol.js';
+import {
+  CORE_WORKER_FAILED,
+  CORE_WORKER_RESTART,
+  CORE_WORKER_SERVING,
+  type CoreWorkerFailed,
+  type CoreWorkerInit,
+} from '../core/protocol.js';
 
 /** The web app's version, from its package.json at build time (vite `define`). */
 declare const __APP_VERSION__: string;
@@ -24,18 +30,28 @@ function hand(mode: CorePortMode, port?: MessagePort): void {
 
 function startCore(): void {
   const worker = new Worker(new URL('../core/worker.ts', import.meta.url), { type: 'module' });
-  worker.addEventListener('message', (event: MessageEvent<{ type?: unknown }>) => {
-    // The core erased this browser (it was blocked): start again on an empty one.
-    if (event.data.type === CORE_WORKER_RESTART) window.location.reload();
-  });
-  worker.addEventListener('error', () => hand('unavailable'));
   const channel = new MessageChannel();
+  // The window gets the port once the core serves on it, or hears why it never will: one answer.
+  let handed = false;
+  const once = (mode: CorePortMode, port?: MessagePort): void => {
+    if (handed) return;
+    handed = true;
+    hand(mode, port);
+  };
+  worker.addEventListener('message', (event: MessageEvent<{ type?: unknown }>) => {
+    const { type } = event.data;
+    if (type === CORE_WORKER_SERVING) once('live', channel.port1);
+    else if (type === CORE_WORKER_FAILED)
+      once((event.data as CoreWorkerFailed).storage ? 'unavailable' : 'noStorage');
+    // The core erased this browser (it was blocked): start again on an empty one.
+    else if (type === CORE_WORKER_RESTART) window.location.reload();
+  });
+  worker.addEventListener('error', () => once('unavailable'));
   const init: CoreWorkerInit = {
     apiBaseUrl: window.location.origin,
     appVersion: __APP_VERSION__,
   };
   worker.postMessage(init, [channel.port2]);
-  hand('live', channel.port1);
 }
 
 function connect(): void {

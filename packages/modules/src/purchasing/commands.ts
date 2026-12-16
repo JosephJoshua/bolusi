@@ -5,7 +5,7 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
-import { zMediaRef } from '@bolusi/schemas';
+import { zMediaRef, type MediaRef } from '@bolusi/schemas';
 
 import { MAX_UNIT_COST } from '../inventory/constants.js';
 import {
@@ -17,6 +17,7 @@ import {
 import {
   MAX_LINE_NAME,
   MAX_LINE_QTY,
+  MAX_NOTA_PAGES,
   MAX_ORDER_LINES,
   MAX_PURCHASING_NOTE,
   MAX_SUPPLIER_NAME,
@@ -227,12 +228,75 @@ function placeOp(ctx: CommandContext, orderId: string): OpDraft {
   });
 }
 
+const zNotaWords = z
+  .array(z.object({ itemId: z.string().min(1), text: z.string().max(MAX_NOTA_WORD) }).strict())
+  .max(MAX_ORDER_LINES)
+  .default([]);
+
+/**
+ * The supplier's own words for parts, kept so their next nota matches at once: only for `parts`,
+ * each word once (the last part given it wins). No op when nothing is left to keep.
+ */
+function supplierWordsOps(
+  ctx: CommandContext,
+  supplierId: string,
+  notaWords: readonly { readonly itemId: string; readonly text: string }[],
+  parts: ReadonlySet<string>,
+): OpDraft[] {
+  const words = new Map<string, string>();
+  for (const { itemId, text } of notaWords) {
+    const word = notaWord(text);
+    if (word !== '' && parts.has(itemId)) words.set(word, itemId);
+  }
+  if (words.size === 0) return [];
+  return [
+    ctx.op({
+      type: PURCHASING_OP.supplierWordsKept,
+      entityType: PURCHASING_SUPPLIER_ENTITY,
+      entityId: supplierId,
+      payload: { words: [...words].map(([word, itemId]) => ({ word, itemId })) },
+    }),
+  ];
+}
+
+function notaPhotoOp(ctx: CommandContext, orderId: string, photo: MediaRef): OpDraft {
+  return ctx.op({
+    type: PURCHASING_OP.notaPhotographed,
+    entityType: PURCHASING_ORDER_ENTITY,
+    entityId: orderId,
+    payload: { photo },
+  });
+}
+
 export const draftOrderInput = zOrderDetails
   .extend({
     /** Place it at once ("Pesan"), or keep it a draft to finish later. */
     place: z.boolean().default(false),
+    /**
+     * The pages of the supplier's nota the order was read from ("Dari foto nota"): kept on the
+     * order as it is placed, so Terima barang opens on the same pages.
+     */
+    notaPhotos: z.array(zMediaRef).max(MAX_NOTA_PAGES).default([]),
+    /**
+     * The nota lines the person matched to a part by hand while reading it in: kept as the
+     * supplier's words, so Terima barang and their next nota take the same part at once.
+     */
+    notaWords: zNotaWords,
   })
-  .strict();
+  .strict()
+  .refine((input) => input.place || input.notaPhotos.length === 0, {
+    message: 'a nota belongs to a placed order',
+    path: ['notaPhotos'],
+  })
+  .refine((input) => input.notaPhotos.length > 0 || input.notaWords.length === 0, {
+    message: 'words come from a nota',
+    path: ['notaWords'],
+  })
+  .refine(
+    (input) =>
+      new Set(input.notaPhotos.map((photo) => photo.mediaId)).size === input.notaPhotos.length,
+    { message: 'a page twice', path: ['notaPhotos'] },
+  );
 export type DraftOrderInput = z.input<typeof draftOrderInput>;
 
 export async function draftOrderHandler(
@@ -253,6 +317,15 @@ export async function draftOrderHandler(
     }),
   ];
   if (input.place) ops.push(placeOp(ctx, orderId));
+  for (const photo of input.notaPhotos) ops.push(notaPhotoOp(ctx, orderId, photo));
+  ops.push(
+    ...supplierWordsOps(
+      ctx,
+      input.supplierId,
+      input.notaWords,
+      new Set(lines.map((line) => line.itemId)),
+    ),
+  );
   return { ops, result: { orderId, orderNumber } };
 }
 
@@ -343,17 +416,7 @@ export async function addNotaPhotoHandler(
 ): Promise<CommandHandlerResult<{ orderId: string }>> {
   const order = await loadOrder(ctx, input.orderId);
   if (order.status !== 'ordered') throw invalid('orderId', 'not placed');
-  return {
-    ops: [
-      ctx.op({
-        type: PURCHASING_OP.notaPhotographed,
-        entityType: PURCHASING_ORDER_ENTITY,
-        entityId: order.id,
-        payload: { photo: input.photo },
-      }),
-    ],
-    result: { orderId: order.id },
-  };
+  return { ops: [notaPhotoOp(ctx, order.id, input.photo)], result: { orderId: order.id } };
 }
 
 export const receiveOrderInput = z
@@ -380,10 +443,7 @@ export const receiveOrderInput = z
      * The supplier's nota line each part was received by, when the form was filled from a nota:
      * kept as that supplier's words for the part, so its next nota matches at once.
      */
-    notaWords: z
-      .array(z.object({ itemId: z.string().min(1), text: z.string().max(MAX_NOTA_WORD) }).strict())
-      .max(MAX_ORDER_LINES)
-      .default([]),
+    notaWords: zNotaWords,
   })
   .strict();
 export type ReceiveOrderInput = z.input<typeof receiveOrderInput>;
@@ -451,23 +511,9 @@ export async function receiveOrderHandler(
       );
     }
   }
-  // Only words for parts that came, each word once (the last part given it wins).
+  // Only words for parts that came.
   const came = new Set(arrived.map((line) => line.itemId));
-  const words = new Map<string, string>();
-  for (const { itemId, text } of input.notaWords) {
-    const word = notaWord(text);
-    if (word !== '' && came.has(itemId)) words.set(word, itemId);
-  }
-  if (words.size > 0) {
-    ops.push(
-      ctx.op({
-        type: PURCHASING_OP.supplierWordsKept,
-        entityType: PURCHASING_SUPPLIER_ENTITY,
-        entityId: order.supplierId,
-        payload: { words: [...words].map(([word, itemId]) => ({ word, itemId })) },
-      }),
-    );
-  }
+  ops.push(...supplierWordsOps(ctx, order.supplierId, input.notaWords, came));
   return { ops, result: { receiptId } };
 }
 
