@@ -1,0 +1,202 @@
+// What the chat screens draw (product-scope.md, "Internal chat"): the list of conversations and one
+// conversation's lines, with what the person did here laid over what the server last said, so a
+// message appears the moment it is written and wears a waiting mark until the server has it.
+import {
+  directConversationId,
+  type ChatConversation,
+  type ChatEvent,
+  type ChatMessage,
+  type ChatRefusal,
+} from '@bolusi/schemas';
+
+import type { ChatState } from './state.js';
+
+/** How far one of the person's own messages got. */
+export type ChatTick = 'waiting' | 'refused' | 'sent' | 'read';
+
+export interface ChatQuote {
+  readonly id: string;
+  readonly authorId: string;
+  readonly body: string;
+  readonly deleted: boolean;
+}
+
+export interface ChatLine {
+  readonly id: string;
+  readonly conversationId: string;
+  /** Its place once the server has it; null while it waits. */
+  readonly seq: number | null;
+  readonly authorId: string;
+  readonly mine: boolean;
+  readonly body: string;
+  /** Set for a line the app wrote itself ("Budi menambahkan Ani"). */
+  readonly event: ChatEvent | null;
+  /** The message this one answers; null when none, or when it is older than what is held. */
+  readonly quote: ChatQuote | null;
+  readonly sentAt: number;
+  readonly edited: boolean;
+  readonly deleted: boolean;
+  /** Only on the person's own messages. */
+  readonly tick: ChatTick | null;
+  /** The waiting or refused change behind this line, to retry or drop it. */
+  readonly changeId: string | null;
+  readonly refused: ChatRefusal | null;
+}
+
+export interface ChatInboxRow {
+  readonly conversation: ChatConversation;
+  /** Its newest line, or null for a conversation nobody wrote in yet. */
+  readonly last: ChatLine | null;
+  readonly unread: number;
+  /** What the list is ordered by: the newest line's time, else when it was made. */
+  readonly at: number;
+}
+
+/** The conversations the person sees: the server's, and the ones they just started here. */
+export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConversation> {
+  const all = new Map(state.conversations);
+  for (const { change, refused } of state.outbox) {
+    if (refused !== null) continue;
+    if (change.type === 'direct.open') {
+      const id = directConversationId(state.userId, change.peerId);
+      if (all.has(id)) continue;
+      all.set(id, {
+        id,
+        kind: 'direct',
+        storeId: null,
+        title: null,
+        createdAt: 0,
+        members: [state.userId, change.peerId].map((userId) => ({
+          userId,
+          admin: false,
+          readSeq: 0,
+        })),
+        lastSeq: 0,
+        unread: 0,
+      });
+    } else if (change.type === 'group.create' && !all.has(change.conversationId)) {
+      all.set(change.conversationId, {
+        id: change.conversationId,
+        kind: 'group',
+        storeId: null,
+        title: change.title,
+        createdAt: 0,
+        members: [state.userId, ...change.memberIds.filter((id) => id !== state.userId)].map(
+          (userId) => ({ userId, admin: userId === state.userId, readSeq: 0 }),
+        ),
+        lastSeq: 0,
+        unread: 0,
+      });
+    }
+  }
+  return all;
+}
+
+function tickOf(conversation: ChatConversation | undefined, me: string, seq: number): ChatTick {
+  const others = conversation?.members.filter((member) => member.userId !== me) ?? [];
+  return others.length > 0 && others.every((member) => member.readSeq >= seq) ? 'read' : 'sent';
+}
+
+/** One conversation's lines, oldest first, as the person sees them now. */
+export function timelineOf(state: ChatState, conversationId: string): readonly ChatLine[] {
+  const conversation = conversationsOf(state).get(conversationId);
+  const held = state.messages.get(conversationId) ?? [];
+  const edits = new Map<string, string>();
+  const deletes = new Set<string>();
+  for (const { change, refused } of state.outbox) {
+    if (refused !== null) continue;
+    if (change.type === 'message.edit') edits.set(change.messageId, change.body);
+    if (change.type === 'message.delete') deletes.add(change.messageId);
+  }
+  const quoteOf = (id: string | null, lines: ReadonlyMap<string, ChatLine>): ChatQuote | null => {
+    const original = id === null ? undefined : lines.get(id);
+    return original === undefined
+      ? null
+      : {
+          id: original.id,
+          authorId: original.authorId,
+          body: original.body,
+          deleted: original.deleted,
+        };
+  };
+
+  const lines = new Map<string, ChatLine>();
+  const push = (message: ChatMessage): void => {
+    const mine = message.authorId === state.userId;
+    const deleted = message.deletedAt !== null || deletes.has(message.id);
+    const edit = edits.get(message.id);
+    lines.set(message.id, {
+      id: message.id,
+      conversationId,
+      seq: message.seq,
+      authorId: message.authorId,
+      mine,
+      body: deleted ? '' : (edit ?? message.body),
+      event: message.event,
+      quote: quoteOf(message.replyTo, lines),
+      sentAt: message.sentAt,
+      edited: !deleted && (message.editedAt !== null || edit !== undefined),
+      deleted,
+      tick:
+        mine && message.event === null && !deleted
+          ? tickOf(conversation, state.userId, message.seq)
+          : null,
+      changeId: null,
+      refused: null,
+    });
+  };
+  for (const message of held) push(message);
+  for (const { change, refused } of state.outbox) {
+    if (change.type !== 'message.send' || change.conversationId !== conversationId) continue;
+    // Already answered and held: the server's line stands.
+    if (lines.has(change.messageId)) continue;
+    lines.set(change.messageId, {
+      id: change.messageId,
+      conversationId,
+      seq: null,
+      authorId: state.userId,
+      mine: true,
+      body: change.body,
+      event: null,
+      quote: quoteOf(change.replyTo, lines),
+      sentAt: change.sentAt,
+      edited: false,
+      deleted: false,
+      tick: refused === null ? 'waiting' : 'refused',
+      changeId: change.changeId,
+      refused,
+    });
+  }
+  return [...lines.values()];
+}
+
+/** The list of conversations, the one written in last on top. */
+export function inboxOf(state: ChatState): readonly ChatInboxRow[] {
+  const read = new Map<string, number>();
+  for (const { change, refused } of state.outbox) {
+    if (refused === null && change.type === 'read') {
+      read.set(
+        change.conversationId,
+        Math.max(read.get(change.conversationId) ?? 0, change.throughSeq),
+      );
+    }
+  }
+  const rows: ChatInboxRow[] = [];
+  for (const conversation of conversationsOf(state).values()) {
+    const lines = timelineOf(state, conversation.id);
+    const last = lines[lines.length - 1] ?? null;
+    const seen = (read.get(conversation.id) ?? 0) >= conversation.lastSeq;
+    rows.push({
+      conversation,
+      last,
+      unread: seen ? 0 : conversation.unread,
+      at: last?.sentAt ?? conversation.createdAt,
+    });
+  }
+  return rows.sort((a, b) => b.at - a.at || a.conversation.id.localeCompare(b.conversation.id));
+}
+
+/** Every unread message across the person's conversations, for the badge on the chat place. */
+export function unreadTotal(state: ChatState): number {
+  return inboxOf(state).reduce((sum, row) => sum + row.unread, 0);
+}

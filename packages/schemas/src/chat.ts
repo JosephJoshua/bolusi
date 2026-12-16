@@ -238,3 +238,21 @@ export const zChatVersionsResponse = z.object({
   versions: z.array(z.object({ body: z.string(), replacedAt: zMsEpoch })),
 });
 export type ChatVersionsResponse = z.infer<typeof zChatVersionsResponse>;
+
+/**
+ * How a device keeps a person's chats between app runs (device bootstrap/chat-cache.ts): what
+ * waits to be sent with where their cache stands, and each conversation with the messages held.
+ * Checked when read back, since an older app version may have written another shape.
+ */
+export const zChatCacheHead = z.object({
+  cursor: z.number().int().min(0),
+  outbox: z.array(z.object({ change: zChatChange, refused: z.enum(CHAT_REFUSALS).nullable() })),
+});
+export type ChatCacheHead = z.infer<typeof zChatCacheHead>;
+
+export const zChatCacheConversation = z.object({
+  conversation: zChatConversation,
+  loaded: z.object({ from: z.number().int(), hasOlder: z.boolean() }).nullable(),
+  messages: z.array(zChatMessage),
+});
+export type ChatCacheConversation = z.infer<typeof zChatCacheConversation>;

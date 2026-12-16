@@ -1,0 +1,228 @@
+// A person's chats on this device (product-scope.md, "Internal chat"): holds their state
+// (models/chat/state.ts), takes what they do, and keeps it in step with the server. NODE-SAFE.
+//
+// Everything the person does lands in the outbox first and shows at once; one call at a time sends
+// what waits and brings back what changed. With no connection the outbox simply waits: `sync` is
+// asked again on the server's poke, when the connection returns, and after every action.
+import { directConversationId, type ChatChange, type ChatVersionsResponse } from '@bolusi/schemas';
+
+import {
+  emptyChatState,
+  needsSync,
+  olderBefore,
+  syncRequestOf,
+  withChange,
+  withHistory,
+  withoutPending,
+  withRetry,
+  withSyncResponse,
+  type ChatState,
+} from '../models/chat/state.js';
+import { conversationsOf } from '../models/chat/view.js';
+
+import type { ChatAnswer, ChatFailure, ChatTransport } from './chat-transport.js';
+
+/** Where a person's chats are kept between app runs (chat-cache.ts). */
+export interface ChatCache {
+  /** What was kept for the person, or null for nothing readable. */
+  load(userId: string): Promise<ChatState | null>;
+  save(state: ChatState): Promise<void>;
+}
+
+export interface ChatControllerDeps {
+  readonly userId: string;
+  readonly transport: ChatTransport;
+  readonly cache: ChatCache;
+  readonly now: () => number;
+  readonly newId: () => string;
+}
+
+export type ChatSyncOutcome = 'synced' | ChatFailure;
+
+/** How many calls one `sync` makes at most before it yields; the next trigger carries on. */
+const SYNC_ROUNDS_MAX = 20;
+const HISTORY_PAGE = 50;
+
+export interface ChatController {
+  state(): ChatState;
+  /** Called after every change of state; returns the unsubscribe. */
+  subscribe(listener: () => void): () => void;
+  /** Read what was kept, then ask the server. Never rejects. */
+  start(): Promise<void>;
+  /** Send what waits and fetch what changed. One runs at a time; a call during one joins it. */
+  sync(): Promise<ChatSyncOutcome>;
+  /** The one-to-one conversation with `peerId`, opened if it is new. Returns its id. */
+  openDirect(peerId: string): string;
+  /** A new group with these people. Returns its id. */
+  createGroup(title: string, memberIds: readonly string[]): string;
+  renameGroup(conversationId: string, title: string): void;
+  addMembers(conversationId: string, userIds: readonly string[]): void;
+  /** Take someone out of a group; the person themselves to leave it. */
+  removeMember(conversationId: string, userId: string): void;
+  /** Returns the new message's id. */
+  send(conversationId: string, body: string, replyTo?: string | null): string;
+  edit(messageId: string, body: string): void;
+  remove(messageId: string): void;
+  /** The person has the conversation open and has seen everything in it. */
+  markRead(conversationId: string): void;
+  /** Send a refused message again as it was. */
+  retry(changeId: string): void;
+  /** Drop a waiting or refused change. */
+  discard(changeId: string): void;
+  /** Fetch the page before the oldest message held. Never rejects. */
+  loadOlder(conversationId: string): Promise<'loaded' | 'none' | ChatFailure>;
+  /** An edited message's earlier texts, read live. */
+  versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
+}
+
+export function createChatController(deps: ChatControllerDeps): ChatController {
+  let state = emptyChatState(deps.userId);
+  const listeners = new Set<() => void>();
+  let running: Promise<ChatSyncOutcome> | null = null;
+  let queued: Promise<ChatSyncOutcome> | null = null;
+  let saving: Promise<void> = Promise.resolve();
+
+  const set = (next: ChatState): void => {
+    if (next === state) return;
+    state = next;
+    // One write at a time, each of the newest state; a failed write costs only the cache.
+    saving = saving.then(() => deps.cache.save(state)).catch(() => undefined);
+    for (const listener of listeners) listener();
+  };
+
+  const runSync = async (): Promise<ChatSyncOutcome> => {
+    for (let round = 0; round < SYNC_ROUNDS_MAX; round += 1) {
+      const request = syncRequestOf(state);
+      const answer = await deps.transport.sync(request);
+      if (!answer.ok) return answer.reason;
+      set(withSyncResponse(state, request, answer.value));
+      if (!needsSync(state, answer.value)) break;
+    }
+    return 'synced';
+  };
+
+  const startSync = (): Promise<ChatSyncOutcome> => {
+    running = runSync().finally(() => {
+      running = null;
+    });
+    return running;
+  };
+
+  // A call made while one runs gets a run of its own right after it, shared by every such call:
+  // the running one may have read the outbox before this caller's change, or be about to fail.
+  const sync = (): Promise<ChatSyncOutcome> => {
+    if (running === null) return startSync();
+    queued ??= running.then(() => {
+      queued = null;
+      return startSync();
+    });
+    return queued;
+  };
+
+  const act = (change: (changeId: string) => ChatChange): void => {
+    set(withChange(state, change(deps.newId())));
+    void sync();
+  };
+
+  return {
+    state: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    async start() {
+      const kept = await deps.cache.load(deps.userId).catch(() => null);
+      // Only when nothing happened meanwhile: an action taken while loading wins.
+      if (kept !== null && state.cursor === 0 && state.outbox.length === 0) set(kept);
+      await sync();
+    },
+    sync,
+    openDirect(peerId) {
+      const id = directConversationId(deps.userId, peerId);
+      if (!conversationsOf(state).has(id))
+        act((changeId) => ({ changeId, type: 'direct.open', peerId }));
+      return id;
+    },
+    createGroup(title, memberIds) {
+      const conversationId = deps.newId();
+      act((changeId) => ({
+        changeId,
+        type: 'group.create',
+        conversationId,
+        title: title.trim(),
+        memberIds: [...new Set(memberIds)].filter((id) => id !== deps.userId),
+      }));
+      return conversationId;
+    },
+    renameGroup(conversationId, title) {
+      act((changeId) => ({ changeId, type: 'group.rename', conversationId, title: title.trim() }));
+    },
+    addMembers(conversationId, userIds) {
+      if (userIds.length === 0) return;
+      act((changeId) => ({
+        changeId,
+        type: 'members.add',
+        conversationId,
+        userIds: [...new Set(userIds)],
+      }));
+    },
+    removeMember(conversationId, userId) {
+      act((changeId) => ({ changeId, type: 'members.remove', conversationId, userId }));
+    },
+    send(conversationId, body, replyTo = null) {
+      const messageId = deps.newId();
+      act((changeId) => ({
+        changeId,
+        type: 'message.send',
+        messageId,
+        conversationId,
+        body,
+        replyTo,
+        sentAt: deps.now(),
+      }));
+      return messageId;
+    },
+    edit(messageId, body) {
+      act((changeId) => ({ changeId, type: 'message.edit', messageId, body }));
+    },
+    remove(messageId) {
+      act((changeId) => ({ changeId, type: 'message.delete', messageId }));
+    },
+    markRead(conversationId) {
+      const conversation = state.conversations.get(conversationId);
+      if (conversation === undefined || conversation.unread === 0) return;
+      const waits = state.outbox.some(
+        ({ change, refused }) =>
+          refused === null &&
+          change.type === 'read' &&
+          change.conversationId === conversationId &&
+          change.throughSeq >= conversation.lastSeq,
+      );
+      if (waits) return;
+      act((changeId) => ({
+        changeId,
+        type: 'read',
+        conversationId,
+        throughSeq: conversation.lastSeq,
+      }));
+    },
+    retry(changeId) {
+      set(withRetry(state, changeId));
+      void sync();
+    },
+    discard(changeId) {
+      set(withoutPending(state, changeId));
+    },
+    async loadOlder(conversationId) {
+      const before = olderBefore(state, conversationId);
+      if (before === null) return 'none';
+      const answer = await deps.transport.history(conversationId, before, HISTORY_PAGE);
+      if (!answer.ok) return answer.reason;
+      set(withHistory(state, conversationId, answer.value));
+      return 'loaded';
+    },
+    versions: (messageId) => deps.transport.versions(messageId),
+  };
+}
