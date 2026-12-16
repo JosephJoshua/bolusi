@@ -439,7 +439,7 @@ const source = {
       },
       unrecognised: {
         title: 'HP ini perlu didaftarkan ulang',
-        body: 'Server tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.',
+        body: 'Bolusi tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.',
         action: 'Daftarkan ulang HP ini',
       },
       opType: {
@@ -567,7 +567,7 @@ const source = {
         hidePassword: 'Sembunyikan kata sandi',
         unrecognised: {
           title: 'Komputer ini perlu didaftarkan ulang',
-          body: 'Server tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.',
+          body: 'Bolusi tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.',
           action: 'Daftarkan ulang komputer ini',
         },
         unsyncedBody:
@@ -970,7 +970,7 @@ const source = {
       approval: {
         title: 'PIN persetujuan',
         summary:
-          'Untuk menyetujui keputusan di perangkat bersama. Hanya dicek server, tidak disimpan di perangkat.',
+          'Untuk menyetujui keputusan di perangkat bersama. Hanya dicek oleh Bolusi, tidak disimpan di perangkat.',
         set: 'Atur',
         ask: {
           title: 'PIN persetujuan',
@@ -1779,7 +1779,7 @@ const source = {
       firstSync: {
         title: 'Menyiapkan data toko',
         progress: 'Riwayat sampai {date} · {percent}%',
-        preparing: 'Langkah 1 dari 2 · Server sedang menyusun data',
+        preparing: 'Langkah 1 dari 2 · Data sedang disiapkan',
         installing: 'Langkah 2 dari 2 · Mengunduh dan memasang di HP ini',
         banner: 'Menyiapkan data toko ({percent}%). Anda tetap dapat bekerja.',
         chip: 'Menyiapkan data toko {percent}%',
@@ -1857,7 +1857,7 @@ const source = {
         refusedTitle: 'Penyimpanan hampir habis',
         refusedBody: 'Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.',
       },
-      upload: { persistentFailure: '{count} foto belum sampai ke server.' },
+      upload: { persistentFailure: '{count} foto belum terkirim.' },
       scan: {
         title: 'Pindai kode',
         hint: 'Arahkan kamera ke barcode atau kode QR.',

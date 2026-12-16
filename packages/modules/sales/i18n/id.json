@@ -205,7 +205,7 @@
     "qtyLocked": "Jumlah {qty}",
     "lockedPaid": "Isi keranjang tidak dapat diubah setelah dibayar.",
     "lockedDiscount": "Isi keranjang tidak dapat diubah selama diskon menunggu persetujuan.",
-    "overStock": "Stok tercatat {stock}. Penjualan tetap dapat disimpan dan stok minus akan dicek pemilik.",
+    "overStock": "Stok tercatat {stock}. Penjualan tetap dapat disimpan dan stok di bawah 0 akan dicek pemilik.",
     "save": "Simpan penjualan",
     "clear": "Kosongkan",
     "qtyOf": "Jumlah {name}"

@@ -291,13 +291,13 @@ test('the owner prices a repair the list did not have, from what it was charged'
 
 test('the owner sets the minimum margin on the price list', async ({ page }) => {
   await openPrices(page, 'owner');
-  await expect(page.getByTestId('repair.prices.margin')).toContainText('Margin minimum 30%');
+  await expect(page.getByTestId('repair.prices.margin')).toContainText('Batas persen untung 30%');
   await tap(page, 'repair.prices.margin');
   await expect(page.getByTestId('repair.prices.margin.percent.field')).toHaveValue('30');
   await shoot(page, 'margin');
   await page.getByTestId('repair.prices.margin.percent.field').fill('25');
   await tap(page, 'repair.prices.margin.primary');
-  await expect(page.getByTestId('repair.prices.margin')).toContainText('Margin minimum 25%');
+  await expect(page.getByTestId('repair.prices.margin')).toContainText('Batas persen untung 25%');
   await shoot(page, 'margin-set');
 });
 

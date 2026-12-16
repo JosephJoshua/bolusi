@@ -121,7 +121,7 @@
   },
   "unrecognised": {
     "title": "HP ini perlu didaftarkan ulang",
-    "body": "Server tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
+    "body": "Bolusi tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
     "action": "Daftarkan ulang HP ini"
   },
   "opType": {
@@ -240,7 +240,7 @@
     "hidePassword": "Sembunyikan kata sandi",
     "unrecognised": {
       "title": "Komputer ini perlu didaftarkan ulang",
-      "body": "Server tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
+      "body": "Bolusi tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
       "action": "Daftarkan ulang komputer ini"
     },
     "unsyncedBody": "Akan disinkronkan setelah komputer ini terdaftar, tetap atas nama pembuatnya.",
@@ -641,7 +641,7 @@
   },
   "approval": {
     "title": "PIN persetujuan",
-    "summary": "Untuk menyetujui keputusan di perangkat bersama. Hanya dicek server, tidak disimpan di perangkat.",
+    "summary": "Untuk menyetujui keputusan di perangkat bersama. Hanya dicek oleh Bolusi, tidak disimpan di perangkat.",
     "set": "Atur",
     "ask": {
       "title": "PIN persetujuan",
