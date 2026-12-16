@@ -849,27 +849,27 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
 }
 
 /**
- * What one person took out of a drawer between `from` and `before` for the owner and as store
- * costs together (`CASH_OUT_KINDS`), not counting cancelled ones: what a drawer's limit is held to
+ * What one person (or everyone) took out of a drawer between `from` and `before` for the owner and
+ * as store costs together (`CASH_OUT_KINDS`), not counting cancelled ones: what a drawer's limit is held to
  * over a store day.
  */
 export async function cashedOut(
   db: Db,
   storeId: string,
   move: {
-    readonly userId: string;
+    /** Whose cash-outs count; every person's when null. */
+    readonly userId: string | null;
     readonly drawer: string;
     readonly from: number;
     readonly before: number;
   },
 ): Promise<number> {
-  const row = await db
+  let query = db
     .selectFrom('moneyEntries')
     .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
     .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_moved')
     .where('subKind', 'in', CASH_OUT_KINDS)
-    .where('createdBy', '=', move.userId)
     .where('voidedBy', 'is', null)
     .where((eb) =>
       move.drawer === CASH_ACCOUNT
@@ -877,8 +877,9 @@ export async function cashedOut(
         : eb('drawer', '=', move.drawer),
     )
     .where('createdAt', '>=', move.from)
-    .where('createdAt', '<', move.before)
-    .executeTakeFirst();
+    .where('createdAt', '<', move.before);
+  if (move.userId !== null) query = query.where('createdBy', '=', move.userId);
+  const row = await query.executeTakeFirst();
   return Number(row?.total ?? 0);
 }
 

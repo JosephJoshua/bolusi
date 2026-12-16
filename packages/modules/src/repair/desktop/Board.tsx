@@ -65,7 +65,7 @@ import {
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import { SEARCH_TICKETS_MAX, type PhoneCheckRow, type TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
-import { reminderNthLine, reminderStepLine, statusLabel } from '../labels.js';
+import { reminderNthLine, statusLabel } from '../labels.js';
 import { readApprovals, useRepairQuery, useRepairRuntime, type RepairRuntime } from '../runtime.js';
 import { ticketSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
@@ -877,30 +877,37 @@ function boardColumns({
                 : late !== null
                   ? tn(OVERDUE_KEY[late.kind], { days: late.days })
                   : null;
+        // The Siap column folded away, the days ready ride beside the status, as they read there.
+        const folded = table.getColumn('received')?.getIsVisible() === false;
+        // A row is two lines high: the status, then the one line that matters most.
+        const second =
+          warning !== null ? (
+            <span
+              className={`flex items-center gap-1 text-small font-semibold ${lost ? 'text-danger' : 'text-warning'}`}
+            >
+              <TriangleAlert size={14} aria-hidden />
+              {warning}
+            </span>
+          ) : due !== null ? (
+            <span className="text-small text-text-muted" data-testid="repair.desk.board.due">
+              {reminderNthLine(due)}
+            </span>
+          ) : showReminded && row.reminders > 0 ? (
+            <span className="text-small text-text-muted" data-testid="repair.desk.board.reminded">
+              {tn('repair.board.reminded', { count: row.reminders })}
+            </span>
+          ) : null;
         return (
           <span className="flex flex-col items-start gap-1">
-            <StatusChip status={ticketStatus(row)} />
-            {warning === null ? null : (
-              <span
-                className={`flex items-center gap-1 text-small font-semibold ${lost ? 'text-danger' : 'text-warning'}`}
-              >
-                <TriangleAlert size={14} aria-hidden />
-                {warning}
-              </span>
-            )}
-            {due === null ? null : (
-              <span className="text-small text-text-muted" data-testid="repair.desk.board.due">
-                {/* Beside the Siap column the wait is there already; folded away, the line says it. */}
-                {table.getColumn('received')?.getIsVisible() === false
-                  ? reminderStepLine(due)
-                  : reminderNthLine(due)}
-              </span>
-            )}
-            {showReminded && row.reminders > 0 ? (
-              <span className="text-small text-text-muted" data-testid="repair.desk.board.reminded">
-                {tn('repair.board.reminded', { count: row.reminders })}
-              </span>
-            ) : null}
+            <span className="flex items-center gap-2">
+              <StatusChip status={ticketStatus(row)} />
+              {due === null || !folded ? null : (
+                <span className="whitespace-nowrap text-small text-text-muted">
+                  {tn('repair.board.readyDaysAgo', { days: due.waited })}
+                </span>
+              )}
+            </span>
+            {second}
           </span>
         );
       },

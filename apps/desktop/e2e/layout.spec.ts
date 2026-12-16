@@ -112,6 +112,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('repair.desk.board.due').first()).toContainText(
       /Pengingat\spertama/,
     );
+    // Its lines stay inside the row, never over the row under it.
+    const due = await page.getByTestId('repair.desk.board.due').first().boundingBox();
+    const dueRow = await page
+      .getByTestId('repair.desk.board.due')
+      .first()
+      .locator('xpath=ancestor::*[@role="row"][1]')
+      .boundingBox();
+    expect(due!.y + due!.height).toBeLessThanOrEqual(dueRow!.y + dueRow!.height);
     await check(`board-remind-${size}`);
     await page.getByTestId('repair.desk.board.views.late').click();
     await expect(page.getByText(/^Terlambat \d+ hari$/).first()).toBeVisible();
@@ -739,6 +747,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Masuk rusak: each part put into Rusak, with what was wrong, for the owner to check.
     await page.getByRole('tab', { name: /Masuk rusak/ }).click();
     await page.getByTestId('repair.desk.attention.intoRusaks').waitFor();
+    // The chosen tab stays in sight, though its table is drawn anew.
+    await expect(page.getByRole('tab', { name: /Masuk rusak/ })).toBeInViewport({ ratio: 1 });
     await check(`perlu-dicek-rusak-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.intoRusaks.row."]').first().click();
     await page.getByTestId('repair.desk.attention.flagged').waitFor();

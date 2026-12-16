@@ -168,6 +168,23 @@ describe('the limit is for a day of cash-outs', () => {
     expect(today.total).toBe(DEFAULT_CASH_OUT_LIMIT);
   });
 
+  test('an approver reads what everyone took out of a drawer, summed from the store’s records', async () => {
+    h = await openRepairHarness(9613);
+    await float(h, 3_000_000);
+    const dayStart = h.now();
+    await h.money('moveCash', take('withdrawal', 200_000), h.cashierId);
+    await float(h, 50_000);
+    await h.money('moveCash', take('withdrawal', 150_000), h.managerId);
+    const out = (
+      await h.moneyQuery(
+        'drawerCashedOut',
+        { drawer: 'cash', from: dayStart, before: h.now() + 1 },
+        h.ownerId,
+      )
+    ).rows[0] as { total: number | null };
+    expect(out.total).toBe(350_000);
+  });
+
   test('the form asks the owner by the day’s total, as the rule judges', () => {
     const runtime = {
       hasPermission: () => false,

@@ -37,7 +37,6 @@ import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfe
 import { clockFarCopy } from '../pay/attendance-view.js';
 import {
   CASH_ACCOUNT,
-  isCashOut,
   MONEY_APPROVAL_KIND,
   MONEY_CONFLICT_KEY,
   MONEY_PERMISSION,
@@ -141,33 +140,22 @@ async function cashOutPlaces(
   const categories = reads
     ? ((await rt.money.query('moneyCategories', {})).rows[0]?.expense ?? null)
     : null;
-  // The cash already out on the earliest asked day through the latest: one read for them all.
-  const days = asked.map((row) => storeDayStart(row.requestedAt));
-  const entries = reads
-    ? (
-        await rt.money.query('moneyEntries', {
-          from: Math.min(...days),
-          to: Math.max(...asked.map((row) => row.requestedAt)) + 1,
-          limit: 500,
+  // The cash already out of each asked drawer on its request's day, before it was asked: summed by
+  // the store's records, so a busy day's sales never push a cash-out out of the count.
+  const outBefore = new Map<string, number | null>();
+  if (reads) {
+    for (const request of asked) {
+      const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
+      const total = (
+        await rt.money.query('drawerCashedOut', {
+          drawer: drawerRef,
+          from: storeDayStart(request.requestedAt),
+          before: request.requestedAt,
         })
-      ).rows
-    : null;
-  const dayOut = (request: ApprovalRow, drawerRef: string): number | null => {
-    if (entries === null) return null;
-    const start = storeDayStart(request.requestedAt);
-    return entries
-      .filter(
-        (entry) =>
-          entry.kind === 'cash_moved' &&
-          entry.voidedBy === null &&
-          entry.subKind !== null &&
-          isCashOut(entry.subKind) &&
-          (entry.drawer ?? CASH_ACCOUNT) === drawerRef &&
-          entry.createdAt >= start &&
-          entry.createdAt < request.requestedAt,
-      )
-      .reduce((sum, entry) => sum + entry.amount, 0);
-  };
+      ).rows[0]?.total;
+      outBefore.set(request.id, total ?? null);
+    }
+  }
   return (request) => {
     if (request.kind !== MONEY_APPROVAL_KIND.cashOut) return null;
     const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
@@ -178,7 +166,7 @@ async function cashOutPlaces(
     return {
       category:
         request.input['kind'] !== 'expense' || categories === null ? null : (item ?? 'other'),
-      dayOut: dayOut(request, drawerRef),
+      dayOut: outBefore.get(request.id) ?? null,
       from: drawer === null ? null : drawerSourceLine(drawer, several),
       to:
         typeof account === 'string'
@@ -339,9 +327,22 @@ export interface FlaggedGroup {
   readonly rows: readonly FlaggedRow[];
 }
 
+/** A time that never splits at its dot ("08." over "00"). */
+function wholeTime(at: number): string {
+  return formatTime(at).replaceAll('.', '.\u2060');
+}
+
 /** A date and its time that a large font moves to the next line whole, never split between them. */
 function wholeDateTime(at: number): string {
-  return `${keepNumbersWhole(formatDate(at))}\u00A0${formatTime(at)}`;
+  return `${keepNumbersWhole(formatDate(at))}\u00A0${wholeTime(at)}`;
+}
+
+/**
+ * A fact's date and time, each kept whole: in a half-width fact at a large font the time may go
+ * under its date, but neither splits.
+ */
+function factDateTime(at: number): string {
+  return `${keepNumbersWhole(formatDate(at))} ${wholeTime(at)}`;
 }
 
 /** Midnight of the store day `at` falls on. */
@@ -370,7 +371,7 @@ export function daysBefore(at: number, readAt: number): number {
 export function attentionDateTime(at: number, readAt: number): string {
   if (storeClock(at).year !== storeClock(readAt).year) return wholeDateTime(at);
   // The date without its year (`27/11`), joined to the time so the two never part.
-  return `${formatDate(at).slice(0, 5)}\u00A0${formatTime(at)}`;
+  return `${formatDate(at).slice(0, 5)}\u00A0${wholeTime(at)}`;
 }
 
 /** Who and when, the same on every row; someone the device does not know is left out. */
@@ -403,9 +404,9 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
     facts: [
       {
         label: tn('repair.attention.fact.recordedAt'),
-        value: wholeDateTime(change.entry.createdAt),
+        value: factDateTime(change.entry.createdAt),
       },
-      { label: tn('repair.attention.fact.arrivedAt'), value: wholeDateTime(change.detectedAt) },
+      { label: tn('repair.attention.fact.arrivedAt'), value: factDateTime(change.detectedAt) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
   };
@@ -498,7 +499,7 @@ function notaRow(change: CountChange, readAt: number): FlaggedRow {
         : [{ label: tn('repair.attention.fact.notaDate'), value: date }]),
       {
         label: tn('repair.attention.fact.recordedAt'),
-        value: wholeDateTime(change.entry.createdAt),
+        value: factDateTime(change.entry.createdAt),
       },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
@@ -526,7 +527,7 @@ function stockRow({ conflictId, movement }: LoweredCount, readAt: number): Flagg
       tone: 'text',
     },
     facts: [
-      { label: tn('repair.attention.fact.countedAt'), value: wholeDateTime(movement.at) },
+      { label: tn('repair.attention.fact.countedAt'), value: factDateTime(movement.at) },
       ...(movement.userName === null
         ? []
         : [{ label: tn('repair.attention.fact.by'), value: movement.userName }]),
@@ -560,7 +561,7 @@ function rusakRow({ conflictId, movement }: IntoRusak, readAt: number): FlaggedR
       tone: 'text',
     },
     facts: [
-      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(movement.at) },
+      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(movement.at) },
       ...(movement.userName === null
         ? []
         : [{ label: tn('repair.attention.fact.by'), value: movement.userName }]),
@@ -616,7 +617,7 @@ function priceRow(
       tone: 'text',
     },
     facts: [
-      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(ticket.updatedAt) },
+      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(ticket.updatedAt) },
     ],
   };
 }
@@ -647,7 +648,7 @@ function noRepairTypeRow(
       tone: 'text',
     },
     facts: [
-      { label: tn('repair.attention.fact.finishedAt'), value: wholeDateTime(finishedAt) },
+      { label: tn('repair.attention.fact.finishedAt'), value: factDateTime(finishedAt) },
       ...(finishedBy === null
         ? []
         : [{ label: tn('repair.attention.fact.by'), value: finishedBy }]),
@@ -684,7 +685,7 @@ function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
       tone: 'text',
     },
     facts: [
-      { label: tn('repair.attention.fact.cancelledAt'), value: wholeDateTime(at) },
+      { label: tn('repair.attention.fact.cancelledAt'), value: factDateTime(at) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
   };
@@ -727,10 +728,10 @@ function partAfterCancelRow(taken: PartAfterCancel, readAt: number): FlaggedRow 
         : [
             {
               label: tn('repair.attention.fact.cancelledAt'),
-              value: wholeDateTime(ticket.cancelledAt),
+              value: factDateTime(ticket.cancelledAt),
             },
           ]),
-      { label: tn('repair.attention.partAfterCancel.takenAt'), value: wholeDateTime(at) },
+      { label: tn('repair.attention.partAfterCancel.takenAt'), value: factDateTime(at) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
   };
@@ -754,7 +755,7 @@ function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
       tone: 'text',
     },
     facts: [
-      { label: tn('repair.attention.fact.removedAt'), value: wholeDateTime(at) },
+      { label: tn('repair.attention.fact.removedAt'), value: factDateTime(at) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
   };
@@ -798,7 +799,7 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
               ordered: line.qty,
             }),
           }))),
-      { label: tn('repair.attention.fact.receivedAt'), value: wholeDateTime(receipt.at) },
+      { label: tn('repair.attention.fact.receivedAt'), value: factDateTime(receipt.at) },
       ...(receipt.userName === null
         ? []
         : [{ label: tn('repair.attention.fact.by'), value: receipt.userName }]),
@@ -836,7 +837,7 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
     },
     facts: [
       { label: tn('repair.attention.fact.arrived'), value: String(delivery.qty) },
-      { label: tn('repair.attention.fact.receivedAt'), value: wholeDateTime(delivery.receivedAt) },
+      { label: tn('repair.attention.fact.receivedAt'), value: factDateTime(delivery.receivedAt) },
       ...(delivery.typedBy === null
         ? []
         : [{ label: tn('repair.attention.fact.by'), value: delivery.typedBy }]),
@@ -873,16 +874,16 @@ function clockRow(
       tone: 'text',
     },
     facts: [
-      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(clock.at) },
+      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(clock.at) },
       ...(why === 'timeOff'
         ? [
-            { label: tn('repair.attention.clockFar.reachedAt'), value: wholeDateTime(detectedAt) },
+            { label: tn('repair.attention.clockFar.reachedAt'), value: factDateTime(detectedAt) },
             ...(syncedAt === null
               ? []
               : [
                   {
                     label: tn('repair.attention.arrivedLate.syncedAt'),
-                    value: wholeDateTime(syncedAt),
+                    value: factDateTime(syncedAt),
                   },
                 ]),
           ]
@@ -922,8 +923,8 @@ function kasbonOverpaidRow(
       tone: 'text',
     },
     facts: [
-      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(repayment.createdAt) },
-      { label: tn('repair.attention.fact.arrivedAt'), value: wholeDateTime(detectedAt) },
+      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(repayment.createdAt) },
+      { label: tn('repair.attention.fact.arrivedAt'), value: factDateTime(detectedAt) },
       ...(repayment.createdByName === null
         ? []
         : [{ label: tn('repair.attention.fact.by'), value: repayment.createdByName }]),
@@ -968,7 +969,7 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
         : [
             {
               label: tn('repair.attention.fact.receivedAt'),
-              value: wholeDateTime(record.arrivedAt),
+              value: factDateTime(record.arrivedAt),
             },
             ...(record.arrivedByName === null
               ? []
@@ -983,7 +984,7 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
         label: tn(
           lost ? 'repair.attention.transferLost.recordedAt' : 'repair.attention.fact.cancelledAt',
         ),
-        value: wholeDateTime(record.at),
+        value: factDateTime(record.at),
       },
       ...(record.userName === null
         ? []
@@ -1059,19 +1060,19 @@ function arrivedLateRow(late: ArrivedLate, readAt: number): FlaggedRow {
         : [
             {
               label: tn('repair.attention.arrivedLate.syncedAt'),
-              value: wholeDateTime(late.syncedAt),
+              value: factDateTime(late.syncedAt),
             },
           ]),
-      { label: tn('repair.attention.arrivedLate.madeAt'), value: wholeDateTime(late.at) },
+      { label: tn('repair.attention.arrivedLate.madeAt'), value: factDateTime(late.at) },
       ...(late.deadline === null
         ? []
         : [
             {
               label: tn('repair.attention.arrivedLate.deadline'),
-              value: wholeDateTime(late.deadline),
+              value: factDateTime(late.deadline),
             },
           ]),
-      { label: tn('repair.attention.arrivedLate.arrivedAt'), value: wholeDateTime(late.arrivedAt) },
+      { label: tn('repair.attention.arrivedLate.arrivedAt'), value: factDateTime(late.arrivedAt) },
       ...(late.by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: late.by }]),
     ],
   };
