@@ -18,18 +18,26 @@ import type {
 
 import type { Client } from '../../main/rpc.js';
 
-/** A call the core could not make at all reads as no connection: it is tried again later. */
-function answered<T>(call: Promise<ChatAnswer<T>>): Promise<ChatAnswer<T>> {
-  return call.catch((): ChatAnswer<T> => ({ ok: false, reason: 'offline' }));
+const OFFLINE = { ok: false, reason: 'offline' } as const;
+
+/**
+ * A call the core could not make at all, or did not answer (a core older than this window), reads
+ * as no connection: it is tried again later.
+ */
+function answered<T>(call: Promise<ChatAnswer<T> | undefined>): Promise<ChatAnswer<T>> {
+  return call.then(
+    (answer): ChatAnswer<T> => answer ?? OFFLINE,
+    (): ChatAnswer<T> => OFFLINE,
+  );
 }
 
 export function createWindowChat(client: Client, userId: string): ChatController {
   const transport: ChatTransport = {
     sync: (request) =>
-      answered(client.call<ChatAnswer<ChatSyncResponse>>('chat.sync', userId, request)),
+      answered(client.call<ChatAnswer<ChatSyncResponse> | undefined>('chat.sync', userId, request)),
     history: (conversationId, before, limit) =>
       answered(
-        client.call<ChatAnswer<ChatHistoryResponse>>(
+        client.call<ChatAnswer<ChatHistoryResponse> | undefined>(
           'chat.history',
           userId,
           conversationId,
@@ -38,13 +46,21 @@ export function createWindowChat(client: Client, userId: string): ChatController
         ),
       ),
     versions: (messageId) =>
-      answered(client.call<ChatAnswer<ChatVersionsResponse>>('chat.versions', userId, messageId)),
-    people: () => answered(client.call<ChatAnswer<ChatPeopleResponse>>('chat.people', userId)),
+      answered(
+        client.call<ChatAnswer<ChatVersionsResponse> | undefined>(
+          'chat.versions',
+          userId,
+          messageId,
+        ),
+      ),
+    people: () =>
+      answered(client.call<ChatAnswer<ChatPeopleResponse> | undefined>('chat.people', userId)),
   };
   let keepsConversations = false;
   const cache: ChatCache = {
     async load(forUser) {
-      const kept = await client.call<ChatKept>('chat.load', forUser);
+      const kept = await client.call<ChatKept | undefined>('chat.load', forUser);
+      if (kept === undefined) return null;
       keepsConversations = kept.keepsConversations;
       return kept.state === null ? null : unpackChatState(kept.state);
     },
