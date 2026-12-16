@@ -1527,6 +1527,20 @@ function journey(world: ChainWorld): OpSpec[] {
         ],
       },
     },
+    // Two monthly costs due on the journey's day (11 September 2024 on the store's clock): the
+    // electricity's month is paid by the store cost below, the internet's an owner skips.
+    {
+      type: 'money.recurring_cost_saved',
+      entityType: 'money_recurring_cost',
+      entityId: id(0x40f),
+      payload: { name: 'Listrik', category: 'utilities', amount: 20_000, dueDay: 11, active: true },
+    },
+    {
+      type: 'money.recurring_cost_saved',
+      entityType: 'money_recurring_cost',
+      entityId: id(0x410),
+      payload: { name: 'Wifi', category: 'utilities', amount: 30_000, dueDay: 11, active: true },
+    },
     {
       ...money('money.cash_moved', 0x40d, {
         kind: 'expense',
@@ -1537,6 +1551,18 @@ function journey(world: ChainWorld): OpSpec[] {
         receipt: photo(15),
       }),
       schemaVersion: 3,
+    },
+    {
+      type: 'money.recurring_cost_settled',
+      entityType: 'money_recurring_cost',
+      entityId: id(0x40f),
+      payload: { month: '2024-09', entryId: id(0x40d) },
+    },
+    {
+      type: 'money.recurring_cost_settled',
+      entityType: 'money_recurring_cost',
+      entityId: id(0x410),
+      payload: { month: '2024-09', entryId: null },
     },
     {
       ...money('money.cash_moved', 0x40e, {

@@ -9,6 +9,7 @@
 import type { ItemsOpenTarget } from '../inventory/ItemsHome.js';
 import type { RepairOpenTarget } from './RepairHome.js';
 import { ApprovalStep } from '@bolusi/modules/approvals/screens';
+import { recordsCosts, type CostPrefill } from '@bolusi/modules/money';
 import { ShellTabsProvider } from '@bolusi/ui';
 import {
   answersInPlace,
@@ -29,7 +30,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 export type AttentionTarget =
   | { readonly place: 'repair'; readonly open: RepairOpenTarget }
   | { readonly place: 'items'; readonly open: ItemsOpenTarget }
-  | { readonly place: 'kas' }
+  /** Kas; with `cost`, its store-cost form filled in for a month of a monthly cost. */
+  | { readonly place: 'kas'; readonly cost?: CostPrefill | undefined }
   | { readonly place: 'sell' }
   | { readonly place: 'customer'; readonly customerId: string }
   | { readonly place: 'syncStatus' };
@@ -166,6 +168,11 @@ export function AttentionHome({
         }
         onOpenCustomer={
           visiting ? undefined : (customerId) => onOpen({ place: 'customer', customerId })
+        }
+        onRecordCost={
+          visiting || !recordsCosts(runtime.money)
+            ? undefined
+            : (cost) => onOpen({ place: 'kas', cost })
         }
         onOpenSyncStatus={onOpenSyncStatus}
         heldWork={heldWork}

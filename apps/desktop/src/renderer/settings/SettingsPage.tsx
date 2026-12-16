@@ -7,6 +7,7 @@ import { localeNameKey, localeOptions } from '@bolusi/device/models/settings/mod
 import { getLocale, t, type Locale } from '@bolusi/i18n';
 import {
   MoneyCategoriesSettings,
+  RecurringCostsSettings,
   PaymentMethodsSettings,
   managesCategories,
   managesPaymentMethods,
@@ -95,6 +96,7 @@ type SettingsPageKey =
   | 'slip'
   | 'paymentMethods'
   | 'moneyCategories'
+  | 'moneyRecurring'
   | 'priceCategories'
   | 'warranties'
   | 'cashRounding'
@@ -234,6 +236,9 @@ export function SettingsPage({
             : []),
           ...(categories
             ? [{ value: 'moneyCategories' as const, label: tm('money.categories.title') }]
+            : []),
+          ...(methods
+            ? [{ value: 'moneyRecurring' as const, label: tm('money.recurring.title') }]
             : []),
         ],
       },
@@ -476,6 +481,8 @@ function Page({
       return <PaymentMethodsSettings />;
     case 'moneyCategories':
       return <MoneyCategoriesSettings />;
+    case 'moneyRecurring':
+      return <RecurringCostsSettings />;
     case 'priceCategories':
       return (
         <SalesRuntimeProvider runtime={sales}>

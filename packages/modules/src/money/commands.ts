@@ -3,7 +3,7 @@
 // each op may be recorded is its type's rule (rules.ts), run on the device and again on the server.
 import { z } from 'zod';
 
-import type { CommandContext, CommandHandlerResult } from '@bolusi/core';
+import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 import { zMediaRef, zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import {
@@ -22,6 +22,7 @@ import {
   MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
   MONEY_OP,
+  MONEY_RECURRING_ENTITY,
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
   PAYMENT_CHECK_OUTCOMES,
@@ -45,6 +46,7 @@ import {
   moneyCategoriesQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
+import { MAX_RECURRING_NAME, RECURRING_DUE_DAY_MAX, zMonth } from './recurring.js';
 import { seesExpected } from './kas.js';
 
 type OpDraft = ReturnType<CommandContext['op']>;
@@ -443,6 +445,8 @@ export const moveCashInput = z
     entryId: zUuidV7.optional(),
     /** A store cost's receipt photo; ignored for every other kind. */
     receipt: zMediaRef.nullable().default(null),
+    /** The month of a monthly cost ("Biaya rutin") this store cost pays; costs only. */
+    recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
   })
   .strict();
 export type MoveCashInput = z.input<typeof moveCashInput>;
@@ -491,7 +495,74 @@ export async function moveCashHandler(
     },
     input.entryId,
   );
-  return { ops: [op], result: { entryId: op.entityId } };
+  // The month of a monthly cost it pays, done with it (recurring.ts).
+  const settled =
+    kind === 'expense' && input.recurring !== null
+      ? [
+          ctx.op({
+            type: MONEY_OP.recurringCostSettled,
+            entityType: MONEY_RECURRING_ENTITY,
+            entityId: input.recurring.id,
+            payload: { month: input.recurring.month, entryId: op.entityId },
+          }),
+        ]
+      : [];
+  return { ops: [op, ...settled], result: { entryId: op.entityId } };
+}
+
+// ── monthly costs ("Biaya rutin") ──────────────────────────────────────────────────────────────
+
+export const saveRecurringCostInput = z
+  .object({
+    /** The cost changed; absent for a new one. */
+    id: zUuid.optional(),
+    name: z.string().trim().min(1).max(MAX_RECURRING_NAME),
+    category: zCategoryId.nullable(),
+    amount: zAmount,
+    dueDay: z.number().int().min(1).max(RECURRING_DUE_DAY_MAX),
+    active: z.boolean().default(true),
+  })
+  .strict();
+export type SaveRecurringCostInput = z.input<typeof saveRecurringCostInput>;
+
+/** An owner lists a monthly cost, or changes or stops one. */
+export function saveRecurringCostHandler(
+  input: z.output<typeof saveRecurringCostInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ id: string }> {
+  if (ctx.storeId === null) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'storeId', issue: 'no store' });
+  }
+  const id = input.id ?? ctx.newId();
+  const op = ctx.op({
+    type: MONEY_OP.recurringCostSaved,
+    entityType: MONEY_RECURRING_ENTITY,
+    entityId: id,
+    payload: {
+      name: input.name,
+      category: input.category,
+      amount: input.amount,
+      dueDay: input.dueDay,
+      active: input.active,
+    },
+  });
+  return { ops: [op], result: { id } };
+}
+
+export const skipRecurringMonthInput = z.object({ id: zUuid, month: zMonth }).strict();
+
+/** An owner says a month of a monthly cost needs no record here (paid elsewhere, or waived). */
+export function skipRecurringMonthHandler(
+  input: z.output<typeof skipRecurringMonthInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: MONEY_OP.recurringCostSettled,
+    entityType: MONEY_RECURRING_ENTITY,
+    entityId: input.id,
+    payload: { month: input.month, entryId: null },
+  });
+  return { ops: [op], result: null };
 }
 
 export const saveCategoryInput = z

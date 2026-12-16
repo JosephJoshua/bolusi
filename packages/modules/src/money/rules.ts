@@ -128,6 +128,12 @@ export const MONEY_REFUSALS = defineRefusals(
     'aboveDeposit',
     'depositSpent',
     'depositOpenedTwice',
+    // A store's monthly costs ("Biaya rutin", recurring.ts).
+    'recurringNotFound',
+    'recurringEntryMismatch',
+    'recurringSkipOwners',
+    'recurringSettled',
+    'recurringNotDue',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
