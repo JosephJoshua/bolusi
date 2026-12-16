@@ -882,6 +882,16 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .fill(
         'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w 1\nkabel lightning 1m 2',
       );
+    // "Baca pesan" turns on with the text: checked once its colour has settled, not mid-change.
+    await expect(page.getByTestId('sales.desk.sell.order.read')).toBeEnabled();
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((motion) => motion.effect?.getTiming().iterations !== Infinity)
+          .map((motion) => motion.finished),
+      ),
+    );
     await check(`jual-order-pasted-${size}`);
     await page.getByTestId('sales.desk.sell.order.read').click();
     const orderLines = page.getByTestId(/^sales\.desk\.sell\.order\.line\.[^.]+$/);
