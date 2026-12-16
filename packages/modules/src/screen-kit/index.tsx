@@ -190,3 +190,9 @@ export {
   type VisitOutcome,
   type VisitStore,
 } from './store-visits.js';
+export {
+  RecordHistoryProvider,
+  useRecordHistory,
+  type HistoryRecord,
+  type OpenRecordHistory,
+} from './record-history.js';

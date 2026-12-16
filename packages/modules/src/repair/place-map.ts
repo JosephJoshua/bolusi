@@ -1,6 +1,7 @@
 // The app's places and their sections, for the PC sidebar and the phone's tabs alike: which a person
 // sees, in what order, from what they may do and the kind of store the device is at. Both shells
 // draw from this one map, so a place or section cannot show on one and be missing on the other.
+import { AUTH_PERMISSION } from '@bolusi/core';
 import type { StoreKind } from '@bolusi/schemas';
 
 import {
@@ -31,8 +32,11 @@ export interface PlaceSections {
   readonly kas: 'kas';
   /** Barang: Stok, Belanja, Kiriman and Stok opname. */
   readonly items: 'stock' | 'orders' | 'transfers' | 'opname';
-  /** Tim: Absensi, Gaji, and Karyawan (the people, their PINs, Jabatan and Batas wewenang). */
-  readonly team: 'attendance' | 'pay' | 'staff';
+  /**
+   * Tim: Absensi, Gaji, Karyawan (the people, their PINs, Jabatan and Batas wewenang), and Riwayat
+   * perubahan (who changed what and when).
+   */
+  readonly team: 'attendance' | 'pay' | 'staff' | 'audit';
 }
 
 export type PlaceKey = keyof PlaceSections;
@@ -57,6 +61,8 @@ export interface PlaceMapInput {
   readonly overview: boolean;
   /** The person looks after colleagues here: their records, PINs, jabatan or limits. */
   readonly managesStaff?: boolean | undefined;
+  /** The server's change log can be read from this device (a server is set to ask). */
+  readonly readsAudit?: boolean | undefined;
 }
 
 /** The places this person sees, in order, each with the sections they see in it. */
@@ -66,6 +72,7 @@ export function placeMap({
   visiting,
   overview,
   managesStaff = false,
+  readsAudit = false,
 }: PlaceMapInput): readonly Place[] {
   const places = placesAt(storeKind);
   const { inventory, purchasing, pay, sales } = runtime;
@@ -131,6 +138,10 @@ export function placeMap({
         ...(pay !== undefined && opensAttendance(pay) ? (['attendance'] as const) : []),
         ...(pay !== undefined && opensPay(pay) ? (['pay'] as const) : []),
         ...(managesStaff && !visiting ? (['staff'] as const) : []),
+        // The log is read live from the server for the stores the owner holds, so a visit keeps it.
+        ...(readsAudit && runtime.hasPermission(AUTH_PERMISSION.auditView)
+          ? (['audit'] as const)
+          : []),
       ],
     },
   ];

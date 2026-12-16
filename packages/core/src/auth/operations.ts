@@ -86,6 +86,22 @@ export const AUTH_OP_PERMISSION: Readonly<Record<AuthOpType, string | null>> = {
   [AUTH_OP.deviceChangesTransferred]: null,
 };
 
+/**
+ * How "Riwayat perubahan" sorts each auth op: a change to someone's access (`admin`), shown by
+ * default, or a sign-in, switch, lockout or blocked attempt (`access`), behind its own filter.
+ */
+export const AUTH_OP_AUDIT_KIND: Readonly<Record<AuthOpType, 'admin' | 'access'>> = {
+  [AUTH_OP.deviceEnrolled]: 'admin',
+  [AUTH_OP.userSwitched]: 'access',
+  [AUTH_OP.sessionEnded]: 'access',
+  [AUTH_OP.pinChanged]: 'admin',
+  [AUTH_OP.pinReset]: 'admin',
+  [AUTH_OP.pinLockedOut]: 'access',
+  [AUTH_OP.pinLockoutCleared]: 'admin',
+  [AUTH_OP.permissionDenied]: 'access',
+  [AUTH_OP.deviceChangesTransferred]: 'admin',
+};
+
 /** The record each auth op is about (`OperationDeclaration.entityType`). */
 export const AUTH_OP_ENTITY: Readonly<Record<AuthOpType, string>> = {
   [AUTH_OP.deviceEnrolled]: AUTH_ENTITY.device,

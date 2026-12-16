@@ -877,6 +877,8 @@ function useSettingsAccess(
               decide<void>('staff.setWebLogin', memberId, login, password),
             clear: (memberId) => decide<void>('staff.clearWebLogin', memberId),
           },
+          auditLog: (query) =>
+            call<Awaited<ReturnType<StaffControls['auditLog']>>>('audit.read', query),
           heldWork: {
             list: () =>
               call<Awaited<ReturnType<StaffControls['heldWork']['list']>>>('heldWork.list'),
