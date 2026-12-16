@@ -956,6 +956,11 @@ export function ChangeCancelFeeDialog({
           autoFocus
           data-testid="repair.desk.cancelFee.feeInput"
         />
+        {form.refund === null ? null : (
+          <p className="mt-2 text-small text-text-muted" data-testid="repair.desk.cancelFee.refund">
+            {form.refund}
+          </p>
+        )}
         <TextArea
           className="mt-4"
           label={tn('repair.cancelFee.reason')}
@@ -1945,7 +1950,12 @@ export function DownPaymentDialog({
             hint={
               form.aboveTotal
                 ? undefined
-                : tn('repair.downPayment.ofTotal', { amount: formatMoney(total) })
+                : [
+                    tn('repair.downPayment.ofTotal', { amount: formatMoney(total) }),
+                    correcting ? tn('repair.downPayment.removeHint') : null,
+                  ]
+                    .filter((line) => line !== null)
+                    .join('. ')
             }
             error={form.aboveTotal ? tn('repair.problem.downPaymentAboveTotal') : undefined}
             value={typed}
@@ -1970,7 +1980,6 @@ export function DownPaymentDialog({
           {correcting ? (
             <TextArea
               label={tn('repair.downPayment.reason')}
-              hint={tn('repair.downPayment.removeHint')}
               rows={2}
               value={reason}
               onChange={(event) => setReason(event.target.value)}

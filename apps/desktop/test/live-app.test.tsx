@@ -283,7 +283,7 @@ describe('the PC over the offline core', () => {
     renderApp();
     const row = await screen.findByTestId(`repair.desk.attention.heldWork.${group.userId}`);
     expect(row.textContent).toContain('Selfina Ayomi');
-    expect(row.textContent).toContain('1 servisan');
+    expect(row.textContent).toContain('1\u00A0servisan');
     fireEvent.click(row);
     const open = await screen.findByTestId('repair.desk.attention.heldWork.open');
     expect(open.textContent).toContain('Servisan diterima');
