@@ -193,6 +193,8 @@ type Page =
       readonly returnId?: string | undefined;
       /** A new order Tanya AI filled in, with when it was asked, so each opens afresh. */
       readonly newOrder?: { readonly nonce: number; readonly draft: OrderDraft } | undefined;
+      /** "Pesan semua" on Perlu dipesan, with when it was asked, so each opens afresh. */
+      readonly restock?: number | undefined;
     }
   | {
       readonly kind: 'transfers';
@@ -838,6 +840,11 @@ function CounterPages({
             onViewChange={setPartsList}
             onRegisterLeaveGuard={registerLeaveGuard}
             openPart={openPart}
+            onOrderLow={
+              buysHere && purchasing !== undefined
+                ? () => go({ kind: 'purchasing', restock: Date.now() })
+                : undefined
+            }
             openRecord={{
               kinds: [
                 ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
@@ -1254,8 +1261,9 @@ function CounterPages({
                 page.orderId ??
                 page.supplierId ??
                 page.returnId ??
-                String(page.newOrder?.nonce ?? '')
+                String(page.newOrder?.nonce ?? page.restock ?? '')
               }
+              restock={page.restock !== undefined}
               openOrderId={page.orderId}
               openReturnId={page.returnId}
               openSupplierId={page.supplierId}

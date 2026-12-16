@@ -12,9 +12,10 @@ import {
 } from '../../screen-kit/index.js';
 import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES } from '../constants.js';
 import { ti } from '../i18n.js';
-import type { ItemRow, ReorderRow } from '../queries.js';
+import type { ItemRow } from '../queries.js';
 import { roundToPack } from '../reorder.js';
 import type { PartSource } from '../reorder-plan.js';
+import { reordersOf } from '../reorder-view.js';
 import { overStockHint } from '../take-part.js';
 import { useInventoryQuery, useInventoryRuntime, type InventoryRuntime } from '../runtime.js';
 import { storeName, unaskedLine, type SendDraft, type SendLine, type StoreChoice } from './form.js';
@@ -404,6 +405,8 @@ export function requestedFact(qty: number): string {
 /** A part to get in, and where it is restocked from (null: nowhere yet). */
 export interface LowStockLine extends SendLine {
   readonly source: PartSource | null;
+  /** Already on its way, asked for, or on a draft. */
+  readonly coming: number;
 }
 
 /**
@@ -419,24 +422,16 @@ export async function lowStockLines(
   from: (source: PartSource | null) => boolean = () => true,
 ): Promise<readonly LowStockLine[]> {
   const now = runtime.now?.() ?? Date.now();
-  const reordersOf = async (itemIds: readonly string[]) => {
-    const out = new Map<string, ReorderRow>();
-    for (let i = 0; i < itemIds.length; i += 200) {
-      const page = await runtime.query('itemReorders', {
-        itemIds: itemIds.slice(i, i + 200),
-        now,
-      });
-      for (const row of page.rows) out.set(row.itemId, row);
-    }
-    return out;
-  };
   const lines: LowStockLine[] = [];
   const taken = new Set(skip);
   const waited = (await runtime.query('waitedItems', {})).rows.filter(
     (item) => !taken.has(item.id),
   );
-  const waitedReorders =
-    waited.length === 0 ? new Map() : await reordersOf(waited.map((item) => item.id));
+  const waitedReorders = await reordersOf(
+    runtime,
+    waited.map((item) => item.id),
+    now,
+  );
   for (const item of waited) {
     const row = waitedReorders.get(item.id);
     if (lines.length >= room || row === undefined || !from(row.source)) continue;
@@ -457,13 +452,18 @@ export async function lowStockLines(
         qty: short,
         waiting: item.tickets.map((ticket) => ticket.ticketNumber),
         source: row.source,
+        coming: row.coming + row.drafted,
       });
     }
   }
   const low = (await runtime.query('listItems', { filter: 'low', now, limit: 200 })).rows.filter(
     (item: ItemRow) => !taken.has(item.id),
   );
-  const lowReorders = low.length === 0 ? new Map() : await reordersOf(low.map((item) => item.id));
+  const lowReorders = await reordersOf(
+    runtime,
+    low.map((item) => item.id),
+    now,
+  );
   for (const item of low) {
     if (lines.length >= room) break;
     const row = lowReorders.get(item.id);
@@ -474,6 +474,7 @@ export async function lowStockLines(
       onHand: item.onHand,
       qty: row.qty,
       source: row.source,
+      coming: row.coming + row.drafted,
     });
   }
   return lines;

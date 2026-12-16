@@ -90,6 +90,8 @@ export interface PartsSurfaceProps {
   readonly openRecord?: RecordOpener | undefined;
   /** Opens Minta barang asking another store for a part (Stok di toko lain). */
   readonly onAskStock?: ((ask: StockAsk) => void) | undefined;
+  /** "Pesan semua" on Perlu dipesan: Belanja's restock step; absent for whoever may not buy. */
+  readonly onOrderLow?: (() => void) | undefined;
 }
 
 /** The part a view is about, which its toasts stay with. */
@@ -116,6 +118,7 @@ export function PartsSurface({
   showStock,
   openRecord,
   onAskStock,
+  onOrderLow,
 }: PartsSurfaceProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
@@ -243,6 +246,7 @@ export function PartsSurface({
         if (itemId !== openId) openPart(itemId);
       }}
       onAddPart={() => setView({ kind: 'add' })}
+      onOrderLow={onOrderLow}
       selectedId={split ? openId : null}
       ticks={ticks}
     />

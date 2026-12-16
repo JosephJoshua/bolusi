@@ -1222,6 +1222,7 @@
     "useWorked": "Gunakan hitungan Bolusi ({count})",
     "save": "Simpan",
     "bad": "Isi 1 sampai 9999.",
-    "saved": "Batas pesan disimpan."
+    "saved": "Batas pesan disimpan.",
+    "orderAll": "Pesan semua"
   }
 }

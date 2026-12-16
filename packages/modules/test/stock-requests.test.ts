@@ -313,6 +313,7 @@ describe('filling from Perlu dipesan', () => {
         onHand: 1,
         qty: 4,
         source: { kind: 'store', id: 'gudang', name: null, pinned: false },
+        coming: 0,
       },
     ]);
   });

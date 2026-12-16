@@ -1222,6 +1222,7 @@
     "useWorked": "Use Bolusi's number ({count})",
     "save": "Save",
     "bad": "Enter 1 to 9999.",
-    "saved": "Reorder point saved."
+    "saved": "Reorder point saved.",
+    "orderAll": "Order all"
   }
 }

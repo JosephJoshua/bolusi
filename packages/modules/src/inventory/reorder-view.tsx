@@ -12,7 +12,7 @@ import { ti } from './i18n.js';
 import type { ItemPack } from './item-pack.js';
 import type { ItemRow, ReorderRow } from './queries.js';
 import { REORDER_USE_DAYS } from './reorder.js';
-import { useInventoryQuery, useInventoryRuntime } from './runtime.js';
+import { useInventoryQuery, useInventoryRuntime, type InventoryRuntime } from './runtime.js';
 
 /** This store's reorder numbers for the part, counted on this device's clock. */
 export function useItemReorder(itemId: string): QueryState<ReorderRow | null> {
@@ -23,6 +23,32 @@ export function useItemReorder(itemId: string): QueryState<ReorderRow | null> {
     async (rt) => (await rt.query('itemReorders', { itemIds: [itemId], now })).rows[0] ?? null,
     `reorder:${itemId}:${String(hour)}`,
   );
+}
+
+/** The reorder numbers of many parts, read 200 at a time, by part. */
+export async function reordersOf(
+  runtime: Pick<InventoryRuntime, 'query'>,
+  itemIds: readonly string[],
+  now: number,
+): Promise<ReadonlyMap<string, ReorderRow>> {
+  const out = new Map<string, ReorderRow>();
+  for (let at = 0; at < itemIds.length; at += 200) {
+    const page = await runtime.query('itemReorders', { itemIds: itemIds.slice(at, at + 200), now });
+    for (const row of page.rows) out.set(row.itemId, row);
+  }
+  return out;
+}
+
+/**
+ * A row of the Perlu dipesan list, under the part's name: what to order and how long the shelf
+ * lasts ("Pesan 12 · Cukup 4 hari lagi"); null when the part is not to order.
+ */
+export function reorderListFact(row: ReorderRow, pack: ItemPack | null): string | null {
+  if (!row.needed) return null;
+  return joinFactsWhole([
+    row.qty > 0 ? orderText(row.qty, pack) : ti('inventory.reorder.drafted'),
+    daysLeftText(row) ?? '',
+  ]);
 }
 
 /** The part's warning chip: none, "Stok habis" at zero, or "Perlu dipesan" when it is to order. */

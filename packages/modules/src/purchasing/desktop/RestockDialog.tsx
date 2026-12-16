@@ -1,6 +1,6 @@
-// "Buat pesanan dari Perlu dipesan" on the counter PC: the parts running low, grouped by the supplier each was
-// last ordered from, and one order draft per supplier on save. It reads and does what the phone's
-// step does (restock-form).
+// "Buat pesanan dari Perlu dipesan" on the counter PC: the parts to get in, grouped by where each
+// comes from; one order draft per supplier and one request per store on save. It reads and does
+// what the phone's step does (restock-form).
 import { Section } from '@bolusi/ui-web';
 
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
@@ -26,7 +26,7 @@ export function RestockDialog({
   const query = useRestockPlan(0);
   const { runner, make } = useMakeRestockDrafts(onDone);
   const plan = query.status === 'ready' ? query.data : null;
-  const count = plan?.groups.length ?? 0;
+  const count = (plan?.groups.length ?? 0) + (plan?.asks.length ?? 0);
   const testId = 'purchasing.desk.restock';
   return (
     <TaskDialog
@@ -37,14 +37,16 @@ export function RestockDialog({
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={restockSaveLabel(plan)}
-      onSubmit={() => plan !== null && make(plan.groups)}
+      onSubmit={() => plan !== null && make(plan)}
       submitDisabled={count === 0}
       hint={
         plan === null
           ? null
           : count === 0
             ? tp('purchasing.restock.none')
-            : tp('purchasing.restock.footer')
+            : plan.groups.length > 0
+              ? tp('purchasing.restock.footer')
+              : null
       }
       size="md"
       testId={testId}
@@ -69,6 +71,16 @@ export function RestockDialog({
                 }
               >
                 <Lines lines={group.lines} testId={`${testId}.group.${group.supplierId}`} />
+              </Section>
+            ))}
+            {data.asks.map((ask) => (
+              <Section
+                key={ask.storeId}
+                title={ask.storeName}
+                testId={`${testId}.ask.${ask.storeId}`}
+              >
+                <p className="text-small text-text-muted">{tp('purchasing.restock.askHint')}</p>
+                <Lines lines={ask.lines} testId={`${testId}.ask.${ask.storeId}`} />
               </Section>
             ))}
             {data.unknown.length === 0 ? null : (

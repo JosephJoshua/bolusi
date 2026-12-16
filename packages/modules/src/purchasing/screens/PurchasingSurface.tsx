@@ -142,6 +142,8 @@ export interface PurchasingSurfaceProps {
   readonly showNewOrder?: PlaceOpen<OrderDraft> | null | undefined;
   /** One supplier's page (from the search across places). */
   readonly showSupplier?: PlaceOpen<string> | null | undefined;
+  /** "Pesan semua" on Barang's Perlu dipesan: the restock step opens. */
+  readonly showRestock?: PlaceOpen<true> | null | undefined;
   /** One return to a supplier (an item's stock history). */
   readonly showReturn?: PlaceOpen<string> | null | undefined;
 }
@@ -183,6 +185,7 @@ export function PurchasingSurface({
   showOrder,
   showNewOrder,
   showSupplier,
+  showRestock,
   showReturn,
 }: PurchasingSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
@@ -397,6 +400,11 @@ export function PurchasingSurface({
   // A form already being written stays: nothing typed is thrown away unasked.
   usePlaceOpen(showNewOrder, (filled) => {
     if (writing === null && billWriting === null && returnDraft === null) write(filled);
+  });
+  usePlaceOpen(showRestock, () => {
+    if (writing === null && billWriting === null && returnDraft === null) {
+      setView({ kind: 'restock' });
+    }
   });
   const openBill = (billId: string, done: PurchasingKey | null = null): void => {
     setNotice(done);

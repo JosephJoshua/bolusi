@@ -180,6 +180,7 @@ export const INVENTORY_KEYS = [
   'inventory.reorder.save',
   'inventory.reorder.bad',
   'inventory.reorder.saved',
+  'inventory.reorder.orderAll',
   'inventory.filter.archived',
   'inventory.filter.outOfStock',
   'inventory.action.add',
