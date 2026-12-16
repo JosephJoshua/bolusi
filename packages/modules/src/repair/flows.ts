@@ -44,7 +44,6 @@ import {
   type RepairOutcome,
   type SlipKind,
   type WorkPhotoStage,
-  HANDOVER_UNDO_WINDOW_MS,
   REPAIR_APPROVAL_KIND,
 } from './constants.js';
 import {
@@ -56,6 +55,7 @@ import {
   type IntakeOptionLists,
 } from './intake-options.js';
 import { belowList } from './listed-quote.js';
+import { stepAllowed } from './machine.js';
 import { SCREEN_LOCK_KINDS, decodeScreenLock, encodeScreenLock } from './screen-lock.js';
 import type {
   ListTicketsInput,
@@ -605,13 +605,20 @@ export type TicketAction =
   | 'cancel';
 
 /**
- * The actions to offer, most likely next step first. Mirrors the command guards (commands.ts) so a
- * button never leads to a refusal the user could have been spared; the command stays the authority.
+ * The actions to offer, most likely next step first. Whether the servisan's state allows a step is
+ * the rules' own machine (machine.ts), so a button never leads to a refusal its state would give;
+ * who may take it is the person's abilities, and the command stays the authority.
  */
 export function ticketActions(
   ticket: Pick<
     TicketDetailRow,
-    'outcome' | 'location' | 'technicianId' | 'pendingProposals' | 'returnedAt' | 'readyAt'
+    | 'outcome'
+    | 'location'
+    | 'technicianId'
+    | 'pendingProposals'
+    | 'returnedAt'
+    | 'readyAt'
+    | 'claims'
   >,
   can: RepairAbilities,
   userId: string,
@@ -622,70 +629,57 @@ export function ticketActions(
   waitingAsks: readonly string[] = [],
 ): TicketAction[] {
   const actions: TicketAction[] = [];
-  const open = ticket.location === 'in_store' && ticket.outcome !== 'cancelled';
-  const finished = ticket.outcome === 'repaired' || ticket.outcome === 'cancelled';
+  const pricing = stepAllowed('price', ticket);
+  const working = can.work && stepAllowed('start', ticket);
 
-  // Mirrors returnDevice: undecided proposals hold back a repaired phone, not a cancelled one.
   // A technician's proposal waits on the counter, and on a repaired phone it holds up the handover.
-  if (open && can.quoteChange && ticket.pendingProposals > 0) actions.push('decidePrice');
-  const priceSettled = ticket.outcome === 'cancelled' || ticket.pendingProposals === 0;
-  if (can.handover && ticket.location === 'in_store' && finished && priceSettled) {
-    actions.push('handover');
-  }
-  if (open && can.work) {
-    if (ticket.outcome === 'in_repair') actions.push('markRepaired');
-    if (ticket.outcome === 'received') actions.push('start');
-    if (ticket.outcome === 'waiting_for_parts') actions.push('resume');
-    if (ticket.outcome === 'received' || ticket.outcome === 'in_repair') {
-      actions.push('waitForParts');
-    }
-    // claimTicket would also take a repaired phone, but there is no work left to take over; only a
-    // reopen brings it back to a technician, so the board does not offer it.
-    if (ticket.technicianId !== userId && ticket.outcome !== 'repaired') actions.push('claim');
+  if (pricing && can.quoteChange && ticket.pendingProposals > 0) actions.push('decidePrice');
+  if (can.handover && stepAllowed('handover', ticket)) actions.push('handover');
+  if (can.work && stepAllowed('finish', ticket)) actions.push('markRepaired');
+  if (working && ticket.outcome === 'received') actions.push('start');
+  if (working && ticket.outcome === 'waiting_for_parts') actions.push('resume');
+  if (can.work && stepAllowed('pause', ticket)) actions.push('waitForParts');
+  // claimTicket would also take a repaired phone, but there is no work left to take over; only a
+  // reopen brings it back to a technician, so the board does not offer it.
+  if (
+    can.work &&
+    stepAllowed('claim', ticket) &&
+    ticket.technicianId !== userId &&
+    ticket.outcome !== 'repaired'
+  ) {
+    actions.push('claim');
   }
   // An unassigned repair waits on the counter to pick a technician, so that comes before pricing.
+  const assigning = can.assign && stepAllowed('assign', ticket);
   const assignFirst = ticket.technicianId === null;
-  if (open && can.assign && assignFirst) actions.push('assign');
-  if (open && can.quoteChange) actions.push('changePrice');
-  else if (open && can.work) actions.push('proposePrice');
-  if (open && can.assign && !assignFirst) actions.push('assign');
-  if (open && can.work && ticket.outcome === 'repaired') actions.push('reopen');
+  if (assigning && assignFirst) actions.push('assign');
+  if (pricing && can.quoteChange) actions.push('changePrice');
+  else if (pricing && can.work) actions.push('proposePrice');
+  if (assigning && !assignFirst) actions.push('assign');
+  if (working && ticket.outcome === 'repaired') actions.push('reopen');
   // What intake wrote down is put right while the phone is here; after pickup the signed slip is
-  // the record. Taking a handover back is an owner's call, like cancelling.
-  if (ticket.location === 'in_store' && can.intake) actions.push('correctDetails');
-  // A handover taken back was charged: it goes home again, never cancelled. Taking one back is for
-  // a day after the first handover only. The counter, who cannot cancel, asks an owner to (an
-  // approval request).
-  if (open && (can.cancel || can.intake) && ticket.returnedAt === null) actions.push('cancel');
-  if (ticket.location === 'returned' && can.cancel && undoableHandover(ticket, now)) {
+  // the record.
+  if (can.intake && stepAllowed('correct', ticket)) actions.push('correctDetails');
+  // The counter, who cannot cancel, asks an owner to (an approval request).
+  if ((can.cancel || can.intake) && stepAllowed('cancel', ticket)) actions.push('cancel');
+  if (
+    can.cancel &&
+    stepAllowed('undoHandover', { ...ticket, at: now, claimed: ticket.claims.length > 0 })
+  ) {
     actions.push('undoHandover');
   }
-  // What a cancel costs stays the canceller's to put right, before pickup or after: a customer who
-  // paid on a phone that had not heard of the cancel is charged, or let off, here.
-  const closed = ticket.location === 'released' || ticket.location === 'lost';
-  if (ticket.outcome === 'cancelled' && !closed && can.cancel) actions.push('changeCancelFee');
-  // Buka lagi: an owner takes a cancel back while the phone is here and was never handed over (so
-  // nothing was charged), as ticketReopenedRule holds it to.
-  if (
-    ticket.outcome === 'cancelled' &&
-    ticket.location === 'in_store' &&
-    ticket.returnedAt === null &&
-    can.reopenCancelled
-  ) {
+  if (can.cancel && stepAllowed('cancelFee', ticket)) actions.push('changeCancelFee');
+  if (can.reopenCancelled && stepAllowed('reopenCancelled', ticket)) {
     actions.push('reopenCancelled');
   }
-  // Lepas HP: an owner lets go of a finished phone once it waited the store's days, as the server's
-  // rule (deviceReleasedRule) holds it to.
   if (
     can.release &&
     uncollectedLimit !== null &&
-    uncollectedDays(ticket, uncollectedLimit, now) !== null
+    stepAllowed('release', { ...ticket, waitedFrom: uncollectedBefore(uncollectedLimit, now) })
   ) {
     actions.push('release');
   }
-  // HP hilang: an owner closes a servisan whose phone is gone while the store holds it on record
-  // (deviceLostRule), whatever its status.
-  if (can.release && ticket.location === 'in_store') actions.push('markLost');
+  if (can.release && stepAllowed('markLost', ticket)) actions.push('markLost');
   // A step already asked of someone else waits on the page, where its asker may take it back:
   // asking again would only be refused.
   return actions.filter(
@@ -759,14 +753,6 @@ export function finishedRepair(ticket: {
   return ticket.events.some(
     (event) => event.kind === 'repair.marked_repaired' && !undone.has(event.id),
   );
-}
-
-/** Mirrors the handover-undo rule's window, counted from the first handover. */
-export function undoableHandover(
-  ticket: Pick<TicketDetailRow, 'returnedAt'>,
-  now: number,
-): boolean {
-  return ticket.returnedAt !== null && now - ticket.returnedAt <= HANDOVER_UNDO_WINDOW_MS;
 }
 
 /**
@@ -884,8 +870,7 @@ export function downPaymentAction(
   if (ticket.location !== 'in_store') return null;
   // The counter asks an owner to fix it (repair approval-kinds.ts).
   if (ticket.downPayment !== null) return can.correctDownPayment || can.intake ? 'correct' : null;
-  const open = ticket.outcome !== 'cancelled';
-  return can.intake && open ? 'record' : null;
+  return can.intake && stepAllowed('downPayment', ticket) ? 'record' : null;
 }
 
 /** The servisan as the money ledger names it, and whose money goes back. */
@@ -945,12 +930,7 @@ export function canSetRepairTypes(
   ticket: Pick<TicketDetailRow, 'location' | 'outcome' | 'claimOfTicketId'>,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): boolean {
-  return (
-    ticket.location === 'in_store' &&
-    ticket.outcome !== 'cancelled' &&
-    ticket.claimOfTicketId === null &&
-    (can.intake || can.work)
-  );
+  return (can.intake || can.work) && stepAllowed('repairTypes', ticket);
 }
 
 /**
@@ -1243,11 +1223,7 @@ export function downPaymentEntry(input: {
 export function printableSlips(
   ticket: Pick<TicketSummaryRow, 'outcome' | 'location'>,
 ): readonly SlipKind[] {
-  const ready =
-    ticket.location === 'returned' ||
-    ticket.outcome === 'repaired' ||
-    ticket.outcome === 'cancelled';
-  return ready ? ['intake', 'handover'] : ['intake'];
+  return stepAllowed('handoverSlip', ticket) ? ['intake', 'handover'] : ['intake'];
 }
 
 /**
@@ -1342,6 +1318,7 @@ export function staleStep(
     | 'quoteLines'
     | 'returnedAt'
     | 'readyAt'
+    | 'claims'
   >,
   can: RepairAbilities,
   userId: string,

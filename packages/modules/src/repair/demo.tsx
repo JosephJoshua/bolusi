@@ -71,13 +71,8 @@ import {
   type RepairOutcome,
 } from './constants.js';
 import { normalizePhone } from './contact.js';
-import {
-  partsInWork,
-  reopenTarget,
-  ticketMoneyTarget,
-  uncollectedDays,
-  undoableHandover,
-} from './flows.js';
+import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
+import { stepRefusal, type TicketStepFacts, type TicketStepName } from './machine.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
 import { priceGaps } from './price-gaps.queries.js';
@@ -170,6 +165,12 @@ function localMidnight(at: number): number {
 
 /** "Now" for the runtime being built; a live demo passes the real clock. */
 let HARNESS_NOW = DEMO_NOW;
+
+/** Refuses a step the servisan's state does not allow, by the rules' own machine. */
+function demoStep<S extends TicketStepName>(step: S, facts: TicketStepFacts[S]): void {
+  const refusal = stepRefusal(step, facts);
+  if (refusal !== null) throw REPAIR_REFUSALS.refuse(refusal.reason);
+}
 
 /** The browser globals the harness touches, without a DOM lib in this package. */
 const browser = globalThis as unknown as {
@@ -1804,7 +1805,7 @@ export function demoRepairRuntime(
     },
     cancelTicket: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.returnedAt !== null) throw REPAIR_REFUSALS.refuse('handedOverBefore');
+      demoStep('cancel', t);
       return update(t.id, 'repair.ticket_cancelled', {
         outcome: 'cancelled',
         outcomeNote: String(input['reason']),
@@ -1820,7 +1821,7 @@ export function demoRepairRuntime(
     },
     changeCancelFee: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.outcome !== 'cancelled') throw REPAIR_REFUSALS.refuse('notCancelled');
+      demoStep('cancelFee', t);
       const fee = Number(input['fee']);
       return update(
         t.id,
@@ -1870,11 +1871,7 @@ export function demoRepairRuntime(
     recordReminder: (input) => {
       const t = find(String(input['ticketId']));
       const pickup = input['about'] === 'pickup';
-      if (pickup && t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
-      if (pickup && t.outcome !== 'repaired' && t.outcome !== 'cancelled') {
-        throw REPAIR_REFUSALS.refuse('notFinished');
-      }
-      if (!pickup && t.location !== 'returned') throw REPAIR_REFUSALS.refuse('notReturned');
+      demoStep(pickup ? 'remindPickup' : 'askReview', t);
       if (!pickup && tickets.some((o) => o.customerId === t.customerId && reviewAsked(o.events))) {
         throw REPAIR_REFUSALS.refuse('reviewAlreadyAsked');
       }
@@ -2050,8 +2047,7 @@ export function demoRepairRuntime(
     },
     undoHandover: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.location !== 'returned') throw REPAIR_REFUSALS.refuse('notReturned');
-      if (!undoableHandover(t, HARNESS_NOW)) throw REPAIR_REFUSALS.refuse('undoTooLate');
+      demoStep('undoHandover', { ...t, at: HARNESS_NOW, claimed: t.claims.length > 0 });
       return update(
         t.id,
         'repair.handover_reversed',
@@ -2066,13 +2062,7 @@ export function demoRepairRuntime(
     },
     releaseDevice: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
-      if (t.outcome !== 'repaired' && t.outcome !== 'cancelled') {
-        throw REPAIR_REFUSALS.refuse('notFinished');
-      }
-      if (uncollectedDays(t, uncollectedLimit, HARNESS_NOW) === null) {
-        throw REPAIR_REFUSALS.refuse('notUncollected');
-      }
+      demoStep('release', { ...t, waitedFrom: uncollectedBefore(uncollectedLimit, HARNESS_NOW) });
       return update(
         t.id,
         'repair.device_released',
@@ -2085,7 +2075,7 @@ export function demoRepairRuntime(
     },
     markDeviceLost: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
+      demoStep('markLost', t);
       const settlement = input['settlement'];
       return update(
         t.id,
@@ -2099,9 +2089,7 @@ export function demoRepairRuntime(
     // Back to where the servisan stood before its cancel, as the applier works it out.
     reopenCancelled: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
-      if (t.outcome !== 'cancelled') throw REPAIR_REFUSALS.refuse('notCancelled');
-      if (t.returnedAt !== null) throw REPAIR_REFUSALS.refuse('handedOverBefore');
+      demoStep('reopenCancelled', t);
       const outcome = reopenTarget(t);
       const repairedAt = t.events.filter((event) => event.kind === 'repair.marked_repaired').at(-1);
       return update(
