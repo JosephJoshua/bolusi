@@ -303,8 +303,8 @@ export function StaffScreen({
                 : {
                     title: t('auth.staff.loadFailed'),
                     errorCode: 'UNEXPECTED',
+                    detailsLabel: t('core.status.supportDetails'),
                   }),
-              detailsLabel: t('core.status.supportDetails'),
               retryLabel: t('core.action.retry'),
               onRetry: () => void reload(),
             },

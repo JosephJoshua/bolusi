@@ -211,8 +211,8 @@ export function RolesScreen({
                 : {
                     title: t('auth.roles.loadFailed'),
                     errorCode: 'UNEXPECTED',
+                    detailsLabel: t('core.status.supportDetails'),
                   }),
-              detailsLabel: t('core.status.supportDetails'),
               retryLabel: t('core.action.retry'),
               onRetry: () => void reload(),
             },
