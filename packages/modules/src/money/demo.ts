@@ -450,6 +450,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             .reduce((sum, e) => sum + e.amount, 0),
           firstCounted: count.firstCounted,
           checkedCount: count.relatedEntryId,
+          expectedSeen: null,
         };
       });
     return { expected: cashNow(ref), counts };

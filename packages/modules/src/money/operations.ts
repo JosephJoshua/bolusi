@@ -216,8 +216,19 @@ export const cashCountedPayloadV2 = z.object(cashCountedV2Fields).strict();
  * takes the figure away. The count saved after it (counted again, or the difference explained)
  * names it in `checkedCount`, and its `firstCounted` is that check's figure where it differs.
  */
+const cashCountedV3Fields = { ...cashCountedV2Fields, checkedCount: zUuid.nullable() };
+export const cashCountedPayloadV3 = z.object(cashCountedV3Fields).strict();
+
+/**
+ * v4: what the drawer should have held as the counting device knew it when the count was saved.
+ * A check that came out even there is no open check, though a change made elsewhere before it
+ * and synced later moves its difference: the counter never saw one, so nothing follows it.
+ */
 export const cashCountedPayload = z
-  .object({ ...cashCountedV2Fields, checkedCount: zUuid.nullable() })
+  .object({
+    ...cashCountedV3Fields,
+    expectedSeen: zMoneyIdr.min(-MAX_AMOUNT).max(MAX_AMOUNT).nullable(),
+  })
   .strict();
 
 const cashAdjustedV1Fields = {
@@ -608,9 +619,13 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashCounted]: {
       ...entry,
-      schemaVersion: 3,
+      schemaVersion: 4,
       payload: cashCountedPayload,
-      payloadByVersion: { 1: cashCountedPayloadV1, 2: cashCountedPayloadV2 },
+      payloadByVersion: {
+        1: cashCountedPayloadV1,
+        2: cashCountedPayloadV2,
+        3: cashCountedPayloadV3,
+      },
       // An app that keeps a checked count only on screen could hide it, so none is accepted again.
       minPushVersion: 3,
       reversal: 'Not reversible: the drawer was counted. Count again for a new figure.',
