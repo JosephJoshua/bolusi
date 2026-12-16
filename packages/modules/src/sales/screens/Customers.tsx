@@ -78,6 +78,7 @@ import {
   useCustomerBill,
   useCustomerMoneyRuntime,
   useCustomerOwed,
+  type CustomerDebt,
 } from '../customer-owed.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
@@ -87,7 +88,6 @@ import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
-import type { NamedBalance } from '../../money/kas.js';
 
 export interface CustomersSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -128,7 +128,7 @@ type Shown =
     };
 
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
-const NO_OWED: readonly NamedBalance[] = [];
+const NO_OWED: readonly CustomerDebt[] = [];
 
 export function CustomersSurface({
   chrome,
@@ -602,7 +602,7 @@ function CustomerBody({
   readonly onBon: () => void;
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
-  readonly owedRows: readonly NamedBalance[];
+  readonly owedRows: readonly CustomerDebt[];
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;

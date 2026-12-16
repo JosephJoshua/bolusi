@@ -26,7 +26,12 @@ import {
 } from './applier.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
-import { customerQuery, customerSalesQuery, customersQuery } from './customers.js';
+import {
+  customerBonsQuery,
+  customerQuery,
+  customerSalesQuery,
+  customersQuery,
+} from './customers.js';
 import {
   addSaleCustomerHandler,
   addSaleCustomerInput,
@@ -292,6 +297,7 @@ export const salesModuleManifest = {
     customers: customersQuery,
     customer: customerQuery,
     customerSales: customerSalesQuery,
+    customerBons: customerBonsQuery,
     warranties: warrantiesQuery,
     cashRounding: cashRoundingQuery,
     pakets: paketsQuery,

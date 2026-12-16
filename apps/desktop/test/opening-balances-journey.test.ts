@@ -128,6 +128,17 @@ test('bon and Titipan from before Bolusi are owed and held without moving the dr
     }),
   ]);
 
+  // Their page and "Lunasi bon" list it among the customer's own debts, due when the owner said.
+  expect(await read(counter, 'sales', 'customerBons', { customerId: yakobus })).toEqual(
+    expect.arrayContaining([
+      { documentKind: 'sales.opening_bon', documentId: bonId, dueOn },
+      { documentKind: 'customer_deposit', documentId: yakobus, dueOn: null },
+    ]),
+  );
+  expect(await read(counter, 'sales', 'customerBons', { customerId: ruth })).not.toContainEqual(
+    expect.objectContaining({ documentId: bonId }),
+  );
+
   // ── 2. And a Titipan Ruth had left ──────────────────────────────────────────────────────────
   await ownerAt('money')('openDeposit', { customerId: ruth, amount: OLD_DEPOSIT, note: null });
   await expect(

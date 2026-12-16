@@ -72,8 +72,8 @@ import {
   useCustomerMoneyRuntime,
   useCustomerBill,
   useCustomerOwed,
+  type CustomerDebt,
 } from '../customer-owed.js';
-import type { NamedBalance } from '../../money/kas.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
 import { depositAccess } from '../customer-deposit.js';
@@ -87,7 +87,7 @@ const NO_FACETS: Readonly<Record<string, never>> = {};
 /** A pane row that opens what it names: the whole line is the target. */
 const ROW_BUTTON =
   '-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-4 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none';
-const NO_DEBTS: readonly NamedBalance[] = [];
+const NO_DEBTS: readonly CustomerDebt[] = [];
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
 const testId = 'sales.desk.customers';
 
@@ -346,7 +346,7 @@ function CustomerPane({
   const now = Date.now();
   const money = useCustomerMoneyRuntime();
   // The debts as the payment opened on them: a payment saved drops what it paid off the list.
-  const [paying, setPaying] = useState<readonly NamedBalance[] | null>(null);
+  const [paying, setPaying] = useState<readonly CustomerDebt[] | null>(null);
   const [task, setTask] = useState<
     'none' | 'category' | 'bon' | 'edit' | 'depositTake' | 'depositBack'
   >('none');
