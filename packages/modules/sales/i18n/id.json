@@ -267,7 +267,7 @@
   },
   "customerList": {
     "title": "Pelanggan",
-    "search": "Cari nama atau no. HP",
+    "search": "Cari nama atau nomor HP",
     "searchShort": "Nama atau no. HP",
     "empty": "Belum ada pelanggan",
     "showAll": "Semua",

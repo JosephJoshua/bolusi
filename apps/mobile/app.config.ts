@@ -154,7 +154,7 @@ const config: ExpoConfig = {
       'expo-location',
       {
         locationWhenInUsePermission:
-          'Izinkan aplikasi memakai lokasi untuk mencatat tempat pekerjaan dilakukan.',
+          'Izinkan aplikasi menggunakan lokasi untuk mencatat tempat absen dan pekerjaan.',
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
         motionUsagePermission: false,
@@ -168,9 +168,9 @@ const config: ExpoConfig = {
     [
       'expo-camera',
       {
-        cameraPermission: 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.',
+        cameraPermission: 'Izinkan aplikasi menggunakan kamera untuk mengambil foto dan video.',
         microphonePermission:
-          'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
+          'Izinkan aplikasi menggunakan mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
         recordAudioAndroid: true,
       },
     ],
@@ -180,7 +180,7 @@ const config: ExpoConfig = {
       'expo-audio',
       {
         microphonePermission:
-          'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
+          'Izinkan aplikasi menggunakan mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
         recordAudioAndroid: true,
         enableBackgroundRecording: false,
         enableBackgroundPlayback: false,
@@ -192,9 +192,9 @@ const config: ExpoConfig = {
       'expo-image-picker',
       {
         photosPermission: 'Izinkan aplikasi membuka galeri untuk memilih logo toko.',
-        cameraPermission: 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.',
+        cameraPermission: 'Izinkan aplikasi menggunakan kamera untuk mengambil foto dan video.',
         microphonePermission:
-          'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
+          'Izinkan aplikasi menggunakan mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
       },
     ],
     // Sale receipts print straight on a Bluetooth printer picked in Settings (ports/bluetooth.ts):
@@ -206,7 +206,7 @@ const config: ExpoConfig = {
         modes: [],
         neverForLocation: true,
         bluetoothAlwaysPermission:
-          'Izinkan aplikasi memakai Bluetooth untuk mencetak struk di printer struk.',
+          'Izinkan aplikasi menggunakan Bluetooth untuk mencetak struk di printer struk.',
       },
     ],
     // ── The on-device harness entry activity (task 27a/175) ───────────────────────────────────────

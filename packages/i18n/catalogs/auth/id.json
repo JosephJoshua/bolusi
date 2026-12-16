@@ -1360,7 +1360,7 @@
     "thisBrowser": "Browser ini",
     "signOutTitle": "Keluar dari browser ini?",
     "signOutMessage": "Data Bolusi di sini akan dihapus. Untuk membukanya lagi, masuk dengan nama akun dan kata sandi.",
-    "signOutUnsent": "{count} perubahan belum terkirim dan akan hilang.",
+    "signOutUnsent": "{count} perubahan belum disinkronkan dan akan hilang.",
     "signOutOffline": "Perlu internet untuk keluar.",
     "signOutFailed": "Belum dapat keluar. Coba lagi.",
     "stay": "Tetap masuk",
