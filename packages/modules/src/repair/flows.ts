@@ -28,7 +28,7 @@ import type { MoneyTarget } from '../money/kas.js';
 import type { VideoMediaRef } from '../screen-kit/media.js';
 import type { CorrectTicketDetailsInput, OpenTicketInput } from './commands.js';
 import { imeiInvalid, phoneInvalid } from './contact.js';
-import { REPAIR_DOCUMENT_KIND } from './money-document.js';
+import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import type { RepairKey } from './i18n.js';
 import {
   CHECKLIST_STATES,
@@ -1114,7 +1114,8 @@ export function repairTypesStale(
 export function amountOwed(
   row: Pick<TicketSummaryRow, 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced'>,
 ): number {
-  return (row.outcome === 'cancelled' ? (row.cancelFee ?? 0) : row.quoteTotal) - row.reduced;
+  // What the money ledger charges once the outcome is settled; the agreed price while it is open.
+  return (ticketCharge(row)?.amount ?? row.quoteTotal) - row.reduced;
 }
 
 /** What is left to pay on the bill, or what goes back, given what was paid so far. */
