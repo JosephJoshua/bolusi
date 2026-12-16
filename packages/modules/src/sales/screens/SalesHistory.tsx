@@ -1015,7 +1015,9 @@ function AskStatus({
     return (
       <View style={styles.banner}>
         <Banner
-          variant="info"
+          // Waiting on someone, as a kasbon asked for reads: amber, with a clock.
+          variant="warning"
+          icon="clock"
           message={copy.waiting}
           footer={
             onWithdraw === undefined ? undefined : (
