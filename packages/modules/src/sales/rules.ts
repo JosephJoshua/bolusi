@@ -769,6 +769,16 @@ async function quoteHeld(
   }
   if (op.timestamp > Number(quote.validUntil)) return null;
   if (quote.cancelledAt !== null && since >= Number(quote.cancelledAt)) return null;
+  // One sale per quote: a second would take its prices, and any discount, twice.
+  const sold = await db
+    .selectFrom('salesSales')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('quoteId', '=', quoteId)
+    .where('cancelledAt', 'is', null)
+    .where('id', '!=', op.entityId)
+    .executeTakeFirst();
+  if (sold !== undefined) return null;
   const lines = await db
     .selectFrom('salesQuoteLines')
     .select(['itemId', 'unitPrice'])

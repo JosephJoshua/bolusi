@@ -20,6 +20,7 @@ import {
 import { KasPage, MoneyRuntimeProvider, recordsCosts, tm } from '@bolusi/modules/money/desktop';
 import {
   CustomersPage,
+  QuotesPage,
   receiptPrinter,
   SalePage,
   SalesHistoryPage,
@@ -118,6 +119,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
+  FileText,
   Package,
   Settings,
   ShoppingBag,
@@ -157,6 +159,7 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
   'intake',
   'check',
   'sell',
+  'quotes',
   'settings',
   'team',
   'setup',
@@ -177,6 +180,8 @@ type Page =
   // Selling over the counter: the items, the cart and the payment.
   // `sellTo`: a customer's page started a sale to them.
   | { readonly kind: 'sell'; readonly sellTo?: SellTo | undefined }
+  // Pesanan: the quotes written for named buyers, beside Jual.
+  | { readonly kind: 'quotes' }
   | {
       readonly kind: 'salesHistory';
       /** A sale opened from a customer's page, shown on its day. */
@@ -487,6 +492,7 @@ function CounterPages({
   const showsKas = shows(placesShown, 'kas', 'kas');
   // Jual, for whoever may sell, wherever the store keeps a counter.
   const showsSale = shows(placesShown, 'sell', 'sale');
+  const showsQuotes = shows(placesShown, 'sell', 'quotes');
   // Riwayat penjualan and Pelanggan, for whoever reads the store's sales.
   const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // A cart left open at Jual (an idle lock, a restart) is where the counter carries on.
@@ -550,6 +556,17 @@ function CounterPages({
             icon: ShoppingBag,
             active: page.kind === 'sell',
             onSelect: () => go({ kind: 'sell' }),
+          },
+        ]
+      : []),
+    ...(showsQuotes
+      ? [
+          {
+            key: 'quotes',
+            label: tsales('sales.quotes.title'),
+            icon: FileText,
+            active: page.kind === 'quotes',
+            onSelect: () => go({ kind: 'quotes' }),
           },
         ]
       : []),
@@ -993,6 +1010,7 @@ function CounterPages({
                           (page.kind === 'transfers' && !showsTransfers) ||
                           (page.kind === 'priceCheck' && !showsPriceCheck) ||
                           (page.kind === 'sell' && !showsSale) ||
+                          (page.kind === 'quotes' && !showsQuotes) ||
                           (page.kind === 'salesHistory' && !showsSalesRecords) ||
                           (page.kind === 'customers' && !showsSalesRecords) ||
                           (page.kind === 'opname' && !showsOpname),
@@ -1200,6 +1218,21 @@ function CounterPages({
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
+      ) : page.kind === 'quotes' && showsQuotes && sales !== null ? (
+        <SalesRuntimeProvider runtime={sales}>
+          <QuotesPage
+            place={{ title: tsales('sales.quotes.title'), trail: sellTrail }}
+            now={Date.now}
+            receiptPrinter={saleReceipts}
+            documentPrinter={documentPrinter}
+            onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+            onSell={
+              showsSale
+                ? (quote) => go({ kind: 'sell', sellTo: { nonce: Date.now(), quote } })
+                : undefined
+            }
+          />
+        </SalesRuntimeProvider>
       ) : page.kind === 'salesHistory' && showsSalesRecords && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <SalesHistoryPage

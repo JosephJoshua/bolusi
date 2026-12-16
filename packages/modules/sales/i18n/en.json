@@ -472,7 +472,8 @@
     "cancelTitle": "Cancel a sale of {total}",
     "cancelTitleOf": "Cancel sale {number}",
     "pendingRow": "Discount, awaiting approval",
-    "ifApproved": "{amount} if approved"
+    "ifApproved": "{amount} if approved",
+    "quoted": "Discount from the quote."
   },
   "cancel": {
     "title": "Cancel sale",
@@ -736,5 +737,73 @@
     "saleNamed": "Sale {number} · {name} · {amount}",
     "deposit": "Customer deposit",
     "depositNamed": "Deposit of {name}"
+  },
+  "quote": {
+    "save": "Save quote",
+    "saveHint": "The prices and discount in the cart hold for this customer until the chosen date.",
+    "validFor": "Valid for",
+    "days": "{count} days",
+    "validUntil": "Valid until {date}",
+    "note": "Note for the buyer",
+    "notePlaceholder": "For example: shipping charged separately",
+    "needsCustomer": "Choose a customer first to save a quote.",
+    "saved": "Quote saved",
+    "savedSummary": "{number} · {amount}",
+    "savedFor": "For {name}, valid until {date}.",
+    "print": "Print quote",
+    "printed": "Quote printed.",
+    "printFailed": "The quote did not print. Try again.",
+    "send": "Send quote",
+    "new": "New sale",
+    "from": "From quote {number}",
+    "holdsUntil": "Quoted prices hold until {date}.",
+    "lapsed": "The quote has run out. Prices follow the price list.",
+    "withdrawn": "The quote was withdrawn. Prices follow the price list.",
+    "soldAlready": "This quote was already sold. Prices follow the price list.",
+    "detach": "Drop the quote",
+    "sell": "Turn into a sale",
+    "cantTake": "Finish the payment in progress first, then open this quote again.",
+    "cancel": "Withdraw quote",
+    "cancelHint": "Write the reason first.",
+    "cancelReason": "Reason",
+    "cancelledToast": "Quote {number} withdrawn.",
+    "cancelledBy": "Withdrawn by {name}",
+    "writtenBy": "Written by {name}, {date}",
+    "written": "Written {date}",
+    "soldAs": "Sold as {number}",
+    "items": "Items",
+    "status": {
+      "open": "Waiting",
+      "agreed": "Agreed",
+      "sold": "Sold",
+      "expired": "Expired",
+      "cancelled": "Withdrawn"
+    },
+    "paperTitle": "PRICE QUOTATION",
+    "paperValid": "Valid until",
+    "jobName": "Quote {number}",
+    "messageTitle": "Quote {number} from {store}",
+    "summary": "{amount} · valid until {date}",
+    "copied": "Quote copied. Paste it into the customer’s WhatsApp."
+  },
+  "quotes": {
+    "title": "Orders",
+    "search": "Search quotes",
+    "filter": {
+      "active": "Open",
+      "sold": "Sold",
+      "all": "All"
+    },
+    "none": "No quotes yet.",
+    "noneHint": "In Sell, choose the customer and the items, then press Save quote.",
+    "noMatches": "No quotes match.",
+    "col": {
+      "number": "Quote no.",
+      "customer": "Customer",
+      "pieces": "Pieces",
+      "validUntil": "Valid until",
+      "status": "Status",
+      "total": "Total"
+    }
   }
 }

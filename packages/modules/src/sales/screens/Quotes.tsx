@@ -1,0 +1,429 @@
+/**
+ * Pesanan on the phone: the store's quotes, those still waiting first, searched by number, buyer
+ * or amount. A quote opens to its lines and its last day, prints or goes to the buyer by WhatsApp,
+ * is taken into Jual to be sold, or is withdrawn with a reason. The rules live in `useQuotes` and
+ * `useQuoteView`.
+ */
+import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import {
+  AmountRow,
+  AppShell,
+  color,
+  EmptyState,
+  Rows,
+  SegmentedControl,
+  space,
+  Text,
+  TextButton,
+  TextInput,
+  type,
+} from '@bolusi/ui';
+import { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+
+import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
+import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import {
+  FlowScreen,
+  QueryView,
+  Section,
+  type PlaceHeader,
+  type ScreenChrome,
+} from '../../screen-kit/screens/views.js';
+import { tsales } from '../i18n.js';
+import { paketLabel } from '../paket-copy.js';
+import { paketsSaving } from '../paket.js';
+import {
+  QUOTE_FILTERS,
+  quoteFilterLabel,
+  quoteFlag,
+  quoteRowDetail,
+  quoteStatusLabel,
+  useQuotes,
+  useQuoteView,
+  type QuoteView,
+} from '../quote-list.js';
+import type { QuoteDetail } from '../quotes.js';
+import { QuoteActions } from './QuoteActions.js';
+
+export interface QuotesSurfaceProps {
+  readonly chrome: ScreenChrome;
+  readonly place: PlaceHeader;
+  readonly now: () => number;
+  readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** The store's document printer, for the quote on paper; null where it prints none. */
+  readonly documentPrinter?: DocumentPrinter | null | undefined;
+  /** Published while a quote is open, so hardware back closes it; null on the list. */
+  readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
+  /** "Jadikan penjualan": the quote taken into Jual. Absent where this person does not sell. */
+  readonly onSell?: ((quote: QuoteDetail) => void) | undefined;
+  readonly testID?: string | undefined;
+}
+
+export function QuotesSurface({
+  chrome,
+  place,
+  now,
+  receiptPrinter = null,
+  documentPrinter = null,
+  onRegisterStep,
+  onSell,
+  testID = 'sales.quotes',
+}: QuotesSurfaceProps): React.JSX.Element {
+  const quotes = useQuotes(now);
+  const [opened, setOpened] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  useEffect(() => {
+    onRegisterStep?.(
+      opened === null
+        ? null
+        : {
+            back: () => (cancelling ? setCancelling(false) : setOpened(null)),
+            listBeside: false,
+          },
+    );
+  }, [opened, cancelling, onRegisterStep]);
+
+  if (opened !== null) {
+    return (
+      <QuoteDetailStep
+        chrome={chrome}
+        quoteId={opened}
+        now={now}
+        printer={receiptPrinter}
+        documents={documentPrinter}
+        cancelling={cancelling}
+        onCancelling={setCancelling}
+        onBack={() => {
+          setOpened(null);
+          quotes.retry();
+        }}
+        onSell={
+          onSell === undefined
+            ? undefined
+            : (quote) => {
+                setOpened(null);
+                onSell(quote);
+              }
+        }
+        testID={`${testID}.quote`}
+      />
+    );
+  }
+  const searching = quotes.search.trim() !== '';
+  return (
+    <AppShell title={place.title} syncChip={chrome.syncChip} avatar={chrome.avatar} testID={testID}>
+      {place.sections}
+      <View style={styles.tools}>
+        <ListSearchBar
+          value={quotes.search}
+          onChangeText={quotes.setSearch}
+          placeholder={tsales('sales.quotes.search')}
+          clearLabel={t('core.action.clearSearch')}
+          actions={[]}
+          download={null}
+          narrowed={searching || quotes.filter !== 'active'}
+          testID={testID}
+        />
+        <SegmentedControl
+          size="compact"
+          layout="scroll"
+          options={QUOTE_FILTERS.map((value) => ({
+            value,
+            label: quoteFilterLabel(value),
+            count: quotes.counts[value],
+          }))}
+          value={quotes.filter}
+          onChange={quotes.setFilter}
+          testID={`${testID}.filter`}
+        />
+      </View>
+      <QueryView
+        query={quotes.query}
+        onBack={place.onOpenSyncStatus}
+        onRetry={quotes.retry}
+        testID={testID}
+      >
+        {() =>
+          quotes.counts.all === 0 ? (
+            <EmptyState
+              title={tsales('sales.quotes.none')}
+              hint={onSell === undefined ? undefined : tsales('sales.quotes.noneHint')}
+              testID={`${testID}.empty`}
+            />
+          ) : quotes.rows.length === 0 ? (
+            <EmptyState title={tsales('sales.quotes.noMatches')} testID={`${testID}.noMatches`} />
+          ) : (
+            <ScrollView
+              style={styles.list}
+              contentContainerStyle={styles.listContent}
+              testID={`${testID}.list`}
+            >
+              <Rows>
+                {quotes.rows.map((row) => (
+                  <AmountRow
+                    key={row.id}
+                    label={row.customerName}
+                    detail={`${row.quoteNumber} · ${quoteRowDetail(row)}`}
+                    detailWide
+                    flag={quoteFlag(row.status)}
+                    value={row.total}
+                    tone={row.status === 'cancelled' ? 'struck' : undefined}
+                    onPress={() => setOpened(row.id)}
+                    freshId={row.id}
+                    testID={`${testID}.row.${row.id}`}
+                  />
+                ))}
+              </Rows>
+            </ScrollView>
+          )
+        }
+      </QueryView>
+    </AppShell>
+  );
+}
+
+/** One quote: its buyer, lines, total and last day, what became of it, and what may be done. */
+function QuoteDetailStep({
+  chrome,
+  quoteId,
+  now,
+  printer,
+  documents,
+  cancelling,
+  onCancelling,
+  onBack,
+  onSell,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly quoteId: string;
+  readonly now: () => number;
+  readonly printer: ReceiptPrinter | null;
+  readonly documents: DocumentPrinter | null;
+  readonly cancelling: boolean;
+  readonly onCancelling: (open: boolean) => void;
+  readonly onBack: () => void;
+  readonly onSell: ((quote: QuoteDetail) => void) | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  const view = useQuoteView(quoteId, now, printer, documents);
+  const quote = view.quote;
+  if (cancelling && quote !== null && view.canCancel) {
+    return (
+      <QuoteCancelStep
+        chrome={chrome}
+        view={view}
+        onBack={() => onCancelling(false)}
+        testID={`${testID}.cancel`}
+      />
+    );
+  }
+  const sells = onSell !== undefined && view.canSell && quote !== null;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      // The number alone: a long title would split it at a large font.
+      title={quote === null ? tsales('sales.quotes.title') : quote.quoteNumber}
+      onBack={onBack}
+      primaryLabel={sells ? tsales('sales.quote.sell') : undefined}
+      onPrimary={sells ? () => onSell(quote) : undefined}
+      busy={view.runner.busy}
+      errorCode={view.runner.errorCode}
+      onClearError={view.runner.clearError}
+      testID={testID}
+    >
+      <QueryView query={view.query} onBack={onBack} onRetry={view.retry} testID={`${testID}.read`}>
+        {() =>
+          quote === null ? null : (
+            <>
+              <Text style={styles.buyer} testID={`${testID}.buyer`}>
+                {quote.customerName}
+              </Text>
+              <Text style={styles.facts} testID={`${testID}.facts`}>
+                {[
+                  quote.writtenByName === null
+                    ? tsales('sales.quote.written', { date: formatDateTime(quote.writtenAt) })
+                    : tsales('sales.quote.writtenBy', {
+                        name: quote.writtenByName,
+                        date: formatDateTime(quote.writtenAt),
+                      }),
+                  quoteStateLine(quote),
+                ].join('\n')}
+              </Text>
+              {quote.status === 'cancelled' ? (
+                <View style={styles.cancelled} testID={`${testID}.cancelled`}>
+                  <Text style={styles.cancelledTitle}>{quoteStatusLabel('cancelled')}</Text>
+                  {quote.cancelReason === null ? null : (
+                    <Text style={styles.cancelledReason}>{quote.cancelReason}</Text>
+                  )}
+                </View>
+              ) : (
+                <QuoteActions view={view} testID={testID} />
+              )}
+              <QuoteLines quote={quote} testID={testID} />
+              {quote.note === null ? null : (
+                <Text style={styles.note} testID={`${testID}.note`}>
+                  {quote.note}
+                </Text>
+              )}
+              {view.canCancel ? (
+                <View style={styles.quoteActions}>
+                  <TextButton
+                    label={tsales('sales.quote.cancel')}
+                    tone="danger"
+                    onPress={() => onCancelling(true)}
+                    testID={`${testID}.cancelOpen`}
+                  />
+                </View>
+              ) : null}
+            </>
+          )
+        }
+      </QueryView>
+    </FlowScreen>
+  );
+}
+
+/** Until when it holds, or what became of it. */
+function quoteStateLine(quote: QuoteDetail): string {
+  if (quote.status === 'sold' && quote.saleNumber !== null) {
+    return tsales('sales.quote.soldAs', { number: quote.saleNumber });
+  }
+  const until = tsales('sales.quote.validUntil', { date: formatDate(quote.validUntil) });
+  return quote.status === 'expired' ? `${until} · ${quoteStatusLabel('expired')}` : until;
+}
+
+/** The quote's lines and money as they were written, as a sale's detail shows its own. */
+export function QuoteLines({
+  quote,
+  testID,
+}: {
+  readonly quote: QuoteDetail;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Section title={tsales('sales.quote.items')} testID={`${testID}.items`}>
+      <Rows>
+        {quote.lines.map((line, index) => (
+          <AmountRow
+            key={index}
+            label={line.name}
+            detail={tsales('sales.receipt.lineDetail', {
+              qty: line.qty,
+              price: formatMoney(line.unitPrice),
+            })}
+            value={line.qty * line.unitPrice}
+            testID={`${testID}.line.${String(index)}`}
+          />
+        ))}
+        {quote.discount === 0 && quote.pakets.length === 0 ? null : (
+          <AmountRow
+            label={tsales('sales.receipt.subtotal')}
+            value={quote.total + paketsSaving(quote.pakets) + quote.discount}
+            testID={`${testID}.subtotal`}
+          />
+        )}
+        {quote.pakets.map((paket, at) => (
+          <AmountRow
+            key={`paket-${String(at)}`}
+            label={paketLabel(paket)}
+            value={-paket.saving * paket.count}
+            signed
+            testID={`${testID}.paket.${String(at)}`}
+          />
+        ))}
+        {quote.discount === 0 ? null : (
+          <AmountRow
+            label={tsales('sales.receipt.discount')}
+            detail={quote.discountReason ?? undefined}
+            value={-quote.discount}
+            signed
+            testID={`${testID}.discount`}
+          />
+        )}
+        <AmountRow
+          label={tsales('sales.receipt.total')}
+          value={quote.total}
+          strong
+          testID={`${testID}.total`}
+        />
+      </Rows>
+    </Section>
+  );
+}
+
+/** "Batalkan penawaran": why, then withdrawn at once; its prices no longer hold. */
+function QuoteCancelStep({
+  chrome,
+  view,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly view: QuoteView;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.quote.cancel')}
+      onBack={onBack}
+      primaryLabel={tsales('sales.quote.cancel')}
+      primaryVariant="destructive"
+      onPrimary={() => {
+        void view.cancel().then((done) => {
+          if (done) onBack();
+        });
+      }}
+      primaryDisabled={view.cancelReason.trim() === ''}
+      primaryHint={tsales('sales.quote.cancelHint')}
+      busy={view.runner.busy}
+      errorCode={view.runner.errorCode}
+      onClearError={view.runner.clearError}
+      testID={testID}
+    >
+      {view.quote === null ? null : (
+        <Text style={styles.facts}>
+          {`${view.quote.quoteNumber} · ${view.quote.customerName}\n${formatMoney(view.quote.total)}`}
+        </Text>
+      )}
+      <View style={styles.reason}>
+        <TextInput
+          label={tsales('sales.quote.cancelReason')}
+          value={view.cancelReason}
+          onChangeText={view.setCancelReason}
+          multiline
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  tools: { marginBottom: space.sm, gap: space.sm },
+  list: { flex: 1, marginHorizontal: -space.lg },
+  listContent: { paddingHorizontal: space.lg, paddingBottom: space.lg },
+  buyer: { ...type.heading, color: color.text },
+  facts: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  note: { ...type.body, color: color.text, marginTop: space.md },
+  reason: { marginTop: space.md, marginBottom: space.sm },
+  quoteActions: {
+    marginTop: space['2xl'],
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  cancelled: {
+    marginTop: space.md,
+    padding: space.md,
+    gap: space.xs,
+    borderRadius: 8,
+    backgroundColor: color.dangerBg,
+  },
+  cancelledTitle: { ...type.body, color: color.onDangerBg, fontWeight: '600' },
+  cancelledReason: { ...type.bodySm, color: color.onDangerBg },
+});

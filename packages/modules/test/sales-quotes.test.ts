@@ -233,6 +233,7 @@ describe('Penawaran', () => {
     const h = await harness(303);
     const s = await shop(h);
     const written = await writeQuote(h, s, h.cashierId, { days: 3 });
+    const unsold = await writeQuote(h, s, h.cashierId, { days: 3 });
     h.advance(DAY_MS);
     await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
     // At the list now: 760.000 + 150.000.
@@ -248,12 +249,23 @@ describe('Penawaran', () => {
     // Past its last day the quote lends nothing: the server judges the sale at the list.
     h.advance(3 * DAY_MS);
     await expectRefused(
-      sell(h, s, written.quoteId, 850_000),
+      sell(h, s, unsold.quoteId, 850_000),
       'VALIDATION_FAILED',
       'sales.refusal.wrongPrice',
     );
     // The cart lets go of a quote past its last day, and sells at the list.
     expect((await sell(h, s, null, 910_000)).total).toBe(910_000);
+  });
+
+  test('a quote is sold once: a second sale from it is at the list', async () => {
+    const h = await harness(308);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId);
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    expect((await sell(h, s, written.quoteId, 850_000)).total).toBe(850_000);
+    // The quote's prices went with its sale: the same goods again cost the list, 760.000 + 150.000.
+    await expectRefused(sell(h, s, written.quoteId, 850_000), 'VALIDATION_FAILED');
+    expect((await sell(h, s, written.quoteId, 910_000)).total).toBe(910_000);
   });
 
   test('a withdrawn quote lends nothing, and is withdrawn once', async () => {

@@ -1,0 +1,261 @@
+// "Pesanan", shared by the phone and the PC: the store's quotes, the open ones first, searched by
+// number, buyer or item; one opened shows its lines and what became of it, prints or goes to the
+// buyer by WhatsApp, is taken into the cart to be sold, or is withdrawn. Screens only draw it.
+import { formatDate, formatMoney } from '@bolusi/i18n';
+import { storeDayBounds } from '@bolusi/schemas';
+import { useEffect, useState } from 'react';
+
+import {
+  useActionRunner,
+  useDoneNote,
+  useShopSynonyms,
+  type ActionRunner,
+  type DocumentPrinter,
+  type QueryState,
+  type ReceiptPrinter,
+} from '../screen-kit/index.js';
+import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
+import { whatsAppNumber } from '../shared/whatsapp.js';
+import { DAY_MS, MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
+import { tsales, type SalesKey } from './i18n.js';
+import { quoteDocument, quoteMessage, type QuotePaper } from './quote-document.js';
+import type { QuoteDetail, QuoteRow, QuoteStatus } from './quotes.js';
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
+
+/** The list's filter: what still waits for the buyer, what was sold, or everything. */
+export type QuoteFilter = 'active' | 'sold' | 'all';
+
+export const QUOTE_FILTERS: readonly QuoteFilter[] = ['active', 'sold', 'all'];
+
+function inFilter(row: QuoteRow, filter: QuoteFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'sold') return row.status === 'sold';
+  return row.status === 'open' || row.status === 'agreed';
+}
+
+/** How quotes are searched: number, buyer, item names are not on the row, amount. */
+export const QUOTE_ROWS: RowsHow<QuoteRow, object> = {
+  id: (row) => row.id,
+  document: (row) => ({
+    text: [row.customerName, row.writtenByName ?? ''],
+    numbers: [String(row.total), row.customerPhone ?? ''],
+    codes: [row.quoteNumber, row.saleNumber ?? ''],
+  }),
+  value: (row, column) => (column === 'total' ? row.total : row.writtenAt),
+};
+
+export interface Quotes {
+  readonly query: QueryState<readonly QuoteRow[]>;
+  readonly filter: QuoteFilter;
+  readonly setFilter: (filter: QuoteFilter) => void;
+  /** How many each filter holds, for its chip. */
+  readonly counts: Readonly<Record<QuoteFilter, number>>;
+  readonly search: string;
+  readonly setSearch: (text: string) => void;
+  /** The filter's rows, newest first, or best match first while a search is typed. */
+  readonly rows: readonly QuoteRow[];
+  /** The filter's rows, unsearched: the PC table searches and sorts them itself. */
+  readonly inFilter: readonly QuoteRow[];
+  readonly retry: () => void;
+}
+
+export function useQuotes(now: () => number): Quotes {
+  const [nonce, setNonce] = useState(0);
+  const [filter, setFilter] = useState<QuoteFilter>('active');
+  const [search, setSearch] = useState('');
+  const synonyms = useShopSynonyms();
+  const query = useSalesQuery(
+    async (rt) => (await rt.query('quotes', { now: now() })).rows,
+    `quotes:${String(nonce)}`,
+  );
+  const all = query.status === 'ready' ? query.data : [];
+  const filtered = all.filter((row) => inFilter(row, filter));
+  return {
+    query,
+    filter,
+    setFilter,
+    counts: {
+      active: all.filter((row) => inFilter(row, 'active')).length,
+      sold: all.filter((row) => inFilter(row, 'sold')).length,
+      all: all.length,
+    },
+    search,
+    setSearch,
+    inFilter: filtered,
+    rows: viewRows(filtered, everyRow(tableView({}, { text: search })), QUOTE_ROWS, synonyms).rows,
+    retry: () => setNonce((n) => n + 1),
+  };
+}
+
+export function quoteFilterLabel(filter: QuoteFilter): string {
+  return tsales(`sales.quotes.filter.${filter}` as SalesKey);
+}
+
+/** What became of a quote, in a word. */
+export function quoteStatusLabel(status: QuoteStatus): string {
+  return tsales(`sales.quote.status.${status}` as SalesKey);
+}
+
+/** The one sign a listed quote carries: past its last day, or withdrawn. */
+export function quoteFlag(
+  status: QuoteStatus,
+): { readonly text: string; readonly tone: 'warning' | 'danger' } | null {
+  if (status === 'expired') return { text: quoteStatusLabel(status), tone: 'warning' };
+  if (status === 'cancelled') return { text: quoteStatusLabel(status), tone: 'danger' };
+  return null;
+}
+
+/** A row's second line: how many pieces, and until when its prices hold or what became of it. */
+export function quoteRowDetail(row: QuoteRow): string {
+  return [
+    tsales('sales.history.pieces', { count: row.pieces }),
+    row.status === 'sold' && row.saleNumber !== null
+      ? row.saleNumber
+      : tsales('sales.quote.validUntil', { date: formatDate(row.validUntil) }),
+  ].join(' · ');
+}
+
+/** The validity choices the save step offers, in days. */
+export const QUOTE_DAY_CHOICES = [3, 7, 14, 30] as const;
+
+/** The end of the store day `days` from now: a quote holds through its last day. */
+export function quoteValidUntil(now: number, days: number): number {
+  return storeDayBounds(now + days * DAY_MS).end - 1;
+}
+
+export interface QuoteView {
+  readonly query: QueryState<QuoteDetail | null>;
+  readonly quote: QuoteDetail | null;
+  readonly retry: () => void;
+  /** The cart may take it to be sold: it still holds and nothing was sold from it. */
+  readonly canSell: boolean;
+  readonly canCancel: boolean;
+  readonly canPrint: boolean;
+  readonly printing: boolean;
+  readonly print: () => void;
+  /** The message for the buyer and their WhatsApp number. Null until read. */
+  readonly message: { readonly text: string; readonly number: string | null } | null;
+  /** Why the last print did not go out. */
+  readonly problem: string | null;
+  /** What was done, where no toast can say it. */
+  readonly note: string | null;
+  readonly say: (note: string) => void;
+  readonly cancelReason: string;
+  readonly setCancelReason: (reason: string) => void;
+  /** "Batalkan penawaran" with the reason typed. */
+  readonly cancel: () => Promise<boolean>;
+  readonly runner: ActionRunner;
+}
+
+export function useQuoteView(
+  quoteId: string | null,
+  now: () => number,
+  printer: ReceiptPrinter | null,
+  documents: DocumentPrinter | null,
+): QuoteView {
+  const runtime = useSalesRuntime();
+  const runner = useActionRunner();
+  const [nonce, setNonce] = useState(0);
+  const query = useSalesQuery(
+    async (rt): Promise<QuoteDetail | null> =>
+      quoteId === null
+        ? null
+        : ((await rt.query('quote', { quoteId, now: now() })).rows[0] ?? null),
+    `quote:${quoteId ?? ''}:${String(nonce)}`,
+  );
+  const quote = query.status === 'ready' ? query.data : null;
+  const [storeName, setStoreName] = useState('');
+  useEffect(() => {
+    let live = true;
+    void printer?.storeName().then((name) => {
+      if (live) setStoreName(name);
+    });
+    return () => {
+      live = false;
+    };
+  }, [printer]);
+  const [printing, setPrinting] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const { note, say } = useDoneNote();
+  const paper: QuotePaper | null = quote;
+  const live = quote !== null && (quote.status === 'open' || quote.status === 'agreed');
+  return {
+    query,
+    quote,
+    retry: () => setNonce((n) => n + 1),
+    canSell: live && runtime.hasPermission(SALES_PERMISSION.sell),
+    canCancel: live && runtime.hasPermission(SALES_PERMISSION.sell),
+    canPrint: documents !== null,
+    printing,
+    print: () => {
+      if (paper === null || documents === null || printing) return;
+      setPrinting(true);
+      setProblem(null);
+      documents
+        .print((header) => quoteDocument(paper, header))
+        .then(
+          (result) => {
+            if (result.kind === 'problem') setProblem(result.message);
+            else if (result.kind !== 'cancelled') say(tsales('sales.quote.printed'));
+          },
+          () => setProblem(tsales('sales.quote.printFailed')),
+        )
+        .finally(() => setPrinting(false));
+    },
+    message:
+      paper === null
+        ? null
+        : { text: quoteMessage(paper, storeName), number: whatsAppNumber(paper.customerPhone) },
+    problem,
+    note,
+    say,
+    cancelReason,
+    setCancelReason: (reason) => setCancelReason(reason.slice(0, MAX_DISCOUNT_REASON)),
+    cancel: async () => {
+      if (quote === null || cancelReason.trim() === '') return false;
+      const done = await runner.run(() =>
+        runtime.run('cancelQuote', { quoteId: quote.id, reason: cancelReason.trim() }),
+      );
+      if (done === undefined) return false;
+      setCancelReason('');
+      say(tsales('sales.quote.cancelledToast', { number: quote.quoteNumber }));
+      return true;
+    },
+    runner,
+  };
+}
+
+/** The quote's total and its last day, for the line under its title. */
+export function quoteSummary(quote: Pick<QuoteRow, 'total' | 'validUntil'>): string {
+  return tsales('sales.quote.summary', {
+    amount: formatMoney(quote.total),
+    date: formatDate(quote.validUntil),
+  });
+}
+
+/**
+ * The line over a cart made from a quote: its prices still hold until its last day, or no longer
+ * (past it, withdrawn, sold once already) and the cart is at the list.
+ */
+export function quoteCartLine(quote: {
+  readonly detail: QuoteDetail | null;
+  readonly holds: boolean;
+}): { readonly message: string; readonly variant: 'info' | 'warning' } | null {
+  const detail = quote.detail;
+  if (detail === null) return null;
+  const from = tsales('sales.quote.from', { number: detail.quoteNumber });
+  if (quote.holds) {
+    return {
+      message: `${from}. ${tsales('sales.quote.holdsUntil', { date: formatDate(detail.validUntil) })}`,
+      variant: 'info',
+    };
+  }
+  const why =
+    detail.cancelledAt !== null
+      ? 'sales.quote.withdrawn'
+      : detail.saleId !== null
+        ? 'sales.quote.soldAlready'
+        : 'sales.quote.lapsed';
+  return { message: `${from}. ${tsales(why)}`, variant: 'warning' };
+}

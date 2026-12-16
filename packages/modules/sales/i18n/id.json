@@ -472,7 +472,8 @@
     "cancelTitle": "Penjualan {total} dibatalkan",
     "cancelTitleOf": "Penjualan {number} dibatalkan",
     "pendingRow": "Diskon, menunggu persetujuan",
-    "ifApproved": "{amount} jika disetujui"
+    "ifApproved": "{amount} jika disetujui",
+    "quoted": "Diskon dari penawaran."
   },
   "cancel": {
     "title": "Batalkan penjualan",
@@ -736,5 +737,73 @@
     "saleNamed": "Penjualan {number} · {name} · {amount}",
     "deposit": "Titipan pelanggan",
     "depositNamed": "Titipan {name}"
+  },
+  "quote": {
+    "save": "Simpan penawaran",
+    "saveHint": "Harga dan diskon di keranjang berlaku untuk pelanggan ini sampai tanggal yang dipilih.",
+    "validFor": "Berlaku",
+    "days": "{count} hari",
+    "validUntil": "Berlaku sampai {date}",
+    "note": "Catatan untuk pembeli",
+    "notePlaceholder": "Contoh: ongkir dihitung terpisah",
+    "needsCustomer": "Pilih pelanggan dulu untuk menyimpan penawaran.",
+    "saved": "Penawaran tersimpan",
+    "savedSummary": "{number} · {amount}",
+    "savedFor": "Untuk {name}, berlaku sampai {date}.",
+    "print": "Cetak penawaran",
+    "printed": "Penawaran dicetak.",
+    "printFailed": "Penawaran tidak tercetak. Coba lagi.",
+    "send": "Kirim penawaran",
+    "new": "Penjualan baru",
+    "from": "Dari penawaran {number}",
+    "holdsUntil": "Harga penawaran berlaku sampai {date}.",
+    "lapsed": "Penawaran sudah lewat masa berlakunya. Harga mengikuti daftar harga.",
+    "withdrawn": "Penawaran sudah dibatalkan. Harga mengikuti daftar harga.",
+    "soldAlready": "Penawaran ini sudah dijadikan penjualan. Harga mengikuti daftar harga.",
+    "detach": "Lepas penawaran",
+    "sell": "Jadikan penjualan",
+    "cantTake": "Selesaikan pembayaran yang berjalan dulu, lalu buka penawaran ini lagi.",
+    "cancel": "Batalkan penawaran",
+    "cancelHint": "Tulis alasannya dulu.",
+    "cancelReason": "Alasan",
+    "cancelledToast": "Penawaran {number} dibatalkan.",
+    "cancelledBy": "Dibatalkan {name}",
+    "writtenBy": "Dibuat {name}, {date}",
+    "written": "Dibuat {date}",
+    "soldAs": "Terjual sebagai {number}",
+    "items": "Barang",
+    "status": {
+      "open": "Menunggu",
+      "agreed": "Disetujui",
+      "sold": "Terjual",
+      "expired": "Lewat",
+      "cancelled": "Dibatalkan"
+    },
+    "paperTitle": "PENAWARAN HARGA",
+    "paperValid": "Berlaku sampai",
+    "jobName": "Penawaran {number}",
+    "messageTitle": "Penawaran {number} dari {store}",
+    "summary": "{amount} · berlaku sampai {date}",
+    "copied": "Penawaran disalin. Tempel di WhatsApp pelanggan."
+  },
+  "quotes": {
+    "title": "Pesanan",
+    "search": "Cari penawaran",
+    "filter": {
+      "active": "Berjalan",
+      "sold": "Terjual",
+      "all": "Semua"
+    },
+    "none": "Belum ada penawaran.",
+    "noneHint": "Di Jual, pilih pelanggan dan barangnya, lalu tekan Simpan penawaran.",
+    "noMatches": "Tidak ada penawaran yang cocok.",
+    "col": {
+      "number": "No. penawaran",
+      "customer": "Pelanggan",
+      "pieces": "Jumlah",
+      "validUntil": "Berlaku sampai",
+      "status": "Status",
+      "total": "Total"
+    }
   }
 }

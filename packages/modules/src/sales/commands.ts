@@ -369,6 +369,9 @@ async function priceSale(
     readonly discount: SaleDiscount | null;
     readonly pakets: z.output<typeof zCartPakets>;
     readonly quoteId: string | null;
+    /** The sale's id where already known (a QR's checkout, a minted cart). */
+    readonly saleId?: string | null;
+    readonly checkoutId?: string | null;
   },
   ctx: CommandContext,
 ): Promise<PricedSale> {
@@ -388,14 +391,15 @@ async function priceSale(
       row.prices.find((price) => price.categoryId === categoryId)?.price ?? null,
     ]),
   );
-  // A quote's prices stand over the list for its items until it is withdrawn; past its last day
-  // the sale's rule judges it at the list again.
+  // A quote's prices stand over the list for its items until it is withdrawn or sold once; past its
+  // last day the sale's rule judges it at the list again.
   if (input.quoteId !== null) {
     const quote = (await ctx.query(quoteQuery, { quoteId: input.quoteId, now: 0 })).rows[0];
     if (quote === undefined || quote.customerId !== input.customerId) {
       throw invalid('quoteId', 'not a quote of this customer here');
     }
-    if (quote.cancelledAt === null) {
+    const thisSale = input.checkoutId ?? input.saleId ?? null;
+    if (quote.cancelledAt === null && (quote.saleId === null || quote.saleId === thisSale)) {
       for (const line of quote.lines) {
         if (prices.has(line.itemId)) prices.set(line.itemId, line.unitPrice);
       }
