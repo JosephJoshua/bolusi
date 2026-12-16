@@ -890,23 +890,26 @@ export async function importMatchesHandler(
   _input: z.output<typeof importMatchesInput>,
   qctx: Qctx,
 ): Promise<QueryPage<ImportMatchRow>> {
-  const here = qctx.db
-    .selectFrom('inventoryMovements as m')
-    .select('m.itemId')
-    .where('m.tenantId', '=', qctx.tenantId)
-    .where('m.storeId', '=', qctx.storeId)
-    .distinct();
   const rows = await qctx.db
     .selectFrom('inventoryItems as p')
-    .leftJoin(here.as('h'), 'h.itemId', 'p.id')
-    .select([
+    .select((eb) => [
       'p.id',
       'p.name',
       'p.barcode',
       'p.productId',
       'p.categoryId',
       'p.fieldValues',
-      'h.itemId as movedId',
+      // One index lookup per part: whether it ever moved in this store.
+      eb
+        .exists(
+          eb
+            .selectFrom('inventoryMovements as m')
+            .select('m.id')
+            .where('m.storeId', '=', qctx.storeId)
+            .whereRef('m.itemId', '=', 'p.id')
+            .where('m.tenantId', '=', qctx.tenantId),
+        )
+        .as('moved'),
     ])
     .where('p.tenantId', '=', qctx.tenantId)
     .orderBy('p.id')
@@ -919,7 +922,7 @@ export async function importMatchesHandler(
       productId: row.productId,
       categoryId: row.categoryId,
       values: parseValues(row.fieldValues),
-      stockedHere: row.movedId !== null,
+      stockedHere: Boolean(row.moved),
     })),
     nextCursor: null,
   };
