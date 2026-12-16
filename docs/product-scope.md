@@ -1003,9 +1003,16 @@ with BPJS and PPh 21 comes later and builds on these records.
   recorded on another store's servisan to break or hijack the link.
 - The page (`<site>/c/<code>`, served by our server from `apps/web`) shows the
   status and its history, the phone model, Total, paid and Sisa, price changes
-  waiting for the customer's yes (read only; they answer the store on WhatsApp),
-  the warranty (its end date after pickup) and the store's name, address and
+  waiting for the customer's yes, the warranty (its end date after pickup) and the store's name, address and
   contact. No photos, customer details, notes or staff names.
+- The customer agrees to or declines a price rise on the page (Joseph
+  2026-12-16): "Setuju" / "Tidak setuju", asked once more, shown with the new
+  total. Whoever holds the link may answer, as the slip is the credential. The
+  server records it as the store would, signed by the business's system device
+  and judged by the change's own rule; the servisan's history names the
+  customer, and whoever asked for the change and the technician get a push.
+  Only a rise on an open servisan that is no warranty claim is answered there; a
+  lower price or a claim's charge stays the store's call and is shown apart.
 - The page closes 30 days after the longest warranty ends (or 30 days after
   pickup when there is none). Lookups are rate limited per IP and never indexed.
 - Slips: dot-matrix strikes both sheets, so the QR is on every copy. It sits at

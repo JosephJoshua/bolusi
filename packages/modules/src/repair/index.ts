@@ -48,8 +48,11 @@ export { deviceCode, formatTicketNumber, ticketCounter } from './ticket-number.j
 export { whatsAppNumber } from '../shared/whatsapp.js';
 export * from './status-link.js';
 export {
+  customerAnswersPrice,
+  customerPriceAnswer,
   readCustomerStatus,
   statusPageEndsAt,
+  type CustomerPriceAnswer,
   type CustomerStatusRead,
 } from './customer-status.js';
 export type {

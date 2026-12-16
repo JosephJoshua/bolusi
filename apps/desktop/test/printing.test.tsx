@@ -288,7 +288,8 @@ describe('printing on the counter PC', () => {
 describe('barcode labels', () => {
   it('go to the label printer as TSPL, never to the slip printer', async () => {
     const printers = fakePrinters({ chosen: 'EPSON LX-310' });
-    const labels = labelPrinting(printers)!;
+    const labels = labelPrinting(printers);
+    if (labels.kind !== 'roll') throw new Error('the desktop app prints labels on its roll');
     expect(await labels.chosen()).toBeNull();
     await labels.choose('Xprinter XP-365B');
     expect(await labels.chosen()).toBe('Xprinter XP-365B');
@@ -297,6 +298,10 @@ describe('barcode labels', () => {
     expect(new TextDecoder().decode(bytes)).toBe('SIZE 40 mm,30 mm\r\n');
     expect(jobName).toBe('Label barcode');
     expect(printers.printRaw).not.toHaveBeenCalled();
+  });
+
+  it('print on A4 sheets through the print dialog where there is no app bridge (a browser)', () => {
+    expect(labelPrinting(undefined).kind).toBe('sheet');
   });
 });
 

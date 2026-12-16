@@ -23,6 +23,10 @@
     "title": "Sparepart sudah datang",
     "body": "Sparepart untuk servisan Anda sudah datang. Ketuk untuk melihat."
   },
+  "price": {
+    "title": "Pelanggan menjawab perubahan harga",
+    "body": "Pelanggan sudah menjawab perubahan harga servisan. Ketuk untuk melihat."
+  },
   "permission": {
     "title": "Aktifkan notifikasi?",
     "message": "Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.",
