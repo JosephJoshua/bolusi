@@ -99,6 +99,9 @@ export interface SalePageProps {
   readonly sellTo?: SellTo | null | undefined;
 }
 
+/** Header buttons show their words once the window leaves the search its room. */
+const WORDS_FROM_1360 = 'max-[1359px]:[&>span]:hidden';
+
 export function SalePage({
   place,
   keeping,
@@ -194,41 +197,49 @@ export function SalePage({
             clearLabel={t('core.action.clearSearch')}
             shortcut="/"
             autoFocus
-            className="w-full min-w-[260px] max-w-[520px]"
+            className="w-full min-w-[220px] max-w-[520px]"
             testId={`${testId}.search`}
           />
           {sale.paketList.length > 0 ? (
-            // An icon with its name as the tooltip: the bar keeps room for the search at 1024.
-            <span className="ml-3 shrink-0">
-              <IconButton
-                icon={Gift}
-                label={tsales('sales.paket.open')}
-                onClick={() => setPickingPaket(true)}
-                data-testid={`${testId}.paketsOpen`}
-              />
-            </span>
+            // Named in words: a gift alone does not say Paket. Only a narrow window keeps the
+            // icon alone, with the words as its name and tooltip, so the search keeps its room.
+            <Button
+              label={tsales('sales.paket.open')}
+              icon={Gift}
+              variant="secondary"
+              onClick={() => setPickingPaket(true)}
+              className={`ml-3 shrink-0 ${WORDS_FROM_1360}`}
+              title={tsales('sales.paket.open')}
+              aria-label={tsales('sales.paket.open')}
+              data-testid={`${testId}.paketsOpen`}
+            />
           ) : null}
           {fill.available ? (
-            // An icon with its name as the tooltip, like Paket: the search keeps its room.
-            <span className="ml-3 shrink-0">
-              <IconButton
-                icon={MessageSquareText}
-                label={tsales('sales.order.open')}
-                onClick={() => setReadingOrder(true)}
-                data-testid={`${testId}.orderOpen`}
-              />
-            </span>
+            // Named in words like Paket.
+            <Button
+              label={tsales('sales.order.open')}
+              icon={MessageSquareText}
+              variant="secondary"
+              onClick={() => setReadingOrder(true)}
+              className={`ml-3 shrink-0 ${WORDS_FROM_1360}`}
+              title={tsales('sales.order.open')}
+              aria-label={tsales('sales.order.open')}
+              data-testid={`${testId}.orderOpen`}
+            />
           ) : null}
           {otherCarts === null ? null : (
             // Paid and held carts open the same list: one button, so the bar never squeezes the search.
-            // Below 1280 the words leave and the count stays, with the words as its name and tooltip.
+            // Its count tells it apart, so its words are the first to leave: below 1600 the count
+            // stays, with the words as its name and tooltip.
             <Button
               label={otherCarts.label}
               icon={sale.paidCarts.length > 0 ? QrCode : PauseCircle}
               variant="secondary"
               onClick={() => setViewingHeld(true)}
-              className="ml-3 shrink-0 max-xl:[&>span]:hidden"
-              trailing={<b className="tabular font-semibold xl:hidden">{otherCarts.count}</b>}
+              className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden"
+              trailing={
+                <b className="tabular font-semibold min-[1600px]:hidden">{otherCarts.count}</b>
+              }
               title={otherCarts.label}
               aria-label={otherCarts.label}
               data-testid={`${testId}.heldOpen`}
