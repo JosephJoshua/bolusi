@@ -1163,14 +1163,6 @@ export interface RepairTicketPhotos {
   ticketId: string;
 }
 
-export interface RepairTicketWaiting {
-  setBy: string;
-  since: number;
-  storeId: string;
-  tenantId: string;
-  ticketId: string | null;
-}
-
 export interface RepairTickets {
   cancelFee: number | null;
   cancelledAt: number | null;
@@ -1209,6 +1201,14 @@ export interface RepairTickets {
   tenantId: string;
   ticketNumber: string;
   updatedAt: number;
+}
+
+export interface RepairTicketWaiting {
+  setBy: string;
+  since: number;
+  storeId: string;
+  tenantId: string;
+  ticketId: string | null;
 }
 
 export interface RolesDirectory {
@@ -1638,8 +1638,8 @@ export interface DB {
   repairStoreUncollected: RepairStoreUncollected;
   repairTicketEvents: RepairTicketEvents;
   repairTicketPhotos: RepairTicketPhotos;
-  repairTicketWaiting: RepairTicketWaiting;
   repairTickets: RepairTickets;
+  repairTicketWaiting: RepairTicketWaiting;
   rolesDirectory: RolesDirectory;
   salesCashRounding: SalesCashRounding;
   salesCategoryBonLimits: SalesCategoryBonLimits;
