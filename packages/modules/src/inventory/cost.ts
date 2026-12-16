@@ -13,7 +13,9 @@
 // The fold keeps what the stock is worth in whole rupiah, exactly, beside how many pieces it holds
 // (owner decision 2026-12-10: totals match the bill to the rupiah). A priced receipt adds what it
 // cost in all (`totalCost`, or its price a piece times its pieces); with nothing (or less than
-// nothing) on hand, or no average yet, its price becomes the average. Pieces leave and come back at
+// nothing) on hand, or no average yet, its price becomes the average; pieces sold or used below
+// zero then cost that price, and what it differs from the average they left at is `repriced`
+// (Laba rugi counts it, so Neraca and Laba rugi still agree). Pieces leave and come back at
 // the average, and the last ones out take what is left, so 3 parts bought for Rp 2.660.000 leave as
 // 886.667 + 886.667 + 886.666. Only a priced receipt moves the average: the worth over the pieces,
 // rounded half up. A receipt with no price yet adds stock at the average, and says so: the
@@ -78,6 +80,12 @@ export interface CostFold {
    * have held a take another phone made before it.
    */
   readonly counts: ReadonlyMap<string, number>;
+  /**
+   * Priced receipts that came in with the stock at or below zero, by id: what the pieces that had
+   * left below zero cost at this price, less what they left at (negative when they cost more). Those
+   * pieces were counted at the average when they left; the receipt finally says what they cost.
+   */
+  readonly repriced: ReadonlyMap<string, number>;
 }
 
 /** total ÷ pieces in whole rupiah, half up, in integers. */
@@ -133,6 +141,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
   const moved = new Map<string, number | null>();
   const worth = new Map<string, number>();
   const counts = new Map<string, number>();
+  const repriced = new Map<string, number>();
   /**
    * The worth `pieces` more (or, below zero, fewer) pieces add at the average, out of `onHand`.
    * The last pieces out take all the worth that is left, so nothing is lost to rounding.
@@ -218,6 +227,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
                 ? after * movement.unitCost
                 : shareOf(cost, after, movement.qty);
           moved.set(movement.id, now - value);
+          if (onHand <= 0 && now - value !== cost) repriced.set(movement.id, now - value - cost);
           value = now;
           average = movement.unitCost;
         } else {
@@ -237,7 +247,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
     at.set(movement.id, average);
     worth.set(movement.id, value);
   }
-  return { average, value, unpriced, at, moved, worth, counts };
+  return { average, value, unpriced, at, moved, worth, counts, repriced };
 }
 
 /**

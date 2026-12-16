@@ -58,7 +58,7 @@ export interface ProfitPart {
   /** Rupiah: income positive, costs and losses negative. */
   readonly amount: number;
   /** A part used, sold or counted; parts lost or found on the way; a supplier's credit. */
-  readonly kind: 'used' | 'sold' | 'counted' | 'lost' | 'found' | 'credit' | 'shipped';
+  readonly kind: 'used' | 'sold' | 'counted' | 'repriced' | 'lost' | 'found' | 'credit' | 'shipped';
   /** The movement's, settlement's or credit's id. */
   readonly id: string;
   readonly at: number;
@@ -410,7 +410,7 @@ export async function storeProfits(
             );
       add(storeId, 'parts', stock.used);
       add(storeId, 'goods', stock.sold);
-      add(storeId, 'stock', stock.counted);
+      add(storeId, 'stock', stock.counted + stock.repriced);
       unpriced(storeId, itemId, stock.unpriced);
     }
   }

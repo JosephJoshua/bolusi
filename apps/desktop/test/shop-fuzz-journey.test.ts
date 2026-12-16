@@ -1928,8 +1928,12 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const toGudang = flows['flow.gudang'] ?? 0;
   const ownerFlows = (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0) + toGudang;
   const breakdown = JSON.stringify({ profit: rowsOf(profit), assets, debts, flows }, null, 1);
-  expect(
+  // Neraca moves by exactly Laba rugi and the owner's money: for the business as one, and for the
+  // store and the Gudang each on its own. All three are read before any is judged, so a gap shows
+  // where it sits.
+  const books: { who: string; equity: number; fromProfit: number; breakdown: string }[] = [
     {
+      who: 'all',
       equity,
       fromProfit:
         netProfit +
@@ -1938,9 +1942,46 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         openingStock +
         gudangOpening +
         openingBooks,
+      breakdown,
     },
-    `${why}\n${breakdown}`,
-  ).toEqual({ equity, fromProfit: equity });
+  ];
+  // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
+  // by its harga kirim margins and losses, less what it was paid (the owner's).
+  for (const [who, storeId, opening, fromOwner] of [
+    ['store', lane.storeId, openingStock + openingBooks, null],
+    ['gudang', gudangId, gudangOpening, toGudang],
+  ] as const) {
+    const own = await report('balance', storeId);
+    const ownEquity = own.find((table) => table.id === 'equity')!.total!.cells[0]!.value;
+    const ownProfitTable = (await report('profit', storeId)).find((table) => table.id === 'profit');
+    const ownProfit = ownProfitTable?.total?.cells[0]?.value ?? 0;
+    const ownFlows = rowsOf((await report('cashflow', storeId))[0]);
+    const moved =
+      fromOwner ??
+      (ownFlows['flow.ownerIn'] ?? 0) +
+        (ownFlows['flow.ownerOut'] ?? 0) +
+        (ownFlows['flow.started'] ?? 0);
+    books.push({
+      who,
+      equity: ownEquity,
+      fromProfit: ownProfit + moved + opening,
+      breakdown: JSON.stringify(
+        {
+          assets: rowsOf(own.find((table) => table.id === 'assets')),
+          debts: rowsOf(own.find((table) => table.id === 'debts')),
+          profit: rowsOf(ownProfitTable),
+          ownFlows,
+        },
+        null,
+        1,
+      ),
+    });
+  }
+  const off = books.filter((book) => book.equity !== book.fromProfit);
+  expect(
+    off.map(({ who, equity: at, fromProfit }) => ({ who, equity: at, fromProfit })),
+    `${why}\n${books.map((book) => `${book.who}: ${book.breakdown}`).join('\n')}`,
+  ).toEqual([]);
   // As one business, the store and its Gudang owe each other nothing.
   expect({ owed: assets['asset.gudang'] ?? 0, owes: debts['debt.gudang'] ?? 0 }, breakdown).toEqual(
     {
@@ -1948,36 +1989,6 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       owes: 0,
     },
   );
-  // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
-  // by its harga kirim margins and losses, less what it was paid (the owner's).
-  for (const [storeId, opening, fromOwner] of [
-    [lane.storeId, openingStock + openingBooks, null],
-    [gudangId, gudangOpening, toGudang],
-  ] as const) {
-    const own = await report('balance', storeId);
-    const ownEquity = own.find((table) => table.id === 'equity')!.total!.cells[0]!.value;
-    const ownProfit =
-      (await report('profit', storeId)).find((table) => table.id === 'profit')?.total?.cells[0]
-        ?.value ?? 0;
-    const ownFlows = rowsOf((await report('cashflow', storeId))[0]);
-    const moved =
-      fromOwner ??
-      (ownFlows['flow.ownerIn'] ?? 0) +
-        (ownFlows['flow.ownerOut'] ?? 0) +
-        (ownFlows['flow.started'] ?? 0);
-    const ownBreakdown = JSON.stringify(
-      { storeId, assets: rowsOf(own.find((table) => table.id === 'assets')), ownProfit, ownFlows },
-      null,
-      1,
-    );
-    expect(
-      { equity: ownEquity, fromProfit: ownProfit + moved + opening },
-      `${why}\n${ownBreakdown}`,
-    ).toEqual({
-      equity: ownEquity,
-      fromProfit: ownEquity,
-    });
-  }
   // Arus kas ends at the money Neraca holds, and that is the drawer and the bank.
   expect(flowTable.total?.cells[0]?.value, breakdown).toBe(assets['asset.money']);
   expect(assets['asset.money'], breakdown).toBe(cash + inBank + inQris);
