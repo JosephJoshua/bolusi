@@ -57,6 +57,6 @@ test('an owner imports what was owed before Bolusi and cancels a mistake', async
   const owed = page.getByTestId('sales.customers.page.owed').first();
   await expect(owed).toContainText('Bon sebelum Bolusi');
   await expect(owed).toContainText('Rp\u00a0400.000');
-  await expect(owed).toContainText('Jatuh tempo 20/12/2026');
+  await expect(owed).toContainText(/Jatuh tempo 20\s?Des/);
   await shoot(page, 'customer-page');
 });

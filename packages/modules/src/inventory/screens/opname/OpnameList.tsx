@@ -3,7 +3,7 @@
  * approval) on top, then the past ones. Each row says what it counts, how far it got and its stage.
  * Whoever runs opnames starts the next one here, when none is open.
  */
-import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDay, t, translateErrorCode } from '@bolusi/i18n';
 import { AppShell, Button, List, type ListState } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
@@ -153,7 +153,7 @@ const OpnameListRow = memo(function OpnameListRow({
 }: OpnameListRowProps): React.JSX.Element {
   const chip = stageChip(row.stage);
   const scope = opnameScopeText(row, categories);
-  const meta = `${row.opnameNumber} · ${formatDate(row.startedAt)}`;
+  const meta = `${row.opnameNumber} · ${formatDay(row.startedAt)}`;
   return (
     <RecordRow
       title={scope}

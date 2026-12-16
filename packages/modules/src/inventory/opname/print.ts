@@ -3,12 +3,12 @@
 // never prints what the store should have. Typed back in later, its counts are judged against stock
 // when it was printed.
 import type { PrintBlock, PrintColumn, PrintDocument, PrintHeader } from '@bolusi/core';
-import { formatDateTime } from '@bolusi/i18n';
 
 import { ti } from '../i18n.js';
 import type { CategoryRow } from '../queries.js';
 import type { OpnameRow, OpnameSheetLine } from './queries.js';
 import { opnameScopeText, sheetGroups } from './view.js';
+import { paperDateTime } from '../../screen-kit/paper-dates.js';
 
 export function opnameSheetDocument(
   header: PrintHeader,
@@ -45,7 +45,7 @@ export function opnameSheetDocument(
     title: ti('inventory.opname.paper.docTitle'),
     reference: opname.opnameNumber,
     meta: [
-      ti('inventory.opname.paper.printed', { date: formatDateTime(printed.at), name: printed.by }),
+      ti('inventory.opname.paper.printed', { date: paperDateTime(printed.at), name: printed.by }),
       ti('inventory.opname.paper.scope', { scope: opnameScopeText(opname, categories) }),
     ],
     blocks: [

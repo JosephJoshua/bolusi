@@ -171,8 +171,9 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
     await attachMedia(op);
   };
   // One live search cache for the app, fed by the engine's applies (search/live-index.ts), so every
-  // runtime this composition mints searches the same warm indexes.
-  const search = new SearchIndexCache(app.invalidation);
+  // runtime this composition mints searches the same warm indexes. A first build pauses between
+  // slices on the app timer, so the screen keeps drawing while a long history is indexed.
+  const search = new SearchIndexCache(app.invalidation, systemTimer);
   // Whose own phone this is (null: a shared device); until it is read, the server decides. A phone
   // enrolled as someone's own learns it only once enrolment finishes, after this composition was
   // made, so a "shared" answer is read again for each new runtime (each person's session).

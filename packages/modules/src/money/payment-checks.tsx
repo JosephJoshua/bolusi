@@ -2,7 +2,7 @@
 // counter took by hand, for an owner to tick off against the bank statement. A payment Xendit
 // confirmed is not here, nor a cancelled one. One flagged missing stays, with who took it and who
 // flagged it, until it is found (matched) or cancelled.
-import { formatDateTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import { formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { MONEY_PERMISSION, type PaymentCheckOutcome } from './constants.js';
@@ -147,7 +147,7 @@ export function checkLine(
   const deposit = entry.kind === 'cash_moved';
   const title = customer ?? entry.documentLabel ?? (deposit ? tm(CASH_MOVE_LABEL.deposit) : method);
   const facts = [
-    joinFactsWhole(present([title === method ? null : method, formatDateTime(entry.createdAt)])),
+    joinFactsWhole(present([title === method ? null : method, formatDayTime(entry.createdAt)])),
     joinFactsWhole(
       present([
         title === entry.documentLabel ? null : entry.documentLabel,
@@ -180,7 +180,7 @@ export function checkLine(
               : tm(state === 'missing' ? 'money.checks.flaggedBy' : 'money.checks.matchedBy', {
                   name: by.replace(/ /g, '\u00a0'),
                 }),
-            entry.checkedAt === null ? null : formatDateTime(entry.checkedAt),
+            entry.checkedAt === null ? null : formatDayTime(entry.checkedAt),
           ]).join('\u00a0· '),
     state,
     answers:

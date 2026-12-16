@@ -1,6 +1,12 @@
 // Paying a supplier, shared by the phone's pay step and the PC's pay dialog: what is typed, what
 // is still missing, and how a bill's payments read. The command checks it all again.
-import { formatDate, formatMoney, keepCodeWhole, keepNumbersWhole } from '@bolusi/i18n';
+import {
+  formatDay,
+  formatDayInText,
+  formatMoney,
+  keepCodeWhole,
+  keepNumbersWhole,
+} from '@bolusi/i18n';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
 import { drawerSourceLabel } from '../../money/kas.js';
@@ -54,7 +60,7 @@ export function billStanding(
     owed: tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) }),
     late:
       billOverdue(bill, today) && bill.dueOn !== null
-        ? tp('purchasing.bill.overdue', { date: formatDate(bill.dueOn) })
+        ? tp('purchasing.bill.overdue', { date: formatDayInText(bill.dueOn) })
         : null,
   };
 }
@@ -144,7 +150,7 @@ export function billRowLines(
 }
 
 function dueTextOf(dueOn: number): string {
-  return tp('purchasing.bill.due', { date: formatDate(dueOn) });
+  return tp('purchasing.bill.due', { date: formatDayInText(dueOn) });
 }
 
 /**
@@ -183,7 +189,7 @@ export function paymentLine(payment: PaymentRow): string {
     payment.severalDrawers,
   );
   return [
-    tp('purchasing.pay.line', { date: formatDate(payment.createdAt), source }),
+    tp('purchasing.pay.line', { date: formatDay(payment.createdAt), source }),
     payment.reference === null ? null : keepNumbersWhole(payment.reference),
   ]
     .filter((part) => part !== null)

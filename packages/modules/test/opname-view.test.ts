@@ -203,7 +203,7 @@ test('a paper sheet printed today reads by its time; an older one by its date to
   initI18n({ locale: 'id' });
   const now = new Date(2026, 10, 28, 16, 0).getTime();
   expect(sheetPrintedText(new Date(2026, 10, 28, 14, 5).getTime(), now)).not.toMatch(/2026/);
-  expect(sheetPrintedText(new Date(2026, 10, 27, 14, 5).getTime(), now)).toMatch(/2026/);
+  expect(sheetPrintedText(new Date(2026, 10, 27, 14, 5).getTime(), now)).toMatch(/27\u00a0Nov/);
 });
 
 describe('an opname waiting on its approver', () => {

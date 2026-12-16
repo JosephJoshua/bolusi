@@ -1,6 +1,6 @@
 // "Diskon nota" (docs/ai.md, product-scope.md "Belanja"): the discount a supplier takes off a whole
 // nota. A bill's `charges` already holds what the nota adds to its parts, so the discount is inside
-// it; this column keeps it apart to show. Mirrors client migration 102.
+// it; this column keeps it apart to show. Mirrors client migration 103.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

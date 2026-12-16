@@ -22,7 +22,16 @@ import {
   LIST_PANE,
   listPaneGrid,
 } from '@bolusi/ui-web';
-import { Barcode, Ellipsis, FileSpreadsheet, Package, Plus, Table2, Tags } from 'lucide-react';
+import {
+  Barcode,
+  Ellipsis,
+  FileSpreadsheet,
+  Package,
+  Plus,
+  Table2,
+  Tags,
+  TriangleAlert,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -717,6 +726,10 @@ function partColumns(
             }
             data-testid={`inventory.desk.table.stock.${row.id}`}
           >
+            {/* Below zero is a mistake to look into: a warning mark, not the colour alone. */}
+            {row.onHand < 0 ? (
+              <TriangleAlert size={14} aria-hidden className="mr-1 inline align-[-2px]" />
+            ) : null}
             {stockText(row.onHand)}
           </span>
         ),

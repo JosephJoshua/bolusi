@@ -240,8 +240,11 @@ test('a PC without a webcam takes every intake photo on one paired phone, throug
       buffer: jpeg,
     });
     await expect(phone.locator('#preview')).toBeVisible();
+    const title = await phone.locator('#photo-title').textContent();
     await phone.locator('#photo-send').click();
     await expect(tiles.nth(n).locator('img')).toBeVisible();
+    // The PC can show the photo before the phone hears its send went through: wait for the next angle.
+    if (n + 1 < count) await expect(phone.locator('#photo-title')).not.toHaveText(title!);
   }
   await expect(phone.locator('#waiting')).toBeVisible();
   await expect(pc.getByTestId('desktop.handoff')).toBeHidden();
