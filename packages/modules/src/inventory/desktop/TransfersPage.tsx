@@ -466,9 +466,7 @@ function transferColumns(stores: readonly StoreChoice[], now: number): Column[] 
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <RecordNumber value={row.transferNumber} />
-          <span className="tabular text-small text-text-muted">
-            {formatDay(row.sentAt, Date.now())}
-          </span>
+          <span className="tabular text-small text-text-muted">{formatDay(row.sentAt, now)}</span>
         </span>
       ),
     },

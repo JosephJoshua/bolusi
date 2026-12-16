@@ -79,6 +79,8 @@ export interface OrderDetailProps {
   /** What the last step did ("Pesanan dipesan."), shown until dismissed. */
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
+  /** Placed just now from the order form: sending it to the supplier is the next step. */
+  readonly justPlaced?: boolean | undefined;
   /** Beside the list on a wide screen: the list is in view, so there is no back arrow. */
   readonly hideBack?: boolean | undefined;
   readonly testID?: string | undefined;
@@ -97,6 +99,7 @@ export function OrderDetail({
   onVoidReceipt,
   notice,
   onClearNotice,
+  justPlaced = false,
   hideBack = false,
   testID = 'purchasing.order',
 }: OrderDetailProps): React.JSX.Element {
@@ -127,9 +130,9 @@ export function OrderDetail({
     setDone(key);
   };
 
-  // Placed here just now: the next step is sending it to the supplier, so that leads until it is
-  // sent; receiving the goods comes after.
-  const [sendNext, setSendNext] = useState(false);
+  // Placed just now, here or from the order form: the next step is sending it to the supplier, so
+  // that leads until it is sent; receiving the goods comes after.
+  const [sendNext, setSendNext] = useState(justPlaced);
   const place = (row: OrderDetailRow): void => {
     say(null);
     setSendNext(true);

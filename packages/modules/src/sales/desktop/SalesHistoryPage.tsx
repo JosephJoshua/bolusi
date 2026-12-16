@@ -472,7 +472,7 @@ function SalePane({
           </h2>
           {sale === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
-              {formatDayTime(sale.soldAt, Date.now())}
+              {formatDayTime(sale.soldAt, now())}
               <br />
               {receipt.customerId === null || onOpenCustomer === undefined ? (
                 saleWhoLine(sale)

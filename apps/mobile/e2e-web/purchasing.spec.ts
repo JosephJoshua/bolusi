@@ -49,7 +49,8 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
     'Pesanan dibuat.',
   );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Dipesan');
-  await expect(page.getByTestId('purchasing.order.send')).toBeVisible();
+  // Sending to the supplier leads right after placing; receiving comes after.
+  await expect(page.getByTestId('purchasing.order.sendPrimary')).toBeVisible();
   await shoot(page, '02-placed');
 });
 

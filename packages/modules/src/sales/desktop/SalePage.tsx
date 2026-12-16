@@ -26,7 +26,6 @@ import {
   MessageSquareText,
   PauseCircle,
   Plus,
-  QrCode,
   ShoppingCart,
   Tags,
   X,
@@ -201,21 +200,19 @@ export function SalePage({
             testId={`${testId}.search`}
           />
           {sale.paketList.length > 0 ? (
-            // Named in words: a gift alone does not say Paket. Only a narrow window keeps the
-            // icon alone, with the words as its name and tooltip, so the search keeps its room.
+            // Named in words at every size: a gift alone does not say Paket.
             <Button
               label={tsales('sales.paket.open')}
               icon={Gift}
               variant="secondary"
               onClick={() => setPickingPaket(true)}
-              className={`ml-3 shrink-0 ${WORDS_FROM_1360}`}
-              title={tsales('sales.paket.open')}
-              aria-label={tsales('sales.paket.open')}
+              className="ml-3 shrink-0"
               data-testid={`${testId}.paketsOpen`}
             />
           ) : null}
           {fill.available ? (
-            // Named in words like Paket.
+            // Named in words like Paket; only a narrow window keeps the icon alone, with the words
+            // as its name and tooltip, so the search keeps its room.
             <Button
               label={tsales('sales.order.open')}
               icon={MessageSquareText}
@@ -233,7 +230,7 @@ export function SalePage({
             // stays, with the words as its name and tooltip.
             <Button
               label={otherCarts.label}
-              icon={sale.paidCarts.length > 0 ? QrCode : PauseCircle}
+              icon={sale.paidCarts.length > 0 ? ShoppingCart : PauseCircle}
               variant="secondary"
               onClick={() => setViewingHeld(true)}
               className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden"

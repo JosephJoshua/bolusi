@@ -1,5 +1,5 @@
 // How a held cart reads in the list, the same on the phone and the PC.
-import { formatDate, formatDateTime, formatTime } from '@bolusi/i18n';
+import { formatDate, formatDayTime, formatTime } from '@bolusi/i18n';
 
 import { cartPieces, type CartDraft } from './cart-draft.js';
 import { tsales } from './i18n.js';
@@ -44,7 +44,7 @@ export function paidLines(paid: PaidCart): {
       time:
         formatDate(paid.paidAt) === formatDate(Date.now())
           ? formatTime(paid.paidAt)
-          : formatDateTime(paid.paidAt),
+          : formatDayTime(paid.paidAt, Date.now()),
     }),
     // The number, unless it is already the title, then who opened it.
     by: [

@@ -364,14 +364,14 @@ export function SaleDetailStep({
         <>
           {receipt.customerId === null || onOpenCustomer === undefined ? (
             <Text style={styles.facts} testID={`${testID}.facts`}>
-              {`${formatDayTime(sale.soldAt, Date.now())}\n${saleWhoLine(sale)}`}
+              {`${formatDayTime(sale.soldAt, now())}\n${saleWhoLine(sale)}`}
             </Text>
           ) : (
             <>
               <Text style={styles.facts} testID={`${testID}.facts`}>
                 {sale.sellerName === null
-                  ? formatDayTime(sale.soldAt, Date.now())
-                  : `${formatDayTime(sale.soldAt, Date.now())}\n${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
+                  ? formatDayTime(sale.soldAt, now())
+                  : `${formatDayTime(sale.soldAt, now())}\n${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
               </Text>
               {/* The buyer on a line of their own, opening their page in Pelanggan. */}
               <View style={styles.customer}>

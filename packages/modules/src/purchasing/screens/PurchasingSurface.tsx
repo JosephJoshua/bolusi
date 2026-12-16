@@ -80,7 +80,12 @@ interface BillWriting {
 
 type View =
   | { readonly kind: 'list' }
-  | { readonly kind: 'order'; readonly orderId: string }
+  | {
+      readonly kind: 'order';
+      readonly orderId: string;
+      /** Placed from the form just now: sending it to the supplier leads. */
+      readonly justPlaced?: boolean;
+    }
   | { readonly kind: 'bill'; readonly billId: string }
   | { readonly kind: 'billForm' }
   | { readonly kind: 'billPick' }
@@ -387,7 +392,7 @@ export function PurchasingSurface({
 
   const openOrder = (orderId: string, done: PurchasingKey | null = null): void => {
     setNotice(done);
-    setView({ kind: 'order', orderId });
+    setView({ kind: 'order', orderId, justPlaced: done === 'purchasing.done.placed' });
   };
   const write = (from: OrderDraft, orderId?: string): void => {
     setWriting({ orderId, from });
@@ -481,6 +486,7 @@ export function PurchasingSurface({
       <OrderDetail
         key={view.orderId}
         orderId={view.orderId}
+        justPlaced={view.justPlaced === true}
         chrome={paneChrome}
         hideBack={split}
         onBack={leaveRecord}

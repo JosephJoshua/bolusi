@@ -313,7 +313,7 @@ const TransferListRow = memo(function TransferListRow({
   const runtime = useInventoryRuntime();
   const chip = transferChip(row, runtime.now?.() ?? Date.now());
   const store = otherStoreText(row, stores);
-  const meta = `${row.transferNumber} · ${formatDay(row.sentAt, Date.now())}`;
+  const meta = `${row.transferNumber} · ${formatDay(row.sentAt, runtime.now?.() ?? Date.now())}`;
   return (
     <RecordRow
       title={store}
