@@ -7,10 +7,13 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { FakePushPort } from '../../src/push/port.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import {
+  asDecider,
+  asPerson,
   login,
   makeIdentityHarness,
   provision,
   seedControlSession,
+  seedDevice,
   seedUser,
   type IdentityHarness,
 } from '../helpers/identity-app.js';
@@ -119,6 +122,41 @@ test('an owner gives a Manajer a sign-in; the Manajer may only ask for a browser
   const { body } = await signedInRina();
   expect(body['stores']).toEqual([]);
   expect(body['requestStores']).toEqual([{ id: storeId, name: 'S' }]);
+});
+
+test('giving or taking a sign-in from a shared device takes the approval PIN', async () => {
+  // A password signs in where the person's decisions are proven, and sets their approval PIN: an
+  // owner's sign-in PIN, seen at the counter, must not be enough to hand one out.
+  const { p, rina, storeId } = await setup();
+  const counter = await seedDevice(h, { tenantId: p.tenantId, storeId, enrolledBy: p.ownerUserId });
+  const asOwner = async (method: string, path: string, body?: unknown, decides = false) =>
+    h.app.request(`${BASE}${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${counter.token}`,
+        ...(decides
+          ? await asDecider(h, counter.token, p.ownerUserId)
+          : await asPerson(h, counter.token, p.ownerUserId)),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const code = async (res: Response) =>
+    ((await res.json()) as { error: { code: string } }).error.code;
+  const give = { loginIdentifier: MANAGER_LOGIN, password: MANAGER_PASSWORD };
+
+  const signedInOnly = await asOwner('PUT', `/v1/users/${rina}/web-login`, give);
+  expect(signedInOnly.status).toBe(403);
+  expect(await code(signedInOnly)).toBe('DECISION_PIN_REQUIRED');
+  expect((await login(h, MANAGER_LOGIN, MANAGER_PASSWORD)).status).toBe(401);
+
+  expect((await asOwner('PUT', `/v1/users/${rina}/web-login`, give, true)).status).toBe(200);
+  expect((await asOwner('GET', `/v1/users/${rina}/web-login`)).status).toBe(200);
+  const clear = await asOwner('POST', `/v1/users/${rina}/web-login/clear`);
+  expect(await code(clear)).toBe('DECISION_PIN_REQUIRED');
+  expect((await asOwner('POST', `/v1/users/${rina}/web-login/clear`, undefined, true)).status).toBe(
+    200,
+  );
 });
 
 test('the browser asks, waits, is approved and collects its own registration once', async () => {
