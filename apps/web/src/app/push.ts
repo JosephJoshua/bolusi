@@ -1,5 +1,5 @@
 // The browser's notifications for the back office (owner decision 2026-12-16): its service worker
-// (public/sw.js) shows what the server pushes, and this subscribes the browser with the server's
+// (sw.js) shows what the server pushes, and this subscribes the browser with the server's
 // key. A notification's click opens the app with `?open=` or, when it is already open, posts to it.
 import type { BrowserPushBridge, BrowserPushPermission } from '@desktop/main/bridge.js';
 import type { WebPushSubscription } from '@desktop/core/api.js';
