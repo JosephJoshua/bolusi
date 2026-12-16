@@ -279,7 +279,9 @@ export function SalePage({
                   <table
                     ref={tableRef}
                     onKeyDown={onResultsKey}
-                    className="w-full table-fixed border-collapse text-left"
+                    // In a narrow window (a browser zoomed in) the list scrolls sideways rather than
+                    // squeezing the names to a letter a line.
+                    className="w-full min-w-[420px] table-fixed border-collapse text-left"
                     data-testid={`${testId}.table`}
                   >
                     <colgroup>
@@ -752,7 +754,8 @@ function CartPane({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [pane]);
-  const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
+  const frame =
+    'flex w-[300px] lg:w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
   if (sale.quoteSaved !== null) {
     return (
       <QuoteSavedPane

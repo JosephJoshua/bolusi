@@ -33,6 +33,8 @@
     "payoutNotFound": "Pembayaran gaji ini tidak ada di toko ini.",
     "alreadyVoided": "Ini sudah dibatalkan.",
     "drawerSettled": "Kas sudah ditutup dan dicocokkan setelah ini, jadi tidak dapat dibatalkan lagi.",
+    "writeOffStands": "Sisa kasbon yang sudah dihapus tidak dapat dibatalkan.",
+    "newerPayout": "Batalkan dulu gaji bulan sesudahnya. Gaji dibatalkan mulai dari yang terbaru.",
     "monthPaid": "Gaji bulan ini sudah dibayar.",
     "monthOutOfRange": "Gaji hanya dapat dibayar untuk bulan ini atau dua bulan sebelumnya.",
     "salaryAboveTerms": "Melebihi gaji yang diatur untuk karyawan ini.",

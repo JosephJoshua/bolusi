@@ -1,0 +1,179 @@
+/**
+ * Chat, the place (product-scope.md, "Internal chat"): the list of conversations, one opened,
+ * and the steps that start one or change a group. One step shows at a time; back walks them the
+ * way they were entered.
+ */
+import type { ChatController } from '@bolusi/device/bootstrap/chat';
+import { waiting } from '@bolusi/device/models/chat/state';
+import { conversationsOf } from '@bolusi/device/models/chat/view';
+import { useStaffChat } from '@bolusi/modules/screen-kit';
+import { useEffect, useState, type ReactNode } from 'react';
+
+import type { SurfaceNav } from '../../navigation/surface.js';
+
+import { ChatInbox } from './ChatInbox.js';
+import { ChatInfo } from './ChatInfo.js';
+import { ChatPeople } from './ChatPeople.js';
+import { ChatRoom } from './ChatRoom.js';
+
+export type ChatView =
+  | { readonly kind: 'inbox' }
+  | { readonly kind: 'room'; readonly id: string }
+  | { readonly kind: 'pick' }
+  | { readonly kind: 'group' }
+  | { readonly kind: 'info'; readonly id: string }
+  | { readonly kind: 'add'; readonly id: string };
+
+const INBOX: ChatView = { kind: 'inbox' };
+
+function backFrom(view: ChatView): ChatView {
+  switch (view.kind) {
+    case 'group':
+      return { kind: 'pick' };
+    case 'info':
+      return { kind: 'room', id: view.id };
+    case 'add':
+      return { kind: 'info', id: view.id };
+    default:
+      return INBOX;
+  }
+}
+
+export interface ChatHomeProps {
+  readonly controller: ChatController;
+  /** The clock, read at each draw: "Hari ini" and the 15 minutes to change a message follow it. */
+  readonly now: () => number;
+  readonly offline: boolean;
+  readonly syncChip: ReactNode;
+  readonly avatar: ReactNode;
+  /** Published while a step is open, so hardware back closes it; null on the list. */
+  readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
+  readonly copyText?: ((text: string) => void) | undefined;
+  /** Where the place opens (the visual harness); the list otherwise. */
+  readonly initialView?: ChatView | undefined;
+}
+
+export function ChatHome({
+  controller,
+  now,
+  offline,
+  syncChip,
+  avatar,
+  onRegisterSurfaceNav,
+  copyText,
+  initialView = INBOX,
+}: ChatHomeProps): React.JSX.Element {
+  const state = useStaffChat(controller);
+  const [view, setView] = useState<ChatView>(initialView);
+
+  // A conversation the person is no longer in closes under them.
+  const open = view.kind === 'room' || view.kind === 'info' || view.kind === 'add' ? view.id : null;
+  const gone = open !== null && state.cursor > 0 && !conversationsOf(state).has(open);
+  useEffect(() => {
+    if (gone) setView(INBOX);
+  }, [gone]);
+
+  useEffect(() => {
+    if (view.kind === 'inbox') {
+      onRegisterSurfaceNav?.(null);
+      return;
+    }
+    onRegisterSurfaceNav?.({
+      handleBack: () => {
+        setView(backFrom(view));
+        return true;
+      },
+      requestLeave: (leave) => leave(),
+    });
+    return () => onRegisterSurfaceNav?.(null);
+  }, [view, onRegisterSurfaceNav]);
+
+  const back = (): void => setView(backFrom(view));
+  const at = now();
+
+  switch (view.kind) {
+    case 'inbox':
+      return (
+        <ChatInbox
+          state={state}
+          now={at}
+          offline={offline}
+          waiting={waiting(state).filter((change) => change.type === 'message.send').length}
+          syncChip={syncChip}
+          avatar={avatar}
+          onOpen={(id) => setView({ kind: 'room', id })}
+          onNew={() => setView({ kind: 'pick' })}
+        />
+      );
+    case 'room':
+      return (
+        <ChatRoom
+          key={view.id}
+          controller={controller}
+          state={state}
+          conversationId={view.id}
+          now={at}
+          offline={offline}
+          onBack={back}
+          onInfo={() => setView({ kind: 'info', id: view.id })}
+          copyText={copyText}
+        />
+      );
+    case 'pick':
+      return (
+        <ChatPeople
+          state={state}
+          mode={{
+            kind: 'pick',
+            onPerson: (userId) => setView({ kind: 'room', id: controller.openDirect(userId) }),
+            onGroup: () => setView({ kind: 'group' }),
+          }}
+          onBack={back}
+        />
+      );
+    case 'group':
+      return (
+        <ChatPeople
+          state={state}
+          mode={{
+            kind: 'group',
+            onCreate: (title, userIds) =>
+              setView({ kind: 'room', id: controller.createGroup(title, userIds) }),
+          }}
+          onBack={back}
+        />
+      );
+    case 'info':
+      return (
+        <ChatInfo
+          controller={controller}
+          state={state}
+          conversationId={view.id}
+          onBack={back}
+          onAdd={() => setView({ kind: 'add', id: view.id })}
+          onLeft={() => setView(INBOX)}
+        />
+      );
+    case 'add': {
+      const members = new Set(
+        conversationsOf(state)
+          .get(view.id)
+          ?.members.map((member) => member.userId) ?? [],
+      );
+      return (
+        <ChatPeople
+          state={state}
+          mode={{
+            kind: 'add',
+            members,
+            onAdd: (userIds) => {
+              controller.addMembers(view.id, userIds);
+              setView({ kind: 'info', id: view.id });
+            },
+          }}
+          onBack={back}
+        />
+      );
+    }
+  }
+}

@@ -97,6 +97,7 @@ import { salesQuotesMigration } from './101-sales-quotes.js';
 import { yearReadIndexesMigration } from './102-year-read-indexes.js';
 import { billDiscountMigration } from './103-bill-discount.js';
 import { payLeavesMigration } from './104-pay-leaves.js';
+import { chatCacheMigration } from './105-chat-cache.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -198,6 +199,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   yearReadIndexesMigration,
   billDiscountMigration,
   payLeavesMigration,
+  chatCacheMigration,
 ];
 
 export interface RunMigrationsOptions {

@@ -173,6 +173,66 @@ export interface AuthSessions {
   userId: string;
 }
 
+export interface ChatConversations {
+  changeSeq: Int8;
+  createdAt: Int8;
+  createdBy: string;
+  id: string;
+  kind: string;
+  lastSeq: Generated<Int8>;
+  storeId: string | null;
+  tenantId: string;
+  title: string | null;
+}
+
+export interface ChatFeeds {
+  seq: Generated<Int8>;
+  tenantId: string;
+}
+
+export interface ChatMembers {
+  admin: Generated<boolean>;
+  conversationId: string;
+  joinedAt: Int8;
+  leftAt: Int8 | null;
+  tenantId: string;
+  userId: string;
+}
+
+export interface ChatMessages {
+  authorId: string;
+  body: string;
+  changeSeq: Int8;
+  conversationId: string;
+  deletedAt: Int8 | null;
+  deletedBy: string | null;
+  deviceId: string | null;
+  editedAt: Int8 | null;
+  event: Json | null;
+  id: string;
+  receivedAt: Int8;
+  replyTo: string | null;
+  sentAt: Int8;
+  seq: Int8;
+  tenantId: string;
+}
+
+export interface ChatMessageVersions {
+  body: string;
+  id: string;
+  messageId: string;
+  replacedAt: Int8;
+  replacedBy: string;
+  tenantId: string;
+}
+
+export interface ChatReads {
+  conversationId: string;
+  readSeq: Int8;
+  tenantId: string;
+  userId: string;
+}
+
 export interface Conflicts {
   acknowledgedAt: Int8 | null;
   acknowledgedBy: string | null;
@@ -1941,6 +2001,12 @@ export interface DB {
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
+  chatConversations: ChatConversations;
+  chatFeeds: ChatFeeds;
+  chatMembers: ChatMembers;
+  chatMessages: ChatMessages;
+  chatMessageVersions: ChatMessageVersions;
+  chatReads: ChatReads;
   conflicts: Conflicts;
   controlSessions: ControlSessions;
   costNotaChecks: CostNotaChecks;

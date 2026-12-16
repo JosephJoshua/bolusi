@@ -1,0 +1,314 @@
+// A person's chats for the visual harness: a technician at one store with a store chat, two
+// people, and a group, holding every kind of line a conversation can show (an answer, an edited
+// and a deleted message, a waiting and a refused one, lines the app wrote). Nothing here talks to
+// a server: what is done on screen joins the outbox and stays waiting.
+import {
+  directConversationId,
+  storeConversationId,
+  type ChatConversation,
+  type ChatMessage,
+} from '@bolusi/schemas';
+
+import type { ChatController } from '../../bootstrap/chat.js';
+
+import { emptyChatState, withChange, withoutPending, withRetry, type ChatState } from './state.js';
+
+const id = (n: number): string => `018f0000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+
+export const DEMO_CHAT_ME = id(1);
+const ANI = id(2);
+const CITRA = id(3);
+const JOSEPH = id(4);
+const DEWI = id(5);
+const EKO = id(6);
+const FITRI = id(7);
+const SORONG = id(101);
+const MANOKWARI = id(102);
+const GUDANG = id(103);
+
+export const DEMO_CHAT_STORE = storeConversationId(SORONG);
+export const DEMO_CHAT_GROUP = id(201);
+export const DEMO_CHAT_DIRECT = directConversationId(DEMO_CHAT_ME, ANI);
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+/** `size: 'none'` is a person nobody has written to yet. */
+export function demoChatState(now: number, size: 'some' | 'none' = 'some'): ChatState {
+  const people = [
+    { userId: DEMO_CHAT_ME, name: 'Budi Santoso', storeIds: [SORONG], active: true },
+    { userId: ANI, name: 'Ani Wijayanti', storeIds: [SORONG], active: true },
+    { userId: CITRA, name: 'Citra Rumbiak', storeIds: [MANOKWARI], active: true },
+    { userId: JOSEPH, name: 'Joseph', storeIds: [SORONG, MANOKWARI, GUDANG], active: true },
+    { userId: DEWI, name: 'Dewi Lestari', storeIds: [GUDANG], active: true },
+    { userId: EKO, name: 'Eko Prasetyo', storeIds: [MANOKWARI], active: true },
+    { userId: FITRI, name: 'Fitri Handayani', storeIds: [SORONG], active: true },
+  ];
+  const base: ChatState = {
+    ...emptyChatState(DEMO_CHAT_ME),
+    cursor: 1,
+    people: new Map(people.map((person) => [person.userId, person])),
+    stores: new Map([
+      [SORONG, 'Bolusi Sorong'],
+      [MANOKWARI, 'Bolusi Manokwari'],
+      [GUDANG, 'Gudang Jakarta'],
+    ]),
+  };
+  if (size === 'none') return base;
+
+  let seq = 0;
+  const messages = new Map<string, ChatMessage[]>();
+  const say = (
+    conversationId: string,
+    authorId: string,
+    ago: number,
+    body: string,
+    more: Partial<ChatMessage> = {},
+  ): ChatMessage => {
+    seq += 1;
+    const message: ChatMessage = {
+      id: id(1000 + seq),
+      conversationId,
+      seq,
+      authorId,
+      body,
+      event: null,
+      replyTo: null,
+      sentAt: now - ago,
+      editedAt: null,
+      deletedAt: null,
+      ...more,
+    };
+    messages.set(conversationId, [...(messages.get(conversationId) ?? []), message]);
+    return message;
+  };
+
+  const direct2 = directConversationId(DEMO_CHAT_ME, JOSEPH);
+  const direct3 = directConversationId(DEMO_CHAT_ME, DEWI);
+
+  say(DEMO_CHAT_GROUP, CITRA, 50 * HOUR, '', { event: { event: 'created' } });
+  say(DEMO_CHAT_GROUP, CITRA, 50 * HOUR, '', {
+    event: { event: 'added', userIds: [DEMO_CHAT_ME, EKO] },
+  });
+  say(
+    DEMO_CHAT_GROUP,
+    EKO,
+    26 * HOUR,
+    'Ada yang pernah ganti konektor cas Redmi Note 12? Jalurnya putus.',
+  );
+  say(
+    DEMO_CHAT_GROUP,
+    DEMO_CHAT_ME,
+    25 * HOUR,
+    'Pernah. Jumper dari kapasitor di sebelahnya, nanti saya kirim fotonya.',
+  );
+  say(DEMO_CHAT_GROUP, CITRA, 3 * HOUR, 'Terima kasih, Mas Budi. Sangat membantu.');
+
+  say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.');
+  say(direct3, DEMO_CHAT_ME, 27 * HOUR, 'Baik, terima kasih.');
+
+  say(direct2, JOSEPH, 5 * HOUR, 'Budi, servisan iPhone 13 milik Pak Yance tolong didahulukan.');
+  say(direct2, DEMO_CHAT_ME, 5 * HOUR - 4 * MIN, 'Siap, Pak. Hari ini selesai.');
+  say(direct2, JOSEPH, 30 * MIN, 'Terima kasih. Kabari saya setelah diserahkan.');
+
+  const asked = say(DEMO_CHAT_STORE, ANI, 30 * HOUR, 'LCD iPhone 11 masih ada?');
+  say(
+    DEMO_CHAT_STORE,
+    DEMO_CHAT_ME,
+    30 * HOUR - 2 * MIN,
+    'Masih dua. Satu sudah dipesan pelanggan.',
+    {
+      replyTo: asked.id,
+    },
+  );
+  say(DEMO_CHAT_STORE, FITRI, 29 * HOUR, 'Pesan ini salah kirim', {
+    body: '',
+    deletedAt: now - 29 * HOUR + MIN,
+  });
+  say(DEMO_CHAT_STORE, ANI, 2 * HOUR, 'Pelanggan servisan SRV-0412 menanyakan kapan selesai.');
+  say(
+    DEMO_CHAT_STORE,
+    DEMO_CHAT_ME,
+    2 * HOUR - 3 * MIN,
+    'Sedang saya kerjakan, selesai pukul 16.00.',
+    {
+      editedAt: now - 2 * HOUR + 5 * MIN,
+    },
+  );
+  say(DEMO_CHAT_STORE, FITRI, 40 * MIN, 'Baterai Samsung A12 habis, tolong masuk daftar belanja.');
+  say(DEMO_CHAT_STORE, ANI, 12 * MIN, 'Sudah saya catat di Belanja.');
+
+  say(DEMO_CHAT_DIRECT, ANI, 20 * MIN, 'Mas, pelanggan sudah datang untuk mengambil iPhone 13.');
+  const mine = say(
+    DEMO_CHAT_DIRECT,
+    DEMO_CHAT_ME,
+    18 * MIN,
+    'Lima menit lagi, sedang saya pasang kembali.',
+  );
+  say(DEMO_CHAT_DIRECT, DEMO_CHAT_ME, 6 * MIN, 'Sudah selesai, silakan diserahkan.');
+  say(DEMO_CHAT_DIRECT, ANI, 2 * MIN, 'Baik, terima kasih. Pelanggan membayar dengan QRIS.');
+
+  const member = (userId: string, admin: boolean, readSeq: number) => ({ userId, admin, readSeq });
+  const conversation = (
+    conversationId: string,
+    kind: ChatConversation['kind'],
+    members: ChatConversation['members'],
+    more: Partial<ChatConversation> = {},
+  ): ChatConversation => {
+    const held = messages.get(conversationId) ?? [];
+    return {
+      id: conversationId,
+      kind,
+      storeId: null,
+      title: null,
+      createdAt: now - 60 * HOUR,
+      members,
+      lastSeq: held[held.length - 1]?.seq ?? 0,
+      unread: 0,
+      ...more,
+    };
+  };
+  const conversations = [
+    conversation(
+      DEMO_CHAT_STORE,
+      'store',
+      [DEMO_CHAT_ME, ANI, FITRI, JOSEPH].map((userId) => member(userId, false, 0)),
+      { storeId: SORONG, unread: 2 },
+    ),
+    conversation(DEMO_CHAT_DIRECT, 'direct', [
+      member(DEMO_CHAT_ME, false, seq),
+      member(ANI, false, mine.seq),
+    ]),
+    conversation(
+      DEMO_CHAT_GROUP,
+      'group',
+      [member(CITRA, true, seq), member(DEMO_CHAT_ME, false, seq), member(EKO, false, seq)],
+      { title: 'Teknisi Papua Barat' },
+    ),
+    conversation(
+      direct2,
+      'direct',
+      [member(DEMO_CHAT_ME, false, seq), member(JOSEPH, false, seq)],
+      {
+        unread: 1,
+      },
+    ),
+    conversation(direct3, 'direct', [member(DEMO_CHAT_ME, false, seq), member(DEWI, false, 0)]),
+  ];
+
+  let state: ChatState = {
+    ...base,
+    cursor: seq,
+    conversations: new Map(conversations.map((one) => [one.id, one])),
+    messages,
+    loaded: new Map(conversations.map((one) => [one.id, { from: 1, hasOlder: false }])),
+  };
+  // One message the server turned down, and one still waiting for a connection.
+  state = withChange(state, {
+    changeId: id(901),
+    type: 'message.send',
+    messageId: id(1901),
+    conversationId: DEMO_CHAT_GROUP,
+    body: 'Fotonya menyusul.',
+    replyTo: id(1999),
+    sentAt: now - 90 * MIN,
+  });
+  state = {
+    ...state,
+    outbox: state.outbox.map((pending) => ({ ...pending, refused: 'notFound' as const })),
+  };
+  return withChange(state, {
+    changeId: id(902),
+    type: 'message.send',
+    messageId: id(1902),
+    conversationId: DEMO_CHAT_DIRECT,
+    body: 'Notanya saya cetak sekarang.',
+    replyTo: null,
+    sentAt: now - MIN,
+  });
+}
+
+/** A controller over a state that only this screen changes. */
+export function createDemoChatController(initial: ChatState, now: () => number): ChatController {
+  let state = initial;
+  let n = 5000;
+  const listeners = new Set<() => void>();
+  const next = (): string => {
+    n += 1;
+    return id(n);
+  };
+  const set = (to: ChatState): void => {
+    state = to;
+    for (const listener of listeners) listener();
+  };
+  return {
+    state: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    start: () => Promise.resolve(),
+    sync: () => Promise.resolve('offline'),
+    openDirect(peerId) {
+      const conversationId = directConversationId(state.userId, peerId);
+      if (!state.conversations.has(conversationId)) {
+        set(withChange(state, { changeId: next(), type: 'direct.open', peerId }));
+      }
+      return conversationId;
+    },
+    createGroup(title, memberIds) {
+      const conversationId = next();
+      set(
+        withChange(state, {
+          changeId: next(),
+          type: 'group.create',
+          conversationId,
+          title: title.trim(),
+          memberIds: [...memberIds],
+        }),
+      );
+      return conversationId;
+    },
+    renameGroup: () => undefined,
+    addMembers: () => undefined,
+    removeMember: () => undefined,
+    send(conversationId, body, replyTo = null) {
+      const messageId = next();
+      set(
+        withChange(state, {
+          changeId: next(),
+          type: 'message.send',
+          messageId,
+          conversationId,
+          body,
+          replyTo,
+          sentAt: now(),
+        }),
+      );
+      return messageId;
+    },
+    edit: (messageId, body) =>
+      set(withChange(state, { changeId: next(), type: 'message.edit', messageId, body })),
+    remove: (messageId) =>
+      set(withChange(state, { changeId: next(), type: 'message.delete', messageId })),
+    markRead(conversationId) {
+      const conversation = state.conversations.get(conversationId);
+      if (conversation === undefined || conversation.unread === 0) return;
+      const conversations = new Map(state.conversations);
+      conversations.set(conversationId, { ...conversation, unread: 0 });
+      set({ ...state, conversations });
+    },
+    retry: (changeId) => set(withRetry(state, changeId)),
+    discard: (changeId) => set(withoutPending(state, changeId)),
+    loadOlder: () => Promise.resolve('none'),
+    versions: () =>
+      Promise.resolve({
+        ok: true,
+        value: {
+          versions: [{ body: 'Sedang saya kerjakan, selesai pukul 15.00.', replacedAt: now() }],
+        },
+      }),
+  };
+}

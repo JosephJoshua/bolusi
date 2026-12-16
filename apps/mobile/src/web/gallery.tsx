@@ -94,6 +94,7 @@ import {
 } from './staff-demo.js';
 import { AiLimitsDemo } from './ai-limits-demo.js';
 import { AssistantDemo, BerandaDemo, ReportsDemo } from './assistant-demo.js';
+import { CHAT_DEMO_STATES, ChatDemo, createDemoShellChat } from './chat-demo.js';
 import { createDemoDeviceControls, DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -415,6 +416,7 @@ function AppMode({
 }): React.JSX.Element {
   const [, force] = useReducer((n: number) => n + 1, 0);
   const [assistant] = useState(() => (withAssistant ? createDemoAssistantControls() : undefined));
+  const [chat] = useState(createDemoShellChat);
   // One runtime per mount, so a create/edit interaction accumulates instead of resetting each render.
   const [notes] = useState(() => demoNotesRuntime());
   const [repair] = useState(() =>
@@ -557,6 +559,7 @@ function AppMode({
       notificationPermission={notifications}
       assistant={assistant}
       overview={assistant}
+      chat={chat}
       staff={staff}
     />
   );
@@ -1094,6 +1097,17 @@ export const ENTRIES: readonly HarnessEntry[] = [
     render: () => (
       <ApproxFrame screen="assistant" state={state}>
         <AssistantDemo {...props} />
+      </ApproxFrame>
+    ),
+  })),
+
+  // Chat (everyone) — the list, a conversation of each kind, and the steps that start one.
+  ...CHAT_DEMO_STATES.map((state) => ({
+    screen: 'chat',
+    state,
+    render: () => (
+      <ApproxFrame screen="chat" state={state}>
+        <ChatDemo state={state} />
       </ApproxFrame>
     ),
   })),
