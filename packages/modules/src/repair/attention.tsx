@@ -31,7 +31,9 @@ import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
+import { readOverpaidCommission, type OverpaidCommission } from '../pay/commission-flags.js';
 import { readOverpaidKasbon, type OverpaidKasbon } from '../pay/kasbon-flags.js';
+import { monthText } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
 import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
 import { clockFarCopy } from '../pay/attendance-view.js';
@@ -258,6 +260,7 @@ export const FLAGGED_KINDS = [
   'billPrice',
   'clock',
   'kasbonOverpaid',
+  'commissionOverpaid',
   'transferLost',
   'arrivalVoided',
   'arrivedLate',
@@ -894,6 +897,48 @@ function clockRow(
 }
 
 /**
+ * A month's pay that paid more commission than was owed: whose, and how much went over as it reads
+ * now; on it, which month and the commission paid; under it that the next pay takes it back.
+ */
+function commissionOverpaidRow(
+  { conflictId, payout, detectedAt }: OverpaidCommission,
+  readAt: number,
+): FlaggedRow {
+  const over = Math.max(0, -payout.owed);
+  const name = payout.name ?? tn('repair.attention.commissionOverpaid.someone');
+  return {
+    conflictId,
+    entityId: payout.id,
+    label: name,
+    photo: null,
+    at: payout.createdAt,
+    line: {
+      what: name,
+      value:
+        over > 0
+          ? tn('repair.attention.commissionOverpaid.value', { amount: formatMoney(over) })
+          : tn('repair.attention.commissionOverpaid.settled'),
+      on: tn('repair.attention.commissionOverpaid.paid', {
+        month: monthText(payout.month),
+        amount: formatMoney(payout.commission),
+      }),
+      ...(over > 0
+        ? { note: tn('repair.attention.commissionOverpaid.note'), noteWarns: true as const }
+        : { note: null }),
+      meta: metaLine(payout.createdByName, payout.createdAt, readAt),
+      tone: payout.voidedAt === null ? 'text' : 'struck',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(payout.createdAt) },
+      { label: tn('repair.attention.fact.arrivedAt'), value: factDateTime(detectedAt) },
+      ...(payout.createdByName === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: payout.createdByName }]),
+    ],
+  };
+}
+
+/**
  * Kasbon paid back beyond what was handed out: whose, and how much the store owes them now; under it
  * what to do: give it back and cancel the payment in Gaji. Who took it and when are its facts.
  */
@@ -1096,6 +1141,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     billPrice,
     clock,
     kasbon,
+    commission,
     transfers,
     arrivedLate,
   ] = await Promise.all([
@@ -1118,6 +1164,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       : null,
     readFarClocks(rt.pay, rt.conflicts),
     readOverpaidKasbon(rt.pay, rt.conflicts),
+    readOverpaidCommission(rt.pay, rt.conflicts, now),
     readFlaggedTransfers(rt.inventory, rt.conflicts),
     readArrivedLate(rt, rt.conflicts),
   ]);
@@ -1162,6 +1209,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'kasbonOverpaid',
       rows: byTime((kasbon ?? []).map((over) => kasbonOverpaidRow(over, now))),
+    },
+    {
+      kind: 'commissionOverpaid',
+      rows: byTime((commission ?? []).map((over) => commissionOverpaidRow(over, now))),
     },
     {
       kind: 'transferLost',
@@ -1591,6 +1642,7 @@ export const ATTENTION_SECTIONS = [
   'billPrice',
   'clock',
   'kasbonOverpaid',
+  'commissionOverpaid',
   'transferLost',
   'arrivalVoided',
   'arrivedLate',
@@ -1620,6 +1672,10 @@ export const ATTENTION_SECTION_COPY: Readonly<
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
   clock: { title: 'repair.attention.clockFar.title', id: 'clockFar' },
   kasbonOverpaid: { title: 'repair.attention.kasbonOverpaid.title', id: 'kasbonOverpaid' },
+  commissionOverpaid: {
+    title: 'repair.attention.commissionOverpaid.title',
+    id: 'commissionOverpaid',
+  },
   transferLost: { title: 'repair.attention.transferLost.title', id: 'transferLost' },
   arrivalVoided: { title: 'repair.attention.arrivalVoided.title', id: 'arrivalVoided' },
   arrivedLate: { title: 'repair.attention.arrivedLate.title', id: 'arrivedLate' },

@@ -708,6 +708,72 @@ export const repaymentsByIdQuery = {
   },
 } as const;
 
+export const payoutsByIdInput = z
+  .object({ ids: z.array(zUuid).max(200), at: z.number().int().nonnegative() })
+  .strict();
+
+/** A month's pay the server flagged for paying more commission than was owed. */
+export interface FlaggedPayoutRow {
+  readonly id: string;
+  readonly userId: string;
+  /** Their name on this device; null for someone it does not know. */
+  readonly name: string | null;
+  /** `2026-11`. */
+  readonly month: string;
+  /** The commission paid with it. */
+  readonly commission: number;
+  readonly createdBy: string;
+  readonly createdByName: string | null;
+  readonly createdAt: number;
+  readonly voidedAt: number | null;
+  /** The person's commission at `at`: below zero while more went out than they earned. */
+  readonly owed: number;
+}
+
+/** Payouts by id, for the ones the server flagged in Perlu dicek (`commissionOverpaid`). */
+export const payoutsByIdQuery = {
+  name: 'payoutsById',
+  permission: PAY_PERMISSION.read,
+  input: payoutsByIdInput,
+  handler: async (
+    input: z.output<typeof payoutsByIdInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<FlaggedPayoutRow>> => {
+    if (input.ids.length === 0) return { rows: [], nextCursor: null };
+    const scope = scopeOf(qctx);
+    const found = await qctx.db
+      .selectFrom('payPayouts')
+      .select(['id', 'userId', 'month', 'commission', 'createdBy', 'createdAt', 'voidedAt'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('id', 'in', input.ids)
+      .execute();
+    const names = await userNames(
+      qctx.db,
+      found.flatMap((row) => [row.userId, row.createdBy]),
+    );
+    const owed = new Map<string, number>();
+    for (const userId of new Set(found.map((row) => row.userId))) {
+      owed.set(userId, (await commissionBalance(dbOf(qctx), scope, userId, input.at)).owed);
+    }
+    return {
+      rows: found.map((row) => ({
+        id: row.id,
+        userId: row.userId,
+        name: names.get(row.userId) ?? null,
+        month: row.month,
+        commission: Number(row.commission),
+        createdBy: row.createdBy,
+        createdByName: names.get(row.createdBy) ?? null,
+        createdAt: Number(row.createdAt),
+        voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
+        owed: owed.get(row.userId) ?? 0,
+      })),
+      nextCursor: null,
+    };
+  },
+} as const;
+
 // ── openingKasbons ("Mulai menggunakan Bolusi": kasbon owed from before Bolusi) ────────────────────────
 
 export interface OpeningKasbonRow {

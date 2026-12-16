@@ -72,6 +72,9 @@ const DAY = 86_400_000;
 /** Budi's cash repayment that came after his kasbon was written off, which Perlu dicek flags. */
 export const DEMO_OVERPAID_REPAYMENT_ID = 'kr-over';
 
+/** Budi's last month's pay, made before a return reached the office PC, which Perlu dicek flags. */
+export const DEMO_OVERPAID_PAYOUT_ID = 'po-2';
+
 export {
   DEMO_FAR_CLOCK_ID,
   DEMO_TIME_OFF_CLOCK_ID,
@@ -266,7 +269,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       paid: 2_180_000,
       account: 'cash',
       note: null,
-      createdBy: 'u-andi',
+      createdBy: 'u-yosua',
       createdAt: now - 28 * DAY,
       voidedAt: null,
       voidReason: null,
@@ -544,6 +547,28 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           createdAt: row.createdAt,
           voidedAt: row.voidedAt,
           balance: kasbon(row.userId).balance,
+        }));
+    },
+    payoutsById: (input) => {
+      require(PAY_PERMISSION.read);
+      const ids = new Set(input['ids'] as string[]);
+      const nameOf = (id: string) =>
+        [...options.staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ??
+        null;
+      return payouts
+        .filter((row) => ids.has(row.id))
+        .map((row) => ({
+          id: row.id,
+          userId: row.userId,
+          name: nameOf(row.userId),
+          month: row.month,
+          commission: row.commission,
+          createdBy: row.createdBy,
+          createdByName: nameOf(row.createdBy),
+          createdAt: row.createdAt,
+          voidedAt: row.voidedAt,
+          // The demo's flagged month shows how an overpaid payout reads; the rest count as today.
+          owed: row.id === DEMO_OVERPAID_PAYOUT_ID ? -25_000 : commission(row.userId).owed,
         }));
     },
     openingKasbons: () => {

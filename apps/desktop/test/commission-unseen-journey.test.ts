@@ -2,7 +2,7 @@
 // A month's pay made in the office on a PC that had not heard of a return at the counter: the seller's
 // commission on the returned sale was paid with it, and the cash was handed over. The server takes
 // the payout as the office paid it, and the commission reads as owed back, which the next payout's
-// form takes back by itself. Real offline cores over a real server, every step a command the screens run.
+// form takes back by itself, and Perlu dicek shows it to the owner. Real offline cores over a real server, every step a command the screens run.
 import { storeMonth } from '@bolusi/schemas';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
@@ -125,7 +125,7 @@ test('a payout made before the office heard of a return stands, its commission o
     account: 'cash',
     note: null,
     at: Date.now(),
-  })) as { commission: number; paid: number };
+  })) as { payoutId: string; commission: number; paid: number };
   expect(paid).toMatchObject({ commission: COMMISSION, paid: SALARY + COMMISSION });
   await office.setOnline(true);
   await settle(office);
@@ -141,4 +141,16 @@ test('a payout made before the office heard of a return stands, its commission o
     expect(payouts).toMatchObject([{ commission: COMMISSION }]);
   }
   expect(await owed(office)).toBe(-COMMISSION);
+
+  // Perlu dicek shows the owner the pay that went over, until they mark it checked.
+  const flagged = await read(office, 'conflicts', 'listConflicts', {
+    conflictKey: 'pay_payout.overpaid',
+    status: 'surfaced',
+  });
+  expect(flagged).toMatchObject([{ entityId: paid.payoutId }]);
+  const [payout] = await read(office, 'pay', 'payoutsById', {
+    ids: [paid.payoutId],
+    at: Date.now(),
+  });
+  expect(payout).toMatchObject({ commission: COMMISSION, owed: -COMMISSION, name: 'Maria Kambu' });
 }, 300_000);
