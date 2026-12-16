@@ -754,6 +754,7 @@ export interface PurchasingBills {
   charges: number;
   createdAt: number;
   createdBy: string;
+  discount: Generated<number>;
   dueOn: number | null;
   id: string | null;
   note: string | null;
