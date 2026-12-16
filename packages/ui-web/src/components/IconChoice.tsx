@@ -1,8 +1,9 @@
-// One answer out of two or three, each a large tile with a picture, its name and one short line on
-// what picking it means ("Cacat dari supplier", "Dapat diklaim ke supplier"). For a question whose
-// answer has a consequence a person should see before saving. The tiles share the row in equal
-// parts and are as tall as the tallest; the chosen one is tinted, outlined heavier and marked with
-// a check. Arrow keys move between tiles, as in any radio group.
+// One answer out of two or three, each a tile with a picture at its left, its name and one short
+// line on what picking it means ("Cacat dari supplier", "Dapat diklaim ke supplier"). For a question
+// whose answer has a consequence a person should see before saving. The tiles share the row in
+// equal parts where each has room for its text on one line, and stack where they do not (a narrow
+// dialog); the chosen one is tinted, outlined heavier and marked with a check, and a tile under the
+// pointer does not change, so nothing looks picked before it is. Arrow keys move between tiles, as in any radio group.
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { clsx } from 'clsx';
 import { Check, type LucideIcon } from 'lucide-react';
@@ -42,7 +43,7 @@ export function IconChoice<T extends string>({
         }}
         aria-label={label}
         data-testid={testId}
-        className="grid auto-cols-fr grid-flow-col gap-3"
+        className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-2"
       >
         {options.map((option) => (
           <ToggleGroup.Item
@@ -50,23 +51,25 @@ export function IconChoice<T extends string>({
             value={option.value}
             data-testid={testId === undefined ? undefined : `${testId}.${option.value}`}
             className={clsx(
-              'group relative flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-md border border-border bg-surface px-3 py-3 text-center',
+              'group relative flex min-w-0 cursor-pointer items-center gap-3 rounded-md border border-border bg-surface py-2 pl-3 pr-8 text-left',
               'transition-[color,background-color,border-color,box-shadow,scale] duration-150 active:scale-[0.98]',
-              'hover:bg-surface-alt data-[state=on]:border-info data-[state=on]:bg-info-bg data-[state=on]:shadow-[inset_0_0_0_1px_var(--b-info)]',
+              'data-[state=on]:border-info data-[state=on]:bg-info-bg data-[state=on]:shadow-[inset_0_0_0_1px_var(--b-info)]',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
             )}
           >
             <option.icon
               aria-hidden
-              size={32}
+              size={28}
               strokeWidth={1.75}
-              className="text-text-muted group-data-[state=on]:text-info"
+              className="shrink-0 text-text-muted group-data-[state=on]:text-info"
             />
-            <span className="break-words text-body font-semibold text-text group-data-[state=on]:text-info">
-              {option.label}
-            </span>
-            <span className="break-words text-small text-text-muted group-data-[state=on]:text-info">
-              {option.hint}
+            <span className="flex min-w-0 flex-col">
+              <span className="break-words text-body font-semibold text-text group-data-[state=on]:text-info">
+                {option.label}
+              </span>
+              <span className="break-words text-small text-text-muted group-data-[state=on]:text-info">
+                {option.hint}
+              </span>
             </span>
             <span
               aria-hidden

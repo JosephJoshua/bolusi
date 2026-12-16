@@ -87,6 +87,23 @@ describe('SegmentedControl in a scrolling row', () => {
     expect(scrollXCalls).toEqual([{ x: 520 + 160 + space['3xl'] - 360 }]);
   });
 
+  test('a jump made before the row had its full width is made again once it has', () => {
+    scrollXCalls.length = 0;
+    const r = render(views('approvals'));
+    fire(r.get('views'), 'onLayout', layout(360));
+    fire(r.get('views.approvals'), 'onLayout', {
+      nativeEvent: { layout: { x: 520, y: 0, width: 160, height: 36 } },
+    });
+    const to = 520 + 160 + space['3xl'] - 360;
+    expect(scrollXCalls).toEqual([{ x: to }]);
+    // The content was still narrower than the jump, so the row stopped short of the pill.
+    fire(r.get('views'), 'onContentSizeChange', 800, 36);
+    expect(scrollXCalls).toEqual([{ x: to }, { x: to }]);
+    // Once it is in sight, a later growth moves nothing.
+    fire(r.get('views'), 'onContentSizeChange', 840, 36);
+    expect(scrollXCalls).toEqual([{ x: to }, { x: to }]);
+  });
+
   test('a picked view already in sight stays put', () => {
     scrollXCalls.length = 0;
     const r = render(views('active'));
