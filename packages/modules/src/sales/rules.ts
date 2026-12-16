@@ -45,6 +45,7 @@ import {
   OPENING_BON_DOCUMENT_KIND,
 } from './constants.js';
 import { serviceItemIds } from '../inventory/service-items.js';
+import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, withinReturnDays } from './returns.js';
 import { pricesSince, sellPrice } from './pricing.js';
 
@@ -240,12 +241,18 @@ export const customerBonLimitSetRule: Rule = async (op, { db }) => {
 
 /**
  * A bon from before Bolusi: once per customer while it stands, so an import run twice adds nothing,
- * and only for a customer the store can reach, as any bon.
+ * even on two devices that each saved the customer (one number is one customer), and only for a
+ * customer the store can reach, as any bon.
  */
 export const openingBonRecordedRule: Rule = async (op, { db }) => {
   const { customerId } = payloadOf<OpeningBonRecordedPayload>(op);
   const customer = await requireCustomer(db, op, customerId);
   requirePhone(customer, 'customerId');
+  const same = await customersSharingPhone(db as unknown as Kysely<never>, {
+    tenantId: op.tenantId,
+    storeId: op.storeId ?? '',
+    customerId,
+  });
   const standing = await db
     .selectFrom('salesOpeningBons')
     .select('id')
@@ -255,7 +262,7 @@ export const openingBonRecordedRule: Rule = async (op, { db }) => {
         eb('id', '=', op.entityId),
         eb.and([
           eb('storeId', '=', op.storeId ?? ''),
-          eb('customerId', '=', customerId),
+          eb('customerId', 'in', same.length === 0 ? [customerId] : same),
           eb('voidedAt', 'is', null),
         ]),
       ]),

@@ -52,6 +52,7 @@ export const PURCHASING_KEYS = [
   'purchasing.refusal.notaUsed',
   'purchasing.refusal.openingBillFixed',
   'purchasing.refusal.openingBillOwners',
+  'purchasing.refusal.openingBillPaid',
   'purchasing.opType.billRecorded',
   'purchasing.opType.billEdited',
   'purchasing.opType.billVoided',

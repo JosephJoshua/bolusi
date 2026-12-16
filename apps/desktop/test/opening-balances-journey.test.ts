@@ -234,3 +234,126 @@ test('bon and Titipan from before Bolusi are owed and held without moving the dr
     owed: String(OLD_BON - PAID_BACK + 57_000),
   });
 }, 300_000);
+
+test('an opening bon cancelled offline while another device took a payment stays owed', async () => {
+  const { lane } = rig;
+  const owner = lane.ownerUserId;
+  const pc = await rig.openDevice('PC Bon');
+  await signIn(pc, owner, lane.pin);
+  await settle(pc);
+  expect(await approve(pc)).toBe('opened');
+  const { customerId } = (await act(pc, 'sales')('addSaleCustomer', {
+    name: 'Markus Wenda',
+    phone: '0813-9988-7766',
+  })) as { customerId: string };
+  const { bonId } = (await act(pc, 'sales')('recordOpeningBon', {
+    customerId,
+    amount: OLD_BON,
+    dueOn: Date.now() + 10 * DAY,
+    note: null,
+  })) as { bonId: string };
+  await settle(pc);
+
+  const phone = await rig.openDevice('HP Bon');
+  await settle(phone);
+  await signIn(phone, owner, lane.pin);
+  await settle(phone);
+  expect(await approve(phone)).toBe('opened');
+  await settle(phone);
+
+  // The phone cancels the bon offline; the PC takes part of it in cash and sends first.
+  await phone.setOnline(false);
+  await act(phone, 'sales')('voidOpeningBon', { bonId, reason: 'Salah catat' });
+  await act(pc, 'money')('receivePayments', {
+    document: { kind: 'sales.opening_bon', id: bonId, label: 'Bon sebelum Bolusi' },
+    payments: [{ account: 'cash', amount: PAID_BACK, tendered: PAID_BACK }],
+  });
+  await settle(pc);
+  await phone.setOnline(true);
+  await settle(phone);
+  await settle(pc);
+  await settle(phone);
+
+  // The cancel and the charge it took off are refused together: the rest is still owed.
+  const refused = (await phone.state()).sync!.rejected.map((change) => change.type);
+  expect(refused).toEqual(
+    expect.arrayContaining(['sales.opening_bon_voided', 'money.charge_reduced']),
+  );
+  for (const device of [pc, phone]) {
+    const [terms] = (await read(device, 'sales', 'customerTerms', {
+      customerIds: [customerId],
+    })) as { bonOwed: number }[];
+    expect(terms!.bonOwed).toBe(OLD_BON - PAID_BACK);
+  }
+});
+
+test('a sheet imported on two devices offline owes each bon and Titipan once', async () => {
+  const { lane } = rig;
+  const owner = lane.ownerUserId;
+  const pc = await rig.openDevice('PC Impor');
+  await signIn(pc, owner, lane.pin);
+  await settle(pc);
+  expect(await approve(pc)).toBe('opened');
+  const phone = await rig.openDevice('HP Impor');
+  await settle(phone);
+  await signIn(phone, owner, lane.pin);
+  await settle(phone);
+  expect(await approve(phone)).toBe('opened');
+  await settle(phone);
+
+  // Each device saves the customers itself while the phone is offline, then enters the same rows.
+  await phone.setOnline(false);
+  const enter = async (device: typeof pc) => {
+    const customer = async (name: string, number: string) =>
+      (
+        (await act(device, 'sales')('addSaleCustomer', { name, phone: number })) as {
+          customerId: string;
+        }
+      ).customerId;
+    const bonOf = await customer('Agus Rumbewas', '0813-2222-3333');
+    await act(device, 'sales')('recordOpeningBon', {
+      customerId: bonOf,
+      amount: OLD_BON,
+      dueOn: Date.now() + 10 * DAY,
+      note: null,
+    });
+    const depositOf = await customer('Lina Wakum', '0813-4444-5555');
+    await act(device, 'money')('openDeposit', {
+      customerId: depositOf,
+      amount: OLD_DEPOSIT,
+      note: null,
+    });
+    return { bonOf, depositOf };
+  };
+  const onPc = await enter(pc);
+  await settle(pc);
+  const onPhone = await enter(phone);
+  await phone.setOnline(true);
+  await settle(phone);
+  await settle(pc);
+  await settle(phone);
+
+  const refused = (await phone.state()).sync!.rejected.map((change) => change.type);
+  expect(refused).toEqual(
+    expect.arrayContaining(['sales.opening_bon_recorded', 'money.deposit_opened']),
+  );
+  const owed = (await read(pc, 'sales', 'openingCustomers', {})) as {
+    kind: string;
+    customerId: string;
+    amount: number;
+    voidedAt: number | null;
+  }[];
+  const standing = owed.filter(
+    (row) => row.voidedAt === null && [onPc.bonOf, onPc.depositOf].includes(row.customerId),
+  );
+  expect(standing.map((row) => [row.kind, row.amount]).sort()).toEqual([
+    ['bon', OLD_BON],
+    ['deposit', OLD_DEPOSIT],
+  ]);
+  // The phone's own copies of the two customers hold nothing from before Bolusi.
+  expect(
+    owed.filter(
+      (row) => row.voidedAt === null && [onPhone.bonOf, onPhone.depositOf].includes(row.customerId),
+    ),
+  ).toEqual([]);
+});
