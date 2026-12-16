@@ -1,9 +1,9 @@
 // "Pembulatan tunai" in Settings on the PC: the step this store rounds a sale paid all in cash to.
 // The choice and the save live in `useCashRoundingSettings`; this only draws them.
-import { t } from '@bolusi/i18n';
-import { Banner, Button, ChoiceList, SettingsPanel } from '@bolusi/ui-web';
+import { ChoiceList, SettingsPanel } from '@bolusi/ui-web';
 import { useEffect, useState } from 'react';
 
+import { FormFooter, SaveBar } from '../../repair/desktop/Settings.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { CASH_ROUNDING_CHOICES, useCashRoundingSettings } from '../cash-rounding-settings.js';
@@ -29,26 +29,8 @@ export function CashRoundingSettings({
     <SettingsPanel
       title={tsales('sales.rounding.title')}
       lead={tsales('sales.rounding.hint')}
-      actions={
-        <Button
-          label={tsales('sales.rounding.save')}
-          variant="primary"
-          disabled={!settings.dirty}
-          busy={settings.runner.busy}
-          onClick={() => settings.save(say)}
-          data-testid={`${testId}.save`}
-        />
-      }
       testId={testId}
     >
-      {note === null ? null : (
-        <Banner
-          tone="success"
-          message={note}
-          onDismiss={() => say(null)}
-          dismissLabel={t('core.action.close')}
-        />
-      )}
       <ActionError errorCode={settings.runner.errorCode} onDismiss={settings.runner.clearError} />
       <QueryPanel query={settings.query} onRetry={() => setRetry((n) => n + 1)}>
         {() => (
@@ -67,6 +49,17 @@ export function CashRoundingSettings({
           </div>
         )}
       </QueryPanel>
+      <FormFooter>
+        <SaveBar
+          dirty={settings.dirty}
+          busy={settings.runner.busy}
+          saved={note}
+          onSave={() => settings.save(say)}
+          onDiscard={settings.discard}
+          saveLabel={tsales('sales.rounding.save')}
+          testId={testId}
+        />
+      </FormFooter>
     </SettingsPanel>
   );
 }

@@ -597,6 +597,7 @@
     "neverSynced": "belum pernah disinkronkan",
     "blockedAt": "diblokir {time}",
     "blockedSection": "Diblokir",
+    "activeSection": "Terdaftar",
     "waitingSection": "Menunggu persetujuan",
     "attentionSection": "Browser baru",
     "requestDetail": "Diminta {name} · {time}",
