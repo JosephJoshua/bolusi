@@ -302,3 +302,105 @@ export function labelsTspl(jobs: readonly LabelJob[]): string {
   }
   return `${out.join('\r\n')}\r\n`;
 }
+
+/** Text as it may stand inside SVG markup. */
+function escapeMarkup(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * What a label draws, as SVG elements in printer dots (viewBox `0 0 width height`): the name, the
+ * price, the bars and the code under them. The dialog's preview and the A4 sheet both draw this.
+ */
+export function labelSvgMarkup(layout: LabelLayout): string {
+  const bar = layout.barcode;
+  const parts: string[] = [];
+  for (const line of layout.lines) {
+    parts.push(
+      `<text x="${String(line.x)}" y="${String(line.y + layout.charHeight - 4)}" textLength="${String(line.text.length * layout.charWidth)}" lengthAdjust="spacingAndGlyphs">${escapeMarkup(line.text)}</text>`,
+    );
+  }
+  if (layout.price !== null) {
+    const price = layout.price;
+    parts.push(
+      `<text x="${String(price.x)}" y="${String(price.y + price.charHeight - 5)}" textLength="${String(price.text.length * price.charWidth)}" lengthAdjust="spacingAndGlyphs" font-size="${String(price.charHeight)}" font-weight="700">${escapeMarkup(price.text)}</text>`,
+    );
+  }
+  let x = bar.x;
+  bar.widths.forEach((width, i) => {
+    if (i % 2 === 0) {
+      parts.push(
+        `<rect x="${String(x)}" y="${String(bar.y)}" width="${String(width * bar.module)}" height="${String(bar.height)}"/>`,
+      );
+    }
+    x += width * bar.module;
+  });
+  parts.push(
+    `<text x="${String(layout.width / 2)}" y="${String(bar.textY + layout.charHeight - 4)}" text-anchor="middle" font-size="${String(layout.charHeight - 2)}">${escapeMarkup(bar.text)}</text>`,
+  );
+  return `<g fill="#000" font-family="ui-monospace, Consolas, monospace" font-size="${String(layout.charHeight)}" shape-rendering="crispEdges">${parts.join('')}</g>`;
+}
+
+/**
+ * An A4 sheet of labels: 4 across and 9 down at the roll's 40 × 30 mm, cut along the grey lines.
+ * Four across leaves 25 mm at the sides, well inside what any office printer reaches.
+ */
+export const LABEL_SHEET = {
+  columns: 4,
+  rows: 9,
+  pageWidthMm: 210,
+  pageHeightMm: 297,
+} as const;
+export const LABELS_PER_SHEET = LABEL_SHEET.columns * LABEL_SHEET.rows;
+
+/** How many A4 sheets `count` labels take when the first `skip` places of the first sheet are used. */
+export function sheetsFor(count: number, skip = 0): number {
+  return count <= 0 ? 0 : Math.ceil((count + skip) / LABELS_PER_SHEET);
+}
+
+/**
+ * The labels as an A4 page for the browser's print: each part's label drawn once and placed as many
+ * times as asked, filling the sheet left to right and top to bottom after the first `skip` places
+ * (those already peeled off a sticker sheet). Every label is the roll's own 40 × 30 mm.
+ */
+export function labelSheetHtml(
+  jobs: readonly LabelJob[],
+  options: { readonly skip?: number; readonly title: string },
+): string {
+  const skip = Math.max(0, Math.min(options.skip ?? 0, LABELS_PER_SHEET - 1));
+  const symbols: string[] = [];
+  const cells: string[] = Array.from({ length: skip }, () => '<div class="cell"></div>');
+  jobs.forEach((job, i) => {
+    const layout = labelLayout(job.name, job.barcode, job.price ?? null);
+    if (layout === null || job.copies < 1) return;
+    const viewBox = `0 0 ${String(layout.width)} ${String(layout.height)}`;
+    symbols.push(
+      `<symbol id="l${String(i)}" viewBox="${viewBox}">${labelSvgMarkup(layout)}</symbol>`,
+    );
+    const cell = `<div class="cell"><svg viewBox="${viewBox}"><use href="#l${String(i)}"/></svg></div>`;
+    for (let n = 0; n < Math.min(job.copies, MAX_LABEL_COPIES); n += 1) cells.push(cell);
+  });
+  const sheets: string[] = [];
+  for (let at = 0; at < cells.length; at += LABELS_PER_SHEET) {
+    sheets.push(`<div class="sheet">${cells.slice(at, at + LABELS_PER_SHEET).join('')}</div>`);
+  }
+  const { columns, rows, pageWidthMm, pageHeightMm } = LABEL_SHEET;
+  const sideMm = (pageWidthMm - columns * LABEL_SIZE.widthMm) / 2;
+  const topMm = (pageHeightMm - rows * LABEL_SIZE.heightMm) / 2;
+  const style = [
+    '@page{size:A4;margin:0}',
+    '*{box-sizing:border-box}',
+    'html,body{margin:0;padding:0;background:#fff}',
+    `.sheet{width:${String(pageWidthMm)}mm;height:${String(pageHeightMm)}mm;padding:${String(topMm)}mm ${String(sideMm)}mm;display:grid;grid-template-columns:repeat(${String(columns)},${String(LABEL_SIZE.widthMm)}mm);grid-auto-rows:${String(LABEL_SIZE.heightMm)}mm;align-content:start;break-after:page;overflow:hidden}`,
+    '.sheet:last-child{break-after:auto}',
+    '.cell{outline:0.1mm dashed #b4b4b4;outline-offset:-0.05mm}',
+    '.cell svg{display:block;width:100%;height:100%}',
+  ].join('');
+  return [
+    '<!DOCTYPE html><html><head><meta charset="utf-8">',
+    `<title>${escapeMarkup(options.title)}</title><style>${style}</style></head><body>`,
+    `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${symbols.join('')}</svg>`,
+    sheets.join(''),
+    '</body></html>',
+  ].join('');
+}

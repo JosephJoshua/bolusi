@@ -398,8 +398,12 @@ WhatsApp message and a person presses send. All of it works offline.
 - **After pickup, only a review ask:** a store can ask customers for a review a
   few days after pickup, with a check that the phone works. Off until the owner
   sets the review link. Each customer is asked once, and an ask not sent within
-  two weeks of falling due is dropped ("Minta ulasan"). No "warranty ends soon"
-  message.
+  two weeks of falling due is dropped ("Minta ulasan").
+- **Follow-ups after pickup (2026-12-16):** Pelanggan's "Perlu dihubungi" lists
+  repaired phones whose warranty ends within 3 days, and phones that went home
+  3 months ago ("how is the phone"). Each is sent once per servisan from the
+  same tap-to-WhatsApp, and a follow-up not sent within two weeks drops off.
+  Warranty claims are never followed up.
 - **Past repairs:** each servisan lists the customer's other servisan in the
   store (when, phone, number, status, complaint and amount), each a tap away.
   Full customer records wait for the customer module.
@@ -1005,9 +1009,16 @@ with BPJS and PPh 21 comes later and builds on these records.
   recorded on another store's servisan to break or hijack the link.
 - The page (`<site>/c/<code>`, served by our server from `apps/web`) shows the
   status and its history, the phone model, Total, paid and Sisa, price changes
-  waiting for the customer's yes (read only; they answer the store on WhatsApp),
-  the warranty (its end date after pickup) and the store's name, address and
+  waiting for the customer's yes, the warranty (its end date after pickup) and the store's name, address and
   contact. No photos, customer details, notes or staff names.
+- The customer agrees to or declines a price rise on the page (Joseph
+  2026-12-16): "Setuju" / "Tidak setuju", asked once more, shown with the new
+  total. Whoever holds the link may answer, as the slip is the credential. The
+  server records it as the store would, signed by the business's system device
+  and judged by the change's own rule; the servisan's history names the
+  customer, and whoever asked for the change and the technician get a push.
+  Only a rise on an open servisan that is no warranty claim is answered there; a
+  lower price or a claim's charge stays the store's call and is shown apart.
 - The page closes 30 days after the longest warranty ends (or 30 days after
   pickup when there is none). Lookups are rate limited per IP and never indexed.
 - Slips: dot-matrix strikes both sheets, so the QR is on every copy. It sits at
@@ -1184,6 +1195,14 @@ checked by the server, and the whole sale works offline.
   customer's category (Reseller) is not applied. Stock, returns (pro-rata) and reports see
   only the items; each paket shows as its own line on the cart, struk, Faktur and Riwayat.
   The server checks each paket as it stood at the sale, its items and its saving.
+- **Penawaran and Pesanan (Joseph 2026-12-16):** a cart for a named customer may be saved as
+  a penawaran instead of sold ("Simpan penawaran"), its prices and discount holding until a
+  picked day (3, 7, 14 or 30 days; the server allows up to 90). It prints or goes by WhatsApp.
+  Jual's "Pesanan" section lists them; "Jadikan penjualan" puts one in the cart at its prices.
+  A penawaran never changes (a new price means withdrawing it and writing another), is sold
+  once, and holds no stock. Past its day, withdrawn or already sold, the cart is at the list
+  again. Discounts below the customer's prices follow the discount rules, checked on the
+  server. Reseller order links (Joseph yes 2026-12-16) also land in Pesanan.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

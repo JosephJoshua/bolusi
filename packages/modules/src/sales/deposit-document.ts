@@ -8,6 +8,31 @@ import type { MoneyDocumentSource } from '../money/documents.js';
 import { SALES_CUSTOMER_ENTITY } from './constants.js';
 import type { SalesDatabase } from './schema.js';
 
+/**
+ * The store's customers with the same number as `customerId`, itself included: one customer that
+ * two devices saved apart while offline. Empty when it has no number.
+ */
+export async function customersSharingPhone(
+  db: Kysely<never>,
+  lookup: { tenantId: string; storeId: string; customerId: string },
+): Promise<string[]> {
+  const sales = db as unknown as Kysely<SalesDatabase>;
+  const rows = await sales
+    .selectFrom('repairCustomers as same')
+    .innerJoin('repairCustomers as asked', (join) =>
+      join
+        .onRef('asked.phone', '=', 'same.phone')
+        .onRef('asked.tenantId', '=', 'same.tenantId')
+        .onRef('asked.storeId', '=', 'same.storeId'),
+    )
+    .select('same.id')
+    .where('asked.id', '=', lookup.customerId)
+    .where('asked.tenantId', '=', lookup.tenantId)
+    .where('asked.storeId', '=', lookup.storeId)
+    .execute();
+  return rows.map((row) => row.id);
+}
+
 export const depositMoneyDocument: MoneyDocumentSource = {
   entityType: SALES_CUSTOMER_ENTITY,
 
@@ -33,5 +58,9 @@ export const depositMoneyDocument: MoneyDocumentSource = {
 
   async delivered() {
     return false;
+  },
+
+  async sameAs(db, lookup) {
+    return customersSharingPhone(db, { ...lookup, customerId: lookup.documentId });
   },
 };

@@ -54,6 +54,37 @@ describe('the history', () => {
     expect(opened.technicianName).toBeNull();
   });
 
+  test('a price the customer answered on their status page names the customer, not a person', () => {
+    const entry = historyEntry({
+      id: 'e1',
+      kind: REPAIR_OP.quoteChanged,
+      actorId: 'system',
+      actorName: null,
+      technicianName: null,
+      at: Date.UTC(2026, 11, 16, 3),
+      detail: {
+        description: 'Baterai',
+        amount: 250_000,
+        reason: 'Baterai kembung',
+        customerAgreed: true,
+        fromProposal: true,
+        byCustomer: true,
+      },
+    });
+    expect(entry.meta).toMatch(/ · Pelanggan, lewat halaman status$/);
+    // A decision made at the counter still names who made it.
+    const counter = historyEntry({
+      id: 'e2',
+      kind: REPAIR_OP.quoteProposalDeclined,
+      actorId: 'u1',
+      actorName: 'Siti',
+      technicianName: null,
+      at: Date.UTC(2026, 11, 16, 3),
+      detail: { lineId: 'l1', note: '' },
+    });
+    expect(counter.meta).toMatch(/ · Siti$/);
+  });
+
   test('a proposed price change says what it is for and how much', async () => {
     const h = await openRepairHarness(7402);
     open.push(h);

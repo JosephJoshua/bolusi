@@ -66,6 +66,27 @@ function closedPageEndsAt(
   return num(closing?.at ?? ticket.updatedAt) + STATUS_PAGE_GRACE_MS;
 }
 
+/**
+ * Whether the customer may answer a waiting price change on their status page: a rise on a
+ * servisan still open in the store, not a warranty claim. A lower price is the store's own call
+ * (it needs the discount right), and a claim's charge needs an owner; those the store settles.
+ */
+export function customerAnswersPrice(
+  ticket: {
+    readonly outcome: string;
+    readonly location: string;
+    readonly claimOfTicketId: string | null;
+  },
+  line: { readonly amount: number },
+): boolean {
+  return (
+    line.amount > 0 &&
+    ticket.location === 'in_store' &&
+    ticket.outcome !== 'cancelled' &&
+    ticket.claimOfTicketId === null
+  );
+}
+
 export type CustomerStatusRead =
   | { readonly kind: 'found'; readonly status: PublicRepairStatus }
   | { readonly kind: 'ended' }
@@ -94,6 +115,7 @@ export async function readCustomerStatus(
       'estimatedReadyAt',
       'returnedAt',
       'repairTypesJson',
+      'claimOfTicketId',
       'updatedAt',
       paidOnDocumentSql(REPAIR_DOCUMENT_KIND, 'repairTickets.id', 'repairTickets.storeId').as(
         'paid',
@@ -127,7 +149,7 @@ export async function readCustomerStatus(
       .execute(),
     db
       .selectFrom('repairQuoteLines')
-      .select(['description', 'amount'])
+      .select(['id', 'description', 'amount'])
       .where('ticketId', '=', lookup.ticketId)
       .where('storeId', '=', lookup.storeId)
       .where('status', '=', 'proposed')
@@ -193,8 +215,10 @@ export async function readCustomerStatus(
       paid: num(ticket.paid ?? 0),
     },
     pendingPrices: proposals.map((line) => ({
+      lineId: line.id,
       description: line.description,
       amount: num(line.amount),
+      customerAnswers: customerAnswersPrice(ticket, { amount: num(line.amount) }),
     })),
     repairTypes: repairTypes.map(({ item, label, warrantyDays, grade }) => ({
       item,
@@ -206,4 +230,85 @@ export async function readCustomerStatus(
     updatedAt: num(ticket.updatedAt),
   };
   return { kind: 'found', status };
+}
+
+/** What the server signs for a customer's answer to a waiting price change, or why it cannot. */
+export type CustomerPriceAnswer =
+  | {
+      readonly kind: 'write';
+      readonly type: string;
+      readonly schemaVersion: number;
+      readonly payload: Record<string, unknown>;
+      /** Who to tell: whoever asked for the change, and the servisan's technician. */
+      readonly tell: readonly string[];
+    }
+  /** No such change on this servisan. */
+  | { readonly kind: 'missing' }
+  /** Already agreed or declined, or the servisan moved on: the page shows how it stands now. */
+  | { readonly kind: 'decided' }
+  /** A change the store settles with the customer itself (`customerAnswersPrice`). */
+  | { readonly kind: 'storeDecides' };
+
+/**
+ * The customer's yes or no to one waiting price change, as the op the in-store path records: a yes
+ * applies the change as agreed by the customer (`repair.quote_changed` from the proposal), a no
+ * declines it. The server signs it; the change's own rule still judges it there.
+ */
+export async function customerPriceAnswer(
+  db: Db,
+  lookup: { readonly tenantId: string; readonly storeId: string; readonly ticketId: string },
+  lineId: string,
+  answer: 'agree' | 'decline',
+): Promise<CustomerPriceAnswer> {
+  const [ticket, line] = await Promise.all([
+    db
+      .selectFrom('repairTickets')
+      .select(['outcome', 'location', 'claimOfTicketId', 'technicianId'])
+      .where('id', '=', lookup.ticketId)
+      .where('tenantId', '=', lookup.tenantId)
+      .where('storeId', '=', lookup.storeId)
+      .executeTakeFirst(),
+    db
+      .selectFrom('repairQuoteLines')
+      .select(['id', 'kind', 'description', 'amount', 'status', 'reason', 'createdBy'])
+      .where('id', '=', lineId)
+      .where('ticketId', '=', lookup.ticketId)
+      .where('storeId', '=', lookup.storeId)
+      .executeTakeFirst(),
+  ]);
+  if (ticket === undefined || line === undefined) return { kind: 'missing' };
+  if (line.status !== 'proposed') return { kind: 'decided' };
+  const amount = num(line.amount);
+  if (!customerAnswersPrice(ticket, { amount })) {
+    return ticket.location === 'in_store' && ticket.outcome !== 'cancelled'
+      ? { kind: 'storeDecides' }
+      : { kind: 'decided' };
+  }
+  const tell = [...new Set([line.createdBy, ticket.technicianId])].filter(
+    (id): id is string => id !== null,
+  );
+  return answer === 'agree'
+    ? {
+        kind: 'write',
+        type: REPAIR_OP.quoteChanged,
+        schemaVersion: 2,
+        payload: {
+          lineId: line.id,
+          kind: line.kind,
+          description: line.description,
+          amount,
+          reason: line.reason ?? line.description,
+          customerAgreed: true,
+          fromProposal: true,
+          waitsForCustomer: false,
+        },
+        tell,
+      }
+    : {
+        kind: 'write',
+        type: REPAIR_OP.quoteProposalDeclined,
+        schemaVersion: 1,
+        payload: { lineId: line.id, note: '' },
+        tell,
+      };
 }

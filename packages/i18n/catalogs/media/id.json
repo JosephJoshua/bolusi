@@ -3,7 +3,7 @@
     "pending": "Belum disinkronkan",
     "uploading": "Mengirim foto…",
     "uploaded": "Foto disinkronkan",
-    "failed": "Gagal mengirim. Ketuk untuk mencoba lagi.",
+    "failed": "Belum dapat dikirim. Ketuk untuk mencoba lagi.",
     "waitingForConnection": "Menunggu koneksi"
   },
   "action": {

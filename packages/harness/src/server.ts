@@ -267,6 +267,8 @@ export class HarnessServer {
     };
     /** QRIS through a stand-in Xendit (qris.ts), for the businesses in `testTenants`. */
     readonly qrisTestTenants?: ReadonlySet<string>;
+    /** A VAPID public key, so browsers may subscribe to Web Push (nothing is sent from here). */
+    readonly webPushPublicKey?: string;
   }): Promise<HarnessServer> {
     if (options?.productionAuth === true && options.testAuthSeam === true) {
       throw new Error(
@@ -353,6 +355,9 @@ export class HarnessServer {
       ...(options?.qrisTestTenants === undefined
         ? {}
         : { qris: harnessQris(options.qrisTestTenants) }),
+      ...(options?.webPushPublicKey === undefined
+        ? {}
+        : { webPushPublicKey: options.webPushPublicKey }),
       ...(options?.onConflictSurfaced === undefined
         ? {}
         : { onConflictSurfaced: options.onConflictSurfaced }),

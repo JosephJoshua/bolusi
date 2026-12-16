@@ -112,6 +112,29 @@ describe('init validation matrix (api/03 §3.1)', () => {
     expect((await readError(res)).error.code).toBe('MEDIA_TOO_LARGE');
   });
 
+  test("a device's day of uploads is capped; another device is not held back by it", async () => {
+    const ctx = await h.seedDevice('init-day');
+    const bytes = buildImage(300, 'video/mp4', 'init-day');
+    const body = { ...initBodyFor(ctx, bytes, 'video/mp4'), sizeBytes: 48 * 1024 * 1024 };
+    // 4 GiB a day: 85 clips of 48 MiB fit, the 86th does not.
+    for (let i = 0; i < 85; i += 1) {
+      const ok = await h.app.request(initReq(detUuidV7(`init-day:${i}`), body, ctx.auth));
+      expect(ok.status).toBe(200);
+    }
+    const refused = await h.app.request(initReq(detUuidV7('init-day:85'), body, ctx.auth));
+    expect(refused.status).toBe(429);
+    expect((await readError(refused)).error.code).toBe('RATE_LIMITED');
+    expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0);
+    // A crashed upload resuming its own init is not a new one.
+    const resumed = await h.app.request(initReq(detUuidV7('init-day:3'), body, ctx.auth));
+    expect(resumed.status).toBe(200);
+
+    const other = await h.seedDevice('init-day-other');
+    const theirs = { ...initBodyFor(other, bytes, 'video/mp4'), sizeBytes: 48 * 1024 * 1024 };
+    const res = await h.app.request(initReq(detUuidV7('init-day-other:0'), theirs, other.auth));
+    expect(res.status).toBe(200);
+  });
+
   test('a video clip gets its own cap: up to 48 MiB, never more', async () => {
     const ctx = await h.seedDevice('init-video');
     const bytes = buildImage(300, 'video/mp4', 'init-video');

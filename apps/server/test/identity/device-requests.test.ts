@@ -377,3 +377,65 @@ test('a Manajer cannot give anyone a sign-in, and nobody sets their own here', a
   // An account name is one across every business.
   expect((await setWebLogin(owner, budi, OWNER_LOGIN)).status).toBe(409);
 });
+
+test('clearing a web sign-in refuses an approved browser that has not collected yet', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  const { requestId } = (await asked.json()) as { requestId: string };
+  await call('POST', `/v1/devices/requests/${requestId}/approve`, { bearer: owner });
+  await call('POST', `/v1/users/${rina}/web-login/clear`, { bearer: owner });
+  const claim = await call('POST', '/v1/auth/claim', {
+    body: { tenantId: p.tenantId, deviceId: b.body.deviceId, key: b.key },
+  });
+  expect(claim.status).toBe(200);
+  expect(await claim.json()).toEqual({ requestId, status: 'refused' });
+  const device = await h.idb.db
+    .selectFrom('devices')
+    .select('id')
+    .where('id', '=', b.body.deviceId)
+    .executeTakeFirst();
+  expect(device).toBeUndefined();
+});
+
+test('clearing a web sign-in blocks a browser the person set up themselves, not their phone', async () => {
+  const { p, owner, storeId } = await setup();
+  const pia = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Pia',
+    storeIds: [storeId],
+    roleKeys: ['store_owner'],
+  });
+  await writeVerifier(pia, p.tenantId);
+  expect((await setWebLogin(owner, pia, 'pia.owner')).status).toBe(200);
+  const signedIn = await login(h, 'pia.owner', MANAGER_PASSWORD);
+  const control = signedIn.body['controlSession'] as string;
+  const web = browser(storeId);
+  const phone = browser(storeId);
+  for (const device of [web, { ...phone, body: { ...phone.body, platform: 'android' } }]) {
+    const enrolled = await call('POST', '/v1/devices/enroll', {
+      bearer: control,
+      key: device.key,
+      body: { ...device.body, personalUserId: pia },
+    });
+    expect(enrolled.status).toBe(201);
+  }
+  const cleared = await call('POST', `/v1/users/${pia}/web-login/clear`, { bearer: owner });
+  expect(await cleared.json()).toEqual({ userId: pia, blockedDevices: 1 });
+  const status = async (deviceId: string) =>
+    (
+      await h.idb.db
+        .selectFrom('devices')
+        .select('status')
+        .where('id', '=', deviceId)
+        .executeTakeFirstOrThrow()
+    ).status;
+  expect(await status(web.body.deviceId)).toBe('revoked');
+  expect(await status(phone.body.deviceId)).toBe('active');
+});

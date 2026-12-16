@@ -11,6 +11,9 @@ export default defineConfig({
   timeout: 90_000,
   reporter: [['list']],
   use: {
+    // The full Chromium in its new headless mode, not the headless shell: the shell has no
+    // notifications (Notification.permission stays denied), which the web app's alerts need.
+    channel: 'chromium',
     viewport: { width: 1366, height: 768 },
     launchOptions: {
       // A webcam that is always there and always allowed: Chromium's test pattern.

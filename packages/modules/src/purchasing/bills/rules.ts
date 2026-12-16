@@ -64,18 +64,38 @@ async function requireOpenBill(db: Db, op: SignedOperation) {
  * A supplier's nota is billed once in a store: two owners entering it offline would pay it twice.
  * Compared whatever its case, among standing bills other than this one.
  */
+/**
+ * A nota is entered once per supplier while it stands. A debt from before Bolusi (`opening`) is
+ * matched by the supplier's name too: two devices importing one sheet offline each add
+ * the supplier, and the nota would otherwise be owed twice.
+ */
 async function requireNewNota(
   db: Db,
   op: SignedOperation,
   payload: Pick<BillDetails, 'supplierId' | 'supplierRef'>,
+  opening = false,
 ): Promise<void> {
   if (payload.supplierRef === null) return;
+  let suppliers = [payload.supplierId];
+  if (opening) {
+    const named = await db
+      .selectFrom('purchasingSuppliers as same')
+      .innerJoin('purchasingSuppliers as given', (join) =>
+        join.onRef('given.tenantId', '=', 'same.tenantId'),
+      )
+      .select('same.id')
+      .where('given.id', '=', payload.supplierId)
+      .where('given.tenantId', '=', op.tenantId)
+      .where(sql<string>`lower(trim(same.name))`, '=', sql<string>`lower(trim(given.name))`)
+      .execute();
+    suppliers = [...new Set([payload.supplierId, ...named.map((row) => row.id)])];
+  }
   const same = await db
     .selectFrom('purchasingBills')
     .select('id')
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
-    .where('supplierId', '=', payload.supplierId)
+    .where('supplierId', 'in', suppliers)
     .where('status', '=', 'open')
     .where('id', '!=', op.entityId)
     .where(sql<string>`lower(supplier_ref)`, '=', payload.supplierRef.toLowerCase())
@@ -225,7 +245,7 @@ export const openingBillRecordedRule: Rule = async (op, { db }) => {
   await requireNewBill(db, op);
   const payload = payloadOf<Pick<BillDetails, 'supplierId' | 'supplierRef'>>(op);
   await requireSupplier(db, op, payload.supplierId);
-  await requireNewNota(db, op, payload);
+  await requireNewNota(db, op, payload, true);
   await requireBillNumber(db, op);
 };
 
@@ -250,5 +270,22 @@ export const billVoidedRule: Rule = async (op, { db, holdsPermission }) => {
       code: 'PERMISSION_DENIED',
       details: { permissionId: MONEY_PERMISSION.recordAccountMoney },
     });
+  }
+  // A debt from before Bolusi is cancelled only while nothing was paid on it: a payment another
+  // device recorded meanwhile keeps it standing.
+  if (await isOpeningBill(db, op)) {
+    const paid = await db
+      .selectFrom('purchasingPayments')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('billId', '=', op.entityId)
+      .where('voidedAt', 'is', null)
+      .executeTakeFirst();
+    if (paid !== undefined) {
+      throw refuse('openingBillPaid', {
+        code: 'INVALID_TRANSITION',
+        details: { entityType: PURCHASING_BILL_ENTITY, entityId: op.entityId },
+      });
+    }
   }
 };

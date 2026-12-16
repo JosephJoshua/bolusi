@@ -93,6 +93,7 @@ export const PAY_REFUSALS = defineRefusals(
     'bankOwners',
     'ownerFundsOwners',
     'openingOwners',
+    'openingKasbonExists',
     'moneyNotRecorded',
     'otherBusiness',
     'bpjsNotAsSet',
@@ -339,6 +340,25 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
   requireOther(op, payload.userId);
   await requireStaff(ctx, payload.userId);
   await requirePayAccount(ctx, op, payload.account, 'out');
+  // What someone owed from before Bolusi is entered once per person: a sheet imported on two devices
+  // before either sent it would otherwise have them owe it twice.
+  if (payload.account === SYSTEM_ACCOUNT.openingBalance) {
+    const standing = await ctx.db
+      .selectFrom('payAdvances')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('userId', '=', payload.userId)
+      .where('account', '=', SYSTEM_ACCOUNT.openingBalance)
+      .where('voidedAt', 'is', null)
+      .where('id', '!=', op.entityId)
+      .executeTakeFirst();
+    if (standing !== undefined) {
+      throw refuse('openingKasbonExists', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'userId', issue: 'already owes a kasbon from before Bolusi' },
+      });
+    }
+  }
   if (payload.installment > payload.amount) {
     throw refuse('installmentAboveAmount', {
       code: 'VALIDATION_FAILED',

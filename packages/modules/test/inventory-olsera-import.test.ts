@@ -65,6 +65,9 @@ describe('reading the export', () => {
     expect(olseraNumber('Rp 65.000')).toBe(65000);
     expect(olseraNumber('-50')).toBe(-50);
     expect(olseraNumber('1,250,000')).toBe(1250000);
+    expect(olseraNumber('250,000')).toBe(250000);
+    expect(olseraNumber('1,500')).toBe(1500);
+    expect(olseraNumber('12,5')).toBe(12.5);
     expect(olseraNumber('-')).toBeNull();
     expect(olseraNumber('Habis')).toBeNull();
   });

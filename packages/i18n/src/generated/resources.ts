@@ -54,6 +54,7 @@ const source = {
         notifySummary: 'Ringkasan toko setiap malam',
         notifyApproval: 'Permintaan dari karyawan',
         notifyPart: 'Sparepart yang ditunggu',
+        notifyPrice: 'Jawaban harga dari pelanggan',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -89,7 +90,7 @@ const source = {
         CLOCK_AHEAD:
           'Jam di perangkat ini terlalu cepat. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
         CLOCK_BEHIND:
-          'Jam di perangkat ini tertinggal lebih dari sehari. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
+          'Tanggal dan jam di perangkat ini tertinggal. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
         NOT_ON_DEVICE: 'Perlu internet untuk membuka ini.',
         PIN_REFUSED: 'PIN Anda tidak diterima server.',
         HOME_STORE_ONLY: 'Ini hanya dapat dilakukan di perangkat toko itu sendiri.',
@@ -124,7 +125,7 @@ const source = {
           'Pemilik menolak perubahan ini. Tanyakan kepada pemilik sebelum mencatatnya lagi.',
       },
       rejection: {
-        BAD_SIGNATURE: 'Gagal diverifikasi server. Beri tahu pemilik toko.',
+        BAD_SIGNATURE: 'Server tidak dapat memeriksa perubahan ini. Beri tahu pemilik toko.',
         CHAIN_BROKEN:
           'Riwayat di perangkat ini rusak dan pengiriman dihentikan. Segera beri tahu pemilik toko.',
         CHAIN_GAP: 'Ada perubahan yang tertinggal dan akan dikirim ulang otomatis.',
@@ -1651,6 +1652,20 @@ const source = {
         },
       },
       web: {
+        push: {
+          title: 'Notifikasi',
+          on: 'Aktif. Anda diberi tahu saat ada yang menunggu keputusan, meski Bolusi tidak dibuka.',
+          off: 'Mati. Anda tidak diberi tahu saat ada yang menunggu keputusan.',
+          turnOn: 'Nyalakan',
+          turnOff: 'Matikan',
+          blocked:
+            'Notifikasi diblokir di browser ini. Izinkan lewat ikon di samping alamat situs, lalu muat ulang halaman.',
+          unsupported: 'Browser ini tidak dapat menampilkan notifikasi.',
+          offline: 'Tidak ada internet. Coba lagi saat sudah tersambung.',
+          failed: 'Notifikasi belum dapat dinyalakan. Coba lagi.',
+          offer: 'Dapatkan notifikasi di browser ini saat ada yang menunggu keputusan Anda.',
+          later: 'Nanti saja',
+        },
         browserOn: '{browser} di {system}',
         enrollTitle: 'Masuk ke Bolusi',
         instruction: 'Cukup sekali di browser ini. Data tetap tersimpan sampai Anda keluar.',
@@ -1662,7 +1677,7 @@ const source = {
         signOutTitle: 'Keluar dari browser ini?',
         signOutMessage:
           'Data Bolusi di sini akan dihapus. Untuk membukanya lagi, masuk dengan nama akun dan kata sandi.',
-        signOutUnsent: '{count} perubahan belum terkirim dan akan hilang.',
+        signOutUnsent: '{count} perubahan belum disinkronkan dan akan hilang.',
         signOutOffline: 'Perlu internet untuk keluar.',
         signOutFailed: 'Belum dapat keluar. Coba lagi.',
         stay: 'Tetap masuk',
@@ -1785,7 +1800,7 @@ const source = {
         pending: 'Belum disinkronkan',
         uploading: 'Mengirim foto…',
         uploaded: 'Foto disinkronkan',
-        failed: 'Gagal mengirim. Ketuk untuk mencoba lagi.',
+        failed: 'Belum dapat dikirim. Ketuk untuk mencoba lagi.',
         waitingForConnection: 'Menunggu koneksi',
       },
       action: {
@@ -1910,6 +1925,10 @@ const source = {
         title: 'Sparepart sudah datang',
         body: 'Sparepart untuk servisan Anda sudah datang. Ketuk untuk melihat.',
       },
+      price: {
+        title: 'Pelanggan menjawab perubahan harga',
+        body: 'Pelanggan sudah menjawab perubahan harga servisan. Ketuk untuk melihat.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -1985,6 +2004,7 @@ export const resources = {
           notifySummary: 'Nightly store summary',
           notifyApproval: 'Requests from staff',
           notifyPart: 'Parts you wait for',
+          notifyPrice: 'Customer price answers',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -2019,7 +2039,7 @@ export const resources = {
           CLOCK_AHEAD:
             'This device’s clock is ahead. Turn on automatic date and time in settings, then try again.',
           CLOCK_BEHIND:
-            'This device’s clock is more than a day behind. Turn on automatic date and time in settings, then try again.',
+            'This device’s date and time are behind. Turn on automatic date and time in settings, then try again.',
           NOT_ON_DEVICE: 'Needs internet to open this.',
           PIN_REFUSED: 'The server did not accept your PIN.',
           HOME_STORE_ONLY: 'This can only be done on that store’s own devices.',
@@ -2060,7 +2080,7 @@ export const resources = {
             'The owner turned this change down. Ask the owner before recording it again.',
         },
         rejection: {
-          BAD_SIGNATURE: 'Failed the server check. Tell the store owner.',
+          BAD_SIGNATURE: 'The server could not check this change. Tell the store owner.',
           CHAIN_BROKEN:
             'This device’s history is broken and sending stopped. Tell the store owner now.',
           CHAIN_GAP: 'Something was missing. Resending automatically.',
@@ -3578,6 +3598,20 @@ export const resources = {
           },
         },
         web: {
+          push: {
+            title: 'Notifications',
+            on: 'On. You are told when something waits for your decision, even with Bolusi closed.',
+            off: 'Off. You are not told when something waits for your decision.',
+            turnOn: 'Turn on',
+            turnOff: 'Turn off',
+            blocked:
+              'Notifications are blocked in this browser. Allow them with the icon beside the site address, then reload the page.',
+            unsupported: 'This browser cannot show notifications.',
+            offline: 'No internet connection. Try again once you are connected.',
+            failed: 'Notifications could not be turned on. Try again.',
+            offer: 'Get notifications in this browser when something waits for your decision.',
+            later: 'Not now',
+          },
           browserOn: '{browser} on {system}',
           enrollTitle: 'Sign in to Bolusi',
           instruction: 'Only once in this browser. Your data stays here until you sign out.',
@@ -3589,7 +3623,7 @@ export const resources = {
           signOutTitle: 'Sign out of this browser?',
           signOutMessage:
             'Bolusi’s data in this browser will be erased. To open it again, sign in with your account name and password.',
-          signOutUnsent: '{count} changes have not been sent and will be lost.',
+          signOutUnsent: '{count} changes have not been synced and will be lost.',
           signOutOffline: 'Signing out needs the internet.',
           signOutFailed: 'Could not sign out. Try again.',
           stay: 'Stay signed in',
@@ -3849,6 +3883,10 @@ export const resources = {
           body: 'A request is waiting for your decision. Tap to view.',
         },
         part: { title: 'Part arrived', body: 'The part for your repair has arrived. Tap to view.' },
+        price: {
+          title: 'Customer answered a price change',
+          body: 'A customer answered a price change on a servisan. Tap to view.',
+        },
         permission: {
           title: 'Turn on notifications?',
           message: 'So you know when something needs a look, even when the app is closed.',

@@ -49,6 +49,7 @@
     "notifySummary": "Ringkasan toko setiap malam",
     "notifyApproval": "Permintaan dari karyawan",
     "notifyPart": "Sparepart yang ditunggu",
+    "notifyPrice": "Jawaban harga dari pelanggan",
     "deviceName": "Nama HP",
     "store": "Toko",
     "business": "Usaha",
@@ -90,7 +91,7 @@
     "LAST_ADMIN_PROTECTED": "Harus selalu ada minimal satu pemilik utama yang aktif.",
     "ROLE_IN_USE": "Jabatan ini masih digunakan karyawan, jadi belum dapat dihapus.",
     "CLOCK_AHEAD": "Jam di perangkat ini terlalu cepat. Aktifkan tanggal & jam otomatis, lalu coba lagi.",
-    "CLOCK_BEHIND": "Jam di perangkat ini tertinggal lebih dari sehari. Aktifkan tanggal & jam otomatis, lalu coba lagi.",
+    "CLOCK_BEHIND": "Tanggal dan jam di perangkat ini tertinggal. Aktifkan tanggal & jam otomatis, lalu coba lagi.",
     "NOT_ON_DEVICE": "Perlu internet untuk membuka ini.",
     "PIN_REFUSED": "PIN Anda tidak diterima server.",
     "HOME_STORE_ONLY": "Ini hanya dapat dilakukan di perangkat toko itu sendiri.",
@@ -122,7 +123,7 @@
     "declinedByOwner": "Pemilik menolak perubahan ini. Tanyakan kepada pemilik sebelum mencatatnya lagi."
   },
   "rejection": {
-    "BAD_SIGNATURE": "Gagal diverifikasi server. Beri tahu pemilik toko.",
+    "BAD_SIGNATURE": "Server tidak dapat memeriksa perubahan ini. Beri tahu pemilik toko.",
     "CHAIN_BROKEN": "Riwayat di perangkat ini rusak dan pengiriman dihentikan. Segera beri tahu pemilik toko.",
     "CHAIN_GAP": "Ada perubahan yang tertinggal dan akan dikirim ulang otomatis.",
     "CHAIN_HALTED": "Menunggu perubahan sebelumnya selesai.",

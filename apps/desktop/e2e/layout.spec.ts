@@ -789,6 +789,18 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     );
     await check(`perlu-dicek-kasbon-overpaid-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // A month's pay that paid more commission than was owed: whose, which month, and the payer.
+    await page.getByRole('tab', { name: /Lebih bayar komisi/ }).click();
+    await page.getByTestId('repair.desk.attention.commissionOverpaids').waitFor();
+    await check(`perlu-dicek-commission-overpaid-${size}`);
+    await page
+      .locator('[data-testid^="repair.desk.attention.commissionOverpaids.row."]')
+      .first()
+      .click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('Yosua Wonda');
+    await check(`perlu-dicek-commission-overpaid-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Another store opened from here (a store visit): every place to read, a banner with the way
     // back, its requests answered in their dialog, and nothing of its own counter's work.
     await page.getByTestId('desktop.stores').click();

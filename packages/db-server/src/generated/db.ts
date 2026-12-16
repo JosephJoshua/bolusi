@@ -259,6 +259,14 @@ export interface Devices {
   tokenHash: string | null;
 }
 
+export interface GuessWindows {
+  count: number;
+  keyHash: string;
+  kind: string;
+  startedAt: Int8;
+  windowMs: Int8;
+}
+
 export interface HeldOperations {
   code: string | null;
   decidedAt: Int8 | null;
@@ -1640,6 +1648,40 @@ export interface SalesPrices {
   tenantId: string;
 }
 
+export interface SalesQuoteLines {
+  itemId: string;
+  name: string;
+  position: number;
+  qty: number;
+  quoteId: string;
+  storeId: string;
+  tenantId: string;
+  unitPrice: Int8;
+}
+
+export interface SalesQuotes {
+  agreedAt: Int8 | null;
+  cancelledAt: Int8 | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  categoryId: string;
+  customerId: string;
+  delivery: string | null;
+  discount: Int8;
+  discountReason: string | null;
+  id: string;
+  note: string | null;
+  origin: string;
+  paketsJson: string;
+  quoteNumber: string;
+  storeId: string;
+  tenantId: string;
+  total: Int8;
+  validUntil: Int8;
+  writtenAt: Int8;
+  writtenBy: string;
+}
+
 export interface SalesReturnLines {
   damaged: number;
   itemId: string;
@@ -1694,6 +1736,7 @@ export interface SalesSales {
   discountReason: string | null;
   id: string;
   pieces: number;
+  quoteId: string | null;
   rounding: Generated<Int8>;
   saleNumber: string;
   settledAt: Int8 | null;
@@ -1859,6 +1902,16 @@ export interface UserStores {
   userId: string;
 }
 
+export interface WebPushSubscriptions {
+  auth: string;
+  deviceId: string;
+  endpoint: string;
+  id: string;
+  p256dh: string;
+  tenantId: string;
+  updatedAt: Int8;
+}
+
 export interface DB {
   aiCalls: AiCalls;
   aiCharts: AiCharts;
@@ -1878,6 +1931,7 @@ export interface DB {
   deviceAnomalies: DeviceAnomalies;
   deviceRequests: DeviceRequests;
   devices: Devices;
+  guessWindows: GuessWindows;
   heldOperations: HeldOperations;
   idempotencyKeys: IdempotencyKeys;
   identityAudit: IdentityAudit;
@@ -1989,6 +2043,8 @@ export interface DB {
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
   salesPrices: SalesPrices;
+  salesQuoteLines: SalesQuoteLines;
+  salesQuotes: SalesQuotes;
   salesReturnLines: SalesReturnLines;
   salesReturns: SalesReturns;
   salesSaleLines: SalesSaleLines;
@@ -2011,4 +2067,5 @@ export interface DB {
   userRoles: UserRoles;
   users: Users;
   userStores: UserStores;
+  webPushSubscriptions: WebPushSubscriptions;
 }

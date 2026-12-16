@@ -1351,6 +1351,19 @@
     }
   },
   "web": {
+    "push": {
+      "title": "Notifikasi",
+      "on": "Aktif. Anda diberi tahu saat ada yang menunggu keputusan, meski Bolusi tidak dibuka.",
+      "off": "Mati. Anda tidak diberi tahu saat ada yang menunggu keputusan.",
+      "turnOn": "Nyalakan",
+      "turnOff": "Matikan",
+      "blocked": "Notifikasi diblokir di browser ini. Izinkan lewat ikon di samping alamat situs, lalu muat ulang halaman.",
+      "unsupported": "Browser ini tidak dapat menampilkan notifikasi.",
+      "offline": "Tidak ada internet. Coba lagi saat sudah tersambung.",
+      "failed": "Notifikasi belum dapat dinyalakan. Coba lagi.",
+      "offer": "Dapatkan notifikasi di browser ini saat ada yang menunggu keputusan Anda.",
+      "later": "Nanti saja"
+    },
     "browserOn": "{browser} di {system}",
     "enrollTitle": "Masuk ke Bolusi",
     "instruction": "Cukup sekali di browser ini. Data tetap tersimpan sampai Anda keluar.",
@@ -1361,7 +1374,7 @@
     "thisBrowser": "Browser ini",
     "signOutTitle": "Keluar dari browser ini?",
     "signOutMessage": "Data Bolusi di sini akan dihapus. Untuk membukanya lagi, masuk dengan nama akun dan kata sandi.",
-    "signOutUnsent": "{count} perubahan belum terkirim dan akan hilang.",
+    "signOutUnsent": "{count} perubahan belum disinkronkan dan akan hilang.",
     "signOutOffline": "Perlu internet untuk keluar.",
     "signOutFailed": "Belum dapat keluar. Coba lagi.",
     "stay": "Tetap masuk",

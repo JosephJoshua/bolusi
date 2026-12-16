@@ -54,7 +54,7 @@ describe('placeMap', () => {
   test('an owner at a store sees every place and section, Perlu dicek first in Beranda', () => {
     expect(mapOf('owner')).toEqual({
       beranda: ['attention', 'summary', 'reports'],
-      sell: ['sale', 'prices', 'history', 'customers'],
+      sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
       repair: ['board', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers', 'opname'],
@@ -72,7 +72,7 @@ describe('placeMap', () => {
 
   test('a Kasir works the counter: Jual, Servisan, the drawer and Barang, nothing to decide', () => {
     expect(mapOf('cashier')).toEqual({
-      sell: ['sale', 'prices', 'history', 'customers'],
+      sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
       repair: ['board', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers'],

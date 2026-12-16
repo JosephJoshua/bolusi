@@ -18,7 +18,7 @@
 // date at most every `COPY_WARM_MS`, in the background. So a store's first copy is folded long
 // before its next new device asks, and the copy a new device gets is at most hours behind.
 import { createHash, randomUUID } from 'node:crypto';
-import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -45,6 +45,12 @@ const COPY_FILE = 'copy.json';
 const KEPT_COPIES = 2;
 /** Builds in a row that fail before a device is told to replay instead of waiting on another. */
 const MAX_FAILED_BUILDS = 3;
+/** After that many failures, how long until the scope is tried again. */
+export const COPY_RETRY_MS = 60 * 60_000;
+/** A builder no device has brought up to date for this long is gone (its read set changed): removed. */
+export const COPY_ABANDONED_MS = 7 * 24 * 60 * 60_000;
+/** How often a tenant's folder is looked through for builders that are gone. */
+const PRUNE_EVERY_MS = 24 * 60 * 60_000;
 
 /** The device asking. */
 export interface CopyDevice {
@@ -89,6 +95,8 @@ interface Builder {
   percent: number | null;
   /** Builds in a row that failed. */
   failures: number;
+  /** When the last of those failed. */
+  failedAt: number;
 }
 
 /** The worker file beside this one, also when this runs from source under a test runner. */
@@ -131,16 +139,27 @@ export function workerBuildRunner(): CopyBuildRunner & { close(): Promise<void> 
             }
             thread.off('message', onMessage);
             thread.off('error', onError);
+            thread.off('exit', onExit);
             if (message.kind === 'built') resolve(message.copy);
             else reject(new Error(message.message));
           };
           const onError = (error: Error): void => {
             thread.off('message', onMessage);
+            thread.off('exit', onExit);
             worker = null;
             reject(error);
           };
+          // A worker that stops without an error (killed, or out of memory) fails the build, so the
+          // builder is free to try again rather than wait forever.
+          const onExit = (code: number): void => {
+            thread.off('message', onMessage);
+            thread.off('error', onError);
+            worker = null;
+            reject(new Error(`the copy worker stopped (exit code ${code})`));
+          };
           thread.on('message', onMessage);
           thread.once('error', onError);
+          thread.once('exit', onExit);
           thread.postMessage({ kind: 'build', job } satisfies ToCopyWorker);
         }),
     );
@@ -160,6 +179,8 @@ export class CopyService {
   readonly #builders = new Map<string, Builder>();
   /** When each device last warmed its scope's copy. */
   readonly #warmed = new Map<string, number>();
+  /** When each tenant's folder was last looked through for builders that are gone. */
+  readonly #pruned = new Map<string, number>();
   readonly #runner: CopyBuildRunner & { close?: () => Promise<void> };
 
   constructor(deps: CopyServiceDeps) {
@@ -195,13 +216,18 @@ export class CopyService {
     let builder = this.#builders.get(scope.key);
     if (builder === undefined) {
       const fresh: Builder = {
-        loaded: this.#load(scope.dir).then((ready) => {
-          fresh.ready = ready;
-        }),
+        loaded: this.#load(scope.dir).then(
+          (ready) => {
+            fresh.ready = ready;
+          },
+          // Nothing readable is kept: the builder starts over rather than refuse every device.
+          (error: unknown) => this.#deps.onBuildFailed?.(error),
+        ),
         ready: [],
         building: null,
         percent: null,
         failures: 0,
+        failedAt: 0,
       };
       builder = fresh;
       this.#builders.set(scope.key, builder);
@@ -218,7 +244,12 @@ export class CopyService {
         () => null,
       );
       if (text === null) continue;
-      const kept = JSON.parse(text) as Partial<ReadyCopy>;
+      let kept: Partial<ReadyCopy>;
+      try {
+        kept = JSON.parse(text) as Partial<ReadyCopy>;
+      } catch {
+        continue;
+      }
       const head = zCopyHead.safeParse(kept.head);
       if (
         kept.copyId !== copyId ||
@@ -251,7 +282,10 @@ export class CopyService {
         return runPull(this.#deps.pull, scope, request);
       });
       const built: ReadyCopy = { ...copy, builtAt: this.#deps.now() };
-      await writeFile(join(copyPartsDir(scope.dir, copy.copyId), COPY_FILE), JSON.stringify(built));
+      // Written whole or not at all, so a server stopped part way never finds half a description.
+      const file = join(copyPartsDir(scope.dir, copy.copyId), COPY_FILE);
+      await writeFile(`${file}.tmp`, JSON.stringify(built));
+      await rename(`${file}.tmp`, file);
       builder.ready = [built, ...builder.ready];
       for (const old of builder.ready.slice(KEPT_COPIES)) {
         await rm(copyPartsDir(scope.dir, old.copyId), { recursive: true, force: true });
@@ -262,12 +296,45 @@ export class CopyService {
     })()
       .catch((error: unknown) => {
         builder.failures += 1;
+        builder.failedAt = this.#deps.now();
         this.#deps.onBuildFailed?.(error);
       })
       .finally(() => {
         builder.building = null;
         builder.percent = null;
       });
+  }
+
+  /** Whether a build may start: not while builds keep failing, until a while after the last. */
+  #mayBuild(builder: Builder): boolean {
+    return (
+      builder.failures < MAX_FAILED_BUILDS || this.#deps.now() - builder.failedAt >= COPY_RETRY_MS
+    );
+  }
+
+  /**
+   * Remove the tenant's builders no device has brought up to date for `COPY_ABANDONED_MS`: a read
+   * set that changed (staff joined or left) leaves its old builder behind, a whole device database.
+   */
+  async #prune(tenantId: string): Promise<void> {
+    const now = this.#deps.now();
+    const last = this.#pruned.get(tenantId);
+    if (last !== undefined && now - last < PRUNE_EVERY_MS) return;
+    this.#pruned.set(tenantId, now);
+    const root = join(this.#deps.dir, tenantId);
+    for (const key of await readdir(root).catch(() => [] as string[])) {
+      const builder = this.#builders.get(key);
+      if (builder?.building) continue;
+      const dir = join(root, key);
+      const ready = builder === undefined ? await this.#load(dir).catch(() => []) : builder.ready;
+      const touched =
+        ready[0]?.builtAt ??
+        (await stat(dir).catch(() => null))?.mtimeMs ??
+        Number.NEGATIVE_INFINITY;
+      if (now - touched < COPY_ABANDONED_MS) continue;
+      this.#builders.delete(key);
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   /** Copies left on disk by an earlier server run are not offered; remove them. */
@@ -305,7 +372,8 @@ export class CopyService {
       const builder = await this.#builder(scope);
       const newest = builder.ready[0];
       const age = newest === undefined ? Infinity : now - newest.builtAt;
-      if (age >= COPY_WARM_MS && builder.failures < MAX_FAILED_BUILDS) this.#build(scope, builder);
+      if (age >= COPY_WARM_MS && this.#mayBuild(builder)) this.#build(scope, builder);
+      await this.#prune(device.tenantId);
     } catch (error) {
       this.#deps.onBuildFailed?.(error);
     }
@@ -321,7 +389,7 @@ export class CopyService {
     const newest = builder.ready[0];
     const age = newest === undefined ? Infinity : this.#deps.now() - newest.builtAt;
     // Brought up to date beside the one offered, for the next device.
-    if (age >= COPY_FRESH_MS && builder.failures < MAX_FAILED_BUILDS) this.#build(scope, builder);
+    if (age >= COPY_FRESH_MS && this.#mayBuild(builder)) this.#build(scope, builder);
     if (newest !== undefined && age < COPY_OFFERED_MS) {
       return {
         status: 'ready',

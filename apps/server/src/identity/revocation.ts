@@ -119,6 +119,7 @@ export async function revokeDevice(
 
   // Push-token cleanup (api/02-auth §7.2; api/04-push: deletion is server-internal on revocation).
   await db.deleteFrom('pushTokens').where('deviceId', '=', params.deviceId).execute();
+  await db.deleteFrom('webPushSubscriptions').where('deviceId', '=', params.deviceId).execute();
 
   await appendAudit(db, params.tenantId, {
     actorUserId: params.revokedBy,

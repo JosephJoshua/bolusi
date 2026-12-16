@@ -102,8 +102,9 @@ behind adapters. Node tests do not establish native performance or correctness.
 - A change stamped more than 10 minutes ahead of the server clock is refused, so
   a wrong clock cannot win last-writer-wins. A device whose last sync found its
   clock that far ahead saves nothing until the clock is fixed. Nor does a device
-  whose clock reads more than a day before the server time it last saw, so work
-  cannot land silently on the wrong day.
+  whose clock reads before the server time it last saw by more than a day, or by
+  more than those 10 minutes on an earlier store day, so work cannot land
+  silently on the wrong day.
 - Old and new app versions share one tenant. A pulled change this build cannot fold
   (an unknown type, or a newer `schemaVersion`) stops the pull before its batch with
   `APP_UPDATE_REQUIRED`; the device keeps working and pushing, sync status asks for an
@@ -491,3 +492,9 @@ reconnecting every Xendit account.
 `AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY` and `AI_DEEPSEEK_API_KEY` turn on AI through
 those providers (each optional); any of them needs `AI_RP_PER_USD`, the rupiah per
 dollar used for owners' budgets. See [AI features](ai.md).
+
+`WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY` and `WEB_PUSH_SUBJECT` (`mailto:` or https), all
+three or none, turn on browser notifications for the web app: the server encrypts each alert for
+the browser (RFC 8291), signs it with this VAPID key (RFC 8292), and sends it only to the
+browser vendors' push services. `pnpm --filter @bolusi/server web-push-keys` makes a pair.
+Browsers get alerts, never the silent sync wake phones get.

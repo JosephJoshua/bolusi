@@ -1,0 +1,134 @@
+// Penawaran on the PC: Jual keeps a Reseller's cart as a quote instead of selling it; Pesanan lists
+// it and opens it beside the table, turns it into a sale at the quoted prices, and withdraws
+// another with a reason. Each step is checked against the layout rules at the counter sizes.
+// Screenshots go to e2e/artifacts/quotes/.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
+
+import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
+import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
+import { shoot } from './shoot.js';
+
+const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
+const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'quotes');
+const LADDER = Object.values(desktopType).map((style) => style.size);
+const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
+
+let app: ElectronApplication;
+let page: Page;
+
+test.afterEach(async () => {
+  await app
+    .evaluate(({ app: electronApp }) => setImmediate(() => electronApp.exit(0)))
+    .catch(() => undefined);
+  await app.close().catch(() => undefined);
+});
+
+async function check(name: string): Promise<void> {
+  await page.waitForTimeout(250);
+  await shoot(page, { path: path.join(ARTIFACTS, `${name}.png`) });
+  await expectCleanLayout(
+    page,
+    {
+      ladder: LADDER,
+      fontScale: 1,
+      minTarget: 24,
+      primaryFill: themeVariables()['--b-primary'] ?? '',
+      skip: [],
+    },
+    name,
+  );
+}
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`a Reseller's cart is kept as a quote and sold from Pesanan at ${String(width)}×${String(height)}`, async () => {
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await page.getByTestId('repair.desk.board').waitFor();
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload();
+    await page.getByTestId('repair.desk.board').waitFor();
+    const size = `${String(width)}x${String(height)}`;
+    const nav = (name: string) =>
+      page.getByRole('navigation').getByRole('button', { name, exact: true }).first().click();
+
+    const fillQuote = async (): Promise<void> => {
+      await nav('Jual');
+      await page.getByTestId('sales.desk.sell.table').waitFor();
+      const rows = page.getByTestId('sales.desk.sell.table').getByRole('row');
+      await rows.nth(1).click();
+      await rows.nth(1).click();
+      await rows.nth(2).click();
+      await page.getByTestId('sales.desk.sell.cart.customer').click();
+      await page
+        .getByTestId('sales.desk.sell.customers')
+        .getByText('Reseller', { exact: true })
+        .first()
+        .click();
+      await page.getByTestId('sales.desk.sell.cart.quoteOpen').click();
+      await page
+        .getByTestId('sales.desk.sell.cart.quoteSave.note')
+        .fill('Ongkir ke Aimas dihitung terpisah.');
+    };
+
+    await fillQuote();
+    await check(`save-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.quoteSave.primary').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.quoteSaved')).toContainText(
+      'Penawaran tersimpan',
+    );
+    await check(`saved-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.new').click();
+
+    await nav('Pesanan');
+    const table = page.getByTestId('sales.desk.quotes.table');
+    await expect(table.getByRole('row')).toHaveCount(2);
+    await check(`list-${size}`);
+    await table.getByRole('row').nth(1).click();
+    await expect(page.getByTestId('sales.desk.quotes.quote.facts')).toBeVisible();
+    await check(`detail-${size}`);
+    await page.getByTestId('sales.desk.quotes.quote.sell').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.quote')).toContainText('Harga penawaran');
+    await check(`from-quote-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.pay').getByText('Tunai', { exact: true }).click();
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
+    await page.getByTestId('sales.desk.sell.cart.new').click();
+
+    // Another quote, withdrawn from its pane with a reason.
+    await fillQuote();
+    await page.getByTestId('sales.desk.sell.cart.quoteSave.primary').click();
+    await page.getByTestId('sales.desk.sell.cart.new').click();
+    await nav('Pesanan');
+    await table.getByRole('row').nth(1).click();
+    await page.getByTestId('sales.desk.quotes.quote.more').click();
+    await page.getByRole('menuitem', { name: 'Batalkan penawaran' }).click();
+    await page
+      .getByTestId('sales.desk.quotes.quote.cancel.reason')
+      .fill('Pelanggan tidak jadi pesan');
+    await check(`cancel-${size}`);
+    await page.getByTestId('sales.desk.quotes.quote.cancel.primary').click();
+    await page.getByTestId('sales.desk.quotes.filter').getByText('Semua', { exact: true }).click();
+    await check(`list-all-${size}`);
+  });
+}
