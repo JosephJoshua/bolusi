@@ -20,9 +20,11 @@ import {
   heldBefore,
   NO_STOCK_PROFIT,
   shareOf,
+  sliceOf,
   stockProfitOfItem,
   type CostFold,
 } from '@bolusi/modules/inventory';
+import { settledBefore } from '@bolusi/modules/purchasing';
 import {
   PROFIT_ACCOUNTS,
   PROFIT_LINES,
@@ -328,28 +330,32 @@ export async function storeProfits(
     .where('s.at', '>=', from)
     .where('s.at', '<', before)
     .execute();
-  const creditLines =
+  // Each credited part costs its slice of what the return's pieces left at, after the pieces
+  // settlements before it took: so credits and what is still out (Neraca) add up to the rupiah.
+  const creditReturns = [...new Set(credited.map((row) => row.returnId))];
+  const creditTurns =
     credited.length === 0
       ? []
       : await db
           .selectFrom('purchasingReturnSettlementLines as l')
           .innerJoin('purchasingReturnSettlements as s', 's.id', 'l.settlementId')
-          .innerJoin('inventoryMovements as m', (join) =>
-            join
-              .onRef('m.storeId', '=', 's.storeId')
-              .onRef('m.useId', '=', 's.returnId')
-              .onRef('m.itemId', '=', 'l.itemId')
-              .on('m.kind', '=', 'sent')
-              .on('m.useKind', '=', 'supplier_return'),
-          )
-          .select(['l.settlementId', 's.storeId', 'l.itemId', 'l.qty', 'm.id as movementId'])
-          .where(
-            'l.settlementId',
-            'in',
-            credited.map((row) => row.id),
-          )
+          .select(['s.id', 's.at', 's.storeId', 's.returnId', 'l.itemId', 'l.qty'])
+          .where('s.returnId', 'in', creditReturns)
           .execute();
-  for (const row of creditLines) need(needed, row.storeId, row.itemId);
+  const creditIds = new Set(credited.map((row) => row.id));
+  const creditLines = creditTurns.filter((row) => creditIds.has(row.id));
+  const creditSent =
+    credited.length === 0
+      ? []
+      : await db
+          .selectFrom('inventoryMovements')
+          .select(['storeId', 'useId', 'itemId', 'id', 'qty'])
+          .where('storeId', 'in', stores)
+          .where('kind', '=', 'sent')
+          .where('useKind', '=', 'supplier_return')
+          .where('useId', 'in', creditReturns)
+          .execute();
+  for (const row of creditSent) need(needed, row.storeId, row.itemId);
 
   // Parts another store counted in, in the days, from transfers these stores sent; an arrival an
   // owner voided never came.
@@ -438,13 +444,27 @@ export async function storeProfits(
   const creditStore = new Map(credited.map((row) => [row.id, row.storeId]));
   const creditAt = new Map(credited.map((row) => [row.id, Number(row.at)]));
   const creditCost = new Map<string, number | null>();
+  const leftOnReturns = returnedWorths(
+    creditSent.map((row) => ({ ...row, returnId: row.useId ?? '' })),
+    folds,
+  );
   for (const row of creditLines) {
-    const average = averageAt(folds, row.storeId, row.itemId, row.movementId);
-    const before = creditCost.get(row.settlementId);
-    if (average === null) unpriced(row.storeId, row.itemId, Number(row.qty));
+    const out = leftOnReturns.get(`${row.returnId}:${row.itemId}`);
+    if (out === undefined) continue;
+    const qty = Number(row.qty);
+    const before = creditCost.get(row.id);
+    if (out.worth === null) unpriced(row.storeId, row.itemId, qty);
+    const taken = creditTurns
+      .filter(
+        (turn) =>
+          turn.returnId === row.returnId && turn.itemId === row.itemId && settledBefore(turn, row),
+      )
+      .reduce((sum, turn) => sum + Number(turn.qty), 0);
     creditCost.set(
-      row.settlementId,
-      average === null || before === null ? null : (before ?? 0) + Number(row.qty) * average,
+      row.id,
+      out.worth === null || before === null
+        ? null
+        : (before ?? 0) + sliceOf(out.worth, out.pieces, taken, qty),
     );
   }
   for (const [id, amount] of creditOf) {
@@ -686,6 +706,33 @@ export async function unbilledDeliveries(
 }
 
 /**
+ * What each return's pieces of a part left at, all together, and how many, by
+ * `${returnId}:${itemId}`: null worth while one of them left with no cost.
+ */
+function returnedWorths(
+  sent: readonly {
+    readonly storeId: string;
+    readonly returnId: string;
+    readonly itemId: string;
+    readonly id: string;
+    readonly qty: number | string;
+  }[],
+  folds: Folded,
+): Map<string, { worth: number | null; pieces: number }> {
+  const out = new Map<string, { worth: number | null; pieces: number }>();
+  for (const row of sent) {
+    const k = `${row.returnId}:${row.itemId}`;
+    const was = out.get(k) ?? { worth: 0, pieces: 0 };
+    const left = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
+    out.set(k, {
+      worth: was.worth === null || left === null ? null : was.worth - left,
+      pieces: was.pieces + Math.abs(Number(row.qty)),
+    });
+  }
+  return out;
+}
+
+/**
  * What the parts the stores sent back to suppliers were worth when they left, for the pieces whose
  * return was not settled yet just before `beforeMs`: no longer on a shelf or in Rusak, not yet a
  * credit, a replacement or back. Neraca holds them as Harta, so a return never reads as a loss.
@@ -720,21 +767,16 @@ export async function partsOutOnReturns(
     .where('s.at', '<', String(beforeMs))
     .groupBy(['s.returnId', 'l.itemId'])
     .execute();
-  const key = (returnId: string, itemId: string) => `${returnId}:${itemId}`;
-  const done = new Map(settled.map((row) => [key(row.returnId, row.itemId), Number(row.pieces)]));
+  const done = new Map<string, number>(
+    settled.map((row) => [`${row.returnId}:${row.itemId}`, Number(row.pieces)]),
+  );
   const needed = new Map<string, Set<string>>();
   for (const row of sent) need(needed, row.storeId, row.itemId);
   const folds = await foldsAs(db, first.tenantId, needed, options.combined ? storeIds : null);
   let out = 0;
-  for (const row of sent) {
-    const k = key(row.returnId, row.itemId);
-    const qty = Math.abs(Number(row.qty));
-    const settledHere = Math.min(done.get(k) ?? 0, qty);
-    done.set(k, (done.get(k) ?? 0) - settledHere);
-    const open = qty - settledHere;
-    if (open <= 0) continue;
-    const left = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
-    if (left !== null) out += open === qty ? -left : shareOf(-left, open, qty);
+  for (const [k, { worth, pieces }] of returnedWorths(sent, folds)) {
+    if (worth === null) continue;
+    out += shareOf(worth, Math.max(0, pieces - (done.get(k) ?? 0)), pieces);
   }
   return out;
 }

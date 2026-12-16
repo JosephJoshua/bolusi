@@ -103,6 +103,17 @@ export function shareOf(total: number, part: number, whole: number): number {
 }
 
 /**
+ * What `pieces` of `whole` pieces worth `total` cost, taken after `taken` of them already went, in
+ * whole rupiah: slices taken one after another and what is still left
+ * (`shareOf(total, whole - taken, whole)`) add up to the total exactly.
+ */
+export function sliceOf(total: number, whole: number, taken: number, pieces: number): number {
+  const from = Math.max(0, whole - taken);
+  const to = Math.max(0, from - pieces);
+  return shareOf(total, from, whole) - shareOf(total, to, whole);
+}
+
+/**
  * A receipt's price from what all its pieces cost: a piece rounded half up, and the total kept only
  * when it is not that price times the pieces.
  */

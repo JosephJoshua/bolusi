@@ -1633,6 +1633,99 @@ test('Neraca holds parts sent back to a supplier at their cost until the return 
   ]);
 });
 
+test('credits taken a few pieces at a time cost what the return held them at, to the rupiah', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  // Ten parts that cost Rp 333.335 in all, all sent back in November.
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Vivo Y12', 33_334);
+  await h.idb.db
+    .updateTable('inventoryCosts')
+    .set({ totalCost: '333335' })
+    .where('itemId', '=', itemId)
+    .execute();
+  const returnId = uuidv7(NOV15);
+  const supplierId = uuidv7(OCT15);
+  await h.idb.db
+    .insertInto('purchasingReturns')
+    .values({
+      id: returnId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      returnNumber: 'RT-0002',
+      supplierId,
+      orderId: null,
+      reason: 'Rusak dari pabrik',
+      sentBy: p.ownerUserId,
+      sentAt: String(NOV15),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15 + 1),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'sent',
+      qty: -10,
+      place: 'stock',
+      at: String(NOV15),
+      userId: p.ownerUserId,
+      useKind: 'supplier_return',
+      useId: returnId,
+    })
+    .execute();
+  // The supplier credits three pieces, then three more; four are still out.
+  for (const [n, amount] of [
+    [1, 90_000],
+    [2, 110_000],
+  ] as const) {
+    const id = uuidv7(NOV15 + n * DAY);
+    await h.idb.db
+      .insertInto('purchasingReturnSettlements')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        returnId,
+        outcome: 'credited',
+        note: null,
+        userId: p.ownerUserId,
+        at: String(NOV15 + n * DAY),
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('purchasingReturnSettlementLines')
+      .values({ settlementId: id, tenantId: p.tenantId, itemId, qty: 3 })
+      .execute();
+    await h.idb.db
+      .insertInto('purchasingCredits')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        supplierId,
+        billId: null,
+        returnId,
+        amount: String(amount),
+        reference: null,
+        note: null,
+        createdBy: p.ownerUserId,
+        createdAt: String(NOV15 + n * DAY),
+      })
+      .execute();
+  }
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const [assets, , equity] = (await report(p.ownerUserId, { report: 'balance', ...november })).body
+    .tables;
+  const asset = new Map(assets!.rows.map((row) => [row.term, row.values[0]]));
+  expect(asset.get('asset.returns')).toBe(133_334);
+  // The six credited held 200.001 between them: credits of 200.000 lose exactly Rp 1.
+  const profit = (await report(p.ownerUserId, { report: 'profit', ...november })).body.tables[0];
+  expect(profit?.total?.values[0]).toBe(-1);
+  expect(equity!.total).toMatchObject({ values: [333_334], before: [333_335] });
+});
+
 test('Neraca holds money paid to a supplier ahead of their bills as Harta', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, line, report } = await setup();
