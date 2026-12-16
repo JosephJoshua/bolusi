@@ -91,6 +91,8 @@ function setAsk(next) {
     return;
   }
   if (ask !== null && ask.seq === next.seq) return;
+  // A poll that left before the last send landed still names that step: it is done, so wait on.
+  if (next.seq === sentSeq) return;
   ask = next;
   // "Sent" stays up over the next step, so the person sees the last one went through.
   if (!note.classList.contains('ok')) note.hidden = true;
