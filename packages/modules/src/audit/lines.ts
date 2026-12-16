@@ -3,6 +3,7 @@
 // each field a staff change set, before and after.
 import {
   formatDate,
+  formatDateTime,
   formatDuration,
   formatMoney,
   formatNumber,
@@ -64,9 +65,14 @@ export function auditTitle(entry: AuditEntry): string {
   return translateOpType(entry.type);
 }
 
+/** A count, with a true minus sign where stock went down. */
+function qtyText(qty: number): string {
+  return qty < 0 ? `\u2212${formatNumber(-qty)}` : formatNumber(qty);
+}
+
 /** The part and how many, as a fact. */
 export function partFact(part: NonNullable<AuditEntry['part']>): string {
-  return t('auth.audit.detail.part', { name: part.name, qty: formatNumber(part.qty) });
+  return t('auth.audit.detail.part', { name: part.name, qty: qtyText(part.qty) });
 }
 
 /**
@@ -79,7 +85,7 @@ export function auditFacts(entry: AuditEntry): readonly string[] {
     ...(entry.amount === null ? [] : [formatMoney(entry.amount)]),
     ...(entry.part === null || entry.part.name === entry.subject ? [] : [partFact(entry.part)]),
     ...(entry.part !== null && entry.part.name === entry.subject
-      ? [t('auth.audit.detail.qty', { qty: formatNumber(entry.part.qty) })]
+      ? [t('auth.audit.detail.qty', { qty: qtyText(entry.part.qty) })]
       : []),
   ];
 }
@@ -88,7 +94,16 @@ export function auditFacts(entry: AuditEntry): readonly string[] {
 export function refusalText(entry: AuditEntry): string | null {
   return entry.refusal === null
     ? null
-    : translateRejection(entry.refusal.code, entry.refusal.reason);
+    : t('auth.audit.detail.refusedLine', {
+        reason: translateRejection(entry.refusal.code, entry.refusal.reason),
+      });
+}
+
+/** When it reached the server, where that reads differently from when it was made. */
+export function receivedText(entry: AuditEntry): string | null {
+  if (entry.receivedAt === null) return null;
+  const received = formatDateTime(entry.receivedAt);
+  return received === formatDateTime(entry.at) ? null : received;
 }
 
 export interface AuditFlag {

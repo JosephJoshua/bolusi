@@ -68,7 +68,7 @@ describe('audit lines', () => {
       expect.objectContaining({ field: 'status', before: 'Aktif', after: 'Nonaktif' }),
     ]);
     // Made on the server by the owner's account, not on a device.
-    expect(madeOn(entry)).toBe('Lewat akun pemilik');
+    expect(madeOn(entry)).toBe('Melalui akun pemilik');
   });
 
   test('an idle lock in seconds reads in minutes; money reads as rupiah', () => {

@@ -238,7 +238,7 @@ function entriesAt(now: number): readonly AuditEntry[] {
           : null,
       byAssistant: false,
     };
-  });
+  }).sort((a, b) => b.at - a.at);
 }
 
 /** The demo's log; `wait` stands in for the trip to the server. */

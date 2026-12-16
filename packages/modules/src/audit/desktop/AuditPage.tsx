@@ -53,6 +53,7 @@ import {
   madeOn,
   mapLink,
   partFact,
+  receivedText,
   refusalText,
   type AuditFlag,
   type AuditShow,
@@ -103,8 +104,10 @@ export function AuditPage({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const testId = 'audit.desk';
   const selected = log.entries?.find((entry) => entry.id === selectedId) ?? null;
+  // The store only where there are several, and not while a line is open beside the list.
+  const storeColumn = log.stores.length > 1 && selectedId === null;
   const manyStores = log.stores.length > 1;
-  const columns = useMemo(() => auditColumns(manyStores), [manyStores]);
+  const columns = useMemo(() => auditColumns(storeColumn), [storeColumn]);
   const set = (change: Partial<AuditFilters>) => {
     setSelectedId(null);
     setFilters((current) => ({ ...current, ...change }));
@@ -267,7 +270,7 @@ function FlagChips({ entry }: { readonly entry: AuditEntry }): React.JSX.Element
   const flags = auditFlags(entry);
   if (flags.length === 0) return null;
   return (
-    <span className="flex flex-wrap gap-1">
+    <span className="flex shrink-0 gap-1">
       {flags.map((flag) => (
         <Chip
           key={flag.key}
@@ -286,7 +289,7 @@ function auditColumns(manyStores: boolean): Column[] {
       id: 'time',
       header: t('auth.audit.col.time'),
       enableSorting: false,
-      meta: { track: '132px' },
+      meta: { track: '112px' },
       cell: ({ row: { original: entry } }) => (
         <span className="flex flex-col">
           <span className="tabular text-body text-text">{formatTime(entry.at)}</span>
@@ -298,33 +301,25 @@ function auditColumns(manyStores: boolean): Column[] {
       id: 'change',
       header: t('auth.audit.col.change'),
       enableSorting: false,
-      meta: { track: 'minmax(240px, 1.4fr)' },
-      cell: ({ row: { original: entry } }) => (
-        <span className="flex min-w-0 flex-col gap-1">
-          <OverflowText
-            text={auditTitle(entry)}
-            className={`text-body font-semibold ${entry.kind === 'refused' ? 'text-danger-text' : 'text-text'}`}
-          />
-          <FlagChips entry={entry} />
-        </span>
-      ),
-    },
-    {
-      id: 'record',
-      header: t('auth.audit.col.record'),
-      enableSorting: false,
-      meta: { track: 'minmax(180px, 1fr)' },
+      meta: { track: 'minmax(240px, 2fr)' },
+      // What was done, marked when refused, late or off clock; the record and the figures under it.
       cell: ({ row: { original: entry } }) => {
         const facts = auditFacts(entry);
         return (
           <span className="flex min-w-0 flex-col">
-            <OverflowText text={facts[0] ?? '–'} className="text-body text-text" />
-            {facts.length > 1 ? (
+            <span className="flex min-w-0 items-center gap-2">
               <OverflowText
-                text={facts.slice(1).join(' · ')}
+                text={auditTitle(entry)}
+                className={`min-w-0 shrink text-body font-semibold ${entry.kind === 'refused' ? 'text-danger-text' : 'text-text'}`}
+              />
+              <FlagChips entry={entry} />
+            </span>
+            {facts.length === 0 ? null : (
+              <OverflowText
+                text={facts.join(' · ')}
                 className="tabular text-small text-text-muted"
               />
-            ) : null}
+            )}
           </span>
         );
       },
@@ -333,7 +328,7 @@ function auditColumns(manyStores: boolean): Column[] {
       id: 'person',
       header: t('auth.audit.col.person'),
       enableSorting: false,
-      meta: { track: 'minmax(150px, 0.8fr)' },
+      meta: { track: 'minmax(150px, 1fr)' },
       cell: ({ row: { original: entry } }) => (
         <span className="flex min-w-0 flex-col">
           <OverflowText text={entry.userName ?? '–'} className="text-body text-text" />
@@ -369,6 +364,7 @@ function AuditPane({
   const changes = auditChanges(entry);
   const refusal = refusalText(entry);
   const late = lateText(entry);
+  const received = receivedText(entry);
   return (
     <section
       aria-label={t('auth.audit.detail.title')}
@@ -441,9 +437,7 @@ function AuditPane({
                   {changes.map((change) => (
                     <tr key={change.field}>
                       <td className="py-2 pr-3 text-text-muted">{change.label}</td>
-                      <td className="tabular py-2 pr-3 text-text-muted line-through">
-                        {change.before}
-                      </td>
+                      <td className="tabular py-2 pr-3 text-text-muted">{change.before}</td>
                       <td className="tabular py-2 font-semibold text-text">{change.after}</td>
                     </tr>
                   ))}
@@ -453,17 +447,12 @@ function AuditPane({
           )}
           <Section title={t('auth.audit.detail.where')}>
             <FactGrid>
-              <Fact label={t('auth.audit.detail.by')} value={entry.userName ?? '–'} />
+              <Fact label={t('auth.audit.detail.device')} value={madeOn(entry)} />
               {entry.storeName === null ? null : (
                 <Fact label={t('auth.audit.detail.store')} value={entry.storeName} />
               )}
-              <Fact label={t('auth.audit.detail.device')} value={madeOn(entry)} />
-              <Fact label={t('auth.audit.detail.made')} value={formatDateTime(entry.at)} />
-              {entry.receivedAt === null || entry.receivedAt === entry.at ? null : (
-                <Fact
-                  label={t('auth.audit.detail.received')}
-                  value={formatDateTime(entry.receivedAt)}
-                />
+              {received === null ? null : (
+                <Fact label={t('auth.audit.detail.received')} value={received} />
               )}
               {entry.location === null ? null : (
                 <Fact

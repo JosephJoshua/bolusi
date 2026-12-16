@@ -3,7 +3,7 @@
  * from the server as the signed-in owner. A line opens its whole story in a sheet: what was refused
  * and why, what a staff change held before, and the device, time and place it was made on.
  */
-import { formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatTime, joinFactsWhole, t } from '@bolusi/i18n';
 import type { AuditEntry } from '@bolusi/schemas';
 import {
   AppShell,
@@ -52,6 +52,7 @@ import {
   madeOn,
   mapLink,
   partFact,
+  receivedText,
   refusalText,
   type AuditFlag,
   type AuditShow,
@@ -185,6 +186,16 @@ export function AuditLogScreen({
     );
   }
 
+  // What the filters let through, named, so the owner sees whose lines these are.
+  const nameIn = (list: readonly { id: string; name: string }[], id: string) =>
+    list.find((one) => one.id === id)?.name ?? null;
+  const chosen = [
+    ...filters.shows.map((show) => t(`auth.audit.show.${show}`)),
+    ...filters.storeIds.map((id) => nameIn(log.stores, id)),
+    ...filters.userIds.map((id) => nameIn(log.people, id)),
+    ...filters.areas.map((area) => areaLabel(area)),
+    ...(preset === null ? [] : [t(`core.table.filter.${preset}`)]),
+  ].filter((label): label is string => label !== null);
   const today = dayKey(now());
   const days = groupByDay(log.entries ?? []);
   return (
@@ -207,13 +218,7 @@ export function AuditLogScreen({
       {record === null ? place.sections : null}
       <View style={styles.tools}>
         <ListToolsBar
-          lead={
-            count > 0
-              ? t('auth.audit.lead.filtered', { count })
-              : record === null
-                ? t('auth.audit.lead.all')
-                : title
-          }
+          lead={count > 0 ? chosen.join(', ') : record === null ? t('auth.audit.lead.all') : title}
           actions={[
             {
               icon: 'filter',
@@ -312,27 +317,19 @@ function AuditRow({
   return (
     <ListRow
       primaryText={auditTitle(entry)}
-      secondaryText={[formatTime(entry.at), entry.userName ?? '–', ...facts].join(' · ')}
+      // Each fact stays whole on its line (a servisan number, an amount); a long name may wrap.
+      secondaryText={joinFactsWhole([formatTime(entry.at), entry.userName ?? '–', ...facts], 24)}
       danger={entry.kind === 'refused'}
       below={
         flags.length === 0 ? undefined : (
           <ChipWrap>
-            {flags
-              // The row's red title already says it was refused.
-              .filter((flag) => flag.key !== 'refused')
-              .map((flag) => (
-                <Chip
-                  key={flag.key}
-                  label={flag.label}
-                  icon={FLAG_ICON[flag.key]}
-                  tone={flag.tone}
-                />
-              ))}
+            {flags.map((flag) => (
+              <Chip key={flag.key} label={flag.label} icon={FLAG_ICON[flag.key]} tone={flag.tone} />
+            ))}
           </ChipWrap>
         )
       }
       onPress={onPress}
-      showChevron
       testID={testID}
     />
   );
@@ -351,6 +348,7 @@ function AuditSheet({
   const changes = auditChanges(entry);
   const refusal = refusalText(entry);
   const late = lateText(entry);
+  const received = receivedText(entry);
   const location = entry.location;
   return (
     <Sheet
@@ -401,9 +399,10 @@ function AuditSheet({
               <View key={change.field} style={styles.change}>
                 <Text style={styles.changeField}>{change.label}</Text>
                 <Text style={styles.changeValues}>
-                  <Text style={styles.before}>{change.before}</Text>
-                  {'  →  '}
-                  <Text style={styles.after}>{change.after}</Text>
+                  {t('auth.audit.detail.before')} <Text style={styles.before}>{change.before}</Text>
+                </Text>
+                <Text style={styles.changeValues}>
+                  {t('auth.audit.detail.after')} <Text style={styles.after}>{change.after}</Text>
                 </Text>
               </View>
             ))}
@@ -414,17 +413,12 @@ function AuditSheet({
             {t('auth.audit.detail.where')}
           </Text>
           <FactGrid>
-            <Fact label={t('auth.audit.detail.by')} value={entry.userName ?? '–'} />
+            <Fact label={t('auth.audit.detail.device')} value={madeOn(entry)} />
             {entry.storeName === null ? null : (
               <Fact label={t('auth.audit.detail.store')} value={entry.storeName} />
             )}
-            <Fact label={t('auth.audit.detail.device')} value={madeOn(entry)} />
-            <Fact label={t('auth.audit.detail.made')} value={formatDateTime(entry.at)} />
-            {entry.receivedAt === null || entry.receivedAt === entry.at ? null : (
-              <Fact
-                label={t('auth.audit.detail.received')}
-                value={formatDateTime(entry.receivedAt)}
-              />
+            {received === null ? null : (
+              <Fact label={t('auth.audit.detail.received')} value={received} />
             )}
           </FactGrid>
           {location === null ? null : (
@@ -450,7 +444,7 @@ const styles = StyleSheet.create({
   partLabel: { ...type.bodySm, fontWeight: '600', color: color.textMuted },
   change: { gap: space.xs },
   changeField: { ...type.bodySm, color: color.textMuted },
-  changeValues: { ...type.body, color: color.text },
-  before: { color: color.textMuted, textDecorationLine: 'line-through' },
-  after: { fontWeight: '600' },
+  changeValues: { ...type.body, color: color.textMuted },
+  before: { color: color.textMuted },
+  after: { color: color.text, fontWeight: '600' },
 });

@@ -1405,7 +1405,7 @@
       "time": "Waktu",
       "person": "Oleh",
       "change": "Perubahan",
-      "record": "Data",
+      "record": "Untuk",
       "details": "Rincian",
       "store": "Toko",
       "device": "Perangkat"
@@ -1429,7 +1429,7 @@
       "refusedWhy": "Alasan ditolak",
       "before": "Sebelum",
       "after": "Sesudah",
-      "server": "Lewat akun pemilik",
+      "server": "Melalui akun pemilik",
       "part": "{name} · {qty} pcs",
       "late": "Sampai di server {duration} setelah dibuat.",
       "clockOff": "Jam perangkat ini tidak cocok dengan server, jadi waktu dibuat mungkin tidak tepat.",
@@ -1439,7 +1439,8 @@
       "qty": "{qty} pcs",
       "partLabel": "Barang",
       "changes": "Yang diubah",
-      "where": "Dibuat oleh"
+      "where": "Perangkat dan toko",
+      "refusedLine": "Ditolak: {reason}"
     },
     "empty": "Belum ada perubahan.",
     "offline": "Riwayat perubahan perlu internet. Hubungkan perangkat ini, lalu coba lagi.",
@@ -1485,8 +1486,8 @@
       "storeIds": "Toko",
       "permissionIds": "Jumlah hak",
       "limited": "Gunakan batas",
-      "priceDrop": "Diskon",
-      "refund": "Pengembalian dana",
+      "priceDrop": "Batas diskon",
+      "refund": "Batas pengembalian dana",
       "credit": "Bayar nanti",
       "stockLoss": "Selisih stok",
       "advance": "Kasbon",
@@ -1505,8 +1506,7 @@
     },
     "all": "Lihat semua",
     "lead": {
-      "all": "Perubahan terbaru di atas",
-      "filtered": "Filter aktif: {count}"
+      "all": "Perubahan terbaru di atas"
     },
     "today": "Hari ini"
   }

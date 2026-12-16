@@ -1405,7 +1405,7 @@
       "time": "Time",
       "person": "By",
       "change": "Change",
-      "record": "Record",
+      "record": "For",
       "details": "Details",
       "store": "Store",
       "device": "Device"
@@ -1439,7 +1439,8 @@
       "qty": "{qty} pcs",
       "partLabel": "Item",
       "changes": "What changed",
-      "where": "Made by"
+      "where": "Device and store",
+      "refusedLine": "Refused: {reason}"
     },
     "empty": "No changes yet.",
     "offline": "Change history needs the internet. Connect this device, then try again.",
@@ -1485,8 +1486,8 @@
       "storeIds": "Stores",
       "permissionIds": "Number of rights",
       "limited": "Uses limits",
-      "priceDrop": "Discount",
-      "refund": "Refund",
+      "priceDrop": "Discount limit",
+      "refund": "Refund limit",
       "credit": "Pay later",
       "stockLoss": "Stock difference",
       "advance": "Advance",
@@ -1505,8 +1506,7 @@
     },
     "all": "See all",
     "lead": {
-      "all": "Newest changes first",
-      "filtered": "Filters on: {count}"
+      "all": "Newest changes first"
     },
     "today": "Today"
   }
