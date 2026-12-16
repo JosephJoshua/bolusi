@@ -436,6 +436,8 @@ const source = {
       },
       staff: {
         loadFailed: 'Daftar karyawan belum dapat dimuat.',
+        offlineTitle: 'Belum terhubung internet',
+        offlineHint: 'Daftar karyawan muncul setelah HP ini terhubung internet.',
         title: 'Karyawan',
         add: 'Tambah karyawan',
         addTitle: 'Karyawan baru',
@@ -621,6 +623,8 @@ const source = {
       },
       limits: {
         loadFailed: 'Batas wewenang belum dapat dimuat.',
+        offlineTitle: 'Belum terhubung internet',
+        offlineHint: 'Batas wewenang muncul setelah HP ini terhubung internet.',
         title: 'Batas wewenang',
         settingsSummary: 'Diskon, pengembalian dana, bayar nanti, selisih stok, dan kasbon',
         formTitle: 'Batas {role}',
@@ -712,6 +716,8 @@ const source = {
       },
       roles: {
         loadFailed: 'Daftar jabatan belum dapat dimuat.',
+        offlineTitle: 'Belum terhubung internet',
+        offlineHint: 'Daftar jabatan muncul setelah HP ini terhubung internet.',
         title: 'Jabatan karyawan',
         settingsSummary: 'Atur hak setiap jabatan',
         intro: 'Pilih apa saja yang boleh dilakukan jabatan ini.',
@@ -858,6 +864,8 @@ const source = {
       },
       stores: {
         loadFailed: 'Daftar toko belum dapat dimuat.',
+        offlineTitle: 'Belum terhubung internet',
+        offlineHint: 'Daftar toko muncul setelah HP ini terhubung internet.',
         title: 'Toko & Gudang',
         settingsSummary: 'Tambah toko atau Gudang, dan ubah namanya',
         lead: 'Untuk menggunakan toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.',
@@ -2361,6 +2369,8 @@ export const resources = {
         },
         staff: {
           loadFailed: 'The staff list could not be loaded.',
+          offlineTitle: 'Not connected to the internet',
+          offlineHint: 'The staff list shows once this phone is online.',
           title: 'Staff',
           add: 'Add staff',
           addTitle: 'New staff member',
@@ -2545,6 +2555,8 @@ export const resources = {
         },
         limits: {
           loadFailed: 'The limits could not be loaded.',
+          offlineTitle: 'Not connected to the internet',
+          offlineHint: 'The limits show once this phone is online.',
           title: 'Limits',
           settingsSummary: 'Discounts, refunds, pay later, stock loss and kasbon',
           formTitle: '{role} limits',
@@ -2635,6 +2647,8 @@ export const resources = {
         },
         roles: {
           loadFailed: 'The roles could not be loaded.',
+          offlineTitle: 'Not connected to the internet',
+          offlineHint: 'The roles show once this phone is online.',
           title: 'Staff roles',
           settingsSummary: 'Choose what each role can do',
           intro: 'Choose what this role can do.',
@@ -2780,6 +2794,8 @@ export const resources = {
         },
         stores: {
           loadFailed: 'The store list could not be loaded.',
+          offlineTitle: 'Not connected to the internet',
+          offlineHint: 'The stores show once this phone is online.',
           title: 'Stores & Gudang',
           settingsSummary: 'Add a store or Gudang, and rename them',
           lead: 'To use a new store, sign in as an owner on a new device, then pick that store.',

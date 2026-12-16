@@ -285,6 +285,8 @@ interface CounterProps {
   readonly sync?: ReactNode;
   /** Opens the sync panel, from a servisan the server refused a change on. */
   readonly onOpenSyncStatus?: (() => void) | undefined;
+  /** This PC has no connection now, for the pages that work only online to say so as they open. */
+  readonly offline?: boolean | undefined;
   /** This person's own changes the server refused, still to be looked at (Perlu dicek counts them). */
   readonly refused?: number | undefined;
   /** What Settings may do for this person besides the repair settings; the demo has only staff. */
@@ -346,6 +348,7 @@ function CounterPages({
   menuItems,
   sync,
   onOpenSyncStatus,
+  offline = false,
   refused = 0,
   settings = {},
   restoredDraft,
@@ -1122,6 +1125,7 @@ function CounterPages({
         <AssistantPage
           controls={assistant}
           summaryDay={page.summaryDay}
+          offline={offline}
           onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
           // Drafted work opens filled on its usual page, where it is checked and saved: a store
           // cost on Kas, a supplier order on Belanja, a message to a customer in WhatsApp.

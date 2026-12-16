@@ -53,7 +53,7 @@ export interface StoresScreenProps {
 
 type Loaded =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'error' }
+  | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly business: BusinessStores };
 
 type Step =
@@ -78,8 +78,8 @@ export function StoresScreen({
   const reload = useCallback(async (): Promise<void> => {
     try {
       setLoaded({ kind: 'ready', business: await latestLoad() });
-    } catch {
-      setLoaded({ kind: 'error' });
+    } catch (error) {
+      setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
     }
   }, [latestLoad]);
   useEffect(() => {
@@ -154,8 +154,17 @@ export function StoresScreen({
         ? {
             kind: 'error',
             error: {
-              title: t('auth.stores.loadFailed'),
-              errorCode: 'UNEXPECTED',
+              // No connection says so as the screen opens, not as a fault to report.
+              ...(loaded.kind === 'error' && loaded.offline
+                ? {
+                    title: t('auth.stores.offlineTitle'),
+                    hint: t('auth.stores.offlineHint'),
+                    offline: true,
+                  }
+                : {
+                    title: t('auth.stores.loadFailed'),
+                    errorCode: 'UNEXPECTED',
+                  }),
               detailsLabel: t('core.status.supportDetails'),
               retryLabel: t('core.action.retry'),
               onRetry: () => void reload(),
