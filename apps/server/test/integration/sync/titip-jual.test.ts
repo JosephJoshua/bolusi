@@ -8,7 +8,7 @@ import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/t
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
-import { standingBills } from '../../../src/ai/catalog.js';
+import { standingBills, supplierCreditAt } from '../../../src/ai/catalog.js';
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { processPushBatch } from '../../../src/oplog/pipeline.js';
@@ -368,6 +368,52 @@ test('what is owed is the pieces that left, at the harga setor in force when eac
   // One found again is un-owed at the harga setor then.
   expect(await s.pushOwner([counted(0x62, 8, 7, T0 + 60)])).toEqual([accepted]);
   expect(await owed()).toBe(PAYOUT + 16_000);
+});
+
+test('money paid for Titip jual beyond the pieces gone is held in Neraca as supplier credit', async () => {
+  const s = await stores(7809);
+  await s.pushOwner([
+    supplier(SUPPLIER, 'Cahaya Cell'),
+    cable,
+    ...consigned(SUPPLIER, PAYOUT, T0 + 10),
+    ...receivedFrom(SUPPLIER, 0x40, 10, T0 + 20),
+  ]);
+  // Two missing at a count are owed, and paid through "Bayar titip jual" from the owner's money.
+  expect(await s.pushOwner([counted(0x60, 8, 10, T0 + 30)])).toEqual([accepted]);
+  expect(
+    await s.pushOwner([
+      {
+        type: 'money.owner_supplier_paid',
+        entityType: 'money_owner_entry',
+        entityId: id(0x70),
+        timestamp: T0 + 40,
+        payload: { amount: 2 * PAYOUT, account: 'owner_capital' },
+      },
+      {
+        type: 'purchasing.supplier_paid',
+        entityType: 'purchasing_payment',
+        entityId: id(0x70),
+        schemaVersion: 3,
+        timestamp: T0 + 40,
+        payload: {
+          supplierId: SUPPLIER,
+          billId: null,
+          amount: 2 * PAYOUT,
+          source: 'owner',
+          reference: null,
+          note: null,
+          consignment: true,
+        },
+      },
+    ]),
+  ).toEqual([accepted, accepted]);
+  const credit = () =>
+    forTenantOn(db)(s.a.tenantId, (tdb) => supplierCreditAt(tdb, [s.a.storeId], T0 + 3_600_000));
+  expect(await credit()).toBe(0);
+  // One found again: the store has paid for a piece still on its shelf, which the supplier owes.
+  expect(await s.pushOwner([counted(0x61, 9, 8, T0 + 50)])).toEqual([accepted]);
+  expect(await owedTo(s.a.tenantId, s.a.storeId, SUPPLIER)).toBe(0);
+  expect(await credit()).toBe(PAYOUT);
 });
 
 test('a wrong clock changes nothing: the server’s order says whose goods a piece was', async () => {

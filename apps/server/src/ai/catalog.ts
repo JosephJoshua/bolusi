@@ -716,11 +716,19 @@ async function supplierBooksAt(
           amount: Number(row.amount),
         })),
     );
-    for (const [supplierId, total] of titipOwed) {
-      const paidFor = titipPaid
-        .filter((row) => row.storeId === storeId && row.supplierId === supplierId)
+    const titipPaidHere = titipPaid.filter((row) => row.storeId === storeId);
+    const titipSuppliers = new Set([
+      ...titipOwed.keys(),
+      ...titipPaidHere.map((row) => row.supplierId),
+    ]);
+    for (const supplierId of titipSuppliers) {
+      const paidFor = titipPaidHere
+        .filter((row) => row.supplierId === supplierId)
         .reduce((sum, row) => sum + Number(row.amount), 0);
-      const { owed } = consignmentBalance(total, paidFor);
+      const { owed, ahead } = consignmentBalance(titipOwed.get(supplierId) ?? 0, paidFor);
+      // Paid beyond what the pieces gone come to (a paid piece came back): the supplier's to
+      // make good with the next pieces that go, so the store holds it as it holds bill credit.
+      credit += ahead;
       if (owed <= 0) continue;
       standing.push({
         id: `consignment:${supplierId}`,
