@@ -93,6 +93,16 @@ export {
   type PhoneModelRecord,
 } from './phone-catalog.js';
 
+// Migration 0135: the server's wrong-guess counters, global like the phone catalog (hashed keys
+// and counts, no tenant rows). A factory for fixed statements on a pool of its own, and the same
+// over a handle the caller holds (tests); neither hands back a handle, so `queryish` still holds.
+export {
+  createGuessWindowStore,
+  guessWindowStoreOn,
+  type GuessWindow,
+  type GuessWindowStore,
+} from './guess-windows.js';
+
 // The server's boot check: refuse to serve when DATABASE_URL is a superuser or BYPASSRLS role,
 // which would skip every RLS policy. It runs one fixed catalog query and returns nothing.
 export { assertRowSecurityRole } from './connection-role.js';

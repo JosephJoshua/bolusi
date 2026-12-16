@@ -132,7 +132,7 @@ export function createDeviceRequestsRouter(deps: ServerDeps) {
             }
             // The same daily budget enrolment spends: asking is how a browser gets registered.
             enforce(
-              deps.identityRateStore.hit(
+              await deps.identityRateStore.hit(
                 `enroll:${tenantId}`,
                 IDENTITY_LIMITS.enrollPerTenantDay.limit,
                 IDENTITY_LIMITS.enrollPerTenantDay.windowMs,

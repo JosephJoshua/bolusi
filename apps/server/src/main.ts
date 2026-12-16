@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 
 import {
   assertRowSecurityRole,
+  createGuessWindowStore,
   findEveningTenants,
   forTenant as dbForTenant,
 } from '@bolusi/db-server';
@@ -20,6 +21,7 @@ import { gitHubReleaseSource } from './app-updates/releases.js';
 import { loadConfig } from './config.js';
 import { defaultClientIp } from './deps.js';
 import type { AppEnv } from './env.js';
+import { PostgresWindowLimitStore } from './identity/rate-limits.js';
 import { requireMediaStorage } from './media/config.js';
 import { clientIpBehindProxies } from './middleware/client-ip.js';
 import { serverCryptoPort } from './oplog/index.js';
@@ -97,6 +99,8 @@ function productionClientIp(c: Context<AppEnv>): string {
 
 const app = createApp({
   clientIp: productionClientIp,
+  // Wrong-guess counters in Postgres (migration 0135): a restart hands out no fresh guesses.
+  identityRateStore: new PostgresWindowLimitStore(createGuessWindowStore()),
   secureCookies: config.secureCookies,
   pushPort,
   summaryPush: true,

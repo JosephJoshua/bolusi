@@ -42,7 +42,7 @@ export function createPushRouter(deps: ServerDeps) {
       // 30 registrations/day/device (api/04-push §2). Fixed-window; a breach → 429 with Retry-After.
       const now = deps.now();
       enforce(
-        deps.identityRateStore.hit(
+        await deps.identityRateStore.hit(
           `push:register:${device.deviceId}`,
           PUSH_REGISTER_PER_DAY.limit,
           PUSH_REGISTER_PER_DAY.windowMs,
