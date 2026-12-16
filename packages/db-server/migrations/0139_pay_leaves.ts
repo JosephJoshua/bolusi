@@ -1,6 +1,6 @@
 // Leave in attendance (owner decision 2026-12-16): cuti, izin, sakit or libur from a store day for a
 // number of days, recorded by whoever keeps Absensi, so those days are not counted as missing.
-// Mirrors client migration 102.
+// Mirrors client migration 103.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';

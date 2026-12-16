@@ -1,7 +1,7 @@
 // Supplier returns on the counter PC: the Retur table, a return open beside it, and its tasks as
 // dialogs (send parts back, record what the supplier did). The forms' state and checks are the
 // phone's (returns/return-form, actions).
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatDayTime, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -103,7 +103,7 @@ export function returnColumns(): ColumnDef<ReturnRow, unknown>[] {
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <RecordNumber value={row.returnNumber} />
-          <span className="tabular text-small text-text-muted">{formatDate(row.sentAt)}</span>
+          <span className="tabular text-small text-text-muted">{formatDay(row.sentAt)}</span>
         </span>
       ),
     },
@@ -200,7 +200,7 @@ export function ReturnPane({
                     <p className="text-body text-text-muted">
                       <RecordNumber value={row.returnNumber} muted testId={`${testId}.number`} />
                       {' · '}
-                      {tp('purchasing.return.sent', { date: formatDate(row.sentAt) })}
+                      {tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) })}
                     </p>
                   </div>
                   <IconButton
@@ -336,8 +336,8 @@ export function ReturnPane({
                               )}
                               <span className="text-small text-text-muted">
                                 {settlement.userName === null
-                                  ? formatDateTime(settlement.at)
-                                  : `${settlement.userName} · ${formatDateTime(settlement.at)}`}
+                                  ? formatDayTime(settlement.at)
+                                  : `${settlement.userName} · ${formatDayTime(settlement.at)}`}
                               </span>
                             </li>
                           );

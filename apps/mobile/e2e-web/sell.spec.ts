@@ -938,7 +938,7 @@ test('a cart another phone lost after its QR was paid is saved here as its sale'
   await page.goto('/?screen=repair&state=counter');
   await tap(page, 'shell-tabs.sell');
   await expect(page.getByTestId('sales.sell.paidOpen').first()).toBeVisible();
-  await tap(page, 'sales.sell.paidOpen');
+  await tap(page, 'sales.sell.paidOpen.action');
   const paid = page.getByTestId('sales.sell.held.paid-s-paid-demo').first();
   await expect(paid).toContainText('Tempered glass');
   await expect(paid).toContainText(/J-\u2060?DEMO-\u2060?Q1/);

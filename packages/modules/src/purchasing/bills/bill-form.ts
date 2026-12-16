@@ -1,6 +1,6 @@
 // What the bill form holds, on the phone and the PC alike: the same lines and prices, the same
 // payment terms, the same checks before saving and the same input to the commands. Pure.
-import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { storeClock, storeDayBounds, storeTime } from '@bolusi/schemas';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
@@ -15,6 +15,7 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderDetailRow, OrderFilter, ReceiptCostRow } from '../queries.js';
 import type { ItemPack } from '../../inventory/item-pack.js';
 import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from './queries.js';
+import { paperDate } from '../../screen-kit/paper-dates.js';
 
 /**
  * Belanja's lists: the running orders, the done ones, the bills (for whoever reads them), returns
@@ -209,7 +210,7 @@ export function billDraftOf(bill: BillDetailRow, now: number): BillDraft {
     orderNumber: bill.orderNumber,
     supplierRef: bill.supplierRef ?? '',
     billedDay,
-    billedText: billedDay === 'other' ? formatDate(bill.billedOn) : '',
+    billedText: billedDay === 'other' ? paperDate(bill.billedOn) : '',
     term,
     termDays: term === 'other' ? String(days) : '',
     charges: bill.charges === 0 ? '' : groupedRupiah(String(bill.charges)),
@@ -373,7 +374,7 @@ export function billDraftChanged(draft: BillDraft, from: BillDraft): boolean {
 export function dueText(bill: { readonly dueOn: number | null }): string {
   return bill.dueOn === null
     ? tp('purchasing.bill.noDue')
-    : tp('purchasing.bill.due', { date: formatDate(bill.dueOn) });
+    : tp('purchasing.bill.due', { date: formatDayInText(bill.dueOn) });
 }
 
 /**
@@ -384,7 +385,7 @@ export function notaText(bill: {
   readonly supplierRef: string | null;
   readonly billedOn: number;
 }): string {
-  const date = formatDate(bill.billedOn);
+  const date = formatDay(bill.billedOn);
   return bill.supplierRef === null
     ? tp('purchasing.bill.notaDate', { date })
     : tp('purchasing.bill.nota', { ref: keepCodeWhole(bill.supplierRef), date });

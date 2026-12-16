@@ -1,6 +1,6 @@
 // How one transfer reads on the phone and the PC alike: the line beside each part, the sender line,
 // the hint under the summary, what happened since, and which step leads. Each screen only draws it.
-import { formatDate, formatDateTime } from '@bolusi/i18n';
+import { formatDayInText, formatDayTime } from '@bolusi/i18n';
 
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
@@ -61,9 +61,9 @@ const unbroken = (name: string): string => name.replace(/ /g, '\u00a0');
 /** "Dikirim 20/07/2026 oleh Andi Pratama". */
 export function sentLine(row: TransferDetailRow): string {
   return row.sentByName === null
-    ? ti('inventory.transfer.detail.sentAt', { date: formatDate(row.sentAt) })
+    ? ti('inventory.transfer.detail.sentAt', { date: formatDayInText(row.sentAt) })
     : ti('inventory.transfer.detail.sent', {
-        date: formatDate(row.sentAt),
+        date: formatDayInText(row.sentAt),
         name: unbroken(row.sentByName),
       });
 }
@@ -149,7 +149,7 @@ export interface HistoryEntry {
 export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[] {
   const entries: (HistoryEntry & { readonly at: number })[] = [];
   const meta = (at: number, name: string | null) =>
-    [formatDateTime(at), name === null ? null : unbroken(name)]
+    [formatDayTime(at), name === null ? null : unbroken(name)]
       .filter((part) => part !== null)
       .join(' · ');
   type Lines = readonly { readonly name: string; readonly qty: number }[];

@@ -1,7 +1,7 @@
 // What the attendance screens read and do, the same on the phone and the PC ("Absen", owner
 // decision 2026-12-10): clocking in and out with a photo, today's clocks at the store, a month's
 // late list in Gaji, and the owner's start time and store spot. Each app only draws them.
-import { formatDate, formatNumber, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
+import { formatDay, formatNumber, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS, storeDayOf, storeMonth } from '@bolusi/schemas';
 import { useMemo, useRef, useState } from 'react';
 
@@ -289,7 +289,7 @@ const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 export function dayHeading(day: AttendanceDay): string {
   const weekday = WEEKDAYS[new Date(day.start + STORE_UTC_OFFSET_MS).getUTCDay()] ?? WEEKDAYS[1];
   return keepNumbersWhole(
-    `${t(`auth.overview.weekday.${weekday}`)}, ${formatDate(day.start + DAY_MS / 2)}`,
+    `${t(`auth.overview.weekday.${weekday}`)}, ${formatDay(day.start + DAY_MS / 2)}`,
   );
 }
 
@@ -366,10 +366,10 @@ export function leaveKindText(kind: LeaveKind): string {
 export function leaveDaysText(leave: { readonly fromDay: string; readonly toDay: string }): string {
   const at = (day: string): number => Date.parse(`${day}T12:00:00Z`) - STORE_UTC_OFFSET_MS;
   return leave.fromDay === leave.toDay
-    ? formatDate(at(leave.fromDay))
+    ? formatDay(at(leave.fromDay))
     : tpay('pay.attendance.leaveDays', {
-        from: formatDate(at(leave.fromDay)),
-        to: formatDate(at(leave.toDay)),
+        from: formatDay(at(leave.fromDay)),
+        to: formatDay(at(leave.toDay)),
       });
 }
 

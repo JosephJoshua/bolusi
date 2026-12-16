@@ -1,7 +1,7 @@
 // Permintaan barang on the phone and the PC (requests.ts): how a request reads, what the person
 // looking may do with it, the ask form filled from Hampir habis, and the send that answers one. The
 // screens only draw them.
-import { formatDate, joinFactsWhole } from '@bolusi/i18n';
+import { formatDayInText, joinFactsWhole } from '@bolusi/i18n';
 import { useEffect, useState } from 'react';
 
 import {
@@ -107,7 +107,7 @@ export function answersLine(draft: SendDraft, stores: readonly StoreChoice[]): s
   return ti('inventory.request.detail.forRequest', {
     store: storeName(stores, draft.toStoreId ?? ''),
     // The day and month only, joined so the date never splits from its store.
-    date: formatDate(draft.requestedAt).slice(0, 5),
+    date: formatDayInText(draft.requestedAt),
   });
 }
 
@@ -116,14 +116,17 @@ export function requestLines(row: StockRequestRow): readonly string[] {
   // Someone of the other store is not on this device's list of people: the day alone, then.
   const asked =
     row.createdByName === null
-      ? ti('inventory.request.askedOn', { date: formatDate(row.createdAt) })
-      : ti('inventory.request.asked', { date: formatDate(row.createdAt), name: row.createdByName });
+      ? ti('inventory.request.askedOn', { date: formatDayInText(row.createdAt) })
+      : ti('inventory.request.asked', {
+          date: formatDayInText(row.createdAt),
+          name: row.createdByName,
+        });
   if (row.closedAs === null || row.closedAt === null) return [asked];
   const closed =
     row.closedByName === null
-      ? ti(`inventory.request.closedOn.${row.closedAs}`, { date: formatDate(row.closedAt) })
+      ? ti(`inventory.request.closedOn.${row.closedAs}`, { date: formatDayInText(row.closedAt) })
       : ti(`inventory.request.closed.${row.closedAs}`, {
-          date: formatDate(row.closedAt),
+          date: formatDayInText(row.closedAt),
           name: row.closedByName,
         });
   return [asked, closed];

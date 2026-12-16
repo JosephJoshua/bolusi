@@ -16,6 +16,7 @@
 // same matching and ranking, just not kept.
 import type { EntityChange, InvalidationBus } from '../projection/invalidation.js';
 import type { QueryContext, ReadonlyProjectionDb } from '../query/qctx.js';
+import type { RuntimeTimerPort } from '../runtime/ports.js';
 import type { SearchDocument } from './fuzzy.js';
 import { FuzzyIndex } from './fuzzy-index.js';
 import { synonymsWith } from './shop-words.js';
@@ -79,8 +80,21 @@ export class SearchIndexCache {
   readonly #entries = new Map<string, CacheEntry>();
   readonly #synonyms = new Map<string, SynonymEntry>();
 
-  constructor(invalidation: InvalidationBus) {
+  readonly #pause: (() => Promise<void>) | undefined;
+
+  /**
+   * `timer` lets a first build pause between slices so the screen keeps drawing (`FuzzyIndex.build`);
+   * without one the index is built in one go.
+   */
+  constructor(invalidation: InvalidationBus, timer?: RuntimeTimerPort) {
     invalidation.subscribe((tables, change) => this.#noteChange(tables, change));
+    this.#pause =
+      timer === undefined
+        ? undefined
+        : () =>
+            new Promise<void>((resolve) => {
+              timer.schedule(0, resolve);
+            });
   }
 
   #noteChange(tables: ReadonlySet<string>, change: EntityChange | undefined): void {
@@ -185,7 +199,11 @@ export class SearchIndexCache {
     if (entry.index === null || entry.stale) {
       entry.stale = false;
       try {
-        entry.index = new FuzzyIndex(await source.loadAll(db, scope));
+        const documents = await source.loadAll(db, scope);
+        entry.index =
+          this.#pause === undefined
+            ? new FuzzyIndex(documents)
+            : await FuzzyIndex.build(documents, this.#pause);
       } catch (error) {
         entry.stale = true;
         throw error;
