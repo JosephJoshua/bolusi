@@ -896,7 +896,7 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
           testId={`${testId}.discount`}
         />
         <div
-          className="flex items-baseline justify-end gap-4 sm:col-span-2"
+          className="flex items-baseline justify-end gap-4 border-t border-border pr-3 pt-3 sm:col-span-2"
           data-testid={`${testId}.total`}
         >
           <span className="text-body font-semibold text-text">{tp('purchasing.bill.total')}</span>

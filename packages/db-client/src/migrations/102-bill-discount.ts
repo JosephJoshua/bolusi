@@ -1,5 +1,5 @@
 // Client migration 102 — "Diskon nota": the discount a supplier takes off a whole nota, kept beside
-// the bill's `charges`, which already has it taken off. Mirrors server migration 0138.
+// the bill's `charges`, which already has it taken off. Mirrors server migration 0139.
 import type { ClientMigration } from './types.js';
 
 export const billDiscountMigration: ClientMigration = {

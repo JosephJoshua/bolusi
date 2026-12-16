@@ -94,6 +94,9 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   await page.getByTestId('purchasing.billForm.discount.field').first().fill('5000');
   await expect(page.getByTestId('purchasing.billForm.total')).toContainText('90.000');
   await shoot(page, '03-form');
+  // The end of the form: the discount typed, and the total it comes off.
+  await page.getByTestId('purchasing.billForm.total').first().scrollIntoViewIfNeeded();
+  await shoot(page, '03f-form-total');
   await page.getByText('Simpan tagihan', { exact: true }).last().click();
 
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
@@ -102,6 +105,11 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   await expect(page.getByTestId('purchasing.bill.discount')).toContainText('5.000');
   await expect(page.getByTestId('purchasing.bill.total')).toContainText('90.000');
   await shoot(page, '04-recorded');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toHaveCount(0, {
+    timeout: 10_000,
+  });
+  await page.getByTestId('purchasing.bill.total').first().scrollIntoViewIfNeeded();
+  await shoot(page, '04b-recorded-total');
 });
 
 test('a bill for an order starts from its parts', async ({ page }) => {
