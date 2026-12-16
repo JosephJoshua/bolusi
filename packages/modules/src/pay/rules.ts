@@ -9,7 +9,8 @@
 //   together. Kasbon comes back only up to what is open; writing it off is the owners'.
 // - One payout per person per month, for a month around now. Its salary is never more than the set
 //   salary; its commission never more than the server's own figure (commission.ts), and a take-back
-//   never more than what is owed back; its kasbon installment never more than the balance; what
+//   never more than what is owed back, unless the paying phone had not heard of a change made on
+//   another device (then it stands, and the next payout takes the difference back); its kasbon installment never more than the balance; what
 //   leaves the account is exactly salary + commission − installment, never below zero.
 // - A kasbon, a repayment and their cancels follow their money in Kas, recorded first in the same
 //   command (money payouts.ts): exactly that amount, account and person, or its cancel.
@@ -539,6 +540,41 @@ export async function currentSalary(db: Db, op: SignedOperation, userId: string)
   return Math.max(await salaryOf(op.timestamp), await salaryOf(null));
 }
 
+/**
+ * Whether the paying device had not heard of something another device of the store recorded
+ * before it paid: a refund, a cancelled payment, a handover taken back or a part's price, each of
+ * which moves commission. The payout form pays what that device read as owed, and the cash is
+ * handed over, so the payout stands; what it paid beyond what is owed now comes off the next one,
+ * which the form takes back by itself. A device that had heard of everything pays the server's
+ * own figure. On the device itself (no sync time) its own figure is the server's.
+ */
+async function heardLess(
+  db: Kysely<PayDatabase>,
+  op: SignedOperation,
+  deviceSyncedAt: number | null,
+): Promise<boolean> {
+  if (deviceSyncedAt === null) return false;
+  const row = await (db as unknown as Kysely<ArrivalDatabase>)
+    .selectFrom('operations')
+    .select('id')
+    .where('storeId', '=', op.storeId ?? '')
+    .where('deviceId', '!=', op.deviceId)
+    .where('receivedAt', '>', Math.min(deviceSyncedAt, op.timestamp))
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+/** The server's op log, as far as `heardLess` reads it. */
+interface ArrivalDatabase {
+  readonly operations: {
+    readonly id: string;
+    readonly storeId: string | null;
+    readonly deviceId: string;
+    readonly receivedAt: string | number | bigint;
+  };
+}
+
 export const paidRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const payload = payloadOf<{
@@ -603,7 +639,10 @@ export const paidRule: Rule = async (op, ctx) => {
     payload.userId,
     op.timestamp,
   );
-  if (payload.commission > Math.max(owed, 0) || payload.commission < Math.min(owed, 0)) {
+  if (
+    (payload.commission > Math.max(owed, 0) || payload.commission < Math.min(owed, 0)) &&
+    !(await heardLess(db, op, ctx.deviceSyncedAt ?? null))
+  ) {
     throw refuse('commissionAboveOwed', {
       code: 'VALIDATION_FAILED',
       details: {
