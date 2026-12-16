@@ -554,6 +554,12 @@ export const PURCHASING_KEYS = [
   'purchasing.restock.archivedRemoved',
   'purchasing.everywhere.suppliers',
   'purchasing.everywhere.orders',
+  'purchasing.opType.supplierWarrantySet',
+  'purchasing.opType.itemWarrantySet',
+  'purchasing.opType.returnTracked',
+  'purchasing.opType.returnShippingPaid',
+  'purchasing.refusal.returnSendNotAllowed',
+  'purchasing.refusal.returnShippingPaid',
 ] as const;
 
 export type PurchasingKey = (typeof PURCHASING_KEYS)[number];

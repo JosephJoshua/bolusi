@@ -23,7 +23,11 @@
     "gudangPaid": "Gudang dibayar",
     "gudangPaymentVoided": "Pembayaran ke Gudang dibatalkan",
     "returnSettlementVoided": "Hasil retur dibatalkan",
-    "supplierCreditVoided": "Kredit supplier dibatalkan"
+    "supplierCreditVoided": "Kredit supplier dibatalkan",
+    "supplierWarrantySet": "Garansi supplier diatur",
+    "itemWarrantySet": "Garansi supplier untuk barang diatur",
+    "returnTracked": "Pengiriman retur dicatat",
+    "returnShippingPaid": "Ongkir retur dibayar"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -72,7 +76,9 @@
     "creditNotFound": "Kredit supplier ini tidak ada di toko ini.",
     "creditVoided": "Kredit supplier ini sudah dibatalkan.",
     "creditRefunded": "Supplier sudah mengembalikan uang dari kredit ini, jadi kredit ini tidak dapat dibatalkan.",
-    "settlementNotCredit": "Hasil retur ini bukan kredit."
+    "settlementNotCredit": "Hasil retur ini bukan kredit.",
+    "returnSendNotAllowed": "Jabatan Anda tidak diizinkan mengirim retur.",
+    "returnShippingPaid": "Ongkir retur ini sudah dicatat."
   },
   "stage": {
     "draft": "Draf",

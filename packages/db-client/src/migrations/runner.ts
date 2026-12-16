@@ -96,6 +96,7 @@ import { cashCountExpectedSeenMigration } from './100-cash-count-expected-seen.j
 import { salesQuotesMigration } from './101-sales-quotes.js';
 import { yearReadIndexesMigration } from './102-year-read-indexes.js';
 import { billDiscountMigration } from './103-bill-discount.js';
+import { supplierClaimsMigration } from './104-supplier-claims.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -196,6 +197,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesQuotesMigration,
   yearReadIndexesMigration,
   billDiscountMigration,
+  supplierClaimsMigration,
 ];
 
 export interface RunMigrationsOptions {

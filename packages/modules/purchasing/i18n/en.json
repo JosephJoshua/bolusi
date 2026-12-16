@@ -23,7 +23,11 @@
     "gudangPaid": "Payment to Gudang",
     "gudangPaymentVoided": "Payment to Gudang cancelled",
     "returnSettlementVoided": "Return result voided",
-    "supplierCreditVoided": "Supplier credit voided"
+    "supplierCreditVoided": "Supplier credit voided",
+    "supplierWarrantySet": "Supplier warranty set",
+    "itemWarrantySet": "Supplier warranty for an item set",
+    "returnTracked": "Return shipment noted",
+    "returnShippingPaid": "Return shipping paid"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -72,7 +76,9 @@
     "creditNotFound": "This supplier credit isn’t in this store.",
     "creditVoided": "This supplier credit is already voided.",
     "creditRefunded": "The supplier already paid this credit back, so it cannot be voided.",
-    "settlementNotCredit": "This return result isn’t a credit."
+    "settlementNotCredit": "This return result isn’t a credit.",
+    "returnSendNotAllowed": "Your role is not allowed to send returns.",
+    "returnShippingPaid": "The shipping for this return is already recorded."
   },
   "stage": {
     "draft": "Draft",

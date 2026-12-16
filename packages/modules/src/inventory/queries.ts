@@ -30,6 +30,8 @@ import {
   MINIMUM_COVER_DAYS,
   MINIMUM_USE_DAYS,
   PART_USE_KINDS,
+  RUSAK_CAUSES,
+  type RusakCause,
   TAG_FACET,
   type MovementKind,
   type PartUseKind,
@@ -92,6 +94,8 @@ export interface MovementRow {
   readonly note: string | null;
   /** A damaged part's photo (a put-back into Rusak); null otherwise. */
   readonly photo: MediaRef | null;
+  /** Why the parts went into Rusak; null for any other movement, or a move never asked. */
+  readonly rusakCause: RusakCause | null;
   readonly userId: string;
   readonly userName: string | null;
   readonly at: number;
@@ -298,6 +302,11 @@ function photoOf(json: string | null | undefined): MediaRef | null {
   }
 }
 
+/** A stored cause, or null when there is none. */
+export function causeOf(value: string | null | undefined): RusakCause | null {
+  return (RUSAK_CAUSES as readonly string[]).includes(value ?? '') ? (value as RusakCause) : null;
+}
+
 /** The Kiriman each arrival or settlement movement belongs to, by the arrival's or settlement's id. */
 async function transfersOf(
   qctx: Qctx,
@@ -354,6 +363,7 @@ async function toMovements(
     transferId: row.useId === null ? null : (transfers.get(row.useId) ?? null),
     note: row.note,
     photo: photoOf(row.photoJson),
+    rusakCause: causeOf(row.rusakCause),
     userId: row.userId,
     userName: names.get(row.userId) ?? null,
     at: Number(row.at),
@@ -385,6 +395,62 @@ function storeMovements(qctx: Qctx) {
     .selectAll()
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId);
+}
+
+// ── supplier-fault Rusak ───────────────────────────────────────────────────────────────────────
+
+/** What purchasing's claims are worked out from, for one part with supplier-fault pieces in Rusak. */
+export interface SupplierFaultStock {
+  readonly item: ItemRow;
+  /** Every move into Rusak whose cause is the supplier's, with its proof. */
+  readonly lots: readonly MovementRow[];
+  /** Pieces that left Rusak on a return to a supplier (`qty` positive). */
+  readonly sent: readonly { readonly id: string; readonly at: number; readonly qty: number }[];
+  /** The part's deliveries from suppliers at this store, by the receipt that brought them. */
+  readonly deliveries: readonly { readonly receiptId: string; readonly at: number }[];
+}
+
+/**
+ * This store's parts that ever went into Rusak as a supplier's fault, each with what its claims are
+ * worked out from. A read for purchasing's claim queries, which hold the suppliers and receipts.
+ */
+export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierFaultStock[]> {
+  const lots = await storeMovements(qctx)
+    .where('place', '=', 'rusak')
+    .where('rusakCause', '=', 'supplier' satisfies RusakCause)
+    .where('qty', '>', 0)
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  const itemIds = [...new Set(lots.map((row) => row.itemId))];
+  if (itemIds.length === 0) return [];
+  const [items, moved, named] = await Promise.all([
+    partsWithStock(qctx, itemIds).execute(),
+    storeMovements(qctx)
+      .where('itemId', 'in', itemIds)
+      .where((eb) =>
+        eb.or([
+          eb.and([
+            eb('kind', '=', 'sent'),
+            eb('place', '=', 'rusak'),
+            eb('useKind', '=', 'supplier_return'),
+          ]),
+          eb.and([eb('kind', '=', 'received'), eb('useKind', '=', 'purchase_receipt')]),
+        ]),
+      )
+      .execute(),
+    toMovements(qctx, lots),
+  ]);
+  return items.map(toPart).map((item) => ({
+    item,
+    lots: named.filter((row) => row.itemId === item.id),
+    sent: moved
+      .filter((row) => row.itemId === item.id && row.kind === 'sent')
+      .map((row) => ({ id: row.id, at: Number(row.at), qty: -Number(row.qty) })),
+    deliveries: moved
+      .filter((row) => row.itemId === item.id && row.kind === 'received' && row.useId !== null)
+      .map((row) => ({ receiptId: row.useId!, at: Number(row.at) })),
+  }));
 }
 
 // ── listItems ──────────────────────────────────────────────────────────────────────────────────

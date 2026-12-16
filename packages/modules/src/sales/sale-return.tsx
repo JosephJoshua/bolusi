@@ -21,6 +21,7 @@ import {
   SALES_APPROVAL_KIND,
   SALES_PERMISSION,
 } from './constants.js';
+import { RUSAK_CAUSES, type RusakCause } from '../inventory/constants.js';
 import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
@@ -44,6 +45,8 @@ export interface ReturnPickLine {
   readonly left: number;
   readonly qty: number;
   readonly damaged: boolean;
+  /** Why damaged pieces broke: asked once they are marked damaged, null until answered. */
+  readonly cause: RusakCause | null;
   /** Jasa: nothing comes back to stock or Rusak, only its share of the sale. */
   readonly service: boolean;
 }
@@ -53,6 +56,7 @@ export interface SaleReturn {
   readonly lines: readonly ReturnPickLine[];
   readonly setQty: (itemId: string, qty: number) => void;
   readonly setDamaged: (itemId: string, damaged: boolean) => void;
+  readonly setCause: (itemId: string, cause: RusakCause) => void;
   /** What these pieces take off the sale. */
   readonly amount: number;
   /**
@@ -167,18 +171,28 @@ export function returnConfirm(
   };
 }
 
+interface ReturnPick {
+  readonly qty: number;
+  readonly damaged: boolean;
+  readonly cause: RusakCause | null;
+}
+
 /** The pieces and reason an ask named, as its stored input holds them. */
 function askedPicks(input: Readonly<Record<string, unknown>>): {
-  picks: Map<string, { qty: number; damaged: boolean }>;
+  picks: Map<string, ReturnPick>;
   reason: string;
 } {
-  const picks = new Map<string, { qty: number; damaged: boolean }>();
+  const picks = new Map<string, ReturnPick>();
   const lines = Array.isArray(input['lines']) ? (input['lines'] as unknown[]) : [];
   for (const line of lines) {
     if (typeof line !== 'object' || line === null) continue;
-    const { itemId, qty, damaged } = line as Record<string, unknown>;
+    const { itemId, qty, damaged, cause } = line as Record<string, unknown>;
     if (typeof itemId !== 'string' || typeof qty !== 'number') continue;
-    picks.set(itemId, { qty, damaged: damaged === true });
+    picks.set(itemId, {
+      qty,
+      damaged: damaged === true,
+      cause: (RUSAK_CAUSES as readonly unknown[]).includes(cause) ? (cause as RusakCause) : null,
+    });
   }
   return { picks, reason: typeof input['reason'] === 'string' ? input['reason'] : '' };
 }
@@ -230,9 +244,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   const money = useMoneyRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
-  const [picked, setPicked] = useState<ReadonlyMap<string, { qty: number; damaged: boolean }>>(
-    new Map(),
-  );
+  const [picked, setPicked] = useState<ReadonlyMap<string, ReturnPick>>(new Map());
   const holds = money.hasPermission(MONEY_PERMISSION.refund);
   const limit = holds ? money.limitOf(MONEY_PERMISSION.refund) : null;
   const sells = sales.hasPermission(SALES_PERMISSION.sell);
@@ -313,12 +325,18 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
       left,
       qty: Math.min(pick?.qty ?? 0, left),
       damaged: !line.service && (pick?.damaged ?? false),
+      cause: !line.service && pick?.damaged === true ? pick.cause : null,
       service: line.service,
     };
   });
   const chosen = lines
     .filter((line) => line.qty > 0)
-    .map((line) => ({ itemId: line.itemId, qty: line.qty, damaged: line.damaged }));
+    .map((line) => ({
+      itemId: line.itemId,
+      qty: line.qty,
+      damaged: line.damaged,
+      cause: line.damaged ? line.cause : null,
+    }));
   const amount =
     sale === null
       ? 0
@@ -345,7 +363,16 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
         : ((
             await rt.approvals.query('approvalBasis', {
               kind: SALES_APPROVAL_KIND.return,
-              input: { saleId: sale.id, reason: '-', lines: chosen },
+              // Weighed by pieces alone, so a cause still to be picked never holds the figure up.
+              input: {
+                saleId: sale.id,
+                reason: '-',
+                lines: chosen.map((line) => ({
+                  itemId: line.itemId,
+                  qty: line.qty,
+                  damaged: false,
+                })),
+              },
             })
           ).rows[0]?.counted ?? amount),
     `saleReturnCounted:${saleId}:${String(returnsDone)}:${JSON.stringify(chosen)}`,
@@ -359,11 +386,14 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
           { holds, limit, sells, late, lateAllowed },
           request,
         );
-  const ready = chosen.length > 0 && reason.trim() !== '';
-  const set = (itemId: string, change: Partial<{ qty: number; damaged: boolean }>) =>
+  const ready =
+    chosen.length > 0 &&
+    reason.trim() !== '' &&
+    chosen.every((line) => !line.damaged || line.cause !== null);
+  const set = (itemId: string, change: Partial<ReturnPick>) =>
     setPicked((current) => {
       const next = new Map(current);
-      const was = next.get(itemId) ?? { qty: 0, damaged: false };
+      const was = next.get(itemId) ?? { qty: 0, damaged: false, cause: null };
       next.set(itemId, { ...was, ...change });
       return next;
     });
@@ -372,6 +402,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     lines,
     setQty: (itemId, qty) => set(itemId, { qty: Math.max(0, Math.floor(qty)) }),
     setDamaged: (itemId, damaged) => set(itemId, { damaged }),
+    setCause: (itemId, cause) => set(itemId, { cause }),
     amount,
     totals: returnTotals(amount, back.owed),
     paketNote:

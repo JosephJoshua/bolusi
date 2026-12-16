@@ -66,7 +66,11 @@ async function setUp(h: RepairHarness) {
     h.ownerId,
   )) as { itemId: string };
   await h.runInventory('countStock', { counts: [{ itemId, counted: 7 }] }, h.storeOwnerId);
-  await h.runInventory('moveToRusak', { itemId, qty: 2, note: 'Layar bergaris' }, h.storeOwnerId);
+  await h.runInventory(
+    'moveToRusak',
+    { itemId, qty: 2, note: 'Layar bergaris', cause: 'store' },
+    h.storeOwnerId,
+  );
   return { supplierId, itemId };
 }
 

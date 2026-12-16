@@ -83,6 +83,9 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'creditVoided',
     'creditRefunded',
     'settlementNotCredit',
+    // Sending a return and noting how it travels (returns/rules.ts, claims/operations.ts).
+    'returnSendNotAllowed',
+    'returnShippingPaid',
     // Paying a Gudang (gudang/rules.ts).
     'notAGudang',
   ] as const,

@@ -1,6 +1,8 @@
 // The supplier return rules, run on the device before saving and on the server before accepting a
 // push.
 //
+// - A return is sent by whoever buys for the store or holds "Retur ke supplier"; settling it
+//   stays with the second.
 // - A return names a supplier of this business, parts on its list (each once) and why they go back.
 //   When it names an order, that order is this store's, placed, and from the same supplier. Its
 //   number is the recording device's own (shared/device-number.ts). Its parts leave stock in the
@@ -19,13 +21,14 @@
 import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
-import type { OpRule } from '@bolusi/core';
+import type { OpRule, OpRuleContext } from '@bolusi/core';
 import type { InventoryDatabase } from '../../inventory/schema.js';
 import {
   PURCHASING_CREDIT_ENTITY,
   PURCHASING_ORDER_ENTITY,
   PURCHASING_PERMISSION,
   PURCHASING_RETURN_ENTITY,
+  RETURN_SEND_PERMISSIONS,
 } from '../constants.js';
 import { storeBalances } from '../payments/balances.js';
 import { requireBill } from '../payments/rules.js';
@@ -48,6 +51,24 @@ const { refuse } = PURCHASING_REFUSALS;
 
 function payloadOf<T>(op: SignedOperation): T {
   return op.payload as unknown as T;
+}
+
+/**
+ * Sending a return, and noting how it travels, is for whoever buys for the store or holds "Retur
+ * ke supplier" (`RETURN_SEND_PERMISSIONS`, owner decision 2026-12-16). The op types declare a
+ * permission both hold; this is the check that decides, on the device and on the server.
+ */
+export async function requireMaySendReturn(
+  op: SignedOperation,
+  holdsPermission: OpRuleContext<unknown>['holdsPermission'],
+): Promise<void> {
+  for (const permissionId of RETURN_SEND_PERMISSIONS) {
+    if (await holdsPermission(op.userId, permissionId)) return;
+  }
+  throw refuse('returnSendNotAllowed', {
+    code: 'PERMISSION_DENIED',
+    details: { permissionId: PURCHASING_PERMISSION.buy, issue: 'buys or returns parts' },
+  });
 }
 
 /** The return, in the op's store. */
@@ -85,7 +106,8 @@ async function leftFor(
   return new Map(rows.map((row) => [row.itemId, -Number(row.qty)]));
 }
 
-export const returnSentRule: Rule = async (op, { db }) => {
+export const returnSentRule: Rule = async (op, { db, holdsPermission }) => {
+  await requireMaySendReturn(op, holdsPermission);
   const taken = await db
     .selectFrom('purchasingReturns')
     .select('id')

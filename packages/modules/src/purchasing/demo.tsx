@@ -143,6 +143,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       phone: '0812 4455 6677',
       note: null,
       archived: false,
+      warrantyDays: 7,
     },
     {
       id: 'sup-2',
@@ -150,14 +151,23 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       phone: '0821 9988 1122',
       note: 'Kirim lewat kapal, 3 hari',
       archived: false,
+      warrantyDays: 14,
     },
-    { id: 'sup-3', name: 'Toko Abadi', phone: null, note: null, archived: false },
+    {
+      id: 'sup-3',
+      name: 'Toko Abadi',
+      phone: null,
+      note: null,
+      archived: false,
+      warrantyDays: null,
+    },
     {
       id: 'sup-4',
       name: 'Cahaya Cell Sorong',
       phone: '0852 4411 2233',
       note: null,
       archived: false,
+      warrantyDays: 30,
     },
     {
       id: 'sup-5',
@@ -165,14 +175,23 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       phone: '0811 4200 7788',
       note: null,
       archived: false,
+      warrantyDays: null,
     },
-    { id: 'sup-6', name: 'Sinar Ponsel Manokwari', phone: null, note: null, archived: false },
+    {
+      id: 'sup-6',
+      name: 'Sinar Ponsel Manokwari',
+      phone: null,
+      note: null,
+      archived: false,
+      warrantyDays: null,
+    },
     {
       id: 'sup-7',
       name: 'Jaya Abadi Aksesoris',
       phone: '0813 4400 5566',
       note: null,
       archived: false,
+      warrantyDays: null,
     },
   ];
   const orders: DemoOrder[] = [];
@@ -763,6 +782,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         phone: (input['phone'] as string | null) ?? null,
         note: (input['note'] as string | null) ?? null,
         archived: false,
+        warrantyDays: null,
       });
       return Promise.resolve({ supplierId: id });
     },

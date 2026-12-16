@@ -115,7 +115,8 @@ export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<Pur
       reversal: 'Closed by purchasing.return_settled: parts the supplier refused come back.',
       apply: returnSentApplier,
       rule: returnSentRule,
-      permission: INVENTORY_PERMISSION.returnParts,
+      // Both who buy and who return read stock; the rule asks for one of the two.
+      permission: INVENTORY_PERMISSION.read,
       read: P.buy,
       entityType: PURCHASING_RETURN_ENTITY,
     },

@@ -122,7 +122,7 @@ test('stock opname while the store works offline: what is approved is what is th
         if (shelf.get(itemId)! < 1) continue;
         await owner.runInventory(
           'moveToRusak',
-          { itemId, qty: 1, note: 'Layar retak' },
+          { itemId, qty: 1, note: 'Layar retak', cause: 'store' },
           owner.storeOwnerId,
         );
         shelf.set(itemId, shelf.get(itemId)! - 1);

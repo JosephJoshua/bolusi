@@ -36,6 +36,8 @@ export interface SupplierRow {
   readonly phone: string | null;
   readonly note: string | null;
   readonly archived: boolean;
+  /** "Garansi supplier": days it answers for what it delivers; null when it gives none. */
+  readonly warrantyDays: number | null;
 }
 
 export interface OrderRow {
@@ -364,6 +366,7 @@ export async function listSuppliersHandler(
     phone: row.phone,
     note: row.note,
     archived: Number(row.archived) === 1,
+    warrantyDays: row.warrantyDays === null ? null : Number(row.warrantyDays),
   }));
   return {
     rows: rows

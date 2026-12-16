@@ -1001,6 +1001,17 @@ export const INVENTORY_KEYS = [
   'inventory.label.discard.message',
   'inventory.everywhere.items',
   'inventory.everywhere.stock',
+  'inventory.rusak.causeLabel',
+  'inventory.rusak.causeSupplier',
+  'inventory.rusak.causeSupplierHint',
+  'inventory.rusak.causeStore',
+  'inventory.rusak.causeStoreHint',
+  'inventory.rusak.causeHint',
+  'inventory.rusak.causeUnknown',
+  'inventory.rusak.causeChange',
+  'inventory.rusak.causeChanged',
+  'inventory.opType.rusakCauseChanged',
+  'inventory.refusal.notIntoRusak',
 ] as const;
 
 export type InventoryKey = (typeof INVENTORY_KEYS)[number];

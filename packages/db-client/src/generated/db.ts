@@ -188,6 +188,7 @@ export interface InventoryMovements {
   photoJson: string | null;
   place: Generated<string>;
   qty: number;
+  rusakCause: string | null;
   storeId: string;
   tenantId: string;
   useId: string | null;
@@ -804,6 +805,14 @@ export interface PurchasingGudangPayments {
   voidReason: string | null;
 }
 
+export interface PurchasingItemWarranties {
+  days: number | null;
+  itemId: string | null;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface PurchasingNotaPhotos {
   addedAt: number;
   addedBy: string;
@@ -936,6 +945,28 @@ export interface PurchasingReturnSettlements {
   userId: string;
 }
 
+export interface PurchasingReturnShipping {
+  amount: number;
+  drawer: string;
+  id: string | null;
+  paidAt: number;
+  paidBy: string;
+  returnId: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturnTracking {
+  courier: string | null;
+  photoJson: string | null;
+  resi: string | null;
+  returnId: string | null;
+  storeId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface PurchasingSuppliers {
   archived: number;
   createdAt: number;
@@ -947,6 +978,7 @@ export interface PurchasingSuppliers {
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
+  warrantyDays: number | null;
 }
 
 export interface PurchasingSupplierWords {
@@ -1589,6 +1621,7 @@ export interface DB {
   purchasingBills: PurchasingBills;
   purchasingCredits: PurchasingCredits;
   purchasingGudangPayments: PurchasingGudangPayments;
+  purchasingItemWarranties: PurchasingItemWarranties;
   purchasingNotaPhotos: PurchasingNotaPhotos;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
@@ -1600,6 +1633,8 @@ export interface DB {
   purchasingReturns: PurchasingReturns;
   purchasingReturnSettlementLines: PurchasingReturnSettlementLines;
   purchasingReturnSettlements: PurchasingReturnSettlements;
+  purchasingReturnShipping: PurchasingReturnShipping;
+  purchasingReturnTracking: PurchasingReturnTracking;
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;

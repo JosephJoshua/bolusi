@@ -40,7 +40,8 @@
     "itemSaleReversed": "Barang kembali dari penjualan",
     "itemWarrantySwapped": "Ganti barang garansi",
     "barcodeAssigned": "Barcode toko diberikan",
-    "itemPackSet": "Satuan beli diatur"
+    "itemPackSet": "Satuan beli diatur",
+    "rusakCauseChanged": "Penyebab rusak diubah"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -102,7 +103,8 @@
     "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya.",
     "barcodeNotShops": "Kode ini bukan barcode toko untuk barang ini.",
     "hasBarcode": "Barang ini sudah memiliki barcode.",
-    "notInStock": "Belum semua barang masuk ke stok."
+    "notInStock": "Belum semua barang masuk ke stok.",
+    "notIntoRusak": "Catatan masuk Rusak ini tidak ditemukan."
   },
   "list": {
     "requested": "{count} sudah diminta",
@@ -865,7 +867,16 @@
       "save": "Kembalikan",
       "action": "Kembalikan dari Rusak",
       "done": "Barang dikembalikan ke stok."
-    }
+    },
+    "causeLabel": "Penyebab rusak",
+    "causeSupplier": "Cacat dari supplier",
+    "causeSupplierHint": "Dapat diklaim ke supplier",
+    "causeStore": "Rusak di toko",
+    "causeStoreHint": "Tidak dapat diklaim",
+    "causeHint": "Pilih penyebab rusak terlebih dahulu.",
+    "causeUnknown": "Penyebab belum diisi",
+    "causeChange": "Ubah penyebab",
+    "causeChanged": "Penyebab rusak diubah."
   },
   "many": {
     "move": "Pindahkan kategori",
