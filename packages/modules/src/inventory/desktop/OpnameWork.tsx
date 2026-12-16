@@ -1,16 +1,7 @@
 // One stock opname on the counter PC: what it counts and how far it is, the count sheet, and for
 // whoever runs it the review. Its next step sits on the right: end the counting, approve, or cancel.
 import { formatDayTimeInText, formatMoney } from '@bolusi/i18n';
-import {
-  Banner,
-  Button,
-  Chip,
-  IconButton,
-  Menu,
-  Progress,
-  RecordNumber,
-  Segmented,
-} from '@bolusi/ui-web';
+import { Banner, Button, Chip, Menu, Progress, RecordNumber, Segmented } from '@bolusi/ui-web';
 import {
   Ban,
   Camera,
@@ -283,7 +274,8 @@ export function OpnameWork({
             // Cancelling waits behind "Lainnya", away from the next step, and is confirmed.
             <Menu
               trigger={
-                <IconButton
+                <Button
+                  size="sm"
                   icon={Ellipsis}
                   label={ti('inventory.list.more')}
                   data-testid={`${testId}.more`}

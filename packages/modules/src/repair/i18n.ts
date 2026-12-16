@@ -324,6 +324,7 @@ export const REPAIR_KEYS = [
   'repair.board.noMatchesHint',
   'repair.board.pickTicket',
   'repair.board.priceChangeWaiting',
+  'repair.board.priceChangeShort',
   'repair.board.approvalWaiting',
   'repair.board.searchHint',
   'repair.board.title',

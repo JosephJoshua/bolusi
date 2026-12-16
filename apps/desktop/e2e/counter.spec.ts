@@ -1060,11 +1060,11 @@ test('the owner answers a price whose part now costs too much for the margin', a
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
   // Its own tab in Perlu dicek, drawn in the shared table like every section.
-  const tab = page.getByRole('tab', { name: /Margin di bawah minimum/ });
-  await expect(tab).toHaveText('Margin di bawah minimum2');
+  const tab = page.getByRole('tab', { name: /Persen untung di bawah batas/ });
+  await expect(tab).toHaveText('Persen untung di bawah batas2');
   await tab.click();
   const a14 = page.getByTestId('repair.desk.attention.margins.row.p-3');
-  await expect(a14).toContainText('Margin\u00a017%, minimum\u00a030%');
+  await expect(a14).toContainText('Untung\u00a017%, batas\u00a030%');
   await expect(a14).toContainText('LCD Samsung A14 Original · beli Rp 430.000');
   await a14.click();
   const pane = page.getByTestId('repair.desk.attention.margin');
@@ -1102,7 +1102,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   await page.getByTestId('nav.prices').click();
   const more = page.getByTestId('repair.desk.prices.more');
   await more.click();
-  await page.getByRole('menuitem', { name: 'Margin minimum 30%' }).click();
+  await page.getByRole('menuitem', { name: 'Batas persen untung 30%' }).click();
   const dialog = page.getByTestId('repair.desk.prices.marginDialog');
   await expect(dialog).toBeVisible();
   await page.waitForTimeout(400);
@@ -1111,7 +1111,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   await page.getByTestId('repair.desk.prices.marginDialog.submit').click();
   await expect(dialog).toHaveCount(0);
   await more.click();
-  await expect(page.getByRole('menuitem', { name: 'Margin minimum 25%' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Batas persen untung 25%' })).toBeVisible();
 
   // The part each price watches, put right from the list beside it.
   await page.getByRole('menuitem', { name: 'Sparepart tiap harga' }).click();
