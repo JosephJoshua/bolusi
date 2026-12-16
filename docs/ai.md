@@ -70,7 +70,9 @@ Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
   line by line like a nota.
 - **KTP** is read on the device, on an unpaid bon and Titipan. The PC, which has no
   text reader, may use the free Gemini key.
-- **Slow items** are a counted measure in Tanya AI and the evening summary. They and
+- **Slow items** are a counted measure in Tanya AI and the evening summary: parts on
+  the shelf that nothing was taken from, sold, received or sent for 90 days; a count
+  alone does not wake a part (`inventory/slow-items.ts`, one definition for Barang and AI). They and
   any reorder advice read the reorder numbers Barang and Belanja already count.
 - Old paper servisan books are not read in.
 
@@ -270,7 +272,7 @@ later run.
 Every figure the assistant states, and every saved chart, comes from a named measure in
 `apps/server/src/ai/catalog.ts`, never from SQL a model wrote: servisan masuk, diambil, batal and
 still in the shop and late; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
-stock on hand and parts running low from Barang; cash in the drawers from Kas; supplier bills, what is still owed
+stock on hand, parts running low and slow items from Barang; cash in the drawers from Kas; supplier bills, what is still owed
 on them and what of it is overdue from Belanja. `POST /v1/ai/measure` runs one over
 store days (WIT), broken down by what that measure takes: store, day, technician, phone brand
 (servisan), Kas category (biaya, uang masuk), drawer (cash), part (sparepart, stock) or supplier
@@ -436,7 +438,9 @@ built in three layers; the first two are counted, never guessed:
 
 1. **Fixed checks** we already know: cheating rules from Perlu dicek, and, in the
    summary's `checks`, servisan past the store's late days (`repair.late`) and
-   parts to order, as Perlu dipesan counts them (`inventory.low`).
+   parts to order, as Perlu dipesan counts them (`inventory.low`), and slow items
+   (`inventory.slow`) on a day that ends with more of them than the day before, so the
+   same slow parts are not repeated every evening.
 2. **Outliers** (`GET /v1/ai/summary`, `ai/summary.ts`, 2026-12-05): received,
    handed back, cancelled, payments, refunds and store costs per store, each beside
    the store's usual day. The usual day comes from the store's own open days among

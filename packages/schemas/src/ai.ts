@@ -369,6 +369,7 @@ export const AI_MEASURES = [
   'purchasing.overdue',
   'repair.late',
   'inventory.low',
+  'inventory.slow',
   'money.profit',
   'inventory.unpriced',
   'purchasing.gudangOwed',
@@ -486,10 +487,12 @@ export const AI_SUMMARY_MEASURES = [
 ] as const satisfies readonly AiMeasure[];
 export type AiSummaryMeasure = (typeof AI_SUMMARY_MEASURES)[number];
 
-/** The fixed checks counted beside the figures: servisan past the store's late days, parts low. */
+/** The fixed checks counted beside the figures: servisan past the store's late days, parts low,
+ * and slow items when there are more of them than the day before. */
 export const AI_SUMMARY_CHECKS = [
   'repair.late',
   'inventory.low',
+  'inventory.slow',
 ] as const satisfies readonly AiMeasure[];
 export type AiSummaryCheck = (typeof AI_SUMMARY_CHECKS)[number];
 

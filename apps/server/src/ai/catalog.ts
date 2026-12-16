@@ -15,7 +15,12 @@ import {
   StoreKindSchema,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { INVENTORY_PERMISSION, reorderPlan, transferSupplies } from '@bolusi/modules/inventory';
+import {
+  INVENTORY_PERMISSION,
+  reorderPlan,
+  slowItems,
+  transferSupplies,
+} from '@bolusi/modules/inventory';
 import {
   CASH_ACCOUNT,
   DRAWER_KIND,
@@ -363,6 +368,16 @@ async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
   return [...sums].filter(([, value]) => value !== 0).map(([key, value]) => ({ key, value }));
 }
 
+/** The parts whose name holds the asked words, or null when no part was asked for. */
+async function partsNamed(db: TenantDb, part: string | undefined): Promise<Set<string> | null> {
+  if (part === undefined) return null;
+  const found = await sql<{ id: string }>`SELECT n.id FROM inventory_items n WHERE ${wordsIn(
+    sql.ref('n.name'),
+    part,
+  )}`.execute(db);
+  return new Set(found.rows.map((row) => row.id));
+}
+
 /**
  * Parts to order at the end of the last day, or now when that is today: what Barang's "Perlu
  * dipesan" lists, worked out the same way (inventory/reorder-plan.ts) from each store's use and
@@ -375,17 +390,7 @@ async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
     .select(['id', 'tenantId', 'kind'])
     .where('id', 'in', [...args.storeIds])
     .execute();
-  const named =
-    args.filter.part === undefined
-      ? null
-      : new Set(
-          (
-            await sql<{ id: string }>`SELECT n.id FROM inventory_items n WHERE ${wordsIn(
-              sql.ref('n.name'),
-              args.filter.part,
-            )}`.execute(db)
-          ).rows.map((row) => row.id),
-        );
+  const named = await partsNamed(db, args.filter.part);
   const counts = new Map<string, number>();
   for (const store of stores) {
     const plan = await reorderPlan(
@@ -400,6 +405,33 @@ async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
     for (const row of plan.values()) {
       if (!row.needed || (named !== null && !named.has(row.itemId))) continue;
       const key = args.by === 'store' ? store.id : args.by === 'item' ? row.itemId : '';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return [...counts].map(([key, value]) => ({ key, value }));
+}
+
+/**
+ * Slow items at the end of the last day, or now when that is today: parts on the shelf that
+ * nothing happened to for 90 days, as inventory/slow-items.ts counts them in each store.
+ */
+async function slowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const at = Math.min(args.beforeMs, args.now);
+  const stores = await db
+    .selectFrom('stores')
+    .select(['id', 'tenantId'])
+    .where('id', 'in', [...args.storeIds])
+    .execute();
+  const named = await partsNamed(db, args.filter.part);
+  const counts = new Map<string, number>();
+  for (const store of stores) {
+    const slow = await slowItems(
+      { db: db as never, tenantId: store.tenantId, storeId: store.id },
+      at,
+    );
+    for (const itemId of slow.keys()) {
+      if (named !== null && !named.has(itemId)) continue;
+      const key = args.by === 'store' ? store.id : args.by === 'item' ? itemId : '';
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
@@ -1024,6 +1056,15 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     filters: ['part'],
     snapshot: true,
     run: lowParts,
+  },
+  // Parts on the shelf that nothing happened to for 90 days, at the end of the last day.
+  'inventory.slow': {
+    unit: 'count',
+    permission: INVENTORY_PERMISSION.read,
+    breakdowns: STOCK_BREAKDOWNS,
+    filters: ['part'],
+    snapshot: true,
+    run: slowParts,
   },
   // Servisan still unfinished in the shop past their store's late limit (Pengaturan › Batas waktu).
   'repair.late': {

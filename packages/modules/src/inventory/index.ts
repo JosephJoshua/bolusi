@@ -90,6 +90,7 @@ export {
   type ReorderRow,
   type ReorderScope,
 } from './reorder-plan.js';
+export { SLOW_DAYS, slowItems, type SlowItem, type SlowScope } from './slow-items.js';
 export {
   REORDER_SOURCE_KINDS,
   sourceKey,
