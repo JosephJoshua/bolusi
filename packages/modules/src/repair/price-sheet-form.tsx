@@ -283,7 +283,11 @@ export function usePriceSheet({
           changed.delete(id);
         }
       }
-      const added = next.filter((row) => isNew(row.id));
+      // The spare last line is the sheet's own until something is typed in it, so rows appended
+      // after it (from the gaps, from a photo) follow the list with no empty line between.
+      const added = next.filter(
+        (row) => isNew(row.id) && (row.id !== spare.current.id || rowTyped(row)),
+      );
       return { changed, added, removed };
     });
     if (refused.size > 0) {

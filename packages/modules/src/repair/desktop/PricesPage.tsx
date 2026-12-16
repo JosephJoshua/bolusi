@@ -24,7 +24,7 @@ import {
   type Crumb,
   type GridColumn,
 } from '@bolusi/ui-web';
-import { Check, Ellipsis, Percent, Plus, ReceiptText, Store, Wrench } from 'lucide-react';
+import { Camera, Check, Ellipsis, Percent, Plus, ReceiptText, Store, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
@@ -64,6 +64,7 @@ import { PriceAdjustDialog } from './PriceAdjustDialog.js';
 import { PricePartsDialog } from './PricePartsDialog.js';
 import { usePriceAdjust } from '../price-adjust.js';
 import { newSheetRow, usePriceSheet } from '../price-sheet-form.js';
+import { priceReadHint, usePriceListRead, usePriceListReadOffered } from '../price-read-form.js';
 
 const ALL = 'all';
 const NO_GRADES: readonly PriceType[] = [];
@@ -612,6 +613,31 @@ function PriceSheetPage({
   const [gapsOpen, setGapsOpen] = useState(false);
   const [gapsHidden, setGapsHidden] = useState(false);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  // "Isi dari foto": each line read from a photo of the shop's own list becomes a new row. A line
+  // read in doubt comes without its price, and says what was read until the price is typed.
+  const readOffered = usePriceListReadOffered();
+  const [readHints, setReadHints] = useState<
+    ReadonlyMap<string, { readonly hint: string; readonly paper: string }>
+  >(new Map());
+  const [readAdded, setReadAdded] = useState(0);
+  const photo = usePriceListRead(types, grades, (entries) => {
+    if (entries.length === 0) return;
+    const rows = entries.map(({ row }) => ({ ...newSheetRow(), cells: row.cells, read: row }));
+    sheet.setRows([...sheet.rows, ...rows.map(({ id, cells }) => ({ id, cells }))]);
+    // The last one, so the whole run of new rows scrolls into sight.
+    setLastAdded(rows[rows.length - 1]!.id);
+    setReadAdded((n) => n + rows.length);
+    setReadHints((now) => {
+      const next = new Map(now);
+      for (const { id, read } of rows) {
+        const hint = priceReadHint(read);
+        if (hint !== null) next.set(id, { hint, paper: read.priceText });
+      }
+      return next;
+    });
+  });
+  // Saved or thrown away, the rows from the photo are no longer waiting at the bottom.
+  useEffect(() => setReadAdded(0), [sheet.saves]);
   const [adjusting, setAdjusting] = useState(false);
   const [marginOpen, setMarginOpen] = useState(false);
   const [partsOpen, setPartsOpen] = useState(false);
@@ -667,6 +693,11 @@ function PriceSheetPage({
       aliases: ['Harga', 'Tarif'],
       width: WIDTH.amount,
       numeric: true,
+      // A price read in doubt is left empty: the cell says what the paper has until it is typed.
+      placeholder: (row: { id: string }) => {
+        const paper = readHints.get(row.id)?.paper;
+        return paper === undefined || paper === '' ? undefined : `“${paper}”?`;
+      },
     },
     ...(storeColumn
       ? [
@@ -684,8 +715,13 @@ function PriceSheetPage({
   const problems = useMemo(() => {
     const map = new Map<string, Readonly<Record<string, CellProblem>>>();
     for (const [id, found] of sheet.problems) map.set(id, found);
+    for (const [id, { hint: message }] of readHints) {
+      const row = sheet.rows.find((one) => one.id === id);
+      if (row === undefined || (row.cells['amount'] ?? '').trim() !== '') continue;
+      map.set(id, { ...map.get(id), amount: { tone: 'warning', message } });
+    }
     return map;
-  }, [sheet.problems]);
+  }, [sheet.problems, sheet.rows, readHints]);
 
   return (
     <div
@@ -700,9 +736,10 @@ function PriceSheetPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
-            {margin === undefined ? null : (
-              // The margin check waits behind "Lainnya": the owner's minimum, under which a dearer
-              // part sends a price to Perlu dicek, and the part each price watches.
+            {margin === undefined && !readOffered ? null : (
+              // Behind "Lainnya": filling the list from a photo of the shop's own, and the margin
+              // check (the owner's minimum, under which a dearer part sends a price to Perlu
+              // dicek, and the part each price watches).
               <Menu
                 trigger={
                   <IconButton
@@ -712,21 +749,39 @@ function PriceSheetPage({
                   />
                 }
                 items={[
-                  {
-                    key: 'margin',
-                    label:
-                      margin === null
-                        ? tn('repair.prices.margin.title')
-                        : `${tn('repair.prices.margin.title')} ${tn('repair.prices.margin.value', { percent: margin })}`,
-                    icon: Percent,
-                    onSelect: () => setMarginOpen(true),
-                  },
-                  {
-                    key: 'parts',
-                    label: tn('repair.prices.margin.parts'),
-                    icon: Wrench,
-                    onSelect: () => setPartsOpen(true),
-                  },
+                  ...(readOffered
+                    ? [
+                        {
+                          key: 'read',
+                          label: tn('repair.prices.read.action'),
+                          icon: Camera,
+                          disabled: saving || photo.reading,
+                          onSelect: () => {
+                            setReadAdded(0);
+                            photo.take();
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(margin === undefined
+                    ? []
+                    : [
+                        {
+                          key: 'margin',
+                          label:
+                            margin === null
+                              ? tn('repair.prices.margin.title')
+                              : `${tn('repair.prices.margin.title')} ${tn('repair.prices.margin.value', { percent: margin })}`,
+                          icon: Percent,
+                          onSelect: () => setMarginOpen(true),
+                        },
+                        {
+                          key: 'parts',
+                          label: tn('repair.prices.margin.parts'),
+                          icon: Wrench,
+                          onSelect: () => setPartsOpen(true),
+                        },
+                      ]),
                 ]}
               />
             )}
@@ -781,7 +836,7 @@ function PriceSheetPage({
           />
         </div>
       )}
-      {gaps.length === 0 || gapsHidden ? null : (
+      {gaps.length === 0 || gapsHidden || readAdded > 0 || photo.status !== null ? null : (
         <div className="px-6 pb-3" data-testid={`${testId}.gaps.banner`}>
           <Banner
             tone="info"
@@ -796,6 +851,38 @@ function PriceSheetPage({
               />
             }
             onDismiss={() => setGapsHidden(true)}
+            dismissLabel={t('core.action.close')}
+          />
+        </div>
+      )}
+      {photo.runner.errorCode === null ? null : (
+        <div className="px-6 pb-3">
+          <ActionError errorCode={photo.runner.errorCode} onDismiss={photo.runner.clearError} />
+        </div>
+      )}
+      {photo.status !== null ? (
+        <div className="px-6 pb-3" data-testid={`${testId}.read.status`}>
+          <Banner
+            tone={photo.status.problem ? 'warning' : 'info'}
+            message={photo.status.text}
+            action={
+              photo.status.again ? (
+                <Button
+                  label={t('core.action.retry')}
+                  size="sm"
+                  onClick={photo.again}
+                  data-testid={`${testId}.read.again`}
+                />
+              ) : undefined
+            }
+          />
+        </div>
+      ) : readAdded === 0 ? null : (
+        <div className="px-6 pb-3" data-testid={`${testId}.read.added`}>
+          <Banner
+            tone="info"
+            message={tn('repair.prices.read.added', { count: formatNumber(readAdded) })}
+            onDismiss={() => setReadAdded(0)}
             dismissLabel={t('core.action.close')}
           />
         </div>
