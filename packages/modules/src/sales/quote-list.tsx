@@ -1,7 +1,7 @@
 // "Pesanan", shared by the phone and the PC: the store's quotes, the open ones first, searched by
 // number, buyer or item; one opened shows its lines and what became of it, prints or goes to the
 // buyer by WhatsApp, is taken into the cart to be sold, or is withdrawn. Screens only draw it.
-import { formatDate, formatMoney } from '@bolusi/i18n';
+import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 import { useEffect, useState } from 'react';
 
@@ -110,7 +110,7 @@ export function quoteRowDetail(row: QuoteRow): string {
   return [
     tsales('sales.history.pieces', { count: row.pieces }),
     row.status === 'sold' && row.saleNumber !== null
-      ? row.saleNumber
+      ? tsales('sales.quote.soldAs', { number: keepCodeWhole(row.saleNumber) })
       : tsales('sales.quote.validUntil', { date: formatDate(row.validUntil) }),
   ].join(' · ');
 }
@@ -219,7 +219,7 @@ export function useQuoteView(
       );
       if (done === undefined) return false;
       setCancelReason('');
-      say(tsales('sales.quote.cancelledToast', { number: quote.quoteNumber }));
+      say(tsales('sales.quote.cancelledToast', { number: keepCodeWhole(quote.quoteNumber) }));
       return true;
     },
     runner,
@@ -244,10 +244,9 @@ export function quoteCartLine(quote: {
 }): { readonly message: string; readonly variant: 'info' | 'warning' } | null {
   const detail = quote.detail;
   if (detail === null) return null;
-  const from = tsales('sales.quote.from', { number: detail.quoteNumber });
   if (quote.holds) {
     return {
-      message: `${from}. ${tsales('sales.quote.holdsUntil', { date: formatDate(detail.validUntil) })}`,
+      message: tsales('sales.quote.holdsUntil', { date: formatDate(detail.validUntil) }),
       variant: 'info',
     };
   }
@@ -257,5 +256,5 @@ export function quoteCartLine(quote: {
       : detail.saleId !== null
         ? 'sales.quote.soldAlready'
         : 'sales.quote.lapsed';
-  return { message: `${from}. ${tsales(why)}`, variant: 'warning' };
+  return { message: tsales(why), variant: 'warning' };
 }

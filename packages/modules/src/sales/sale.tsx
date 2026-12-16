@@ -1192,14 +1192,19 @@ const sellToTaken = new Set<number>();
 /**
  * Takes `sellTo` into the cart once: the customer becomes the buyer. A cart already filled for
  * anyone else (a walk-in too) is held first, or, while it is being paid or with no room to hold it,
- * left as it is with a note why; `onTaken` runs either way (the screen shows its cart).
+ * left as it is with a note why; `onTaken` runs either way (the screen shows its cart). A quote is
+ * taken into the cart in place of a customer (`fromQuote`).
  */
-export function useSellTo(sale: Sale, sellTo: SellTo | null, onTaken?: () => void): void {
+export function useSellTo(
+  sale: Sale,
+  sellTo: SellTo | null,
+  onTaken?: (taken: SellTo) => void,
+): void {
   const toast = useToast();
   useEffect(() => {
     if (sellTo === null || sellToTaken.has(sellTo.nonce)) return;
     sellToTaken.add(sellTo.nonce);
-    onTaken?.();
+    onTaken?.(sellTo);
     if (sale.done !== null) sale.startNew();
     if ('quote' in sellTo) {
       if (!sale.fromQuote(sellTo.quote)) {

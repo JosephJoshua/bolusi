@@ -151,8 +151,12 @@ export function SaleSurface({
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);
   const [view, setView] = useState<SaleStep>('list');
-  const showList = useCallback(() => setView('list'), []);
-  useSellTo(sale, sellTo, showList);
+  // A customer's page opens the item list for them; a quote opens its cart, ready to be paid.
+  const showTaken = useCallback(
+    (taken: SellTo) => setView('quote' in taken ? 'checkout' : 'list'),
+    [],
+  );
+  useSellTo(sale, sellTo, showTaken);
   // The name searched for, then the item saved from it, while it is added.
   const [adding, setAdding] = useState<{ name: string; itemId: string | null }>({
     name: '',
@@ -1284,6 +1288,20 @@ function CheckoutStep({
         />
         {/* Closing the cart's section, apart from each line's "Hapus" and never at the foot of
             the page: there it sat against "Simpan penjualan", one slip from saving the cart. */}
+        {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. Its own
+            row, apart from "Kosongkan", so the two never read as a pair. */}
+        {sale.customer !== null && sale.quote === null && sale.lines.length > 0 && !sale.locked ? (
+          <View style={styles.quoteOpen}>
+            <Button
+              label={tsales('sales.quote.save')}
+              variant="secondary"
+              size="compact"
+              onPress={onQuote}
+              disabled={!sale.canQuote}
+              testID={`${testID}.quoteOpen`}
+            />
+          </View>
+        ) : null}
         {sale.lines.length > 0 && !sale.locked ? (
           <View style={styles.clear}>
             <TextButton
@@ -1293,17 +1311,6 @@ function CheckoutStep({
               edge="start"
               testID={`${testID}.clearCart`}
             />
-            {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. */}
-            {sale.customer !== null && sale.quote === null ? (
-              <TextButton
-                label={tsales('sales.quote.save')}
-                icon="paper"
-                onPress={onQuote}
-                disabled={!sale.canQuote}
-                edge="end"
-                testID={`${testID}.quoteOpen`}
-              />
-            ) : null}
           </View>
         ) : null}
       </Section>
@@ -1436,7 +1443,6 @@ function QuoteSaveStep({
       <Text style={styles.quoteTotal} testID={`${testID}.total`}>
         {sale.total === null ? '…' : formatMoney(sale.total)}
       </Text>
-      <Text style={styles.quoteHint}>{tsales('sales.quote.saveHint')}</Text>
       <View style={styles.quoteFields}>
         <View>
           <Text style={styles.customerName}>{tsales('sales.quote.validFor')}</Text>
@@ -1503,7 +1509,7 @@ function QuoteSavedStep({
         icon="check"
         title={tsales('sales.quote.saved')}
         message={tsales('sales.quote.savedSummary', {
-          number: saved.quoteNumber,
+          number: keepCodeWhole(saved.quoteNumber),
           amount: formatMoney(saved.total),
         })}
         testID={`${testID}.outcome`}
@@ -1525,7 +1531,7 @@ const styles = StyleSheet.create({
   quoteBanner: { marginBottom: space.md },
   quoteBuyer: { ...type.heading, color: color.text },
   quoteTotal: { ...type.display, color: color.text, ...numeric, marginTop: space.xs },
-  quoteHint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
+  quoteOpen: { marginTop: space.md, alignItems: 'flex-start' },
   quoteFields: { gap: space.lg, marginTop: space.lg },
   quoteUntil: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600' },

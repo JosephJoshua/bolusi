@@ -2,7 +2,7 @@
 // each priced at the customer's category with its stock, a click adding one; the cart and the
 // payment on the right, saved with Enter-free clicks only. The rules live in `useSale`, the same
 // as the phone's.
-import { formatDate, formatMoney, t } from '@bolusi/i18n';
+import { formatDate, formatMoney, t, keepCodeWhole } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -573,7 +573,7 @@ function QuoteSavedPane({
       <div className="flex flex-1 flex-col gap-4 px-4">
         <p className="tabular text-body text-text-muted">
           {tsales('sales.quote.savedSummary', {
-            number: saved.quoteNumber,
+            number: keepCodeWhole(saved.quoteNumber),
             amount: formatMoney(saved.total),
           })}
           <br />
@@ -647,7 +647,6 @@ function QuoteSaveDialog({
           <div className="tabular text-title font-semibold text-text" data-testid={`${id}.total`}>
             {sale.total === null ? '…' : formatMoney(sale.total)}
           </div>
-          <p className="mt-1 text-small text-text-muted">{tsales('sales.quote.saveHint')}</p>
         </div>
         <div className="flex flex-col gap-2">
           <Segmented

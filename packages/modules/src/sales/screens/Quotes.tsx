@@ -4,7 +4,7 @@
  * is taken into Jual to be sold, or is withdrawn with a reason. The rules live in `useQuotes` and
  * `useQuoteView`.
  */
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDate, formatMoney, t, keepCodeWhole } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -153,7 +153,14 @@ export function QuotesSurface({
               testID={`${testID}.empty`}
             />
           ) : quotes.rows.length === 0 ? (
-            <EmptyState title={tsales('sales.quotes.noMatches')} testID={`${testID}.noMatches`} />
+            <EmptyState
+              title={
+                searching
+                  ? tsales('sales.quotes.noMatches')
+                  : tsales(`sales.quotes.noneIn.${quotes.filter}`)
+              }
+              testID={`${testID}.noMatches`}
+            />
           ) : (
             <ScrollView
               style={styles.list}
@@ -165,7 +172,7 @@ export function QuotesSurface({
                   <AmountRow
                     key={row.id}
                     label={row.customerName}
-                    detail={`${row.quoteNumber} · ${quoteRowDetail(row)}`}
+                    detail={`${keepCodeWhole(row.quoteNumber)} · ${quoteRowDetail(row)}`}
                     detailWide
                     flag={quoteFlag(row.status)}
                     value={row.total}
@@ -244,12 +251,12 @@ function QuoteDetailStep({
               <Text style={styles.facts} testID={`${testID}.facts`}>
                 {[
                   quote.writtenByName === null
-                    ? tsales('sales.quote.written', { date: formatDateTime(quote.writtenAt) })
+                    ? tsales('sales.quote.written', { date: formatDate(quote.writtenAt) })
                     : tsales('sales.quote.writtenBy', {
                         name: quote.writtenByName,
-                        date: formatDateTime(quote.writtenAt),
+                        date: formatDate(quote.writtenAt),
                       }),
-                  quoteStateLine(quote),
+                  ...(quote.status === 'cancelled' ? [] : [quoteStateLine(quote)]),
                 ].join('\n')}
               </Text>
               {quote.status === 'cancelled' ? (
@@ -264,9 +271,10 @@ function QuoteDetailStep({
               )}
               <QuoteLines quote={quote} testID={testID} />
               {quote.note === null ? null : (
-                <Text style={styles.note} testID={`${testID}.note`}>
-                  {quote.note}
-                </Text>
+                <View style={styles.noteBox} testID={`${testID}.note`}>
+                  <Text style={styles.noteLabel}>{tsales('sales.quote.noteLabel')}</Text>
+                  <Text style={styles.note}>{quote.note}</Text>
+                </View>
               )}
               {view.canCancel ? (
                 <View style={styles.quoteActions}>
@@ -289,7 +297,7 @@ function QuoteDetailStep({
 /** Until when it holds, or what became of it. */
 function quoteStateLine(quote: QuoteDetail): string {
   if (quote.status === 'sold' && quote.saleNumber !== null) {
-    return tsales('sales.quote.soldAs', { number: quote.saleNumber });
+    return tsales('sales.quote.soldAs', { number: keepCodeWhole(quote.saleNumber) });
   }
   const until = tsales('sales.quote.validUntil', { date: formatDate(quote.validUntil) });
   return quote.status === 'expired' ? `${until} · ${quoteStatusLabel('expired')}` : until;
@@ -387,9 +395,10 @@ function QuoteCancelStep({
     >
       {view.quote === null ? null : (
         <Text style={styles.facts}>
-          {`${view.quote.quoteNumber} · ${view.quote.customerName}\n${formatMoney(view.quote.total)}`}
+          {`${keepCodeWhole(view.quote.quoteNumber)} · ${view.quote.customerName}\n${formatMoney(view.quote.total)}`}
         </Text>
       )}
+      <Text style={styles.consequence}>{tsales('sales.quote.cancelWhat')}</Text>
       <View style={styles.reason}>
         <TextInput
           label={tsales('sales.quote.cancelReason')}
@@ -409,10 +418,14 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   buyer: { ...type.heading, color: color.text },
   facts: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  note: { ...type.body, color: color.text, marginTop: space.md },
+  noteBox: { marginTop: space.lg, gap: space.xs },
+  noteLabel: { ...type.caption, color: color.textMuted, fontWeight: '600' },
+  note: { ...type.body, color: color.text },
+  consequence: { ...type.body, color: color.text, marginTop: space.md },
   reason: { marginTop: space.md, marginBottom: space.sm },
   quoteActions: {
     marginTop: space['2xl'],
+    marginBottom: space.lg,
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',

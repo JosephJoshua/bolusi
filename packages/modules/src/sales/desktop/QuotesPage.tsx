@@ -2,7 +2,7 @@
 // those still waiting first. A quote picked opens beside it with its lines and its last day, to
 // print or send to the buyer, to take into Jual as a sale, or to withdraw with a reason. The rules
 // live in `useQuotes` and `useQuoteView`; this only draws them.
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDate, formatMoney, t, keepCodeWhole } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -51,7 +51,7 @@ const testId = 'sales.desk.quotes';
 const SORTABLE = ['written', 'total'] as const;
 
 /** The columns left beside an open quote. */
-const BRIEF = new Set(['customer', 'total']);
+const BRIEF = new Set(['written', 'customer', 'total']);
 
 export interface QuotesPageProps {
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
@@ -187,7 +187,8 @@ export function QuotesPage({
             />
           }
           getRowId={(row) => row.id}
-          filtered={quotes.filter !== 'active'}
+          // "Semua" hides nothing; only "Terjual" narrows the list past its waiting quotes.
+          filtered={quotes.filter === 'sold'}
           download={null}
           onResetFilters={() => {
             quotes.setFilter('active');
@@ -203,7 +204,9 @@ export function QuotesPage({
               title={
                 quotes.counts.all === 0
                   ? tsales('sales.quotes.none')
-                  : tsales('sales.quotes.noMatches')
+                  : view.text.trim() === ''
+                    ? tsales(`sales.quotes.noneIn.${quotes.filter}`)
+                    : tsales('sales.quotes.noMatches')
               }
               hint={
                 quotes.counts.all === 0 && onSell !== undefined
@@ -244,16 +247,13 @@ function QuoteState({ row }: { readonly row: QuoteRow }): React.JSX.Element {
   const flag = quoteFlag(row.status);
   if (flag !== null) {
     return (
-      <span className="flex flex-col items-start gap-1">
-        <span className="tabular text-small text-text-muted">{formatDate(row.validUntil)}</span>
-        <Chip label={flag.text} icon={row.status === 'cancelled' ? Ban : Clock} tone={flag.tone} />
-      </span>
+      <Chip label={flag.text} icon={row.status === 'cancelled' ? Ban : Clock} tone={flag.tone} />
     );
   }
   return (
     <span className="text-body text-text-muted">
       {row.status === 'sold' && row.saleNumber !== null
-        ? tsales('sales.quote.soldAs', { number: row.saleNumber })
+        ? tsales('sales.quote.soldAs', { number: keepCodeWhole(row.saleNumber) })
         : tsales('sales.quote.validUntil', { date: formatDate(row.validUntil) })}
     </span>
   );
@@ -306,15 +306,19 @@ function QuotePane({
               <span className="text-body font-semibold text-text">{quote.customerName}</span>
               <br />
               {quote.writtenByName === null
-                ? tsales('sales.quote.written', { date: formatDateTime(quote.writtenAt) })
+                ? tsales('sales.quote.written', { date: formatDate(quote.writtenAt) })
                 : tsales('sales.quote.writtenBy', {
                     name: quote.writtenByName,
-                    date: formatDateTime(quote.writtenAt),
+                    date: formatDate(quote.writtenAt),
                   })}
-              <br />
-              {quote.status === 'sold' && quote.saleNumber !== null
-                ? tsales('sales.quote.soldAs', { number: quote.saleNumber })
-                : tsales('sales.quote.validUntil', { date: formatDate(quote.validUntil) })}
+              {quote.status === 'cancelled' ? null : (
+                <>
+                  <br />
+                  {quote.status === 'sold' && quote.saleNumber !== null
+                    ? tsales('sales.quote.soldAs', { number: keepCodeWhole(quote.saleNumber) })
+                    : tsales('sales.quote.validUntil', { date: formatDate(quote.validUntil) })}
+                </>
+              )}
             </p>
           )}
         </div>
@@ -356,6 +360,7 @@ function QuotePane({
                   <Button
                     label={tsales('sales.quote.sell')}
                     icon={ShoppingBag}
+                    variant="primary"
                     onClick={() => onSell(quote)}
                     data-testid={`${pane}.sell`}
                   />
@@ -365,12 +370,12 @@ function QuotePane({
                 )}
                 <QuoteLinesList quote={quote} testId={pane} />
                 {quote.note === null ? null : (
-                  <p
-                    className="whitespace-pre-wrap text-body text-text"
-                    data-testid={`${pane}.note`}
-                  >
-                    {quote.note}
-                  </p>
+                  <div data-testid={`${pane}.note`}>
+                    <div className="text-small font-semibold text-text-muted">
+                      {tsales('sales.quote.noteLabel')}
+                    </div>
+                    <p className="whitespace-pre-wrap text-body text-text">{quote.note}</p>
+                  </div>
                 )}
               </>
             )
@@ -591,6 +596,7 @@ function QuoteCancelDialog({
             {`${view.quote.quoteNumber} · ${view.quote.customerName} · ${formatMoney(view.quote.total)}`}
           </p>
         )}
+        <p className="text-body text-text">{tsales('sales.quote.cancelWhat')}</p>
         <TextField
           label={tsales('sales.quote.cancelReason')}
           value={view.cancelReason}

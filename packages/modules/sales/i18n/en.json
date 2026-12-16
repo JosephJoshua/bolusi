@@ -740,27 +740,25 @@
   },
   "quote": {
     "save": "Save quote",
-    "saveHint": "The prices and discount in the cart hold for this customer until the chosen date.",
-    "validFor": "Valid for",
+    "validFor": "Prices hold",
     "days": "{count} days",
     "validUntil": "Valid until {date}",
-    "note": "Note for the buyer",
+    "note": "Note for the customer",
     "notePlaceholder": "For example: shipping charged separately",
     "needsCustomer": "Choose a customer first to save a quote.",
     "saved": "Quote saved",
     "savedSummary": "{number} · {amount}",
     "savedFor": "For {name}, valid until {date}.",
-    "print": "Print quote",
+    "print": "Print",
     "printed": "Quote printed.",
     "printFailed": "The quote did not print. Try again.",
-    "send": "Send quote",
+    "send": "Send by WA",
     "new": "New sale",
-    "from": "From quote {number}",
     "holdsUntil": "Quoted prices hold until {date}.",
-    "lapsed": "The quote has run out. Prices follow the price list.",
-    "withdrawn": "The quote was withdrawn. Prices follow the price list.",
-    "soldAlready": "This quote was already sold. Prices follow the price list.",
-    "detach": "Drop the quote",
+    "lapsed": "The quote has run out. Prices are back to normal.",
+    "withdrawn": "The quote was withdrawn. Prices are back to normal.",
+    "soldAlready": "The quote was already sold. Prices are back to normal.",
+    "detach": "Use normal prices",
     "sell": "Turn into a sale",
     "cantTake": "Finish the payment in progress first, then open this quote again.",
     "cancel": "Withdraw quote",
@@ -784,7 +782,9 @@
     "jobName": "Quote {number}",
     "messageTitle": "Quote {number} from {store}",
     "summary": "{amount} · valid until {date}",
-    "copied": "Quote copied. Paste it into the customer’s WhatsApp."
+    "copied": "Quote copied. Paste it into the customer’s WhatsApp.",
+    "cancelWhat": "This quote’s prices will no longer hold.",
+    "noteLabel": "Note"
   },
   "quotes": {
     "title": "Orders",
@@ -804,6 +804,11 @@
       "validUntil": "Valid until",
       "status": "Status",
       "total": "Total"
+    },
+    "noneIn": {
+      "active": "No quotes waiting.",
+      "sold": "No quotes sold yet.",
+      "all": "No quotes yet."
     }
   }
 }

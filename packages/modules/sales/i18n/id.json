@@ -740,27 +740,25 @@
   },
   "quote": {
     "save": "Simpan penawaran",
-    "saveHint": "Harga dan diskon di keranjang berlaku untuk pelanggan ini sampai tanggal yang dipilih.",
-    "validFor": "Berlaku",
+    "validFor": "Harga berlaku",
     "days": "{count} hari",
     "validUntil": "Berlaku sampai {date}",
-    "note": "Catatan untuk pembeli",
+    "note": "Catatan untuk pelanggan",
     "notePlaceholder": "Contoh: ongkir dihitung terpisah",
     "needsCustomer": "Pilih pelanggan dulu untuk menyimpan penawaran.",
     "saved": "Penawaran tersimpan",
     "savedSummary": "{number} · {amount}",
     "savedFor": "Untuk {name}, berlaku sampai {date}.",
-    "print": "Cetak penawaran",
+    "print": "Cetak",
     "printed": "Penawaran dicetak.",
     "printFailed": "Penawaran tidak tercetak. Coba lagi.",
-    "send": "Kirim penawaran",
+    "send": "Kirim ke WA",
     "new": "Penjualan baru",
-    "from": "Dari penawaran {number}",
     "holdsUntil": "Harga penawaran berlaku sampai {date}.",
-    "lapsed": "Penawaran sudah lewat masa berlakunya. Harga mengikuti daftar harga.",
-    "withdrawn": "Penawaran sudah dibatalkan. Harga mengikuti daftar harga.",
-    "soldAlready": "Penawaran ini sudah dijadikan penjualan. Harga mengikuti daftar harga.",
-    "detach": "Lepas penawaran",
+    "lapsed": "Penawaran sudah lewat tanggalnya. Harga kembali ke harga biasa.",
+    "withdrawn": "Penawaran sudah dibatalkan. Harga kembali ke harga biasa.",
+    "soldAlready": "Penawaran sudah terjual. Harga kembali ke harga biasa.",
+    "detach": "Gunakan harga biasa",
     "sell": "Jadikan penjualan",
     "cantTake": "Selesaikan pembayaran yang berjalan dulu, lalu buka penawaran ini lagi.",
     "cancel": "Batalkan penawaran",
@@ -784,7 +782,9 @@
     "jobName": "Penawaran {number}",
     "messageTitle": "Penawaran {number} dari {store}",
     "summary": "{amount} · berlaku sampai {date}",
-    "copied": "Penawaran disalin. Tempel di WhatsApp pelanggan."
+    "copied": "Penawaran disalin. Tempel di WhatsApp pelanggan.",
+    "cancelWhat": "Harga penawaran ini tidak berlaku lagi.",
+    "noteLabel": "Catatan"
   },
   "quotes": {
     "title": "Pesanan",
@@ -804,6 +804,11 @@
       "validUntil": "Berlaku sampai",
       "status": "Status",
       "total": "Total"
+    },
+    "noneIn": {
+      "active": "Tidak ada penawaran yang menunggu.",
+      "sold": "Belum ada penawaran yang terjual.",
+      "all": "Belum ada penawaran."
     }
   }
 }
