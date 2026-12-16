@@ -1,8 +1,9 @@
-// "Pesan dari Hampir habis" on the phone and the PC: the parts running low in this store, each at what
-// brings it back to its minimum less what suppliers are already sending, grouped by the supplier it
-// was last ordered from. Saving makes one order draft per supplier, to check and send from Belanja;
-// parts no supplier was ever asked for are listed apart, to add to an order by hand. The screens only
-// draw it.
+// "Pesan dari Perlu dipesan" on the phone and the PC: the parts this store should order from a
+// supplier, each at what Perlu dipesan says (enough until the next order, less what is already
+// coming or on a draft), grouped by the supplier it is restocked from. Saving makes or adds to one
+// order draft per supplier, to check and send from Belanja; parts no supplier was ever asked for are
+// listed apart, to add to an order by hand. Parts this store gets from the Gudang or another store
+// are asked for through Minta barang instead. The screens only draw it.
 import { joinFactsWhole } from '@bolusi/i18n';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
@@ -95,33 +96,34 @@ async function restockPlan(
   inventory: InventoryRuntime,
   purchasing: PurchasingRuntime,
 ): Promise<RestockPlan> {
-  const low = await lowStockLines(inventory, new Set(), 200);
+  const low = await lowStockLines(
+    inventory,
+    new Set(),
+    200,
+    (source) => source === null || source.kind === 'supplier',
+  );
   const parts = (
     await purchasing.query('restockParts', { itemIds: low.map((line) => line.itemId) })
   ).rows;
-  const byItem = new Map(parts.map((part) => [part.itemId, part]));
+  const coming = new Map(parts.map((part) => [part.itemId, part.coming]));
   const groups = new Map<string, { supplierName: string; lines: RestockLine[] }>();
   const unknown: RestockLine[] = [];
   for (const line of low) {
-    const part = byItem.get(line.itemId);
-    const coming = part?.coming ?? 0;
-    const qty = line.qty - coming;
-    if (qty <= 0) continue;
     const restock = {
       itemId: line.itemId,
       name: line.name,
-      qty,
+      qty: line.qty,
       onHand: line.onHand,
-      coming,
+      coming: coming.get(line.itemId) ?? 0,
       waiting: line.waiting ?? [],
     };
-    if (part?.supplierId == null || part.supplierName === null) {
+    if (line.source === null || line.source.name === null) {
       unknown.push(restock);
       continue;
     }
-    const group = groups.get(part.supplierId) ?? { supplierName: part.supplierName, lines: [] };
+    const group = groups.get(line.source.id) ?? { supplierName: line.source.name, lines: [] };
     if (group.lines.length < MAX_ORDER_LINES) group.lines.push(restock);
-    groups.set(part.supplierId, group);
+    groups.set(line.source.id, group);
   }
   // The newest draft to each supplier, if any (listed newest first), and how many more there are.
   const drafts = new Map<string, { orderId: string; orderNumber: string; others: number }>();

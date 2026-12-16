@@ -164,12 +164,27 @@ export async function readStoreId<DB>(db: Kysely<DB>): Promise<string | null> {
   return readMeta(db, STORE_ID_META_KEY);
 }
 
-/** Read a `meta_kv` value by key (10-db §9.1), or null. */
-export async function readMeta<DB>(db: Kysely<DB>, key: string): Promise<string | null> {
-  const rows = await sql<{ value: string }>`
-    SELECT value FROM meta_kv WHERE key = ${key}
-  `.execute(db);
-  return rows.rows[0]?.value ?? null;
+/** Any Kysely handle that can select, a query's read-only one included. */
+export interface MetaReader {
+  readonly selectFrom: unknown;
+}
+
+/** The `meta_kv` table as `readMeta` sees it. */
+interface MetaKvDatabase {
+  readonly meta_kv: { readonly key: string; readonly value: string };
+}
+
+/**
+ * Read a `meta_kv` value by key (10-db §9.1), or null. Takes any handle that can select, so a
+ * query's read-only `qctx.db` reads the store list too.
+ */
+export async function readMeta(db: MetaReader, key: string): Promise<string | null> {
+  const row = await (db as unknown as Pick<Kysely<MetaKvDatabase>, 'selectFrom'>)
+    .selectFrom('meta_kv')
+    .select('value')
+    .where('key', '=', key)
+    .executeTakeFirst();
+  return row?.value ?? null;
 }
 
 /** Upsert a `meta_kv` entry (10-db §9.1). */
@@ -607,7 +622,7 @@ export async function readStoreKind<DB>(db: Kysely<DB>): Promise<StoreKind> {
 }
 
 /** The business's stores as the last bundle listed them, by name; empty before the first bundle. */
-export async function readStores<DB>(db: Kysely<DB>): Promise<readonly StoreName[]> {
+export async function readStores(db: MetaReader): Promise<readonly StoreName[]> {
   const saved = await readMeta(db, STORES_META_KEY);
   if (saved === null) return [];
   try {

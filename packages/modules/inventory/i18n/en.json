@@ -25,7 +25,10 @@
     "stockDamaged": "Items moved to Rusak",
     "rusakRestored": "Items moved back from Rusak",
     "stockReturned": "Items returned to supplier",
-    "minimumSet": "Minimum stock changed",
+    "minimumSet": "Reorder point changed",
+    "arrivalDaysSet": "Arrival days changed",
+    "orderEverySet": "Order schedule changed",
+    "reorderSourceSet": "Restock source changed",
     "openingCostSet": "Opening cost set",
     "transferArrivalVoided": "Transfer arrival voided",
     "receiptReversed": "Voided receipt taken out of stock",
@@ -61,6 +64,7 @@
     "transferMismatch": "The shipment details do not match.",
     "transferCancelled": "The sending store has cancelled this shipment.",
     "sameStore": "Choose another store to send to.",
+    "wrongStore": "This setting is for this store only.",
     "notOnTransfer": "This item is not on the shipment.",
     "moreThanSent": "That is more than was sent.",
     "nothingToCancel": "This shipment can no longer be cancelled because some of it has arrived.",
@@ -128,15 +132,15 @@
     "filterCount": "Filter ({count})",
     "scan": "Scan",
     "pickPart": "Pick an item to see its details.",
-    "noLow": "Nothing is running low.",
-    "low": "Running low"
+    "noLow": "Nothing needs ordering.",
+    "low": "To order"
   },
   "place": {
     "stock": "Stock"
   },
   "filter": {
     "active": "All",
-    "low": "Running low",
+    "low": "To order",
     "belowZero": "Below zero",
     "archived": "Archived",
     "outOfStock": "Out of stock"
@@ -878,22 +882,6 @@
     "archived": "{count} items archived.",
     "restored": "{count} items active again."
   },
-  "minimum": {
-    "label": "Minimum stock",
-    "value": "Minimum {count}",
-    "none": "No minimum yet",
-    "off": "Not watched",
-    "suggestedFrom": "Suggested: about 1 week ({used} used in 30 days)",
-    "unused": "Not used in the last 30 days",
-    "changed": "Changed from the suggestion ({count})",
-    "edit": "Edit",
-    "hint": "Marked Running low when this store has fewer than this.",
-    "useSuggested": "Use the suggestion ({count})",
-    "save": "Save",
-    "bad": "Enter 0 to 9999.",
-    "saved": "Minimum stock saved.",
-    "field": "Minimum quantity"
-  },
   "priceCheck": {
     "section": "Price check",
     "search": "Search items or phone models",
@@ -1091,8 +1079,8 @@
       "title": "Ask for items",
       "store": "Request from",
       "pickStore": "Pick a store",
-      "fillLow": "Fill from Running low",
-      "noneLow": "No items are running low.",
+      "fillLow": "Fill from To order",
+      "noneLow": "Nothing needs ordering.",
       "filled": "{count} items added.",
       "onHand": "{count} in stock here",
       "there": "{count} at {store}",
@@ -1211,5 +1199,29 @@
     "saved": "Buying unit saved.",
     "removed": "Buying unit removed.",
     "preview": "1 {name} = {size} pieces"
+  },
+  "reorder": {
+    "label": "Ordering",
+    "edit": "Change",
+    "order": "Order {count}",
+    "orderPacks": "Order {count} ({packs} {name})",
+    "drafted": "Already on an order draft",
+    "never": "Don't order again",
+    "unused": "Not used in the last {days} days",
+    "enough": "Enough stock",
+    "daysLeft": "Lasts {count} more days",
+    "lastDay": "Runs out today",
+    "used": "{count} used in {days} days",
+    "from": "From {name}, {arrives}",
+    "arrives": "arrives in about {count} days",
+    "arrivesSet": "arrives in {count} days",
+    "orderAt": "Order when down to {count}",
+    "field": "Order when down to",
+    "hint": "When this store's stock, counting what is on its way, falls below this, the item goes to To order.",
+    "neverCaption": "This item never goes to To order.",
+    "useWorked": "Use Bolusi's number ({count})",
+    "save": "Save",
+    "bad": "Enter 1 to 9999.",
+    "saved": "Reorder point saved."
   }
 }

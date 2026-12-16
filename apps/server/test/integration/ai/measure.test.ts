@@ -1010,7 +1010,8 @@ test("parts run low below the store's minimum: the owner's number, else a week o
         updatedAt: String(NOV30),
       })
       .execute();
-  // LCD: 9 used in 30 days suggests 3 (a week's worth, rounded up); 1 left runs low.
+  // LCD: 9 used over its 40 days on the shelf; with 14 days to arrive and 3 safe, order at 4, so
+  // the 1 left is to order.
   await move(lcd, 'received', 10, NOV30 - 40 * DAY);
   await move(lcd, 'taken', -8, NOV30 - 5 * DAY);
   await move(lcd, 'taken', -1, NOV30 - DAY);
@@ -1018,12 +1019,12 @@ test("parts run low below the store's minimum: the owner's number, else a week o
   await move(battery, 'received', 6, NOV30 - 3 * DAY);
   await minimum(battery, 10);
   await minimum(glass, 2);
-  // Plug: used, but the owner switched its minimum off. Fan: used long ago only, no minimum.
+  // Plug: used, but the owner said never to order it. Fan: used only before the last 60 days.
   await move(plug, 'received', 3, NOV30 - 40 * DAY);
   await move(plug, 'taken', -3, NOV30 - 3 * DAY);
   await minimum(plug, 0);
-  await move(fan, 'received', 2, NOV30 - 60 * DAY);
-  await move(fan, 'taken', -2, NOV30 - 45 * DAY);
+  await move(fan, 'received', 2, NOV30 - 80 * DAY);
+  await move(fan, 'taken', -2, NOV30 - 70 * DAY);
   const low = await measure(device.token, manager, {
     measure: 'inventory.low',
     from: '2026-11-30',

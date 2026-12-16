@@ -22,7 +22,6 @@ import {
   INVENTORY_PERMISSION,
   placeQty,
   shippingPrice,
-  suggestedMinimum,
   TAG_FACET,
   type MovementKind,
   type StockPlace,
@@ -40,9 +39,18 @@ import {
   type ItemFitRow,
   type ItemRow,
   type MovementRow,
+  type ReorderRow,
   type TakenFieldValueRow,
   type UsedPartRow,
 } from './queries.js';
+import {
+  DAY_MS,
+  DEFAULT_ORDER_EVERY_DAYS,
+  REORDER_USE_DAYS,
+  arrivalDays,
+  reorder,
+  partSpeed,
+} from './reorder.js';
 import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
 import { shopBarcode } from './barcode-label.js';
 import { INVENTORY_REFUSALS } from './rules.js';
@@ -514,29 +522,62 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   for (let i = 0; i < 13; i += 1) {
     record(items[3]!.id, 'taken', -1, { at: now - (2 + i * 2) * 86_400_000 });
   }
-  // The owner's own minimums, by part; the rest use the suggested one.
+  // The owner's own "Pesan saat sisa", by part; the rest use Bolusi's (reorder.ts), with no supply
+  // history here: every source takes the default days.
   const minimums = new Map<string, number>();
-  const minimumOf = (itemId: string, usedSince: number) => {
-    const used = Math.max(
-      0,
-      -movements
-        .filter(
-          (m) =>
-            m.itemId === itemId &&
-            (m.kind === 'taken' || m.kind === 'put_back') &&
-            m.place === 'stock' &&
-            m.at >= usedSince,
-        )
-        .reduce((sum, m) => sum + m.qty, 0),
+  let orderEvery = DEFAULT_ORDER_EVERY_DAYS;
+  const reorderOf = (itemId: string, at: number): ReorderRow => {
+    const since = at - REORDER_USE_DAYS * DAY_MS;
+    const own = movements
+      .filter((m) => m.itemId === itemId && (m.place === 'stock' || m.fromPlace === 'stock'))
+      .sort((x, y) => x.at - y.at);
+    let opening = 0;
+    for (const m of own.filter((one) => one.at < since)) {
+      opening =
+        m.kind === 'counted' && m.place === 'stock'
+          ? (m.counted ?? 0)
+          : opening + placeQty(m, 'stock');
+    }
+    const speed = partSpeed(
+      opening,
+      own
+        .filter((m) => m.at >= since)
+        .map((m) => ({
+          at: m.at,
+          qty: placeQty(m, 'stock'),
+          counted: m.kind === 'counted' && m.place === 'stock' ? m.counted : null,
+          use: m.kind === 'taken' || m.kind === 'put_back' || m.kind === 'sold',
+        })),
+      since,
+      at,
     );
-    const suggested = suggestedMinimum(used);
     const set = minimums.get(itemId) ?? null;
+    const arrival = arrivalDays([], null);
+    const packSize = find(itemId).pack?.size ?? null;
+    const coming = transfers.onTheWay(itemId);
     return {
-      used,
-      suggested,
+      itemId,
+      onHand: speed.stock,
+      coming,
+      drafted: 0,
+      used: speed.used,
+      shelfDays: speed.shelfDays,
+      perDay: speed.perDay,
       set,
-      minimum: set ?? suggested,
-      onTheWay: transfers.onTheWay(itemId),
+      source: null,
+      arrival,
+      orderEveryDays: orderEvery,
+      packSize,
+      ...reorder({
+        perDay: speed.perDay,
+        onHand: speed.stock,
+        coming,
+        drafted: 0,
+        set,
+        arrival,
+        orderEveryDays: orderEvery,
+        packSize,
+      }),
     };
   };
 
@@ -657,8 +698,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       .filter(({ row: r }) => filter !== 'belowZero' || r.onHand < 0)
       .filter(({ row: r }) => {
         if (filter !== 'low') return true;
-        const { minimum, onTheWay } = minimumOf(r.id, Number(input['usedSince'] ?? 0));
-        return minimum > 0 && r.onHand + onTheWay < minimum;
+        return reorderOf(r.id, Number(input['now'] ?? now)).needed;
       })
       .filter(({ row: r }) => filter !== 'outOfStock' || r.onHand <= 0);
     // The same typo-tolerant search the app runs, best match first.
@@ -773,7 +813,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           .map((p) => ({ ...row(p), values: p.values }))
           .sort((a, b) => a.name.localeCompare(b.name)),
       ),
-    itemMinimum: (input) => page([minimumOf(String(input['itemId']), Number(input['usedSince']))]),
+    itemReorders: (input) =>
+      page(
+        (input['itemIds'] as readonly string[]).map((id) => reorderOf(id, Number(input['now']))),
+      ),
     waitedItems: () => {
       const byItem = new Map<string, { ticketId: string; ticketNumber: string }[]>();
       for (const ticket of options.waited?.() ?? []) {
@@ -1115,6 +1158,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (minimum === null) minimums.delete(itemId);
       else minimums.set(itemId, minimum);
       return { itemId, minimum };
+    },
+    setOrderEvery: (input) => {
+      const days = input['days'] as number | null;
+      orderEvery = days ?? DEFAULT_ORDER_EVERY_DAYS;
+      return { days };
     },
     countStock: (input) => {
       require(I.count);

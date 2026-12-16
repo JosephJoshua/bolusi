@@ -1,5 +1,5 @@
 /**
- * "Pesan dari Hampir habis" through the real phone screens, over the in-memory demo: the parts
+ * "Buat pesanan dari Perlu dipesan" through the real phone screens, over the in-memory demo: the parts
  * running low, grouped by the supplier each was last ordered from, become one order draft each.
  *
  * HONEST CEILING: a browser approximation. A real device font is device QA.

@@ -21,6 +21,20 @@ import {
 } from './transfers/shipping-price.js';
 import { inventoryTransferTrackingTable } from './transfers/tracking.js';
 import {
+  inventoryArrivalDaysTable,
+  inventoryOrderEveryTable,
+  inventoryReorderSourcesTable,
+} from './reorder-settings.js';
+import {
+  setArrivalDaysHandler,
+  setArrivalDaysInput,
+  setOrderEveryHandler,
+  setOrderEveryInput,
+  setReorderSourceHandler,
+  setReorderSourceInput,
+} from './reorder-commands.js';
+import type { ReorderSupplySource } from './reorder-supplies.js';
+import {
   declineStockRequestHandler,
   declineStockRequestInput,
   getStockRequestQuery,
@@ -83,7 +97,7 @@ import {
   getItemQuery,
   productOptionsQuery,
   importMatchesQuery,
-  itemMinimumQuery,
+  itemReordersQuery,
   waitedItemsQuery,
   itemsFittingQuery,
   itemCostQuery,
@@ -279,6 +293,8 @@ export function inventoryModuleManifest(
   targets: PartUseTargets,
   sources: StockSourceTargets,
   sinks: StockSinkTargets,
+  /** Supplies from outside the module, for smart reordering (purchasing's supplier orders). */
+  supplies: readonly ReorderSupplySource[] = [],
 ) {
   return {
     id: INVENTORY_MODULE_ID,
@@ -306,6 +322,9 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.opnameSheets]: inventoryOpnameSheetsTable,
         [INVENTORY_TABLE.opnameCounts]: inventoryOpnameCountsTable,
         [INVENTORY_TABLE.minimums]: inventoryMinimumsTable,
+        [INVENTORY_TABLE.arrivalDays]: inventoryArrivalDaysTable,
+        [INVENTORY_TABLE.orderEvery]: inventoryOrderEveryTable,
+        [INVENTORY_TABLE.reorderSources]: inventoryReorderSourcesTable,
         [INVENTORY_TABLE.markups]: inventoryMarkupsTable,
         [INVENTORY_TABLE.markupHistory]: inventoryMarkupHistoryTable,
         [INVENTORY_TABLE.transferPrices]: inventoryTransferPricesTable,
@@ -356,6 +375,21 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.manageItems,
         input: setMinimumInput,
         handler: setMinimumHandler,
+      },
+      setArrivalDays: {
+        permission: INVENTORY_PERMISSION.manageItems,
+        input: setArrivalDaysInput,
+        handler: setArrivalDaysHandler,
+      },
+      setOrderEvery: {
+        permission: INVENTORY_PERMISSION.manageItems,
+        input: setOrderEveryInput,
+        handler: setOrderEveryHandler,
+      },
+      setReorderSource: {
+        permission: INVENTORY_PERMISSION.manageItems,
+        input: setReorderSourceInput,
+        handler: setReorderSourceHandler,
       },
       countStock: {
         permission: INVENTORY_PERMISSION.count,
@@ -500,13 +534,13 @@ export function inventoryModuleManifest(
     },
 
     queries: {
-      listItems: listItemsQuery,
+      listItems: listItemsQuery(supplies),
       countBelowZero: countBelowZeroQuery,
-      countItems: countItemsQuery,
+      countItems: countItemsQuery(supplies),
       getItem: getItemQuery,
       productOptions: productOptionsQuery,
       importMatches: importMatchesQuery,
-      itemMinimum: itemMinimumQuery,
+      itemReorders: itemReordersQuery(supplies),
       waitedItems: waitedItemsQuery,
       partsForUse: partsForUseQuery,
       takenFieldValues: takenFieldValuesQuery,
@@ -547,8 +581,9 @@ export function defineInventoryModule(
   targets: PartUseTargets,
   sources: StockSourceTargets,
   sinks: StockSinkTargets,
+  supplies: readonly ReorderSupplySource[] = [],
 ): InventoryModule {
   return defineModule<InventoryDatabase, InventoryModuleManifest>(
-    inventoryModuleManifest(targets, sources, sinks),
+    inventoryModuleManifest(targets, sources, sinks, supplies),
   );
 }

@@ -714,10 +714,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('nav.parts').click();
     await page.getByTestId('inventory.desk.table').waitFor();
     await check(`barang-owner-${size}`);
-    // Hampir habis says which parts this store already asked another store for.
+    // Perlu dipesan says which parts this store already asked another store for.
     await page
       .getByTestId('inventory.desk.views')
-      .getByRole('tab', { name: 'Hampir habis' })
+      .getByRole('tab', { name: 'Perlu dipesan' })
       .click();
     await page.locator('[data-testid^="inventory.desk.table.requested."]').first().waitFor();
     await check(`barang-low-${size}`);
@@ -1723,7 +1723,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // A part used fast runs low below its suggested minimum, and the owner changes the minimum.
     await page.getByTestId('inventory.desk.search').fill('');
-    await page.getByTestId('inventory.desk.views').getByText('Hampir habis').click();
+    await page.getByTestId('inventory.desk.views').getByText('Perlu dipesan').click();
     await page
       .getByTestId('inventory.desk.parts')
       .getByRole('row', { name: /iPhone 11/ })

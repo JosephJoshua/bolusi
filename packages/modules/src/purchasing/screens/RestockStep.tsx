@@ -1,5 +1,5 @@
 /**
- * RestockStep — "Pesan dari Hampir habis": the parts running low, grouped by the supplier each was
+ * RestockStep — "Buat pesanan dari Perlu dipesan": the parts running low, grouped by the supplier each was
  * last ordered from, at what brings it back to its minimum less what is already ordered. Saving makes
  * one order draft per supplier, to check and send from Belanja; parts never ordered are listed apart.
  */

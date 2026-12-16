@@ -288,12 +288,49 @@ export interface InventoryOpnameCountsTable {
   at: number;
 }
 
-/** The owner's minimum stock of one part in one store. Parts without a row use the suggested one. */
+/**
+ * The owner's "Pesan saat sisa" for one part in one store (reorder.ts): below it the part is
+ * ordered; 0 means it is not ordered again. Parts without a row use the worked-out number.
+ */
 export interface InventoryMinimumsTable {
   storeId: string;
   itemId: string;
   tenantId: string;
   minimum: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** The owner's arrival days for one supply source to one store, over the learned ones (reorder.ts). */
+export interface InventoryArrivalDaysTable {
+  storeId: string;
+  /** `ReorderSourceKind`. */
+  sourceKind: string;
+  /** The supplier's or the sending store's id. */
+  sourceId: string;
+  tenantId: string;
+  days: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** A store's "Pesan tiap": how many days one order should last. Without a row, the default. */
+export interface InventoryOrderEveryTable {
+  storeId: string;
+  tenantId: string;
+  days: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** Where one part is restocked from in one store, pinned by the owner over the last source. */
+export interface InventoryReorderSourcesTable {
+  storeId: string;
+  itemId: string;
+  tenantId: string;
+  /** `ReorderSourceKind`. */
+  sourceKind: string;
+  sourceId: string;
   updatedBy: string;
   updatedAt: number;
 }
@@ -376,6 +413,9 @@ export interface InventoryDatabase {
   inventoryOpnameSheets: InventoryOpnameSheetsTable;
   inventoryOpnameCounts: InventoryOpnameCountsTable;
   inventoryMinimums: InventoryMinimumsTable;
+  inventoryArrivalDays: InventoryArrivalDaysTable;
+  inventoryOrderEvery: InventoryOrderEveryTable;
+  inventoryReorderSources: InventoryReorderSourcesTable;
   inventoryMarkups: InventoryMarkupsTable;
   inventoryMarkupHistory: InventoryMarkupHistoryTable;
   inventoryTransferPrices: InventoryTransferPricesTable;

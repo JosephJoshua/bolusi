@@ -1179,7 +1179,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     );
     // Returns: one the supplier refused last week, one still partly with the supplier.
     await returns.seed(parts, ['sup-1', 'sup-2'], (days) => day(days) + 10 * 3_600_000);
-    // Running low for "Pesan dari Hampir habis": two last bought from Mitra Ponsel Jayapura, and one never
+    // Running low for "Buat pesanan dari Perlu dipesan": two last bought from Mitra Ponsel Jayapura, and one never
     // ordered. A minimum above the shelf makes each low.
     for (const [i, above] of [
       [4, 6],

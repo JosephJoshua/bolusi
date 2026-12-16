@@ -1,4 +1,4 @@
-// "Pesan dari Hampir habis" through the real runtime: for each part, the supplier it was last ordered
+// "Buat pesanan dari Perlu dipesan" through the real runtime: for each part, the supplier it was last ordered
 // from (a placed order, a supplier still on the list) and how many suppliers are still sending, drafts
 // included, so the drafts made from the low list never ask twice for the same need.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';

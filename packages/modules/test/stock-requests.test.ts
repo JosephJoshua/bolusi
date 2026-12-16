@@ -98,7 +98,7 @@ describe('asking another store for parts', () => {
     const requestId = await ask(12);
     // Nothing moved: only asked.
     expect((await list(b))[0]).toMatchObject({ direction: 'out', qty: 12, closedAs: null });
-    // Hampir habis says it is asked for, and filling another request or order leaves it out.
+    // Perlu dipesan says it is asked for, and filling another request or order leaves it out.
     const requested = async () =>
       (await b.queryInventory('requestedParts', {}, b.storeOwnerId)).rows;
     expect(await requested()).toEqual([{ itemId: lcd, qty: 12 }]);
@@ -276,21 +276,44 @@ describe('the send form answering a request', () => {
   });
 });
 
-describe('filling from Hampir habis', () => {
-  test('asks only for what is not already asked for or on its way', async () => {
+describe('filling from Perlu dipesan', () => {
+  test('takes what the reorder plan says to order, and only from the store asked', async () => {
+    const row = (itemId: string, qty: number, source: string | null) => ({
+      itemId,
+      qty,
+      set: null,
+      upTo: 10,
+      coming: 0,
+      drafted: 0,
+      packSize: 1,
+      source: source === null ? null : { kind: 'store', id: source, name: null, pinned: false },
+    });
     const answers: Record<string, unknown> = {
-      listItems: { rows: [{ id: 'lcd', name: 'LCD', onHand: 1 }], nextCursor: null },
-      itemMinimum: { rows: [{ minimum: 10, onTheWay: 2 }], nextCursor: null },
-      requestedParts: { rows: [{ itemId: 'lcd', qty: 3 }], nextCursor: null },
+      listItems: {
+        rows: [
+          { id: 'lcd', name: 'LCD', onHand: 1 },
+          { id: 'bat', name: 'Baterai', onHand: 0 },
+        ],
+        nextCursor: null,
+      },
+      itemReorders: { rows: [row('lcd', 4, 'gudang'), row('bat', 6, 'other')], nextCursor: null },
       waitedItems: { rows: [], nextCursor: null },
     };
     const runtime = {
       query: (name: string) => Promise.resolve(answers[name]),
       now: () => 0,
     } as unknown as Parameters<typeof lowStockLines>[0];
-    // 10 minimum, 1 on the shelf, 2 on the way, 3 already asked for: 4 more.
-    expect(await lowStockLines(runtime)).toEqual([
-      { itemId: 'lcd', name: 'LCD', onHand: 1, qty: 4 },
+    // The plan already counts what is on its way, asked for or drafted: its number is the line.
+    expect(
+      await lowStockLines(runtime, new Set(), 50, (source) => source?.id === 'gudang'),
+    ).toEqual([
+      {
+        itemId: 'lcd',
+        name: 'LCD',
+        onHand: 1,
+        qty: 4,
+        source: { kind: 'store', id: 'gudang', name: null, pinned: false },
+      },
     ]);
   });
 });

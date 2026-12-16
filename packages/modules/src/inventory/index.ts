@@ -74,3 +74,21 @@ export type {
   SendTransferInput,
   SettleTransferInput,
 } from './transfers/commands.js';
+export * from './reorder.js';
+export {
+  reorderPlan,
+  type PartSource,
+  type ReorderPlanOptions,
+  type ReorderRow,
+  type ReorderScope,
+} from './reorder-plan.js';
+export {
+  REORDER_SOURCE_KINDS,
+  sourceKey,
+  transferSupplies,
+  type ReorderSource,
+  type ReorderSourceKind,
+  type ReorderSupply,
+  type ReorderSupplyInput,
+  type ReorderSupplySource,
+} from './reorder-supplies.js';

@@ -801,7 +801,7 @@
       "inventory": {
         "used": "Sparepart terpakai",
         "stock": "Stok barang",
-        "low": "Barang hampir habis",
+        "low": "Barang perlu dipesan",
         "unpriced": "Barang belum ada harga beli",
         "owedToGudang": "Utang toko ke Gudang ini"
       },
@@ -929,7 +929,7 @@
           "costs": "Biaya toko {value}"
         },
         "inventory": {
-          "low": "{value} barang hampir habis"
+          "low": "{value} barang perlu dipesan"
         }
       },
       "usualNone": "biasanya tidak ada",
@@ -1002,14 +1002,14 @@
     "same": "Sama dengan {than}",
     "returned": "{count} sudah diambil",
     "late": "{count} terlambat",
-    "low": "{count} hampir habis",
+    "low": "{count} perlu dipesan",
     "open": {
       "kas": "Buka Kas",
       "kasAt": "Buka Kas {store}",
       "board": "Buka Servisan",
       "late": "Lihat yang terlambat",
       "parts": "Buka Barang",
-      "low": "Lihat yang hampir habis",
+      "low": "Lihat yang perlu dipesan",
       "bills": "Buka Tagihan supplier"
     },
     "servisan": "{count} servisan",

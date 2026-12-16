@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 
 import {
+  readStores,
   type QueryContext,
   type QueryPage,
   type ReadonlyProjectionDb,
@@ -27,8 +28,6 @@ import { userNames } from '../shared/user-names.js';
 import type { OPNAME_USE_KIND } from './constants.js';
 import {
   INVENTORY_PERMISSION,
-  MINIMUM_COVER_DAYS,
-  MINIMUM_USE_DAYS,
   PART_USE_KINDS,
   TAG_FACET,
   type MovementKind,
@@ -44,6 +43,9 @@ import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
 import { packOf, type ItemPack } from './item-pack.js';
+import { stockByPart } from './stock-sql.js';
+import { reorderPlan, type ReorderRow } from './reorder-plan.js';
+import { transferSupplies, type ReorderSupplySource } from './reorder-supplies.js';
 
 type Qctx = QueryContext<InventoryDatabase>;
 
@@ -167,51 +169,6 @@ export const MOVEMENTS_SHOWN = 100;
 const MAX_SEARCH_WINDOW = 2000;
 
 // ── shared pieces ──────────────────────────────────────────────────────────────────────────────
-
-/** Each part's latest count of `place` in this store (latest by when it was counted), as `rn = 1`. */
-function latestCounts(qctx: Qctx, place: StockPlace) {
-  return qctx.db
-    .selectFrom('inventoryMovements')
-    .select([
-      'itemId',
-      'counted',
-      'at',
-      'id',
-      sql<number>`row_number() over (partition by item_id order by at desc, id desc)`.as('rn'),
-    ])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId)
-    .where('kind', '=', 'counted')
-    .where('place', '=', place);
-}
-
-/**
- * This store's stock per part in one place, as a subquery to join: the latest count of that place,
- * plus every movement in or out of it made after that count. Made after, by when it happened on the
- * phone, not when it synced: a take made before the count is already in what was counted, one made
- * after still comes off, and of two counts the later one stands. Without a count it is the
- * movements alone. A movement's change to the place is constants.ts `placeQty`.
- */
-function stockByPart(qctx: Qctx, place: StockPlace, partIds?: readonly string[]) {
-  let query = qctx.db
-    .selectFrom('inventoryMovements as m')
-    .leftJoin(latestCounts(qctx, place).as('l'), (join) =>
-      join.onRef('l.itemId', '=', 'm.itemId').on('l.rn', '=', 1),
-    )
-    .select([
-      'm.itemId',
-      sql<number | string>`coalesce(max(l.counted), 0) + coalesce(sum(case
-        when m.kind <> 'counted' and (l.at is null or m.at > l.at or (m.at = l.at and m.id > l.id))
-        then (case when m.place = ${place} then m.qty else 0 end)
-          - (case when m.from_place = ${place} then m.qty else 0 end)
-        else 0 end), 0)`.as('onHand'),
-    ])
-    .where('m.tenantId', '=', qctx.tenantId)
-    .where('m.storeId', '=', qctx.storeId)
-    .groupBy('m.itemId');
-  if (partIds !== undefined) query = query.where('m.itemId', 'in', partIds);
-  return query;
-}
 
 /** Parts with this store's stock and its Rusak; `partIds` narrows the sums to those parts. */
 /** 1 when item `p` is in a Jasa category, else 0. */
@@ -368,7 +325,7 @@ function storeMovements(qctx: Qctx) {
 // ── listItems ──────────────────────────────────────────────────────────────────────────────────
 
 /**
- * `active`: on the list; `low`: below this store's minimum (`usedSince` needed); `belowZero`: more
+ * `active`: on the list; `low`: "Perlu dipesan", to order now (`now` needed); `belowZero`: more
  * taken than the store had, for the owner to sort out; `outOfStock`: none here (below zero
  * included); `archived`: taken off the list.
  */
@@ -397,15 +354,15 @@ const itemsNarrowing = z
     partsOnly: z.boolean().default(false),
     /** Only items that keep stock, leaving Jasa out (Kiriman, Belanja, labels). */
     stockOnly: z.boolean().default(false),
-    /** The start of the last `MINIMUM_USE_DAYS`, which the suggested minimums count use from. */
-    usedSince: z.number().int().nonnegative().nullable().default(null),
+    /** The clock "Perlu dipesan" (the low filter) counts the last days of use back from. */
+    now: z.number().int().nonnegative().nullable().default(null),
   })
   .strict();
 
-const lowNeedsUsedSince = {
-  check: (input: { filter: PartFilter; usedSince: number | null }) =>
-    input.filter !== 'low' || input.usedSince !== null,
-  message: 'the low filter needs usedSince',
+const lowNeedsNow = {
+  check: (input: { filter: PartFilter; now: number | null }) =>
+    input.filter !== 'low' || input.now !== null,
+  message: 'the low filter needs now',
 };
 
 export const listItemsInput = itemsNarrowing
@@ -415,10 +372,10 @@ export const listItemsInput = itemsNarrowing
     offset: z.number().int().min(0).default(0),
   })
   .strict()
-  .refine(lowNeedsUsedSince.check, { message: lowNeedsUsedSince.message });
+  .refine(lowNeedsNow.check, { message: lowNeedsNow.message });
 export type ListPartsInput = z.input<typeof listItemsInput>;
-export const countItemsInput = itemsNarrowing.refine(lowNeedsUsedSince.check, {
-  message: lowNeedsUsedSince.message,
+export const countItemsInput = itemsNarrowing.refine(lowNeedsNow.check, {
+  message: lowNeedsNow.message,
 });
 export type CountItemsInput = z.input<typeof countItemsInput>;
 
@@ -467,7 +424,7 @@ export async function stockHere<DB>(
 
 /**
  * What is on its way to this store, by part: sent to it on Kiriman still in transit, less what
- * already arrived or was settled. It counts against Hampir habis: the part is coming.
+ * already arrived or was settled. It counts against Perlu dipesan: the part is coming.
  */
 export async function onTheWay(qctx: Qctx): Promise<ReadonlyMap<string, number>> {
   const heads = await qctx.db
@@ -492,22 +449,46 @@ export async function onTheWay(qctx: Qctx): Promise<ReadonlyMap<string, number>>
   return out;
 }
 
-/** `onTheWay` of the row's part (`p`), in SQL: few parts are ever on their way at once. */
-function onTheWayOf(coming: ReadonlyMap<string, number>) {
-  if (coming.size === 0) return sql<number>`0`;
-  const cases = [...coming].map(([itemId, qty]) => sql`when ${itemId} then ${qty}`);
-  return sql<number>`(case ${sql.ref('p.id')} ${sql.join(cases, sql` `)} else 0 end)`;
+/**
+ * The narrowing's query. For "Perlu dipesan" (the low filter), this store's reorder plan is read
+ * first: the parts it says to order, with how many days each lasts, for the default order.
+ */
+async function filteredFor(
+  qctx: Qctx,
+  input: z.output<typeof itemsNarrowing>,
+  supplies: ReorderSupplies,
+): Promise<{ readonly query: ItemQuery; readonly daysLeft: ReadonlyMap<string, number> | null }> {
+  if (input.filter !== 'low' || input.now === null) {
+    return { query: filtered(qctx, input, null), daysLeft: null };
+  }
+  const plan = await planHere(qctx, supplies, input.now);
+  const needed = new Map<string, number>();
+  for (const row of plan.values()) {
+    if (row.needed) needed.set(row.itemId, row.daysLeft ?? NEVER_RUNS_OUT);
+  }
+  return { query: filtered(qctx, input, needed), daysLeft: needed };
 }
 
-/** The narrowing's query, with what is on its way read first when the low filter needs it. */
-async function filteredFor(qctx: Qctx, input: z.output<typeof itemsNarrowing>): Promise<ItemQuery> {
-  return filtered(qctx, input, input.filter === 'low' ? await onTheWay(qctx) : new Map());
+/** Days left of a part that does not move, to order it last. */
+const NEVER_RUNS_OUT = 1_000_000;
+
+/** Ids as literals in SQL (they are uuids): a list of any length, past SQLite's bound values. */
+function idList(ids: Iterable<string>) {
+  return sql.join([...ids].map((id) => sql.lit(id)));
+}
+
+/** `daysLeft` of the row's part (`p`), in SQL, to list what runs out first at the top. */
+function daysLeftOf(daysLeft: ReadonlyMap<string, number>) {
+  const cases = [...daysLeft].map(
+    ([itemId, days]) => sql`when ${sql.lit(itemId)} then ${sql.lit(days)}`,
+  );
+  return sql<number>`(case ${sql.ref('p.id')} ${sql.join(cases, sql` `)} else ${sql.lit(NEVER_RUNS_OUT)} end)`;
 }
 
 function filtered(
   qctx: Qctx,
   input: z.output<typeof itemsNarrowing>,
-  coming: ReadonlyMap<string, number>,
+  needed: ReadonlyMap<string, number> | null,
 ): ItemQuery {
   let query = partsWithStock(qctx);
   query =
@@ -516,13 +497,11 @@ function filtered(
       : query.where('p.archived', '=', 0);
   // A part never moved here has no stock row, so it is never below zero.
   if (input.filter === 'belowZero') query = query.where('s.onHand', '<', 0);
-  if (input.filter === 'low' && input.usedSince !== null) {
-    const minimum = minimumOf(qctx, input.usedSince);
-    // A part with no minimum never runs low, however far below zero it is (Stok minus says that).
-    // What is on its way here counts as if it were in.
-    query = query.where(
-      sql<boolean>`${minimum} > 0 and coalesce(${sql.ref('s.onHand')}, 0) + ${onTheWayOf(coming)} < ${minimum}`,
-    );
+  if (input.filter === 'low') {
+    query =
+      needed === null || needed.size === 0
+        ? query.where(sql<boolean>`1 = 0`)
+        : query.where(sql<boolean>`${sql.ref('p.id')} in (${idList(needed.keys())})`);
   }
   if (input.filter === 'outOfStock') {
     query = query.where((eb) => eb.or([eb('s.onHand', 'is', null), eb('s.onHand', '<=', 0)]));
@@ -544,43 +523,6 @@ function filtered(
     query = withFacet(query, qctx, fieldId, values);
   }
   return query;
-}
-
-/**
- * Parts this store used in the window: taken from stock or sold, less what was put back. `p` is the
- * part.
- * Correlated to `p.id`, for the minimum of each listed part.
- */
-function usedOf(qctx: Qctx, usedSince: number) {
-  return qctx.db
-    .selectFrom('inventoryMovements as u')
-    .select(sql<number>`coalesce(-sum(${sql.ref('u.qty')}), 0)`.as('used'))
-    .where('u.itemId', '=', sql.ref<string>('p.id'))
-    .where('u.tenantId', '=', qctx.tenantId)
-    .where('u.storeId', '=', qctx.storeId)
-    .where('u.kind', 'in', ['taken', 'put_back', 'sold'])
-    .where('u.place', '=', 'stock')
-    .where('u.at', '>=', usedSince);
-}
-
-/** The suggested minimum for `used` (`suggestedMinimum`, in SQL): a week's worth, rounded up. */
-function suggestedOf(used: ReturnType<typeof usedOf>) {
-  return sql<number>`(case when (${used}) > 0 then ((${used}) * ${sql.lit(MINIMUM_COVER_DAYS)} + ${sql.lit(MINIMUM_USE_DAYS - 1)}) / ${sql.lit(MINIMUM_USE_DAYS)} else 0 end)`;
-}
-
-/** The owner's minimum for this store's part `p`, or null. */
-function setMinimumOf(qctx: Qctx) {
-  return qctx.db
-    .selectFrom('inventoryMinimums as n')
-    .select('n.minimum')
-    .where('n.itemId', '=', sql.ref<string>('p.id'))
-    .where('n.tenantId', '=', qctx.tenantId)
-    .where('n.storeId', '=', qctx.storeId);
-}
-
-/** Part `p`'s minimum in this store: the owner's number, else the suggested one. */
-function minimumOf(qctx: Qctx, usedSince: number) {
-  return sql<number>`coalesce((${setMinimumOf(qctx)}), ${suggestedOf(usedOf(qctx, usedSince))})`;
 }
 
 /** Sorts parts in memory the way `ITEM_SORTS` orders them in the query. */
@@ -605,10 +547,11 @@ async function rankedParts(
   qctx: Qctx,
   input: z.output<typeof itemsNarrowing>,
   wanted: number,
+  supplies: ReorderSupplies,
 ): Promise<ItemRow[]> {
   const index = await searchIndexFor(qctx, itemSearchSource);
   const synonyms = await shopSynonyms(qctx);
-  const query = await filteredFor(qctx, input);
+  const { query } = await filteredFor(qctx, input, supplies);
   let window = Math.min(wanted, MAX_SEARCH_WINDOW);
   for (;;) {
     const ids = index.search(input.text, window, synonyms).map((hit) => hit.id);
@@ -631,6 +574,7 @@ async function rankedParts(
 export async function listItemsHandler(
   input: z.output<typeof listItemsInput>,
   qctx: Qctx,
+  supplies: ReorderSupplies = [],
 ): Promise<QueryPage<ItemRow>> {
   if (input.text !== '') {
     // A sorted search needs every match before it can say which come first.
@@ -638,6 +582,7 @@ export async function listItemsHandler(
       qctx,
       input,
       input.sort === null ? input.offset + input.limit + 1 : MAX_SEARCH_WINDOW,
+      supplies,
     );
     const ordered = input.sort === null ? ranked : sortParts(ranked, input.sort);
     const page = ordered.slice(input.offset, input.offset + input.limit);
@@ -649,9 +594,13 @@ export async function listItemsHandler(
     'name' | 'stock',
     'asc' | 'desc',
   ];
-  const rows = await (
-    await filteredFor(qctx, input)
-  )
+  const { query, daysLeft } = await filteredFor(qctx, input, supplies);
+  // "Perlu dipesan" lists what runs out first at the top, unless asked for another order.
+  const ordered =
+    daysLeft !== null && daysLeft.size > 0 && input.sort === null
+      ? query.orderBy(daysLeftOf(daysLeft))
+      : query;
+  const rows = await ordered
     .orderBy(
       column === 'name' ? sql`lower(p.name)` : sql`coalesce(${sql.ref('s.onHand')}, 0)`,
       direction,
@@ -667,12 +616,16 @@ export async function listItemsHandler(
   };
 }
 
-export const listItemsQuery = {
-  name: 'listItems',
-  permission: INVENTORY_PERMISSION.read,
-  input: listItemsInput,
-  handler: listItemsHandler,
-} as const;
+/** `listItems`, reading supplies from every source wired in (reorder-supplies.ts). */
+export function listItemsQuery(supplies: ReorderSupplies) {
+  return {
+    name: 'listItems',
+    permission: INVENTORY_PERMISSION.read,
+    input: listItemsInput,
+    handler: (input: z.output<typeof listItemsInput>, qctx: Qctx) =>
+      listItemsHandler(input, qctx, supplies),
+  } as const;
+}
 
 // ── countItems ─────────────────────────────────────────────────────────────────────────────────
 
@@ -680,24 +633,28 @@ export const listItemsQuery = {
 export async function countItemsHandler(
   input: z.output<typeof countItemsInput>,
   qctx: Qctx,
+  supplies: ReorderSupplies = [],
 ): Promise<QueryPage<{ readonly count: number }>> {
   if (input.text !== '') {
-    const ranked = await rankedParts(qctx, input, MAX_SEARCH_WINDOW);
+    const ranked = await rankedParts(qctx, input, MAX_SEARCH_WINDOW, supplies);
     return { rows: [{ count: ranked.length }], nextCursor: null };
   }
   const row = await qctx.db
-    .selectFrom((await filteredFor(qctx, input)).as('f'))
+    .selectFrom((await filteredFor(qctx, input, supplies)).query.as('f'))
     .select((eb) => eb.fn.countAll<number | string>().as('count'))
     .executeTakeFirst();
   return { rows: [{ count: Number(row?.count ?? 0) }], nextCursor: null };
 }
 
-export const countItemsQuery = {
-  name: 'countItems',
-  permission: INVENTORY_PERMISSION.read,
-  input: countItemsInput,
-  handler: countItemsHandler,
-} as const;
+export function countItemsQuery(supplies: ReorderSupplies) {
+  return {
+    name: 'countItems',
+    permission: INVENTORY_PERMISSION.read,
+    input: countItemsInput,
+    handler: (input: z.output<typeof countItemsInput>, qctx: Qctx) =>
+      countItemsHandler(input, qctx, supplies),
+  } as const;
+}
 
 // ── countBelowZero ─────────────────────────────────────────────────────────────────────────────
 
@@ -888,61 +845,75 @@ export const importMatchesQuery = {
   handler: importMatchesHandler,
 } as const;
 
-// ── itemMinimum ───────────────────────────────────────────────────────────────────────────────
+// ── itemReorders ──────────────────────────────────────────────────────────────────────────────
 
-export const itemMinimumInput = z
-  .object({ itemId: z.string().min(1), usedSince: z.number().int().nonnegative() })
-  .strict();
-export type ItemMinimumInput = z.input<typeof itemMinimumInput>;
+/** The reorder sources wired into the module (purchasing's supplier orders); Kiriman are its own. */
+export type ReorderSupplies = readonly ReorderSupplySource[];
 
-export interface ItemMinimumRow {
-  /** What the store used since `usedSince` (taken less put back). */
-  readonly used: number;
-  /** About a week of that, rounded up; 0 for a part nobody used. */
-  readonly suggested: number;
-  /** The owner's number for this store, or null while the suggested one counts. */
-  readonly set: number | null;
-  /** The one that counts: the owner's, else the suggested. Below it the part runs low. */
-  readonly minimum: number;
-  /** On its way here on Kiriman still in transit: it counts as if it were in. */
-  readonly onTheWay: number;
+/** This store's reorder plan (reorder-plan.ts), for every part that may need ordering or `itemIds`. */
+async function planHere(
+  qctx: Qctx,
+  supplies: ReorderSupplies,
+  now: number,
+  itemIds?: readonly string[],
+): Promise<ReadonlyMap<string, ReorderRow>> {
+  if (qctx.storeId === null) return new Map();
+  const stores = await readStores(qctx.db);
+  const storeKind = stores.find((store) => store.id === qctx.storeId)?.kind ?? 'store';
+  const plan = await reorderPlan(
+    { db: qctx.db, tenantId: qctx.tenantId, storeId: qctx.storeId, storeKind },
+    {
+      now,
+      ...(itemIds === undefined ? {} : { itemIds }),
+      supplies: [transferSupplies, ...supplies],
+    },
+  );
+  // A store a part comes from is named from the device's store list.
+  const names = new Map(stores.map((store) => [store.id, store.name]));
+  return new Map(
+    [...plan].map(([id, row]) => [
+      id,
+      row.source !== null && row.source.kind === 'store'
+        ? { ...row, source: { ...row.source, name: names.get(row.source.id) ?? null } }
+        : row,
+    ]),
+  );
 }
 
-/** A part's minimum stock in this store, and where it comes from. */
-export async function itemMinimumHandler(
-  input: z.output<typeof itemMinimumInput>,
+export const itemReordersInput = z
+  .object({
+    itemIds: z.array(z.string().min(1)).min(1).max(200),
+    now: z.number().int().nonnegative(),
+  })
+  .strict();
+export type ItemReordersInput = z.input<typeof itemReordersInput>;
+export type { ReorderRow };
+
+/** Each part's reorder numbers in this store (reorder.ts), in the order asked. */
+export async function itemReordersHandler(
+  input: z.output<typeof itemReordersInput>,
   qctx: Qctx,
-): Promise<QueryPage<ItemMinimumRow>> {
-  const used = usedOf(qctx, input.usedSince);
-  const row = await qctx.db
-    .selectFrom('inventoryItems as p')
-    .select([used.as('used'), suggestedOf(used).as('suggested'), setMinimumOf(qctx).as('set')])
-    .where('p.tenantId', '=', qctx.tenantId)
-    .where('p.id', '=', input.itemId)
-    .executeTakeFirst();
-  if (row === undefined) return { rows: [], nextCursor: null };
-  const set = row.set === null || row.set === undefined ? null : Number(row.set);
-  const suggested = Number(row.suggested);
+  supplies: ReorderSupplies,
+): Promise<QueryPage<ReorderRow>> {
+  const plan = await planHere(qctx, supplies, input.now, input.itemIds);
   return {
-    rows: [
-      {
-        used: Math.max(0, Number(row.used ?? 0)),
-        suggested,
-        set,
-        minimum: set ?? suggested,
-        onTheWay: (await onTheWay(qctx)).get(input.itemId) ?? 0,
-      },
-    ],
+    rows: input.itemIds.flatMap((id) => {
+      const row = plan.get(id);
+      return row === undefined ? [] : [row];
+    }),
     nextCursor: null,
   };
 }
 
-export const itemMinimumQuery = {
-  name: 'itemMinimum',
-  permission: INVENTORY_PERMISSION.read,
-  input: itemMinimumInput,
-  handler: itemMinimumHandler,
-} as const;
+export function itemReordersQuery(supplies: ReorderSupplies) {
+  return {
+    name: 'itemReorders',
+    permission: INVENTORY_PERMISSION.read,
+    input: itemReordersInput,
+    handler: (input: z.output<typeof itemReordersInput>, qctx: Qctx) =>
+      itemReordersHandler(input, qctx, supplies),
+  } as const;
+}
 
 // ── waitedItems (parts a servisan here waits for) ───────────────────────────────────────────
 

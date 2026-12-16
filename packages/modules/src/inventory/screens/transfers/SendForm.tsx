@@ -2,7 +2,7 @@
  * SendForm — parts going to another store: the store, the parts and how many of each, and a note.
  * "Kirim" takes them out of this store's stock at once. The draft is held by the surface, so picking
  * a part and coming back keeps it. As "Minta barang" (`mode` 'ask') the same form asks another store
- * for parts instead, and can fill itself from Hampir habis; nothing moves until that store sends.
+ * for parts instead, and can fill itself from Perlu dipesan; nothing moves until that store sends.
  */
 import { useSendTransfer } from '../../transfers/actions.js';
 import {

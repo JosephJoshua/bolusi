@@ -98,7 +98,7 @@ async function isServiceCategory(db: Db, tenantId: string, categoryId: string | 
 }
 
 /** An item stock moves for: on the list, and not Jasa, which is sold with no stock. */
-async function requireStocked(db: Db, op: SignedOperation, itemId: string) {
+export async function requireStocked(db: Db, op: SignedOperation, itemId: string) {
   const part = await requirePart(db, op, itemId);
   if (await isServiceCategory(db, op.tenantId, part.categoryId)) {
     throw refuse('serviceNoStock', {

@@ -1,4 +1,4 @@
-// "Pesan dari Hampir habis": what Belanja needs to turn the parts running low into order drafts, one
+// "Buat pesanan dari Perlu dipesan": what Belanja needs to turn the parts running low into order drafts, one
 // per supplier. For each part, the supplier it was last ordered from in this store (a placed order,
 // from a supplier still on the list) and how many are already coming from suppliers (drafts and
 // placed orders, less what arrived), so the drafts never ask twice for the same need.

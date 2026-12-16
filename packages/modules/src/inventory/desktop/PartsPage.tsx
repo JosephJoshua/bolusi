@@ -106,7 +106,7 @@ interface LoadedParts {
   readonly rows: readonly ItemRow[];
   readonly total: number;
   readonly belowZero: number;
-  /** On Hampir habis: what this store asked for and still waits on, by part. */
+  /** On Perlu dipesan: what this store asked for and still waits on, by part. */
   readonly requested: ReadonlyMap<string, number>;
 }
 

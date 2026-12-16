@@ -12,13 +12,10 @@ import {
   type MeasureReq,
   type MeasureRes,
   STORE_UTC_OFFSET_MS,
+  StoreKindSchema,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import {
-  INVENTORY_PERMISSION,
-  MINIMUM_COVER_DAYS,
-  MINIMUM_USE_DAYS,
-} from '@bolusi/modules/inventory';
+import { INVENTORY_PERMISSION, reorderPlan, transferSupplies } from '@bolusi/modules/inventory';
 import {
   CASH_ACCOUNT,
   DRAWER_KIND,
@@ -36,7 +33,7 @@ import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: '
 import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import { PURCHASING_PERMISSION, allocate, type BillToPay } from '@bolusi/modules/purchasing';
 import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
-import { ALL_MODULES } from '@bolusi/modules';
+import { ALL_MODULES, REORDER_SUPPLIES } from '@bolusi/modules';
 import type { StoreKind } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
@@ -367,51 +364,46 @@ async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
 }
 
 /**
- * Parts running low at the end of the last day, or now when that is today: usable stock below the
- * store's minimum, the owner's number else a week of the last 30 days' use, as Barang's "Hampir
- * habis" view reads it. A part with no minimum never runs low; an archived part is not counted.
+ * Parts to order at the end of the last day, or now when that is today: what Barang's "Perlu
+ * dipesan" lists, worked out the same way (inventory/reorder-plan.ts) from each store's use and
+ * supplies as they stood then. An archived part is not counted.
  */
 async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
   const at = Math.min(args.beforeMs, args.now);
-  const since = at - MINIMUM_USE_DAYS * DAY_MS;
-  const stores = sql.join(args.storeIds.map((id) => sql`${id}::uuid`));
-  const key = keyOf(args.by, {
-    store: sql.ref('p.store_id'),
-    at: sql`NULL`,
-    item: sql.ref('p.item_id'),
-  });
-  const part =
+  const stores = await db
+    .selectFrom('stores')
+    .select(['id', 'tenantId', 'kind'])
+    .where('id', 'in', [...args.storeIds])
+    .execute();
+  const named =
     args.filter.part === undefined
-      ? sql<boolean>`TRUE`
-      : namedIn(sql.ref('p.item_id'), 'inventory_items', args.filter.part);
-  const { rows } = await sql<{ key: string; value: string }>`
-    WITH moved AS (
-      SELECT m.store_id, m.item_id,
-        SUM(CASE WHEN m.place = 'stock' THEN m.qty ELSE 0 END
-          - CASE WHEN m.from_place = 'stock' THEN m.qty ELSE 0 END) AS on_hand,
-        -SUM(CASE WHEN m.kind IN ('taken', 'put_back') AND m.place = 'stock'
-          AND m.at >= ${since}::bigint THEN m.qty ELSE 0 END) AS used
-      FROM inventory_movements m
-      WHERE m.store_id IN (${stores}) AND m.at < ${at}::bigint
-      GROUP BY m.store_id, m.item_id
-    ), set_minimums AS (
-      SELECT n.store_id, n.item_id, n.minimum FROM inventory_minimums n
-      WHERE n.store_id IN (${stores})
-    ), p AS (
-      SELECT COALESCE(s.store_id, n.store_id) AS store_id,
-        COALESCE(s.item_id, n.item_id) AS item_id,
-        COALESCE(s.on_hand, 0) AS on_hand,
-        COALESCE(n.minimum, CASE WHEN COALESCE(s.used, 0) > 0
-          THEN (s.used * ${MINIMUM_COVER_DAYS}::bigint + ${MINIMUM_USE_DAYS - 1}::bigint)
-            / ${MINIMUM_USE_DAYS}::bigint
-          ELSE 0 END) AS minimum
-      FROM moved s FULL JOIN set_minimums n ON n.store_id = s.store_id AND n.item_id = s.item_id
-    )
-    SELECT ${key} AS key, COUNT(*) AS value
-    FROM p JOIN inventory_items i ON i.id = p.item_id
-    WHERE i.archived = 0 AND p.minimum > 0 AND p.on_hand < p.minimum AND ${part}
-    GROUP BY 1`.execute(db);
-  return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
+      ? null
+      : new Set(
+          (
+            await sql<{ id: string }>`SELECT n.id FROM inventory_items n WHERE ${wordsIn(
+              sql.ref('n.name'),
+              args.filter.part,
+            )}`.execute(db)
+          ).rows.map((row) => row.id),
+        );
+  const counts = new Map<string, number>();
+  for (const store of stores) {
+    const plan = await reorderPlan(
+      {
+        db: db as never,
+        tenantId: store.tenantId,
+        storeId: store.id,
+        storeKind: StoreKindSchema.catch('store').parse(store.kind),
+      },
+      { now: at, asOf: at, supplies: [transferSupplies, ...REORDER_SUPPLIES] },
+    );
+    for (const row of plan.values()) {
+      if (!row.needed || (named !== null && !named.has(row.itemId))) continue;
+      const key = args.by === 'store' ? store.id : args.by === 'item' ? row.itemId : '';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return [...counts].map(([key, value]) => ({ key, value }));
 }
 
 /**
@@ -1024,7 +1016,7 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     filters: ['supplier', 'part'],
     run: bought,
   },
-  // Parts below their minimum stock at the end of the last day, as Barang's "Hampir habis" view.
+  // Parts to order at the end of the last day, as Barang's "Perlu dipesan" view.
   'inventory.low': {
     unit: 'count',
     permission: INVENTORY_PERMISSION.read,

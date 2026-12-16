@@ -1,4 +1,4 @@
-// "Pesan dari Hampir habis" on the counter PC: the parts running low, grouped by the supplier each was
+// "Buat pesanan dari Perlu dipesan" on the counter PC: the parts running low, grouped by the supplier each was
 // last ordered from, and one order draft per supplier on save. It reads and does what the phone's
 // step does (restock-form).
 import { Section } from '@bolusi/ui-web';

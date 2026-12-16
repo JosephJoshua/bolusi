@@ -62,6 +62,7 @@ import {
   supplierReturnSink,
 } from './purchasing/returns/stock.js';
 import { purchaseReceiptSource } from './purchasing/stock-source.js';
+import { supplierOrderSupplies } from './purchasing/reorder-supplies.js';
 import { payApprovalKinds } from './pay/approval-kinds.js';
 import { repairApprovalKinds } from './repair/approval-kinds.js';
 import { salesApprovalKinds } from './sales/approval-kinds.js';
@@ -91,10 +92,14 @@ const STOCK_SOURCES = {
   return_replacement: returnReplacementSource,
   return_refused: returnRefusedSource,
 };
+/** Where parts come from besides Kiriman, for smart reordering: supplier orders. */
+export const REORDER_SUPPLIES = [supplierOrderSupplies];
+
 export const inventoryModule: InventoryModule = defineInventoryModule(
   { repair_ticket: repairPartUse },
   STOCK_SOURCES,
   { supplier_return: supplierReturnSink, sale: saleStockSink, warranty: warrantyStockSink },
+  REORDER_SUPPLIES,
 );
 
 /**

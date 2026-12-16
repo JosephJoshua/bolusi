@@ -1,7 +1,7 @@
 // The parts list's tasks on the counter PC: add or edit an item, and correct its stock. Each is a
 // dialog over the list, with the same rules as the phone's screens (`useItemForm`).
 import { useDoneNote } from '../../screen-kit/index.js';
-import { ChipGrid, TextArea, TextField } from '@bolusi/ui-web';
+import { ChipGrid, Switch, TextArea, TextField } from '@bolusi/ui-web';
 
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
@@ -12,8 +12,8 @@ import { useItemForm } from '../item-form.js';
 import { useInventoryCatalog } from '../model-options.js';
 import { productName } from '../product-options.js';
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
-import type { ItemDetailRow, ItemFitRow, ItemMinimumRow, ItemRow } from '../queries.js';
-import { useMinimumForm } from '../minimum.js';
+import type { ItemDetailRow, ItemFitRow, ItemRow, ReorderRow } from '../queries.js';
+import { useReorderForm } from '../reorder-view.js';
 import { useItemPackForm } from '../item-pack-form.js';
 import { ModelsPicker, QtyField, ValuePicker } from './fields.js';
 
@@ -463,52 +463,63 @@ export function RusakDialog({ part, move, onClose, onDone }: RusakDialogProps): 
   );
 }
 
-/** Changing a part's minimum stock in this store, or putting it back on the suggestion. */
-export function MinimumDialog({
+/** Changing a part's "Pesan saat sisa" in this store, never again, or back to Bolusi's number. */
+export function ReorderDialog({
   part,
-  minimum,
+  row,
   onClose,
   onDone,
 }: {
   readonly part: ItemRow;
-  readonly minimum: ItemMinimumRow;
+  readonly row: ReorderRow;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useMinimumForm(part.id, minimum, onDone);
-  const testId = 'inventory.desk.minimum';
+  const form = useReorderForm(part.id, row, onDone);
+  const testId = 'inventory.desk.reorder';
   return (
     <TaskDialog
-      title={ti('inventory.minimum.label')}
+      title={ti('inventory.reorder.field')}
       description={part.name}
       runner={form.runner}
-      dirty={form.text !== String(minimum.minimum)}
+      dirty={form.dirty}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={ti('inventory.minimum.save')}
+      submitLabel={ti('inventory.reorder.save')}
       onSubmit={form.save}
       size="sm"
       secondary={
-        form.offersSuggestion
+        form.offersWorked
           ? {
-              label: ti('inventory.minimum.useSuggested', { count: form.suggested }),
-              onClick: form.useSuggestion,
-              testId: `${testId}.suggested`,
+              label: ti('inventory.reorder.useWorked', { count: form.worked }),
+              onClick: form.useWorked,
+              testId: `${testId}.worked`,
             }
           : undefined
       }
       testId={testId}
     >
-      <TextField
-        label={ti('inventory.minimum.field')}
-        hint={ti('inventory.minimum.hint')}
-        value={form.text}
-        onChange={(event) => form.setText(event.target.value)}
-        inputMode="numeric"
-        autoFocus
-        error={form.error}
-        data-testid={`${testId}.value`}
-      />
+      <div className="flex flex-col gap-4">
+        {form.never ? null : (
+          <TextField
+            label={ti('inventory.reorder.field')}
+            hint={ti('inventory.reorder.hint')}
+            value={form.text}
+            onChange={(event) => form.setText(event.target.value)}
+            inputMode="numeric"
+            autoFocus
+            error={form.error}
+            data-testid={`${testId}.value`}
+          />
+        )}
+        <Switch
+          label={ti('inventory.reorder.never')}
+          caption={ti('inventory.reorder.neverCaption')}
+          checked={form.never}
+          onChange={form.setNever}
+          testId={`${testId}.never`}
+        />
+      </div>
     </TaskDialog>
   );
 }

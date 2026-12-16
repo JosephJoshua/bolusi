@@ -801,7 +801,7 @@
       "inventory": {
         "used": "Spare parts used",
         "stock": "Items in stock",
-        "low": "Items running low",
+        "low": "Items to order",
         "unpriced": "Items without a buy price",
         "owedToGudang": "Stores owe this Gudang"
       },
@@ -929,7 +929,7 @@
           "costs": "Store costs of {value}"
         },
         "inventory": {
-          "low": "{value} items running low"
+          "low": "{value} items to order"
         }
       },
       "usualNone": "usually none",
@@ -1002,14 +1002,14 @@
     "same": "Same as {than}",
     "returned": "{count} picked up",
     "late": "{count} late",
-    "low": "{count} running low",
+    "low": "{count} to order",
     "open": {
       "kas": "Open Kas",
       "kasAt": "Open Kas at {store}",
       "board": "Open Servisan",
       "late": "See the late ones",
       "parts": "Open Barang",
-      "low": "See what runs low",
+      "low": "See what to order",
       "bills": "Open supplier bills"
     },
     "servisan": "{count} repairs",
