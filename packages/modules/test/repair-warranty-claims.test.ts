@@ -314,7 +314,7 @@ describe('a claim once open', () => {
         { ticketId: claimId, repairTypes: ['battery'], grades: ORIGINAL_PARTS },
         h.cashierId,
       ),
-      'VALIDATION_FAILED',
+      'INVALID_TRANSITION',
       'claimWithTypes',
     );
   });

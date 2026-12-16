@@ -1,11 +1,11 @@
-// Client migration 103: a person's chats as this device keeps them (product-scope.md, "Internal
+// Client migration 104: a person's chats as this device keeps them (product-scope.md, "Internal
 // chat"). The server holds every conversation; these rows are a cache and an outbox, keyed by the
 // person, read back only on that person's next unlock. Device-local, never synced as operations.
 // Every `body` is sealed by the column cipher: messages are private talk.
 import type { ClientMigration } from './types.js';
 
 export const chatCacheMigration: ClientMigration = {
-  version: 103,
+  version: 104,
   name: 'chat_cache',
   statements: [
     `CREATE TABLE chat_cache (

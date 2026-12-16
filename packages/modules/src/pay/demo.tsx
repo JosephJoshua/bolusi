@@ -156,6 +156,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 40 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     // A technician who left last week, still owing part of a kasbon.
     {
@@ -169,6 +170,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 20 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     // Budi's kasbon: written off as he was about to leave, then he paid part of it back at the
     // counter, offline, before it heard of the write-off. The store owes him that back.
@@ -183,6 +185,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 30 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   const repayments: Mutable<RepaymentRow & { userId: string }>[] = [
@@ -197,6 +200,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 3 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     {
       id: DEMO_OVERPAID_REPAYMENT_ID,
@@ -209,6 +213,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 2 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     {
       id: 'kr-1',
@@ -221,6 +226,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 28 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   // The calendar month before now's: 28 days back is still this month on its last days.
@@ -246,6 +252,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 28 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     {
       id: 'po-2',
@@ -266,6 +273,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 28 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   const adjustments: (AdjustmentRow & { userId: string })[] = [];
@@ -660,6 +668,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt: clock(),
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return done({ advanceId: id });
     },
@@ -682,6 +691,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt: clock(),
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return done({ advanceId: id });
     },
@@ -703,6 +713,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt: clock(),
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return done({ repaymentId: id });
     },
@@ -720,6 +731,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt: clock(),
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return done(null);
     },
@@ -773,6 +785,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt,
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       if (figures.deduction > 0) {
         repayments.push({
@@ -786,6 +799,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           createdAt,
           voidedAt: null,
           voidReason: null,
+          drawerSettled: false,
         });
       }
       return done({ payoutId, ...figures });

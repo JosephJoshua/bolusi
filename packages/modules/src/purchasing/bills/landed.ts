@@ -22,6 +22,7 @@ import { PURCHASING_PERMISSION } from '../constants.js';
 import { orderCostsQuery } from '../queries.js';
 import type { InventoryDatabase } from '../../inventory/schema.js';
 import type { PurchasingDatabase } from '../schema.js';
+import { billOngkir } from './applier.js';
 
 export interface LandedLine {
   readonly itemId: string;
@@ -39,7 +40,10 @@ export function linePieces(line: Pick<LandedLine, 'qty' | 'pack'>): number {
 }
 
 export interface LandedBill {
+  /** Ongkir and other charges on the nota, as a bill's payload carries them. */
   readonly charges: number;
+  /** The discount taken off the whole nota, as a bill's payload carries it; absent is none. */
+  readonly discount?: number | undefined;
   readonly lines: readonly LandedLine[];
 }
 
@@ -74,8 +78,8 @@ export function deliveryCost(landed: LandedCost, before: number, qty: number): n
 
 /**
  * Each part's cost a piece across `bills`: what the nota charged for it plus its share of the
- * charges. A bill's charges go by each line's value; on a bill whose parts are all free they go by
- * how many pieces.
+ * charges less the discount. They go by each line's value; on a bill whose parts are all free they
+ * go by how many pieces.
  */
 export function landedCosts(bills: readonly LandedBill[]): ReadonlyMap<string, number> {
   return new Map([...landedTotals(bills)].map(([itemId, cost]) => [itemId, cost.unitCost]));
@@ -88,13 +92,15 @@ export function landedTotals(bills: readonly LandedBill[]): ReadonlyMap<string, 
   for (const bill of bills) {
     const value = bill.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
     const pieces = bill.lines.reduce((sum, line) => sum + linePieces(line), 0);
+    // What the nota adds to its parts in all; below 0 when its discount is the larger.
+    const adds = bill.charges - (bill.discount ?? 0);
     for (const line of bill.lines) {
       const share =
-        bill.charges === 0
+        adds === 0
           ? 0
           : value > 0
-            ? (bill.charges * line.qty * line.unitPrice) / value
-            : (bill.charges * linePieces(line)) / pieces;
+            ? (adds * line.qty * line.unitPrice) / value
+            : (adds * linePieces(line)) / pieces;
       const sum = totals.get(line.itemId) ?? { cost: 0, pieces: 0 };
       totals.set(line.itemId, {
         cost: sum.cost + line.qty * line.unitPrice + share,
@@ -139,7 +145,7 @@ export async function loadOrderBills(
 ): Promise<OrderBillRow[]> {
   let bills = db
     .selectFrom('purchasingBills')
-    .select(['id', 'charges'])
+    .select(['id', 'charges', 'discount'])
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .where('orderId', '=', orderId)
@@ -161,7 +167,9 @@ export async function loadOrderBills(
     .execute();
   return rows.map((row) => ({
     billId: row.id,
-    charges: Number(row.charges),
+    // The row's `charges` has the discount taken off (applier.ts `billAdds`): apart again here.
+    charges: billOngkir({ charges: Number(row.charges), discount: Number(row.discount) }),
+    discount: Number(row.discount),
     lines: lines
       .filter((line) => line.billId === row.id)
       .map((line) => ({
