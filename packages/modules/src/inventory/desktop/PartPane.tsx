@@ -180,7 +180,7 @@ export function PartPane({
           </h2>
           <HistoryButton
             record={{ id: row.id, name: row.name }}
-            testId="inventory.desk.part.history"
+            testId="inventory.desk.part.changes"
           />
           <IconButton
             icon={X}
