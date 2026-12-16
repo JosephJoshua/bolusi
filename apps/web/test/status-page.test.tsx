@@ -84,7 +84,7 @@ describe('a servisan in the store', () => {
   test('chats with the store on WhatsApp with the servisan named, or calls it', async () => {
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, IN_REPAIR)} />);
 
-    const chat = await screen.findByRole('link', { name: 'WhatsApp toko' });
+    const chat = await screen.findByRole('link', { name: 'WhatsApp' });
     const url = new URL(chat.getAttribute('href')!);
     expect(url.origin + url.pathname).toBe('https://wa.me/6281248001234');
     expect(url.searchParams.get('text')).toBe(
@@ -94,6 +94,25 @@ describe('a servisan in the store', () => {
     expect(screen.getByRole('link', { name: 'Telepon' }).getAttribute('href')).toBe(
       'tel:+6281248001234',
     );
+  });
+
+  test('ready to collect says what to bring, the amount left included, and only the slip once paid', async () => {
+    const ready = {
+      ...IN_REPAIR,
+      status: 'repaired',
+      steps: [...IN_REPAIR.steps, { step: 'repaired', at: Date.UTC(2026, 9, 28, 2) }],
+      pendingPrices: [],
+    } satisfies PublicRepairStatus;
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, ready)} />);
+    await screen.findByRole('heading', { level: 1, name: 'Siap diambil' });
+    expect(squashed(screen.getByTestId('status-card'))).toContain(
+      'BawanotadanRp550.000saatmengambilHP.',
+    );
+    cleanup();
+
+    const paid = { ...ready, money: { total: 650_000, paid: 650_000 } };
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, paid)} />);
+    expect(await screen.findByText('Mohon bawa nota saat mengambil HP.')).toBeTruthy();
   });
 
   test('loads again on Muat ulang', async () => {
@@ -110,7 +129,7 @@ describe('a servisan in the store', () => {
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, status)} />);
 
     await screen.findByRole('heading', { level: 1 });
-    expect(screen.queryByRole('link', { name: 'WhatsApp toko' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Telepon' })).toBeNull();
   });
 });
@@ -134,7 +153,7 @@ describe('after pickup', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sudah diambil' })).toBeTruthy();
     expect(screen.getByText(/^Diambil /)).toBeTruthy();
-    expect(squashed(screen.getByTestId('money'))).toContain('LebihbayarRp50.000');
+    expect(squashed(screen.getByTestId('money'))).toContain('DikembalikankeAndaRp50.000');
     expect(screen.queryByTestId('pending-prices')).toBeNull();
     // Once home, the line names the end date, and the "from pickup" note is gone.
     const warranty = screen.getByTestId('warranty').textContent!;
@@ -165,7 +184,7 @@ describe('a cancelled servisan', () => {
     expect(screen.getByText('HP Anda dapat diambil di toko.')).toBeTruthy();
     const money = squashed(screen.getByTestId('money'));
     expect(money).toContain('BiayapembatalanRp50.000');
-    expect(money).toContain('LebihbayarRp50.000');
+    expect(money).toContain('DikembalikankeAndaRp50.000');
   });
 });
 
@@ -191,7 +210,7 @@ describe('when there is nothing to show', () => {
       />,
     );
 
-    expect(await screen.findByText('Link ini sudah berakhir')).toBeTruthy();
+    expect(await screen.findByText('Masa cek status sudah selesai')).toBeTruthy();
   });
 
   test('no connection offers to try again, and trying again shows the servisan', async () => {
@@ -222,8 +241,20 @@ describe('the front page', () => {
     const onOpen = vi.fn();
     render(<LookupPage onOpen={onOpen} />);
 
-    fireEvent.change(screen.getByLabelText('Kode servisan'), {
+    fireEvent.change(screen.getByLabelText('Kode cek status'), {
       target: { value: ' k7m2-q9xa-4brs ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cek' }));
+
+    expect(onOpen).toHaveBeenCalledWith('/c/K7M2Q9XA4BRS');
+  });
+
+  test('takes the whole address printed under the QR code too', () => {
+    const onOpen = vi.fn();
+    render(<LookupPage onOpen={onOpen} />);
+
+    fireEvent.change(screen.getByLabelText('Kode cek status'), {
+      target: { value: 'bolusi.id/c/K7M2Q9XA4BRS' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cek' }));
 
@@ -234,7 +265,7 @@ describe('the front page', () => {
     const onOpen = vi.fn();
     render(<LookupPage onOpen={onOpen} />);
 
-    fireEvent.change(screen.getByLabelText('Kode servisan'), { target: { value: 'K7Q-0042' } });
+    fireEvent.change(screen.getByLabelText('Kode cek status'), { target: { value: 'K7Q-0042' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cek' }));
 
     expect(onOpen).not.toHaveBeenCalled();

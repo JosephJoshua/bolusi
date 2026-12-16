@@ -992,11 +992,12 @@
     },
     "hint": {
       "estimate": "Estimasi selesai {date}",
-      "ready": "HP Anda sudah dapat diambil. Mohon bawa nota.",
+      "ready": "Mohon bawa nota saat mengambil HP.",
       "cancelled": "HP Anda dapat diambil di toko.",
       "returned": "Diambil {date}",
       "released": "HP tidak diambil sampai batas waktu. Hubungi toko.",
-      "lost": "Hubungi toko untuk penyelesaiannya."
+      "lost": "Mohon maaf, HP Anda tidak ditemukan di toko. Hubungi toko untuk penyelesaiannya.",
+      "readyDue": "Bawa nota dan {amount} saat mengambil HP."
     },
     "pending": {
       "title": "Perlu persetujuan Anda",
@@ -1008,12 +1009,12 @@
       "cancelFee": "Biaya pembatalan",
       "paid": "Sudah dibayar",
       "due": "Sisa bayar",
-      "overpaid": "Lebih bayar",
+      "overpaid": "Dikembalikan ke Anda",
       "settled": "Lunas"
     },
     "history": "Riwayat",
     "contact": {
-      "whatsApp": "WhatsApp toko",
+      "whatsApp": "WhatsApp",
       "call": "Telepon"
     },
     "whatsApp": "Halo, saya ingin menanyakan servisan {number} ({device}).",
@@ -1025,19 +1026,19 @@
       "retype": "Ketik ulang kode"
     },
     "ended": {
-      "title": "Link ini sudah berakhir",
+      "title": "Masa cek status sudah selesai",
       "hint": "Masa garansi sudah berakhir. Hubungi toko jika ada pertanyaan."
     },
     "error": {
       "title": "Belum dapat dimuat",
-      "hint": "Periksa koneksi internet Anda, lalu coba lagi.",
+      "hint": "Periksa koneksi internet Anda.",
       "retry": "Coba lagi"
     },
     "lookup": {
       "title": "Cek servisan",
-      "hint": "Masukkan kode di nota servisan Anda.",
-      "label": "Kode servisan",
-      "placeholder": "Contoh: K7M2-Q9XA-4BRS",
+      "hint": "Ketik alamat atau kode di bawah kode QR pada nota Anda.",
+      "label": "Kode cek status",
+      "placeholder": "Contoh: K7M2Q9XA4BRS",
       "submit": "Cek",
       "invalid": "Kode terdiri dari 12 huruf dan angka. Periksa kembali."
     }

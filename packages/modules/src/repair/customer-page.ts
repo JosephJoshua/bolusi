@@ -92,8 +92,12 @@ function statusHint(status: PublicRepairStatus): string | null {
       return status.estimatedReadyAt === null
         ? null
         : tn('repair.customerPage.hint.estimate', { date: formatDate(status.estimatedReadyAt) });
-    case 'repaired':
-      return tn('repair.customerPage.hint.ready');
+    case 'repaired': {
+      const due = status.money.total - status.money.paid;
+      return due > 0
+        ? tn('repair.customerPage.hint.readyDue', { amount: formatMoney(due) })
+        : tn('repair.customerPage.hint.ready');
+    }
     case 'cancelled':
       return tn('repair.customerPage.hint.cancelled');
     case 'returned':

@@ -73,7 +73,12 @@ export function StatusPage({
           title={tn('repair.customerPage.notFound.title')}
           hint={tn('repair.customerPage.notFound.hint')}
           action={
-            <ButtonLink href="/" size="lg" label={tn('repair.customerPage.notFound.retype')} />
+            <ButtonLink
+              href="/"
+              variant="primary"
+              size="lg"
+              label={tn('repair.customerPage.notFound.retype')}
+            />
           }
         />
       );
@@ -105,9 +110,21 @@ export function StatusPage({
   }
 }
 
-function Column({ children }: { readonly children: ReactNode }): React.JSX.Element {
+function Column({
+  children,
+  grow = false,
+}: {
+  readonly children: ReactNode;
+  /** Fill what a bar below it leaves (`flex-1` in a full-height column) rather than the screen. */
+  readonly grow?: boolean;
+}): React.JSX.Element {
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-[480px] flex-col gap-6 px-4 pb-6 pt-6">
+    <main
+      className={clsx(
+        'mx-auto flex w-full max-w-[480px] flex-col gap-6 px-4 pb-6 pt-6',
+        grow ? 'flex-1' : 'min-h-full',
+      )}
+    >
       {children}
     </main>
   );
@@ -205,9 +222,11 @@ function Found({
   const tone = TONE[view.tone];
   const StatusIcon = tone.icon;
   const contact = view.whatsAppUrl !== null || view.phoneUrl !== null;
+  // The contact bar follows the column in one full-height stack, so on a short page it sits below
+  // the footer instead of over it.
   return (
-    <>
-      <Column>
+    <div className="flex min-h-full flex-col">
+      <Column grow>
         <header className="flex flex-col gap-1">
           <p className="text-heading font-semibold text-text">{view.storeName}</p>
           {view.storeLines.map((line) => (
@@ -310,13 +329,14 @@ function Found({
 
       {contact ? (
         <div className="sticky bottom-0 border-t border-border bg-surface">
-          <div className="mx-auto flex w-full max-w-[480px] gap-3 px-4 py-3">
+          <div className="mx-auto flex w-full max-w-[480px] flex-wrap gap-3 px-4 py-3">
             {view.phoneUrl === null ? null : (
               <ButtonLink
                 href={view.phoneUrl}
                 size="lg"
                 icon={Phone}
                 label={tn('repair.customerPage.contact.call')}
+                className="grow"
               />
             )}
             {view.whatsAppUrl === null ? null : (
@@ -328,12 +348,12 @@ function Found({
                 size="lg"
                 icon={MessageCircle}
                 label={tn('repair.customerPage.contact.whatsApp')}
-                className="flex-1"
+                className="grow-[2]"
               />
             )}
           </div>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
