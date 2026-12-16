@@ -179,6 +179,7 @@ export function LimitsScreen({
           renderRow={(role) => (
             <ListRow
               primaryText={roleName(role)}
+              emphasis
               secondaryText={limitsSummary(role.limits)}
               onPress={() => {
                 setNotice(null);

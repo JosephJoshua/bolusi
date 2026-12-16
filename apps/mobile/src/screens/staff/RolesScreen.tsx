@@ -251,6 +251,7 @@ export function RolesScreen({
             role.ownerRole ? (
               <ListRow
                 primaryText={roleName(role)}
+                emphasis
                 secondaryText={t('auth.roles.ownersFixed')}
                 trailing={<Icon name="lock" size={20} color={color.textMuted} />}
                 testID={`roles-owner-${role.key}`}
@@ -258,6 +259,7 @@ export function RolesScreen({
             ) : (
               <ListRow
                 primaryText={roleName(role)}
+                emphasis
                 // The count on a line of its own, so a long hint never leaves it after a lone "·".
                 secondaryText={`${roleHint(role)}\n${t('auth.roles.holders', {
                   count: directory === null ? 0 : roleHolders(directory, role.id),
