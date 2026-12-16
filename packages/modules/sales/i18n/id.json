@@ -284,7 +284,10 @@
       "purchases": "Pembelian",
       "lastAt": "Terakhir datang",
       "owed": "Belum lunas",
-      "deposit": "Titipan"
+      "deposit": "Titipan",
+      "followUp": "Alasan",
+      "repair": "Servisan",
+      "pickedUp": "Diserahkan"
     },
     "since": "Sejak {date}",
     "category": "Kategori harga",
@@ -337,7 +340,10 @@
     "sendBill": "Kirim tagihan",
     "showDeposit": "Ada titipan",
     "noneDeposit": "Tidak ada pelanggan dengan titipan.",
-    "depositShort": "Titipan {amount}"
+    "depositShort": "Titipan {amount}",
+    "showFollowUp": "Perlu dihubungi",
+    "noneFollowUp": "Tidak ada pelanggan yang perlu dihubungi hari ini.",
+    "pickedUp": "Diserahkan {date}"
   },
   "receipt": {
     "bon": "Bon",
