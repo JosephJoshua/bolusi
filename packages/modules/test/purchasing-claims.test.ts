@@ -601,7 +601,7 @@ describe('how a return travels', () => {
       { returnId, courier: 'JNE', resi: 'JP1', photo: h.photo(2), paid: paid(25_000) },
       h.ownerId,
     );
-    const cost = (await h.ownOps()).findLast((op) => op.type === 'money.cash_moved')!;
+    const cost = (await h.ownOps()).filter((op) => op.type === 'money.cash_moved').at(-1)!;
     await h.db.deleteFrom('moneyEntries').where('id', '=', cost.entityId).execute();
     // Someone who does not own the store's money is held to the drawer's limit.
     const err = await h
