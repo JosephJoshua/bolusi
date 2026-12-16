@@ -127,8 +127,12 @@ export function OrderDetail({
     setDone(key);
   };
 
+  // Placed here just now: the next step is sending it to the supplier, so that leads until it is
+  // sent; receiving the goods comes after.
+  const [sendNext, setSendNext] = useState(false);
   const place = (row: OrderDetailRow): void => {
     say(null);
+    setSendNext(true);
     actionsFor.place(row);
   };
 
@@ -157,6 +161,9 @@ export function OrderDetail({
     );
     const opened =
       url === null ? Share.share({ message: orderMessage(row, storeName) }) : Linking.openURL(url);
+    // Sent or not (no WhatsApp here), receiving leads after this press; the order's own "Kirim ke
+    // supplier" stays for another try.
+    setSendNext(false);
     opened.catch(() => setDone('purchasing.message.sendFailed'));
   };
 
@@ -165,9 +172,11 @@ export function OrderDetail({
       ? null
       : actions.includes('place')
         ? 'place'
-        : actions.includes('receive')
-          ? 'receive'
-          : null;
+        : sendNext && actions.includes('send')
+          ? 'send'
+          : actions.includes('receive')
+            ? 'receive'
+            : null;
   // "Pesan" becomes "Terima barang" in the same spot: a double tap does not open the next step.
   const primaryHeld = useJustReplaced(primary);
   // With nothing left to place or receive, the likeliest next step leads instead.
@@ -239,6 +248,15 @@ export function OrderDetail({
                     testID={`${testID}.newBill`}
                   />
                 )
+              ) : primary === 'send' ? (
+                <Button
+                  label={tp('purchasing.action.send')}
+                  onPress={() => {
+                    if (!primaryHeld) send(order);
+                  }}
+                  disabled={runner.busy}
+                  testID={`${testID}.sendPrimary`}
+                />
               ) : primary === 'place' ? (
                 <Button
                   label={tp('purchasing.action.place')}
@@ -357,7 +375,7 @@ export function OrderDetail({
                 {row.stage === 'cancelled' && row.cancelReason !== null ? (
                   <Text style={styles.meta}>{row.cancelReason}</Text>
                 ) : null}
-                {actions.includes('send') ? (
+                {actions.includes('send') && primary !== 'send' ? (
                   <View style={styles.send}>
                     <TextButton
                       label={tp('purchasing.action.send')}

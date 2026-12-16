@@ -222,16 +222,28 @@ test('a technician sees the stock in Barang but is not offered Belanja', async (
   await expect(page.getByTestId('items.sections')).toHaveCount(0);
 });
 
-test('a second tap on Pesan does not open Terima barang where Pesan was', async ({ page }) => {
+test('after Pesan the order is sent to the supplier first, and a double tap sends nothing', async ({
+  page,
+}) => {
   await openBuying(page);
   await rowWith(page, 'Draf').click();
   await tap(page, 'purchasing.order.place');
+  // Placed just now: sending it leads, where Pesan was.
+  const send = page.getByTestId('purchasing.order.sendPrimary').first();
+  await expect(send).toBeVisible();
+  // The double tap's second press lands on it: nothing is sent.
+  await send.click();
+  await expect(page.getByTestId('purchasing.order.receive')).toHaveCount(0);
+  // A deliberate press a moment later writes the order to the supplier (this browser has no
+  // WhatsApp, and says so).
+  await page.waitForTimeout(700);
+  await send.click();
+  await expect(
+    page.getByText('WhatsApp belum terpasang di perangkat ini.').filter({ visible: true }).first(),
+  ).toBeVisible();
+  // Receiving the goods is next.
   const receive = page.getByTestId('purchasing.order.receive').first();
   await expect(receive).toBeVisible();
-  // The double tap's second press lands where Pesan was, now Terima barang: nothing opens.
-  await receive.click();
-  await expect(page.getByTestId('purchasing.receive')).toHaveCount(0);
-  // A deliberate press a moment later opens it.
   await page.waitForTimeout(700);
   await receive.click();
   await expect(page.getByTestId('purchasing.receive').first()).toBeVisible();
