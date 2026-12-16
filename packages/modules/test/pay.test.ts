@@ -23,13 +23,16 @@ import {
   payoutFigures,
   monthOf,
 } from '../src/pay/index.js';
-import { taxYearLines } from '../src/pay/statement-view.js';
+import type { KasbonStatement } from '../src/pay/queries.js';
+import { kasbonLines, taxYearLines } from '../src/pay/statement-view.js';
 import {
   intake,
   openRepairHarness,
   paidHandover,
   type RepairHarness,
 } from './support/repair-harness.js';
+
+const OWNER_CAN = { view: true, kasbon: true, pay: true, manage: true, bpjs: true };
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -898,6 +901,49 @@ describe('kasbon', () => {
     ).toMatchObject({ balance: 0 });
   });
 
+  test('a write-off stands and a part-repaid kasbon is no longer offered to cancel', async () => {
+    const h = await harness(9208);
+    await h.money('moveCash', { kind: 'float', amount: 600_000, reason: 'Modal' }, h.storeOwnerId);
+    await h.pay(
+      'giveAdvance',
+      {
+        userId: h.technicianId,
+        amount: 400_000,
+        account: 'cash',
+        reason: 'x',
+        installment: 100_000,
+      },
+      h.storeOwnerId,
+    );
+    const grant = await lastOp(h, 'pay.advance_granted');
+    await h.pay(
+      'repayAdvance',
+      { userId: h.technicianId, amount: 100_000, account: 'cash', note: null },
+      h.storeOwnerId,
+    );
+    const kasbon = (await h.payQuery('kasbon', { userId: h.technicianId }, h.storeOwnerId))
+      .rows[0] as KasbonStatement;
+    const lines = kasbonLines(kasbon, OWNER_CAN);
+    expect(lines.find((line) => line.row.id === grant.entityId)?.undo).toBeNull();
+    await expectRefused(
+      h.pay('voidAdvance', { id: grant.entityId, reason: 'x' }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'pay.refusal.advanceSettled',
+    );
+    await h.pay('writeOffAdvance', { userId: h.technicianId, reason: 'Keluar' }, h.storeOwnerId);
+    const writeOff = await lastOp(h, 'pay.advance_settled');
+    const after = (await h.payQuery('kasbon', { userId: h.technicianId }, h.storeOwnerId))
+      .rows[0] as KasbonStatement;
+    expect(
+      kasbonLines(after, OWNER_CAN).find((l) => l.row.id === writeOff.entityId)?.undo,
+    ).toBeNull();
+    await expectRefused(
+      h.pay('voidRepayment', { id: writeOff.entityId, reason: 'x' }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'pay.refusal.writeOffStands',
+    );
+  });
+
   test('a Manajer gives kasbon up to the store limit; above it an owner approves', async () => {
     const h = await harness(9204);
     const input = {
@@ -982,6 +1028,44 @@ describe('monthly pay', () => {
   }
 
   const month = (h: RepairHarness) => monthOf(h.now());
+
+  test('payouts are cancelled newest first', async () => {
+    const h = await harness(9309);
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 1_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    const [year, number] = month(h).split('-').map(Number) as [number, number];
+    const before =
+      number === 1
+        ? `${String(year - 1)}-12`
+        : `${String(year)}-${String(number - 1).padStart(2, '0')}`;
+    const pay = (m: string) =>
+      h.pay(
+        'payMonth',
+        {
+          userId: h.technicianId,
+          month: m,
+          salary: 1_000_000,
+          deduction: 0,
+          account: 'cash',
+          note: null,
+          at: h.now(),
+        },
+        h.storeOwnerId,
+      );
+    await pay(before);
+    const older = await lastOp(h, 'pay.salary_paid');
+    h.advance(60_000);
+    await pay(month(h));
+    const voidOlder = h.pay(
+      'voidPayout',
+      { payoutId: older.entityId, repaymentId: null, paid: 1_000_000, reason: 'Salah' },
+      h.storeOwnerId,
+    );
+    await expectRefused(voidOlder, 'INVALID_TRANSITION', 'pay.refusal.newerPayout');
+  });
 
   test('salary + commission − installment, once a month', async () => {
     const h = await harness(9301);
