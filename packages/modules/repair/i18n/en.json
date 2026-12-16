@@ -992,11 +992,12 @@
     },
     "hint": {
       "estimate": "Expected by {date}",
-      "ready": "Your phone is ready to collect. Please bring the slip.",
+      "ready": "Please bring the slip when you collect it.",
       "cancelled": "You can collect your phone at the store.",
       "returned": "Collected {date}",
       "released": "The phone was not collected in time. Please contact the store.",
-      "lost": "Please contact the store to settle this."
+      "lost": "We are sorry, your phone cannot be found at the store. Please contact the store to settle this.",
+      "readyDue": "Bring the slip and {amount} when you collect it."
     },
     "pending": {
       "title": "Needs your approval",
@@ -1008,12 +1009,12 @@
       "cancelFee": "Cancellation fee",
       "paid": "Paid",
       "due": "Left to pay",
-      "overpaid": "Overpaid",
+      "overpaid": "Returned to you",
       "settled": "Paid"
     },
     "history": "History",
     "contact": {
-      "whatsApp": "Chat with the store",
+      "whatsApp": "WhatsApp",
       "call": "Call"
     },
     "whatsApp": "Hello, I have a question about repair {number} ({device}).",
@@ -1025,19 +1026,19 @@
       "retype": "Type the code"
     },
     "ended": {
-      "title": "This link has ended",
+      "title": "Status tracking has ended",
       "hint": "The warranty is over. Contact the store if you have questions."
     },
     "error": {
       "title": "Could not load",
-      "hint": "Check your internet connection, then try again.",
+      "hint": "Check your internet connection.",
       "retry": "Try again"
     },
     "lookup": {
       "title": "Check a repair",
-      "hint": "Enter the code on your repair slip.",
-      "label": "Repair code",
-      "placeholder": "For example: K7M2-Q9XA-4BRS",
+      "hint": "Type the address or code under the QR code on your slip.",
+      "label": "Status code",
+      "placeholder": "For example: K7M2Q9XA4BRS",
       "submit": "Check",
       "invalid": "The code is 12 letters and numbers. Please check it."
     }
@@ -1298,7 +1299,7 @@
     },
     "kasbonOverpaid": {
       "title": "Kasbon paid back over",
-      "value": "Over {amount}",
+      "value": "Over\u00a0{amount}",
       "settled": "Back in order",
       "paid": "Kasbon paid {amount}",
       "note": "Give the excess back to the employee, then cancel this payment in Gaji.",

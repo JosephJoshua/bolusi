@@ -1056,6 +1056,7 @@ export const REPAIR_KEYS = [
   'repair.customerPage.step.returned',
   'repair.customerPage.hint.estimate',
   'repair.customerPage.hint.ready',
+  'repair.customerPage.hint.readyDue',
   'repair.customerPage.hint.cancelled',
   'repair.customerPage.hint.returned',
   'repair.customerPage.pending.title',

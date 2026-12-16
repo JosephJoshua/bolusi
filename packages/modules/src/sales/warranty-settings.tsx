@@ -35,6 +35,8 @@ export interface WarrantySettings {
   readonly dirty: boolean;
   readonly blocked: boolean;
   readonly runner: ActionRunner;
+  /** Drops the days typed, back to what is saved. */
+  readonly discard: () => void;
   /** Saves what changed; `onDone` with the note to show. */
   readonly save: (onDone?: (notice: string) => void) => void;
 }
@@ -77,6 +79,7 @@ export function useWarrantySettings(retry = 0): WarrantySettings {
     dirty: changed.length > 0,
     blocked,
     runner,
+    discard: () => setTyped(new Map()),
     save: (onDone) => {
       if (blocked) return;
       if (changed.length === 0) {

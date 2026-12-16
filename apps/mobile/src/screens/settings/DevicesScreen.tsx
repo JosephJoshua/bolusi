@@ -264,7 +264,7 @@ export function DevicesScreen({
                 {t(
                   item.kind === 'waitingHeading'
                     ? 'auth.devices.waitingSection'
-                    : 'auth.devices.title',
+                    : 'auth.devices.activeSection',
                 )}
               </Text>
             ) : item.kind === 'waiting' ? (

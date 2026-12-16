@@ -28,13 +28,24 @@ export function useReport<O, R extends string, F extends string>(
   >,
   initialReport: R,
   initialPeriod: string,
+  /** The period a report opens on, given the one open (a report that does not offer it moves). */
+  periodFor: (report: R, period: string) => string = (_report, period) => period,
 ): Report<O, R, F> {
-  const [report, setReport] = useState<R>(initialReport);
+  const [report, setShownReport] = useState<R>(initialReport);
   const loadReport = useCallback(
     (period: string, storeId: string | null) => load(report, period, storeId),
     [load, report],
   );
   const overview = useOverview<O, string, F>(loadReport, initialPeriod);
+  const { period, setPeriod } = overview;
+  const setReport = useCallback(
+    (next: R) => {
+      const fits = periodFor(next, period);
+      if (fits !== period) setPeriod(fits);
+      setShownReport(next);
+    },
+    [periodFor, period, setPeriod],
+  );
   return { ...overview, report, setReport };
 }
 

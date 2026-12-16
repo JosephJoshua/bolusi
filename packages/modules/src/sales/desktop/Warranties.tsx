@@ -1,9 +1,9 @@
 // "Garansi" in Settings on the PC: each item category's warranty in days, saved together. The
 // fields and the save live in `useWarrantySettings`; this only draws them.
-import { t } from '@bolusi/i18n';
-import { Banner, Button, SettingsPanel, TextField } from '@bolusi/ui-web';
+import { SettingsPanel, TextField } from '@bolusi/ui-web';
 import { useEffect, useState } from 'react';
 
+import { FormFooter, SaveBar } from '../../repair/desktop/Settings.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { tsales } from '../i18n.js';
@@ -27,28 +27,8 @@ export function WarrantiesSettings({ onDirtyChange }: WarrantiesSettingsProps): 
     <SettingsPanel
       title={tsales('sales.warranty.title')}
       lead={tsales('sales.warranty.hint')}
-      actions={
-        settings.fields.length === 0 ? undefined : (
-          <Button
-            label={tsales('sales.warranty.save')}
-            variant="primary"
-            disabled={!settings.dirty || settings.blocked}
-            busy={settings.runner.busy}
-            onClick={() => settings.save(say)}
-            data-testid={`${testId}.save`}
-          />
-        )
-      }
       testId={testId}
     >
-      {note === null ? null : (
-        <Banner
-          tone="success"
-          message={note}
-          onDismiss={() => say(null)}
-          dismissLabel={t('core.action.close')}
-        />
-      )}
       <ActionError errorCode={settings.runner.errorCode} onDismiss={settings.runner.clearError} />
       <QueryPanel query={settings.query} onRetry={() => setRetry((n) => n + 1)}>
         {() =>
@@ -87,6 +67,21 @@ export function WarrantiesSettings({ onDirtyChange }: WarrantiesSettingsProps): 
           )
         }
       </QueryPanel>
+      {settings.fields.length === 0 ? null : (
+        <FormFooter>
+          <SaveBar
+            dirty={settings.dirty}
+            busy={settings.runner.busy}
+            saved={note}
+            onSave={() => {
+              if (!settings.blocked) settings.save(say);
+            }}
+            onDiscard={settings.discard}
+            saveLabel={tsales('sales.warranty.save')}
+            testId={testId}
+          />
+        </FormFooter>
+      )}
     </SettingsPanel>
   );
 }

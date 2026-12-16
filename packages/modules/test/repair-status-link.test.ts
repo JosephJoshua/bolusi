@@ -66,6 +66,14 @@ describe('the code', () => {
     expect(normalizeStatusCode('k7m2-q9xa-4brs')).toBe('K7M2Q9XA4BRS');
     expect(normalizeStatusCode(' K7M2 Q9XA 4BRS ')).toBe('K7M2Q9XA4BRS');
     expect(normalizeStatusCode('O7M2-QIXA-L4RS')).toBe('07M2Q1XA14RS');
+    // The whole address printed under the QR code, as typed or pasted.
+    for (const address of [
+      'bolusi.id/c/K7M2Q9XA4BRS',
+      'https://bolusi.id/c/k7m2q9xa4brs/',
+      'HTTPS://BOLUSI.ID/C/K7M2Q9XA4BRS',
+    ]) {
+      expect(normalizeStatusCode(address), address).toBe('K7M2Q9XA4BRS');
+    }
     // U is not in the alphabet, and a code is exactly twelve characters.
     for (const bad of ['K7M2Q9XA4BRU', 'K7M2Q9XA4BR', 'K7M2Q9XA4BRSS', '', 'K7M2/Q9XA/4BRS']) {
       expect(normalizeStatusCode(bad), bad).toBeNull();

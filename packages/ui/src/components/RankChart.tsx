@@ -67,9 +67,16 @@ const styles = StyleSheet.create({
   row: { minHeight: touch.min, justifyContent: 'center', gap: space.xs, paddingVertical: space.sm },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
   pressed: { backgroundColor: color.surfaceAlt },
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  label: { ...type.body, color: color.text, flex: 1 },
-  value: { ...type.bodyBold, ...numeric, color: color.text },
+  // A name too long to sit beside its amount keeps its words together on its own line, and the
+  // amount drops under it at the right ("Laci utama · Toko Abepura" never breaks to "Toko / Abepura").
+  line: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    columnGap: space.md,
+  },
+  label: { ...type.body, color: color.text, flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
+  value: { ...type.bodyBold, ...numeric, color: color.text, marginLeft: 'auto' },
   quiet: { color: color.textMuted, fontWeight: '400' },
   detail: { ...type.caption, color: color.textMuted },
   track: { height: chart.bar, marginBottom: space.xs },

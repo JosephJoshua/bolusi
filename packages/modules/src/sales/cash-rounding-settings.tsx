@@ -36,6 +36,8 @@ export interface CashRoundingSettings {
   readonly pick: (value: string) => void;
   readonly dirty: boolean;
   readonly runner: ActionRunner;
+  /** Drops the step picked, back to what is saved. */
+  readonly discard: () => void;
   /** Saves the step; `onDone` with the note to show. */
   readonly save: (onDone?: (notice: string) => void) => void;
 }
@@ -60,6 +62,7 @@ export function useCashRoundingSettings(retry = 0): CashRoundingSettings {
     },
     dirty,
     runner,
+    discard: () => setPicked(null),
     save: (onDone) => {
       if (!dirty) {
         onDone?.(tsales('sales.rounding.saved'));

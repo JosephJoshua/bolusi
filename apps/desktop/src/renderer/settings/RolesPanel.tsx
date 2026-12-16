@@ -46,12 +46,12 @@ import {
   Switch,
   TextField,
 } from '@bolusi/ui-web';
-import { ArrowLeft, CircleAlert, Lock, Plus } from 'lucide-react';
+import { ArrowLeft, CircleAlert, Lock, Plus, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Loaded =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'error' }
+  | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly directory: StaffDirectory };
 
 const GROUPS = ROLE_ABILITY_GROUPS as readonly RoleAbilityGroup[];
@@ -96,8 +96,8 @@ export function RolesPanel({
       const directory = await latest.current.load();
       setLoaded({ kind: 'ready', directory });
       return directory;
-    } catch {
-      setLoaded({ kind: 'error' });
+    } catch (error: unknown) {
+      setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
       return null;
     }
   }, []);
@@ -171,9 +171,15 @@ export function RolesPanel({
         </div>
       ) : directory === null ? (
         <StatePanel
-          icon={CircleAlert}
-          tone="danger"
-          title={t('auth.roles.loadFailed')}
+          // No connection says so as the page opens, not as a fault.
+          {...(loaded.kind === 'error' && loaded.offline
+            ? {
+                icon: WifiOff,
+                tone: 'neutral' as const,
+                title: t('auth.roles.offlineTitle'),
+                hint: t('auth.pc.settings.staffOffline'),
+              }
+            : { icon: CircleAlert, tone: 'danger' as const, title: t('auth.roles.loadFailed') })}
           action={
             <Button
               label={t('core.action.retry')}
