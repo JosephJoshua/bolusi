@@ -151,8 +151,10 @@ const SUPPLIER = id(0x10);
 const ORDER = id(0x20);
 const SCREEN = id(0x30);
 const BATTERY = id(0x31);
+// The nota adds Rp 25.000 ongkir and takes Rp 10.000 off.
 const BILLED = {
-  charges: 15_000,
+  charges: 25_000,
+  discount: 10_000,
   lines: [
     { itemId: SCREEN, qty: 3, unitPrice: 180_000 },
     { itemId: BATTERY, qty: 2, unitPrice: 60_000 },
@@ -215,7 +217,7 @@ function orderedAndBilled(deviceId: string): OpSpec[] {
     {
       type: 'purchasing.bill_recorded',
       entityType: 'purchasing_bill',
-      schemaVersion: 2,
+      schemaVersion: 3,
       entityId: id(0x40),
       timestamp: T0 + 3,
       payload: {
@@ -227,6 +229,7 @@ function orderedAndBilled(deviceId: string): OpSpec[] {
         dueOn: null,
         note: null,
         charges: BILLED.charges,
+        discount: BILLED.discount,
         lines: BILLED.lines.map((line) => ({ ...line, name: 'Sparepart' })),
       },
     },

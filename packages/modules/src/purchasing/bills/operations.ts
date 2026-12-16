@@ -91,7 +91,23 @@ const billFields = {
   note: zOptionalPayloadText(MAX_PURCHASING_NOTE),
 };
 
-const billDetails = z.object({ ...billFields, lines: zBillLines }).strict();
+/** A discount taken off the whole nota ("Diskon nota"), whole rupiah: never more than its parts. */
+const zBillDiscount = z.number().int().min(0).max(MAX_BILL_CHARGES);
+
+/** The discount comes off the parts: it cannot take more than they come to. */
+const discountWithinParts = (bill: {
+  discount: number;
+  lines: readonly { qty: number; unitPrice: number }[];
+}): boolean =>
+  bill.discount <= bill.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+const discountIssue = { message: 'discount above the parts', path: ['discount'] };
+
+const billDetails = z
+  .object({ ...billFields, discount: zBillDiscount, lines: zBillLines })
+  .strict();
+
+/** Before the nota's discount. */
+const billDetailsV2 = z.object({ ...billFields, lines: zBillLines }).strict();
 
 /** Before packs: every line in pieces. */
 const billDetailsV1 = z.object({ ...billFields, lines: billLines(zBillLine.strict()) }).strict();
@@ -101,9 +117,18 @@ const dueAfterBilled = (bill: { billedOn: number; dueOn: number | null }): boole
   bill.dueOn === null || bill.dueOn >= bill.billedOn;
 const dueIssue = { message: 'due before the bill date', path: ['dueOn'] };
 
-export const billDetailsPayload = billDetails.refine(dueAfterBilled, dueIssue);
+export const billDetailsPayload = billDetails
+  .refine(dueAfterBilled, dueIssue)
+  .refine(discountWithinParts, discountIssue);
 
 export const billRecordedPayload = billDetails
+  .extend({ billNumber: z.string().regex(BILL_NUMBER_PATTERN) })
+  .strict()
+  .refine(dueAfterBilled, dueIssue)
+  .refine(discountWithinParts, discountIssue);
+
+const billDetailsPayloadV2 = billDetailsV2.refine(dueAfterBilled, dueIssue);
+const billRecordedPayloadV2 = billDetailsV2
   .extend({ billNumber: z.string().regex(BILL_NUMBER_PATTERN) })
   .strict()
   .refine(dueAfterBilled, dueIssue);
@@ -138,13 +163,14 @@ export const billVoidedPayload = z
 const P = PURCHASING_PERMISSION;
 
 export const BILL_OPERATIONS: Readonly<Record<string, OperationDeclaration<PurchasingDatabase>>> = {
-  // v2 lines may be written in packs: an app from before would read a pack as a piece, so it must
-  // update before it reads or writes a bill.
+  // v2 lines may be written in packs, and v3 carries the nota's discount: an app from before would
+  // read a pack as a piece, or owe the supplier the discount, so it must update before it reads or
+  // writes a bill.
   [PURCHASING_OP.billRecorded]: {
-    schemaVersion: 2,
+    schemaVersion: 3,
     payload: billRecordedPayload,
-    payloadByVersion: { 1: billRecordedPayloadV1 },
-    minPushVersion: 2,
+    payloadByVersion: { 1: billRecordedPayloadV1, 2: billRecordedPayloadV2 },
+    minPushVersion: 3,
     reversal: 'Withdrawn by purchasing.bill_voided.',
     apply: billRecordedApplier,
     rule: billRecordedRule,
@@ -153,10 +179,10 @@ export const BILL_OPERATIONS: Readonly<Record<string, OperationDeclaration<Purch
     entityType: PURCHASING_BILL_ENTITY,
   },
   [PURCHASING_OP.billEdited]: {
-    schemaVersion: 2,
+    schemaVersion: 3,
     payload: billDetailsPayload,
-    payloadByVersion: { 1: billDetailsPayloadV1 },
-    minPushVersion: 2,
+    payloadByVersion: { 1: billDetailsPayloadV1, 2: billDetailsPayloadV2 },
+    minPushVersion: 3,
     reversal: 'Reversed by another purchasing.bill_edited with the previous details.',
     apply: billEditedApplier,
     rule: billEditedRule,

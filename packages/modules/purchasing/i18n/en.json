@@ -345,6 +345,7 @@
     "price": "Unit price",
     "lineAmount": "{qty} × {price} = {amount}",
     "charges": "Shipping & other charges",
+    "discount": "Nota discount",
     "openingAmount": "Owed before Bolusi",
     "subtotal": "Parts",
     "total": "Total",
@@ -374,6 +375,7 @@
       "supplier": "Pick a supplier first.",
       "lines": "Add a part first.",
       "price": "Enter a price for every part.",
+      "discount": "The nota discount cannot be more than the parts.",
       "date": "Enter a valid invoice date.",
       "days": "Enter the days to pay, 1 to 365."
     },

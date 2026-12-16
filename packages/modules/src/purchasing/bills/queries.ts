@@ -18,6 +18,7 @@ import { userNames } from '../../shared/user-names.js';
 import { PURCHASING_PERMISSION, type BillStatus } from '../constants.js';
 import { linesOf, orderItemsHandler, orderItemsInput } from '../queries.js';
 import type { PurchasingDatabase } from '../schema.js';
+import { billOngkir } from './applier.js';
 import { storeBalances, type Balances } from '../payments/balances.js';
 import { paymentRows, type PaymentRow } from '../payments/queries.js';
 import type { ItemPack } from '../../inventory/item-pack.js';
@@ -35,7 +36,7 @@ export interface BillRow {
   readonly billedOn: number;
   readonly dueOn: number | null;
   readonly status: BillStatus;
-  /** Its parts plus its charges, whole rupiah. */
+  /** Its parts plus its charges less its discount, whole rupiah. */
   readonly total: number;
   /** What its payments and the supplier's credit have paid of it; 0 for a void bill. */
   readonly paid: number;
@@ -69,7 +70,10 @@ export interface BillLineRow {
 }
 
 export interface BillDetailRow extends BillRow {
+  /** Ongkir and other charges as typed, before the discount. */
   readonly charges: number;
+  /** The discount taken off the whole nota. */
+  readonly discount: number;
   readonly note: string | null;
   readonly createdBy: string;
   readonly createdByName: string | null;
@@ -110,11 +114,12 @@ export function billLinePack(line: {
   return size > 1 && line.packName !== null ? { name: line.packName, size } : null;
 }
 
+/** `adds` is what the nota adds to its parts: ongkir and other charges less its discount. */
 export function billTotal(
   lines: readonly { readonly qty: number; readonly unitPrice: number }[],
-  charges: number,
+  adds: number,
 ): number {
-  return lines.reduce((sum, line) => sum + line.qty * line.unitPrice, charges);
+  return lines.reduce((sum, line) => sum + line.qty * line.unitPrice, adds);
 }
 
 function storeBills(qctx: Qctx) {
@@ -133,6 +138,7 @@ function storeBills(qctx: Qctx) {
       'b.billedOn',
       'b.dueOn',
       'b.charges',
+      'b.discount',
       'b.status',
       'b.note',
       'b.createdBy',
@@ -353,11 +359,12 @@ export async function getBillHandler(
     qctx.db,
     [raw.createdBy, raw.voidedBy].filter((id): id is string => id !== null),
   );
-  const charges = Number(raw.charges);
+  const adds = { charges: Number(raw.charges), discount: Number(raw.discount) };
   const balances = await storeBalances(qctx, [raw.supplierId]);
   const row: BillDetailRow = {
-    ...toRow(raw, billTotal(lines, charges), balances),
-    charges,
+    ...toRow(raw, billTotal(lines, adds.charges), balances),
+    charges: billOngkir(adds),
+    discount: adds.discount,
     note: raw.note,
     createdBy: raw.createdBy,
     createdByName: names.get(raw.createdBy) ?? null,
