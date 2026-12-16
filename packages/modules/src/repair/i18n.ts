@@ -1123,6 +1123,7 @@ export const REPAIR_KEYS = [
   'repair.cancelFee.paid',
   'repair.cancelFee.unpaid',
   'repair.cancelFee.input',
+  'repair.cancelFee.refund',
   'repair.cancelFee.reason',
   'repair.cancelFee.save',
   'repair.cancelFee.same',

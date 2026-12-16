@@ -256,12 +256,14 @@ export function warrantyLine(
 ): string {
   const name = repairTypeLabel(type);
   const terms = warrantyTerms(type, returnedAt);
-  return type.warrantyDays === 0
-    ? tn('repair.warranty.lineNone', { name })
-    : tn('repair.warranty.line', {
-        name,
-        terms: screen ? keepNumbersWhole(terms).replace(/ /g, '\u00A0') : terms,
-      });
+  const line =
+    type.warrantyDays === 0
+      ? tn('repair.warranty.lineNone', { name })
+      : tn('repair.warranty.line', { name, terms: screen ? keepNumbersWhole(terms) : terms });
+  if (!screen) return line;
+  // The part after the type's name ("garansi 30 hari") moves to the next line whole.
+  const at = line.lastIndexOf(' · ');
+  return at < 0 ? line : `${line.slice(0, at + 3)}${line.slice(at + 3).replace(/ /g, '\u00A0')}`;
 }
 
 /** What an open step says once the ticket changed under it and the step can no longer finish. */
