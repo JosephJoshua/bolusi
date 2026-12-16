@@ -921,7 +921,7 @@ export function DownPaymentStep({
         />
         <Text style={repairStyles.caption} testID={`${testID}.total`}>
           {tn('repair.downPayment.ofTotal', { amount: formatMoney(total) })}
-          {correcting ? ` ${tn('repair.downPayment.removeHint')}` : ''}
+          {correcting ? `. ${tn('repair.downPayment.removeHint')}` : ''}
         </Text>
       </View>
       {form.asksMethod ? (

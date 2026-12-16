@@ -1955,7 +1955,7 @@ export function DownPaymentDialog({
                     correcting ? tn('repair.downPayment.removeHint') : null,
                   ]
                     .filter((line) => line !== null)
-                    .join(' ')
+                    .join('. ')
             }
             error={form.aboveTotal ? tn('repair.problem.downPaymentAboveTotal') : undefined}
             value={typed}
