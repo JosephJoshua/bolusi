@@ -9,6 +9,9 @@
  */
 import { DEMO_LOST_SETTLEMENT_ID, DEMO_VOIDED_ARRIVAL_ID } from '../inventory/transfers/demo.js';
 import { awaitedPart } from './awaited-part.js';
+import { FOLLOW_UP_OP, followUpDue, type FollowUpRow } from './follow-ups.js';
+import { warrantyUntil } from './intake-options.js';
+import { whatsAppNumber } from '../shared/whatsapp.js';
 import {
   cleanShopWords,
   DomainError,
@@ -904,11 +907,12 @@ function seedTickets(): TicketDetailRow[] {
         technicianId: 'u-budi',
         lines: [line('part', 'Baterai A57', 250_000), line('labour', 'Ganti baterai', 50_000)],
         repairTypes: ['battery'],
-        hoursAgo: 90 * 24,
-        readyHoursAgo: 89 * 24,
+        hoursAgo: 94 * 24,
+        readyHoursAgo: 93 * 24,
         location: 'returned',
         returnedBy: 'u-siti',
-        returnedHoursAgo: 88 * 24,
+        // Picked up three months ago: due the store's "how is the phone" follow-up in Pelanggan.
+        returnedHoursAgo: 91 * 24,
         extraPhotos: [photoRow('before:m14'), photoRow('after:m15')],
       }),
       // Done five days ago and still waiting: its customer is due the first reminder.
@@ -1639,6 +1643,43 @@ export function demoRepairRuntime(
     },
     lastPhoneCheck: () => page(lastCheck === null ? [] : [lastCheck]),
     reminderSettings: () => page([reminderSettings]),
+    // The follow-ups due today, judged as a device judges them (follow-ups.ts).
+    listFollowUps: (input) => {
+      const now = Number(input['now']);
+      const rows: FollowUpRow[] = [];
+      for (const t of tickets) {
+        const phone = t.customerPhone;
+        if (
+          t.location !== 'returned' ||
+          t.outcome !== 'repaired' ||
+          t.claimOfTicketId !== null ||
+          t.returnedAt === null ||
+          phone === null ||
+          whatsAppNumber(phone) === null
+        ) {
+          continue;
+        }
+        const returnedAt = t.returnedAt;
+        for (const kind of ['warranty', 'checkIn'] as const) {
+          if (t.events.some((event) => event.kind === FOLLOW_UP_OP[kind])) continue;
+          const warrantyEnds =
+            kind === 'warranty' ? warrantyUntil(t.repairTypes, returnedAt) : null;
+          if (!followUpDue(kind, { returnedAt, warrantyEnds }, now)) continue;
+          rows.push({
+            ticketId: t.id,
+            kind,
+            customerId: t.customerId,
+            customerName: t.customerName,
+            customerPhone: phone,
+            ticketNumber: t.ticketNumber,
+            device: [t.deviceBrand, t.deviceModel].filter((part) => part !== '').join(' '),
+            returnedAt,
+            warrantyEnds,
+          });
+        }
+      }
+      return page(rows);
+    },
   };
 
   const commands: Record<string, (input: Input) => unknown> = {
@@ -1903,7 +1944,35 @@ export function demoRepairRuntime(
     // A reminder or review ask: only the history records it, as on a device.
     recordReminder: (input) => {
       const t = find(String(input['ticketId']));
-      const pickup = input['about'] === 'pickup';
+      const about = input['about'] as 'pickup' | 'review' | 'warranty' | 'checkIn';
+      if (about === 'warranty' || about === 'checkIn') {
+        if (t.location !== 'returned') throw REPAIR_REFUSALS.refuse('notReturned');
+        if (t.events.some((event) => event.kind === FOLLOW_UP_OP[about])) {
+          throw REPAIR_REFUSALS.refuse('followUpAlreadySent');
+        }
+        tickets = tickets.map((row) =>
+          row.id === t.id
+            ? withTotals({
+                ...row,
+                events: [
+                  ...row.events,
+                  {
+                    id: `ev-${String(Math.random())}`,
+                    kind: FOLLOW_UP_OP[about],
+                    actorId: actor.userId,
+                    actorName: actor.name,
+                    technicianName: null,
+                    at: HARNESS_NOW,
+                    detail: {},
+                  },
+                ],
+              })
+            : row,
+        );
+        notify();
+        return Promise.resolve({ ticketId: t.id });
+      }
+      const pickup = about === 'pickup';
       if (pickup && t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
       if (pickup && t.outcome !== 'repaired' && t.outcome !== 'cancelled') {
         throw REPAIR_REFUSALS.refuse('notFinished');

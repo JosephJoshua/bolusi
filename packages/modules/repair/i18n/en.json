@@ -45,7 +45,9 @@
     "deviceLost": "Phone lost",
     "ticketReopened": "Servisan reopened",
     "storeSkillsChanged": "Technician skills changed",
-    "customerWaitingSet": "Customer waiting changed"
+    "customerWaitingSet": "Customer waiting changed",
+    "warrantyReminded": "Told the warranty ends",
+    "checkInAsked": "Asked how the phone is"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -878,7 +880,9 @@
     "released": "This phone was already released.",
     "notUncollected": "This phone has not waited past the uncollected days yet.",
     "lost": "This phone is already marked lost.",
-    "closedDownPayment": "This servisan is closed. Give the customer money back through Kas."
+    "closedDownPayment": "This servisan is closed. Give the customer money back through Kas.",
+    "claimNoFollowUp": "A warranty claim is not followed up.",
+    "followUpAlreadySent": "The customer was already contacted about this."
   },
   "paper": {
     "title": "Slip paper",
@@ -1729,5 +1733,20 @@
     "unassigned": "No technician yet",
     "empty": "This store has no technicians yet.",
     "showList": "Show in the list"
+  },
+  "followUp": {
+    "title": "To contact",
+    "empty": "No customers to contact today.",
+    "send": "Send message",
+    "warrantyEndsToday": "Warranty ends today",
+    "warrantyEndsTomorrow": "Warranty ends tomorrow",
+    "warrantyEndsIn": "Warranty ends in {count} days",
+    "checkInDue": "{months} months since the repair",
+    "warranty": "Hello {name}, the warranty on the repair of your {device} ends {date}.",
+    "warrantyAt": "Hello {name}, the warranty on the repair of your {device} at {store} ends {date}.",
+    "warrantyAsk": "If anything is still wrong with the phone, please come to the store before then.",
+    "checkIn": "Hello {name}, it has been {months} months since your {device} was repaired.",
+    "checkInAt": "Hello {name}, it has been {months} months since your {device} was repaired at {store}.",
+    "checkInAsk": "How is the phone doing? If anything is wrong, we are happy to help."
   }
 }

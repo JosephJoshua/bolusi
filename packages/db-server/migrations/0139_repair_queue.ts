@@ -1,5 +1,5 @@
 // The technician queue (product-scope.md, "Bookings and the technician queue"). Mirrors client
-// migration 101.
+// migration 102.
 //
 // Which repair types each technician of a store takes, and the servisan whose customer waits in the
 // store. `repair.set_skills` is seeded and granted to the system-default owner and manager roles, as

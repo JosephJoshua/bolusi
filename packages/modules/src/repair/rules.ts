@@ -174,6 +174,8 @@ export const REPAIR_REFUSALS = defineRefusals(
     'checkEmpty',
     'checkTwice',
     'reviewAlreadyAsked',
+    'claimNoFollowUp',
+    'followUpAlreadySent',
     'released',
     'notUncollected',
     'lost',
@@ -2548,6 +2550,38 @@ export const pickupRemindedRule: Rule = async (op, { db }) => {
   requireInStore(ticket, op.type);
   if (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled') {
     throw invalidTransition(ticket, op.type, 'notFinished', 'not ready to collect');
+  }
+};
+
+/**
+ * A follow-up after pickup (the warranty ends soon, or how the phone is doing): a phone that went
+ * home repaired, not a warranty claim, and each kind once per servisan.
+ */
+export const followUpSentRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  if (ticket.location !== 'returned') {
+    throw invalidTransition(ticket, op.type, 'notReturned', 'the phone has not been handed over');
+  }
+  if (ticket.outcome !== 'repaired') {
+    throw invalidTransition(ticket, op.type, OUTCOME_REFUSAL[ticket.outcome], 'not repaired');
+  }
+  if (ticket.claimOfTicketId !== null) {
+    throw invalidTransition(
+      ticket,
+      op.type,
+      'claimNoFollowUp',
+      'a warranty claim is not followed up',
+    );
+  }
+  const sent = await db
+    .selectFrom('repairTicketEvents')
+    .select('id')
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .where('kind', '=', op.type)
+    .executeTakeFirst();
+  if (sent !== undefined) {
+    throw invalidTransition(ticket, op.type, 'followUpAlreadySent', 'already followed up');
   }
 };
 

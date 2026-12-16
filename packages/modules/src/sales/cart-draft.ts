@@ -63,6 +63,8 @@ const zCart = z
       .strict()
       .nullable()
       .default(null),
+    /** "Penawaran": the quote the cart was made from, whose prices it charges while it holds. */
+    quoteId: z.string().min(1).max(64).nullable().default(null),
     /** Its total when it was set aside, so the list tells carts apart; null while prices load. */
     total: z.number().int().nullable().default(null),
     /** When it was set aside; null for the cart being rung up. */

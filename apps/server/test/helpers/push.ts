@@ -13,6 +13,7 @@ import type { Kysely } from 'kysely';
 
 import type { DB } from '@bolusi/db-server';
 
+import type { ServerDeps } from '../../src/deps.js';
 import { enrollDevice, makeTestApp, type TestHarness } from './app.js';
 import { makeMediaTestDb, type MediaTestDb } from './media-db.js';
 
@@ -97,9 +98,9 @@ export interface PushHarness extends TestHarness {
   close(): Promise<void>;
 }
 
-export async function makePushHarness(): Promise<PushHarness> {
+export async function makePushHarness(overrides: Partial<ServerDeps> = {}): Promise<PushHarness> {
   const testDb = await makeMediaTestDb();
-  const harness = makeTestApp({ forTenant: testDb.appForTenant });
+  const harness = makeTestApp({ forTenant: testDb.appForTenant, ...overrides });
   const db = testDb.db;
 
   async function seedStore(tenantId: string, seed: string): Promise<string> {

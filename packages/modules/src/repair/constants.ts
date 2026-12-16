@@ -133,6 +133,10 @@ export const REPAIR_OP = {
   pickupReminded: 'repair.pickup_reminded',
   /** Someone opened WhatsApp to ask the customer, after pickup, for a review. */
   reviewAsked: 'repair.review_asked',
+  /** Someone opened WhatsApp to tell the customer that the repair's warranty ends soon. */
+  warrantyReminded: 'repair.warranty_reminded',
+  /** Someone opened WhatsApp to ask, months after the repair, how the phone is doing. */
+  checkInAsked: 'repair.check_in_asked',
   storeRemindersChanged: 'repair.store_reminders_changed',
   /** An owner or Manajer sets which repair types each technician of the store takes. */
   storeSkillsChanged: 'repair.store_skills_changed',
@@ -316,6 +320,13 @@ export const MAX_REVIEW_DAYS = 30;
 /** A review not asked within this many days of falling due is let go: late asks annoy. */
 export const REVIEW_WINDOW_DAYS = 14;
 export const MAX_REVIEW_LINK = 500;
+/**
+ * Follow-ups after pickup (owner decision 2026-12-16): the customer is told this many store days
+ * before the warranty ends, and asked how the phone is doing this many days after pickup. Either
+ * one not sent within `REVIEW_WINDOW_DAYS` of falling due is let go, like a late review ask.
+ */
+export const WARRANTY_NOTICE_DAYS = 3;
+export const CHECK_IN_DAYS = 90;
 
 /** Handover evidence slots. */
 /**

@@ -1,11 +1,11 @@
-// Client migration 101: the technician queue (`repair`). Mirrors server 0137.
+// Client migration 102: the technician queue (`repair`). Mirrors server 0139.
 //
 // Which repair types each technician of a store takes, and the servisan whose customer waits in
 // the store, which go first in the queue.
 import type { ClientMigration } from './types.js';
 
 export const repairQueueMigration: ClientMigration = {
-  version: 101,
+  version: 102,
   name: 'repair_queue',
   statements: [
     `CREATE TABLE repair_store_skills (

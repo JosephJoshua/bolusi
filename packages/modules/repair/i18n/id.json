@@ -45,7 +45,9 @@
     "deviceLost": "HP hilang",
     "ticketReopened": "Servisan dibuka lagi",
     "storeSkillsChanged": "Keahlian teknisi diubah",
-    "customerWaitingSet": "Pelanggan menunggu diubah"
+    "customerWaitingSet": "Pelanggan menunggu diubah",
+    "warrantyReminded": "Dikabari garansi berakhir",
+    "checkInAsked": "Ditanya kabar HP"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -878,7 +880,9 @@
     "released": "HP ini sudah dilepas.",
     "notUncollected": "HP ini belum melewati batas hari tidak diambil.",
     "lost": "HP ini sudah ditandai hilang.",
-    "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan melalui Kas."
+    "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan melalui Kas.",
+    "claimNoFollowUp": "Klaim garansi tidak perlu dihubungi lagi.",
+    "followUpAlreadySent": "Pelanggan sudah dihubungi untuk ini."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1729,5 +1733,20 @@
     "unassigned": "Belum ada teknisi",
     "empty": "Belum ada teknisi di toko ini.",
     "showList": "Lihat di daftar"
+  },
+  "followUp": {
+    "title": "Perlu dihubungi",
+    "empty": "Tidak ada pelanggan yang perlu dihubungi hari ini.",
+    "send": "Kirim pesan",
+    "warrantyEndsToday": "Garansi berakhir hari ini",
+    "warrantyEndsTomorrow": "Garansi berakhir besok",
+    "warrantyEndsIn": "Garansi berakhir {count} hari lagi",
+    "checkInDue": "Sudah {months} bulan sejak servis",
+    "warranty": "Halo {name}, garansi servisan HP {device} berakhir {date}.",
+    "warrantyAt": "Halo {name}, garansi servisan HP {device} di {store} berakhir {date}.",
+    "warrantyAsk": "Jika masih ada keluhan pada HP, silakan datang ke toko sebelum tanggal tersebut.",
+    "checkIn": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki.",
+    "checkInAt": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki di {store}.",
+    "checkInAsk": "Bagaimana kondisi HP Anda sekarang? Jika ada keluhan, kami siap membantu."
   }
 }
