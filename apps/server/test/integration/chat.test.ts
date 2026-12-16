@@ -110,13 +110,18 @@ async function sync(
   return (await res.json()) as ChatSyncResponse;
 }
 
-function send(conversationId: string, body: string, messageId = id()): Draft {
+function send(
+  conversationId: string,
+  body: string,
+  messageId = id(),
+  media: ChatAttachment[] = [],
+): Draft {
   return {
     type: 'message.send',
     messageId,
     conversationId,
     body,
-    media: [],
+    media,
     replyTo: null,
     sentAt: h.clock.now(),
   };
@@ -510,7 +515,7 @@ test('a photo sent in a chat opens for the people of that chat only, until it is
 
   const sent = await sync(budi, [
     { type: 'direct.open', peerId: citra.userId },
-    { ...send(room, '', messageId), media: [shot] },
+    send(room, '', messageId, [shot]),
   ]);
   expect(statuses(sent)).toEqual(['ok', 'ok']);
 
@@ -546,15 +551,12 @@ test('naming a photo another device took opens nothing, and a message must say s
   expect((await open(citra, shot.mediaId)).status).toBe(404);
 
   // Citra names it in her own store's chat from her device: taken, and it opens nothing.
-  const claimed = await sync(citra, [{ ...send(roomB, 'lihat', id()), media: [shot] }]);
+  const claimed = await sync(citra, [send(roomB, 'lihat', id(), [shot])]);
   expect(statuses(claimed)).toEqual(['ok']);
   expect((await open(citra, shot.mediaId)).status).toBe(404);
   expect(deviceB.deviceId).not.toBe(deviceA.deviceId);
 
-  const empty = await sync(ani, [
-    send(roomA, '   '),
-    { ...send(roomA, 'dua kali', id()), media: [shot, shot] },
-  ]);
+  const empty = await sync(ani, [send(roomA, '   '), send(roomA, 'dua kali', id(), [shot, shot])]);
   expect(statuses(empty)).toEqual(['notAllowed', 'notAllowed']);
 });
 
@@ -569,7 +571,7 @@ test('an owner in a browser, with no device to upload from, sends text only', as
   const direct = directConversationId(p.ownerUserId, budi.userId);
   const sent = await sync(owner, [
     { type: 'direct.open', peerId: budi.userId },
-    { ...send(direct, 'foto', id()), media: [shot] },
+    send(direct, 'foto', id(), [shot]),
     send(direct, 'tanpa foto'),
   ]);
   expect(statuses(sent)).toEqual(['ok', 'notAllowed', 'ok']);
