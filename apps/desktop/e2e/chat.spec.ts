@@ -124,6 +124,34 @@ for (const [width, height] of [
     await list.getByText('Teknisi Papua Barat').click();
     await expect(room.getByTestId('desktop.chat.refused')).toBeVisible();
     await check(page, `group-${size}`);
+
+    // Photos sit in their message and open whole, one at a time.
+    await expect(room.getByTestId('desktop.chat.photo')).toHaveCount(5);
+    await room.getByRole('button', { name: 'Buka foto: 2 dari 5' }).click();
+    await expect(page.getByRole('dialog')).toContainText('2 dari 5');
+    // The shared viewer draws over a see-through backdrop, which the layout rules cannot measure.
+    await page.waitForTimeout(500);
+    await shoot(page, { path: path.join(ARTIFACTS, `photo-viewer-${size}.png`) });
+    await page.getByRole('dialog').getByRole('button', { name: 'Tutup' }).click();
+
+    // A photo from the camera or this PC waits over the field; it needs no words to be sent.
+    await page.getByTestId('desktop.chat.photo.add').click();
+    await expect(page.getByRole('menuitem', { name: 'Ambil foto' })).toBeVisible();
+    await check(page, `photo-sources-${size}`);
+    await page.getByRole('menuitem', { name: 'Pilih dari komputer' }).click();
+    await expect(page.getByTestId('desktop.chat.staged').getByRole('listitem')).toHaveCount(1);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.getByTestId('desktop.chat.photo.add').click();
+    await page.getByRole('menuitem', { name: 'Pilih dari komputer' }).click();
+    await expect(page.getByTestId('desktop.chat.staged').getByRole('listitem')).toHaveCount(2);
+    await page.getByTestId('desktop.chat.staged.remove').first().click();
+    await expect(page.getByTestId('desktop.chat.staged').getByRole('listitem')).toHaveCount(1);
+    await check(page, `photo-staged-${size}`);
+    await page.getByTestId('desktop.chat.composer.send').click();
+    await expect(page.getByTestId('desktop.chat.staged')).toHaveCount(0);
+    await expect(room.getByTestId('desktop.chat.photo')).toHaveCount(6);
+    await check(page, `photo-sent-${size}`);
+
     await page.getByTestId('desktop.chat.info').click();
     await expect(page.getByTestId('desktop.chat.infoDialog')).toBeVisible();
     await check(page, `group-info-${size}`);

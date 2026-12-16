@@ -6,7 +6,7 @@
  */
 import { clsx } from 'clsx';
 import { ArrowUp, Mic, Square } from 'lucide-react';
-import { forwardRef } from 'react';
+import { forwardRef, type ReactNode } from 'react';
 
 import { Tooltip } from './Tooltip.js';
 
@@ -24,6 +24,8 @@ export interface ChatComposerProps {
   readonly stop?: { readonly label: string; readonly onClick: () => void } | undefined;
   /** Set when the device can listen: shown while the field is empty. */
   readonly speak?: { readonly label: string; readonly onClick: () => void } | undefined;
+  /** A control before the field, for what can be sent with the text (a photo). */
+  readonly leading?: ReactNode;
   readonly testId?: string;
 }
 
@@ -43,15 +45,20 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
       send,
       stop,
       speak,
+      leading,
       testId = 'chatComposer',
     },
     ref,
   ) {
     return (
       <div
-        className="flex items-end gap-1 rounded-3xl border border-border bg-surface-alt p-1.5 pl-4 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
+        className={clsx(
+          'flex items-end gap-1 rounded-3xl border border-border bg-surface-alt p-1.5 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary',
+          leading === undefined || leading === null ? 'pl-4' : '',
+        )}
         data-testid={testId}
       >
+        {leading}
         <textarea
           ref={ref}
           aria-label={label}

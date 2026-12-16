@@ -397,7 +397,7 @@ const NAMES = new Map<string, string>([
 const TECHNICIANS = ['u-budi', 'u-yosua', 'u-andi'];
 
 let mediaCounter = 0;
-function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): MediaRef {
+export function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): MediaRef {
   mediaCounter += 1;
   const hex = mediaCounter.toString(16).padStart(12, '0');
   return {
@@ -1179,9 +1179,11 @@ function withTotals(row: TicketDetailRow): TicketDetailRow {
   };
 }
 
-/** A small grey tile reading "demo photo", so a screenshot never passes for real evidence. */
-/** A stand-in photo per media id, portrait like a phone shot, tinted so swiping shows a change. */
-function placeholderUri(mediaId: string): string {
+/**
+ * A stand-in photo per media id, portrait like a phone shot, tinted so swiping shows a change. It
+ * reads "demo photo", so a screenshot never passes for real evidence.
+ */
+export function placeholderUri(mediaId: string): string {
   if (mediaId === DEMO_COST_NOTA_ID) return demoNotaUri();
   const n = parseInt(mediaId.slice(-4), 16) || 0;
   const hue = (n * 47) % 360;

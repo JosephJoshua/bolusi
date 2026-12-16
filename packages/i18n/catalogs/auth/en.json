@@ -1439,7 +1439,8 @@
     "composer": {
       "field": "Message",
       "placeholder": "Write a message",
-      "send": "Send"
+      "send": "Send",
+      "caption": "Write a caption"
     },
     "tick": {
       "waiting": "Waiting to send",
@@ -1513,6 +1514,23 @@
     "pickOne": "Pick a chat to open it.",
     "more": "Message options",
     "picked": "{count} picked",
-    "retryPlain": "Send without the reply"
+    "retryPlain": "Send without the reply",
+    "photo": {
+      "one": "Photo",
+      "many": "{count} photos",
+      "camera": "Take a photo",
+      "add": "Add a photo",
+      "remove": "Remove photo",
+      "failed": "The photo could not be added. Try again.",
+      "unavailable": "Photo not here yet",
+      "mismatch": "Photo is damaged",
+      "open": "Open photo",
+      "position": "{index} of {total}",
+      "previous": "Previous photo",
+      "next": "Next photo",
+      "download": "Save photo",
+      "gallery": "Choose from gallery",
+      "computer": "Choose from this computer"
+    }
   }
 }

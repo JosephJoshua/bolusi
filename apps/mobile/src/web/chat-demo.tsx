@@ -11,6 +11,8 @@ import {
   demoChatState,
 } from '@bolusi/device/models/chat/demo';
 import { t } from '@bolusi/i18n';
+import { demoMedia, placeholderUri } from '@bolusi/modules/repair/demo';
+import type { StaffChatPhotos } from '@bolusi/modules/screen-kit';
 import { AvatarButton } from '@bolusi/ui';
 import { useState } from 'react';
 
@@ -33,6 +35,13 @@ const VIEWS = {
 
 export type ChatDemoState = keyof typeof VIEWS;
 export const CHAT_DEMO_STATES = Object.keys(VIEWS) as readonly ChatDemoState[];
+
+/** A camera and a gallery that hand over a made-up photo at once, drawn as a stand-in. */
+export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
+  capture: () => Promise.resolve({ mediaRef: demoMedia() }),
+  pick: () => Promise.resolve({ mediaRef: demoMedia() }),
+  load: (ref) => Promise.resolve({ kind: 'ready', uri: placeholderUri(ref.mediaId) }),
+};
 
 /** The same chats under the whole app's tabs. */
 export function createDemoShellChat(): ReturnType<typeof createDemoChatController> {
@@ -58,6 +67,7 @@ export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JS
         />
       }
       copyText={() => undefined}
+      photos={DEMO_CHAT_PHOTOS}
       initialView={VIEWS[state]}
     />
   );

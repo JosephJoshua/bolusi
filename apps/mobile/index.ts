@@ -723,9 +723,10 @@ function buildRootProps(): RootProps {
     createPushRegistration,
     // The staff chat as the signed-in person: the server keeps every conversation, this phone a
     // cache of them (sealed, and only on a phone that is one person's own) and what waits to be sent.
-    createChat: (app, userId, keepConversations) =>
+    createChat: (app, userId, keepConversations, holdMedia) =>
       createChatController({
         userId,
+        holdMedia,
         transport: createChatTransport({
           baseUrl: apiBaseUrl(),
           deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),

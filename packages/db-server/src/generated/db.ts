@@ -199,6 +199,18 @@ export interface ChatMembers {
   userId: string;
 }
 
+export interface ChatMessageMedia {
+  deviceId: string;
+  kind: string;
+  mediaId: string;
+  messageId: string;
+  mime: string;
+  position: number;
+  sha256: string;
+  sizeBytes: Int8;
+  tenantId: string;
+}
+
 export interface ChatMessages {
   authorId: string;
   body: string;
@@ -2004,6 +2016,7 @@ export interface DB {
   chatConversations: ChatConversations;
   chatFeeds: ChatFeeds;
   chatMembers: ChatMembers;
+  chatMessageMedia: ChatMessageMedia;
   chatMessages: ChatMessages;
   chatMessageVersions: ChatMessageVersions;
   chatReads: ChatReads;
