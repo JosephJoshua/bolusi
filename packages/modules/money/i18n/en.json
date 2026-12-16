@@ -711,7 +711,7 @@
     "noBank": "No bank account yet. Add one in Payment methods.",
     "asOf": "As of {date}",
     "wear": "Loses {amount} of value a month",
-    "paymentTotal": "Paid {total} · {owed} left after this",
+    "paymentTotal": "Loan left after this: {owed}",
     "owedNow": "Still owed {owed}",
     "save": {
       "equipment": "Save equipment",

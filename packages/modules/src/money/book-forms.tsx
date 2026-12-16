@@ -346,10 +346,7 @@ export function useBookForm(
           : undefined;
       case 'loan_paid':
         return typedAmount + typedInterest > 0 && amountProblem === null
-          ? tm('money.book.paymentTotal', {
-              total: formatMoney(typedAmount + typedInterest),
-              owed: formatMoney(owed - typedAmount),
-            })
+          ? tm('money.book.paymentTotal', { owed: formatMoney(owed - typedAmount) })
           : tm('money.book.owedNow', { owed: formatMoney(owed) });
       default:
         return undefined;
