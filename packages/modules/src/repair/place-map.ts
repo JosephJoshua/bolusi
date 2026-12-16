@@ -24,7 +24,7 @@ export interface PlaceSections {
   readonly beranda: 'attention' | 'summary' | 'reports';
   readonly attention: never;
   /** Jual: the counter, Cek harga, the day's sales (Riwayat), and Pelanggan. */
-  readonly sell: 'sale' | 'prices' | 'history' | 'customers';
+  readonly sell: 'sale' | 'quotes' | 'prices' | 'history' | 'customers';
   /** Servisan: the board, and Daftar harga. */
   readonly repair: 'board' | 'prices';
   /** Kas: the drawer. */
@@ -94,7 +94,8 @@ export function placeMap({
     {
       key: 'sell',
       sections: [
-        ...(sells ? (['sale'] as const) : []),
+        // Pesanan, the quotes written for named buyers, beside the counter that sells them.
+        ...(sells ? (['sale', 'quotes'] as const) : []),
         // Cek harga answers a customer at the counter: a store's, beside selling.
         ...(places.counter && items !== undefined && opensPriceCheck(items, sales ?? null)
           ? (['prices'] as const)

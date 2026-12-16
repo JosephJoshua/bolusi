@@ -945,8 +945,18 @@ export async function setReminderSettingsHandler(
   };
 }
 
+const REMINDER_OP = {
+  pickup: REPAIR_OP.pickupReminded,
+  review: REPAIR_OP.reviewAsked,
+  warranty: REPAIR_OP.warrantyReminded,
+  checkIn: REPAIR_OP.checkInAsked,
+} as const;
+
 export const recordReminderInput = z
-  .object({ ticketId: z.string().min(1), about: z.enum(['pickup', 'review']) })
+  .object({
+    ticketId: z.string().min(1),
+    about: z.enum(['pickup', 'review', 'warranty', 'checkIn']),
+  })
   .strict();
 export type RecordReminderInput = z.input<typeof recordReminderInput>;
 
@@ -959,7 +969,7 @@ export async function recordReminderHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ ticketId: string }>> {
   const ticket = await loadTicket(ctx, input.ticketId);
-  const type = input.about === 'pickup' ? REPAIR_OP.pickupReminded : REPAIR_OP.reviewAsked;
+  const type = REMINDER_OP[input.about];
   return { ops: [ticketOp(ctx, ticket.id, type, {})], result: { ticketId: ticket.id } };
 }
 

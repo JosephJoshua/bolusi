@@ -1,4 +1,4 @@
-// Where a person's chats are kept between app runs (client migration 101): what waits to be sent,
+// Where a person's chats are kept between app runs (client migration 102): what waits to be sent,
 // and, on a device that is the person's own, the conversations as last fetched, so they open at
 // once and read offline. NODE-SAFE: raw `sql` over the client DDL, generic in `DB`, as
 // core auth/work-store.ts does.

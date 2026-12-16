@@ -234,3 +234,16 @@ test('selling to a customer holds a cart already filled for someone else', async
   await expect(page.getByTestId('sales.sell.heldOpen').first()).toBeVisible();
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
 });
+
+test('the counter sees whom to message about a warranty or a past repair', async ({ page }) => {
+  await openList(page, 'owner');
+  await tap(page, 'sales.customers.shown.followUp');
+  const row = page
+    .getByTestId(/^sales\.customers\.followUps\.row\./)
+    .filter({ hasText: 'Sudah 3 bulan sejak servis' })
+    .first();
+  await expect(row).toBeVisible();
+  await shoot(page, 'follow-ups');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await shoot(page, 'follow-ups-narrow');
+});

@@ -33,6 +33,11 @@ export const SALES_CASH_ROUNDING_ENTITY = 'sales_cash_rounding' as const;
 export const SALES_ORDER_WORD_ENTITY = 'sales_order_word' as const;
 /** What a customer owed on bon from before Bolusi. Id = the bon id, which its money names. */
 export const SALES_OPENING_BON_ENTITY = 'sales_opening_bon' as const;
+/**
+ * "Penawaran": goods priced for a named customer before they buy, the prices held until a date.
+ * Id = the quote id: the cart it was written from, so a discount approved for it stays with it.
+ */
+export const SALES_QUOTE_ENTITY = 'sales_quote' as const;
 
 /** The document kind money records name a sale by (money/documents.ts). */
 export const SALES_DOCUMENT_KIND = 'sales.sale' as const;
@@ -44,6 +49,14 @@ export const SALE_SINK_KIND = 'sale' as const;
 export const WARRANTY_SINK_KIND = 'warranty' as const;
 /** What comes before the device code in a sale's number: `J-K7Q-0042`. */
 export const SALE_NUMBER_PREFIX = 'J-' as const;
+/** What comes before the device code in a quote's number: `P-K7Q-0003`. */
+export const QUOTE_NUMBER_PREFIX = 'P-' as const;
+/** How long a quote's prices hold unless its writer picks otherwise. */
+export const DEFAULT_QUOTE_DAYS = 7;
+/** The longest a quote's prices may hold. */
+export const MAX_QUOTE_DAYS = 90;
+/** A quote's note to the buyer. */
+export const MAX_QUOTE_NOTE = 500;
 /**
  * The kinds of store that sell over a counter: shops and a Gudang that sells to outside konter. A
  * pure warehouse has no counter, so a sale written there is refused.
@@ -71,6 +84,8 @@ export const SALES_TABLE = {
   paketVersions: 'sales_paket_versions',
   salePakets: 'sales_sale_pakets',
   openingBons: 'sales_opening_bons',
+  quotes: 'sales_quotes',
+  quoteLines: 'sales_quote_lines',
 } as const;
 
 /** What the server flags in Perlu dicek about sales (sync/sales-conflicts.ts). */
@@ -139,6 +154,13 @@ export const SALES_OP = {
   openingBonRecorded: 'sales.opening_bon_recorded',
   /** An owner cancels a bon from before Bolusi entered by mistake, while nothing is paid on it. */
   openingBonVoided: 'sales.opening_bon_voided',
+  /**
+   * "Penawaran": goods priced for a named customer, the prices held until a date. Written again
+   * under the same number when it changes, while no sale came of it.
+   */
+  quoteWritten: 'sales.quote_issued',
+  /** "Batalkan penawaran": a quote withdrawn; a sale made from it before then keeps its prices. */
+  quoteCancelled: 'sales.quote_cancelled',
 } as const;
 
 export const SALES_PERMISSION = {
