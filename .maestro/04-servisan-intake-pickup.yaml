@@ -125,7 +125,8 @@ tags:
 - runFlow: subflows/take-photo.yaml
 - tapOn:
     id: 'repair.work.after.primary'
-# Pickup: the whole Rp 150.000 in cash, a photo of the phone going home, the customer's signature.
+# Pickup: the whole Rp 150.000 in cash (the amount comes filled in), a photo of the phone going home,
+# the customer's signature, and the checks gone through with the customer.
 - runFlow:
     file: subflows/ticket-action.yaml
     env:
@@ -140,25 +141,6 @@ tags:
     commands:
       - tapOn:
           id: 'repair.handover.pay.line0.method.cash'
-- tapOn:
-    id: 'repair.handover.pay.line0.tendered.field'
-- inputText: '200000'
-- assertVisible:
-    id: 'repair.handover.pay.line0.change'
-    text: '.*50\.000.*'
-# Checks not ticked with the customer need a note; one note covers them.
-- runFlow:
-    when:
-      visible:
-        id: 'repair.handover.checkList'
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: 'repair.handover.note.field'
-          direction: DOWN
-      - tapOn:
-          id: 'repair.handover.note.field'
-      - inputText: 'Dicek bersama pelanggan'
 - scrollUntilVisible:
     element:
       id: 'repair.handover.photo.press'
@@ -186,6 +168,24 @@ tags:
     id: 'signature-save'
 - assertVisible:
     id: 'repair.handover.signature.done'
+# Go through the checks with the customer, ticking each, until nothing holds the handover back
+# (the hint under the button goes).
+- evalScript: ${output.check = 0}
+- repeat:
+    times: 8
+    while:
+      visible:
+        id: 'repair.handover.primaryHint'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'repair.handover.check\.[^.]+\.[^.]+'
+            index: ${output.check}
+          direction: UP
+      - tapOn:
+          id: 'repair.handover.check\.[^.]+\.[^.]+'
+          index: ${output.check}
+      - evalScript: ${output.check = output.check + 1}
 - takeScreenshot:
     path: servisan-05-handover
 - tapOn:
