@@ -45,7 +45,13 @@ import { BUILT_IN_CATEGORY_LISTS, dayStart } from './kas.js';
 import { MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { QrisError, type QrisPort } from './qris.js';
-import { addMonths, dueMonths, type RecurringCost } from './recurring.js';
+import {
+  addMonths,
+  recurringMonthStage,
+  recurringMonthStepRefusal,
+  type RecurringSettled,
+} from './recurring-machine.js';
+import { dueMonths, type RecurringCost } from './recurring.js';
 import type {
   CashCountRow,
   CashDrawer,
@@ -571,17 +577,21 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     { recurringId: 'rc-1', month: monthBefore(2), entryId: null },
     { recurringId: 'rc-2', month: monthBefore(2), entryId: null },
   ];
-  const settledOf = (id: string): ReadonlySet<string> =>
-    new Set(
-      settledMonths
-        .filter(
-          (row) =>
-            row.recurringId === id &&
-            (row.entryId === null ||
-              entries.some((e) => e.id === row.entryId && e.voidedAt === null)),
-        )
-        .map((row) => row.month),
-    );
+  /** How each month of a monthly cost was settled, from what stands (as the query reads it). */
+  const settledOf = (id: string): ReadonlyMap<string, RecurringSettled> => {
+    const months = new Map<string, RecurringSettled>();
+    for (const row of settledMonths) {
+      if (row.recurringId !== id) continue;
+      const how: RecurringSettled | null =
+        row.entryId === null
+          ? 'skipped'
+          : entries.some((e) => e.id === row.entryId && e.voidedAt === null)
+            ? 'recorded'
+            : null;
+      if (how !== null && months.get(row.month) !== 'recorded') months.set(row.month, how);
+    }
+    return months;
+  };
   const page = (rows: unknown[]) => Promise.resolve({ rows, nextCursor: null });
   /** A deposit found missing and settled, as the query reads it: a standing kasbon or loss. */
   const depositSettled = (depositId: string): boolean =>
@@ -936,6 +946,18 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return Promise.resolve({ id });
         }
         case 'skipRecurringMonth': {
+          const cost = recurring.find((row) => row.id === input['id']);
+          const month = String(input['month']);
+          if (cost === undefined) return Promise.reject(new DomainError('ENTITY_NOT_FOUND'));
+          const stage = recurringMonthStage({
+            cost,
+            month,
+            settled: settledOf(cost.id).get(month) ?? null,
+            at: Date.now(),
+          });
+          if (recurringMonthStepRefusal(stage, 'skip') !== null) {
+            return Promise.reject(new DomainError('INVALID_TRANSITION'));
+          }
           settledMonths.push({
             recurringId: String(input['id']),
             month: String(input['month']),

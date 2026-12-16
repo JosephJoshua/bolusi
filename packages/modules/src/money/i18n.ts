@@ -640,6 +640,8 @@ export const MONEY_KEYS = [
   'money.refusal.recurringNotFound',
   'money.refusal.recurringEntryMismatch',
   'money.refusal.recurringSkipOwners',
+  'money.refusal.recurringSettled',
+  'money.refusal.recurringNotDue',
   'money.recurring.title',
   'money.recurring.summary',
   'money.recurring.intro',

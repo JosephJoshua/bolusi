@@ -105,7 +105,9 @@
     "depositOpenedTwice": "A deposit from before Bolusi is already recorded for this customer.",
     "recurringNotFound": "This monthly cost was not found.",
     "recurringEntryMismatch": "The store cost does not match this monthly cost.",
-    "recurringSkipOwners": "Only an owner can skip a month."
+    "recurringSkipOwners": "Only an owner can skip a month.",
+    "recurringSettled": "This month is already recorded or skipped.",
+    "recurringNotDue": "This month is not due yet, or the cost was stopped."
   },
   "method": {
     "cash": "Cash",

@@ -132,6 +132,8 @@ export const MONEY_REFUSALS = defineRefusals(
     'recurringNotFound',
     'recurringEntryMismatch',
     'recurringSkipOwners',
+    'recurringSettled',
+    'recurringNotDue',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.

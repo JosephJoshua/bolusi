@@ -8,6 +8,12 @@ import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
 import { storeMonth } from '@bolusi/schemas';
 
 import { MONEY_APPROVAL_KIND } from '../src/money/index.js';
+import {
+  addMonths,
+  recurringMonthAllows,
+  recurringMonthStage,
+  type RecurringMonthStage,
+} from '../src/money/recurring-machine.js';
 import { dueMonths, type RecurringCost, type RecurringDue } from '../src/money/recurring.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -56,14 +62,44 @@ function cost(over: Partial<RecurringCost> = {}): RecurringCost {
 describe('which months wait', () => {
   test('from the due day, the last two months and this one, unless settled or listed later', () => {
     const months = (c: RecurringCost, settled: string[] = []) =>
-      dueMonths(c, new Set(settled), DEC_10).map((d) => d.month);
+      dueMonths(c, new Map(settled.map((m) => [m, 'recorded' as const])), DEC_10).map(
+        (d) => d.month,
+      );
     expect(months(cost())).toEqual(['2026-10', '2026-11', '2026-12']);
     expect(months(cost({ dueDay: 11 }))).toEqual(['2026-10', '2026-11']);
     expect(months(cost(), ['2026-11'])).toEqual(['2026-10', '2026-12']);
     // Listed on 2026-11-20: November's due day had passed, so only December waits.
     expect(months(cost({ createdAt: Date.UTC(2026, 10, 20) }))).toEqual(['2026-12']);
     expect(months(cost({ active: false }))).toEqual([]);
-    expect(dueMonths(cost(), new Set(), DEC_10)[2]?.dueOn).toBe('2026-12-05');
+    expect(dueMonths(cost(), new Map(), DEC_10)[2]?.dueOn).toBe('2026-12-05');
+  });
+});
+
+describe('a month’s stages', () => {
+  test('a month is due from its due day until recorded or skipped; only a due month is skipped', () => {
+    const stage = (
+      over: Partial<RecurringCost> = {},
+      month = '2026-12',
+      settled: 'recorded' | 'skipped' | null = null,
+    ) => recurringMonthStage({ cost: cost(over), month, settled, at: DEC_10 });
+    expect(stage()).toBe('due');
+    expect(stage({ dueDay: 11 })).toBe('upcoming');
+    expect(stage({}, '2026-12', 'recorded')).toBe('recorded');
+    expect(stage({}, '2026-12', 'skipped')).toBe('skipped');
+    expect(stage({ active: false })).toBe('stopped');
+    expect(stage({}, '2026-09')).toBe('outside');
+    expect(stage({ createdAt: Date.UTC(2026, 11, 8) })).toBe('outside');
+    const stages: readonly RecurringMonthStage[] = [
+      'upcoming',
+      'due',
+      'recorded',
+      'skipped',
+      'stopped',
+      'outside',
+    ];
+    expect(stages.filter((s) => recurringMonthAllows(s, 'skip'))).toEqual(['due']);
+    // Money already paid stands whatever the month's stage.
+    expect(stages.every((s) => recurringMonthAllows(s, 'record'))).toBe(true);
   });
 });
 
@@ -135,7 +171,16 @@ describe('recorded, skipped, cancelled', () => {
     const paid = settledOps.find((op) => (op.payload as { entryId: unknown }).entryId !== null)!;
     const skip = settledOps.find((op) => (op.payload as { entryId: unknown }).entryId === null)!;
     const keepsAccounts = (yes: boolean) => ({ holdsPermission: () => Promise.resolve(yes) });
-    await harness.checkRule(skip, undefined, keepsAccounts(true));
+    // A month already skipped is not skipped again, and a month not yet due is not skipped.
+    await refusedAs(harness.checkRule(skip, undefined, keepsAccounts(true)), 'recurringSettled');
+    await refusedAs(
+      harness.checkRule(
+        { ...skip, payload: { month: addMonths(month, 1), entryId: null } },
+        undefined,
+        keepsAccounts(true),
+      ),
+      'recurringNotDue',
+    );
     await refusedAs(
       harness.checkRule(skip, undefined, keepsAccounts(false)),
       'recurringSkipOwners',
