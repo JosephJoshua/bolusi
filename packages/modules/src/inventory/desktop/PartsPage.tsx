@@ -22,17 +22,10 @@ import {
   LIST_PANE,
   listPaneGrid,
 } from '@bolusi/ui-web';
-import {
-  Barcode,
-  Ellipsis,
-  FileSpreadsheet,
-  Package,
-  Plus,
-  Table2,
-  Tags,
-  TriangleAlert,
-} from 'lucide-react';
+import { Barcode, Ellipsis, FileSpreadsheet, Package, Plus, Table2, Tags } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { StockFigure } from './StockFigure.js';
 
 import {
   refusedMessage,
@@ -48,7 +41,6 @@ import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti } from '../i18n.js';
-import { stockText } from '../labels.js';
 import { canImportOlsera } from '../olsera-import.js';
 import {
   EMPTY_VIEW_KEY,
@@ -716,22 +708,7 @@ function partColumns(
             {ti('inventory.category.service')}
           </span>
         ) : (
-          <span
-            className={
-              row.onHand < 0
-                ? 'tabular text-body font-semibold text-danger'
-                : row.onHand === 0
-                  ? 'tabular text-body text-text-muted'
-                  : 'tabular text-body text-text'
-            }
-            data-testid={`inventory.desk.table.stock.${row.id}`}
-          >
-            {/* Below zero is a mistake to look into: a warning mark, not the colour alone. */}
-            {row.onHand < 0 ? (
-              <TriangleAlert size={14} aria-hidden className="mr-1 inline align-[-2px]" />
-            ) : null}
-            {stockText(row.onHand)}
-          </span>
+          <StockFigure onHand={row.onHand} testId={`inventory.desk.table.stock.${row.id}`} />
         ),
     },
   ];
