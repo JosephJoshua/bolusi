@@ -7,6 +7,9 @@
 // - Goods sold: pieces sold at the counter cost their average when sold.
 // - Counts: a count that finds fewer parts than the book held just before it (`CostFold.counts`, never
 //   what the counting phone expected) is a loss at the average, one that finds more a gain. The first record of a part in the store is where its stock starts, not a gain.
+// - Stock below zero: pieces sold or used before they came in left at the average then; the priced
+//   receipt that brings the stock back up says what they really cost, and the difference counts
+//   (`CostFold.repriced`) on the day it came.
 //
 // Receipts, sends and moves between places change what the store holds, not its profit: parts set
 // aside as Rusak still cost what they cost until a count writes them off or a supplier takes them.
@@ -20,11 +23,19 @@ export interface StockProfit {
   readonly sold: number;
   /** Rupiah: what counts wrote off (negative) or found (positive). */
   readonly counted: number;
+  /** Rupiah: what pieces sold or used below zero cost past (or under) the average they left at. */
+  readonly repriced: number;
   /** Pieces that moved in the days before their part had any cost here: not counted above. */
   readonly unpriced: number;
 }
 
-export const NO_STOCK_PROFIT: StockProfit = { used: 0, sold: 0, counted: 0, unpriced: 0 };
+export const NO_STOCK_PROFIT: StockProfit = {
+  used: 0,
+  sold: 0,
+  counted: 0,
+  repriced: 0,
+  unpriced: 0,
+};
 
 function byTime(a: CostMovement, b: CostMovement): number {
   return a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at;
@@ -33,7 +44,7 @@ function byTime(a: CostMovement, b: CostMovement): number {
 /** One priced movement as counted: its line and its rupiah (negative a cost or loss). */
 export type StockProfitEach = (
   movement: CostMovement,
-  line: 'used' | 'sold' | 'counted',
+  line: 'used' | 'sold' | 'counted' | 'repriced',
   amount: number,
 ) => void;
 
@@ -51,9 +62,16 @@ export function stockProfitOfItem(
   let used = 0;
   let sold = 0;
   let counted = 0;
+  let repriced = 0;
   let unpriced = 0;
   for (const movement of movements) {
     if (movement.at < range.fromMs || movement.at >= range.beforeMs) continue;
+    const priced = fold.repriced.get(movement.id);
+    if (priced !== undefined) {
+      repriced += priced;
+      each?.(movement, 'repriced', priced);
+      continue;
+    }
     const isUse =
       (movement.kind === 'taken' || movement.kind === 'put_back') &&
       movement.useKind !== null &&
@@ -74,5 +92,5 @@ export function stockProfitOfItem(
       each?.(movement, line, amount);
     }
   }
-  return { used, sold, counted, unpriced };
+  return { used, sold, counted, repriced, unpriced };
 }

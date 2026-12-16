@@ -19,6 +19,7 @@
 //
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
 import { appendFileSync } from 'node:fs';
+import { HARNESS_XENDIT_KEY } from '@bolusi/harness';
 import { abilitiesOf, permissionsFor } from '@bolusi/modules';
 import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
@@ -36,6 +37,7 @@ import {
   signIn,
   switchTo,
   until,
+  uuidv7,
   waitForPeople,
   type Device,
   type Row,
@@ -45,6 +47,7 @@ import {
 // phone; production's per-device caps would put them in a minute's backoff. The books are what
 // this checks, not the caps (those have their own tests).
 const rig = new JourneyRig({
+  qris: true,
   deviceRateLimits: {
     perRoutePerMinute: 6_000,
     realtimePerMinute: 600,
@@ -226,6 +229,14 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     name: 'BRI Wamena',
   })) as { accountId: string };
   const bank = `account:${bankId}`;
+  // QRIS through Xendit: the customer pays the QR, and the money lands in this account.
+  const { accountId: qrisId } = (await ownerAt('money')('saveAccount', {
+    kind: 'qris',
+    name: 'QRIS Toko',
+  })) as { accountId: string };
+  const qrisAccount = `account:${qrisId}`;
+  await settle(counter);
+  await counter.call('money.qris.connect', owner, qrisId, HARNESS_XENDIT_KEY);
   const customers: string[] = [];
   for (const [name, phone] of [
     ['Yakobus Mandowen', '0813-4455-6677'],
@@ -311,6 +322,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   // ── The walk's own account of what should be where ─────────────────────────────────────────
   let cash = 0;
   let inBank = 0;
+  let inQris = 0;
   const deposits = new Map<string, number>();
   const sales: Sale[] = [];
   const tickets: Ticket[] = [];
@@ -462,6 +474,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     (await read(counter, 'money', 'documentMoney', document))[0]!;
   const credit = (account: string, amount: number) => {
     if (account === 'cash') cash += amount;
+    else if (account === qrisAccount) inQris += amount;
     else inBank += amount;
   };
   const photos = async (device: Device) => {
@@ -694,7 +707,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     },
     {
       name: 'return part of a sale',
-      weight: 3,
+      weight: 4,
       async run() {
         const open = sales.filter(
           (sale) =>
@@ -720,7 +733,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     },
     {
       name: 'cancel a sale',
-      weight: 1,
+      weight: 2,
       async run() {
         const open = sales.filter(
           (sale) => !sale.cancelled && !sale.counted && sale.back.size === 0,
@@ -1559,6 +1572,126 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
     },
     {
+      name: 'sell by QRIS',
+      weight: 3,
+      async run() {
+        const lines = new Map<string, number>();
+        for (let n = rnd.int(1, 3); n > 0; n -= 1) {
+          const item = rnd.pick(saleItems);
+          if ((stock.get(item.id) ?? 0) - (lines.get(item.id) ?? 0) < 1) continue;
+          lines.set(item.id, (lines.get(item.id) ?? 0) + 1);
+        }
+        if (lines.size === 0) return false;
+        const cart = [...lines].map(([itemId, qty]) => ({ itemId, qty }));
+        await asCashier();
+        // A QR is made by the server: the counter is online for it.
+        if (!counterOnline) {
+          await counter.setOnline(true);
+          counterOnline = true;
+        }
+        await settle(counter);
+        const checkoutId = uuidv7();
+        const opened = (await kasir('sales')('openCheckout', {
+          checkoutId,
+          customerId: null,
+          lines: cart,
+          discount: null,
+          pakets: [],
+        })) as { saleNumber: string; total: number };
+        await settle(counter);
+        const charge = await counter.call<{ id: string; status: string }>(
+          'money.qris.createCharge',
+          cashier,
+          {
+            id: uuidv7(),
+            accountId: qrisId,
+            document: { kind: 'sales.sale', id: checkoutId, label: opened.saleNumber },
+            amount: opened.total,
+          },
+        );
+        // The customer pays the QR (Xendit's test mode, which only an owner may ask for: from
+        // their phone); the counter sees it paid and its payment syncs in.
+        await openApproval(ownerPhone);
+        await ownerPhone.call('money.qris.simulate', owner, charge.id);
+        await until(
+          async () =>
+            (await counter.call<{ status: string }>('money.qris.charge', cashier, charge.id))
+              .status,
+          (status) => status === 'paid',
+          'the QR to be paid',
+        );
+        await until(
+          async () => {
+            await settle(counter);
+            return Number((await moneyOf({ kind: 'sales.sale', id: checkoutId }))?.['paid'] ?? 0);
+          },
+          (paid) => paid === opened.total,
+          "the QR's payment to reach the counter",
+        );
+        const sold = (await kasir('sales')('recordSale', {
+          customerId: null,
+          lines: cart,
+          checkoutId,
+          payments: [],
+        })) as { saleId: string; saleNumber: string; total: number };
+        if (sold.total !== opened.total) {
+          surprises.push(`QRIS sale total ${String(sold.total)} != ${String(opened.total)}`);
+        }
+        for (const [id, qty] of lines) stock.set(id, stock.get(id)! - qty);
+        inQris += opened.total;
+        sales.push({
+          id: sold.saleId,
+          number: sold.saleNumber,
+          account: qrisAccount,
+          lines: cart,
+          back: new Map(),
+          cancelled: false,
+          counted: false,
+          customerId: null,
+          bon: 0,
+          paidBack: [],
+        });
+        note(`  ${sold.saleNumber} ${String(opened.total)} by QRIS`);
+        return true;
+      },
+    },
+    {
+      name: 'busy hour',
+      weight: 1,
+      async run() {
+        // A rush at the counter: many small cash sales back to back, online or not.
+        await asCashier();
+        let rung = 0;
+        for (let n = rnd.int(10, 30); n > 0; n -= 1) {
+          const item = rnd.pick(saleItems);
+          if ((stock.get(item.id) ?? 0) < 1) continue;
+          const sold = (await kasir('sales')('recordSale', {
+            customerId: null,
+            lines: [{ itemId: item.id, qty: 1 }],
+            payments: [{ account: 'cash', amount: item.price, tendered: item.price }],
+          })) as { saleId: string; saleNumber: string };
+          stock.set(item.id, stock.get(item.id)! - 1);
+          cash += item.price;
+          sales.push({
+            id: sold.saleId,
+            number: sold.saleNumber,
+            account: 'cash',
+            lines: [{ itemId: item.id, qty: 1 }],
+            back: new Map(),
+            cancelled: false,
+            counted: false,
+            customerId: null,
+            bon: 0,
+            paidBack: [],
+          });
+          rung += 1;
+        }
+        if (rung === 0) return false;
+        note(`  ${String(rung)} quick sales${counterOnline ? '' : ' offline'}`);
+        return true;
+      },
+    },
+    {
       name: 'network',
       weight: 2,
       async run() {
@@ -1673,15 +1806,20 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     WHERE tenant_id = ${lane.tenantId} GROUP BY entry_id HAVING sum(debit - credit) <> 0
   `.execute(db);
   expect(unbalanced.rows, why).toEqual([]);
-  const held = await sql<{ cash: string | null; bank: string | null }>`
+  const held = await sql<{ cash: string | null; bank: string | null; qris: string | null }>`
     SELECT sum(debit - credit) FILTER (WHERE account = 'cash')::text AS cash,
-           sum(debit - credit) FILTER (WHERE account = ${bank})::text AS bank
+           sum(debit - credit) FILTER (WHERE account = ${bank})::text AS bank,
+           sum(debit - credit) FILTER (WHERE account = ${qrisAccount})::text AS qris
     FROM ${lines} l WHERE tenant_id = ${lane.tenantId}
   `.execute(db);
   expect(
-    { cash: Number(held.rows[0]!.cash ?? 0), bank: Number(held.rows[0]!.bank ?? 0) },
+    {
+      cash: Number(held.rows[0]!.cash ?? 0),
+      bank: Number(held.rows[0]!.bank ?? 0),
+      qris: Number(held.rows[0]!.qris ?? 0),
+    },
     why,
-  ).toEqual({ cash, bank: inBank });
+  ).toEqual({ cash, bank: inBank, qris: inQris });
   // As the stock reads it: the latest count of each store's shelf, then every movement after it.
   const shelfOf = async (storeId: string) =>
     Object.fromEntries(
@@ -1790,8 +1928,12 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const toGudang = flows['flow.gudang'] ?? 0;
   const ownerFlows = (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0) + toGudang;
   const breakdown = JSON.stringify({ profit: rowsOf(profit), assets, debts, flows }, null, 1);
-  expect(
+  // Neraca moves by exactly Laba rugi and the owner's money: for the business as one, and for the
+  // store and the Gudang each on its own. All three are read before any is judged, so a gap shows
+  // where it sits.
+  const books: { who: string; equity: number; fromProfit: number; breakdown: string }[] = [
     {
+      who: 'all',
       equity,
       fromProfit:
         netProfit +
@@ -1800,9 +1942,46 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         openingStock +
         gudangOpening +
         openingBooks,
+      breakdown,
     },
-    `${why}\n${breakdown}`,
-  ).toEqual({ equity, fromProfit: equity });
+  ];
+  // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
+  // by its harga kirim margins and losses, less what it was paid (the owner's).
+  for (const [who, storeId, opening, fromOwner] of [
+    ['store', lane.storeId, openingStock + openingBooks, null],
+    ['gudang', gudangId, gudangOpening, toGudang],
+  ] as const) {
+    const own = await report('balance', storeId);
+    const ownEquity = own.find((table) => table.id === 'equity')!.total!.cells[0]!.value;
+    const ownProfitTable = (await report('profit', storeId)).find((table) => table.id === 'profit');
+    const ownProfit = ownProfitTable?.total?.cells[0]?.value ?? 0;
+    const ownFlows = rowsOf((await report('cashflow', storeId))[0]);
+    const moved =
+      fromOwner ??
+      (ownFlows['flow.ownerIn'] ?? 0) +
+        (ownFlows['flow.ownerOut'] ?? 0) +
+        (ownFlows['flow.started'] ?? 0);
+    books.push({
+      who,
+      equity: ownEquity,
+      fromProfit: ownProfit + moved + opening,
+      breakdown: JSON.stringify(
+        {
+          assets: rowsOf(own.find((table) => table.id === 'assets')),
+          debts: rowsOf(own.find((table) => table.id === 'debts')),
+          profit: rowsOf(ownProfitTable),
+          ownFlows,
+        },
+        null,
+        1,
+      ),
+    });
+  }
+  const off = books.filter((book) => book.equity !== book.fromProfit);
+  expect(
+    off.map(({ who, equity: at, fromProfit }) => ({ who, equity: at, fromProfit })),
+    `${why}\n${books.map((book) => `${book.who}: ${book.breakdown}`).join('\n')}`,
+  ).toEqual([]);
   // As one business, the store and its Gudang owe each other nothing.
   expect({ owed: assets['asset.gudang'] ?? 0, owes: debts['debt.gudang'] ?? 0 }, breakdown).toEqual(
     {
@@ -1810,39 +1989,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       owes: 0,
     },
   );
-  // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
-  // by its harga kirim margins and losses, less what it was paid (the owner's).
-  for (const [storeId, opening, fromOwner] of [
-    [lane.storeId, openingStock + openingBooks, null],
-    [gudangId, gudangOpening, toGudang],
-  ] as const) {
-    const own = await report('balance', storeId);
-    const ownEquity = own.find((table) => table.id === 'equity')!.total!.cells[0]!.value;
-    const ownProfit =
-      (await report('profit', storeId)).find((table) => table.id === 'profit')?.total?.cells[0]
-        ?.value ?? 0;
-    const ownFlows = rowsOf((await report('cashflow', storeId))[0]);
-    const moved =
-      fromOwner ??
-      (ownFlows['flow.ownerIn'] ?? 0) +
-        (ownFlows['flow.ownerOut'] ?? 0) +
-        (ownFlows['flow.started'] ?? 0);
-    const ownBreakdown = JSON.stringify(
-      { storeId, assets: rowsOf(own.find((table) => table.id === 'assets')), ownProfit, ownFlows },
-      null,
-      1,
-    );
-    expect(
-      { equity: ownEquity, fromProfit: ownProfit + moved + opening },
-      `${why}\n${ownBreakdown}`,
-    ).toEqual({
-      equity: ownEquity,
-      fromProfit: ownEquity,
-    });
-  }
   // Arus kas ends at the money Neraca holds, and that is the drawer and the bank.
   expect(flowTable.total?.cells[0]?.value, breakdown).toBe(assets['asset.money']);
-  expect(assets['asset.money'], breakdown).toBe(cash + inBank);
+  expect(assets['asset.money'], breakdown).toBe(cash + inBank + inQris);
   // What customers still owe on bon, and what they left with the store.
   let bonLeft = 0;
   for (const sale of sales) {
