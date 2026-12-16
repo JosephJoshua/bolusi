@@ -640,6 +640,7 @@ export interface MoneyEntries {
   documentKind: string | null;
   documentLabel: string | null;
   drawer: string | null;
+  expectedSeen: Int8 | null;
   firstCounted: Int8 | null;
   id: string;
   kind: string;

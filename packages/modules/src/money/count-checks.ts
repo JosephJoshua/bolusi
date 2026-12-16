@@ -14,6 +14,8 @@ export interface OpenCheckFacts {
   readonly checkedCount: string | null;
   /** Counted less the book just before it. */
   readonly difference: number;
+  /** Counted less the book as the counting device had it; null for a count saved before v4. */
+  readonly seenDifference: number | null;
   /** An owner's adjustment settled it. */
   readonly settled: boolean;
 }
@@ -25,8 +27,8 @@ export interface NextCounter {
 }
 
 /**
- * Whether a count is a blind check still open for `next`: saved when it was checked, off, not
- * settled, and nothing after it yet, with nothing said about it or counted by `next` themselves
+ * Whether a count is a blind check still open for `next`: saved when it was checked, off as its
+ * counter saw it and still off (a change synced later can move it, unseen), not settled, and nothing after it yet, with nothing said about it or counted by `next` themselves
  * counting blind (whatever its note: having seen the drawer's figure, their next count follows it).
  * The count saved next on that store day names it (`checkedCount`), so counting again never hides
  * its figure. A count that names a check, or keeps a first figure, is the follow-up, not a check.
@@ -38,6 +40,7 @@ export function isOpenCheck(count: OpenCheckFacts, at: number, next: NextCounter
     count.firstCounted === null &&
     count.checkedCount === null &&
     count.difference !== 0 &&
+    count.seenDifference !== 0 &&
     !count.settled
   );
 }

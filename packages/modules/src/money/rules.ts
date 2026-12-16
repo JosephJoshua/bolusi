@@ -436,7 +436,16 @@ async function latestCount(
 ): Promise<LatestCount | null> {
   const row = await db
     .selectFrom('moneyEntries')
-    .select(['id', 'amount', 'reason', 'createdAt', 'createdBy', 'firstCounted', 'relatedEntryId'])
+    .select([
+      'id',
+      'amount',
+      'reason',
+      'createdAt',
+      'createdBy',
+      'firstCounted',
+      'relatedEntryId',
+      'expectedSeen',
+    ])
     .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_counted')
     .where((eb) =>
@@ -468,6 +477,7 @@ async function latestCount(
     firstCounted: row.firstCounted === null ? null : Number(row.firstCounted),
     checkedCount: row.relatedEntryId,
     difference: counted - (await countExpected(db, storeId, drawer, { id: row.id, createdAt })),
+    seenDifference: row.expectedSeen === null ? null : counted - Number(row.expectedSeen),
     settled: settled !== undefined,
   };
 }

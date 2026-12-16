@@ -93,7 +93,16 @@ export function useCashCount(onDone: () => void, now: () => number) {
     readonly note: string;
     readonly checkedCount: string | null;
     readonly firstCounted: number | null;
-  }) => runner.run(() => runtime.run('countCash', { ...count, drawer: cash.ref }));
+  }) =>
+    runner.run(() =>
+      runtime.run('countCash', {
+        ...count,
+        drawer: cash.ref,
+        // What this device showed the count against, so a change synced later that moves its
+        // difference does not leave a check open that the counter never saw off.
+        expectedSeen: drawer.status === 'ready' ? drawer.data.expected : null,
+      }),
+    );
   const submit = (): void => {
     if (amount === null) return;
     if (view.next === 'check') {

@@ -457,14 +457,19 @@ async function expectedMismatch(h: RepairHarness, drawer: string): Promise<strin
  */
 async function countBlind(h: RepairHarness, drawer: string, counted: number): Promise<void> {
   const kasir = h.cashierId;
-  await h.money('countCash', { counted, drawer, note: '' }, kasir);
+  const expectedSeen = await drawerBook(h, drawer);
+  await h.money('countCash', { counted, drawer, note: '', expectedSeen }, kasir);
   const row = (await h.moneyQuery('cashDrawer', { drawer, counts: 1 }, kasir)).rows[0] as
     { counts: CashCountRow[] } | undefined;
   const form = resumeCount(row?.counts ?? [], h.now(), { userId: kasir, blind: true });
   if (form === null) return;
   const follows = countToSave(form, counted, 'Sudah dihitung ulang');
   if (follows === null) return;
-  await h.money('countCash', { counted, drawer, note: 'Sudah dihitung ulang', ...follows }, kasir);
+  await h.money(
+    'countCash',
+    { counted, drawer, note: 'Sudah dihitung ulang', expectedSeen, ...follows },
+    kasir,
+  );
 }
 
 /** Settle the latest count of a drawer this phone holds, by the difference it shows. */
