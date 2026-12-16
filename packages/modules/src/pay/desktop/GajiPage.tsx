@@ -508,9 +508,17 @@ function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[
                 className="flex justify-end"
                 data-testid={`pay.desk.table.toPay.${row.person.id}`}
               >
-                <span className="tabular whitespace-nowrap text-body font-semibold text-text">
-                  {takeHome(row) === null ? '–' : formatMoney(takeHome(row)!)}
-                </span>
+                {takeHome(row) === null && row.terms !== null && row.kasbon === null ? (
+                  // Who does not see kasbon cannot know the installment that comes off it: the
+                  // figure shows once the month is paid.
+                  <span className="whitespace-nowrap text-body text-text-muted">
+                    {tpay('pay.person.unpaid')}
+                  </span>
+                ) : (
+                  <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                    {takeHome(row) === null ? '–' : formatMoney(takeHome(row)!)}
+                  </span>
+                )}
               </span>
             ),
           },
