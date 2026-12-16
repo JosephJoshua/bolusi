@@ -61,7 +61,7 @@ describe('setting damaged parts aside', () => {
     const lcd = await lcdWith(h, 5);
     await h.runInventory(
       'moveToRusak',
-      { itemId: lcd, qty: 2, note: 'Layar bergaris' },
+      { itemId: lcd, qty: 2, note: 'Layar bergaris', cause: 'store' },
       h.storeOwnerId,
     );
     let row = await part(h, lcd);
@@ -83,11 +83,19 @@ describe('setting damaged parts aside', () => {
     const h = await harness(7402);
     const lcd = await lcdWith(h, 5);
     await expectCode(
-      h.runInventory('moveToRusak', { itemId: lcd, qty: 1, note: ' ' }, h.storeOwnerId),
+      h.runInventory(
+        'moveToRusak',
+        { itemId: lcd, qty: 1, note: ' ', cause: 'store' },
+        h.storeOwnerId,
+      ),
       'VALIDATION_FAILED',
     );
     await expectCode(
-      h.runInventory('moveToRusak', { itemId: lcd, qty: 1, note: 'Pecah' }, h.technicianId),
+      h.runInventory(
+        'moveToRusak',
+        { itemId: lcd, qty: 1, note: 'Pecah', cause: 'store' },
+        h.technicianId,
+      ),
       'PERMISSION_DENIED',
     );
   });
@@ -96,7 +104,11 @@ describe('setting damaged parts aside', () => {
     const h = await harness(7406);
     const lcd = await lcdWith(h, 2);
     const refused = await h
-      .runInventory('moveToRusak', { itemId: lcd, qty: 20, note: 'Pecah' }, h.storeOwnerId)
+      .runInventory(
+        'moveToRusak',
+        { itemId: lcd, qty: 20, note: 'Pecah', cause: 'store' },
+        h.storeOwnerId,
+      )
       .then(
         () => new Error('expected a refusal'),
         (e: unknown) => e,
@@ -104,7 +116,11 @@ describe('setting damaged parts aside', () => {
     expect(refusalKeyOf(refused)).toBe('inventory.refusal.moreThanInStock');
     expect([(await part(h, lcd)).onHand, (await part(h, lcd)).rusak]).toEqual([2, 0]);
 
-    await h.runInventory('moveToRusak', { itemId: lcd, qty: 2, note: 'Pecah' }, h.storeOwnerId);
+    await h.runInventory(
+      'moveToRusak',
+      { itemId: lcd, qty: 2, note: 'Pecah', cause: 'store' },
+      h.storeOwnerId,
+    );
     expect([(await part(h, lcd)).onHand, (await part(h, lcd)).rusak]).toEqual([0, 2]);
     // A device that skipped the check sends 20 more, as the server judges the push.
     const moved = (await h.ownOps()).at(-1)!;
@@ -133,7 +149,7 @@ describe('setting damaged parts aside', () => {
     await h.runInventory('takePart', { itemId: lcd, qty: 2, use }, h.technicianId);
     await h.runInventory(
       'putBackPart',
-      { itemId: lcd, qty: 1, use, rusak: true, note: 'Layar bergaris' },
+      { itemId: lcd, qty: 1, use, rusak: true, cause: 'store', note: 'Layar bergaris' },
       h.technicianId,
     );
     await h.runInventory('putBackPart', { itemId: lcd, qty: 1, use }, h.technicianId);
@@ -148,7 +164,7 @@ describe('setting damaged parts aside', () => {
     await expectCode(
       h.runInventory(
         'putBackPart',
-        { itemId: lcd, qty: 1, use, rusak: true, note: 'x' },
+        { itemId: lcd, qty: 1, use, rusak: true, cause: 'store', note: 'x' },
         h.technicianId,
       ),
       'VALIDATION_FAILED',
@@ -166,7 +182,11 @@ describe('setting damaged parts aside', () => {
     const use = { kind: 'repair_ticket' as const, id: ticketId, label: ticketNumber };
     await h.runInventory('takePart', { itemId: lcd, qty: 3, use }, h.technicianId);
     const err = await h
-      .runInventory('putBackPart', { itemId: lcd, qty: 1, use, rusak: true }, h.technicianId)
+      .runInventory(
+        'putBackPart',
+        { itemId: lcd, qty: 1, use, rusak: true, cause: 'store' },
+        h.technicianId,
+      )
       .catch((e: unknown) => e);
     expect(refusalKeyOf(err)).toBe('inventory.refusal.rusakNeedsProof');
     // A blank note is no note.
@@ -175,7 +195,7 @@ describe('setting damaged parts aside', () => {
         await h
           .runInventory(
             'putBackPart',
-            { itemId: lcd, qty: 1, use, rusak: true, note: '   ' },
+            { itemId: lcd, qty: 1, use, rusak: true, cause: 'store', note: '   ' },
             h.technicianId,
           )
           .catch((e: unknown) => e),
@@ -184,12 +204,12 @@ describe('setting damaged parts aside', () => {
     const photo = h.photo(2);
     const { movementId } = (await h.runInventory(
       'putBackPart',
-      { itemId: lcd, qty: 1, use, rusak: true, photo },
+      { itemId: lcd, qty: 1, use, rusak: true, cause: 'store', photo },
       h.technicianId,
     )) as { movementId: string };
     await h.runInventory(
       'putBackPart',
-      { itemId: lcd, qty: 1, use, rusak: true, note: 'Konektor patah' },
+      { itemId: lcd, qty: 1, use, rusak: true, cause: 'store', note: 'Konektor patah' },
       h.technicianId,
     );
     // Put back good, it needs neither.
@@ -215,7 +235,11 @@ describe('bringing parts back from Rusak', () => {
   test('an owner may, up to what is in Rusak; staff may not', async () => {
     const h = await harness(7404);
     const lcd = await lcdWith(h, 5);
-    await h.runInventory('moveToRusak', { itemId: lcd, qty: 2, note: 'Retak' }, h.storeOwnerId);
+    await h.runInventory(
+      'moveToRusak',
+      { itemId: lcd, qty: 2, note: 'Retak', cause: 'store' },
+      h.storeOwnerId,
+    );
     expect(h.hasPermission(h.managerId, 'inventory.restore_rusak')).toBe(false);
     await expectCode(
       h.runInventory('moveFromRusak', { itemId: lcd, qty: 1, note: 'Masih bagus' }, h.managerId),
@@ -241,7 +265,11 @@ describe('bringing parts back from Rusak', () => {
   test('the server refuses more out of Rusak than it held then, whatever the device checked', async () => {
     const h = await harness(7405);
     const lcd = await lcdWith(h, 5);
-    await h.runInventory('moveToRusak', { itemId: lcd, qty: 2, note: 'Retak' }, h.storeOwnerId);
+    await h.runInventory(
+      'moveToRusak',
+      { itemId: lcd, qty: 2, note: 'Retak', cause: 'store' },
+      h.storeOwnerId,
+    );
     await h.runInventory('moveFromRusak', { itemId: lcd, qty: 2, note: 'Bagus' }, h.storeOwnerId);
     const back = (await h.ownOps()).at(-1)!;
     // A device that skipped the check sends 20 out of a Rusak that held 2 when it moved them.

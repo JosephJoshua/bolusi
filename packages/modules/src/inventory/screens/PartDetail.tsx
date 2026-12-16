@@ -48,6 +48,8 @@ import { packLine } from '../item-pack-form.js';
 import { PartCost } from './PartCost.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
 import { ProductOptions } from './ProductOptions.js';
+import { useSetsItemWarranty } from '../../purchasing/claims/item-warranty.js';
+import { SupplierWarrantyRow, SupplierWarrantySheet } from './SupplierWarranty.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import type { PriceEdit } from '../../sales/item-prices.js';
@@ -115,6 +117,10 @@ export function PartDetail({
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [editingMinimum, setEditingMinimum] = useState(false);
   const [editingPack, setEditingPack] = useState(false);
+  const setsWarranty = useSetsItemWarranty();
+  const [editingWarranty, setEditingWarranty] = useState<{ readonly days: number | null } | null>(
+    null,
+  );
   const minimumQuery = useItemMinimum(itemId);
   const minimum = minimumQuery.status === 'ready' ? minimumQuery.data : null;
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -197,6 +203,18 @@ export function PartDetail({
             }}
             onClose={() => setEditingMinimum(false)}
             testID={`${testID}.minimumSheet`}
+          />
+        ) : editingWarranty !== null && part !== undefined ? (
+          <SupplierWarrantySheet
+            itemId={part.id}
+            name={part.name}
+            days={editingWarranty.days}
+            onDone={() => {
+              setEditingWarranty(null);
+              setDone('inventory.supplierWarranty.saved');
+            }}
+            onClose={() => setEditingWarranty(null)}
+            testID={`${testID}.supplierWarrantySheet`}
           />
         ) : editingPack && part !== undefined ? (
           <ItemPackSheet
@@ -318,6 +336,14 @@ export function PartDetail({
                       <Text style={styles.minimumSource}>{ti('inventory.pack.label')}</Text>
                     </View>
                   </InlineAction>
+                  {setsWarranty ? (
+                    <SupplierWarrantyRow
+                      itemId={row.id}
+                      editable={!row.archived}
+                      onEdit={(days) => setEditingWarranty({ days })}
+                      testID={`${testID}.supplierWarranty`}
+                    />
+                  ) : null}
                   {below || low || row.archived ? (
                     <View style={styles.chips}>
                       {below ? (

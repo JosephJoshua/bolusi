@@ -30,6 +30,7 @@ import { dayStart } from '../../money/kas.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ta } from '../../approvals/i18n.js';
 import { ti } from '../../inventory/i18n.js';
+import { RusakCausePicker } from '../../inventory/screens/RusakCausePicker.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
   FlowScreen,
@@ -760,6 +761,15 @@ function ReturnSaleStep({
                       testID={`${testID}.line.${line.itemId}.damaged`}
                     />
                   ) : null}
+                  {line.qty > 0 && line.damaged ? (
+                    <View style={styles.cause}>
+                      <RusakCausePicker
+                        value={line.cause}
+                        onChange={(cause) => sale.setCause(line.itemId, cause)}
+                        testID={`${testID}.line.${line.itemId}.cause`}
+                      />
+                    </View>
+                  ) : null}
                 </View>
               ))}
         </Rows>
@@ -822,6 +832,9 @@ function returnHint(sale: Pick<SaleReturn, 'lines' | 'reason'>): string {
   const picked = sale.lines.some((line) => line.qty > 0);
   const reasoned = sale.reason.trim() !== '';
   if (picked && !reasoned) return tsales('sales.return.reasonOnlyHint');
+  if (picked && sale.lines.some((line) => line.qty > 0 && line.damaged && line.cause === null)) {
+    return ti('inventory.rusak.causeHint');
+  }
   if (!picked && reasoned) return tsales('sales.return.pickHint');
   return tsales('sales.return.reasonHint');
 }
@@ -886,7 +899,11 @@ function ClaimStep({
       primaryLabel={tsales('sales.claim.primary')}
       onPrimary={() => claim.run(onBack)}
       primaryDisabled={!claim.ready}
-      primaryHint={tsales('sales.claim.reasonHint')}
+      primaryHint={
+        chosen !== null && claim.reason.trim() !== '' && claim.cause === null
+          ? ti('inventory.rusak.causeHint')
+          : tsales('sales.claim.reasonHint')
+      }
       busy={claim.runner.busy}
       errorCode={claim.runner.errorCode}
       onClearError={claim.runner.clearError}
@@ -922,6 +939,15 @@ function ClaimStep({
           />
         </View>
       ) : null}
+      {chosen === null ? null : (
+        <View style={styles.reason}>
+          <RusakCausePicker
+            value={claim.cause}
+            onChange={claim.setCause}
+            testID={`${testID}.cause`}
+          />
+        </View>
+      )}
       <View style={styles.reason}>
         <TextInput
           label={tsales('sales.claim.reason')}
@@ -1098,6 +1124,7 @@ const styles = StyleSheet.create({
   customer: { marginTop: space.md },
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
+  cause: { marginTop: space.sm, marginBottom: space.md },
   banner: { marginBottom: space.md },
   saleActions: {
     marginTop: space['2xl'],

@@ -1468,6 +1468,8 @@ export const REPAIR_KEYS = [
   'repair.check.found',
   'repair.everywhere.tickets',
   'repair.everywhere.customers',
+  'repair.attention.claimSoon.title',
+  'repair.attention.unanswered.title',
 ] as const;
 
 export type RepairKey = (typeof REPAIR_KEYS)[number];

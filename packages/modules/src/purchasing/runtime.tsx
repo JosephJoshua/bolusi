@@ -56,6 +56,8 @@ export function PurchasingRuntimeProvider({
 }
 
 export const usePurchasingRuntime = PurchasingRuntimeContext.useRuntime;
+/** The purchasing runtime where the app wires Belanja beside this screen; null elsewhere. */
+export const useOptionalPurchasingRuntime = PurchasingRuntimeContext.useOptionalRuntime;
 
 /** A purchasing read kept live across local and pulled changes (04 §7). */
 export function usePurchasingQuery<TData>(

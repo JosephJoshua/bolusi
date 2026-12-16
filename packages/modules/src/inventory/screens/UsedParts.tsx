@@ -56,6 +56,7 @@ import {
 } from '../take-part.js';
 
 import { PartChoice, stockLabel } from './PartChoice.js';
+import { RusakCausePicker } from './RusakCausePicker.js';
 
 export type { PartUse };
 
@@ -493,6 +494,11 @@ export function PutBackStep({
       </Text>
       {condition === 'rusak' ? (
         <View style={styles.proof}>
+          <RusakCausePicker
+            value={back.cause}
+            onChange={back.setCause}
+            testID={`${testID}.cause`}
+          />
           <TextInput
             label={ti('inventory.use.rusakNote')}
             placeholder={ti('inventory.use.rusakNotePlaceholder')}
