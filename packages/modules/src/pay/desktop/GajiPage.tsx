@@ -406,8 +406,15 @@ function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[
             meta: { track: 'minmax(140px, 1fr)', align: 'end', fold: 2 },
             cell: ({ row: { original: row } }) => {
               const figures = rowFigures(row);
+              // Whoever sets salaries reads the next step here; the row opens the person's pane.
               return figures === null ? (
-                <span className="text-body text-text-muted">{tpay('pay.board.noTerms')}</span>
+                can.manage ? (
+                  <span className="text-body font-semibold text-primary">
+                    {tpay('pay.person.setTerms')}
+                  </span>
+                ) : (
+                  <span className="text-body text-text-muted">{tpay('pay.board.noTerms')}</span>
+                )
               ) : (
                 money(figures.salary)
               );
@@ -820,7 +827,7 @@ function Summary({
     <Section
       title={tpay(own && paid === null ? 'pay.person.ownMonth' : 'pay.person.month', { month })}
       action={
-        onTerms === undefined ? undefined : (
+        onTerms === undefined || figures === null ? undefined : (
           <Button
             label={tpay('pay.person.setTerms')}
             variant="text"
@@ -833,9 +840,19 @@ function Summary({
       testId={`${testId}.summary`}
     >
       {figures === null ? (
-        <p className="text-body text-text-muted" data-testid={`${testId}.salary`}>
-          {tpay('pay.board.noTerms')}
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-body text-text-muted" data-testid={`${testId}.salary`}>
+            {tpay('pay.board.noTerms')}
+          </p>
+          {onTerms === undefined ? null : (
+            <Button
+              label={tpay('pay.person.setTerms')}
+              variant="primary"
+              onClick={onTerms}
+              data-testid={`${testId}.setTerms`}
+            />
+          )}
+        </div>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">

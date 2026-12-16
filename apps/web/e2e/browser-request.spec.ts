@@ -115,7 +115,7 @@ test('the owner sees the web sign-in under Karyawan', async () => {
   await shot(ownerPage, 'request-6-password');
 });
 
-test('the owner’s browser knows the Manajer has a PIN', async () => {
+test('the owner’s browser knows the Manajer’s PIN and name', async () => {
   // The password dialog and the staff dialog from the step before close first.
   await ownerPage.keyboard.press('Escape');
   await expect(ownerPage.getByTestId('desktop.staff.web')).toHaveCount(0);
@@ -130,6 +130,15 @@ test('the owner’s browser knows the Manajer has a PIN', async () => {
   await expect(row.getByRole('button', { name: 'Buat PIN baru' })).toBeVisible();
   await expect(row).not.toContainText('Belum ada PIN');
   await shot(ownerPage, 'request-8-pins');
+  // Gaji names the person whose pane is open, though only the owner signs in here.
+  const nav = ownerPage.getByRole('navigation', { name: 'Menu utama' });
+  await nav.getByRole('button', { name: 'Gaji', exact: true }).click();
+  await ownerPage.getByText(manager.name, { exact: true }).first().click();
+  await expect(
+    ownerPage.getByTestId('pay.desk.person').getByRole('heading', { level: 2 }).first(),
+  ).toHaveText(manager.name);
+  await expect(ownerPage.getByTestId('pay.desk.person.setTerms')).toBeVisible();
+  await shot(ownerPage, 'request-9-gaji');
 });
 
 test('the owner and the Manajer chat between their browsers', async () => {

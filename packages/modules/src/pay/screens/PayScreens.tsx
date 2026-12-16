@@ -328,7 +328,7 @@ function MonthSummary({
       first
       title={tpay(own && paid === null ? 'pay.person.ownMonth' : 'pay.person.month', { month })}
       action={
-        onTerms === undefined ? undefined : (
+        onTerms === undefined || figures === null ? undefined : (
           <TextButton
             label={tpay('pay.person.setTerms')}
             onPress={onTerms}
@@ -339,9 +339,18 @@ function MonthSummary({
       testID={`${testID}.summary`}
     >
       {figures === null ? (
-        <Text style={styles.body} testID={`${testID}.salary`}>
-          {tpay('pay.board.noTerms')}
-        </Text>
+        <>
+          <Text style={styles.body} testID={`${testID}.salary`}>
+            {tpay('pay.board.noTerms')}
+          </Text>
+          {onTerms === undefined ? null : (
+            <Button
+              label={tpay('pay.person.setTerms')}
+              onPress={onTerms}
+              testID={`${testID}.setTerms`}
+            />
+          )}
+        </>
       ) : (
         <>
           <Amount value={figures.paid} size="title" testID={`${testID}.total`} />

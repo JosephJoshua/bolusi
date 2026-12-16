@@ -1429,6 +1429,7 @@ export function Root({
         device={shell.device}
         users={sessionSnapshot?.users ?? null}
         usersError={sessionSnapshot?.usersError ?? null}
+        names={sessionSnapshot?.names ?? {}}
         pinRow={(userId) => session?.pinRow(userId) ?? null}
         now={systemClock.now()}
         session={openSession === null ? null : { userId: openSession.userId }}

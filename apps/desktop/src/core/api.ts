@@ -16,6 +16,8 @@ export interface SessionView {
   readonly active: ActiveSession | null;
   readonly users: readonly SwitcherUser[] | null;
   readonly usersError: string | null;
+  /** Everyone's name by id, the colleagues this browser never signs in included. */
+  readonly names: Readonly<Record<string, string>>;
   /** Each listed person's attempt row on this PC, for the pad's lockout view. */
   readonly pinRows: Readonly<Record<string, PinAttemptRow | null>>;
   readonly locked: boolean;
