@@ -423,6 +423,38 @@ describe('a device set up from a ready copy', () => {
     }
   });
 
+  test('its background check holds aside a copied change whose stored time or chain link was changed', async () => {
+    const [early, late] = [ops[Math.floor(ops.length * 0.2)], ops[Math.floor(ops.length * 0.4)]];
+    if (early === undefined || late === undefined) throw new Error('no such change');
+    const forge: Record<string, readonly [string, unknown]> = {
+      [early.id]: ['timestamp_ms', early.timestamp - 86_400_000],
+      [late.id]: ['previous_hash', '0'.repeat(64)],
+    };
+    const tampered = parts.map((part) => ({
+      chunks: part.chunks.map((chunk) => {
+        if (chunk.table !== 'operations') return chunk;
+        const id = chunk.columns.indexOf('id');
+        return {
+          ...chunk,
+          rows: chunk.rows.map((row) => {
+            const change = forge[String(row[id])];
+            if (change === undefined) return row;
+            const column = chunk.columns.indexOf(change[0]);
+            return row.map((value, at) => (at === column ? change[1] : value));
+          }),
+        };
+      }),
+    }));
+    const device = await copiedDevice({ own: [], server: new CopyServer(tampered) });
+    expect(await checkAll(device)).toBe(2);
+    const checked = await dump(device, { bookkeeping: false });
+    await device.conn.close();
+    const held = (checked['quarantined_ops'] ?? []).map(
+      (row) => (JSON.parse(row) as [string, unknown][])[0]?.[1],
+    );
+    expect([...held].sort()).toEqual([early.id, late.id].sort());
+  });
+
   test('folds its own changes made before setup over the copy', async () => {
     expect(ownOps).toHaveLength(3);
     const device = await copiedDevice({ own: ownOps, server: new CopyServer() });
