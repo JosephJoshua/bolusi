@@ -1,18 +1,25 @@
 // What the chat's page and its dialogs both draw.
 import type { ChatFace } from '@bolusi/device/models/chat/rules';
 import { t } from '@bolusi/i18n';
-import { voiceLength } from '@bolusi/device/models/chat/words';
+import { fileSize, voiceLength } from '@bolusi/device/models/chat/words';
 import {
   useStaffChatPhoto,
   useStaffChatPhotoStates,
+  useStaffChatFile,
   useStaffChatVoice,
+  type StaffChatFiles,
   type StaffChatVoices,
   type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
-import type { ChatPhoto as ChatAttachment, ChatVideo, ChatVoice } from '@bolusi/schemas';
+import type {
+  ChatDocument,
+  ChatPhoto as ChatAttachment,
+  ChatVideo,
+  ChatVoice,
+} from '@bolusi/schemas';
 import { Avatar, PhotoFace, PhotoViewer, Spinner, type PhotoLabels } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
-import { Pause, Play, Store, Users, Video } from 'lucide-react';
+import { Check, Download, FileText, Pause, Play, Store, Users, Video } from 'lucide-react';
 
 const photoLabels = (): PhotoLabels => ({
   unavailable: t('auth.chat.photo.unavailable'),
@@ -143,6 +150,88 @@ export function MessageVideo({
         {video.durationMs === null ? null : (
           <span className="text-body text-text">{voiceLength(video.durationMs)}</span>
         )}
+      </span>
+    </span>
+  );
+}
+
+const fileDisc =
+  'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-text-muted bg-surface text-primary';
+
+/** The document staged above the field: its name and size, nothing to press. */
+export function StagedFile({
+  file,
+  testId,
+}: {
+  readonly file: ChatDocument;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <span className="flex max-w-md min-w-0 items-center gap-3" data-testid={testId}>
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-surface text-primary">
+        <FileText size={16} aria-hidden />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-body font-semibold break-words text-text">{file.name}</span>
+        <span className="text-body text-text">
+          {t('auth.chat.file.kind')} · {fileSize(file.sizeBytes)}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/**
+ * A sent document (a PDF), drawn as a voice note and a video are: one round button, the file's
+ * name and its size. Pressing the button fetches it, checks it and saves it in this PC's
+ * downloads; the line under the name then says what the press came to.
+ */
+export function MessageFile({
+  file,
+  open,
+  testId,
+}: {
+  readonly file: ChatDocument;
+  readonly open: StaffChatFiles['open'];
+  readonly testId: string;
+}): React.JSX.Element {
+  const opener = useStaffChatFile(open, file);
+  return (
+    <span className="flex max-w-md min-w-60 items-center gap-3" data-testid={testId}>
+      <button
+        type="button"
+        aria-label={t('auth.chat.file.save')}
+        aria-busy={opener.stage === 'opening'}
+        onClick={opener.press}
+        className={clsx(
+          fileDisc,
+          'cursor-pointer transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+        )}
+        data-testid={`${testId}.save`}
+      >
+        {opener.stage === 'opening' ? (
+          <Spinner size={16} />
+        ) : opener.stage === 'saved' ? (
+          <Check size={16} aria-hidden />
+        ) : (
+          <Download size={16} aria-hidden />
+        )}
+      </button>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-body font-semibold break-words text-text">{file.name}</span>
+        <span className="text-body" role="status" data-testid={`${testId}.state`}>
+          {opener.stage === 'saved' ? (
+            <span className="text-text">{t('auth.chat.file.saved')}</span>
+          ) : opener.stage === 'unavailable' ? (
+            <span className="text-danger">{t('auth.chat.file.unavailable')}</span>
+          ) : opener.stage === 'failed' ? (
+            <span className="text-danger">{t('auth.chat.file.failed')}</span>
+          ) : (
+            <span className="text-text">
+              {t('auth.chat.file.kind')} · {fileSize(file.sizeBytes)}
+            </span>
+          )}
+        </span>
       </span>
     </span>
   );

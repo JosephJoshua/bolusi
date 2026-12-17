@@ -80,6 +80,7 @@ import {
   type StoreVisits,
   type VisitStore,
   type VoiceRecorder,
+  type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
   type VideoCapture,
@@ -456,6 +457,13 @@ export interface AppProps {
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
   readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
+  /** Chat: choosing a PDF and handing one to the app that opens it; absent on a device without them. */
+  readonly chatFiles?:
+    | {
+        readonly pick: NonNullable<StaffChatFiles['pick']>;
+        readonly hand: (uri: string, name: string) => Promise<boolean>;
+      }
+    | undefined;
   /** Chat: the video recorder and player; absent on a device without them. */
   readonly chatVideos?: { readonly record: VideoCapture; readonly play: VideoPlayback } | undefined;
   readonly locale: Locale;
@@ -1256,6 +1264,27 @@ export default function App(props: AppProps): React.JSX.Element {
             },
           },
     [chatVideoParts],
+  );
+  const chatFileParts = props.chatFiles;
+  const chatFiles = useMemo<StaffChatFiles | undefined>(
+    () =>
+      chatPhotoSource === undefined || chatFileParts === undefined
+        ? undefined
+        : {
+            pick: chatFileParts.pick,
+            open: async (file) => {
+              const here = await chatPhotoSource.loadThumbnail({
+                kind: 'signed',
+                mediaId: file.mediaId,
+                sha256: file.sha256,
+                mime: file.mime,
+              });
+              if (here.kind === 'unavailable') return 'unavailable';
+              if (here.kind !== 'ready') return 'failed';
+              return (await chatFileParts.hand(here.uri, file.name)) ? 'opened' : 'failed';
+            },
+          },
+    [chatPhotoSource, chatFileParts],
   );
   const chatVoiceParts = props.chatVoices;
   const useChatRecorder = props.useVoiceRecorder;
@@ -3130,6 +3159,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           photos={chatPhotos}
                                           voices={chatVoices}
                                           videos={chatVideos}
+                                          files={chatFiles}
                                         />
                                       </ShellTabsProvider>
                                     </View>

@@ -346,7 +346,7 @@ describe('runClientMigrations against a fresh database', () => {
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
-      103, 104, 105, 106, 107, 108, 109,
+      103, 104, 105, 106, 107, 108, 109, 110,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -455,6 +455,7 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 107, name: 'inventory_reorder', applied_at: 1_700_000_000_000 },
       { version: 108, name: 'media_audio', applied_at: 1_700_000_000_000 },
       { version: 109, name: 'titip_jual', applied_at: 1_700_000_000_000 },
+      { version: 110, name: 'media_document', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -469,12 +470,12 @@ describe('runner is idempotent', () => {
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
-      103, 104, 105, 106, 107, 108, 109,
+      103, 104, 105, 106, 107, 108, 109, 110,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 102 }]);
+    expect(rows.rows).toEqual([{ c: 103 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);
@@ -757,6 +758,37 @@ describe('migration 108 lets a media item be a voice note', () => {
     await insert('note-1', 'audio');
     await expect(insert('bad-1', 'film')).rejects.toThrow();
     // The queue's index came back with the table.
+    const index = await driver.execute(
+      `SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_media_items_queue'`,
+    );
+    expect(index.rows).toHaveLength(1);
+  });
+});
+
+describe('migration 110 lets a media item be a document', () => {
+  test('a device that upgrades keeps its queued voice notes, and may then hold a PDF', async () => {
+    await runClientMigrations(driver, {
+      migrations: CLIENT_MIGRATIONS.filter((m) => m.version <= 109),
+    });
+    const insert = (id: string, type: string): Promise<unknown> =>
+      driver.execute(
+        `INSERT INTO media_items (id, tenant_id, captured_by_user_id, device_id, type, mime_type,
+           byte_size, sha256, captured_at, upload_attempts)
+         VALUES (?, 't', 'u', 'd', ?, 'audio/mp4', 10, 'h', 5, 1)`,
+        [id, type],
+      );
+    await insert('note-1', 'audio');
+    await expect(insert('pdf-1', 'document')).rejects.toThrow();
+
+    await runClientMigrations(driver);
+    const kept = await driver.execute(
+      `SELECT id, type, upload_status, upload_attempts FROM media_items`,
+    );
+    expect(kept.rows).toEqual([
+      { id: 'note-1', type: 'audio', upload_status: 'pending', upload_attempts: 1 },
+    ]);
+    await insert('pdf-1', 'document');
+    await expect(insert('bad-1', 'film')).rejects.toThrow();
     const index = await driver.execute(
       `SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_media_items_queue'`,
     );

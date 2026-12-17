@@ -69,14 +69,23 @@ import {
 } from './pruning.js';
 import {
   importAudio,
+  importDocument,
   importImage,
   importVideo,
   type PickedImage,
+  type PickedDocument,
   type RecordedAudio,
   type RecordedVideo,
 } from './import.js';
 import { attachMediaToOperation } from './queue.js';
-import { isAudioMime, MEDIA_EXTENSION, type MediaRef, type VoiceRef } from '@bolusi/schemas';
+import {
+  isAudioMime,
+  isDocumentMime,
+  MEDIA_EXTENSION,
+  type DocumentRef,
+  type MediaRef,
+  type VoiceRef,
+} from '@bolusi/schemas';
 import {
   loadLocalMediaOnly,
   loadMediaForRender,
@@ -155,6 +164,12 @@ export interface VoiceClipBytes {
 /** A voice note kept on this device: what a chat message says of it. */
 export type KeptVoice = Pick<VoiceRef, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes'>;
 
+/** A document kept on this device: what a chat message says of it, beside its name. */
+export type KeptDocument = Pick<DocumentRef, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes'>;
+
+/** Why a chosen document was not kept: it is too big to send, or it could not be stored. */
+export type DocumentKeeping = KeptDocument | 'tooLarge' | 'notKept';
+
 export interface MediaClient {
   start(): Promise<MediaStartReport>;
   /**
@@ -187,6 +202,13 @@ export interface MediaClient {
    * the server takes, or it could not be kept.
    */
   keepVoice(identity: CaptureIdentity, clip: VoiceClipBytes): Promise<KeptVoice | null>;
+  /**
+   * A document a person chose, already copied where this device may read it, kept for a chat
+   * message to name.
+   */
+  keepPickedDocument(identity: CaptureIdentity, picked: PickedDocument): Promise<DocumentKeeping>;
+  /** The same for a document handed over as bytes (base64), as the PC's window does. */
+  keepDocument(identity: CaptureIdentity, file: VoiceClipBytes): Promise<DocumentKeeping>;
   /** 04 §5.1 step 5 — the command runtime's attach. Task 25 drives it from a real command. */
   attach(
     ref: Pick<MediaRef, 'mediaId' | 'sha256'>,
@@ -394,6 +416,29 @@ class MediaClientImpl implements MediaClient {
     if (outcome.kind !== 'imported') return null;
     const { mediaId, sha256, sizeBytes } = outcome.ref;
     return { mediaId, sha256, mime, sizeBytes };
+  }
+
+  async keepPickedDocument(
+    identity: CaptureIdentity,
+    picked: PickedDocument,
+  ): Promise<DocumentKeeping> {
+    const outcome = await importDocument(this.importDeps(identity), picked).catch(() => null);
+    if (outcome === null) return 'notKept';
+    if (outcome.kind === 'refused_too_large') return 'tooLarge';
+    if (outcome.kind !== 'imported') return 'notKept';
+    const { mediaId, sha256, mime, sizeBytes } = outcome.ref;
+    return { mediaId, sha256, mime, sizeBytes };
+  }
+
+  keepDocument(identity: CaptureIdentity, file: VoiceClipBytes): Promise<DocumentKeeping> {
+    const mime = file.mimeType;
+    if (!isDocumentMime(mime)) return Promise.resolve('notKept');
+    const uri = this.deps.writeToCache(
+      base64ToBytes(file.base64),
+      this.deps.newId(),
+      MEDIA_EXTENSION[mime],
+    );
+    return this.keepPickedDocument(identity, { uri, mime });
   }
 
   private importDeps(identity: CaptureIdentity) {

@@ -25,6 +25,7 @@ import { formatDayTime, t } from '@bolusi/i18n';
 import {
   useStaffChatRoom,
   type StaffChatPhotoSource,
+  type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
   type StaffChatTarget,
@@ -59,6 +60,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } 
 
 import { ChatFaceView, TickIcon } from './parts.js';
 import { ChatPhoto, ChatPhotoGrid } from './photos.js';
+import { ChatFileRow, ChatStagedFile } from './file.js';
 import { ChatVideoRow } from './video.js';
 import { ChatVoice, type ChatVoices } from './voice.js';
 
@@ -81,6 +83,8 @@ export interface ChatRoomProps {
   readonly voices?: ChatVoices | undefined;
   /** The video recorder and player; absent where the device has none. */
   readonly videos?: StaffChatVideos | undefined;
+  /** The file chooser for a PDF and what opens one; absent where the device has none. */
+  readonly files?: StaffChatFiles | undefined;
 }
 
 const useNoRecorder = (): undefined => undefined;
@@ -96,6 +100,7 @@ const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: IconName; label: () => 
   camera: { icon: 'camera', label: () => t('auth.chat.photo.camera') },
   file: { icon: 'photos', label: () => t('auth.chat.photo.gallery') },
   video: { icon: 'video', label: () => t('auth.chat.video.record') },
+  pdf: { icon: 'document', label: () => t('auth.chat.file.pick') },
 };
 
 const ACTION_ICON: Record<ChatLineAction, IconName> = {
@@ -128,6 +133,7 @@ export function ChatRoom({
   photos,
   voices,
   videos,
+  files,
 }: ChatRoomProps): React.JSX.Element {
   // The microphone lives as long as this conversation is open, and no longer.
   const recorder = (voices?.useRecorder ?? useNoRecorder)();
@@ -154,6 +160,7 @@ export function ChatRoom({
     capture: photos?.capture,
     pick: photos?.pick,
     recordVideo: videos?.record,
+    pickFile: files?.pick,
     voices: roomVoices,
   });
   const voiceLevel = useVoiceLevel(room.voice);
@@ -253,12 +260,17 @@ export function ChatRoom({
         onOpenPhoto={openPhoto}
         voices={voices}
         videos={videos}
+        files={files}
       />
     ),
-    [act, loadPhoto, openPhoto, voices, videos],
+    [act, loadPhoto, openPhoto, voices, videos, files],
   );
   const addLabel = t(
-    room.photoSources.includes('video') ? 'auth.chat.video.add' : 'auth.chat.photo.add',
+    room.photoSources.includes('pdf')
+      ? 'auth.chat.file.add'
+      : room.photoSources.includes('video')
+        ? 'auth.chat.video.add'
+        : 'auth.chat.photo.add',
   );
   const addPhoto = (): void => {
     const [only, ...others] = room.photoSources;
@@ -370,6 +382,27 @@ export function ChatRoom({
               />
             </View>
           )}
+          {room.file === null ? null : (
+            <View style={styles.stagedVideo} testID="chat-staged">
+              <ChatStagedFile file={room.file} testID="chat-staged-file" />
+              <ActionChip
+                icon="close"
+                label={t('auth.chat.file.remove')}
+                labelShown={false}
+                onPress={() => room.removePhoto(room.file?.mediaId ?? '')}
+                testID="chat-staged-remove-file"
+              />
+            </View>
+          )}
+          {room.fileTrouble === null ? null : (
+            <Text style={styles.photoFailed} testID="chat-file-trouble">
+              {t(
+                room.fileTrouble === 'tooLarge'
+                  ? 'auth.chat.file.tooLarge'
+                  : 'auth.chat.file.notKept',
+              )}
+            </Text>
+          )}
           {room.photoFailed ? (
             <Text style={styles.photoFailed} testID="chat-photo-failed">
               {t(
@@ -414,12 +447,16 @@ export function ChatRoom({
               attach={
                 loadPhoto === undefined || room.photoSources.length === 0
                   ? undefined
-                  : { icon: 'camera', label: addLabel, onPress: addPhoto }
+                  : {
+                      icon: room.photoSources.includes('pdf') ? 'attachment' : 'camera',
+                      label: addLabel,
+                      onPress: addPhoto,
+                    }
               }
               value={room.text}
               onChangeText={room.setText}
               placeholder={t(
-                room.photos.length > 0 || room.video !== null
+                room.photos.length > 0 || room.video !== null || room.file !== null
                   ? 'auth.chat.composer.caption'
                   : 'auth.chat.composer.placeholder',
               )}
@@ -610,6 +647,7 @@ const Entry = memo(function Entry({
   onOpenPhoto,
   voices,
   videos,
+  files,
 }: {
   readonly entry: ChatEntry;
   readonly onPick: (entry: MessageEntry) => void;
@@ -618,6 +656,7 @@ const Entry = memo(function Entry({
   readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
   readonly voices: ChatVoices | undefined;
   readonly videos: StaffChatVideos | undefined;
+  readonly files: StaffChatFiles | undefined;
 }): React.JSX.Element {
   if (entry.kind === 'day') {
     return (
@@ -693,6 +732,16 @@ const Entry = memo(function Entry({
               {entry.quote.text}
             </ValueText>
           </View>
+        )}
+        {line.file === null ? null : files === undefined ? (
+          <Text style={styles.meta}>{entry.said}</Text>
+        ) : (
+          <ChatFileRow
+            file={line.file}
+            open={files.open}
+            onLongPress={open}
+            testID={`chat-file-${line.id}`}
+          />
         )}
         {line.video === null ? null : playVideo === undefined ? (
           <Text style={styles.meta}>{entry.said}</Text>

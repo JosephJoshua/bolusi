@@ -3,12 +3,22 @@
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import { nodeColumnAead } from '@bolusi/test-support';
 import { sql } from 'kysely';
-import { AUDIO_MAX_SIZE_BYTES, VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
+import {
+  AUDIO_MAX_SIZE_BYTES,
+  DOCUMENT_MAX_SIZE_BYTES,
+  VIDEO_MAX_SIZE_BYTES,
+} from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
 import { FakeFs, bytesOfLength, sha256Hex } from './_harness.test.js';
-import { importAudio, importImage, importVideo, type ImportDeps } from './import.js';
+import {
+  importAudio,
+  importDocument,
+  importImage,
+  importVideo,
+  type ImportDeps,
+} from './import.js';
 
 const keyStore = { getDatabaseEncryptionKey: () => Promise.resolve('a'.repeat(64)) };
 const IDENTITY = {
@@ -166,5 +176,41 @@ describe('keeping a recorded voice note', () => {
     const outcome = await importAudio(deps(fs), { uri: '/cache/note.weba', mime: 'audio/webm' });
     expect(outcome).toEqual({ kind: 'refused_too_large', sizeBytes: AUDIO_MAX_SIZE_BYTES + 1 });
     expect(fs.files.has('/cache/note.weba')).toBe(false);
+  });
+});
+
+describe('keeping a chosen PDF', () => {
+  test('it is kept as a document item, which a device that upgraded can hold', async () => {
+    const fs = new FakeFs();
+    const bytes = bytesOfLength(42_000);
+    fs.write('/cache/harga.pdf', bytes);
+    const outcome = await importDocument(deps(fs), {
+      uri: '/cache/harga.pdf',
+      mime: 'application/pdf',
+    });
+    expect(outcome.kind).toBe('imported');
+    if (outcome.kind !== 'imported') return;
+    expect(outcome.ref).toMatchObject({
+      mime: 'application/pdf',
+      type: 'document',
+      sizeBytes: bytes.byteLength,
+      sha256: sha256Hex(bytes),
+    });
+    const row = await sql<{ localPath: string; type: string; uploadStatus: string }>`
+      SELECT local_path AS "localPath", type, upload_status AS "uploadStatus" FROM media_items
+    `.execute(db.db);
+    expect(row.rows[0]).toMatchObject({ type: 'document', uploadStatus: 'pending' });
+    expect(row.rows[0]?.localPath).toMatch(/\.pdf$/);
+  });
+
+  test('a document bigger than the server takes is refused and dropped', async () => {
+    const fs = new FakeFs();
+    fs.write('/cache/besar.pdf', bytesOfLength(DOCUMENT_MAX_SIZE_BYTES + 1));
+    const outcome = await importDocument(deps(fs), {
+      uri: '/cache/besar.pdf',
+      mime: 'application/pdf',
+    });
+    expect(outcome).toEqual({ kind: 'refused_too_large', sizeBytes: DOCUMENT_MAX_SIZE_BYTES + 1 });
+    expect(fs.files.has('/cache/besar.pdf')).toBe(false);
   });
 });

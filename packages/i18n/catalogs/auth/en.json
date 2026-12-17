@@ -1563,6 +1563,21 @@
       "add": "Add a photo or a video",
       "remove": "Remove the video",
       "failed": "The photo or video could not be added. Try again."
+    },
+    "file": {
+      "name": "Document",
+      "pick": "Choose a PDF document",
+      "open": "Open the document",
+      "remove": "Remove the document",
+      "add": "Add to the message",
+      "kind": "PDF document",
+      "tooLarge": "The document is too large. At most 16 MB.",
+      "notKept": "The document could not be added. Try again.",
+      "unavailable": "The document is not here yet. Try again later.",
+      "failed": "The document could not be opened.",
+      "opening": "Opening the document",
+      "save": "Save the document",
+      "saved": "Saved in Downloads."
     }
   }
 }

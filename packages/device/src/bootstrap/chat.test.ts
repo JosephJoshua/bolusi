@@ -16,7 +16,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
 import { lineActions, namesOf } from '../models/chat/rules.js';
 import { inboxOf, timelineOf, unreadTotal } from '../models/chat/view.js';
-import { inboxEntries, voiceLength } from '../models/chat/words.js';
+import { fileSize, inboxEntries, voiceLength } from '../models/chat/words.js';
 
 import { createChatController, type ChatCache, type ChatController } from './chat.js';
 import { CHAT_CACHE_MESSAGES_MAX, createChatCache, deleteChatCacheExcept } from './chat-cache.js';
@@ -496,6 +496,41 @@ test('a video is kept apart from photos, held for upload, and named in the list 
   await chat.sync();
   expect(inboxEntries(chat.state(), namesOf(chat.state()), 3_000)[0]?.preview).toContain(
     'Layarnya berkedip',
+  );
+});
+
+test('a document is kept apart from photos, held for upload, and read by its name in the list', async () => {
+  const s = server();
+  const held: string[] = [];
+  const chat = device(s, memory(), (_, media) => held.push(...media.map((item) => item.mediaId)));
+  await chat.start();
+  const file = {
+    kind: 'file' as const,
+    mediaId: '018f0000-0000-7000-8000-0000000000e3',
+    sha256: 'e'.repeat(64),
+    mime: 'application/pdf' as const,
+    sizeBytes: 420_000,
+    name: 'Daftar harga LCD Desember.pdf',
+  };
+
+  chat.send(ROOM, '', null, [file]);
+  await chat.sync();
+  expect(held).toEqual([file.mediaId]);
+  const [line] = timelineOf(chat.state(), ROOM);
+  expect(line).toMatchObject({ tick: 'sent', media: [], voice: null, video: null, file });
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain(
+    'Daftar harga LCD Desember.pdf',
+  );
+  expect(fileSize(file.sizeBytes)).toBe('410 KB');
+  expect(fileSize(1_300_000)).toBe('1,2 MB');
+
+  // With words beside it, the list reads the words.
+  chat.send(ROOM, 'Harga baru mulai besok', null, [
+    { ...file, mediaId: file.mediaId.replace('e3', 'e4') },
+  ]);
+  await chat.sync();
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 3_000)[0]?.preview).toContain(
+    'Harga baru mulai besok',
   );
 });
 

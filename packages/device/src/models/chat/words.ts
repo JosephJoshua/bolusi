@@ -1,7 +1,7 @@
 // The words of the chat screens (product-scope.md, "Internal chat"), said once for the phone and
 // the PC: what a conversation is called, what its newest line reads in the list, how a line the
 // app wrote itself reads, and how a moment is told (a time today, "Kemarin", else the date).
-import { formatDate, formatTime, t } from '@bolusi/i18n';
+import { formatDate, formatNumber, formatTime, t } from '@bolusi/i18n';
 import {
   storeDayBounds,
   storeDayOf,
@@ -137,11 +137,18 @@ export function voiceLength(durationMs: number): string {
 }
 
 /** What a message says in one line: its text, or what it carries named when it has no text. */
-function saidOf(body: string, photos: number, voice: boolean, video: boolean): string {
+function saidOf(
+  body: string,
+  photos: number,
+  voice: boolean,
+  video: boolean,
+  file: string | null,
+): string {
   if (voice) return t('auth.chat.voice.name');
   const text = body.replace(/\s+/g, ' ').trim();
   if (text !== '') return text;
   if (video) return t('auth.chat.video.name');
+  if (file !== null) return file;
   return photos > 0 ? photoWords(photos) : text;
 }
 
@@ -149,7 +156,13 @@ function lineText(line: ChatLine, me: string, names: ChatNames): string {
   if (line.event !== null) return eventText(line.event, line.authorId, me, names);
   return line.deleted
     ? t('auth.chat.deleted')
-    : saidOf(line.body, line.media.length, line.voice !== null, line.video !== null);
+    : saidOf(
+      line.body,
+      line.media.length,
+      line.voice !== null,
+      line.video !== null,
+      line.file?.name ?? null,
+    );
 }
 
 /** One row of the list of conversations, in words. */
@@ -263,7 +276,13 @@ export function conversationEntries(
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
       said: line.deleted
         ? t('auth.chat.deleted')
-        : drawnText(saidOf(line.body, line.media.length, line.voice !== null, line.video !== null)),
+        : drawnText(saidOf(
+      line.body,
+      line.media.length,
+      line.voice !== null,
+      line.video !== null,
+      line.file?.name ?? null,
+    )),
       quote:
         line.quote === null
           ? null
@@ -272,7 +291,13 @@ export function conversationEntries(
               text: line.quote.deleted
                 ? t('auth.chat.deleted')
                 : drawnText(
-                    saidOf(line.quote.body, line.quote.photos, line.quote.voice, line.quote.video),
+                    saidOf(
+                    line.quote.body,
+                    line.quote.photos,
+                    line.quote.voice,
+                    line.quote.video,
+                    line.quote.file,
+                  ),
                   ),
             },
       time: formatTime(line.sentAt),
@@ -282,4 +307,11 @@ export function conversationEntries(
     previous = line;
   }
   return entries;
+}
+
+/** "350 KB", "2,4 MB": how big a sent document is, in the unit a person knows from their phone. */
+export function fileSize(sizeBytes: number): string {
+  const kb = sizeBytes / 1024;
+  if (kb < 1000) return `${String(Math.max(1, Math.round(kb)))} KB`;
+  return `${formatNumber(Math.round((kb / 1024) * 10) / 10)} MB`;
 }

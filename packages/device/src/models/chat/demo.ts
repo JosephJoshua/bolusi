@@ -67,6 +67,16 @@ export const DEMO_CHAT_VIDEO: ChatAttachment = {
   durationMs: 12_000,
 };
 
+/** A PDF that stands in for a sent document. */
+export const DEMO_CHAT_FILE: ChatAttachment = {
+  kind: 'file',
+  mediaId: '01920000-0000-7000-8000-0000000000c1',
+  sha256: 'c1'.padStart(64, 'd'),
+  mime: 'application/pdf',
+  sizeBytes: 420_000,
+  name: 'Daftar harga LCD Desember.pdf',
+};
+
 export function demoChatState(now: number, size: 'some' | 'none' = 'some'): ChatState {
   const people = [
     { userId: DEMO_CHAT_ME, name: 'Budi Santoso', storeIds: [SORONG], active: true },
@@ -145,6 +155,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   say(DEMO_CHAT_GROUP, CITRA, 100 * MIN, 'Speakernya berbunyi seperti ini.', {
     media: [DEMO_CHAT_VIDEO],
   });
+  say(DEMO_CHAT_GROUP, EKO, 95 * MIN, '', { media: [DEMO_CHAT_FILE] });
 
   say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.');
   say(direct3, DEMO_CHAT_ME, 27 * HOUR, 'Baik, terima kasih.');

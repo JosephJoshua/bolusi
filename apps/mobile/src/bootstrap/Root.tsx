@@ -140,7 +140,10 @@ import {
   type VoiceDeck,
   type VoiceRecorder,
   voicePlaybackOf,
+  type StaffChatPickedFile,
 } from '@bolusi/modules/screen-kit';
+import type { ChatDocumentPlatform } from '../media/native-documents.js';
+import { CHAT_FILE_NAME_MAX } from '@bolusi/schemas';
 
 /** How often the sync line's age is read again without anything else moving. */
 const SYNC_AGE_REFRESH_MS = 30_000;
@@ -369,6 +372,8 @@ export interface RootProps {
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
   readonly voiceDeck?: VoiceDeck | undefined;
+  /** Chat: the phone's file picker for a PDF and its "open with" sheet; absent on the web. */
+  readonly chatDocuments?: ChatDocumentPlatform | undefined;
   /**
    * The notification permission (Android 13+ POST_NOTIFICATIONS), bound over `expo-notifications` at
    * index.ts. `undefined` ⇒ never asked (tests, web). See `push/permission.ts` for when it asks.
@@ -417,6 +422,7 @@ export function Root({
   videoPlatform,
   useVoiceRecorder,
   voiceDeck,
+  chatDocuments,
   notificationPermission,
   hideSplash,
   checkForUpdate,
@@ -1089,6 +1095,31 @@ export function Root({
     [media, voiceDeck, voiceIdentity],
   );
 
+  // A PDF in chat: chosen with the phone's file picker, kept by the media client under the
+  // signed-in person, and handed to the app that opens it.
+  const chatFiles = useMemo(
+    () =>
+      chatDocuments === undefined || media === null || voiceIdentity === null
+        ? undefined
+        : {
+            pick: async (): Promise<StaffChatPickedFile> => {
+              const picked = await chatDocuments.pick();
+              if (picked === null) return null;
+              const kept = await media.keepPickedDocument(voiceIdentity, {
+                uri: picked.uri,
+                mime: 'application/pdf',
+              });
+              if (kept === 'tooLarge' || kept === 'notKept') return kept;
+              return {
+                kind: 'file',
+                ...kept,
+                name: picked.name.trim().slice(0, CHAT_FILE_NAME_MAX) || 'PDF',
+              };
+            },
+            hand: chatDocuments.hand,
+          },
+    [chatDocuments, media, voiceIdentity],
+  );
   // Short videos in chat: the recorder and player the servisan ownership video uses.
   const chatVideos = useMemo(
     () => (videoAvailable ? { record: video.recordVideo, play: video.playVideo } : undefined),
@@ -1621,6 +1652,7 @@ export function Root({
         chat={chat}
         chatVoices={chatVoices}
         chatVideos={chatVideos}
+        chatFiles={chatFiles}
         useVoiceRecorder={useVoiceRecorder}
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={

@@ -103,6 +103,8 @@ export const ICON_GLYPHS = Object.freeze({
   print: 'printer-outline',
   /** The paper a device prints on. */
   paper: 'file-outline',
+  /** A chat: a document (a PDF) sent with a message. */
+  document: 'file-document-outline',
   /** Settings: how long until something is flagged (phones not collected). */
   clock: 'clock-outline',
   /** A report's period. */
@@ -214,6 +216,8 @@ export const ICON_GLYPHS = Object.freeze({
   summary: 'text-box-check-outline',
   /** Lists: "Unduh Excel", the list as a spreadsheet file (owners). */
   download: 'file-download-outline',
+  /** Chat: a sent document is handed to the app that opens it. */
+  openFile: 'open-in-new',
   /** Why a part broke: it came faulty from its supplier, or it broke in the store. */
   supplierFault: 'truck-alert-outline',
   storeFault: 'store-alert-outline',

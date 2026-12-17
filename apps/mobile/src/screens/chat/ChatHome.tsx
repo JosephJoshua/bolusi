@@ -8,6 +8,7 @@ import { waiting } from '@bolusi/device/models/chat/state';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import {
   useStaffChat,
+  type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
 } from '@bolusi/modules/screen-kit';
@@ -59,6 +60,7 @@ export interface ChatHomeProps {
   /** The microphone, the player and the voice notes themselves; absent where the device has none. */
   readonly voices?: ChatVoices | undefined;
   readonly videos?: StaffChatVideos | undefined;
+  readonly files?: StaffChatFiles | undefined;
   /** Where the place opens (the visual harness); the list otherwise. */
   readonly initialView?: ChatView | undefined;
 }
@@ -74,6 +76,7 @@ export function ChatHome({
   photos,
   voices,
   videos,
+  files,
   initialView = INBOX,
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
@@ -133,6 +136,7 @@ export function ChatHome({
           photos={photos}
           voices={voices}
           videos={videos}
+          files={files}
         />
       );
     case 'pick':

@@ -8,6 +8,7 @@ import {
   AUDIO_MAX_SIZE_BYTES,
   CHAT_MEDIA_MAX,
   CHAT_VIDEO_MAX_SECONDS,
+  type ChatDocument,
   VOICE_NOTE_MAX_SECONDS,
   type ChatAttachment,
   type ChatPhoto,
@@ -69,6 +70,48 @@ export interface StaffChatVideos {
   readonly record?: (() => Promise<CapturedVideo | null>) | undefined;
   /** Plays a sent video full screen. */
   readonly play: (video: ChatVideo, title: string) => void;
+}
+
+/** What choosing a document came to: the kept document, or why there is none. */
+export type StaffChatPickedFile = ChatDocument | 'tooLarge' | 'notKept' | null;
+
+/** What the device gives the chat for documents (PDF); a part it lacks is absent and not offered. */
+export interface StaffChatFiles {
+  /** Lets the person choose a PDF and keeps it for sending; null when they chose none. */
+  readonly pick?: (() => Promise<StaffChatPickedFile>) | undefined;
+  /**
+   * Hands a sent document on, once it is here and checked: `opened` when the app that opens a PDF
+   * took it (a phone), `saved` when it is in the person's downloads (the PC).
+   */
+  readonly open: (file: ChatDocument) => Promise<'opened' | 'saved' | 'unavailable' | 'failed'>;
+}
+
+export type StaffChatFileStage = 'idle' | 'opening' | 'saved' | 'unavailable' | 'failed';
+
+/**
+ * One sent document's press: it is fetched, checked and handed to the device only then. What went
+ * wrong stays said until the next press.
+ */
+export function useStaffChatFile(
+  open: StaffChatFiles['open'],
+  file: ChatDocument,
+): { readonly stage: StaffChatFileStage; readonly press: () => void } {
+  const [stage, setStage] = useState<StaffChatFileStage>('idle');
+  const busy = useRef(false);
+  const press = useCallback(() => {
+    if (busy.current) return;
+    busy.current = true;
+    setStage('opening');
+    open(file)
+      .then(
+        (outcome) => setStage(outcome === 'opened' ? 'idle' : outcome),
+        () => setStage('failed'),
+      )
+      .finally(() => {
+        busy.current = false;
+      });
+  }, [file, open]);
+  return { stage, press };
 }
 
 /** A recording kept on this device, ready to be sent. */
@@ -288,7 +331,7 @@ export function useStaffChatPhotoStates(
 }
 
 /** Where a photo for a message comes from: the camera, or a picture already on the device. */
-export type StaffChatPhotoSource = 'camera' | 'file' | 'video';
+export type StaffChatPhotoSource = 'camera' | 'file' | 'video' | 'pdf';
 
 export interface StaffChatRoom {
   readonly text: string;
@@ -306,6 +349,10 @@ export interface StaffChatRoom {
   readonly photos: readonly ChatPhoto[];
   /** The video the next message goes out with; it then carries no photo. */
   readonly video: ChatVideo | null;
+  /** The document the next message goes out with; it then carries nothing else. */
+  readonly file: ChatDocument | null;
+  /** The last document chosen was not taken: said under the field until the next try. */
+  readonly fileTrouble: 'tooLarge' | 'notKept' | null;
   /**
    * The sources something can be added from now: none while rewriting, once the message is full or
    * holds a video; a video only while it holds no photo.
@@ -333,6 +380,7 @@ export function useStaffChatRoom({
   capture,
   pick,
   recordVideo,
+  pickFile,
   voices,
 }: {
   readonly actions: StaffChatRoomActions;
@@ -346,6 +394,8 @@ export function useStaffChatRoom({
   readonly pick?: PhotoCapture | undefined;
   /** The video recorder; absent where the device offers none. */
   readonly recordVideo?: StaffChatVideos['record'];
+  /** The device's file chooser for a PDF; absent where the device offers none. */
+  readonly pickFile?: StaffChatFiles['pick'];
   /** The microphone and the device's store for a recording; absent where there is none. */
   readonly voices?: Pick<StaffChatVoices, 'recorder' | 'keep'> | undefined;
 }): StaffChatRoom {
@@ -355,6 +405,8 @@ export function useStaffChatRoom({
   const [older, setOlder] = useState<StaffChatOlder>('idle');
   const [photos, setPhotos] = useState<readonly ChatPhoto[]>([]);
   const [video, setVideo] = useState<ChatVideo | null>(null);
+  const [file, setFile] = useState<ChatDocument | null>(null);
+  const [fileTrouble, setFileTrouble] = useState<'tooLarge' | 'notKept' | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
 
   useEffect(() => {
@@ -365,7 +417,7 @@ export function useStaffChatRoom({
   // A rewrite changes the text only; a new message says something or shows something.
   const canSend =
     editing === null
-      ? body !== '' || photos.length > 0 || video !== null
+      ? body !== '' || photos.length > 0 || video !== null || file !== null
       : body !== '' && body !== editing.text.trim();
 
   const submit = useCallback(() => {
@@ -376,7 +428,7 @@ export function useStaffChatRoom({
         conversationId,
         body,
         replying?.messageId ?? null,
-        video === null ? photos : [video],
+        file !== null ? [file] : video === null ? photos : [video],
       );
     }
     setText('');
@@ -384,21 +436,38 @@ export function useStaffChatRoom({
     setEditing(null);
     setPhotos([]);
     setVideo(null);
+    setFile(null);
+    setFileTrouble(null);
     setPhotoFailed(false);
     if (editing === null) onSent?.();
-  }, [actions, body, canSend, conversationId, editing, onSent, photos, replying, video]);
+  }, [actions, body, canSend, conversationId, editing, file, onSent, photos, replying, video]);
 
   const full = photos.length >= CHAT_MEDIA_MAX;
   const photoSources: readonly StaffChatPhotoSource[] =
-    editing !== null || full || video !== null
+    editing !== null || full || video !== null || file !== null
       ? []
       : [
           ...(capture === undefined ? [] : ['camera' as const]),
           ...(pick === undefined ? [] : ['file' as const]),
           ...(recordVideo === undefined || photos.length > 0 ? [] : ['video' as const]),
+          ...(pickFile === undefined || photos.length > 0 ? [] : ['pdf' as const]),
         ];
   const addPhoto = useCallback(
     (source: StaffChatPhotoSource) => {
+      if (source === 'pdf') {
+        if (pickFile === undefined) return;
+        setPhotoFailed(false);
+        setFileTrouble(null);
+        pickFile().then(
+          (picked) => {
+            if (picked === null) return;
+            if (picked === 'tooLarge' || picked === 'notKept') setFileTrouble(picked);
+            else setFile(picked);
+          },
+          () => setFileTrouble('notKept'),
+        );
+        return;
+      }
       if (source === 'video') {
         if (recordVideo === undefined) return;
         setPhotoFailed(false);
@@ -438,11 +507,12 @@ export function useStaffChatRoom({
         () => setPhotoFailed(true),
       );
     },
-    [capture, pick, recordVideo],
+    [capture, pick, pickFile, recordVideo],
   );
   const removePhoto = useCallback((mediaId: string) => {
     setPhotos((was) => was.filter((photo) => photo.mediaId !== mediaId));
     setVideo((was) => (was?.mediaId === mediaId ? null : was));
+    setFile((was) => (was?.mediaId === mediaId ? null : was));
   }, []);
 
   // A voice note is sent as soon as the person finishes it, answering what they were answering.
@@ -474,7 +544,7 @@ export function useStaffChatRoom({
   });
   // The microphone stands where the send button does, so it is offered only with nothing to send.
   const canRecord =
-    voice.available && editing === null && body === '' && photos.length === 0 && video === null;
+    voice.available && editing === null && body === '' && photos.length === 0 && video === null && file === null;
 
   const loadOlder = useCallback(() => {
     if (older === 'loading') return;
@@ -502,6 +572,7 @@ export function useStaffChatRoom({
       setText(target.text);
       setPhotos([]);
       setVideo(null);
+      setFile(null);
     }, []),
     cancel: useCallback(() => {
       setEditing((was) => {
@@ -514,6 +585,8 @@ export function useStaffChatRoom({
     submit,
     photos,
     video,
+    file,
+    fileTrouble,
     photoSources,
     addPhoto,
     removePhoto,

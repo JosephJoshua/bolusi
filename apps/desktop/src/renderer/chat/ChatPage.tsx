@@ -28,6 +28,7 @@ import {
   useStaffChat,
   useStaffChatRoom,
   useVoiceLevel,
+  type StaffChatFiles,
   type StaffChatPhotoSource,
   type StaffChatPhotos,
   type StaffChatRoom,
@@ -64,9 +65,11 @@ import {
   CornerUpLeft,
   EllipsisVertical,
   History,
+  FileText,
   ImagePlus,
   MessageSquarePlus,
   MessagesSquare,
+  Paperclip,
   Pencil,
   Send,
   Trash2,
@@ -81,10 +84,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { GroupInfoDialog, PeopleDialog, VersionsDialog, type PeopleStep } from './ChatDialogs.js';
 import {
   ChatFaceMark,
+  MessageFile,
   MessagePhotos,
   MessagePhotoViewer,
   MessageVideo,
   MessageVoice,
+  StagedFile,
   StagedPhoto,
 } from './parts.js';
 
@@ -105,6 +110,8 @@ export interface ChatPageProps {
   readonly voices?: StaffChatVoices | undefined;
   /** The video recorder and player; absent where the PC has none. */
   readonly videos?: StaffChatVideos | undefined;
+  /** This PC's file chooser for a PDF and the way a sent one is saved; absent where there is none. */
+  readonly files?: StaffChatFiles | undefined;
 }
 
 const TICK_ICON: Record<ChatTick, LucideIcon> = {
@@ -136,6 +143,7 @@ export function ChatPage({
   photos,
   voices,
   videos,
+  files,
 }: ChatPageProps): React.JSX.Element {
   const state = useStaffChat(controller);
   const at = now();
@@ -243,6 +251,7 @@ export function ChatPage({
             photos={photos}
             voices={voices}
             videos={videos}
+            files={files}
           />
         )}
       </div>
@@ -373,6 +382,7 @@ function Room({
   photos,
   voices,
   videos,
+  files,
 }: {
   readonly controller: ChatController;
   readonly state: ChatState;
@@ -382,6 +392,7 @@ function Room({
   readonly photos: StaffChatPhotos | undefined;
   readonly voices: StaffChatVoices | undefined;
   readonly videos: StaffChatVideos | undefined;
+  readonly files: StaffChatFiles | undefined;
 }): React.JSX.Element | null {
   const names = useMemo(() => namesOf(state), [state]);
   const conversation = conversationsOf(state).get(conversationId);
@@ -405,6 +416,7 @@ function Room({
     pick: photos?.pick,
     voices,
     recordVideo: videos?.record,
+    pickFile: files?.pick,
   });
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
@@ -571,6 +583,7 @@ function Room({
                 loadPhoto={loadPhoto}
                 voices={voices}
                 videos={videos}
+                files={files}
                 onOpenPhoto={openPhoto}
               />
             ),
@@ -627,6 +640,7 @@ function Bubble({
   onOpenPhoto,
   voices,
   videos,
+  files,
 }: {
   readonly entry: MessageEntry;
   readonly actions: readonly ChatLineAction[];
@@ -635,12 +649,14 @@ function Bubble({
   readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
   readonly voices: StaffChatVoices | undefined;
   readonly videos: StaffChatVideos | undefined;
+  readonly files: StaffChatFiles | undefined;
 }): React.JSX.Element {
   const { line } = entry;
   const hasVoice = line.voice !== null && voices !== undefined;
   const playVideo = videos?.play;
   const hasVideo = line.video !== null && playVideo !== undefined;
   const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
+  const hasFile = line.file !== null && files !== undefined;
   const items: MenuItem[] = actions.map((action) => ({
     key: action,
     label: actionLabel(action, line),
@@ -696,6 +712,9 @@ function Bubble({
               testId={`${TEST_ID}.video.${line.id}`}
             />
           ) : null}
+          {line.file !== null && files !== undefined ? (
+            <MessageFile file={line.file} open={files.open} testId={`${TEST_ID}.file.${line.id}`} />
+          ) : null}
           {line.voice !== null && voices !== undefined ? (
             <MessageVoice
               voice={line.voice}
@@ -716,7 +735,7 @@ function Bubble({
               </span>
             ) : (
               <span className="min-w-0 flex-auto text-body break-words whitespace-pre-wrap text-text">
-                {hasPhotos || hasVoice || hasVideo ? entry.text : entry.said}
+                {hasPhotos || hasVoice || hasVideo || hasFile ? entry.text : entry.said}
               </span>
             )}
             <span className="flex shrink-0 items-center gap-1 text-small text-text-muted">
@@ -779,6 +798,7 @@ const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: LucideIcon; label: () =
   camera: { icon: Camera, label: () => t('auth.chat.photo.camera') },
   file: { icon: ImagePlus, label: () => t('auth.chat.photo.computer') },
   video: { icon: Video, label: () => t('auth.chat.video.record') },
+  pdf: { icon: FileText, label: () => t('auth.chat.file.pick') },
 };
 
 const VOICE_PROBLEM = {
@@ -810,11 +830,15 @@ function Composer({
         : null;
   const [onlySource, ...otherSources] = room.photoSources;
   const addLabel = t(
-    room.photoSources.includes('video') ? 'auth.chat.video.add' : 'auth.chat.photo.add',
+    room.photoSources.includes('pdf')
+      ? 'auth.chat.file.add'
+      : room.photoSources.includes('video')
+        ? 'auth.chat.video.add'
+        : 'auth.chat.photo.add',
   );
   const addButton = (
     <IconButton
-      icon={ImagePlus}
+      icon={room.photoSources.includes('pdf') ? Paperclip : ImagePlus}
       label={addLabel}
       {...(otherSources.length === 0 && onlySource !== undefined
         ? { onClick: () => room.addPhoto(onlySource) }
@@ -888,6 +912,28 @@ function Composer({
             </span>
           </div>
         )}
+        {room.file === null ? null : (
+          <div
+            className="flex w-fit max-w-full items-center gap-2 rounded-lg bg-surface-alt py-2 pr-1 pl-3"
+            data-testid={`${TEST_ID}.staged`}
+          >
+            <StagedFile file={room.file} testId={`${TEST_ID}.staged.file`} />
+            <span>
+              <IconButton
+                icon={X}
+                label={t('auth.chat.file.remove')}
+                size="sm"
+                onClick={() => room.removePhoto(room.file?.mediaId ?? '')}
+                data-testid={`${TEST_ID}.staged.remove`}
+              />
+            </span>
+          </div>
+        )}
+        {room.fileTrouble === null ? null : (
+          <p className="text-small text-danger" data-testid={`${TEST_ID}.file.trouble`}>
+            {t(`auth.chat.file.${room.fileTrouble}`)}
+          </p>
+        )}
         {room.photoFailed ? (
           <p className="text-small text-danger" data-testid={`${TEST_ID}.photo.failed`}>
             {t(canVideo ? 'auth.chat.video.failed' : 'auth.chat.photo.failed')}
@@ -949,7 +995,7 @@ function Composer({
             value={room.text}
             onChange={room.setText}
             placeholder={t(
-              room.photos.length > 0 || room.video !== null
+              room.photos.length > 0 || room.video !== null || room.file !== null
                 ? 'auth.chat.composer.caption'
                 : 'auth.chat.composer.placeholder',
             )}
