@@ -60,23 +60,29 @@ tags:
 - takeScreenshot:
     path: 01-enrollment-wizard
 # Credentials step: type the lane owner's login + one-time password into the REAL native inputs.
-- tapOn:
-    id: 'enroll-identifier.field'
-- inputText: 'gudang-selatan'
-- tapOn:
-    id: 'enroll-password.field'
-- inputText: 'harness-otp-password-201b'
-- takeScreenshot:
-    path: 02-enrollment-credentials-entered
-# Submit → the login POST hits the lane server; on success the wizard auto-advances to the confirm step
-# (assertVisible auto-waits for the round-trip).
-- tapOn:
-    id: 'enroll-submit'
-- runFlow: subflows/dismiss-system-dialogs.yaml
-- extendedWaitUntil:
-    visible:
-      id: 'enroll-step-confirm'
-    timeout: 30000
+# The iOS Simulator has been seen to drop typed text (both fields empty after submit), so the step
+# is typed again when the confirm step does not come.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: 'enroll-identifier.field'
+      - eraseText
+      - inputText: 'gudang-selatan'
+      - tapOn:
+          id: 'enroll-password.field'
+      - eraseText
+      - inputText: 'harness-otp-password-201b'
+      - takeScreenshot:
+          path: 02-enrollment-credentials-entered
+      # Submit: the login POST hits the lane server; on success the wizard moves to the confirm step.
+      - tapOn:
+          id: 'enroll-submit'
+      - runFlow: subflows/dismiss-system-dialogs.yaml
+      - extendedWaitUntil:
+          visible:
+            id: 'enroll-step-confirm'
+          timeout: 30000
 - takeScreenshot:
     path: 03-enrollment-confirm
 # Pick the (single) provisioned store; it is preselected, and tapping it again keeps it picked. The
