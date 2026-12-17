@@ -1009,6 +1009,9 @@ importers:
 
   packages/ui-web:
     dependencies:
+      '@bolusi/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@bolusi/schemas':
         specifier: workspace:*
         version: link:../schemas

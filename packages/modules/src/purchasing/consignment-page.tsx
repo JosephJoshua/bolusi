@@ -6,7 +6,6 @@ import { useState } from 'react';
 
 import { INVENTORY_PERMISSION, MAX_MOVEMENT_QTY, type StockPlace } from '../inventory/constants.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
-import { parseDay } from './bills/bill-form.js';
 import type {
   ConsignmentItemRow,
   ConsignmentVisitRow,
@@ -33,7 +32,7 @@ export type StatementSince = 'lastPayment' | 'start' | number;
 /** One supplier's Titip jual at this store, counted from `since`. */
 export function useSupplierConsignment(
   supplierId: string,
-  /** Null asks for nothing (a statement whose start is not typed yet). */
+  /** Null asks for nothing (a statement whose start day is not picked yet). */
   since: StatementSince | null = 'lastPayment',
   reloadNonce = 0,
 ): SupplierConsignment {
@@ -277,44 +276,23 @@ export interface StatementPeriod {
   /** The start picked; null until the person picks one (the last payment, else the start). */
   readonly start: StatementStart | null;
   readonly setStart: (start: StatementStart) => void;
-  /** The day typed for "Tanggal lain" ("01/12/2026"). */
-  readonly dayText: string;
-  readonly setDayText: (text: string) => void;
-  /** Said under the date field while what is typed is not a date. */
-  readonly dayError: string | undefined;
-  /**
-   * What `supplierConsignment` is asked for. While "Tanggal lain" has no date yet, the last date
-   * that was typed, or null: there is then nothing to show or send.
-   */
+  /** The day picked for "Tanggal lain" (its start), null until one is. */
+  readonly day: number | null;
+  readonly setDay: (day: number) => void;
+  /** What `supplierConsignment` is asked for; null while "Tanggal lain" has no day yet. */
   readonly since: StatementSince | null;
 }
 
 export function useStatementPeriod(): StatementPeriod {
   const [start, setStart] = useState<StatementStart | null>(null);
-  const [dayText, setDayText] = useState('');
-  const [lastDay, setLastDay] = useState<number | null>(null);
-  const typed = parseDay(dayText);
+  const [day, setDay] = useState<number | null>(null);
   return {
     start,
     setStart,
-    dayText,
-    setDayText: (text) => {
-      setDayText(text);
-      const day = parseDay(text);
-      if (day !== null && day > 0) setLastDay(day);
-    },
-    dayError:
-      start === 'other' && dayText.trim() !== '' && (typed === null || typed <= 0)
-        ? tp('purchasing.consignment.dateGap')
-        : undefined,
+    day,
+    setDay,
     since:
-      start === null || start === 'lastPayment'
-        ? 'lastPayment'
-        : start === 'all'
-          ? 'start'
-          : typed !== null && typed > 0
-            ? typed
-            : lastDay,
+      start === null || start === 'lastPayment' ? 'lastPayment' : start === 'all' ? 'start' : day,
   };
 }
 

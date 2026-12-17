@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
@@ -830,13 +831,12 @@ function LeaveDialog({
           />
           {form.from === 'other' ? (
             <div className="mt-2">
-              <TextField
+              <DayField
                 label={tpay('pay.leave.dateField')}
-                value={form.fromText}
-                onChange={(event) => form.setFromText(event.target.value)}
-                maxLength={10}
-                autoComplete="off"
-                data-testid={`${testId}.date`}
+                value={form.fromOther}
+                onChange={form.setFromOther}
+                now={Date.now()}
+                testId={`${testId}.date`}
               />
             </div>
           ) : null}

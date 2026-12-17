@@ -62,6 +62,13 @@ export {
 } from './components/EditableGrid.js';
 export { parseClipboardTable, rowFilled, toClipboardTable } from './components/grid-model.js';
 export {
+  DateField,
+  MonthGrid,
+  type DateFieldLabels,
+  type MonthGridLabels,
+  type SayDay,
+} from './components/DateField.js';
+export {
   FieldFrame,
   SecretField,
   TextArea,

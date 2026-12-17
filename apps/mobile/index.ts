@@ -91,7 +91,7 @@ import { expoUpdatesPort } from './src/ports/updates.js';
 import { blePrinterPort } from './src/ports/bluetooth.js';
 import { expoPrintPlatform } from './src/ports/print.js';
 import { expoBackgroundTaskPlatform } from './src/ports/background-task.js';
-import { systemClock } from '@bolusi/device/ports/clock';
+import { systemClock, workClock } from '@bolusi/device/ports/clock';
 import { deviceColumnAead } from './src/ports/aead.js';
 import { quickCryptoPort } from './src/ports/crypto.js';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
@@ -437,7 +437,8 @@ function createEnrollment(
     enrollTransport: createEnrollTransport({ baseUrl }),
     keystore,
     crypto: quickCryptoPort,
-    clock: systemClock,
+    // The runtime stamps work with the server's time carried forward (ports/clock.ts).
+    clock: workClock,
     idSource: createUuidV7Generator({
       now: () => systemClock.now(),
       randomBytes: (n) => quickCryptoPort.randomBytes(n),

@@ -19,7 +19,9 @@ export interface StockScope {
  * This store's stock per part in one place, as a subquery to join: the latest count of that place,
  * plus every movement in or out of it made after that count. Made after, by when it happened on the
  * phone, not when it synced: a take made before the count is already in what was counted, one made
- * after still comes off, and of two counts the later one stands. Without a count it is the
+ * after still comes off, and of two counts the later one stands. Phones stamp work with the
+ * server's time carried forward since their last pull (core sync/anchored-clock.ts), so a phone
+ * clock set a few hours wrong still puts a sale on the right side of a count. Without a count it is the
  * movements alone. A movement's change to the place is constants.ts `placeQty`. With `before`, the
  * stock as it stood then: only what happened before it counts.
  *

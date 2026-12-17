@@ -138,6 +138,17 @@ for (const [width, height] of [
       .getByRole('button', { name: 'Belanja', exact: true })
       .first()
       .click();
+    // A list's date filter: a span picked on one month, first day then last.
+    const dates = page.locator('[data-testid$=".filter.on"]').first();
+    await dates.click();
+    const span = page.locator('[data-testid$=".filter.on.month"]').first();
+    await span.locator('[data-testid$=".month.day.3"]').click();
+    await span.locator('[data-testid$=".month.day.9"]').click();
+    await expect(page.locator('[data-testid$=".filter.on.from"]').first()).not.toHaveText('–');
+    await expect(page.locator('[data-testid$=".filter.on.to"]').first()).not.toHaveText('–');
+    await check(`date-filter-${size}`);
+    await page.keyboard.press('Escape');
+    await page.locator('[data-testid$=".filter.on.clear"]').first().click();
     await page.getByTestId('purchasing.desk.views.suppliers').click();
     await page.getByTestId('purchasing.desk.suppliers.row.sup-4').click();
     const block = page.getByTestId('purchasing.desk.supplier.consignment');
@@ -173,6 +184,19 @@ for (const [width, height] of [
     await expect(page.getByText('Barang yang diambil kembali sudah dicatat.')).toHaveCount(0);
     await expect(page.getByTestId('purchasing.desk.consignment.report.back')).toHaveText('Kembali');
     await check(`statement-${size}`);
+    // Another start: picked on the month, never typed.
+    await page.getByTestId('purchasing.desk.consignment.report.start.other').click();
+    await expect(page.getByTestId('purchasing.desk.consignment.report.send')).toBeDisabled();
+    await page.getByTestId('purchasing.desk.consignment.report.date').click();
+    const month = page.getByTestId('purchasing.desk.consignment.report.date.month');
+    await expect(month).toBeVisible();
+    await check(`statement-date-${size}`);
+    // The first of this month is never after today.
+    await month.getByTestId('purchasing.desk.consignment.report.date.month.day.1').click();
+    await expect(month).toHaveCount(0);
+    await expect(page.getByTestId('purchasing.desk.consignment.report.message')).toContainText(
+      /Periode 01\/\d{2}\/\d{4} sampai/,
+    );
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.consignment.report')).toHaveCount(0);
     await page.keyboard.press('Escape');

@@ -178,13 +178,17 @@ test('the supplier’s page: receive, take back, the statement and paying', asyn
   await expect(message).not.toContainText('1970');
   await shoot(page, '15-statement');
   await tap(page, 'purchasing.consignmentReport.start.other');
-  await page.getByTestId('purchasing.consignmentReport.date.field').first().fill('32/13/2026');
+  // No day picked yet: nothing to send.
   await expect(page.getByTestId('purchasing.consignmentReport.primary').first()).toBeDisabled();
   await expect(page.getByText('1970')).toHaveCount(0);
+  await tap(page, 'purchasing.consignmentReport.date.field');
+  await expect(page.getByTestId('purchasing.consignmentReport.date.month').first()).toBeVisible();
   await shoot(page, '16-statement-date');
-  await page.getByTestId('purchasing.consignmentReport.date.field').first().fill('10/12/2026');
+  // The first of this month is never after today.
+  await tap(page, 'purchasing.consignmentReport.date.month.day.1');
+  await expect(page.getByTestId('purchasing.consignmentReport.date.month')).toHaveCount(0);
   await expect(page.getByTestId('purchasing.consignmentReport.message').first()).toContainText(
-    'Periode 10/12/2026 sampai',
+    /Periode 01\/\d{2}\/\d{4} sampai/,
   );
   await shoot(page, '16b-statement-date-ok');
   await page.getByRole('button', { name: 'Kembali' }).first().click();

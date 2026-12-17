@@ -20,6 +20,7 @@ import { Ban, Check, Clock, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
+import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
@@ -739,12 +740,13 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
           />
           {draft.billedDay === 'other' ? (
             <div className="mt-2">
-              <TextField
+              <DayField
                 label={tp('purchasing.bill.dateField')}
-                value={draft.billedText}
-                onChange={(event) => setDraft({ ...draft, billedText: event.target.value })}
-                maxLength={10}
-                data-testid={`${testId}.date`}
+                value={draft.billedOther}
+                onChange={(billedOther) => setDraft({ ...draft, billedOther })}
+                now={at}
+                max={at}
+                testId={`${testId}.date`}
               />
             </div>
           ) : null}

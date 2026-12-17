@@ -1,12 +1,14 @@
 // Compact filters for a table's toolbar: one button per facet that opens a small popover, and a
 // summary of the choice on the button itself, so the toolbar shows what is narrowing the list
 // without a separate row of chips.
+import { storeClock, storeTime } from '@bolusi/schemas';
 import * as RadixMenu from '@radix-ui/react-dropdown-menu';
 import * as RadixPopover from '@radix-ui/react-popover';
 import { clsx } from 'clsx';
 import { Check, ChevronDown, Columns3, LoaderCircle, X, type LucideIcon } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
+import { MonthGrid, type SayDay } from './DateField.js';
 import { OverflowText } from './OverflowText.js';
 import { Tooltip } from './Tooltip.js';
 
@@ -80,8 +82,13 @@ export function FilterPopover({
         <RadixPopover.Content
           align="start"
           sideOffset={6}
-          className={POPOVER}
-          style={{ width }}
+          collisionPadding={8}
+          // A short window scrolls the popover rather than cutting it off.
+          className={clsx(
+            POPOVER,
+            'max-h-(--radix-popover-content-available-height) overflow-y-auto',
+          )}
+          style={{ width: `min(${String(width)}px, calc(100vw - 16px))` }}
           data-testid={testId === undefined ? undefined : `${testId}.popover`}
         >
           {children}
@@ -334,6 +341,21 @@ export function ColumnsMenu({
   );
 }
 
+const END = 'rounded-sm px-2 py-1';
+const END_NEXT = 'shadow-[inset_0_0_0_2px_var(--b-primary)]';
+
+/** The store day `at` falls on, as yyyy-mm-dd. */
+function isoDay(at: number): string {
+  const clock = storeClock(at);
+  return `${String(clock.year)}-${String(clock.month).padStart(2, '0')}-${String(clock.day).padStart(2, '0')}`;
+}
+
+/** The start of a yyyy-mm-dd store day. */
+function fromIsoDay(day: string): number {
+  const [year, month, date] = day.split('-').map(Number) as [number, number, number];
+  return storeTime(year, month, date);
+}
+
 export interface DayRangeValue {
   readonly from: string | null;
   readonly to: string | null;
@@ -347,7 +369,7 @@ export interface DayRangePreset {
 
 /**
  * A date facet: quick choices (today, the last 7 days…) and a from–to pair for anything else.
- * Days are yyyy-mm-dd, as the browser's date fields read and write them.
+ * Days are yyyy-mm-dd on the store's calendar; the span is chosen on a month, first day then last.
  */
 export function DayRangeFilter({
   label,
@@ -356,6 +378,8 @@ export function DayRangeFilter({
   onChange,
   summarize,
   labels,
+  say,
+  now,
   testId,
 }: {
   readonly label: string;
@@ -364,7 +388,21 @@ export function DayRangeFilter({
   readonly onChange: (value: DayRangeValue | null) => void;
   /** The button's text for a range that is not a quick choice. */
   readonly summarize: (value: DayRangeValue) => string;
-  readonly labels: { readonly clear: string; readonly from: string; readonly to: string };
+  readonly labels: {
+    readonly clear: string;
+    readonly from: string;
+    readonly to: string;
+    readonly previous: string;
+    readonly next: string;
+    /** Shown in "Dari" while no day is picked: "Pilih tanggal". */
+    readonly pickStart: string;
+    /** Shown in "Sampai" once the first day is picked: "Pilih tanggal akhir". */
+    readonly pickEnd: string;
+  };
+  /** How a day reads on its own: "Kemarin", "14 Des 2026". */
+  readonly say: SayDay;
+  /** Today, for its ring on the month. */
+  readonly now: number;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const preset = presets.find(
@@ -372,8 +410,12 @@ export function DayRangeFilter({
       value !== null && candidate.range.from === value.from && candidate.range.to === value.to,
   );
   const summary = value === null ? null : (preset?.label ?? summarize(value));
-  const field =
-    'h-8 w-full rounded-xs border border-border bg-surface px-2 text-body text-text focus:border-primary focus:outline-none';
+  const from = value?.from == null ? null : fromIsoDay(value.from);
+  const to = value?.to == null ? null : fromIsoDay(value.to);
+  // The first click sets "Dari"; with "Dari" alone set, the next sets "Sampai".
+  const picking = from !== null && to === null ? 'to' : 'from';
+  const part = (name: string): string | undefined =>
+    testId === undefined ? undefined : `${testId}.${name}`;
   const set = (from: string | null, to: string | null): void =>
     onChange(from === null && to === null ? null : { from, to });
   return (
@@ -382,56 +424,74 @@ export function DayRangeFilter({
       summary={summary}
       clearLabel={labels.clear}
       onClear={() => onChange(null)}
-      // Wide enough for two date fields to show a whole dd/mm/yyyy each.
-      width={340}
+      // The quick choices beside seven day columns, so the month fits a short window.
+      width={520}
       testId={testId}
     >
-      <div role="radiogroup" aria-label={label} className="p-1">
-        {presets.map((candidate) => {
-          const on = candidate === preset;
-          return (
-            <button
-              key={candidate.key}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => onChange(candidate.range)}
-              data-testid={testId === undefined ? undefined : `${testId}.preset.${candidate.key}`}
-              className="flex min-h-9 w-full cursor-pointer items-center gap-3 rounded-xs px-2 py-1.5 text-left text-body text-text hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
-            >
-              <span className="flex w-4 justify-center text-primary">
-                {on ? <Check size={14} aria-hidden /> : null}
-              </span>
-              {candidate.label}
-            </button>
-          );
-        })}
-      </div>
-      <div className="grid grid-cols-2 gap-2 border-t border-border p-3">
-        <label className="flex flex-col gap-1 text-small text-text-muted">
-          {labels.from}
-          <input
-            type="date"
-            value={value?.from ?? ''}
-            max={value?.to ?? undefined}
-            onChange={(event) =>
-              set(event.target.value === '' ? null : event.target.value, value?.to ?? null)
-            }
-            className={field}
+      <div className="flex flex-col sm:flex-row">
+        <div
+          role="radiogroup"
+          aria-label={label}
+          className="shrink-0 border-border p-1 max-sm:border-b sm:w-44 sm:border-r"
+        >
+          {presets.map((candidate) => {
+            const on = candidate === preset;
+            return (
+              <button
+                key={candidate.key}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onChange(candidate.range)}
+                data-testid={testId === undefined ? undefined : `${testId}.preset.${candidate.key}`}
+                className="flex min-h-9 w-full cursor-pointer items-center gap-3 rounded-xs px-2 py-1.5 text-left text-body text-text hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+              >
+                <span className="flex w-4 justify-center text-primary">
+                  {on ? <Check size={14} aria-hidden /> : null}
+                </span>
+                {candidate.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
+          {/* Which end the next click sets is the one outlined. */}
+          <dl className="grid grid-cols-2 gap-2 text-small">
+            <div className={clsx(END, picking === 'from' ? END_NEXT : null)}>
+              <dt className="text-text-muted">{labels.from}</dt>
+              <dd
+                className={clsx('font-semibold', from === null ? 'text-text-muted' : 'text-text')}
+                data-testid={part('from')}
+              >
+                {from === null ? labels.pickStart : say(from)}
+              </dd>
+            </div>
+            <div className={clsx(END, picking === 'to' ? END_NEXT : null)}>
+              <dt className="text-text-muted">{labels.to}</dt>
+              <dd
+                className={clsx('font-semibold', to === null ? 'text-text-muted' : 'text-text')}
+                data-testid={part('to')}
+              >
+                {to === null ? (picking === 'to' ? labels.pickEnd : '–') : say(to)}
+              </dd>
+            </div>
+          </dl>
+          <MonthGrid
+            value={null}
+            range={{ from, to }}
+            bounds={{}}
+            now={now}
+            onChoose={(day) => {
+              // The first day taken starts the span, the second ends it (in either order).
+              if (from === null || to !== null) set(isoDay(day), null);
+              else if (day < from) set(isoDay(day), isoDay(from));
+              else set(isoDay(from), isoDay(day));
+            }}
+            say={say}
+            labels={labels}
+            testId={part('month')}
           />
-        </label>
-        <label className="flex flex-col gap-1 text-small text-text-muted">
-          {labels.to}
-          <input
-            type="date"
-            value={value?.to ?? ''}
-            min={value?.from ?? undefined}
-            onChange={(event) =>
-              set(value?.from ?? null, event.target.value === '' ? null : event.target.value)
-            }
-            className={field}
-          />
-        </label>
+        </div>
       </div>
     </FilterPopover>
   );

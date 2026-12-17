@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
-import type { SignedOperation } from '@bolusi/schemas';
+import { storeTime, type SignedOperation } from '@bolusi/schemas';
 
 import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
@@ -16,9 +16,11 @@ import {
   type BillRow,
 } from '../src/purchasing/bills/queries.js';
 import {
+  EMPTY_BILL,
   billCheckKey,
   billDraftFromOrder,
   billDraftOf,
+  billedOnOf,
 } from '../src/purchasing/bills/bill-form.js';
 import { landedCosts } from '../src/purchasing/bills/landed.js';
 import type { OrderDetailRow, ReceiptCostRow } from '../src/purchasing/queries.js';
@@ -846,5 +848,24 @@ describe('a bill opened on an order', () => {
 
   test('without costs every price starts empty', () => {
     expect(billDraftFromOrder(order).lines.every((line) => line.price === '')).toBe(true);
+  });
+});
+
+describe('the nota date on the form', () => {
+  const now = storeTime(2026, 12, 17, 8);
+  test('another day is picked on the calendar; until one is, the form has no date', () => {
+    const other = { ...EMPTY_BILL, billedDay: 'other' as const };
+    expect(billedOnOf(other, now)).toBeNull();
+    expect(billedOnOf({ ...other, billedOther: storeTime(2026, 12, 2) }, now)).toBe(
+      storeTime(2026, 12, 2),
+    );
+    expect(billedOnOf(EMPTY_BILL, now)).toBe(storeTime(2026, 12, 17));
+  });
+
+  test('a bill dated before yesterday opens on that day, picked', () => {
+    const row = { billedOn: storeTime(2026, 12, 2) } as BillDetailRow;
+    const draft = billDraftOf({ ...row, dueOn: null, lines: [], charges: 0, discount: 0 }, now);
+    expect(draft.billedDay).toBe('other');
+    expect(draft.billedOther).toBe(storeTime(2026, 12, 2));
   });
 });

@@ -23,6 +23,7 @@ import { useEffect, useState } from 'react';
 import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
+import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
   FlowScreen,
@@ -334,7 +335,7 @@ export function ConsignmentReportStep({
         url === null ? 'purchasing.consignment.share' : 'purchasing.consignment.send',
       )}
       onPrimary={send}
-      primaryDisabled={input === null || period.dayError !== undefined}
+      primaryDisabled={input === null}
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
@@ -360,13 +361,12 @@ export function ConsignmentReportStep({
         />
         {shown === 'other' ? (
           <View style={styles.note}>
-            <TextInput
+            <DayField
               label={tp('purchasing.consignment.dateField')}
-              value={period.dayText}
-              onChangeText={period.setDayText}
-              keyboardType="numbers-and-punctuation"
-              maxLength={10}
-              errorMessage={period.dayError}
+              value={period.day}
+              onChange={period.setDay}
+              now={Date.now()}
+              max={Date.now()}
               testID={`${testID}.date`}
             />
           </View>

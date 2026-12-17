@@ -50,6 +50,29 @@
       "m10": "Okt",
       "m11": "Nov",
       "m12": "Des"
+    },
+    "monthLong": {
+      "m01": "Januari",
+      "m02": "Februari",
+      "m03": "Maret",
+      "m04": "April",
+      "m05": "Mei",
+      "m06": "Juni",
+      "m07": "Juli",
+      "m08": "Agustus",
+      "m09": "September",
+      "m10": "Oktober",
+      "m11": "November",
+      "m12": "Desember"
+    },
+    "weekday": {
+      "mon": "Sen",
+      "tue": "Sel",
+      "wed": "Rab",
+      "thu": "Kam",
+      "fri": "Jum",
+      "sat": "Sab",
+      "sun": "Min"
     }
   },
   "settings": {
@@ -304,5 +327,12 @@
     "hint": "Ketik minimal 2 huruf.",
     "none": "Tidak ada yang cocok dengan “{text}”.",
     "shortcut": "Cari (Ctrl+K)"
+  },
+  "datePicker": {
+    "choose": "Pilih tanggal",
+    "previous": "Bulan sebelumnya",
+    "next": "Bulan berikutnya",
+    "today": "Hari ini",
+    "pickEnd": "Pilih tanggal akhir"
   }
 }
