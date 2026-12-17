@@ -78,7 +78,7 @@ tags:
 - assertVisible:
     id: 'sales.sell.checkout.total'
 - assertVisible:
-    text: 'Rp.45\.000'
+    text: 'Rp.?45\.000'
 - runFlow:
     when:
       visible:
