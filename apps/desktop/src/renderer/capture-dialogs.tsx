@@ -170,8 +170,8 @@ export function createCaptureDialogs(
     void phone.take(ask).then((result: HandoffResult | null) => {
       if (pending !== current || result === null) return;
       if (result.kind === 'signature') settle(result.signature);
-      else
-        settle({ bytes: result.bytes, mime: result.kind === 'photo' ? 'image/jpeg' : result.mime });
+      else if (result.kind === 'photo') settle({ bytes: result.bytes, mime: 'image/jpeg' });
+      else settle({ bytes: result.bytes, mime: result.mime, durationMs: null });
     });
   };
 
@@ -214,7 +214,7 @@ export function createCaptureDialogs(
     const current = pending;
     if (current?.kind !== 'video') return;
     const bytes = new Uint8Array(await clip.blob.arrayBuffer());
-    if (pending === current) settle({ bytes, mime: clip.mime });
+    if (pending === current) settle({ bytes, mime: clip.mime, durationMs: clip.durationMs });
   };
   const keepSignature = (signature: DrawnSignature): Promise<void> => {
     if (pending?.kind === 'signature') settle(signature);

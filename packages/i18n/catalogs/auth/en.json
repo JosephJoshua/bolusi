@@ -1531,8 +1531,8 @@
       "previous": "Previous photo",
       "next": "Next photo",
       "download": "Save photo",
-      "gallery": "Choose from gallery",
-      "computer": "Choose from this computer"
+      "gallery": "Choose a photo from the gallery",
+      "computer": "Choose a photo from this computer"
     },
     "voice": {
       "name": "Voice note",
@@ -1554,6 +1554,15 @@
       "seconds": "{count} sec",
       "minutes": "{count} min",
       "minutesSeconds": "{minutes} min {seconds} sec"
+    },
+    "video": {
+      "name": "Video",
+      "record": "Record a video",
+      "play": "Play the video",
+      "hint": "Record a video to send. At most 1 minute.",
+      "add": "Add a photo or a video",
+      "remove": "Remove the video",
+      "failed": "The photo or video could not be added. Try again."
     }
   }
 }

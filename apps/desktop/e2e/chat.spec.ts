@@ -138,11 +138,11 @@ for (const [width, height] of [
     await page.getByTestId('desktop.chat.photo.add').click();
     await expect(page.getByRole('menuitem', { name: 'Ambil foto' })).toBeVisible();
     await check(page, `photo-sources-${size}`);
-    await page.getByRole('menuitem', { name: 'Pilih dari komputer' }).click();
+    await page.getByRole('menuitem', { name: 'Pilih foto dari komputer' }).click();
     await expect(page.getByTestId('desktop.chat.staged').getByRole('listitem')).toHaveCount(1);
     await expect(page.getByRole('menu')).toHaveCount(0);
     await page.getByTestId('desktop.chat.photo.add').click();
-    await page.getByRole('menuitem', { name: 'Pilih dari komputer' }).click();
+    await page.getByRole('menuitem', { name: 'Pilih foto dari komputer' }).click();
     await expect(page.getByTestId('desktop.chat.staged').getByRole('listitem')).toHaveCount(2);
     await page.getByTestId('desktop.chat.staged.remove').first().click();
     await expect(page.getByTestId('desktop.chat.staged').getByRole('listitem')).toHaveCount(1);
@@ -165,6 +165,16 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.chat.recording')).toHaveCount(0);
     await expect(room.getByRole('button', { name: 'Putar pesan suara' })).toHaveCount(2);
     await check(page, `voice-sent-${size}`);
+
+    // A short video sits in its bubble as a row with one play button, and recording one is
+    // offered beside the photo sources (the recorder itself needs a real camera).
+    await expect(room.getByRole('button', { name: 'Putar video' })).toHaveCount(1);
+    await room.getByRole('button', { name: 'Putar video' }).scrollIntoViewIfNeeded();
+    await check(page, `video-${size}`);
+    await page.getByTestId('desktop.chat.photo.add').click();
+    await expect(page.getByRole('menuitem', { name: 'Rekam video' })).toBeVisible();
+    await check(page, `video-sources-${size}`);
+    await page.keyboard.press('Escape');
 
     await page.getByTestId('desktop.chat.info').click();
     await expect(page.getByTestId('desktop.chat.infoDialog')).toBeVisible();

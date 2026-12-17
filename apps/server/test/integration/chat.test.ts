@@ -650,6 +650,53 @@ test('a recording is uploaded only as audio, and audio only as a recording', asy
   );
 });
 
+test('a short video stands alone in its message, with words or none, and the chat may open it', async () => {
+  const { deviceA, budi, citra } = await setup();
+  const room = directConversationId(budi.userId, citra.userId);
+  const clip = async (seed: string): Promise<ChatAttachment> => {
+    const { status, note } = await voiceNote(budi, deviceA, seed, {
+      mime: 'video/webm',
+      type: 'video',
+    });
+    expect(status).toBe(200);
+    return {
+      kind: 'video',
+      mediaId: note.mediaId,
+      sha256: note.sha256,
+      mime: 'video/webm',
+      sizeBytes: note.sizeBytes,
+      durationMs: seed === 'video' ? 12_000 : null,
+    };
+  };
+  const video = await clip('video');
+  const second = await clip('video-2');
+  const shot = await photo(budi, deviceA, 'foto');
+  const messageId = id();
+
+  // A photo or a second video beside it is refused; alone it is taken, with words or without.
+  const tried = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    send(room, '', id(), [video, shot]),
+    send(room, '', id(), [video, second]),
+    send(room, 'Layarnya berkedip', messageId, [video]),
+    send(room, '', id(), [second]),
+  ]);
+  expect(statuses(tried)).toEqual(['ok', 'notAllowed', 'notAllowed', 'ok', 'ok']);
+
+  const hers = await sync(citra, [], { want: [room] });
+  expect(hers.messages.find((m) => m.id === messageId)?.media).toEqual([video]);
+  expect((await open(citra, video.mediaId)).status).toBe(200);
+
+  // Its words may be rewritten; the video stays.
+  const edited = await sync(budi, [{ type: 'message.edit', messageId, body: 'Layarnya mati' }]);
+  expect(statuses(edited)).toEqual(['ok']);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)?.media).toEqual([video]);
+
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect((await open(citra, video.mediaId)).status).toBe(404);
+});
+
 test('an owner in a browser, with no device to upload from, sends text only', async () => {
   const { p, deviceA, budi } = await setup();
   const shot = await photo(budi, deviceA, 'web');

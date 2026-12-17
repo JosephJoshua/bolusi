@@ -172,6 +172,7 @@ export {
   type StaffChatPhotoSource,
   type StaffChatPhotos,
   type StaffChatKeptVoice,
+  type StaffChatVideos,
   type StaffChatVoices,
   type StaffChatVoiceStage,
   type UseVoicePlayback,

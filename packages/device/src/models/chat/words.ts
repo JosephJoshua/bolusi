@@ -137,17 +137,19 @@ export function voiceLength(durationMs: number): string {
 }
 
 /** What a message says in one line: its text, or what it carries named when it has no text. */
-function saidOf(body: string, photos: number, voice: boolean): string {
+function saidOf(body: string, photos: number, voice: boolean, video: boolean): string {
   if (voice) return t('auth.chat.voice.name');
   const text = body.replace(/\s+/g, ' ').trim();
-  return text === '' && photos > 0 ? photoWords(photos) : text;
+  if (text !== '') return text;
+  if (video) return t('auth.chat.video.name');
+  return photos > 0 ? photoWords(photos) : text;
 }
 
 function lineText(line: ChatLine, me: string, names: ChatNames): string {
   if (line.event !== null) return eventText(line.event, line.authorId, me, names);
   return line.deleted
     ? t('auth.chat.deleted')
-    : saidOf(line.body, line.media.length, line.voice !== null);
+    : saidOf(line.body, line.media.length, line.voice !== null, line.video !== null);
 }
 
 /** One row of the list of conversations, in words. */
@@ -261,7 +263,7 @@ export function conversationEntries(
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
       said: line.deleted
         ? t('auth.chat.deleted')
-        : drawnText(saidOf(line.body, line.media.length, line.voice !== null)),
+        : drawnText(saidOf(line.body, line.media.length, line.voice !== null, line.video !== null)),
       quote:
         line.quote === null
           ? null
@@ -269,7 +271,9 @@ export function conversationEntries(
               author: nameOf(names, state.userId, line.quote.authorId),
               text: line.quote.deleted
                 ? t('auth.chat.deleted')
-                : drawnText(saidOf(line.quote.body, line.quote.photos, line.quote.voice)),
+                : drawnText(
+                    saidOf(line.quote.body, line.quote.photos, line.quote.voice, line.quote.video),
+                  ),
             },
       time: formatTime(line.sentAt),
       tickLabel: line.tick === null ? null : tickLabel(line.tick),

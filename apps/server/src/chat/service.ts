@@ -541,7 +541,7 @@ async function applyChange(
               mime: item.mime,
               sha256: item.sha256,
               sizeBytes: String(item.sizeBytes),
-              durationMs: item.kind === 'audio' ? item.durationMs : null,
+              durationMs: item.kind === 'image' ? null : item.durationMs,
             })),
           )
           .execute();
@@ -658,6 +658,10 @@ function sentWith(
   ) {
     throw new Refused('notAllowed');
   }
+  // A video stands alone in its message, with words beside it or none.
+  if (change.media.some((item) => item.kind === 'video') && change.media.length > 1) {
+    throw new Refused('notAllowed');
+  }
   return change.media.map((item) => ({ ...item, deviceId }));
 }
 
@@ -712,7 +716,7 @@ async function mediaOf(
         sha256: item.sha256,
         mime: item.mime,
         sizeBytes: Number(item.sizeBytes),
-        ...(item.durationMs === null ? {} : { durationMs: item.durationMs }),
+        ...(item.kind === 'image' ? {} : { durationMs: item.durationMs }),
       }),
     );
     found.set(item.messageId, list);

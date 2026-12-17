@@ -11,12 +11,13 @@ import {
   demoChatState,
 } from '@bolusi/device/models/chat/demo';
 import { t } from '@bolusi/i18n';
-import { demoMedia, placeholderUri } from '@bolusi/modules/repair/demo';
+import { demoMedia, demoVideo, placeholderUri } from '@bolusi/modules/repair/demo';
 import { createDemoVoiceRecorder } from '@bolusi/device/models/assistant/demo';
 import {
   createSilentVoiceDeck,
   voicePlaybackOf,
   type StaffChatPhotos,
+  type StaffChatVideos,
 } from '@bolusi/modules/screen-kit';
 import { AvatarButton } from '@bolusi/ui';
 import { useState } from 'react';
@@ -47,6 +48,12 @@ export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
   capture: () => Promise.resolve({ mediaRef: demoMedia() }),
   pick: () => Promise.resolve({ mediaRef: demoMedia() }),
   load: (ref) => Promise.resolve({ kind: 'ready', uri: placeholderUri(ref.mediaId) }),
+};
+
+/** A recorder that hands over a made-up clip at once, and a player that shows nothing. */
+export const DEMO_CHAT_VIDEOS: StaffChatVideos = {
+  record: () => Promise.resolve({ videoRef: demoVideo(), durationMs: 12_000 }),
+  play: () => undefined,
 };
 
 const demoRecorder = createDemoVoiceRecorder();
@@ -88,6 +95,7 @@ export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JS
       copyText={() => undefined}
       photos={DEMO_CHAT_PHOTOS}
       voices={DEMO_CHAT_VOICES}
+      videos={DEMO_CHAT_VIDEOS}
       initialView={VIEWS[state]}
     />
   );

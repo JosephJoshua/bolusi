@@ -6,7 +6,11 @@
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { waiting } from '@bolusi/device/models/chat/state';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
-import { useStaffChat, type StaffChatPhotos } from '@bolusi/modules/screen-kit';
+import {
+  useStaffChat,
+  type StaffChatPhotos,
+  type StaffChatVideos,
+} from '@bolusi/modules/screen-kit';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
@@ -54,6 +58,7 @@ export interface ChatHomeProps {
   readonly photos?: StaffChatPhotos | undefined;
   /** The microphone, the player and the voice notes themselves; absent where the device has none. */
   readonly voices?: ChatVoices | undefined;
+  readonly videos?: StaffChatVideos | undefined;
   /** Where the place opens (the visual harness); the list otherwise. */
   readonly initialView?: ChatView | undefined;
 }
@@ -68,6 +73,7 @@ export function ChatHome({
   copyText,
   photos,
   voices,
+  videos,
   initialView = INBOX,
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
@@ -126,6 +132,7 @@ export function ChatHome({
           copyText={copyText}
           photos={photos}
           voices={voices}
+          videos={videos}
         />
       );
     case 'pick':

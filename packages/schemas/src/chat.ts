@@ -7,7 +7,7 @@
 // changed for them since their cursor.
 import { z } from 'zod';
 
-import { VOICE_NOTE_MAX_SECONDS, zAudioMime, zMediaRefMime } from './media.js';
+import { VOICE_NOTE_MAX_SECONDS, zAudioMime, zMediaRefMime, zVideoMime } from './media.js';
 import { zMsEpoch, zSha256Hex, zUuid, zUuidV7 } from './primitives.js';
 
 export const CHAT_KINDS = ['store', 'direct', 'group'] as const;
@@ -100,7 +100,23 @@ export const zChatVoice = z.strictObject({
     .max((VOICE_NOTE_MAX_SECONDS + 5) * 1000),
 });
 export type ChatVoice = z.infer<typeof zChatVoice>;
-export const zChatAttachment = z.discriminatedUnion('kind', [zChatPhoto, zChatVoice]);
+/** How long a video sent in chat may run: a short clip, not a film. */
+export const CHAT_VIDEO_MAX_SECONDS = 60;
+/** A short video: one to a message, with words beside it or none. */
+export const zChatVideo = z.strictObject({
+  kind: z.literal('video'),
+  ...zChatFile,
+  mime: zVideoMime,
+  /** How long it runs, as the recorder timed it; null where the recorder did not say. */
+  durationMs: z
+    .number()
+    .int()
+    .min(1)
+    .max((CHAT_VIDEO_MAX_SECONDS + 5) * 1000)
+    .nullable(),
+});
+export type ChatVideo = z.infer<typeof zChatVideo>;
+export const zChatAttachment = z.discriminatedUnion('kind', [zChatPhoto, zChatVoice, zChatVideo]);
 export type ChatAttachment = z.infer<typeof zChatAttachment>;
 const zTitle = z.string().trim().min(1).max(CHAT_TITLE_MAX);
 

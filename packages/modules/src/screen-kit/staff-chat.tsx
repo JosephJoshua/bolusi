@@ -7,13 +7,15 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import {
   AUDIO_MAX_SIZE_BYTES,
   CHAT_MEDIA_MAX,
+  CHAT_VIDEO_MAX_SECONDS,
   VOICE_NOTE_MAX_SECONDS,
   type ChatAttachment,
   type ChatPhoto,
+  type ChatVideo,
   type ChatVoice,
 } from '@bolusi/schemas';
 
-import type { PhotoCapture } from './media.js';
+import type { CapturedVideo, PhotoCapture } from './media.js';
 import { useThumbnailState, type ThumbnailLoader, type ThumbnailState } from './thumbnail.js';
 import { useVoice, type Voice, type VoiceClip, type VoiceRecorder } from './voice.js';
 
@@ -59,6 +61,14 @@ export interface StaffChatPhotos {
   readonly pick?: PhotoCapture | undefined;
   /** A photo by what the message says of it, checked against that before it is shown. */
   readonly load: ThumbnailLoader;
+}
+
+/** What the device gives the chat for short videos; a part it lacks is absent and not offered. */
+export interface StaffChatVideos {
+  /** The in-app recorder, already told its title and how long a clip may run. */
+  readonly record?: (() => Promise<CapturedVideo | null>) | undefined;
+  /** Plays a sent video full screen. */
+  readonly play: (video: ChatVideo, title: string) => void;
 }
 
 /** A recording kept on this device, ready to be sent. */
@@ -278,7 +288,7 @@ export function useStaffChatPhotoStates(
 }
 
 /** Where a photo for a message comes from: the camera, or a picture already on the device. */
-export type StaffChatPhotoSource = 'camera' | 'file';
+export type StaffChatPhotoSource = 'camera' | 'file' | 'video';
 
 export interface StaffChatRoom {
   readonly text: string;
@@ -294,7 +304,12 @@ export interface StaffChatRoom {
   readonly submit: () => void;
   /** The photos the next message goes out with, in order. */
   readonly photos: readonly ChatPhoto[];
-  /** The sources a photo can be added from now: none while rewriting, or once the message is full. */
+  /** The video the next message goes out with; it then carries no photo. */
+  readonly video: ChatVideo | null;
+  /**
+   * The sources something can be added from now: none while rewriting, once the message is full or
+   * holds a video; a video only while it holds no photo.
+   */
   readonly photoSources: readonly StaffChatPhotoSource[];
   readonly addPhoto: (source: StaffChatPhotoSource) => void;
   readonly removePhoto: (mediaId: string) => void;
@@ -317,6 +332,7 @@ export function useStaffChatRoom({
   onSent,
   capture,
   pick,
+  recordVideo,
   voices,
 }: {
   readonly actions: StaffChatRoomActions;
@@ -328,6 +344,8 @@ export function useStaffChatRoom({
   /** The camera, and a picture from the device; absent where the device offers none. */
   readonly capture?: PhotoCapture | undefined;
   readonly pick?: PhotoCapture | undefined;
+  /** The video recorder; absent where the device offers none. */
+  readonly recordVideo?: StaffChatVideos['record'];
   /** The microphone and the device's store for a recording; absent where there is none. */
   readonly voices?: Pick<StaffChatVoices, 'recorder' | 'keep'> | undefined;
 }): StaffChatRoom {
@@ -336,6 +354,7 @@ export function useStaffChatRoom({
   const [editing, setEditing] = useState<StaffChatTarget | null>(null);
   const [older, setOlder] = useState<StaffChatOlder>('idle');
   const [photos, setPhotos] = useState<readonly ChatPhoto[]>([]);
+  const [video, setVideo] = useState<ChatVideo | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
 
   useEffect(() => {
@@ -346,31 +365,63 @@ export function useStaffChatRoom({
   // A rewrite changes the text only; a new message says something or shows something.
   const canSend =
     editing === null
-      ? body !== '' || photos.length > 0
+      ? body !== '' || photos.length > 0 || video !== null
       : body !== '' && body !== editing.text.trim();
 
   const submit = useCallback(() => {
     if (!canSend) return;
     if (editing !== null) actions.edit(editing.messageId, body);
-    else actions.send(conversationId, body, replying?.messageId ?? null, photos);
+    else {
+      actions.send(
+        conversationId,
+        body,
+        replying?.messageId ?? null,
+        video === null ? photos : [video],
+      );
+    }
     setText('');
     setReplying(null);
     setEditing(null);
     setPhotos([]);
+    setVideo(null);
     setPhotoFailed(false);
     if (editing === null) onSent?.();
-  }, [actions, body, canSend, conversationId, editing, onSent, photos, replying]);
+  }, [actions, body, canSend, conversationId, editing, onSent, photos, replying, video]);
 
   const full = photos.length >= CHAT_MEDIA_MAX;
   const photoSources: readonly StaffChatPhotoSource[] =
-    editing !== null || full
+    editing !== null || full || video !== null
       ? []
       : [
           ...(capture === undefined ? [] : ['camera' as const]),
           ...(pick === undefined ? [] : ['file' as const]),
+          ...(recordVideo === undefined || photos.length > 0 ? [] : ['video' as const]),
         ];
   const addPhoto = useCallback(
     (source: StaffChatPhotoSource) => {
+      if (source === 'video') {
+        if (recordVideo === undefined) return;
+        setPhotoFailed(false);
+        recordVideo().then(
+          (captured) => {
+            if (captured === null) return;
+            const { mediaId, sha256, mime, sizeBytes } = captured.videoRef;
+            setVideo({
+              kind: 'video',
+              mediaId,
+              sha256,
+              mime,
+              sizeBytes,
+              durationMs:
+                captured.durationMs === null
+                  ? null
+                  : Math.min(Math.round(captured.durationMs), CHAT_VIDEO_MAX_SECONDS * 1000),
+            });
+          },
+          () => setPhotoFailed(true),
+        );
+        return;
+      }
       const take = source === 'camera' ? capture : pick;
       if (take === undefined) return;
       setPhotoFailed(false);
@@ -387,10 +438,11 @@ export function useStaffChatRoom({
         () => setPhotoFailed(true),
       );
     },
-    [capture, pick],
+    [capture, pick, recordVideo],
   );
   const removePhoto = useCallback((mediaId: string) => {
     setPhotos((was) => was.filter((photo) => photo.mediaId !== mediaId));
+    setVideo((was) => (was?.mediaId === mediaId ? null : was));
   }, []);
 
   // A voice note is sent as soon as the person finishes it, answering what they were answering.
@@ -421,7 +473,8 @@ export function useStaffChatRoom({
     limits: VOICE_LIMITS,
   });
   // The microphone stands where the send button does, so it is offered only with nothing to send.
-  const canRecord = voice.available && editing === null && body === '' && photos.length === 0;
+  const canRecord =
+    voice.available && editing === null && body === '' && photos.length === 0 && video === null;
 
   const loadOlder = useCallback(() => {
     if (older === 'loading') return;
@@ -448,6 +501,7 @@ export function useStaffChatRoom({
       setEditing(target);
       setText(target.text);
       setPhotos([]);
+      setVideo(null);
     }, []),
     cancel: useCallback(() => {
       setEditing((was) => {
@@ -459,6 +513,7 @@ export function useStaffChatRoom({
     canSend,
     submit,
     photos,
+    video,
     photoSources,
     addPhoto,
     removePhoto,
