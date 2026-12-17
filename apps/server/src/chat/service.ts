@@ -21,9 +21,11 @@ import {
   storeConversationId,
   zChatAttachment,
   zChatEvent,
+  zChatReaction,
   type ChatAttachment,
   CHAT_CARD_KINDS,
   type ChatCard,
+  type ChatReaction,
   type ChatCardKind,
   type ChatCardRef,
   type ChatChange,
@@ -639,6 +641,82 @@ async function applyChange(
       await keepSearchText(db, message.id);
       return;
     }
+    case 'message.react': {
+      const message = await db
+        .selectFrom('chatMessages')
+        .select([
+          'id',
+          'conversationId',
+          'authorId',
+          'event',
+          'editedAt',
+          'deletedAt',
+          'receivedAt',
+        ])
+        .where('id', '=', change.messageId)
+        .executeTakeFirst();
+      if (message === undefined) throw new Refused('notFound');
+      await mustRead(db, actor, message.conversationId);
+      const refusal = chatMessageStep(
+        chatMessageStage({
+          note: message.event !== null,
+          deleted: message.deletedAt !== null,
+          taken: true,
+          refused: false,
+        }),
+        'react',
+        {
+          mine: message.authorId === actor.userId,
+          edited: message.editedAt !== null,
+          age: now - Number(message.receivedAt),
+          voice: false,
+        },
+      );
+      if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
+      const had = await db
+        .selectFrom('chatMessageReactions')
+        .select('emoji')
+        .where('messageId', '=', message.id)
+        .where('userId', '=', actor.userId)
+        .executeTakeFirst();
+      // Sent twice, a reaction that already stands is not a change.
+      if ((had?.emoji ?? null) === change.emoji) return;
+      if (change.emoji === null) {
+        await db
+          .deleteFrom('chatMessageReactions')
+          .where('messageId', '=', message.id)
+          .where('userId', '=', actor.userId)
+          .execute();
+      } else {
+        await db
+          .insertInto('chatMessageReactions')
+          .values({
+            messageId: message.id,
+            userId: actor.userId,
+            tenantId: actor.tenantId,
+            emoji: change.emoji,
+            reactedAt: String(now),
+          })
+          .onConflict((conflict) =>
+            conflict
+              .columns(['messageId', 'userId'])
+              .doUpdateSet({ emoji: change.emoji ?? '', reactedAt: String(now) }),
+          )
+          .execute();
+      }
+      const seq = await nextSeq(db, actor.tenantId);
+      await db
+        .updateTable('chatMessages')
+        .set({ changeSeq: String(seq) })
+        .where('id', '=', message.id)
+        .execute();
+      await db
+        .updateTable('chatConversations')
+        .set({ changeSeq: String(seq) })
+        .where('id', '=', message.conversationId)
+        .execute();
+      return;
+    }
     case 'read': {
       const conversation = await mustRead(db, actor, change.conversationId);
       const through = Math.min(change.throughSeq, conversation.lastSeq);
@@ -947,6 +1025,49 @@ export async function chatMediaReadable(
   return false;
 }
 
+/** What messages carry beside their own row, by message. */
+interface MessageParts {
+  readonly media: ReadonlyMap<string, ChatAttachment[]>;
+  readonly cards: ReadonlyMap<string, ChatCard>;
+  readonly reactions: ReadonlyMap<string, ChatReaction[]>;
+}
+
+/** Who reacted to each of these messages, in the order they did. A deleted message's is not read. */
+async function reactionsOf(
+  db: TenantDb,
+  rows: readonly { readonly id: string; readonly deletedAt: string | null }[],
+): Promise<Map<string, ChatReaction[]>> {
+  const ids = rows.filter((row) => row.deletedAt === null).map((row) => row.id);
+  const found = new Map<string, ChatReaction[]>();
+  if (ids.length === 0) return found;
+  const items = await db
+    .selectFrom('chatMessageReactions')
+    .select(['messageId', 'userId', 'emoji'])
+    .where('messageId', 'in', ids)
+    .orderBy('reactedAt')
+    .orderBy('userId')
+    .execute();
+  for (const item of items) {
+    const reaction = zChatReaction.safeParse({ userId: item.userId, emoji: item.emoji });
+    if (!reaction.success) continue;
+    const list = found.get(item.messageId) ?? [];
+    list.push(reaction.data);
+    found.set(item.messageId, list);
+  }
+  return found;
+}
+
+type PartRow = Parameters<typeof cardsOf>[1][number];
+
+async function partsOf(db: TenantDb, rows: readonly PartRow[]): Promise<MessageParts> {
+  const [media, cards, reactions] = await Promise.all([
+    mediaOf(db, rows),
+    cardsOf(db, rows),
+    reactionsOf(db, rows),
+  ]);
+  return { media, cards, reactions };
+}
+
 function wireMessage(
   row: {
     id: string;
@@ -960,8 +1081,7 @@ function wireMessage(
     editedAt: string | null;
     deletedAt: string | null;
   },
-  media: ReadonlyMap<string, ChatAttachment[]>,
-  cards: ReadonlyMap<string, ChatCard>,
+  { media, cards, reactions }: MessageParts,
 ): ChatMessage {
   return {
     id: row.id,
@@ -972,6 +1092,7 @@ function wireMessage(
     media: media.get(row.id) ?? [],
     card: cards.get(row.id) ?? null,
     event: row.event === null ? null : zChatEvent.parse(row.event),
+    reactions: reactions.get(row.id) ?? [],
     replyTo: row.replyTo,
     sentAt: Number(row.sentAt),
     editedAt: row.editedAt === null ? null : Number(row.editedAt),
@@ -1123,8 +1244,8 @@ export async function syncChat(
   const cursor = hasMore && last !== undefined ? Number(last.changeSeq) : head;
 
   const messages = new Map<string, ChatMessage>();
-  const [pageMedia, pageCards] = await Promise.all([mediaOf(db, page), cardsOf(db, page)]);
-  for (const row of page) messages.set(row.id, wireMessage(row, pageMedia, pageCards));
+  const pageParts = await partsOf(db, page);
+  for (const row of page) messages.set(row.id, wireMessage(row, pageParts));
   for (const id of wanted) {
     const opening = await db
       .selectFrom('chatMessages')
@@ -1134,13 +1255,8 @@ export async function syncChat(
       .orderBy('seq', 'desc')
       .limit(CHAT_OPENING_PAGE)
       .execute();
-    const [openingMedia, openingCards] = await Promise.all([
-      mediaOf(db, opening),
-      cardsOf(db, opening),
-    ]);
-    for (const row of opening) {
-      messages.set(row.id, wireMessage(row, openingMedia, openingCards));
-    }
+    const openingParts = await partsOf(db, opening);
+    for (const row of opening) messages.set(row.id, wireMessage(row, openingParts));
   }
 
   const changed = [...visible.values()].filter(
@@ -1257,9 +1373,9 @@ export async function searchChat(
     .limit(request.limit + 1)
     .execute();
   const page = rows.slice(0, request.limit);
-  const [media, cards] = await Promise.all([mediaOf(db, page), cardsOf(db, page)]);
+  const parts = await partsOf(db, page);
   return {
-    messages: page.map((row) => wireMessage(row, media, cards)),
+    messages: page.map((row) => wireMessage(row, parts)),
     hasMore: rows.length > request.limit,
   };
 }
@@ -1284,9 +1400,9 @@ export async function chatHistory(
     .limit(limit + 1)
     .execute();
   const page = rows.slice(0, limit);
-  const [media, cards] = await Promise.all([mediaOf(db, page), cardsOf(db, page)]);
+  const parts = await partsOf(db, page);
   return {
-    messages: page.map((row) => wireMessage(row, media, cards)),
+    messages: page.map((row) => wireMessage(row, parts)),
     hasMore: rows.length > limit,
   };
 }

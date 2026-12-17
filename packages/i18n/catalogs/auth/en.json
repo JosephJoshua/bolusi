@@ -1489,6 +1489,14 @@
       "scope": "Only in {title}",
       "scopeClear": "All chats"
     },
+    "reaction": {
+      "pick": "React",
+      "give": "React with {emoji}",
+      "takeBack": "Take back {emoji}",
+      "count": "{emoji} {count} people",
+      "who": "Reactions",
+      "yours": "Take back"
+    },
     "newest": "Go to the newest message",
     "quoteOpen": "See the answered message",
     "action": {

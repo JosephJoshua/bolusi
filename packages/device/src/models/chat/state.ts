@@ -111,7 +111,16 @@ export function missesPeople(state: ChatState): boolean {
 
 /** The person did something: it waits in the outbox until the server answers. */
 export function withChange(state: ChatState, change: ChatChange): ChatState {
-  return { ...state, outbox: [...state.outbox, { change, refused: null }] };
+  // A reaction replaces the person's earlier one to the same message that still waits: only the
+  // last one counts.
+  const outbox =
+    change.type === 'message.react'
+      ? state.outbox.filter(
+          (item) =>
+            item.change.type !== 'message.react' || item.change.messageId !== change.messageId,
+        )
+      : state.outbox;
+  return { ...state, outbox: [...outbox, { change, refused: null }] };
 }
 
 /** The person has seen a refused change (or gives up on it): it leaves the outbox. */
@@ -180,7 +189,8 @@ export function withSyncResponse(
   for (const item of state.outbox) {
     const answer = sent.has(item.change.changeId) ? result.get(item.change.changeId) : undefined;
     if (answer === undefined) outbox.push(item);
-    else if (answer.status === 'refused') {
+    // A refused reaction (the message was deleted meanwhile) needs nobody's attention: it goes.
+    else if (answer.status === 'refused' && item.change.type !== 'message.react') {
       outbox.push({ change: item.change, refused: answer.reason ?? 'notAllowed' });
     }
   }

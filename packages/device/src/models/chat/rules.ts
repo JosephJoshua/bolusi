@@ -6,12 +6,14 @@ import {
   chatGroupStep,
   chatMemberStage,
   chatMessageStage,
+  chatMessageStep,
   chatMessageSteps,
   type ChatGroupStep,
   type ChatConversation,
   type ChatMessageStage,
   type ChatMessageStep,
   type ChatPerson,
+  type ChatReactionEmoji,
 } from '@bolusi/schemas';
 
 import { initialsOf } from '../switcher/model.js';
@@ -19,8 +21,11 @@ import { initialsOf } from '../switcher/model.js';
 import type { ChatState } from './state.js';
 import type { ChatLine } from './view.js';
 
-/** What a held message offers, in the order the menu shows it. */
-export type ChatLineAction = ChatMessageStep;
+/**
+ * What a held message offers, in the order the menu shows it. A reaction is not in the menu: it
+ * is offered above it, one press each (`lineReacts`).
+ */
+export type ChatLineAction = Exclude<ChatMessageStep, 'react'>;
 
 /** The stage of a line the device holds (schemas chat-machine.ts). */
 export function lineStage(line: ChatLine): ChatMessageStage {
@@ -38,9 +43,41 @@ export function lineActions(line: ChatLine, now: number): readonly ChatLineActio
     edited: line.edited,
     age: now - line.sentAt,
     voice: line.voice !== null,
-  });
+  }).filter((step) => step !== 'react');
   // Photos sent with no text leave nothing to copy.
   return line.body.trim() === '' ? steps.filter((step) => step !== 'copy') : steps;
+}
+
+/** Whether the person can react to this line now: any message the server has, not deleted. */
+export function lineReacts(line: ChatLine): boolean {
+  return (
+    chatMessageStep(lineStage(line), 'react', {
+      mine: line.mine,
+      edited: line.edited,
+      age: 0,
+      voice: line.voice !== null,
+    }) === null
+  );
+}
+
+/** One reaction under a message: how many gave it, and whether the person is among them. */
+export interface ChatReactionCount {
+  readonly emoji: ChatReactionEmoji;
+  readonly count: number;
+  readonly mine: boolean;
+}
+
+/** A line's reactions counted, in the order each was first given. */
+export function reactionCounts(line: ChatLine, me: string): readonly ChatReactionCount[] {
+  const counts = new Map<ChatReactionEmoji, { count: number; mine: boolean }>();
+  for (const reaction of line.reactions) {
+    const was = counts.get(reaction.emoji) ?? { count: 0, mine: false };
+    counts.set(reaction.emoji, {
+      count: was.count + 1,
+      mine: was.mine || reaction.userId === me,
+    });
+  }
+  return [...counts].map(([emoji, value]) => ({ emoji, ...value }));
 }
 
 /** Whether the person may change the conversation this way (schemas chat-machine.ts). */

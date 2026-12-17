@@ -1589,6 +1589,11 @@ find was opened are offered again at the field (the last 8, per person; kept on 
 person's own phone, on a shared device only while they stay signed in) and are
 emptied after asking.
 
+A reaction is one of six emoji, one per person per message: another replaces it and
+the same one again takes it back. It shows under the message with a count, the
+person's own marked, and who gave what is listed. Given with no connection it shows
+at once and only the last one waiting is sent. A deleted message takes and shows none.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on

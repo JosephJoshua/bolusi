@@ -1489,6 +1489,14 @@
       "scope": "Hanya di {title}",
       "scopeClear": "Semua chat"
     },
+    "reaction": {
+      "pick": "Beri reaksi",
+      "give": "Beri reaksi {emoji}",
+      "takeBack": "Batalkan reaksi {emoji}",
+      "count": "{emoji} {count} orang",
+      "who": "Reaksi",
+      "yours": "Batalkan"
+    },
     "newest": "Ke pesan terbaru",
     "quoteOpen": "Lihat pesan yang dibalas",
     "action": {
