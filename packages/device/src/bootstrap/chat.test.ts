@@ -14,9 +14,9 @@ import { nodeColumnAead } from '@bolusi/test-support';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
-import { namesOf } from '../models/chat/rules.js';
+import { lineActions, namesOf } from '../models/chat/rules.js';
 import { inboxOf, timelineOf, unreadTotal } from '../models/chat/view.js';
-import { inboxEntries } from '../models/chat/words.js';
+import { inboxEntries, voiceLength } from '../models/chat/words.js';
 
 import { createChatController, type ChatCache, type ChatController } from './chat.js';
 import { CHAT_CACHE_MESSAGES_MAX, createChatCache, deleteChatCacheExcept } from './chat-cache.js';
@@ -466,4 +466,38 @@ test('a photo goes out with its message, is held for upload, and stays with the 
   // Text alone holds nothing.
   chat.send(ROOM, 'tanpa foto');
   expect(held).toHaveLength(1);
+});
+
+test('a voice note stands as its own line: named in the list, with nothing to copy or change', async () => {
+  const s = server();
+  const held: string[] = [];
+  const chat = device(s, memory(), (_, media) => held.push(...media.map((item) => item.mediaId)));
+  await chat.start();
+  const voice = {
+    kind: 'audio' as const,
+    mediaId: '018f0000-0000-7000-8000-0000000000f2',
+    sha256: 'b'.repeat(64),
+    mime: 'audio/mp4' as const,
+    sizeBytes: 14_000,
+    durationMs: 85_000,
+  };
+
+  chat.send(ROOM, '', null, [voice]);
+  await chat.sync();
+  expect(held).toEqual([voice.mediaId]);
+  const [line] = timelineOf(chat.state(), ROOM);
+  // Kept apart from photos, so a screen never tries to draw it as one.
+  expect(line).toMatchObject({ tick: 'sent', media: [], voice });
+  if (line === undefined) return;
+  expect(lineActions(line, line.sentAt + 1_000)).toEqual(['reply', 'delete']);
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain(
+    'Pesan suara',
+  );
+  expect(voiceLength(voice.durationMs)).toBe('1 menit 25 detik');
+  expect(voiceLength(7_200)).toBe('7 detik');
+  expect(voiceLength(120_000)).toBe('2 menit');
+
+  // Deleted, the note is gone from the line as its words would be.
+  chat.remove(line.id);
+  expect(timelineOf(chat.state(), ROOM)[0]).toMatchObject({ deleted: true, voice: null });
 });

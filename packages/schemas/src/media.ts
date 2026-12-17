@@ -83,13 +83,38 @@ export type VideoMime = z.infer<typeof zVideoMime>;
 export const zVideoRef = zMediaRef.extend({ mime: zVideoMime, type: z.literal('video') });
 export type VideoRef = z.infer<typeof zVideoRef>;
 
+/**
+ * A voice note in the staff chat (docs/product-scope.md "Internal chat"). Phones record AAC in an
+ * MP4 file; a PC or a browser records Opus in WebM. Nothing transcodes it, and every phone and PC
+ * plays both. Never part of a signed `mediaRef`: a voice note rides a chat message, not an op.
+ */
+export const AUDIO_MIMES = ['audio/mp4', 'audio/webm'] as const;
+export const zAudioMime = z.enum(AUDIO_MIMES);
+export type AudioMime = z.infer<typeof zAudioMime>;
+
+/** A kept voice note. Its own ref, outside `zAnyMediaRef`: no op may carry one. */
+export const zVoiceRef = zMediaRef.extend({ mime: zAudioMime, type: z.literal('audio') });
+export type VoiceRef = z.infer<typeof zVoiceRef>;
+
+/** How long one voice note may run. */
+export const VOICE_NOTE_MAX_SECONDS = 300;
+
+/**
+ * A voice note's cap: five minutes of speech at the recorders' bitrate is well under 2 MB, so this
+ * leaves room for a recorder that ignored the bitrate without letting a device park a song.
+ */
+export const AUDIO_MAX_SIZE_BYTES = 8 * 1024 * 1024;
+
 /** Every mime a media item may have: what the pipeline stores and uploads, and the server accepts. */
-export const MEDIA_MIMES = [...MEDIA_REF_MIMES, ...VIDEO_MIMES] as const;
+export const MEDIA_MIMES = [...MEDIA_REF_MIMES, ...VIDEO_MIMES, ...AUDIO_MIMES] as const;
 export type MediaMime = (typeof MEDIA_MIMES)[number];
 
 /** Any signed media fragment: a photo or signature `mediaRef`, or a video clip. */
 export const zAnyMediaRef = z.union([zMediaRef, zVideoRef]);
 export type AnyMediaRef = z.infer<typeof zAnyMediaRef>;
+
+/** Anything the media pipeline keeps and uploads: what an op may carry, or a voice note. */
+export type KeptMediaRef = AnyMediaRef | VoiceRef;
 
 /** The file extension a media item is kept under, by mime. */
 export const MEDIA_EXTENSION: Readonly<Record<MediaMime, string>> = {
@@ -97,6 +122,8 @@ export const MEDIA_EXTENSION: Readonly<Record<MediaMime, string>> = {
   'image/png': 'png',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
+  'audio/mp4': 'm4a',
+  'audio/webm': 'weba',
 };
 
 /**
@@ -132,6 +159,14 @@ export function isVideoMime(mime: string): mime is VideoMime {
   return (VIDEO_MIMES as readonly string[]).includes(mime);
 }
 
+export function isAudioMime(mime: string): mime is AudioMime {
+  return (AUDIO_MIMES as readonly string[]).includes(mime);
+}
+
+/** The one media item type each mime may be stored as, and the size cap that goes with it. */
+export const MEDIA_ITEM_TYPES = ['image', 'signature', 'video', 'audio'] as const;
+export type MediaItemType = (typeof MEDIA_ITEM_TYPES)[number];
+
 /**
  * What a renderer hands the media client to resolve one attachment (06 §6).
  *
@@ -156,6 +191,7 @@ export type ThumbnailRef =
       readonly kind: 'signed';
       readonly mediaId: string;
       readonly sha256: string;
-      readonly mime: MediaRefMime;
+      /** A picture, or a voice note the same checked download fetches for its player. */
+      readonly mime: MediaRefMime | AudioMime;
     }
   | { readonly kind: 'legacy'; readonly mediaId: string };

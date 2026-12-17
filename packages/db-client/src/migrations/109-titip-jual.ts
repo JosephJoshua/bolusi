@@ -1,4 +1,4 @@
-// Client migration 108: Titip jual, goods a supplier leaves at a store and is paid for only as
+// Client migration 109: Titip jual, goods a supplier leaves at a store and is paid for only as
 // they are gone (`inventory`, `purchasing`). Mirrors server migration 0145.
 //
 // Whose goods an item is sits on the item, for the badge and the stock rules. The payout a piece is
@@ -9,7 +9,7 @@
 import type { ClientMigration } from './types.js';
 
 export const titipJualMigration: ClientMigration = {
-  version: 108,
+  version: 109,
   name: 'titip_jual',
   statements: [
     `ALTER TABLE inventory_items ADD COLUMN consignment_supplier_id TEXT`,

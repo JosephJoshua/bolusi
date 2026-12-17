@@ -1025,6 +1025,35 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
       ),
     },
   ],
+  VoicePanel: [
+    {
+      id: 'recording',
+      render: (l) => (
+        <componentInventory.VoicePanel
+          recording
+          level={0.5}
+          state="recording"
+          title={l.title}
+          hint={l.hint}
+          cancel={{ label: l.cancel, onPress: noop }}
+          done={{ label: l.action, onPress: noop }}
+        />
+      ),
+    },
+    {
+      id: 'working',
+      render: (l) => (
+        <componentInventory.VoicePanel
+          recording={false}
+          level={0}
+          state="writing"
+          title={l.title}
+          cancel={{ label: l.cancel, onPress: noop }}
+          done={{ label: l.action, onPress: noop }}
+        />
+      ),
+    },
+  ],
   TextButton: [
     {
       id: 'primary',

@@ -110,7 +110,12 @@ import {
   type SyncStatusReads,
 } from '@bolusi/device/bootstrap/sync-status-reads';
 import type { AppStatePort, NetInfoPort } from '@bolusi/device/bootstrap/triggers';
-import { createMediaClient, type MediaClient } from '@bolusi/device/media/client';
+import {
+  createMediaClient,
+  type KeptVoice,
+  type MediaClient,
+  type VoiceClipBytes,
+} from '@bolusi/device/media/client';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
 import { createPhonePhotoLoader } from '@bolusi/device/media/phone-photos';
 import type { SignatureStroke, PadSize } from '@bolusi/device/media/signature-png';
@@ -233,6 +238,8 @@ export interface CoreHost {
   onState(listener: (state: CoreState) => void): () => void;
   /** Sync now (the PC woke up, or someone asked). */
   requestSync(): void;
+  /** Resolves once the sync running now, and the one it chains for a request made meanwhile, ends. */
+  syncSettled(): Promise<void>;
   /**
    * Fires when a repair read may have changed (the live-query signal), naming the record when the
    * change came from another device so the window can let it glow.
@@ -1624,6 +1631,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       for (const item of media) await client.attach(item, { id: messageId, userId });
       client.notifyAttached();
     },
+    // A voice note is kept like any capture: sealed on this PC and queued once a message names it.
+    'chat.keepVoice': (userId: string, clip: VoiceClipBytes): Promise<KeptVoice | null> => {
+      const { identity, client } = captureFor(userId);
+      return client.keepVoice(identity, clip);
+    },
     'chat.load': async (userId: string): Promise<ChatKept> => {
       const kept = await chatCacheFor(userId).load(userId);
       return {
@@ -1988,6 +2000,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     handlers,
     start,
     requestSync: () => handlers['sync.requestManual'](),
+    syncSettled: async () => {
+      await sync?.settle();
+    },
     stop,
     state: () => current,
     onState(listener) {

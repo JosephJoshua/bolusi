@@ -203,6 +203,9 @@ export const ICON_GLYPHS = Object.freeze({
   discard: 'trash-can-outline',
   /** Tanya AI: ask a question out loud. */
   speak: 'microphone-outline',
+  /** A voice note's round button: plays it, or pauses it while it plays. */
+  playSound: 'play',
+  pauseSound: 'pause',
   /** A chat: send the message. */
   send: 'arrow-up',
   /** A chat: stop the answer that is coming, inside a filled round button. */

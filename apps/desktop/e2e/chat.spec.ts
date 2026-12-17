@@ -152,6 +152,20 @@ for (const [width, height] of [
     await expect(room.getByTestId('desktop.chat.photo')).toHaveCount(6);
     await check(page, `photo-sent-${size}`);
 
+    // A voice note plays from its bubble; one is recorded where the field is and sent at once.
+    await room.getByRole('button', { name: 'Putar pesan suara' }).first().click();
+    await expect(room.getByRole('button', { name: 'Jeda' })).toHaveCount(1);
+    await check(page, `voice-playing-${size}`);
+    await room.getByRole('button', { name: 'Jeda' }).click();
+    await page.getByRole('button', { name: 'Rekam pesan suara' }).click();
+    await expect(page.getByTestId('desktop.chat.recording')).toContainText('Merekam');
+    await page.waitForTimeout(1200);
+    await check(page, `voice-recording-${size}`);
+    await page.getByTestId('desktop.chat.recordingDone').click();
+    await expect(page.getByTestId('desktop.chat.recording')).toHaveCount(0);
+    await expect(room.getByRole('button', { name: 'Putar pesan suara' })).toHaveCount(2);
+    await check(page, `voice-sent-${size}`);
+
     await page.getByTestId('desktop.chat.info').click();
     await expect(page.getByTestId('desktop.chat.infoDialog')).toBeVisible();
     await check(page, `group-info-${size}`);

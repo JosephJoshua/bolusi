@@ -37,6 +37,7 @@ export function lineActions(line: ChatLine, now: number): readonly ChatLineActio
     mine: line.mine,
     edited: line.edited,
     age: now - line.sentAt,
+    voice: line.voice !== null,
   });
   // Photos sent with no text leave nothing to copy.
   return line.body.trim() === '' ? steps.filter((step) => step !== 'copy') : steps;
