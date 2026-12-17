@@ -3,7 +3,7 @@
 // never again). The screens only draw them.
 import { useMemo, useState } from 'react';
 
-import { joinFactsWhole } from '@bolusi/i18n';
+import { formatDayInText, joinFactsWhole } from '@bolusi/i18n';
 
 import { useSupplierChoices } from '../purchasing/supplier-choices.js';
 import type { PickOption } from '../screen-kit/pick-options.js';
@@ -12,7 +12,14 @@ import { useActionRunner, type ActionRunner, type QueryState } from '../screen-k
 import { parseMinimum } from './constants.js';
 import { ti } from './i18n.js';
 import type { ItemPack } from './item-pack.js';
-import type { ItemRow, ReorderRow, ReorderSourcesView, SourceArrival } from './queries.js';
+import type { PartFilter } from './queries.js';
+import type {
+  ItemRow,
+  ReorderRow,
+  ReorderSourcesView,
+  SlowItem,
+  SourceArrival,
+} from './queries.js';
 import {
   DEFAULT_ORDER_EVERY_DAYS,
   MAX_ARRIVAL_DAYS,
@@ -59,6 +66,61 @@ export function reorderListFact(row: ReorderRow, pack: ItemPack | null): string 
     row.qty > 0 ? orderText(row.qty, pack) : ti('inventory.reorder.drafted'),
     daysLeftText(row) ?? '',
   ]);
+}
+
+/** Longer facts than "Tidak dipesan lagi" wrap between their words, not inside one. */
+const STILL_WHOLE = 18;
+
+/** A slow part's line: how long it has sat ("Tidak keluar sejak 3 Sep"). */
+export function stillText(slow: Pick<SlowItem, 'lastMovedAt'>, now: number): string {
+  return slow.lastMovedAt === null
+    ? ti('inventory.reorder.neverMoved')
+    : ti('inventory.reorder.stillSince', { date: formatDayInText(slow.lastMovedAt, now) });
+}
+
+/**
+ * The line under each part's name in a stock view, by part: on Perlu dipesan what to order and how
+ * long it lasts; on the slow view how long it has sat, and whether it is no longer ordered; on Tidak
+ * dipesan lagi how long it has sat, if it is slow. Null for a part with nothing to say, and every
+ * part of another view.
+ */
+export async function stockViewFacts(
+  runtime: Pick<InventoryRuntime, 'query'>,
+  view: PartFilter,
+  rows: readonly Pick<ItemRow, 'id' | 'pack'>[],
+  now: number,
+): Promise<ReadonlyMap<string, string | null>> {
+  const ids = rows.map((row) => row.id);
+  if (ids.length === 0 || (view !== 'low' && view !== 'slow' && view !== 'notOrdered')) {
+    return new Map();
+  }
+  if (view === 'low') {
+    const reorders = await reordersOf(runtime, ids, now);
+    return new Map(
+      rows.map((row) => {
+        const reorder = reorders.get(row.id);
+        return [row.id, reorder === undefined ? null : reorderListFact(reorder, row.pack)];
+      }),
+    );
+  }
+  const slow = new Map<string, SlowItem>();
+  for (let at = 0; at < ids.length; at += 200) {
+    const page = await runtime.query('slowParts', { itemIds: ids.slice(at, at + 200), now });
+    for (const row of page.rows) slow.set(row.itemId, row);
+  }
+  const reorders = view === 'slow' ? await reordersOf(runtime, ids, now) : null;
+  return new Map(
+    ids.map((id) => {
+      const still = slow.get(id);
+      const never = reorders?.get(id)?.set === 0;
+      const facts = [
+        still === undefined ? '' : stillText(still, now),
+        never ? ti('inventory.reorder.neverState') : '',
+      ];
+      // "Tidak keluar sejak 16 Jan" may wrap between its words at a large font; its date stays whole.
+      return [id, facts.some((fact) => fact !== '') ? joinFactsWhole(facts, STILL_WHOLE) : null];
+    }),
+  );
 }
 
 /** The part's warning chip: none, "Stok habis" at zero, or "Perlu dipesan" when it is to order. */

@@ -44,6 +44,7 @@ import {
   type ItemRow,
   type MovementRow,
   type ReorderRow,
+  type SlowItem,
   type TakenFieldValueRow,
   type UsedPartRow,
 } from './queries.js';
@@ -56,6 +57,7 @@ import {
   partSpeed,
 } from './reorder.js';
 import { sourceKey, type ReorderSource, type ReorderSupply } from './reorder-supplies.js';
+import { SLOW_DAYS } from './slow-items.js';
 import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
 import { shopBarcode } from './barcode-label.js';
 import { changesHands, ownershipRefusal } from './ownership-machine.js';
@@ -627,6 +629,17 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (seed.stock > 0 && opening !== undefined) costs.set(counted, opening);
     }
   }
+  // Before the day's count, some parts came in lately and some long ago: the long-ago ones and those
+  // never moved since sit on the slow view (slow-items.ts). Priced, so no cost is left to fill.
+  items.forEach((item, at) => {
+    const seed = SEED[at];
+    if (seed === undefined || seed.stock <= 0 || at === 3 || at % 3 === 2) return;
+    const received = record(item.id, 'received', seed.stock, {
+      at: now - (at % 3 === 0 ? 20 + at : 120 + at * 3) * DAY_MS,
+    });
+    const opening = seed.category === null ? undefined : OPENING_COST[seed.category];
+    if (opening !== undefined) costs.set(received, opening);
+  });
   // iPhone 11 screens went fast this month, before the day's count: that part now runs low.
   for (let i = 0; i < 13; i += 1) {
     record(items[3]!.id, 'taken', -1, { at: now - (2 + i * 2) * 86_400_000 });
@@ -782,6 +795,22 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     pack: item.pack ?? null,
     consignedBy: item.consignedBy ?? null,
   });
+  /** As slow-items.ts: on the shelf, and nothing but counts for `SLOW_DAYS` before `at`. */
+  const slowOf = (item: DemoItem, at: number): SlowItem | null => {
+    const shown = row(item);
+    if (item.archived || shown.service || shown.onHand <= 0) return null;
+    const moved = movements
+      .filter(
+        (m) =>
+          m.itemId === item.id &&
+          m.kind !== 'counted' &&
+          m.at < at &&
+          (m.place === 'stock' || m.fromPlace === 'stock'),
+      )
+      .reduce<number | null>((last, m) => Math.max(last ?? m.at, m.at), null);
+    if (moved !== null && moved >= at - SLOW_DAYS * DAY_MS) return null;
+    return { itemId: item.id, onHand: shown.onHand, lastMovedAt: moved };
+  };
   const find = (itemId: string): DemoItem => {
     const item = items.find((p) => p.id === itemId);
     if (item === undefined) {
@@ -849,7 +878,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         if (filter !== 'low') return true;
         return reorderOf(r.id, Number(input['now'] ?? now)).needed;
       })
-      .filter(({ row: r }) => filter !== 'outOfStock' || r.onHand <= 0);
+      .filter(({ row: r }) => filter !== 'outOfStock' || r.onHand <= 0)
+      .filter(({ item }) => filter !== 'slow' || slowOf(item, Number(input['now'] ?? now)) !== null)
+      .filter(({ item }) => filter !== 'notOrdered' || minimums.get(item.id) === 0);
     // The same typo-tolerant search the app runs, best match first.
     const matching =
       text === ''
@@ -862,6 +893,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
             .search(text, shown.length, demoSynonyms())
             .map((hit) => shown.find(({ row: r }) => r.id === hit.id)!.row);
     const sort = (input['sort'] as string | null | undefined) ?? null;
+    if (sort === null && text === '' && filter === 'slow') {
+      // As the query: never moved first, then the longest still.
+      const at = Number(input['now'] ?? now);
+      const still = (r: ItemRow) => slowOf(find(r.id), at)?.lastMovedAt ?? 0;
+      return [...matching].sort((a, b) => still(a) - still(b));
+    }
     if (sort === null) return matching;
     const [column, direction] = sort.split('.');
     const sign = direction === 'desc' ? -1 : 1;
@@ -964,6 +1001,14 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           )
           .map((p) => ({ ...row(p), values: p.values }))
           .sort((a, b) => a.name.localeCompare(b.name)),
+      ),
+    slowParts: (input) =>
+      page(
+        (input['itemIds'] as readonly string[]).flatMap((id) => {
+          const item = items.find((p) => p.id === id);
+          const slow = item === undefined ? null : slowOf(item, Number(input['now']));
+          return slow === null ? [] : [slow];
+        }),
       ),
     itemReorders: (input) =>
       page(

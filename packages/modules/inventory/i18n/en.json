@@ -146,7 +146,9 @@
     "scan": "Scan",
     "pickPart": "Pick an item to see its details.",
     "noLow": "Nothing needs ordering.",
-    "low": "To order"
+    "low": "To order",
+    "noSlow": "No parts have been sitting still.",
+    "noNotOrdered": "No parts are set to not be ordered again."
   },
   "place": {
     "stock": "Stock"
@@ -157,6 +159,8 @@
     "belowZero": "Below zero",
     "archived": "Archived",
     "outOfStock": "Out of stock",
+    "slow": "Not moving",
+    "notOrdered": "Not ordered again",
     "consigned": "Titip jual",
     "ownGoods": "The store’s own",
     "allGoods": "All"
@@ -910,7 +914,11 @@
     "moveConfirm": "Move",
     "archiveTitle": "Archive {count} items?",
     "archived": "{count} items archived.",
-    "restored": "{count} items active again."
+    "restored": "{count} items active again.",
+    "never": "Don’t order again",
+    "again": "Order again",
+    "neverDone": "{count} parts won’t be ordered again.",
+    "againDone": "{count} parts are back in the To order count."
   },
   "priceCheck": {
     "section": "Price check",
@@ -1277,7 +1285,9 @@
     "everyField": "Order every",
     "everyHint": "For every part in this store.",
     "daysUnit": "days",
-    "daysBad": "Enter 1 to {max} days."
+    "daysBad": "Enter 1 to {max} days.",
+    "stillSince": "Not moved since {date}",
+    "neverMoved": "Never moved"
   },
   "supplierWarranty": {
     "label": "Supplier warranty",

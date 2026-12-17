@@ -80,7 +80,7 @@ test("a part used fast is to order: what to order, how long it lasts, and the ow
     .filter({ hasText: /^LCD .*iPhone 11/ })
     .first();
   await expect(lcd).toBeVisible();
-  await expect(lcd.locator('[data-testid$=".toOrder"]')).toHaveText(/^Pesan\s\d+\W+Stok\W+habis$/u);
+  await expect(lcd.locator('[data-testid$=".fact"]')).toHaveText(/^Pesan\s\d+\W+Stok\W+habis$/u);
   // Ordering is the step to take here.
   await expect(page.getByTestId('inventory.list.orderLow').first()).toHaveText('Pesan semua');
   // A part this store already asked another store for says so, so nobody asks twice.
@@ -130,6 +130,61 @@ test("a part used fast is to order: what to order, how long it lasts, and the ow
   await shoot('reorder-sheet-source');
   await page.getByTestId(`${sheet}.save`).click();
   await expect(reorder).toContainText(/Dari\W+Toko\W+Jayapura,\W+sampai\W+21\W+hari/u);
+});
+
+test('parts sitting still are no longer ordered in one step, and come back from Tidak dipesan lagi', async ({
+  page,
+}) => {
+  const shoot = (name: string) => check(page, 'parts', name);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page.getByTestId('items.sections.stock').first().click();
+  await page.getByTestId('inventory.list.filter').first().click();
+  await page.getByTestId('inventory.filterStep.stock.slow').click();
+  await page.getByTestId('inventory.filterStep.primary').click();
+  const rows = page.getByTestId(/^inventory\.list\.row\.[^.]+$/).filter({ visible: true });
+  // Never moved first, then the ones that last moved long ago, each saying how long.
+  await expect(rows.first().locator('[data-testid$=".fact"]')).toHaveText('Belum pernah keluar');
+  const since = rows.filter({ hasText: /Tidak\Wkeluar\Wsejak/u });
+  await expect(since.first()).toBeVisible();
+  await since.first().scrollIntoViewIfNeeded();
+  await shoot('slow-list');
+
+  // Tick two, then "Jangan dipesan lagi" for both.
+  const first = (await since.nth(0).boundingBox())!;
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await since.nth(1).click();
+  const bar = page.getByTestId('inventory.list.many');
+  await expect(bar).toContainText('2 dipilih');
+  await shoot('slow-ticked');
+  const ids = await Promise.all([0, 1].map((n) => since.nth(n).getAttribute('data-testid')));
+  await page.getByTestId('inventory.list.many.never').click();
+  const toast = page.getByTestId('toast').filter({ visible: true });
+  await expect(toast).toContainText('2 barang tidak dipesan lagi.');
+  await expect(rows.filter({ hasText: 'Tidak dipesan lagi' })).toHaveCount(2);
+  await shoot('slow-never');
+
+  // On Tidak dipesan lagi, "Pesan lagi" puts one back.
+  await page.getByTestId('inventory.list.filter').first().click();
+  await page.getByTestId('inventory.filterStep.stock.notOrdered').click();
+  await page.getByTestId('inventory.filterStep.primary').click();
+  await expect(rows).toHaveCount(2);
+  expect(await rows.evaluateAll((all) => all.map((row) => row.dataset['testid']))).toEqual(
+    expect.arrayContaining(ids),
+  );
+  await shoot('not-ordered-list');
+  const one = (await rows.nth(0).boundingBox())!;
+  await page.mouse.move(one.x + one.width / 2, one.y + one.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.getByTestId('inventory.list.many.again').click();
+  await expect(toast.last()).toContainText('1 barang kembali masuk hitungan Perlu dipesan.');
+  await expect(rows).toHaveCount(1);
 });
 
 test('an owner gives counted stock with no buy price its opening cost', async ({ page }) => {

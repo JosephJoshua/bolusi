@@ -54,7 +54,7 @@ import type { ItemRow } from '../queries.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { reorderListFact, reordersOf } from '../reorder-view.js';
+import { stockViewFacts } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
 
 const PAGE = 50;
@@ -88,20 +88,22 @@ export interface PartListProps {
 export interface ItemTicks extends ListTicks {
   readonly onMove: (items: readonly BulkRow[]) => void;
   readonly onArchive: (items: readonly BulkRow[], archived: boolean) => void;
+  /** "Jangan dipesan lagi" (`never`), or "Pesan lagi" on the parts no longer ordered. */
+  readonly onNeverOrdered: (items: readonly BulkRow[], never: boolean) => void;
   /** True while a bulk step runs. */
   readonly busy: boolean;
 }
 
 const NOTHING_REQUESTED: ReadonlyMap<string, number> = new Map();
-const NOTHING_TO_ORDER: ReadonlyMap<string, string | null> = new Map();
+const NO_FACTS: ReadonlyMap<string, string | null> = new Map();
 
 interface LoadedParts {
   readonly rows: readonly ItemRow[];
   readonly hasMore: boolean;
   /** On Perlu dipesan: what this store asked for and still waits on, by part. */
   readonly requested: ReadonlyMap<string, number>;
-  /** On Perlu dipesan: what to order and how long it lasts ("Pesan 12 · Cukup 4 hari lagi"). */
-  readonly toOrder: ReadonlyMap<string, string | null>;
+  /** The view's line under each name ("Pesan 12 · Cukup 4 hari lagi"), by part (reorder-view.ts). */
+  readonly facts: ReadonlyMap<string, string | null>;
 }
 
 export function PartList({
@@ -146,24 +148,11 @@ export function PartList({
         rows = [...rows, ...page.rows];
         next = page.nextCursor;
       }
-      if (filter.stock !== 'low') {
-        return { rows, hasMore: next !== null, requested: new Map(), toOrder: new Map() };
-      }
-      const reorders = await reordersOf(
-        rt,
-        rows.map((row) => row.id),
-        now,
-      );
       return {
         rows,
         hasMore: next !== null,
-        requested: await requestedParts(rt),
-        toOrder: new Map(
-          rows.map((row) => {
-            const reorder = reorders.get(row.id);
-            return [row.id, reorder === undefined ? null : reorderListFact(reorder, row.pack)];
-          }),
-        ),
+        requested: filter.stock === 'low' ? await requestedParts(rt) : NOTHING_REQUESTED,
+        facts: await stockViewFacts(rt, filter.stock, rows, now),
       };
     },
     `parts:${searchText}:${filterKey}:${String(pages)}:${String(reloadNonce)}`,
@@ -217,7 +206,7 @@ export function PartList({
 
   const loaded = query.status === 'ready' ? query.data : null;
   const requested = loaded?.requested ?? NOTHING_REQUESTED;
-  const toOrder = loaded?.toOrder ?? NOTHING_TO_ORDER;
+  const facts = loaded?.facts ?? NO_FACTS;
   // "Unduh Excel": every item the search and filters let through, its category by name.
   const categories = useInventoryQuery(
     async (rt) => (await rt.query('listCategories', { includeArchived: true })).rows,
@@ -251,6 +240,9 @@ export function PartList({
   });
   const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
   const archivedView = filter.stock === 'archived';
+  // On the slow view and Tidak dipesan lagi, ordering is the step to take, in place of a move.
+  const orderingView =
+    filter.stock === 'slow' || filter.stock === 'notOrdered' ? filter.stock : null;
   const [askingArchive, setAskingArchive] = useState(false);
 
   /** A code names one item: open it. Several, or none: search for it, which also shows near ones. */
@@ -275,13 +267,13 @@ export function PartList({
         selected={row.id === selectedId}
         tick={tickOf(row.id)}
         requested={requested.get(row.id) ?? 0}
-        toOrder={toOrder.get(row.id) ?? null}
+        fact={facts.get(row.id) ?? null}
         onTick={toggleTick}
         onOpen={open}
         testID={`${testID}.row.${row.id}`}
       />
     ),
-    [open, selectedId, tickOf, toggleTick, testID, requested, toOrder],
+    [open, selectedId, tickOf, toggleTick, testID, requested, facts],
   );
 
   return (
@@ -310,12 +302,23 @@ export function PartList({
                 />
               </View>
               <View style={styles.manyAction}>
-                <Button
-                  label={ti('inventory.many.move')}
-                  disabled={ticks.busy}
-                  onPress={() => ticks.onMove(tickedRows)}
-                  testID={`${testID}.many.move`}
-                />
+                {orderingView === null ? (
+                  <Button
+                    label={ti('inventory.many.move')}
+                    disabled={ticks.busy}
+                    onPress={() => ticks.onMove(tickedRows)}
+                    testID={`${testID}.many.move`}
+                  />
+                ) : (
+                  <Button
+                    label={ti(
+                      orderingView === 'slow' ? 'inventory.many.never' : 'inventory.many.again',
+                    )}
+                    disabled={ticks.busy}
+                    onPress={() => ticks.onNeverOrdered(tickedRows, orderingView === 'slow')}
+                    testID={`${testID}.many.${orderingView === 'slow' ? 'never' : 'again'}`}
+                  />
+                )}
               </View>
             </View>
           </BulkBar>
@@ -417,8 +420,8 @@ interface PartListRowProps {
   readonly tick: RowTick;
   /** Asked of another store and still waited on ("2 sudah diminta"), or 0. */
   readonly requested: number;
-  /** On Perlu dipesan: "Pesan 12 · Cukup 4 hari lagi"; null elsewhere. */
-  readonly toOrder: string | null;
+  /** The view's line: "Pesan 12 · Cukup 4 hari lagi", "Tidak keluar sejak 3 Sep"; or null. */
+  readonly fact: string | null;
   readonly onTick: (itemId: string) => void;
   readonly onOpen: (itemId: string) => void;
   readonly testID: string;
@@ -431,7 +434,7 @@ const PartListRow = memo(
     selected,
     tick,
     requested,
-    toOrder,
+    fact,
     onTick,
     onOpen,
     testID,
@@ -443,7 +446,7 @@ const PartListRow = memo(
     const label = [
       row.name,
       details,
-      toOrder ?? '',
+      fact ?? '',
       asked ?? '',
       row.consignedBy === null ? '' : ti('inventory.consignment.label'),
       row.service
@@ -488,9 +491,9 @@ const PartListRow = memo(
             </ValueText>
           )}
           {row.consignedBy === null ? null : <ConsignedMark testID={`${testID}.consigned`} />}
-          {toOrder === null ? null : (
-            <Text style={styles.toOrder} testID={`${testID}.toOrder`}>
-              {toOrder}
+          {fact === null ? null : (
+            <Text style={styles.fact} testID={`${testID}.fact`}>
+              {fact}
             </Text>
           )}
           {asked === null ? null : (
@@ -528,7 +531,7 @@ const PartListRow = memo(
     prev.selected === next.selected &&
     prev.tick === next.tick &&
     prev.requested === next.requested &&
-    prev.toOrder === next.toOrder &&
+    prev.fact === next.fact &&
     prev.onTick === next.onTick &&
     prev.onOpen === next.onOpen &&
     prev.testID === next.testID &&
@@ -554,8 +557,8 @@ const styles = StyleSheet.create({
   manyAction: { flexGrow: 1, flexBasis: 140 },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  // What to do about the part: the line read first after its name.
-  toOrder: { ...type.bodySm, color: color.text, fontWeight: '600', marginTop: space.xs },
+  // What to do about the part, or why it is in the view: the line read first after its name.
+  fact: { ...type.bodySm, color: color.text, fontWeight: '600', marginTop: space.xs },
   // A status, not a description: the info tone sets it apart from the code and fits line.
   requested: { ...type.bodySm, color: color.info, fontWeight: '600', marginTop: space.xs },
   stock: { alignItems: 'flex-end', flexShrink: 0 },
