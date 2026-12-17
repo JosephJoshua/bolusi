@@ -1461,6 +1461,12 @@
     "discard": "Discard",
     "waitingNote": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection",
     "older": "Show earlier messages",
+    "discardAsk": {
+      "title": "Discard this message?",
+      "body": "This unsent message will be lost."
+    },
+    "newest": "Go to the newest message",
+    "quoteOpen": "See the answered message",
     "action": {
       "reply": "Reply",
       "edit": "Edit",
@@ -1515,7 +1521,7 @@
     "pickOne": "Pick a chat to open it.",
     "more": "Message options",
     "picked": "{count} picked",
-    "retryPlain": "Send without the reply",
+    "retryPlain": "Send as a plain message",
     "photo": {
       "one": "Photo",
       "many": "{count} photos",

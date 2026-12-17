@@ -1812,6 +1812,12 @@ const source = {
         discard: 'Buang',
         waitingNote: '{count} pesan menunggu internet',
         older: 'Lihat pesan sebelumnya',
+        discardAsk: {
+          title: 'Buang pesan ini?',
+          body: 'Pesan yang belum terkirim ini akan hilang.',
+        },
+        newest: 'Ke pesan terbaru',
+        quoteOpen: 'Lihat pesan yang dibalas',
         action: {
           reply: 'Balas',
           edit: 'Ubah',
@@ -1863,7 +1869,7 @@ const source = {
         pickOne: 'Pilih chat untuk membukanya.',
         more: 'Pilihan pesan',
         picked: '{count} orang dipilih',
-        retryPlain: 'Kirim tanpa balasan',
+        retryPlain: 'Kirim sebagai pesan biasa',
         photo: {
           one: 'Foto',
           many: '{count} foto',
@@ -4003,6 +4009,9 @@ export const resources = {
           waitingNote:
             '{count, plural, one {# message waiting} other {# messages waiting}} for a connection',
           older: 'Show earlier messages',
+          discardAsk: { title: 'Discard this message?', body: 'This unsent message will be lost.' },
+          newest: 'Go to the newest message',
+          quoteOpen: 'See the answered message',
           action: {
             reply: 'Reply',
             edit: 'Edit',
@@ -4053,7 +4062,7 @@ export const resources = {
           pickOne: 'Pick a chat to open it.',
           more: 'Message options',
           picked: '{count} picked',
-          retryPlain: 'Send without the reply',
+          retryPlain: 'Send as a plain message',
           photo: {
             one: 'Photo',
             many: '{count} photos',
