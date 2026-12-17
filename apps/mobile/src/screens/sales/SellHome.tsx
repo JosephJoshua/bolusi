@@ -132,15 +132,20 @@ export function SellHome({
   }, []);
   const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   const registerSaleStep = useCallback(
-    (step: PlaceStep | null) => setSteps((current) => ({ ...current, sale: step })),
+    (step: PlaceStep | null) =>
+      setSteps((current) => (current.sale === step ? current : { ...current, sale: step })),
     [],
   );
   const registerHistoryStep = useCallback(
-    (step: PlaceStep | null) => setSteps((current) => ({ ...current, history: step })),
+    (step: PlaceStep | null) =>
+      setSteps((current) => (current.history === step ? current : { ...current, history: step })),
     [],
   );
   const registerCustomersStep = useCallback(
-    (step: PlaceStep | null) => setSteps((current) => ({ ...current, customers: step })),
+    (step: PlaceStep | null) =>
+      setSteps((current) =>
+        current.customers === step ? current : { ...current, customers: step },
+      ),
     [],
   );
   // The section shown publishes its open step to the shell, so back closes it.
