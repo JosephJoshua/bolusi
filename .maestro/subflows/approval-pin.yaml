@@ -27,7 +27,7 @@ appId: com.bolusi.app
       - inputText: 'harness-otp-password-201b'
       - tapOn:
           id: 'approval-setup-password-next'
-      - runFlow: dismiss-save-password.yaml
+      - runFlow: dismiss-system-dialogs.yaml
       - repeat:
           times: 2
           commands:

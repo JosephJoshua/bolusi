@@ -42,6 +42,12 @@ tags:
     visible:
       id: 'enrollment-screen'
     timeout: 90000
+    optional: true
+- runFlow: subflows/dismiss-system-dialogs.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'enrollment-screen'
+    timeout: 30000
 - assertVisible:
     id: 'bolusi-app-shell'
 # The gate landed on the enrollment wizard, credentials step (EnrollmentScreen.tsx).
@@ -66,8 +72,11 @@ tags:
 # (assertVisible auto-waits for the round-trip).
 - tapOn:
     id: 'enroll-submit'
-- assertVisible:
-    id: 'enroll-step-confirm'
+- runFlow: subflows/dismiss-system-dialogs.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'enroll-step-confirm'
+    timeout: 30000
 - takeScreenshot:
     path: 03-enrollment-confirm
 # Pick the (single) provisioned store; it is preselected, and tapping it again keeps it picked. The
@@ -77,7 +86,7 @@ tags:
     id: 'enroll-store-[0-9a-f].*'
 # A device name is REQUIRED before binding: canSubmitConfirm gates enroll-bind on deviceNameError === null
 # (apps/mobile/src/screens/enrollment/model.ts) and the field starts empty, so type one.
-- runFlow: subflows/dismiss-save-password.yaml
+- runFlow: subflows/dismiss-system-dialogs.yaml
 - tapOn:
     id: 'enroll-device-name.field'
 - inputText: 'Tablet Kasir'

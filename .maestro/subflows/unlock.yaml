@@ -13,8 +13,11 @@ appId: com.bolusi.app
       - launchApp:
           permissions:
             all: allow
-- assertVisible:
-    id: 'switcher-screen'
+- runFlow: dismiss-system-dialogs.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'switcher-screen'
+    timeout: 30000
 - tapOn:
     id: 'switcher-user-.*'
 - assertVisible:
