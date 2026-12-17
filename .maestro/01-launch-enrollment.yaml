@@ -65,20 +65,38 @@ tags:
 - retry:
     maxRetries: 2
     commands:
-      - tapOn:
-          id: 'enroll-identifier.field'
-      - eraseText
-      - inputText: 'gudang-selatan'
-      - tapOn:
-          id: 'enroll-password.field'
-      - eraseText
-      - inputText: 'harness-otp-password-201b'
-      - takeScreenshot:
-          path: 02-enrollment-credentials-entered
-      # Submit: the login POST hits the lane server; on success the wizard moves to the confirm step.
-      - tapOn:
-          id: 'enroll-submit'
-      - runFlow: subflows/dismiss-system-dialogs.yaml
+      - runFlow:
+          when:
+            visible:
+              id: 'enroll-step-credentials'
+          commands:
+            - tapOn:
+                id: 'enroll-identifier.field'
+            - eraseText
+            - inputText: 'gudang-selatan'
+            - tapOn:
+                id: 'enroll-password.field'
+            - eraseText
+            - inputText: 'harness-otp-password-201b'
+            - takeScreenshot:
+                path: 02-enrollment-credentials-entered
+            # Submit: the login POST hits the lane server; on success the wizard moves on.
+            - tapOn:
+                id: 'enroll-submit'
+      # iOS offers to save the password once the screen moves on, sometimes many seconds later,
+      # and its sheet hides the app until it is answered.
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - extendedWaitUntil:
+                visible:
+                  text: 'Not Now'
+                timeout: 15000
+                optional: true
+            - tapOn:
+                text: 'Not Now'
+                optional: true
       - extendedWaitUntil:
           visible:
             id: 'enroll-step-confirm'
