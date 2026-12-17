@@ -28,6 +28,7 @@ import { ChatInfo } from './ChatInfo.js';
 import { ChatPeople } from './ChatPeople.js';
 import type { ChatVoices } from './voice.js';
 import { ChatRoom } from './ChatRoom.js';
+import { ChatTasks } from './ChatTasks.js';
 
 export type ChatView =
   | { readonly kind: 'inbox' }
@@ -37,7 +38,11 @@ export type ChatView =
       readonly find?: string | undefined;
       /** Opened from the search of this conversation, which back returns to. */
       readonly searched?: boolean | undefined;
+      /** Opened from the list of tasks, which back returns to. */
+      readonly tasked?: boolean | undefined;
     }
+  /** The person's tasks. */
+  | { readonly kind: 'tasks' }
   /** The search of one conversation. */
   | { readonly kind: 'search'; readonly id: string }
   | { readonly kind: 'pick' }
@@ -50,6 +55,7 @@ const INBOX: ChatView = { kind: 'inbox' };
 function backFrom(view: ChatView): ChatView {
   switch (view.kind) {
     case 'room':
+      if (view.tasked === true) return { kind: 'tasks' };
       return view.searched === true ? { kind: 'search', id: view.id } : INBOX;
     case 'search':
       return { kind: 'room', id: view.id };
@@ -81,6 +87,8 @@ export interface ChatHomeProps {
   readonly videos?: StaffChatVideos | undefined;
   readonly files?: StaffChatFiles | undefined;
   readonly cards?: StaffChatCards | undefined;
+  /** The person may send announcements. */
+  readonly canAnnounce?: boolean | undefined;
   /** A conversation to show now (a tapped notification); a new `nonce` asks again. */
   readonly open?: { readonly conversationId: string; readonly nonce: number } | null | undefined;
   /** Where the place opens (the visual harness); the list otherwise. */
@@ -101,6 +109,7 @@ export function ChatHome({
   files,
   cards,
   open: asked = null,
+  canAnnounce = false,
   initialView = INBOX,
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
@@ -184,6 +193,7 @@ export function ChatHome({
           search={search}
           onOpen={(id, find) => setView({ kind: 'room', id, find })}
           onNew={() => setView({ kind: 'pick' })}
+          onTasks={() => setView({ kind: 'tasks' })}
           recent={state.searches}
           onForget={controller.forgetSearches}
           onMute={controller.mute}
@@ -229,6 +239,17 @@ export function ChatHome({
           videos={videos}
           files={files}
           cards={cards}
+          canAnnounce={canAnnounce}
+        />
+      );
+    case 'tasks':
+      return (
+        <ChatTasks
+          controller={controller}
+          state={state}
+          now={at}
+          onBack={back}
+          onOpen={(id, find) => setView({ kind: 'room', id, find, tasked: true })}
         />
       );
     case 'pick':

@@ -15,8 +15,12 @@ import {
 import { aiDayName } from '../ai-limits/model.js';
 
 import { mentionParts, type ChatBodyPart, type ChatMentionPerson } from './mentions.js';
-import type { ChatLineAction } from './rules.js';
+import { lineAcks, type ChatLineAction } from './rules.js';
 import type { ChatState } from './state.js';
+import { taskMark, type ChatTaskMark } from './tasks.js';
+import { drawnText } from './text.js';
+
+export { drawnText };
 import { inboxOf, timelineOf, type ChatLine, type ChatTick } from './view.js';
 
 /** The names the words are made of, from the device's own directory. */
@@ -112,16 +116,6 @@ export function actionLabel(action: ChatLineAction, line: ChatLine): string {
 
 export function refusalText(reason: ChatRefusal): string {
   return t(`auth.chat.refused.${reason}`);
-}
-
-/**
- * A message's text as drawn: a code ("SRV-0412") and an amount ("Rp 50.000") stay on one line
- * where the text wraps. Copying and changing a message use what was typed.
- */
-export function drawnText(body: string): string {
-  return body
-    .replace(/(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])/g, '\u2011')
-    .replace(/\bRp (?=\d)/g, 'Rp\u00A0');
 }
 
 /** "Foto" or "3 foto": what stands for a message's photos where they are not drawn. */
@@ -253,6 +247,13 @@ export type ChatEntry =
       readonly author: string | null;
       /** "Pesan dihapus" or the text; empty for photos sent with no text. */
       readonly text: string;
+      /**
+       * Set for an announcement: whether the reader can still confirm it or has, and for its
+       * writer how many of the others have.
+       */
+      readonly announcement: ChatAnnouncement | null;
+      /** The task the message was made into, in words; null for none. */
+      readonly task: ChatTaskMark | null;
       /** `text` cut at the people it names ("@Ani Wijayanti"), for the screen to mark them. */
       readonly parts: readonly ChatBodyPart[];
       /** The message in one line for a reader or a bar over the field: the text, else "Foto". */
@@ -267,6 +268,32 @@ export type ChatEntry =
       /** Why the server did not take it, in words. */
       readonly refusal: string | null;
     };
+
+export interface ChatAnnouncement {
+  /** The reader can press "Sudah dibaca" now. */
+  readonly canAck: boolean;
+  /** The reader has (their own waiting press included). Always false on one's own. */
+  readonly acked: boolean;
+  /** "3 dari 5 sudah membaca", for the writer; null for a reader. */
+  readonly readers: string | null;
+}
+
+/** Who has and has not confirmed an announcement, by name, for its writer's list. */
+export function announcementReaders(
+  state: ChatState,
+  line: ChatLine,
+  names: ChatNames,
+): { readonly read: readonly string[]; readonly waiting: readonly string[] } {
+  const members = state.conversations.get(line.conversationId)?.members ?? [];
+  const others = members.filter((member) => member.userId !== line.authorId);
+  const nameOfMember = (userId: string): string => nameOf(names, state.userId, userId);
+  return {
+    read: line.acks.map(nameOfMember),
+    waiting: others
+      .filter((member) => !line.acks.includes(member.userId))
+      .map((member) => nameOfMember(member.userId)),
+  };
+}
 
 export function conversationEntries(
   state: ChatState,
@@ -304,6 +331,25 @@ export function conversationEntries(
           ? (names.person(line.authorId) ?? '…')
           : null,
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
+      task: line.task === null ? null : taskMark(line.task, state.userId, names.person, now),
+      announcement:
+        !line.announcement || line.deleted
+          ? null
+          : {
+              canAck: lineAcks(line, state.userId),
+              acked: !line.mine && line.acks.includes(state.userId),
+              readers: line.mine
+                ? t('auth.chat.announce.readers', {
+                    read: line.acks.length,
+                    total: Math.max(
+                      line.acks.length,
+                      (conversation?.members ?? []).filter(
+                        (member) => member.userId !== line.authorId,
+                      ).length,
+                    ),
+                  })
+                : null,
+            },
       parts: line.deleted
         ? [{ text: t('auth.chat.deleted'), mention: false }]
         : mentionParts(

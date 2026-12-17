@@ -783,22 +783,32 @@ export async function sendReorderNeeded(
 }
 
 /**
- * `chat`: a message was sent in a conversation. Told to the people `chatPushTargets` names, on
- * every device they are the current person of. The push carries the conversation's id only.
+ * `chat`: a message was sent in a conversation, or made a task for someone. Told to the people
+ * `chatPushTargets` names (or the one the task is for), on every device they are the current
+ * person of. The push carries the conversation's id only.
  */
 export async function sendChatMessage(
   deps: PushDeliveryDeps,
-  params: { tenantId: string; conversationId: string; messageId: string },
+  params: {
+    tenantId: string;
+    conversationId: string;
+    messageId: string;
+    /** The message was made a task for this person: they alone are told, in a task's words. */
+    taskFor?: string | undefined;
+  },
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) => {
-      const targets = await chatPushTargets(db, params.messageId);
+      const targets =
+        params.taskFor === undefined
+          ? await chatPushTargets(db, params.messageId)
+          : [{ userId: params.taskFor, about: 'task' as const }];
       if (targets.length === 0) return [];
       const people = await currentPeople(db, deps.now());
       return targets.flatMap((target) =>
         outgoing(
           people.filter((person) => person.userId === target.userId),
-          (r) => composeChat(params.conversationId, target.named, resolveLocale(localeRow(r))),
+          (r) => composeChat(params.conversationId, target.about, resolveLocale(localeRow(r))),
         ),
       );
     });

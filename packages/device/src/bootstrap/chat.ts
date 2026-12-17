@@ -61,6 +61,14 @@ export type ChatSyncOutcome = 'synced' | ChatFailure;
 const SYNC_ROUNDS_MAX = 20;
 const HISTORY_PAGE = 50;
 
+/** What a message goes out with beside its words and what it carries. */
+export interface ChatSendMore {
+  /** The people the words name. */
+  readonly mentions?: readonly string[] | undefined;
+  /** It goes out as an announcement, which each reader confirms. */
+  readonly announcement?: boolean | undefined;
+}
+
 export interface ChatController {
   state(): ChatState;
   /** Called after every change of state; returns the unsubscribe. */
@@ -85,11 +93,19 @@ export interface ChatController {
     media?: readonly ChatAttachment[],
     /** A record sent as a card, alone in the message with the words or none. */
     card?: ChatSentCard | null,
-    /** The people the words name. */
-    mentions?: readonly string[],
+    /** The people the words name, and whether it goes out as an announcement. */
+    more?: ChatSendMore,
   ): string;
   edit(messageId: string, body: string): void;
   remove(messageId: string): void;
+  /** "Sudah dibaca" on an announcement. */
+  ack(messageId: string): void;
+  /** Makes a message a task for someone, or changes whose it is and the day it is due. */
+  setTask(messageId: string, assigneeId: string, dueDay: string | null): void;
+  /** "Selesai" on a task, or taking that back. */
+  doneTask(messageId: string, done: boolean): void;
+  /** The message stops being a task. */
+  removeTask(messageId: string): void;
   /** The person's one reaction to a message; null takes it back. */
   react(messageId: string, emoji: ChatReactionEmoji | null): void;
   /** No notice of new messages here, and none counted on the chat place; the person's own choice. */
@@ -212,7 +228,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     removeMember(conversationId, userId) {
       act((changeId) => ({ changeId, type: 'members.remove', conversationId, userId }));
     },
-    send(conversationId, body, replyTo = null, media = [], card = null, mentions = []) {
+    send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = deps.newId();
       if (media.length > 0) deps.holdMedia?.(messageId, media);
       act((changeId) => ({
@@ -224,7 +240,8 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         media: [...media],
         card,
         replyTo,
-        mentions: [...mentions],
+        mentions: [...(more.mentions ?? [])],
+        announcement: more.announcement ?? false,
         sentAt: deps.now(),
       }));
       return messageId;
@@ -234,6 +251,18 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     remove(messageId) {
       act((changeId) => ({ changeId, type: 'message.delete', messageId }));
+    },
+    ack(messageId) {
+      act((changeId) => ({ changeId, type: 'message.ack', messageId }));
+    },
+    setTask(messageId, assigneeId, dueDay) {
+      act((changeId) => ({ changeId, type: 'task.set', messageId, assigneeId, dueDay }));
+    },
+    doneTask(messageId, done) {
+      act((changeId) => ({ changeId, type: 'task.done', messageId, done }));
+    },
+    removeTask(messageId) {
+      act((changeId) => ({ changeId, type: 'task.remove', messageId }));
     },
     mute(conversationId, muted) {
       act((changeId) => ({ changeId, type: 'mute', conversationId, muted }));

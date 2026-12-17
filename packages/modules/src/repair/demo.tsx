@@ -208,6 +208,7 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(PAY_PERMISSION),
       PLATFORM_PERMISSION.manageSearchWords,
       PLATFORM_PERMISSION.exportData,
+      PLATFORM_PERMISSION.chatAnnounce,
       ...Object.values(SALES_PERMISSION),
     ],
   },

@@ -1613,6 +1613,21 @@ person is told once per chat until they open it, always when a message names the
 and never for a chat they muted unless it names them. Chat notifications have their
 own on/off setting beside the others.
 
+An announcement is a message sent as one from the adding menu, in a store's chat or
+a group, never one to one. Only a role with "Kirim pengumuman di Chat" may send it
+(owners and Manajer by default; the server refuses the rest). Each reader confirms
+it once with a small "Sudah dibaca" under the message; the writer sees how many
+have and opens the list of who has not yet. An announcement always notifies, also
+where the chat is muted.
+
+Any sent message can be made a task ("Jadikan tugas") by anyone in its chat: for
+one person of that chat, with a day it is due if wanted. The one it is for, or
+its maker, presses "Selesai" (and may take that back); only its maker changes or
+removes it. The task stands under its message, and "Tugas" in Chat lists a
+person's own open tasks, the ones they asked of others, and what was finished in
+the last 7 days. The person it is for is notified once. The server keeps tasks
+and applies these rules; a deleted message's task leaves the lists.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on

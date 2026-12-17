@@ -579,3 +579,78 @@ test('a person is named with "@": offered above the field, marked in the message
   await page.waitForTimeout(300);
   await shoot(page, 'mention-sent');
 });
+
+test('an announcement is confirmed with a small "Sudah dibaca", and its writer sees who has', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  await page.getByTestId('chat-inbox').first().getByText('Bolusi Sorong').first().click();
+  await expect(page.getByTestId('chat-room').first()).toContainText('Pengumuman');
+  await page.getByTestId('chat-ack').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await shoot(page, 'announcement');
+  await tap(page, 'chat-ack');
+  await expect(page.getByTestId('chat-acked').first()).toBeVisible();
+  await expect(page.getByTestId('chat-ack')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await shoot(page, 'announcement-acked');
+
+  // Someone whose role allows it sends one from the adding sheet.
+  await tap(page, 'chat-composer.attach');
+  await expect(page.getByTestId('chat-announce').first()).toBeVisible();
+  await shoot(page, 'announcement-offer');
+  await tap(page, 'chat-announce');
+  await expect(page.getByTestId('chat-announcing').first()).toBeVisible();
+  await page
+    .getByTestId('chat-composer.field')
+    .first()
+    .fill('Besok toko tutup pukul 17.00 untuk stok opname.');
+  await shoot(page, 'announcement-staged');
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-announcing')).toHaveCount(0);
+  await expect(page.getByTestId('chat-readers').first()).toContainText('2 dari 3 sudah membaca');
+  await page.waitForTimeout(300);
+  await shoot(page, 'announcement-sent');
+  await tap(page, 'chat-readers');
+  await expect(page.getByTestId('chat-readers-waiting').first()).toContainText('Joseph');
+  await shoot(page, 'announcement-readers');
+});
+
+test('a message becomes a task for someone, is marked done, and the tasks are listed in one place', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  // The list of chats says how many tasks wait for the person.
+  await expect(page.getByTestId('chat-tasks-open').first()).toContainText('2 tugas untuk Anda');
+  await shoot(page, 'task-inbox');
+  await tap(page, 'chat-tasks-open');
+  await expect(page.getByTestId('chat-tasks-mine').first()).toContainText('Pak Yance');
+  await expect(page.getByTestId('chat-tasks-asked').first()).toContainText('Untuk Dewi Lestari');
+  await expect(page.getByTestId('chat-tasks-done').first()).toContainText('Redmi Note 12');
+  await shoot(page, 'task-list');
+  // The round mark finishes one; it moves to the finished ones.
+  await page.getByTestId('chat-tasks-mine').first().getByTestId('chat-task-mark').first().click();
+  await expect(page.getByTestId('chat-tasks-mine').first()).not.toContainText('Pak Yance');
+  await expect(page.getByTestId('chat-tasks-done').first()).toContainText('Pak Yance');
+  await shoot(page, 'task-list-done');
+  // A row opens its message, where the task stands under it.
+  await page.getByTestId('chat-tasks-mine').first().getByTestId('chat-task-open').first().click();
+  await expect(page.getByTestId('chat-task').first()).toBeVisible();
+  await page.waitForTimeout(400);
+  await shoot(page, 'task-in-chat');
+
+  // Any message is made a task from its menu: for whom, and by when.
+  await page.getByText('Sudah saya catat di Belanja.').first().click();
+  await expect(page.getByTestId('chat-task-make').first()).toBeVisible();
+  await shoot(page, 'task-offer');
+  await tap(page, 'chat-task-make');
+  await expect(page.getByTestId('chat-task-save').first()).toBeDisabled();
+  await page.getByTestId('chat-task-form').first().getByText('Fitri Handayani').first().click();
+  await tap(page, 'chat-task-due.tomorrow');
+  await shoot(page, 'task-form');
+  await tap(page, 'chat-task-save');
+  await expect(page.getByTestId('chat-task-form')).toHaveCount(0);
+  await expect(page.getByTestId('chat-room').first()).toContainText('Paling lambat besok');
+  await page.waitForTimeout(300);
+  await shoot(page, 'task-made');
+});

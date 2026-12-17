@@ -20,10 +20,17 @@ import {
   type ChatFind,
 } from '@bolusi/device/models/chat/search';
 import { chatNaming } from '@bolusi/device/models/chat/mentions';
+import {
+  openTaskCount,
+  taskActionLabel,
+  taskActions,
+  type ChatTaskAction,
+} from '@bolusi/device/models/chat/tasks';
 import { waiting, type ChatState } from '@bolusi/device/models/chat/state';
 import { conversationsOf, type ChatTick } from '@bolusi/device/models/chat/view';
 import {
   actionLabel,
+  announcementReaders,
   conversationEntries,
   retryLabel,
   voiceLength,
@@ -40,6 +47,7 @@ import {
   useStaffChatRoom,
   CHAT_SEARCH_PAGE,
   useStaffChatSearch,
+  useStaffChatTask,
   useVoiceLevel,
   type StaffChatCards,
   type StaffChatFiles,
@@ -88,11 +96,17 @@ import {
   Check,
   CheckCheck,
   CircleAlert,
+  CircleCheck,
+  ChevronRight,
+  ClipboardCheck,
+  ClipboardPen,
+  ClipboardX,
   Clock,
   Copy,
   CornerUpLeft,
   EllipsisVertical,
   History,
+  Megaphone,
   FileText,
   Mic,
   ImagePlus,
@@ -109,12 +123,21 @@ import {
   SearchX,
   SmilePlus,
   ClipboardList,
+  Undo2,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { GroupInfoDialog, PeopleDialog, VersionsDialog, type PeopleStep } from './ChatDialogs.js';
+import {
+  GroupInfoDialog,
+  PeopleDialog,
+  ReadersDialog,
+  TaskDialog,
+  TasksDialog,
+  VersionsDialog,
+  type PeopleStep,
+} from './ChatDialogs.js';
 import {
   CARD_ICON,
   ChatFaceMark,
@@ -149,6 +172,8 @@ export interface ChatPageProps {
   readonly files?: StaffChatFiles | undefined;
   /** Records sent as cards: where one is found, how it reads here and what opens it. */
   readonly cards?: StaffChatCards | undefined;
+  /** The person may send an announcement (the role's switch); the server decides again. */
+  readonly canAnnounce?: boolean | undefined;
 }
 
 const TICK_ICON: Record<ChatTick, LucideIcon> = {
@@ -182,6 +207,7 @@ export function ChatPage({
   videos,
   files,
   cards,
+  canAnnounce = false,
 }: ChatPageProps): React.JSX.Element {
   const state = useStaffChat(controller);
   const at = now();
@@ -206,6 +232,8 @@ export function ChatPage({
   const [finding, setFinding] = useState<string | null>(null);
   const [people, setPeople] = useState<PeopleStep | null>(null);
   const [infoOf, setInfoOf] = useState<string | null>(null);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const openTasks = useMemo(() => openTaskCount(state), [state]);
 
   // A conversation the person is no longer in closes under them.
   const gone = openId !== null && state.cursor > 0 && !conversationsOf(state).has(openId);
@@ -262,6 +290,20 @@ export function ChatPage({
                 data-testid={`${TEST_ID}.new`}
               />
             </div>
+            <button
+              type="button"
+              onClick={() => setTasksOpen(true)}
+              data-testid={`${TEST_ID}.tasksOpen`}
+              className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-sm border border-border px-3 py-1.5 text-left transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <ClipboardCheck size={18} aria-hidden className="shrink-0 text-primary" />
+              <span className="min-w-0 flex-1 text-body font-semibold text-text">
+                {openTasks > 0
+                  ? t('auth.chat.task.count', { count: openTasks })
+                  : t('auth.chat.task.title')}
+              </span>
+              <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
+            </button>
             <div onFocus={() => setWantsRecent(true)}>
               <SearchField
                 ref={searchField}
@@ -476,6 +518,7 @@ export function ChatPage({
             videos={videos}
             files={files}
             cards={cards}
+            canAnnounce={canAnnounce}
           />
         )}
       </div>
@@ -494,6 +537,19 @@ export function ChatPage({
         onCancel={() => setForgetting(false)}
         testId={`${TEST_ID}.recentForgetAsk`}
       />
+      {tasksOpen ? (
+        <TasksDialog
+          controller={controller}
+          state={state}
+          now={at}
+          onOpen={(conversationId, messageId) => {
+            setTasksOpen(false);
+            setFinding(messageId);
+            setOpenId(conversationId);
+          }}
+          onClose={() => setTasksOpen(false)}
+        />
+      ) : null}
       {people === null ? null : (
         <PeopleDialog
           state={state}
@@ -635,6 +691,14 @@ const ACTION_ICON: Record<ChatLineAction, LucideIcon> = {
   discard: Trash2,
 };
 
+const TASK_ICON: Record<ChatTaskAction, LucideIcon> = {
+  done: ClipboardCheck,
+  reopen: Undo2,
+  make: ClipboardCheck,
+  change: ClipboardPen,
+  remove: ClipboardX,
+};
+
 const FIND_ICON: Record<ChatSearchKind, LucideIcon> = {
   image: Camera,
   video: Video,
@@ -721,6 +785,7 @@ function Room({
   videos,
   files,
   cards,
+  canAnnounce,
 }: {
   /** A message found by the search: brought into view, loading older ones until it is held. */
   readonly find: string | null;
@@ -736,6 +801,7 @@ function Room({
   readonly videos: StaffChatVideos | undefined;
   readonly files: StaffChatFiles | undefined;
   readonly cards: StaffChatCards | undefined;
+  readonly canAnnounce: boolean;
 }): React.JSX.Element | null {
   const names = useMemo(() => namesOf(state), [state]);
   const conversation = conversationsOf(state).get(conversationId);
@@ -778,7 +844,19 @@ function Room({
     pickFile: files?.pick,
     canCard: cards !== undefined && cards.sources.length > 0,
     naming,
+    canAnnounce: canAnnounce && conversation !== undefined && conversation.kind !== 'direct',
   });
+  const [readersOf, setReadersOf] = useState<string | null>(null);
+  const readersLine = entries.find(
+    (entry): entry is MessageEntry => entry.kind === 'message' && entry.line.id === readersOf,
+  )?.line;
+  const nowRef = useRef(now);
+  nowRef.current = now;
+  const taskForm = useStaffChatTask({
+    setTask: controller.setTask,
+    now: useCallback(() => nowRef.current, []),
+  });
+  const [untasking, setUntasking] = useState<MessageEntry | null>(null);
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [discarding, setDiscarding] = useState<MessageEntry | null>(null);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
@@ -886,6 +964,24 @@ function Room({
         return;
       case 'discard':
         setDiscarding(entry);
+        return;
+    }
+  };
+
+  const runTask = (action: ChatTaskAction, entry: MessageEntry): void => {
+    switch (action) {
+      case 'done':
+        controller.doneTask(entry.line.id, true);
+        return;
+      case 'reopen':
+        controller.doneTask(entry.line.id, false);
+        return;
+      case 'make':
+      case 'change':
+        taskForm.open({ messageId: entry.line.id, task: entry.line.task });
+        return;
+      case 'remove':
+        setUntasking(entry);
         return;
     }
   };
@@ -1005,11 +1101,14 @@ function Room({
                 marked={entry.line.id === marked}
                 actions={lineActions(entry.line, now)}
                 onAct={run}
+                onTask={runTask}
                 me={state.userId}
                 nameOf={(userId) =>
                   userId === state.userId ? t('auth.chat.you') : (names.person(userId) ?? '…')
                 }
                 onReact={controller.react}
+                onAck={controller.ack}
+                onReaders={setReadersOf}
                 loadPhoto={loadPhoto}
                 voices={voices}
                 videos={videos}
@@ -1026,6 +1125,7 @@ function Room({
         field={field}
         loadPhoto={loadPhoto}
         canVideo={videos?.record !== undefined}
+        canAnnounce={canAnnounce && conversation !== undefined && conversation.kind !== 'direct'}
       />
       {room.pickingCard && cards !== undefined ? (
         <EverywhereDialog
@@ -1079,6 +1179,28 @@ function Room({
         onCancel={() => setDiscarding(null)}
         testId={`${TEST_ID}.discard`}
       />
+      <ConfirmDialog
+        open={untasking !== null}
+        title={t('auth.chat.task.removeTitle')}
+        message={t('auth.chat.task.removeBody')}
+        confirmLabel={t('auth.chat.task.remove')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          if (untasking !== null) controller.removeTask(untasking.line.id);
+          setUntasking(null);
+        }}
+        onCancel={() => setUntasking(null)}
+        testId={`${TEST_ID}.task.removeAsk`}
+      />
+      <TaskDialog form={taskForm} state={state} conversation={conversation} now={now} />
+      {readersLine === undefined ? null : (
+        <ReadersDialog
+          readers={announcementReaders(state, readersLine, names)}
+          onClose={() => setReadersOf(null)}
+        />
+      )}
       {versionsOf === null ? null : (
         <VersionsDialog
           controller={controller}
@@ -1095,6 +1217,7 @@ function Bubble({
   marked,
   actions,
   onAct,
+  onTask,
   loadPhoto,
   onOpenPhoto,
   voices,
@@ -1104,12 +1227,16 @@ function Bubble({
   me,
   nameOf,
   onReact,
+  onAck,
+  onReaders,
 }: {
   readonly entry: MessageEntry;
   /** Just found by the search: ringed for a moment. */
   readonly marked: boolean;
   readonly actions: readonly ChatLineAction[];
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
+  /** What the person does about the message's task. */
+  readonly onTask: (action: ChatTaskAction, entry: MessageEntry) => void;
   readonly loadPhoto: ThumbnailLoader | undefined;
   readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
   readonly voices: StaffChatVoices | undefined;
@@ -1120,6 +1247,10 @@ function Bubble({
   /** A person's name as this reader sees it: "Anda" for themselves. */
   readonly nameOf: (userId: string) => string;
   readonly onReact: (messageId: string, emoji: ChatReactionEmoji | null) => void;
+  /** The reader confirms an announcement. */
+  readonly onAck: (messageId: string) => void;
+  /** The writer opens the list of who has and has not confirmed. */
+  readonly onReaders: (messageId: string) => void;
 }): React.JSX.Element {
   const { line } = entry;
   const [reacting, setReacting] = useState(false);
@@ -1137,6 +1268,15 @@ function Bubble({
     tone: action === 'delete' || action === 'discard' ? 'danger' : 'plain',
     onSelect: () => onAct(action, entry),
   }));
+  for (const action of taskActions(line, me)) {
+    items.push({
+      key: `task-${action}`,
+      label: taskActionLabel(action),
+      icon: TASK_ICON[action],
+      tone: action === 'remove' ? 'danger' : 'plain',
+      onSelect: () => onTask(action, entry),
+    });
+  }
   return (
     <div
       className={clsx(
@@ -1154,11 +1294,21 @@ function Bubble({
             marked && 'outline-2 -outline-offset-2 outline-primary',
             hasPhotos ? 'px-1.5 pt-1.5 pb-2' : 'px-3 py-2',
             line.mine ? 'bg-info-bg' : 'bg-surface-alt',
+            entry.announcement !== null && 'border-l-[3px] border-primary',
           )}
         >
           {entry.author === null ? null : (
             <span className="text-small font-bold" style={{ color: identityColor(line.authorId) }}>
               {entry.author}
+            </span>
+          )}
+          {entry.announcement === null ? null : (
+            <span
+              className="flex items-center gap-1.5 text-small font-bold text-primary"
+              data-testid={`${TEST_ID}.announcement`}
+            >
+              <Megaphone size={14} aria-hidden className="shrink-0" />
+              {t('auth.chat.announce.label')}
             </span>
           )}
           {entry.quote === null ? null : (
@@ -1279,6 +1429,68 @@ function Bubble({
           />
         )}
       </div>
+      {entry.announcement === null ? null : entry.announcement.readers !== null ? (
+        line.seq === null ? null : (
+          <Button
+            label={entry.announcement.readers}
+            variant="text"
+            size="sm"
+            className="mb-2"
+            onClick={() => onReaders(line.id)}
+            data-testid={`${TEST_ID}.readers`}
+          />
+        )
+      ) : entry.announcement.acked ? (
+        <span
+          className="mb-2 flex items-center gap-1 text-small text-text-muted"
+          data-testid={`${TEST_ID}.acked`}
+        >
+          <CircleCheck size={14} aria-hidden className="shrink-0 text-success" />
+          {t('auth.chat.announce.acked')}
+        </span>
+      ) : entry.announcement.canAck ? (
+        <Button
+          label={t('auth.chat.announce.ack')}
+          variant="secondary"
+          size="sm"
+          className="mb-2"
+          onClick={() => onAck(line.id)}
+          data-testid={`${TEST_ID}.ack`}
+        />
+      ) : null}
+      {entry.task === null ? null : (
+        <div
+          className="mb-2 flex max-w-[78%] items-center gap-2 text-small"
+          data-testid={`${TEST_ID}.task`}
+        >
+          {entry.task.done ? (
+            <CircleCheck size={16} aria-hidden className="shrink-0 text-success" />
+          ) : (
+            <ClipboardCheck size={16} aria-hidden className="shrink-0 text-text-muted" />
+          )}
+          <span className="flex min-w-0 flex-col">
+            <span className="font-semibold break-words text-text">{entry.task.title}</span>
+            {entry.task.done ? (
+              <span className="text-text-muted">{t('auth.chat.task.done')}</span>
+            ) : entry.task.due === null ? null : (
+              <span className={entry.task.late ? 'font-semibold text-danger' : 'text-text-muted'}>
+                {entry.task.due}
+              </span>
+            )}
+          </span>
+          {entry.task.finishes ? (
+            <Button
+              label={t('auth.chat.task.markDone')}
+              icon={Check}
+              variant="secondary"
+              size="sm"
+              className="shrink-0"
+              onClick={() => onTask('done', entry)}
+              data-testid={`${TEST_ID}.task.done`}
+            />
+          ) : null}
+        </div>
+      )}
       {reacting ? (
         <div
           className="mb-1 flex gap-0.5 rounded-full border border-border bg-surface p-1 shadow-md"
@@ -1388,7 +1600,10 @@ function Composer({
   field,
   loadPhoto,
   canVideo,
+  canAnnounce,
 }: {
+  /** The person may announce in this conversation: the adding menu then offers it. */
+  readonly canAnnounce: boolean;
   /** The PC can record a video: the words about adding then name one. */
   readonly canVideo: boolean;
   readonly room: StaffChatRoom;
@@ -1404,6 +1619,7 @@ function Composer({
         ? t('auth.chat.voice.notKept')
         : null;
   const [onlySource, ...otherSources] = room.photoSources;
+  const offersAnnounce = canAnnounce && !room.announcing && room.editing === null;
   const addLabel = t(
     room.photoSources.includes('pdf') || room.photoSources.includes('card')
       ? 'auth.chat.file.add'
@@ -1419,7 +1635,7 @@ function Composer({
           : ImagePlus
       }
       label={addLabel}
-      {...(otherSources.length === 0 && onlySource !== undefined
+      {...(otherSources.length === 0 && onlySource !== undefined && !offersAnnounce
         ? { onClick: () => room.addPhoto(onlySource) }
         : {})}
       data-testid={`${TEST_ID}.photo.add`}
@@ -1452,6 +1668,21 @@ function Composer({
             <IconButton icon={X} label={t('auth.chat.stopReply')} size="sm" onClick={room.cancel} />
           </div>
         )}
+        {room.announcing ? (
+          <div className="flex items-center gap-2" data-testid={`${TEST_ID}.announcing`}>
+            <Megaphone size={16} aria-hidden className="shrink-0 text-primary" />
+            <span className="min-w-0 flex-1 text-small font-semibold text-primary">
+              {t('auth.chat.announce.staged')}
+            </span>
+            <IconButton
+              icon={X}
+              label={t('auth.chat.announce.remove')}
+              size="sm"
+              onClick={() => room.announce(false)}
+              data-testid={`${TEST_ID}.announcing.remove`}
+            />
+          </div>
+        ) : null}
         {room.photos.length === 0 || loadPhoto === undefined ? null : (
           <ul className="flex flex-wrap gap-2" data-testid={`${TEST_ID}.staged`}>
             {room.photos.map((photo, index) => (
@@ -1620,19 +1851,32 @@ function Composer({
             }
             leading={
               loadPhoto === undefined ||
-              onlySource === undefined ? undefined : otherSources.length === 0 ? (
+              onlySource === undefined ? undefined : otherSources.length === 0 &&
+                !offersAnnounce ? (
                 addButton
               ) : (
                 <Menu
                   align="start"
                   tooltip={{ label: addLabel, side: 'top' }}
                   trigger={addButton}
-                  items={room.photoSources.map((source) => ({
-                    key: source,
-                    label: PHOTO_SOURCE[source].label(),
-                    icon: PHOTO_SOURCE[source].icon,
-                    onSelect: () => room.addPhoto(source),
-                  }))}
+                  items={[
+                    ...room.photoSources.map((source) => ({
+                      key: source,
+                      label: PHOTO_SOURCE[source].label(),
+                      icon: PHOTO_SOURCE[source].icon,
+                      onSelect: () => room.addPhoto(source),
+                    })),
+                    ...(offersAnnounce
+                      ? [
+                          {
+                            key: 'announce',
+                            label: t('auth.chat.announce.send'),
+                            icon: Megaphone,
+                            onSelect: () => room.announce(true),
+                          },
+                        ]
+                      : []),
+                  ]}
                 />
               )
             }

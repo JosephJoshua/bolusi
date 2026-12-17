@@ -85,6 +85,12 @@ export const ICON_GLYPHS = Object.freeze({
   muted: 'bell-off-outline',
   /** A person named in a chat message ("@Ani"). */
   mention: 'at',
+  /** A chat announcement, which its readers confirm. */
+  announcement: 'bullhorn-outline',
+  /** Chat: a message made into a task. */
+  task: 'clipboard-check-outline',
+  /** Chat: a task not done yet, pressed to finish it; `success` once done. */
+  todo: 'checkbox-blank-circle-outline',
   /** Settings: this device's facts. */
   phoneDevice: 'cellphone',
   /** Settings: the store, on the device facts. */

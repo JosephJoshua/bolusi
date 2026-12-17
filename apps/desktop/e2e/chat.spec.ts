@@ -291,6 +291,73 @@ for (const [width, height] of [
     await expect(room.locator('strong', { hasText: '@Fitri Handayani' })).toBeVisible();
     await check(page, `mention-sent-${size}`);
 
+    // An announcement is confirmed with a small "Sudah dibaca"; its writer sees who has.
+    await expect(room.getByTestId('desktop.chat.announcement')).toHaveCount(2);
+    await room.getByTestId('desktop.chat.ack').scrollIntoViewIfNeeded();
+    await check(page, `announcement-${size}`);
+    await room.getByTestId('desktop.chat.ack').click();
+    await expect(room.getByTestId('desktop.chat.acked')).toBeVisible();
+    await expect(room.getByTestId('desktop.chat.ack')).toHaveCount(0);
+    await page.getByTestId('desktop.chat.photo.add').click();
+    await page.getByRole('menuitem', { name: 'Kirim sebagai pengumuman' }).click();
+    await expect(page.getByTestId('desktop.chat.announcing')).toBeVisible();
+    await write.fill('Besok toko tutup pukul 17.00 untuk stok opname.');
+    // The pointer leaves the adding button, so its tooltip does not cover the bar.
+    await page.mouse.move(0, 0);
+    await check(page, `announcement-staged-${size}`);
+    await write.press('Enter');
+    await expect(page.getByTestId('desktop.chat.announcing')).toHaveCount(0);
+    await expect(room.getByTestId('desktop.chat.announcement')).toHaveCount(3);
+    await check(page, `announcement-sent-${size}`);
+    await expect(room.getByTestId('desktop.chat.readers')).toContainText('2 dari 3 sudah membaca');
+    await room.getByTestId('desktop.chat.readers').click();
+    await expect(page.getByTestId('desktop.chat.readers.waiting')).toContainText('Joseph');
+    await check(page, `announcement-readers-${size}`);
+    await page.keyboard.press('Escape');
+
+    // The person's tasks from chat are one press away: theirs, the ones they asked, the finished.
+    await expect(page.getByTestId('desktop.chat.tasksOpen')).toContainText('2 tugas untuk Anda');
+    await page.getByTestId('desktop.chat.tasksOpen').click();
+    const tasks = page.getByTestId('desktop.chat.tasks');
+    await expect(tasks.getByTestId('desktop.chat.tasks.mine')).toContainText('Pak Yance');
+    await expect(tasks.getByTestId('desktop.chat.tasks.asked')).toContainText('Untuk Dewi Lestari');
+    await check(page, `tasks-${size}`);
+    await tasks
+      .getByTestId('desktop.chat.tasks.mine')
+      .getByTestId('desktop.chat.task.mark')
+      .first()
+      .click();
+    await expect(tasks.getByTestId('desktop.chat.tasks.done')).toContainText('Pak Yance');
+    await expect(page.getByTestId('desktop.chat.tasksOpen')).toContainText('1 tugas untuk Anda');
+    // A row opens the message the task was made from.
+    await tasks
+      .getByTestId('desktop.chat.tasks.mine')
+      .getByTestId('desktop.chat.task.open')
+      .first()
+      .click();
+    await expect(tasks).toHaveCount(0);
+    await expect(room.getByTestId('desktop.chat.task').first()).toBeVisible();
+    await check(page, `task-in-chat-${size}`);
+    await room.getByTestId('desktop.chat.task.done').first().click();
+    await expect(room.getByTestId('desktop.chat.task.done')).toHaveCount(0);
+    // Any message becomes a task from its menu: for whom, and by when.
+    await room
+      .getByTestId('desktop.chat.message')
+      .filter({ hasText: 'Pelanggan ini minta dikabari' })
+      .getByTestId('desktop.chat.more')
+      .click();
+    await page.getByRole('menuitem', { name: 'Jadikan tugas' }).click();
+    const form = page.getByTestId('desktop.chat.task.form');
+    await expect(page.getByTestId('desktop.chat.task.save')).toBeDisabled();
+    await form.getByText('Fitri Handayani').click();
+    await page.getByTestId('desktop.chat.task.due.tomorrow').click();
+    await check(page, `task-form-${size}`);
+    await page.getByTestId('desktop.chat.task.save').click();
+    await expect(form).toHaveCount(0);
+    await expect(room.getByText('Tugas untuk Fitri Handayani')).toBeVisible();
+    await expect(room.getByText('Paling lambat besok')).toBeVisible();
+    await check(page, `task-made-${size}`);
+
     // A chat is muted from its header: marked in the list, and turned back on the same way.
     await page.getByTestId('desktop.chat.mute').click();
     await expect(list.getByTestId('desktop.chat.muted')).toHaveCount(1);

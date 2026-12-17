@@ -80,6 +80,7 @@ export function createChatCache<DB>(db: Kysely<DB>, options: ChatCacheOptions): 
           ...state,
           cursor: parsed.cursor,
           searches: parsed.searches,
+          tasks: parsed.tasks,
           conversations,
           messages,
           loaded,
@@ -103,6 +104,7 @@ export function createChatCache<DB>(db: Kysely<DB>, options: ChatCacheOptions): 
           outbox: state.outbox,
           people: keep ? [...state.people.values()] : [],
           searches: keep ? state.searches : [],
+          tasks: keep ? state.tasks : [],
           stores: keep ? [...state.stores].map(([id, name]) => ({ id, name })) : [],
         }),
       );

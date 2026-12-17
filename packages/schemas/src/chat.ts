@@ -14,6 +14,7 @@ import {
   zMediaRefMime,
   zVideoMime,
 } from './media.js';
+import { zStoreDay } from './ai.js';
 import { zMsEpoch, zSha256Hex, zUuid, zUuidV7 } from './primitives.js';
 
 export const CHAT_KINDS = ['store', 'direct', 'group'] as const;
@@ -236,6 +237,8 @@ export const zChatChange = z.discriminatedUnion('type', [
     replyTo: zUuid.nullable(),
     /** The people the words name ("@Ani"); the server keeps those who are in the conversation. */
     mentions: z.array(zUuid).max(CHAT_MENTIONS_MAX).default([]),
+    /** Sent as an announcement: each reader confirms it with "Sudah dibaca". */
+    announcement: z.boolean().default(false),
     /** The phone's clock when the person pressed send. */
     sentAt: zMsEpoch,
   }),
@@ -246,6 +249,26 @@ export const zChatChange = z.discriminatedUnion('type', [
     body: zBody,
   }),
   z.strictObject({ type: z.literal('message.delete'), changeId: zUuid, messageId: zUuid }),
+  /** "Sudah dibaca" on an announcement: said once, never taken back. */
+  z.strictObject({ type: z.literal('message.ack'), changeId: zUuid, messageId: zUuid }),
+  /** Makes a message a task for one person, or changes whose it is and when it is due. */
+  z.strictObject({
+    type: z.literal('task.set'),
+    changeId: zUuid,
+    messageId: zUuid,
+    assigneeId: zUuid,
+    /** The store day it is due, or none. */
+    dueDay: zStoreDay.nullable(),
+  }),
+  /** "Selesai" on a task, or taking that back. */
+  z.strictObject({
+    type: z.literal('task.done'),
+    changeId: zUuid,
+    messageId: zUuid,
+    done: z.boolean(),
+  }),
+  /** The message stops being a task; the message itself stays. */
+  z.strictObject({ type: z.literal('task.remove'), changeId: zUuid, messageId: zUuid }),
   z.strictObject({
     type: z.literal('message.react'),
     changeId: zUuid,
@@ -336,6 +359,30 @@ export const zChatEvent = z.discriminatedUnion('event', [
 ]);
 export type ChatEvent = z.infer<typeof zChatEvent>;
 
+/** A message turned into a task: whose it is, who asked, when it is due and when it was done. */
+export const zChatTask = z.object({
+  assigneeId: zUuid,
+  createdBy: zUuid,
+  dueDay: zStoreDay.nullable(),
+  doneAt: zMsEpoch.nullable(),
+});
+export type ChatTask = z.infer<typeof zChatTask>;
+
+/** How much of a message a task carries to the list of tasks. */
+export const CHAT_TASK_TEXT_MAX = 200;
+/** How long a finished task stays on a person's list. */
+export const CHAT_TASK_DONE_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A task on a person's list: theirs to do, or one they asked of someone. */
+export const zChatTaskEntry = zChatTask.extend({
+  messageId: zUuid,
+  conversationId: zUuid,
+  /** The start of the message's words; empty where it has none (a photo, a voice note). */
+  text: z.string(),
+  createdAt: zMsEpoch,
+});
+export type ChatTaskEntry = z.infer<typeof zChatTaskEntry>;
+
 export const zChatMessage = z.object({
   id: zUuid,
   conversationId: zUuid,
@@ -353,6 +400,12 @@ export const zChatMessage = z.object({
   reactions: z.array(zChatReaction).default([]),
   /** The people its words name; none once deleted. */
   mentions: z.array(zUuid).default([]),
+  /** An announcement: its readers confirm it with "Sudah dibaca". */
+  announcement: z.boolean().default(false),
+  /** Who confirmed an announcement, in the order they did; none once deleted. */
+  acks: z.array(zUuid).default([]),
+  /** The task this message was made into; none once deleted. */
+  task: zChatTask.nullable().default(null),
   replyTo: zUuid.nullable(),
   sentAt: zMsEpoch,
   editedAt: zMsEpoch.nullable(),
@@ -370,6 +423,11 @@ export const zChatSyncResponse = z.object({
   messages: z.array(zChatMessage),
   /** Conversations sent whole on request: the device holds them from their oldest message here. */
   opened: z.array(zUuid),
+  /**
+   * The person's whole list of tasks, each time: those for them and those they asked of others,
+   * open ones and the ones finished lately. The device replaces what it held.
+   */
+  tasks: z.array(zChatTaskEntry).default([]),
   cursor: z.number().int(),
   /** More changed than one answer carries: ask again from `cursor`. */
   hasMore: z.boolean(),
@@ -464,6 +522,8 @@ export const zChatCacheHead = z.object({
     .array(z.string().min(1).max(CHAT_SEARCH_TEXT_MAX))
     .max(CHAT_RECENT_SEARCHES_MAX)
     .default([]),
+  /** The person's tasks as the server last listed them. */
+  tasks: z.array(zChatTaskEntry).default([]),
 });
 export type ChatCacheHead = z.infer<typeof zChatCacheHead>;
 

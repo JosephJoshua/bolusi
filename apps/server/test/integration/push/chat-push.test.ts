@@ -196,6 +196,44 @@ test('a muted chat tells nothing, except to someone the message names', async ()
     data: { category: 'chat', route: 'chat', params: { conversationId: room } },
     title: 'Anda disebut di Chat',
   });
+
+  // An announcement tells everyone, muted or with earlier messages still unread.
+  const announced = await said(room, budi);
+  await h.db
+    .updateTable('chatMessages')
+    .set({ announcement: true })
+    .where('id', '=', announced.messageId)
+    .execute();
+  await tell(budi.tenantId, room, announced.messageId);
+  expect(port.allSent.slice(2).map((m) => m.to)).toEqual(expect.arrayContaining([tAni, tCitra]));
+  expect(port.allSent).toHaveLength(4);
+  expect(port.allSent[2]!.push).toMatchObject({ title: 'Pengumuman baru di Chat' });
+});
+
+test("a message made a task tells only the person it is for, in a task's words", async () => {
+  const budi = await h.seedDevice('ct-budi');
+  const at = { tenantId: budi.tenantId, storeId: budi.storeId };
+  const ani = await h.seedDeviceInTenant('ct-ani', at);
+  const citra = await h.seedDeviceInTenant('ct-citra', at);
+  await phoneOf(budi);
+  const tAni = await phoneOf(ani);
+  await phoneOf(citra);
+  const room = await group('task', [budi, ani, citra]);
+  const asked = await said(room, budi);
+
+  await sendChatMessage(deps(), {
+    tenantId: budi.tenantId,
+    conversationId: room,
+    messageId: asked.messageId,
+    taskFor: ani.userId,
+  });
+  expect(port.allSent.map((m) => m.to)).toEqual([tAni]);
+  const push = port.allSent[0]!.push;
+  expect(push).toMatchObject({
+    data: { category: 'chat', route: 'chat', params: { conversationId: room } },
+    title: 'Tugas baru untuk Anda',
+  });
+  expect(() => validateComposedPush(push)).not.toThrow();
 });
 
 test('someone who left, a deleted message and a device nobody is signed in on are told nothing', async () => {

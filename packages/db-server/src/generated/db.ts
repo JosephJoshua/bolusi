@@ -199,6 +199,13 @@ export interface ChatMembers {
   userId: string;
 }
 
+export interface ChatMessageAcks {
+  ackedAt: Int8;
+  messageId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface ChatMessageMedia {
   deviceId: string;
   durationMs: number | null;
@@ -228,6 +235,7 @@ export interface ChatMessageReactions {
 }
 
 export interface ChatMessages {
+  announcement: Generated<boolean>;
   authorId: string;
   body: string;
   cardId: string | null;
@@ -269,6 +277,18 @@ export interface ChatReads {
   readSeq: Int8;
   tenantId: string;
   userId: string;
+}
+
+export interface ChatTasks {
+  assigneeId: string;
+  conversationId: string;
+  createdAt: Int8;
+  createdBy: string;
+  doneAt: Int8 | null;
+  doneBy: string | null;
+  dueDay: string | null;
+  messageId: string;
+  tenantId: string;
 }
 
 export interface Conflicts {
@@ -2173,6 +2193,7 @@ export interface DB {
   chatConversations: ChatConversations;
   chatFeeds: ChatFeeds;
   chatMembers: ChatMembers;
+  chatMessageAcks: ChatMessageAcks;
   chatMessageMedia: ChatMessageMedia;
   chatMessageMentions: ChatMessageMentions;
   chatMessageReactions: ChatMessageReactions;
@@ -2180,6 +2201,7 @@ export interface DB {
   chatMessageVersions: ChatMessageVersions;
   chatMutes: ChatMutes;
   chatReads: ChatReads;
+  chatTasks: ChatTasks;
   conflicts: Conflicts;
   controlSessions: ControlSessions;
   costNotaChecks: CostNotaChecks;

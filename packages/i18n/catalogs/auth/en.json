@@ -549,7 +549,9 @@
       "aiAsk": "Ask AI",
       "aiAskHint": "Questions about the business’s figures, using the AI budget",
       "overview": "Beranda",
-      "overviewHint": "The business’s figures they may read, without AI"
+      "overviewHint": "The business’s figures they may read, without AI",
+      "chatAnnounce": "Send announcements in Chat",
+      "chatAnnounceHint": "A message each reader confirms with “Sudah dibaca”"
     },
     "risky": "Risky"
   },
@@ -1489,6 +1491,21 @@
       "scope": "Only in {title}",
       "scopeClear": "All chats"
     },
+    "announce": {
+      "label": "Announcement",
+      "ack": "Mark as read",
+      "acked": "You have read this",
+      "readers": "{read} of {total} have read it",
+      "who": "Who has read it",
+      "read": "Have read it",
+      "waiting": "Not yet",
+      "nobody": "Nobody yet",
+      "everyone": "Everyone has read it",
+      "send": "Send as an announcement",
+      "sendHint": "Each member is asked to press “Sudah dibaca”.",
+      "staged": "Goes out as an announcement",
+      "remove": "Cancel the announcement"
+    },
     "mention": {
       "list": "Mention a member",
       "pick": "Mention {name}",
@@ -1642,6 +1659,38 @@
       "opening": "Opening the document",
       "save": "Save the document",
       "saved": "Saved in Downloads."
+    },
+    "task": {
+      "make": "Make it a task",
+      "title": "Tasks",
+      "yours": "Your task",
+      "for": "Task for {name}",
+      "due": "Due {day}",
+      "from": "From {name}",
+      "to": "For {name}",
+      "wordless": "Message without text",
+      "whose": "Who is it for?",
+      "when": "Due by when?",
+      "noDay": "No due day",
+      "in3": "In 3 days",
+      "in7": "In a week",
+      "change": "Change task",
+      "save": "Save",
+      "done": "Done",
+      "markDone": "Mark as done",
+      "reopen": "Not done yet",
+      "remove": "Remove task",
+      "removeTitle": "Remove this task?",
+      "removeBody": "The message stays in the chat.",
+      "overdue": "Late, was due {day}",
+      "mine": "For you",
+      "asked": "You asked",
+      "finished": "Done",
+      "none": "No tasks yet",
+      "noneHint": "Open a message’s menu, then choose “Jadikan tugas”.",
+      "open": "Open message",
+      "count": "{count} tasks for you",
+      "list": "Task list"
     }
   }
 }
