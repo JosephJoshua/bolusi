@@ -572,7 +572,14 @@ export function Root({
         return;
       }
       syncRef.current = client;
-      unsubRef.current = client.subscribe(() => bump());
+      unsubRef.current = client.subscribe(() => {
+        {
+          const g = globalThis as unknown as { __probe?: Record<string, number> };
+          g.__probe = g.__probe ?? {};
+          g.__probe['bump:sync'] = (g.__probe['bump:sync'] ?? 0) + 1;
+        }
+        bump();
+      });
       await client.start();
       // `start` can wait on a background pass that is still finishing (background-task.ts). If Root
       // unmounted meanwhile, the teardown already stopped this client: do not bind its scheduler.
@@ -604,7 +611,17 @@ export function Root({
     const startMediaIfEnrolled = async (booted: Bootstrapped): Promise<void> => {
       if (disposed || mediaRef.current !== null || booted.deviceId === null) return;
       // A photo that finishes uploading re-reads the sync status now, not at the next sync tick.
-      const client = createMedia?.(booted, { onQueueChanged: bump }) ?? null;
+      const client =
+        createMedia?.(booted, {
+          onQueueChanged: () => {
+            {
+              const g = globalThis as unknown as { __probe?: Record<string, number> };
+              g.__probe = g.__probe ?? {};
+              g.__probe['bump:media'] = (g.__probe['bump:media'] ?? 0) + 1;
+            }
+            bump();
+          },
+        }) ?? null;
       if (client === null || disposed) {
         client?.stop();
         return;
@@ -642,7 +659,14 @@ export function Root({
       const controller = (await createSession?.(booted, enroll.runtime)) ?? null;
       if (controller === null || disposed) return;
       sessionRef.current = controller;
-      sessionUnsubRef.current = controller.subscribe(() => bump());
+      sessionUnsubRef.current = controller.subscribe(() => {
+        {
+          const g = globalThis as unknown as { __probe?: Record<string, number> };
+          g.__probe = g.__probe ?? {};
+          g.__probe['bump:session'] = (g.__probe['bump:session'] ?? 0) + 1;
+        }
+        bump();
+      });
       setSession(controller);
       // The roster the switcher renders. Without this the switcher's `users` stays null and nobody
       // can be tapped — the surface would render its loading state forever.
