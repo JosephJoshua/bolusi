@@ -1470,7 +1470,7 @@
       "video": "Videos",
       "audio": "Voice notes",
       "file": "Documents",
-      "card": "Servisan and items",
+      "card": "Store records",
       "names": "Conversations",
       "messages": "Messages",
       "searching": "Searching…",
@@ -1587,10 +1587,15 @@
     "card": {
       "ticket": "Servisan",
       "item": "Item",
-      "pick": "Choose a servisan or an item",
-      "search": "Search a servisan number or an item name",
-      "hint": "Type a servisan number, a customer name or an item name.",
+      "customer": "Customer",
+      "sale": "Sale",
+      "bill": "Supplier bill",
+      "transfer": "Transfer",
+      "pick": "Choose a store record",
+      "search": "Search a servisan, a customer, an item or a receipt number",
+      "hint": "Type a servisan number, a customer name, an item name or a receipt number.",
       "open": "Open",
+      "closed": "Cannot be opened",
       "remove": "Remove the card"
     },
     "file": {

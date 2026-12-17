@@ -146,6 +146,10 @@ export function cardKindName(kind: ChatCardKind): string {
 const CARD_KIND_NAME = {
   'repair.ticket': 'auth.chat.card.ticket',
   'inventory.item': 'auth.chat.card.item',
+  'repair.customer': 'auth.chat.card.customer',
+  'sales.sale': 'auth.chat.card.sale',
+  'purchasing.bill': 'auth.chat.card.bill',
+  'inventory.transfer': 'auth.chat.card.transfer',
 } as const satisfies Record<ChatCardKind, string>;
 
 /** What a message says in one line: its text, or what it carries named when it has no text. */

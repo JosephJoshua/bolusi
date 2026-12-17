@@ -1216,7 +1216,8 @@
   },
   "everywhere": {
     "items": "Barang",
-    "stock": "Stok {count}"
+    "stock": "Stok {count}",
+    "transfers": "Kiriman"
   },
   "elsewhere": {
     "title": "Stok di toko lain",

@@ -132,6 +132,8 @@ export interface OrdersPageProps {
   readonly newOrder?: OrderDraft | undefined;
   /** A return to a supplier to open beside Retur (an item's stock history). */
   readonly openReturnId?: string | undefined;
+  /** A supplier's bill to open beside Tagihan (a card in the chat). */
+  readonly openBillId?: string | undefined;
   /** A supplier to open on their page, over the Supplier tab (from the search across places). */
   readonly openSupplierId?: string | undefined;
   /** "Pesan semua" on Barang's Perlu dipesan: the restock dialog opens over the orders. */
@@ -148,6 +150,7 @@ export function OrdersPage({
   newOrder,
   openSupplierId,
   openReturnId,
+  openBillId,
   restock = false,
   openRecord: openClaimRecord,
 }: OrdersPageProps): React.JSX.Element {
@@ -172,12 +175,16 @@ export function OrdersPage({
     { sortable: ['name', 'phone'] },
   );
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(openOrderId ?? openReturnId ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    openOrderId ?? openReturnId ?? openBillId ?? null,
+  );
   useToastScope(selectedId);
   const [task, setTask] = useState<
     'none' | 'new' | 'newBill' | 'newReturn' | 'newSupplier' | 'restock'
   >(newOrder !== undefined ? 'new' : restock ? 'restock' : 'none');
-  const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
+  const [billFilter, setBillFilter] = useState<BillListFilter>(
+    openBillId === undefined ? 'unpaid' : 'all',
+  );
   // The order the form starts from: Tanya AI's, or one to a supplier picked on their page.
   const [orderStart, setOrderStart] = useState<OrderDraft | undefined>(newOrder);
   // The return the form starts from: a supplier's claimable parts, already filled in.

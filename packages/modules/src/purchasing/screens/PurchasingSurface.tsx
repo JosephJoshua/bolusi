@@ -190,6 +190,8 @@ export interface PurchasingSurfaceProps {
   readonly showRestock?: PlaceOpen<true> | null | undefined;
   /** One return to a supplier (an item's stock history). */
   readonly showReturn?: PlaceOpen<string> | null | undefined;
+  /** One supplier's bill (a card in the chat). */
+  readonly showBill?: PlaceOpen<string> | null | undefined;
   /** Opens the servisan or sale a part ready to claim came from. */
   readonly openRecord?: RecordOpener | undefined;
 }
@@ -233,6 +235,7 @@ export function PurchasingSurface({
   showSupplier,
   showRestock,
   showReturn,
+  showBill,
   openRecord,
 }: PurchasingSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
@@ -284,6 +287,14 @@ export function PurchasingSurface({
     if (writing === null && billWriting === null && returnDraft === null) {
       setFromSupplier(null);
       setView({ kind: 'return', returnId });
+    }
+  });
+  usePlaceOpen(showBill, (billId) => {
+    if (writing === null && billWriting === null && returnDraft === null) {
+      setFromSupplier(null);
+      // Back from the bill is the Tagihan view of the list.
+      setFilter('bills');
+      setView({ kind: 'bill', billId });
     }
   });
   usePlaceOpen(showSupplier, (supplierId) => {

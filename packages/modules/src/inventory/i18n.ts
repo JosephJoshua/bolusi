@@ -1040,6 +1040,7 @@ export const INVENTORY_KEYS = [
   'inventory.label.discard.message',
   'inventory.everywhere.items',
   'inventory.everywhere.stock',
+  'inventory.everywhere.transfers',
   'inventory.rusak.causeLabel',
   'inventory.rusak.causeSupplier',
   'inventory.rusak.causeSupplierHint',

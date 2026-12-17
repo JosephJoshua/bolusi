@@ -1567,6 +1567,9 @@ read. Every reader sees its number or name, written by the server. The rest (the
 customer, the status, the stock) comes from the reader's own device, by the reads
 their role already uses there, so someone at another store or without the
 permission sees the name alone. A card opens its record where the reader may open it.
+A customer's card has no public name: a reader who may not read that customer sees
+only "Pelanggan" and the store. A sale, a supplier bill and a Kiriman show their
+number; a Kiriman is read at both of its stores.
 
 A photo sent in a chat rides the media upload like every other photo, and the
 server lets a person open it only while they may read its message: a member of the

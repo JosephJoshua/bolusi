@@ -142,10 +142,17 @@ export const zChatAttachment = z.discriminatedUnion('kind', [
 export type ChatAttachment = z.infer<typeof zChatAttachment>;
 
 /**
- * The records a message can carry as a card, by the kind each place opens them under: a servisan
- * and an item of Barang.
+ * The records a message can carry as a card, by the kind each place opens them under: a servisan,
+ * an item of Barang, a customer, a sale, a supplier's bill and a Kiriman between stores.
  */
-export const CHAT_CARD_KINDS = ['repair.ticket', 'inventory.item'] as const;
+export const CHAT_CARD_KINDS = [
+  'repair.ticket',
+  'inventory.item',
+  'repair.customer',
+  'sales.sale',
+  'purchasing.bill',
+  'inventory.transfer',
+] as const;
 export type ChatCardKind = (typeof CHAT_CARD_KINDS)[number];
 /** The record a person sends: only which one. What a reader sees of it is never the sender's to say. */
 export const zChatCardRef = z.strictObject({ kind: z.enum(CHAT_CARD_KINDS), id: zUuid });
@@ -167,8 +174,9 @@ export type ChatSentCard = z.infer<typeof zChatSentCard>;
  * price, the stock) a reader's own device shows from what that person may read there.
  */
 export const zChatCard = zChatCardRef.extend({
+  /** Empty for a customer: a name is only for those who may read the customer. */
   title: z.string(),
-  /** The store of a servisan; null for a record every store shares. */
+  /** The store the record belongs to; null for a record every store shares. */
   storeId: zUuid.nullable(),
 });
 export type ChatCard = z.infer<typeof zChatCard>;

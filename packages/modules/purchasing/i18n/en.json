@@ -649,7 +649,8 @@
   },
   "everywhere": {
     "suppliers": "Suppliers",
-    "orders": "Orders"
+    "orders": "Orders",
+    "bills": "Supplier bills"
   },
   "claim": {
     "empty": "Nothing is ready to claim.",

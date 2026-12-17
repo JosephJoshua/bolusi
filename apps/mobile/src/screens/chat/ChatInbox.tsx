@@ -9,7 +9,7 @@ import type { ChatState } from '@bolusi/device/models/chat/state';
 import { inboxEntries, tickLabel, type ChatInboxEntry } from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
 import { CHAT_SEARCH_PAGE, type StaffChatSearch } from '@bolusi/modules/screen-kit';
-import type { ChatCardKind, ChatSearchKind } from '@bolusi/schemas';
+import type { ChatSearchKind } from '@bolusi/schemas';
 import {
   AppShell,
   Banner,
@@ -34,6 +34,7 @@ import {
 import { memo, useCallback, useMemo, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { CARD_ICON } from './card.js';
 import { ChatFaceView, TickIcon } from './parts.js';
 
 /** What a kind of find is called on its chip, and pictured as beside a find. */
@@ -42,13 +43,7 @@ const KIND: Record<ChatSearchKind, { readonly icon: IconName; readonly label: ()
   video: { icon: 'video', label: () => t('auth.chat.find.video') },
   audio: { icon: 'speak', label: () => t('auth.chat.find.audio') },
   file: { icon: 'document', label: () => t('auth.chat.find.file') },
-  card: { icon: 'repair', label: () => t('auth.chat.find.card') },
-};
-
-/** A record is pictured as its place in the app is. */
-const RECORD_ICON: Record<ChatCardKind, IconName> = {
-  'repair.ticket': 'repair',
-  'inventory.item': 'parts',
+  card: { icon: 'list', label: () => t('auth.chat.find.card') },
 };
 
 /** One row of the list while searching: a conversation by its name, a heading, or a message. */
@@ -311,7 +306,7 @@ const FindRow = memo(function FindRow({
           {find.carries === null ? null : (
             <View style={styles.foundIcon}>
               <Icon
-                name={find.record === null ? KIND[find.carries].icon : RECORD_ICON[find.record]}
+                name={find.record === null ? KIND[find.carries].icon : CARD_ICON[find.record]}
                 size={size.iconChip}
                 color={color.textMuted}
               />

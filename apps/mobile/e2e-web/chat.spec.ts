@@ -330,6 +330,51 @@ test('a servisan of another store reads as its number and its store, and opens n
   await shoot(page, 'card-readonly');
 });
 
+test('a customer, a sale, a bill and a Kiriman go as cards too, each read by what the reader may', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  // In the store chat: a customer shows the name and number only because this person reads
+  // customers here; a sale shows who bought and for how much.
+  await page.getByTestId('chat-inbox').first().getByText('Bolusi Sorong').first().click();
+  const customer = page.getByRole('button', { name: /Buka Pelanggan Yance Wanggai/ }).first();
+  await expect(customer).toContainText('0812-4455-7781');
+  await expect(
+    page.getByRole('button', { name: /Buka Penjualan J-SRG-0231/ }).first(),
+  ).toContainText('Rp\u00A0185.000');
+  await customer.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await shoot(page, 'card-customer-sale');
+
+  // One is found to send by a name, like a servisan.
+  await page.getByRole('button', { name: 'Tambahkan ke pesan' }).click();
+  await tap(page, 'chat-photo-source-card');
+  await page.getByTestId('chat-card-search.field.field').first().fill('yance');
+  await expect(page.getByTestId('chat-card-search.group.repair.customers').first()).toBeVisible();
+  await expect(page.getByTestId('chat-card-search.group.sales.sales').first()).toBeVisible();
+  await shoot(page, 'card-search-kinds');
+  await tap(page, 'chat-card-search.hit.cust-demo-yance');
+  await expect(page.getByTestId('chat-staged-card').first()).toContainText('Yance Wanggai');
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByRole('button', { name: /Buka Pelanggan Yance Wanggai/ })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+
+  // From the Gudang: a Kiriman this store is sent opens; a supplier's bill, which a technician
+  // does not read, says its number and its store and opens nothing.
+  await page.getByTestId('chat-inbox').first().getByText('Dewi Lestari').first().click();
+  await expect(page.getByRole('button', { name: /Buka Kiriman KR-GJ-0045/ }).first()).toContainText(
+    'Dalam perjalanan',
+  );
+  await expect(page.getByText('TG-GJ-0018').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Buka Tagihan supplier/ })).toHaveCount(0);
+  // Another store's customer: nobody here reads the name, only whose store's customer it is.
+  await expect(page.getByRole('button', { name: /Buka Pelanggan/ })).toHaveCount(0);
+  await expect(page.getByText('Bolusi Manokwari').first()).toBeVisible();
+  await expect(page.getByLabel('Tidak dapat dibuka').first()).toBeVisible();
+  await page.waitForTimeout(400);
+  await shoot(page, 'card-transfer-bill');
+});
+
 test('one search finds conversations and every message, by words with a slip or by what it carries', async ({
   page,
 }) => {

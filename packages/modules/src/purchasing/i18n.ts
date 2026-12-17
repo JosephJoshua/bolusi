@@ -582,6 +582,7 @@ export const PURCHASING_KEYS = [
   'purchasing.restock.archivedRemoved',
   'purchasing.everywhere.suppliers',
   'purchasing.everywhere.orders',
+  'purchasing.everywhere.bills',
   'purchasing.opType.supplierWarrantySet',
   'purchasing.opType.itemWarrantySet',
   'purchasing.opType.returnTracked',

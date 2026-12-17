@@ -1216,7 +1216,8 @@
   },
   "everywhere": {
     "items": "Items",
-    "stock": "Stock {count}"
+    "stock": "Stock {count}",
+    "transfers": "Transfers"
   },
   "elsewhere": {
     "title": "Stock at other stores",

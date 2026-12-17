@@ -1470,7 +1470,7 @@
       "video": "Video",
       "audio": "Pesan suara",
       "file": "Dokumen",
-      "card": "Servisan dan barang",
+      "card": "Data toko",
       "names": "Percakapan",
       "messages": "Pesan",
       "searching": "Mencari…",
@@ -1587,10 +1587,15 @@
     "card": {
       "ticket": "Servisan",
       "item": "Barang",
-      "pick": "Pilih servisan atau barang",
-      "search": "Cari nomor servisan atau nama barang",
-      "hint": "Ketik nomor servisan, nama pelanggan, atau nama barang.",
+      "customer": "Pelanggan",
+      "sale": "Penjualan",
+      "bill": "Tagihan supplier",
+      "transfer": "Kiriman",
+      "pick": "Pilih data toko",
+      "search": "Cari servisan, pelanggan, barang, nomor nota",
+      "hint": "Ketik nomor servisan, nama pelanggan, nama barang, atau nomor nota.",
       "open": "Buka",
+      "closed": "Tidak dapat dibuka",
       "remove": "Hapus kartu"
     },
     "file": {

@@ -91,40 +91,65 @@ const DEMO_CARD_HITS: readonly SearchHit[] = [
     title: 'LCD Samsung Galaxy A12',
     detail: 'Stok 2',
   },
+  {
+    ...DEMO_CHAT_CARDS.customer,
+    at: NOW,
+    title: 'Yance Wanggai',
+    detail: '0812-4455-7781',
+  },
+  {
+    ...DEMO_CHAT_CARDS.sale,
+    at: NOW,
+    detail: 'Yance Wanggai · Rp\u00A0185.000 · Hari ini',
+    facts: ['Yance Wanggai', 'Rp\u00A0185.000', 'Hari ini'],
+  },
+  {
+    ...DEMO_CHAT_CARDS.transfer,
+    at: NOW,
+    detail: 'Dari Gudang Jakarta · Dalam perjalanan · Kemarin',
+    facts: ['Dari Gudang Jakarta', 'Dalam perjalanan', 'Kemarin'],
+  },
 ];
 
-/** Two servisan and items a technician may read here; a card opens nothing in the harness. */
+/** A place of the harness: what it finds by the words typed, among the records above. */
+function demoSource(key: string, title: string, kind: string) {
+  return {
+    key,
+    title,
+    find: (text: string) =>
+      Promise.resolve(
+        DEMO_CARD_HITS.filter(
+          (hit) =>
+            hit.kind === kind &&
+            `${hit.title} ${hit.detail ?? ''}`.toLowerCase().includes(text.toLowerCase()),
+        ),
+      ),
+  };
+}
+
+/** What a technician may read here, of each kind but a bill; a card opens nothing in the harness. */
 export const DEMO_CHAT_CARD_KIT: StaffChatCards = {
   sources: [
-    {
-      key: 'repair.tickets',
-      title: 'Servisan',
-      find: (text) =>
-        Promise.resolve(
-          DEMO_CARD_HITS.filter(
-            (hit) =>
-              hit.kind === 'repair.ticket' &&
-              `${hit.title} ${hit.detail ?? ''}`.toLowerCase().includes(text.toLowerCase()),
-          ),
-        ),
-    },
-    {
-      key: 'inventory.items',
-      title: 'Barang',
-      find: (text) =>
-        Promise.resolve(
-          DEMO_CARD_HITS.filter(
-            (hit) =>
-              hit.kind === 'inventory.item' && hit.title.toLowerCase().includes(text.toLowerCase()),
-          ),
-        ),
-    },
+    demoSource('repair.tickets', 'Servisan', 'repair.ticket'),
+    demoSource('inventory.items', 'Barang', 'inventory.item'),
+    demoSource('repair.customers', 'Pelanggan', 'repair.customer'),
+    demoSource('sales.sales', 'Penjualan', 'sales.sale'),
+    demoSource('inventory.transfers', 'Kiriman', 'inventory.transfer'),
   ],
   lookup: (card) =>
     Promise.resolve(
       DEMO_CARD_HITS.find((hit) => hit.kind === card.kind && hit.id === card.id) ?? null,
     ),
-  opener: { kinds: ['repair.ticket', 'inventory.item'], open: () => undefined },
+  opener: {
+    kinds: [
+      'repair.ticket',
+      'inventory.item',
+      'repair.customer',
+      'sales.sale',
+      'inventory.transfer',
+    ],
+    open: () => undefined,
+  },
 };
 
 const demoRecorder = createDemoVoiceRecorder();
