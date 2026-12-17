@@ -10,6 +10,7 @@ import {
   CHAT_CARD_TITLE_MAX,
   CHAT_MEDIA_MAX,
   CHAT_VIDEO_MAX_SECONDS,
+  storeDayOf,
   type ChatDocument,
   VOICE_NOTE_MAX_SECONDS,
   type ChatAttachment,
@@ -862,5 +863,107 @@ export function useStaffChatPicker({
     nameMissing,
     peopleMissing,
     submit,
+  };
+}
+
+/** When a task is due, as the form offers it: no day, or a day counted from today. */
+export const STAFF_CHAT_TASK_DUE = [
+  { key: 'none', days: null },
+  { key: 'today', days: 0 },
+  { key: 'tomorrow', days: 1 },
+  { key: 'in3', days: 3 },
+  { key: 'in7', days: 7 },
+] as const;
+export type StaffChatTaskDueKey = (typeof STAFF_CHAT_TASK_DUE)[number]['key'] | 'kept';
+
+/** One choice of a due day: the store day it stands for, or null for none. */
+export interface StaffChatTaskDue {
+  readonly key: StaffChatTaskDueKey;
+  readonly day: string | null;
+}
+
+/** The message being made a task, and the task it already is when it is being changed. */
+export interface StaffChatTaskTarget {
+  readonly messageId: string;
+  readonly task: { readonly assigneeId: string; readonly dueDay: string | null } | null;
+}
+
+export interface StaffChatTaskForm {
+  /** The message the form is open for; null while closed. */
+  readonly target: StaffChatTaskTarget | null;
+  readonly open: (target: StaffChatTaskTarget) => void;
+  readonly close: () => void;
+  readonly assigneeId: string | null;
+  readonly setAssignee: (userId: string) => void;
+  /** The days offered; a task's own other day stays among them, first. */
+  readonly dues: readonly StaffChatTaskDue[];
+  readonly due: StaffChatTaskDueKey;
+  readonly setDue: (key: StaffChatTaskDueKey) => void;
+  readonly canSave: boolean;
+  /** Sends the task and closes the form. */
+  readonly save: () => void;
+}
+
+const TASK_DAY_MS = 86_400_000;
+
+/**
+ * The form that makes a message a task: one person it is for, and the day it is due or none.
+ * `now` is read when the form opens, so "Besok" means the day after the person asked.
+ */
+export function useStaffChatTask({
+  setTask,
+  now,
+}: {
+  readonly setTask: (messageId: string, assigneeId: string, dueDay: string | null) => void;
+  readonly now: () => number;
+}): StaffChatTaskForm {
+  const [form, setForm] = useState<{
+    readonly target: StaffChatTaskTarget;
+    readonly dues: readonly StaffChatTaskDue[];
+    readonly assigneeId: string | null;
+    readonly due: StaffChatTaskDueKey;
+  } | null>(null);
+  const open = useCallback(
+    (target: StaffChatTaskTarget) => {
+      const at = now();
+      const offered: StaffChatTaskDue[] = STAFF_CHAT_TASK_DUE.map((choice) => ({
+        key: choice.key,
+        day: choice.days === null ? null : storeDayOf(at + choice.days * TASK_DAY_MS),
+      }));
+      const held = target.task?.dueDay ?? null;
+      const same = offered.find((choice) => choice.day === held);
+      setForm({
+        target,
+        dues: same === undefined ? [{ key: 'kept', day: held }, ...offered] : offered,
+        assigneeId: target.task?.assigneeId ?? null,
+        due: same?.key ?? 'kept',
+      });
+    },
+    [now],
+  );
+  const close = useCallback(() => setForm(null), []);
+  const canSave = form !== null && form.assigneeId !== null;
+  return {
+    target: form?.target ?? null,
+    open,
+    close,
+    assigneeId: form?.assigneeId ?? null,
+    setAssignee: useCallback(
+      (userId: string) => setForm((was) => (was === null ? was : { ...was, assigneeId: userId })),
+      [],
+    ),
+    dues: form?.dues ?? [],
+    due: form?.due ?? 'none',
+    setDue: useCallback(
+      (key: StaffChatTaskDueKey) => setForm((was) => (was === null ? was : { ...was, due: key })),
+      [],
+    ),
+    canSave,
+    save: useCallback(() => {
+      if (form === null || form.assigneeId === null) return;
+      const day = form.dues.find((choice) => choice.key === form.due)?.day ?? null;
+      setTask(form.target.messageId, form.assigneeId, day);
+      setForm(null);
+    }, [form, setTask]),
   };
 }

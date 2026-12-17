@@ -6,6 +6,7 @@ import { conversationsOf } from '@bolusi/device/models/chat/view';
 import { faceOf, namesOf, titleMatches } from '@bolusi/device/models/chat/rules';
 import { CHAT_SEARCH_FILTERS, findsOf, type ChatFind } from '@bolusi/device/models/chat/search';
 import type { ChatState } from '@bolusi/device/models/chat/state';
+import { openTaskCount } from '@bolusi/device/models/chat/tasks';
 import { inboxEntries, tickLabel, type ChatInboxEntry } from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
 import { CHAT_SEARCH_PAGE, type StaffChatSearch } from '@bolusi/modules/screen-kit';
@@ -29,6 +30,7 @@ import {
   ValueText,
   color,
   size,
+  radius,
   space,
   touch,
   type,
@@ -73,6 +75,8 @@ export interface ChatInboxProps {
   /** Opens a conversation; at a found message when one is named. */
   readonly onOpen: (conversationId: string, find?: string) => void;
   readonly onNew: () => void;
+  /** Opens the person's tasks; absent on the search of one conversation. */
+  readonly onTasks?: (() => void) | undefined;
   /** What the person last searched for, newest first. */
   readonly recent: readonly string[];
   readonly onForget: () => void;
@@ -92,12 +96,14 @@ export function ChatInbox({
   search,
   onOpen,
   onNew,
+  onTasks,
   recent,
   onForget,
   onMute,
   scope,
 }: ChatInboxProps): React.JSX.Element {
   const query = search.text;
+  const tasks = useMemo(() => openTaskCount(state), [state]);
   // The recent searches show once the person goes to the field, and stay while nothing is asked.
   const [wantsRecent, setWantsRecent] = useState(scope !== undefined);
   const [forgetting, setForgetting] = useState(false);
@@ -415,6 +421,36 @@ export function ChatInbox({
                   />
                 ))}
               </ChipRow>
+              {searching || scope !== undefined || onTasks === undefined ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={[
+                    t('auth.chat.task.title'),
+                    tasks > 0 ? t('auth.chat.task.count', { count: tasks }) : null,
+                  ]
+                    .filter((part) => part !== null)
+                    .join(', ')}
+                  onPress={onTasks}
+                  style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+                  testID="chat-tasks-open"
+                >
+                  <View style={styles.tasksFace}>
+                    <Icon name="task" size={size.iconInline} color={color.primary} />
+                  </View>
+                  <View style={styles.words}>
+                    <Text style={[styles.title, tasks > 0 ? styles.titleUnread : null]}>
+                      {t('auth.chat.task.title')}
+                    </Text>
+                    {tasks > 0 ? (
+                      <Text style={[styles.previewText, styles.previewUnread]}>
+                        {t('auth.chat.task.count', { count: tasks })}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {tasks > 0 ? <CountBadge count={tasks} unseen /> : null}
+                  <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
+                </Pressable>
+              )}
             </View>
           )
         }
@@ -611,6 +647,14 @@ const styles = StyleSheet.create({
     marginHorizontal: -space.lg,
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
+  },
+  tasksFace: {
+    width: size.avatarRow,
+    height: size.avatarRow,
+    borderRadius: radius.full,
+    backgroundColor: color.infoBg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pressed: { backgroundColor: color.surfaceAlt },
   words: { flex: 1, gap: space.xs / 2 },

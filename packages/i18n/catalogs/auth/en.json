@@ -1659,6 +1659,38 @@
       "opening": "Opening the document",
       "save": "Save the document",
       "saved": "Saved in Downloads."
+    },
+    "task": {
+      "make": "Make it a task",
+      "title": "Tasks",
+      "yours": "Your task",
+      "for": "Task for {name}",
+      "due": "Due {day}",
+      "from": "From {name}",
+      "to": "For {name}",
+      "wordless": "Message without text",
+      "whose": "Who is it for?",
+      "when": "Due by when?",
+      "noDay": "No due day",
+      "in3": "In 3 days",
+      "in7": "In a week",
+      "change": "Change task",
+      "save": "Save",
+      "done": "Done",
+      "markDone": "Mark as done",
+      "reopen": "Not done yet",
+      "remove": "Remove task",
+      "removeTitle": "Remove this task?",
+      "removeBody": "The message stays in the chat.",
+      "overdue": "Late, was due {day}",
+      "mine": "For you",
+      "asked": "You asked",
+      "finished": "Done",
+      "none": "No tasks yet",
+      "noneHint": "Open a message’s menu, then choose “Jadikan tugas”.",
+      "open": "Open message",
+      "count": "{count} tasks for you",
+      "list": "Task list"
     }
   }
 }

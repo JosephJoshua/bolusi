@@ -17,6 +17,10 @@ import { aiDayName } from '../ai-limits/model.js';
 import { mentionParts, type ChatBodyPart, type ChatMentionPerson } from './mentions.js';
 import { lineAcks, type ChatLineAction } from './rules.js';
 import type { ChatState } from './state.js';
+import { taskMark, type ChatTaskMark } from './tasks.js';
+import { drawnText } from './text.js';
+
+export { drawnText };
 import { inboxOf, timelineOf, type ChatLine, type ChatTick } from './view.js';
 
 /** The names the words are made of, from the device's own directory. */
@@ -112,16 +116,6 @@ export function actionLabel(action: ChatLineAction, line: ChatLine): string {
 
 export function refusalText(reason: ChatRefusal): string {
   return t(`auth.chat.refused.${reason}`);
-}
-
-/**
- * A message's text as drawn: a code ("SRV-0412") and an amount ("Rp 50.000") stay on one line
- * where the text wraps. Copying and changing a message use what was typed.
- */
-export function drawnText(body: string): string {
-  return body
-    .replace(/(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])/g, '\u2011')
-    .replace(/\bRp (?=\d)/g, 'Rp\u00A0');
 }
 
 /** "Foto" or "3 foto": what stands for a message's photos where they are not drawn. */
@@ -258,6 +252,8 @@ export type ChatEntry =
        * writer how many of the others have.
        */
       readonly announcement: ChatAnnouncement | null;
+      /** The task the message was made into, in words; null for none. */
+      readonly task: ChatTaskMark | null;
       /** `text` cut at the people it names ("@Ani Wijayanti"), for the screen to mark them. */
       readonly parts: readonly ChatBodyPart[];
       /** The message in one line for a reader or a bar over the field: the text, else "Foto". */
@@ -335,6 +331,7 @@ export function conversationEntries(
           ? (names.person(line.authorId) ?? '…')
           : null,
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
+      task: line.task === null ? null : taskMark(line.task, state.userId, names.person, now),
       announcement:
         !line.announcement || line.deleted
           ? null

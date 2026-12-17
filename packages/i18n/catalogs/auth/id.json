@@ -1659,6 +1659,38 @@
       "opening": "Membuka dokumen",
       "save": "Simpan dokumen",
       "saved": "Disimpan di Unduhan."
+    },
+    "task": {
+      "make": "Jadikan tugas",
+      "title": "Tugas",
+      "yours": "Tugas Anda",
+      "for": "Tugas untuk {name}",
+      "due": "Paling lambat {day}",
+      "from": "Dari {name}",
+      "to": "Untuk {name}",
+      "wordless": "Pesan tanpa tulisan",
+      "whose": "Untuk siapa?",
+      "when": "Paling lambat kapan?",
+      "noDay": "Tanpa batas waktu",
+      "in3": "3 hari lagi",
+      "in7": "Seminggu lagi",
+      "change": "Ubah tugas",
+      "save": "Simpan",
+      "done": "Selesai",
+      "markDone": "Tandai selesai",
+      "reopen": "Belum selesai",
+      "remove": "Hapus tugas",
+      "removeTitle": "Hapus tugas ini?",
+      "removeBody": "Pesannya tetap ada di chat.",
+      "overdue": "Terlambat, seharusnya {day}",
+      "mine": "Untuk Anda",
+      "asked": "Anda minta",
+      "finished": "Selesai",
+      "none": "Belum ada tugas",
+      "noneHint": "Buka menu sebuah pesan, lalu pilih “Jadikan tugas”.",
+      "open": "Buka pesan",
+      "count": "{count} tugas untuk Anda",
+      "list": "Daftar tugas"
     }
   }
 }

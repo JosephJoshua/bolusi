@@ -100,6 +100,12 @@ export interface ChatController {
   remove(messageId: string): void;
   /** "Sudah dibaca" on an announcement. */
   ack(messageId: string): void;
+  /** Makes a message a task for someone, or changes whose it is and the day it is due. */
+  setTask(messageId: string, assigneeId: string, dueDay: string | null): void;
+  /** "Selesai" on a task, or taking that back. */
+  doneTask(messageId: string, done: boolean): void;
+  /** The message stops being a task. */
+  removeTask(messageId: string): void;
   /** The person's one reaction to a message; null takes it back. */
   react(messageId: string, emoji: ChatReactionEmoji | null): void;
   /** No notice of new messages here, and none counted on the chat place; the person's own choice. */
@@ -248,6 +254,15 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     ack(messageId) {
       act((changeId) => ({ changeId, type: 'message.ack', messageId }));
+    },
+    setTask(messageId, assigneeId, dueDay) {
+      act((changeId) => ({ changeId, type: 'task.set', messageId, assigneeId, dueDay }));
+    },
+    doneTask(messageId, done) {
+      act((changeId) => ({ changeId, type: 'task.done', messageId, done }));
+    },
+    removeTask(messageId) {
+      act((changeId) => ({ changeId, type: 'task.remove', messageId }));
     },
     mute(conversationId, muted) {
       act((changeId) => ({ changeId, type: 'mute', conversationId, muted }));

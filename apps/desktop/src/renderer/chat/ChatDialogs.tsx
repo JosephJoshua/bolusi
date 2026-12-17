@@ -12,6 +12,7 @@ import {
   type ChatPick,
 } from '@bolusi/device/models/chat/rules';
 import type { ChatState } from '@bolusi/device/models/chat/state';
+import { taskDueChoice, taskList, type ChatTaskRow } from '@bolusi/device/models/chat/tasks';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import {
   conversationSubtitle,
@@ -19,22 +20,29 @@ import {
   drawnText,
 } from '@bolusi/device/models/chat/words';
 import { formatDayTime, t } from '@bolusi/i18n';
-import { useStaffChatPicker } from '@bolusi/modules/screen-kit';
-import { CHAT_GROUP_MEMBERS_MAX, CHAT_TITLE_MAX } from '@bolusi/schemas';
+import { useStaffChatPicker, type StaffChatTaskForm } from '@bolusi/modules/screen-kit';
+import { CHAT_GROUP_MEMBERS_MAX, CHAT_TITLE_MAX, type ChatConversation } from '@bolusi/schemas';
 import {
   Avatar,
   Button,
   Chip,
   ConfirmDialog,
   Dialog,
+  OverflowText,
   SearchField,
   Spinner,
+  StatePanel,
   TextField,
+  Segmented,
+  Tooltip,
 } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
   Check,
+  ChevronRight,
+  Circle,
   CircleCheck,
+  ClipboardCheck,
   Clock,
   LogOut,
   Pencil,
@@ -599,6 +607,269 @@ export function ReadersDialog({
           testId={`${TEST_ID}.readers.read`}
         />
       </div>
+    </Dialog>
+  );
+}
+
+/** Whose task a message becomes and by when: one person of its chat and, if wanted, a day. */
+export function TaskDialog({
+  form,
+  state,
+  conversation,
+  now,
+}: {
+  readonly form: StaffChatTaskForm;
+  readonly state: ChatState;
+  readonly conversation: ChatConversation;
+  readonly now: number;
+}): React.JSX.Element | null {
+  if (form.target === null) return null;
+  const fresh = form.target.task === null;
+  return (
+    <Dialog
+      open
+      onRequestClose={form.close}
+      title={t(fresh ? 'auth.chat.task.make' : 'auth.chat.task.change')}
+      closeLabel={t('core.action.close')}
+      size="sm"
+      testId={`${TEST_ID}.task.form`}
+      footer={
+        <Button
+          label={t(fresh ? 'auth.chat.task.make' : 'core.action.save')}
+          icon={ClipboardCheck}
+          variant="primary"
+          disabled={!form.canSave}
+          onClick={form.save}
+          data-testid={`${TEST_ID}.task.save`}
+        />
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <section className="flex flex-col gap-1">
+          <h3 className="text-small font-bold text-text-muted">{t('auth.chat.task.whose')}</h3>
+          <ul
+            role="radiogroup"
+            aria-label={t('auth.chat.task.whose')}
+            className="-mx-2 max-h-48 overflow-y-auto"
+          >
+            {memberRows(state, conversation).map((person) => {
+              const picked = form.assigneeId === person.userId;
+              return (
+                <li key={person.userId}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={picked}
+                    onClick={() => form.setAssignee(person.userId)}
+                    data-testid={`${TEST_ID}.task.for.${person.userId}`}
+                    className={clsx(
+                      'flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+                      picked ? 'bg-info-bg' : 'hover:bg-surface-alt',
+                    )}
+                  >
+                    <Avatar userId={person.userId} name={person.name} size={32} />
+                    <span className="min-w-0 flex-1 text-body font-semibold break-words text-text">
+                      {person.me ? `${person.name} (${t('auth.chat.you')})` : person.name}
+                    </span>
+                    {picked ? (
+                      <Check size={18} aria-hidden className="shrink-0 text-primary" />
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+        <section className="flex flex-col gap-2">
+          <h3 className="text-small font-bold text-text-muted">{t('auth.chat.task.when')}</h3>
+          <Segmented
+            options={form.dues.map((choice) => ({
+              value: choice.key,
+              label: taskDueChoice(choice, now),
+            }))}
+            value={form.due}
+            onChange={form.setDue}
+            label={t('auth.chat.task.when')}
+            testId={`${TEST_ID}.task.due`}
+          />
+        </section>
+      </div>
+    </Dialog>
+  );
+}
+
+function TaskRows({
+  title,
+  rows,
+  onOpen,
+  onDone,
+  testId,
+}: {
+  readonly title: string;
+  readonly rows: readonly ChatTaskRow[];
+  readonly onOpen: (row: ChatTaskRow) => void;
+  readonly onDone: (row: ChatTaskRow, done: boolean) => void;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (rows.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-1" data-testid={testId}>
+      <h3 className="text-small font-bold text-text-muted">
+        {`${title} (${String(rows.length)})`}
+      </h3>
+      <ul className="-mx-2 flex flex-col">
+        {rows.map((row) => {
+          const step = row.steps.includes('done')
+            ? 'done'
+            : row.steps.includes('reopen')
+              ? 'reopen'
+              : null;
+          const Mark = row.done ? CircleCheck : Circle;
+          const mark = (
+            <Mark size={22} aria-hidden className={row.done ? 'text-success' : 'text-text-muted'} />
+          );
+          return (
+            <li
+              key={row.messageId}
+              className="flex items-start gap-1 rounded-sm hover:bg-surface-alt"
+              data-testid={`${TEST_ID}.task.row.${row.messageId}`}
+            >
+              {step === null ? (
+                <span className="flex size-10 shrink-0 items-center justify-center">{mark}</span>
+              ) : (
+                <Tooltip
+                  label={t(step === 'done' ? 'auth.chat.task.markDone' : 'auth.chat.task.reopen')}
+                  side="top"
+                >
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={row.done}
+                    aria-label={t(
+                      step === 'done' ? 'auth.chat.task.markDone' : 'auth.chat.task.reopen',
+                    )}
+                    onClick={() => onDone(row, step === 'done')}
+                    data-testid={`${TEST_ID}.task.mark`}
+                    className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    {mark}
+                  </button>
+                </Tooltip>
+              )}
+              <button
+                type="button"
+                onClick={() => onOpen(row)}
+                data-testid={`${TEST_ID}.task.open`}
+                className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <OverflowText
+                    text={row.text}
+                    lines={2}
+                    className={clsx(
+                      'text-body',
+                      row.done ? 'text-text-muted' : 'font-semibold text-text',
+                    )}
+                  />
+                  <span className="text-small break-words text-text-muted">{row.who}</span>
+                  {row.due === null || row.done ? null : (
+                    <span
+                      className={clsx(
+                        'text-small',
+                        row.late ? 'font-semibold text-danger' : 'text-text-muted',
+                      )}
+                    >
+                      {row.due}
+                    </span>
+                  )}
+                </span>
+                <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The person's tasks from chat: theirs to do, asked of others, finished lately. The round mark
+ * finishes a task or takes that back; the row opens the message it was made from.
+ */
+export function TasksDialog({
+  controller,
+  state,
+  now,
+  onOpen,
+  onClose,
+}: {
+  readonly controller: ChatController;
+  readonly state: ChatState;
+  readonly now: number;
+  readonly onOpen: (conversationId: string, messageId: string) => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const list = useMemo(() => {
+    const names = namesOf(state);
+    const conversations = conversationsOf(state);
+    return taskList(
+      state,
+      {
+        person: names.person,
+        conversation: (id) => {
+          const conversation = conversations.get(id);
+          return conversation === undefined
+            ? null
+            : conversationTitle(conversation, state.userId, names);
+        },
+      },
+      now,
+    );
+  }, [state, now]);
+  const open = (row: ChatTaskRow): void => onOpen(row.conversationId, row.messageId);
+  const done = (row: ChatTaskRow, to: boolean): void => controller.doneTask(row.messageId, to);
+  const none = list.mine.length + list.asked.length + list.done.length === 0;
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={t('auth.chat.task.title')}
+      closeLabel={t('core.action.close')}
+      size="md"
+      testId={`${TEST_ID}.tasks`}
+    >
+      {none ? (
+        <StatePanel
+          icon={ClipboardCheck}
+          title={t('auth.chat.task.none')}
+          hint={t('auth.chat.task.noneHint')}
+        />
+      ) : (
+        <div className="flex flex-col gap-4">
+          <TaskRows
+            title={t('auth.chat.task.mine')}
+            rows={list.mine}
+            onOpen={open}
+            onDone={done}
+            testId={`${TEST_ID}.tasks.mine`}
+          />
+          <TaskRows
+            title={t('auth.chat.task.asked')}
+            rows={list.asked}
+            onOpen={open}
+            onDone={done}
+            testId={`${TEST_ID}.tasks.asked`}
+          />
+          <TaskRows
+            title={t('auth.chat.task.finished')}
+            rows={list.done}
+            onOpen={open}
+            onDone={done}
+            testId={`${TEST_ID}.tasks.done`}
+          />
+        </div>
+      )}
     </Dialog>
   );
 }

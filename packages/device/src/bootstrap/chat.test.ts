@@ -77,6 +77,7 @@ function server() {
       mentions,
       announcement,
       acks: [],
+      task: null,
       replyTo: null,
       sentAt: seq,
       editedAt: null,
@@ -144,6 +145,36 @@ function server() {
             message.changeSeq = seq;
             changed.set(message.conversationId, seq);
           }
+        } else if (
+          change.type === 'task.set' ||
+          change.type === 'task.done' ||
+          change.type === 'task.remove'
+        ) {
+          const message = messages.find((m) => m.id === change.messageId);
+          // The fake refuses a task for a stranger, as the real server refuses one outside the chat.
+          if (
+            message === undefined ||
+            (change.type === 'task.set' && change.assigneeId === 'stranger')
+          ) {
+            results.push({ changeId: change.changeId, status: 'refused', reason: 'unknownPerson' });
+            continue;
+          }
+          seq += 1;
+          message.task =
+            change.type === 'task.remove'
+              ? null
+              : change.type === 'task.set'
+                ? {
+                    assigneeId: change.assigneeId,
+                    createdBy: message.task?.createdBy ?? ME,
+                    dueDay: change.dueDay,
+                    doneAt: message.task?.doneAt ?? null,
+                  }
+                : message.task === null
+                  ? null
+                  : { ...message.task, doneAt: change.done ? seq : null };
+          message.changeSeq = seq;
+          changed.set(message.conversationId, seq);
         } else if (change.type === 'mute') {
           const muted = conversations.get(change.conversationId);
           if (muted !== undefined) muted.muted = change.muted;
@@ -191,6 +222,19 @@ function server() {
           conversationIds: [...conversations.keys()].sort(),
           conversations: sent,
           messages: [...out.values()],
+          tasks: messages.flatMap((m) =>
+            m.task === null
+              ? []
+              : [
+                  {
+                    ...m.task,
+                    messageId: m.id,
+                    conversationId: m.conversationId,
+                    text: m.body,
+                    createdAt: m.sentAt,
+                  },
+                ],
+          ),
           opened: request.want,
           cursor: seq,
           hasMore: false,
@@ -565,6 +609,49 @@ test('an announcement is confirmed once, at once, and a confirmation the server 
   const sent = timelineOf(mine.state(), ROOM).find((line) => line.id === sentId);
   expect(sent?.announcement).toBe(true);
   expect(lineAcks(sent!, ME)).toBe(false);
+});
+
+test('a message becomes a task at once, is finished while offline, and a refused one just goes', async () => {
+  const s = server();
+  s.say('Tolong cek stok LCD');
+  const mine = device(s);
+  await mine.start();
+  const messageId = timelineOf(mine.state(), ROOM)[0]!.id;
+
+  s.setOnline(false);
+  mine.setTask(messageId, ANI, '2026-12-18');
+  expect(timelineOf(mine.state(), ROOM)[0]?.task).toMatchObject({
+    assigneeId: ANI,
+    createdBy: ME,
+    dueDay: '2026-12-18',
+    doneAt: null,
+  });
+  expect(mine.state().tasks).toEqual([]);
+  s.setOnline(true);
+  await mine.sync();
+  expect(mine.state().outbox).toEqual([]);
+  // The server's own list now carries it, with the message's words.
+  expect(mine.state().tasks).toMatchObject([
+    { messageId, conversationId: ROOM, text: 'Tolong cek stok LCD', assigneeId: ANI },
+  ]);
+
+  s.setOnline(false);
+  mine.doneTask(messageId, true);
+  expect(timelineOf(mine.state(), ROOM)[0]?.task?.doneAt).not.toBeNull();
+  s.setOnline(true);
+  await mine.sync();
+  expect(mine.state().tasks[0]?.doneAt).not.toBeNull();
+
+  // Someone who is not in the chat: the server refuses, and the task stays as it was.
+  mine.setTask(messageId, 'stranger', null);
+  await mine.sync();
+  expect(mine.state().outbox).toEqual([]);
+  expect(timelineOf(mine.state(), ROOM)[0]?.task?.assigneeId).toBe(ANI);
+
+  mine.removeTask(messageId);
+  expect(timelineOf(mine.state(), ROOM)[0]?.task).toBeNull();
+  await mine.sync();
+  expect(mine.state().tasks).toEqual([]);
 });
 
 test('the last searches are remembered newest first, once each, on a person’s own phone only', async () => {

@@ -10,6 +10,11 @@ import {
   chatMessageStage,
   chatMessageStep,
   chatMessageSteps,
+  CHAT_TASK_STAGES,
+  CHAT_TASK_STEPS,
+  chatTaskStage,
+  chatTaskStep,
+  chatTaskSteps,
 } from '../src/index.js';
 
 const fresh = { mine: true, edited: false, age: 1000, voice: false };
@@ -96,6 +101,42 @@ describe("a person's place in a conversation as one machine", () => {
       expect(chatGroupStep('group', 'outside', step)).toBe('notMember');
       expect(chatGroupStep('store', 'admin', step)).toBe('notAllowed');
       expect(chatGroupStep('direct', 'member', step)).toBe('notAllowed');
+    }
+  });
+});
+
+describe("a message's task as one machine", () => {
+  const creator = { creator: true, assignee: false };
+  const assignee = { creator: false, assignee: true };
+  const other = { creator: false, assignee: false };
+
+  it('reads the stage from the task', () => {
+    expect(chatTaskStage(null)).toBe('none');
+    expect(chatTaskStage({ doneAt: null })).toBe('open');
+    expect(chatTaskStage({ doneAt: 5 })).toBe('done');
+  });
+
+  it('lets anyone make a task of a message that has none, and nothing else', () => {
+    expect(chatTaskSteps('none', other)).toEqual(['set']);
+  });
+
+  it('lets the one it is for finish it and take that back, and only its maker change or remove it', () => {
+    expect(chatTaskSteps('open', assignee)).toEqual(['done']);
+    expect(chatTaskSteps('open', creator)).toEqual(['set', 'done', 'remove']);
+    expect(chatTaskSteps('done', assignee)).toEqual(['reopen']);
+    expect(chatTaskSteps('done', creator)).toEqual(['reopen', 'remove']);
+  });
+
+  it('refuses everyone else, and a step that makes no sense from the stage', () => {
+    expect(chatTaskSteps('open', other)).toEqual([]);
+    expect(chatTaskSteps('done', other)).toEqual([]);
+    expect(chatTaskStep('open', 'done', other)).toBe('notAllowed');
+    expect(chatTaskStep('open', 'reopen', creator)).toBe('impossible');
+    expect(chatTaskStep('done', 'set', creator)).toBe('impossible');
+    for (const stage of CHAT_TASK_STAGES) {
+      for (const step of CHAT_TASK_STEPS) {
+        expect(chatTaskStep(stage, step, creator)).not.toBeUndefined();
+      }
     }
   });
 });

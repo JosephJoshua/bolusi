@@ -5,6 +5,7 @@
 import {
   directConversationId,
   storeConversationId,
+  storeDayOf,
   type ChatConversation,
   type ChatAttachment,
   type ChatCard,
@@ -166,6 +167,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       mentions: [],
       announcement: false,
       acks: [],
+      task: null,
       replyTo: null,
       sentAt: now - ago,
       editedAt: null,
@@ -188,6 +190,14 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     EKO,
     26 * HOUR,
     'Ada yang pernah ganti konektor cas Redmi Note 12? Jalurnya putus.',
+    {
+      task: {
+        assigneeId: DEMO_CHAT_ME,
+        createdBy: CITRA,
+        dueDay: null,
+        doneAt: now - 24 * HOUR,
+      },
+    },
   );
   say(
     DEMO_CHAT_GROUP,
@@ -206,7 +216,9 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   });
   say(DEMO_CHAT_GROUP, EKO, 95 * MIN, '', { media: [DEMO_CHAT_FILE] });
 
-  say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.');
+  say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.', {
+    task: { assigneeId: DEWI, createdBy: DEMO_CHAT_ME, dueDay: null, doneAt: null },
+  });
   say(direct3, DEMO_CHAT_ME, 27 * HOUR, 'Baik, terima kasih.');
   say(direct3, DEWI, 27 * HOUR - 20 * MIN, 'Ini kirimannya.', { card: DEMO_CHAT_CARDS.transfer });
   say(direct3, DEWI, 27 * HOUR - 25 * MIN, 'Pelanggan Manokwari ini menunggu barang yang sama.', {
@@ -217,7 +229,14 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   });
   say(direct3, DEWI, 26 * HOUR, '', { card: DEMO_CHAT_CARDS.item });
 
-  say(direct2, JOSEPH, 5 * HOUR, 'Budi, servisan iPhone 13 milik Pak Yance tolong didahulukan.');
+  say(direct2, JOSEPH, 5 * HOUR, 'Budi, servisan iPhone 13 milik Pak Yance tolong didahulukan.', {
+    task: {
+      assigneeId: DEMO_CHAT_ME,
+      createdBy: JOSEPH,
+      dueDay: storeDayOf(now - 24 * HOUR),
+      doneAt: null,
+    },
+  });
   say(direct2, DEMO_CHAT_ME, 5 * HOUR - 4 * MIN, 'Siap, Pak. Hari ini selesai.');
   say(direct2, JOSEPH, 30 * MIN, 'Terima kasih. Kabari saya setelah diserahkan.');
   say(direct2, JOSEPH, 28 * MIN, 'Yang ini masih menunggu sparepart dari Anda.', {
@@ -257,7 +276,9 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     'Stok opname hari Sabtu pukul 18.00. Semua teknisi ikut.',
     { announcement: true, acks: [ANI, FITRI] },
   );
-  say(DEMO_CHAT_STORE, ANI, 2 * HOUR, 'Pelanggan servisan SRV-0412 menanyakan kapan selesai.');
+  say(DEMO_CHAT_STORE, ANI, 2 * HOUR, 'Pelanggan servisan SRV-0412 menanyakan kapan selesai.', {
+    task: { assigneeId: DEMO_CHAT_ME, createdBy: ANI, dueDay: storeDayOf(now), doneAt: null },
+  });
   say(
     DEMO_CHAT_STORE,
     DEMO_CHAT_ME,
@@ -351,6 +372,20 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     conversations: new Map(conversations.map((one) => [one.id, one])),
     messages,
     loaded: new Map(conversations.map((one) => [one.id, { from: 1, hasOlder: false }])),
+    tasks: [...messages.values()].flat().flatMap((message) =>
+      message.task === null ||
+      (message.task.assigneeId !== DEMO_CHAT_ME && message.task.createdBy !== DEMO_CHAT_ME)
+        ? []
+        : [
+            {
+              ...message.task,
+              messageId: message.id,
+              conversationId: message.conversationId,
+              text: message.body,
+              createdAt: message.sentAt,
+            },
+          ],
+    ),
   };
   // One message the server turned down, and one still waiting for a connection.
   state = withChange(state, {
@@ -458,6 +493,12 @@ export function createDemoChatController(initial: ChatState, now: () => number):
       set(withChange(state, { changeId: next(), type: 'mute', conversationId, muted })),
     ack: (messageId) =>
       set(withChange(state, { changeId: next(), type: 'message.ack', messageId })),
+    setTask: (messageId, assigneeId, dueDay) =>
+      set(withChange(state, { changeId: next(), type: 'task.set', messageId, assigneeId, dueDay })),
+    doneTask: (messageId, done) =>
+      set(withChange(state, { changeId: next(), type: 'task.done', messageId, done })),
+    removeTask: (messageId) =>
+      set(withChange(state, { changeId: next(), type: 'task.remove', messageId })),
     react: (messageId, emoji) =>
       set(withChange(state, { changeId: next(), type: 'message.react', messageId, emoji })),
     markRead(conversationId) {

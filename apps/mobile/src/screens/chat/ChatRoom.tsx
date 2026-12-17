@@ -7,6 +7,7 @@ import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import {
   faceOf,
   lineActions,
+  memberRows,
   lineReacts,
   reactionCounts,
   namesOf,
@@ -27,9 +28,16 @@ import {
   voiceLength,
   type ChatEntry,
 } from '@bolusi/device/models/chat/words';
+import {
+  taskActionLabel,
+  taskActions,
+  taskDueChoice,
+  type ChatTaskAction,
+} from '@bolusi/device/models/chat/tasks';
 import { formatDayTime, t } from '@bolusi/i18n';
 import {
   useStaffChatRoom,
+  useStaffChatTask,
   type StaffChatPhotoSource,
   type StaffChatCards,
   type StaffChatFiles,
@@ -48,6 +56,8 @@ import {
 } from '@bolusi/schemas';
 import {
   ActionChip,
+  Avatar,
+  Button,
   touch,
   border,
   AppShell,
@@ -56,6 +66,7 @@ import {
   ConfirmSheet,
   Icon,
   ListRow,
+  SegmentedControl,
   PhotoViewer,
   Sheet,
   Text,
@@ -127,6 +138,14 @@ const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: IconName; label: () => 
   video: { icon: 'video', label: () => t('auth.chat.video.record') },
   pdf: { icon: 'document', label: () => t('auth.chat.file.pick') },
   card: { icon: 'list', label: () => t('auth.chat.card.pick') },
+};
+
+const TASK_ICON: Record<ChatTaskAction, IconName> = {
+  done: 'success',
+  reopen: 'todo',
+  make: 'task',
+  change: 'edit',
+  remove: 'discard',
 };
 
 const ACTION_ICON: Record<ChatLineAction, IconName> = {
@@ -281,6 +300,36 @@ export function ChatRoom({
     }
   };
 
+  const nowRef = useRef(now);
+  nowRef.current = now;
+  const taskForm = useStaffChatTask({
+    setTask: controller.setTask,
+    now: useCallback(() => nowRef.current, []),
+  });
+  const [untasking, setUntasking] = useState<MessageEntry | null>(null);
+  const runTask = (action: ChatTaskAction, entry: MessageEntry): void => {
+    setPicked(null);
+    switch (action) {
+      case 'done':
+        controller.doneTask(entry.line.id, true);
+        return;
+      case 'reopen':
+        controller.doneTask(entry.line.id, false);
+        return;
+      case 'make':
+      case 'change':
+        taskForm.open({ messageId: entry.line.id, task: entry.line.task });
+        return;
+      case 'remove':
+        setUntasking(entry);
+        return;
+    }
+  };
+  const finishTask = useCallback(
+    (entry: MessageEntry) => controller.doneTask(entry.line.id, true),
+    [controller],
+  );
+
   const runRef = useRef(run);
   runRef.current = run;
   const act = useCallback(
@@ -340,6 +389,7 @@ export function ChatRoom({
         onReactions={setReacted}
         onAck={ack}
         onReaders={setReadersOf}
+        onTaskDone={finishTask}
         me={state.userId}
         onAct={act}
         onJump={jump}
@@ -352,7 +402,7 @@ export function ChatRoom({
         cards={cards}
       />
     ),
-    [act, ack, jump, found, loadPhoto, openPhoto, voices, videos, files, cards],
+    [act, ack, finishTask, jump, found, loadPhoto, openPhoto, voices, videos, files, cards],
   );
   // The list follows the message as confirmations arrive while it is open.
   const liveLine = (entry: MessageEntry): MessageEntry['line'] => {
@@ -737,6 +787,67 @@ export function ChatRoom({
             onCancel={() => setDeleting(null)}
             testID="chat-delete"
           />
+        ) : untasking !== null ? (
+          <ConfirmSheet
+            title={t('auth.chat.task.removeTitle')}
+            message={t('auth.chat.task.removeBody')}
+            confirmLabel={t('auth.chat.task.remove')}
+            tone="destructive"
+            onConfirm={() => {
+              controller.removeTask(untasking.line.id);
+              setUntasking(null);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setUntasking(null)}
+            testID="chat-task-remove"
+          />
+        ) : taskForm.target !== null && conversation !== undefined ? (
+          <Sheet
+            title={t(
+              taskForm.target.task === null ? 'auth.chat.task.make' : 'auth.chat.task.change',
+            )}
+            closeLabel={t('core.action.close')}
+            onClose={taskForm.close}
+            testID="chat-task-form"
+            footer={
+              <Button
+                label={t(
+                  taskForm.target.task === null ? 'auth.chat.task.make' : 'core.action.save',
+                )}
+                disabled={!taskForm.canSave}
+                onPress={taskForm.save}
+                testID="chat-task-save"
+              />
+            }
+          >
+            <Text style={styles.taskAsk} accessibilityRole="header">
+              {t('auth.chat.task.whose')}
+            </Text>
+            <View style={styles.taskForm}>
+              {memberRows(state, conversation).map((person) => (
+                <ListRow
+                  key={person.userId}
+                  primaryText={person.me ? `${person.name} (${t('auth.chat.you')})` : person.name}
+                  leading={<Avatar userId={person.userId} initials={person.initials} size="row" />}
+                  selected={taskForm.assigneeId === person.userId}
+                  onPress={() => taskForm.setAssignee(person.userId)}
+                  testID={`chat-task-for-${person.userId}`}
+                />
+              ))}
+            </View>
+            <Text style={[styles.taskAsk, styles.taskAskNext]} accessibilityRole="header">
+              {t('auth.chat.task.when')}
+            </Text>
+            <SegmentedControl
+              options={taskForm.dues.map((choice) => ({
+                value: choice.key,
+                label: taskDueChoice(choice, now),
+              }))}
+              value={taskForm.due}
+              onChange={taskForm.setDue}
+              testID="chat-task-due"
+            />
+          </Sheet>
         ) : discarding !== null ? (
           <ConfirmSheet
             title={t('auth.chat.discardAsk.title')}
@@ -881,6 +992,22 @@ export function ChatRoom({
                   danger={action === 'delete' || action === 'discard'}
                   onPress={() => run(action, picked)}
                   testID={`chat-action-${action}`}
+                />
+              ))}
+              {taskActions(picked.line, state.userId).map((action) => (
+                <ListRow
+                  key={action}
+                  primaryText={taskActionLabel(action)}
+                  leading={
+                    <Icon
+                      name={TASK_ICON[action]}
+                      size={size.iconInline}
+                      color={action === 'remove' ? color.danger : color.text}
+                    />
+                  }
+                  danger={action === 'remove'}
+                  onPress={() => runTask(action, picked)}
+                  testID={`chat-task-${action}`}
                 />
               ))}
             </View>
@@ -1028,6 +1155,7 @@ const Entry = memo(function Entry({
   onReactions,
   onAck,
   onReaders,
+  onTaskDone,
   me,
   onAct,
   onJump,
@@ -1048,6 +1176,8 @@ const Entry = memo(function Entry({
   readonly onAck: (entry: MessageEntry) => void;
   /** Lists who confirmed the person's own announcement. */
   readonly onReaders: (entry: MessageEntry) => void;
+  /** "Selesai" on the message's task. */
+  readonly onTaskDone: (entry: MessageEntry) => void;
   readonly me: string;
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
   /** Brings the message a quote answers into view. */
@@ -1268,6 +1398,40 @@ const Entry = memo(function Entry({
             ) : null}
           </Pressable>
         </View>
+        {entry.task === null ? null : (
+          <View style={[styles.task, line.mine ? styles.taskMine : null]} testID="chat-task">
+            <Icon
+              name={entry.task.done ? 'success' : 'task'}
+              size={size.iconInline}
+              color={entry.task.done ? color.success : color.textMuted}
+            />
+            <View style={styles.taskWords}>
+              <Text style={styles.taskTitle}>{entry.task.title}</Text>
+              {entry.task.done ? (
+                <Text style={styles.taskNote}>{t('auth.chat.task.done')}</Text>
+              ) : entry.task.due === null ? null : (
+                <Text style={[styles.taskNote, entry.task.late ? styles.taskLate : null]}>
+                  {entry.task.due}
+                </Text>
+              )}
+            </View>
+            {entry.task.finishes ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('auth.chat.task.markDone')}
+                onPress={() => onTaskDone(entry)}
+                style={styles.ackTarget}
+                testID="chat-task-done"
+              >
+                {({ pressed }) => (
+                  <View style={[styles.ack, pressed ? styles.ackPressed : null]}>
+                    <Text style={styles.ackText}>{t('auth.chat.task.markDone')}</Text>
+                  </View>
+                )}
+              </Pressable>
+            ) : null}
+          </View>
+        )}
         {entry.announcement === null ? null : entry.announcement.canAck ? (
           <Pressable
             accessibilityRole="button"
@@ -1459,6 +1623,24 @@ const styles = StyleSheet.create({
     borderColor: color.primary,
     backgroundColor: color.surface,
   },
+  task: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: space.sm,
+    maxWidth: '100%',
+    marginTop: space.xs,
+  },
+  taskMine: { alignSelf: 'flex-end' },
+  taskWords: { flexShrink: 1 },
+  taskTitle: { ...type.caption, fontWeight: '600', color: color.text },
+  taskNote: { ...type.caption, color: color.textMuted },
+  taskLate: { color: color.danger, fontWeight: '600' },
+  // Many people scroll; the days and the button under them always show.
+  taskForm: { marginHorizontal: -space.lg },
+  // At large font the days below take more rows: fewer people show at once.
+  taskAsk: { ...type.caption, fontWeight: '600', color: color.textMuted },
+  taskAskNext: { paddingTop: space.md, paddingBottom: space.sm },
   ackPressed: { backgroundColor: color.infoBg },
   ackText: { ...type.caption, fontWeight: '600', color: color.primary },
   acked: {

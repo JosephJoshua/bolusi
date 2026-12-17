@@ -511,6 +511,78 @@ test('only a role that may announce sends an announcement, and each reader confi
   expect(after.messages.find((m) => m.id === second)?.acks).toEqual([]);
 });
 
+test('a message becomes a task for someone in its chat, who marks it done; only its asker changes it', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  const messageId = id();
+  await sync(budi, [send(room, 'Tolong pesan LCD iPhone 11 dua buah', messageId)]);
+  const set = (assigneeId: string, dueDay: string | null = null): Draft => ({
+    type: 'task.set',
+    messageId,
+    assigneeId,
+    dueDay,
+  });
+  const done = (value: boolean): Draft => ({ type: 'task.done', messageId, done: value });
+
+  // Not for someone outside the chat, not by someone outside it, and nothing to finish yet.
+  expect(statuses(await sync(budi, [set(citra.userId)]))).toEqual(['unknownPerson']);
+  expect(statuses(await sync(citra, [set(citra.userId)]))).toEqual(['notMember']);
+  expect(statuses(await sync(ani, [done(true)]))).toEqual(['notFound']);
+
+  const before = await sync(ani, [], { want: [room] });
+  expect(
+    statuses(await sync(budi, [set(ani.userId, '2026-12-20'), set(ani.userId, '2026-12-20')])),
+  ).toEqual(['ok', 'ok']);
+  // She hears of it on the message and on her list; so does he, as the one who asked.
+  const heard = await sync(ani, [], { cursor: before.cursor });
+  expect(heard.messages.find((m) => m.id === messageId)?.task).toEqual({
+    assigneeId: ani.userId,
+    createdBy: budi.userId,
+    dueDay: '2026-12-20',
+    doneAt: null,
+  });
+  expect(heard.tasks).toMatchObject([
+    { messageId, conversationId: room, text: 'Tolong pesan LCD iPhone 11 dua buah' },
+  ]);
+  expect((await sync(budi)).tasks.map((task) => task.messageId)).toEqual([messageId]);
+  expect((await sync(citra)).tasks).toEqual([]);
+
+  // Only the asker changes or removes it; the one it is for finishes it and takes that back.
+  expect(statuses(await sync(ani, [set(budi.userId)]))).toEqual(['notAllowed']);
+  expect(statuses(await sync(ani, [{ type: 'task.remove', messageId }]))).toEqual(['notAllowed']);
+  expect(statuses(await sync(ani, [done(true), done(true)]))).toEqual(['ok', 'ok']);
+  const finished = await sync(budi, [], { want: [room] });
+  expect(finished.messages.find((m) => m.id === messageId)?.task?.doneAt).toBe(h.clock.now());
+  expect(finished.tasks[0]?.doneAt).toBe(h.clock.now());
+  // Finished, it is not changed; reopened, it is.
+  expect(statuses(await sync(budi, [set(budi.userId)]))).toEqual(['notAllowed']);
+  expect(statuses(await sync(ani, [done(false)]))).toEqual(['ok']);
+  expect(statuses(await sync(budi, [set(budi.userId)]))).toEqual(['ok']);
+  expect((await sync(ani)).tasks).toEqual([]);
+
+  // Removed, the message stays and the task is gone; a deleted message takes no task.
+  expect(
+    statuses(
+      await sync(budi, [
+        { type: 'task.remove', messageId },
+        { type: 'task.remove', messageId },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+  const after = await sync(budi, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)).toMatchObject({
+    body: 'Tolong pesan LCD iPhone 11 dua buah',
+    task: null,
+  });
+  expect(after.tasks).toEqual([]);
+  await sync(budi, [set(ani.userId), { type: 'message.delete', messageId }]);
+  expect(statuses(await sync(ani, [done(true)]))).toEqual(['deleted']);
+  expect((await sync(ani)).tasks).toEqual([]);
+  expect(
+    (await sync(ani, [], { want: [room] })).messages.find((m) => m.id === messageId)?.task,
+  ).toBeNull();
+});
+
 test('a sent message tells the other person on their phone once, and a repeat of the call tells nobody again', async () => {
   const { p, storeA, budi, ani } = await setup();
   const room = storeConversationId(storeA);
