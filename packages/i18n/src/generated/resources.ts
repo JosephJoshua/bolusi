@@ -1770,7 +1770,7 @@ const source = {
         newGroup: 'Grup baru',
         you: 'Anda',
         storeKind: 'Semua karyawan toko',
-        members: '{count} anggota',
+        members: '{count} anggota',
         empty: {
           title: 'Belum ada chat',
           body: 'Mulai chat dengan rekan kerja Anda.',
@@ -1839,6 +1839,14 @@ const source = {
           inChatHint: 'Ketik kata untuk mencari pesan di chat ini.',
           scope: 'Hanya di {title}',
           scopeClear: 'Semua chat',
+        },
+        mute: {
+          on: 'Bisukan',
+          off: 'Bunyikan',
+          mark: 'Dibisukan',
+          switch: 'Bisukan chat ini',
+          note: 'Pesan baru tetap masuk, tetapi tanpa pemberitahuan.',
+          offNote: 'Chat ini sedang dibisukan.',
         },
         reaction: {
           pick: 'Beri reaksi',
@@ -4070,6 +4078,14 @@ export const resources = {
             inChatHint: 'Type a word to search the messages in this chat.',
             scope: 'Only in {title}',
             scopeClear: 'All chats',
+          },
+          mute: {
+            on: 'Mute',
+            off: 'Unmute',
+            mark: 'Muted',
+            switch: 'Mute this chat',
+            note: 'New messages still arrive, but without a notification.',
+            offNote: 'This chat is muted.',
           },
           reaction: {
             pick: 'React',

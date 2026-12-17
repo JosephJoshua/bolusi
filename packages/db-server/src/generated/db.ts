@@ -251,6 +251,13 @@ export interface ChatMessageVersions {
   tenantId: string;
 }
 
+export interface ChatMutes {
+  conversationId: string;
+  mutedAt: Int8;
+  tenantId: string;
+  userId: string;
+}
+
 export interface ChatReads {
   conversationId: string;
   readSeq: Int8;
@@ -2164,6 +2171,7 @@ export interface DB {
   chatMessageReactions: ChatMessageReactions;
   chatMessages: ChatMessages;
   chatMessageVersions: ChatMessageVersions;
+  chatMutes: ChatMutes;
   chatReads: ChatReads;
   conflicts: Conflicts;
   controlSessions: ControlSessions;

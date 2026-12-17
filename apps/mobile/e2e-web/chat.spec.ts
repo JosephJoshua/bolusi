@@ -517,3 +517,34 @@ test('a message is answered with one reaction, which shows under it with who gav
   await tap(page, 'chat-reacted-own');
   await expect(page.getByTestId('chat-room').first()).not.toContainText('❤️');
 });
+
+test('a chat is muted from its row or its info, marked in the list and left off the Chat count', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('3');
+  await tap(page, 'shell-tabs.chat');
+  // A long press on a row offers what can be done with the whole chat.
+  const row = page
+    .locator('[data-testid^="chat-row-"]')
+    .filter({ hasText: 'Bolusi Sorong' })
+    .first();
+  await row.click({ delay: 700 });
+  await expect(page.getByTestId('chat-row-menu').first()).toBeVisible();
+  await page.waitForTimeout(300);
+  await shoot(page, 'mute-menu');
+  await tap(page, 'chat-row-mute');
+  await expect(row).toHaveAccessibleName(/Dibisukan/);
+  await expect(page.getByTestId('chat-room')).toHaveCount(0);
+  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('1');
+  await page.waitForTimeout(300);
+  await shoot(page, 'mute-inbox');
+
+  // The same choice sits in the chat's info, where it is turned back on.
+  await row.click();
+  await tap(page, 'chat-info');
+  await expect(page.getByTestId('chat-mute').first().getByRole('switch')).toBeChecked();
+  await shoot(page, 'mute-info');
+  await tap(page, 'chat-mute');
+  await expect(page.getByTestId('chat-mute').first().getByRole('switch')).not.toBeChecked();
+});

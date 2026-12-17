@@ -25,6 +25,7 @@ import {
   Chip,
   ConfirmSheet,
   ListRow,
+  SwitchRow,
   Text,
   TextButton,
   TextInput,
@@ -164,6 +165,15 @@ export function ChatInfo({
           </View>
         )}
 
+        <View>
+          <SwitchRow
+            label={t('auth.chat.mute.switch')}
+            caption={t('auth.chat.mute.note')}
+            value={conversation.muted}
+            onValueChange={(muted) => controller.mute(conversationId, muted)}
+            testID="chat-mute"
+          />
+        </View>
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle} accessibilityRole="header">

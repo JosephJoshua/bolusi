@@ -276,6 +276,15 @@ for (const [width, height] of [
     await page.getByRole('dialog').getByRole('button', { name: 'Hapus' }).click();
     await expect(page.getByTestId('desktop.chat.recent')).toHaveCount(0);
 
+    // A chat is muted from its header: marked in the list, and turned back on the same way.
+    await page.getByTestId('desktop.chat.mute').click();
+    await expect(list.getByTestId('desktop.chat.muted')).toHaveCount(1);
+    await expect(page.getByTestId('desktop.chat.mutedHere')).toBeVisible();
+    await expect(page.getByTestId('desktop.chat.mute')).toContainText('Bunyikan');
+    await check(page, `muted-${size}`);
+    await page.getByTestId('desktop.chat.mute').click();
+    await expect(list.getByTestId('desktop.chat.muted')).toHaveCount(0);
+
     // A servisan of another store reads as its number and its store, and opens nothing.
     await list.getByText('Joseph').first().click();
     await expect(room.getByText('M4P-0031')).toBeVisible();

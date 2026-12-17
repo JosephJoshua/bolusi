@@ -178,6 +178,7 @@ export function ChatHome({
           onNew={() => setView({ kind: 'pick' })}
           recent={state.searches}
           onForget={controller.forgetSearches}
+          onMute={controller.mute}
         />
       );
     case 'search':
@@ -194,6 +195,7 @@ export function ChatHome({
           onNew={back}
           recent={state.searches}
           onForget={controller.forgetSearches}
+          onMute={controller.mute}
           scope={{
             title: titleOf(view.id),
             onBack: back,

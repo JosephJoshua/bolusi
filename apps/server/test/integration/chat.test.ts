@@ -349,6 +349,47 @@ test('a deleted message leaves its mark and its text stays on the server', async
   expect(kept.map((row) => row.body)).toEqual(['Uang kas saya pinjam dulu']);
 });
 
+test('a member mutes a conversation for themselves only, and their other devices hear of it', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  await sync(budi, [send(room, 'LCD sudah datang', id())]);
+  const before = await sync(ani, [], { want: [room] });
+  expect(before.conversations.find((c) => c.id === room)?.muted).toBe(false);
+
+  expect(
+    statuses(await sync(citra, [{ type: 'mute', conversationId: room, muted: true }])),
+  ).toEqual(['notMember']);
+  expect(
+    statuses(
+      await sync(ani, [
+        { type: 'mute', conversationId: room, muted: true },
+        { type: 'mute', conversationId: room, muted: true },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+
+  // Her other device hears of it from its cursor on; nobody else's copy is muted.
+  const heard = await sync(ani, [], { cursor: before.cursor });
+  expect(heard.conversations.find((c) => c.id === room)?.muted).toBe(true);
+  const other = await sync(budi, [], { want: [room] });
+  expect(other.conversations.find((c) => c.id === room)?.muted).toBe(false);
+  // A muted chat still counts what is unread: muting hides nothing.
+  await sync(budi, [send(room, 'Tolong dicek', id())]);
+  const still = await sync(ani, [], { want: [room] });
+  expect(still.conversations.find((c) => c.id === room)?.unread).toBe(2);
+
+  expect(
+    statuses(
+      await sync(ani, [
+        { type: 'mute', conversationId: room, muted: false },
+        { type: 'mute', conversationId: room, muted: false },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+  const now = await sync(ani, [], { want: [room] });
+  expect(now.conversations.find((c) => c.id === room)?.muted).toBe(false);
+});
+
 test('a member reacts once to a message, changes it or takes it back, and everyone hears of it', async () => {
   const { storeA, budi, ani, citra } = await setup();
   const room = storeConversationId(storeA);
