@@ -1531,8 +1531,8 @@
       "previous": "Foto sebelumnya",
       "next": "Foto berikutnya",
       "download": "Simpan foto",
-      "gallery": "Pilih dari galeri",
-      "computer": "Pilih dari komputer"
+      "gallery": "Pilih foto dari galeri",
+      "computer": "Pilih foto dari komputer"
     },
     "voice": {
       "name": "Pesan suara",
@@ -1554,6 +1554,15 @@
       "seconds": "{count} detik",
       "minutes": "{count} menit",
       "minutesSeconds": "{minutes} menit {seconds} detik"
+    },
+    "video": {
+      "name": "Video",
+      "record": "Rekam video",
+      "play": "Putar video",
+      "hint": "Rekam video untuk dikirim. Maksimal 1 menit.",
+      "add": "Tambah foto atau video",
+      "remove": "Hapus video",
+      "failed": "Foto atau video tidak dapat ditambahkan. Coba lagi."
     }
   }
 }

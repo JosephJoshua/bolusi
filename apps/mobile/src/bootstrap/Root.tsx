@@ -1089,6 +1089,12 @@ export function Root({
     [media, voiceDeck, voiceIdentity],
   );
 
+  // Short videos in chat: the recorder and player the servisan ownership video uses.
+  const chatVideos = useMemo(
+    () => (videoAvailable ? { record: video.recordVideo, play: video.playVideo } : undefined),
+    [video.playVideo, video.recordVideo, videoAvailable],
+  );
+
   /**
    * THE IDLE TICK (task 133; api/02-auth §6.4) — the production caller `SessionManager.checkIdle()`
    * never had.
@@ -1614,6 +1620,7 @@ export function Root({
         overview={overview}
         chat={chat}
         chatVoices={chatVoices}
+        chatVideos={chatVideos}
         useVoiceRecorder={useVoiceRecorder}
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={

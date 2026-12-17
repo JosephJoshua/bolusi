@@ -468,6 +468,37 @@ test('a photo goes out with its message, is held for upload, and stays with the 
   expect(held).toHaveLength(1);
 });
 
+test('a video is kept apart from photos, held for upload, and named in the list when it has no words', async () => {
+  const s = server();
+  const held: string[] = [];
+  const chat = device(s, memory(), (_, media) => held.push(...media.map((item) => item.mediaId)));
+  await chat.start();
+  const video = {
+    kind: 'video' as const,
+    mediaId: '018f0000-0000-7000-8000-0000000000f3',
+    sha256: 'c'.repeat(64),
+    mime: 'video/mp4' as const,
+    sizeBytes: 3_200_000,
+    durationMs: 12_000,
+  };
+
+  chat.send(ROOM, '', null, [video]);
+  await chat.sync();
+  expect(held).toEqual([video.mediaId]);
+  const [line] = timelineOf(chat.state(), ROOM);
+  expect(line).toMatchObject({ tick: 'sent', media: [], voice: null, video });
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain('Video');
+
+  // With words beside it, the list reads the words.
+  chat.send(ROOM, 'Layarnya berkedip', null, [
+    { ...video, mediaId: video.mediaId.replace('f3', 'f4') },
+  ]);
+  await chat.sync();
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 3_000)[0]?.preview).toContain(
+    'Layarnya berkedip',
+  );
+});
+
 test('a voice note stands as its own line: named in the list, with nothing to copy or change', async () => {
   const s = server();
   const held: string[] = [];

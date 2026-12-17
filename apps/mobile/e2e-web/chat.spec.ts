@@ -184,3 +184,28 @@ test('a voice note is recorded in place of the field, sent, and played from its 
   await expect(page.getByTestId('chat-action-edit')).toHaveCount(0);
   await shoot(page, 'voice-actions');
 });
+
+test('a short video is recorded, staged above the field and sent with its words', async ({
+  page,
+}) => {
+  await open(page, 'group');
+  // Citra's video: one play button, the word and its length, her words under it.
+  await expect(page.getByRole('button', { name: 'Putar video' }).first()).toBeVisible();
+  await expect(page.getByTestId('chat-room').first()).toContainText('12 detik');
+  await shoot(page, 'video');
+
+  await page.getByRole('button', { name: 'Tambah foto atau video' }).click();
+  await expect(page.getByTestId('chat-photo-sources').first()).toBeVisible();
+  await shoot(page, 'video-sources');
+  await tap(page, 'chat-photo-source-video');
+  await expect(page.getByTestId('chat-staged-video').first()).toBeVisible();
+  // A staged video leaves no room for a photo beside it.
+  await expect(page.getByRole('button', { name: 'Tambah foto atau video' })).toHaveCount(0);
+  await page.getByTestId('chat-composer.field').first().fill('Layarnya berkedip seperti ini.');
+  await shoot(page, 'video-staged');
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-staged')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Putar video' })).toHaveCount(2);
+  await page.waitForTimeout(600);
+  await shoot(page, 'video-sent');
+});

@@ -81,6 +81,9 @@ import {
   type VisitStore,
   type VoiceRecorder,
   type StaffChatPhotos,
+  type StaffChatVideos,
+  type VideoCapture,
+  type VideoPlayback,
 } from '@bolusi/modules/screen-kit';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
@@ -126,6 +129,7 @@ import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { PinScreen } from './src/screens/pin/PinScreen.js';
 import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
+import { CHAT_VIDEO_MAX_SECONDS } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
 import { ChatHome } from './src/screens/chat/ChatHome.js';
@@ -452,6 +456,8 @@ export interface AppProps {
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
   readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
+  /** Chat: the video recorder and player; absent on a device without them. */
+  readonly chatVideos?: { readonly record: VideoCapture; readonly play: VideoPlayback } | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -1230,6 +1236,26 @@ export default function App(props: AppProps): React.JSX.Element {
             load: chatPhotoSource.loadThumbnail,
           },
     [chatPhotoSource, chatPick],
+  );
+  const chatVideoParts = props.chatVideos;
+  const chatVideos = useMemo<StaffChatVideos | undefined>(
+    () =>
+      chatVideoParts === undefined
+        ? undefined
+        : {
+            record: () =>
+              chatVideoParts.record({
+                title: t('auth.chat.video.record'),
+                hint: t('auth.chat.video.hint'),
+                maxMs: CHAT_VIDEO_MAX_SECONDS * 1000,
+              }),
+            play: (clip, title) => {
+              void chatVideoParts
+                .play({ mediaId: clip.mediaId, sha256: clip.sha256, mime: clip.mime }, { title })
+                .catch(() => undefined);
+            },
+          },
+    [chatVideoParts],
   );
   const chatVoiceParts = props.chatVoices;
   const useChatRecorder = props.useVoiceRecorder;
@@ -3103,6 +3129,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           onRegisterSurfaceNav={registerChatNav}
                                           photos={chatPhotos}
                                           voices={chatVoices}
+                                          videos={chatVideos}
                                         />
                                       </ShellTabsProvider>
                                     </View>

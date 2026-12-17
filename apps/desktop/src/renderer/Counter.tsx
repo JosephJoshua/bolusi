@@ -57,7 +57,7 @@ import {
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/desktop';
 import { CUSTOMER_RECORD_KIND, repairSearchSources } from '@bolusi/modules/repair/desktop';
-import type { StoreKind } from '@bolusi/schemas';
+import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
 import {
   changeView,
   NO_STORE_VISITS,
@@ -70,6 +70,7 @@ import {
   type TableViewStore,
   type VisitStore,
   type StaffChatPhotos,
+  type StaffChatVideos,
   type StaffChatVoices,
 } from '@bolusi/modules/screen-kit';
 import type { CostPrefill } from '@bolusi/modules/money';
@@ -446,6 +447,28 @@ function CounterPages({
     }),
     [repair],
   );
+  // Short videos in chat: the recorder and player the servisan ownership video uses.
+  const chatVideos = useMemo<StaffChatVideos | undefined>(() => {
+    const { recordVideo, playVideo } = repair;
+    if (playVideo === undefined) return undefined;
+    return {
+      record:
+        recordVideo === undefined
+          ? undefined
+          : () =>
+              recordVideo({
+                title: t('auth.chat.video.record'),
+                hint: t('auth.chat.video.hint'),
+                maxMs: CHAT_VIDEO_MAX_SECONDS * 1000,
+              }),
+      play: (clip, title) => {
+        void playVideo(
+          { mediaId: clip.mediaId, sha256: clip.sha256, mime: clip.mime },
+          { title },
+        ).catch(() => undefined);
+      },
+    };
+  }, [repair]);
   const windowRecorder = useWebVoiceRecorder();
   const chatVoiceKit = useMemo<StaffChatVoices | undefined>(
     () =>
@@ -1275,6 +1298,7 @@ function CounterPages({
           offline={offline}
           photos={chatPhotos}
           voices={chatVoiceKit}
+          videos={chatVideos}
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage

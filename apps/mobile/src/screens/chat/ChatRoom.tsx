@@ -26,6 +26,7 @@ import {
   useStaffChatRoom,
   type StaffChatPhotoSource,
   type StaffChatPhotos,
+  type StaffChatVideos,
   type StaffChatTarget,
   type ThumbnailLoader,
   useVoiceLevel,
@@ -58,6 +59,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } 
 
 import { ChatFaceView, TickIcon } from './parts.js';
 import { ChatPhoto, ChatPhotoGrid } from './photos.js';
+import { ChatVideoRow } from './video.js';
 import { ChatVoice, type ChatVoices } from './voice.js';
 
 type MessageEntry = Extract<ChatEntry, { kind: 'message' }>;
@@ -77,6 +79,8 @@ export interface ChatRoomProps {
   readonly photos?: StaffChatPhotos | undefined;
   /** The microphone, the player and the voice notes themselves; absent where the device has none. */
   readonly voices?: ChatVoices | undefined;
+  /** The video recorder and player; absent where the device has none. */
+  readonly videos?: StaffChatVideos | undefined;
 }
 
 const useNoRecorder = (): undefined => undefined;
@@ -91,6 +95,7 @@ const VOICE_PROBLEM = {
 const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: IconName; label: () => string }> = {
   camera: { icon: 'camera', label: () => t('auth.chat.photo.camera') },
   file: { icon: 'photos', label: () => t('auth.chat.photo.gallery') },
+  video: { icon: 'video', label: () => t('auth.chat.video.record') },
 };
 
 const ACTION_ICON: Record<ChatLineAction, IconName> = {
@@ -122,6 +127,7 @@ export function ChatRoom({
   copyText,
   photos,
   voices,
+  videos,
 }: ChatRoomProps): React.JSX.Element {
   // The microphone lives as long as this conversation is open, and no longer.
   const recorder = (voices?.useRecorder ?? useNoRecorder)();
@@ -147,6 +153,7 @@ export function ChatRoom({
     }, []),
     capture: photos?.capture,
     pick: photos?.pick,
+    recordVideo: videos?.record,
     voices: roomVoices,
   });
   const voiceLevel = useVoiceLevel(room.voice);
@@ -245,9 +252,13 @@ export function ChatRoom({
         loadPhoto={loadPhoto}
         onOpenPhoto={openPhoto}
         voices={voices}
+        videos={videos}
       />
     ),
-    [act, loadPhoto, openPhoto, voices],
+    [act, loadPhoto, openPhoto, voices, videos],
+  );
+  const addLabel = t(
+    room.photoSources.includes('video') ? 'auth.chat.video.add' : 'auth.chat.photo.add',
   );
   const addPhoto = (): void => {
     const [only, ...others] = room.photoSources;
@@ -347,9 +358,23 @@ export function ChatRoom({
               ))}
             </ScrollView>
           )}
+          {room.video === null ? null : (
+            <View style={styles.stagedVideo} testID="chat-staged">
+              <ChatVideoRow video={room.video} testID="chat-staged-video" />
+              <ActionChip
+                icon="close"
+                label={t('auth.chat.video.remove')}
+                labelShown={false}
+                onPress={() => room.removePhoto(room.video?.mediaId ?? '')}
+                testID="chat-staged-remove-video"
+              />
+            </View>
+          )}
           {room.photoFailed ? (
             <Text style={styles.photoFailed} testID="chat-photo-failed">
-              {t('auth.chat.photo.failed')}
+              {t(
+                videos?.record === undefined ? 'auth.chat.photo.failed' : 'auth.chat.video.failed',
+              )}
             </Text>
           ) : null}
           {voiceTrouble === null ? null : (
@@ -389,12 +414,12 @@ export function ChatRoom({
               attach={
                 loadPhoto === undefined || room.photoSources.length === 0
                   ? undefined
-                  : { icon: 'camera', label: t('auth.chat.photo.add'), onPress: addPhoto }
+                  : { icon: 'camera', label: addLabel, onPress: addPhoto }
               }
               value={room.text}
               onChangeText={room.setText}
               placeholder={t(
-                room.photos.length > 0
+                room.photos.length > 0 || room.video !== null
                   ? 'auth.chat.composer.caption'
                   : 'auth.chat.composer.placeholder',
               )}
@@ -430,7 +455,7 @@ export function ChatRoom({
           />
         ) : choosingSource ? (
           <Sheet
-            title={t('auth.chat.photo.add')}
+            title={addLabel}
             closeLabel={t('core.action.close')}
             onClose={() => setChoosingSource(false)}
             testID="chat-photo-sources"
@@ -584,6 +609,7 @@ const Entry = memo(function Entry({
   loadPhoto,
   onOpenPhoto,
   voices,
+  videos,
 }: {
   readonly entry: ChatEntry;
   readonly onPick: (entry: MessageEntry) => void;
@@ -591,6 +617,7 @@ const Entry = memo(function Entry({
   readonly loadPhoto: ThumbnailLoader | undefined;
   readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
   readonly voices: ChatVoices | undefined;
+  readonly videos: StaffChatVideos | undefined;
 }): React.JSX.Element {
   if (entry.kind === 'day') {
     return (
@@ -609,6 +636,7 @@ const Entry = memo(function Entry({
   const { line } = entry;
   const [foot, setFoot] = useState(0);
   const open = line.deleted ? undefined : () => onPick(entry);
+  const playVideo = videos?.play;
   const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
   // Photos with no text: the time stands on its own row under them.
   const wordless = entry.text === '';
@@ -666,7 +694,19 @@ const Entry = memo(function Entry({
             </ValueText>
           </View>
         )}
-        {hasPhotos ? (
+        {line.video === null ? null : playVideo === undefined ? (
+          <Text style={styles.meta}>{entry.said}</Text>
+        ) : (
+          <ChatVideoRow
+            video={line.video}
+            onPress={() => {
+              if (line.video !== null) playVideo(line.video, entry.said);
+            }}
+            onLongPress={open}
+            testID={`chat-video-${line.id}`}
+          />
+        )}
+        {line.media.length > 0 && loadPhoto !== undefined ? (
           <ChatPhotoGrid
             photos={line.media}
             load={loadPhoto}
@@ -799,6 +839,12 @@ const styles = StyleSheet.create({
   },
   meta: { ...type.caption, color: color.textMuted },
   staged: { gap: space.sm, paddingTop: space.sm, paddingRight: space.sm },
+  stagedVideo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingTop: space.sm,
+  },
   stagedTile: { width: STAGED, height: STAGED },
   stagedRemove: { position: 'absolute', top: -space.sm, right: -space.sm },
   photoFailed: { ...type.caption, color: color.danger },
