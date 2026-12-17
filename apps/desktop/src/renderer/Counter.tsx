@@ -206,7 +206,7 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
 
 type Page =
   | { readonly kind: 'attention' }
-  | { readonly kind: 'chat' }
+  | { readonly kind: 'chat'; readonly conversationId?: string | undefined }
   | { readonly kind: 'board' }
   // Checking the phones in the store, from the board's Di toko view.
   | { readonly kind: 'check' }
@@ -903,6 +903,12 @@ function CounterPages({
   openPushed.current = () => {
     if (pushOpened === null) return;
     const place = pushOpened.place;
+    // A chat is not a store's: it opens wherever the person is.
+    if (place.kind === 'chat') {
+      onPushOpened();
+      if (chat !== undefined) go({ kind: 'chat', conversationId: place.conversationId });
+      return;
+    }
     const here = stores?.visiting ?? stores?.home ?? null;
     if (place.kind === 'approvals' || place.kind === 'reorder') {
       const there =
@@ -1395,6 +1401,8 @@ function CounterPages({
         />
       ) : page.kind === 'chat' && chat !== undefined ? (
         <ChatPage
+          key={page.conversationId ?? 'chat'}
+          initialOpen={page.conversationId}
           controller={chat}
           now={Date.now}
           offline={offline}

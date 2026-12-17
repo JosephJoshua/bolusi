@@ -38,6 +38,7 @@ import type { Kysely } from 'kysely';
 
 import type { AuthDirectory } from '../auth/directory.js';
 import { usableOnDevice } from '../auth/person-sessions.js';
+import { chatPushTargets } from '../chat/service.js';
 import {
   allowanceWithDirectory,
   evaluateWithDirectory,
@@ -48,6 +49,7 @@ import {
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import {
   composeApproval,
+  composeChat,
   composeConflict,
   composeDevice,
   composeDeviceRequest,
@@ -774,6 +776,37 @@ export async function sendReorderNeeded(
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'reorder',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `chat`: a message was sent in a conversation. Told to the people `chatPushTargets` names, on
+ * every device they are the current person of. The push carries the conversation's id only.
+ */
+export async function sendChatMessage(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; conversationId: string; messageId: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const targets = await chatPushTargets(db, params.messageId);
+      if (targets.length === 0) return [];
+      const people = await currentPeople(db, deps.now());
+      return targets.flatMap((target) =>
+        outgoing(
+          people.filter((person) => person.userId === target.userId),
+          (r) => composeChat(params.conversationId, target.named, resolveLocale(localeRow(r))),
+        ),
+      );
+    });
+    await dispatch(deps, params.tenantId, 'chat', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'chat',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });

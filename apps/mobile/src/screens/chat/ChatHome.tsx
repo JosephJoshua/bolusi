@@ -81,6 +81,8 @@ export interface ChatHomeProps {
   readonly videos?: StaffChatVideos | undefined;
   readonly files?: StaffChatFiles | undefined;
   readonly cards?: StaffChatCards | undefined;
+  /** A conversation to show now (a tapped notification); a new `nonce` asks again. */
+  readonly open?: { readonly conversationId: string; readonly nonce: number } | null | undefined;
   /** Where the place opens (the visual harness); the list otherwise. */
   readonly initialView?: ChatView | undefined;
 }
@@ -98,10 +100,16 @@ export function ChatHome({
   videos,
   files,
   cards,
+  open: asked = null,
   initialView = INBOX,
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
   const [view, setView] = useState<ChatView>(initialView);
+  const askedId = asked?.conversationId ?? null;
+  const askedNonce = asked?.nonce ?? null;
+  useEffect(() => {
+    if (askedId !== null) setView({ kind: 'room', id: askedId });
+  }, [askedId, askedNonce]);
 
   // A conversation the person is no longer in closes under them.
   const open =

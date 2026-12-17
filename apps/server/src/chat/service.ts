@@ -234,35 +234,109 @@ async function readable(
   return member === undefined ? null : conversation;
 }
 
-/** The people among `userIds` who are in the conversation now, so only they can be named in it. */
-async function presentAmong(
+/**
+ * The people who are in the conversation now, or those of `among` who are: only they can be named
+ * in it or told of a message in it.
+ */
+async function presentIn(
   db: TenantDb,
   conversation: ConversationRow,
-  userIds: readonly string[],
+  among?: readonly string[],
 ): Promise<string[]> {
+  if (among?.length === 0) return [];
   if (conversation.kind === 'store') {
     if (conversation.storeId === null) return [];
-    const rows = await db
+    let staff = db
       .selectFrom('userStores')
       .innerJoin('users', 'users.id', 'userStores.userId')
       .select('userStores.userId as userId')
       .where('userStores.storeId', '=', conversation.storeId)
-      .where('userStores.userId', 'in', userIds)
       .where('users.status', '=', 'active')
-      .where('users.isSystem', '=', false)
-      .orderBy('userStores.userId')
-      .execute();
-    return rows.map((row) => row.userId);
+      .where('users.isSystem', '=', false);
+    if (among !== undefined) staff = staff.where('userStores.userId', 'in', among);
+    return (await staff.orderBy('userStores.userId').execute()).map((row) => row.userId);
   }
-  const rows = await db
+  let members = db
     .selectFrom('chatMembers')
     .select('userId')
     .where('conversationId', '=', conversation.id)
-    .where('userId', 'in', userIds)
-    .where('leftAt', 'is', null)
-    .orderBy('userId')
-    .execute();
-  return rows.map((row) => row.userId);
+    .where('leftAt', 'is', null);
+  if (among !== undefined) members = members.where('userId', 'in', among);
+  return (await members.orderBy('userId').execute()).map((row) => row.userId);
+}
+
+/** Someone to tell of a new message, and whether it names them. */
+export interface ChatPushTarget {
+  readonly userId: string;
+  readonly named: boolean;
+}
+
+/**
+ * Who is told of a message that was just sent: the people in its conversation other than its
+ * writer. Someone it names is always told. Anyone else is told only of the first message they
+ * have not seen there, so a busy chat tells them once until they open it, and not at all where
+ * they muted it.
+ */
+export async function chatPushTargets(db: TenantDb, messageId: string): Promise<ChatPushTarget[]> {
+  const message = await db
+    .selectFrom('chatMessages')
+    .select(['conversationId', 'authorId', 'seq', 'event', 'deletedAt'])
+    .where('id', '=', messageId)
+    .executeTakeFirst();
+  if (message === undefined || message.event !== null || message.deletedAt !== null) return [];
+  const row = await db
+    .selectFrom('chatConversations')
+    .select(CONVERSATION_COLUMNS)
+    .where('id', '=', message.conversationId)
+    .executeTakeFirst();
+  if (row === undefined) return [];
+  const people = (await presentIn(db, conversationRow(row))).filter(
+    (userId) => userId !== message.authorId,
+  );
+  if (people.length === 0) return [];
+  const [named, mutes, reads] = await Promise.all([
+    db
+      .selectFrom('chatMessageMentions')
+      .select('userId')
+      .where('messageId', '=', messageId)
+      .execute(),
+    db
+      .selectFrom('chatMutes')
+      .select('userId')
+      .where('conversationId', '=', message.conversationId)
+      .where('userId', 'in', people)
+      .execute(),
+    db
+      .selectFrom('chatReads')
+      .select(['userId', 'readSeq'])
+      .where('conversationId', '=', message.conversationId)
+      .where('userId', 'in', people)
+      .execute(),
+  ]);
+  const isNamed = new Set(named.map((one) => one.userId));
+  const muted = new Set(mutes.map((one) => one.userId));
+  const readOf = new Map(reads.map((one) => [one.userId, one.readSeq]));
+  const targets: ChatPushTarget[] = [];
+  for (const userId of people) {
+    if (isNamed.has(userId)) {
+      targets.push({ userId, named: true });
+      continue;
+    }
+    if (muted.has(userId)) continue;
+    const earlier = await db
+      .selectFrom('chatMessages')
+      .select('id')
+      .where('conversationId', '=', message.conversationId)
+      .where('seq', '>', readOf.get(userId) ?? '0')
+      .where('seq', '<', message.seq)
+      .where('authorId', '<>', userId)
+      .where('event', 'is', null)
+      .where('deletedAt', 'is', null)
+      .limit(1)
+      .executeTakeFirst();
+    if (earlier === undefined) targets.push({ userId, named: false });
+  }
+  return targets;
 }
 
 async function mustRead(
@@ -413,11 +487,18 @@ async function joinMembers(
     .execute();
 }
 
+/** A message a sync call newly added (not one it had already taken). */
+export interface ChatSent {
+  readonly messageId: string;
+  readonly conversationId: string;
+}
+
 async function applyChange(
   db: TenantDb,
   actor: ChatActor,
   now: number,
   change: ChatChange,
+  onSent?: (sent: ChatSent) => void,
 ): Promise<void> {
   switch (change.type) {
     case 'direct.open': {
@@ -600,7 +681,7 @@ async function applyChange(
       }
       const named = [...new Set(change.mentions)].filter((userId) => userId !== actor.userId);
       if (named.length > 0) {
-        const present = await presentAmong(db, conversation, named);
+        const present = await presentIn(db, conversation, named);
         if (present.length > 0) {
           await db
             .insertInto('chatMessageMentions')
@@ -615,6 +696,7 @@ async function applyChange(
         }
       }
       await keepSearchText(db, change.messageId);
+      onSent?.({ messageId: change.messageId, conversationId: conversation.id });
       return;
     }
     case 'message.edit':
@@ -1311,6 +1393,8 @@ export async function syncChat(
   actor: ChatActor,
   request: ChatSyncRequest,
   now: number,
+  /** Told of each message this call newly added, for what follows the commit. */
+  onSent?: (sent: ChatSent) => void,
 ): Promise<ChatSyncResponse> {
   // Someone deactivated reads and writes nothing, whatever their device still holds.
   if (!(await activePeople(db, [actor.userId])).has(actor.userId)) {
@@ -1335,8 +1419,10 @@ export async function syncChat(
     // Its own savepoint, so a refused change leaves nothing half done behind.
     await sql`SAVEPOINT chat_change`.execute(db);
     try {
-      await applyChange(db, actor, now, change);
+      const fresh: ChatSent[] = [];
+      await applyChange(db, actor, now, change, (sent) => fresh.push(sent));
       await sql`RELEASE SAVEPOINT chat_change`.execute(db);
+      for (const sent of fresh) onSent?.(sent);
       results.push({ changeId: change.changeId, status: 'ok' });
     } catch (error) {
       if (!(error instanceof Refused)) throw error;

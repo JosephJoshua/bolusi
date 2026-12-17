@@ -45,6 +45,7 @@ export const MUTABLE_PUSH_CATEGORIES = [
   'part',
   'price',
   'reorder',
+  'chat',
 ] as const;
 
 export type MutablePushCategory = (typeof MUTABLE_PUSH_CATEGORIES)[number];
@@ -65,6 +66,7 @@ export function defaultMuteState(): PushMuteState {
     part: false,
     price: false,
     reorder: false,
+    chat: false,
   };
 }
 

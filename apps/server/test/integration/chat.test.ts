@@ -22,6 +22,7 @@ import {
   type ChatSyncResponse,
 } from '@bolusi/schemas';
 
+import { FakePushPort } from '../../src/push/port.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import {
   buildImage,
@@ -42,10 +43,12 @@ import {
 } from '../helpers/identity-app.js';
 
 let h: IdentityHarness;
+let pushes: FakePushPort;
 beforeEach(async () => {
   // Where the media routes keep uploaded files, read when the app is made.
   process.env['MEDIA_STORAGE_DIR'] = await mkdtemp(path.join(tmpdir(), 'bolusi-chat-test-'));
-  h = await makeIdentityHarness();
+  pushes = new FakePushPort();
+  h = await makeIdentityHarness({ deps: () => ({ pushPort: pushes }) });
 });
 afterEach(async () => {
   await h.close();
@@ -428,6 +431,54 @@ test('a message names only people in its conversation, and a named person hears 
   const after = await sync(ani, [], { want: [room] });
   expect(after.messages.find((m) => m.id === second)?.mentions).toEqual([]);
   expect(after.conversations.find((c) => c.id === room)?.mentioned).toBe(0);
+});
+
+test('a sent message tells the other person on their phone once, and a repeat of the call tells nobody again', async () => {
+  const { p, storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  // Ani's own phone, with a token to reach it.
+  const phone = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  await h.idb.db
+    .updateTable('devices')
+    .set({ personalUserId: ani.userId })
+    .where('id', '=', phone.deviceId)
+    .execute();
+  await h.idb.db
+    .insertInto('pushTokens')
+    .values({
+      id: id(),
+      tenantId: p.tenantId,
+      deviceId: phone.deviceId,
+      userId: ani.userId,
+      expoPushToken: 'ExponentPushToken[chat-test]',
+      updatedAt: 1,
+    })
+    .execute();
+
+  const change = { ...send(room, 'Uang kas sudah saya hitung', id()), changeId: id() };
+  const call = () =>
+    h.app.request('http://srv.test/v1/chat/sync', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${budi.token}`,
+        'Content-Type': 'application/json',
+        ...budi.headers,
+      },
+      body: JSON.stringify({ cursor: 0, changes: [change] }),
+    });
+  expect((await call()).status).toBe(200);
+  await h.deliveries.flush();
+  // Beside the silent wake every change sends, one visible notification about the chat.
+  const told = () => pushes.allSent.filter((m) => m.push.data.category === 'chat');
+  expect(told().map((m) => m.push.data)).toEqual([
+    { category: 'chat', route: 'chat', params: { conversationId: room } },
+  ]);
+  expect(JSON.stringify(pushes.allSent)).not.toContain('Uang kas');
+
+  // The same change again (its answer was lost): taken as done, and nobody is told twice.
+  expect((await call()).status).toBe(200);
+  await h.deliveries.flush();
+  expect(told()).toHaveLength(1);
 });
 
 test('a member reacts once to a message, changes it or takes it back, and everyone hears of it', async () => {

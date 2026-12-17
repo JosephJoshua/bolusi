@@ -85,6 +85,16 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(resolvePushRoute({ route: 'reorder', params: {} })).toBeNull();
   });
 
+  test('a new chat message opens its conversation; one with no conversation is ignored', () => {
+    const data = { category: 'chat', route: 'chat', params: { conversationId: DEVICE_ID } };
+    expect(resolvePushRoute(data)).toEqual({
+      screen: 'chat',
+      params: { conversationId: DEVICE_ID },
+    });
+    expect(resolvePushRequest(data)).toEqual({ route: 'home', chatConversationId: DEVICE_ID });
+    expect(resolvePushRoute({ route: 'chat', params: {} })).toBeNull();
+  });
+
   test('a sync data-only payload (no route) resolves to null', () => {
     expect(resolvePushRoute({ category: 'sync' })).toBeNull();
   });

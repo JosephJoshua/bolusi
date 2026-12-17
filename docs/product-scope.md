@@ -1606,6 +1606,13 @@ unread message that names the reader marks its chat in the list and counts on th
 Chat place even where the chat is muted. A rewrite keeps the names a message went
 out with.
 
+A new message sends a notification to the others in its chat, on their own phones,
+browsers and the device they are signed in on. It carries no word of the message,
+its writer or the chat's name, only "Pesan baru di Chat", and opens that chat. A
+person is told once per chat until they open it, always when a message names them,
+and never for a chat they muted unless it names them. Chat notifications have their
+own on/off setting beside the others.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on

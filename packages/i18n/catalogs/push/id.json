@@ -36,5 +36,11 @@
   "reorder": {
     "title": "Barang perlu dipesan",
     "body": "Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan."
+  },
+  "chat": {
+    "title": "Pesan baru di Chat",
+    "body": "Ada pesan baru untuk Anda. Ketuk untuk membaca.",
+    "namedTitle": "Anda disebut di Chat",
+    "namedBody": "Ada pesan yang menyebut nama Anda. Ketuk untuk membaca."
   }
 }
