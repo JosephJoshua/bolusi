@@ -216,6 +216,8 @@ export interface ChatMessageMedia {
 export interface ChatMessages {
   authorId: string;
   body: string;
+  cardId: string | null;
+  cardKind: string | null;
   changeSeq: Int8;
   conversationId: string;
   deletedAt: Int8 | null;

@@ -5,6 +5,8 @@ import { formatDate, formatNumber, formatTime, t } from '@bolusi/i18n';
 import {
   storeDayBounds,
   storeDayOf,
+  type ChatCard,
+  type ChatCardKind,
   type ChatConversation,
   type ChatEvent,
   type ChatRefusal,
@@ -136,6 +138,16 @@ export function voiceLength(durationMs: number): string {
   return t('auth.chat.voice.minutesSeconds', { minutes, seconds: rest });
 }
 
+/** What a card's record is, in a word: "Servisan", "Barang". */
+export function cardKindName(kind: ChatCardKind): string {
+  return t(CARD_KIND_NAME[kind]);
+}
+
+const CARD_KIND_NAME = {
+  'repair.ticket': 'auth.chat.card.ticket',
+  'inventory.item': 'auth.chat.card.item',
+} as const satisfies Record<ChatCardKind, string>;
+
 /** What a message says in one line: its text, or what it carries named when it has no text. */
 function saidOf(
   body: string,
@@ -143,12 +155,14 @@ function saidOf(
   voice: boolean,
   video: boolean,
   file: string | null,
+  card: ChatCard | null,
 ): string {
   if (voice) return t('auth.chat.voice.name');
   const text = body.replace(/\s+/g, ' ').trim();
   if (text !== '') return text;
   if (video) return t('auth.chat.video.name');
   if (file !== null) return file;
+  if (card !== null) return `${cardKindName(card.kind)} ${card.title}`.trim();
   return photos > 0 ? photoWords(photos) : text;
 }
 
@@ -157,12 +171,13 @@ function lineText(line: ChatLine, me: string, names: ChatNames): string {
   return line.deleted
     ? t('auth.chat.deleted')
     : saidOf(
-      line.body,
-      line.media.length,
-      line.voice !== null,
-      line.video !== null,
-      line.file?.name ?? null,
-    );
+        line.body,
+        line.media.length,
+        line.voice !== null,
+        line.video !== null,
+        line.file?.name ?? null,
+        line.card,
+      );
 }
 
 /** One row of the list of conversations, in words. */
@@ -231,6 +246,8 @@ export type ChatEntry =
       readonly said: string;
       /** The message this one answers: whose, and what it said. */
       readonly quote: { readonly author: string; readonly text: string } | null;
+      /** The store a carried servisan is kept at, for a reader who cannot read more of it. */
+      readonly cardPlace: string | null;
       readonly time: string;
       /** The tick's meaning in words, read aloud and shown beside a waiting or refused one. */
       readonly tickLabel: string | null;
@@ -276,13 +293,18 @@ export function conversationEntries(
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
       said: line.deleted
         ? t('auth.chat.deleted')
-        : drawnText(saidOf(
-      line.body,
-      line.media.length,
-      line.voice !== null,
-      line.video !== null,
-      line.file?.name ?? null,
-    )),
+        : drawnText(
+            saidOf(
+              line.body,
+              line.media.length,
+              line.voice !== null,
+              line.video !== null,
+              line.file?.name ?? null,
+              line.card,
+            ),
+          ),
+      cardPlace:
+        line.card === null || line.card.storeId === null ? null : names.store(line.card.storeId),
       quote:
         line.quote === null
           ? null
@@ -292,12 +314,13 @@ export function conversationEntries(
                 ? t('auth.chat.deleted')
                 : drawnText(
                     saidOf(
-                    line.quote.body,
-                    line.quote.photos,
-                    line.quote.voice,
-                    line.quote.video,
-                    line.quote.file,
-                  ),
+                      line.quote.body,
+                      line.quote.photos,
+                      line.quote.voice,
+                      line.quote.video,
+                      line.quote.file,
+                      line.quote.card,
+                    ),
                   ),
             },
       time: formatTime(line.sentAt),

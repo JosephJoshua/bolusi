@@ -1414,7 +1414,6 @@
     "you": "You",
     "storeKind": "Everyone at the store",
     "members": "{count, plural, one {# person} other {# people}}",
-    "ownerReads": "Owners can read this conversation.",
     "empty": {
       "title": "No conversations yet",
       "body": "Start a chat with a colleague.",
@@ -1563,6 +1562,15 @@
       "add": "Add a photo or a video",
       "remove": "Remove the video",
       "failed": "The photo or video could not be added. Try again."
+    },
+    "card": {
+      "ticket": "Servisan",
+      "item": "Item",
+      "pick": "Choose a servisan or an item",
+      "search": "Search a servisan number or an item name",
+      "hint": "Type a servisan number, a customer name or an item name.",
+      "open": "Open",
+      "remove": "Remove the card"
     },
     "file": {
       "name": "Document",

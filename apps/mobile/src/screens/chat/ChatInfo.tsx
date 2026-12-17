@@ -163,7 +163,6 @@ export function ChatInfo({
             </ButtonRow>
           </View>
         )}
-        <Text style={styles.quiet}>{t('auth.chat.ownerReads')}</Text>
 
         <View style={styles.section}>
           <View style={styles.sectionHead}>

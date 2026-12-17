@@ -56,6 +56,7 @@ function server() {
     body: string,
     id: string,
     media: ChatMessage['media'] = [],
+    card: ChatMessage['card'] = null,
   ): void => {
     seq += 1;
     messages.push({
@@ -65,6 +66,7 @@ function server() {
       authorId,
       body,
       media,
+      card,
       event: null,
       replyTo: null,
       sentAt: seq,
@@ -91,7 +93,17 @@ function server() {
             continue;
           }
           if (!messages.some((m) => m.id === change.messageId)) {
-            add(change.conversationId, ME, change.body, change.messageId, change.media);
+            add(
+              change.conversationId,
+              ME,
+              change.body,
+              change.messageId,
+              change.media,
+              // The server writes the title everyone reads, whatever the device called it.
+              change.card === null
+                ? null
+                : { kind: change.card.kind, id: change.card.id, title: 'K7Q-0012', storeId: null },
+            );
             reads.set(change.conversationId, seq);
           }
         } else if (change.type === 'direct.open') {
@@ -531,6 +543,33 @@ test('a document is kept apart from photos, held for upload, and read by its nam
   await chat.sync();
   expect(inboxEntries(chat.state(), namesOf(chat.state()), 3_000)[0]?.preview).toContain(
     'Harga baru mulai besok',
+  );
+});
+
+test('a card waits under the name its sender found it by, then reads as the server names it', async () => {
+  const s = server();
+  const chat = device(s, memory());
+  await chat.start();
+  s.setOnline(false);
+  const card = {
+    kind: 'repair.ticket' as const,
+    id: '018f0000-0000-7000-8000-0000000000c1',
+    title: 'K7Q-12',
+  };
+
+  chat.send(ROOM, '', null, [], card);
+  const [waiting] = timelineOf(chat.state(), ROOM);
+  expect(waiting).toMatchObject({ tick: 'waiting', card: { ...card, storeId: null } });
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain(
+    'Servisan K7Q-12',
+  );
+
+  s.setOnline(true);
+  await chat.sync();
+  const [sent] = timelineOf(chat.state(), ROOM);
+  expect(sent).toMatchObject({ tick: 'sent', card: { id: card.id, title: 'K7Q-0012' } });
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 3_000)[0]?.preview).toContain(
+    'Servisan K7Q-0012',
   );
 });
 

@@ -1414,7 +1414,6 @@
     "you": "Anda",
     "storeKind": "Semua karyawan toko",
     "members": "{count} anggota",
-    "ownerReads": "Pemilik dapat membaca chat ini.",
     "empty": {
       "title": "Belum ada chat",
       "body": "Mulai chat dengan rekan kerja Anda.",
@@ -1563,6 +1562,15 @@
       "add": "Tambah foto atau video",
       "remove": "Hapus video",
       "failed": "Foto atau video tidak dapat ditambahkan. Coba lagi."
+    },
+    "card": {
+      "ticket": "Servisan",
+      "item": "Barang",
+      "pick": "Pilih servisan atau barang",
+      "search": "Cari nomor servisan atau nama barang",
+      "hint": "Ketik nomor servisan, nama pelanggan, atau nama barang.",
+      "open": "Buka",
+      "remove": "Hapus kartu"
     },
     "file": {
       "name": "Dokumen",

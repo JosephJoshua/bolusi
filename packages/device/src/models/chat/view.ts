@@ -4,6 +4,7 @@
 import {
   directConversationId,
   type ChatAttachment,
+  type ChatCard,
   type ChatConversation,
   type ChatEvent,
   type ChatMessage,
@@ -31,6 +32,8 @@ export interface ChatQuote {
   readonly video: boolean;
   /** The name of the document the answered message carries; null when it carries none. */
   readonly file: string | null;
+  /** The record the answered message carries as a card; null when it carries none. */
+  readonly card: ChatCard | null;
   readonly deleted: boolean;
 }
 
@@ -50,6 +53,11 @@ export interface ChatLine {
   readonly video: ChatVideo | null;
   /** The document sent with it; null when none, and once deleted. */
   readonly file: ChatDocument | null;
+  /**
+   * The record sent as a card; null when none, and once deleted. Its title is empty while the
+   * message waits to be sent: the server writes it.
+   */
+  readonly card: ChatCard | null;
   /** Set for a line the app wrote itself ("Budi menambahkan Ani"). */
   readonly event: ChatEvent | null;
   /** The message this one answers; null when none, or when it is older than what is held. */
@@ -150,6 +158,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
           voice: original.voice !== null,
           video: original.video !== null,
           file: original.file?.name ?? null,
+          card: original.card,
           deleted: original.deleted,
         };
   };
@@ -170,6 +179,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       voice: deleted ? null : voiceOf(message.media),
       video: deleted ? null : videoOf(message.media),
       file: deleted ? null : fileOf(message.media),
+      card: deleted ? null : message.card,
       event: message.event,
       quote: quoteOf(message.replyTo, lines),
       sentAt: message.sentAt,
@@ -199,6 +209,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       voice: voiceOf(change.media),
       video: videoOf(change.media),
       file: fileOf(change.media),
+      card: change.card === null ? null : { ...change.card, storeId: null },
       event: null,
       quote: quoteOf(change.replyTo, lines),
       sentAt: change.sentAt,

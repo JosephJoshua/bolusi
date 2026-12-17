@@ -1771,7 +1771,6 @@ const source = {
         you: 'Anda',
         storeKind: 'Semua karyawan toko',
         members: '{count} anggota',
-        ownerReads: 'Pemilik dapat membaca chat ini.',
         empty: {
           title: 'Belum ada chat',
           body: 'Mulai chat dengan rekan kerja Anda.',
@@ -1911,6 +1910,15 @@ const source = {
           add: 'Tambah foto atau video',
           remove: 'Hapus video',
           failed: 'Foto atau video tidak dapat ditambahkan. Coba lagi.',
+        },
+        card: {
+          ticket: 'Servisan',
+          item: 'Barang',
+          pick: 'Pilih servisan atau barang',
+          search: 'Cari nomor servisan atau nama barang',
+          hint: 'Ketik nomor servisan, nama pelanggan, atau nama barang.',
+          open: 'Buka',
+          remove: 'Hapus kartu',
         },
         file: {
           name: 'Dokumen',
@@ -3958,7 +3966,6 @@ export const resources = {
           you: 'You',
           storeKind: 'Everyone at the store',
           members: '{count, plural, one {# person} other {# people}}',
-          ownerReads: 'Owners can read this conversation.',
           empty: {
             title: 'No conversations yet',
             body: 'Start a chat with a colleague.',
@@ -4093,6 +4100,15 @@ export const resources = {
             add: 'Add a photo or a video',
             remove: 'Remove the video',
             failed: 'The photo or video could not be added. Try again.',
+          },
+          card: {
+            ticket: 'Servisan',
+            item: 'Item',
+            pick: 'Choose a servisan or an item',
+            search: 'Search a servisan number or an item name',
+            hint: 'Type a servisan number, a customer name or an item name.',
+            open: 'Open',
+            remove: 'Remove the card',
           },
           file: {
             name: 'Document',

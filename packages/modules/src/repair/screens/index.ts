@@ -53,6 +53,6 @@ export type { WaitingBrowsersPort } from '../waiting-browsers.js';
 export { answersInPlace } from '../approval-copy.js';
 export { EverywhereSearch } from '../../screen-kit/screens/Everywhere.js';
 export { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
-export { CUSTOMER_RECORD_KIND, repairSearchSources } from '../everywhere.js';
+export { CUSTOMER_RECORD_KIND, repairSearchSources, ticketCardHit } from '../everywhere.js';
 export { OpeningKitScreen, type OpeningKitScreenProps } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
