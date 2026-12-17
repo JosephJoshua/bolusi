@@ -110,9 +110,13 @@ tags:
     id: 'enroll-store-[0-9a-f].*'
 # A device name is REQUIRED before binding: canSubmitConfirm gates enroll-bind on deviceNameError === null
 # (apps/mobile/src/screens/enrollment/model.ts) and the field starts empty, so type one.
-- runFlow: subflows/dismiss-system-dialogs.yaml
-- tapOn:
-    id: 'enroll-device-name.field'
+# The iOS save-password sheet can still be on its way; whenever it lands, answer it and go on.
+- retry:
+    maxRetries: 3
+    commands:
+      - runFlow: subflows/dismiss-system-dialogs.yaml
+      - tapOn:
+          id: 'enroll-device-name.field'
 - inputText: 'Tablet Kasir'
 # Bind. The button names the picked store ("Daftarkan ke Toko Utama"); pressing it is the confirmation.
 - tapOn:
