@@ -22,13 +22,24 @@ tags:
     optional: true
 - takeScreenshot:
     path: sale-00-search
-# On iOS the search has been seen to stay unread after typing; the keyboard's search key sends it.
+# On iOS the search has been seen to stay unread after typing: clear it and type it again.
 - runFlow:
     when:
       notVisible:
         id: 'sales.sell.addNew.cta'
     commands:
-      - pressKey: Enter
+      - tapOn:
+          id: 'sales.sell.search.clear'
+      - tapOn:
+          id: 'sales.sell.search.field'
+      - inputText: 'Holder HP motor'
+      - extendedWaitUntil:
+          visible:
+            id: 'sales.sell.addNew.cta'
+          timeout: 8000
+          optional: true
+      - takeScreenshot:
+          path: sale-00-search-again
 - hideKeyboard:
     optional: true
 - extendedWaitUntil:
