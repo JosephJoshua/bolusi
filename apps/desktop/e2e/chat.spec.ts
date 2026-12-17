@@ -241,6 +241,25 @@ for (const [width, height] of [
     await check(page, `search-none-${size}`);
     await page.getByTestId('desktop.chat.search').fill('');
 
+    // What was searched and opened is offered again at the field, and the conversation's own
+    // search keeps the finds to that conversation, each headed by who wrote it.
+    await page.getByTestId('desktop.chat.search').focus();
+    await expect(page.getByTestId('desktop.chat.recent').first()).toContainText('masih dua');
+    await check(page, `search-recent-${size}`);
+    await page.getByTestId('desktop.chat.searchIn').click();
+    await expect(page.getByTestId('desktop.chat.scope')).toContainText('Hanya di');
+    await expect(page.getByTestId('desktop.chat.search')).toBeFocused();
+    await page.getByTestId('desktop.chat.recent').first().click();
+    await expect(page.getByTestId('desktop.chat.search')).toHaveValue('masih dua');
+    await expect(page.getByTestId('desktop.chat.find')).toHaveCount(1);
+    await check(page, `search-in-${size}`);
+    await page.getByTestId('desktop.chat.scopeClear').click();
+    await expect(page.getByTestId('desktop.chat.scope')).toHaveCount(0);
+    await page.getByTestId('desktop.chat.search').fill('');
+    await page.getByTestId('desktop.chat.recentForget').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Hapus' }).click();
+    await expect(page.getByTestId('desktop.chat.recent')).toHaveCount(0);
+
     // A servisan of another store reads as its number and its store, and opens nothing.
     await list.getByText('Joseph').first().click();
     await expect(room.getByText('M4P-0031')).toBeVisible();

@@ -1478,7 +1478,16 @@
       "noneHint": "Try another word.",
       "all": "Every matching message is shown ({count}).",
       "held": "No internet yet. Only messages kept on this device are shown.",
-      "failed": "The search did not work. Try again."
+      "failed": "The search did not work. Try again.",
+      "recent": "Recent searches",
+      "again": "Search again: {text}",
+      "forget": "Clear",
+      "forgetTitle": "Clear recent searches?",
+      "forgetBody": "Your chats and messages are not deleted.",
+      "inChat": "Search this chat",
+      "inChatHint": "Type a word to search the messages in this chat.",
+      "scope": "Only in {title}",
+      "scopeClear": "All chats"
     },
     "newest": "Go to the newest message",
     "quoteOpen": "See the answered message",

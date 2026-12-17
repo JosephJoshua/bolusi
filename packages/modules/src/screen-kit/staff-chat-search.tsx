@@ -39,6 +39,8 @@ export interface StaffChatSearch {
   readonly loadingMore: boolean;
   readonly more: () => void;
   readonly clear: () => void;
+  /** The person opened a find: what they typed is kept among their recent searches. */
+  readonly keep: () => void;
 }
 
 /** The server's answer to a search, or why there is none. */
@@ -50,6 +52,7 @@ export function useStaffChatSearch({
   search,
   held,
   conversationId = null,
+  remember,
 }: {
   /** Asks the server, which holds every message. Never rejects. */
   readonly search: (ask: ChatSearchAsk) => Promise<StaffChatSearchAnswer>;
@@ -57,6 +60,8 @@ export function useStaffChatSearch({
   readonly held: (ask: ChatSearchAsk) => readonly ChatMessage[];
   /** Search one conversation only. */
   readonly conversationId?: string | null | undefined;
+  /** Keeps typed words among the person's recent searches. */
+  readonly remember?: ((text: string) => void) | undefined;
 }): StaffChatSearch {
   const [text, setText] = useState('');
   const [kinds, setKinds] = useState<readonly ChatSearchKind[]>([]);
@@ -137,5 +142,21 @@ export function useStaffChatSearch({
     setKinds([]);
   }, []);
 
-  return { text, setText, kinds, toggleKind, stage, finds, hasMore, loadingMore, more, clear };
+  const keep = useCallback(() => {
+    if (typed !== '') remember?.(typed);
+  }, [remember, typed]);
+
+  return {
+    text,
+    setText,
+    kinds,
+    toggleKind,
+    stage,
+    finds,
+    hasMore,
+    loadingMore,
+    more,
+    clear,
+    keep,
+  };
 }

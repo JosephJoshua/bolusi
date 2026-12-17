@@ -420,3 +420,57 @@ test('one search finds conversations and every message, by words with a slip or 
   await expect(page.getByTestId('chat-find-none').first()).toContainText('Tidak ditemukan');
   await shoot(page, 'search-none');
 });
+
+test('a search inside one conversation finds only there, and the last searches are offered again', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  const field = page.getByTestId('chat-search.field').first();
+  await field.fill('masih dua');
+  await page.getByText('Masih dua.', { exact: false }).first().click();
+  await expect(page.getByTestId('chat-room').first()).toContainText('Masih dua. Satu sudah');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+
+  // What was searched and opened is offered again once the person goes to the field.
+  await page.getByTestId('chat-search.field').first().fill('');
+  await page.getByTestId('chat-search.field').first().click();
+  await expect(page.getByTestId('chat-recent').first()).toContainText('masih dua');
+  await page.waitForTimeout(300);
+  await shoot(page, 'search-recent');
+  await tap(page, 'chat-recent');
+  await expect(page.getByTestId('chat-search.field').first()).toHaveValue('masih dua');
+  await page.getByText('Masih dua.', { exact: false }).first().click();
+
+  // From the conversation: its own search, which names who wrote each find.
+  await tap(page, 'chat-search-in');
+  await expect(page.getByTestId('chat-search.placeholder').first()).toContainText(
+    'Cari di chat ini',
+  );
+  await expect(page.getByTestId('chat-recent').first()).toContainText('masih dua');
+  await page.waitForTimeout(300);
+  await shoot(page, 'search-in-idle');
+  await page.getByTestId('chat-search.field').first().fill('dua');
+  await expect(page.getByText('Masih dua.', { exact: false }).first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await shoot(page, 'search-in-finds');
+  await page.getByTestId('chat-search.field').first().fill('zzzqqq');
+  await expect(page.getByTestId('chat-find-none').first()).toContainText('Tidak ditemukan');
+  await page.getByTestId('chat-search.field').first().fill('masih');
+  await page.getByText('Masih dua.', { exact: false }).first().click();
+  await expect(page.getByTestId('chat-room').first()).toContainText('Masih dua. Satu sudah');
+  // Back goes to the search as it was, then to the conversation.
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('chat-search.field').first()).toHaveValue('masih');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('chat-room').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+
+  // The list of recent searches is emptied only after asking.
+  await page.getByTestId('chat-search.field').first().fill('');
+  await page.getByTestId('chat-search.field').first().click();
+  await tap(page, 'chat-recent-forget');
+  await page.waitForTimeout(300);
+  await shoot(page, 'search-recent-forget');
+  await page.getByRole('button', { name: 'Hapus' }).last().click();
+  await expect(page.getByTestId('chat-recent')).toHaveCount(0);
+});

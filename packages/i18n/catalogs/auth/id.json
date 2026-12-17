@@ -1478,7 +1478,16 @@
       "noneHint": "Coba kata lain.",
       "all": "Semua pesan yang cocok sudah ditampilkan ({count}).",
       "held": "Belum terhubung internet. Yang ditampilkan hanya pesan yang tersimpan di perangkat ini.",
-      "failed": "Pencarian belum berhasil. Coba lagi."
+      "failed": "Pencarian belum berhasil. Coba lagi.",
+      "recent": "Pencarian terakhir",
+      "again": "Cari lagi: {text}",
+      "forget": "Hapus",
+      "forgetTitle": "Hapus pencarian terakhir?",
+      "forgetBody": "Chat dan pesan Anda tidak ikut terhapus.",
+      "inChat": "Cari di chat ini",
+      "inChatHint": "Ketik kata untuk mencari pesan di chat ini.",
+      "scope": "Hanya di {title}",
+      "scopeClear": "Semua chat"
     },
     "newest": "Ke pesan terbaru",
     "quoteOpen": "Lihat pesan yang dibalas",

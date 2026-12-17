@@ -47,6 +47,8 @@ export interface SearchFieldProps {
   readonly testID?: string | undefined;
   /** Focus the field as it appears: a screen that is only this search. */
   readonly autoFocus?: boolean | undefined;
+  /** The person went to the field, before typing anything. */
+  readonly onFocus?: (() => void) | undefined;
 }
 
 /**
@@ -109,6 +111,7 @@ export function SearchField({
   photo,
   testID = 'ui.searchField',
   autoFocus,
+  onFocus,
 }: SearchFieldProps): React.JSX.Element {
   const { width, textScale } = useViewport();
   const field = (
@@ -120,6 +123,7 @@ export function SearchField({
       clearLabel={clearLabel}
       testID={testID}
       autoFocus={autoFocus}
+      onFocus={onFocus}
     />
   );
   if (scan === undefined && photo === undefined) return field;
@@ -164,6 +168,7 @@ function Field({
   clearLabel,
   testID,
   autoFocus,
+  onFocus,
 }: Omit<SearchFieldProps, 'scan' | 'testID'> & { readonly testID: string }): React.JSX.Element {
   const reveal = useRevealOnFocus();
   const [focused, setFocused] = useState(false);
@@ -187,6 +192,7 @@ function Field({
           onFocus={() => {
             setFocused(true);
             reveal.onFocus();
+            onFocus?.();
           }}
           onBlur={() => setFocused(false)}
           testID={`${testID}.field`}

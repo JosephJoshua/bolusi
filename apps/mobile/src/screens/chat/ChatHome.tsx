@@ -18,7 +18,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
+import { namesOf } from '@bolusi/device/models/chat/rules';
 import { heldFinds } from '@bolusi/device/models/chat/search';
+import { conversationTitle } from '@bolusi/device/models/chat/words';
 import type { ChatSearchAsk } from '@bolusi/schemas';
 
 import { ChatInbox } from './ChatInbox.js';
@@ -29,7 +31,15 @@ import { ChatRoom } from './ChatRoom.js';
 
 export type ChatView =
   | { readonly kind: 'inbox' }
-  | { readonly kind: 'room'; readonly id: string; readonly find?: string | undefined }
+  | {
+      readonly kind: 'room';
+      readonly id: string;
+      readonly find?: string | undefined;
+      /** Opened from the search of this conversation, which back returns to. */
+      readonly searched?: boolean | undefined;
+    }
+  /** The search of one conversation. */
+  | { readonly kind: 'search'; readonly id: string }
   | { readonly kind: 'pick' }
   | { readonly kind: 'group' }
   | { readonly kind: 'info'; readonly id: string }
@@ -39,6 +49,10 @@ const INBOX: ChatView = { kind: 'inbox' };
 
 function backFrom(view: ChatView): ChatView {
   switch (view.kind) {
+    case 'room':
+      return view.searched === true ? { kind: 'search', id: view.id } : INBOX;
+    case 'search':
+      return { kind: 'room', id: view.id };
     case 'group':
       return { kind: 'pick' };
     case 'info':
@@ -90,7 +104,10 @@ export function ChatHome({
   const [view, setView] = useState<ChatView>(initialView);
 
   // A conversation the person is no longer in closes under them.
-  const open = view.kind === 'room' || view.kind === 'info' || view.kind === 'add' ? view.id : null;
+  const open =
+    view.kind === 'room' || view.kind === 'search' || view.kind === 'info' || view.kind === 'add'
+      ? view.id
+      : null;
   const gone = open !== null && state.cursor > 0 && !conversationsOf(state).has(open);
   useEffect(() => {
     if (gone) setView(INBOX);
@@ -117,8 +134,33 @@ export function ChatHome({
   const search = useStaffChatSearch({
     search: controller.search,
     held: useCallback((ask: ChatSearchAsk) => heldFinds(stateNow.current, ask), []),
+    remember: controller.rememberSearch,
   });
+  // The search of one conversation, held here too so it is still there on the way back from a
+  // find. It asks about the conversation it was last opened for.
+  const [searched, setSearched] = useState<string | null>(null);
+  const within = useStaffChatSearch({
+    search: controller.search,
+    held: useCallback((ask: ChatSearchAsk) => heldFinds(stateNow.current, ask), []),
+    remember: controller.rememberSearch,
+    conversationId: searched,
+  });
+  const clearWithin = within.clear;
+  const searchIn = useCallback(
+    (id: string) => {
+      if (id !== searched) clearWithin();
+      setSearched(id);
+      setView({ kind: 'search', id });
+    },
+    [searched, clearWithin],
+  );
   const back = (): void => setView(backFrom(view));
+  const titleOf = (id: string): string => {
+    const conversation = conversationsOf(state).get(id);
+    return conversation === undefined
+      ? ''
+      : conversationTitle(conversation, state.userId, namesOf(state));
+  };
   const at = now();
 
   switch (view.kind) {
@@ -134,6 +176,28 @@ export function ChatHome({
           search={search}
           onOpen={(id, find) => setView({ kind: 'room', id, find })}
           onNew={() => setView({ kind: 'pick' })}
+          recent={state.searches}
+          onForget={controller.forgetSearches}
+        />
+      );
+    case 'search':
+      return (
+        <ChatInbox
+          state={state}
+          now={at}
+          offline={offline}
+          waiting={0}
+          syncChip={null}
+          avatar={null}
+          search={within}
+          onOpen={(id, find) => setView({ kind: 'room', id, find, searched: true })}
+          onNew={back}
+          recent={state.searches}
+          onForget={controller.forgetSearches}
+          scope={{
+            title: titleOf(view.id),
+            onBack: back,
+          }}
         />
       );
     case 'room':
@@ -148,6 +212,7 @@ export function ChatHome({
           offline={offline}
           onBack={back}
           onInfo={() => setView({ kind: 'info', id: view.id })}
+          onSearch={() => searchIn(view.id)}
           copyText={copyText}
           photos={photos}
           voices={voices}

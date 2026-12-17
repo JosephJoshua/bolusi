@@ -4,6 +4,7 @@
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import {
   CHAT_OPENING_PAGE,
+  CHAT_RECENT_SEARCHES_MAX,
   directConversationId,
   type ChatConversation,
   type ChatMessage,
@@ -404,6 +405,45 @@ test('a shared device keeps only what waits to be sent', async () => {
   s.setOnline(true);
   await second.sync();
   expect(bodies(second)).toEqual(['obrolan pribadi', 'belum terkirim']);
+});
+
+test('the last searches are remembered newest first, once each, on a person’s own phone only', async () => {
+  const s = server();
+  const own = device(s, diskCache(true));
+  await own.start();
+  own.rememberSearch('  lcd   redmi ');
+  own.rememberSearch('nota');
+  own.rememberSearch('LCD Redmi');
+  own.rememberSearch('   ');
+  expect(own.state().searches).toEqual(['LCD Redmi', 'nota']);
+  // A shorter search the new words carry on from is replaced by them.
+  own.rememberSearch('nota supplier');
+  expect(own.state().searches).toEqual(['nota supplier', 'LCD Redmi']);
+  for (let i = 1; i <= CHAT_RECENT_SEARCHES_MAX + 2; i += 1) own.rememberSearch(`kata ${i}`);
+  expect(own.state().searches).toHaveLength(CHAT_RECENT_SEARCHES_MAX);
+  expect(own.state().searches[0]).toBe(`kata ${CHAT_RECENT_SEARCHES_MAX + 2}`);
+  await settle();
+  const head = await db.driver.execute('SELECT body FROM chat_cache');
+  expect(JSON.stringify(head.rows)).not.toContain('kata 5');
+
+  const again = device(s, diskCache(true));
+  await again.start();
+  expect(again.state().searches).toEqual(own.state().searches);
+  again.forgetSearches();
+  await settle();
+  const cleared = device(s, diskCache(true));
+  await cleared.start();
+  expect(cleared.state().searches).toEqual([]);
+
+  // A shared device holds them only while the person stays signed in.
+  const shared = device(s, diskCache(false));
+  await shared.start();
+  shared.rememberSearch('gaji');
+  expect(shared.state().searches).toEqual(['gaji']);
+  await settle();
+  const next = device(s, diskCache(false));
+  await next.start();
+  expect(next.state().searches).toEqual([]);
 });
 
 test('only the newest messages are kept, and the rest is fetched again', async () => {
