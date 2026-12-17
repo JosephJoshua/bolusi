@@ -85,6 +85,8 @@ export {
   type FilterOption,
 } from './components/Filters.js';
 export { ChatComposer, type ChatComposerProps } from './components/ChatComposer.js';
+export { VoiceBar, type VoiceBarProps } from './components/VoiceBar.js';
+export { createDomVoiceDeck, type DomVoiceDeck } from './components/voice-deck.js';
 export { IconButton, type IconButtonProps } from './components/IconButton.js';
 export { Kbd } from './components/Kbd.js';
 export { Card, Fact, FactGrid, Section } from './components/Layout.js';

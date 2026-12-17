@@ -12,11 +12,17 @@ import {
 } from '@bolusi/device/models/chat/demo';
 import { t } from '@bolusi/i18n';
 import { demoMedia, placeholderUri } from '@bolusi/modules/repair/demo';
-import type { StaffChatPhotos } from '@bolusi/modules/screen-kit';
+import { createDemoVoiceRecorder } from '@bolusi/device/models/assistant/demo';
+import {
+  createSilentVoiceDeck,
+  voicePlaybackOf,
+  type StaffChatPhotos,
+} from '@bolusi/modules/screen-kit';
 import { AvatarButton } from '@bolusi/ui';
 import { useState } from 'react';
 
 import { ChatHome, type ChatView } from '../screens/chat/ChatHome.js';
+import type { ChatVoices } from '../screens/chat/voice.js';
 
 /** 14.30 at the stores (WIT) on 16 December 2026. */
 const NOW = Date.UTC(2026, 11, 16, 5, 30);
@@ -41,6 +47,19 @@ export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
   capture: () => Promise.resolve({ mediaRef: demoMedia() }),
   pick: () => Promise.resolve({ mediaRef: demoMedia() }),
   load: (ref) => Promise.resolve({ kind: 'ready', uri: placeholderUri(ref.mediaId) }),
+};
+
+const demoRecorder = createDemoVoiceRecorder();
+
+/** A microphone that hears a made-up voice, and a player that only counts the seconds. */
+export const DEMO_CHAT_VOICES: ChatVoices = {
+  useRecorder: () => demoRecorder,
+  keep: () => {
+    const { mediaId, sha256 } = demoMedia();
+    return Promise.resolve({ mediaId, sha256, mime: 'audio/webm', sizeBytes: 14_000 });
+  },
+  load: (ref) => Promise.resolve({ kind: 'ready', uri: `demo-voice:${ref.mediaId}` }),
+  usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000)),
 };
 
 /** The same chats under the whole app's tabs. */
@@ -68,6 +87,7 @@ export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JS
       }
       copyText={() => undefined}
       photos={DEMO_CHAT_PHOTOS}
+      voices={DEMO_CHAT_VOICES}
       initialView={VIEWS[state]}
     />
   );

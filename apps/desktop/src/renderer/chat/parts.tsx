@@ -1,15 +1,18 @@
 // What the chat's page and its dialogs both draw.
 import type { ChatFace } from '@bolusi/device/models/chat/rules';
 import { t } from '@bolusi/i18n';
+import { voiceLength } from '@bolusi/device/models/chat/words';
 import {
   useStaffChatPhoto,
   useStaffChatPhotoStates,
+  useStaffChatVoice,
+  type StaffChatVoices,
   type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
-import type { ChatAttachment } from '@bolusi/schemas';
-import { Avatar, PhotoFace, PhotoViewer, type PhotoLabels } from '@bolusi/ui-web';
+import type { ChatPhoto as ChatAttachment, ChatVoice } from '@bolusi/schemas';
+import { Avatar, PhotoFace, PhotoViewer, Spinner, type PhotoLabels } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
-import { Store, Users } from 'lucide-react';
+import { Pause, Play, Store, Users } from 'lucide-react';
 
 const photoLabels = (): PhotoLabels => ({
   unavailable: t('auth.chat.photo.unavailable'),
@@ -158,6 +161,70 @@ export function ChatFaceMark({
       className="inline-flex shrink-0 items-center justify-center rounded-full bg-info-bg text-primary"
     >
       <Mark size={size === 40 ? 20 : 16} />
+    </span>
+  );
+}
+
+/**
+ * A voice note in its bubble: one round button that plays or pauses it, a line that fills as it
+ * plays, and its length. The file is fetched and checked only once the person asks to hear it.
+ */
+export function MessageVoice({
+  voice,
+  voices,
+  testId,
+}: {
+  readonly voice: ChatVoice;
+  readonly voices: Pick<StaffChatVoices, 'load' | 'usePlayback'>;
+  readonly testId: string;
+}): React.JSX.Element {
+  const player = useStaffChatVoice(voices.load, voice, voices.usePlayback);
+  const playing = player.stage === 'playing';
+  const failed = player.stage === 'unavailable' || player.stage === 'mismatch';
+  return (
+    <span className="flex w-60 items-center gap-3" data-testid={testId} data-stage={player.stage}>
+      <button
+        type="button"
+        aria-label={t(playing ? 'auth.chat.voice.pause' : 'auth.chat.voice.play')}
+        aria-busy={player.stage === 'loading'}
+        onClick={player.press}
+        className={clsx(
+          'inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border bg-surface text-primary transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+          playing ? 'border-2 border-primary' : 'border-text-muted',
+        )}
+        data-testid={`${testId}.${playing ? 'pause' : 'play'}`}
+      >
+        {player.stage === 'loading' ? (
+          <Spinner size={16} />
+        ) : playing ? (
+          <Pause size={16} fill="currentColor" aria-hidden />
+        ) : (
+          <Play size={16} fill="currentColor" aria-hidden />
+        )}
+      </button>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="relative mr-1.5 flex h-3 items-center">
+          <span className="h-1 flex-1 overflow-hidden rounded-full bg-text-muted">
+            <span
+              className="block h-1 bg-primary"
+              style={{ width: `${String(Math.round(player.progress * 100))}%` }}
+            />
+          </span>
+          {playing || player.progress > 0 ? (
+            <span
+              className="absolute -ml-1.5 size-3 rounded-full bg-primary"
+              style={{ left: `${String(Math.round(player.progress * 100))}%` }}
+            />
+          ) : null}
+        </span>
+        <span className={clsx('text-body', failed ? 'text-danger' : 'text-text')}>
+          {player.stage === 'unavailable'
+            ? t('auth.chat.voice.unavailable')
+            : player.stage === 'mismatch'
+              ? t('auth.chat.voice.mismatch')
+              : voiceLength(playing ? player.progress * voice.durationMs : voice.durationMs)}
+        </span>
+      </span>
     </span>
   );
 }

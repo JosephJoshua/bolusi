@@ -1533,6 +1533,27 @@
       "download": "Save photo",
       "gallery": "Choose from gallery",
       "computer": "Choose from this computer"
+    },
+    "voice": {
+      "name": "Voice note",
+      "record": "Record a voice note",
+      "recording": "Recording",
+      "send": "Send voice note",
+      "cancel": "Discard",
+      "play": "Play voice note",
+      "pause": "Pause",
+      "keeping": "Saving the recording",
+      "micDenied": "Allow the microphone to record a voice note.",
+      "noMic": "No microphone was found.",
+      "tooShort": "The recording is too short. Try again.",
+      "tooLong": "The recording is too long.",
+      "notKept": "The recording could not be saved. Try again.",
+      "unavailable": "Voice note not here yet",
+      "mismatch": "Voice note is damaged",
+      "close": "Close",
+      "seconds": "{count} sec",
+      "minutes": "{count} min",
+      "minutesSeconds": "{minutes} min {seconds} sec"
     }
   }
 }

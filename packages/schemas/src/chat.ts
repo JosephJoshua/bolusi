@@ -7,7 +7,7 @@
 // changed for them since their cursor.
 import { z } from 'zod';
 
-import { zMediaRefMime } from './media.js';
+import { VOICE_NOTE_MAX_SECONDS, zAudioMime, zMediaRefMime } from './media.js';
 import { zMsEpoch, zSha256Hex, zUuid, zUuidV7 } from './primitives.js';
 
 export const CHAT_KINDS = ['store', 'direct', 'group'] as const;
@@ -75,14 +75,32 @@ export const CHAT_MEDIA_MAX = 10;
  * possibly later than the message; this names it and carries the hash a device checks it against.
  * A person may open it while they may read the message (server media/reads.ts).
  */
-export const zChatAttachment = z.strictObject({
-  kind: z.literal('image'),
+const zChatFile = {
   mediaId: zUuidV7,
   /** Of the file as uploaded: the device checks what it downloads against it. */
   sha256: zSha256Hex,
-  mime: zMediaRefMime,
   sizeBytes: z.number().int().min(1),
+};
+export const zChatPhoto = z.strictObject({
+  kind: z.literal('image'),
+  ...zChatFile,
+  mime: zMediaRefMime,
 });
+export type ChatPhoto = z.infer<typeof zChatPhoto>;
+/** A voice note: one to a message, sent without words. */
+export const zChatVoice = z.strictObject({
+  kind: z.literal('audio'),
+  ...zChatFile,
+  mime: zAudioMime,
+  /** How long it runs, as the recorder measured it; shown before the file has arrived. */
+  durationMs: z
+    .number()
+    .int()
+    .min(1)
+    .max((VOICE_NOTE_MAX_SECONDS + 5) * 1000),
+});
+export type ChatVoice = z.infer<typeof zChatVoice>;
+export const zChatAttachment = z.discriminatedUnion('kind', [zChatPhoto, zChatVoice]);
 export type ChatAttachment = z.infer<typeof zChatAttachment>;
 const zTitle = z.string().trim().min(1).max(CHAT_TITLE_MAX);
 

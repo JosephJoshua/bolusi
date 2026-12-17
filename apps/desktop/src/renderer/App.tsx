@@ -2,7 +2,12 @@
 // then the counter. Which one is a pure function of the core's state (the phone's `resolveZone`), so
 // a lock or a blocked PC can never leave someone's work on screen.
 import {
+  createSilentVoiceDeck,
   SignInAgainContext,
+  voicePlaybackOf,
+  type StaffChatKeptVoice,
+  type StaffChatVoices,
+  type VoiceClip,
   type StoreVisits,
   type VisitOutcome,
   type VisitStore,
@@ -39,7 +44,10 @@ import type {
   MonthOutcome,
   TranscribeOutcome,
 } from '@bolusi/device/bootstrap/ai-transport';
-import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
+import {
+  createDemoAssistantControls,
+  createDemoVoiceRecorder,
+} from '@bolusi/device/models/assistant/demo';
 import { createDemoChatController, demoChatState } from '@bolusi/device/models/chat/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
@@ -61,7 +69,7 @@ import {
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
 import { dataArriving } from '@bolusi/device/models/sync-status/model';
-import { setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
+import { createDomVoiceDeck, setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
 import { CircleAlert, Lock, LogOut, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -105,6 +113,28 @@ import {
 import { SyncStatusButton } from './SyncStatus.js';
 import { useReportBusy } from './updates.js';
 import { useCore } from './use-core.js';
+
+/** The window's one player for voice notes. */
+const WINDOW_VOICE_PLAYBACK = voicePlaybackOf(createDomVoiceDeck());
+
+let demoVoices = 0;
+const demoVoiceId = (): string => {
+  demoVoices += 1;
+  return `01920000-0000-7000-8000-b${demoVoices.toString(16).padStart(11, '0')}`;
+};
+
+/** The demo's voice notes: a made-up voice, kept nowhere, played without sound. */
+const DEMO_CHAT_VOICES: Omit<StaffChatVoices, 'load'> = {
+  recorder: createDemoVoiceRecorder(),
+  keep: () =>
+    Promise.resolve({
+      mediaId: demoVoiceId(),
+      sha256: 'd'.repeat(64),
+      mime: 'audio/webm',
+      sizeBytes: 14_000,
+    }),
+  usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000)),
+};
 
 /** How often typing and clicking count as "still here" for the idle lock. */
 const ACTIVITY_EVERY_MS = 5_000;
@@ -502,6 +532,15 @@ function LiveCounter({
   // The person's staff chat: held by this window while they are signed in, fetched through the
   // core, and asked again after every sync cycle (the server's poke starts one).
   const chat = useMemo(() => createWindowChat(client, userId), [client, userId]);
+  // Voice notes: the core keeps a recording as this person; the window's one player plays them.
+  const chatVoices = useMemo(
+    () => ({
+      keep: (clip: VoiceClip) =>
+        client.call<StaffChatKeptVoice | null>('chat.keepVoice', userId, clip),
+      usePlayback: WINDOW_VOICE_PLAYBACK,
+    }),
+    [client, userId],
+  );
   useEffect(() => {
     void chat.start();
   }, [chat]);
@@ -772,6 +811,7 @@ function LiveCounter({
           assistant={assistant}
           overview={overview}
           chat={chat}
+          chatVoices={chatVoices}
           restoredDraft={restoredDraft}
           onDraftChange={onDraftChange}
           salesKeeping={salesKeeping}
@@ -1102,6 +1142,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         salesKeeping={salesKeeping}
         settings={settings}
         chat={demoChat}
+        chatVoices={DEMO_CHAT_VOICES}
         assistant={
           person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
             ? undefined

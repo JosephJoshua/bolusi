@@ -541,6 +541,7 @@ async function applyChange(
               mime: item.mime,
               sha256: item.sha256,
               sizeBytes: String(item.sizeBytes),
+              durationMs: item.kind === 'audio' ? item.durationMs : null,
             })),
           )
           .execute();
@@ -576,10 +577,17 @@ async function applyChange(
       const done =
         change.type === 'message.delete' ? stage === 'deleted' : message.body === change.body;
       if (mine && stage !== 'note' && done) return;
+      const voice = await db
+        .selectFrom('chatMessageMedia')
+        .select('messageId')
+        .where('messageId', '=', message.id)
+        .where('kind', '=', 'audio')
+        .executeTakeFirst();
       const refusal = chatMessageStep(stage, change.type === 'message.edit' ? 'edit' : 'delete', {
         mine,
         edited: message.editedAt !== null,
         age: now - Number(message.receivedAt),
+        voice: voice !== undefined,
       });
       if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
       await db
@@ -643,6 +651,13 @@ function sentWith(
   if (new Set(change.media.map((item) => item.mediaId)).size !== change.media.length) {
     throw new Refused('notAllowed');
   }
+  // A voice note is the whole message: no words, no photo and no second note beside it.
+  if (
+    change.media.some((item) => item.kind === 'audio') &&
+    (change.media.length > 1 || change.body.trim() !== '')
+  ) {
+    throw new Refused('notAllowed');
+  }
   return change.media.map((item) => ({ ...item, deviceId }));
 }
 
@@ -683,7 +698,7 @@ async function mediaOf(
   if (ids.length === 0) return found;
   const items = await db
     .selectFrom('chatMessageMedia')
-    .select(['messageId', 'mediaId', 'kind', 'mime', 'sha256', 'sizeBytes'])
+    .select(['messageId', 'mediaId', 'kind', 'mime', 'sha256', 'sizeBytes', 'durationMs'])
     .where('messageId', 'in', ids)
     .orderBy('messageId')
     .orderBy('position')
@@ -697,6 +712,7 @@ async function mediaOf(
         sha256: item.sha256,
         mime: item.mime,
         sizeBytes: Number(item.sizeBytes),
+        ...(item.durationMs === null ? {} : { durationMs: item.durationMs }),
       }),
     );
     found.set(item.messageId, list);

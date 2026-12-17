@@ -7,7 +7,9 @@ import {
   type ChatConversation,
   type ChatEvent,
   type ChatMessage,
+  type ChatPhoto,
   type ChatRefusal,
+  type ChatVoice,
 } from '@bolusi/schemas';
 
 import type { ChatState } from './state.js';
@@ -21,6 +23,8 @@ export interface ChatQuote {
   readonly body: string;
   /** How many photos the answered message carries. */
   readonly photos: number;
+  /** The answered message is a voice note. */
+  readonly voice: boolean;
   readonly deleted: boolean;
 }
 
@@ -32,8 +36,10 @@ export interface ChatLine {
   readonly authorId: string;
   readonly mine: boolean;
   readonly body: string;
-  /** What was sent with it, in order; none once deleted. */
-  readonly media: readonly ChatAttachment[];
+  /** The photos sent with it, in order; none once deleted. */
+  readonly media: readonly ChatPhoto[];
+  /** Set when the message is a voice note; null once deleted. */
+  readonly voice: ChatVoice | null;
   /** Set for a line the app wrote itself ("Budi menambahkan Ani"). */
   readonly event: ChatEvent | null;
   /** The message this one answers; null when none, or when it is older than what is held. */
@@ -102,6 +108,11 @@ function tickOf(conversation: ChatConversation | undefined, me: string, seq: num
   return others.length > 0 && others.every((member) => member.readSeq >= seq) ? 'read' : 'sent';
 }
 
+const photosOf = (media: readonly ChatAttachment[]): readonly ChatPhoto[] =>
+  media.filter((item) => item.kind === 'image');
+const voiceOf = (media: readonly ChatAttachment[]): ChatVoice | null =>
+  media.find((item) => item.kind === 'audio') ?? null;
+
 /** One conversation's lines, oldest first, as the person sees them now. */
 export function timelineOf(state: ChatState, conversationId: string): readonly ChatLine[] {
   const conversation = conversationsOf(state).get(conversationId);
@@ -122,6 +133,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
           authorId: original.authorId,
           body: original.body,
           photos: original.media.length,
+          voice: original.voice !== null,
           deleted: original.deleted,
         };
   };
@@ -138,7 +150,8 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       authorId: message.authorId,
       mine,
       body: deleted ? '' : (edit ?? message.body),
-      media: deleted ? [] : message.media,
+      media: deleted ? [] : photosOf(message.media),
+      voice: deleted ? null : voiceOf(message.media),
       event: message.event,
       quote: quoteOf(message.replyTo, lines),
       sentAt: message.sentAt,
@@ -164,7 +177,8 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       authorId: state.userId,
       mine: true,
       body: change.body,
-      media: change.media,
+      media: photosOf(change.media),
+      voice: voiceOf(change.media),
       event: null,
       quote: quoteOf(change.replyTo, lines),
       sentAt: change.sentAt,

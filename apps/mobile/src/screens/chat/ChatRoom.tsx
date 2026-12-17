@@ -18,6 +18,7 @@ import {
   retryLabel,
   conversationSubtitle,
   conversationTitle,
+  voiceLength,
   type ChatEntry,
 } from '@bolusi/device/models/chat/words';
 import { formatDayTime, t } from '@bolusi/i18n';
@@ -27,8 +28,9 @@ import {
   type StaffChatPhotos,
   type StaffChatTarget,
   type ThumbnailLoader,
+  useVoiceLevel,
 } from '@bolusi/modules/screen-kit';
-import { CHAT_BODY_MAX, type ChatAttachment } from '@bolusi/schemas';
+import { CHAT_BODY_MAX, type ChatPhoto as ChatPhotoItem } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -42,6 +44,7 @@ import {
   Text,
   ValueText,
   TextButton,
+  VoicePanel,
   color,
   identityColor,
   radius,
@@ -55,6 +58,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } 
 
 import { ChatFaceView, TickIcon } from './parts.js';
 import { ChatPhoto, ChatPhotoGrid } from './photos.js';
+import { ChatVoice, type ChatVoices } from './voice.js';
 
 type MessageEntry = Extract<ChatEntry, { kind: 'message' }>;
 
@@ -71,7 +75,18 @@ export interface ChatRoomProps {
   readonly copyText?: ((text: string) => void) | undefined;
   /** The camera, the gallery and the photos themselves; absent where the device has none. */
   readonly photos?: StaffChatPhotos | undefined;
+  /** The microphone, the player and the voice notes themselves; absent where the device has none. */
+  readonly voices?: ChatVoices | undefined;
 }
+
+const useNoRecorder = (): undefined => undefined;
+
+const VOICE_PROBLEM = {
+  micDenied: 'auth.chat.voice.micDenied',
+  noMic: 'auth.chat.voice.noMic',
+  tooShort: 'auth.chat.voice.tooShort',
+  tooLong: 'auth.chat.voice.tooLong',
+} as const;
 
 const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: IconName; label: () => string }> = {
   camera: { icon: 'camera', label: () => t('auth.chat.photo.camera') },
@@ -106,7 +121,14 @@ export function ChatRoom({
   onInfo,
   copyText,
   photos,
+  voices,
 }: ChatRoomProps): React.JSX.Element {
+  // The microphone lives as long as this conversation is open, and no longer.
+  const recorder = (voices?.useRecorder ?? useNoRecorder)();
+  const roomVoices = useMemo(
+    () => (voices === undefined ? undefined : { recorder, keep: voices.keep }),
+    [recorder, voices],
+  );
   const names = useMemo(() => namesOf(state), [state]);
   const conversation = conversationsOf(state).get(conversationId);
   const entries = useMemo(
@@ -125,10 +147,18 @@ export function ChatRoom({
     }, []),
     capture: photos?.capture,
     pick: photos?.pick,
+    voices: roomVoices,
   });
+  const voiceLevel = useVoiceLevel(room.voice);
+  const voiceTrouble =
+    room.voice.state.kind === 'problem'
+      ? t(VOICE_PROBLEM[room.voice.state.problem])
+      : room.voice.state.kind === 'failed'
+        ? t('auth.chat.voice.notKept')
+        : null;
   const [choosingSource, setChoosingSource] = useState(false);
   const [viewing, setViewing] = useState<{
-    readonly photos: readonly ChatAttachment[];
+    readonly photos: readonly ChatPhotoItem[];
     readonly index: number;
     /** Whose message they are from. */
     readonly from: string;
@@ -214,9 +244,10 @@ export function ChatRoom({
         onAct={act}
         loadPhoto={loadPhoto}
         onOpenPhoto={openPhoto}
+        voices={voices}
       />
     ),
-    [act, loadPhoto, openPhoto],
+    [act, loadPhoto, openPhoto, voices],
   );
   const addPhoto = (): void => {
     const [only, ...others] = room.photoSources;
@@ -321,26 +352,60 @@ export function ChatRoom({
               {t('auth.chat.photo.failed')}
             </Text>
           ) : null}
-          <ChatComposer
-            attach={
-              loadPhoto === undefined || room.photoSources.length === 0
-                ? undefined
-                : { icon: 'camera', label: t('auth.chat.photo.add'), onPress: addPhoto }
-            }
-            value={room.text}
-            onChangeText={room.setText}
-            placeholder={t(
-              room.photos.length > 0
-                ? 'auth.chat.composer.caption'
-                : 'auth.chat.composer.placeholder',
-            )}
-            accessibilityLabel={t('auth.chat.composer.field')}
-            maxLength={CHAT_BODY_MAX}
-            onSend={room.submit}
-            canSend={room.canSend}
-            send={t('auth.chat.composer.send')}
-            testID="chat-composer"
-          />
+          {voiceTrouble === null ? null : (
+            <Text style={styles.photoFailed} testID="chat-voice-trouble">
+              {voiceTrouble}
+            </Text>
+          )}
+          {room.voice.busy ? (
+            <VoicePanel
+              recording={room.voice.state.kind === 'recording'}
+              level={voiceLevel}
+              state={room.voice.state.kind}
+              title={
+                room.voice.state.kind === 'recording'
+                  ? `${t('auth.chat.voice.recording')} ${voiceLength(room.voice.state.seconds * 1000)}`
+                  : room.voice.state.kind === 'writing'
+                    ? t('auth.chat.voice.keeping')
+                    : t('auth.chat.voice.record')
+              }
+              cancel={{ label: t('auth.chat.voice.cancel'), onPress: room.voice.cancel }}
+              done={{ label: t('auth.chat.composer.send'), onPress: room.voice.finish }}
+              testID="chat-voice"
+            />
+          ) : (
+            <ChatComposer
+              speak={
+                room.canRecord
+                  ? {
+                      label: t('auth.chat.voice.record'),
+                      onPress: () => {
+                        room.voice.dismiss();
+                        room.voice.start();
+                      },
+                    }
+                  : undefined
+              }
+              attach={
+                loadPhoto === undefined || room.photoSources.length === 0
+                  ? undefined
+                  : { icon: 'camera', label: t('auth.chat.photo.add'), onPress: addPhoto }
+              }
+              value={room.text}
+              onChangeText={room.setText}
+              placeholder={t(
+                room.photos.length > 0
+                  ? 'auth.chat.composer.caption'
+                  : 'auth.chat.composer.placeholder',
+              )}
+              accessibilityLabel={t('auth.chat.composer.field')}
+              maxLength={CHAT_BODY_MAX}
+              onSend={room.submit}
+              canSend={room.canSend}
+              send={t('auth.chat.composer.send')}
+              testID="chat-composer"
+            />
+          )}
         </View>
       }
       overlay={
@@ -518,12 +583,14 @@ const Entry = memo(function Entry({
   onAct,
   loadPhoto,
   onOpenPhoto,
+  voices,
 }: {
   readonly entry: ChatEntry;
   readonly onPick: (entry: MessageEntry) => void;
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
   readonly loadPhoto: ThumbnailLoader | undefined;
   readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
+  readonly voices: ChatVoices | undefined;
 }): React.JSX.Element {
   if (entry.kind === 'day') {
     return (
@@ -545,6 +612,24 @@ const Entry = memo(function Entry({
   const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
   // Photos with no text: the time stands on its own row under them.
   const wordless = entry.text === '';
+  const drawsVoice = line.voice !== null && voices !== undefined;
+  const footNode = (
+    <View
+      style={drawsVoice ? styles.footVoice : wordless ? styles.footRow : styles.foot}
+      onLayout={(event) => setFoot(Math.ceil(event.nativeEvent.layout.width))}
+    >
+      {line.edited && !line.deleted ? (
+        <Text style={styles.meta}>{t('auth.chat.edited')}</Text>
+      ) : null}
+      {wordless && line.tick === 'waiting' && entry.tickLabel !== null ? (
+        <Text style={styles.meta}>{entry.tickLabel}</Text>
+      ) : null}
+      <Text style={styles.meta}>{entry.time}</Text>
+      {line.tick === null || entry.tickLabel === null || line.deleted ? null : (
+        <TickIcon tick={line.tick} label={entry.tickLabel} />
+      )}
+    </View>
+  );
   return (
     <View style={[styles.message, line.mine ? styles.mine : styles.theirs]}>
       <Pressable
@@ -592,6 +677,16 @@ const Entry = memo(function Entry({
         ) : line.media.length > 0 ? (
           <Text style={styles.meta}>{entry.said}</Text>
         ) : null}
+        {line.voice === null ? null : voices === undefined ? (
+          <Text style={styles.meta}>{entry.said}</Text>
+        ) : (
+          <ChatVoice
+            voice={line.voice}
+            voices={voices}
+            onLongPress={open}
+            testID={`chat-voice-${line.id}`}
+          />
+        )}
         {wordless ? null : (
           <Text
             style={[
@@ -610,21 +705,7 @@ const Entry = memo(function Entry({
             <View style={{ width: foot + space.sm, height: 1 }} />
           </Text>
         )}
-        <View
-          style={wordless ? styles.footRow : styles.foot}
-          onLayout={(event) => setFoot(Math.ceil(event.nativeEvent.layout.width))}
-        >
-          {line.edited && !line.deleted ? (
-            <Text style={styles.meta}>{t('auth.chat.edited')}</Text>
-          ) : null}
-          {wordless && line.tick === 'waiting' && entry.tickLabel !== null ? (
-            <Text style={styles.meta}>{entry.tickLabel}</Text>
-          ) : null}
-          <Text style={styles.meta}>{entry.time}</Text>
-          {line.tick === null || entry.tickLabel === null || line.deleted ? null : (
-            <TickIcon tick={line.tick} label={entry.tickLabel} />
-          )}
-        </View>
+        {footNode}
       </Pressable>
       {line.tick === 'refused' ? (
         <View style={styles.refusedBlock} testID="chat-refused">
@@ -708,6 +789,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.xs,
   },
+  footVoice: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: space.xs },
   footRow: {
     alignSelf: 'flex-end',
     flexDirection: 'row',
