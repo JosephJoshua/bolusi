@@ -102,7 +102,8 @@
     "appVersion": "App version",
     "deviceId": "Device ID",
     "team": "Store team",
-    "notifyReorder": "Parts to order"
+    "notifyReorder": "Parts to order",
+    "notifyChat": "New chat messages"
   },
   "language": {
     "id": "Bahasa Indonesia",

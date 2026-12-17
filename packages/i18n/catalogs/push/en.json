@@ -36,5 +36,11 @@
   "reorder": {
     "title": "Parts to order",
     "body": "Some parts will run out before a new order arrives. Tap to see what to order."
+  },
+  "chat": {
+    "title": "New message in Chat",
+    "body": "There is a new message for you. Tap to read it.",
+    "namedTitle": "You were mentioned in Chat",
+    "namedBody": "A message mentions you. Tap to read it."
   }
 }

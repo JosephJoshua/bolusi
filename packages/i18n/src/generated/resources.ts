@@ -108,6 +108,7 @@ const source = {
         deviceId: 'ID perangkat',
         team: 'Tim toko',
         notifyReorder: 'Barang yang perlu dipesan',
+        notifyChat: 'Pesan baru di Chat',
       },
       language: { id: 'Bahasa Indonesia', en: 'English' },
       unauthorized: { askOwner: 'Minta pemilik toko untuk memberi akses.' },
@@ -1846,7 +1847,7 @@ const source = {
           off: 'Bunyikan',
           mark: 'Dibisukan',
           switch: 'Bisukan chat ini',
-          note: 'Pesan baru tetap masuk, tetapi tanpa pemberitahuan.',
+          note: 'Pesan baru tetap masuk, tetapi tanpa notifikasi.',
           offNote: 'Chat ini sedang dibisukan.',
         },
         reaction: {
@@ -2234,6 +2235,12 @@ const source = {
         title: 'Barang perlu dipesan',
         body: 'Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan.',
       },
+      chat: {
+        title: 'Pesan baru di Chat',
+        body: 'Ada pesan baru untuk Anda. Ketuk untuk membaca.',
+        namedTitle: 'Anda disebut di Chat',
+        namedBody: 'Ada pesan yang menyebut nama Anda. Ketuk untuk membaca.',
+      },
     },
     permission: {},
     role: {
@@ -2357,6 +2364,7 @@ export const resources = {
           deviceId: 'Device ID',
           team: 'Store team',
           notifyReorder: 'Parts to order',
+          notifyChat: 'New chat messages',
         },
         language: { id: 'Bahasa Indonesia', en: 'English' },
         unauthorized: { askOwner: 'Ask your store owner for access.' },
@@ -4483,6 +4491,12 @@ export const resources = {
         reorder: {
           title: 'Parts to order',
           body: 'Some parts will run out before a new order arrives. Tap to see what to order.',
+        },
+        chat: {
+          title: 'New message in Chat',
+          body: 'There is a new message for you. Tap to read it.',
+          namedTitle: 'You were mentioned in Chat',
+          namedBody: 'A message mentions you. Tap to read it.',
         },
       },
       permission: {},

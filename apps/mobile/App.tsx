@@ -843,6 +843,16 @@ export default function App(props: AppProps): React.JSX.Element {
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
   // A run-out notification opens Barang on Perlu dipesan, once per tap.
   const [reorderTap, setReorderTap] = useState<{ readonly storeId: string } | null>(null);
+  // A chat notification opens Chat on its conversation, once per tap.
+  const [chatTap, setChatTap] = useState<{
+    readonly conversationId: string;
+    readonly nonce: number;
+  } | null>(null);
+  const [chatOpen, setChatOpen] = useState<{
+    readonly conversationId: string;
+    readonly nonce: number;
+  } | null>(null);
+  const chatTaps = useRef(0);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
       const day = pushRoute.summaryDay;
@@ -856,6 +866,9 @@ export default function App(props: AppProps): React.JSX.Element {
       setPartTicket(ticketId === undefined ? null : { ticketId });
       const reorderStoreId = pushRoute.reorderStoreId;
       setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
+      const conversationId = pushRoute.chatConversationId;
+      if (conversationId !== undefined) chatTaps.current += 1;
+      setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
       // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
       if (pushRoute.route === 'devices') setDevicesBack('home');
       setRoute(
@@ -1472,6 +1485,14 @@ export default function App(props: AppProps): React.JSX.Element {
     setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', stock: 'low' } });
     selectTab('items');
   }, [reorderTap, homeTabs, selectTab]);
+  // A tapped chat notification shows Chat on the conversation it is about.
+  useEffect(() => {
+    if (chatTap === null) return;
+    setChatTap(null);
+    if (!homeTabs.includes('chat')) return;
+    setChatOpen(chatTap);
+    selectTab('chat');
+  }, [chatTap, homeTabs, selectTab]);
   /** A customer's servisan, from their page in Jual: Servisan opens it, back returning to Jual. */
   const openTicketFromSell = useCallback(
     (ticketId: string): void => {
@@ -3255,6 +3276,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           syncChip={homeSyncChip}
                                           avatar={homeAvatar}
                                           onRegisterSurfaceNav={registerChatNav}
+                                          open={chatOpen}
                                           photos={chatPhotos}
                                           voices={chatVoices}
                                           videos={chatVideos}

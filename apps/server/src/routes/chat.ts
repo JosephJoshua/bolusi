@@ -23,12 +23,14 @@ import {
   searchChat,
   syncChat,
   type ChatActor,
+  type ChatSent,
 } from '../chat/service.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { zJson } from '../middleware/validator-hook.js';
+import { sendChatMessage } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
 import { createWithTenant } from '../tenant.js';
 
@@ -52,10 +54,13 @@ export function createChatRouter(deps: ServerDeps) {
       withIdentityErrors(c, async () => {
         const request = c.req.valid('json');
         let tenantId = '';
+        let sent: ChatSent[] = [];
         const body: ChatSyncResponse = await withTenant(c, async (db) => {
           const actor = await actorOf(c, db);
           tenantId = actor.tenantId;
-          return syncChat(db, actor, request, deps.now());
+          // Fresh on every run of this transaction, so only what was committed is told.
+          sent = [];
+          return syncChat(db, actor, request, deps.now(), (one) => sent.push(one));
         });
         // After the commit: the other people's devices come and fetch what was written. A read
         // mark alone wakes nobody; its ticks arrive with the next thing that does.
@@ -66,6 +71,12 @@ export function createChatRouter(deps: ServerDeps) {
           request.changes.some((change) => change.type !== 'read' && taken.has(change.changeId))
         ) {
           announceChange(deps, [{ tenantId, storeId: null }]);
+        }
+        // The people a new message is for are told on their phones, without a word of it.
+        for (const one of sent) {
+          deps.deliveryDispatcher.dispatch(() =>
+            sendChatMessage(deps.pushDelivery, { tenantId, ...one }),
+          );
         }
         return c.json(body);
       }),

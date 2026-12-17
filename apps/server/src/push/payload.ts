@@ -34,6 +34,7 @@ export const PUSH_CATEGORIES = [
   'part',
   'price',
   'reorder',
+  'chat',
 ] as const;
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 
@@ -91,6 +92,16 @@ export type ReorderPushData = {
 };
 
 /**
+ * A new message waits in a chat: opens that conversation. Its id only, never a word of the
+ * message, its writer or the conversation's name.
+ */
+export type ChatPushData = {
+  readonly category: 'chat';
+  readonly route: 'chat';
+  readonly params: { readonly conversationId: string };
+};
+
+/**
  * A composed push MINUS the recipient token (`to`), which the fanout attaches per device. `sync` is
  * data-only — no `title`, `body`, or `channelId`; the visible categories carry all three, and
  * `channelId` is `bolusi.<category>` — the shared `pushChannelId` scheme (`@bolusi/schemas`) the
@@ -140,6 +151,12 @@ export type ComposedPush =
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.reorder';
+    }
+  | {
+      readonly data: ChatPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.chat';
     };
 
 /** A composed push addressed to a device — what the `PushPort` sends. Carries `deviceId` so tickets
@@ -201,6 +218,12 @@ const zReorderData = z.strictObject({
   params: z.strictObject({ storeId: z.uuid() }),
 });
 
+const zChatData = z.strictObject({
+  category: z.literal('chat'),
+  route: z.literal('chat'),
+  params: z.strictObject({ conversationId: z.uuid() }),
+});
+
 export const zComposedPush = z.discriminatedUnion('__kind', [
   z.strictObject({ __kind: z.literal('sync'), data: zSyncData }),
   z.strictObject({
@@ -251,6 +274,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.reorder'),
+  }),
+  z.strictObject({
+    __kind: z.literal('chat'),
+    data: zChatData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.chat'),
   }),
 ]);
 
@@ -385,5 +415,18 @@ export function composeReorder(storeId: string, locale: Locale): ComposedPush {
     title: pushString(locale, 'push.reorder.title'),
     body: pushString(locale, 'push.reorder.body'),
     channelId: pushChannelId('reorder'),
+  };
+}
+
+/**
+ * `chat` — visible; a new message waits in a conversation, deep link to it. `named` says the
+ * message names the reader, which is told in other words.
+ */
+export function composeChat(conversationId: string, named: boolean, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'chat', route: 'chat', params: { conversationId } },
+    title: pushString(locale, named ? 'push.chat.namedTitle' : 'push.chat.title'),
+    body: pushString(locale, named ? 'push.chat.namedBody' : 'push.chat.body'),
+    channelId: pushChannelId('chat'),
   };
 }

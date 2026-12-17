@@ -1499,7 +1499,7 @@
       "off": "Bunyikan",
       "mark": "Dibisukan",
       "switch": "Bisukan chat ini",
-      "note": "Pesan baru tetap masuk, tetapi tanpa pemberitahuan.",
+      "note": "Pesan baru tetap masuk, tetapi tanpa notifikasi.",
       "offNote": "Chat ini sedang dibisukan."
     },
     "reaction": {
