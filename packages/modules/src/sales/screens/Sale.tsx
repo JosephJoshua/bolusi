@@ -174,33 +174,30 @@ export function SaleSurface({
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const toList = (): void => setView('list');
 
+  // Back reads the sale as it is when pressed. `sale` and its QRIS checkout are new objects every
+  // render, so the step is registered only when the step shown changes: registering on every render
+  // re-rendered the host, which re-rendered this, without end (timers then never ran on iOS).
+  const saleRef = useRef(sale);
+  saleRef.current = sale;
   useEffect(() => {
     if (shown === 'list') {
       onRegisterStep?.(null);
       return;
     }
-    const qr = sale.payment.qris;
     onRegisterStep?.({
       back: () => {
-        if (sale.done !== null) sale.startNew();
-        else if (sale.quoteSaved !== null) {
-          sale.closeQuoteSaved();
+        const current = saleRef.current;
+        if (current.done !== null) current.startNew();
+        else if (current.quoteSaved !== null) {
+          current.closeQuoteSaved();
           setView('list');
-        } else if (qr.open !== null) qr.close();
+        } else if (current.payment.qris.open !== null) current.payment.qris.close();
         else if (guardRef.current !== null) guardRef.current(() => setView('list'));
         else setView('list');
       },
       listBeside: false,
     });
-  }, [
-    shown,
-    onRegisterStep,
-    sale.done,
-    sale.startNew,
-    sale.payment.qris,
-    sale.quoteSaved,
-    sale.closeQuoteSaved,
-  ]);
+  }, [shown, onRegisterStep]);
 
   if (shown === 'newItem') {
     return (

@@ -1,0 +1,25 @@
+# System dialogs that cover the app on CI devices and are none of its business: iOS offering to save
+# a password typed into a secure field ("Save Password?", sometimes a moment after the screen moved
+# on), and the Android emulator's launcher (Quickstep) not responding under load. Not now; wait.
+appId: com.bolusi.app
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible:
+            text: 'Not Now'
+          timeout: 3000
+          optional: true
+      - tapOn:
+          text: 'Not Now'
+          optional: true
+- runFlow:
+    when:
+      platform: Android
+      visible:
+        text: ".*isn't responding"
+    commands:
+      - tapOn:
+          text: 'Wait'

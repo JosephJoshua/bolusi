@@ -43,4 +43,7 @@ pnpm harness:device --apk "$APK"
 # red flow reds the job. The driver imports the compiled harness barrel, so ci.yml's `tsc -b` must
 # have run first (it does). --test-output-dir collects screenshots for the upload step.
 adb install -r "$APK"
+# A slow emulator raises "isn't responding" dialogs for system apps (the launcher), which cover the app
+# under test; a phone's owner would wait them out, so hide them.
+adb shell settings put global hide_error_dialogs 1
 node scripts/harness-lane-e2e.mjs
