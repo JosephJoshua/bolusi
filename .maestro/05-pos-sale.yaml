@@ -22,10 +22,6 @@ tags:
     optional: true
 - takeScreenshot:
     path: sale-00-search
-- copyTextFrom:
-    id: 'sales.sell.debug'
-    optional: true
-- evalScript: ${console.log('PROBE ' + maestro.copiedText)}
 # On iOS the search has been seen to stay unread after typing: clear it and type it again.
 - runFlow:
     when:
