@@ -121,7 +121,7 @@ import { createPhonePhotoLoader } from '@bolusi/device/media/phone-photos';
 import type { SignatureStroke, PadSize } from '@bolusi/device/media/signature-png';
 import type { DeviceInfo } from '@bolusi/device/models/settings/model';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
-import { systemClock } from '@bolusi/device/ports/clock';
+import { systemClock, workClock } from '@bolusi/device/ports/clock';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import {
   SecretDbKeyStore,
@@ -315,6 +315,8 @@ function parseAskedBrowser(raw: string | null): AskedBrowser | null {
 export function createCoreHost(deps: CoreHostDeps): CoreHost {
   initCoreI18n();
   const clock = deps.clock ?? systemClock;
+  // The runtime stamps work with the server's time carried forward (ports/clock.ts).
+  const workTime = deps.clock ?? workClock;
   const timer = deps.timer ?? systemTimer;
   const { platform } = deps;
   const crypto = platform.crypto;
@@ -1216,7 +1218,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         enrollTransport: enrollOrAsk,
         keystore,
         crypto,
-        clock,
+        clock: workTime,
         idSource: newId,
         location: NO_LOCATION,
         platform: platform.kind,
