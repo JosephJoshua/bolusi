@@ -1461,6 +1461,12 @@
     "discard": "Buang",
     "waitingNote": "{count} pesan menunggu internet",
     "older": "Lihat pesan sebelumnya",
+    "discardAsk": {
+      "title": "Buang pesan ini?",
+      "body": "Pesan yang belum terkirim ini akan hilang."
+    },
+    "newest": "Ke pesan terbaru",
+    "quoteOpen": "Lihat pesan yang dibalas",
     "action": {
       "reply": "Balas",
       "edit": "Ubah",
@@ -1515,7 +1521,7 @@
     "pickOne": "Pilih chat untuk membukanya.",
     "more": "Pilihan pesan",
     "picked": "{count} orang dipilih",
-    "retryPlain": "Kirim tanpa balasan",
+    "retryPlain": "Kirim sebagai pesan biasa",
     "photo": {
       "one": "Foto",
       "many": "{count} foto",

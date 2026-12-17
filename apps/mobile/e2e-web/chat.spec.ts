@@ -57,6 +57,49 @@ test('a message is written, answered and waits with a clock until it is sent', a
   await shoot(page, 'delete-confirm');
 });
 
+test('a message swiped to the right is answered, and a pressed quote finds its message', async ({
+  page,
+}) => {
+  await open(page, 'direct');
+  const line = page.getByText('Pelanggan membayar dengan QRIS', { exact: false }).first();
+  const box = (await line.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 20, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 50, y, { steps: 4 });
+  await page.mouse.move(box.x + 110, y, { steps: 6 });
+  await shoot(page, 'swipe-reply');
+  await page.mouse.up();
+  await expect(page.getByTestId('chat-target').first()).toContainText('Membalas Ani Wijayanti');
+  // The swipe did not also press the message.
+  await expect(page.getByTestId('chat-action-reply')).toHaveCount(0);
+
+  // A short swipe answers nothing.
+  await tap(page, 'chat-target-close');
+  await page.mouse.move(box.x + 20, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 50, y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByTestId('chat-target')).toHaveCount(0);
+
+  // Scrolled up, a button leads back to the newest line. The list is drawn upside down: its own
+  // scroll position counts up from the newest line.
+  await open(page, 'group');
+  const lines = page.getByTestId('chat-lines').first();
+  await lines.evaluate((node) => {
+    node.scrollTop = 400;
+  });
+  await expect(page.getByTestId('chat-newest').first()).toBeVisible();
+  await shoot(page, 'newest-button');
+  await tap(page, 'chat-newest');
+  await expect(page.getByTestId('chat-newest')).toHaveCount(0);
+
+  await open(page, 'store');
+  await page.locator('[data-testid^="chat-quote-"]').first().click();
+  await expect(page.getByText('LCD iPhone 11 masih ada?').first()).toBeInViewport();
+  await shoot(page, 'quote-found');
+});
+
 test('a store chat and a group show who wrote each line', async ({ page }) => {
   await open(page, 'store');
   await expect(page.getByTestId('chat-room').first()).toContainText('Pesan dihapus');
@@ -67,6 +110,12 @@ test('a store chat and a group show who wrote each line', async ({ page }) => {
   await expect(page.getByTestId('chat-refused').first()).toContainText('Pesan tidak terkirim');
   await expect(page.getByTestId('chat-refused-retry').first()).toBeVisible();
   await shoot(page, 'group');
+  // Throwing a written message away asks first.
+  await tap(page, 'chat-refused-discard');
+  await expect(page.getByTestId('chat-discard').first()).toBeVisible();
+  await shoot(page, 'discard-confirm');
+  await page.getByRole('button', { name: 'Kembali' }).last().click();
+  await expect(page.getByTestId('chat-refused').first()).toBeVisible();
 
   await tap(page, 'chat-info');
   await expect(page.getByTestId('chat-info-screen').first()).toContainText('Admin');

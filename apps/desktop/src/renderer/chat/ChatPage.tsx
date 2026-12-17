@@ -434,6 +434,7 @@ function Room({
     canCard: cards !== undefined && cards.sources.length > 0,
   });
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
+  const [discarding, setDiscarding] = useState<MessageEntry | null>(null);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{
     readonly photos: readonly ChatAttachment[];
@@ -506,7 +507,7 @@ function Room({
         if (entry.line.changeId !== null) controller.retry(entry.line.changeId);
         return;
       case 'discard':
-        if (entry.line.changeId !== null) controller.discard(entry.line.changeId);
+        setDiscarding(entry);
         return;
     }
   };
@@ -644,6 +645,21 @@ function Room({
         }}
         onCancel={() => setDeleting(null)}
         testId={`${TEST_ID}.delete`}
+      />
+      <ConfirmDialog
+        open={discarding !== null}
+        title={t('auth.chat.discardAsk.title')}
+        message={t('auth.chat.discardAsk.body')}
+        confirmLabel={t('auth.chat.discard')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          if (discarding?.line.changeId != null) controller.discard(discarding.line.changeId);
+          setDiscarding(null);
+        }}
+        onCancel={() => setDiscarding(null)}
+        testId={`${TEST_ID}.discard`}
       />
       {versionsOf === null ? null : (
         <VersionsDialog
