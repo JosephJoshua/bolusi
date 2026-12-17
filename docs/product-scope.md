@@ -1281,6 +1281,9 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   "Pemesanan". From 08:00 WIT each day, whoever buys for a store (Belanja sparepart) gets a
   push when one of its parts will run out before a new order could arrive; each part is told
   once while it stays at risk. The push names no part; a tap opens Perlu dipesan.
+  Owners also get two Stok views: "Lama tidak keluar" (on the shelf, nothing moved for 90
+  days, the same list Tanya AI reads) and "Tidak dipesan lagi"; ticked parts become
+  "Jangan dipesan lagi" or "Pesan lagi" in one step, with Batalkan.
 - A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
   and supplier debt stay owner-only.
 - Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.
