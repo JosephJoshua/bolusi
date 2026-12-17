@@ -67,6 +67,8 @@ tags:
             visible:
               id: 'capture-screen'
           file: subflows/take-photo.yaml
+          env:
+            OPEN: 'repair.intake.primary'
 - assertVisible:
     id: 'repair.intake.price.description.0'
 - tapOn:
@@ -110,7 +112,10 @@ tags:
     id: 'repair.work.before'
 - tapOn:
     id: 'repair.work.before.take.press'
-- runFlow: subflows/take-photo.yaml
+- runFlow:
+    file: subflows/take-photo.yaml
+    env:
+      OPEN: 'repair.work.before.take.press'
 - tapOn:
     id: 'repair.work.before.primary'
 # Repaired: one after photo.
@@ -122,7 +127,10 @@ tags:
     id: 'repair.work.after'
 - tapOn:
     id: 'repair.work.after.take.press'
-- runFlow: subflows/take-photo.yaml
+- runFlow:
+    file: subflows/take-photo.yaml
+    env:
+      OPEN: 'repair.work.after.take.press'
 - tapOn:
     id: 'repair.work.after.primary'
 # Pickup: the whole Rp 150.000 in cash (the amount comes filled in), a photo of the phone going home,
@@ -147,7 +155,10 @@ tags:
     direction: DOWN
 - tapOn:
     id: 'repair.handover.photo.press'
-- runFlow: subflows/take-photo.yaml
+- runFlow:
+    file: subflows/take-photo.yaml
+    env:
+      OPEN: 'repair.handover.photo.press'
 - scrollUntilVisible:
     element:
       id: 'repair.handover.signature.press'

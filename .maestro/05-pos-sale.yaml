@@ -85,7 +85,8 @@ tags:
     id: 'sales.sell.cart.pay'
 - assertVisible:
     id: 'sales.sell.checkout.total'
-    text: '.*45\.000.*'
+- assertVisible:
+    text: 'Rp.45\.000'
 - runFlow:
     when:
       visible:

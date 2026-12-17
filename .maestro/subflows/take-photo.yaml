@@ -1,20 +1,43 @@
 # The in-app camera: shoot, then keep the shot. On the Android emulator and the iOS Simulator
 # expo-camera returns a generated still, so this runs without a real camera. The Simulator's capture
-# session can take many seconds to start, hence the long waits.
+# session can take many seconds to start, hence the long waits, and now and then a shot never comes
+# back: then the camera is closed and opened again with OPEN, the id that opened it.
 appId: com.bolusi.app
 ---
-- extendedWaitUntil:
-    visible:
-      id: 'capture-shutter'
-    timeout: 60000
-- tapOn:
-    id: 'capture-shutter'
-- extendedWaitUntil:
-    visible:
-      id: 'capture-use'
-    timeout: 60000
-- tapOn:
-    id: 'capture-use'
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: 'capture-screen'
+          commands:
+            - tapOn:
+                id: ${OPEN}
+      - extendedWaitUntil:
+          visible:
+            id: 'capture-shutter'
+          timeout: 60000
+      - tapOn:
+          id: 'capture-shutter'
+      - extendedWaitUntil:
+          visible:
+            id: 'capture-use'
+          timeout: 60000
+          optional: true
+      - runFlow:
+          when:
+            notVisible:
+              id: 'capture-use'
+          commands:
+            - tapOn:
+                id: 'capture-screen.back'
+            - extendedWaitUntil:
+                notVisible:
+                  id: 'capture-screen'
+                timeout: 10000
+      - tapOn:
+          id: 'capture-use'
 - extendedWaitUntil:
     notVisible:
       id: 'capture-screen'
