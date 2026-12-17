@@ -164,6 +164,8 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       event: null,
       reactions: [],
       mentions: [],
+      announcement: false,
+      acks: [],
       replyTo: null,
       sentAt: now - ago,
       editedAt: null,
@@ -241,6 +243,20 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     body: '',
     deletedAt: now - 29 * HOUR + MIN,
   });
+  say(
+    DEMO_CHAT_STORE,
+    JOSEPH,
+    5 * HOUR,
+    'Mulai Senin toko buka pukul 08.00. Mohon datang 15 menit lebih awal.',
+    { announcement: true, acks: [ANI] },
+  );
+  say(
+    DEMO_CHAT_STORE,
+    DEMO_CHAT_ME,
+    4 * HOUR,
+    'Stok opname hari Sabtu pukul 18.00. Semua teknisi ikut.',
+    { announcement: true, acks: [ANI, FITRI] },
+  );
   say(DEMO_CHAT_STORE, ANI, 2 * HOUR, 'Pelanggan servisan SRV-0412 menanyakan kapan selesai.');
   say(
     DEMO_CHAT_STORE,
@@ -346,6 +362,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     media: [],
     card: null,
     mentions: [],
+    announcement: false,
     replyTo: id(1999),
     sentAt: now - 90 * MIN,
   });
@@ -362,6 +379,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     media: [],
     card: null,
     mentions: [],
+    announcement: false,
     replyTo: null,
     sentAt: now - MIN,
   });
@@ -413,7 +431,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
     renameGroup: () => undefined,
     addMembers: () => undefined,
     removeMember: () => undefined,
-    send(conversationId, body, replyTo = null, media = [], card = null, mentions = []) {
+    send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = next();
       set(
         withChange(state, {
@@ -425,7 +443,8 @@ export function createDemoChatController(initial: ChatState, now: () => number):
           media: [...media],
           card,
           replyTo,
-          mentions: [...mentions],
+          mentions: [...(more.mentions ?? [])],
+          announcement: more.announcement ?? false,
           sentAt: now(),
         }),
       );
@@ -437,6 +456,8 @@ export function createDemoChatController(initial: ChatState, now: () => number):
       set(withChange(state, { changeId: next(), type: 'message.delete', messageId })),
     mute: (conversationId, muted) =>
       set(withChange(state, { changeId: next(), type: 'mute', conversationId, muted })),
+    ack: (messageId) =>
+      set(withChange(state, { changeId: next(), type: 'message.ack', messageId })),
     react: (messageId, emoji) =>
       set(withChange(state, { changeId: next(), type: 'message.react', messageId, emoji })),
     markRead(conversationId) {

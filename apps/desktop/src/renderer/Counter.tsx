@@ -178,6 +178,7 @@ import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
+import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { unreadTotal } from '@bolusi/device/models/chat/view';
@@ -348,6 +349,8 @@ interface CounterProps {
   readonly chatVoices?: Omit<StaffChatVoices, 'load'> | undefined;
   /** Choosing a PDF for the chat and saving a sent one; absent where this window cannot. */
   readonly chatFiles?: StaffChatFiles | undefined;
+  /** Whether the chat's person may announce, where the chat is not this session's (the demo). */
+  readonly chatAnnounces?: boolean | undefined;
   /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
   readonly overview?: OverviewControls | undefined;
   /** This PC's unfinished intake, kept across a lock, a restart or a switch to someone else. */
@@ -430,6 +433,7 @@ function CounterPages({
   chat,
   chatVoices,
   chatFiles,
+  chatAnnounces,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
   // (the core offers no other action on a visit). Its own devices sell, take servisan and keep the
@@ -1411,6 +1415,7 @@ function CounterPages({
           videos={chatVideos}
           files={chatFiles}
           cards={chatCards}
+          canAnnounce={chatAnnounces ?? repair.hasPermission(PLATFORM_PERMISSION.chatAnnounce)}
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage

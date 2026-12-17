@@ -81,6 +81,8 @@ export interface ChatHomeProps {
   readonly videos?: StaffChatVideos | undefined;
   readonly files?: StaffChatFiles | undefined;
   readonly cards?: StaffChatCards | undefined;
+  /** The person may send announcements. */
+  readonly canAnnounce?: boolean | undefined;
   /** A conversation to show now (a tapped notification); a new `nonce` asks again. */
   readonly open?: { readonly conversationId: string; readonly nonce: number } | null | undefined;
   /** Where the place opens (the visual harness); the list otherwise. */
@@ -101,6 +103,7 @@ export function ChatHome({
   files,
   cards,
   open: asked = null,
+  canAnnounce = false,
   initialView = INBOX,
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
@@ -229,6 +232,7 @@ export function ChatHome({
           videos={videos}
           files={files}
           cards={cards}
+          canAnnounce={canAnnounce}
         />
       );
     case 'pick':

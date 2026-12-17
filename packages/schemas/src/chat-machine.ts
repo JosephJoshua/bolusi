@@ -33,6 +33,7 @@ export function chatMessageStage(facts: ChatMessageFacts): ChatMessageStage {
 /** Everything a person can do with a message, in the order a menu lists it. */
 export const CHAT_MESSAGE_STEPS = [
   'retry',
+  'ack',
   'react',
   'reply',
   'copy',
@@ -52,6 +53,8 @@ export interface ChatMessageStepContext {
   readonly age: number;
   /** It is a voice note: said, not written, so it has no text to copy or to change. */
   readonly voice: boolean;
+  /** It is an announcement, which its readers confirm. */
+  readonly announcement?: boolean | undefined;
 }
 
 /**
@@ -66,12 +69,15 @@ export function chatMessageStep(
   if (context.voice && (step === 'copy' || step === 'edit' || step === 'history')) {
     return 'impossible';
   }
+  // Only a reader confirms, and only an announcement.
+  if (step === 'ack' && (context.mine || context.announcement !== true)) return 'impossible';
   switch (stage) {
     case 'note':
       return 'impossible';
     case 'deleted':
       if (!context.mine && (step === 'edit' || step === 'delete')) return 'notAllowed';
       return step === 'edit' ||
+        step === 'ack' ||
         step === 'react' ||
         step === 'reply' ||
         step === 'history' ||
@@ -84,6 +90,7 @@ export function chatMessageStep(
       return step === 'retry' || step === 'copy' || step === 'discard' ? null : 'impossible';
     case 'sent':
       switch (step) {
+        case 'ack':
         case 'react':
         case 'reply':
         case 'copy':

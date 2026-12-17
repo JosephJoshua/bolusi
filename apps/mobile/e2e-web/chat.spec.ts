@@ -579,3 +579,39 @@ test('a person is named with "@": offered above the field, marked in the message
   await page.waitForTimeout(300);
   await shoot(page, 'mention-sent');
 });
+
+test('an announcement is confirmed with a small "Sudah dibaca", and its writer sees who has', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  await page.getByTestId('chat-inbox').first().getByText('Bolusi Sorong').first().click();
+  await expect(page.getByTestId('chat-room').first()).toContainText('Pengumuman');
+  await page.getByTestId('chat-ack').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await shoot(page, 'announcement');
+  await tap(page, 'chat-ack');
+  await expect(page.getByTestId('chat-acked').first()).toBeVisible();
+  await expect(page.getByTestId('chat-ack')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await shoot(page, 'announcement-acked');
+
+  // Someone whose role allows it sends one from the adding sheet.
+  await tap(page, 'chat-composer.attach');
+  await expect(page.getByTestId('chat-announce').first()).toBeVisible();
+  await shoot(page, 'announcement-offer');
+  await tap(page, 'chat-announce');
+  await expect(page.getByTestId('chat-announcing').first()).toBeVisible();
+  await page
+    .getByTestId('chat-composer.field')
+    .first()
+    .fill('Besok toko tutup pukul 17.00 untuk stok opname.');
+  await shoot(page, 'announcement-staged');
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-announcing')).toHaveCount(0);
+  await expect(page.getByTestId('chat-readers').first()).toContainText('2 dari 3 sudah membaca');
+  await page.waitForTimeout(300);
+  await shoot(page, 'announcement-sent');
+  await tap(page, 'chat-readers');
+  await expect(page.getByTestId('chat-readers-waiting').first()).toContainText('Joseph');
+  await shoot(page, 'announcement-readers');
+});

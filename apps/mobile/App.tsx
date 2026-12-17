@@ -187,7 +187,7 @@ import {
   openNotificationSettings,
 } from './src/push/notification-settings.js';
 import type { PushRouteRequest } from './src/push/router.js';
-import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
+import { errorCodeOrUnexpected, PLATFORM_PERMISSION, type PinAttemptRow } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
@@ -3282,6 +3282,9 @@ export default function App(props: AppProps): React.JSX.Element {
                                           videos={chatVideos}
                                           files={chatFiles}
                                           cards={chatCards}
+                                          canAnnounce={props.repair.hasPermission(
+                                            PLATFORM_PERMISSION.chatAnnounce,
+                                          )}
                                         />
                                       </ShellTabsProvider>
                                     </View>

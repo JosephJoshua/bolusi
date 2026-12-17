@@ -15,7 +15,7 @@ import { nodeColumnAead } from '@bolusi/test-support';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
-import { lineActions, namesOf } from '../models/chat/rules.js';
+import { lineAcks, lineActions, namesOf } from '../models/chat/rules.js';
 import { inboxOf, timelineOf, unreadTotal } from '../models/chat/view.js';
 import { fileSize, inboxEntries, voiceLength } from '../models/chat/words.js';
 
@@ -61,6 +61,7 @@ function server() {
     media: ChatMessage['media'] = [],
     card: ChatMessage['card'] = null,
     mentions: string[] = [],
+    announcement = false,
   ): void => {
     seq += 1;
     messages.push({
@@ -74,6 +75,8 @@ function server() {
       event: null,
       reactions: [],
       mentions,
+      announcement,
+      acks: [],
       replyTo: null,
       sentAt: seq,
       editedAt: null,
@@ -111,6 +114,7 @@ function server() {
                 : { kind: change.card.kind, id: change.card.id, title: 'K7Q-0012', storeId: null },
               // The server keeps only the people who are in the conversation.
               change.mentions.filter((userId) => userId === ANI),
+              change.announcement,
             );
             reads.set(change.conversationId, seq);
           }
@@ -128,6 +132,18 @@ function server() {
           ];
           message.changeSeq = seq;
           changed.set(message.conversationId, seq);
+        } else if (change.type === 'message.ack') {
+          const message = messages.find((m) => m.id === change.messageId);
+          if (message === undefined || !message.announcement) {
+            results.push({ changeId: change.changeId, status: 'refused', reason: 'notAllowed' });
+            continue;
+          }
+          if (!message.acks.includes(ME)) {
+            seq += 1;
+            message.acks = [...message.acks, ME];
+            message.changeSeq = seq;
+            changed.set(message.conversationId, seq);
+          }
         } else if (change.type === 'mute') {
           const muted = conversations.get(change.conversationId);
           if (muted !== undefined) muted.muted = change.muted;
@@ -212,7 +228,7 @@ function server() {
   return {
     transport,
     calls,
-    say: (body: string, conversationId = ROOM, mentions: string[] = []) =>
+    say: (body: string, conversationId = ROOM, mentions: string[] = [], announcement = false) =>
       add(
         conversationId,
         ANI,
@@ -221,6 +237,7 @@ function server() {
         [],
         null,
         mentions,
+        announcement,
       ),
     setOnline: (value: boolean) => {
       online = value;
@@ -497,7 +514,7 @@ test('a message carries who it names, and one that names the person counts even 
   const mine = device(s);
   await mine.start();
   s.setOnline(false);
-  mine.send(ROOM, '@Ani tolong cek', null, [], null, [ANI, 'someone-else']);
+  mine.send(ROOM, '@Ani tolong cek', null, [], null, { mentions: [ANI, 'someone-else'] });
   expect(timelineOf(mine.state(), ROOM)[0]?.mentions).toEqual([ANI, 'someone-else']);
   s.setOnline(true);
   await mine.sync();
@@ -514,6 +531,40 @@ test('a message carries who it names, and one that names the person counts even 
   expect(unreadTotal(mine.state())).toBe(1);
   mine.markRead(ROOM);
   expect(unreadTotal(mine.state())).toBe(0);
+});
+
+test('an announcement is confirmed once, at once, and a confirmation the server refuses just goes', async () => {
+  const s = server();
+  s.say('Besok toko buka pukul 08.00', ROOM, [], true);
+  s.say('Baik');
+  const mine = device(s);
+  await mine.start();
+  const [news, plain] = timelineOf(mine.state(), ROOM);
+  expect(news?.announcement).toBe(true);
+  expect(lineAcks(news!, ME)).toBe(true);
+  // An ordinary message is not confirmed, and neither is one's own announcement.
+  expect(lineAcks(plain!, ME)).toBe(false);
+
+  s.setOnline(false);
+  mine.ack(news!.id);
+  mine.ack(news!.id);
+  expect(timelineOf(mine.state(), ROOM)[0]?.acks).toEqual([ME]);
+  expect(lineAcks(timelineOf(mine.state(), ROOM)[0]!, ME)).toBe(false);
+  expect(mine.state().outbox.map((p) => p.change.type)).toEqual(['message.ack']);
+  s.setOnline(true);
+  await mine.sync();
+  expect(mine.state().outbox).toEqual([]);
+  expect(timelineOf(mine.state(), ROOM)[0]?.acks).toEqual([ME]);
+
+  mine.ack(plain!.id);
+  await mine.sync();
+  expect(mine.state().outbox).toEqual([]);
+
+  const sentId = mine.send(ROOM, 'Stok opname hari Sabtu', null, [], null, { announcement: true });
+  await mine.sync();
+  const sent = timelineOf(mine.state(), ROOM).find((line) => line.id === sentId);
+  expect(sent?.announcement).toBe(true);
+  expect(lineAcks(sent!, ME)).toBe(false);
 });
 
 test('the last searches are remembered newest first, once each, on a person’s own phone only', async () => {

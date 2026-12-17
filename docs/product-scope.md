@@ -1613,6 +1613,13 @@ person is told once per chat until they open it, always when a message names the
 and never for a chat they muted unless it names them. Chat notifications have their
 own on/off setting beside the others.
 
+An announcement is a message sent as one from the adding menu, in a store's chat or
+a group, never one to one. Only a role with "Kirim pengumuman di Chat" may send it
+(owners and Manajer by default; the server refuses the rest). Each reader confirms
+it once with a small "Sudah dibaca" under the message; the writer sees how many
+have and opens the list of who has not yet. An announcement always notifies, also
+where the chat is muted.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on

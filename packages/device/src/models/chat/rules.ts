@@ -23,9 +23,10 @@ import type { ChatLine } from './view.js';
 
 /**
  * What a held message offers, in the order the menu shows it. A reaction is not in the menu: it
- * is offered above it, one press each (`lineReacts`).
+ * is offered above it, one press each (`lineReacts`). "Sudah dibaca" is not either: it stands
+ * under the announcement itself (`lineAcks`).
  */
-export type ChatLineAction = Exclude<ChatMessageStep, 'react'>;
+export type ChatLineAction = Exclude<ChatMessageStep, 'react' | 'ack'>;
 
 /** The stage of a line the device holds (schemas chat-machine.ts). */
 export function lineStage(line: ChatLine): ChatMessageStage {
@@ -43,7 +44,7 @@ export function lineActions(line: ChatLine, now: number): readonly ChatLineActio
     edited: line.edited,
     age: now - line.sentAt,
     voice: line.voice !== null,
-  }).filter((step) => step !== 'react');
+  }).filter((step): step is ChatLineAction => step !== 'react' && step !== 'ack');
   // Photos sent with no text leave nothing to copy.
   return line.body.trim() === '' ? steps.filter((step) => step !== 'copy') : steps;
 }
@@ -56,6 +57,20 @@ export function lineReacts(line: ChatLine): boolean {
       edited: line.edited,
       age: 0,
       voice: line.voice !== null,
+    }) === null
+  );
+}
+
+/** Whether the person can still confirm this announcement: a reader who has not yet. */
+export function lineAcks(line: ChatLine, me: string): boolean {
+  return (
+    !line.acks.includes(me) &&
+    chatMessageStep(lineStage(line), 'ack', {
+      mine: line.mine,
+      edited: line.edited,
+      age: 0,
+      voice: line.voice !== null,
+      announcement: line.announcement,
     }) === null
   );
 }

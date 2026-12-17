@@ -798,7 +798,7 @@ export async function sendChatMessage(
       return targets.flatMap((target) =>
         outgoing(
           people.filter((person) => person.userId === target.userId),
-          (r) => composeChat(params.conversationId, target.named, resolveLocale(localeRow(r))),
+          (r) => composeChat(params.conversationId, target.about, resolveLocale(localeRow(r))),
         ),
       );
     });

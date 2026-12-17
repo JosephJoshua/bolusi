@@ -196,6 +196,18 @@ test('a muted chat tells nothing, except to someone the message names', async ()
     data: { category: 'chat', route: 'chat', params: { conversationId: room } },
     title: 'Anda disebut di Chat',
   });
+
+  // An announcement tells everyone, muted or with earlier messages still unread.
+  const announced = await said(room, budi);
+  await h.db
+    .updateTable('chatMessages')
+    .set({ announcement: true })
+    .where('id', '=', announced.messageId)
+    .execute();
+  await tell(budi.tenantId, room, announced.messageId);
+  expect(port.allSent.slice(2).map((m) => m.to)).toEqual(expect.arrayContaining([tAni, tCitra]));
+  expect(port.allSent).toHaveLength(4);
+  expect(port.allSent[2]!.push).toMatchObject({ title: 'Pengumuman baru di Chat' });
 });
 
 test('someone who left, a deleted message and a device nobody is signed in on are told nothing', async () => {

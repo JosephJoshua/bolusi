@@ -549,7 +549,9 @@
       "aiAsk": "Ask AI",
       "aiAskHint": "Questions about the business’s figures, using the AI budget",
       "overview": "Beranda",
-      "overviewHint": "The business’s figures they may read, without AI"
+      "overviewHint": "The business’s figures they may read, without AI",
+      "chatAnnounce": "Send announcements in Chat",
+      "chatAnnounceHint": "A message each reader confirms with “Sudah dibaca”"
     },
     "risky": "Risky"
   },
@@ -1488,6 +1490,21 @@
       "inChatHint": "Type a word to search the messages in this chat.",
       "scope": "Only in {title}",
       "scopeClear": "All chats"
+    },
+    "announce": {
+      "label": "Announcement",
+      "ack": "Mark as read",
+      "acked": "You have read this",
+      "readers": "{read} of {total} have read it",
+      "who": "Who has read it",
+      "read": "Have read it",
+      "waiting": "Not yet",
+      "nobody": "Nobody yet",
+      "everyone": "Everyone has read it",
+      "send": "Send as an announcement",
+      "sendHint": "Each member is asked to press “Sudah dibaca”.",
+      "staged": "Goes out as an announcement",
+      "remove": "Cancel the announcement"
     },
     "mention": {
       "list": "Mention a member",
