@@ -6,6 +6,7 @@
 //   - A store's conversation is read by the people who work at the store now.
 //   - A one-to-one or group conversation is read by its members, and by nobody who left it.
 //   - Nothing is ever removed: an edit or a delete keeps the earlier text (`chat_message_versions`).
+import { foldWord, normalizeText } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 import {
   chatGroupStep,
@@ -32,6 +33,8 @@ import {
   type ChatMessage,
   type ChatPeopleResponse,
   type ChatRefusal,
+  type ChatSearchRequest,
+  type ChatSearchResponse,
   type ChatSyncRequest,
   type ChatSyncResponse,
 } from '@bolusi/schemas';
@@ -558,6 +561,7 @@ async function applyChange(
           )
           .execute();
       }
+      await keepSearchText(db, change.messageId);
       return;
     }
     case 'message.edit':
@@ -628,6 +632,7 @@ async function applyChange(
         .set({ changeSeq: String(seq) })
         .where('id', '=', message.conversationId)
         .execute();
+      await keepSearchText(db, message.id);
       return;
     }
     case 'read': {
@@ -1068,6 +1073,110 @@ export async function syncChat(
 }
 
 /** An older page of a conversation the person may read, newest first. */
+/**
+ * What a message is found by: its words, the name of a file it carries, the number or name of a
+ * record it carries, in lowercase letters and digits. Written again whenever the message changes;
+ * a deleted message is found by nothing.
+ */
+async function keepSearchText(db: TenantDb, messageId: string): Promise<void> {
+  await sql`
+    UPDATE chat_messages m SET search_text = CASE WHEN m.deleted_at IS NOT NULL THEN '' ELSE
+      trim(regexp_replace(lower(
+        m.body
+        || ' ' || coalesce((
+          SELECT string_agg(a.name, ' ') FROM chat_message_media a WHERE a.message_id = m.id
+        ), '')
+        || ' ' || coalesce((SELECT t.ticket_number FROM repair_tickets t WHERE t.id = m.card_id), '')
+        || ' ' || coalesce((SELECT i.name FROM inventory_items i WHERE i.id = m.card_id), '')
+      ), '[^a-z0-9]+', ' ', 'g'))
+    END
+    WHERE m.id = ${messageId}
+  `.execute(db);
+}
+
+/** How alike a typed word and a word of a message must be to count (pg_trgm word similarity). */
+const SEARCH_ALIKE = 0.45;
+
+/**
+ * Everything the person may read that fits the search, newest first. A message fits when each
+ * typed word is in it, whole, as a part, or with a slip (pg_trgm word similarity); the spelling
+ * folds of the shared search (Djoko and Joko) count as the same word. Only conversations the
+ * person is in now are read, deleted messages are found by nobody, and the page of older finds
+ * follows by `before`, so no find is left out.
+ */
+export async function searchChat(
+  db: TenantDb,
+  actor: ChatActor,
+  request: ChatSearchRequest,
+  now: number,
+): Promise<ChatSearchResponse> {
+  const visible = [...(await visibleConversations(db, actor, now)).keys()];
+  const within =
+    request.conversationId === null
+      ? visible
+      : visible.filter((id) => id === request.conversationId);
+  if (within.length === 0) return { messages: [], hasMore: false };
+  const typed = normalizeText(request.text)
+    .split(' ')
+    .filter((word) => word !== '')
+    .slice(0, SEARCH_WORDS_MAX);
+  await sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(SEARCH_ALIKE)}, true)`.execute(
+    db,
+  );
+  let query = db
+    .selectFrom('chatMessages as m')
+    .select(MESSAGE_COLUMNS.map((column) => `m.${column}` as const))
+    .where('m.conversationId', 'in', within)
+    .where('m.deletedAt', 'is', null)
+    .where('m.event', 'is', null);
+  for (const word of typed) {
+    const folded = foldWord(word);
+    const spellings = folded === word ? [word] : [word, folded];
+    query = query.where((eb) =>
+      eb.or(
+        spellings.flatMap((spelling) => [
+          eb('m.searchText', 'like', `%${spelling}%`),
+          // A word of one or two letters has too few trigrams to be alike anything.
+          ...(spelling.length >= 3 ? [sql<boolean>`${spelling} <% ${eb.ref('m.searchText')}`] : []),
+        ]),
+      ),
+    );
+  }
+  if (request.kinds.length > 0) {
+    const media = request.kinds.filter((kind) => kind !== 'card');
+    query = query.where((eb) =>
+      eb.or([
+        ...(request.kinds.includes('card') ? [eb('m.cardKind', 'is not', null)] : []),
+        ...(media.length > 0
+          ? [
+              eb.exists(
+                eb
+                  .selectFrom('chatMessageMedia as a')
+                  .select('a.mediaId')
+                  .whereRef('a.messageId', '=', 'm.id')
+                  .where('a.kind', 'in', media),
+              ),
+            ]
+          : []),
+      ]),
+    );
+  }
+  if (request.before !== null) query = query.where('m.seq', '<', String(request.before));
+  const rows = await query
+    .orderBy('m.seq', 'desc')
+    .limit(request.limit + 1)
+    .execute();
+  const page = rows.slice(0, request.limit);
+  const [media, cards] = await Promise.all([mediaOf(db, page), cardsOf(db, page)]);
+  return {
+    messages: page.map((row) => wireMessage(row, media, cards)),
+    hasMore: rows.length > request.limit,
+  };
+}
+
+/** Words past these change no answer and only cost the database. */
+const SEARCH_WORDS_MAX = 8;
+
 export async function chatHistory(
   db: TenantDb,
   actor: ChatActor,

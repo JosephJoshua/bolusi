@@ -228,6 +228,7 @@ export interface ChatMessages {
   id: string;
   receivedAt: Int8;
   replyTo: string | null;
+  searchText: Generated<string>;
   sentAt: Int8;
   seq: Int8;
   tenantId: string;

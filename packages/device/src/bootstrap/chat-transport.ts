@@ -7,11 +7,14 @@ import {
   zChatHistoryResponse,
   zChatPeopleResponse,
   zChatSyncResponse,
+  zChatSearchResponse,
   zChatVersionsResponse,
   type ChatHistoryResponse,
   type ChatPeopleResponse,
   type ChatSyncRequest,
   type ChatSyncResponse,
+  type ChatSearchAsk,
+  type ChatSearchResponse,
   type ChatVersionsResponse,
 } from '@bolusi/schemas';
 
@@ -40,6 +43,8 @@ export interface ChatTransport {
     limit: number,
   ): Promise<ChatAnswer<ChatHistoryResponse>>;
   versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
+  /** Everything the person may read that fits, from the server's whole history. */
+  search(request: ChatSearchAsk): Promise<ChatAnswer<ChatSearchResponse>>;
   people(): Promise<ChatAnswer<ChatPeopleResponse>>;
 }
 
@@ -104,6 +109,7 @@ export function createChatTransport(
           zChatHistoryResponse,
         ),
       versions: (messageId) => call(`/messages/${messageId}/versions`, zChatVersionsResponse),
+      search: (request) => call('/search', zChatSearchResponse, request),
       people: () => call('/people', zChatPeopleResponse),
     };
   };

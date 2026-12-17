@@ -348,6 +348,36 @@ export const zChatHistoryResponse = z.object({
 });
 export type ChatHistoryResponse = z.infer<typeof zChatHistoryResponse>;
 
+/** What a message may be asked to carry, to be found by it. */
+export const CHAT_SEARCH_KINDS = ['image', 'video', 'audio', 'file', 'card'] as const;
+export type ChatSearchKind = (typeof CHAT_SEARCH_KINDS)[number];
+export const CHAT_SEARCH_TEXT_MAX = 100;
+
+/**
+ * A search of everything the person may read, newest first: the words typed (a slip in a word
+ * still finds it), what the message carries, one conversation or all of them. `before` asks for
+ * the page of older finds, so every find is reached and none is left out.
+ */
+export const zChatSearchRequest = z
+  .strictObject({
+    text: z.string().max(CHAT_SEARCH_TEXT_MAX).default(''),
+    kinds: z.array(z.enum(CHAT_SEARCH_KINDS)).max(CHAT_SEARCH_KINDS.length).default([]),
+    conversationId: zUuid.nullable().default(null),
+    before: z.number().int().min(1).nullable().default(null),
+    limit: z.number().int().min(1).max(CHAT_PAGE_MAX).default(30),
+  })
+  .refine((request) => request.text.trim() !== '' || request.kinds.length > 0);
+export type ChatSearchRequest = z.infer<typeof zChatSearchRequest>;
+/** A search as a screen asks it; what is left out takes its default. */
+export type ChatSearchAsk = z.input<typeof zChatSearchRequest>;
+
+export const zChatSearchResponse = z.object({
+  messages: z.array(zChatMessage),
+  /** Whether older finds remain. */
+  hasMore: z.boolean(),
+});
+export type ChatSearchResponse = z.infer<typeof zChatSearchResponse>;
+
 /** The earlier texts of an edited or deleted message, oldest first. */
 export const zChatVersionsResponse = z.object({
   versions: z.array(z.object({ body: z.string(), replacedAt: zMsEpoch })),

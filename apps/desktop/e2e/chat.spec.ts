@@ -214,6 +214,33 @@ for (const [width, height] of [
 
     // A servisan sent as a card shows what this person may read of it here, and opens it. One is
     // found to send by the same search as everywhere else, and waits over the field first.
+    // One search finds conversations and every message: a slip in a word still finds it, a kind
+    // alone lists everything of that kind, and a find opens its conversation at the message.
+    await page.getByTestId('desktop.chat.search').fill('spekernya');
+    await expect(
+      list.getByText('Speakernya berbunyi seperti ini.', { exact: false }),
+    ).toBeVisible();
+    // The word it was found by is marked, slip and all.
+    await expect(list.locator('strong')).toHaveText('Speakernya');
+    await check(page, `search-typo-${size}`);
+    await page.getByTestId('desktop.chat.search').fill('');
+    await page.getByTestId('desktop.chat.kind.file').click();
+    await expect(list.getByText('Daftar harga LCD Desember.pdf', { exact: false })).toBeVisible();
+    await check(page, `search-files-${size}`);
+    await page.getByTestId('desktop.chat.kind.file').click();
+    await page.getByTestId('desktop.chat.search').fill('masih dua');
+    await page.getByTestId('desktop.chat.find').first().click();
+    await expect(room.getByText('Masih dua. Satu sudah', { exact: false })).toBeVisible();
+    // The found message is brought whole into view, wherever the conversation was.
+    await expect(room.getByText('Masih dua. Satu sudah', { exact: false })).toBeInViewport({
+      ratio: 1,
+    });
+    await check(page, `search-opened-${size}`);
+    await page.getByTestId('desktop.chat.search').fill('zzzqqq');
+    await expect(page.getByTestId('desktop.chat.findNone')).toContainText('Tidak ditemukan');
+    await check(page, `search-none-${size}`);
+    await page.getByTestId('desktop.chat.search').fill('');
+
     // A servisan of another store reads as its number and its store, and opens nothing.
     await list.getByText('Joseph').first().click();
     await expect(room.getByText('M4P-0031')).toBeVisible();

@@ -149,7 +149,7 @@ const CARD_KIND_NAME = {
 } as const satisfies Record<ChatCardKind, string>;
 
 /** What a message says in one line: its text, or what it carries named when it has no text. */
-function saidOf(
+export function saidOf(
   body: string,
   photos: number,
   voice: boolean,

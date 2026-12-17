@@ -1408,7 +1408,7 @@
   },
   "chat": {
     "title": "Chat",
-    "search": "Cari nama atau grup",
+    "search": "Cari pesan atau nama",
     "new": "Chat baru",
     "newGroup": "Grup baru",
     "you": "Anda",
@@ -1464,6 +1464,21 @@
     "discardAsk": {
       "title": "Buang pesan ini?",
       "body": "Pesan yang belum terkirim ini akan hilang."
+    },
+    "find": {
+      "image": "Foto",
+      "video": "Video",
+      "audio": "Pesan suara",
+      "file": "Dokumen",
+      "card": "Servisan dan barang",
+      "names": "Percakapan",
+      "messages": "Pesan",
+      "searching": "Mencari…",
+      "none": "Tidak ditemukan",
+      "noneHint": "Coba kata lain.",
+      "all": "Semua pesan yang cocok sudah ditampilkan ({count}).",
+      "held": "Belum terhubung internet. Yang ditampilkan hanya pesan yang tersimpan di perangkat ini.",
+      "failed": "Pencarian belum berhasil. Coba lagi."
     },
     "newest": "Ke pesan terbaru",
     "quoteOpen": "Lihat pesan yang dibalas",

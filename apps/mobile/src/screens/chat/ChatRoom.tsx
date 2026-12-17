@@ -76,6 +76,8 @@ export interface ChatRoomProps {
   readonly controller: ChatController;
   readonly state: ChatState;
   readonly conversationId: string;
+  /** A message found by a search: brought into view, loading older messages until it is held. */
+  readonly find?: string | undefined;
   readonly now: number;
   readonly offline: boolean;
   readonly onBack: () => void;
@@ -134,6 +136,7 @@ export function ChatRoom({
   controller,
   state,
   conversationId,
+  find,
   now,
   offline,
   onBack,
@@ -279,6 +282,22 @@ export function ChatRoom({
     const timer = setTimeout(() => setFound(null), FOUND_MS);
     return () => clearTimeout(timer);
   }, [found]);
+  // A message found by a search may be older than anything held: the older pages are fetched one
+  // after another until it is here, then it is shown as a pressed quote's message is.
+  const [seeking, setSeeking] = useState(find ?? null);
+  const loadOlder = room.loadOlder;
+  useEffect(() => {
+    if (seeking === null) return;
+    if (entries.some((entry) => entry.kind === 'message' && entry.line.id === seeking)) {
+      setSeeking(null);
+      // After the rows are laid out, so the list knows where the message is.
+      setTimeout(() => jump(seeking), 50);
+    } else if (!hasOlder || room.older === 'offline' || room.older === 'failed') {
+      setSeeking(null);
+    } else if (room.older === 'idle') {
+      loadOlder();
+    }
+  }, [seeking, entries, hasOlder, room.older, loadOlder, jump]);
   // Scrolled up from the newest line: a button brings the person back down.
   const [away, setAway] = useState(false);
   const renderEntry = useCallback(

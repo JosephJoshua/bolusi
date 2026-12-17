@@ -1572,6 +1572,16 @@ A photo sent in a chat rides the media upload like every other photo, and the
 server lets a person open it only while they may read its message: a member of the
 conversation, the message not deleted, the file uploaded by the device that sent it.
 
+Search (Joseph 2026-12-17: fuzzy, covers photos, videos and the rest, and never
+loses a message). One field finds conversations by name and every message the
+person may read. The server searches its whole history, since a device holds only
+the newest messages: each typed word may be part of a word, in either spelling, or
+carry a slip, and a find can also be asked for by what it carries (photo, video,
+voice note, PDF, servisan or barang). File names and record numbers are searched
+too. Finds come newest first, page by page to the end, with the found words in
+bold, and a find opens its conversation at that message. With no connection the
+device searches what it holds and says so.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on

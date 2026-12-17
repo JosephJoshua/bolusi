@@ -10,8 +10,8 @@
 // from SERVER_MODULES, which registers notes (deps.ts), and the pokeHub/rate stores are in-memory.
 // The harness owns NO protocol logic (T-7) — it wires production `createApp`.
 import type { AddressInfo } from 'node:net';
+import { serverPglite } from './server-pglite.js';
 
-import { PGlite } from '@electric-sql/pglite';
 import type { ServerType } from '@hono/node-server';
 import { CamelCasePlugin, Kysely, PGliteDialect, sql } from 'kysely';
 
@@ -276,7 +276,7 @@ export class HarnessServer {
       );
     }
     const productionAuth = options?.productionAuth === true;
-    const pglite = new PGlite();
+    const pglite = serverPglite();
     const db = new Kysely<DB>({
       dialect: new PGliteDialect({ pglite }),
       plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

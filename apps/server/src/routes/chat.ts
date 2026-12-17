@@ -5,10 +5,12 @@ import { Hono } from 'hono';
 
 import {
   zChatHistoryQuery,
+  zChatSearchRequest,
   zChatSyncRequest,
   zUuid,
   type ChatHistoryResponse,
   type ChatPeopleResponse,
+  type ChatSearchResponse,
   type ChatSyncResponse,
   type ChatVersionsResponse,
 } from '@bolusi/schemas';
@@ -18,6 +20,7 @@ import {
   chatHistory,
   chatPeople,
   chatVersions,
+  searchChat,
   syncChat,
   type ChatActor,
 } from '../chat/service.js';
@@ -64,6 +67,15 @@ export function createChatRouter(deps: ServerDeps) {
         ) {
           announceChange(deps, [{ tenantId, storeId: null }]);
         }
+        return c.json(body);
+      }),
+    )
+    .post('/search', zJson(zChatSearchRequest), (c) =>
+      withIdentityErrors(c, async () => {
+        const request = c.req.valid('json');
+        const body: ChatSearchResponse = await withTenant(c, async (db) =>
+          searchChat(db, await actorOf(c, db), request, deps.now()),
+        );
         return c.json(body);
       }),
     )

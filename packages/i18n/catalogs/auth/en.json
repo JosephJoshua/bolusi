@@ -1408,7 +1408,7 @@
   },
   "chat": {
     "title": "Chat",
-    "search": "Search a name or group",
+    "search": "Search messages or names",
     "new": "New chat",
     "newGroup": "New group",
     "you": "You",
@@ -1464,6 +1464,21 @@
     "discardAsk": {
       "title": "Discard this message?",
       "body": "This unsent message will be lost."
+    },
+    "find": {
+      "image": "Photos",
+      "video": "Videos",
+      "audio": "Voice notes",
+      "file": "Documents",
+      "card": "Servisan and items",
+      "names": "Conversations",
+      "messages": "Messages",
+      "searching": "Searching…",
+      "none": "Nothing found",
+      "noneHint": "Try another word.",
+      "all": "Every matching message is shown ({count}).",
+      "held": "No internet yet. Only messages kept on this device are shown.",
+      "failed": "The search did not work. Try again."
     },
     "newest": "Go to the newest message",
     "quoteOpen": "See the answered message",

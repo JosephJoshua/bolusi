@@ -9,6 +9,8 @@ import {
   type ChatAttachment,
   type ChatSentCard,
   type ChatChange,
+  type ChatSearchAsk,
+  type ChatSearchResponse,
   type ChatVersionsResponse,
 } from '@bolusi/schemas';
 
@@ -93,6 +95,8 @@ export interface ChatController {
   loadOlder(conversationId: string): Promise<'loaded' | 'none' | ChatFailure>;
   /** An edited message's earlier texts, read live. */
   versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
+  /** Search the server's whole history, read live: the device holds only the newest messages. */
+  search(request: ChatSearchAsk): Promise<ChatAnswer<ChatSearchResponse>>;
 }
 
 export function createChatController(deps: ChatControllerDeps): ChatController {
@@ -252,5 +256,6 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       return 'loaded';
     },
     versions: (messageId) => deps.transport.versions(messageId),
+    search: (request) => deps.transport.search(request),
   };
 }
