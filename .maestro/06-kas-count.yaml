@@ -22,9 +22,18 @@ tags:
     id: 'money.kas.count'
 - assertVisible:
     id: 'money.count'
-- tapOn:
-    id: 'money.count.counted.field'
-- inputText: '195000'
+# The iOS Simulator number pad can drop the first keystroke right after focus, so type again
+# until the field reads 195.000.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: 'money.count.counted.field'
+      - eraseText: 12
+      - inputText: '195000'
+      - assertVisible:
+          id: 'money.count.counted.field'
+          text: '.*195\.000.*'
 - takeScreenshot:
     path: kas-02-count
 - tapOn:
