@@ -345,6 +345,16 @@ function SaleList({
   const typed = text.trim();
   const settled = useSettledValue(typed);
   const searchText = typed === '' ? '' : settled;
+  const renders = useRef(0);
+  renders.current += 1;
+  const typedChanges = useRef({ last: typed, n: 0 });
+  if (typedChanges.current.last !== typed)
+    typedChanges.current = { last: typed, n: typedChanges.current.n + 1 };
+  const [probe, setProbe] = useState('waiting');
+  useEffect(() => {
+    const timer = setTimeout(() => setProbe('fired'), 500);
+    return () => clearTimeout(timer);
+  }, []);
   const [paging, setPaging] = useState({ key: '', pages: 1 });
   const pages = paging.key === searchText ? paging.pages : 1;
   const [retry, setRetry] = useState(0);
@@ -412,6 +422,12 @@ function SaleList({
       testID={testID}
     >
       {place.sections}
+      <View
+        testID={`${testID}.debug`}
+        accessible
+        accessibilityLabel={`typed=${typed}|settled=${settled}|renders=${renders.current}|typedChanges=${typedChanges.current.n}|probe=${probe}`}
+        style={{ height: 1 }}
+      />
       <View style={styles.tools}>
         <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
         <ListSearchBar
