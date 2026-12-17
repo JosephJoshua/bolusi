@@ -78,6 +78,8 @@ import {
 import { clsx } from 'clsx';
 import {
   Ban,
+  Bell,
+  BellOff,
   Camera,
   Check,
   CheckCheck,
@@ -557,10 +559,20 @@ function InboxRow({
                 entry.unread > 0 ? 'font-bold' : 'font-semibold',
               )}
             />
+            {entry.muted ? (
+              <span
+                className="inline-flex shrink-0 self-center text-text-muted"
+                role="img"
+                aria-label={t('auth.chat.mute.mark')}
+                data-testid={`${TEST_ID}.muted`}
+              >
+                <BellOff size={16} strokeWidth={2.25} aria-hidden />
+              </span>
+            ) : null}
             <span
               className={clsx(
                 'shrink-0 text-small',
-                entry.unread > 0 ? 'font-semibold text-primary' : 'text-text-muted',
+                entry.unread > 0 && !entry.muted ? 'font-semibold text-primary' : 'text-text-muted',
               )}
             >
               {entry.time}
@@ -582,7 +594,10 @@ function InboxRow({
             />
             {entry.unread > 0 ? (
               <span
-                className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-small font-semibold text-white"
+                className={clsx(
+                  'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-small font-semibold',
+                  entry.muted ? 'bg-text-muted text-white' : 'bg-primary text-white',
+                )}
                 aria-label={t('auth.chat.unread', { count: entry.unread })}
                 data-testid={`${TEST_ID}.unread`}
               >
@@ -858,8 +873,18 @@ function Room({
       <header className="flex min-h-14 items-center gap-3 border-b border-border px-6 py-2">
         <ChatFaceMark face={faceOf(conversation, state.userId, title)} name={title} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 className="text-body font-bold text-text">
+          <h2 className="flex items-center gap-2 text-body font-bold text-text">
             <OverflowText text={title} />
+            {conversation.muted ? (
+              <span
+                className="inline-flex shrink-0 text-text-muted"
+                role="img"
+                aria-label={t('auth.chat.mute.mark')}
+                data-testid={`${TEST_ID}.mutedHere`}
+              >
+                <BellOff size={16} strokeWidth={2.25} aria-hidden />
+              </span>
+            ) : null}
           </h2>
           {subtitle === null ? null : (
             <span className="text-small text-text-muted">{subtitle}</span>
@@ -873,6 +898,19 @@ function Room({
           onClick={onSearch}
           data-testid={`${TEST_ID}.searchIn`}
         />
+        <Tooltip
+          label={t(conversation.muted ? 'auth.chat.mute.offNote' : 'auth.chat.mute.note')}
+          side="bottom"
+        >
+          <Button
+            label={t(conversation.muted ? 'auth.chat.mute.off' : 'auth.chat.mute.on')}
+            icon={conversation.muted ? Bell : BellOff}
+            variant="text"
+            size="sm"
+            onClick={() => controller.mute(conversationId, !conversation.muted)}
+            data-testid={`${TEST_ID}.mute`}
+          />
+        </Tooltip>
         {conversation.kind === 'direct' ? null : (
           <Button
             label={

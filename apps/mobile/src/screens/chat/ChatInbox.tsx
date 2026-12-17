@@ -20,7 +20,9 @@ import {
   EmptyState,
   Icon,
   List,
+  ListRow,
   SearchField,
+  Sheet,
   Text,
   TextButton,
   ToggleChip,
@@ -74,6 +76,8 @@ export interface ChatInboxProps {
   /** What the person last searched for, newest first. */
   readonly recent: readonly string[];
   readonly onForget: () => void;
+  /** Mutes a conversation or sounds it again. */
+  readonly onMute: (conversationId: string, muted: boolean) => void;
   /** Searching one conversation only: the screen is that search and nothing else. */
   readonly scope?: { readonly title: string; readonly onBack: () => void } | undefined;
 }
@@ -90,15 +94,19 @@ export function ChatInbox({
   onNew,
   recent,
   onForget,
+  onMute,
   scope,
 }: ChatInboxProps): React.JSX.Element {
   const query = search.text;
   // The recent searches show once the person goes to the field, and stay while nothing is asked.
   const [wantsRecent, setWantsRecent] = useState(scope !== undefined);
   const [forgetting, setForgetting] = useState(false);
+  /** The conversation whose own choices are open (a long press on its row). */
+  const [menuOf, setMenuOf] = useState<string | null>(null);
   const names = useMemo(() => namesOf(state), [state]);
   const entries = useMemo(() => inboxEntries(state, names, now), [state, names, now]);
   const conversations = useMemo(() => conversationsOf(state), [state]);
+  const menu = menuOf === null ? undefined : entries.find((entry) => entry.id === menuOf);
   const shown = useMemo(
     () =>
       scope !== undefined
@@ -297,6 +305,7 @@ export function ChatInbox({
               : faceOf(conversation, state.userId, row.entry.title)
           }
           onOpen={onOpen}
+          onMenu={setMenuOf}
         />
       );
     },
@@ -312,7 +321,33 @@ export function ChatInbox({
       syncChip={scope === undefined ? syncChip : null}
       avatar={scope === undefined ? avatar : null}
       overlay={
-        forgetting ? (
+        menu !== undefined ? (
+          <Sheet
+            title={menu.title}
+            closeLabel={t('core.action.close')}
+            onClose={() => setMenuOf(null)}
+            testID="chat-row-menu"
+          >
+            <View style={styles.menu}>
+              <ListRow
+                primaryText={t(menu.muted ? 'auth.chat.mute.off' : 'auth.chat.mute.on')}
+                secondaryText={t(menu.muted ? 'auth.chat.mute.offNote' : 'auth.chat.mute.note')}
+                leading={
+                  <Icon
+                    name={menu.muted ? 'notifications' : 'muted'}
+                    size={size.iconInline}
+                    color={color.text}
+                  />
+                }
+                onPress={() => {
+                  onMute(menu.id, !menu.muted);
+                  setMenuOf(null);
+                }}
+                testID="chat-row-mute"
+              />
+            </View>
+          </Sheet>
+        ) : forgetting ? (
           <ConfirmSheet
             title={t('auth.chat.find.forgetTitle')}
             message={t('auth.chat.find.forgetBody')}
@@ -457,10 +492,13 @@ const InboxRow = memo(function InboxRow({
   entry,
   face,
   onOpen,
+  onMenu,
 }: {
   readonly entry: ChatInboxEntry;
   readonly face: ReturnType<typeof faceOf>;
   readonly onOpen: (conversationId: string) => void;
+  /** A long press: the conversation's own choices. */
+  readonly onMenu: (conversationId: string) => void;
 }): React.JSX.Element {
   const unread = entry.unread > 0;
   return (
@@ -469,12 +507,14 @@ const InboxRow = memo(function InboxRow({
       accessibilityLabel={[
         entry.title,
         unread ? t('auth.chat.unread', { count: entry.unread }) : null,
+        entry.muted ? t('auth.chat.mute.mark') : null,
         entry.preview,
         entry.time,
       ]
         .filter((part) => part !== null && part !== '')
         .join(', ')}
       onPress={() => onOpen(entry.id)}
+      onLongPress={() => onMenu(entry.id)}
       style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
       testID={`chat-row-${entry.id}`}
     >
@@ -484,8 +524,13 @@ const InboxRow = memo(function InboxRow({
           <ValueText lines={1} style={[styles.title, unread ? styles.titleUnread : null]}>
             {entry.title}
           </ValueText>
+          {entry.muted ? (
+            <Icon name="muted" size={size.iconInline} color={color.textMuted} />
+          ) : null}
           {entry.time === '' ? null : (
-            <Text style={[styles.time, unread ? styles.timeUnread : null]}>{entry.time}</Text>
+            <Text style={[styles.time, unread && !entry.muted ? styles.timeUnread : null]}>
+              {entry.time}
+            </Text>
           )}
         </View>
         {entry.preview === '' && !unread ? null : (
@@ -506,7 +551,14 @@ const InboxRow = memo(function InboxRow({
                 {entry.preview}
               </ValueText>
             </View>
-            {unread ? <CountBadge count={entry.unread} unseen testID="chat-unread" /> : null}
+            {unread ? (
+              <CountBadge
+                count={entry.unread}
+                unseen={!entry.muted}
+                silent={entry.muted}
+                testID="chat-unread"
+              />
+            ) : null}
           </View>
         )}
       </View>
@@ -517,6 +569,7 @@ const InboxRow = memo(function InboxRow({
 const styles = StyleSheet.create({
   search: { paddingBottom: space.sm, gap: space.sm },
   heading: { ...type.caption, fontWeight: '600', color: color.textMuted, paddingTop: space.sm },
+  menu: { marginHorizontal: -space.lg },
   recents: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.sm },
   recentsTitle: { flex: 1, paddingTop: 0 },
   recent: { minHeight: touch.min },

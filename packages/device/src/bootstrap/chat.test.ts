@@ -47,6 +47,7 @@ function server() {
       members: members.map((userId) => ({ userId, admin: false, readSeq: 0 })),
       lastSeq: 0,
       unread: 0,
+      muted: false,
     });
   };
   room(ROOM, 'group', [ME, ANI]);
@@ -122,6 +123,11 @@ function server() {
           ];
           message.changeSeq = seq;
           changed.set(message.conversationId, seq);
+        } else if (change.type === 'mute') {
+          const muted = conversations.get(change.conversationId);
+          if (muted !== undefined) muted.muted = change.muted;
+          seq += 1;
+          changed.set(change.conversationId, seq);
         } else if (change.type === 'direct.open') {
           const id = directConversationId(ME, change.peerId);
           room(id, 'direct', [ME, change.peerId]);
@@ -449,6 +455,32 @@ test('a reaction shows at once, only the last one waiting is sent, and a refused
   await mine.sync();
   expect(mine.state().outbox).toEqual([]);
   expect(timelineOf(mine.state(), ROOM)[0]?.reactions).toEqual([]);
+});
+
+test('a muted chat is marked at once, stays off the unread total, and only the last choice is sent', async () => {
+  const s = server();
+  s.say('LCD sudah datang');
+  const mine = device(s);
+  await mine.start();
+  expect(unreadTotal(mine.state())).toBe(1);
+  s.setOnline(false);
+  mine.mute(ROOM, true);
+  expect(inboxOf(mine.state())[0]?.conversation.muted).toBe(true);
+  expect(inboxOf(mine.state())[0]?.unread).toBe(1);
+  expect(unreadTotal(mine.state())).toBe(0);
+  mine.mute(ROOM, false);
+  mine.mute(ROOM, true);
+  expect(mine.state().outbox.map((p) => p.change.type)).toEqual(['mute']);
+  s.setOnline(true);
+  await mine.sync();
+  expect(s.calls.flatMap((call) => call.changes.filter((c) => c.type === 'mute'))).toHaveLength(1);
+  expect(mine.state().outbox).toEqual([]);
+  expect(inboxOf(mine.state())[0]?.conversation.muted).toBe(true);
+  s.say('Sudah saya cek');
+  await mine.sync();
+  expect(unreadTotal(mine.state())).toBe(0);
+  mine.mute(ROOM, false);
+  expect(unreadTotal(mine.state())).toBe(2);
 });
 
 test('the last searches are remembered newest first, once each, on a person’s own phone only', async () => {

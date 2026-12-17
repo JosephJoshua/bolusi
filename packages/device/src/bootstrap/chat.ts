@@ -90,6 +90,8 @@ export interface ChatController {
   remove(messageId: string): void;
   /** The person's one reaction to a message; null takes it back. */
   react(messageId: string, emoji: ChatReactionEmoji | null): void;
+  /** No notice of new messages here, and none counted on the chat place; the person's own choice. */
+  mute(conversationId: string, muted: boolean): void;
   /** The person has the conversation open and has seen everything in it. */
   markRead(conversationId: string): void;
   /** Send a refused message again as it was. */
@@ -229,6 +231,9 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     remove(messageId) {
       act((changeId) => ({ changeId, type: 'message.delete', messageId }));
+    },
+    mute(conversationId, muted) {
+      act((changeId) => ({ changeId, type: 'mute', conversationId, muted }));
     },
     react(messageId, emoji) {
       act((changeId) => ({ changeId, type: 'message.react', messageId, emoji }));

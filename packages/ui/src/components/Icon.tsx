@@ -81,6 +81,8 @@ export const ICON_GLYPHS = Object.freeze({
   language: 'translate',
   /** Settings: notification rows. */
   notifications: 'bell-outline',
+  /** Chat: a conversation the person muted. */
+  muted: 'bell-off-outline',
   /** Settings: this device's facts. */
   phoneDevice: 'cellphone',
   /** Settings: the store, on the device facts. */

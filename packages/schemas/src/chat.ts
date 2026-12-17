@@ -250,6 +250,13 @@ export const zChatChange = z.discriminatedUnion('type', [
     emoji: z.enum(CHAT_REACTIONS).nullable(),
   }),
   z.strictObject({
+    type: z.literal('mute'),
+    changeId: zUuid,
+    conversationId: zUuid,
+    /** Whether the person wants no notice of new messages here; theirs alone. */
+    muted: z.boolean(),
+  }),
+  z.strictObject({
     type: z.literal('read'),
     changeId: zUuid,
     conversationId: zUuid,
@@ -308,6 +315,8 @@ export const zChatConversation = z.object({
   lastSeq: z.number().int(),
   /** Messages by others the asking person has not seen. */
   unread: z.number().int(),
+  /** The asking person muted it: it is not counted on the chat place and sends no notice. */
+  muted: z.boolean().default(false),
 });
 export type ChatConversation = z.infer<typeof zChatConversation>;
 

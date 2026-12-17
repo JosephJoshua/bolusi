@@ -49,7 +49,7 @@ export function conversationTitle(
 export function conversationSubtitle(conversation: ChatConversation): string | null {
   if (conversation.kind === 'direct') return null;
   const count = t('auth.chat.members', { count: conversation.members.length });
-  return conversation.kind === 'store' ? `${t('auth.chat.storeKind')} · ${count}` : count;
+  return conversation.kind === 'store' ? `${t('auth.chat.storeKind')} ·\u00a0${count}` : count;
 }
 
 /** A line the app wrote itself: "Budi menambahkan Ani, Citra". */
@@ -198,6 +198,8 @@ export interface ChatInboxEntry {
   /** "14.30", "Kemarin", "12/12/2026"; empty for a conversation nobody wrote in yet. */
   readonly time: string;
   readonly unread: number;
+  /** The person muted it. */
+  readonly muted: boolean;
 }
 
 export function inboxEntries(
@@ -230,6 +232,7 @@ export function inboxEntries(
       tick: last?.tick ?? null,
       time: last === null ? '' : listTime(last.sentAt, now),
       unread,
+      muted: conversation.muted,
     };
   });
 }

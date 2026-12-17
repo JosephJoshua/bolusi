@@ -1594,6 +1594,11 @@ the same one again takes it back. It shows under the message with a count, the
 person's own marked, and who gave what is listed. Given with no connection it shows
 at once and only the last one waiting is sent. A deleted message takes and shows none.
 
+A person mutes a conversation for themselves (a long press on its row or its info on
+the phone, its header on the PC). The server keeps the choice, so it follows the
+person to every device. A muted conversation is marked in the list, keeps its own
+unread count in grey, and is left out of the count on the Chat place.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on

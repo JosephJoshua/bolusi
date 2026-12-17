@@ -1489,6 +1489,14 @@
       "scope": "Only in {title}",
       "scopeClear": "All chats"
     },
+    "mute": {
+      "on": "Mute",
+      "off": "Unmute",
+      "mark": "Muted",
+      "switch": "Mute this chat",
+      "note": "New messages still arrive, but without a notification.",
+      "offNote": "This chat is muted."
+    },
     "reaction": {
       "pick": "React",
       "give": "React with {emoji}",

@@ -106,6 +106,7 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
         })),
         lastSeq: 0,
         unread: 0,
+        muted: false,
       });
     } else if (change.type === 'group.create' && !all.has(change.conversationId)) {
       all.set(change.conversationId, {
@@ -119,7 +120,16 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
         ),
         lastSeq: 0,
         unread: 0,
+        muted: false,
       });
+    }
+  }
+  // What the person just chose here stands until the server answers.
+  for (const { change, refused } of state.outbox) {
+    if (refused !== null || change.type !== 'mute') continue;
+    const conversation = all.get(change.conversationId);
+    if (conversation !== undefined && conversation.muted !== change.muted) {
+      all.set(change.conversationId, { ...conversation, muted: change.muted });
     }
   }
   return all;
@@ -263,7 +273,10 @@ export function inboxOf(state: ChatState): readonly ChatInboxRow[] {
   return rows.sort((a, b) => b.at - a.at || a.conversation.id.localeCompare(b.conversation.id));
 }
 
-/** Every unread message across the person's conversations, for the badge on the chat place. */
+/**
+ * Every unread message across the conversations the person has not muted, for the badge on the
+ * chat place. A muted conversation still shows its own count in the list.
+ */
 export function unreadTotal(state: ChatState): number {
-  return inboxOf(state).reduce((sum, row) => sum + row.unread, 0);
+  return inboxOf(state).reduce((sum, row) => sum + (row.conversation.muted ? 0 : row.unread), 0);
 }

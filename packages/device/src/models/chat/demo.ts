@@ -289,6 +289,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       members,
       lastSeq: held[held.length - 1]?.seq ?? 0,
       unread: 0,
+      muted: false,
       ...more,
     };
   };
@@ -423,6 +424,8 @@ export function createDemoChatController(initial: ChatState, now: () => number):
       set(withChange(state, { changeId: next(), type: 'message.edit', messageId, body })),
     remove: (messageId) =>
       set(withChange(state, { changeId: next(), type: 'message.delete', messageId })),
+    mute: (conversationId, muted) =>
+      set(withChange(state, { changeId: next(), type: 'mute', conversationId, muted })),
     react: (messageId, emoji) =>
       set(withChange(state, { changeId: next(), type: 'message.react', messageId, emoji })),
     markRead(conversationId) {

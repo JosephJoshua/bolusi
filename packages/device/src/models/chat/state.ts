@@ -111,15 +111,20 @@ export function missesPeople(state: ChatState): boolean {
 
 /** The person did something: it waits in the outbox until the server answers. */
 export function withChange(state: ChatState, change: ChatChange): ChatState {
-  // A reaction replaces the person's earlier one to the same message that still waits: only the
-  // last one counts.
+  // A reaction replaces the person's earlier one to the same message that still waits, and a
+  // choice to mute their earlier one for the same conversation: only the last one counts.
   const outbox =
     change.type === 'message.react'
       ? state.outbox.filter(
           (item) =>
             item.change.type !== 'message.react' || item.change.messageId !== change.messageId,
         )
-      : state.outbox;
+      : change.type === 'mute'
+        ? state.outbox.filter(
+            (item) =>
+              item.change.type !== 'mute' || item.change.conversationId !== change.conversationId,
+          )
+        : state.outbox;
   return { ...state, outbox: [...outbox, { change, refused: null }] };
 }
 
@@ -189,8 +194,13 @@ export function withSyncResponse(
   for (const item of state.outbox) {
     const answer = sent.has(item.change.changeId) ? result.get(item.change.changeId) : undefined;
     if (answer === undefined) outbox.push(item);
-    // A refused reaction (the message was deleted meanwhile) needs nobody's attention: it goes.
-    else if (answer.status === 'refused' && item.change.type !== 'message.react') {
+    // A refused reaction (the message was deleted meanwhile) or mute (the person left the
+    // conversation) needs nobody's attention: it goes.
+    else if (
+      answer.status === 'refused' &&
+      item.change.type !== 'message.react' &&
+      item.change.type !== 'mute'
+    ) {
       outbox.push({ change: item.change, refused: answer.reason ?? 'notAllowed' });
     }
   }

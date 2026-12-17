@@ -717,6 +717,36 @@ async function applyChange(
         .execute();
       return;
     }
+    case 'mute': {
+      const conversation = await mustRead(db, actor, change.conversationId);
+      const was = await db
+        .selectFrom('chatMutes')
+        .select('userId')
+        .where('conversationId', '=', conversation.id)
+        .where('userId', '=', actor.userId)
+        .executeTakeFirst();
+      if ((was !== undefined) === change.muted) return;
+      if (change.muted) {
+        await db
+          .insertInto('chatMutes')
+          .values({
+            conversationId: conversation.id,
+            userId: actor.userId,
+            tenantId: actor.tenantId,
+            mutedAt: String(now),
+          })
+          .execute();
+      } else {
+        await db
+          .deleteFrom('chatMutes')
+          .where('conversationId', '=', conversation.id)
+          .where('userId', '=', actor.userId)
+          .execute();
+      }
+      // The person's other devices hear of it with the conversation.
+      await touch(db, actor, conversation.id);
+      return;
+    }
     case 'read': {
       const conversation = await mustRead(db, actor, change.conversationId);
       const through = Math.min(change.throughSeq, conversation.lastSeq);
@@ -1109,7 +1139,7 @@ async function wireConversations(
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
   const storeIds = rows.flatMap((row) => (row.storeId === null ? [] : [row.storeId]));
-  const [members, staff, reads, unread] = await Promise.all([
+  const [members, staff, reads, unread, mutes] = await Promise.all([
     db
       .selectFrom('chatMembers')
       .select(['conversationId', 'userId', 'admin'])
@@ -1147,7 +1177,14 @@ async function wireConversations(
       .where((eb) => eb('m.seq', '>', eb.fn.coalesce('r.readSeq', sql<string>`0`)))
       .groupBy('m.conversationId')
       .execute(),
+    db
+      .selectFrom('chatMutes')
+      .select('conversationId')
+      .where('conversationId', 'in', ids)
+      .where('userId', '=', actor.userId)
+      .execute(),
   ]);
+  const muted = new Set(mutes.map((row) => row.conversationId));
   const readOf = new Map(
     reads.map((row) => [`${row.conversationId}:${row.userId}`, Number(row.readSeq)]),
   );
@@ -1173,6 +1210,7 @@ async function wireConversations(
       })),
       lastSeq: row.lastSeq,
       unread: unreadOf.get(row.id) ?? 0,
+      muted: muted.has(row.id),
     };
   });
 }
