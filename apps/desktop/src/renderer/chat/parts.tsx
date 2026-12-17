@@ -27,13 +27,19 @@ import {
   ChevronRight,
   Download,
   FileText,
+  Lock,
   Package,
   Pause,
   Play,
+  ReceiptText,
+  ShoppingBag,
   Store,
+  Truck,
+  User,
   Users,
   Video,
   Wrench,
+  type LucideIcon,
 } from 'lucide-react';
 
 const photoLabels = (): PhotoLabels => ({
@@ -252,7 +258,15 @@ export function MessageFile({
   );
 }
 
-const CARD_ICON = { 'repair.ticket': Wrench, 'inventory.item': Package } as const;
+/** A record is pictured as its place in the app is. */
+export const CARD_ICON: Record<ChatCard['kind'], LucideIcon> = {
+  'repair.ticket': Wrench,
+  'inventory.item': Package,
+  'repair.customer': User,
+  'sales.sale': ShoppingBag,
+  'purchasing.bill': ReceiptText,
+  'inventory.transfer': Truck,
+};
 
 /**
  * A record sent as a card: what it is, its number or name, and under it what the person here may
@@ -289,16 +303,27 @@ export function MessageCard({
           </span>
         ))}
         {shown.press !== undefined || place === null ? null : (
-          <span className="text-small break-words text-text">{place}</span>
+          <span className="flex items-center gap-1.5 text-small break-words text-text-muted">
+            <Store size={14} aria-hidden className="shrink-0" />
+            {place}
+          </span>
         )}
       </span>
-      {shown.press === undefined ? null : (
+      {shown.press !== undefined ? (
         <ChevronRight size={16} aria-hidden className="shrink-0 text-primary" />
+      ) : cards === undefined ? null : (
+        // Nothing more of it is this person's to read here: it does not open, and says so.
+        <Lock
+          size={14}
+          role="img"
+          aria-label={t('auth.chat.card.closed')}
+          className="shrink-0 text-text-muted"
+        />
       )}
     </>
   );
   const frame =
-    'mb-1 flex w-full max-w-md min-w-60 items-center gap-3 rounded-md border border-border bg-surface px-3 py-2';
+    'mb-1 flex w-72 max-w-full items-center gap-3 rounded-md border border-border bg-surface px-3 py-2';
   return shown.press === undefined ? (
     <span className={frame} data-testid={testId}>
       {inside}

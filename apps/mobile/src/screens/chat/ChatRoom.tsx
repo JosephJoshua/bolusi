@@ -111,7 +111,7 @@ const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: IconName; label: () => 
   file: { icon: 'photos', label: () => t('auth.chat.photo.gallery') },
   video: { icon: 'video', label: () => t('auth.chat.video.record') },
   pdf: { icon: 'document', label: () => t('auth.chat.file.pick') },
-  card: { icon: 'repair', label: () => t('auth.chat.card.pick') },
+  card: { icon: 'list', label: () => t('auth.chat.card.pick') },
 };
 
 const ACTION_ICON: Record<ChatLineAction, IconName> = {

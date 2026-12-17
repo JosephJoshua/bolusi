@@ -174,6 +174,8 @@ export {
   type StaffChatPhotoSource,
   type StaffChatPhotos,
   type StaffChatKeptVoice,
+  staffChatCardsOf,
+  type StaffChatCardPlace,
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatFileStage,

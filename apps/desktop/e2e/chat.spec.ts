@@ -247,11 +247,17 @@ for (const [width, height] of [
     await expect(room.getByText('Bolusi Manokwari')).toBeVisible();
     await expect(room.getByRole('button', { name: /Buka Servisan M4P-0031/ })).toHaveCount(0);
     await check(page, `card-readonly-${size}`);
+    // A Kiriman and a supplier's bill from the Gudang read the same way: what it is, its number,
+    // and where it is kept, for someone this PC holds nothing more for.
+    await list.getByText('Dewi Lestari').click();
+    await expect(room.getByText('KR-GJ-0045')).toBeVisible();
+    await expect(room.getByText('TG-GJ-0018')).toBeVisible();
+    await check(page, `card-kinds-${size}`);
     await list.getByText('Ani Wijayanti').click();
     const card = room.getByRole('button', { name: /Buka Servisan K7Q-0012/ });
     await expect(card).toContainText('Yohanis Wenda');
     await page.getByTestId('desktop.chat.photo.add').click();
-    await page.getByRole('menuitem', { name: 'Pilih servisan atau barang' }).click();
+    await page.getByRole('menuitem', { name: 'Pilih data toko' }).click();
     await page.getByTestId('everywhere.field').fill('IC power');
     await expect(page.getByTestId('everywhere.group.inventory.items')).toBeVisible();
     await check(page, `card-pick-${size}`);

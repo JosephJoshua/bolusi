@@ -93,6 +93,24 @@ export const DEMO_CHAT_CARDS = {
     title: 'IC power Redmi Note 12',
     storeId: null,
   },
+  /** A customer: every reader gets only whose store's it is; the name is the reader's own read. */
+  customer: { kind: 'repair.customer', id: 'cust-demo-yance', title: '', storeId: SORONG },
+  /** Another store's customer: nobody here reads the name. */
+  customerElsewhere: {
+    kind: 'repair.customer',
+    id: 'cust-demo-elsewhere',
+    title: '',
+    storeId: MANOKWARI,
+  },
+  sale: { kind: 'sales.sale', id: 'sale-demo-0231', title: 'J-SRG-0231', storeId: SORONG },
+  /** A supplier's bill, which a technician does not read: the number and the store, no more. */
+  bill: { kind: 'purchasing.bill', id: 'bill-demo-0018', title: 'TG-GJ-0018', storeId: GUDANG },
+  transfer: {
+    kind: 'inventory.transfer',
+    id: 'transfer-demo-0045',
+    title: 'KR-GJ-0045',
+    storeId: GUDANG,
+  },
 } as const satisfies Record<string, ChatCard>;
 
 export function demoChatState(now: number, size: 'some' | 'none' = 'some'): ChatState {
@@ -178,6 +196,13 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
 
   say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.');
   say(direct3, DEMO_CHAT_ME, 27 * HOUR, 'Baik, terima kasih.');
+  say(direct3, DEWI, 27 * HOUR - 20 * MIN, 'Ini kirimannya.', { card: DEMO_CHAT_CARDS.transfer });
+  say(direct3, DEWI, 27 * HOUR - 25 * MIN, 'Pelanggan Manokwari ini menunggu barang yang sama.', {
+    card: DEMO_CHAT_CARDS.customerElsewhere,
+  });
+  say(direct3, DEWI, 27 * HOUR - 30 * MIN, 'Tagihannya sudah masuk ke Pak Joseph.', {
+    card: DEMO_CHAT_CARDS.bill,
+  });
   say(direct3, DEWI, 26 * HOUR, '', { card: DEMO_CHAT_CARDS.item });
 
   say(direct2, JOSEPH, 5 * HOUR, 'Budi, servisan iPhone 13 milik Pak Yance tolong didahulukan.');
@@ -211,6 +236,12 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       editedAt: now - 2 * HOUR + 5 * MIN,
     },
   );
+  say(DEMO_CHAT_STORE, ANI, 60 * MIN, 'Pelanggan ini minta dikabari kalau LCD sudah datang.', {
+    card: DEMO_CHAT_CARDS.customer,
+  });
+  say(DEMO_CHAT_STORE, FITRI, 55 * MIN, 'Mohon cetak ulang notanya.', {
+    card: DEMO_CHAT_CARDS.sale,
+  });
   say(DEMO_CHAT_STORE, FITRI, 40 * MIN, 'Baterai Samsung A12 habis, tolong masuk daftar belanja.');
   say(DEMO_CHAT_STORE, ANI, 12 * MIN, 'Sudah saya catat di Belanja.');
 

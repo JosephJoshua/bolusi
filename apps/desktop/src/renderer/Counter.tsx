@@ -49,19 +49,27 @@ import {
   startedByOther,
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
-import { salesSearchSources } from '@bolusi/modules/sales/desktop';
+import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/desktop';
 import {
   ITEM_RECORD_KIND,
+  TRANSFER_RECORD_KIND,
   inventorySearchSources,
   itemCardHit,
+  transferCardHit,
+  transferCardSources,
 } from '@bolusi/modules/inventory/desktop';
 import {
+  BILL_RECORD_KIND,
+  billCardHit,
+  billCardSources,
   ORDER_RECORD_KIND,
   purchasingSearchSources,
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/desktop';
 import {
   CUSTOMER_RECORD_KIND,
+  customerCardHit,
+  customerSearchSources,
   repairSearchSources,
   ticketCardHit,
 } from '@bolusi/modules/repair/desktop';
@@ -77,6 +85,7 @@ import {
   type StoreVisits,
   type TableViewStore,
   type VisitStore,
+  staffChatCardsOf,
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
@@ -90,7 +99,7 @@ import {
   tp,
   type BelanjaTab,
 } from '@bolusi/modules/purchasing/desktop';
-import { buysParts, linesInPieces, type OrderDraft } from '@bolusi/modules/purchasing';
+import { buysParts, linesInPieces, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
   IntakePage,
@@ -224,6 +233,8 @@ type Page =
       readonly supplierId?: string | undefined;
       /** A return to a supplier opened on Retur (from an item's history). */
       readonly returnId?: string | undefined;
+      /** A supplier's bill opened on Tagihan (a card in the chat). */
+      readonly billId?: string | undefined;
       /** A new order Tanya AI filled in, with when it was asked, so each opens afresh. */
       readonly newOrder?: { readonly nonce: number; readonly draft: OrderDraft } | undefined;
       /** "Pesan semua" on Perlu dipesan, with when it was asked, so each opens afresh. */
@@ -960,40 +971,85 @@ function CounterPages({
     else if (hit.kind === SUPPLIER_RECORD_KIND) {
       setOrdersFilter('suppliers');
       go({ kind: 'purchasing', supplierId: hit.id });
+    } else if (hit.kind === BILL_RECORD_KIND) {
+      setOrdersFilter('bills');
+      go({ kind: 'purchasing', billId: hit.id });
+    } else if (hit.kind === TRANSFER_RECORD_KIND) {
+      if (transfersFilter === 'requests') setTransfersFilter('all');
+      go({ kind: 'transfers', transferId: hit.id });
     }
   };
-  // Cards in the chat: a servisan or an item found by the same search, read for the person here
-  // by the reads their own places use, and opened where it lives.
+  // Cards in the chat: a record of each place this person has here, found by that place's own
+  // search, read by its own read, and opened where it lives.
   const openHitRef = useRef(openHit);
   openHitRef.current = openHit;
   const cardInventory = showsParts ? inventory : undefined;
+  const cardSales = showsSalesRecords ? sales : null;
+  const cardTransfers = showsTransfers ? cardInventory : undefined;
+  const cardBills =
+    showsPurchasing && purchasing !== undefined && opensBills(purchasing) ? purchasing : undefined;
   const chatCards = useMemo<StaffChatCards>(
-    () => ({
-      sources: [
-        ...(showsRepair ? repairSearchSources(repair, { customers: false }) : []),
-        ...(cardInventory === undefined ? [] : inventorySearchSources(cardInventory)),
-      ],
-      lookup: (card) => {
-        const found =
-          card.kind === REPAIR_DOCUMENT_KIND
-            ? showsRepair
-              ? ticketCardHit(repair, card.id)
-              : null
-            : cardInventory === undefined
-              ? null
-              : itemCardHit(cardInventory, card.id);
-        // A read that is refused or fails leaves the card with what everyone sees.
-        return found === null ? Promise.resolve(null) : found.catch(() => null);
-      },
-      opener: {
-        kinds: [
-          ...(showsRepair ? [REPAIR_DOCUMENT_KIND] : []),
-          ...(cardInventory === undefined ? [] : [ITEM_RECORD_KIND]),
+    () =>
+      staffChatCardsOf(
+        [
+          ...(showsRepair
+            ? [
+                {
+                  kind: REPAIR_DOCUMENT_KIND,
+                  sources: repairSearchSources(repair, { customers: false }),
+                  lookup: (id: string) => ticketCardHit(repair, id),
+                },
+              ]
+            : []),
+          ...(cardInventory === undefined
+            ? []
+            : [
+                {
+                  kind: ITEM_RECORD_KIND,
+                  sources: inventorySearchSources(cardInventory),
+                  lookup: (id: string) => itemCardHit(cardInventory, id),
+                },
+              ]),
+          ...(showsSalesRecords
+            ? [
+                {
+                  kind: CUSTOMER_RECORD_KIND,
+                  sources: customerSearchSources(repair),
+                  lookup: (id: string) => customerCardHit(repair, id),
+                },
+              ]
+            : []),
+          ...(cardSales === null
+            ? []
+            : [
+                {
+                  kind: SALES_DOCUMENT_KIND,
+                  sources: salesCardSources(cardSales),
+                  lookup: (id: string) => saleCardHit(cardSales, id),
+                },
+              ]),
+          ...(cardBills === undefined
+            ? []
+            : [
+                {
+                  kind: BILL_RECORD_KIND,
+                  sources: billCardSources(cardBills),
+                  lookup: (id: string) => billCardHit(cardBills, id),
+                },
+              ]),
+          ...(cardTransfers === undefined
+            ? []
+            : [
+                {
+                  kind: TRANSFER_RECORD_KIND,
+                  sources: transferCardSources(cardTransfers),
+                  lookup: (id: string) => transferCardHit(cardTransfers, id),
+                },
+              ]),
         ],
-        open: (record) => openHitRef.current({ ...record, title: '', detail: null }),
-      },
-    }),
-    [repair, cardInventory, showsRepair],
+        (record) => openHitRef.current({ ...record, title: '', detail: null }),
+      ),
+    [repair, cardInventory, cardSales, cardBills, cardTransfers, showsRepair, showsSalesRecords],
   );
   // Whoever buys reads the deliveries and returns an item's history names.
   const buysHere = showsPurchasing && purchasing !== undefined && buysParts(purchasing);
@@ -1496,11 +1552,13 @@ function CounterPages({
                 page.orderId ??
                 page.supplierId ??
                 page.returnId ??
+                page.billId ??
                 String(page.newOrder?.nonce ?? page.restock ?? '')
               }
               restock={page.restock !== undefined}
               openOrderId={page.orderId}
               openReturnId={page.returnId}
+              openBillId={page.billId}
               openSupplierId={page.supplierId}
               newOrder={page.newOrder?.draft}
               filter={ordersFilter}

@@ -94,9 +94,8 @@ import {
   Users,
   Video,
   WifiOff,
-  Package,
   SearchX,
-  Wrench,
+  ClipboardList,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -104,6 +103,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { GroupInfoDialog, PeopleDialog, VersionsDialog, type PeopleStep } from './ChatDialogs.js';
 import {
+  CARD_ICON,
   ChatFaceMark,
   MessageCard,
   MessageFile,
@@ -510,13 +510,7 @@ const FIND_ICON: Record<ChatSearchKind, LucideIcon> = {
   video: Video,
   audio: Mic,
   file: FileText,
-  card: Wrench,
-};
-
-/** A record is pictured as its place in the app is. */
-const RECORD_ICON: Record<ChatCardKind, LucideIcon> = {
-  'repair.ticket': Wrench,
-  'inventory.item': Package,
+  card: ClipboardList,
 };
 
 /** A found message in the list: where it is, who wrote it, what it says, and when. */
@@ -536,7 +530,7 @@ function FindRow({
       ? null
       : find.record === null
         ? FIND_ICON[find.carries]
-        : RECORD_ICON[find.record];
+        : CARD_ICON[find.record];
   const line = find.author === null ? find.said : `${find.author}: ${find.said}`;
   return (
     <li>
@@ -1098,7 +1092,7 @@ const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: LucideIcon; label: () =
   file: { icon: ImagePlus, label: () => t('auth.chat.photo.computer') },
   video: { icon: Video, label: () => t('auth.chat.video.record') },
   pdf: { icon: FileText, label: () => t('auth.chat.file.pick') },
-  card: { icon: Wrench, label: () => t('auth.chat.card.pick') },
+  card: { icon: ClipboardList, label: () => t('auth.chat.card.pick') },
 };
 
 const VOICE_PROBLEM = {

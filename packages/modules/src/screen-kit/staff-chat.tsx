@@ -14,6 +14,7 @@ import {
   VOICE_NOTE_MAX_SECONDS,
   type ChatAttachment,
   type ChatCard,
+  type ChatCardKind,
   type ChatCardRef,
   type ChatSentCard,
   type ChatPhoto,
@@ -108,6 +109,35 @@ export interface StaffChatCards {
   readonly lookup: (card: ChatCardRef) => Promise<SearchHit | null>;
   /** Opens a card's record where it lives; absent where nothing opens from the chat. */
   readonly opener?: RecordOpener | undefined;
+}
+
+/** One kind of record a place gives the chat: where it is found, and how it reads here. */
+export interface StaffChatCardPlace {
+  readonly kind: ChatCardKind;
+  readonly sources: readonly SearchSource[];
+  /** The record as the person here may read it; null or a refusal where they may not. */
+  readonly lookup: (id: string) => Promise<SearchHit | null>;
+}
+
+/**
+ * The chat's cards from the places this person has on this device: found by each place's own
+ * search, read by its own read (a refused or failed read leaves the card with what everyone
+ * sees), and opened where the record lives.
+ */
+export function staffChatCardsOf(
+  places: readonly StaffChatCardPlace[],
+  open: RecordOpener['open'],
+): StaffChatCards {
+  const byKind = new Map(places.map((place) => [place.kind, place]));
+  return {
+    sources: places.flatMap((place) => place.sources),
+    lookup: (card) =>
+      byKind
+        .get(card.kind)
+        ?.lookup(card.id)
+        .catch(() => null) ?? Promise.resolve(null),
+    opener: { kinds: places.map((place) => place.kind), open },
+  };
 }
 
 /** What is sent for something found, where the chat carries its kind as a card. */

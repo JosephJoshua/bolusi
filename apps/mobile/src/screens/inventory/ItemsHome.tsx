@@ -58,6 +58,8 @@ export type ItemsOpenTarget =
       readonly supplierId?: string | undefined;
       /** One return to a supplier (an item's stock history). */
       readonly returnId?: string | undefined;
+      /** One supplier's bill (a card in the chat). */
+      readonly billId?: string | undefined;
     }
   | { readonly section: 'opname'; readonly show: OpnameShow }
   | {
@@ -201,6 +203,13 @@ export function ItemsHome({
         : null,
     [open],
   );
+  const showBill = useMemo(
+    () =>
+      open !== null && open.target.section === 'orders' && open.target.billId !== undefined
+        ? { nonce: open.nonce, target: open.target.billId }
+        : null,
+    [open],
+  );
   const showTransfer = useMemo(
     () =>
       open !== null && open.target.section === 'transfers' && open.target.transferId !== undefined
@@ -308,6 +317,7 @@ export function ItemsHome({
               showNewOrder={showNewOrder}
               showSupplier={showSupplier}
               showReturn={showReturn}
+              showBill={showBill}
               showRestock={restock}
               openRecord={openRecord}
             />

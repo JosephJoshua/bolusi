@@ -649,7 +649,8 @@
   },
   "everywhere": {
     "suppliers": "Supplier",
-    "orders": "Pesanan"
+    "orders": "Pesanan",
+    "bills": "Tagihan supplier"
   },
   "claim": {
     "empty": "Tidak ada barang yang siap diklaim.",

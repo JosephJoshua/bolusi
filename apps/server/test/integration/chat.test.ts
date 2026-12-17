@@ -931,6 +931,161 @@ test('an owner in a browser, with no device to upload from, sends text only', as
   expect(statuses(sent)).toEqual(['ok', 'notAllowed', 'ok']);
 });
 
+test('a customer, a sale, a bill and a Kiriman go as cards from those who may read them', async () => {
+  const { p, storeA, storeB, deviceA, budi, citra } = await setup();
+  const [customerId, saleId, billId, transferId] = [id(), id(), id(), id()];
+  await h.idb.db
+    .insertInto('repairCustomers')
+    .values({
+      id: customerId,
+      tenantId: p.tenantId,
+      storeId: storeB,
+      name: 'Yance Wanggai',
+      phone: null,
+      createdAt: 1n,
+      createdBy: citra.userId,
+      updatedAt: 1n,
+      updatedBy: citra.userId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('salesSales')
+    .values({
+      id: saleId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleNumber: 'J-A1-0007',
+      customerId: null,
+      categoryId: id(),
+      total: 50_000n,
+      pieces: 1,
+      soldBy: budi.userId,
+      soldAt: 1n,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingBills')
+    .values({
+      id: billId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      billNumber: 'TG-A1-0003',
+      supplierId: id(),
+      billedOn: 1n,
+      charges: 0n,
+      status: 'open',
+      createdBy: p.ownerUserId,
+      createdAt: 1n,
+      updatedBy: p.ownerUserId,
+      updatedAt: 1n,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryTransfers')
+    .values({
+      id: transferId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      toStoreId: storeB,
+      transferNumber: 'KR-B9-4471',
+      sentBy: budi.userId,
+      sentAt: 1n,
+    })
+    .execute();
+  const kasirId = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Kiki',
+    storeIds: [storeA],
+    roleKeys: ['cashier'],
+  });
+  const kasir: Seat = {
+    userId: kasirId,
+    token: deviceA.token,
+    headers: await asPerson(h, deviceA.token, kasirId),
+  };
+  const owner: Seat = {
+    userId: p.ownerUserId,
+    token: await seedControlSession(h, { tenantId: p.tenantId, userId: p.ownerUserId }),
+    headers: {},
+  };
+  const card = (room: string, messageId: string, kind: ChatSentCard['kind'], recordId: string) =>
+    send(room, '', messageId, [], { kind, id: recordId, title: 'apa saja' });
+
+  // A customer is a store's: its own staff send it, another store's do not. A Kiriman is read at
+  // the store it left and the store it goes to.
+  const room = directConversationId(budi.userId, citra.userId);
+  const [customer, transfer] = [id(), id()];
+  expect(
+    statuses(
+      await sync(budi, [
+        { type: 'direct.open', peerId: citra.userId },
+        card(room, id(), 'repair.customer', customerId),
+        card(room, id(), 'inventory.transfer', transferId),
+        // A technician reads no sale and no supplier's bill.
+        card(room, id(), 'sales.sale', saleId),
+        card(room, id(), 'purchasing.bill', billId),
+      ]),
+    ),
+  ).toEqual(['ok', 'notAllowed', 'ok', 'notAllowed', 'notAllowed']);
+  expect(
+    statuses(
+      await sync(citra, [
+        card(room, customer, 'repair.customer', customerId),
+        card(room, transfer, 'inventory.transfer', transferId),
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+
+  // A sale goes from the counter of its store; a bill from someone who reads bills.
+  const kasirRoom = directConversationId(kasir.userId, budi.userId);
+  const sale = id();
+  expect(
+    statuses(
+      await sync(kasir, [
+        { type: 'direct.open', peerId: budi.userId },
+        card(kasirRoom, sale, 'sales.sale', saleId),
+        card(kasirRoom, id(), 'purchasing.bill', billId),
+      ]),
+    ),
+  ).toEqual(['ok', 'ok', 'notAllowed']);
+  const ownerRoom = directConversationId(owner.userId, budi.userId);
+  const bill = id();
+  expect(
+    statuses(
+      await sync(owner, [
+        { type: 'direct.open', peerId: budi.userId },
+        card(ownerRoom, bill, 'purchasing.bill', billId),
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+
+  // Every reader gets the number and the store. A customer's name is not among what everyone
+  // reads: the card says whose store's customer it is and no more.
+  const got = await sync(budi, [], { want: [room, kasirRoom, ownerRoom] });
+  const cardOf = (messageId: string) => got.messages.find((m) => m.id === messageId)?.card;
+  expect(cardOf(customer)).toEqual({
+    kind: 'repair.customer',
+    id: customerId,
+    title: '',
+    storeId: storeB,
+  });
+  expect(cardOf(transfer)).toEqual({
+    kind: 'inventory.transfer',
+    id: transferId,
+    title: 'KR-B9-4471',
+    storeId: storeA,
+  });
+  expect(cardOf(sale)).toMatchObject({ title: 'J-A1-0007', storeId: storeA });
+  expect(cardOf(bill)).toMatchObject({ title: 'TG-A1-0003', storeId: storeA });
+
+  // A card is found by its number, and never by a name its readers may not read.
+  // Budi and Citra each sent the Kiriman: both messages are found.
+  const byNumber = (await search(budi, { text: 'kr-b9-4471' })).messages;
+  expect(byNumber).toHaveLength(2);
+  expect(byNumber.map((m) => m.card?.id)).toEqual([transferId, transferId]);
+  expect((await search(budi, { text: 'yance' })).messages).toEqual([]);
+});
+
 async function search(seat: Seat, request: Partial<ChatSearchRequest>) {
   const res = await h.app.request('http://srv.test/v1/chat/search', {
     method: 'POST',

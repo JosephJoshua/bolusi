@@ -10,11 +10,17 @@ import type { ChatCard } from '@bolusi/schemas';
 import { Icon, Text, border, color, radius, size, space, type, type IconName } from '@bolusi/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { CHAT_VOICE_WIDTH } from './voice.js';
+/** Wide enough for a servisan's three facts on a small phone, inside its bubble. */
+const CARD_WIDTH = 264;
 
-const CARD_ICON: Record<ChatCard['kind'], IconName> = {
+/** A record is pictured as its place in the app is. */
+export const CARD_ICON: Record<ChatCard['kind'], IconName> = {
   'repair.ticket': 'repair',
   'inventory.item': 'parts',
+  'repair.customer': 'customer',
+  'sales.sale': 'sell',
+  'purchasing.bill': 'bill',
+  'inventory.transfer': 'shipping',
 };
 
 export function ChatCardRow({
@@ -51,11 +57,19 @@ export function ChatCardRow({
           </Text>
         ))}
         {shown.press !== undefined || place === null ? null : (
-          <Text style={styles.fact}>{place}</Text>
+          <View style={styles.kindRow}>
+            <Icon name="store" size={size.iconInline} color={color.textMuted} />
+            <Text style={styles.place}>{place}</Text>
+          </View>
         )}
       </View>
-      {shown.press === undefined ? null : (
+      {shown.press !== undefined ? (
         <Icon name="chevron" size={size.iconInline} color={color.primary} />
+      ) : cards === undefined ? null : (
+        // Nothing more of it is this person's to read here: it does not open, and says so.
+        <View accessible accessibilityRole="image" accessibilityLabel={t('auth.chat.card.closed')}>
+          <Icon name="lock" size={size.iconInline} color={color.textMuted} />
+        </View>
       )}
     </>
   );
@@ -80,7 +94,9 @@ export function ChatCardRow({
 
 const styles = StyleSheet.create({
   card: {
-    minWidth: CHAT_VOICE_WIDTH,
+    // One width for every card, whatever is written under it, so cards line up in a conversation.
+    width: CARD_WIDTH,
+    maxWidth: '100%',
     marginBottom: space.xs,
     flexDirection: 'row',
     alignItems: 'center',
@@ -92,11 +108,12 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     backgroundColor: color.surface,
   },
-  staged: { flex: 1, minWidth: 0 },
+  staged: { flex: 1, width: undefined, minWidth: 0 },
   pressed: { opacity: 0.7 },
   words: { flex: 1 },
   kindRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   kind: { ...type.caption, color: color.textMuted },
   title: { ...type.bodyBold, color: color.text },
   fact: { ...type.bodySm, color: color.text },
+  place: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
 });

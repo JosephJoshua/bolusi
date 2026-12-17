@@ -22,7 +22,9 @@ import {
   zChatAttachment,
   zChatEvent,
   type ChatAttachment,
+  CHAT_CARD_KINDS,
   type ChatCard,
+  type ChatCardKind,
   type ChatCardRef,
   type ChatChange,
   type ChatChangeResult,
@@ -39,7 +41,9 @@ import {
   type ChatSyncResponse,
 } from '@bolusi/schemas';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { sql } from 'kysely';
 
 import { storesGranting } from '../auth/permissions.js';
@@ -697,29 +701,130 @@ function sentWith(
  * refused the same way, so a card tells nobody whether an id exists.
  */
 async function mustSendCard(db: TenantDb, actor: ChatActor, card: ChatCardRef): Promise<void> {
-  const holds = async (permissionId: string) =>
-    (await storesGranting(db, { userId: actor.userId, tenantId: actor.tenantId, permissionId }))
-      .storeIds;
-  if (card.kind === 'repair.ticket') {
-    const ticket = await db
-      .selectFrom('repairTickets')
-      .select('storeId')
-      .where('id', '=', card.id)
-      .executeTakeFirst();
-    if (ticket === undefined || !(await holds(REPAIR_PERMISSION.read)).includes(ticket.storeId)) {
-      throw new Refused('notAllowed');
-    }
-    return;
-  }
-  const item = await db
-    .selectFrom('inventoryItems')
-    .select('id')
-    .where('id', '=', card.id)
-    .executeTakeFirst();
-  if (item === undefined || (await holds(INVENTORY_PERMISSION.read)).length === 0) {
-    throw new Refused('notAllowed');
-  }
+  const [face] = await CARD_READ[card.kind].faces(db, [card.id]);
+  if (face === undefined) throw new Refused('notAllowed');
+  const { storeIds } = await storesGranting(db, {
+    userId: actor.userId,
+    tenantId: actor.tenantId,
+    permissionId: CARD_READ[card.kind].permission,
+  });
+  // A record every store shares is read by whoever holds the permission anywhere.
+  const may =
+    face.readAt === null
+      ? storeIds.length > 0
+      : face.readAt.some((storeId) => storeIds.includes(storeId));
+  if (!may) throw new Refused('notAllowed');
 }
+
+/** A record as a card shows it to everyone, and the stores whose readers may read it whole. */
+interface CardFace {
+  readonly id: string;
+  readonly title: string;
+  readonly storeId: string | null;
+  /** Null for a record every store shares. */
+  readonly readAt: readonly string[] | null;
+}
+
+/**
+ * Each kind of card: the permission that reads its record, and its face. A face names the record
+ * by what is safe for every reader of the message: a number, or an item's name. A customer has no
+ * such name, so the card of one says only that it is a customer of a store.
+ */
+const CARD_READ: Record<
+  ChatCardKind,
+  {
+    readonly permission: string;
+    readonly faces: (db: TenantDb, ids: readonly string[]) => Promise<readonly CardFace[]>;
+  }
+> = {
+  'repair.ticket': {
+    permission: REPAIR_PERMISSION.read,
+    faces: async (db, ids) =>
+      (
+        await db
+          .selectFrom('repairTickets')
+          .select(['id', 'ticketNumber', 'storeId'])
+          .where('id', 'in', ids)
+          .execute()
+      ).map((row) => ({
+        id: row.id,
+        title: row.ticketNumber,
+        storeId: row.storeId,
+        readAt: [row.storeId],
+      })),
+  },
+  'inventory.item': {
+    permission: INVENTORY_PERMISSION.read,
+    faces: async (db, ids) =>
+      (
+        await db
+          .selectFrom('inventoryItems')
+          .select(['id', 'name'])
+          .where('id', 'in', ids)
+          .execute()
+      ).map((row) => ({ id: row.id, title: row.name, storeId: null, readAt: null })),
+  },
+  'repair.customer': {
+    permission: REPAIR_PERMISSION.read,
+    faces: async (db, ids) =>
+      (
+        await db
+          .selectFrom('repairCustomers')
+          .select(['id', 'storeId'])
+          .where('id', 'in', ids)
+          .execute()
+      ).map((row) => ({ id: row.id, title: '', storeId: row.storeId, readAt: [row.storeId] })),
+  },
+  'sales.sale': {
+    permission: SALES_PERMISSION.read,
+    faces: async (db, ids) =>
+      (
+        await db
+          .selectFrom('salesSales')
+          .select(['id', 'saleNumber', 'storeId'])
+          .where('id', 'in', ids)
+          .execute()
+      ).map((row) => ({
+        id: row.id,
+        title: row.saleNumber,
+        storeId: row.storeId,
+        readAt: [row.storeId],
+      })),
+  },
+  'purchasing.bill': {
+    permission: PURCHASING_PERMISSION.bills,
+    faces: async (db, ids) =>
+      (
+        await db
+          .selectFrom('purchasingBills')
+          .select(['id', 'billNumber', 'storeId'])
+          .where('id', 'in', ids)
+          .execute()
+      ).map((row) => ({
+        id: row.id,
+        title: row.billNumber,
+        storeId: row.storeId,
+        readAt: [row.storeId],
+      })),
+  },
+  'inventory.transfer': {
+    permission: INVENTORY_PERMISSION.read,
+    faces: async (db, ids) =>
+      (
+        await db
+          .selectFrom('inventoryTransfers')
+          .select(['id', 'transferNumber', 'storeId', 'toStoreId'])
+          .where('id', 'in', ids)
+          .execute()
+      ).map((row) => ({
+        id: row.id,
+        title: row.transferNumber,
+        // Sent from this store; the store it goes to reads it too.
+        storeId: row.storeId,
+        readAt: [row.storeId, row.toStoreId],
+      })),
+  },
+};
 
 async function mustStep(
   db: TenantDb,
@@ -784,8 +889,8 @@ async function mediaOf(
 }
 
 /**
- * The card of each of these messages, as every reader may see it: a servisan's number and store,
- * an item's name. A deleted message's is not read.
+ * The card of each of these messages, as every reader may see it (`CARD_READ`). A deleted
+ * message's is not read.
  */
 async function cardsOf(
   db: TenantDb,
@@ -798,43 +903,23 @@ async function cardsOf(
 ): Promise<Map<string, ChatCard>> {
   const found = new Map<string, ChatCard>();
   const live = rows.filter((row) => row.deletedAt === null && row.cardId !== null);
-  const idsOf = (kind: ChatCard['kind']) =>
-    live.flatMap((row) => (row.cardKind === kind && row.cardId !== null ? [row.cardId] : []));
-  const ticketIds = idsOf('repair.ticket');
-  const itemIds = idsOf('inventory.item');
-  const [tickets, items] = await Promise.all([
-    ticketIds.length === 0
-      ? []
-      : db
-          .selectFrom('repairTickets')
-          .select(['id', 'ticketNumber', 'storeId'])
-          .where('id', 'in', ticketIds)
-          .execute(),
-    itemIds.length === 0
-      ? []
-      : db.selectFrom('inventoryItems').select(['id', 'name']).where('id', 'in', itemIds).execute(),
-  ]);
-  const ticketById = new Map(tickets.map((ticket) => [ticket.id, ticket]));
-  const itemById = new Map(items.map((item) => [item.id, item]));
-  for (const row of live) {
-    if (row.cardId === null) continue;
-    if (row.cardKind === 'repair.ticket') {
-      const ticket = ticketById.get(row.cardId);
-      if (ticket !== undefined) {
-        found.set(row.id, {
-          kind: 'repair.ticket',
-          id: ticket.id,
-          title: ticket.ticketNumber,
-          storeId: ticket.storeId,
-        });
+  await Promise.all(
+    CHAT_CARD_KINDS.map(async (kind) => {
+      const of = live.filter((row) => row.cardKind === kind);
+      if (of.length === 0) return;
+      const faces = new Map(
+        (await CARD_READ[kind].faces(db, [...new Set(of.map((row) => row.cardId ?? ''))])).map(
+          (face) => [face.id, face],
+        ),
+      );
+      for (const row of of) {
+        const face = faces.get(row.cardId ?? '');
+        if (face !== undefined) {
+          found.set(row.id, { kind, id: face.id, title: face.title, storeId: face.storeId });
+        }
       }
-    } else if (row.cardKind === 'inventory.item') {
-      const item = itemById.get(row.cardId);
-      if (item !== undefined) {
-        found.set(row.id, { kind: 'inventory.item', id: item.id, title: item.name, storeId: null });
-      }
-    }
-  }
+    }),
+  );
   return found;
 }
 
@@ -1088,6 +1173,11 @@ async function keepSearchText(db: TenantDb, messageId: string): Promise<void> {
         ), '')
         || ' ' || coalesce((SELECT t.ticket_number FROM repair_tickets t WHERE t.id = m.card_id), '')
         || ' ' || coalesce((SELECT i.name FROM inventory_items i WHERE i.id = m.card_id), '')
+        || ' ' || coalesce((SELECT s.sale_number FROM sales_sales s WHERE s.id = m.card_id), '')
+        || ' ' || coalesce((SELECT b.bill_number FROM purchasing_bills b WHERE b.id = m.card_id), '')
+        || ' ' || coalesce((
+          SELECT x.transfer_number FROM inventory_transfers x WHERE x.id = m.card_id
+        ), '')
       ), '[^a-z0-9]+', ' ', 'g'))
     END
     WHERE m.id = ${messageId}
