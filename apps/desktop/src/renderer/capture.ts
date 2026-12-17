@@ -29,6 +29,8 @@ export interface PcSignature {
 export interface PcVideo {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly mime: VideoMime;
+  /** How long it runs; null for a clip a phone recorded through the handoff. */
+  readonly durationMs: number | null;
 }
 
 export interface PcVideoRequest extends CaptureRequest {

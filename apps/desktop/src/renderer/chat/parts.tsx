@@ -9,10 +9,10 @@ import {
   type StaffChatVoices,
   type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
-import type { ChatPhoto as ChatAttachment, ChatVoice } from '@bolusi/schemas';
+import type { ChatPhoto as ChatAttachment, ChatVideo, ChatVoice } from '@bolusi/schemas';
 import { Avatar, PhotoFace, PhotoViewer, Spinner, type PhotoLabels } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
-import { Pause, Play, Store, Users } from 'lucide-react';
+import { Pause, Play, Store, Users, Video } from 'lucide-react';
 
 const photoLabels = (): PhotoLabels => ({
   unavailable: t('auth.chat.photo.unavailable'),
@@ -97,6 +97,53 @@ export function StagedPhoto({
   return (
     <span className="block size-16 overflow-hidden rounded-md border border-border bg-surface-alt">
       <PhotoOf photo={photo} load={load} alt={alt} />
+    </span>
+  );
+}
+
+/**
+ * A short video, drawn as a voice note is: one round play button, the word "Video" and its length.
+ * The app keeps no picture of a clip, so the row shows none. Pressing the button plays the clip in
+ * the player; the file is fetched only then. Without `onPlay` it only stands for the clip (the one
+ * staged above the field).
+ */
+export function MessageVideo({
+  video,
+  onPlay,
+  testId,
+}: {
+  readonly video: ChatVideo;
+  readonly onPlay?: (() => void) | undefined;
+  readonly testId: string;
+}): React.JSX.Element {
+  const disc =
+    'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-text-muted bg-surface text-primary';
+  return (
+    <span className="flex min-w-60 items-center gap-3" data-testid={testId}>
+      {onPlay === undefined ? (
+        <span className={disc}>
+          <Video size={16} aria-hidden />
+        </span>
+      ) : (
+        <button
+          type="button"
+          aria-label={t('auth.chat.video.play')}
+          onClick={onPlay}
+          className={clsx(
+            disc,
+            'cursor-pointer transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+          )}
+          data-testid={`${testId}.play`}
+        >
+          <Play size={16} fill="currentColor" aria-hidden />
+        </button>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-body font-semibold text-text">{t('auth.chat.video.name')}</span>
+        {video.durationMs === null ? null : (
+          <span className="text-body text-text">{voiceLength(video.durationMs)}</span>
+        )}
+      </span>
     </span>
   );
 }

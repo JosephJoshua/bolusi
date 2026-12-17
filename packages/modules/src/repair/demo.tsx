@@ -415,7 +415,7 @@ export function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): Medi
   };
 }
 
-function demoVideo(): VideoRef {
+export function demoVideo(): VideoRef {
   const { mediaId, sha256, sizeBytes, capturedAt, location, userId, deviceId } = demoMedia();
   return {
     mediaId,
@@ -3279,7 +3279,7 @@ export function demoRepairRuntime(
       Promise.resolve(ticketId === 't-11' ? ('newDamage' as const) : ('fine' as const)),
     captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     pickPhoto: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
-    recordVideo: () => Promise.resolve({ videoRef: demoVideo() }),
+    recordVideo: () => Promise.resolve({ videoRef: demoVideo(), durationMs: 12_000 }),
     // The demo's camera reads a dual-SIM box's QR code.
     scanCode: () => Promise.resolve(DEMO_IMEI_CODE),
     // The demo has no clip to show; the player closes at once.

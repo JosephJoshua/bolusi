@@ -46,6 +46,7 @@ import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
 import { packOf, type ItemPack } from './item-pack.js';
+import { slowItems, type SlowItem } from './slow-items.js';
 import { stockByPart } from './stock-sql.js';
 import {
   reorderPlan,
@@ -503,9 +504,18 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
 /**
  * `active`: on the list; `low`: "Perlu dipesan", to order now (`now` needed); `belowZero`: more
  * taken than the store had, for the owner to sort out; `outOfStock`: none here (below zero
- * included); `archived`: taken off the list.
+ * included); `archived`: taken off the list; `slow`: on the shelf and not moved for `SLOW_DAYS`
+ * (slow-items.ts, `now` needed); `notOrdered`: set to "Jangan dipesan lagi" at this store.
  */
-export const PART_FILTERS = ['active', 'low', 'belowZero', 'outOfStock', 'archived'] as const;
+export const PART_FILTERS = [
+  'active',
+  'low',
+  'belowZero',
+  'outOfStock',
+  'archived',
+  'slow',
+  'notOrdered',
+] as const;
 export type PartFilter = (typeof PART_FILTERS)[number];
 
 /** `owner` 'own' means the business's own goods, not a supplier's Titip jual. */
@@ -540,15 +550,18 @@ const itemsNarrowing = z
      * supplier's Titip jual, or a supplier's id for that supplier's. Null lists both.
      */
     owner: z.string().min(1).nullable().default(null),
-    /** The clock "Perlu dipesan" (the low filter) counts the last days of use back from. */
+    /** The clock "Perlu dipesan" and the slow view count back from. */
     now: z.number().int().nonnegative().nullable().default(null),
   })
   .strict();
 
+/** The views that count days back from `now`. */
+const CLOCKED_FILTERS: ReadonlySet<PartFilter> = new Set(['low', 'slow']);
+
 const lowNeedsNow = {
   check: (input: { filter: PartFilter; now: number | null }) =>
-    input.filter !== 'low' || input.now !== null,
-  message: 'the low filter needs now',
+    !CLOCKED_FILTERS.has(input.filter) || input.now !== null,
+  message: 'the low and slow filters need now',
 };
 
 export const listItemsInput = itemsNarrowing
@@ -657,24 +670,31 @@ export async function onTheWay(qctx: Qctx): Promise<ReadonlyMap<string, number>>
 
 /**
  * The narrowing's query. For "Perlu dipesan" (the low filter), this store's reorder plan is read
- * first: the parts it says to order, with how many days each lasts, for the default order.
+ * first: the parts it says to order, with how many days each lasts, for the default order. For the
+ * slow view, the store's slow items (slow-items.ts), longest still first.
  */
 async function filteredFor(
   qctx: Qctx,
   input: z.output<typeof itemsNarrowing>,
   supplies: ReorderSupplies,
   sumStock: boolean,
-): Promise<{ readonly query: ItemQuery; readonly daysLeft: ReadonlyMap<string, number> | null }> {
+): Promise<{ readonly query: ItemQuery; readonly rank: ReadonlyMap<string, number> | null }> {
   const sum = sumStock || STOCK_FILTERS.has(input.filter);
-  if (input.filter !== 'low' || input.now === null) {
-    return { query: filtered(qctx, input, null, sum), daysLeft: null };
+  if (input.now === null || !CLOCKED_FILTERS.has(input.filter)) {
+    return { query: filtered(qctx, input, null, sum), rank: null };
+  }
+  if (input.filter === 'slow') {
+    const slow = await slowHere(qctx, input.now);
+    // Never moved first, then the longest still: the same "lasts" order as Perlu dipesan.
+    const still = new Map([...slow].map(([id, row]) => [id, row.lastMovedAt ?? 0]));
+    return { query: filtered(qctx, input, still, sum), rank: still };
   }
   const plan = await planHere(qctx, supplies, input.now);
   const needed = new Map<string, number>();
   for (const row of plan.values()) {
     if (row.needed) needed.set(row.itemId, row.daysLeft ?? NEVER_RUNS_OUT);
   }
-  return { query: filtered(qctx, input, needed, sum), daysLeft: needed };
+  return { query: filtered(qctx, input, needed, sum), rank: needed };
 }
 
 /** Days left of a part that does not move, to order it last. */
@@ -685,9 +705,9 @@ function idList(ids: Iterable<string>) {
   return sql.join([...ids].map((id) => sql.lit(id)));
 }
 
-/** `daysLeft` of the row's part (`p`), in SQL, to list what runs out first at the top. */
-function daysLeftOf(daysLeft: ReadonlyMap<string, number>) {
-  const cases = [...daysLeft].map(
+/** The row's part (`p`) ranked by `rank` in SQL (days left, or when it last moved), low first. */
+function rankOf(rank: ReadonlyMap<string, number>) {
+  const cases = [...rank].map(
     ([itemId, days]) => sql`when ${sql.lit(itemId)} then ${sql.lit(days)}`,
   );
   return sql<number>`(case ${sql.ref('p.id')} ${sql.join(cases, sql` `)} else ${sql.lit(NEVER_RUNS_OUT)} end)`;
@@ -712,7 +732,7 @@ function filtered(
       : query.where('p.archived', '=', 0);
   // A part never moved here has no stock row, so it is never below zero.
   if (input.filter === 'belowZero') query = query.where('s.onHand', '<', 0);
-  if (input.filter === 'low') {
+  if (CLOCKED_FILTERS.has(input.filter)) {
     query =
       needed === null || needed.size === 0
         ? query.where(sql<boolean>`1 = 0`)
@@ -720,6 +740,18 @@ function filtered(
   }
   if (input.filter === 'outOfStock') {
     query = query.where((eb) => eb.or([eb('s.onHand', 'is', null), eb('s.onHand', '<=', 0)]));
+  }
+  if (input.filter === 'notOrdered') {
+    query = query.where(({ exists, selectFrom }) =>
+      exists(
+        selectFrom('inventoryMinimums as m')
+          .select('m.itemId')
+          .whereRef('m.itemId', '=', 'p.id')
+          .where('m.tenantId', '=', qctx.tenantId)
+          .where('m.storeId', '=', qctx.storeId)
+          .where('m.minimum', '=', 0),
+      ),
+    );
   }
   if (input.categoryId === NO_CATEGORY) query = query.where('p.categoryId', 'is', null);
   else if (input.categoryId !== null) query = query.where('p.categoryId', '=', input.categoryId);
@@ -734,6 +766,7 @@ function filtered(
   if (
     input.stockOnly ||
     input.filter === 'low' ||
+    input.filter === 'notOrdered' ||
     input.filter === 'outOfStock' ||
     input.filter === 'belowZero'
   ) {
@@ -818,12 +851,11 @@ export async function listItemsHandler(
     'asc' | 'desc',
   ];
   const byStock = column === 'stock';
-  const { query, daysLeft } = await filteredFor(qctx, input, supplies, byStock);
-  // "Perlu dipesan" lists what runs out first at the top, unless asked for another order.
+  const { query, rank } = await filteredFor(qctx, input, supplies, byStock);
+  // "Perlu dipesan" lists what runs out first at the top, and the slow view what sat longest,
+  // unless asked for another order.
   const ordered =
-    daysLeft !== null && daysLeft.size > 0 && input.sort === null
-      ? query.orderBy(daysLeftOf(daysLeft))
-      : query;
+    rank !== null && rank.size > 0 && input.sort === null ? query.orderBy(rankOf(rank)) : query;
   const rows = await ordered
     .orderBy(
       column === 'name' ? sql`lower(p.name)` : sql`coalesce(${sql.ref('s.onHand')}, 0)`,
@@ -1152,6 +1184,46 @@ export function itemReordersQuery(supplies: ReorderSupplies) {
       itemReordersHandler(input, qctx, supplies),
   } as const;
 }
+
+// ── slowParts ─────────────────────────────────────────────────────────────────────────────────
+
+export const slowPartsInput = z
+  .object({
+    itemIds: z.array(z.string().min(1)).min(1).max(200),
+    now: z.number().int().nonnegative(),
+  })
+  .strict();
+export type SlowPartsInput = z.input<typeof slowPartsInput>;
+export type { SlowItem };
+
+/** Which of the parts asked for sit still on this store's shelf (slow-items.ts), in that order. */
+export async function slowPartsHandler(
+  input: z.output<typeof slowPartsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<SlowItem>> {
+  const slow = await slowHere(qctx, input.now);
+  return {
+    rows: input.itemIds.flatMap((id) => {
+      const row = slow.get(id);
+      return row === undefined ? [] : [row];
+    }),
+    nextCursor: null,
+  };
+}
+
+/** This store's slow items (none for a device with no store). */
+function slowHere(qctx: Qctx, now: number): Promise<ReadonlyMap<string, SlowItem>> {
+  const { storeId } = qctx;
+  if (storeId === null) return Promise.resolve(new Map());
+  return slowItems({ db: qctx.db, tenantId: qctx.tenantId, storeId }, now);
+}
+
+export const slowPartsQuery = {
+  name: 'slowParts',
+  permission: INVENTORY_PERMISSION.read,
+  input: slowPartsInput,
+  handler: slowPartsHandler,
+} as const;
 
 // ── reorderSources ────────────────────────────────────────────────────────────────────────────
 

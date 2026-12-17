@@ -290,7 +290,7 @@ export function createCoreRepairRuntime(deps: {
       if (video === null) return null;
       const outcome = await call<CoreVideoOutcome>('media.importVideo', video);
       if (outcome.kind !== 'captured') throw new CaptureRefused(outcome.kind);
-      return { videoRef: outcome.videoRef };
+      return { videoRef: outcome.videoRef, durationMs: video.durationMs };
     },
     videoKept: (ref) => call<boolean>('media.hasLocal', ref.mediaId),
     playVideo: (ref, request) =>

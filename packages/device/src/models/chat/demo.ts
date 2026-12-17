@@ -57,6 +57,16 @@ export const DEMO_CHAT_VOICE: ChatAttachment = {
   durationMs: 7_000,
 };
 
+/** A short video that stands in for a recording. */
+export const DEMO_CHAT_VIDEO: ChatAttachment = {
+  kind: 'video',
+  mediaId: '01920000-0000-7000-8000-0000000000b1',
+  sha256: 'b1'.padStart(64, 'd'),
+  mime: 'video/mp4',
+  sizeBytes: 3_200_000,
+  durationMs: 12_000,
+};
+
 export function demoChatState(now: number, size: 'some' | 'none' = 'some'): ChatState {
   const people = [
     { userId: DEMO_CHAT_ME, name: 'Budi Santoso', storeIds: [SORONG], active: true },
@@ -132,6 +142,9 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   });
   say(DEMO_CHAT_GROUP, CITRA, 3 * HOUR, 'Terima kasih, Mas Budi. Sangat membantu.');
   say(DEMO_CHAT_GROUP, EKO, 2 * HOUR, '', { media: [DEMO_CHAT_VOICE] });
+  say(DEMO_CHAT_GROUP, CITRA, 100 * MIN, 'Speakernya berbunyi seperti ini.', {
+    media: [DEMO_CHAT_VIDEO],
+  });
 
   say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.');
   say(direct3, DEMO_CHAT_ME, 27 * HOUR, 'Baik, terima kasih.');

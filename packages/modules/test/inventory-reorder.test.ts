@@ -30,7 +30,8 @@ import {
 } from '../src/inventory/reorder.js';
 import { reorderPlan } from '../src/inventory/reorder-plan.js';
 import { transferSupplies } from '../src/inventory/reorder-supplies.js';
-import { AUTO_SOURCE, sourceOptions } from '../src/inventory/reorder-view.js';
+import { SLOW_DAYS } from '../src/inventory/slow-items.js';
+import { AUTO_SOURCE, sourceOptions, stockViewFacts } from '../src/inventory/reorder-view.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const DAY = DAY_MS;
@@ -454,5 +455,61 @@ describe('"Pesan dari"', () => {
     ]);
     expect(options[0]!.detail).toBe('Terakhir dari Bintang Part');
     expect(choices.get('supplier:sup-x')).toEqual({ kind: 'supplier', id: 'sup-x', name: 'Lama' });
+  });
+});
+
+describe('Lama tidak keluar and Tidak dipesan lagi', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerInventoryCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('lists the parts sitting still, longest first, and those set to not be ordered again', async () => {
+    const h = await harness(7610);
+    const never = await addItem(h, 'Baterai Oppo A5', 4);
+    const once = await addItem(h, 'LCD Vivo Y12', 5);
+    const busy = await addItem(h, 'Konektor cas type C', 8);
+    await addItem(h, 'Fleksibel volume A10', 0);
+    await h.runInventory('takePart', { itemId: once, qty: 1, use: await use(h) }, h.technicianId);
+    const onceMovedAt = h.now();
+    h.advance((SLOW_DAYS + 5) * DAY);
+    await h.runInventory('takePart', { itemId: busy, qty: 1, use: await use(h) }, h.technicianId);
+    h.advance(60_000);
+
+    const view = async (filter: 'slow' | 'notOrdered'): Promise<string[]> => {
+      const page = await h.queryInventory('listItems', { filter, now: h.now() }, h.storeOwnerId);
+      const count = await h.queryInventory('countItems', { filter, now: h.now() }, h.storeOwnerId);
+      const ids = page.rows.map((row: { id: string }) => row.id);
+      expect(count.rows[0].count).toBe(ids.length);
+      return ids;
+    };
+    // Never moved first, then the one that last moved longest ago; sold out and busy parts are not.
+    expect(await view('slow')).toEqual([never, once]);
+    expect(await view('notOrdered')).toEqual([]);
+    expect(listItemsInput.safeParse({ filter: 'slow' }).success).toBe(false);
+
+    await h.runInventory('setMinimum', { itemId: once, minimum: 0 }, h.storeOwnerId);
+    expect(await view('notOrdered')).toEqual([once]);
+    expect(await view('slow')).toEqual([never, once]);
+
+    const runtime = {
+      query: (name: string, input: unknown) =>
+        h.queryInventory(name as never, input, h.storeOwnerId),
+    } as unknown as Parameters<typeof stockViewFacts>[0];
+    const rows = [never, once, busy].map((id) => ({ id, pack: null }));
+    const plain = (facts: ReadonlyMap<string, string | null>) =>
+      new Map([...facts].map(([id, fact]) => [id, fact?.replaceAll('\u00A0', ' ') ?? null]));
+    const slow = plain(await stockViewFacts(runtime, 'slow', rows, h.now()));
+    expect(slow.get(never)).toBe('Belum pernah keluar');
+    expect(slow.get(once)).toMatch(/^Tidak keluar sejak .+ · Tidak dipesan lagi$/u);
+    expect(slow.get(once)).not.toContain('hari ini');
+    expect(slow.get(busy)).toBeNull();
+    expect(onceMovedAt).toBeLessThan(h.now() - SLOW_DAYS * DAY);
+    // Tidak dipesan lagi says only how long a part has sat, if it is slow.
+    const notOrdered = plain(await stockViewFacts(runtime, 'notOrdered', rows, h.now()));
+    expect(notOrdered.get(once)).toMatch(/^Tidak keluar sejak /u);
+    expect(notOrdered.get(once)).not.toContain('Tidak dipesan lagi');
+    // Other views say nothing.
+    expect((await stockViewFacts(runtime, 'active', rows, h.now())).size).toBe(0);
   });
 });

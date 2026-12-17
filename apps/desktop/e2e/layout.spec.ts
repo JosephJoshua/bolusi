@@ -1886,9 +1886,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // A part used fast is to order: what to order, how long it lasts, and the owner's number.
     await page.getByTestId('inventory.desk.search').fill('');
     await page.getByTestId('inventory.desk.views').getByText('Perlu dipesan').click();
-    await expect(
-      page.locator('[data-testid^="inventory.desk.table.toOrder."]').first(),
-    ).toContainText(/Pesan\W+\d+/u);
+    await expect(page.locator('[data-testid^="inventory.desk.table.fact."]').first()).toContainText(
+      /Pesan\W+\d+/u,
+    );
     await page
       .getByTestId('inventory.desk.parts')
       .getByRole('row', { name: /iPhone 11/ })
@@ -1916,6 +1916,22 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await page.getByTestId('nav.parts').click();
     await page.getByTestId('inventory.desk.table').waitFor();
+
+    // Parts sitting still: how long each has sat, and "Jangan dipesan lagi" for the ticked ones.
+    await page.getByTestId('inventory.desk.views').getByText('Lama tidak keluar').click();
+    await expect(page.locator('[data-testid^="inventory.desk.table.fact."]').first()).toHaveText(
+      /Belum\Wpernah\Wkeluar|Tidak\Wkeluar\Wsejak/u,
+    );
+    await page.getByTestId('inventory.desk.table').getByRole('checkbox').nth(1).check();
+    await expect(page.getByTestId('inventory.desk.many.never')).toBeVisible();
+    await check(`slow-${size}`);
+    await page.getByTestId('inventory.desk.many.never').click();
+    await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+      '1 barang tidak dipesan lagi.',
+    );
+    await page.getByTestId('inventory.desk.views').getByText('Tidak dipesan lagi').click();
+    await expect(page.locator('[data-testid^="inventory.desk.table.fact."]')).toHaveCount(1);
+    await check(`not-ordered-${size}`);
 
     // Counted stock with no buy price: the owner gives it its opening cost (Modal awal).
     await page.getByTestId('inventory.desk.views').getByText('Semua').first().click();
