@@ -44,7 +44,11 @@
     "itemWarrantySwapped": "Ganti barang garansi",
     "barcodeAssigned": "Barcode toko diberikan",
     "itemPackSet": "Satuan beli diatur",
-    "rusakCauseChanged": "Penyebab rusak diubah"
+    "rusakCauseChanged": "Penyebab rusak diubah",
+    "itemConsigned": "Titip jual diatur",
+    "consignmentPriced": "Harga setor diatur",
+    "stockTakenBack": "Barang titip jual diambil kembali",
+    "stockOwned": "Pemilik barang dicatat"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -108,7 +112,14 @@
     "barcodeNotShops": "Kode ini bukan barcode toko untuk barang ini.",
     "hasBarcode": "Barang ini sudah memiliki barcode.",
     "notInStock": "Belum semua barang masuk ke stok.",
-    "notIntoRusak": "Catatan masuk Rusak ini tidak ditemukan."
+    "notIntoRusak": "Catatan masuk Rusak ini tidak ditemukan.",
+    "consignmentHeld": "Barang ini masih ada stoknya. Titip jual hanya dapat diubah saat stok di semua toko kosong.",
+    "consignmentMismatch": "Data titip jual tidak sesuai. Coba lagi.",
+    "consignedItem": "Barang ini titip jual. Terima dari halaman supplier, bukan dari pembelian.",
+    "notConsigned": "Barang ini bukan titip jual.",
+    "notConsignedHere": "Barang ini bukan titip jual dari supplier ini.",
+    "consignmentBackdated": "Jam perangkat ini tertinggal. Periksa jam, lalu coba lagi.",
+    "ownerNotYours": "Catatan pemilik barang hanya dibuat oleh server."
   },
   "list": {
     "requested": "{count} sudah diminta",
@@ -145,7 +156,10 @@
     "low": "Perlu dipesan",
     "belowZero": "Stok di bawah 0",
     "archived": "Diarsipkan",
-    "outOfStock": "Stok habis"
+    "outOfStock": "Stok habis",
+    "consigned": "Titip jual",
+    "ownGoods": "Milik toko",
+    "allGoods": "Semua"
   },
   "action": {
     "add": "Tambah barang",
@@ -242,7 +256,9 @@
     "receiptVoided": "Penerimaan {source} dibatalkan",
     "sold": "Terjual, {sale}",
     "unsold": "Kembali dari penjualan {sale}",
-    "warrantySwap": "Ganti garansi {sale}"
+    "warrantySwap": "Ganti garansi {sale}",
+    "consignmentIn": "Titip jual dari {source}",
+    "consignmentOut": "Diambil kembali oleh {source}"
   },
   "stepper": {
     "decrease": "Kurangi",
@@ -311,7 +327,8 @@
       "nameDesc": "Nama Z–A",
       "stockAsc": "Stok sedikit",
       "stockDesc": "Stok banyak"
-    }
+    },
+    "owner": "Pemilik"
   },
   "category": {
     "listTitle": "Kategori",
@@ -409,7 +426,9 @@
     "receiptNoLabel": "{qty} pcs",
     "missing": "Belum diisi",
     "setOpening": "Isi modal awal",
-    "currency": "Rp"
+    "currency": "Rp",
+    "payout": "Harga setor",
+    "payoutSince": "Berlaku sejak {date}"
   },
   "bulk": {
     "open": "Tambah banyak",
@@ -1270,5 +1289,27 @@
     "tooLong": "Paling lama {max} hari.",
     "save": "Simpan",
     "saved": "Garansi supplier disimpan."
+  },
+  "consignment": {
+    "label": "Titip jual",
+    "own": "Barang milik toko",
+    "of": "Titip jual dari {supplier}",
+    "payoutLine": "Harga setor {amount}",
+    "set": "Jadikan titip jual",
+    "edit": "Ubah",
+    "intro": "Supplier dibayar hanya untuk barang yang sudah keluar.",
+    "supplier": "Supplier",
+    "payout": "Harga setor per satuan",
+    "supplierMissing": "Pilih supplier.",
+    "payoutMissing": "Isi harga setor.",
+    "save": "Simpan",
+    "remove": "Jadikan milik toko",
+    "held": "Masih ada stok, jadi supplier belum dapat diganti.",
+    "heldOwn": "Barang ini masih ada stoknya. Titip jual dapat diatur setelah stok di semua toko kosong.",
+    "noSuppliers": "Belum ada supplier. Tambahkan supplier di Belanja terlebih dahulu.",
+    "saved": "Titip jual disimpan.",
+    "removed": "Barang ini kembali menjadi milik toko.",
+    "pickSupplier": "Pilih supplier",
+    "searchSupplier": "Cari nama supplier"
   }
 }

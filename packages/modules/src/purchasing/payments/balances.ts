@@ -10,7 +10,17 @@
 // payment made ahead (no bill), more than its bill came to, or one whose bill was voided, is the
 // supplier's credit, and pays their bills in the order they fall due (the earliest due date, then
 // the earliest nota). What remains after every bill is paid is credit still held.
-import type { QueryContext } from '@bolusi/core';
+//
+// Titip jual (owner decision 2026-12-16) stands beside the bills, never among them. What a store
+// owes a supplier for pieces that are gone (inventory consignment-owed.ts) is paid only by money
+// paid through "Bayar titip jual", which its payment says (`consignment`). Such money pays no bill,
+// and no other money or credit pays Titip jual, so a bill once paid stays paid whatever sells later.
+// Money paid for Titip jual beyond what is owed (a customer brought a paid piece back) waits for
+// the next pieces to go (`ahead`).
+import type { QueryContext, ReadonlyProjectionDb } from '@bolusi/core';
+
+import { consignmentOwed } from '../../inventory/consignment-owed.js';
+import type { InventoryDatabase } from '../../inventory/schema.js';
 
 import type { PurchasingDatabase } from '../schema.js';
 
@@ -145,6 +155,8 @@ export async function storeBalances(
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId)
     .where('voidedAt', 'is', null)
+    // Money paid for Titip jual pays no bill (`consignmentBalances`).
+    .where('consignment', '=', 0)
     .groupBy(['supplierId', 'billId']);
   if (supplierIds !== null) {
     billQuery = billQuery.where('b.supplierId', 'in', supplierIds);
@@ -196,4 +208,52 @@ export async function storeBalances(
     })),
   ];
   return { ...allocate(bills, payments), bills };
+}
+
+/** One supplier's Titip jual at a store: what the pieces gone come to, and what was paid for them. */
+export interface ConsignmentBalance {
+  /** What every piece gone so far comes to. */
+  readonly total: number;
+  /** Money paid through "Bayar titip jual", cancelled payments left out. */
+  readonly paid: number;
+  /** What is left to pay: never below nothing. */
+  readonly owed: number;
+  /** Paid beyond what is owed now: it waits for the next pieces to go. */
+  readonly ahead: number;
+}
+
+/** What is owed and what was paid, as a balance. */
+export function consignmentBalance(total: number, paid: number): ConsignmentBalance {
+  return { total, paid, owed: Math.max(0, total - paid), ahead: Math.max(0, paid - total) };
+}
+
+/**
+ * Each supplier's Titip jual balance at the store, for `supplierIds` or every supplier with any.
+ * Read only where costs are held: what is owed comes from the payouts.
+ */
+export async function consignmentBalances(
+  qctx: BalanceScope,
+  supplierIds: readonly string[] | null = null,
+): Promise<Map<string, ConsignmentBalance>> {
+  if (supplierIds !== null && supplierIds.length === 0) return new Map();
+  const owed = await consignmentOwed(
+    qctx.db as unknown as ReadonlyProjectionDb<InventoryDatabase>,
+    { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+    { supplierIds },
+  );
+  let query = qctx.db
+    .selectFrom('purchasingPayments')
+    .select((eb) => ['supplierId', eb.fn.sum<number | string>('amount').as('amount')])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .where('voidedAt', 'is', null)
+    .where('consignment', '=', 1)
+    .groupBy('supplierId');
+  if (supplierIds !== null) query = query.where('supplierId', 'in', supplierIds);
+  const paid = new Map((await query.execute()).map((row) => [row.supplierId, Number(row.amount)]));
+  const out = new Map<string, ConsignmentBalance>();
+  for (const supplierId of new Set([...owed.keys(), ...paid.keys()])) {
+    out.set(supplierId, consignmentBalance(owed.get(supplierId) ?? 0, paid.get(supplierId) ?? 0));
+  }
+  return out;
 }

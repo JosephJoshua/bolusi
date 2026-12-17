@@ -151,7 +151,9 @@ export async function reorderPlan(
       .leftJoin('inventoryCategories as c', 'c.id', 'p.categoryId')
       .select(['p.id', 'p.packSize', 'p.packName'])
       .where('p.tenantId', '=', tenantId)
-      .where('p.id', 'in', chunk);
+      .where('p.id', 'in', chunk)
+      // Titip jual is never ordered: its supplier leaves more at the store.
+      .where('p.consignmentSupplierId', 'is', null);
     // Jasa keeps no stock; an archived part is not ordered, unless asked for by name.
     if (options.itemIds === undefined) {
       items = items

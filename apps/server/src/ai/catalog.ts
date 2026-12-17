@@ -36,7 +36,13 @@ import {
 // The business's language is Indonesian: a built-in category is named as Kas names it there.
 import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { PAY_PERMISSION } from '@bolusi/modules/pay';
-import { PURCHASING_PERMISSION, allocate, type BillToPay } from '@bolusi/modules/purchasing';
+import {
+  PURCHASING_PERMISSION,
+  allocate,
+  consignmentBalance,
+  type BillToPay,
+} from '@bolusi/modules/purchasing';
+import { consignmentOwed } from '@bolusi/modules/inventory';
 import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { ALL_MODULES, REORDER_SUPPLIES } from '@bolusi/modules';
 import type { StoreKind } from '@bolusi/schemas';
@@ -625,7 +631,9 @@ async function supplierBooksAt(
       .where('storeId', 'in', [...storeIds])
       .where('createdAt', '<', String(beforeMs))
       .where(supplier);
-    if (table === 'purchasingPayments') query = query.where('voidedAt', 'is', null);
+    if (table === 'purchasingPayments') {
+      query = query.where('voidedAt', 'is', null).where('consignment', '=', 0);
+    }
     // A credit note voided by then no longer lowers what was owed.
     else {
       query = query.where((eb) =>
@@ -634,10 +642,46 @@ async function supplierBooksAt(
     }
     return query.groupBy(['storeId', 'supplierId', 'billId']).execute();
   };
+  // Money paid for Titip jual pays no bill: it is taken off what Titip jual owes below.
+  const titipPaid = await db
+    .selectFrom('purchasingPayments')
+    .select(['storeId', 'supplierId', sql<string>`COALESCE(SUM(amount), 0)`.as('amount')])
+    .where('storeId', 'in', [...storeIds])
+    .where('createdAt', '<', String(beforeMs))
+    .where('voidedAt', 'is', null)
+    .where('consignment', '=', 1)
+    .where(supplier)
+    .groupBy(['storeId', 'supplierId'])
+    .execute();
   const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];
+  const tenant = await db
+    .selectFrom('stores')
+    .select('tenantId')
+    .where('id', '=', storeIds[0]!)
+    .executeTakeFirst();
+  const named =
+    supplierWords === undefined
+      ? null
+      : (
+          await db
+            .selectFrom('purchasingSuppliers')
+            .select('id')
+            .where(wordsIn(sql.ref('name'), supplierWords))
+            .execute()
+        ).map((row) => row.id);
   const standing: StandingBill[] = [];
   let credit = 0;
   for (const storeId of storeIds) {
+    // Titip jual: what the pieces gone by then come to, less the money paid for it, stands beside
+    // the bills (modules purchasing payments/balances.ts), at the cost Laba rugi counted them.
+    const titipOwed =
+      tenant === undefined
+        ? new Map<string, number>()
+        : await consignmentOwed(
+            db as never,
+            { tenantId: tenant.tenantId, storeId },
+            { supplierIds: named, beforeMs },
+          );
     const bills: (BillToPay & { readonly storeId: string })[] = billRows
       .filter((row) => row.storeId === storeId)
       .map((row) => ({
@@ -659,6 +703,31 @@ async function supplierBooksAt(
           amount: Number(row.amount),
         })),
     );
+    const titipPaidHere = titipPaid.filter((row) => row.storeId === storeId);
+    const titipSuppliers = new Set([
+      ...titipOwed.keys(),
+      ...titipPaidHere.map((row) => row.supplierId),
+    ]);
+    for (const supplierId of titipSuppliers) {
+      const paidFor = titipPaidHere
+        .filter((row) => row.supplierId === supplierId)
+        .reduce((sum, row) => sum + Number(row.amount), 0);
+      const { owed, ahead } = consignmentBalance(titipOwed.get(supplierId) ?? 0, paidFor);
+      // Paid beyond what the pieces gone come to (a paid piece came back): the supplier's to
+      // make good with the next pieces that go, so the store holds it as it holds bill credit.
+      credit += ahead;
+      if (owed <= 0) continue;
+      standing.push({
+        id: `consignment:${supplierId}`,
+        billNumber: 'Titip jual',
+        storeId,
+        supplierId,
+        // Titip jual has no nota day: it stands as owed at the moment read.
+        billedOn: Math.min(beforeMs - 1, Date.now()),
+        dueOn: null,
+        owed,
+      });
+    }
     for (const amount of left.values()) credit += amount;
     for (const bill of bills) {
       const owed = bill.total - (settled.get(bill.id) ?? 0);

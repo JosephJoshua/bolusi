@@ -43,6 +43,7 @@ import {
   MAX_UNIT_COST,
   RETURN_SINK_KINDS,
   RUSAK_CAUSES,
+  TAKE_BACK_SINK_KINDS,
   PART_USE_KINDS,
   RECORDED_WITH_STOCK_SOURCE_KINDS,
   STOCK_PLACES,
@@ -62,6 +63,7 @@ import {
   stockCountedRule,
   stockReceivedRule,
   stockReturnedRule,
+  stockTakenBackRule,
   receiptReversedRule,
   stockSentRule,
   itemSoldRule,
@@ -79,6 +81,7 @@ import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { REQUEST_OPERATIONS } from './transfers/requests.js';
 import { BARCODE_OPERATIONS } from './barcode-assign.js';
 import { ITEM_PACK_OPERATIONS } from './item-pack.js';
+import { consignmentOperations, type ConsignorTarget } from './consignment.js';
 import { TRACKING_OPERATIONS } from './transfers/tracking.js';
 import { SHIPPING_PRICE_OPERATIONS } from './transfers/shipping-price.js';
 import { REORDER_SETTING_OPERATIONS } from './reorder-settings.js';
@@ -286,6 +289,16 @@ export const stockReturnedPayload = z
   })
   .strict();
 
+/** Titip jual pieces their supplier took back, from stock or Rusak, and the visit that took them. */
+export const stockTakenBackPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    place: z.enum(STOCK_PLACES),
+    sink: z.object({ kind: z.enum(TAKE_BACK_SINK_KINDS), id: zUuidV7, label: zSinkLabel }).strict(),
+  })
+  .strict();
+
 /** Pieces sold at the counter, and the sale (its number) that sold them. */
 const zSaleSink = z
   .object({ kind: z.literal(SALE_SINK_KIND), id: zUuidV7, label: zSinkLabel })
@@ -373,6 +386,7 @@ export function inventoryOperations(
   targets: PartUseTargets,
   sources: StockSourceTargets,
   sinks: StockSinkTargets,
+  consignors: ConsignorTarget,
 ): Readonly<Record<string, OperationDeclaration<InventoryDatabase>>> {
   return {
     [INVENTORY_OP.categoryAdded]: {
@@ -583,6 +597,20 @@ export function inventoryOperations(
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },
+    [INVENTORY_OP.stockTakenBack]: {
+      schemaVersion: 1,
+      // Leaves stock only beside the visit it names.
+      unit: { key: saleOfPiece, role: 'part' },
+      payload: stockTakenBackPayload,
+      reversal: 'Brought back by receiving the pieces again as Titip jual.',
+      apply: stockReturnedApplier,
+      rule: stockTakenBackRule(sinks),
+      // Whoever counts a supplier's goods in also hands back what did not sell.
+      permission: INVENTORY_PERMISSION.receive,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    ...consignmentOperations(consignors),
     [INVENTORY_OP.receiptReversed]: {
       schemaVersion: 1,
       // Leaves stock only beside the void of the receipt it names (core op-units.ts).

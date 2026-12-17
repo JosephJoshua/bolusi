@@ -466,6 +466,7 @@ export function ReturnDialog({ onClose, onDone, initial }: ReturnDialogProps): R
           {tp('purchasing.return.form.parts')}
         </p>
         <PartSearch
+          owner="own"
           label={tp('purchasing.return.form.addPart')}
           picked={new Set(draft.lines.map((line) => line.itemId))}
           onPick={(item) => setDraft(addReturnLine(draft, item))}

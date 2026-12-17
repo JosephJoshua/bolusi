@@ -77,6 +77,8 @@ export interface ItemRow {
   readonly service: boolean;
   /** How the supplier sells it ("Dus" of 12), or null when it is bought by the piece. */
   readonly pack: ItemPack | null;
+  /** Titip jual: the supplier whose goods it is, paid only as pieces are gone; null for the business's own. */
+  readonly consignedBy: string | null;
 }
 
 export interface MovementRow {
@@ -211,6 +213,7 @@ function partsWithStock(qctx: Qctx, partIds?: readonly string[] | 'later') {
       'p.productId',
       'p.packName',
       'p.packSize',
+      'p.consignmentSupplierId',
       's.onHand',
       'r.onHand as rusak',
       serviceOf(qctx).as('service'),
@@ -251,6 +254,7 @@ function toPart(row: RawPart): ItemRow {
     rusak: Number(row.rusak ?? 0),
     service: Number(row.service) === 1,
     pack: packOf(row),
+    consignedBy: row.consignmentSupplierId,
   };
 }
 
@@ -504,6 +508,11 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
 export const PART_FILTERS = ['active', 'low', 'belowZero', 'outOfStock', 'archived'] as const;
 export type PartFilter = (typeof PART_FILTERS)[number];
 
+/** `owner` 'own' means the business's own goods, not a supplier's Titip jual. */
+export const OWN_GOODS = 'own' as const;
+/** `owner` 'consigned' means any supplier's Titip jual. */
+export const CONSIGNED_GOODS = 'consigned' as const;
+
 /** `categoryId` 'none' means items filed under no category. */
 export const NO_CATEGORY = 'none' as const;
 
@@ -526,6 +535,11 @@ const itemsNarrowing = z
     partsOnly: z.boolean().default(false),
     /** Only items that keep stock, leaving Jasa out (Kiriman, Belanja, labels). */
     stockOnly: z.boolean().default(false),
+    /**
+     * Whose goods: `own` for the business's (what an order or a bill may list), `consigned` for any
+     * supplier's Titip jual, or a supplier's id for that supplier's. Null lists both.
+     */
+    owner: z.string().min(1).nullable().default(null),
     /** The clock "Perlu dipesan" (the low filter) counts the last days of use back from. */
     now: z.number().int().nonnegative().nullable().default(null),
   })
@@ -592,6 +606,26 @@ export async function stockHere<DB>(
   if (itemIds.length === 0) return new Map();
   const rows = await stockByPart(qctx as unknown as Qctx, 'stock', itemIds).execute();
   return new Map(rows.map((row) => [row.itemId, Number(row.onHand)]));
+}
+
+/** This store's usable stock and Rusak of each of `itemIds` now, for another module's screen. */
+export async function heldHere<DB>(
+  qctx: QueryContext<DB>,
+  itemIds: readonly string[],
+): Promise<ReadonlyMap<string, { readonly onHand: number; readonly rusak: number }>> {
+  if (itemIds.length === 0) return new Map();
+  const [stock, rusak] = await Promise.all([
+    stockByPart(qctx as unknown as Qctx, 'stock', itemIds).execute(),
+    stockByPart(qctx as unknown as Qctx, 'rusak', itemIds).execute(),
+  ]);
+  const damaged = new Map(rusak.map((row) => [row.itemId, Number(row.onHand)]));
+  const held = new Map(
+    stock.map((row) => [
+      row.itemId,
+      { onHand: Number(row.onHand), rusak: damaged.get(row.itemId) ?? 0 },
+    ]),
+  );
+  return held;
 }
 
 /**
@@ -690,6 +724,12 @@ function filtered(
   if (input.categoryId === NO_CATEGORY) query = query.where('p.categoryId', 'is', null);
   else if (input.categoryId !== null) query = query.where('p.categoryId', '=', input.categoryId);
   if (input.partsOnly) query = onlyParts(query);
+  if (input.owner === OWN_GOODS) query = query.where('p.consignmentSupplierId', 'is', null);
+  else if (input.owner === CONSIGNED_GOODS) {
+    query = query.where('p.consignmentSupplierId', 'is not', null);
+  } else if (input.owner !== null) {
+    query = query.where('p.consignmentSupplierId', '=', input.owner);
+  }
   // Jasa never runs low, out or below zero: it keeps no stock.
   if (
     input.stockOnly ||
@@ -1728,6 +1768,15 @@ export interface ItemCostRow {
    * a cost yet. Null once there is one, or with no counted stock.
    */
   readonly openingFrom: string | null;
+  /**
+   * Titip jual: the supplier whose goods it is and what a piece pays them now ("harga setor"),
+   * since when. Null for the business's own; `average` is then its buy cost.
+   */
+  readonly consignment: {
+    readonly supplierId: string;
+    readonly payout: number;
+    readonly since: number;
+  } | null;
 }
 
 export const itemCostInput = z.object({ itemId: z.string().min(1) }).strict();
@@ -1747,7 +1796,7 @@ export async function itemCostHandler(
   input: z.output<typeof itemCostInput>,
   qctx: Qctx,
 ): Promise<QueryPage<ItemCostRow>> {
-  const { rows, fold } = await costedMovements(qctx, input.itemId);
+  const { rows, fold, terms } = await costedMovements(qctx, input.itemId);
   // A receipt an owner voided is no longer what the part cost.
   const voided = new Set(rows.flatMap((row) => (row.kind === 'reversed' ? [row.useId] : [])));
   const receipts = rows
@@ -1762,13 +1811,20 @@ export async function itemCostHandler(
       label: row.label,
     }));
   const firstCount = openingCount(rows, fold);
+  const current = [...terms].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).at(-1);
+  const consignment =
+    current === undefined || current.supplierId === null || current.payout === null
+      ? null
+      : { supplierId: current.supplierId, payout: current.payout, since: current.at };
   return {
     rows: [
       {
         average: fold.average,
-        unpriced: fold.unpriced,
-        receipts,
-        openingFrom: firstCount?.id ?? null,
+        unpriced: consignment === null ? fold.unpriced : 0,
+        // Titip jual has no deliveries with a buy price.
+        receipts: consignment === null ? receipts : [],
+        openingFrom: consignment === null ? (firstCount?.id ?? null) : null,
+        consignment,
       },
     ],
     nextCursor: null,

@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { ConsignedMark } from './ConsignedMark.js';
 import { StockFigure } from './StockFigure.js';
 
 import {
@@ -53,10 +54,13 @@ import { ti } from '../i18n.js';
 import { canImportOlsera } from '../olsera-import.js';
 import {
   EMPTY_VIEW_KEY,
+  GOODS_OWNERS,
+  GOODS_OWNER_KEY,
   NO_FILTER,
   STOCK_VIEW_KEY,
   listInput,
   stockViews,
+  type GoodsOwner,
   useFilterChoices,
   type ListFilter,
 } from '../list-filter.js';
@@ -324,7 +328,7 @@ export function PartsPage({
   );
   const fieldsNarrowed =
     filter.tags.length > 0 || Object.values(filter.values).some((v) => v.length > 0);
-  const resetFilters = (): void => update({ categoryId: null, tags: [], values: {} });
+  const resetFilters = (): void => update({ categoryId: null, owner: null, tags: [], values: {} });
   const problem =
     query.status === 'unauthorized' || query.status === 'error' ? (
       <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
@@ -381,6 +385,24 @@ export function PartsPage({
           />
         </FilterPopover>
       )}
+      <FilterPopover
+        label={ti('inventory.filterStep.owner')}
+        summary={filter.owner == null ? null : ti(GOODS_OWNER_KEY[filter.owner])}
+        clearLabel={t('core.table.filter.clear')}
+        onClear={() => update({ owner: null })}
+        testId="inventory.desk.filter.owner"
+      >
+        <ChoiceList
+          options={[
+            { value: ALL, label: ti('inventory.filter.allGoods') },
+            ...GOODS_OWNERS.map((value) => ({ value, label: ti(GOODS_OWNER_KEY[value]) })),
+          ]}
+          value={filter.owner ?? ALL}
+          onChange={(value) => update({ owner: value === ALL ? null : (value as GoodsOwner) })}
+          label={ti('inventory.filterStep.owner')}
+          testId="inventory.desk.filter.owner.list"
+        />
+      </FilterPopover>
       {choices.fields.map(({ field, values }) => (
         <ChoiceFacet
           key={field.id}
@@ -559,7 +581,7 @@ export function PartsPage({
               lockedColumns={LOCKED_COLUMNS}
               getRowId={(row) => row.id}
               filters={facetFilters}
-              filtered={filter.categoryId !== null || fieldsNarrowed}
+              filtered={filter.categoryId !== null || filter.owner != null || fieldsNarrowed}
               download={download}
               onResetFilters={resetFilters}
               selectedId={selectedId}
@@ -716,6 +738,9 @@ function partColumns(
           <OverflowText text={row.name} className="text-body font-semibold text-text" />
           {row.code === null ? null : (
             <OverflowText text={row.code} className="tabular text-small text-text-muted" />
+          )}
+          {row.consignedBy === null ? null : (
+            <ConsignedMark testId={`inventory.desk.table.consigned.${row.id}`} />
           )}
           {(toOrder.get(row.id) ?? null) === null ? null : (
             <span

@@ -16,7 +16,7 @@ import {
   StatePanel,
   Timeline,
 } from '@bolusi/ui-web';
-import { Archive, SearchX, TriangleAlert, X } from 'lucide-react';
+import { Archive, Handshake, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -28,6 +28,7 @@ import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import {
+  ConsignmentDialog,
   CountDialog,
   ReorderDialog,
   ItemPackDialog,
@@ -38,6 +39,7 @@ import {
 import { reorderChip, reorderLines, useItemReorder } from '../reorder-view.js';
 import { SupplierWarrantyDialog, SupplierWarrantyRow } from './SupplierWarranty.js';
 import { packLine } from '../item-pack-form.js';
+import { useItemConsignment } from '../consignment-form.js';
 import { optionValue } from '../product-options.js';
 import { PartCostSection } from './PartCost.js';
 import { ProductOptionsSection } from './ProductOptions.js';
@@ -72,6 +74,7 @@ type Task =
   | 'archive'
   | 'reorder'
   | 'pack'
+  | 'consignment'
   | 'opening'
   | 'labels'
   | { readonly ask: StockAsk }
@@ -116,6 +119,10 @@ export function PartPane({
     `desk.part:${itemId}:${String(reloadNonce)}`,
   );
   const part = query.status === 'ready' ? query.data : undefined;
+  const consignment = useItemConsignment(
+    part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
+    reloadNonce,
+  );
   const shown = done ?? notice;
 
   const setArchived = (row: ItemDetailRow, archived: boolean): void => {
@@ -302,27 +309,30 @@ export function PartPane({
                 ) : null}
               </div>
             )}
-            <div
-              className="flex items-start justify-between gap-3"
-              data-testid="inventory.desk.part.pack"
-            >
-              <div className="min-w-0">
-                <p className="text-body text-text">{packLine(row.pack)}</p>
-                <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
+            {/* A supplier's goods are never bought, so they have no buying unit. */}
+            {row.consignedBy !== null ? null : (
+              <div
+                className="flex items-start justify-between gap-3"
+                data-testid="inventory.desk.part.pack"
+              >
+                <div className="min-w-0">
+                  <p className="text-body text-text">{packLine(row.pack)}</p>
+                  <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
+                </div>
+                {canManage && !row.archived ? (
+                  <Button
+                    label={ti('inventory.pack.edit')}
+                    variant="text"
+                    onClick={() => {
+                      say(null);
+                      setTask('pack');
+                    }}
+                    disabled={runner.busy}
+                    data-testid="inventory.desk.part.pack.edit"
+                  />
+                ) : null}
               </div>
-              {canManage && !row.archived ? (
-                <Button
-                  label={ti('inventory.pack.edit')}
-                  variant="text"
-                  onClick={() => {
-                    say(null);
-                    setTask('pack');
-                  }}
-                  disabled={runner.busy}
-                  data-testid="inventory.desk.part.pack.edit"
-                />
-              ) : null}
-            </div>
+            )}
             {setsWarranty ? (
               <SupplierWarrantyRow
                 itemId={row.id}
@@ -333,6 +343,40 @@ export function PartPane({
                 }}
               />
             ) : null}
+            {row.consignedBy === null && !(consignment.canSet && !row.archived) ? null : (
+              <div
+                className="flex items-start justify-between gap-3"
+                data-testid="inventory.desk.part.consignment"
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-body text-text">
+                    {row.consignedBy === null ? null : (
+                      <Handshake aria-hidden className="size-4 shrink-0 text-info" />
+                    )}
+                    <span className="min-w-0">{consignment.title}</span>
+                  </p>
+                  {consignment.detail === null ? null : (
+                    <p className="tabular text-small text-text-muted">{consignment.detail}</p>
+                  )}
+                </div>
+                {consignment.canSet && !row.archived ? (
+                  <Button
+                    label={ti(
+                      row.consignedBy === null
+                        ? 'inventory.consignment.set'
+                        : 'inventory.consignment.edit',
+                    )}
+                    variant="text"
+                    onClick={() => {
+                      say(null);
+                      setTask('consignment');
+                    }}
+                    disabled={runner.busy}
+                    data-testid="inventory.desk.part.consignment.edit"
+                  />
+                ) : null}
+              </div>
+            )}
           </div>
         )}
       </header>
@@ -552,6 +596,21 @@ export function PartPane({
             onDone={(removed) => {
               setTask('none');
               setDone(ti(removed ? 'inventory.pack.removed' : 'inventory.pack.saved'));
+            }}
+          />
+        );
+      case 'consignment':
+        return (
+          <ConsignmentDialog
+            part={row}
+            consignment={consignment}
+            onClose={() => setTask('none')}
+            onDone={(removed) => {
+              setTask('none');
+              setReloadNonce((n) => n + 1);
+              setDone(
+                ti(removed ? 'inventory.consignment.removed' : 'inventory.consignment.saved'),
+              );
             }}
           />
         );

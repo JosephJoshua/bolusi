@@ -25,6 +25,8 @@ import {
   ValueText,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
+
+import { ConsignedMark } from './ConsignedMark.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { refusedMessage, useSettledValue, type BulkRow } from '../../screen-kit/index.js';
@@ -443,6 +445,7 @@ const PartListRow = memo(
       details,
       toOrder ?? '',
       asked ?? '',
+      row.consignedBy === null ? '' : ti('inventory.consignment.label'),
       row.service
         ? ti('inventory.category.service')
         : ti('inventory.list.stockCount', { count: stockText(row.onHand) }),
@@ -484,6 +487,7 @@ const PartListRow = memo(
               {details}
             </ValueText>
           )}
+          {row.consignedBy === null ? null : <ConsignedMark testID={`${testID}.consigned`} />}
           {toOrder === null ? null : (
             <Text style={styles.toOrder} testID={`${testID}.toOrder`}>
               {toOrder}

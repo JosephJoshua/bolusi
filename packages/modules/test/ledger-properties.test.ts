@@ -23,7 +23,7 @@ import {
   digitsText,
   rupiah as typedRupiah,
 } from '../src/money/payment-entry.js';
-import { costOnUse, foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { costOnUse, foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
 import { MAX_UNIT_COST, STOCK_PLACES } from '../src/inventory/constants.js';
 import { landedCosts, type LandedBill } from '../src/purchasing/bills/landed.js';
 import { commissionOn } from '../src/pay/commission.js';
@@ -375,8 +375,8 @@ describe('average cost', () => {
           fc.tuple(fc.constant(list), fc.shuffledSubarray(list, { minLength: list.length })),
         ),
         ([list, shuffled]) => {
-          const a = foldCost(list);
-          const b = foldCost(shuffled);
+          const a = foldCost(list, OWN_ITEM);
+          const b = foldCost(shuffled, OWN_ITEM);
           expect(b.average).toBe(a.average);
           expect(b.unpriced).toBe(a.unpriced);
           expect([...b.at].sort()).toEqual([...a.at].sort());
@@ -388,7 +388,7 @@ describe('average cost', () => {
   test("the stock's worth is every rupiah that came in less every rupiah that left", () => {
     fc.assert(
       fc.property(movements, (list) => {
-        const fold = foldCost(list);
+        const fold = foldCost(list, OWN_ITEM);
         const moved = [...fold.moved.values()].reduce<number>((sum, v) => sum + (v ?? 0), 0);
         expect(moved).toBe(fold.value);
         expect(Number.isInteger(fold.value)).toBe(true);
@@ -402,7 +402,7 @@ describe('average cost', () => {
         const prices = list.flatMap((m) =>
           m.kind === 'received' && m.unitCost !== null ? [m.unitCost] : [],
         );
-        const { average, unpriced, at } = foldCost(list);
+        const { average, unpriced, at } = foldCost(list, OWN_ITEM);
         expect(unpriced).toBe(
           list.filter(
             (m) =>
@@ -442,11 +442,14 @@ describe('average cost', () => {
     };
     // Bought at 1.000, all used up, then bought at 3.000: the average is the new price. Read by
     // id instead, the dearer lot would come first and the cheaper one would set the average.
-    const fold = foldCost([
-      { ...base, id: 'z', at: 1, kind: 'received', qty: 10, unitCost: 1_000 },
-      { ...base, id: 'y', at: 2, kind: 'taken', qty: -10, unitCost: null, useKind: null },
-      { ...base, id: 'a', at: 3, kind: 'received', qty: 10, unitCost: 3_000 },
-    ]);
+    const fold = foldCost(
+      [
+        { ...base, id: 'z', at: 1, kind: 'received', qty: 10, unitCost: 1_000 },
+        { ...base, id: 'y', at: 2, kind: 'taken', qty: -10, unitCost: null, useKind: null },
+        { ...base, id: 'a', at: 3, kind: 'received', qty: 10, unitCost: 3_000 },
+      ],
+      OWN_ITEM,
+    );
     expect(fold.average).toBe(3_000);
     expect(fold.at.get('y')).toBe(1_000);
   });
@@ -458,11 +461,14 @@ describe('average cost', () => {
       useKind: 'purchase_receipt',
       useId: null,
     };
-    const fold = foldCost([
-      { ...base, id: 'a', at: 1, kind: 'counted', qty: 4, counted: null, unitCost: null },
-      { ...base, id: 'b', at: 2, kind: 'received', qty: 4, counted: null, unitCost: 3_000 },
-      { ...base, id: 'c', at: 0, kind: 'received', qty: 1, counted: null, unitCost: 1_000 },
-    ]);
+    const fold = foldCost(
+      [
+        { ...base, id: 'a', at: 1, kind: 'counted', qty: 4, counted: null, unitCost: null },
+        { ...base, id: 'b', at: 2, kind: 'received', qty: 4, counted: null, unitCost: 3_000 },
+        { ...base, id: 'c', at: 0, kind: 'received', qty: 1, counted: null, unitCost: 1_000 },
+      ],
+      OWN_ITEM,
+    );
     // 5 on hand at 1.000 (1 received, then 4 more counted), then 4 at 3.000: 17.000 / 9.
     expect(fold.average).toBe(Math.round(17_000 / 9));
   });
@@ -491,7 +497,7 @@ describe('average cost', () => {
         useId: 'u',
       },
     ];
-    expect(costOnUse(list, foldCost(list), 'u')).toEqual({ out: 1, cost: null });
+    expect(costOnUse(list, foldCost(list, OWN_ITEM), 'u')).toEqual({ out: 1, cost: null });
   });
 
   test('parts bought at one price cost that price, however they arrive', () => {
@@ -512,7 +518,7 @@ describe('average cost', () => {
             useKind: 'purchase_receipt',
             useId: `rc${i}`,
           }));
-          expect(foldCost(list).average).toBe(price);
+          expect(foldCost(list, OWN_ITEM).average).toBe(price);
         },
       ),
     );
@@ -557,7 +563,7 @@ describe('average cost', () => {
             });
             list.push({ ...base, id: `c${i}`, at: 2 + 2 * i, kind: 'put_back', qty, useId: 'u' });
           });
-          expect(costOnUse(list, foldCost(list), 'u')).toEqual({ out: 0, cost: 0 });
+          expect(costOnUse(list, foldCost(list, OWN_ITEM), 'u')).toEqual({ out: 0, cost: 0 });
         },
       ),
     );

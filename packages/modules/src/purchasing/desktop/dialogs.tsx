@@ -189,6 +189,7 @@ export function OrderDialog({
         <div role="group" aria-label={tp('purchasing.order.lines')}>
           <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.order.lines')}</p>
           <PartSearch
+            owner="own"
             label={tp('purchasing.form.addPart')}
             picked={new Set(draft.lines.map((line) => line.itemId))}
             onPick={(item) => setDraft(addLine(draft, item))}

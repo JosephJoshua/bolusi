@@ -42,6 +42,11 @@ export const PURCHASING_ITEM_WARRANTY_ENTITY = 'purchasing_item_warranty' as con
 export const PURCHASING_RETURN_TRACKING_ENTITY = 'purchasing_return_tracking' as const;
 /** A return's shipping cost paid from a drawer, keyed by the Kas record that paid it. */
 export const PURCHASING_RETURN_SHIPPING_ENTITY = 'purchasing_return_shipping' as const;
+/**
+ * Titip jual (consignment/): one visit of a supplier leaving pieces at a store, or taking unsold
+ * ones back. Nothing is bought: what the store owes comes from the pieces that are gone.
+ */
+export const PURCHASING_CONSIGNMENT_ENTITY = 'purchasing_consignment_move' as const;
 
 export const PURCHASING_TABLE = {
   suppliers: 'purchasing_suppliers',
@@ -64,6 +69,8 @@ export const PURCHASING_TABLE = {
   itemWarranties: 'purchasing_item_warranties',
   returnTracking: 'purchasing_return_tracking',
   returnShipping: 'purchasing_return_shipping',
+  consignmentMoves: 'purchasing_consignment_moves',
+  consignmentMoveLines: 'purchasing_consignment_move_lines',
 } as const;
 
 export const PURCHASING_OP = {
@@ -109,6 +116,10 @@ export const PURCHASING_OP = {
   returnTracked: 'purchasing.return_tracked',
   /** A return's shipping paid from a drawer: the Kas record (the entity) that paid it. */
   returnShippingPaid: 'purchasing.return_shipping_paid',
+  /** "Terima barang titip jual": a supplier left pieces at the store. No bill, no buy price. */
+  consignmentReceived: 'purchasing.consignment_received',
+  /** "Ambil kembali": the supplier collected unsold pieces. Nothing is owed for them. */
+  consignmentTakenBack: 'purchasing.consignment_taken_back',
 } as const;
 
 /**

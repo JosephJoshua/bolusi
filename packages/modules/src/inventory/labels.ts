@@ -38,12 +38,17 @@ export function movementTitle(movement: MovementRow): string {
           return ti('inventory.movement.returnReplaced', { return: movement.useLabel ?? '' });
         case 'return_refused':
           return ti('inventory.movement.returnRefused', { return: movement.useLabel ?? '' });
+        case 'consignment_receipt':
+          return ti('inventory.movement.consignmentIn', { source: movement.useLabel ?? '' });
         default:
           return ti('inventory.movement.received', { source: movement.useLabel ?? '' });
       }
     case 'sent':
       if (movement.useKind === 'supplier_return') {
         return ti('inventory.movement.supplierReturn', { return: movement.useLabel ?? '' });
+      }
+      if (movement.useKind === 'consignment_return') {
+        return ti('inventory.movement.consignmentOut', { source: movement.useLabel ?? '' });
       }
       return movement.useKind === 'transfer_settlement'
         ? ti('inventory.movement.transferArrivedLate', { transfer: movement.useLabel ?? '' })

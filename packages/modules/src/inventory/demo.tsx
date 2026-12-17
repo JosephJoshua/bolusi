@@ -29,7 +29,9 @@ import {
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
-import { costOnUse, foldCost, openingCount } from './cost.js';
+import { costOnUse, foldCost, openingCount, OWN_ITEM, type ConsignmentTerm } from './cost.js';
+import { stockProfitOfItem } from './stock-profit.js';
+import type { ConsignorRow } from './consignment.js';
 import {
   causeOf as queryCauseOf,
   COST_RECEIPTS_SHOWN,
@@ -56,6 +58,7 @@ import {
 import { sourceKey, type ReorderSource, type ReorderSupply } from './reorder-supplies.js';
 import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
 import { shopBarcode } from './barcode-label.js';
+import { changesHands, ownershipRefusal } from './ownership-machine.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import { itemDocument } from './search.js';
 import { demoOpnames, demoSheetPicture } from './opname/demo.js';
@@ -142,6 +145,8 @@ interface DemoItem {
   productId: string | null;
   /** How the supplier sells it; absent or null when bought by the piece. */
   pack?: ItemPack | null;
+  /** The supplier whose Titip jual it is; absent or null for the store's own. */
+  consignedBy?: string | null;
 }
 
 /** "Samsung Galaxy A14; Samsung Galaxy A14 5G": brand, then model, models apart by ";". */
@@ -256,7 +261,17 @@ interface Seed {
   /** The product it is an option of. */
   readonly productId?: string;
   readonly pack?: ItemPack;
+  /** A supplier's Titip jual: left `days` ago, `sold` of them gone since. */
+  readonly consigned?: {
+    readonly supplierId: string;
+    readonly payout: number;
+    readonly sold: number;
+    readonly rusak?: number;
+  };
 }
+
+/** The supplier whose goods the demo keeps as Titip jual (purchasing's demo names it). */
+export const DEMO_CONSIGNOR = 'sup-4';
 
 /** What a counted piece cost when the demo shelf was first counted, by category. */
 const OPENING_COST: Readonly<Record<string, number>> = {
@@ -384,6 +399,27 @@ const SEED: readonly Seed[] = [
     stock: 0,
   },
   { id: 'item-jasa-ongkir', category: DEMO_SERVICE_CATEGORY, name: 'Ongkir', stock: 0 },
+  {
+    id: 'item-demo-titip-kabel',
+    category: null,
+    name: 'Kabel data Vivan Type-C 1 m',
+    stock: 20,
+    consigned: { supplierId: DEMO_CONSIGNOR, payout: 15_000, sold: 6 },
+  },
+  {
+    id: 'item-demo-titip-earphone',
+    category: null,
+    name: 'Earphone Robot RE10',
+    stock: 10,
+    consigned: { supplierId: DEMO_CONSIGNOR, payout: 22_000, sold: 3, rusak: 1 },
+  },
+  {
+    id: 'item-demo-titip-powerbank',
+    category: null,
+    name: 'Powerbank Robot 10.000 mAh',
+    stock: 6,
+    consigned: { supplierId: DEMO_CONSIGNOR, payout: 85_000, sold: 0 },
+  },
   // A servisan waits for it (repair demo t-3), and none is on the shelf.
   {
     id: DEMO_WAITED_PART,
@@ -432,6 +468,8 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   ) => { readonly id: string; readonly name: string; readonly onHand: number } | null;
   /** Whether an item is Jasa, sold with no stock. */
   readonly demoIsService: (itemId: string) => boolean;
+  /** Titip jual on the demo shelf, for the suppliers' demo (purchasing/demo.tsx). */
+  readonly demoConsignment: DemoConsignment;
   /** Whether an item was added during the preview, so it has no made-up prices. */
   readonly demoIsNew: (itemId: string) => boolean;
   /** An item's category, for its warranty; null when it has none. */
@@ -447,6 +485,34 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   /** Where Perlu dipesan reads the demo's supplier orders from (purchasing's demo sets it). */
   readonly setDemoReorderSupplies: (supplies: () => readonly ReorderSupply[]) => void;
 };
+
+export interface DemoConsignment {
+  /** The supplier whose Titip jual an item is, or null for the business's own goods. */
+  readonly ownerOf: (itemId: string) => string | null;
+  /** A supplier's Titip jual items with what is on the shelf and the payout a piece now. */
+  readonly itemsOf: (supplierId: string) => readonly {
+    readonly itemId: string;
+    readonly name: string;
+    readonly onHand: number;
+    readonly rusak: number;
+    readonly payout: number;
+  }[];
+  /** Every piece owed for or no longer owed, as consignment-owed.ts reads them. */
+  readonly entries: (supplierId: string) => readonly {
+    readonly itemId: string;
+    readonly at: number;
+    readonly pieces: number;
+    readonly amount: number;
+  }[];
+  /** Who the suppliers are, said by the suppliers' demo once it is set up. */
+  readonly nameSuppliers: (list: () => readonly ConsignorRow[]) => void;
+  /** A visit's pieces onto the shelf, or back to the supplier from a place. */
+  readonly move: (
+    direction: 'in' | 'out',
+    line: { readonly itemId: string; readonly qty: number; readonly place: StockPlace },
+    visit: { readonly id: string; readonly label: string },
+  ) => void;
+}
 
 export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInventoryRuntime {
   const { now, actor, checkUse } = options;
@@ -464,6 +530,17 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const movements: (MovementRow & { at: number })[] = [];
   /** What each received movement cost a piece, by movement id. */
   const costs = new Map<string, number>();
+  /** Each item's Titip jual terms, oldest first; none for the store's own. */
+  const consignment = new Map<string, ConsignmentTerm[]>();
+  let consignors: () => readonly ConsignorRow[] = () => [];
+  const termsOf = (itemId: string): readonly ConsignmentTerm[] =>
+    consignment.get(itemId) ?? OWN_ITEM;
+  const costed = (itemId: string) => {
+    const own = movements
+      .filter((m) => m.itemId === itemId)
+      .map((m) => ({ ...m, unitCost: costs.get(m.id) ?? null }));
+    return { own, fold: foldCost(own, termsOf(itemId)) };
+  };
 
   const record = (
     itemId: string,
@@ -518,8 +595,30 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       archived: false,
       productId: seed.productId ?? null,
       pack: seed.pack ?? null,
+      consignedBy: seed.consigned?.supplierId ?? null,
     });
-    if (seed.stock !== 0) {
+    if (seed.consigned !== undefined) {
+      const { supplierId, payout, sold, rusak = 0 } = seed.consigned;
+      const left = now - 12 * 86_400_000;
+      consignment.set(id, [{ id: newId('term'), at: left - 3_600_000, supplierId, payout }]);
+      record(id, 'received', seed.stock, {
+        useKind: 'consignment_receipt',
+        useId: 'demo-titip-1',
+        useLabel: 'Titip jual',
+        at: left,
+      });
+      for (let i = 0; i < sold; i += 1) {
+        record(id, 'sold', -1, {
+          useKind: 'sale',
+          useId: `demo-titip-sale-${String(i)}`,
+          useLabel: `PJ-${String(2041 + i)}`,
+          at: left + (i + 1) * 86_400_000,
+        });
+      }
+      if (rusak > 0) {
+        record(id, 'moved', rusak, { place: 'rusak', fromPlace: 'stock', at: now - 86_400_000 });
+      }
+    } else if (seed.stock !== 0) {
       const counted = record(id, 'counted', seed.stock, {
         counted: seed.stock,
         at: now - 86_400_000,
@@ -681,6 +780,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     rusak: inPlace(item.id, 'rusak'),
     service: categoryOf(item.categoryId)?.service === true,
     pack: item.pack ?? null,
+    consignedBy: item.consignedBy ?? null,
   });
   const find = (itemId: string): DemoItem => {
     const item = items.find((p) => p.id === itemId);
@@ -723,6 +823,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       (categoryId === 'none' ? item.categoryId === null : item.categoryId === categoryId);
     const shown = items
       .filter((p) => (filter === 'archived' ? p.archived : !p.archived))
+      .filter((p) => {
+        const owner = (input['owner'] as string | null | undefined) ?? null;
+        if (owner === null) return true;
+        if (owner === 'consigned') return (p.consignedBy ?? null) !== null;
+        return owner === 'own' ? (p.consignedBy ?? null) === null : p.consignedBy === owner;
+      })
       .filter(inCategory)
       .filter((p) => input['partsOnly'] !== true || isPart(p))
       .filter((p) => tags.every((tag) => has(p, TAG_FACET, [tag])))
@@ -790,16 +896,21 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       return page(matching.slice(offset, offset + limit), more ? String(offset + limit) : null);
     },
     countItems: (input) => page([{ count: matchingItems(input).length }]),
+    consignors: () => page(actor().permissions.includes(I.receive) ? consignors() : []),
     itemCost: (input) => {
       require(I.readCost);
-      const own = movements
-        .filter((m) => m.itemId === input['itemId'])
-        .map((m) => ({ ...m, unitCost: costs.get(m.id) ?? null }));
-      const fold = foldCost(own);
+      const itemId = String(input['itemId']);
+      const { own, fold } = costed(itemId);
+      const term = termsOf(itemId).at(-1);
+      const consigned =
+        term === undefined || term.supplierId === null || term.payout === null
+          ? null
+          : { supplierId: term.supplierId, payout: term.payout, since: term.at };
       const cost: ItemCostRow = {
         average: fold.average,
-        unpriced: fold.unpriced,
-        receipts: own
+        unpriced: consigned === null ? fold.unpriced : 0,
+        consignment: consigned,
+        receipts: (consigned === null ? own : [])
           .filter(
             (m) =>
               m.kind === 'received' &&
@@ -814,7 +925,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
             unitCost: m.unitCost,
             label: m.useLabel,
           })),
-        openingFrom: openingCount(own, fold)?.id ?? null,
+        openingFrom: consigned === null ? (openingCount(own, fold)?.id ?? null) : null,
       };
       return page([cost]);
     },
@@ -825,10 +936,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         ...new Set(movements.filter((m) => m.useId === useId).map((m) => m.itemId)),
       ]
         .map((itemId) => {
-          const own = movements
-            .filter((m) => m.itemId === itemId)
-            .map((m) => ({ ...m, unitCost: costs.get(m.id) ?? null }));
-          return { itemId, name: find(itemId).name, ...costOnUse(own, foldCost(own), useId) };
+          const { own, fold } = costed(itemId);
+          return { itemId, name: find(itemId).name, ...costOnUse(own, fold, useId) };
         })
         .filter((row) => row.out > 0)
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -1209,6 +1318,35 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       }
       return { assigned };
     },
+    setConsignment: (input) => {
+      require(I.setConsignment);
+      const item = find(String(input['itemId']));
+      const terms = input['terms'] as { supplierId: string; payout: number } | null;
+      const supplierId = terms?.supplierId ?? null;
+      const consignedBy = item.consignedBy ?? null;
+      if (changesHands(consignedBy, supplierId) && categoryOf(item.categoryId)?.service === true) {
+        throw INVENTORY_REFUSALS.refuse('serviceNoStock', { code: 'VALIDATION_FAILED' });
+      }
+      const refusal = ownershipRefusal(consignedBy, {
+        step: 'switch',
+        to: supplierId,
+        holdsNone: onHand(item.id) === 0 && inPlace(item.id, 'rusak') === 0,
+      });
+      if (refusal !== null) {
+        throw INVENTORY_REFUSALS.refuse(refusal, { code: 'INVALID_TRANSITION' });
+      }
+      item.consignedBy = supplierId;
+      consignment.set(item.id, [
+        ...termsOf(item.id),
+        {
+          id: newId('term'),
+          at: now + movements.length,
+          supplierId,
+          payout: terms?.payout ?? null,
+        },
+      ]);
+      return null;
+    },
     setItemPack: (input) => {
       require(I.manageItems);
       find(String(input['itemId'])).pack = (input['pack'] as ItemPack | null) ?? null;
@@ -1283,10 +1421,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     setOpeningCost: (input) => {
       require(I.readCost);
-      const own = movements
-        .filter((m) => m.itemId === input['itemId'])
-        .map((m) => ({ ...m, unitCost: costs.get(m.id) ?? null }));
-      const from = openingCount(own, foldCost(own));
+      const { own, fold } = costed(String(input['itemId']));
+      const from = openingCount(own, fold);
       if (from === undefined) throw new DomainError('VALIDATION_FAILED', { field: 'itemId' });
       costs.set(from.id, Number(input['unitCost']));
       return { movementId: from.id };
@@ -1377,12 +1513,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   // owner's price per line of a Kiriman sent from here. Each line at the part's average now.
   const markups = new Map<string, number>([['cat-lcd', 15]]);
   const linePrices = new Map<string, number>();
-  const averageOf = (itemId: string): number | null => {
-    const own = movements
-      .filter((m) => m.itemId === itemId)
-      .map((m) => ({ ...m, unitCost: costs.get(m.id) ?? null }));
-    return foldCost(own).average;
-  };
+  const averageOf = (itemId: string): number | null => costed(itemId).fold.average;
   Object.assign(queries, {
     markups: () => {
       require(I.readCost);
@@ -1462,6 +1593,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     items: () => items,
     movements: () => movements,
     costOf: (movementId) => costs.get(movementId) ?? null,
+    termsOf,
     record: (itemId, kind, qty, extra) => record(itemId, kind, qty, extra),
     owner: { userId: 'u-andi', name: 'Andi Pratama' },
     colleague: { userId: 'u-maria', name: 'Maria Kogoya' },
@@ -1564,6 +1696,60 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const item = items.find((p) => p.name.startsWith(prefix));
       return item === undefined ? null : { id: item.id, name: item.name, onHand: onHand(item.id) };
     },
+    demoConsignment: {
+      ownerOf: (itemId) => items.find((p) => p.id === itemId)?.consignedBy ?? null,
+      nameSuppliers: (list) => {
+        consignors = list;
+      },
+      itemsOf: (supplierId) =>
+        items
+          .filter((p) => p.consignedBy === supplierId)
+          .map((p) => ({
+            itemId: p.id,
+            name: p.name,
+            onHand: onHand(p.id),
+            rusak: inPlace(p.id, 'rusak'),
+            payout: termsOf(p.id).at(-1)?.payout ?? 0,
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      entries: (supplierId) =>
+        [...consignment.keys()].flatMap((itemId) => {
+          const { own, fold } = costed(itemId);
+          const out: { itemId: string; at: number; pieces: number; amount: number }[] = [];
+          stockProfitOfItem(
+            own,
+            fold,
+            { fromMs: Number.NEGATIVE_INFINITY, beforeMs: Number.POSITIVE_INFINITY },
+            (movement, line) => {
+              if (line === 'repriced') return;
+              for (const part of fold.owed.get(movement.id) ?? []) {
+                if (part.supplierId !== supplierId) continue;
+                out.push({ itemId, at: movement.at, pieces: part.pieces, amount: part.amount });
+              }
+            },
+          );
+          return out;
+        }),
+      move: (direction, line, visit) => {
+        if (direction === 'in') {
+          record(line.itemId, 'received', line.qty, {
+            useKind: 'consignment_receipt',
+            useId: visit.id,
+            useLabel: visit.label,
+          });
+          return;
+        }
+        if (inPlace(line.itemId, line.place) < line.qty) {
+          throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
+        }
+        record(line.itemId, 'sent', -line.qty, {
+          useKind: 'consignment_return',
+          useId: visit.id,
+          useLabel: visit.label,
+          place: line.place,
+        });
+      },
+    } satisfies DemoConsignment,
     demoIsService: (itemId: string) =>
       categoryOf(items.find((p) => p.id === itemId)?.categoryId ?? null)?.service === true,
     demoIsNew: (itemId: string) => addedItems.has(itemId),

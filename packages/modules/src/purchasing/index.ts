@@ -39,4 +39,17 @@ export type {
   EditSupplierInput,
   ReceiveOrderInput,
 } from './commands.js';
-export { allocate, type BillToPay, type PaymentPart } from './payments/balances.js';
+export {
+  allocate,
+  consignmentBalance,
+  consignmentBalances,
+  type ConsignmentBalance,
+  type BillToPay,
+  type PaymentPart,
+} from './payments/balances.js';
+export type { ReceiveConsignmentInput, TakeBackConsignmentInput } from './consignment/commands.js';
+export type {
+  ConsignmentItemRow,
+  ConsignmentVisitRow,
+  SupplierConsignmentRow,
+} from './consignment/queries.js';

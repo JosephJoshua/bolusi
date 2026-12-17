@@ -37,6 +37,42 @@ export interface InventoryItemsTable {
   packName: string | null;
   /** How many pieces one pack holds (2 or more); null with no pack. */
   packSize: number | null;
+  /**
+   * Titip jual: the supplier (`purchasing_suppliers.id`) whose goods this item is, paid only as
+   * pieces are gone; null for the business's own. What a piece pays them is a cost, kept apart in
+   * `inventory_consignment_terms`.
+   */
+  consignmentSupplierId: string | null;
+}
+
+/**
+ * One change of an item's Titip jual terms, in force from `setAt` (consignment.ts): the supplier
+ * and what a piece pays them, or both null once the item is the business's own again. Read only
+ * with `inventory.read_cost`.
+ */
+export interface InventoryConsignmentTermsTable {
+  /** The op's id. */
+  id: string;
+  tenantId: string;
+  itemId: string;
+  supplierId: string | null;
+  /** Whole rupiah per piece. */
+  payout: number | null;
+  setBy: string;
+  setAt: number;
+}
+
+/**
+ * Whose goods one movement was when the server judged it (consignment.ts `stockOwnedFollowUp`): a
+ * Titip jual supplier, or null for the business's own. A movement with no row is the business's
+ * own, or one the server has not judged yet.
+ */
+export interface InventoryMovementOwnersTable {
+  movementId: string;
+  tenantId: string;
+  storeId: string;
+  itemId: string;
+  supplierId: string | null;
 }
 
 export interface InventoryMovementsTable {
@@ -435,4 +471,6 @@ export interface InventoryDatabase {
   inventoryItems: InventoryItemsTable;
   inventoryMovements: InventoryMovementsTable;
   inventoryItemFits: InventoryItemFitsTable;
+  inventoryConsignmentTerms: InventoryConsignmentTermsTable;
+  inventoryMovementOwners: InventoryMovementOwnersTable;
 }

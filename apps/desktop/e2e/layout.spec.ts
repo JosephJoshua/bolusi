@@ -1880,6 +1880,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`to-rusak-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
+    // On a narrow window the part covers the list, so it is closed before another view.
+    await page.getByTestId('inventory.desk.part.close').click();
 
     // A part used fast is to order: what to order, how long it lasts, and the owner's number.
     await page.getByTestId('inventory.desk.search').fill('');

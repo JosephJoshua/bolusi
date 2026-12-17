@@ -41,8 +41,11 @@ function statusLink(world: ChainWorld, ticketId: string): { code: string; nonce:
   return { code: statusCodeFor(owner, nonce, (data) => serverCryptoPort.sha256(data)), nonce };
 }
 
-/** Built by the server itself (conflict detection); a device that pushes it is refused. */
-const SERVER_WRITTEN = new Set(['platform.conflict_detected']);
+/**
+ * Built by the server itself (conflict detection, whose goods a Titip jual movement was); a device
+ * that pushes it is refused.
+ */
+const SERVER_WRITTEN = new Set(['platform.conflict_detected', 'inventory.stock_owned']);
 
 let db: Kysely<DB>;
 let appForTenant: ForTenant;
@@ -56,6 +59,9 @@ function forTenantOn(handle: Kysely<DB>): ForTenant {
       return fn(trx);
     });
 }
+
+/** What the store owes the Titip jual supplier for a piece that left (harga setor). */
+const CONSIGNED_PAYOUT = 12_000;
 
 const RELEASED_AT = 1_726_000_000_000 + 46 * 86_400_000;
 
@@ -2450,6 +2456,95 @@ function journey(world: ChainWorld): OpSpec[] {
       storeId: null,
       payload: { pack: { name: 'Pak', size: 10 } },
     },
+    // Titip jual: an owner makes a new item a supplier's and sets the harga setor; the supplier
+    // leaves five with no bill, a count finds one gone (owed at the harga setor), and the supplier
+    // takes one back (nothing owed).
+    {
+      type: 'purchasing.supplier_added',
+      entityType: 'purchasing_supplier',
+      entityId: id(0x9b0),
+      storeId: null,
+      payload: { name: 'Cahaya Cell', phone: null, note: null },
+    },
+    {
+      type: 'inventory.item_added',
+      entityType: 'inventory_item',
+      entityId: id(0x9b1),
+      storeId: null,
+      payload: {
+        name: 'Kabel data Type-C',
+        nameAuto: false,
+        code: null,
+        barcode: null,
+        categoryId: goods,
+        values: {},
+        tags: [],
+        fits: [],
+      },
+    },
+    {
+      type: 'inventory.item_consigned',
+      entityType: 'inventory_item',
+      entityId: id(0x9b1),
+      storeId: null,
+      payload: { supplierId: id(0x9b0) },
+    },
+    {
+      type: 'inventory.consignment_priced',
+      entityType: 'inventory_consignment',
+      entityId: id(0x9b1),
+      storeId: null,
+      payload: { supplierId: id(0x9b0), payout: CONSIGNED_PAYOUT },
+    },
+    {
+      type: 'purchasing.consignment_received',
+      entityType: 'purchasing_consignment_move',
+      entityId: id(0x9b2),
+      payload: {
+        supplierId: id(0x9b0),
+        label: 'Cahaya Cell',
+        note: null,
+        lines: [{ itemId: id(0x9b1), qty: 5 }],
+      },
+    },
+    {
+      type: 'inventory.stock_received',
+      entityType: 'inventory_movement',
+      entityId: id(0x9b3),
+      payload: {
+        itemId: id(0x9b1),
+        qty: 5,
+        source: { kind: 'consignment_receipt', id: id(0x9b2), label: 'Cahaya Cell' },
+      },
+    },
+    {
+      type: 'inventory.stock_counted',
+      entityType: 'inventory_movement',
+      entityId: id(0x9b4),
+      payload: { itemId: id(0x9b1), counted: 4, expected: 5, note: 'Hilang satu' },
+    },
+    {
+      type: 'purchasing.consignment_taken_back',
+      entityType: 'purchasing_consignment_move',
+      entityId: id(0x9b5),
+      payload: {
+        supplierId: id(0x9b0),
+        label: 'Cahaya Cell',
+        note: 'Tidak laku',
+        lines: [{ itemId: id(0x9b1), qty: 1, place: 'stock' }],
+      },
+    },
+    {
+      type: 'inventory.stock_taken_back',
+      entityType: 'inventory_movement',
+      entityId: id(0x9b6),
+      payload: {
+        itemId: id(0x9b1),
+        qty: 1,
+        place: 'stock',
+        sink: { kind: 'consignment_return', id: id(0x9b5), label: 'Cahaya Cell' },
+      },
+    },
     // Harga kirim, a Gudang's, pushed while the test makes this store one (GUDANG_OPS): a markup
     // on the LCD category, and an owner's price on the settled transfer's line.
     {
@@ -2827,6 +2922,9 @@ test('every report agrees with the others on the folded journey, and each figure
     expect(figure('balance', 'debts', 'amount', 'debt.suppliers')).toBe(
       figure('money', 'suppliers', 'owed'),
     );
+    // Titip jual: the one piece a count found gone is owed at its harga setor; the three still
+    // on the shelf are the supplier's, owed nothing and no asset of the store's.
+    expect(figure('money', 'suppliers', 'owed', id(0x9b0))).toBe(CONSIGNED_PAYOUT);
     const held = reports.get('stock')!.tables.find((one) => one.id === 'stockStores')!;
     const value = held.columns.findIndex((one) => one.id === 'stockValue') - 1;
     expect(figure('balance', 'assets', 'amount', 'asset.stock')).toBe(

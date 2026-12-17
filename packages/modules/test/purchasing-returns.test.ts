@@ -12,7 +12,7 @@ import inventoryEn from '../inventory/i18n/en.json' with { type: 'json' };
 import inventoryId from '../inventory/i18n/id.json' with { type: 'json' };
 import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
-import { foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementChange, movementTitle } from '../src/inventory/labels.js';
 import type { ItemCostRow, ItemDetailRow } from '../src/inventory/queries.js';
@@ -661,13 +661,13 @@ describe('what returned parts cost', () => {
       { ...base, ...at(4), kind: 'received', qty: 1, useKind: 'return_refused' },
       { ...base, ...at(5), kind: 'received', qty: 1, useKind: 'transfer_cancel' },
     ];
-    const fold = foldCost(movements);
+    const fold = foldCost(movements, OWN_ITEM);
     expect([fold.average, fold.unpriced]).toEqual([100_000, 0]);
     // A delivery still waits for its price.
-    const unpriced = foldCost([
-      ...movements,
-      { ...base, ...at(6), kind: 'received', qty: 1, useKind: 'purchase_receipt' },
-    ]);
+    const unpriced = foldCost(
+      [...movements, { ...base, ...at(6), kind: 'received', qty: 1, useKind: 'purchase_receipt' }],
+      OWN_ITEM,
+    );
     expect(unpriced.unpriced).toBe(1);
   });
 });
