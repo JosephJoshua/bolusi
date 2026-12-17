@@ -53,9 +53,20 @@ appId: com.bolusi.app
           notVisible:
             id: 'approval-setup-pad'
           timeout: 20000
-      - tapOn:
-          id: 'approval-setup-finish'
+      # Tapped only when its page is on screen: a tap aimed at a button that is just leaving
+      # lands on whatever takes its place (the Servisan tab, once).
+      - extendedWaitUntil:
+          visible:
+            id: 'approval-setup-done'
+          timeout: 3000
           optional: true
+      - runFlow:
+          when:
+            visible:
+              id: 'approval-setup-done'
+          commands:
+            - tapOn:
+                id: 'approval-setup-finish'
 - runFlow:
     when:
       visible:
