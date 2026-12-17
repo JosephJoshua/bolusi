@@ -11,6 +11,8 @@ import type { ChatAnswer, ChatTransport } from '@bolusi/device/bootstrap/chat-tr
 import { packChatState, unpackChatState, type ChatKept } from '@bolusi/device/models/chat/pack';
 import type {
   ChatHistoryResponse,
+  ChatOverseeResponse,
+  ChatOverseenHistoryResponse,
   ChatPeopleResponse,
   ChatSyncResponse,
   ChatSearchResponse,
@@ -60,6 +62,18 @@ export function createWindowChat(client: Client, userId: string): ChatController
       ),
     people: () =>
       answered(client.call<ChatAnswer<ChatPeopleResponse> | undefined>('chat.people', userId)),
+    oversee: () =>
+      answered(client.call<ChatAnswer<ChatOverseeResponse> | undefined>('chat.oversee', userId)),
+    overseeHistory: (conversationId, before, limit) =>
+      answered(
+        client.call<ChatAnswer<ChatOverseenHistoryResponse> | undefined>(
+          'chat.overseeHistory',
+          userId,
+          conversationId,
+          before,
+          limit,
+        ),
+      ),
   };
   let keepsConversations = false;
   const cache: ChatCache = {

@@ -1542,7 +1542,13 @@ Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
 - **One device, both jobs:** a person's own phone carries their normal work and
   their chats. On a shared store device a person's chats open after their PIN, and
   the server takes a message only from a person it has proven itself.
-- **Owners read everything,** one-to-one chats included, and the app says so.
+- **Owners read everything,** one-to-one chats included, from "Semua percakapan"
+  in Chat: every conversation with a message in it, read from the server and never
+  kept on the device, with a deleted message as it was written and each earlier
+  text of an edited one. It is only read there, never answered. The main owner
+  reads all of them; a store's owner reads that store's chat and every chat one of
+  its people is or was in (`platform.chat_read_all`, owners only, no role switch).
+  Staff screens do not say that owners can read their chats (Joseph 2026-12-17).
 - **Nothing is lost:** a message can be edited for 15 minutes and deleted by its
   author. An edit shows "Diedit" and keeps every earlier text; a delete shows
   "Pesan dihapus" and the server keeps the original for the owner. Messages are

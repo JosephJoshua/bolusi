@@ -10,6 +10,8 @@ import {
   type ChatAttachment,
   type ChatCard,
   type ChatMessage,
+  type ChatOverseenConversation,
+  type ChatOverseenMessage,
 } from '@bolusi/schemas';
 
 import type { ChatController } from '../../bootstrap/chat.js';
@@ -421,6 +423,67 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
 }
 
 /** A controller over a state that only this screen changes. */
+/** A one-to-one chat the demo's person is not in, as an owner reads it: one message deleted, one edited. */
+function demoOverseen(now: number): {
+  readonly conversation: ChatOverseenConversation;
+  readonly messages: readonly ChatOverseenMessage[];
+} {
+  const conversationId = directConversationId(ANI, CITRA);
+  const say = (
+    n: number,
+    authorId: string,
+    ago: number,
+    body: string,
+    more: Partial<ChatOverseenMessage> = {},
+  ): ChatOverseenMessage => ({
+    id: id(5000 + n),
+    conversationId,
+    seq: n,
+    authorId,
+    body,
+    media: [],
+    card: null,
+    event: null,
+    reactions: [],
+    mentions: [],
+    announcement: false,
+    acks: [],
+    task: null,
+    replyTo: null,
+    sentAt: now - ago,
+    editedAt: null,
+    deletedAt: null,
+    versions: [],
+    ...more,
+  });
+  const messages = [
+    say(1, CITRA, 3 * HOUR, 'Ani, LCD Redmi Note 12 di Sorong masih ada?'),
+    say(2, ANI, 3 * HOUR - 4 * MIN, 'Masih 2. Harga dari supplier 310 ribu.', {
+      editedAt: now - 3 * HOUR + 6 * MIN,
+      versions: [
+        { body: 'Masih 2. Harga dari supplier 280 ribu.', replacedAt: now - 3 * HOUR + 6 * MIN },
+      ],
+    }),
+    say(3, CITRA, 2 * HOUR, 'Satu saya bawa dulu tanpa dicatat, besok saya ganti.', {
+      deletedAt: now - 2 * HOUR + 9 * MIN,
+    }),
+    say(4, ANI, 2 * HOUR - 12 * MIN, 'Tolong buat Kiriman saja, supaya stoknya cocok.'),
+  ];
+  return {
+    conversation: {
+      id: conversationId,
+      kind: 'direct',
+      storeId: null,
+      title: null,
+      memberIds: [ANI, CITRA],
+      lastAt: messages[messages.length - 1]!.sentAt,
+      messages: messages.length,
+      deleted: 1,
+    },
+    messages,
+  };
+}
+
 export function createDemoChatController(initial: ChatState, now: () => number): ChatController {
   let state = initial;
   let n = 5000;
@@ -526,5 +589,52 @@ export function createDemoChatController(initial: ChatState, now: () => number):
           versions: [{ body: 'Sedang saya kerjakan, selesai pukul 15.00.', replacedAt: now() }],
         },
       }),
+    // The demo's person looks over the chats as an owner would: their own, and one they are not in.
+    oversee: () => {
+      const apart = demoOverseen(now());
+      const held = [...state.conversations.values()].flatMap((conversation) => {
+        const said = (state.messages.get(conversation.id) ?? []).filter(
+          (message) => message.event === null,
+        );
+        const last = said[said.length - 1];
+        if (last === undefined) return [];
+        return [
+          {
+            id: conversation.id,
+            kind: conversation.kind,
+            storeId: conversation.storeId,
+            title: conversation.title,
+            memberIds: conversation.members.map((member) => member.userId),
+            lastAt: last.sentAt,
+            messages: said.length,
+            deleted: said.filter((message) => message.deletedAt !== null).length,
+          },
+        ];
+      });
+      return Promise.resolve({
+        ok: true,
+        value: {
+          conversations: [apart.conversation, ...held].sort(
+            (a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0),
+          ),
+        },
+      });
+    },
+    overseeHistory: (conversationId) => {
+      const apart = demoOverseen(now());
+      const messages =
+        conversationId === apart.conversation.id
+          ? apart.messages
+          : (state.messages.get(conversationId) ?? []).map((message) => ({
+              ...message,
+              // What a deleted message said stays with the server; the demo stands in for it.
+              body: message.deletedAt === null ? message.body : 'Uang kas saya pinjam dulu, ya.',
+              versions: [],
+            }));
+      return Promise.resolve({
+        ok: true,
+        value: { messages: [...messages].reverse(), hasMore: false },
+      });
+    },
   };
 }

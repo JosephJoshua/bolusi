@@ -654,3 +654,33 @@ test('a message becomes a task for someone, is marked done, and the tasks are li
   await page.waitForTimeout(300);
   await shoot(page, 'task-made');
 });
+
+test('an owner reads every conversation, with what was deleted and what was written before an edit', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  await expect(page.getByTestId('chat-all-open').first()).toContainText('Semua percakapan');
+  await shoot(page, 'all-inbox');
+  await tap(page, 'chat-all-open');
+  // A chat between two other people is listed, and says that something in it was deleted.
+  const list = page.getByTestId('chat-all').first();
+  await expect(list).toContainText('Ani Wijayanti dan Citra Rumbiak');
+  await expect(list.getByTestId('chat-all-row-deleted').first()).toBeVisible();
+  await shoot(page, 'all-list');
+  await page.getByTestId('chat-all-search.field').first().fill('citra');
+  await expect(list).toContainText('Ani Wijayanti dan Citra Rumbiak');
+  await shoot(page, 'all-list-search');
+  await list.getByText('Ani Wijayanti dan Citra Rumbiak').first().click();
+  // The deleted message reads as it was written, and the edited one shows its first words.
+  const room = page.getByTestId('chat-all-room').first();
+  await expect(room).toContainText('Satu saya bawa dulu tanpa dicatat, besok saya ganti.');
+  await expect(room.getByTestId('chat-all-deleted').first()).toContainText('Dihapus');
+  await expect(room.getByTestId('chat-all-earlier').first()).toContainText('280 ribu');
+  await expect(room.getByTestId('chat-all-read-only').first()).toContainText(
+    'Anda hanya dapat membaca',
+  );
+  // Nothing is written from here.
+  await expect(page.getByTestId('chat-composer')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await shoot(page, 'all-room');
+});

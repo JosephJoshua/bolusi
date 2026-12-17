@@ -257,8 +257,10 @@ export function createMediaRouter(deps: ServerDeps) {
     const userId = row.personalUserId ?? session;
     if (userId === null) return null;
     const actor = { tenantId: device.tenantId, userId, deviceId: device.deviceId };
-    if (!(await chatMediaReadable(db, actor, media))) return null;
-    return row.personalUserId === null ? 'person' : 'device';
+    const how = await chatMediaReadable(db, actor, media);
+    if (how === null) return null;
+    // What an owner reads while looking over other people's chats never stays on a device.
+    return row.personalUserId === null || how === 'overseer' ? 'person' : 'device';
   };
 
   /** Server-authoritative received chunk indexes, ascending (api/03-media §3.3). */

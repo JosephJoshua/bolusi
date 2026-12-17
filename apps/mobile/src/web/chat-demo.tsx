@@ -195,6 +195,7 @@ export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JS
       files={DEMO_CHAT_FILES}
       cards={DEMO_CHAT_CARD_KIT}
       canAnnounce
+      canOversee
       initialView={VIEWS[state]}
     />
   );

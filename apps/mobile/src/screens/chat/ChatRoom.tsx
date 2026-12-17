@@ -1149,8 +1149,9 @@ function ReadersList({
 /** A photo waiting to be sent, over the field: large enough to tell which photo it is. */
 const STAGED = 72;
 
-const Entry = memo(function Entry({
+export const Entry = memo(function Entry({
   entry,
+  readOnly = false,
   onPick,
   onReactions,
   onAck,
@@ -1169,6 +1170,8 @@ const Entry = memo(function Entry({
   cards,
 }: {
   readonly entry: ChatEntry;
+  /** Only read, as an owner looking over a conversation does: nothing on it is pressed. */
+  readonly readOnly?: boolean;
   readonly onPick: (entry: MessageEntry) => void;
   /** Lists who reacted to the message. */
   readonly onReactions: (entry: MessageEntry) => void;
@@ -1209,7 +1212,7 @@ const Entry = memo(function Entry({
   }
   const { line } = entry;
   const [foot, setFoot] = useState(0);
-  const open = line.deleted ? undefined : () => onPick(entry);
+  const open = line.deleted || readOnly ? undefined : () => onPick(entry);
   const counts = reactionCounts(line, me);
   const playVideo = videos?.play;
   const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
@@ -1244,7 +1247,7 @@ const Entry = memo(function Entry({
       )}
     </View>
   );
-  const answers = !line.deleted && lineActions(line, Date.now()).includes('reply');
+  const answers = !readOnly && !line.deleted && lineActions(line, Date.now()).includes('reply');
   const quoted = line.quote;
   return (
     <SwipeToReply onReply={answers ? () => onAct('reply', entry) : undefined}>
@@ -1461,6 +1464,7 @@ const Entry = memo(function Entry({
                 t('auth.chat.reaction.count', { emoji: one.emoji, count: one.count }),
               ),
             ].join(', ')}
+            disabled={readOnly}
             onPress={() => onReactions(entry)}
             style={[styles.reactions, line.mine ? styles.reactionsMine : null]}
             testID="chat-reactions"

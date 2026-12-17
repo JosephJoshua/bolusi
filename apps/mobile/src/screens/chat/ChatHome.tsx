@@ -23,6 +23,7 @@ import { heldFinds } from '@bolusi/device/models/chat/search';
 import { conversationTitle } from '@bolusi/device/models/chat/words';
 import type { ChatSearchAsk } from '@bolusi/schemas';
 
+import { ChatAll } from './ChatAll.js';
 import { ChatInbox } from './ChatInbox.js';
 import { ChatInfo } from './ChatInfo.js';
 import { ChatPeople } from './ChatPeople.js';
@@ -43,6 +44,8 @@ export type ChatView =
     }
   /** The person's tasks. */
   | { readonly kind: 'tasks' }
+  /** Every conversation, for an owner. */
+  | { readonly kind: 'all' }
   /** The search of one conversation. */
   | { readonly kind: 'search'; readonly id: string }
   | { readonly kind: 'pick' }
@@ -89,6 +92,8 @@ export interface ChatHomeProps {
   readonly cards?: StaffChatCards | undefined;
   /** The person may send announcements. */
   readonly canAnnounce?: boolean | undefined;
+  /** The person may read every conversation, as an owner does. */
+  readonly canOversee?: boolean | undefined;
   /** A conversation to show now (a tapped notification); a new `nonce` asks again. */
   readonly open?: { readonly conversationId: string; readonly nonce: number } | null | undefined;
   /** Where the place opens (the visual harness); the list otherwise. */
@@ -110,6 +115,7 @@ export function ChatHome({
   cards,
   open: asked = null,
   canAnnounce = false,
+  canOversee = false,
   initialView = INBOX,
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
@@ -119,6 +125,11 @@ export function ChatHome({
   useEffect(() => {
     if (askedId !== null) setView({ kind: 'room', id: askedId });
   }, [askedId, askedNonce]);
+
+  const closeOverseen = useRef<(() => void) | null>(null);
+  const onOverseen = useCallback((close: (() => void) | null) => {
+    closeOverseen.current = close;
+  }, []);
 
   // A conversation the person is no longer in closes under them.
   const open =
@@ -137,7 +148,9 @@ export function ChatHome({
     }
     onRegisterSurfaceNav?.({
       handleBack: () => {
-        setView(backFrom(view));
+        // A conversation an owner is reading closes to the list of them first.
+        if (view.kind === 'all' && closeOverseen.current !== null) closeOverseen.current();
+        else setView(backFrom(view));
         return true;
       },
       requestLeave: (leave) => leave(),
@@ -194,6 +207,7 @@ export function ChatHome({
           onOpen={(id, find) => setView({ kind: 'room', id, find })}
           onNew={() => setView({ kind: 'pick' })}
           onTasks={() => setView({ kind: 'tasks' })}
+          onAll={canOversee ? () => setView({ kind: 'all' }) : undefined}
           recent={state.searches}
           onForget={controller.forgetSearches}
           onMute={controller.mute}
@@ -250,6 +264,21 @@ export function ChatHome({
           now={at}
           onBack={back}
           onOpen={(id, find) => setView({ kind: 'room', id, find, tasked: true })}
+        />
+      );
+    case 'all':
+      return (
+        <ChatAll
+          controller={controller}
+          state={state}
+          now={at}
+          onBack={back}
+          onRoom={onOverseen}
+          photos={photos}
+          voices={voices}
+          videos={videos}
+          files={files}
+          cards={cards}
         />
       );
     case 'pick':

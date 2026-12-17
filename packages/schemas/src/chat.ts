@@ -479,6 +479,45 @@ export const zChatSearchResponse = z.object({
 });
 export type ChatSearchResponse = z.infer<typeof zChatSearchResponse>;
 
+/**
+ * A conversation as an owner looking over every chat sees it (GET /v1/chat/all): who is in it and
+ * how much was said, whether or not the owner is in it.
+ */
+export const zChatOverseenConversation = z.object({
+  id: zUuid,
+  kind: z.enum(CHAT_KINDS),
+  storeId: zUuid.nullable(),
+  title: z.string().nullable(),
+  /** The people in it now; a store's conversation lists who works there now. */
+  memberIds: z.array(zUuid),
+  /** When its newest message was sent; null with none yet. */
+  lastAt: zMsEpoch.nullable(),
+  messages: z.number().int(),
+  /** How many of its messages were deleted by their writers. */
+  deleted: z.number().int(),
+});
+export type ChatOverseenConversation = z.infer<typeof zChatOverseenConversation>;
+
+export const zChatOverseeResponse = z.object({
+  conversations: z.array(zChatOverseenConversation),
+});
+export type ChatOverseeResponse = z.infer<typeof zChatOverseeResponse>;
+
+/**
+ * A message as the owner reads it: a deleted one still carries what it said and held (`deletedAt`
+ * says when it was deleted), and an edited one its earlier texts, oldest first.
+ */
+export const zChatOverseenMessage = zChatMessage.extend({
+  versions: z.array(z.object({ body: z.string(), replacedAt: zMsEpoch })),
+});
+export type ChatOverseenMessage = z.infer<typeof zChatOverseenMessage>;
+
+export const zChatOverseenHistoryResponse = z.object({
+  messages: z.array(zChatOverseenMessage),
+  hasMore: z.boolean(),
+});
+export type ChatOverseenHistoryResponse = z.infer<typeof zChatOverseenHistoryResponse>;
+
 /** The earlier texts of an edited or deleted message, oldest first. */
 export const zChatVersionsResponse = z.object({
   versions: z.array(z.object({ body: z.string(), replacedAt: zMsEpoch })),

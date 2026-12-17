@@ -253,6 +253,8 @@ function server() {
     },
     versions: () => Promise.resolve({ ok: true, value: { versions: [] } }),
     search: () => Promise.resolve({ ok: true, value: { messages: [], hasMore: false } }),
+    oversee: () => Promise.resolve({ ok: false, reason: 'refused' }),
+    overseeHistory: () => Promise.resolve({ ok: false, reason: 'gone' }),
     people: () =>
       online
         ? Promise.resolve({

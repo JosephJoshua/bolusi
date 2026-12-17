@@ -18,6 +18,8 @@ import {
   type ChatSearchResponse,
   type ChatChange,
   type ChatHistoryResponse,
+  type ChatOverseeResponse,
+  type ChatOverseenHistoryResponse,
   type ChatPeopleResponse,
   type ChatSyncResponse,
 } from '@bolusi/schemas';
@@ -1253,6 +1255,100 @@ test('a record goes as a card only from someone who may read it, and reads as it
   const after = await sync(citra, [], { want: [room] });
   expect(after.messages.find((m) => m.id === theirs)?.card?.title).toBe('K7Q-0012');
   expect(after.messages.find((m) => m.id === mine)?.card).toBeNull();
+});
+
+test('an owner looks over every conversation and reads what was deleted; nobody else may', async () => {
+  const { p, storeA, storeB, deviceA, budi, ani, citra } = await setup();
+  // Another device than the one the photo below is uploaded from, which holds its own uploads.
+  const office = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const owner: Seat = {
+    userId: p.ownerUserId,
+    token: office.token,
+    headers: await asPerson(h, office.token, p.ownerUserId),
+  };
+  const direct = directConversationId(budi.userId, ani.userId);
+  const shot = await photo(budi, deviceA, 'hidden');
+  const textId = id();
+  const photoId = id();
+  await sync(budi, [
+    { type: 'direct.open', peerId: ani.userId },
+    send(direct, 'Uang kas saya pinjam 200', textId),
+    send(direct, 'ini buktinya', photoId, [shot]),
+    send(direct, 'besok saya ganti'),
+  ]);
+  h.clock.advance(60_000);
+  await sync(budi, [{ type: 'message.edit', messageId: textId, body: 'Uang kas saya pinjam 500' }]);
+  h.clock.advance(60_000);
+  await sync(budi, [
+    { type: 'message.delete', messageId: textId },
+    { type: 'message.delete', messageId: photoId },
+  ]);
+  await sync(citra, [send(storeConversationId(storeB), 'Toko B buka')]);
+
+  // The owner is in none of these, and still lists them all, the last written first.
+  const list = (await (await get(owner, '/all')).json()) as ChatOverseeResponse;
+  expect(list.conversations.map((c) => c.id)).toEqual([storeConversationId(storeB), direct]);
+  expect(list.conversations[1]).toMatchObject({
+    kind: 'direct',
+    messages: 3,
+    deleted: 2,
+  });
+  expect([...list.conversations[1]!.memberIds].sort()).toEqual([budi.userId, ani.userId].sort());
+
+  const page = (await (
+    await get(owner, `/all/${direct}/messages?before=99`)
+  ).json()) as ChatOverseenHistoryResponse;
+  const text = page.messages.find((m) => m.id === textId)!;
+  // What it said when it was deleted, and what it said before the edit.
+  expect(text.body).toBe('Uang kas saya pinjam 500');
+  expect(text.deletedAt).not.toBeNull();
+  expect(text.versions.map((v) => v.body)).toEqual(['Uang kas saya pinjam 200']);
+  const held = page.messages.find((m) => m.id === photoId)!;
+  expect(held.body).toBe('ini buktinya');
+  expect(held.media).toEqual([shot]);
+  expect(page.messages.find((m) => m.body === 'besok saya ganti')).toMatchObject({
+    deletedAt: null,
+    versions: [],
+  });
+  // The deleted photo opens for the owner alone, and never stays on the device.
+  const opened = await open(owner, shot.mediaId);
+  expect(opened.status).toBe(200);
+  expect(opened.headers.get('Cache-Control')).toBe('no-store');
+  expect((await open(citra, shot.mediaId)).status).toBe(404);
+
+  // The people in the chat still read only the mark, and nobody without the right looks over.
+  const hers = await sync(ani, [], { want: [direct] });
+  expect(hers.messages.find((m) => m.id === textId)?.body).toBe('');
+  expect((await get(ani, '/all')).status).toBe(403);
+  expect((await get(ani, `/all/${direct}/messages?before=99`)).status).toBe(404);
+
+  // A store's owner reaches the chats of that store's people, not another store's.
+  const ownerB = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Pemilik B',
+    storeIds: [storeB],
+    roleKeys: ['store_owner'],
+  });
+  const deviceB = await seedDevice(h, { tenantId: p.tenantId, storeId: storeB });
+  const seatB: Seat = {
+    userId: ownerB,
+    token: deviceB.token,
+    headers: await asPerson(h, deviceB.token, ownerB),
+  };
+  const theirs = (await (await get(seatB, '/all')).json()) as ChatOverseeResponse;
+  expect(theirs.conversations.map((c) => c.id)).toEqual([storeConversationId(storeB)]);
+  expect((await get(seatB, `/all/${direct}/messages?before=99`)).status).toBe(404);
+  expect((await open(seatB, shot.mediaId)).status).toBe(404);
+  // Once someone of that store is in a conversation, its owner reaches it.
+  await sync(citra, [
+    { type: 'direct.open', peerId: budi.userId },
+    send(directConversationId(citra.userId, budi.userId), 'Halo Budi'),
+  ]);
+  const wider = (await (await get(seatB, '/all')).json()) as ChatOverseeResponse;
+  expect(wider.conversations.map((c) => c.id)).toContain(
+    directConversationId(citra.userId, budi.userId),
+  );
+  expect(wider.conversations.map((c) => c.id)).not.toContain(direct);
 });
 
 test('an owner in a browser, with no device to upload from, sends text only', async () => {

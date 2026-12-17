@@ -13,6 +13,8 @@ import {
   type ChatSearchAsk,
   type ChatSearchResponse,
   type ChatVersionsResponse,
+  type ChatOverseeResponse,
+  type ChatOverseenHistoryResponse,
 } from '@bolusi/schemas';
 
 import {
@@ -125,6 +127,16 @@ export interface ChatController {
   /** The person opened a find of these words: kept among their recent searches. */
   rememberSearch(text: string): void;
   forgetSearches(): void;
+  /**
+   * Every conversation the person may look over as an owner, read live and never kept on the
+   * device; `refused` for anyone who may not.
+   */
+  oversee(): Promise<ChatAnswer<ChatOverseeResponse>>;
+  /** A page of one of them before `before`, deleted messages with what they said. */
+  overseeHistory(
+    conversationId: string,
+    before: number,
+  ): Promise<ChatAnswer<ChatOverseenHistoryResponse>>;
 }
 
 export function createChatController(deps: ChatControllerDeps): ChatController {
@@ -305,6 +317,9 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     versions: (messageId) => deps.transport.versions(messageId),
     search: (request) => deps.transport.search(request),
+    oversee: () => deps.transport.oversee(),
+    overseeHistory: (conversationId, before) =>
+      deps.transport.overseeHistory(conversationId, before, HISTORY_PAGE),
     rememberSearch(text) {
       set(withSearch(state, text));
     },

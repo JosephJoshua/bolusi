@@ -1626,6 +1626,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'chat.versions': (userId: string, messageId: string) => chatFor(userId).versions(messageId),
     'chat.search': (userId: string, request: ChatSearchAsk) => chatFor(userId).search(request),
     'chat.people': (userId: string) => chatFor(userId).people(),
+    'chat.oversee': (userId: string) => chatFor(userId).oversee(),
+    'chat.overseeHistory': (
+      userId: string,
+      conversationId: string,
+      before: number,
+      limit: number,
+    ) => chatFor(userId).overseeHistory(conversationId, before, limit),
     // A message's photos are uploaded once the message names them, like a change's.
     'chat.holdMedia': async (
       userId: string,

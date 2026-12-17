@@ -206,6 +206,12 @@ export {
   type StaffChatSearchStage,
 } from './staff-chat-search.js';
 export {
+  useStaffChatOversight,
+  type StaffChatOversight,
+  type StaffChatOversightRoom,
+  type StaffChatOversightStage,
+} from './staff-chat-oversight.js';
+export {
   useVoice,
   useVoiceLevel,
   type Voice,

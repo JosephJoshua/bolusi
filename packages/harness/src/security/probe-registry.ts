@@ -840,6 +840,43 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       () => '/v1/chat/messages/00000000-0000-7000-8000-000000000001/versions',
     ),
   },
+  'GET /v1/chat/all': {
+    // Chat is read and written as the acting person; another business's person is not one of
+    // this device's, so nothing of either business's talk is reached.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/all',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'no scope parameter: the conversations an owner looks over follow where they hold the right',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/chat/all'),
+  },
+  'GET /v1/chat/all/:id/messages': {
+    // Chat is read and written as the acting person; another business's person is not one of
+    // this device's, so nothing of either business's talk is reached.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/all/00000000-0000-7000-8000-000000000001/messages?before=1&limit=1',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'no scope parameter: the conversations an owner looks over follow where they hold the right',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/chat/all/00000000-0000-7000-8000-000000000001/messages?before=1&limit=1',
+    ),
+  },
   'PUT /v1/ai/limits': {
     // The store is another business's: refused as a denial, never a 404 that confirms it exists.
     crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },

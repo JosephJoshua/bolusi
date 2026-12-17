@@ -5,11 +5,15 @@
 import {
   PERSON_SESSION_HEADER,
   zChatHistoryResponse,
+  zChatOverseeResponse,
+  zChatOverseenHistoryResponse,
   zChatPeopleResponse,
   zChatSyncResponse,
   zChatSearchResponse,
   zChatVersionsResponse,
   type ChatHistoryResponse,
+  type ChatOverseeResponse,
+  type ChatOverseenHistoryResponse,
   type ChatPeopleResponse,
   type ChatSyncRequest,
   type ChatSyncResponse,
@@ -46,6 +50,14 @@ export interface ChatTransport {
   /** Everything the person may read that fits, from the server's whole history. */
   search(request: ChatSearchAsk): Promise<ChatAnswer<ChatSearchResponse>>;
   people(): Promise<ChatAnswer<ChatPeopleResponse>>;
+  /** Every conversation the person may look over as an owner; `refused` for anyone else. */
+  oversee(): Promise<ChatAnswer<ChatOverseeResponse>>;
+  /** A page of one of them, deleted messages with what they said. */
+  overseeHistory(
+    conversationId: string,
+    before: number,
+    limit: number,
+  ): Promise<ChatAnswer<ChatOverseenHistoryResponse>>;
 }
 
 /** On a weak signal a call can hang far longer than anyone waits at a screen. */
@@ -111,6 +123,12 @@ export function createChatTransport(
       versions: (messageId) => call(`/messages/${messageId}/versions`, zChatVersionsResponse),
       search: (request) => call('/search', zChatSearchResponse, request),
       people: () => call('/people', zChatPeopleResponse),
+      oversee: () => call('/all', zChatOverseeResponse),
+      overseeHistory: (conversationId, before, limit) =>
+        call(
+          `/all/${conversationId}/messages?before=${before}&limit=${limit}`,
+          zChatOverseenHistoryResponse,
+        ),
     };
   };
 }

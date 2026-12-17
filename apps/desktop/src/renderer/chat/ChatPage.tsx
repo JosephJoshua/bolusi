@@ -98,6 +98,7 @@ import {
   CircleAlert,
   CircleCheck,
   ChevronRight,
+  Eye,
   ClipboardCheck,
   ClipboardPen,
   ClipboardX,
@@ -129,6 +130,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { ChatAllPage } from './ChatAllPage.js';
 import {
   GroupInfoDialog,
   PeopleDialog,
@@ -155,6 +157,9 @@ const TEST_ID = 'desktop.chat';
 
 type MessageEntry = Extract<ChatEntry, { kind: 'message' }>;
 
+const NO_ACTIONS: readonly ChatLineAction[] = [];
+const nothing = (): void => undefined;
+
 export interface ChatPageProps {
   readonly controller: ChatController;
   /** The clock, read at each draw: "Hari ini" and the 15 minutes to change a message follow it. */
@@ -174,6 +179,8 @@ export interface ChatPageProps {
   readonly cards?: StaffChatCards | undefined;
   /** The person may send an announcement (the role's switch); the server decides again. */
   readonly canAnnounce?: boolean | undefined;
+  /** The person may read every conversation, as an owner does. */
+  readonly canOversee?: boolean | undefined;
 }
 
 const TICK_ICON: Record<ChatTick, LucideIcon> = {
@@ -208,6 +215,7 @@ export function ChatPage({
   files,
   cards,
   canAnnounce = false,
+  canOversee = false,
 }: ChatPageProps): React.JSX.Element {
   const state = useStaffChat(controller);
   const at = now();
@@ -233,6 +241,8 @@ export function ChatPage({
   const [people, setPeople] = useState<PeopleStep | null>(null);
   const [infoOf, setInfoOf] = useState<string | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
+  // An owner reading every conversation: it takes the page until they go back.
+  const [overseeing, setOverseeing] = useState(false);
   const openTasks = useMemo(() => openTaskCount(state), [state]);
 
   // A conversation the person is no longer in closes under them.
@@ -263,6 +273,38 @@ export function ChatPage({
   const held = waiting(state).filter((change) => change.type === 'message.send').length;
   const opened = openId === null ? undefined : conversationsOf(state).get(openId);
 
+  if (overseeing) {
+    return (
+      <ChatAllPage
+        controller={controller}
+        state={state}
+        now={at}
+        onBack={() => setOverseeing(false)}
+        loadPhoto={photos?.load}
+        bubble={(entry, onOpenPhoto) => (
+          <Bubble
+            entry={entry}
+            readOnly
+            marked={false}
+            actions={NO_ACTIONS}
+            onAct={nothing}
+            onTask={nothing}
+            me={state.userId}
+            nameOf={(userId) => names.person(userId) ?? '…'}
+            onReact={nothing}
+            onAck={nothing}
+            onReaders={nothing}
+            loadPhoto={photos?.load}
+            voices={voices}
+            videos={videos}
+            files={files}
+            cards={cards}
+            onOpenPhoto={(_, index) => onOpenPhoto(entry, index)}
+          />
+        )}
+      />
+    );
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       {offline && held > 0 ? (
@@ -304,6 +346,20 @@ export function ChatPage({
               </span>
               <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
             </button>
+            {canOversee ? (
+              <button
+                type="button"
+                onClick={() => setOverseeing(true)}
+                data-testid={`${TEST_ID}.allOpen`}
+                className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-sm border border-border px-3 py-1.5 text-left transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <Eye size={18} aria-hidden className="shrink-0 text-primary" />
+                <span className="min-w-0 flex-1 text-body font-semibold text-text">
+                  {t('auth.chat.all.open')}
+                </span>
+                <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
+              </button>
+            ) : null}
             <div onFocus={() => setWantsRecent(true)}>
               <SearchField
                 ref={searchField}
@@ -1214,6 +1270,7 @@ function Room({
 
 function Bubble({
   entry,
+  readOnly = false,
   marked,
   actions,
   onAct,
@@ -1231,6 +1288,8 @@ function Bubble({
   onReaders,
 }: {
   readonly entry: MessageEntry;
+  /** Only read, as an owner looking over a conversation does: nothing on it is pressed. */
+  readonly readOnly?: boolean;
   /** Just found by the search: ringed for a moment. */
   readonly marked: boolean;
   readonly actions: readonly ChatLineAction[];
@@ -1268,7 +1327,7 @@ function Bubble({
     tone: action === 'delete' || action === 'discard' ? 'danger' : 'plain',
     onSelect: () => onAct(action, entry),
   }));
-  for (const action of taskActions(line, me)) {
+  for (const action of readOnly ? [] : taskActions(line, me)) {
     items.push({
       key: `task-${action}`,
       label: taskActionLabel(action),
@@ -1401,7 +1460,7 @@ function Bubble({
             </span>
           </span>
         </div>
-        {lineReacts(line) ? (
+        {lineReacts(line) && !readOnly ? (
           <IconButton
             icon={SmilePlus}
             label={t('auth.chat.reaction.pick')}
@@ -1539,6 +1598,7 @@ function Bubble({
                   one.mine ? 'auth.chat.reaction.takeBack' : 'auth.chat.reaction.give',
                   { emoji: one.emoji },
                 )}
+                disabled={readOnly}
                 onClick={() => onReact(line.id, one.mine ? null : one.emoji)}
                 className={clsx(
                   'flex h-8 cursor-pointer items-center rounded-full border px-2.5 text-body text-text transition-colors focus-visible:outline-2 focus-visible:outline-primary',

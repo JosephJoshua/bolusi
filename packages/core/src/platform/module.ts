@@ -106,6 +106,12 @@ export const platformModuleManifest = {
       description:
         'Can send an announcement in a chat: a message each reader confirms with "Sudah dibaca".',
     },
+    [PLATFORM_PERMISSION.chatReadAll]: {
+      scope: 'store',
+      isDangerous: false,
+      description:
+        'Can read every conversation of the people of a store, one-to-one chats and deleted messages included.',
+    },
     [PLATFORM_PERMISSION.readSearchWords]: {
       scope: 'store',
       isDangerous: false,

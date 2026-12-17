@@ -351,6 +351,8 @@ interface CounterProps {
   readonly chatFiles?: StaffChatFiles | undefined;
   /** Whether the chat's person may announce, where the chat is not this session's (the demo). */
   readonly chatAnnounces?: boolean | undefined;
+  /** Whether the chat's person reads every conversation, where the chat is not this session's. */
+  readonly chatOversees?: boolean | undefined;
   /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
   readonly overview?: OverviewControls | undefined;
   /** This PC's unfinished intake, kept across a lock, a restart or a switch to someone else. */
@@ -434,6 +436,7 @@ function CounterPages({
   chatVoices,
   chatFiles,
   chatAnnounces,
+  chatOversees,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
   // (the core offers no other action on a visit). Its own devices sell, take servisan and keep the
@@ -1416,6 +1419,7 @@ function CounterPages({
           files={chatFiles}
           cards={chatCards}
           canAnnounce={chatAnnounces ?? repair.hasPermission(PLATFORM_PERMISSION.chatAnnounce)}
+          canOversee={chatOversees ?? repair.hasPermission(PLATFORM_PERMISSION.chatReadAll)}
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage
