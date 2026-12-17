@@ -77,7 +77,6 @@ for (const [width, height] of [
     const list = page.getByTestId('desktop.chat.list');
     await list.getByText('Bolusi Sorong').click();
     const room = page.getByTestId('desktop.chat.room');
-    await expect(room.getByText('Pemilik dapat membaca chat ini.')).toBeVisible();
     await expect(page.getByTestId('nav.chat.count')).toHaveText('1');
     await check(page, `store-${size}`);
 

@@ -1414,7 +1414,6 @@
     "you": "You",
     "storeKind": "Everyone at the store",
     "members": "{count, plural, one {# person} other {# people}}",
-    "ownerReads": "Owners can read this conversation.",
     "empty": {
       "title": "No conversations yet",
       "body": "Start a chat with a colleague.",

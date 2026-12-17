@@ -1771,7 +1771,6 @@ const source = {
         you: 'Anda',
         storeKind: 'Semua karyawan toko',
         members: '{count} anggota',
-        ownerReads: 'Pemilik dapat membaca chat ini.',
         empty: {
           title: 'Belum ada chat',
           body: 'Mulai chat dengan rekan kerja Anda.',
@@ -3967,7 +3966,6 @@ export const resources = {
           you: 'You',
           storeKind: 'Everyone at the store',
           members: '{count, plural, one {# person} other {# people}}',
-          ownerReads: 'Owners can read this conversation.',
           empty: {
             title: 'No conversations yet',
             body: 'Start a chat with a colleague.',

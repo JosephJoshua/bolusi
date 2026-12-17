@@ -674,7 +674,6 @@ export function ChatRoom({
                 {entries.length === 0 ? (
                   <Text style={styles.topNote}>{t('auth.chat.empty.none')}</Text>
                 ) : null}
-                <Text style={styles.topNote}>{t('auth.chat.ownerReads')}</Text>
               </>
             )}
             {room.older === 'offline' || room.older === 'failed' ? (
@@ -863,21 +862,19 @@ const Entry = memo(function Entry({
       </Pressable>
       {line.tick === 'refused' ? (
         <View style={styles.refusedBlock} testID="chat-refused">
-          <Text style={styles.refused}>
-            {entry.refusal === null
-              ? t('auth.chat.tick.refused')
-              : `${t('auth.chat.tick.refused')}. ${entry.refusal}`}
-          </Text>
+          <Text style={styles.refusedTitle}>{t('auth.chat.tick.refused')}</Text>
+          {entry.refusal === null ? null : <Text style={styles.refused}>{entry.refusal}</Text>}
           <View style={styles.refusedActions}>
             <TextButton
               label={t('auth.chat.discard')}
+              icon="discard"
               tone="danger"
               onPress={() => onAct('discard', entry)}
               testID="chat-refused-discard"
             />
             <TextButton
               label={retryLabel(entry.line)}
-              icon="send"
+              icon="retry"
               onPress={() => onAct('retry', entry)}
               edge="end"
               testID="chat-refused-retry"
@@ -963,8 +960,9 @@ const styles = StyleSheet.create({
   stagedRemove: { position: 'absolute', top: -space.sm, right: -space.sm },
   photoFailed: { ...type.caption, color: color.danger },
   refusedBlock: { alignItems: 'flex-end' },
+  refusedTitle: { ...type.caption, fontWeight: '600', color: color.danger, textAlign: 'right' },
   refused: { ...type.caption, color: color.danger, textAlign: 'right' },
-  refusedActions: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  refusedActions: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   headerAction: { paddingRight: space.sm },
   composer: { gap: space.sm },
   target: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

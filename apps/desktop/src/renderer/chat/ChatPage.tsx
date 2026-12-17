@@ -568,11 +568,7 @@ function Room({
                 <span className="text-small text-text-muted">{t('auth.chat.needsInternet')}</span>
               ) : null}
             </div>
-          ) : (
-            <p className="pb-2 text-center text-small text-text-muted">
-              {t('auth.chat.ownerReads')}
-            </p>
-          )}
+          ) : null}
           {entries.length === 0 ? (
             <p className="py-6 text-center text-body text-text-muted">
               {t('auth.chat.empty.none')}
