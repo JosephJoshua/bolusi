@@ -57,10 +57,19 @@ tags:
     commands:
       - tapOn:
           id: 'setup.notifications.allow'
+      # iOS asks once; the prompt can be slow, or already answered by the launch's permissions.
+      - extendedWaitUntil:
+          visible:
+            text: 'Allow'
+          timeout: 10000
+          optional: true
       - tapOn:
           text: 'Allow'
-- assertVisible:
-    id: 'setup.notifications.allowed'
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'setup.notifications.allowed'
+    timeout: 15000
 - takeScreenshot:
     path: pin-03-setup-permissions
 - tapOn:
