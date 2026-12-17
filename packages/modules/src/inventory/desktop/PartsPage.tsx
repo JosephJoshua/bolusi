@@ -68,7 +68,7 @@ import {
   type PartFilter,
 } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { reorderListFact, reordersOf } from '../reorder-view.js';
+import { stockViewFacts } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
@@ -124,12 +124,12 @@ interface LoadedParts {
   readonly belowZero: number;
   /** On Perlu dipesan: what this store asked for and still waits on, by part. */
   readonly requested: ReadonlyMap<string, number>;
-  /** On Perlu dipesan: what to order and how long it lasts ("Pesan 12 · Cukup 4 hari lagi"). */
-  readonly toOrder: ReadonlyMap<string, string | null>;
+  /** The view's line under each name ("Pesan 12 · Cukup 4 hari lagi"), by part (reorder-view.ts). */
+  readonly facts: ReadonlyMap<string, string | null>;
 }
 
 const NOTHING_REQUESTED: ReadonlyMap<string, number> = new Map();
-const NOTHING_TO_ORDER: ReadonlyMap<string, string | null> = new Map();
+const NO_FACTS: ReadonlyMap<string, string | null> = new Map();
 
 export function PartsPage({
   view,
@@ -197,26 +197,14 @@ export function PartsPage({
         : 0;
       const low = shownFilter.stock === 'low';
       const requested = low ? await requestedParts(rt) : NOTHING_REQUESTED;
-      const reorders = low
-        ? await reordersOf(
-            rt,
-            page.rows.map((row) => row.id),
-            now,
-          )
-        : null;
-      const toOrder = new Map(
-        page.rows.map((row) => {
-          const reorder = reorders?.get(row.id);
-          return [row.id, reorder === undefined ? null : reorderListFact(reorder, row.pack)];
-        }),
-      );
+      const facts = await stockViewFacts(rt, shownFilter.stock, page.rows, now);
       return {
         scope,
         rows: page.rows,
         total: count.rows[0]?.count ?? 0,
         belowZero,
         requested,
-        toOrder,
+        facts,
       };
     },
     `desk.parts:${scope}:${String(reloadNonce)}`,
@@ -248,6 +236,9 @@ export function PartsPage({
     ticked.set(new Set(outcome.refused.map((row) => row.id)));
   });
   const archivedView = shownFilter.stock === 'archived';
+  // On the slow view and Tidak dipesan lagi, whether the parts are ordered is a step of its own.
+  const orderingView =
+    shownFilter.stock === 'slow' || shownFilter.stock === 'notOrdered' ? shownFilter.stock : null;
   const shownCategories = categories.status === 'ready' ? categories.data : NO_CATEGORIES;
 
   const closePane = (): void => {
@@ -295,10 +286,10 @@ export function PartsPage({
     return (id: string) => names.get(id);
   }, [shownCategories]);
   const requested = loaded?.requested ?? NOTHING_REQUESTED;
-  const toOrder = loaded?.toOrder ?? NOTHING_TO_ORDER;
+  const facts = loaded?.facts ?? NO_FACTS;
   const columns = useMemo(
-    () => partColumns(categoryName, requested, toOrder),
-    [categoryName, requested, toOrder],
+    () => partColumns(categoryName, requested, facts),
+    [categoryName, requested, facts],
   );
   // On Perlu dipesan, ordering is the step to take: it leads, and adding a part steps back.
   const ordersLow =
@@ -603,6 +594,17 @@ export function PartsPage({
                       data-testid="inventory.desk.many.labels"
                     />
                   )}
+                  {orderingView === null ? null : (
+                    <Button
+                      label={ti(
+                        orderingView === 'slow' ? 'inventory.many.never' : 'inventory.many.again',
+                      )}
+                      size="sm"
+                      disabled={many.bulk.busy}
+                      onClick={() => many.setNeverOrdered(tickedRows, orderingView === 'slow')}
+                      data-testid={`inventory.desk.many.${orderingView === 'slow' ? 'never' : 'again'}`}
+                    />
+                  )}
                   <Button
                     label={ti('inventory.many.move')}
                     size="sm"
@@ -703,7 +705,7 @@ type Column = ColumnDef<ItemRow, unknown>;
 function partColumns(
   categoryName: (id: string) => string | undefined,
   requested: ReadonlyMap<string, number>,
-  toOrder: ReadonlyMap<string, string | null>,
+  facts: ReadonlyMap<string, string | null>,
 ): Column[] {
   return [
     {
@@ -717,12 +719,12 @@ function partColumns(
           {row.code === null ? null : (
             <OverflowText text={row.code} className="tabular text-small text-text-muted" />
           )}
-          {(toOrder.get(row.id) ?? null) === null ? null : (
+          {(facts.get(row.id) ?? null) === null ? null : (
             <span
               className="text-small font-semibold text-text"
-              data-testid={`inventory.desk.table.toOrder.${row.id}`}
+              data-testid={`inventory.desk.table.fact.${row.id}`}
             >
-              {toOrder.get(row.id)}
+              {facts.get(row.id)}
             </span>
           )}
           {(requested.get(row.id) ?? 0) > 0 ? (

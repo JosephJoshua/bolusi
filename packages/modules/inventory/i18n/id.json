@@ -135,7 +135,9 @@
     "scan": "Pindai",
     "pickPart": "Pilih barang untuk melihat detailnya.",
     "noLow": "Tidak ada barang yang perlu dipesan.",
-    "low": "Perlu dipesan"
+    "low": "Perlu dipesan",
+    "noSlow": "Tidak ada barang yang lama tidak keluar.",
+    "noNotOrdered": "Tidak ada barang yang diatur tidak dipesan lagi."
   },
   "place": {
     "stock": "Stok"
@@ -145,7 +147,9 @@
     "low": "Perlu dipesan",
     "belowZero": "Stok di bawah 0",
     "archived": "Diarsipkan",
-    "outOfStock": "Stok habis"
+    "outOfStock": "Stok habis",
+    "slow": "Lama tidak keluar",
+    "notOrdered": "Tidak dipesan lagi"
   },
   "action": {
     "add": "Tambah barang",
@@ -891,7 +895,11 @@
     "moveConfirm": "Pindahkan",
     "archiveTitle": "Arsipkan {count} barang?",
     "archived": "{count} barang diarsipkan.",
-    "restored": "{count} barang aktif kembali."
+    "restored": "{count} barang aktif kembali.",
+    "never": "Jangan dipesan lagi",
+    "again": "Pesan lagi",
+    "neverDone": "{count} barang tidak dipesan lagi.",
+    "againDone": "{count} barang kembali masuk hitungan Perlu dipesan."
   },
   "priceCheck": {
     "section": "Cek harga",
@@ -1258,7 +1266,9 @@
     "everyField": "Pesan tiap",
     "everyHint": "Untuk semua barang di toko ini.",
     "daysUnit": "hari",
-    "daysBad": "Isi 1 sampai {max} hari."
+    "daysBad": "Isi 1 sampai {max} hari.",
+    "stillSince": "Tidak keluar sejak {date}",
+    "neverMoved": "Belum pernah keluar"
   },
   "supplierWarranty": {
     "label": "Garansi supplier",

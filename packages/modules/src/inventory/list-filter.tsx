@@ -76,12 +76,12 @@ export function listInput(
 }
 
 /**
- * The stock views this person may pick. Stock below zero and archived items are the owners' to sort
- * out, so only someone who manages the list sees them.
+ * The stock views this person may pick. Stock below zero, archived items, slow parts and those not
+ * ordered again are the owners' to sort out, so only someone who manages the list sees them.
  */
 export function stockViews(hasPermission: (id: string) => boolean): readonly PartFilter[] {
   return hasPermission(INVENTORY_PERMISSION.manageItems)
-    ? ['active', 'low', 'outOfStock', 'belowZero', 'archived']
+    ? ['active', 'low', 'outOfStock', 'slow', 'notOrdered', 'belowZero', 'archived']
     : ['active', 'low', 'outOfStock'];
 }
 
@@ -91,6 +91,8 @@ export const STOCK_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
   outOfStock: 'inventory.filter.outOfStock',
   belowZero: 'inventory.filter.belowZero',
   archived: 'inventory.filter.archived',
+  slow: 'inventory.filter.slow',
+  notOrdered: 'inventory.filter.notOrdered',
 };
 
 /** What an empty stock view lacks, said when nothing else narrows the list. */
@@ -100,6 +102,8 @@ export const EMPTY_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
   belowZero: 'inventory.list.noBelowZero',
   outOfStock: 'inventory.list.noOutOfStock',
   archived: 'inventory.list.noArchived',
+  slow: 'inventory.list.noSlow',
+  notOrdered: 'inventory.list.noNotOrdered',
 };
 
 export interface FilterChoices {

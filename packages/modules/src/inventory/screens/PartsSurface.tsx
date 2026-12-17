@@ -172,6 +172,7 @@ export function PartsSurface({
       setView({ kind: 'move' });
     },
     onArchive: (items, archived) => many.setArchived(items, archived),
+    onNeverOrdered: (items, never) => many.setNeverOrdered(items, never),
   };
   const anyTicked = ticked.ids.size > 0;
   const clearTicks = ticked.clear;
