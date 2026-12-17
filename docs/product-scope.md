@@ -1583,7 +1583,11 @@ carry a slip, and a find can also be asked for by what it carries (photo, video,
 voice note, PDF, servisan or barang). File names and record numbers are searched
 too. Finds come newest first, page by page to the end, with the found words in
 bold, and a find opens its conversation at that message. With no connection the
-device searches what it holds and says so.
+device searches what it holds and says so. A conversation has its own search, which
+keeps the finds to it and heads each by who wrote it. The words of a search whose
+find was opened are offered again at the field (the last 8, per person; kept on a
+person's own phone, on a shared device only while they stay signed in) and are
+emptied after asking.
 
 ## Open product choices
 

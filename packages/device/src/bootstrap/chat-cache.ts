@@ -61,6 +61,7 @@ export function createChatCache<DB>(db: Kysely<DB>, options: ChatCacheOptions): 
       try {
         const parsed = zChatCacheHead.parse(JSON.parse(stored));
         const state = { ...emptyChatState(userId), outbox: parsed.outbox };
+        // A shared device never wrote them: there they last only while the person is signed in.
         if (!options.keepConversations) return state;
         const rows = await sql<{ body: string }>`
           SELECT body FROM chat_cache_conversations WHERE user_id = ${userId}
@@ -78,6 +79,7 @@ export function createChatCache<DB>(db: Kysely<DB>, options: ChatCacheOptions): 
         return {
           ...state,
           cursor: parsed.cursor,
+          searches: parsed.searches,
           conversations,
           messages,
           loaded,
@@ -100,6 +102,7 @@ export function createChatCache<DB>(db: Kysely<DB>, options: ChatCacheOptions): 
           cursor: keep ? state.cursor : 0,
           outbox: state.outbox,
           people: keep ? [...state.people.values()] : [],
+          searches: keep ? state.searches : [],
           stores: keep ? [...state.stores].map(([id, name]) => ({ id, name })) : [],
         }),
       );

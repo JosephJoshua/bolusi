@@ -23,6 +23,8 @@ import {
   withChange,
   withHistory,
   withoutPending,
+  withoutSearches,
+  withSearch,
   withPeople,
   withRetry,
   withSyncResponse,
@@ -97,6 +99,9 @@ export interface ChatController {
   versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
   /** Search the server's whole history, read live: the device holds only the newest messages. */
   search(request: ChatSearchAsk): Promise<ChatAnswer<ChatSearchResponse>>;
+  /** The person opened a find of these words: kept among their recent searches. */
+  rememberSearch(text: string): void;
+  forgetSearches(): void;
 }
 
 export function createChatController(deps: ChatControllerDeps): ChatController {
@@ -257,5 +262,11 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     versions: (messageId) => deps.transport.versions(messageId),
     search: (request) => deps.transport.search(request),
+    rememberSearch(text) {
+      set(withSearch(state, text));
+    },
+    forgetSearches() {
+      set(withoutSearches(state));
+    },
   };
 }

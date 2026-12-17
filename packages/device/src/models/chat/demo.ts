@@ -13,7 +13,15 @@ import {
 
 import type { ChatController } from '../../bootstrap/chat.js';
 
-import { emptyChatState, withChange, withoutPending, withRetry, type ChatState } from './state.js';
+import {
+  emptyChatState,
+  withChange,
+  withoutPending,
+  withoutSearches,
+  withRetry,
+  withSearch,
+  type ChatState,
+} from './state.js';
 import { heldFinds } from './search.js';
 
 const id = (n: number): string => `018f0000-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -418,6 +426,8 @@ export function createDemoChatController(initial: ChatState, now: () => number):
     },
     retry: (changeId) => set(withRetry(state, changeId)),
     discard: (changeId) => set(withoutPending(state, changeId)),
+    rememberSearch: (text) => set(withSearch(state, text)),
+    forgetSearches: () => set(withoutSearches(state)),
     loadOlder: () => Promise.resolve('none'),
     // The demo holds every message it has, so its own search is the whole search.
     search: (ask) =>

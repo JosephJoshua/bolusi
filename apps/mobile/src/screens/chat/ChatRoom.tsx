@@ -83,6 +83,8 @@ export interface ChatRoomProps {
   readonly onBack: () => void;
   /** Opens who is in it; absent one to one. */
   readonly onInfo: () => void;
+  /** Opens the search of this conversation. */
+  readonly onSearch: () => void;
   /** Puts text on the device's clipboard; absent where the device cannot. */
   readonly copyText?: ((text: string) => void) | undefined;
   /** The camera, the gallery and the photos themselves; absent where the device has none. */
@@ -141,6 +143,7 @@ export function ChatRoom({
   offline,
   onBack,
   onInfo,
+  onSearch,
   copyText,
   photos,
   voices,
@@ -367,10 +370,17 @@ export function ChatRoom({
       backLabel={t('core.action.back')}
       syncChip={null}
       avatar={
-        conversation === undefined || conversation.kind === 'direct' ? (
-          <View testID="chat-no-info" />
-        ) : (
-          <View style={styles.headerAction}>
+        <View style={styles.headerAction}>
+          <ActionChip
+            icon="search"
+            label={t('auth.chat.find.inChat')}
+            labelShown={false}
+            onPress={onSearch}
+            testID="chat-search-in"
+          />
+          {conversation === undefined || conversation.kind === 'direct' ? (
+            <View testID="chat-no-info" />
+          ) : (
             <ActionChip
               icon="staff"
               label={t('auth.chat.group.info')}
@@ -378,8 +388,8 @@ export function ChatRoom({
               onPress={onInfo}
               testID="chat-info"
             />
-          </View>
-        )
+          )}
+        </View>
       }
       banner={
         waiting > 0 && offline ? (
@@ -1128,7 +1138,12 @@ const styles = StyleSheet.create({
     // The buttons' own side room, taken back so their words end where the bubble does.
     marginRight: -space.sm,
   },
-  headerAction: { paddingRight: space.sm },
+  headerAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingRight: space.sm,
+  },
   composer: { gap: space.sm },
   target: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   targetBar: {

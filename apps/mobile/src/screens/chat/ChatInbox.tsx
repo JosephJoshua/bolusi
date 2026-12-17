@@ -15,12 +15,14 @@ import {
   Banner,
   Button,
   ChipRow,
+  ConfirmSheet,
   CountBadge,
   EmptyState,
   Icon,
   List,
   SearchField,
   Text,
+  TextButton,
   ToggleChip,
   ValueText,
   color,
@@ -31,7 +33,7 @@ import {
   type IconName,
   type ListState,
 } from '@bolusi/ui';
-import { memo, useCallback, useMemo, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { CARD_ICON } from './card.js';
@@ -50,6 +52,8 @@ const KIND: Record<ChatSearchKind, { readonly icon: IconName; readonly label: ()
 type Row =
   | { readonly kind: 'conversation'; readonly key: string; readonly entry: ChatInboxEntry }
   | { readonly kind: 'heading'; readonly key: string; readonly text: string }
+  | { readonly kind: 'recent'; readonly key: string; readonly text: string }
+  | { readonly kind: 'recents'; readonly key: string }
   | { readonly kind: 'find'; readonly key: string; readonly find: ChatFind }
   | { readonly kind: 'nothing'; readonly key: string }
   | { readonly kind: 'note'; readonly key: string; readonly text: string; readonly busy: boolean };
@@ -67,6 +71,11 @@ export interface ChatInboxProps {
   /** Opens a conversation; at a found message when one is named. */
   readonly onOpen: (conversationId: string, find?: string) => void;
   readonly onNew: () => void;
+  /** What the person last searched for, newest first. */
+  readonly recent: readonly string[];
+  readonly onForget: () => void;
+  /** Searching one conversation only: the screen is that search and nothing else. */
+  readonly scope?: { readonly title: string; readonly onBack: () => void } | undefined;
 }
 
 export function ChatInbox({
@@ -79,14 +88,25 @@ export function ChatInbox({
   search,
   onOpen,
   onNew,
+  recent,
+  onForget,
+  scope,
 }: ChatInboxProps): React.JSX.Element {
   const query = search.text;
+  // The recent searches show once the person goes to the field, and stay while nothing is asked.
+  const [wantsRecent, setWantsRecent] = useState(scope !== undefined);
+  const [forgetting, setForgetting] = useState(false);
   const names = useMemo(() => namesOf(state), [state]);
   const entries = useMemo(() => inboxEntries(state, names, now), [state, names, now]);
   const conversations = useMemo(() => conversationsOf(state), [state]);
   const shown = useMemo(
-    () => (query.trim() === '' ? entries : entries.filter((e) => titleMatches(e.title, query))),
-    [entries, query],
+    () =>
+      scope !== undefined
+        ? []
+        : query.trim() === ''
+          ? entries
+          : entries.filter((e) => titleMatches(e.title, query)),
+    [entries, query, scope],
   );
   // Nothing from the server yet: with no connection the list cannot be known to be empty.
   const unknown = state.cursor === 0 && entries.length === 0;
@@ -101,14 +121,30 @@ export function ChatInbox({
       key: entry.id,
       entry,
     }));
-    if (!searching) return named;
+    if (!searching) {
+      if (!wantsRecent || recent.length === 0) return named;
+      return [
+        { kind: 'recents', key: 'h-recent' },
+        ...recent.map((text): Row => ({ kind: 'recent', key: `recent-${text}`, text })),
+        ...(named.length > 0
+          ? [
+              { kind: 'heading', key: 'h-names', text: t('auth.chat.find.names') } as const,
+              ...named,
+            ]
+          : []),
+      ];
+    }
     const found: Row[] = finds.map((find) => ({
       kind: 'find',
       key: `find-${find.messageId}`,
       find,
     }));
     const note = (text: string, busy = false): Row => ({ kind: 'note', key: 'note', text, busy });
-    const heading: Row = { kind: 'heading', key: 'h-finds', text: t('auth.chat.find.messages') };
+    // Within one conversation every find is a message: the heading would say nothing.
+    const heading: readonly Row[] =
+      scope === undefined
+        ? [{ kind: 'heading', key: 'h-finds', text: t('auth.chat.find.messages') }]
+        : [];
     const held: Row[] =
       search.stage === 'held'
         ? [{ kind: 'note', key: 'held', text: t('auth.chat.find.held'), busy: false }]
@@ -118,9 +154,9 @@ export function ChatInbox({
         ? [{ kind: 'heading', key: 'h-names', text: t('auth.chat.find.names') }, ...named]
         : [];
     if (search.stage === 'searching') {
-      return [...names, heading, note(t('auth.chat.find.searching'), true)];
+      return [...names, ...heading, note(t('auth.chat.find.searching'), true)];
     }
-    if (search.stage === 'failed') return [...names, heading, note(t('auth.chat.find.failed'))];
+    if (search.stage === 'failed') return [...names, ...heading, note(t('auth.chat.find.failed'))];
     // Nothing found at all is said once, with what to do; no messages under found names says
     // nothing more.
     if (found.length === 0) {
@@ -130,7 +166,7 @@ export function ChatInbox({
     }
     return [
       ...names,
-      heading,
+      ...heading,
       ...held,
       ...found,
       ...(search.loadingMore
@@ -140,7 +176,18 @@ export function ChatInbox({
           ? [note(t('auth.chat.find.all', { count: found.length }))]
           : []),
     ];
-  }, [query, searching, shown, finds, search.stage, search.loadingMore, search.hasMore]);
+  }, [
+    query,
+    searching,
+    shown,
+    finds,
+    search.stage,
+    search.loadingMore,
+    search.hasMore,
+    wantsRecent,
+    recent,
+    scope,
+  ]);
   const list: ListState<Row> = unknown
     ? offline
       ? { kind: 'empty', empty: { title: t('auth.chat.needsInternet') } }
@@ -149,14 +196,58 @@ export function ChatInbox({
       ? {
           kind: 'empty',
           empty:
-            entries.length === 0
-              ? { title: t('auth.chat.empty.title'), hint: t('auth.chat.empty.body') }
-              : { title: t('auth.chat.pick.empty') },
+            scope !== undefined
+              ? { title: t('auth.chat.find.inChatHint') }
+              : entries.length === 0
+                ? { title: t('auth.chat.empty.title'), hint: t('auth.chat.empty.body') }
+                : { title: t('auth.chat.pick.empty') },
         }
       : { kind: 'ready', items: rows };
 
+  const openFind = useCallback(
+    (conversationId: string, find?: string) => {
+      search.keep();
+      onOpen(conversationId, find);
+    },
+    [search, onOpen],
+  );
+  const setText = search.setText;
   const renderRow = useCallback(
     (row: Row) => {
+      if (row.kind === 'recents') {
+        return (
+          <View style={styles.recents}>
+            <Text style={[styles.heading, styles.recentsTitle]} accessibilityRole="header">
+              {t('auth.chat.find.recent')}
+            </Text>
+            <TextButton
+              icon="discard"
+              label={t('auth.chat.find.forget')}
+              onPress={() => setForgetting(true)}
+              edge="end"
+              testID="chat-recent-forget"
+            />
+          </View>
+        );
+      }
+      if (row.kind === 'recent') {
+        return (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('auth.chat.find.again', { text: row.text })}
+            onPress={() => setText(row.text)}
+            style={({ pressed }) => [styles.row, styles.recent, pressed ? styles.pressed : null]}
+            testID="chat-recent"
+          >
+            <View style={styles.recentIcon}>
+              <Icon name="history" size={size.iconInline} color={color.textMuted} />
+            </View>
+            <ValueText lines={1} style={styles.title}>
+              {row.text}
+            </ValueText>
+          </Pressable>
+        );
+      }
       if (row.kind === 'heading') {
         return (
           <Text style={styles.heading} accessibilityRole="header">
@@ -191,7 +282,8 @@ export function ChatInbox({
                 ? { kind: 'store' as const }
                 : faceOf(found, state.userId, row.find.title)
             }
-            onOpen={onOpen}
+            scoped={scope !== undefined}
+            onOpen={openFind}
           />
         );
       }
@@ -208,15 +300,34 @@ export function ChatInbox({
         />
       );
     },
-    [conversations, onOpen, state.userId],
+    [conversations, onOpen, openFind, setText, scope, state.userId],
   );
 
   return (
     <AppShell
-      title={t('auth.chat.title')}
-      titleVariant="root"
-      syncChip={syncChip}
-      avatar={avatar}
+      title={scope === undefined ? t('auth.chat.title') : scope.title}
+      titleVariant={scope === undefined ? 'root' : 'detail'}
+      onBack={scope?.onBack}
+      backLabel={scope === undefined ? undefined : t('core.action.back')}
+      syncChip={scope === undefined ? syncChip : null}
+      avatar={scope === undefined ? avatar : null}
+      overlay={
+        forgetting ? (
+          <ConfirmSheet
+            title={t('auth.chat.find.forgetTitle')}
+            message={t('auth.chat.find.forgetBody')}
+            confirmLabel={t('auth.chat.find.forget')}
+            tone="destructive"
+            onConfirm={() => {
+              onForget();
+              setForgetting(false);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setForgetting(false)}
+            testID="chat-recent-forget-ask"
+          />
+        ) : undefined
+      }
       banner={
         waiting > 0 && offline ? (
           <Banner
@@ -228,7 +339,7 @@ export function ChatInbox({
       }
       // While searching the thing to press is a find, so the bar steps aside.
       bottomAction={
-        searching ? undefined : (
+        searching || scope !== undefined ? undefined : (
           <Button label={t('auth.chat.new')} onPress={onNew} disabled={unknown} testID="chat-new" />
         )
       }
@@ -246,8 +357,14 @@ export function ChatInbox({
               <SearchField
                 value={query}
                 onChangeText={search.setText}
-                placeholder={t('auth.chat.search')}
-                accessibilityLabel={t('auth.chat.search')}
+                onFocus={() => setWantsRecent(true)}
+                autoFocus={scope !== undefined}
+                placeholder={
+                  scope === undefined ? t('auth.chat.search') : t('auth.chat.find.inChat')
+                }
+                accessibilityLabel={
+                  scope === undefined ? t('auth.chat.search') : t('auth.chat.find.inChat')
+                }
                 clearLabel={t('core.action.clearSearch')}
                 testID="chat-search"
               />
@@ -278,27 +395,33 @@ const keyOf = (row: Row): string => row.key;
 const FindRow = memo(function FindRow({
   find,
   face,
+  scoped,
   onOpen,
 }: {
   readonly find: ChatFind;
   readonly face: ReturnType<typeof faceOf>;
+  /** Within one conversation: the row is headed by who wrote it, since where is known. */
+  readonly scoped: boolean;
   readonly onOpen: (conversationId: string, find?: string) => void;
 }): React.JSX.Element {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[find.title, find.author, find.said, find.time]
+      accessibilityLabel={(scoped
+        ? [find.author ?? find.title, find.said, find.time]
+        : [find.title, find.author, find.said, find.time]
+      )
         .filter((part) => part !== null)
         .join(', ')}
       onPress={() => onOpen(find.conversationId, find.messageId)}
       style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
       testID={`chat-find-${find.messageId}`}
     >
-      <ChatFaceView face={face} />
+      {scoped ? null : <ChatFaceView face={face} />}
       <View style={styles.words}>
         <View style={styles.line}>
           <ValueText lines={1} style={styles.title}>
-            {find.title}
+            {scoped ? (find.author ?? find.title) : find.title}
           </ValueText>
           <Text style={styles.time}>{find.time}</Text>
         </View>
@@ -313,7 +436,7 @@ const FindRow = memo(function FindRow({
             </View>
           )}
           <ValueText lines={2} style={styles.previewText}>
-            {find.author === null ? null : `${find.author}: `}
+            {scoped || find.author === null ? null : `${find.author}: `}
             {find.parts.map((part, index) =>
               part.hit ? (
                 <Text key={index} style={styles.hit}>
@@ -394,6 +517,11 @@ const InboxRow = memo(function InboxRow({
 const styles = StyleSheet.create({
   search: { paddingBottom: space.sm, gap: space.sm },
   heading: { ...type.caption, fontWeight: '600', color: color.textMuted, paddingTop: space.sm },
+  recents: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.sm },
+  recentsTitle: { flex: 1, paddingTop: 0 },
+  recent: { minHeight: touch.min },
+  // In the column the faces stand in, so the words line up with the names under them.
+  recentIcon: { width: size.avatarRow, alignItems: 'center' },
   note: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -360,6 +360,8 @@ export type ChatHistoryResponse = z.infer<typeof zChatHistoryResponse>;
 export const CHAT_SEARCH_KINDS = ['image', 'video', 'audio', 'file', 'card'] as const;
 export type ChatSearchKind = (typeof CHAT_SEARCH_KINDS)[number];
 export const CHAT_SEARCH_TEXT_MAX = 100;
+/** How many of a person's last searches a device remembers. */
+export const CHAT_RECENT_SEARCHES_MAX = 8;
 
 /**
  * A search of everything the person may read, newest first: the words typed (a slip in a word
@@ -424,6 +426,11 @@ export const zChatCacheHead = z.object({
   outbox: z.array(z.object({ change: zChatChange, refused: z.enum(CHAT_REFUSALS).nullable() })),
   people: z.array(zChatPerson).default([]),
   stores: z.array(zChatStoreName).default([]),
+  /** What the person last searched their chats for, newest first. */
+  searches: z
+    .array(z.string().min(1).max(CHAT_SEARCH_TEXT_MAX))
+    .max(CHAT_RECENT_SEARCHES_MAX)
+    .default([]),
 });
 export type ChatCacheHead = z.infer<typeof zChatCacheHead>;
 

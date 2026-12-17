@@ -87,6 +87,7 @@ import {
   ImagePlus,
   MessageSquarePlus,
   MessagesSquare,
+  Search,
   Paperclip,
   Pencil,
   Send,
@@ -176,11 +177,19 @@ export function ChatPage({
   const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
   const stateNow = useRef(state);
   stateNow.current = state;
+  // The one conversation the search is kept to; null searches them all.
+  const [scope, setScope] = useState<string | null>(null);
   const search = useStaffChatSearch({
     search: controller.search,
     held: useCallback((ask: ChatSearchAsk) => heldFinds(stateNow.current, ask), []),
+    remember: controller.rememberSearch,
+    conversationId: scope,
   });
   const query = search.text;
+  // The recent searches show once the person goes to the field, and stay while nothing is asked.
+  const [wantsRecent, setWantsRecent] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
+  const searchField = useRef<HTMLInputElement>(null);
   // A message found by the search, to bring into view in the conversation opened for it.
   const [finding, setFinding] = useState<string | null>(null);
   const [people, setPeople] = useState<PeopleStep | null>(null);
@@ -194,12 +203,17 @@ export function ChatPage({
       setInfoOf(null);
     }
   }, [gone]);
+  const scoped = scope === null ? undefined : conversationsOf(state).get(scope);
+  useEffect(() => {
+    if (scope !== null && scoped === undefined) setScope(null);
+  }, [scope, scoped]);
 
   const entries = useMemo(() => inboxEntries(state, names, at), [state, names, at]);
   const shown = useMemo(
-    () => entries.filter((entry) => titleMatches(entry.title, query)),
-    [entries, query],
+    () => (scope === null ? entries.filter((entry) => titleMatches(entry.title, query)) : []),
+    [entries, query, scope],
   );
+  const recent = search.stage === 'idle' && wantsRecent ? state.searches : [];
   const finds = useMemo(
     () => findsOf(search.finds, state, names, t('auth.chat.you'), at, search.text),
     [search.finds, state, names, at, search.text],
@@ -236,14 +250,37 @@ export function ChatPage({
                 data-testid={`${TEST_ID}.new`}
               />
             </div>
-            <SearchField
-              value={query}
-              onChange={search.setText}
-              placeholder={t('auth.chat.search')}
-              label={t('auth.chat.search')}
-              clearLabel={t('core.action.clearSearch')}
-              testId={`${TEST_ID}.search`}
-            />
+            <div onFocus={() => setWantsRecent(true)}>
+              <SearchField
+                ref={searchField}
+                value={query}
+                onChange={search.setText}
+                placeholder={scope === null ? t('auth.chat.search') : t('auth.chat.find.inChat')}
+                label={scope === null ? t('auth.chat.search') : t('auth.chat.find.inChat')}
+                clearLabel={t('core.action.clearSearch')}
+                testId={`${TEST_ID}.search`}
+              />
+            </div>
+            {scoped === undefined ? null : (
+              <div
+                className="flex items-center gap-1 rounded-sm border border-border py-0.5 pl-3 pr-1 text-small text-text"
+                data-testid={`${TEST_ID}.scope`}
+              >
+                <OverflowText
+                  text={t('auth.chat.find.scope', {
+                    title: conversationTitle(scoped, state.userId, names),
+                  })}
+                  className="min-w-0 flex-1 font-semibold"
+                />
+                <Button
+                  label={t('auth.chat.find.scopeClear')}
+                  variant="text"
+                  size="sm"
+                  onClick={() => setScope(null)}
+                  data-testid={`${TEST_ID}.scopeClear`}
+                />
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-1.5 px-3 pb-2" data-testid={`${TEST_ID}.kinds`}>
             {CHAT_SEARCH_FILTERS.map((kind) => (
@@ -257,13 +294,15 @@ export function ChatPage({
               />
             ))}
           </div>
-          {!searching && shown.length === 0 ? (
+          {!searching && shown.length === 0 && recent.length === 0 ? (
             <p className="px-4 py-6 text-center text-body text-text-muted">
-              {entries.length === 0
-                ? offline && state.cursor === 0
-                  ? t('auth.chat.needsInternet')
-                  : t('auth.chat.empty.body')
-                : t('auth.chat.pick.empty')}
+              {scope !== null
+                ? t('auth.chat.find.inChatHint')
+                : entries.length === 0
+                  ? offline && state.cursor === 0
+                    ? t('auth.chat.needsInternet')
+                    : t('auth.chat.empty.body')
+                  : t('auth.chat.pick.empty')}
             </p>
           ) : (
             <ul
@@ -274,7 +313,38 @@ export function ChatPage({
                 if (box.scrollHeight - box.scrollTop - box.clientHeight < 96) search.more();
               }}
             >
-              {searching && named.length > 0 ? (
+              {recent.length === 0 ? null : (
+                <>
+                  <li className="flex items-center gap-2 pl-2 pt-1 text-small font-semibold text-text-muted">
+                    <span className="min-w-0 flex-1">{t('auth.chat.find.recent')}</span>
+                    <Button
+                      label={t('auth.chat.find.forget')}
+                      icon={Trash2}
+                      variant="text"
+                      size="sm"
+                      onClick={() => setForgetting(true)}
+                      data-testid={`${TEST_ID}.recentForget`}
+                    />
+                  </li>
+                  {recent.map((text) => (
+                    <li key={text}>
+                      <button
+                        type="button"
+                        aria-label={t('auth.chat.find.again', { text })}
+                        onClick={() => search.setText(text)}
+                        className="flex w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-2 text-left text-body text-text transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
+                        data-testid={`${TEST_ID}.recent`}
+                      >
+                        <span className="flex w-10 shrink-0 justify-center">
+                          <History size={18} aria-hidden className="text-text-muted" />
+                        </span>
+                        <OverflowText text={text} className="min-w-0 flex-1" />
+                      </button>
+                    </li>
+                  ))}
+                </>
+              )}
+              {(searching || recent.length > 0) && named.length > 0 ? (
                 <li className="px-2 pt-2 pb-1 text-small font-semibold text-text-muted">
                   {t('auth.chat.find.names')}
                 </li>
@@ -313,9 +383,12 @@ export function ChatPage({
                 )
               ) : searching ? (
                 <>
-                  <li className="px-2 pt-3 pb-1 text-small font-semibold text-text-muted">
-                    {t('auth.chat.find.messages')}
-                  </li>
+                  {/* Within one conversation every find is a message: no heading is needed. */}
+                  {scope !== null ? null : (
+                    <li className="px-2 pt-3 pb-1 text-small font-semibold text-text-muted">
+                      {t('auth.chat.find.messages')}
+                    </li>
+                  )}
                   {finds.map((find) => (
                     <FindRow
                       key={find.messageId}
@@ -326,7 +399,9 @@ export function ChatPage({
                         find.title,
                       )}
                       open={find.messageId === finding}
+                      scoped={scope !== null}
                       onOpen={() => {
+                        search.keep();
                         setFinding(find.messageId);
                         setOpenId(find.conversationId);
                       }}
@@ -379,6 +454,11 @@ export function ChatPage({
             conversationId={openId}
             now={at}
             onInfo={() => setInfoOf(openId)}
+            onSearch={() => {
+              if (scope !== openId) search.clear();
+              setScope(openId);
+              searchField.current?.focus();
+            }}
             photos={photos}
             voices={voices}
             videos={videos}
@@ -387,6 +467,21 @@ export function ChatPage({
           />
         )}
       </div>
+      <ConfirmDialog
+        open={forgetting}
+        title={t('auth.chat.find.forgetTitle')}
+        message={t('auth.chat.find.forgetBody')}
+        confirmLabel={t('auth.chat.find.forget')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          controller.forgetSearches();
+          setForgetting(false);
+        }}
+        onCancel={() => setForgetting(false)}
+        testId={`${TEST_ID}.recentForgetAsk`}
+      />
       {people === null ? null : (
         <PeopleDialog
           state={state}
@@ -518,11 +613,14 @@ function FindRow({
   find,
   face,
   open,
+  scoped,
   onOpen,
 }: {
   readonly find: ChatFind;
   readonly face: ChatFace;
   readonly open: boolean;
+  /** Within one conversation: the row is headed by who wrote it, since where is known. */
+  readonly scoped: boolean;
   readonly onOpen: () => void;
 }): React.JSX.Element {
   const Glyph =
@@ -531,7 +629,9 @@ function FindRow({
       : find.record === null
         ? FIND_ICON[find.carries]
         : CARD_ICON[find.record];
-  const line = find.author === null ? find.said : `${find.author}: ${find.said}`;
+  const author = scoped ? null : find.author;
+  const title = scoped ? (find.author ?? find.title) : find.title;
+  const line = author === null ? find.said : `${author}: ${find.said}`;
   return (
     <li>
       <button
@@ -543,11 +643,11 @@ function FindRow({
         )}
         data-testid={`${TEST_ID}.find`}
       >
-        <ChatFaceMark face={face} name={find.title} />
+        {scoped ? null : <ChatFaceMark face={face} name={find.title} />}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-baseline gap-2">
             <OverflowText
-              text={find.title}
+              text={title}
               className="min-w-0 flex-1 text-body font-semibold text-text"
             />
             <span className="shrink-0 text-small text-text-muted">{find.time}</span>
@@ -555,7 +655,7 @@ function FindRow({
           <span className="flex items-start gap-1.5 text-small text-text-muted">
             {Glyph === null ? null : <Glyph size={14} aria-hidden className="mt-0.5 shrink-0" />}
             <OverflowText text={line} lines={2} className="min-w-0 flex-1">
-              {find.author === null ? null : `${find.author}: `}
+              {author === null ? null : `${author}: `}
               {find.parts.map((part, index) =>
                 part.hit ? (
                   <strong key={index} className="font-bold text-text">
@@ -580,6 +680,7 @@ function Room({
   conversationId,
   now,
   onInfo,
+  onSearch,
   photos,
   voices,
   videos,
@@ -593,6 +694,8 @@ function Room({
   readonly conversationId: string;
   readonly now: number;
   readonly onInfo: () => void;
+  /** Keeps the search to this conversation and goes to its field. */
+  readonly onSearch: () => void;
   readonly photos: StaffChatPhotos | undefined;
   readonly voices: StaffChatVoices | undefined;
   readonly videos: StaffChatVideos | undefined;
@@ -756,6 +859,14 @@ function Room({
             <span className="text-small text-text-muted">{subtitle}</span>
           )}
         </div>
+        <Button
+          label={t('auth.chat.find.inChat')}
+          icon={Search}
+          variant="text"
+          size="sm"
+          onClick={onSearch}
+          data-testid={`${TEST_ID}.searchIn`}
+        />
         {conversation.kind === 'direct' ? null : (
           <Button
             label={

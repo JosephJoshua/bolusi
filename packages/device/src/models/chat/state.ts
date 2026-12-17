@@ -8,6 +8,8 @@
 import {
   CHAT_CHANGES_MAX,
   CHAT_OPENING_PAGE,
+  CHAT_RECENT_SEARCHES_MAX,
+  CHAT_SEARCH_TEXT_MAX,
   CHAT_WANT_MAX,
   type ChatChange,
   type ChatConversation,
@@ -48,6 +50,8 @@ export interface ChatState {
   readonly people: ReadonlyMap<string, ChatPerson>;
   /** Each store's name by id. */
   readonly stores: ReadonlyMap<string, string>;
+  /** What the person last searched their chats for, newest first. */
+  readonly searches: readonly string[];
 }
 
 export function emptyChatState(userId: string): ChatState {
@@ -60,7 +64,31 @@ export function emptyChatState(userId: string): ChatState {
     outbox: [],
     people: new Map(),
     stores: new Map(),
+    searches: [],
   };
+}
+
+/**
+ * The person opened a find of these words: they go first among the recent searches, once however
+ * they were spelled, in place of a shorter search they begin with, and the oldest falls off the end.
+ */
+export function withSearch(state: ChatState, text: string): ChatState {
+  const typed = text.trim().replace(/\s+/g, ' ').slice(0, CHAT_SEARCH_TEXT_MAX);
+  if (typed === '') return state;
+  const same = typed.toLowerCase();
+  if (state.searches[0] === typed) return state;
+  return {
+    ...state,
+    // A shorter search these words carry on from ("masih", then "masih dua") goes too.
+    searches: [typed, ...state.searches.filter((was) => !same.startsWith(was.toLowerCase()))].slice(
+      0,
+      CHAT_RECENT_SEARCHES_MAX,
+    ),
+  };
+}
+
+export function withoutSearches(state: ChatState): ChatState {
+  return state.searches.length === 0 ? state : { ...state, searches: [] };
 }
 
 /** The server listed the people and stores afresh. */
