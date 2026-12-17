@@ -19,6 +19,7 @@ export function packChatState(state: ChatState): PackedChatState {
       people: [...state.people.values()],
       stores: [...state.stores].map(([id, name]) => ({ id, name })),
       searches: [...state.searches],
+      tasks: [...state.tasks],
     },
     conversations: [...state.conversations.values()].map((conversation) => ({
       conversation,
@@ -40,6 +41,7 @@ export function unpackChatState(packed: PackedChatState): ChatState {
     ...emptyChatState(packed.userId),
     cursor: packed.head.cursor,
     searches: packed.head.searches,
+    tasks: packed.head.tasks,
     outbox: packed.head.outbox,
     people: new Map(packed.head.people.map((person) => [person.userId, person])),
     stores: new Map(packed.head.stores.map((store) => [store.id, store.name])),

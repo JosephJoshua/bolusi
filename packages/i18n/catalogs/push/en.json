@@ -43,6 +43,8 @@
     "namedTitle": "You were mentioned in Chat",
     "namedBody": "A message mentions you. Tap to read it.",
     "announcedTitle": "New announcement in Chat",
-    "announcedBody": "There is an announcement for you. Tap to read."
+    "announcedBody": "There is an announcement for you. Tap to read.",
+    "taskTitle": "New task for you",
+    "taskBody": "There is a task for you in Chat. Tap to see it."
   }
 }

@@ -117,6 +117,59 @@ export function chatMessageSteps(
   return CHAT_MESSAGE_STEPS.filter((step) => chatMessageStep(stage, step, context) === null);
 }
 
+// A task made from a message. Anyone in the conversation makes one; whoever asked changes or
+// removes it; whoever asked or whose it is says it is done, or takes that back.
+//
+//   none ──set──▶ open ──done──▶ done
+//     ▲             │ ▲            │
+//     └──remove─────┘ └──reopen────┘        (remove also from done)
+
+export const CHAT_TASK_STAGES = ['none', 'open', 'done'] as const;
+export type ChatTaskStage = (typeof CHAT_TASK_STAGES)[number];
+
+export function chatTaskStage(task: { readonly doneAt: number | null } | null): ChatTaskStage {
+  if (task === null) return 'none';
+  return task.doneAt === null ? 'open' : 'done';
+}
+
+export const CHAT_TASK_STEPS = ['set', 'done', 'reopen', 'remove'] as const;
+export type ChatTaskStep = (typeof CHAT_TASK_STEPS)[number];
+
+export interface ChatTaskStepContext {
+  /** The person taking the step asked for the task. */
+  readonly creator: boolean;
+  /** The task is theirs to do. */
+  readonly assignee: boolean;
+}
+
+/** Why the step cannot be taken from this stage, or null when it can. */
+export function chatTaskStep(
+  stage: ChatTaskStage,
+  step: ChatTaskStep,
+  context: ChatTaskStepContext,
+): ChatRefusal | 'impossible' | null {
+  switch (stage) {
+    case 'none':
+      return step === 'set' ? null : 'impossible';
+    case 'open':
+      if (step === 'reopen') return 'impossible';
+      if (step === 'done') return context.creator || context.assignee ? null : 'notAllowed';
+      return context.creator ? null : 'notAllowed';
+    case 'done':
+      if (step === 'done' || step === 'set') return 'impossible';
+      if (step === 'reopen') return context.creator || context.assignee ? null : 'notAllowed';
+      return context.creator ? null : 'notAllowed';
+  }
+}
+
+/** The steps a person can take with a message's task now. */
+export function chatTaskSteps(
+  stage: ChatTaskStage,
+  context: ChatTaskStepContext,
+): readonly ChatTaskStep[] {
+  return CHAT_TASK_STEPS.filter((step) => chatTaskStep(stage, step, context) === null);
+}
+
 // A person's place in a conversation, and what it lets them do to the conversation itself. A store
 // chat and a one-to-one chat have nothing to change; a group is renamed and thinned out by whoever
 // runs it, and any member brings people in or leaves.

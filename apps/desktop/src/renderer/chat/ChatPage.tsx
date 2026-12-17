@@ -20,6 +20,12 @@ import {
   type ChatFind,
 } from '@bolusi/device/models/chat/search';
 import { chatNaming } from '@bolusi/device/models/chat/mentions';
+import {
+  openTaskCount,
+  taskActionLabel,
+  taskActions,
+  type ChatTaskAction,
+} from '@bolusi/device/models/chat/tasks';
 import { waiting, type ChatState } from '@bolusi/device/models/chat/state';
 import { conversationsOf, type ChatTick } from '@bolusi/device/models/chat/view';
 import {
@@ -41,6 +47,7 @@ import {
   useStaffChatRoom,
   CHAT_SEARCH_PAGE,
   useStaffChatSearch,
+  useStaffChatTask,
   useVoiceLevel,
   type StaffChatCards,
   type StaffChatFiles,
@@ -90,6 +97,10 @@ import {
   CheckCheck,
   CircleAlert,
   CircleCheck,
+  ChevronRight,
+  ClipboardCheck,
+  ClipboardPen,
+  ClipboardX,
   Clock,
   Copy,
   CornerUpLeft,
@@ -112,6 +123,7 @@ import {
   SearchX,
   SmilePlus,
   ClipboardList,
+  Undo2,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -121,6 +133,8 @@ import {
   GroupInfoDialog,
   PeopleDialog,
   ReadersDialog,
+  TaskDialog,
+  TasksDialog,
   VersionsDialog,
   type PeopleStep,
 } from './ChatDialogs.js';
@@ -218,6 +232,8 @@ export function ChatPage({
   const [finding, setFinding] = useState<string | null>(null);
   const [people, setPeople] = useState<PeopleStep | null>(null);
   const [infoOf, setInfoOf] = useState<string | null>(null);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const openTasks = useMemo(() => openTaskCount(state), [state]);
 
   // A conversation the person is no longer in closes under them.
   const gone = openId !== null && state.cursor > 0 && !conversationsOf(state).has(openId);
@@ -274,6 +290,20 @@ export function ChatPage({
                 data-testid={`${TEST_ID}.new`}
               />
             </div>
+            <button
+              type="button"
+              onClick={() => setTasksOpen(true)}
+              data-testid={`${TEST_ID}.tasksOpen`}
+              className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-sm border border-border px-3 py-1.5 text-left transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <ClipboardCheck size={18} aria-hidden className="shrink-0 text-primary" />
+              <span className="min-w-0 flex-1 text-body font-semibold text-text">
+                {openTasks > 0
+                  ? t('auth.chat.task.count', { count: openTasks })
+                  : t('auth.chat.task.title')}
+              </span>
+              <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
+            </button>
             <div onFocus={() => setWantsRecent(true)}>
               <SearchField
                 ref={searchField}
@@ -507,6 +537,19 @@ export function ChatPage({
         onCancel={() => setForgetting(false)}
         testId={`${TEST_ID}.recentForgetAsk`}
       />
+      {tasksOpen ? (
+        <TasksDialog
+          controller={controller}
+          state={state}
+          now={at}
+          onOpen={(conversationId, messageId) => {
+            setTasksOpen(false);
+            setFinding(messageId);
+            setOpenId(conversationId);
+          }}
+          onClose={() => setTasksOpen(false)}
+        />
+      ) : null}
       {people === null ? null : (
         <PeopleDialog
           state={state}
@@ -646,6 +689,14 @@ const ACTION_ICON: Record<ChatLineAction, LucideIcon> = {
   delete: Trash2,
   retry: Send,
   discard: Trash2,
+};
+
+const TASK_ICON: Record<ChatTaskAction, LucideIcon> = {
+  done: ClipboardCheck,
+  reopen: Undo2,
+  make: ClipboardCheck,
+  change: ClipboardPen,
+  remove: ClipboardX,
 };
 
 const FIND_ICON: Record<ChatSearchKind, LucideIcon> = {
@@ -799,6 +850,13 @@ function Room({
   const readersLine = entries.find(
     (entry): entry is MessageEntry => entry.kind === 'message' && entry.line.id === readersOf,
   )?.line;
+  const nowRef = useRef(now);
+  nowRef.current = now;
+  const taskForm = useStaffChatTask({
+    setTask: controller.setTask,
+    now: useCallback(() => nowRef.current, []),
+  });
+  const [untasking, setUntasking] = useState<MessageEntry | null>(null);
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [discarding, setDiscarding] = useState<MessageEntry | null>(null);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
@@ -906,6 +964,24 @@ function Room({
         return;
       case 'discard':
         setDiscarding(entry);
+        return;
+    }
+  };
+
+  const runTask = (action: ChatTaskAction, entry: MessageEntry): void => {
+    switch (action) {
+      case 'done':
+        controller.doneTask(entry.line.id, true);
+        return;
+      case 'reopen':
+        controller.doneTask(entry.line.id, false);
+        return;
+      case 'make':
+      case 'change':
+        taskForm.open({ messageId: entry.line.id, task: entry.line.task });
+        return;
+      case 'remove':
+        setUntasking(entry);
         return;
     }
   };
@@ -1025,6 +1101,7 @@ function Room({
                 marked={entry.line.id === marked}
                 actions={lineActions(entry.line, now)}
                 onAct={run}
+                onTask={runTask}
                 me={state.userId}
                 nameOf={(userId) =>
                   userId === state.userId ? t('auth.chat.you') : (names.person(userId) ?? '…')
@@ -1102,6 +1179,22 @@ function Room({
         onCancel={() => setDiscarding(null)}
         testId={`${TEST_ID}.discard`}
       />
+      <ConfirmDialog
+        open={untasking !== null}
+        title={t('auth.chat.task.removeTitle')}
+        message={t('auth.chat.task.removeBody')}
+        confirmLabel={t('auth.chat.task.remove')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          if (untasking !== null) controller.removeTask(untasking.line.id);
+          setUntasking(null);
+        }}
+        onCancel={() => setUntasking(null)}
+        testId={`${TEST_ID}.task.removeAsk`}
+      />
+      <TaskDialog form={taskForm} state={state} conversation={conversation} now={now} />
       {readersLine === undefined ? null : (
         <ReadersDialog
           readers={announcementReaders(state, readersLine, names)}
@@ -1124,6 +1217,7 @@ function Bubble({
   marked,
   actions,
   onAct,
+  onTask,
   loadPhoto,
   onOpenPhoto,
   voices,
@@ -1141,6 +1235,8 @@ function Bubble({
   readonly marked: boolean;
   readonly actions: readonly ChatLineAction[];
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
+  /** What the person does about the message's task. */
+  readonly onTask: (action: ChatTaskAction, entry: MessageEntry) => void;
   readonly loadPhoto: ThumbnailLoader | undefined;
   readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
   readonly voices: StaffChatVoices | undefined;
@@ -1172,6 +1268,15 @@ function Bubble({
     tone: action === 'delete' || action === 'discard' ? 'danger' : 'plain',
     onSelect: () => onAct(action, entry),
   }));
+  for (const action of taskActions(line, me)) {
+    items.push({
+      key: `task-${action}`,
+      label: taskActionLabel(action),
+      icon: TASK_ICON[action],
+      tone: action === 'remove' ? 'danger' : 'plain',
+      onSelect: () => onTask(action, entry),
+    });
+  }
   return (
     <div
       className={clsx(
@@ -1353,6 +1458,39 @@ function Bubble({
           data-testid={`${TEST_ID}.ack`}
         />
       ) : null}
+      {entry.task === null ? null : (
+        <div
+          className="mb-2 flex max-w-[78%] items-center gap-2 text-small"
+          data-testid={`${TEST_ID}.task`}
+        >
+          {entry.task.done ? (
+            <CircleCheck size={16} aria-hidden className="shrink-0 text-success" />
+          ) : (
+            <ClipboardCheck size={16} aria-hidden className="shrink-0 text-text-muted" />
+          )}
+          <span className="flex min-w-0 flex-col">
+            <span className="font-semibold break-words text-text">{entry.task.title}</span>
+            {entry.task.done ? (
+              <span className="text-text-muted">{t('auth.chat.task.done')}</span>
+            ) : entry.task.due === null ? null : (
+              <span className={entry.task.late ? 'font-semibold text-danger' : 'text-text-muted'}>
+                {entry.task.due}
+              </span>
+            )}
+          </span>
+          {entry.task.finishes ? (
+            <Button
+              label={t('auth.chat.task.markDone')}
+              icon={Check}
+              variant="secondary"
+              size="sm"
+              className="shrink-0"
+              onClick={() => onTask('done', entry)}
+              data-testid={`${TEST_ID}.task.done`}
+            />
+          ) : null}
+        </div>
+      )}
       {reacting ? (
         <div
           className="mb-1 flex gap-0.5 rounded-full border border-border bg-surface p-1 shadow-md"

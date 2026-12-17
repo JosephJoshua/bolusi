@@ -279,6 +279,18 @@ export interface ChatReads {
   userId: string;
 }
 
+export interface ChatTasks {
+  assigneeId: string;
+  conversationId: string;
+  createdAt: Int8;
+  createdBy: string;
+  doneAt: Int8 | null;
+  doneBy: string | null;
+  dueDay: string | null;
+  messageId: string;
+  tenantId: string;
+}
+
 export interface Conflicts {
   acknowledgedAt: Int8 | null;
   acknowledgedBy: string | null;
@@ -2189,6 +2201,7 @@ export interface DB {
   chatMessageVersions: ChatMessageVersions;
   chatMutes: ChatMutes;
   chatReads: ChatReads;
+  chatTasks: ChatTasks;
   conflicts: Conflicts;
   controlSessions: ControlSessions;
   costNotaChecks: CostNotaChecks;

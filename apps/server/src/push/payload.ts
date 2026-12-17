@@ -419,18 +419,19 @@ export function composeReorder(storeId: string, locale: Locale): ComposedPush {
 }
 
 /**
- * `chat` — visible; a new message waits in a conversation, deep link to it. An announcement and
- * a message that names the reader are each told in their own words.
+ * `chat` — visible; a new message waits in a conversation, deep link to it. An announcement, a
+ * message that names the reader and a task for them are each told in their own words.
  */
 export function composeChat(
   conversationId: string,
-  about: 'announcement' | 'named' | 'message',
+  about: 'announcement' | 'named' | 'message' | 'task',
   locale: Locale,
 ): ComposedPush {
   const words = {
     announcement: ['push.chat.announcedTitle', 'push.chat.announcedBody'],
     named: ['push.chat.namedTitle', 'push.chat.namedBody'],
     message: ['push.chat.title', 'push.chat.body'],
+    task: ['push.chat.taskTitle', 'push.chat.taskBody'],
   } as const;
   return {
     data: { category: 'chat', route: 'chat', params: { conversationId } },

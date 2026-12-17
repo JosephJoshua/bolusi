@@ -20,6 +20,7 @@ import {
   type ChatRefusal,
   type ChatSyncRequest,
   type ChatSyncResponse,
+  type ChatTaskEntry,
 } from '@bolusi/schemas';
 
 /** Something the person did, waiting for the server, or refused by it. */
@@ -52,6 +53,8 @@ export interface ChatState {
   readonly stores: ReadonlyMap<string, string>;
   /** What the person last searched their chats for, newest first. */
   readonly searches: readonly string[];
+  /** The person's tasks as the server last listed them: theirs to do and the ones they asked. */
+  readonly tasks: readonly ChatTaskEntry[];
 }
 
 export function emptyChatState(userId: string): ChatState {
@@ -65,6 +68,7 @@ export function emptyChatState(userId: string): ChatState {
     people: new Map(),
     stores: new Map(),
     searches: [],
+    tasks: [],
   };
 }
 
@@ -203,12 +207,15 @@ export function withSyncResponse(
   for (const item of state.outbox) {
     const answer = sent.has(item.change.changeId) ? result.get(item.change.changeId) : undefined;
     if (answer === undefined) outbox.push(item);
-    // A refused reaction (the message was deleted meanwhile) or mute (the person left the
-    // conversation) needs nobody's attention: it goes.
+    // A refused reaction or step on a task (the message was deleted meanwhile) or mute (the
+    // person left the conversation) needs nobody's attention: it goes.
     else if (
       answer.status === 'refused' &&
       item.change.type !== 'message.react' &&
       item.change.type !== 'message.ack' &&
+      item.change.type !== 'task.set' &&
+      item.change.type !== 'task.done' &&
+      item.change.type !== 'task.remove' &&
       item.change.type !== 'mute'
     ) {
       outbox.push({ change: item.change, refused: answer.reason ?? 'notAllowed' });
@@ -251,7 +258,15 @@ export function withSyncResponse(
     if (mark === undefined) continue;
     messages.set(id, merged(messages.get(id) ?? [], list, mark.from));
   }
-  return { ...state, cursor: response.cursor, conversations, messages, loaded, outbox };
+  return {
+    ...state,
+    cursor: response.cursor,
+    conversations,
+    messages,
+    loaded,
+    outbox,
+    tasks: response.tasks,
+  };
 }
 
 /** An older page of a conversation arrived. */
