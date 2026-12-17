@@ -14,6 +14,7 @@ import {
 
 import { aiDayName } from '../ai-limits/model.js';
 
+import { mentionParts, type ChatBodyPart, type ChatMentionPerson } from './mentions.js';
 import type { ChatLineAction } from './rules.js';
 import type { ChatState } from './state.js';
 import { inboxOf, timelineOf, type ChatLine, type ChatTick } from './view.js';
@@ -200,6 +201,8 @@ export interface ChatInboxEntry {
   readonly unread: number;
   /** The person muted it. */
   readonly muted: boolean;
+  /** An unseen message here names the person. */
+  readonly mentioned: boolean;
 }
 
 export function inboxEntries(
@@ -207,7 +210,7 @@ export function inboxEntries(
   names: ChatNames,
   now: number,
 ): readonly ChatInboxEntry[] {
-  return inboxOf(state).map(({ conversation, last, unread }) => {
+  return inboxOf(state).map(({ conversation, last, unread, mentioned }) => {
     let preview = '';
     if (last !== null) {
       const text = lineText(last, state.userId, names);
@@ -233,6 +236,7 @@ export function inboxEntries(
       time: last === null ? '' : listTime(last.sentAt, now),
       unread,
       muted: conversation.muted,
+      mentioned: mentioned > 0,
     };
   });
 }
@@ -249,6 +253,8 @@ export type ChatEntry =
       readonly author: string | null;
       /** "Pesan dihapus" or the text; empty for photos sent with no text. */
       readonly text: string;
+      /** `text` cut at the people it names ("@Ani Wijayanti"), for the screen to mark them. */
+      readonly parts: readonly ChatBodyPart[];
       /** The message in one line for a reader or a bar over the field: the text, else "Foto". */
       readonly said: string;
       /** The message this one answers: whose, and what it said. */
@@ -298,6 +304,24 @@ export function conversationEntries(
           ? (names.person(line.authorId) ?? '…')
           : null,
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
+      parts: line.deleted
+        ? [{ text: t('auth.chat.deleted'), mention: false }]
+        : mentionParts(
+            drawnText(line.body),
+            line.mentions.flatMap((userId) => names.person(userId) ?? []),
+          ).map((part) =>
+            part.mention
+              ? {
+                  // A name stays whole on one line.
+                  text: part.text.replace(/ /g, '\u00a0'),
+                  mention: true,
+                  me:
+                    line.mentions.includes(state.userId) &&
+                    part.text.slice(1).toLocaleLowerCase('id') ===
+                      (names.person(state.userId) ?? '').trim().toLocaleLowerCase('id'),
+                }
+              : part,
+          ),
       said: line.deleted
         ? t('auth.chat.deleted')
         : drawnText(
@@ -344,4 +368,19 @@ export function fileSize(sizeBytes: number): string {
   const kb = sizeBytes / 1024;
   if (kb < 1000) return `${String(Math.max(1, Math.round(kb)))} KB`;
   return `${formatNumber(Math.round((kb / 1024) * 10) / 10)} MB`;
+}
+
+/** The people who can be named in a conversation: everyone in it but the person, where it is not one to one. */
+export function mentionPeople(
+  conversation: ChatConversation,
+  me: string,
+  names: ChatNames,
+): readonly ChatMentionPerson[] {
+  if (conversation.kind === 'direct') return [];
+  const people: ChatMentionPerson[] = [];
+  for (const member of conversation.members) {
+    const name = member.userId === me ? null : names.person(member.userId);
+    if (name !== null && name.trim() !== '') people.push({ userId: member.userId, name });
+  }
+  return people;
 }

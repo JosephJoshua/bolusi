@@ -8,6 +8,7 @@ import {
   lineReacts,
   reactionCounts,
   namesOf,
+  personFace,
   titleMatches,
   type ChatFace,
   type ChatLineAction,
@@ -18,6 +19,7 @@ import {
   heldFinds,
   type ChatFind,
 } from '@bolusi/device/models/chat/search';
+import { chatNaming } from '@bolusi/device/models/chat/mentions';
 import { waiting, type ChatState } from '@bolusi/device/models/chat/state';
 import { conversationsOf, type ChatTick } from '@bolusi/device/models/chat/view';
 import {
@@ -27,6 +29,7 @@ import {
   voiceLength,
   conversationSubtitle,
   conversationTitle,
+  mentionPeople,
   inboxEntries,
   type ChatEntry,
   type ChatInboxEntry,
@@ -79,6 +82,7 @@ import { clsx } from 'clsx';
 import {
   Ban,
   Bell,
+  AtSign,
   BellOff,
   Camera,
   Check,
@@ -592,6 +596,16 @@ function InboxRow({
                 entry.previewQuiet && 'italic',
               )}
             />
+            {entry.mentioned ? (
+              <span
+                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-info-bg text-primary"
+                role="img"
+                aria-label={t('auth.chat.mention.mark')}
+                data-testid={`${TEST_ID}.mentioned`}
+              >
+                <AtSign size={12} strokeWidth={2.5} aria-hidden />
+              </span>
+            ) : null}
             {entry.unread > 0 ? (
               <span
                 className={clsx(
@@ -742,6 +756,13 @@ function Room({
     if (id === null) return;
     scroller.current?.querySelector(`[data-message="${id}"]`)?.scrollIntoView({ block: 'center' });
   }, []);
+  const naming = useMemo(
+    () =>
+      conversation === undefined
+        ? undefined
+        : chatNaming(mentionPeople(conversation, state.userId, names)),
+    [conversation, names, state.userId],
+  );
   const room = useStaffChatRoom({
     actions: controller,
     conversationId,
@@ -756,6 +777,7 @@ function Room({
     recordVideo: videos?.record,
     pickFile: files?.pick,
     canCard: cards !== undefined && cards.sources.length > 0,
+    naming,
   });
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [discarding, setDiscarding] = useState<MessageEntry | null>(null);
@@ -1196,9 +1218,25 @@ function Bubble({
               </span>
             ) : (
               <span className="min-w-0 flex-auto text-body break-words whitespace-pre-wrap text-text">
-                {hasPhotos || hasVoice || hasVideo || hasFile || line.card !== null
-                  ? entry.text
-                  : entry.said}
+                {entry.text === ''
+                  ? hasPhotos || hasVoice || hasVideo || hasFile || line.card !== null
+                    ? ''
+                    : entry.said
+                  : entry.parts.map((part, at) =>
+                      part.mention ? (
+                        <strong
+                          key={at}
+                          className={clsx(
+                            'font-semibold text-primary',
+                            part.me === true && 'rounded-sm bg-info-bg px-0.5',
+                          )}
+                        >
+                          {part.text}
+                        </strong>
+                      ) : (
+                        part.text
+                      ),
+                    )}
               </span>
             )}
             <span className="flex shrink-0 items-center gap-1 text-small text-text-muted">
@@ -1389,7 +1427,7 @@ function Composer({
   );
   return (
     <div
-      className="border-t border-border px-6 py-3"
+      className="relative border-t border-border px-6 py-3"
       onKeyDown={(event) => {
         if (event.key === 'Escape' && target !== null) {
           event.stopPropagation();
@@ -1510,6 +1548,40 @@ function Composer({
             {voiceTrouble}
           </p>
         )}
+        {room.naming.length === 0 ? null : (
+          <ul
+            aria-label={t('auth.chat.mention.list')}
+            className="absolute bottom-full left-6 z-10 mb-1 flex flex-col rounded-md border border-border bg-surface py-1 shadow-md"
+            data-testid={`${TEST_ID}.naming`}
+          >
+            {room.naming.map((person, at) => (
+              <li key={person.userId}>
+                <button
+                  type="button"
+                  aria-label={t('auth.chat.mention.pick', { name: person.name })}
+                  // The field keeps its place: a press here must not take the caret out of it.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    room.name(person);
+                    field.current?.focus();
+                  }}
+                  className={clsx(
+                    'flex h-11 w-full min-w-56 cursor-pointer items-center gap-2 px-3 text-left text-body text-text hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary',
+                    at === 0 && 'bg-surface-alt',
+                  )}
+                  data-testid={`${TEST_ID}.name`}
+                >
+                  <ChatFaceMark
+                    face={personFace(person.userId, person.name)}
+                    name={person.name}
+                    size={32}
+                  />
+                  {person.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {room.voice.busy ? (
           <VoiceBar
             recording={room.voice.state.kind === 'recording'}
@@ -1529,6 +1601,12 @@ function Composer({
         ) : (
           <ChatComposer
             ref={field}
+            onEnter={() => {
+              const first = room.naming[0];
+              if (first === undefined) return false;
+              room.name(first);
+              return true;
+            }}
             speak={
               room.canRecord
                 ? {

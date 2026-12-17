@@ -75,6 +75,8 @@ const zBody = z.string().min(1).max(CHAT_BODY_MAX);
 
 /** How many photos one message carries. */
 export const CHAT_MEDIA_MAX = 10;
+/** The most people one message names. */
+export const CHAT_MENTIONS_MAX = 20;
 
 /**
  * Something sent with a message. The file itself travels through the media upload, on its own and
@@ -232,6 +234,8 @@ export const zChatChange = z.discriminatedUnion('type', [
     /** A record sent as a card: alone in its message, with words beside it or none. */
     card: zChatSentCard.nullable().default(null),
     replyTo: zUuid.nullable(),
+    /** The people the words name ("@Ani"); the server keeps those who are in the conversation. */
+    mentions: z.array(zUuid).max(CHAT_MENTIONS_MAX).default([]),
     /** The phone's clock when the person pressed send. */
     sentAt: zMsEpoch,
   }),
@@ -317,6 +321,8 @@ export const zChatConversation = z.object({
   unread: z.number().int(),
   /** The asking person muted it: it is not counted on the chat place and sends no notice. */
   muted: z.boolean().default(false),
+  /** Unseen messages that name the asking person: counted even where the conversation is muted. */
+  mentioned: z.number().int().default(0),
 });
 export type ChatConversation = z.infer<typeof zChatConversation>;
 
@@ -345,6 +351,8 @@ export const zChatMessage = z.object({
   event: zChatEvent.nullable(),
   /** Who reacted with what, in the order they did; none once deleted. */
   reactions: z.array(zChatReaction).default([]),
+  /** The people its words name; none once deleted. */
+  mentions: z.array(zUuid).default([]),
   replyTo: zUuid.nullable(),
   sentAt: zMsEpoch,
   editedAt: zMsEpoch.nullable(),

@@ -10,8 +10,10 @@ import {
   lineReacts,
   reactionCounts,
   namesOf,
+  personFace,
   type ChatLineAction,
 } from '@bolusi/device/models/chat/rules';
+import { chatNaming } from '@bolusi/device/models/chat/mentions';
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import {
@@ -20,6 +22,7 @@ import {
   retryLabel,
   conversationSubtitle,
   conversationTitle,
+  mentionPeople,
   voiceLength,
   type ChatEntry,
 } from '@bolusi/device/models/chat/words';
@@ -171,6 +174,13 @@ export function ChatRoom({
     [state, conversationId, names, now],
   );
   const list = useRef<FlatList<ChatEntry>>(null);
+  const naming = useMemo(
+    () =>
+      conversation === undefined
+        ? undefined
+        : chatNaming(mentionPeople(conversation, state.userId, names)),
+    [conversation, names, state.userId],
+  );
   const room = useStaffChatRoom({
     actions: controller,
     conversationId,
@@ -186,6 +196,7 @@ export function ChatRoom({
     pickFile: files?.pick,
     canCard: cards !== undefined && cards.sources.length > 0,
     voices: roomVoices,
+    naming,
   });
   const voiceLevel = useVoiceLevel(room.voice);
   const voiceTrouble =
@@ -528,6 +539,33 @@ export function ChatRoom({
             <Text style={styles.photoFailed} testID="chat-voice-trouble">
               {voiceTrouble}
             </Text>
+          )}
+          {room.naming.length === 0 ? null : (
+            <View
+              style={styles.naming}
+              accessibilityLabel={t('auth.chat.mention.list')}
+              testID="chat-naming"
+            >
+              {room.naming.map((person, at) => (
+                <Pressable
+                  key={person.userId}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('auth.chat.mention.pick', { name: person.name })}
+                  onPress={() => room.name(person)}
+                  style={({ pressed }) => [
+                    styles.namingRow,
+                    at > 0 ? styles.namingNext : null,
+                    pressed ? styles.namingPressed : null,
+                  ]}
+                  testID={`chat-name-${person.userId}`}
+                >
+                  <ChatFaceView face={personFace(person.userId, person.name)} />
+                  <ValueText lines={1} style={styles.namingName}>
+                    {person.name}
+                  </ValueText>
+                </Pressable>
+              ))}
+            </View>
           )}
           {room.voice.busy ? (
             <VoicePanel
@@ -1082,7 +1120,15 @@ const Entry = memo(function Entry({
                     <Icon name="ban" size={size.iconChip} color={color.textMuted} />{' '}
                   </>
                 ) : null}
-                {entry.text}
+                {entry.parts.map((part, at) =>
+                  part.mention ? (
+                    <Text key={at} style={[styles.mention, part.me ? styles.mentionMe : null]}>
+                      {part.text}
+                    </Text>
+                  ) : (
+                    part.text
+                  ),
+                )}
                 {/* Room on the last line for the time, so a short message stays one line tall. */}
                 <View style={{ width: foot + space.sm, height: 1 }} />
               </Text>
@@ -1236,6 +1282,26 @@ const styles = StyleSheet.create({
   stagedTile: { width: STAGED, height: STAGED },
   stagedRemove: { position: 'absolute', top: -space.sm, right: -space.sm },
   photoFailed: { ...type.caption, color: color.danger },
+  mention: { color: color.primary, fontWeight: '600' },
+  mentionMe: { backgroundColor: color.infoBg },
+  naming: {
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    borderRadius: radius.md,
+    backgroundColor: color.surface,
+    overflow: 'hidden',
+  },
+  namingRow: {
+    minHeight: touch.rowMin,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+  },
+  namingNext: { borderTopWidth: border.hairline, borderTopColor: color.border },
+  namingPressed: { backgroundColor: color.surfaceAlt },
+  namingName: { ...type.body, color: color.text, flex: 1 },
   refusedBlock: { alignSelf: 'flex-end', alignItems: 'flex-end', marginTop: space.xs / 2 },
   refusedTitle: { ...type.caption, fontWeight: '600', color: color.danger, textAlign: 'right' },
   refused: { ...type.caption, color: color.danger, textAlign: 'right' },

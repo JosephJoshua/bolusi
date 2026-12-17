@@ -1489,6 +1489,11 @@
       "scope": "Hanya di {title}",
       "scopeClear": "Semua chat"
     },
+    "mention": {
+      "list": "Sebut anggota",
+      "pick": "Sebut {name}",
+      "mark": "Anda disebut"
+    },
     "mute": {
       "on": "Bisukan",
       "off": "Bunyikan",

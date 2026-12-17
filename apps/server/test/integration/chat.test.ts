@@ -119,6 +119,7 @@ function send(
   messageId = id(),
   media: ChatAttachment[] = [],
   card: ChatSentCard | null = null,
+  mentions: string[] = [],
 ): Draft {
   return {
     type: 'message.send',
@@ -128,6 +129,7 @@ function send(
     media,
     card,
     replyTo: null,
+    mentions,
     sentAt: h.clock.now(),
   };
 }
@@ -388,6 +390,44 @@ test('a member mutes a conversation for themselves only, and their other devices
   ).toEqual(['ok', 'ok']);
   const now = await sync(ani, [], { want: [room] });
   expect(now.conversations.find((c) => c.id === room)?.muted).toBe(false);
+});
+
+test('a message names only people in its conversation, and a named person hears of it apart from the rest', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  const messageId = id();
+  // Citra is not in this store's chat, the writer is not named to themselves, a name twice is once.
+  await sync(budi, [
+    send(room, '@Ani tolong cek kas', messageId, [], null, [
+      ani.userId,
+      ani.userId,
+      citra.userId,
+      budi.userId,
+    ]),
+  ]);
+  await sync(budi, [send(room, 'Yang lain lanjut saja', id())]);
+  const heard = await sync(ani, [], { want: [room] });
+  expect(heard.messages.find((m) => m.id === messageId)?.mentions).toEqual([ani.userId]);
+  const hers = heard.conversations.find((c) => c.id === room);
+  expect(hers?.unread).toBe(2);
+  expect(hers?.mentioned).toBe(1);
+  const his = (await sync(budi, [], { want: [room] })).conversations.find((c) => c.id === room);
+  expect(his?.mentioned).toBe(0);
+
+  // Once she has read that far it no longer waits for her.
+  const through = heard.messages.find((m) => m.id === messageId)?.seq ?? 0;
+  await sync(ani, [{ type: 'read', conversationId: room, throughSeq: through }]);
+  const read = (await sync(ani, [], { want: [room] })).conversations.find((c) => c.id === room);
+  expect(read?.mentioned).toBe(0);
+  expect(read?.unread).toBe(1);
+
+  // A deleted message names nobody.
+  const second = id();
+  await sync(budi, [send(room, '@Ani satu lagi', second, [], null, [ani.userId])]);
+  await sync(budi, [{ type: 'message.delete', messageId: second }]);
+  const after = await sync(ani, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === second)?.mentions).toEqual([]);
+  expect(after.conversations.find((c) => c.id === room)?.mentioned).toBe(0);
 });
 
 test('a member reacts once to a message, changes it or takes it back, and everyone hears of it', async () => {

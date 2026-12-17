@@ -47,6 +47,7 @@ export interface StaffChatRoomActions {
     replyTo?: string | null,
     media?: readonly ChatAttachment[],
     card?: ChatSentCard | null,
+    mentions?: readonly string[],
   ): string;
   edit(messageId: string, body: string): void;
   markRead(conversationId: string): void;
@@ -438,7 +439,24 @@ export function useStaffChatPhotoStates(
 /** Where a photo for a message comes from: the camera, or a picture already on the device. */
 export type StaffChatPhotoSource = 'camera' | 'file' | 'video' | 'pdf' | 'card';
 
+/** Someone who can be named in the open conversation. */
+export interface StaffChatNamed {
+  readonly userId: string;
+  readonly name: string;
+}
+
+/** How names are found in what is typed; the device's chat model supplies it. */
+export interface StaffChatNaming {
+  choices(text: string): readonly StaffChatNamed[];
+  finish(text: string, person: StaffChatNamed): string;
+  named(text: string): string[];
+}
+
 export interface StaffChatRoom {
+  /** The people the "@" being typed could mean; none when no name is being typed. */
+  readonly naming: readonly StaffChatNamed[];
+  /** Finishes the name being typed as this person's. */
+  readonly name: (person: StaffChatNamed) => void;
   readonly text: string;
   readonly setText: (text: string) => void;
   readonly replying: StaffChatTarget | null;
@@ -495,7 +513,10 @@ export function useStaffChatRoom({
   pickFile,
   canCard = false,
   voices,
+  naming,
 }: {
+  /** Naming people with "@"; absent where nobody can be named (a one-to-one chat). */
+  readonly naming?: StaffChatNaming | undefined;
   readonly actions: StaffChatRoomActions;
   readonly conversationId: string;
   /** Messages here the person has not seen: while the conversation is open they count as seen. */
@@ -547,6 +568,7 @@ export function useStaffChatRoom({
         replying?.messageId ?? null,
         card !== null ? [] : file !== null ? [file] : video === null ? photos : [video],
         card === null ? null : sentCardOf(card),
+        naming?.named(body) ?? [],
       );
     }
     setText('');
@@ -567,6 +589,7 @@ export function useStaffChatRoom({
     conversationId,
     editing,
     file,
+    naming,
     onSent,
     photos,
     replying,
@@ -697,6 +720,12 @@ export function useStaffChatRoom({
   }, [actions, conversationId, older]);
 
   return {
+    // A rewrite keeps the names the message went out with, so none is offered there.
+    naming: editing !== null || naming === undefined ? [] : naming.choices(text),
+    name: useCallback(
+      (person: StaffChatNamed) => setText((was) => naming?.finish(was, person) ?? was),
+      [naming],
+    ),
     text,
     setText,
     replying,

@@ -23,7 +23,7 @@ const bodies = (ask: Parameters<typeof heldFinds>[1]) =>
 describe('the search of what the device holds', () => {
   it('finds a word typed with a slip, a part of a word, and every word asked', () => {
     expect(bodies({ text: 'samsng' })).toEqual([
-      'Baterai Samsung A12 habis, tolong masuk daftar belanja.',
+      'Baterai Samsung A12 habis. @Budi Santoso tolong masuk daftar belanja.',
     ]);
     expect(bodies({ text: 'konek' })).toEqual([
       'Ada yang pernah ganti konektor cas Redmi Note 12? Jalurnya putus.',

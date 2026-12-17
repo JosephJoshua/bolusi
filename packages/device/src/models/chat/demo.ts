@@ -163,6 +163,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       card: null,
       event: null,
       reactions: [],
+      mentions: [],
       replyTo: null,
       sentAt: now - ago,
       editedAt: null,
@@ -256,7 +257,13 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   say(DEMO_CHAT_STORE, FITRI, 55 * MIN, 'Mohon cetak ulang notanya.', {
     card: DEMO_CHAT_CARDS.sale,
   });
-  say(DEMO_CHAT_STORE, FITRI, 40 * MIN, 'Baterai Samsung A12 habis, tolong masuk daftar belanja.');
+  say(
+    DEMO_CHAT_STORE,
+    FITRI,
+    40 * MIN,
+    'Baterai Samsung A12 habis. @Budi Santoso tolong masuk daftar belanja.',
+    { mentions: [DEMO_CHAT_ME] },
+  );
   say(DEMO_CHAT_STORE, ANI, 12 * MIN, 'Sudah saya catat di Belanja.');
 
   say(DEMO_CHAT_DIRECT, ANI, 25 * MIN, 'Mas, yang ini mohon didahulukan.', {
@@ -290,6 +297,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       lastSeq: held[held.length - 1]?.seq ?? 0,
       unread: 0,
       muted: false,
+      mentioned: 0,
       ...more,
     };
   };
@@ -298,7 +306,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       DEMO_CHAT_STORE,
       'store',
       [DEMO_CHAT_ME, ANI, FITRI, JOSEPH].map((userId) => member(userId, false, 0)),
-      { storeId: SORONG, unread: 2 },
+      { storeId: SORONG, unread: 2, mentioned: 1 },
     ),
     conversation(DEMO_CHAT_DIRECT, 'direct', [
       member(DEMO_CHAT_ME, false, seq),
@@ -337,6 +345,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     body: 'Fotonya menyusul.',
     media: [],
     card: null,
+    mentions: [],
     replyTo: id(1999),
     sentAt: now - 90 * MIN,
   });
@@ -352,6 +361,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     body: 'Notanya saya cetak sekarang.',
     media: [],
     card: null,
+    mentions: [],
     replyTo: null,
     sentAt: now - MIN,
   });
@@ -403,7 +413,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
     renameGroup: () => undefined,
     addMembers: () => undefined,
     removeMember: () => undefined,
-    send(conversationId, body, replyTo = null, media = [], card = null) {
+    send(conversationId, body, replyTo = null, media = [], card = null, mentions = []) {
       const messageId = next();
       set(
         withChange(state, {
@@ -415,6 +425,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
           media: [...media],
           card,
           replyTo,
+          mentions: [...mentions],
           sentAt: now(),
         }),
       );
@@ -432,7 +443,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
       const conversation = state.conversations.get(conversationId);
       if (conversation === undefined || conversation.unread === 0) return;
       const conversations = new Map(state.conversations);
-      conversations.set(conversationId, { ...conversation, unread: 0 });
+      conversations.set(conversationId, { ...conversation, unread: 0, mentioned: 0 });
       set({ ...state, conversations });
     },
     retry: (changeId) => set(withRetry(state, changeId)),

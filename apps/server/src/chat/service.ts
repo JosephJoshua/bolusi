@@ -234,6 +234,37 @@ async function readable(
   return member === undefined ? null : conversation;
 }
 
+/** The people among `userIds` who are in the conversation now, so only they can be named in it. */
+async function presentAmong(
+  db: TenantDb,
+  conversation: ConversationRow,
+  userIds: readonly string[],
+): Promise<string[]> {
+  if (conversation.kind === 'store') {
+    if (conversation.storeId === null) return [];
+    const rows = await db
+      .selectFrom('userStores')
+      .innerJoin('users', 'users.id', 'userStores.userId')
+      .select('userStores.userId as userId')
+      .where('userStores.storeId', '=', conversation.storeId)
+      .where('userStores.userId', 'in', userIds)
+      .where('users.status', '=', 'active')
+      .where('users.isSystem', '=', false)
+      .orderBy('userStores.userId')
+      .execute();
+    return rows.map((row) => row.userId);
+  }
+  const rows = await db
+    .selectFrom('chatMembers')
+    .select('userId')
+    .where('conversationId', '=', conversation.id)
+    .where('userId', 'in', userIds)
+    .where('leftAt', 'is', null)
+    .orderBy('userId')
+    .execute();
+  return rows.map((row) => row.userId);
+}
+
 async function mustRead(
   db: TenantDb,
   actor: ChatActor,
@@ -566,6 +597,22 @@ async function applyChange(
             })),
           )
           .execute();
+      }
+      const named = [...new Set(change.mentions)].filter((userId) => userId !== actor.userId);
+      if (named.length > 0) {
+        const present = await presentAmong(db, conversation, named);
+        if (present.length > 0) {
+          await db
+            .insertInto('chatMessageMentions')
+            .values(
+              present.map((userId) => ({
+                messageId: change.messageId,
+                userId,
+                tenantId: actor.tenantId,
+              })),
+            )
+            .execute();
+        }
       }
       await keepSearchText(db, change.messageId);
       return;
@@ -1060,6 +1107,29 @@ interface MessageParts {
   readonly media: ReadonlyMap<string, ChatAttachment[]>;
   readonly cards: ReadonlyMap<string, ChatCard>;
   readonly reactions: ReadonlyMap<string, ChatReaction[]>;
+  readonly mentions: ReadonlyMap<string, string[]>;
+}
+
+/** The people each of these messages names. A deleted message's are not read. */
+async function mentionsOf(
+  db: TenantDb,
+  rows: readonly { readonly id: string; readonly deletedAt: string | null }[],
+): Promise<Map<string, string[]>> {
+  const ids = rows.filter((row) => row.deletedAt === null).map((row) => row.id);
+  const found = new Map<string, string[]>();
+  if (ids.length === 0) return found;
+  const items = await db
+    .selectFrom('chatMessageMentions')
+    .select(['messageId', 'userId'])
+    .where('messageId', 'in', ids)
+    .orderBy('userId')
+    .execute();
+  for (const item of items) {
+    const list = found.get(item.messageId) ?? [];
+    list.push(item.userId);
+    found.set(item.messageId, list);
+  }
+  return found;
 }
 
 /** Who reacted to each of these messages, in the order they did. A deleted message's is not read. */
@@ -1090,12 +1160,13 @@ async function reactionsOf(
 type PartRow = Parameters<typeof cardsOf>[1][number];
 
 async function partsOf(db: TenantDb, rows: readonly PartRow[]): Promise<MessageParts> {
-  const [media, cards, reactions] = await Promise.all([
+  const [media, cards, reactions, mentions] = await Promise.all([
     mediaOf(db, rows),
     cardsOf(db, rows),
     reactionsOf(db, rows),
+    mentionsOf(db, rows),
   ]);
-  return { media, cards, reactions };
+  return { media, cards, reactions, mentions };
 }
 
 function wireMessage(
@@ -1111,7 +1182,7 @@ function wireMessage(
     editedAt: string | null;
     deletedAt: string | null;
   },
-  { media, cards, reactions }: MessageParts,
+  { media, cards, reactions, mentions }: MessageParts,
 ): ChatMessage {
   return {
     id: row.id,
@@ -1123,6 +1194,7 @@ function wireMessage(
     card: cards.get(row.id) ?? null,
     event: row.event === null ? null : zChatEvent.parse(row.event),
     reactions: reactions.get(row.id) ?? [],
+    mentions: mentions.get(row.id) ?? [],
     replyTo: row.replyTo,
     sentAt: Number(row.sentAt),
     editedAt: row.editedAt === null ? null : Number(row.editedAt),
@@ -1139,7 +1211,7 @@ async function wireConversations(
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
   const storeIds = rows.flatMap((row) => (row.storeId === null ? [] : [row.storeId]));
-  const [members, staff, reads, unread, mutes] = await Promise.all([
+  const [members, staff, reads, unread, mutes, named] = await Promise.all([
     db
       .selectFrom('chatMembers')
       .select(['conversationId', 'userId', 'admin'])
@@ -1183,7 +1255,21 @@ async function wireConversations(
       .where('conversationId', 'in', ids)
       .where('userId', '=', actor.userId)
       .execute(),
+    db
+      .selectFrom('chatMessageMentions as n')
+      .innerJoin('chatMessages as m', 'm.id', 'n.messageId')
+      .leftJoin('chatReads as r', (join) =>
+        join.onRef('r.conversationId', '=', 'm.conversationId').on('r.userId', '=', actor.userId),
+      )
+      .select((eb) => ['m.conversationId as conversationId', eb.fn.countAll<string>().as('n')])
+      .where('n.userId', '=', actor.userId)
+      .where('m.conversationId', 'in', ids)
+      .where('m.deletedAt', 'is', null)
+      .where((eb) => eb('m.seq', '>', eb.fn.coalesce('r.readSeq', sql<string>`0`)))
+      .groupBy('m.conversationId')
+      .execute(),
   ]);
+  const namedOf = new Map(named.map((row) => [row.conversationId, Number(row.n)]));
   const muted = new Set(mutes.map((row) => row.conversationId));
   const readOf = new Map(
     reads.map((row) => [`${row.conversationId}:${row.userId}`, Number(row.readSeq)]),
@@ -1211,6 +1297,7 @@ async function wireConversations(
       lastSeq: row.lastSeq,
       unread: unreadOf.get(row.id) ?? 0,
       muted: muted.has(row.id),
+      mentioned: namedOf.get(row.id) ?? 0,
     };
   });
 }

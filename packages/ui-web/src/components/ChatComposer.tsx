@@ -26,6 +26,11 @@ export interface ChatComposerProps {
   readonly speak?: { readonly label: string; readonly onClick: () => void } | undefined;
   /** A control before the field, for what can be sent with the text (a photo). */
   readonly leading?: ReactNode;
+  /**
+   * Asked first when Enter is pressed: true when something above the field took the key (a list
+   * of choices picks its first), so nothing is sent.
+   */
+  readonly onEnter?: (() => boolean) | undefined;
   readonly testId?: string;
 }
 
@@ -46,6 +51,7 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
       stop,
       speak,
       leading,
+      onEnter,
       testId = 'chatComposer',
     },
     ref,
@@ -70,6 +76,7 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
+              if (onEnter?.() === true) return;
               if (stop === undefined && canSend) onSend();
             }
           }}

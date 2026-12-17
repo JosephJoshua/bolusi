@@ -213,6 +213,12 @@ export interface ChatMessageMedia {
   tenantId: string;
 }
 
+export interface ChatMessageMentions {
+  messageId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface ChatMessageReactions {
   emoji: string;
   messageId: string;
@@ -2168,6 +2174,7 @@ export interface DB {
   chatFeeds: ChatFeeds;
   chatMembers: ChatMembers;
   chatMessageMedia: ChatMessageMedia;
+  chatMessageMentions: ChatMessageMentions;
   chatMessageReactions: ChatMessageReactions;
   chatMessages: ChatMessages;
   chatMessageVersions: ChatMessageVersions;

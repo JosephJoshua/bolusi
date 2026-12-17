@@ -206,6 +206,11 @@ export type ChatFace =
   | { readonly kind: 'person'; readonly id: string; readonly initials: string }
   | { readonly kind: 'store' | 'group' };
 
+/** One person's picture, wherever a list offers people. */
+export function personFace(userId: string, name: string): ChatFace {
+  return { kind: 'person', id: userId, initials: initialsOf(name) };
+}
+
 export function faceOf(conversation: ChatConversation, me: string, title: string): ChatFace {
   if (conversation.kind === 'store') return { kind: 'store' };
   if (conversation.kind === 'group') return { kind: 'group' };

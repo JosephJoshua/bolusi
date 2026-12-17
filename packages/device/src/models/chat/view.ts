@@ -69,6 +69,8 @@ export interface ChatLine {
   readonly deleted: boolean;
   /** Who reacted with what, the person's own waiting reaction included; none once deleted. */
   readonly reactions: readonly ChatReaction[];
+  /** The people its words name; none once deleted. */
+  readonly mentions: readonly string[];
   /** Only on the person's own messages. */
   readonly tick: ChatTick | null;
   /** The waiting or refused change behind this line, to retry or drop it. */
@@ -81,6 +83,8 @@ export interface ChatInboxRow {
   /** Its newest line, or null for a conversation nobody wrote in yet. */
   readonly last: ChatLine | null;
   readonly unread: number;
+  /** Unseen messages here that name the person. */
+  readonly mentioned: number;
   /** What the list is ordered by: the newest line's time, else when it was made. */
   readonly at: number;
 }
@@ -107,6 +111,7 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
         lastSeq: 0,
         unread: 0,
         muted: false,
+        mentioned: 0,
       });
     } else if (change.type === 'group.create' && !all.has(change.conversationId)) {
       all.set(change.conversationId, {
@@ -121,6 +126,7 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
         lastSeq: 0,
         unread: 0,
         muted: false,
+        mentioned: 0,
       });
     }
   }
@@ -208,6 +214,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       edited: !deleted && (message.editedAt !== null || edit !== undefined),
       deleted,
       reactions: deleted ? [] : reactionsOf(message),
+      mentions: deleted ? [] : message.mentions,
       tick:
         mine && message.event === null && !deleted
           ? tickOf(conversation, state.userId, message.seq)
@@ -239,6 +246,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       edited: false,
       deleted: false,
       reactions: [],
+      mentions: change.mentions,
       tick: refused === null ? 'waiting' : 'refused',
       changeId: change.changeId,
       refused,
@@ -267,6 +275,7 @@ export function inboxOf(state: ChatState): readonly ChatInboxRow[] {
       conversation,
       last,
       unread: seen ? 0 : conversation.unread,
+      mentioned: seen ? 0 : conversation.mentioned,
       at: last?.sentAt ?? conversation.createdAt,
     });
   }
@@ -275,8 +284,12 @@ export function inboxOf(state: ChatState): readonly ChatInboxRow[] {
 
 /**
  * Every unread message across the conversations the person has not muted, for the badge on the
- * chat place. A muted conversation still shows its own count in the list.
+ * chat place. A muted conversation still shows its own count in the list, and counts here only
+ * for the messages that name the person.
  */
 export function unreadTotal(state: ChatState): number {
-  return inboxOf(state).reduce((sum, row) => sum + (row.conversation.muted ? 0 : row.unread), 0);
+  return inboxOf(state).reduce(
+    (sum, row) => sum + (row.conversation.muted ? row.mentioned : row.unread),
+    0,
+  );
 }

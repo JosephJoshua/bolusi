@@ -1840,6 +1840,7 @@ const source = {
           scope: 'Hanya di {title}',
           scopeClear: 'Semua chat',
         },
+        mention: { list: 'Sebut anggota', pick: 'Sebut {name}', mark: 'Anda disebut' },
         mute: {
           on: 'Bisukan',
           off: 'Bunyikan',
@@ -4079,6 +4080,7 @@ export const resources = {
             scope: 'Only in {title}',
             scopeClear: 'All chats',
           },
+          mention: { list: 'Mention a member', pick: 'Mention {name}', mark: 'You were mentioned' },
           mute: {
             on: 'Mute',
             off: 'Unmute',

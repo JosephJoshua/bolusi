@@ -85,6 +85,8 @@ export interface ChatController {
     media?: readonly ChatAttachment[],
     /** A record sent as a card, alone in the message with the words or none. */
     card?: ChatSentCard | null,
+    /** The people the words name. */
+    mentions?: readonly string[],
   ): string;
   edit(messageId: string, body: string): void;
   remove(messageId: string): void;
@@ -210,7 +212,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     removeMember(conversationId, userId) {
       act((changeId) => ({ changeId, type: 'members.remove', conversationId, userId }));
     },
-    send(conversationId, body, replyTo = null, media = [], card = null) {
+    send(conversationId, body, replyTo = null, media = [], card = null, mentions = []) {
       const messageId = deps.newId();
       if (media.length > 0) deps.holdMedia?.(messageId, media);
       act((changeId) => ({
@@ -222,6 +224,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         media: [...media],
         card,
         replyTo,
+        mentions: [...mentions],
         sentAt: deps.now(),
       }));
       return messageId;
