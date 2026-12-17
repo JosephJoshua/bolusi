@@ -40,6 +40,27 @@ appId: com.bolusi.app
     commands:
       - tapOn:
           id: 'setup.later'
+# The app can reopen on the screen it was last left on (Pengaturan after 03, say); back out of it
+# to the tabs.
+- extendedWaitUntil:
+    visible:
+      id: 'shell-tabs'
+    timeout: 15000
+    optional: true
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: 'shell-tabs'
+    commands:
+      - tapOn:
+          id: '[a-z][^ ]*\.back'
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: 'shell-tabs'
+          timeout: 5000
+          optional: true
 # The owner's home: Beranda with Perlu dicek, and the tabs to every place.
 - extendedWaitUntil:
     visible:
