@@ -12,7 +12,7 @@ import {
   chatMessageSteps,
 } from '../src/index.js';
 
-const fresh = { mine: true, edited: false, age: 1000 };
+const fresh = { mine: true, edited: false, age: 1000, voice: false };
 
 describe('a chat message as one machine', () => {
   it('reads the stage from what is stored', () => {
@@ -22,6 +22,14 @@ describe('a chat message as one machine', () => {
     expect(chatMessageStage({ ...facts, taken: true })).toBe('sent');
     expect(chatMessageStage({ ...facts, taken: true, deleted: true })).toBe('deleted');
     expect(chatMessageStage({ ...facts, taken: true, deleted: true, note: true })).toBe('note');
+  });
+
+  it('leaves a voice note nothing to copy or to change', () => {
+    const voice = { ...fresh, voice: true };
+    expect(chatMessageSteps('sent', voice)).toEqual(['reply', 'delete']);
+    expect(chatMessageSteps('waiting', voice)).toEqual(['discard']);
+    expect(chatMessageSteps('refused', voice)).toEqual(['retry', 'discard']);
+    expect(chatMessageStep('sent', 'edit', voice)).toBe('impossible');
   });
 
   it('offers each stage its own steps, in menu order', () => {

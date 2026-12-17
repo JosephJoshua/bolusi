@@ -126,15 +126,28 @@ export function photoWords(count: number): string {
   return count === 1 ? t('auth.chat.photo.one') : t('auth.chat.photo.many', { count });
 }
 
-/** What a message says in one line: its text, or its photos named when it has no text. */
-function saidOf(body: string, photos: number): string {
+/** "7 detik", "1 menit 25 detik": how long a voice note runs, said in words. */
+export function voiceLength(durationMs: number): string {
+  const seconds = Math.max(1, Math.round(durationMs / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return t('auth.chat.voice.seconds', { count: rest });
+  if (rest === 0) return t('auth.chat.voice.minutes', { count: minutes });
+  return t('auth.chat.voice.minutesSeconds', { minutes, seconds: rest });
+}
+
+/** What a message says in one line: its text, or what it carries named when it has no text. */
+function saidOf(body: string, photos: number, voice: boolean): string {
+  if (voice) return t('auth.chat.voice.name');
   const text = body.replace(/\s+/g, ' ').trim();
   return text === '' && photos > 0 ? photoWords(photos) : text;
 }
 
 function lineText(line: ChatLine, me: string, names: ChatNames): string {
   if (line.event !== null) return eventText(line.event, line.authorId, me, names);
-  return line.deleted ? t('auth.chat.deleted') : saidOf(line.body, line.media.length);
+  return line.deleted
+    ? t('auth.chat.deleted')
+    : saidOf(line.body, line.media.length, line.voice !== null);
 }
 
 /** One row of the list of conversations, in words. */
@@ -246,7 +259,9 @@ export function conversationEntries(
           ? (names.person(line.authorId) ?? '…')
           : null,
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
-      said: line.deleted ? t('auth.chat.deleted') : drawnText(saidOf(line.body, line.media.length)),
+      said: line.deleted
+        ? t('auth.chat.deleted')
+        : drawnText(saidOf(line.body, line.media.length, line.voice !== null)),
       quote:
         line.quote === null
           ? null
@@ -254,7 +269,7 @@ export function conversationEntries(
               author: nameOf(names, state.userId, line.quote.authorId),
               text: line.quote.deleted
                 ? t('auth.chat.deleted')
-                : drawnText(saidOf(line.quote.body, line.quote.photos)),
+                : drawnText(saidOf(line.quote.body, line.quote.photos, line.quote.voice)),
             },
       time: formatTime(line.sentAt),
       tickLabel: line.tick === null ? null : tickLabel(line.tick),

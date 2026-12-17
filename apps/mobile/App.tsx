@@ -129,6 +129,7 @@ import { pinView } from '@bolusi/device/models/pin/model';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
 import { ChatHome } from './src/screens/chat/ChatHome.js';
+import type { ChatVoices } from './src/screens/chat/voice.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
   BerandaSections,
@@ -449,6 +450,8 @@ export interface AppProps {
   readonly overview?: OverviewControls | undefined;
   /** The microphone for Tanya AI's questions asked out loud; absent where nothing can record. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
+  /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
+  readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -1227,6 +1230,19 @@ export default function App(props: AppProps): React.JSX.Element {
             load: chatPhotoSource.loadThumbnail,
           },
     [chatPhotoSource, chatPick],
+  );
+  const chatVoiceParts = props.chatVoices;
+  const useChatRecorder = props.useVoiceRecorder;
+  const chatVoices = useMemo<ChatVoices | undefined>(
+    () =>
+      chatPhotoSource === undefined || chatVoiceParts === undefined
+        ? undefined
+        : {
+            ...chatVoiceParts,
+            useRecorder: useChatRecorder,
+            load: chatPhotoSource.loadThumbnail,
+          },
+    [chatPhotoSource, chatVoiceParts, useChatRecorder],
   );
   const unreadChats = useSyncExternalStore(props.chat?.subscribe ?? subscribeToNothing, () =>
     props.chat === undefined ? 0 : unreadTotal(props.chat.state()),
@@ -3086,6 +3102,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           avatar={homeAvatar}
                                           onRegisterSurfaceNav={registerChatNav}
                                           photos={chatPhotos}
+                                          voices={chatVoices}
                                         />
                                       </ShellTabsProvider>
                                     </View>

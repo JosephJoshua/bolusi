@@ -4,10 +4,18 @@
 // here once. Named apart from `chat.tsx`, which is a Tanya AI conversation.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { CHAT_MEDIA_MAX, type ChatAttachment } from '@bolusi/schemas';
+import {
+  AUDIO_MAX_SIZE_BYTES,
+  CHAT_MEDIA_MAX,
+  VOICE_NOTE_MAX_SECONDS,
+  type ChatAttachment,
+  type ChatPhoto,
+  type ChatVoice,
+} from '@bolusi/schemas';
 
 import type { PhotoCapture } from './media.js';
 import { useThumbnailState, type ThumbnailLoader, type ThumbnailState } from './thumbnail.js';
+import { useVoice, type Voice, type VoiceClip, type VoiceRecorder } from './voice.js';
 
 /** Something that holds a state and says when it changed (the device's chat controller). */
 export interface StaffChatSource<S> {
@@ -53,8 +61,188 @@ export interface StaffChatPhotos {
   readonly load: ThumbnailLoader;
 }
 
+/** A recording kept on this device, ready to be sent. */
+export type StaffChatKeptVoice = Pick<ChatVoice, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes'>;
+
+/** What the device gives the chat for voice notes; without a microphone none is recorded. */
+export interface StaffChatVoices {
+  /** The microphone; absent where this device has none. */
+  readonly recorder?: VoiceRecorder | undefined;
+  /** Keeps a finished recording on the device; null when it could not be kept. */
+  readonly keep?: ((clip: VoiceClip) => Promise<StaffChatKeptVoice | null>) | undefined;
+  /** A voice note as a file to play, checked against what the message says of it. */
+  readonly load: ThumbnailLoader;
+  /** The platform's player. */
+  readonly usePlayback: UseVoicePlayback;
+}
+
+/** One sound file being played: the platform's player behind a voice note's button. */
+export interface VoicePlayback {
+  readonly playing: boolean;
+  /** How far it has played, 0 to 1. */
+  readonly progress: number;
+  readonly play: () => void;
+  readonly pause: () => void;
+}
+
+/** The player for one file; null while there is no file yet. */
+export type UseVoicePlayback = (uri: string | null) => VoicePlayback;
+
+/**
+ * The platform's one sound player. One for the whole app, so two voice notes never talk over each
+ * other and a long conversation does not hold a player for every note in it.
+ */
+export interface VoiceDeck {
+  /** Plays this file from where it stopped (from the start once it has ended), in place of any other. */
+  play(uri: string): void;
+  pause(): void;
+  /** The file it holds, whether it plays, and how far it is, 0 to 1. */
+  state(): VoiceDeckState;
+  subscribe(listener: () => void): () => void;
+}
+
+export interface VoiceDeckState {
+  readonly uri: string | null;
+  readonly playing: boolean;
+  readonly progress: number;
+}
+
+/** Each voice note's own view of the one deck: it plays, or it is at rest. */
+export function voicePlaybackOf(deck: VoiceDeck): UseVoicePlayback {
+  return function useDeckPlayback(uri) {
+    const state = useSyncExternalStore(deck.subscribe, deck.state, deck.state);
+    const mine = uri !== null && state.uri === uri;
+    const play = useCallback(() => {
+      if (uri !== null) deck.play(uri);
+    }, [uri]);
+    const pause = useCallback(() => {
+      if (deck.state().uri === uri) deck.pause();
+    }, [uri]);
+    return {
+      playing: mine && state.playing,
+      progress: mine ? state.progress : 0,
+      play,
+      pause,
+    };
+  };
+}
+
+/** A deck with no sound that only counts the seconds: the demo's, where no file is real. */
+export function createSilentVoiceDeck(lengthMs: number): VoiceDeck {
+  let state: VoiceDeckState = { uri: null, playing: false, progress: 0 };
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const listeners = new Set<() => void>();
+  const put = (next: VoiceDeckState): void => {
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  const halt = (): void => {
+    if (timer !== null) clearInterval(timer);
+    timer = null;
+  };
+  return {
+    play(uri) {
+      halt();
+      put({ uri, playing: true, progress: state.uri === uri ? state.progress : 0 });
+      timer = setInterval(() => {
+        const progress = state.progress + 100 / lengthMs;
+        if (progress < 1) put({ ...state, progress });
+        else {
+          halt();
+          put({ ...state, playing: false, progress: 0 });
+        }
+      }, 100);
+    },
+    pause() {
+      halt();
+      put({ ...state, playing: false });
+    },
+    state: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+export type StaffChatVoiceStage =
+  /** Not asked for yet, or here and waiting. */
+  | 'idle'
+  /** Being fetched and checked. */
+  | 'loading'
+  | 'playing'
+  | 'paused'
+  /** Not on the server yet (its sender is still offline). */
+  | 'unavailable'
+  /** What arrived is not what the message named: never played. */
+  | 'mismatch';
+
+/**
+ * One voice note's button: fetched and checked only once the person asks to hear it, then played
+ * as soon as it is here.
+ */
+export function useStaffChatVoice(
+  load: ThumbnailLoader,
+  voice: ChatVoice,
+  usePlayback: UseVoicePlayback,
+): {
+  readonly stage: StaffChatVoiceStage;
+  readonly progress: number;
+  readonly press: () => void;
+} {
+  const [wanted, setWanted] = useState(false);
+  const state = useThumbnailState(
+    load,
+    wanted
+      ? { kind: 'signed', mediaId: voice.mediaId, sha256: voice.sha256, mime: voice.mime }
+      : null,
+  );
+  const uri = wanted && state.kind === 'ready' ? state.uri : null;
+  const playback = usePlayback(uri);
+  // The press that asked for the file is a press on play: it starts once the file is here.
+  const startWhenHere = useRef(false);
+  const play = playback.play;
+  useEffect(() => {
+    if (uri === null || !startWhenHere.current) return;
+    startWhenHere.current = false;
+    play();
+  }, [play, uri]);
+
+  const failed = wanted && (state.kind === 'unavailable' || state.kind === 'mismatch');
+  const press = useCallback(() => {
+    if (uri === null) {
+      startWhenHere.current = true;
+      // A press after a failure asks again: the ref is dropped and named anew.
+      if (failed) {
+        setWanted(false);
+        setTimeout(() => setWanted(true), 0);
+      } else {
+        setWanted(true);
+      }
+      return;
+    }
+    if (playback.playing) playback.pause();
+    else playback.play();
+  }, [failed, playback, uri]);
+
+  const stage: StaffChatVoiceStage = !wanted
+    ? 'idle'
+    : state.kind === 'loading'
+      ? 'loading'
+      : state.kind === 'unavailable' || state.kind === 'mismatch'
+        ? state.kind
+        : playback.playing
+          ? 'playing'
+          : playback.progress > 0
+            ? 'paused'
+            : 'idle';
+  return { stage, progress: playback.progress, press };
+}
+
 /** One photo of a message, as far as it is on this device. */
-export function useStaffChatPhoto(load: ThumbnailLoader, photo: ChatAttachment): ThumbnailState {
+export function useStaffChatPhoto(load: ThumbnailLoader, photo: ChatPhoto): ThumbnailState {
   return useThumbnailState(load, {
     kind: 'signed',
     mediaId: photo.mediaId,
@@ -66,7 +254,7 @@ export function useStaffChatPhoto(load: ThumbnailLoader, photo: ChatAttachment):
 /** Every photo of one message, each as far as it is on this device (the viewer pages over them). */
 export function useStaffChatPhotoStates(
   load: ThumbnailLoader,
-  photos: readonly ChatAttachment[],
+  photos: readonly ChatPhoto[],
 ): readonly ThumbnailState[] {
   const [states, setStates] = useState<Readonly<Record<string, ThumbnailState>>>({});
   const key = photos.map((photo) => `${photo.mediaId}:${photo.sha256}`).join(',');
@@ -105,16 +293,22 @@ export interface StaffChatRoom {
   readonly canSend: boolean;
   readonly submit: () => void;
   /** The photos the next message goes out with, in order. */
-  readonly photos: readonly ChatAttachment[];
+  readonly photos: readonly ChatPhoto[];
   /** The sources a photo can be added from now: none while rewriting, or once the message is full. */
   readonly photoSources: readonly StaffChatPhotoSource[];
   readonly addPhoto: (source: StaffChatPhotoSource) => void;
   readonly removePhoto: (mediaId: string) => void;
   /** The last photo could not be taken in: said under the field until the next try. */
   readonly photoFailed: boolean;
+  /** The voice note being recorded: its state, and start, finish (which sends it) and cancel. */
+  readonly voice: Voice<'sent' | 'notKept'>;
+  /** The microphone is offered now: nothing is typed, staged or being rewritten. */
+  readonly canRecord: boolean;
   readonly older: StaffChatOlder;
   readonly loadOlder: () => void;
 }
+
+const VOICE_LIMITS = { seconds: VOICE_NOTE_MAX_SECONDS, bytes: AUDIO_MAX_SIZE_BYTES };
 
 export function useStaffChatRoom({
   actions,
@@ -123,6 +317,7 @@ export function useStaffChatRoom({
   onSent,
   capture,
   pick,
+  voices,
 }: {
   readonly actions: StaffChatRoomActions;
   readonly conversationId: string;
@@ -133,12 +328,14 @@ export function useStaffChatRoom({
   /** The camera, and a picture from the device; absent where the device offers none. */
   readonly capture?: PhotoCapture | undefined;
   readonly pick?: PhotoCapture | undefined;
+  /** The microphone and the device's store for a recording; absent where there is none. */
+  readonly voices?: Pick<StaffChatVoices, 'recorder' | 'keep'> | undefined;
 }): StaffChatRoom {
   const [text, setText] = useState('');
   const [replying, setReplying] = useState<StaffChatTarget | null>(null);
   const [editing, setEditing] = useState<StaffChatTarget | null>(null);
   const [older, setOlder] = useState<StaffChatOlder>('idle');
-  const [photos, setPhotos] = useState<readonly ChatAttachment[]>([]);
+  const [photos, setPhotos] = useState<readonly ChatPhoto[]>([]);
   const [photoFailed, setPhotoFailed] = useState(false);
 
   useEffect(() => {
@@ -196,6 +393,36 @@ export function useStaffChatRoom({
     setPhotos((was) => was.filter((photo) => photo.mediaId !== mediaId));
   }, []);
 
+  // A voice note is sent as soon as the person finishes it, answering what they were answering.
+  const keep = voices?.keep;
+  const replyingRef = useRef(replying);
+  replyingRef.current = replying;
+  const sendVoice = useCallback(
+    async (clip: VoiceClip, heldMs: number): Promise<'sent' | 'notKept'> => {
+      const kept = await keep?.(clip).catch(() => null);
+      if (kept === null || kept === undefined) return 'notKept';
+      const durationMs = Math.min(Math.max(1, Math.round(heldMs)), VOICE_NOTE_MAX_SECONDS * 1000);
+      actions.send(conversationId, '', replyingRef.current?.messageId ?? null, [
+        { kind: 'audio', ...kept, durationMs },
+      ]);
+      // Told in the same step as the send, as a typed message is: the screen then draws the new
+      // line already knowing it must keep the end on show.
+      onSent?.();
+      return 'sent';
+    },
+    [actions, conversationId, keep, onSent],
+  );
+  const voice = useVoice<'sent' | 'notKept'>({
+    recorder: keep === undefined ? undefined : voices?.recorder,
+    transcribe: sendVoice,
+    // `useVoice` hands on words; a sent note has none, and the empty text says it went.
+    textOf: (outcome) => (outcome === 'sent' ? '' : null),
+    onText: () => setReplying(null),
+    limits: VOICE_LIMITS,
+  });
+  // The microphone stands where the send button does, so it is offered only with nothing to send.
+  const canRecord = voice.available && editing === null && body === '' && photos.length === 0;
+
   const loadOlder = useCallback(() => {
     if (older === 'loading') return;
     setOlder('loading');
@@ -236,6 +463,8 @@ export function useStaffChatRoom({
     addPhoto,
     removePhoto,
     photoFailed,
+    voice,
+    canRecord,
     older,
     loadOlder,
   };

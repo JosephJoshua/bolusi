@@ -67,15 +67,21 @@ export function useVoice<O>({
   transcribe,
   textOf,
   onText,
+  limits,
 }: {
   /** Absent where this device cannot record; the screen then shows no microphone. */
   readonly recorder: VoiceRecorder | undefined;
-  readonly transcribe: (clip: VoiceClip) => Promise<O>;
+  /** What is done with a finished recording; `heldMs` is how long the microphone was open. */
+  readonly transcribe: (clip: VoiceClip, heldMs: number) => Promise<O>;
+  /** The longest recording and the biggest file; a question's limits when left out. */
+  readonly limits?: { readonly seconds: number; readonly bytes: number } | undefined;
   /** The words written down, or null when the outcome is a failure the screen explains. */
   readonly textOf: (outcome: O) => string | null;
   /** Lands the words in the question being typed. */
   readonly onText: (text: string) => void;
 }): Voice<O> {
+  const maxSeconds = limits?.seconds ?? AI_VOICE_MAX_SECONDS;
+  const maxBytes = limits?.bytes ?? AI_VOICE_MAX_BYTES;
   const [state, setState] = useState<VoiceState<O>>({ kind: 'idle' });
   const live = useLive();
   const startedAt = useRef(0);
@@ -98,11 +104,11 @@ export function useVoice<O>({
           setState({ kind: 'problem', problem: 'tooShort' });
           return;
         }
-        if (base64Bytes(clip.base64) > AI_VOICE_MAX_BYTES) {
+        if (base64Bytes(clip.base64) > maxBytes) {
           setState({ kind: 'problem', problem: 'tooLong' });
           return;
         }
-        const outcome = await transcribe(clip);
+        const outcome = await transcribe(clip, heldMs);
         if (!live.current || generation.current !== mine) return;
         const text = textOf(outcome);
         if (text === null) {
@@ -115,7 +121,7 @@ export function useVoice<O>({
       .finally(() => {
         if (generation.current === mine) finishing.current = false;
       });
-  }, [live, onText, recorder, textOf, transcribe]);
+  }, [live, maxBytes, onText, recorder, textOf, transcribe]);
 
   const start = useCallback(() => {
     if (recorder === undefined) return;
@@ -157,7 +163,7 @@ export function useVoice<O>({
     if (!recording) return;
     const timer = setInterval(() => {
       const seconds = Math.floor((Date.now() - startedAt.current) / 1000);
-      if (seconds >= AI_VOICE_MAX_SECONDS) {
+      if (seconds >= maxSeconds) {
         finish();
         return;
       }
@@ -166,7 +172,7 @@ export function useVoice<O>({
       );
     }, 250);
     return () => clearInterval(timer);
-  }, [finish, recording]);
+  }, [finish, maxSeconds, recording]);
 
   // Leaving the screen closes the microphone.
   const recorderRef = useRef(recorder);

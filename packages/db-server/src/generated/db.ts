@@ -201,6 +201,7 @@ export interface ChatMembers {
 
 export interface ChatMessageMedia {
   deviceId: string;
+  durationMs: number | null;
   kind: string;
   mediaId: string;
   messageId: string;
