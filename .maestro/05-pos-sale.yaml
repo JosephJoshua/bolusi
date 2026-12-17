@@ -40,6 +40,21 @@ tags:
           optional: true
       - takeScreenshot:
           path: sale-00-search-again
+# Still unread: a touch elsewhere (the page title) to see whether the app only wakes on input.
+- runFlow:
+    when:
+      notVisible:
+        id: 'sales.sell.addNew.cta'
+    commands:
+      - tapOn:
+          id: 'sales.sell.title'
+      - extendedWaitUntil:
+          visible:
+            id: 'sales.sell.addNew.cta'
+          timeout: 8000
+          optional: true
+      - takeScreenshot:
+          path: sale-00-search-after-touch
 - hideKeyboard:
     optional: true
 - extendedWaitUntil:
