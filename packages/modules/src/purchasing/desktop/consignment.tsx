@@ -3,10 +3,11 @@
 // "Ambil kembali" and the statement sent to the supplier. The rules and words are the phone's
 // (consignment-page.tsx, consignment-message.ts).
 import { formatMoney, t } from '@bolusi/i18n';
-import { Button, Dialog, Segmented, TextArea, TextField } from '@bolusi/ui-web';
+import { Button, Dialog, Segmented, TextArea } from '@bolusi/ui-web';
 import { useEffect, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
+import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { useToastScope } from '../../screen-kit/toast.js';
 import type { ConsignmentItemRow, SupplierConsignmentRow } from '../consignment/queries.js';
@@ -328,7 +329,7 @@ export function ConsignmentReportDialog({
             label={tp(url === null ? 'purchasing.consignment.copy' : 'purchasing.consignment.send')}
             variant="primary"
             onClick={send}
-            disabled={input === null || period.dayError !== undefined}
+            disabled={input === null}
             data-testid={`${testId}.send`}
           />
         </>
@@ -356,13 +357,13 @@ export function ConsignmentReportDialog({
           ) : null}
           {shown === 'other' ? (
             <div className="mt-2">
-              <TextField
+              <DayField
                 label={tp('purchasing.consignment.dateField')}
-                value={period.dayText}
-                onChange={(event) => period.setDayText(event.target.value)}
-                maxLength={10}
-                error={period.dayError}
-                data-testid={`${testId}.date`}
+                value={period.day}
+                onChange={period.setDay}
+                now={Date.now()}
+                max={Date.now()}
+                testId={`${testId}.date`}
               />
             </div>
           ) : null}

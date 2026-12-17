@@ -347,7 +347,7 @@
     "today": "Today",
     "yesterday": "Yesterday",
     "otherDay": "Another date",
-    "dateField": "Date (dd/mm/yyyy)",
+    "dateField": "Nota date",
     "terms": "Due",
     "termNone": "No terms",
     "termDays": "{count} days",
@@ -392,7 +392,7 @@
       "lines": "Add a part first.",
       "price": "Enter a price for every part.",
       "discount": "The nota discount cannot be more than the parts.",
-      "date": "Enter a valid invoice date.",
+      "date": "Pick the nota date.",
       "days": "Enter the days to pay, 1 to 365."
     },
     "col": {
@@ -821,7 +821,6 @@
     "ahead": "Paid ahead",
     "settled": "Paid in full",
     "neverPaid": "Never paid yet.",
-    "dateField": "Date (dd/mm/yyyy)",
-    "dateGap": "Write the date like 01/12/2026."
+    "dateField": "From"
   }
 }

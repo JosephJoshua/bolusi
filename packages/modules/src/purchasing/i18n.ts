@@ -702,7 +702,6 @@ export const PURCHASING_KEYS = [
   'purchasing.consignment.settled',
   'purchasing.consignment.neverPaid',
   'purchasing.consignment.dateField',
-  'purchasing.consignment.dateGap',
   'purchasing.consignment.message.greeting',
   'purchasing.consignment.message.greetingNoStore',
   'purchasing.consignment.message.periodSince',

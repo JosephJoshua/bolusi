@@ -347,7 +347,7 @@
     "today": "Hari ini",
     "yesterday": "Kemarin",
     "otherDay": "Tanggal lain",
-    "dateField": "Tanggal (hh/bb/tttt)",
+    "dateField": "Tanggal nota",
     "terms": "Jatuh tempo",
     "termNone": "Tanpa tempo",
     "termDays": "{count} hari",
@@ -392,7 +392,7 @@
       "lines": "Tambahkan barang terlebih dahulu.",
       "price": "Isi harga setiap barang.",
       "discount": "Diskon nota tidak boleh melebihi harga barang.",
-      "date": "Isi tanggal nota dengan benar.",
+      "date": "Pilih tanggal nota.",
       "days": "Isi jumlah hari tempo, 1 sampai 365."
     },
     "col": {
@@ -821,7 +821,6 @@
     "ahead": "Lebih bayar",
     "settled": "Lunas",
     "neverPaid": "Belum pernah dibayar.",
-    "dateField": "Tanggal (hh/bb/tttt)",
-    "dateGap": "Tulis tanggal seperti 01/12/2026."
+    "dateField": "Mulai tanggal"
   }
 }
