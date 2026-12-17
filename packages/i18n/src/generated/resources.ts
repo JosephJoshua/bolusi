@@ -1912,6 +1912,15 @@ const source = {
           remove: 'Hapus video',
           failed: 'Foto atau video tidak dapat ditambahkan. Coba lagi.',
         },
+        card: {
+          ticket: 'Servisan',
+          item: 'Barang',
+          pick: 'Pilih servisan atau barang',
+          search: 'Cari nomor servisan atau nama barang',
+          hint: 'Ketik nomor servisan, nama pelanggan, atau nama barang.',
+          open: 'Buka',
+          remove: 'Hapus kartu',
+        },
         file: {
           name: 'Dokumen',
           pick: 'Pilih dokumen PDF',
@@ -4093,6 +4102,15 @@ export const resources = {
             add: 'Add a photo or a video',
             remove: 'Remove the video',
             failed: 'The photo or video could not be added. Try again.',
+          },
+          card: {
+            ticket: 'Servisan',
+            item: 'Item',
+            pick: 'Choose a servisan or an item',
+            search: 'Search a servisan number or an item name',
+            hint: 'Type a servisan number, a customer name or an item name.',
+            open: 'Open',
+            remove: 'Remove the card',
           },
           file: {
             name: 'Document',

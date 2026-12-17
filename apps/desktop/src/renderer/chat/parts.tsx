@@ -1,17 +1,20 @@
 // What the chat's page and its dialogs both draw.
 import type { ChatFace } from '@bolusi/device/models/chat/rules';
 import { t } from '@bolusi/i18n';
-import { fileSize, voiceLength } from '@bolusi/device/models/chat/words';
+import { cardKindName, fileSize, voiceLength } from '@bolusi/device/models/chat/words';
 import {
   useStaffChatPhoto,
   useStaffChatPhotoStates,
+  useStaffChatCard,
   useStaffChatFile,
   useStaffChatVoice,
+  type StaffChatCards,
   type StaffChatFiles,
   type StaffChatVoices,
   type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
 import type {
+  ChatCard,
   ChatDocument,
   ChatPhoto as ChatAttachment,
   ChatVideo,
@@ -19,7 +22,19 @@ import type {
 } from '@bolusi/schemas';
 import { Avatar, PhotoFace, PhotoViewer, Spinner, type PhotoLabels } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
-import { Check, Download, FileText, Pause, Play, Store, Users, Video } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  Download,
+  FileText,
+  Package,
+  Pause,
+  Play,
+  Store,
+  Users,
+  Video,
+  Wrench,
+} from 'lucide-react';
 
 const photoLabels = (): PhotoLabels => ({
   unavailable: t('auth.chat.photo.unavailable'),
@@ -234,6 +249,73 @@ export function MessageFile({
         </span>
       </span>
     </span>
+  );
+}
+
+const CARD_ICON = { 'repair.ticket': Wrench, 'inventory.item': Package } as const;
+
+/**
+ * A record sent as a card: what it is, its number or name, and under it what the person here may
+ * read of it on this PC (nothing where they may not). Where it opens, the whole card is a button.
+ */
+export function MessageCard({
+  card,
+  cards,
+  place = null,
+  testId,
+}: {
+  readonly card: ChatCard;
+  /** How the card reads and opens here; absent, it only stands for the record. */
+  readonly cards?: Pick<StaffChatCards, 'lookup' | 'opener'> | undefined;
+  /** The store that keeps it, said where the person here can read nothing more of it. */
+  readonly place?: string | null | undefined;
+  readonly testId: string;
+}): React.JSX.Element {
+  const shown = useStaffChatCard(cards, card);
+  const Glyph = CARD_ICON[card.kind];
+  const inside = (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col text-left">
+        <span className="flex items-center gap-1.5 text-small text-text-muted">
+          <Glyph size={14} aria-hidden className="shrink-0 text-primary" />
+          {cardKindName(card.kind)}
+        </span>
+        {shown.title === '' ? null : (
+          <span className="text-body font-semibold break-words text-text">{shown.title}</span>
+        )}
+        {shown.facts.map((fact) => (
+          <span key={fact} className="text-small break-words text-text">
+            {fact}
+          </span>
+        ))}
+        {shown.press !== undefined || place === null ? null : (
+          <span className="text-small break-words text-text">{place}</span>
+        )}
+      </span>
+      {shown.press === undefined ? null : (
+        <ChevronRight size={16} aria-hidden className="shrink-0 text-primary" />
+      )}
+    </>
+  );
+  const frame =
+    'mb-1 flex w-full max-w-md min-w-60 items-center gap-3 rounded-md border border-border bg-surface px-3 py-2';
+  return shown.press === undefined ? (
+    <span className={frame} data-testid={testId}>
+      {inside}
+    </span>
+  ) : (
+    <button
+      type="button"
+      onClick={shown.press}
+      aria-label={`${t('auth.chat.card.open')} ${cardKindName(card.kind)} ${shown.title}`}
+      className={clsx(
+        frame,
+        'cursor-pointer transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+      )}
+      data-testid={testId}
+    >
+      {inside}
+    </button>
   );
 }
 

@@ -6,17 +6,24 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 
 import {
   AUDIO_MAX_SIZE_BYTES,
+  CHAT_CARD_KINDS,
+  CHAT_CARD_TITLE_MAX,
   CHAT_MEDIA_MAX,
   CHAT_VIDEO_MAX_SECONDS,
   type ChatDocument,
   VOICE_NOTE_MAX_SECONDS,
   type ChatAttachment,
+  type ChatCard,
+  type ChatCardRef,
+  type ChatSentCard,
   type ChatPhoto,
   type ChatVideo,
   type ChatVoice,
 } from '@bolusi/schemas';
 
+import type { SearchHit, SearchSource } from './everywhere.js';
 import type { CapturedVideo, PhotoCapture } from './media.js';
+import { recordPress, type RecordOpener } from './record-opener.js';
 import { useThumbnailState, type ThumbnailLoader, type ThumbnailState } from './thumbnail.js';
 import { useVoice, type Voice, type VoiceClip, type VoiceRecorder } from './voice.js';
 
@@ -38,6 +45,7 @@ export interface StaffChatRoomActions {
     body: string,
     replyTo?: string | null,
     media?: readonly ChatAttachment[],
+    card?: ChatSentCard | null,
   ): string;
   edit(messageId: string, body: string): void;
   markRead(conversationId: string): void;
@@ -84,6 +92,73 @@ export interface StaffChatFiles {
    * took it (a phone), `saved` when it is in the person's downloads (the PC).
    */
   readonly open: (file: ChatDocument) => Promise<'opened' | 'saved' | 'unavailable' | 'failed'>;
+}
+
+/**
+ * What the app gives the chat for records sent as cards: where one is found to send, how a card
+ * reads for the person here, and what opens it.
+ */
+export interface StaffChatCards {
+  /** The places a record is found in to send; none where the person may find nothing. */
+  readonly sources: readonly SearchSource[];
+  /**
+   * The record as this person may read it on this device now (its lines as the search shows
+   * them); null where it is not kept here or not theirs to read.
+   */
+  readonly lookup: (card: ChatCardRef) => Promise<SearchHit | null>;
+  /** Opens a card's record where it lives; absent where nothing opens from the chat. */
+  readonly opener?: RecordOpener | undefined;
+}
+
+/** What is sent for something found, where the chat carries its kind as a card. */
+function sentCardOf(hit: Pick<SearchHit, 'kind' | 'id' | 'title'>): ChatSentCard | null {
+  const kind = CHAT_CARD_KINDS.find((known) => known === hit.kind);
+  return kind === undefined
+    ? null
+    : { kind, id: hit.id, title: hit.title.slice(0, CHAT_CARD_TITLE_MAX) };
+}
+
+/**
+ * One card as the person here may see it: the server's title until this device knows the record,
+ * then the record's own lines; `press` opens it when it is here and this app opens its kind.
+ */
+/** A found record's facts, one a line. */
+export function hitFacts(hit: SearchHit): readonly string[] {
+  return hit.facts ?? (hit.detail === null ? [] : [hit.detail]);
+}
+
+export function useStaffChatCard(
+  cards: Pick<StaffChatCards, 'lookup' | 'opener'> | undefined,
+  card: ChatCard,
+): {
+  readonly title: string;
+  /** What the person here may read of the record, one fact a line; none where they may not. */
+  readonly facts: readonly string[];
+  readonly press: (() => void) | undefined;
+} {
+  const [here, setHere] = useState<SearchHit | null>(null);
+  const lookup = cards?.lookup;
+  const { kind, id } = card;
+  useEffect(() => {
+    let live = true;
+    setHere(null);
+    if (lookup === undefined) return undefined;
+    lookup({ kind, id }).then(
+      (hit) => {
+        if (live) setHere(hit);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [lookup, kind, id]);
+  const opener = cards?.opener;
+  return {
+    title: here?.title ?? card.title,
+    facts: here === null ? [] : hitFacts(here),
+    press: here === null ? undefined : recordPress({ kind, id }, here.at, opener),
+  };
 }
 
 export type StaffChatFileStage = 'idle' | 'opening' | 'saved' | 'unavailable' | 'failed';
@@ -331,7 +406,7 @@ export function useStaffChatPhotoStates(
 }
 
 /** Where a photo for a message comes from: the camera, or a picture already on the device. */
-export type StaffChatPhotoSource = 'camera' | 'file' | 'video' | 'pdf';
+export type StaffChatPhotoSource = 'camera' | 'file' | 'video' | 'pdf' | 'card';
 
 export interface StaffChatRoom {
   readonly text: string;
@@ -353,6 +428,13 @@ export interface StaffChatRoom {
   readonly file: ChatDocument | null;
   /** The last document chosen was not taken: said under the field until the next try. */
   readonly fileTrouble: 'tooLarge' | 'notKept' | null;
+  /** The record the next message goes out with as a card; it then carries nothing else. */
+  readonly card: SearchHit | null;
+  /** The person is choosing a record to send: the screen shows the search. */
+  readonly pickingCard: boolean;
+  readonly stageCard: (hit: SearchHit) => void;
+  readonly closeCardPicker: () => void;
+  readonly removeCard: () => void;
   /**
    * The sources something can be added from now: none while rewriting, once the message is full or
    * holds a video; a video only while it holds no photo.
@@ -381,6 +463,7 @@ export function useStaffChatRoom({
   pick,
   recordVideo,
   pickFile,
+  canCard = false,
   voices,
 }: {
   readonly actions: StaffChatRoomActions;
@@ -396,6 +479,8 @@ export function useStaffChatRoom({
   readonly recordVideo?: StaffChatVideos['record'];
   /** The device's file chooser for a PDF; absent where the device offers none. */
   readonly pickFile?: StaffChatFiles['pick'];
+  /** A record can be found to send as a card. */
+  readonly canCard?: boolean | undefined;
   /** The microphone and the device's store for a recording; absent where there is none. */
   readonly voices?: Pick<StaffChatVoices, 'recorder' | 'keep'> | undefined;
 }): StaffChatRoom {
@@ -407,6 +492,8 @@ export function useStaffChatRoom({
   const [video, setVideo] = useState<ChatVideo | null>(null);
   const [file, setFile] = useState<ChatDocument | null>(null);
   const [fileTrouble, setFileTrouble] = useState<'tooLarge' | 'notKept' | null>(null);
+  const [card, setCard] = useState<SearchHit | null>(null);
+  const [pickingCard, setPickingCard] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
 
   useEffect(() => {
@@ -417,7 +504,7 @@ export function useStaffChatRoom({
   // A rewrite changes the text only; a new message says something or shows something.
   const canSend =
     editing === null
-      ? body !== '' || photos.length > 0 || video !== null || file !== null
+      ? body !== '' || photos.length > 0 || video !== null || file !== null || card !== null
       : body !== '' && body !== editing.text.trim();
 
   const submit = useCallback(() => {
@@ -428,7 +515,8 @@ export function useStaffChatRoom({
         conversationId,
         body,
         replying?.messageId ?? null,
-        file !== null ? [file] : video === null ? photos : [video],
+        card !== null ? [] : file !== null ? [file] : video === null ? photos : [video],
+        card === null ? null : sentCardOf(card),
       );
     }
     setText('');
@@ -437,23 +525,41 @@ export function useStaffChatRoom({
     setPhotos([]);
     setVideo(null);
     setFile(null);
+    setCard(null);
     setFileTrouble(null);
     setPhotoFailed(false);
     if (editing === null) onSent?.();
-  }, [actions, body, canSend, conversationId, editing, file, onSent, photos, replying, video]);
+  }, [
+    actions,
+    body,
+    canSend,
+    card,
+    conversationId,
+    editing,
+    file,
+    onSent,
+    photos,
+    replying,
+    video,
+  ]);
 
   const full = photos.length >= CHAT_MEDIA_MAX;
   const photoSources: readonly StaffChatPhotoSource[] =
-    editing !== null || full || video !== null || file !== null
+    editing !== null || full || video !== null || file !== null || card !== null
       ? []
       : [
           ...(capture === undefined ? [] : ['camera' as const]),
           ...(pick === undefined ? [] : ['file' as const]),
           ...(recordVideo === undefined || photos.length > 0 ? [] : ['video' as const]),
           ...(pickFile === undefined || photos.length > 0 ? [] : ['pdf' as const]),
+          ...(!canCard || photos.length > 0 ? [] : ['card' as const]),
         ];
   const addPhoto = useCallback(
     (source: StaffChatPhotoSource) => {
+      if (source === 'card') {
+        setPickingCard(true);
+        return;
+      }
       if (source === 'pdf') {
         if (pickFile === undefined) return;
         setPhotoFailed(false);
@@ -544,7 +650,13 @@ export function useStaffChatRoom({
   });
   // The microphone stands where the send button does, so it is offered only with nothing to send.
   const canRecord =
-    voice.available && editing === null && body === '' && photos.length === 0 && video === null && file === null;
+    voice.available &&
+    editing === null &&
+    body === '' &&
+    photos.length === 0 &&
+    video === null &&
+    file === null &&
+    card === null;
 
   const loadOlder = useCallback(() => {
     if (older === 'loading') return;
@@ -573,6 +685,7 @@ export function useStaffChatRoom({
       setPhotos([]);
       setVideo(null);
       setFile(null);
+      setCard(null);
     }, []),
     cancel: useCallback(() => {
       setEditing((was) => {
@@ -587,6 +700,15 @@ export function useStaffChatRoom({
     video,
     file,
     fileTrouble,
+    card,
+    pickingCard,
+    stageCard: useCallback((hit: SearchHit) => {
+      setPickingCard(false);
+      // Only a kind the chat carries is staged; the search offers no other.
+      if (sentCardOf(hit) !== null) setCard(hit);
+    }, []),
+    closeCardPicker: useCallback(() => setPickingCard(false), []),
+    removeCard: useCallback(() => setCard(null), []),
     photoSources,
     addPhoto,
     removePhoto,

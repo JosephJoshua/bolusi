@@ -1564,6 +1564,15 @@
       "remove": "Hapus video",
       "failed": "Foto atau video tidak dapat ditambahkan. Coba lagi."
     },
+    "card": {
+      "ticket": "Servisan",
+      "item": "Barang",
+      "pick": "Pilih servisan atau barang",
+      "search": "Cari nomor servisan atau nama barang",
+      "hint": "Ketik nomor servisan, nama pelanggan, atau nama barang.",
+      "open": "Buka",
+      "remove": "Hapus kartu"
+    },
     "file": {
       "name": "Dokumen",
       "pick": "Pilih dokumen PDF",

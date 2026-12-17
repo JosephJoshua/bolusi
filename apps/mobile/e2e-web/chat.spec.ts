@@ -228,9 +228,7 @@ test('a PDF is chosen, staged above the field with its name, and sent', async ({
     'Nota supplier 14 Desember.pdf',
   );
   // A staged document leaves no room for anything else beside it.
-  await expect(page.getByRole('button', { name: 'Tambahkan ke pesan' })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole('button', { name: 'Tambahkan ke pesan' })).toHaveCount(0);
   await shoot(page, 'file-staged');
   // A document needs no words to be sent.
   await tap(page, 'chat-composer.send');
@@ -240,3 +238,45 @@ test('a PDF is chosen, staged above the field with its name, and sent', async ({
   await shoot(page, 'file-sent');
 });
 
+test('a servisan or an item is found, staged as a card above the field, and sent', async ({
+  page,
+}) => {
+  await open(page, 'direct');
+  // Ani's card: what it is, its number, and what this person may read of it here.
+  const card = page.getByRole('button', { name: /Buka Servisan K7Q-0012/ }).first();
+  await expect(card).toContainText('Yohanis Wenda');
+  await card.scrollIntoViewIfNeeded();
+  await shoot(page, 'card');
+
+  await page.getByRole('button', { name: 'Tambahkan ke pesan' }).click();
+  await shoot(page, 'card-sources');
+  await tap(page, 'chat-photo-source-card');
+  await page.getByTestId('chat-card-search.field.field').first().fill('LCD');
+  await expect(page.getByTestId('chat-card-search.group.inventory.items').first()).toBeVisible();
+  await shoot(page, 'card-search');
+  await tap(page, 'chat-card-search.hit.item-demo-lcd-a12');
+  await expect(page.getByTestId('chat-staged-card').first()).toContainText(
+    'LCD Samsung Galaxy A12',
+  );
+  await shoot(page, 'card-staged');
+  // A card needs no words to be sent.
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-staged')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: /Buka Barang LCD Samsung Galaxy A12/ }),
+  ).toHaveCount(1);
+  await page.waitForTimeout(600);
+  await shoot(page, 'card-sent');
+});
+
+test('a servisan of another store reads as its number and its store, and opens nothing', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  await page.getByTestId('chat-inbox').first().getByText('Joseph').first().click();
+  await expect(page.getByText('M4P-0031').first()).toBeVisible();
+  await expect(page.getByText('Bolusi Manokwari').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Buka Servisan M4P-0031/ })).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await shoot(page, 'card-readonly');
+});

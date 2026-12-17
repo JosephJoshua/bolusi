@@ -80,6 +80,7 @@ import {
   type StoreVisits,
   type VisitStore,
   type VoiceRecorder,
+  type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
@@ -215,6 +216,7 @@ import {
   customerNoteUrl,
   EverywhereSearch,
   repairSearchSources,
+  ticketCardHit,
   moneyRuntimeOf,
   payRuntimeOf,
   phoneDocumentPrinter,
@@ -245,7 +247,11 @@ import {
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
-import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/screens';
+import {
+  ITEM_RECORD_KIND,
+  inventorySearchSources,
+  itemCardHit,
+} from '@bolusi/modules/inventory/screens';
 import { buysParts, linesInPieces, opensPurchasing } from '@bolusi/modules/purchasing';
 import {
   ORDER_RECORD_KIND,
@@ -1603,6 +1609,38 @@ export default function App(props: AppProps): React.JSX.Element {
       }
     },
     [selectTab],
+  );
+  // Cards in the chat: a servisan or an item found by the same search, read for the person here
+  // by the reads their own places use, and opened where it lives.
+  const cardRepair = homeTabs.includes('repair') ? props.repair : undefined;
+  const cardItems = homeTabs.includes('items') ? itemsRuntime : undefined;
+  const chatCards = useMemo<StaffChatCards>(
+    () => ({
+      sources: [
+        ...(cardRepair === undefined ? [] : repairSearchSources(cardRepair, { customers: false })),
+        ...(cardItems === undefined ? [] : inventorySearchSources(cardItems)),
+      ],
+      lookup: (card) => {
+        const found =
+          card.kind === REPAIR_DOCUMENT_KIND
+            ? cardRepair === undefined
+              ? null
+              : ticketCardHit(cardRepair, card.id)
+            : cardItems === undefined
+              ? null
+              : itemCardHit(cardItems, card.id);
+        // A read that is refused or fails leaves the card with what everyone sees.
+        return found === null ? Promise.resolve(null) : found.catch(() => null);
+      },
+      opener: {
+        kinds: [
+          ...(cardRepair === undefined ? [] : [REPAIR_DOCUMENT_KIND]),
+          ...(cardItems === undefined ? [] : [ITEM_RECORD_KIND]),
+        ],
+        open: (record) => openHit({ ...record, title: '', detail: null }),
+      },
+    }),
+    [cardRepair, cardItems, openHit],
   );
   // Barang mounts on its first visit and then stays, like Servisan; it unmounts with the session.
   const [itemsOpenedBy, setItemsOpenedBy] = useState<string | null>(null);
@@ -3160,6 +3198,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           voices={chatVoices}
                                           videos={chatVideos}
                                           files={chatFiles}
+                                          cards={chatCards}
                                         />
                                       </ShellTabsProvider>
                                     </View>

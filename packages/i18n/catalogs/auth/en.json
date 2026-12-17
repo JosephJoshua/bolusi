@@ -1564,6 +1564,15 @@
       "remove": "Remove the video",
       "failed": "The photo or video could not be added. Try again."
     },
+    "card": {
+      "ticket": "Servisan",
+      "item": "Item",
+      "pick": "Choose a servisan or an item",
+      "search": "Search a servisan number or an item name",
+      "hint": "Type a servisan number, a customer name or an item name.",
+      "open": "Open",
+      "remove": "Remove the card"
+    },
     "file": {
       "name": "Document",
       "pick": "Choose a PDF document",

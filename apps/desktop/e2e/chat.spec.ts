@@ -212,5 +212,32 @@ for (const [width, height] of [
     await page.getByTestId('desktop.chat.people.submit').click();
     await expect(room.getByRole('heading', { name: 'Kasir Sorong' })).toBeVisible();
     await expect(list.getByText('Kasir Sorong')).toBeVisible();
+
+    // A servisan sent as a card shows what this person may read of it here, and opens it. One is
+    // found to send by the same search as everywhere else, and waits over the field first.
+    // A servisan of another store reads as its number and its store, and opens nothing.
+    await list.getByText('Joseph').first().click();
+    await expect(room.getByText('M4P-0031')).toBeVisible();
+    await expect(room.getByText('Bolusi Manokwari')).toBeVisible();
+    await expect(room.getByRole('button', { name: /Buka Servisan M4P-0031/ })).toHaveCount(0);
+    await check(page, `card-readonly-${size}`);
+    await list.getByText('Ani Wijayanti').click();
+    const card = room.getByRole('button', { name: /Buka Servisan K7Q-0012/ });
+    await expect(card).toContainText('Yohanis Wenda');
+    await page.getByTestId('desktop.chat.photo.add').click();
+    await page.getByRole('menuitem', { name: 'Pilih servisan atau barang' }).click();
+    await page.getByTestId('everywhere.field').fill('IC power');
+    await expect(page.getByTestId('everywhere.group.inventory.items')).toBeVisible();
+    await check(page, `card-pick-${size}`);
+    await page.getByTestId('everywhere.group.inventory.items').getByRole('button').first().click();
+    await expect(page.getByTestId('desktop.chat.staged.card')).toContainText('IC power');
+    await check(page, `card-staged-${size}`);
+    await page.getByTestId('desktop.chat.composer.send').click();
+    await expect(page.getByTestId('desktop.chat.staged')).toHaveCount(0);
+    await expect(room.getByRole('button', { name: /Buka Barang IC power/ })).toHaveCount(1);
+    await check(page, `card-sent-${size}`);
+    await card.click();
+    await expect(page.getByText('K7Q-0012').first()).toBeVisible();
+    await expect(page.getByTestId('desktop.chat.room')).toHaveCount(0);
   });
 }

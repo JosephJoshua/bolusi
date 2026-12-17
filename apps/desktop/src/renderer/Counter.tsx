@@ -50,13 +50,21 @@ import {
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import { salesSearchSources } from '@bolusi/modules/sales/desktop';
-import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/desktop';
+import {
+  ITEM_RECORD_KIND,
+  inventorySearchSources,
+  itemCardHit,
+} from '@bolusi/modules/inventory/desktop';
 import {
   ORDER_RECORD_KIND,
   purchasingSearchSources,
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/desktop';
-import { CUSTOMER_RECORD_KIND, repairSearchSources } from '@bolusi/modules/repair/desktop';
+import {
+  CUSTOMER_RECORD_KIND,
+  repairSearchSources,
+  ticketCardHit,
+} from '@bolusi/modules/repair/desktop';
 import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
 import {
   changeView,
@@ -69,6 +77,7 @@ import {
   type StoreVisits,
   type TableViewStore,
   type VisitStore,
+  type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
@@ -953,6 +962,39 @@ function CounterPages({
       go({ kind: 'purchasing', supplierId: hit.id });
     }
   };
+  // Cards in the chat: a servisan or an item found by the same search, read for the person here
+  // by the reads their own places use, and opened where it lives.
+  const openHitRef = useRef(openHit);
+  openHitRef.current = openHit;
+  const cardInventory = showsParts ? inventory : undefined;
+  const chatCards = useMemo<StaffChatCards>(
+    () => ({
+      sources: [
+        ...(showsRepair ? repairSearchSources(repair, { customers: false }) : []),
+        ...(cardInventory === undefined ? [] : inventorySearchSources(cardInventory)),
+      ],
+      lookup: (card) => {
+        const found =
+          card.kind === REPAIR_DOCUMENT_KIND
+            ? showsRepair
+              ? ticketCardHit(repair, card.id)
+              : null
+            : cardInventory === undefined
+              ? null
+              : itemCardHit(cardInventory, card.id);
+        // A read that is refused or fails leaves the card with what everyone sees.
+        return found === null ? Promise.resolve(null) : found.catch(() => null);
+      },
+      opener: {
+        kinds: [
+          ...(showsRepair ? [REPAIR_DOCUMENT_KIND] : []),
+          ...(cardInventory === undefined ? [] : [ITEM_RECORD_KIND]),
+        ],
+        open: (record) => openHitRef.current({ ...record, title: '', detail: null }),
+      },
+    }),
+    [repair, cardInventory, showsRepair],
+  );
   // Whoever buys reads the deliveries and returns an item's history names.
   const buysHere = showsPurchasing && purchasing !== undefined && buysParts(purchasing);
   const openMovementRecord = (record: {
@@ -1304,6 +1346,7 @@ function CounterPages({
           voices={chatVoiceKit}
           videos={chatVideos}
           files={chatFiles}
+          cards={chatCards}
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage

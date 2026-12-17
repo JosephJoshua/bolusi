@@ -28,6 +28,7 @@ import {
   useStaffChat,
   useStaffChatRoom,
   useVoiceLevel,
+  type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotoSource,
   type StaffChatPhotos,
@@ -37,7 +38,12 @@ import {
   type StaffChatVoices,
   type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
-import { CHAT_BODY_MAX, type ChatPhoto as ChatAttachment } from '@bolusi/schemas';
+import { EverywhereDialog } from '@bolusi/modules/repair/desktop';
+import {
+  CHAT_BODY_MAX,
+  type ChatCardKind,
+  type ChatPhoto as ChatAttachment,
+} from '@bolusi/schemas';
 import {
   Banner,
   Button,
@@ -76,6 +82,7 @@ import {
   Users,
   Video,
   WifiOff,
+  Wrench,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -84,6 +91,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { GroupInfoDialog, PeopleDialog, VersionsDialog, type PeopleStep } from './ChatDialogs.js';
 import {
   ChatFaceMark,
+  MessageCard,
   MessageFile,
   MessagePhotos,
   MessagePhotoViewer,
@@ -112,6 +120,8 @@ export interface ChatPageProps {
   readonly videos?: StaffChatVideos | undefined;
   /** This PC's file chooser for a PDF and the way a sent one is saved; absent where there is none. */
   readonly files?: StaffChatFiles | undefined;
+  /** Records sent as cards: where one is found, how it reads here and what opens it. */
+  readonly cards?: StaffChatCards | undefined;
 }
 
 const TICK_ICON: Record<ChatTick, LucideIcon> = {
@@ -144,6 +154,7 @@ export function ChatPage({
   voices,
   videos,
   files,
+  cards,
 }: ChatPageProps): React.JSX.Element {
   const state = useStaffChat(controller);
   const at = now();
@@ -252,6 +263,7 @@ export function ChatPage({
             voices={voices}
             videos={videos}
             files={files}
+            cards={cards}
           />
         )}
       </div>
@@ -383,6 +395,7 @@ function Room({
   voices,
   videos,
   files,
+  cards,
 }: {
   readonly controller: ChatController;
   readonly state: ChatState;
@@ -393,6 +406,7 @@ function Room({
   readonly voices: StaffChatVoices | undefined;
   readonly videos: StaffChatVideos | undefined;
   readonly files: StaffChatFiles | undefined;
+  readonly cards: StaffChatCards | undefined;
 }): React.JSX.Element | null {
   const names = useMemo(() => namesOf(state), [state]);
   const conversation = conversationsOf(state).get(conversationId);
@@ -417,6 +431,7 @@ function Room({
     voices,
     recordVideo: videos?.record,
     pickFile: files?.pick,
+    canCard: cards !== undefined && cards.sources.length > 0,
   });
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
@@ -584,6 +599,7 @@ function Room({
                 voices={voices}
                 videos={videos}
                 files={files}
+                cards={cards}
                 onOpenPhoto={openPhoto}
               />
             ),
@@ -596,6 +612,18 @@ function Room({
         loadPhoto={loadPhoto}
         canVideo={videos?.record !== undefined}
       />
+      {room.pickingCard && cards !== undefined ? (
+        <EverywhereDialog
+          sources={cards.sources}
+          onOpen={room.stageCard}
+          onClose={room.closeCardPicker}
+          words={{
+            title: t('auth.chat.card.pick'),
+            placeholder: t('auth.chat.card.search'),
+            hint: t('auth.chat.card.hint'),
+          }}
+        />
+      ) : null}
       {viewing === null || loadPhoto === undefined ? null : (
         <MessagePhotoViewer
           photos={viewing.photos}
@@ -641,6 +669,7 @@ function Bubble({
   voices,
   videos,
   files,
+  cards,
 }: {
   readonly entry: MessageEntry;
   readonly actions: readonly ChatLineAction[];
@@ -650,6 +679,7 @@ function Bubble({
   readonly voices: StaffChatVoices | undefined;
   readonly videos: StaffChatVideos | undefined;
   readonly files: StaffChatFiles | undefined;
+  readonly cards: StaffChatCards | undefined;
 }): React.JSX.Element {
   const { line } = entry;
   const hasVoice = line.voice !== null && voices !== undefined;
@@ -715,6 +745,14 @@ function Bubble({
           {line.file !== null && files !== undefined ? (
             <MessageFile file={line.file} open={files.open} testId={`${TEST_ID}.file.${line.id}`} />
           ) : null}
+          {line.card === null ? null : (
+            <MessageCard
+              card={line.card}
+              cards={cards}
+              place={entry.cardPlace}
+              testId={`${TEST_ID}.card.${line.id}`}
+            />
+          )}
           {line.voice !== null && voices !== undefined ? (
             <MessageVoice
               voice={line.voice}
@@ -735,7 +773,9 @@ function Bubble({
               </span>
             ) : (
               <span className="min-w-0 flex-auto text-body break-words whitespace-pre-wrap text-text">
-                {hasPhotos || hasVoice || hasVideo || hasFile ? entry.text : entry.said}
+                {hasPhotos || hasVoice || hasVideo || hasFile || line.card !== null
+                  ? entry.text
+                  : entry.said}
               </span>
             )}
             <span className="flex shrink-0 items-center gap-1 text-small text-text-muted">
@@ -799,6 +839,7 @@ const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: LucideIcon; label: () =
   file: { icon: ImagePlus, label: () => t('auth.chat.photo.computer') },
   video: { icon: Video, label: () => t('auth.chat.video.record') },
   pdf: { icon: FileText, label: () => t('auth.chat.file.pick') },
+  card: { icon: Wrench, label: () => t('auth.chat.card.pick') },
 };
 
 const VOICE_PROBLEM = {
@@ -830,7 +871,7 @@ function Composer({
         : null;
   const [onlySource, ...otherSources] = room.photoSources;
   const addLabel = t(
-    room.photoSources.includes('pdf')
+    room.photoSources.includes('pdf') || room.photoSources.includes('card')
       ? 'auth.chat.file.add'
       : room.photoSources.includes('video')
         ? 'auth.chat.video.add'
@@ -838,7 +879,11 @@ function Composer({
   );
   const addButton = (
     <IconButton
-      icon={room.photoSources.includes('pdf') ? Paperclip : ImagePlus}
+      icon={
+        room.photoSources.includes('pdf') || room.photoSources.includes('card')
+          ? Paperclip
+          : ImagePlus
+      }
       label={addLabel}
       {...(otherSources.length === 0 && onlySource !== undefined
         ? { onClick: () => room.addPhoto(onlySource) }
@@ -929,6 +974,31 @@ function Composer({
             </span>
           </div>
         )}
+        {room.card === null ? null : (
+          <div
+            className="flex w-fit max-w-full items-center gap-2"
+            data-testid={`${TEST_ID}.staged`}
+          >
+            <MessageCard
+              card={{
+                kind: room.card.kind as ChatCardKind,
+                id: room.card.id,
+                title: room.card.title,
+                storeId: null,
+              }}
+              testId={`${TEST_ID}.staged.card`}
+            />
+            <span>
+              <IconButton
+                icon={X}
+                label={t('auth.chat.card.remove')}
+                size="sm"
+                onClick={room.removeCard}
+                data-testid={`${TEST_ID}.staged.remove`}
+              />
+            </span>
+          </div>
+        )}
         {room.fileTrouble === null ? null : (
           <p className="text-small text-danger" data-testid={`${TEST_ID}.file.trouble`}>
             {t(`auth.chat.file.${room.fileTrouble}`)}
@@ -995,7 +1065,10 @@ function Composer({
             value={room.text}
             onChange={room.setText}
             placeholder={t(
-              room.photos.length > 0 || room.video !== null || room.file !== null
+              room.photos.length > 0 ||
+                room.video !== null ||
+                room.file !== null ||
+                room.card !== null
                 ? 'auth.chat.composer.caption'
                 : 'auth.chat.composer.placeholder',
             )}

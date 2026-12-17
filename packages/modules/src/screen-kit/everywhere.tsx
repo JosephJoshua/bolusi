@@ -12,6 +12,8 @@ export interface SearchHit {
   readonly at: number;
   readonly title: string;
   readonly detail: string | null;
+  /** The detail's facts one by one, for a place that gives each its own line (a card in chat). */
+  readonly facts?: readonly string[] | undefined;
 }
 
 /** What one module can find, under its group's name. */

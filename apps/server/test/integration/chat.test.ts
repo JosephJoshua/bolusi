@@ -13,6 +13,7 @@ import {
   directConversationId,
   storeConversationId,
   type ChatAttachment,
+  type ChatSentCard,
   type ChatChange,
   type ChatHistoryResponse,
   type ChatPeopleResponse,
@@ -115,6 +116,7 @@ function send(
   body: string,
   messageId = id(),
   media: ChatAttachment[] = [],
+  card: ChatSentCard | null = null,
 ): Draft {
   return {
     type: 'message.send',
@@ -122,6 +124,7 @@ function send(
     conversationId,
     body,
     media,
+    card,
     replyTo: null,
     sentAt: h.clock.now(),
   };
@@ -777,6 +780,136 @@ test('a document is uploaded only as a PDF that begins as one, and a PDF only as
   expect((await h.app.request(initReq(mediaId, init, auth))).status).toBe(200);
   expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
   expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(422);
+});
+
+/** A servisan of one store and an item of the business, as the server keeps them. */
+async function records(tenantId: string, storeId: string, by: string) {
+  const customerId = id();
+  const ticketId = id();
+  const itemId = id();
+  const base = { tenantId, storeId };
+  await h.idb.db
+    .insertInto('repairCustomers')
+    .values({
+      ...base,
+      id: customerId,
+      name: 'Yohanis',
+      phone: null,
+      createdAt: 1n,
+      createdBy: by,
+      updatedAt: 1n,
+      updatedBy: by,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('repairTickets')
+    .values({
+      ...base,
+      id: ticketId,
+      ticketNumber: 'K7Q-0012',
+      customerId,
+      deviceBrand: 'Samsung',
+      deviceModel: 'Galaxy A14',
+      deviceColor: '',
+      complaint: 'Layar retak',
+      intakeNotes: '',
+      checklistJson: '[]',
+      peripheralsJson: '[]',
+      outcome: 'received',
+      location: 'in_store',
+      technicianId: null,
+      quoteTotal: 750_000n,
+      createdAt: 1n,
+      createdBy: by,
+      updatedAt: 1n,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryItems')
+    .values({
+      id: itemId,
+      tenantId,
+      name: 'LCD Samsung Galaxy A12',
+      archived: 0,
+      nameAuto: 0,
+      fieldValues: '{}',
+      createdAt: 1,
+      createdBy: by,
+      updatedAt: 1,
+      updatedBy: by,
+    })
+    .execute();
+  return { ticketId, itemId };
+}
+
+test('a record goes as a card only from someone who may read it, and reads as its number or name', async () => {
+  const { p, storeA, storeB, deviceA, budi, citra } = await setup();
+  const { ticketId, itemId } = await records(p.tenantId, storeB, citra.userId);
+  // Someone who works at store A with no role: they chat, and read no servisan and no Barang.
+  const dediId = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Dedi',
+    storeIds: [storeA],
+    roleKeys: [],
+  });
+  const dedi: Seat = {
+    userId: dediId,
+    token: deviceA.token,
+    headers: await asPerson(h, deviceA.token, dediId),
+  };
+  const room = directConversationId(budi.userId, citra.userId);
+  const ticket = { kind: 'repair.ticket' as const, id: ticketId, title: 'apa saja' };
+  const item = { kind: 'inventory.item' as const, id: itemId, title: '' };
+  const card = (conversationId: string, messageId: string, sent: ChatSentCard, body = '') =>
+    send(conversationId, body, messageId, [], sent);
+
+  // Budi reads servisan at his own store only: store B's servisan is not his to send, and an id
+  // that names nothing is refused the same way. An item belongs to every store, so he may.
+  const mine = id();
+  const tried = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    card(room, id(), ticket),
+    card(room, id(), { ...ticket, id: id() }),
+    card(room, mine, item),
+    // A card stands alone: no photo beside it.
+    send(room, '', id(), [await photo(budi, deviceA, 'foto')], item),
+  ]);
+  expect(statuses(tried)).toEqual(['ok', 'notAllowed', 'notAllowed', 'ok', 'notAllowed']);
+  const theirs = id();
+  expect(statuses(await sync(citra, [card(room, theirs, ticket, 'Tolong dicek')]))).toEqual(['ok']);
+  // Who reads neither sends neither.
+  const dediRoom = directConversationId(dedi.userId, citra.userId);
+  const refused = await sync(dedi, [
+    { type: 'direct.open', peerId: citra.userId },
+    card(dediRoom, id(), item),
+    card(dediRoom, id(), ticket),
+  ]);
+  expect(statuses(refused)).toEqual(['ok', 'notAllowed', 'notAllowed']);
+
+  // Every reader gets the number or the name the server keeps, never what the sender wrote, and
+  // nothing else of the record.
+  const got = await sync(budi, [], { want: [room] });
+  expect(got.messages.find((m) => m.id === theirs)?.card).toEqual({
+    kind: 'repair.ticket',
+    id: ticketId,
+    title: 'K7Q-0012',
+    storeId: storeB,
+  });
+  expect(got.messages.find((m) => m.id === mine)?.card).toEqual({
+    kind: 'inventory.item',
+    id: itemId,
+    title: 'LCD Samsung Galaxy A12',
+    storeId: null,
+  });
+
+  // Its words may be rewritten and the card stays; once deleted it carries none.
+  expect(
+    statuses(await sync(citra, [{ type: 'message.edit', messageId: theirs, body: 'Sudah dicek' }])),
+  ).toEqual(['ok']);
+  await sync(budi, [{ type: 'message.delete', messageId: mine }]);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === theirs)?.card?.title).toBe('K7Q-0012');
+  expect(after.messages.find((m) => m.id === mine)?.card).toBeNull();
 });
 
 test('an owner in a browser, with no device to upload from, sends text only', async () => {

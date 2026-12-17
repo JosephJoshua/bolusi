@@ -140,6 +140,38 @@ export const zChatAttachment = z.discriminatedUnion('kind', [
   zChatDocument,
 ]);
 export type ChatAttachment = z.infer<typeof zChatAttachment>;
+
+/**
+ * The records a message can carry as a card, by the kind each place opens them under: a servisan
+ * and an item of Barang.
+ */
+export const CHAT_CARD_KINDS = ['repair.ticket', 'inventory.item'] as const;
+export type ChatCardKind = (typeof CHAT_CARD_KINDS)[number];
+/** The record a person sends: only which one. What a reader sees of it is never the sender's to say. */
+export const zChatCardRef = z.strictObject({ kind: z.enum(CHAT_CARD_KINDS), id: zUuid });
+export type ChatCardRef = z.infer<typeof zChatCardRef>;
+/** How long a card's title may be. */
+export const CHAT_CARD_TITLE_MAX = 200;
+/**
+ * A card as its sender's device sends it: the record, and what that device calls it, which only
+ * that device shows while the message waits. The server keeps the record alone and writes the
+ * title everyone reads.
+ */
+export const zChatSentCard = zChatCardRef.extend({
+  title: z.string().max(CHAT_CARD_TITLE_MAX).default(''),
+});
+export type ChatSentCard = z.infer<typeof zChatSentCard>;
+/**
+ * A record as every reader of the message may see it: what it is called (a servisan's number, an
+ * item's name) and the store it belongs to, written by the server. Anything more (a customer, a
+ * price, the stock) a reader's own device shows from what that person may read there.
+ */
+export const zChatCard = zChatCardRef.extend({
+  title: z.string(),
+  /** The store of a servisan; null for a record every store shares. */
+  storeId: zUuid.nullable(),
+});
+export type ChatCard = z.infer<typeof zChatCard>;
 const zTitle = z.string().trim().min(1).max(CHAT_TITLE_MAX);
 
 /**
@@ -182,6 +214,8 @@ export const zChatChange = z.discriminatedUnion('type', [
     /** The text; may be empty only beside something sent with it. */
     body: z.string().max(CHAT_BODY_MAX),
     media: z.array(zChatAttachment).max(CHAT_MEDIA_MAX).default([]),
+    /** A record sent as a card: alone in its message, with words beside it or none. */
+    card: zChatSentCard.nullable().default(null),
     replyTo: zUuid.nullable(),
     /** The phone's clock when the person pressed send. */
     sentAt: zMsEpoch,
@@ -275,6 +309,8 @@ export const zChatMessage = z.object({
   body: z.string(),
   /** What was sent with it; none once deleted. */
   media: z.array(zChatAttachment).default([]),
+  /** The record sent as a card; none once deleted, or once the record is no longer there. */
+  card: zChatCard.nullable().default(null),
   event: zChatEvent.nullable(),
   replyTo: zUuid.nullable(),
   sentAt: zMsEpoch,

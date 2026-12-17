@@ -3,6 +3,7 @@
  * written here stays waiting, as it would with no connection.
  */
 import {
+  DEMO_CHAT_CARDS,
   DEMO_CHAT_DIRECT,
   DEMO_CHAT_GROUP,
   DEMO_CHAT_ME,
@@ -16,6 +17,8 @@ import { createDemoVoiceRecorder } from '@bolusi/device/models/assistant/demo';
 import {
   createSilentVoiceDeck,
   voicePlaybackOf,
+  type SearchHit,
+  type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
@@ -73,6 +76,57 @@ export const DEMO_CHAT_FILES: StaffChatFiles = {
   open: () => Promise.resolve('opened'),
 };
 
+const DEMO_CARD_HITS: readonly SearchHit[] = [
+  {
+    ...DEMO_CHAT_CARDS.ticket,
+    at: NOW,
+    detail: 'Yohanis Wenda · Samsung Galaxy A14 · Baru masuk',
+    facts: ['Yohanis Wenda', 'Samsung Galaxy A14', 'Baru masuk'],
+  },
+  { ...DEMO_CHAT_CARDS.item, at: 0, detail: 'Stok 0' },
+  {
+    kind: 'inventory.item',
+    id: 'item-demo-lcd-a12',
+    at: 0,
+    title: 'LCD Samsung Galaxy A12',
+    detail: 'Stok 2',
+  },
+];
+
+/** Two servisan and items a technician may read here; a card opens nothing in the harness. */
+export const DEMO_CHAT_CARD_KIT: StaffChatCards = {
+  sources: [
+    {
+      key: 'repair.tickets',
+      title: 'Servisan',
+      find: (text) =>
+        Promise.resolve(
+          DEMO_CARD_HITS.filter(
+            (hit) =>
+              hit.kind === 'repair.ticket' &&
+              `${hit.title} ${hit.detail ?? ''}`.toLowerCase().includes(text.toLowerCase()),
+          ),
+        ),
+    },
+    {
+      key: 'inventory.items',
+      title: 'Barang',
+      find: (text) =>
+        Promise.resolve(
+          DEMO_CARD_HITS.filter(
+            (hit) =>
+              hit.kind === 'inventory.item' && hit.title.toLowerCase().includes(text.toLowerCase()),
+          ),
+        ),
+    },
+  ],
+  lookup: (card) =>
+    Promise.resolve(
+      DEMO_CARD_HITS.find((hit) => hit.kind === card.kind && hit.id === card.id) ?? null,
+    ),
+  opener: { kinds: ['repair.ticket', 'inventory.item'], open: () => undefined },
+};
+
 const demoRecorder = createDemoVoiceRecorder();
 
 /** A microphone that hears a made-up voice, and a player that only counts the seconds. */
@@ -114,6 +168,7 @@ export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JS
       voices={DEMO_CHAT_VOICES}
       videos={DEMO_CHAT_VIDEOS}
       files={DEMO_CHAT_FILES}
+      cards={DEMO_CHAT_CARD_KIT}
       initialView={VIEWS[state]}
     />
   );

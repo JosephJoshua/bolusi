@@ -7,6 +7,7 @@ import {
   storeConversationId,
   type ChatConversation,
   type ChatAttachment,
+  type ChatCard,
   type ChatMessage,
 } from '@bolusi/schemas';
 
@@ -77,6 +78,22 @@ export const DEMO_CHAT_FILE: ChatAttachment = {
   name: 'Daftar harga LCD Desember.pdf',
 };
 
+/**
+ * Two records sent as cards, named as the demo shop's own servisan and Barang name them, so the
+ * card reads and opens there as a real one does.
+ */
+export const DEMO_CHAT_CARDS = {
+  ticket: { kind: 'repair.ticket', id: 't-1', title: 'K7Q-0012', storeId: SORONG },
+  /** A servisan of another store: its reader here sees the number and the store, no more. */
+  elsewhere: { kind: 'repair.ticket', id: 't-elsewhere', title: 'M4P-0031', storeId: MANOKWARI },
+  item: {
+    kind: 'inventory.item',
+    id: 'item-demo-ic-power',
+    title: 'IC power Redmi Note 12',
+    storeId: null,
+  },
+} as const satisfies Record<string, ChatCard>;
+
 export function demoChatState(now: number, size: 'some' | 'none' = 'some'): ChatState {
   const people = [
     { userId: DEMO_CHAT_ME, name: 'Budi Santoso', storeIds: [SORONG], active: true },
@@ -116,6 +133,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       authorId,
       body,
       media: [],
+      card: null,
       event: null,
       replyTo: null,
       sentAt: now - ago,
@@ -159,10 +177,14 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
 
   say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.');
   say(direct3, DEMO_CHAT_ME, 27 * HOUR, 'Baik, terima kasih.');
+  say(direct3, DEWI, 26 * HOUR, '', { card: DEMO_CHAT_CARDS.item });
 
   say(direct2, JOSEPH, 5 * HOUR, 'Budi, servisan iPhone 13 milik Pak Yance tolong didahulukan.');
   say(direct2, DEMO_CHAT_ME, 5 * HOUR - 4 * MIN, 'Siap, Pak. Hari ini selesai.');
   say(direct2, JOSEPH, 30 * MIN, 'Terima kasih. Kabari saya setelah diserahkan.');
+  say(direct2, JOSEPH, 28 * MIN, 'Yang ini masih menunggu sparepart dari Anda.', {
+    card: DEMO_CHAT_CARDS.elsewhere,
+  });
 
   const asked = say(DEMO_CHAT_STORE, ANI, 30 * HOUR, 'LCD iPhone 11 masih ada?');
   say(
@@ -191,6 +213,9 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   say(DEMO_CHAT_STORE, FITRI, 40 * MIN, 'Baterai Samsung A12 habis, tolong masuk daftar belanja.');
   say(DEMO_CHAT_STORE, ANI, 12 * MIN, 'Sudah saya catat di Belanja.');
 
+  say(DEMO_CHAT_DIRECT, ANI, 25 * MIN, 'Mas, yang ini mohon didahulukan.', {
+    card: DEMO_CHAT_CARDS.ticket,
+  });
   say(DEMO_CHAT_DIRECT, ANI, 20 * MIN, 'Mas, pelanggan sudah datang untuk mengambil iPhone 13.');
   const mine = say(
     DEMO_CHAT_DIRECT,
@@ -264,6 +289,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     conversationId: DEMO_CHAT_GROUP,
     body: 'Fotonya menyusul.',
     media: [],
+    card: null,
     replyTo: id(1999),
     sentAt: now - 90 * MIN,
   });
@@ -278,6 +304,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     conversationId: DEMO_CHAT_DIRECT,
     body: 'Notanya saya cetak sekarang.',
     media: [],
+    card: null,
     replyTo: null,
     sentAt: now - MIN,
   });
@@ -329,7 +356,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
     renameGroup: () => undefined,
     addMembers: () => undefined,
     removeMember: () => undefined,
-    send(conversationId, body, replyTo = null, media = []) {
+    send(conversationId, body, replyTo = null, media = [], card = null) {
       const messageId = next();
       set(
         withChange(state, {
@@ -339,6 +366,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
           conversationId,
           body,
           media: [...media],
+          card,
           replyTo,
           sentAt: now(),
         }),

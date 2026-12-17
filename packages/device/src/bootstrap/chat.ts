@@ -7,6 +7,7 @@
 import {
   directConversationId,
   type ChatAttachment,
+  type ChatSentCard,
   type ChatChange,
   type ChatVersionsResponse,
 } from '@bolusi/schemas';
@@ -77,6 +78,8 @@ export interface ChatController {
     body: string,
     replyTo?: string | null,
     media?: readonly ChatAttachment[],
+    /** A record sent as a card, alone in the message with the words or none. */
+    card?: ChatSentCard | null,
   ): string;
   edit(messageId: string, body: string): void;
   remove(messageId: string): void;
@@ -193,7 +196,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     removeMember(conversationId, userId) {
       act((changeId) => ({ changeId, type: 'members.remove', conversationId, userId }));
     },
-    send(conversationId, body, replyTo = null, media = []) {
+    send(conversationId, body, replyTo = null, media = [], card = null) {
       const messageId = deps.newId();
       if (media.length > 0) deps.holdMedia?.(messageId, media);
       act((changeId) => ({
@@ -203,6 +206,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         conversationId,
         body,
         media: [...media],
+        card,
         replyTo,
         sentAt: deps.now(),
       }));

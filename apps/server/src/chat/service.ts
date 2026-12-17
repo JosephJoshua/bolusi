@@ -21,6 +21,8 @@ import {
   zChatAttachment,
   zChatEvent,
   type ChatAttachment,
+  type ChatCard,
+  type ChatCardRef,
   type ChatChange,
   type ChatChangeResult,
   type ChatConversation,
@@ -33,7 +35,11 @@ import {
   type ChatSyncRequest,
   type ChatSyncResponse,
 } from '@bolusi/schemas';
+import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
+
+import { storesGranting } from '../auth/permissions.js';
 
 import { uuidv7 } from '../uuidv7.js';
 
@@ -241,6 +247,7 @@ async function addMessage(
     readonly event: ChatEvent | null;
     readonly replyTo: string | null;
     readonly sentAt: number;
+    readonly card?: ChatCardRef | null;
   },
 ): Promise<void> {
   const seq = await nextSeq(db, actor.tenantId);
@@ -256,6 +263,8 @@ async function addMessage(
       body: message.body,
       event: message.event === null ? null : JSON.stringify(message.event),
       replyTo: message.replyTo,
+      cardKind: message.card?.kind ?? null,
+      cardId: message.card?.id ?? null,
       // A phone's clock may run ahead; nothing is sent from the future.
       sentAt: String(Math.min(message.sentAt, now)),
       receivedAt: String(now),
@@ -508,6 +517,7 @@ async function applyChange(
       }
       const conversation = await mustRead(db, actor, change.conversationId);
       const media = sentWith(actor, change);
+      if (change.card !== null) await mustSendCard(db, actor, change.card);
       let replyTo: string | null = null;
       if (change.replyTo !== null) {
         const original = await db
@@ -526,6 +536,7 @@ async function applyChange(
         event: null,
         replyTo,
         sentAt: change.sentAt,
+        card: change.card,
       });
       if (media.length > 0) {
         await db
@@ -641,12 +652,18 @@ async function applyChange(
  */
 function sentWith(
   actor: ChatActor,
-  change: { readonly body: string; readonly media: readonly ChatAttachment[] },
+  change: {
+    readonly body: string;
+    readonly media: readonly ChatAttachment[];
+    readonly card: ChatCardRef | null;
+  },
 ): (ChatAttachment & { readonly deviceId: string })[] {
   if (change.media.length === 0) {
-    if (change.body.trim() === '') throw new Refused('notAllowed');
+    if (change.body.trim() === '' && change.card === null) throw new Refused('notAllowed');
     return [];
   }
+  // A card stands alone in its message, with words beside it or none.
+  if (change.card !== null) throw new Refused('notAllowed');
   const { deviceId } = actor;
   if (deviceId === null) throw new Refused('notAllowed');
   if (new Set(change.media.map((item) => item.mediaId)).size !== change.media.length) {
@@ -667,6 +684,36 @@ function sentWith(
     throw new Refused('notAllowed');
   }
   return change.media.map((item) => ({ ...item, deviceId }));
+}
+
+/**
+ * A person sends as a card only a record they may read themselves: a servisan of a store where
+ * they read servisan, an item when they read Barang anywhere. A record that is not there is
+ * refused the same way, so a card tells nobody whether an id exists.
+ */
+async function mustSendCard(db: TenantDb, actor: ChatActor, card: ChatCardRef): Promise<void> {
+  const holds = async (permissionId: string) =>
+    (await storesGranting(db, { userId: actor.userId, tenantId: actor.tenantId, permissionId }))
+      .storeIds;
+  if (card.kind === 'repair.ticket') {
+    const ticket = await db
+      .selectFrom('repairTickets')
+      .select('storeId')
+      .where('id', '=', card.id)
+      .executeTakeFirst();
+    if (ticket === undefined || !(await holds(REPAIR_PERMISSION.read)).includes(ticket.storeId)) {
+      throw new Refused('notAllowed');
+    }
+    return;
+  }
+  const item = await db
+    .selectFrom('inventoryItems')
+    .select('id')
+    .where('id', '=', card.id)
+    .executeTakeFirst();
+  if (item === undefined || (await holds(INVENTORY_PERMISSION.read)).length === 0) {
+    throw new Refused('notAllowed');
+  }
 }
 
 async function mustStep(
@@ -694,6 +741,8 @@ const MESSAGE_COLUMNS = [
   'editedAt',
   'deletedAt',
   'changeSeq',
+  'cardKind',
+  'cardId',
 ] as const;
 
 /** What each of these messages was sent with, in order. A deleted message's is not read. */
@@ -725,6 +774,61 @@ async function mediaOf(
       }),
     );
     found.set(item.messageId, list);
+  }
+  return found;
+}
+
+/**
+ * The card of each of these messages, as every reader may see it: a servisan's number and store,
+ * an item's name. A deleted message's is not read.
+ */
+async function cardsOf(
+  db: TenantDb,
+  rows: readonly {
+    readonly id: string;
+    readonly deletedAt: string | null;
+    readonly cardKind: string | null;
+    readonly cardId: string | null;
+  }[],
+): Promise<Map<string, ChatCard>> {
+  const found = new Map<string, ChatCard>();
+  const live = rows.filter((row) => row.deletedAt === null && row.cardId !== null);
+  const idsOf = (kind: ChatCard['kind']) =>
+    live.flatMap((row) => (row.cardKind === kind && row.cardId !== null ? [row.cardId] : []));
+  const ticketIds = idsOf('repair.ticket');
+  const itemIds = idsOf('inventory.item');
+  const [tickets, items] = await Promise.all([
+    ticketIds.length === 0
+      ? []
+      : db
+          .selectFrom('repairTickets')
+          .select(['id', 'ticketNumber', 'storeId'])
+          .where('id', 'in', ticketIds)
+          .execute(),
+    itemIds.length === 0
+      ? []
+      : db.selectFrom('inventoryItems').select(['id', 'name']).where('id', 'in', itemIds).execute(),
+  ]);
+  const ticketById = new Map(tickets.map((ticket) => [ticket.id, ticket]));
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  for (const row of live) {
+    if (row.cardId === null) continue;
+    if (row.cardKind === 'repair.ticket') {
+      const ticket = ticketById.get(row.cardId);
+      if (ticket !== undefined) {
+        found.set(row.id, {
+          kind: 'repair.ticket',
+          id: ticket.id,
+          title: ticket.ticketNumber,
+          storeId: ticket.storeId,
+        });
+      }
+    } else if (row.cardKind === 'inventory.item') {
+      const item = itemById.get(row.cardId);
+      if (item !== undefined) {
+        found.set(row.id, { kind: 'inventory.item', id: item.id, title: item.name, storeId: null });
+      }
+    }
   }
   return found;
 }
@@ -767,6 +871,7 @@ function wireMessage(
     deletedAt: string | null;
   },
   media: ReadonlyMap<string, ChatAttachment[]>,
+  cards: ReadonlyMap<string, ChatCard>,
 ): ChatMessage {
   return {
     id: row.id,
@@ -775,6 +880,7 @@ function wireMessage(
     authorId: row.authorId,
     body: row.body,
     media: media.get(row.id) ?? [],
+    card: cards.get(row.id) ?? null,
     event: row.event === null ? null : zChatEvent.parse(row.event),
     replyTo: row.replyTo,
     sentAt: Number(row.sentAt),
@@ -927,8 +1033,8 @@ export async function syncChat(
   const cursor = hasMore && last !== undefined ? Number(last.changeSeq) : head;
 
   const messages = new Map<string, ChatMessage>();
-  const pageMedia = await mediaOf(db, page);
-  for (const row of page) messages.set(row.id, wireMessage(row, pageMedia));
+  const [pageMedia, pageCards] = await Promise.all([mediaOf(db, page), cardsOf(db, page)]);
+  for (const row of page) messages.set(row.id, wireMessage(row, pageMedia, pageCards));
   for (const id of wanted) {
     const opening = await db
       .selectFrom('chatMessages')
@@ -938,8 +1044,13 @@ export async function syncChat(
       .orderBy('seq', 'desc')
       .limit(CHAT_OPENING_PAGE)
       .execute();
-    const openingMedia = await mediaOf(db, opening);
-    for (const row of opening) messages.set(row.id, wireMessage(row, openingMedia));
+    const [openingMedia, openingCards] = await Promise.all([
+      mediaOf(db, opening),
+      cardsOf(db, opening),
+    ]);
+    for (const row of opening) {
+      messages.set(row.id, wireMessage(row, openingMedia, openingCards));
+    }
   }
 
   const changed = [...visible.values()].filter(
@@ -974,8 +1085,11 @@ export async function chatHistory(
     .limit(limit + 1)
     .execute();
   const page = rows.slice(0, limit);
-  const media = await mediaOf(db, page);
-  return { messages: page.map((row) => wireMessage(row, media)), hasMore: rows.length > limit };
+  const [media, cards] = await Promise.all([mediaOf(db, page), cardsOf(db, page)]);
+  return {
+    messages: page.map((row) => wireMessage(row, media, cards)),
+    hasMore: rows.length > limit,
+  };
 }
 
 /**

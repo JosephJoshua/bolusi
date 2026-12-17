@@ -25,6 +25,7 @@ import { formatDayTime, t } from '@bolusi/i18n';
 import {
   useStaffChatRoom,
   type StaffChatPhotoSource,
+  type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
@@ -32,7 +33,8 @@ import {
   type ThumbnailLoader,
   useVoiceLevel,
 } from '@bolusi/modules/screen-kit';
-import { CHAT_BODY_MAX, type ChatPhoto as ChatPhotoItem } from '@bolusi/schemas';
+import { EverywhereSearch } from '@bolusi/modules/repair/screens';
+import { CHAT_BODY_MAX, type ChatCardKind, type ChatPhoto as ChatPhotoItem } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -60,6 +62,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } 
 
 import { ChatFaceView, TickIcon } from './parts.js';
 import { ChatPhoto, ChatPhotoGrid } from './photos.js';
+import { ChatCardRow } from './card.js';
 import { ChatFileRow, ChatStagedFile } from './file.js';
 import { ChatVideoRow } from './video.js';
 import { ChatVoice, type ChatVoices } from './voice.js';
@@ -85,6 +88,8 @@ export interface ChatRoomProps {
   readonly videos?: StaffChatVideos | undefined;
   /** The file chooser for a PDF and what opens one; absent where the device has none. */
   readonly files?: StaffChatFiles | undefined;
+  /** Records sent as cards: where one is found, how it reads here and what opens it. */
+  readonly cards?: StaffChatCards | undefined;
 }
 
 const useNoRecorder = (): undefined => undefined;
@@ -101,6 +106,7 @@ const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: IconName; label: () => 
   file: { icon: 'photos', label: () => t('auth.chat.photo.gallery') },
   video: { icon: 'video', label: () => t('auth.chat.video.record') },
   pdf: { icon: 'document', label: () => t('auth.chat.file.pick') },
+  card: { icon: 'repair', label: () => t('auth.chat.card.pick') },
 };
 
 const ACTION_ICON: Record<ChatLineAction, IconName> = {
@@ -134,6 +140,7 @@ export function ChatRoom({
   voices,
   videos,
   files,
+  cards,
 }: ChatRoomProps): React.JSX.Element {
   // The microphone lives as long as this conversation is open, and no longer.
   const recorder = (voices?.useRecorder ?? useNoRecorder)();
@@ -161,6 +168,7 @@ export function ChatRoom({
     pick: photos?.pick,
     recordVideo: videos?.record,
     pickFile: files?.pick,
+    canCard: cards !== undefined && cards.sources.length > 0,
     voices: roomVoices,
   });
   const voiceLevel = useVoiceLevel(room.voice);
@@ -261,12 +269,13 @@ export function ChatRoom({
         voices={voices}
         videos={videos}
         files={files}
+        cards={cards}
       />
     ),
-    [act, loadPhoto, openPhoto, voices, videos, files],
+    [act, loadPhoto, openPhoto, voices, videos, files, cards],
   );
   const addLabel = t(
-    room.photoSources.includes('pdf')
+    room.photoSources.includes('pdf') || room.photoSources.includes('card')
       ? 'auth.chat.file.add'
       : room.photoSources.includes('video')
         ? 'auth.chat.video.add'
@@ -286,6 +295,24 @@ export function ChatRoom({
           (action) => action !== 'copy' || copyText !== undefined,
         );
   const target = room.editing ?? room.replying;
+
+  // Choosing a record to send takes the whole screen, as the search does everywhere else.
+  if (room.pickingCard && cards !== undefined) {
+    return (
+      <EverywhereSearch
+        chrome={{ syncChip: null, avatar: <View /> }}
+        sources={cards.sources}
+        onOpen={room.stageCard}
+        onBack={room.closeCardPicker}
+        words={{
+          title: t('auth.chat.card.pick'),
+          placeholder: t('auth.chat.card.search'),
+          hint: t('auth.chat.card.hint'),
+        }}
+        testID="chat-card-search"
+      />
+    );
+  }
 
   return (
     <AppShell
@@ -394,6 +421,27 @@ export function ChatRoom({
               />
             </View>
           )}
+          {room.card === null ? null : (
+            <View style={styles.stagedVideo} testID="chat-staged">
+              <ChatCardRow
+                card={{
+                  kind: room.card.kind as ChatCardKind,
+                  id: room.card.id,
+                  title: room.card.title,
+                  storeId: null,
+                }}
+                staged
+                testID="chat-staged-card"
+              />
+              <ActionChip
+                icon="close"
+                label={t('auth.chat.card.remove')}
+                labelShown={false}
+                onPress={room.removeCard}
+                testID="chat-staged-remove-card"
+              />
+            </View>
+          )}
           {room.fileTrouble === null ? null : (
             <Text style={styles.photoFailed} testID="chat-file-trouble">
               {t(
@@ -448,7 +496,10 @@ export function ChatRoom({
                 loadPhoto === undefined || room.photoSources.length === 0
                   ? undefined
                   : {
-                      icon: room.photoSources.includes('pdf') ? 'attachment' : 'camera',
+                      icon:
+                        room.photoSources.includes('pdf') || room.photoSources.includes('card')
+                          ? 'attachment'
+                          : 'camera',
                       label: addLabel,
                       onPress: addPhoto,
                     }
@@ -456,7 +507,10 @@ export function ChatRoom({
               value={room.text}
               onChangeText={room.setText}
               placeholder={t(
-                room.photos.length > 0 || room.video !== null || room.file !== null
+                room.photos.length > 0 ||
+                  room.video !== null ||
+                  room.file !== null ||
+                  room.card !== null
                   ? 'auth.chat.composer.caption'
                   : 'auth.chat.composer.placeholder',
               )}
@@ -648,6 +702,7 @@ const Entry = memo(function Entry({
   voices,
   videos,
   files,
+  cards,
 }: {
   readonly entry: ChatEntry;
   readonly onPick: (entry: MessageEntry) => void;
@@ -657,6 +712,7 @@ const Entry = memo(function Entry({
   readonly voices: ChatVoices | undefined;
   readonly videos: StaffChatVideos | undefined;
   readonly files: StaffChatFiles | undefined;
+  readonly cards: StaffChatCards | undefined;
 }): React.JSX.Element {
   if (entry.kind === 'day') {
     return (
@@ -732,6 +788,15 @@ const Entry = memo(function Entry({
               {entry.quote.text}
             </ValueText>
           </View>
+        )}
+        {line.card === null ? null : (
+          <ChatCardRow
+            card={line.card}
+            cards={cards}
+            place={entry.cardPlace}
+            onLongPress={open}
+            testID={`chat-card-${line.id}`}
+          />
         )}
         {line.file === null ? null : files === undefined ? (
           <Text style={styles.meta}>{entry.said}</Text>
