@@ -238,6 +238,8 @@ export interface CoreHost {
   onState(listener: (state: CoreState) => void): () => void;
   /** Sync now (the PC woke up, or someone asked). */
   requestSync(): void;
+  /** Resolves once the sync running now, and the one it chains for a request made meanwhile, ends. */
+  syncSettled(): Promise<void>;
   /**
    * Fires when a repair read may have changed (the live-query signal), naming the record when the
    * change came from another device so the window can let it glow.
@@ -1998,6 +2000,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     handlers,
     start,
     requestSync: () => handlers['sync.requestManual'](),
+    syncSettled: async () => {
+      await sync?.settle();
+    },
     stop,
     state: () => current,
     onState(listener) {
