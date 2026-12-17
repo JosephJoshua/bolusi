@@ -47,7 +47,10 @@ export interface StaffChatRoomActions {
     replyTo?: string | null,
     media?: readonly ChatAttachment[],
     card?: ChatSentCard | null,
-    mentions?: readonly string[],
+    more?: {
+      readonly mentions?: readonly string[] | undefined;
+      readonly announcement?: boolean | undefined;
+    },
   ): string;
   edit(messageId: string, body: string): void;
   markRead(conversationId: string): void;
@@ -453,6 +456,10 @@ export interface StaffChatNaming {
 }
 
 export interface StaffChatRoom {
+  /** The next message goes out as an announcement. */
+  readonly announcing: boolean;
+  /** Set or leave that; a no-op where the person may not announce here. */
+  readonly announce: (on: boolean) => void;
   /** The people the "@" being typed could mean; none when no name is being typed. */
   readonly naming: readonly StaffChatNamed[];
   /** Finishes the name being typed as this person's. */
@@ -512,9 +519,12 @@ export function useStaffChatRoom({
   recordVideo,
   pickFile,
   canCard = false,
+  canAnnounce = false,
   voices,
   naming,
 }: {
+  /** The person may send an announcement in this conversation. */
+  readonly canAnnounce?: boolean | undefined;
   /** Naming people with "@"; absent where nobody can be named (a one-to-one chat). */
   readonly naming?: StaffChatNaming | undefined;
   readonly actions: StaffChatRoomActions;
@@ -546,6 +556,9 @@ export function useStaffChatRoom({
   const [card, setCard] = useState<SearchHit | null>(null);
   const [pickingCard, setPickingCard] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [announces, setAnnounces] = useState(false);
+  // A rewrite is never turned into an announcement.
+  const announcing = announces && canAnnounce && editing === null;
 
   useEffect(() => {
     if (unread > 0) actions.markRead(conversationId);
@@ -568,7 +581,7 @@ export function useStaffChatRoom({
         replying?.messageId ?? null,
         card !== null ? [] : file !== null ? [file] : video === null ? photos : [video],
         card === null ? null : sentCardOf(card),
-        naming?.named(body) ?? [],
+        { mentions: naming?.named(body) ?? [], announcement: announcing },
       );
     }
     setText('');
@@ -580,9 +593,11 @@ export function useStaffChatRoom({
     setCard(null);
     setFileTrouble(null);
     setPhotoFailed(false);
+    setAnnounces(false);
     if (editing === null) onSent?.();
   }, [
     actions,
+    announcing,
     body,
     canSend,
     card,
@@ -720,6 +735,8 @@ export function useStaffChatRoom({
   }, [actions, conversationId, older]);
 
   return {
+    announcing,
+    announce: useCallback((on: boolean) => setAnnounces(on && canAnnounce), [canAnnounce]),
     // A rewrite keeps the names the message went out with, so none is offered there.
     naming: editing !== null || naming === undefined ? [] : naming.choices(text),
     name: useCallback(

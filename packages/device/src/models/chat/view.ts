@@ -71,6 +71,10 @@ export interface ChatLine {
   readonly reactions: readonly ChatReaction[];
   /** The people its words name; none once deleted. */
   readonly mentions: readonly string[];
+  /** An announcement, which its readers confirm with "Sudah dibaca". */
+  readonly announcement: boolean;
+  /** Who confirmed it, the person's own waiting confirmation included; none once deleted. */
+  readonly acks: readonly string[];
   /** Only on the person's own messages. */
   readonly tick: ChatTick | null;
   /** The waiting or refused change behind this line, to retry or drop it. */
@@ -162,11 +166,13 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
   const edits = new Map<string, string>();
   const deletes = new Set<string>();
   const reacts = new Map<string, ChatReactionEmoji | null>();
+  const acked = new Set<string>();
   for (const { change, refused } of state.outbox) {
     if (refused !== null) continue;
     if (change.type === 'message.edit') edits.set(change.messageId, change.body);
     if (change.type === 'message.delete') deletes.add(change.messageId);
     if (change.type === 'message.react') reacts.set(change.messageId, change.emoji);
+    if (change.type === 'message.ack') acked.add(change.messageId);
   }
   const reactionsOf = (message: ChatMessage): readonly ChatReaction[] => {
     const mine = reacts.get(message.id);
@@ -215,6 +221,12 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       deleted,
       reactions: deleted ? [] : reactionsOf(message),
       mentions: deleted ? [] : message.mentions,
+      announcement: message.announcement,
+      acks: deleted
+        ? []
+        : acked.has(message.id) && !message.acks.includes(state.userId)
+          ? [...message.acks, state.userId]
+          : message.acks,
       tick:
         mine && message.event === null && !deleted
           ? tickOf(conversation, state.userId, message.seq)
@@ -247,6 +259,8 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       deleted: false,
       reactions: [],
       mentions: change.mentions,
+      announcement: change.announcement,
+      acks: [],
       tick: refused === null ? 'waiting' : 'refused',
       changeId: change.changeId,
       refused,

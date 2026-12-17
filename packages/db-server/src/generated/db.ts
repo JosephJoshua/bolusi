@@ -199,6 +199,13 @@ export interface ChatMembers {
   userId: string;
 }
 
+export interface ChatMessageAcks {
+  ackedAt: Int8;
+  messageId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface ChatMessageMedia {
   deviceId: string;
   durationMs: number | null;
@@ -228,6 +235,7 @@ export interface ChatMessageReactions {
 }
 
 export interface ChatMessages {
+  announcement: Generated<boolean>;
   authorId: string;
   body: string;
   cardId: string | null;
@@ -2173,6 +2181,7 @@ export interface DB {
   chatConversations: ChatConversations;
   chatFeeds: ChatFeeds;
   chatMembers: ChatMembers;
+  chatMessageAcks: ChatMessageAcks;
   chatMessageMedia: ChatMessageMedia;
   chatMessageMentions: ChatMessageMentions;
   chatMessageReactions: ChatMessageReactions;

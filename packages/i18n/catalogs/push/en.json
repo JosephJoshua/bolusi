@@ -41,6 +41,8 @@
     "title": "New message in Chat",
     "body": "There is a new message for you. Tap to read it.",
     "namedTitle": "You were mentioned in Chat",
-    "namedBody": "A message mentions you. Tap to read it."
+    "namedBody": "A message mentions you. Tap to read it.",
+    "announcedTitle": "New announcement in Chat",
+    "announcedBody": "There is an announcement for you. Tap to read."
   }
 }

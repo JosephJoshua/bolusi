@@ -111,6 +111,15 @@ export function missesPeople(state: ChatState): boolean {
 
 /** The person did something: it waits in the outbox until the server answers. */
 export function withChange(state: ChatState, change: ChatChange): ChatState {
+  // "Sudah dibaca" is said once: a second press while the first still waits adds nothing.
+  if (
+    change.type === 'message.ack' &&
+    state.outbox.some(
+      (item) => item.change.type === 'message.ack' && item.change.messageId === change.messageId,
+    )
+  ) {
+    return state;
+  }
   // A reaction replaces the person's earlier one to the same message that still waits, and a
   // choice to mute their earlier one for the same conversation: only the last one counts.
   const outbox =
@@ -199,6 +208,7 @@ export function withSyncResponse(
     else if (
       answer.status === 'refused' &&
       item.change.type !== 'message.react' &&
+      item.change.type !== 'message.ack' &&
       item.change.type !== 'mute'
     ) {
       outbox.push({ change: item.change, refused: answer.reason ?? 'notAllowed' });

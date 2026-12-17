@@ -194,6 +194,7 @@ export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JS
       videos={DEMO_CHAT_VIDEOS}
       files={DEMO_CHAT_FILES}
       cards={DEMO_CHAT_CARD_KIT}
+      canAnnounce
       initialView={VIEWS[state]}
     />
   );

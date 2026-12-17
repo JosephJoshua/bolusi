@@ -41,6 +41,8 @@
     "title": "Pesan baru di Chat",
     "body": "Ada pesan baru untuk Anda. Ketuk untuk membaca.",
     "namedTitle": "Anda disebut di Chat",
-    "namedBody": "Ada pesan yang menyebut nama Anda. Ketuk untuk membaca."
+    "namedBody": "Ada pesan yang menyebut nama Anda. Ketuk untuk membaca.",
+    "announcedTitle": "Pengumuman baru di Chat",
+    "announcedBody": "Ada pengumuman untuk Anda. Ketuk untuk membaca."
   }
 }

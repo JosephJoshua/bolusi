@@ -166,6 +166,8 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'aiAsk', permissionIds: [PLATFORM_PERMISSION.aiAsk] },
       // Beranda's figures need no AI: owners and managers keep it with AI off (Joseph 2026-12-09).
       { id: 'overview', permissionIds: [PLATFORM_PERMISSION.viewOverview] },
+      // An announcement asks every reader to confirm it: owners and managers by default.
+      { id: 'chatAnnounce', permissionIds: [PLATFORM_PERMISSION.chatAnnounce] },
     ],
   },
 ] as const satisfies readonly RoleAbilityGroup[];
@@ -235,6 +237,7 @@ export const PRESET_ROLE_ABILITIES = {
     'aiScan',
     'aiAsk',
     'overview',
+    'chatAnnounce',
   ],
   staff: ['notes'],
 } as const satisfies Record<string, readonly RoleAbilityId[]>;

@@ -291,6 +291,30 @@ for (const [width, height] of [
     await expect(room.locator('strong', { hasText: '@Fitri Handayani' })).toBeVisible();
     await check(page, `mention-sent-${size}`);
 
+    // An announcement is confirmed with a small "Sudah dibaca"; its writer sees who has.
+    await expect(room.getByTestId('desktop.chat.announcement')).toHaveCount(2);
+    await room.getByTestId('desktop.chat.ack').scrollIntoViewIfNeeded();
+    await check(page, `announcement-${size}`);
+    await room.getByTestId('desktop.chat.ack').click();
+    await expect(room.getByTestId('desktop.chat.acked')).toBeVisible();
+    await expect(room.getByTestId('desktop.chat.ack')).toHaveCount(0);
+    await page.getByTestId('desktop.chat.photo.add').click();
+    await page.getByRole('menuitem', { name: 'Kirim sebagai pengumuman' }).click();
+    await expect(page.getByTestId('desktop.chat.announcing')).toBeVisible();
+    await write.fill('Besok toko tutup pukul 17.00 untuk stok opname.');
+    // The pointer leaves the adding button, so its tooltip does not cover the bar.
+    await page.mouse.move(0, 0);
+    await check(page, `announcement-staged-${size}`);
+    await write.press('Enter');
+    await expect(page.getByTestId('desktop.chat.announcing')).toHaveCount(0);
+    await expect(room.getByTestId('desktop.chat.announcement')).toHaveCount(3);
+    await check(page, `announcement-sent-${size}`);
+    await expect(room.getByTestId('desktop.chat.readers')).toContainText('2 dari 3 sudah membaca');
+    await room.getByTestId('desktop.chat.readers').click();
+    await expect(page.getByTestId('desktop.chat.readers.waiting')).toContainText('Joseph');
+    await check(page, `announcement-readers-${size}`);
+    await page.keyboard.press('Escape');
+
     // A chat is muted from its header: marked in the list, and turned back on the same way.
     await page.getByTestId('desktop.chat.mute').click();
     await expect(list.getByTestId('desktop.chat.muted')).toHaveCount(1);

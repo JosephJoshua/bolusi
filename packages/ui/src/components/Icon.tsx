@@ -85,6 +85,8 @@ export const ICON_GLYPHS = Object.freeze({
   muted: 'bell-off-outline',
   /** A person named in a chat message ("@Ani"). */
   mention: 'at',
+  /** A chat announcement, which its readers confirm. */
+  announcement: 'bullhorn-outline',
   /** Settings: this device's facts. */
   phoneDevice: 'cellphone',
   /** Settings: the store, on the device facts. */

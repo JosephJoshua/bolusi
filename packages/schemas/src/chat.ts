@@ -236,6 +236,8 @@ export const zChatChange = z.discriminatedUnion('type', [
     replyTo: zUuid.nullable(),
     /** The people the words name ("@Ani"); the server keeps those who are in the conversation. */
     mentions: z.array(zUuid).max(CHAT_MENTIONS_MAX).default([]),
+    /** Sent as an announcement: each reader confirms it with "Sudah dibaca". */
+    announcement: z.boolean().default(false),
     /** The phone's clock when the person pressed send. */
     sentAt: zMsEpoch,
   }),
@@ -246,6 +248,8 @@ export const zChatChange = z.discriminatedUnion('type', [
     body: zBody,
   }),
   z.strictObject({ type: z.literal('message.delete'), changeId: zUuid, messageId: zUuid }),
+  /** "Sudah dibaca" on an announcement: said once, never taken back. */
+  z.strictObject({ type: z.literal('message.ack'), changeId: zUuid, messageId: zUuid }),
   z.strictObject({
     type: z.literal('message.react'),
     changeId: zUuid,
@@ -353,6 +357,10 @@ export const zChatMessage = z.object({
   reactions: z.array(zChatReaction).default([]),
   /** The people its words name; none once deleted. */
   mentions: z.array(zUuid).default([]),
+  /** An announcement: its readers confirm it with "Sudah dibaca". */
+  announcement: z.boolean().default(false),
+  /** Who confirmed an announcement, in the order they did; none once deleted. */
+  acks: z.array(zUuid).default([]),
   replyTo: zUuid.nullable(),
   sentAt: zMsEpoch,
   editedAt: zMsEpoch.nullable(),

@@ -32,7 +32,16 @@ import {
   TextField,
 } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
-import { Check, LogOut, Pencil, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import {
+  Check,
+  CircleCheck,
+  Clock,
+  LogOut,
+  Pencil,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { ChatFaceMark } from './parts.js';
@@ -514,6 +523,82 @@ export function VersionsDialog({
           ))}
         </ul>
       )}
+    </Dialog>
+  );
+}
+
+function ReaderNames({
+  title,
+  names,
+  none,
+  read,
+  testId,
+}: {
+  /** The group that has confirmed: marked with a green tick, the other with a clock. */
+  readonly read: boolean;
+  readonly title: string;
+  readonly names: readonly string[];
+  readonly none: string;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <section className="flex flex-col gap-1" data-testid={testId}>
+      <h3 className="flex items-center gap-1.5 text-small font-bold text-text-muted">
+        {read ? (
+          <CircleCheck size={14} aria-hidden className="shrink-0 text-success" />
+        ) : (
+          <Clock size={14} aria-hidden className="shrink-0" />
+        )}
+        {`${title} (${String(names.length)})`}
+      </h3>
+      {names.length === 0 ? (
+        <p className="text-body text-text-muted">{none}</p>
+      ) : (
+        <ul className="flex flex-col">
+          {names.map((name, at) => (
+            <li key={at} className="py-1 text-body text-text">
+              {name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Who has and has not confirmed an announcement, for its writer: the waiting ones first. */
+export function ReadersDialog({
+  readers,
+  onClose,
+}: {
+  readonly readers: { readonly read: readonly string[]; readonly waiting: readonly string[] };
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={t('auth.chat.announce.who')}
+      closeLabel={t('core.action.close')}
+      size="sm"
+      testId={`${TEST_ID}.readers.list`}
+    >
+      <div className="flex flex-col gap-4">
+        <ReaderNames
+          title={t('auth.chat.announce.waiting')}
+          names={readers.waiting}
+          none={t('auth.chat.announce.everyone')}
+          read={false}
+          testId={`${TEST_ID}.readers.waiting`}
+        />
+        <ReaderNames
+          title={t('auth.chat.announce.read')}
+          names={readers.read}
+          none={t('auth.chat.announce.nobody')}
+          read
+          testId={`${TEST_ID}.readers.read`}
+        />
+      </div>
     </Dialog>
   );
 }

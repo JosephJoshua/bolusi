@@ -6,7 +6,7 @@
 //   - A store's conversation is read by the people who work at the store now.
 //   - A one-to-one or group conversation is read by its members, and by nobody who left it.
 //   - Nothing is ever removed: an edit or a delete keeps the earlier text (`chat_message_versions`).
-import { foldWord, normalizeText } from '@bolusi/core';
+import { foldWord, normalizeText, PLATFORM_PERMISSION } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 import {
   chatGroupStep,
@@ -48,7 +48,7 @@ import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { sql } from 'kysely';
 
-import { storesGranting } from '../auth/permissions.js';
+import { hasPermission, storesGranting } from '../auth/permissions.js';
 
 import { uuidv7 } from '../uuidv7.js';
 
@@ -265,22 +265,49 @@ async function presentIn(
   return (await members.orderBy('userId').execute()).map((row) => row.userId);
 }
 
+/**
+ * An announcement is sent only by someone who may (owners and managers, unless the main owner
+ * changed the roles): at the store of a store's chat, at any store for a group, and never one to
+ * one.
+ */
+async function mustAnnounce(
+  db: TenantDb,
+  actor: ChatActor,
+  conversation: ConversationRow,
+): Promise<void> {
+  if (conversation.kind === 'direct') throw new Refused('notAllowed');
+  const query = {
+    userId: actor.userId,
+    tenantId: actor.tenantId,
+    permissionId: PLATFORM_PERMISSION.chatAnnounce,
+  };
+  if (conversation.kind === 'store' && conversation.storeId !== null) {
+    if (await hasPermission(db, { ...query, storeId: conversation.storeId })) return;
+    throw new Refused('notAllowed');
+  }
+  const granted = await storesGranting(db, query);
+  if (!granted.tenantWide && granted.storeIds.length === 0) throw new Refused('notAllowed');
+}
+
 /** Someone to tell of a new message, and whether it names them. */
 export interface ChatPushTarget {
   readonly userId: string;
-  readonly named: boolean;
+  /** What the notification says it is: an announcement, a message naming them, or a new one. */
+  readonly about: ChatPushAbout;
 }
+
+export type ChatPushAbout = 'announcement' | 'named' | 'message';
 
 /**
  * Who is told of a message that was just sent: the people in its conversation other than its
- * writer. Someone it names is always told. Anyone else is told only of the first message they
- * have not seen there, so a busy chat tells them once until they open it, and not at all where
- * they muted it.
+ * writer. An announcement tells all of them, and someone a message names is always told. Anyone
+ * else is told only of the first message they have not seen there, so a busy chat tells them once
+ * until they open it, and not at all where they muted it.
  */
 export async function chatPushTargets(db: TenantDb, messageId: string): Promise<ChatPushTarget[]> {
   const message = await db
     .selectFrom('chatMessages')
-    .select(['conversationId', 'authorId', 'seq', 'event', 'deletedAt'])
+    .select(['conversationId', 'authorId', 'seq', 'event', 'deletedAt', 'announcement'])
     .where('id', '=', messageId)
     .executeTakeFirst();
   if (message === undefined || message.event !== null || message.deletedAt !== null) return [];
@@ -294,6 +321,7 @@ export async function chatPushTargets(db: TenantDb, messageId: string): Promise<
     (userId) => userId !== message.authorId,
   );
   if (people.length === 0) return [];
+  if (message.announcement) return people.map((userId) => ({ userId, about: 'announcement' }));
   const [named, mutes, reads] = await Promise.all([
     db
       .selectFrom('chatMessageMentions')
@@ -319,7 +347,7 @@ export async function chatPushTargets(db: TenantDb, messageId: string): Promise<
   const targets: ChatPushTarget[] = [];
   for (const userId of people) {
     if (isNamed.has(userId)) {
-      targets.push({ userId, named: true });
+      targets.push({ userId, about: 'named' });
       continue;
     }
     if (muted.has(userId)) continue;
@@ -334,7 +362,7 @@ export async function chatPushTargets(db: TenantDb, messageId: string): Promise<
       .where('deletedAt', 'is', null)
       .limit(1)
       .executeTakeFirst();
-    if (earlier === undefined) targets.push({ userId, named: false });
+    if (earlier === undefined) targets.push({ userId, about: 'message' });
   }
   return targets;
 }
@@ -362,6 +390,7 @@ async function addMessage(
     readonly replyTo: string | null;
     readonly sentAt: number;
     readonly card?: ChatCardRef | null;
+    readonly announcement?: boolean;
   },
 ): Promise<void> {
   const seq = await nextSeq(db, actor.tenantId);
@@ -379,6 +408,7 @@ async function addMessage(
       replyTo: message.replyTo,
       cardKind: message.card?.kind ?? null,
       cardId: message.card?.id ?? null,
+      announcement: message.announcement ?? false,
       // A phone's clock may run ahead; nothing is sent from the future.
       sentAt: String(Math.min(message.sentAt, now)),
       receivedAt: String(now),
@@ -639,6 +669,7 @@ async function applyChange(
       const conversation = await mustRead(db, actor, change.conversationId);
       const media = sentWith(actor, change);
       if (change.card !== null) await mustSendCard(db, actor, change.card);
+      if (change.announcement) await mustAnnounce(db, actor, conversation);
       let replyTo: string | null = null;
       if (change.replyTo !== null) {
         const original = await db
@@ -658,6 +689,7 @@ async function applyChange(
         replyTo,
         sentAt: change.sentAt,
         card: change.card,
+        announcement: change.announcement,
       });
       if (media.length > 0) {
         await db
@@ -768,6 +800,59 @@ async function applyChange(
         .where('id', '=', message.conversationId)
         .execute();
       await keepSearchText(db, message.id);
+      return;
+    }
+    case 'message.ack': {
+      const message = await db
+        .selectFrom('chatMessages')
+        .select([
+          'id',
+          'conversationId',
+          'authorId',
+          'event',
+          'editedAt',
+          'deletedAt',
+          'receivedAt',
+          'announcement',
+        ])
+        .where('id', '=', change.messageId)
+        .executeTakeFirst();
+      if (message === undefined) throw new Refused('notFound');
+      await mustRead(db, actor, message.conversationId);
+      const refusal = chatMessageStep(
+        chatMessageStage({
+          note: message.event !== null,
+          deleted: message.deletedAt !== null,
+          taken: true,
+          refused: false,
+        }),
+        'ack',
+        {
+          mine: message.authorId === actor.userId,
+          edited: message.editedAt !== null,
+          age: now - Number(message.receivedAt),
+          voice: false,
+          announcement: message.announcement,
+        },
+      );
+      if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
+      const added = await db
+        .insertInto('chatMessageAcks')
+        .values({
+          messageId: message.id,
+          userId: actor.userId,
+          tenantId: actor.tenantId,
+          ackedAt: String(now),
+        })
+        .onConflict((oc) => oc.doNothing())
+        .executeTakeFirst();
+      // Said twice it is said once: nothing changed, so nobody is woken.
+      if (Number(added.numInsertedOrUpdatedRows ?? 0) === 0) return;
+      await db
+        .updateTable('chatMessages')
+        .set({ changeSeq: String(await nextSeq(db, actor.tenantId)) })
+        .where('id', '=', message.id)
+        .execute();
       return;
     }
     case 'message.react': {
@@ -1090,6 +1175,7 @@ const MESSAGE_COLUMNS = [
   'changeSeq',
   'cardKind',
   'cardId',
+  'announcement',
 ] as const;
 
 /** What each of these messages was sent with, in order. A deleted message's is not read. */
@@ -1190,6 +1276,30 @@ interface MessageParts {
   readonly cards: ReadonlyMap<string, ChatCard>;
   readonly reactions: ReadonlyMap<string, ChatReaction[]>;
   readonly mentions: ReadonlyMap<string, string[]>;
+  readonly acks: ReadonlyMap<string, string[]>;
+}
+
+/** Who confirmed each of these announcements, in the order they did. A deleted one's is not read. */
+async function acksOf(
+  db: TenantDb,
+  rows: readonly { readonly id: string; readonly deletedAt: string | null }[],
+): Promise<Map<string, string[]>> {
+  const ids = rows.filter((row) => row.deletedAt === null).map((row) => row.id);
+  const found = new Map<string, string[]>();
+  if (ids.length === 0) return found;
+  const items = await db
+    .selectFrom('chatMessageAcks')
+    .select(['messageId', 'userId'])
+    .where('messageId', 'in', ids)
+    .orderBy('ackedAt')
+    .orderBy('userId')
+    .execute();
+  for (const item of items) {
+    const list = found.get(item.messageId) ?? [];
+    list.push(item.userId);
+    found.set(item.messageId, list);
+  }
+  return found;
 }
 
 /** The people each of these messages names. A deleted message's are not read. */
@@ -1242,13 +1352,14 @@ async function reactionsOf(
 type PartRow = Parameters<typeof cardsOf>[1][number];
 
 async function partsOf(db: TenantDb, rows: readonly PartRow[]): Promise<MessageParts> {
-  const [media, cards, reactions, mentions] = await Promise.all([
+  const [media, cards, reactions, mentions, acks] = await Promise.all([
     mediaOf(db, rows),
     cardsOf(db, rows),
     reactionsOf(db, rows),
     mentionsOf(db, rows),
+    acksOf(db, rows),
   ]);
-  return { media, cards, reactions, mentions };
+  return { media, cards, reactions, mentions, acks };
 }
 
 function wireMessage(
@@ -1263,8 +1374,9 @@ function wireMessage(
     sentAt: string;
     editedAt: string | null;
     deletedAt: string | null;
+    announcement: boolean;
   },
-  { media, cards, reactions, mentions }: MessageParts,
+  { media, cards, reactions, mentions, acks }: MessageParts,
 ): ChatMessage {
   return {
     id: row.id,
@@ -1277,6 +1389,8 @@ function wireMessage(
     event: row.event === null ? null : zChatEvent.parse(row.event),
     reactions: reactions.get(row.id) ?? [],
     mentions: mentions.get(row.id) ?? [],
+    announcement: row.announcement,
+    acks: acks.get(row.id) ?? [],
     replyTo: row.replyTo,
     sentAt: Number(row.sentAt),
     editedAt: row.editedAt === null ? null : Number(row.editedAt),
