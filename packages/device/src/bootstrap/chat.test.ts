@@ -48,6 +48,7 @@ function server() {
       lastSeq: 0,
       unread: 0,
       muted: false,
+      mentioned: 0,
     });
   };
   room(ROOM, 'group', [ME, ANI]);
@@ -59,6 +60,7 @@ function server() {
     id: string,
     media: ChatMessage['media'] = [],
     card: ChatMessage['card'] = null,
+    mentions: string[] = [],
   ): void => {
     seq += 1;
     messages.push({
@@ -71,6 +73,7 @@ function server() {
       card,
       event: null,
       reactions: [],
+      mentions,
       replyTo: null,
       sentAt: seq,
       editedAt: null,
@@ -106,6 +109,8 @@ function server() {
               change.card === null
                 ? null
                 : { kind: change.card.kind, id: change.card.id, title: 'K7Q-0012', storeId: null },
+              // The server keeps only the people who are in the conversation.
+              change.mentions.filter((userId) => userId === ANI),
             );
             reads.set(change.conversationId, seq);
           }
@@ -157,6 +162,7 @@ function server() {
             ...c,
             lastSeq: here[here.length - 1]?.seq ?? 0,
             unread: here.filter((m) => m.authorId !== ME && m.seq > mine).length,
+            mentioned: here.filter((m) => m.seq > mine && m.mentions.includes(ME)).length,
             members: c.members.map((member) =>
               member.userId === ME ? { ...member, readSeq: mine } : member,
             ),
@@ -206,12 +212,15 @@ function server() {
   return {
     transport,
     calls,
-    say: (body: string, conversationId = ROOM) =>
+    say: (body: string, conversationId = ROOM, mentions: string[] = []) =>
       add(
         conversationId,
         ANI,
         body,
         `018f0000-0000-7000-8000-${String(seq + 1).padStart(12, '0')}`,
+        [],
+        null,
+        mentions,
       ),
     setOnline: (value: boolean) => {
       online = value;
@@ -481,6 +490,30 @@ test('a muted chat is marked at once, stays off the unread total, and only the l
   expect(unreadTotal(mine.state())).toBe(0);
   mine.mute(ROOM, false);
   expect(unreadTotal(mine.state())).toBe(2);
+});
+
+test('a message carries who it names, and one that names the person counts even in a muted chat', async () => {
+  const s = server();
+  const mine = device(s);
+  await mine.start();
+  s.setOnline(false);
+  mine.send(ROOM, '@Ani tolong cek', null, [], null, [ANI, 'someone-else']);
+  expect(timelineOf(mine.state(), ROOM)[0]?.mentions).toEqual([ANI, 'someone-else']);
+  s.setOnline(true);
+  await mine.sync();
+  // What the server kept stands once it answers.
+  expect(timelineOf(mine.state(), ROOM)[0]?.mentions).toEqual([ANI]);
+
+  mine.mute(ROOM, true);
+  await mine.sync();
+  s.say('Sudah saya cek');
+  s.say('@Saya tolong ke depan', ROOM, [ME]);
+  await mine.sync();
+  expect(inboxOf(mine.state())[0]?.unread).toBe(2);
+  expect(inboxOf(mine.state())[0]?.mentioned).toBe(1);
+  expect(unreadTotal(mine.state())).toBe(1);
+  mine.markRead(ROOM);
+  expect(unreadTotal(mine.state())).toBe(0);
 });
 
 test('the last searches are remembered newest first, once each, on a person’s own phone only', async () => {

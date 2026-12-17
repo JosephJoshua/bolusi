@@ -276,6 +276,21 @@ for (const [width, height] of [
     await page.getByRole('dialog').getByRole('button', { name: 'Hapus' }).click();
     await expect(page.getByTestId('desktop.chat.recent')).toHaveCount(0);
 
+    // A person is named with "@": offered above the field, Enter takes the first, and the name
+    // is marked in the message.
+    const write = page.getByTestId('desktop.chat.composer.field');
+    await write.fill('Tolong @');
+    await expect(page.getByTestId('desktop.chat.name')).toHaveCount(3);
+    await check(page, `mention-pick-${size}`);
+    await write.fill('Tolong @fi');
+    await expect(page.getByTestId('desktop.chat.name')).toHaveCount(1);
+    await write.press('Enter');
+    await expect(write).toHaveValue('Tolong @Fitri Handayani ');
+    await write.pressSequentially('cek stok LCD.');
+    await write.press('Enter');
+    await expect(room.locator('strong', { hasText: '@Fitri Handayani' })).toBeVisible();
+    await check(page, `mention-sent-${size}`);
+
     // A chat is muted from its header: marked in the list, and turned back on the same way.
     await page.getByTestId('desktop.chat.mute').click();
     await expect(list.getByTestId('desktop.chat.muted')).toHaveCount(1);

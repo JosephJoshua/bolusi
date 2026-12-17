@@ -1599,6 +1599,13 @@ the phone, its header on the PC). The server keeps the choice, so it follows the
 person to every device. A muted conversation is marked in the list, keeps its own
 unread count in grey, and is left out of the count on the Chat place.
 
+A person is named in a group or a store's chat by typing "@" and choosing them from
+the people of that chat; the name is written into the words and marked where the
+message is read. The server keeps only names of people who are in the chat. An
+unread message that names the reader marks its chat in the list and counts on the
+Chat place even where the chat is muted. A rewrite keeps the names a message went
+out with.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on

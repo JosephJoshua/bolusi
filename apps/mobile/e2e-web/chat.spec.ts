@@ -536,7 +536,8 @@ test('a chat is muted from its row or its info, marked in the list and left off 
   await tap(page, 'chat-row-mute');
   await expect(row).toHaveAccessibleName(/Dibisukan/);
   await expect(page.getByTestId('chat-room')).toHaveCount(0);
-  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('1');
+  // Of its two unread messages only the one that names the person still counts.
+  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('2');
   await page.waitForTimeout(300);
   await shoot(page, 'mute-inbox');
 
@@ -547,4 +548,34 @@ test('a chat is muted from its row or its info, marked in the list and left off 
   await shoot(page, 'mute-info');
   await tap(page, 'chat-mute');
   await expect(page.getByTestId('chat-mute').first().getByRole('switch')).not.toBeChecked();
+});
+
+test('a person is named with "@": offered above the field, marked in the message and in the list', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  // A message that names the person is marked on its chat in the list.
+  await expect(page.getByTestId('chat-mentioned')).toHaveCount(1);
+  await shoot(page, 'mention-inbox');
+  await page.getByTestId('chat-inbox').first().getByText('Bolusi Sorong').first().click();
+  await expect(page.getByTestId('chat-room').first()).toContainText('@Budi Santoso');
+
+  // An "@" offers the people of the chat; more letters narrow them, a press writes the name.
+  const field = page.getByTestId('chat-composer.field').first();
+  await field.fill('Tolong @');
+  await expect(page.locator('[data-testid^="chat-name-"]')).toHaveCount(3);
+  await page.waitForTimeout(300);
+  await shoot(page, 'mention-pick');
+  await field.fill('Tolong @fi');
+  await expect(page.locator('[data-testid^="chat-name-"]')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await shoot(page, 'mention-narrowed');
+  await page.locator('[data-testid^="chat-name-"]').first().click();
+  await expect(field).toHaveValue('Tolong @Fitri Handayani ');
+  await expect(page.getByTestId('chat-naming')).toHaveCount(0);
+  await field.fill('Tolong @Fitri Handayani cek stok LCD.');
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-room').first()).toContainText('cek stok LCD.');
+  await page.waitForTimeout(300);
+  await shoot(page, 'mention-sent');
 });

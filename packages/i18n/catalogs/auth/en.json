@@ -1489,6 +1489,11 @@
       "scope": "Only in {title}",
       "scopeClear": "All chats"
     },
+    "mention": {
+      "list": "Mention a member",
+      "pick": "Mention {name}",
+      "mark": "You were mentioned"
+    },
     "mute": {
       "on": "Mute",
       "off": "Unmute",

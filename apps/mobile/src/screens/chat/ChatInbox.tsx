@@ -508,6 +508,7 @@ const InboxRow = memo(function InboxRow({
         entry.title,
         unread ? t('auth.chat.unread', { count: entry.unread }) : null,
         entry.muted ? t('auth.chat.mute.mark') : null,
+        entry.mentioned ? t('auth.chat.mention.mark') : null,
         entry.preview,
         entry.time,
       ]
@@ -551,6 +552,16 @@ const InboxRow = memo(function InboxRow({
                 {entry.preview}
               </ValueText>
             </View>
+            {entry.mentioned ? (
+              <View
+                style={styles.mentioned}
+                accessibilityRole="image"
+                accessibilityLabel={t('auth.chat.mention.mark')}
+                testID="chat-mentioned"
+              >
+                <Icon name="mention" size={size.iconChip} color={color.primary} />
+              </View>
+            ) : null}
             {unread ? (
               <CountBadge
                 count={entry.unread}
@@ -567,6 +578,14 @@ const InboxRow = memo(function InboxRow({
 });
 
 const styles = StyleSheet.create({
+  mentioned: {
+    width: size.iconInline,
+    height: size.iconInline,
+    borderRadius: size.iconInline / 2,
+    backgroundColor: color.infoBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   search: { paddingBottom: space.sm, gap: space.sm },
   heading: { ...type.caption, fontWeight: '600', color: color.textMuted, paddingTop: space.sm },
   menu: { marginHorizontal: -space.lg },
