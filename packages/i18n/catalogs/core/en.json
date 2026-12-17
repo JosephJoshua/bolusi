@@ -78,7 +78,8 @@
     "other": "Other",
     "appVersion": "App version",
     "deviceId": "Device ID",
-    "team": "Store team"
+    "team": "Store team",
+    "notifyReorder": "Parts to order"
   },
   "language": {
     "id": "Bahasa Indonesia",

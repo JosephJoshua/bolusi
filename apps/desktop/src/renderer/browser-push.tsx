@@ -184,7 +184,8 @@ export type PushPlace =
   | { readonly kind: 'devices' }
   | { readonly kind: 'approvals'; readonly storeId: string | null }
   | { readonly kind: 'summary'; readonly day: string }
-  | { readonly kind: 'servisan'; readonly ticketId: string };
+  | { readonly kind: 'servisan'; readonly ticketId: string }
+  | { readonly kind: 'reorder'; readonly storeId: string | null };
 
 /** The place a push's `data` names; null for one this app has no place for. */
 export function pushPlace(data: unknown): PushPlace | null {
@@ -207,6 +208,8 @@ export function pushPlace(data: unknown): PushPlace | null {
       const ticketId = of('ticketId');
       return ticketId === null ? null : { kind: 'servisan', ticketId };
     }
+    case 'reorder':
+      return { kind: 'reorder', storeId: of('storeId') };
     default:
       return null;
   }

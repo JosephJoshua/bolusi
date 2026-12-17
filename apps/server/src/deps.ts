@@ -367,6 +367,9 @@ export interface ServerDeps {
   /** Tell approval requests whose push a restart dropped (push/fanout.ts sweep); production only,
    *  since tests run the sweep by hand. */
   readonly approvalPushSweep?: boolean;
+  /** Tell whoever buys each morning when parts will run out before an order arrives
+   *  (push/runout-push.ts); production only, since tests send it by hand. */
+  readonly runoutPush?: boolean;
   /** The AI gateway (ai/gateway.ts). Absent ⇒ no provider key is set and AI features are off. */
   readonly ai?: AiGateway;
   /**
@@ -548,6 +551,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.qrisSweep === true ? { qrisSweep: true } : {}),
     ...(overrides.summaryPush === true ? { summaryPush: true } : {}),
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
+    ...(overrides.runoutPush === true ? { runoutPush: true } : {}),
     ...(overrides.webPushPublicKey === undefined
       ? {}
       : { webPushPublicKey: overrides.webPushPublicKey }),

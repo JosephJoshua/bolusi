@@ -1276,7 +1276,11 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   store asked, and the owner may pin one. The owner's own "Pesan saat sisa" wins; 0 is
   "Jangan dipesan lagi". Stok's "Perlu dipesan" lists the parts below it, what runs out
   first on top, each as "Pesan 12 · Cukup 4 hari lagi". At a Gudang, use counts what it
-  sends to stores. Tanya AI and Beranda read the same numbers.
+  sends to stores. Tanya AI and Beranda read the same numbers. The owner changes a part's
+  number, its source, that source's arrival days and the store's "Pesan tiap" in the part's
+  "Pemesanan". From 08:00 WIT each day, whoever buys for a store (Belanja sparepart) gets a
+  push when one of its parts will run out before a new order could arrive; each part is told
+  once while it stays at risk. The push names no part; a tap opens Perlu dipesan.
 - A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
   and supplier debt stay owner-only.
 - Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.
