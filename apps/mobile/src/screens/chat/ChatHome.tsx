@@ -12,10 +12,14 @@ import {
   type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
+  useStaffChatSearch,
 } from '@bolusi/modules/screen-kit';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
+
+import { heldFinds } from '@bolusi/device/models/chat/search';
+import type { ChatSearchAsk } from '@bolusi/schemas';
 
 import { ChatInbox } from './ChatInbox.js';
 import { ChatInfo } from './ChatInfo.js';
@@ -25,7 +29,7 @@ import { ChatRoom } from './ChatRoom.js';
 
 export type ChatView =
   | { readonly kind: 'inbox' }
-  | { readonly kind: 'room'; readonly id: string }
+  | { readonly kind: 'room'; readonly id: string; readonly find?: string | undefined }
   | { readonly kind: 'pick' }
   | { readonly kind: 'group' }
   | { readonly kind: 'info'; readonly id: string }
@@ -107,6 +111,13 @@ export function ChatHome({
     return () => onRegisterSurfaceNav?.(null);
   }, [view, onRegisterSurfaceNav]);
 
+  // Held here, so a search and its finds are still there on the way back from a conversation.
+  const stateNow = useRef(state);
+  stateNow.current = state;
+  const search = useStaffChatSearch({
+    search: controller.search,
+    held: useCallback((ask: ChatSearchAsk) => heldFinds(stateNow.current, ask), []),
+  });
   const back = (): void => setView(backFrom(view));
   const at = now();
 
@@ -120,7 +131,8 @@ export function ChatHome({
           waiting={waiting(state).filter((change) => change.type === 'message.send').length}
           syncChip={syncChip}
           avatar={avatar}
-          onOpen={(id) => setView({ kind: 'room', id })}
+          search={search}
+          onOpen={(id, find) => setView({ kind: 'room', id, find })}
           onNew={() => setView({ kind: 'pick' })}
         />
       );
@@ -128,6 +140,7 @@ export function ChatHome({
       return (
         <ChatRoom
           key={view.id}
+          find={view.find}
           controller={controller}
           state={state}
           conversationId={view.id}

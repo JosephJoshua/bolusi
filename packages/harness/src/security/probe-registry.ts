@@ -767,6 +767,25 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/sync'),
   },
+  'POST /v1/chat/search': {
+    // A search reads as the acting person, and only the conversations that person is in.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/search',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ text: 'a' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/search'),
+  },
   'GET /v1/chat/people': {
     // Chat is read and written as the acting person; another business's person is not one of
     // this device's, so nothing of either business's talk is reached.

@@ -157,6 +157,7 @@ import {
   isVideoMime,
   type AiFindingVerdict,
   type ChartSpec,
+  type ChatSearchAsk,
   type ChatSyncRequest,
   type MonthCloseReq,
   type OverviewPeriod,
@@ -1623,6 +1624,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'chat.history': (userId: string, conversationId: string, before: number, limit: number) =>
       chatFor(userId).history(conversationId, before, limit),
     'chat.versions': (userId: string, messageId: string) => chatFor(userId).versions(messageId),
+    'chat.search': (userId: string, request: ChatSearchAsk) => chatFor(userId).search(request),
     'chat.people': (userId: string) => chatFor(userId).people(),
     // A message's photos are uploaded once the message names them, like a change's.
     'chat.holdMedia': async (

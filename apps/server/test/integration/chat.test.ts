@@ -14,6 +14,8 @@ import {
   storeConversationId,
   type ChatAttachment,
   type ChatSentCard,
+  type ChatSearchRequest,
+  type ChatSearchResponse,
   type ChatChange,
   type ChatHistoryResponse,
   type ChatPeopleResponse,
@@ -927,4 +929,113 @@ test('an owner in a browser, with no device to upload from, sends text only', as
     send(direct, 'tanpa foto'),
   ]);
   expect(statuses(sent)).toEqual(['ok', 'notAllowed', 'ok']);
+});
+
+async function search(seat: Seat, request: Partial<ChatSearchRequest>) {
+  const res = await h.app.request('http://srv.test/v1/chat/search', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${seat.token}`,
+      'Content-Type': 'application/json',
+      ...seat.headers,
+    },
+    body: JSON.stringify(request),
+  });
+  expect(res.status).toBe(200);
+  return (await res.json()) as ChatSearchResponse;
+}
+
+const found = async (seat: Seat, request: Partial<ChatSearchRequest>) =>
+  (await search(seat, request)).messages.map((message) => message.body);
+
+test('a search finds every message the person may read: with a slip, by what it carries, page by page', async () => {
+  const { p, storeA, storeB, deviceA, budi, ani, citra } = await setup();
+  const { ticketId } = await records(p.tenantId, storeA, budi.userId);
+  const room = storeConversationId(storeA);
+  const withAni = directConversationId(budi.userId, ani.userId);
+  const edited = id();
+  const deleted = id();
+  expect(
+    statuses(
+      await sync(budi, [
+        send(room, 'LCD Samsung Galaxy A14 sudah datang'),
+        send(room, 'Pak Djoko menanyakan baterai iPhone 11'),
+        { type: 'direct.open', peerId: ani.userId },
+        send(withAni, 'Rahasia: kode brankas diganti'),
+        send(withAni, '', id(), [await photo(budi, deviceA, 'satu')]),
+        send(withAni, 'Mohon didahulukan', id(), [], {
+          kind: 'repair.ticket',
+          id: ticketId,
+          title: '',
+        }),
+        send(room, 'Konektor salah ketik', edited),
+        send(room, 'Pesan yang akan dihapus samsung', deleted),
+      ]),
+    ),
+  ).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
+  h.clock.advance(1000);
+  expect(
+    statuses(
+      await sync(budi, [
+        { type: 'message.edit', messageId: edited, body: 'Konektor cas Oppo A5s' },
+        { type: 'message.delete', messageId: deleted },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+
+  // A slip in a word, a part of a word, and the old and new spelling of a name all find it.
+  expect(await found(budi, { text: 'samsng' })).toEqual(['LCD Samsung Galaxy A14 sudah datang']);
+  expect(await found(budi, { text: 'bater iphon' })).toEqual([
+    'Pak Djoko menanyakan baterai iPhone 11',
+  ]);
+  expect(await found(budi, { text: 'joko' })).toEqual(['Pak Djoko menanyakan baterai iPhone 11']);
+  // A message is found by what it says now, and a deleted one by nothing.
+  expect(await found(budi, { text: 'oppo' })).toEqual(['Konektor cas Oppo A5s']);
+  expect(await found(budi, { text: 'salah ketik' })).toEqual([]);
+  expect(await found(budi, { text: 'dihapus' })).toEqual([]);
+  // A card is found by its servisan's number, and by being a card; a photo by being a photo.
+  expect(await found(budi, { text: '0012' })).toEqual(['Mohon didahulukan']);
+  expect(await found(budi, { kinds: ['card'] })).toEqual(['Mohon didahulukan']);
+  expect((await search(budi, { kinds: ['image'] })).messages.map((m) => m.media.length)).toEqual([
+    1,
+  ]);
+  expect(await found(budi, { text: 'didahulukan', kinds: ['image'] })).toEqual([]);
+
+  // Only the conversations the person is in: Ani reads the store's and her own, Citra neither.
+  expect(await found(ani, { text: 'brankas' })).toEqual(['Rahasia: kode brankas diganti']);
+  expect(await found(citra, { text: 'brankas' })).toEqual([]);
+  expect(await found(citra, { text: 'samsung' })).toEqual([]);
+  expect(await found(citra, { text: 'samsung', conversationId: room })).toEqual([]);
+  expect(await found(budi, { text: 'samsung', conversationId: withAni })).toEqual([]);
+  expect(storeB).not.toBe(storeA);
+
+  // Newest first, and the older finds follow: none is left out.
+  const many = Array.from({ length: 7 }, (_, n) => send(room, `Stok kabel data nomor ${n}`));
+  await sync(budi, many);
+  const first = await search(budi, { text: 'kabel', limit: 3 });
+  expect(first.messages.map((m) => m.body)).toEqual([
+    'Stok kabel data nomor 6',
+    'Stok kabel data nomor 5',
+    'Stok kabel data nomor 4',
+  ]);
+  expect(first.hasMore).toBe(true);
+  const all = [...first.messages];
+  let page = first;
+  while (page.hasMore) {
+    page = await search(budi, { text: 'kabel', limit: 3, before: all[all.length - 1]!.seq });
+    all.push(...page.messages);
+  }
+  expect(all).toHaveLength(7);
+
+  // Nothing asked for is not a search.
+  const empty = await h.app.request('http://srv.test/v1/chat/search', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${budi.token}`,
+      'Content-Type': 'application/json',
+      ...budi.headers,
+    },
+    body: JSON.stringify({ text: '  ' }),
+  });
+  expect(empty.status).toBe(422);
 });

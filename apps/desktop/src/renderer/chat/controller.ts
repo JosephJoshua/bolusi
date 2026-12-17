@@ -13,6 +13,7 @@ import type {
   ChatHistoryResponse,
   ChatPeopleResponse,
   ChatSyncResponse,
+  ChatSearchResponse,
   ChatVersionsResponse,
 } from '@bolusi/schemas';
 
@@ -52,6 +53,10 @@ export function createWindowChat(client: Client, userId: string): ChatController
           userId,
           messageId,
         ),
+      ),
+    search: (request) =>
+      answered(
+        client.call<ChatAnswer<ChatSearchResponse> | undefined>('chat.search', userId, request),
       ),
     people: () =>
       answered(client.call<ChatAnswer<ChatPeopleResponse> | undefined>('chat.people', userId)),

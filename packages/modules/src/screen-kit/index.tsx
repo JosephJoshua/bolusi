@@ -192,6 +192,13 @@ export {
   type StaffChatTarget,
 } from './staff-chat.js';
 export {
+  CHAT_SEARCH_PAGE,
+  CHAT_SEARCH_PAUSE_MS,
+  useStaffChatSearch,
+  type StaffChatSearch,
+  type StaffChatSearchStage,
+} from './staff-chat-search.js';
+export {
   useVoice,
   useVoiceLevel,
   type Voice,

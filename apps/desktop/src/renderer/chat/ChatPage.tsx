@@ -10,6 +10,12 @@ import {
   type ChatFace,
   type ChatLineAction,
 } from '@bolusi/device/models/chat/rules';
+import {
+  CHAT_SEARCH_FILTERS,
+  findsOf,
+  heldFinds,
+  type ChatFind,
+} from '@bolusi/device/models/chat/search';
 import { waiting, type ChatState } from '@bolusi/device/models/chat/state';
 import { conversationsOf, type ChatTick } from '@bolusi/device/models/chat/view';
 import {
@@ -27,6 +33,8 @@ import { t } from '@bolusi/i18n';
 import {
   useStaffChat,
   useStaffChatRoom,
+  CHAT_SEARCH_PAGE,
+  useStaffChatSearch,
   useVoiceLevel,
   type StaffChatCards,
   type StaffChatFiles,
@@ -42,6 +50,8 @@ import { EverywhereDialog } from '@bolusi/modules/repair/desktop';
 import {
   CHAT_BODY_MAX,
   type ChatCardKind,
+  type ChatSearchAsk,
+  type ChatSearchKind,
   type ChatPhoto as ChatAttachment,
 } from '@bolusi/schemas';
 import {
@@ -56,6 +66,7 @@ import {
   SearchField,
   Spinner,
   StatePanel,
+  ToggleChip,
   VoiceBar,
   type MenuItem,
 } from '@bolusi/ui-web';
@@ -72,6 +83,7 @@ import {
   EllipsisVertical,
   History,
   FileText,
+  Mic,
   ImagePlus,
   MessageSquarePlus,
   MessagesSquare,
@@ -82,6 +94,8 @@ import {
   Users,
   Video,
   WifiOff,
+  Package,
+  SearchX,
   Wrench,
   X,
   type LucideIcon,
@@ -160,7 +174,15 @@ export function ChatPage({
   const at = now();
   const names = useMemo(() => namesOf(state), [state]);
   const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
-  const [query, setQuery] = useState('');
+  const stateNow = useRef(state);
+  stateNow.current = state;
+  const search = useStaffChatSearch({
+    search: controller.search,
+    held: useCallback((ask: ChatSearchAsk) => heldFinds(stateNow.current, ask), []),
+  });
+  const query = search.text;
+  // A message found by the search, to bring into view in the conversation opened for it.
+  const [finding, setFinding] = useState<string | null>(null);
   const [people, setPeople] = useState<PeopleStep | null>(null);
   const [infoOf, setInfoOf] = useState<string | null>(null);
 
@@ -178,6 +200,12 @@ export function ChatPage({
     () => entries.filter((entry) => titleMatches(entry.title, query)),
     [entries, query],
   );
+  const finds = useMemo(
+    () => findsOf(search.finds, state, names, t('auth.chat.you'), at, search.text),
+    [search.finds, state, names, at, search.text],
+  );
+  const searching = search.stage !== 'idle';
+  const named = query.trim() === '' && searching ? [] : shown;
   const held = waiting(state).filter((change) => change.type === 'message.send').length;
   const opened = openId === null ? undefined : conversationsOf(state).get(openId);
 
@@ -210,14 +238,26 @@ export function ChatPage({
             </div>
             <SearchField
               value={query}
-              onChange={setQuery}
+              onChange={search.setText}
               placeholder={t('auth.chat.search')}
               label={t('auth.chat.search')}
               clearLabel={t('core.action.clearSearch')}
               testId={`${TEST_ID}.search`}
             />
           </div>
-          {shown.length === 0 ? (
+          <div className="flex flex-wrap gap-1.5 px-3 pb-2" data-testid={`${TEST_ID}.kinds`}>
+            {CHAT_SEARCH_FILTERS.map((kind) => (
+              <ToggleChip
+                key={kind}
+                label={t(`auth.chat.find.${kind}`)}
+                icon={FIND_ICON[kind]}
+                selected={search.kinds.includes(kind)}
+                onToggle={() => search.toggleKind(kind)}
+                testId={`${TEST_ID}.kind.${kind}`}
+              />
+            ))}
+          </div>
+          {!searching && shown.length === 0 ? (
             <p className="px-4 py-6 text-center text-body text-text-muted">
               {entries.length === 0
                 ? offline && state.cursor === 0
@@ -229,16 +269,95 @@ export function ChatPage({
             <ul
               className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
               data-testid={`${TEST_ID}.list`}
+              onScroll={(event) => {
+                const box = event.currentTarget;
+                if (box.scrollHeight - box.scrollTop - box.clientHeight < 96) search.more();
+              }}
             >
-              {shown.map((entry) => (
+              {searching && named.length > 0 ? (
+                <li className="px-2 pt-2 pb-1 text-small font-semibold text-text-muted">
+                  {t('auth.chat.find.names')}
+                </li>
+              ) : null}
+              {named.map((entry) => (
                 <InboxRow
                   key={entry.id}
                   entry={entry}
                   face={faceOf(conversationsOf(state).get(entry.id)!, state.userId, entry.title)}
                   open={entry.id === openId}
-                  onOpen={() => setOpenId(entry.id)}
+                  onOpen={() => {
+                    setFinding(null);
+                    setOpenId(entry.id);
+                  }}
                 />
               ))}
+              {searching && search.stage === 'held' ? (
+                <li className="px-2 pt-2 pb-1 text-small text-text-muted">
+                  {t('auth.chat.find.held')}
+                </li>
+              ) : null}
+              {searching &&
+              search.stage !== 'searching' &&
+              search.stage !== 'failed' &&
+              finds.length === 0 ? (
+                // Nothing found at all is said once, with what to do; no messages under found
+                // names says nothing more.
+                named.length > 0 ? null : (
+                  <li className="px-2 py-8" data-testid={`${TEST_ID}.findNone`}>
+                    <StatePanel
+                      icon={SearchX}
+                      title={t('auth.chat.find.none')}
+                      hint={t('auth.chat.find.noneHint')}
+                    />
+                  </li>
+                )
+              ) : searching ? (
+                <>
+                  <li className="px-2 pt-3 pb-1 text-small font-semibold text-text-muted">
+                    {t('auth.chat.find.messages')}
+                  </li>
+                  {finds.map((find) => (
+                    <FindRow
+                      key={find.messageId}
+                      find={find}
+                      face={faceOf(
+                        conversationsOf(state).get(find.conversationId)!,
+                        state.userId,
+                        find.title,
+                      )}
+                      open={find.messageId === finding}
+                      onOpen={() => {
+                        setFinding(find.messageId);
+                        setOpenId(find.conversationId);
+                      }}
+                    />
+                  ))}
+                  {search.stage === 'searching' || search.loadingMore ? (
+                    <li
+                      className="flex items-center justify-center gap-2 px-2 py-3 text-small text-text-muted"
+                      data-testid={`${TEST_ID}.findNote`}
+                    >
+                      <Spinner />
+                      {t('auth.chat.find.searching')}
+                    </li>
+                  ) : search.stage === 'failed' ? (
+                    <li
+                      className="px-2 py-3 text-center text-small text-text-muted"
+                      data-testid={`${TEST_ID}.findNote`}
+                    >
+                      {t('auth.chat.find.failed')}
+                    </li>
+                  ) : // The end is said only of a list long enough to have been fetched in pages.
+                  !search.hasMore && finds.length > CHAT_SEARCH_PAGE ? (
+                    <li
+                      className="px-2 py-3 text-center text-small text-text-muted"
+                      data-testid={`${TEST_ID}.findNote`}
+                    >
+                      {t('auth.chat.find.all', { count: finds.length })}
+                    </li>
+                  ) : null}
+                </>
+              ) : null}
             </ul>
           )}
         </aside>
@@ -254,6 +373,7 @@ export function ChatPage({
         ) : (
           <Room
             key={openId}
+            find={finding}
             controller={controller}
             state={state}
             conversationId={openId}
@@ -385,9 +505,84 @@ const ACTION_ICON: Record<ChatLineAction, LucideIcon> = {
   discard: Trash2,
 };
 
+const FIND_ICON: Record<ChatSearchKind, LucideIcon> = {
+  image: Camera,
+  video: Video,
+  audio: Mic,
+  file: FileText,
+  card: Wrench,
+};
+
+/** A record is pictured as its place in the app is. */
+const RECORD_ICON: Record<ChatCardKind, LucideIcon> = {
+  'repair.ticket': Wrench,
+  'inventory.item': Package,
+};
+
+/** A found message in the list: where it is, who wrote it, what it says, and when. */
+function FindRow({
+  find,
+  face,
+  open,
+  onOpen,
+}: {
+  readonly find: ChatFind;
+  readonly face: ChatFace;
+  readonly open: boolean;
+  readonly onOpen: () => void;
+}): React.JSX.Element {
+  const Glyph =
+    find.carries === null
+      ? null
+      : find.record === null
+        ? FIND_ICON[find.carries]
+        : RECORD_ICON[find.record];
+  const line = find.author === null ? find.said : `${find.author}: ${find.said}`;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className={clsx(
+          'flex w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+          open ? 'bg-info-bg' : 'hover:bg-surface-alt',
+        )}
+        data-testid={`${TEST_ID}.find`}
+      >
+        <ChatFaceMark face={face} name={find.title} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex items-baseline gap-2">
+            <OverflowText
+              text={find.title}
+              className="min-w-0 flex-1 text-body font-semibold text-text"
+            />
+            <span className="shrink-0 text-small text-text-muted">{find.time}</span>
+          </span>
+          <span className="flex items-start gap-1.5 text-small text-text-muted">
+            {Glyph === null ? null : <Glyph size={14} aria-hidden className="mt-0.5 shrink-0" />}
+            <OverflowText text={line} lines={2} className="min-w-0 flex-1">
+              {find.author === null ? null : `${find.author}: `}
+              {find.parts.map((part, index) =>
+                part.hit ? (
+                  <strong key={index} className="font-bold text-text">
+                    {part.text}
+                  </strong>
+                ) : (
+                  part.text
+                ),
+              )}
+            </OverflowText>
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
 function Room({
   controller,
   state,
+  find,
   conversationId,
   now,
   onInfo,
@@ -397,6 +592,8 @@ function Room({
   files,
   cards,
 }: {
+  /** A message found by the search: brought into view, loading older ones until it is held. */
+  readonly find: string | null;
   readonly controller: ChatController;
   readonly state: ChatState;
   readonly conversationId: string;
@@ -419,11 +616,20 @@ function Room({
   // Whether the newest line is on show: new lines then keep it on show.
   const atEnd = useRef(true);
   const heightWas = useRef(0);
+  // The found message being shown: lines arriving and pictures loading keep it in the middle
+  // until the person scrolls away themselves.
+  const shownFind = useRef<string | null>(null);
+  const showFind = useCallback(() => {
+    const id = shownFind.current;
+    if (id === null) return;
+    scroller.current?.querySelector(`[data-message="${id}"]`)?.scrollIntoView({ block: 'center' });
+  }, []);
   const room = useStaffChatRoom({
     actions: controller,
     conversationId,
     unread: state.conversations.get(conversationId)?.unread ?? 0,
     onSent: useCallback(() => {
+      shownFind.current = null;
       atEnd.current = true;
     }, []),
     capture: photos?.capture,
@@ -456,23 +662,55 @@ function Room({
   useLayoutEffect(() => {
     const box = scroller.current;
     if (box === null) return;
-    if (atEnd.current) box.scrollTop = box.scrollHeight;
+    if (shownFind.current !== null) showFind();
+    else if (atEnd.current) box.scrollTop = box.scrollHeight;
     else box.scrollTop += box.scrollHeight - heightWas.current;
     heightWas.current = box.scrollHeight;
-  }, [entries]);
+  }, [entries, showFind]);
+  // Opened from the list, the field is ready to type in; opened at a find, the person is still
+  // searching, and the search keeps the keyboard.
+  const openedAtFind = useRef(find !== null);
   useEffect(() => {
-    field.current?.focus();
+    if (!openedAtFind.current) field.current?.focus();
   }, []);
+  // A message found by the search may be older than anything held: the older pages are fetched
+  // one after another until it is here, then it is brought into view and marked for a moment.
+  const [seeking, setSeeking] = useState(find);
+  const [marked, setMarked] = useState<string | null>(null);
+  useEffect(() => setSeeking(find), [find]);
+  const loadOlder = room.loadOlder;
+  const olderStage = room.older;
+  const hasOlderNow = state.loaded.get(conversationId)?.hasOlder ?? false;
+  useEffect(() => {
+    if (seeking === null) return undefined;
+    if (entries.some((entry) => entry.kind === 'message' && entry.line.id === seeking)) {
+      atEnd.current = false;
+      const id = seeking;
+      setSeeking(null);
+      setMarked(id);
+      shownFind.current = id;
+      requestAnimationFrame(showFind);
+      const timer = setTimeout(() => setMarked(null), 1600);
+      return () => clearTimeout(timer);
+    }
+    if (!hasOlderNow || olderStage === 'offline' || olderStage === 'failed') setSeeking(null);
+    else if (olderStage === 'idle') {
+      atEnd.current = false;
+      loadOlder();
+    }
+    return undefined;
+  }, [seeking, entries, hasOlderNow, olderStage, loadOlder, showFind]);
   // The field growing (a second line, the bar of what is answered) keeps the end on show too.
   useEffect(() => {
     const box = scroller.current;
     if (box === null) return;
     const watch = new ResizeObserver(() => {
-      if (atEnd.current) box.scrollTop = box.scrollHeight;
+      if (shownFind.current !== null) showFind();
+      else if (atEnd.current) box.scrollTop = box.scrollHeight;
     });
     watch.observe(box);
     return () => watch.disconnect();
-  }, []);
+  }, [showFind]);
 
   if (conversation === undefined) return null;
   const title = conversationTitle(conversation, state.userId, names);
@@ -545,6 +783,9 @@ function Room({
           const box = event.currentTarget;
           atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
         }}
+        onWheel={() => (shownFind.current = null)}
+        onPointerDown={() => (shownFind.current = null)}
+        onKeyDown={() => (shownFind.current = null)}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-4"
         data-testid={`${TEST_ID}.lines`}
       >
@@ -590,6 +831,7 @@ function Room({
               <Bubble
                 key={entry.key}
                 entry={entry}
+                marked={entry.line.id === marked}
                 actions={lineActions(entry.line, now)}
                 onAct={run}
                 loadPhoto={loadPhoto}
@@ -674,6 +916,7 @@ function Room({
 
 function Bubble({
   entry,
+  marked,
   actions,
   onAct,
   loadPhoto,
@@ -684,6 +927,8 @@ function Bubble({
   cards,
 }: {
   readonly entry: MessageEntry;
+  /** Just found by the search: ringed for a moment. */
+  readonly marked: boolean;
   readonly actions: readonly ChatLineAction[];
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
   readonly loadPhoto: ThumbnailLoader | undefined;
@@ -714,11 +959,13 @@ function Bubble({
         entry.author === null ? '' : 'pt-2',
       )}
       data-testid={`${TEST_ID}.message`}
+      data-message={line.id}
     >
       <div className={clsx('flex max-w-[78%] items-start gap-1', line.mine && 'flex-row-reverse')}>
         <div
           className={clsx(
             'flex min-w-0 flex-col gap-1 rounded-lg',
+            marked && 'outline-2 -outline-offset-2 outline-primary',
             hasPhotos ? 'px-1.5 pt-1.5 pb-2' : 'px-3 py-2',
             line.mine ? 'bg-info-bg' : 'bg-surface-alt',
           )}

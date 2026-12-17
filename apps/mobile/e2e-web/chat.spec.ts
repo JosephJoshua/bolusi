@@ -329,3 +329,49 @@ test('a servisan of another store reads as its number and its store, and opens n
   await page.waitForTimeout(600);
   await shoot(page, 'card-readonly');
 });
+
+test('one search finds conversations and every message, by words with a slip or by what it carries', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  await shoot(page, 'search-idle');
+  // A slip in a word still finds the message, and the conversation it is in is said.
+  await page.getByTestId('chat-search.field').first().fill('spekernya');
+  await expect(
+    page.getByText('Speakernya berbunyi seperti ini.', { exact: false }).first(),
+  ).toBeVisible();
+  // While searching, the thing to press is a find: the bar under the list steps aside.
+  await expect(page.getByTestId('chat-new')).toHaveCount(0);
+  await shoot(page, 'search-typo');
+
+  // A name finds the conversation and the messages that say it.
+  await page.getByTestId('chat-search.field').first().fill('ani');
+  await expect(page.getByText('Percakapan', { exact: true }).first()).toBeVisible();
+  await shoot(page, 'search-name');
+
+  // A kind alone lists everything of that kind.
+  await page.getByTestId('chat-search.field').first().fill('');
+  await tap(page, 'chat-find-kind-card');
+  await expect(page.getByText('mohon didahulukan', { exact: false }).first()).toBeVisible();
+  await shoot(page, 'search-cards');
+  await tap(page, 'chat-find-kind-card');
+  await tap(page, 'chat-find-kind-file');
+  await expect(
+    page.getByText('Daftar harga LCD Desember.pdf', { exact: false }).first(),
+  ).toBeVisible();
+  await shoot(page, 'search-files');
+
+  // A find opens its conversation at the message, and the search is still there on the way back.
+  await tap(page, 'chat-find-kind-file');
+  await page.getByTestId('chat-search.field').first().fill('masih dua');
+  await page.getByText('Masih dua.', { exact: false }).first().click();
+  await expect(page.getByTestId('chat-room').first()).toContainText('Masih dua. Satu sudah');
+  await page.waitForTimeout(400);
+  await shoot(page, 'search-opened');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('chat-search.field').first()).toHaveValue('masih dua');
+
+  await page.getByTestId('chat-search.field').first().fill('zzzqqq');
+  await expect(page.getByTestId('chat-find-none').first()).toContainText('Tidak ditemukan');
+  await shoot(page, 'search-none');
+});

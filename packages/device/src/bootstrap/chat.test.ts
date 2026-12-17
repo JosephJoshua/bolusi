@@ -164,6 +164,7 @@ function server() {
       });
     },
     versions: () => Promise.resolve({ ok: true, value: { versions: [] } }),
+    search: () => Promise.resolve({ ok: true, value: { messages: [], hasMore: false } }),
     people: () =>
       online
         ? Promise.resolve({
