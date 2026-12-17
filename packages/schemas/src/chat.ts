@@ -7,7 +7,13 @@
 // changed for them since their cursor.
 import { z } from 'zod';
 
-import { VOICE_NOTE_MAX_SECONDS, zAudioMime, zMediaRefMime, zVideoMime } from './media.js';
+import {
+  VOICE_NOTE_MAX_SECONDS,
+  zAudioMime,
+  zDocumentMime,
+  zMediaRefMime,
+  zVideoMime,
+} from './media.js';
 import { zMsEpoch, zSha256Hex, zUuid, zUuidV7 } from './primitives.js';
 
 export const CHAT_KINDS = ['store', 'direct', 'group'] as const;
@@ -116,7 +122,23 @@ export const zChatVideo = z.strictObject({
     .nullable(),
 });
 export type ChatVideo = z.infer<typeof zChatVideo>;
-export const zChatAttachment = z.discriminatedUnion('kind', [zChatPhoto, zChatVoice, zChatVideo]);
+/** How long a sent document's name may be. */
+export const CHAT_FILE_NAME_MAX = 120;
+/** A document (a PDF): one to a message, with words beside it or none. */
+export const zChatDocument = z.strictObject({
+  kind: z.literal('file'),
+  ...zChatFile,
+  mime: zDocumentMime,
+  /** The file's name as the sender's device had it, shown on the message and used when it is opened. */
+  name: z.string().trim().min(1).max(CHAT_FILE_NAME_MAX),
+});
+export type ChatDocument = z.infer<typeof zChatDocument>;
+export const zChatAttachment = z.discriminatedUnion('kind', [
+  zChatPhoto,
+  zChatVoice,
+  zChatVideo,
+  zChatDocument,
+]);
 export type ChatAttachment = z.infer<typeof zChatAttachment>;
 const zTitle = z.string().trim().min(1).max(CHAT_TITLE_MAX);
 

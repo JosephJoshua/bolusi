@@ -174,7 +174,21 @@ for (const [width, height] of [
     await page.getByTestId('desktop.chat.photo.add').click();
     await expect(page.getByRole('menuitem', { name: 'Rekam video' })).toBeVisible();
     await check(page, `video-sources-${size}`);
-    await page.keyboard.press('Escape');
+
+    // A PDF: chosen from the same menu, it waits above the field with its name and size, goes
+    // alone with the words beside it, and a sent one is saved from its bubble.
+    await page.getByRole('menuitem', { name: 'Pilih dokumen PDF' }).click();
+    const staged = page.getByTestId('desktop.chat.staged.file');
+    await expect(staged).toContainText('Nota supplier 14 Desember.pdf');
+    await expect(staged).toContainText('1,2 MB');
+    await field.fill('Nota dari supplier kemarin');
+    await check(page, `file-staged-${size}`);
+    await page.getByTestId('desktop.chat.composer.send').click();
+    await expect(page.getByTestId('desktop.chat.staged')).toHaveCount(0);
+    await expect(room.getByRole('button', { name: 'Simpan dokumen' })).toHaveCount(2);
+    await room.getByRole('button', { name: 'Simpan dokumen' }).last().click();
+    await expect(room.getByText('Disimpan di Unduhan.')).toBeVisible();
+    await check(page, `file-sent-${size}`);
 
     await page.getByTestId('desktop.chat.info').click();
     await expect(page.getByTestId('desktop.chat.infoDialog')).toBeVisible();

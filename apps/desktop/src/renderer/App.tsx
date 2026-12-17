@@ -5,6 +5,7 @@ import {
   createSilentVoiceDeck,
   SignInAgainContext,
   voicePlaybackOf,
+  type StaffChatFiles,
   type StaffChatKeptVoice,
   type StaffChatVoices,
   type VoiceClip,
@@ -98,6 +99,7 @@ import { createCoreRepairRuntime } from './core-runtime.js';
 import { printersBridge } from './print.js';
 import type { SettingsAccess } from './settings/access.js';
 import { createWindowChat } from './chat/controller.js';
+import { createWindowChatFiles } from './chat/files.js';
 import { Counter } from './Counter.js';
 import {
   DEMO_PEOPLE,
@@ -116,6 +118,20 @@ import { useCore } from './use-core.js';
 
 /** The window's one player for voice notes. */
 const WINDOW_VOICE_PLAYBACK = voicePlaybackOf(createDomVoiceDeck());
+
+/** The demo's documents: a made-up PDF chosen at once, and a save that writes nothing. */
+const DEMO_CHAT_FILES: StaffChatFiles = {
+  pick: () =>
+    Promise.resolve({
+      kind: 'file',
+      mediaId: '01920000-0000-7000-8000-c00000000001',
+      sha256: 'c'.repeat(64),
+      mime: 'application/pdf',
+      sizeBytes: 1_300_000,
+      name: 'Nota supplier 14 Desember.pdf',
+    }),
+  open: () => Promise.resolve('saved'),
+};
 
 let demoVoices = 0;
 const demoVoiceId = (): string => {
@@ -541,6 +557,7 @@ function LiveCounter({
     }),
     [client, userId],
   );
+  const chatFiles = useMemo(() => createWindowChatFiles(client, userId), [client, userId]);
   useEffect(() => {
     void chat.start();
   }, [chat]);
@@ -812,6 +829,7 @@ function LiveCounter({
           overview={overview}
           chat={chat}
           chatVoices={chatVoices}
+          chatFiles={chatFiles}
           restoredDraft={restoredDraft}
           onDraftChange={onDraftChange}
           salesKeeping={salesKeeping}
@@ -1143,6 +1161,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         settings={settings}
         chat={demoChat}
         chatVoices={DEMO_CHAT_VOICES}
+        chatFiles={DEMO_CHAT_FILES}
         assistant={
           person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
             ? undefined

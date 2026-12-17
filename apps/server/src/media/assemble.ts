@@ -27,6 +27,8 @@ const MAGIC: Record<AllowedMime, { readonly at: number; readonly bytes: readonly
   // A voice note is the same two containers with sound alone in them.
   'audio/mp4': { at: 4, bytes: [0x66, 0x74, 0x79, 0x70] },
   'audio/webm': { at: 0, bytes: [0x1a, 0x45, 0xdf, 0xa3] },
+  // "%PDF-"
+  'application/pdf': { at: 0, bytes: [0x25, 0x50, 0x44, 0x46, 0x2d] },
 };
 
 /**

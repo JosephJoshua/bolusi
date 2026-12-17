@@ -12,6 +12,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import {
   isAudioMime,
+  isDocumentMime,
   isVideoMime,
   MEDIA_READ_HEADER,
   PERSON_SESSION_HEADER,
@@ -35,6 +36,7 @@ import {
   MEDIA_CHUNK_SIZE,
   MEDIA_MAX_SIZE_BYTES,
   AUDIO_MAX_SIZE_BYTES,
+  DOCUMENT_MAX_SIZE_BYTES,
   VIDEO_MAX_SIZE_BYTES,
   zMediaChunkParam,
   zMediaIdParam,
@@ -294,17 +296,23 @@ export function createMediaRouter(deps: ServerDeps) {
 
           // Media-code semantic checks (NOT VALIDATION_FAILED): allowlist + size cap (api/03 §3.1).
           if (!isAllowedMime(body.mime)) return renderMediaError(c, 'MIME_UNSUPPORTED');
-          // A clip is only ever a `video` item and a voice note only ever an `audio` item, and
-          // neither type holds anything else.
+          // A clip is only ever a `video` item, a voice note an `audio` item and a PDF a `document`
+          // item, and none of those types holds anything else.
           const video = isVideoMime(body.mime);
           const audio = isAudioMime(body.mime);
           if (video !== (body.type === 'video')) return renderMediaError(c, 'MIME_UNSUPPORTED');
           if (audio !== (body.type === 'audio')) return renderMediaError(c, 'MIME_UNSUPPORTED');
+          const document = isDocumentMime(body.mime);
+          if (document !== (body.type === 'document')) {
+            return renderMediaError(c, 'MIME_UNSUPPORTED');
+          }
           const cap = video
             ? VIDEO_MAX_SIZE_BYTES
             : audio
               ? AUDIO_MAX_SIZE_BYTES
-              : MEDIA_MAX_SIZE_BYTES;
+              : document
+                ? DOCUMENT_MAX_SIZE_BYTES
+                : MEDIA_MAX_SIZE_BYTES;
           if (body.sizeBytes > cap) return renderMediaError(c, 'MEDIA_TOO_LARGE');
 
           // Clear this tenant's abandoned uploads in a transaction of its own, so neither side's

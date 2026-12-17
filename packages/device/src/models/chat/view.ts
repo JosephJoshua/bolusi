@@ -9,6 +9,7 @@ import {
   type ChatMessage,
   type ChatPhoto,
   type ChatRefusal,
+  type ChatDocument,
   type ChatVideo,
   type ChatVoice,
 } from '@bolusi/schemas';
@@ -28,6 +29,8 @@ export interface ChatQuote {
   readonly voice: boolean;
   /** The answered message carries a video. */
   readonly video: boolean;
+  /** The name of the document the answered message carries; null when it carries none. */
+  readonly file: string | null;
   readonly deleted: boolean;
 }
 
@@ -45,6 +48,8 @@ export interface ChatLine {
   readonly voice: ChatVoice | null;
   /** The video sent with it; null when none, and once deleted. */
   readonly video: ChatVideo | null;
+  /** The document sent with it; null when none, and once deleted. */
+  readonly file: ChatDocument | null;
   /** Set for a line the app wrote itself ("Budi menambahkan Ani"). */
   readonly event: ChatEvent | null;
   /** The message this one answers; null when none, or when it is older than what is held. */
@@ -119,6 +124,8 @@ const voiceOf = (media: readonly ChatAttachment[]): ChatVoice | null =>
   media.find((item) => item.kind === 'audio') ?? null;
 const videoOf = (media: readonly ChatAttachment[]): ChatVideo | null =>
   media.find((item) => item.kind === 'video') ?? null;
+const fileOf = (media: readonly ChatAttachment[]): ChatDocument | null =>
+  media.find((item) => item.kind === 'file') ?? null;
 
 /** One conversation's lines, oldest first, as the person sees them now. */
 export function timelineOf(state: ChatState, conversationId: string): readonly ChatLine[] {
@@ -142,6 +149,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
           photos: original.media.length,
           voice: original.voice !== null,
           video: original.video !== null,
+          file: original.file?.name ?? null,
           deleted: original.deleted,
         };
   };
@@ -161,6 +169,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       media: deleted ? [] : photosOf(message.media),
       voice: deleted ? null : voiceOf(message.media),
       video: deleted ? null : videoOf(message.media),
+      file: deleted ? null : fileOf(message.media),
       event: message.event,
       quote: quoteOf(message.replyTo, lines),
       sentAt: message.sentAt,
@@ -189,6 +198,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       media: photosOf(change.media),
       voice: voiceOf(change.media),
       video: videoOf(change.media),
+      file: fileOf(change.media),
       event: null,
       quote: quoteOf(change.replyTo, lines),
       sentAt: change.sentAt,

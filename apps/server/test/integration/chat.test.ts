@@ -566,9 +566,10 @@ async function voiceNote(
   device: { deviceId: string; token: string },
   seed: string,
   declared: { mime: string; type: string } = { mime: 'audio/webm', type: 'audio' },
+  head: readonly number[] = [0x1a, 0x45, 0xdf, 0xa3],
 ): Promise<{ status: number; note: ChatAttachment }> {
   const bytes = buildImage(900, 'image/jpeg', seed);
-  bytes.set([0x1a, 0x45, 0xdf, 0xa3]);
+  bytes.set(head);
   const mediaId = id();
   const auth = `Bearer ${device.token}`;
   const init = {
@@ -695,6 +696,87 @@ test('a short video stands alone in its message, with words or none, and the cha
 
   await sync(budi, [{ type: 'message.delete', messageId }]);
   expect((await open(citra, video.mediaId)).status).toBe(404);
+});
+
+const PDF_HEAD = [...'%PDF-1.7'].map((letter) => letter.charCodeAt(0));
+
+test('a PDF stands alone in its message under its name, with words or none, and the chat may open it', async () => {
+  const { deviceA, budi, citra } = await setup();
+  const room = directConversationId(budi.userId, citra.userId);
+  const pdf = async (seed: string, name: string): Promise<ChatAttachment> => {
+    const { status, note } = await voiceNote(
+      budi,
+      deviceA,
+      seed,
+      { mime: 'application/pdf', type: 'document' },
+      PDF_HEAD,
+    );
+    expect(status).toBe(200);
+    return {
+      kind: 'file',
+      mediaId: note.mediaId,
+      sha256: note.sha256,
+      mime: 'application/pdf',
+      sizeBytes: note.sizeBytes,
+      name,
+    };
+  };
+  const list = await pdf('pdf', 'Daftar harga LCD Desember.pdf');
+  const second = await pdf('pdf-2', 'Nota supplier.pdf');
+  const shot = await photo(budi, deviceA, 'foto');
+  const messageId = id();
+
+  // A photo or a second document beside it is refused; alone it is taken, with words or without.
+  const tried = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    send(room, '', id(), [list, shot]),
+    send(room, '', id(), [list, second]),
+    send(room, 'Harga baru mulai besok', messageId, [list]),
+    send(room, '', id(), [second]),
+  ]);
+  expect(statuses(tried)).toEqual(['ok', 'notAllowed', 'notAllowed', 'ok', 'ok']);
+
+  // The other person gets it with its name and may fetch the file.
+  const hers = await sync(citra, [], { want: [room] });
+  expect(hers.messages.find((m) => m.id === messageId)?.media).toEqual([list]);
+  expect((await open(citra, list.mediaId)).status).toBe(200);
+
+  // Its words may be rewritten; the document and its name stay.
+  const edited = await sync(budi, [{ type: 'message.edit', messageId, body: 'Harga baru' }]);
+  expect(statuses(edited)).toEqual(['ok']);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)?.media).toEqual([list]);
+
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect((await open(citra, list.mediaId)).status).toBe(404);
+});
+
+test('a document is uploaded only as a PDF that begins as one, and a PDF only as a document', async () => {
+  const { deviceA, budi } = await setup();
+  const as = (seed: string, mime: string, type: string, head = PDF_HEAD) =>
+    voiceNote(budi, deviceA, seed, { mime, type }, head);
+  expect((await as('a', 'application/pdf', 'image')).status).toBe(422);
+  expect((await as('b', 'image/jpeg', 'document')).status).toBe(422);
+  expect((await as('c', 'application/msword', 'document')).status).toBe(422);
+  // Declared a PDF, but the file's first bytes say otherwise: refused when the upload is closed.
+  const bytes = buildImage(900, 'image/jpeg', 'not-a-pdf');
+  const mediaId = id();
+  const auth = `Bearer ${deviceA.token}`;
+  const init = {
+    sizeBytes: bytes.length,
+    sha256: sha256Hex(bytes),
+    mime: 'application/pdf',
+    type: 'document',
+    metadata: {
+      capturedAt: h.clock.now(),
+      location: null,
+      userId: budi.userId,
+      deviceId: deviceA.deviceId,
+    },
+  };
+  expect((await h.app.request(initReq(mediaId, init, auth))).status).toBe(200);
+  expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
+  expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(422);
 });
 
 test('an owner in a browser, with no device to upload from, sends text only', async () => {

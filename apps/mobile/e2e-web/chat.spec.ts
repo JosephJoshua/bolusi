@@ -194,13 +194,13 @@ test('a short video is recorded, staged above the field and sent with its words'
   await expect(page.getByTestId('chat-room').first()).toContainText('12 detik');
   await shoot(page, 'video');
 
-  await page.getByRole('button', { name: 'Tambah foto atau video' }).click();
+  await page.getByRole('button', { name: 'Tambahkan ke pesan' }).click();
   await expect(page.getByTestId('chat-photo-sources').first()).toBeVisible();
   await shoot(page, 'video-sources');
   await tap(page, 'chat-photo-source-video');
   await expect(page.getByTestId('chat-staged-video').first()).toBeVisible();
   // A staged video leaves no room for a photo beside it.
-  await expect(page.getByRole('button', { name: 'Tambah foto atau video' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tambahkan ke pesan' })).toHaveCount(0);
   await page.getByTestId('chat-composer.field').first().fill('Layarnya berkedip seperti ini.');
   await shoot(page, 'video-staged');
   await tap(page, 'chat-composer.send');
@@ -209,3 +209,34 @@ test('a short video is recorded, staged above the field and sent with its words'
   await page.waitForTimeout(600);
   await shoot(page, 'video-sent');
 });
+
+test('a PDF is chosen, staged above the field with its name, and sent', async ({ page }) => {
+  await open(page, 'group');
+  // Eko's document: one button, the file's name and its size.
+  await expect(page.getByRole('button', { name: 'Buka dokumen' }).first()).toBeVisible();
+  await expect(page.getByTestId('chat-room').first()).toContainText(
+    'Daftar harga LCD Desember.pdf',
+  );
+  await expect(page.getByTestId('chat-room').first()).toContainText('410 KB');
+  await shoot(page, 'file');
+
+  await page.getByRole('button', { name: 'Tambahkan ke pesan' }).click();
+  await expect(page.getByTestId('chat-photo-sources').first()).toBeVisible();
+  await shoot(page, 'file-sources');
+  await tap(page, 'chat-photo-source-pdf');
+  await expect(page.getByTestId('chat-staged-file').first()).toContainText(
+    'Nota supplier 14 Desember.pdf',
+  );
+  // A staged document leaves no room for anything else beside it.
+  await expect(page.getByRole('button', { name: 'Tambahkan ke pesan' })).toHaveCount(
+    0,
+  );
+  await shoot(page, 'file-staged');
+  // A document needs no words to be sent.
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-staged')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Buka dokumen' })).toHaveCount(2);
+  await page.waitForTimeout(600);
+  await shoot(page, 'file-sent');
+});
+

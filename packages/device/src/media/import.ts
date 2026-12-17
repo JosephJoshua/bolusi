@@ -7,9 +7,12 @@
 import { isCaptureRefused, type ClockPort, type IdSource, type LocationPort } from '@bolusi/core';
 import {
   AUDIO_MAX_SIZE_BYTES,
+  DOCUMENT_MAX_SIZE_BYTES,
   MEDIA_EXTENSION,
   VIDEO_MAX_SIZE_BYTES,
   type AudioMime,
+  type DocumentMime,
+  type DocumentRef,
   type MediaRef,
   type VideoMime,
   type VideoRef,
@@ -66,7 +69,7 @@ type RecordingOutcome<R> =
   | { kind: 'refused_too_large'; sizeBytes: number }
   | { kind: 'imported'; ref: R };
 
-async function importRecording<DB, R extends VideoRef | VoiceRef>(
+async function importRecording<DB, R extends VideoRef | VoiceRef | DocumentRef>(
   deps: ImportDeps<DB>,
   recorded: { readonly uri: string; readonly mime: R['mime'] },
   type: R['type'],
@@ -120,4 +123,17 @@ export function importAudio<DB>(
   recorded: RecordedAudio,
 ): Promise<RecordingOutcome<VoiceRef>> {
   return importRecording<DB, VoiceRef>(deps, recorded, 'audio', AUDIO_MAX_SIZE_BYTES);
+}
+
+/** A document a person chose, copied to the app cache (or the PC's capture scratch). */
+export interface PickedDocument {
+  readonly uri: string;
+  readonly mime: DocumentMime;
+}
+
+export function importDocument<DB>(
+  deps: ImportDeps<DB>,
+  picked: PickedDocument,
+): Promise<RecordingOutcome<DocumentRef>> {
+  return importRecording<DB, DocumentRef>(deps, picked, 'document', DOCUMENT_MAX_SIZE_BYTES);
 }

@@ -80,7 +80,7 @@ import {
 import { createExpoVideoPlatform } from './src/media/native-video.js';
 import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { expoGallery } from './src/media/native-gallery.js';
-import { pickSpreadsheet } from './src/media/native-documents.js';
+import { expoChatDocuments, pickSpreadsheet } from './src/media/native-documents.js';
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
 import { eraseAppFiles, phonePhotoFiles, sha256Hex } from './src/media/files.js';
@@ -812,6 +812,7 @@ function buildRootProps(): RootProps {
     videoPlatform: createExpoVideoPlatform(),
     useVoiceRecorder: useNativeVoiceRecorder,
     voiceDeck: createNativeVoiceDeck(),
+    chatDocuments: expoChatDocuments,
     cameraPermission: expoCameraPermission,
     localeStore: fileLocaleStore,
     // Synchronous, so the splash lets go on this frame even while loading keeps the JS thread busy.

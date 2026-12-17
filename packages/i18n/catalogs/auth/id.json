@@ -1563,6 +1563,21 @@
       "add": "Tambah foto atau video",
       "remove": "Hapus video",
       "failed": "Foto atau video tidak dapat ditambahkan. Coba lagi."
+    },
+    "file": {
+      "name": "Dokumen",
+      "pick": "Pilih dokumen PDF",
+      "open": "Buka dokumen",
+      "remove": "Hapus dokumen",
+      "add": "Tambahkan ke pesan",
+      "kind": "Dokumen PDF",
+      "tooLarge": "Dokumen terlalu besar. Maksimal 16 MB.",
+      "notKept": "Dokumen tidak dapat ditambahkan. Coba lagi.",
+      "unavailable": "Dokumen belum sampai. Coba lagi nanti.",
+      "failed": "Dokumen tidak dapat dibuka.",
+      "opening": "Membuka dokumen",
+      "save": "Simpan dokumen",
+      "saved": "Disimpan di Unduhan."
     }
   }
 }

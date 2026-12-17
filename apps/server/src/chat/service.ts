@@ -541,7 +541,8 @@ async function applyChange(
               mime: item.mime,
               sha256: item.sha256,
               sizeBytes: String(item.sizeBytes),
-              durationMs: item.kind === 'image' ? null : item.durationMs,
+              durationMs: item.kind === 'audio' || item.kind === 'video' ? item.durationMs : null,
+              name: item.kind === 'file' ? item.name : null,
             })),
           )
           .execute();
@@ -658,8 +659,11 @@ function sentWith(
   ) {
     throw new Refused('notAllowed');
   }
-  // A video stands alone in its message, with words beside it or none.
-  if (change.media.some((item) => item.kind === 'video') && change.media.length > 1) {
+  // A video or a document stands alone in its message, with words beside it or none.
+  if (
+    change.media.some((item) => item.kind === 'video' || item.kind === 'file') &&
+    change.media.length > 1
+  ) {
     throw new Refused('notAllowed');
   }
   return change.media.map((item) => ({ ...item, deviceId }));
@@ -702,7 +706,7 @@ async function mediaOf(
   if (ids.length === 0) return found;
   const items = await db
     .selectFrom('chatMessageMedia')
-    .select(['messageId', 'mediaId', 'kind', 'mime', 'sha256', 'sizeBytes', 'durationMs'])
+    .select(['messageId', 'mediaId', 'kind', 'mime', 'sha256', 'sizeBytes', 'durationMs', 'name'])
     .where('messageId', 'in', ids)
     .orderBy('messageId')
     .orderBy('position')
@@ -716,7 +720,8 @@ async function mediaOf(
         sha256: item.sha256,
         mime: item.mime,
         sizeBytes: Number(item.sizeBytes),
-        ...(item.kind === 'image' ? {} : { durationMs: item.durationMs }),
+        ...(item.kind === 'audio' || item.kind === 'video' ? { durationMs: item.durationMs } : {}),
+        ...(item.kind === 'file' ? { name: item.name } : {}),
       }),
     );
     found.set(item.messageId, list);

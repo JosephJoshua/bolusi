@@ -34,7 +34,7 @@ import { respondError } from '../errors.js';
 export const MEDIA_MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10,485,760
 
 /** A video clip's cap, shared with the devices so they refuse a clip the server would. */
-export { AUDIO_MAX_SIZE_BYTES, VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
+export { AUDIO_MAX_SIZE_BYTES, DOCUMENT_MAX_SIZE_BYTES, VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
 
 /**
  * What one device may start uploading in a day, counted by the sizes its inits declare: a busy

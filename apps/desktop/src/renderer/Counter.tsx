@@ -69,6 +69,7 @@ import {
   type StoreVisits,
   type TableViewStore,
   type VisitStore,
+  type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
   type StaffChatVoices,
@@ -325,6 +326,8 @@ interface CounterProps {
    * handed in (the demo's, which hears a made-up voice).
    */
   readonly chatVoices?: Omit<StaffChatVoices, 'load'> | undefined;
+  /** Choosing a PDF for the chat and saving a sent one; absent where this window cannot. */
+  readonly chatFiles?: StaffChatFiles | undefined;
   /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
   readonly overview?: OverviewControls | undefined;
   /** This PC's unfinished intake, kept across a lock, a restart or a switch to someone else. */
@@ -406,6 +409,7 @@ function CounterPages({
   overview: overviewHere,
   chat,
   chatVoices,
+  chatFiles,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
   // (the core offers no other action on a visit). Its own devices sell, take servisan and keep the
@@ -1299,6 +1303,7 @@ function CounterPages({
           photos={chatPhotos}
           voices={chatVoiceKit}
           videos={chatVideos}
+          files={chatFiles}
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage

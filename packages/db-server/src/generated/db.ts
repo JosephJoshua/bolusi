@@ -206,6 +206,7 @@ export interface ChatMessageMedia {
   mediaId: string;
   messageId: string;
   mime: string;
+  name: string | null;
   position: number;
   sha256: string;
   sizeBytes: Int8;

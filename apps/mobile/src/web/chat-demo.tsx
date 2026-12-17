@@ -16,6 +16,7 @@ import { createDemoVoiceRecorder } from '@bolusi/device/models/assistant/demo';
 import {
   createSilentVoiceDeck,
   voicePlaybackOf,
+  type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
 } from '@bolusi/modules/screen-kit';
@@ -54,6 +55,22 @@ export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
 export const DEMO_CHAT_VIDEOS: StaffChatVideos = {
   record: () => Promise.resolve({ videoRef: demoVideo(), durationMs: 12_000 }),
   play: () => undefined,
+};
+
+/** A file chooser that hands over a made-up PDF at once, and an opener that opens nothing. */
+export const DEMO_CHAT_FILES: StaffChatFiles = {
+  pick: () => {
+    const { mediaId, sha256 } = demoMedia();
+    return Promise.resolve({
+      kind: 'file',
+      mediaId,
+      sha256,
+      mime: 'application/pdf',
+      sizeBytes: 1_300_000,
+      name: 'Nota supplier 14 Desember.pdf',
+    });
+  },
+  open: () => Promise.resolve('opened'),
 };
 
 const demoRecorder = createDemoVoiceRecorder();
@@ -96,6 +113,7 @@ export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JS
       photos={DEMO_CHAT_PHOTOS}
       voices={DEMO_CHAT_VOICES}
       videos={DEMO_CHAT_VIDEOS}
+      files={DEMO_CHAT_FILES}
       initialView={VIEWS[state]}
     />
   );

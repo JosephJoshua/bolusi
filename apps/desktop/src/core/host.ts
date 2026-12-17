@@ -112,6 +112,7 @@ import {
 import type { AppStatePort, NetInfoPort } from '@bolusi/device/bootstrap/triggers';
 import {
   createMediaClient,
+  type DocumentKeeping,
   type KeptVoice,
   type MediaClient,
   type VoiceClipBytes,
@@ -1637,6 +1638,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'chat.keepVoice': (userId: string, clip: VoiceClipBytes): Promise<KeptVoice | null> => {
       const { identity, client } = captureFor(userId);
       return client.keepVoice(identity, clip);
+    },
+    // A chosen PDF is kept the same way; the window learns why when it is not.
+    'chat.keepDocument': (userId: string, file: VoiceClipBytes): Promise<DocumentKeeping> => {
+      const { identity, client } = captureFor(userId);
+      return client.keepDocument(identity, file);
     },
     'chat.load': async (userId: string): Promise<ChatKept> => {
       const kept = await chatCacheFor(userId).load(userId);
