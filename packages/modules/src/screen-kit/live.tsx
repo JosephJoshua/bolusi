@@ -60,12 +60,6 @@ export function useLiveQuery<R extends LiveSource, TData>(
       }
     };
     const execute = (): void => {
-      {
-        const g = globalThis as unknown as { __probe?: Record<string, number> };
-        g.__probe = g.__probe ?? {};
-        g.__probe['live:' + key.slice(0, 12) + ''] =
-          (g.__probe['live:' + key.slice(0, 12) + ''] ?? 0) + 1;
-      }
       if (running) {
         again = true;
         return;
@@ -87,14 +81,7 @@ export function useLiveQuery<R extends LiveSource, TData>(
     };
 
     execute();
-    const unsubscribe = runtime.subscribe(() => {
-      {
-        const g = globalThis as unknown as { __probe?: Record<string, number> };
-        g.__probe = g.__probe ?? {};
-        g.__probe['sub:' + key.slice(0, 12)] = (g.__probe['sub:' + key.slice(0, 12)] ?? 0) + 1;
-      }
-      execute();
-    });
+    const unsubscribe = runtime.subscribe(execute);
     return () => {
       active = false;
       unsubscribe();

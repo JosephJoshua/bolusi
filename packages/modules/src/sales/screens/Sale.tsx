@@ -425,7 +425,7 @@ function SaleList({
       <View
         testID={`${testID}.debug`}
         accessible
-        accessibilityLabel={`typed=${typed}|settled=${settled}|renders=${renders.current}|typedChanges=${typedChanges.current.n}|probe=${probe}|${JSON.stringify((globalThis as unknown as { __probe?: Record<string, number> }).__probe ?? {})}`}
+        accessibilityLabel={`typed=${typed}|settled=${settled}|renders=${renders.current}|typedChanges=${typedChanges.current.n}|probe=${probe}`}
         style={{ height: 1 }}
       />
       <View style={styles.tools}>
