@@ -812,6 +812,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
+  // A run-out notification opens Barang on Perlu dipesan, once per tap.
+  const [reorderTap, setReorderTap] = useState<{ readonly storeId: string } | null>(null);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
       const day = pushRoute.summaryDay;
@@ -823,6 +825,8 @@ export default function App(props: AppProps): React.JSX.Element {
       );
       const ticketId = pushRoute.ticketId;
       setPartTicket(ticketId === undefined ? null : { ticketId });
+      const reorderStoreId = pushRoute.reorderStoreId;
+      setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
       // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
       if (pushRoute.route === 'devices') setDevicesBack('home');
       setRoute(
@@ -1389,6 +1393,15 @@ export default function App(props: AppProps): React.JSX.Element {
     });
     selectTab('repair');
   }, [partTicket, homeTabs, selectTab]);
+  // A tapped run-out notification shows Barang on Perlu dipesan, where the parts to order are.
+  useEffect(() => {
+    if (reorderTap === null) return;
+    setReorderTap(null);
+    if (!homeTabs.includes('items')) return;
+    askNonce.current += 1;
+    setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', stock: 'low' } });
+    selectTab('items');
+  }, [reorderTap, homeTabs, selectTab]);
   /** A customer's servisan, from their page in Jual: Servisan opens it, back returning to Jual. */
   const openTicketFromSell = useCallback(
     (ticketId: string): void => {
@@ -2113,15 +2126,19 @@ export default function App(props: AppProps): React.JSX.Element {
                             ? props.canDecideConflicts === true
                             : category === 'approval'
                               ? props.canDecideApprovals === true
-                              : category === 'part' || category === 'price'
-                                ? // Told to whoever works on servisan: a part came in, or a
-                                  // customer answered a price change.
-                                  props.repair !== undefined &&
-                                  repairAbilities(props.repair.hasPermission).work
-                                : category !== 'summary' ||
-                                  (props.assistant !== undefined &&
+                              : category === 'reorder'
+                                ? // Told to whoever buys for the store.
+                                  props.repair?.purchasing !== undefined &&
+                                  buysParts(props.repair.purchasing)
+                                : category === 'part' || category === 'price'
+                                  ? // Told to whoever works on servisan: a part came in, or a
+                                    // customer answered a price change.
                                     props.repair !== undefined &&
-                                    landsOnBeranda(props.repair)),
+                                    repairAbilities(props.repair.hasPermission).work
+                                  : category !== 'summary' ||
+                                    (props.assistant !== undefined &&
+                                      props.repair !== undefined &&
+                                      landsOnBeranda(props.repair)),
                         )}
                         device={props.deviceInfo}
                         currentUser={currentUser}

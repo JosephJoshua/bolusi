@@ -857,7 +857,7 @@ function CounterPages({
     if (pushOpened === null) return;
     const place = pushOpened.place;
     const here = stores?.visiting ?? stores?.home ?? null;
-    if (place.kind === 'approvals') {
+    if (place.kind === 'approvals' || place.kind === 'reorder') {
       const there =
         place.storeId === null || here === null || place.storeId === here.id
           ? null
@@ -866,6 +866,7 @@ function CounterPages({
             : null;
       onPushOpened();
       if (there !== null) storeSwitch.choose(there);
+      else if (place.kind === 'reorder') openFromBeranda('low', null, null);
       else if (showsAttention) go({ kind: 'attention' });
       return;
     }
