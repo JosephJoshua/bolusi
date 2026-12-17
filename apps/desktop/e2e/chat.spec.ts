@@ -253,6 +253,22 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.chat.search')).toHaveValue('masih dua');
     await expect(page.getByTestId('desktop.chat.find')).toHaveCount(1);
     await check(page, `search-in-${size}`);
+
+    // A message is answered with one reaction: counted under it, named on hover, taken back by
+    // pressing it again.
+    const asked = room
+      .getByTestId('desktop.chat.message')
+      .filter({ hasText: 'LCD iPhone 11 masih ada?' })
+      .first();
+    await expect(room.getByTestId('desktop.chat.reactions').first()).toContainText('👍 2');
+    await asked.getByTestId('desktop.chat.react').click();
+    await expect(asked.getByTestId('desktop.chat.reactPick')).toBeVisible();
+    await check(page, `reaction-pick-${size}`);
+    await asked.getByRole('button', { name: 'Beri reaksi ❤️' }).click();
+    await expect(asked.getByTestId('desktop.chat.reactions')).toContainText('❤️');
+    await check(page, `reaction-given-${size}`);
+    await asked.getByRole('button', { name: 'Batalkan reaksi ❤️' }).click();
+    await expect(asked.getByTestId('desktop.chat.reactions')).toHaveCount(0);
     await page.getByTestId('desktop.chat.scopeClear').click();
     await expect(page.getByTestId('desktop.chat.scope')).toHaveCount(0);
     await page.getByTestId('desktop.chat.search').fill('');

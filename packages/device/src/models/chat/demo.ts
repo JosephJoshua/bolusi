@@ -162,6 +162,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       media: [],
       card: null,
       event: null,
+      reactions: [],
       replyTo: null,
       sentAt: now - ago,
       editedAt: null,
@@ -227,6 +228,11 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     30 * HOUR - 2 * MIN,
     'Masih dua. Satu sudah dipesan pelanggan.',
     {
+      reactions: [
+        { userId: ANI, emoji: '👍' },
+        { userId: FITRI, emoji: '👍' },
+        { userId: CITRA, emoji: '🙏' },
+      ],
       replyTo: asked.id,
     },
   );
@@ -417,6 +423,8 @@ export function createDemoChatController(initial: ChatState, now: () => number):
       set(withChange(state, { changeId: next(), type: 'message.edit', messageId, body })),
     remove: (messageId) =>
       set(withChange(state, { changeId: next(), type: 'message.delete', messageId })),
+    react: (messageId, emoji) =>
+      set(withChange(state, { changeId: next(), type: 'message.react', messageId, emoji })),
     markRead(conversationId) {
       const conversation = state.conversations.get(conversationId);
       if (conversation === undefined || conversation.unread === 0) return;

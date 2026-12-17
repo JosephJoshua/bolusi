@@ -349,6 +349,65 @@ test('a deleted message leaves its mark and its text stays on the server', async
   expect(kept.map((row) => row.body)).toEqual(['Uang kas saya pinjam dulu']);
 });
 
+test('a member reacts once to a message, changes it or takes it back, and everyone hears of it', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  const messageId = id();
+  await sync(budi, [send(room, 'LCD sudah datang', messageId)]);
+  const before = await sync(budi, [], { want: [room] });
+
+  // Someone outside the conversation reacts to nothing in it.
+  expect(statuses(await sync(citra, [{ type: 'message.react', messageId, emoji: '👍' }]))).toEqual([
+    'notMember',
+  ]);
+  expect(
+    statuses(
+      await sync(ani, [
+        { type: 'message.react', messageId, emoji: '👍' },
+        { type: 'message.react', messageId, emoji: '👍' },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+  h.clock.advance(1000);
+  await sync(budi, [{ type: 'message.react', messageId, emoji: '🙏' }]);
+
+  // The writer's device hears of it from its cursor on, as it hears of an edit.
+  const heard = await sync(budi, [], { cursor: before.cursor });
+  expect(heard.messages.find((m) => m.id === messageId)?.reactions).toEqual([
+    { userId: ani.userId, emoji: '👍' },
+    { userId: budi.userId, emoji: '🙏' },
+  ]);
+
+  // One reaction per person: another replaces it, null takes it back.
+  await sync(ani, [{ type: 'message.react', messageId, emoji: '❤️' }]);
+  await sync(budi, [{ type: 'message.react', messageId, emoji: null }]);
+  const now = await sync(ani, [], { want: [room] });
+  expect(now.messages.find((m) => m.id === messageId)?.reactions).toEqual([
+    { userId: ani.userId, emoji: '❤️' },
+  ]);
+
+  // An emoji outside the set is not a reaction, and a deleted message takes none and shows none.
+  const odd = await h.app.request('http://srv.test/v1/chat/sync', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${ani.token}`,
+      'Content-Type': 'application/json',
+      ...ani.headers,
+    },
+    body: JSON.stringify({
+      cursor: 0,
+      changes: [{ changeId: id(), type: 'message.react', messageId, emoji: '💩' }],
+    }),
+  });
+  expect(odd.status).toBe(422);
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect(statuses(await sync(ani, [{ type: 'message.react', messageId, emoji: '👍' }]))).toEqual([
+    'deleted',
+  ]);
+  const gone = await sync(ani, [], { want: [room] });
+  expect(gone.messages.find((m) => m.id === messageId)?.reactions).toEqual([]);
+});
+
 test('sending twice writes once, and nobody takes over another person’s message', async () => {
   const { storeA, budi, ani } = await setup();
   const room = storeConversationId(storeA);

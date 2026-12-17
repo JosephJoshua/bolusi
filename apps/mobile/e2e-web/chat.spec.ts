@@ -474,3 +474,46 @@ test('a search inside one conversation finds only there, and the last searches a
   await page.getByRole('button', { name: 'Hapus' }).last().click();
   await expect(page.getByTestId('chat-recent')).toHaveCount(0);
 });
+
+test('a message is answered with one reaction, which shows under it with who gave it', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  await page.getByTestId('chat-inbox').first().getByText('Bolusi Sorong').first().click();
+  // Others' reactions are counted under the message they were given to.
+  const counted = page.getByTestId('chat-reactions').filter({ hasText: '👍 2' }).first();
+  await counted.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await shoot(page, 'reactions');
+  // The row lists who gave what.
+  await counted.click();
+  await expect(page.getByTestId('chat-reacted-row')).toHaveCount(3);
+  await expect(page.getByTestId('chat-reacted').first()).toContainText('Ani Wijayanti');
+  await page.waitForTimeout(300);
+  await shoot(page, 'reaction-who-others');
+  await page.getByRole('button', { name: 'Tutup' }).first().click();
+
+  // A pressed message offers the reactions above what else can be done with it.
+  await page
+    .locator('[data-testid^="chat-message-"]')
+    .filter({ hasText: 'LCD iPhone 11 masih ada?' })
+    .filter({ hasNotText: 'Masih dua' })
+    .first()
+    .click();
+  await expect(page.getByTestId('chat-react').first()).toBeVisible();
+  await page.waitForTimeout(300);
+  await shoot(page, 'reaction-pick');
+  await tap(page, 'chat-react-1');
+  const given = page.getByTestId('chat-reactions').filter({ hasText: '❤️' }).first();
+  await expect(given).toBeVisible();
+  await page.waitForTimeout(300);
+  await shoot(page, 'reaction-given');
+
+  // The row under the message lists who reacted, and the person takes their own back there.
+  await given.click();
+  await expect(page.getByTestId('chat-reacted').first()).toContainText('Anda');
+  await page.waitForTimeout(300);
+  await shoot(page, 'reaction-who');
+  await tap(page, 'chat-reacted-own');
+  await expect(page.getByTestId('chat-room').first()).not.toContainText('❤️');
+});

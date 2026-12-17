@@ -182,6 +182,13 @@ export const zChatCard = zChatCardRef.extend({
 export type ChatCard = z.infer<typeof zChatCard>;
 const zTitle = z.string().trim().min(1).max(CHAT_TITLE_MAX);
 
+/** What a person can answer a message with in one press: one of these, and one per person. */
+export const CHAT_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
+export type ChatReactionEmoji = (typeof CHAT_REACTIONS)[number];
+
+export const zChatReaction = z.object({ userId: zUuid, emoji: z.enum(CHAT_REACTIONS) });
+export type ChatReaction = z.infer<typeof zChatReaction>;
+
 /**
  * One thing a person did in chat, sent in the order they did it. `changeId` names the change in the
  * server's answer; sending a change twice is harmless.
@@ -235,6 +242,13 @@ export const zChatChange = z.discriminatedUnion('type', [
     body: zBody,
   }),
   z.strictObject({ type: z.literal('message.delete'), changeId: zUuid, messageId: zUuid }),
+  z.strictObject({
+    type: z.literal('message.react'),
+    changeId: zUuid,
+    messageId: zUuid,
+    /** The person's one reaction to the message; null takes it back. */
+    emoji: z.enum(CHAT_REACTIONS).nullable(),
+  }),
   z.strictObject({
     type: z.literal('read'),
     changeId: zUuid,
@@ -320,6 +334,8 @@ export const zChatMessage = z.object({
   /** The record sent as a card; none once deleted, or once the record is no longer there. */
   card: zChatCard.nullable().default(null),
   event: zChatEvent.nullable(),
+  /** Who reacted with what, in the order they did; none once deleted. */
+  reactions: z.array(zChatReaction).default([]),
   replyTo: zUuid.nullable(),
   sentAt: zMsEpoch,
   editedAt: zMsEpoch.nullable(),

@@ -69,6 +69,7 @@ function server() {
       media,
       card,
       event: null,
+      reactions: [],
       replyTo: null,
       sentAt: seq,
       editedAt: null,
@@ -107,6 +108,20 @@ function server() {
             );
             reads.set(change.conversationId, seq);
           }
+        } else if (change.type === 'message.react') {
+          const message = messages.find((m) => m.id === change.messageId);
+          // The fake refuses this one emoji, as the real server refuses a deleted message's.
+          if (message === undefined || change.emoji === '😢') {
+            results.push({ changeId: change.changeId, status: 'refused', reason: 'deleted' });
+            continue;
+          }
+          seq += 1;
+          message.reactions = [
+            ...message.reactions.filter((r) => r.userId !== ME),
+            ...(change.emoji === null ? [] : [{ userId: ME, emoji: change.emoji }]),
+          ];
+          message.changeSeq = seq;
+          changed.set(message.conversationId, seq);
         } else if (change.type === 'direct.open') {
           const id = directConversationId(ME, change.peerId);
           room(id, 'direct', [ME, change.peerId]);
@@ -405,6 +420,35 @@ test('a shared device keeps only what waits to be sent', async () => {
   s.setOnline(true);
   await second.sync();
   expect(bodies(second)).toEqual(['obrolan pribadi', 'belum terkirim']);
+});
+
+test('a reaction shows at once, only the last one waiting is sent, and a refused one just goes', async () => {
+  const s = server();
+  s.say('LCD sudah datang');
+  const mine = device(s);
+  await mine.start();
+  const messageId = timelineOf(mine.state(), ROOM)[0]?.id ?? '';
+  s.setOnline(false);
+  mine.react(messageId, '👍');
+  mine.react(messageId, '🙏');
+  expect(timelineOf(mine.state(), ROOM)[0]?.reactions).toEqual([{ userId: ME, emoji: '🙏' }]);
+  expect(mine.state().outbox.map((p) => p.change.type)).toEqual(['message.react']);
+  s.setOnline(true);
+  await mine.sync();
+  expect(
+    s.calls.flatMap((call) => call.changes.filter((c) => c.type === 'message.react')),
+  ).toHaveLength(1);
+  expect(mine.state().outbox).toEqual([]);
+  expect(timelineOf(mine.state(), ROOM)[0]?.reactions).toEqual([{ userId: ME, emoji: '🙏' }]);
+  mine.react(messageId, null);
+  expect(timelineOf(mine.state(), ROOM)[0]?.reactions).toEqual([]);
+  await mine.sync();
+
+  // The server refuses one (the message is gone there): nothing is left waiting or marked.
+  mine.react(messageId, '😢');
+  await mine.sync();
+  expect(mine.state().outbox).toEqual([]);
+  expect(timelineOf(mine.state(), ROOM)[0]?.reactions).toEqual([]);
 });
 
 test('the last searches are remembered newest first, once each, on a person’s own phone only', async () => {

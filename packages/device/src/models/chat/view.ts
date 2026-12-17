@@ -9,6 +9,8 @@ import {
   type ChatEvent,
   type ChatMessage,
   type ChatPhoto,
+  type ChatReaction,
+  type ChatReactionEmoji,
   type ChatRefusal,
   type ChatDocument,
   type ChatVideo,
@@ -65,6 +67,8 @@ export interface ChatLine {
   readonly sentAt: number;
   readonly edited: boolean;
   readonly deleted: boolean;
+  /** Who reacted with what, the person's own waiting reaction included; none once deleted. */
+  readonly reactions: readonly ChatReaction[];
   /** Only on the person's own messages. */
   readonly tick: ChatTick | null;
   /** The waiting or refused change behind this line, to retry or drop it. */
@@ -141,11 +145,19 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
   const held = state.messages.get(conversationId) ?? [];
   const edits = new Map<string, string>();
   const deletes = new Set<string>();
+  const reacts = new Map<string, ChatReactionEmoji | null>();
   for (const { change, refused } of state.outbox) {
     if (refused !== null) continue;
     if (change.type === 'message.edit') edits.set(change.messageId, change.body);
     if (change.type === 'message.delete') deletes.add(change.messageId);
+    if (change.type === 'message.react') reacts.set(change.messageId, change.emoji);
   }
+  const reactionsOf = (message: ChatMessage): readonly ChatReaction[] => {
+    const mine = reacts.get(message.id);
+    if (mine === undefined) return message.reactions;
+    const others = message.reactions.filter((reaction) => reaction.userId !== state.userId);
+    return mine === null ? others : [...others, { userId: state.userId, emoji: mine }];
+  };
   const quoteOf = (id: string | null, lines: ReadonlyMap<string, ChatLine>): ChatQuote | null => {
     const original = id === null ? undefined : lines.get(id);
     return original === undefined
@@ -185,6 +197,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       sentAt: message.sentAt,
       edited: !deleted && (message.editedAt !== null || edit !== undefined),
       deleted,
+      reactions: deleted ? [] : reactionsOf(message),
       tick:
         mine && message.event === null && !deleted
           ? tickOf(conversation, state.userId, message.seq)
@@ -215,6 +228,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       sentAt: change.sentAt,
       edited: false,
       deleted: false,
+      reactions: [],
       tick: refused === null ? 'waiting' : 'refused',
       changeId: change.changeId,
       refused,

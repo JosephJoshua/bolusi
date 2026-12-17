@@ -33,6 +33,7 @@ export function chatMessageStage(facts: ChatMessageFacts): ChatMessageStage {
 /** Everything a person can do with a message, in the order a menu lists it. */
 export const CHAT_MESSAGE_STEPS = [
   'retry',
+  'react',
   'reply',
   'copy',
   'edit',
@@ -70,7 +71,11 @@ export function chatMessageStep(
       return 'impossible';
     case 'deleted':
       if (!context.mine && (step === 'edit' || step === 'delete')) return 'notAllowed';
-      return step === 'edit' || step === 'reply' || step === 'history' || step === 'delete'
+      return step === 'edit' ||
+        step === 'react' ||
+        step === 'reply' ||
+        step === 'history' ||
+        step === 'delete'
         ? 'deleted'
         : 'impossible';
     case 'waiting':
@@ -79,6 +84,7 @@ export function chatMessageStep(
       return step === 'retry' || step === 'copy' || step === 'discard' ? null : 'impossible';
     case 'sent':
       switch (step) {
+        case 'react':
         case 'reply':
         case 'copy':
           return null;

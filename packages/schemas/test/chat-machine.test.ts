@@ -26,7 +26,7 @@ describe('a chat message as one machine', () => {
 
   it('leaves a voice note nothing to copy or to change', () => {
     const voice = { ...fresh, voice: true };
-    expect(chatMessageSteps('sent', voice)).toEqual(['reply', 'delete']);
+    expect(chatMessageSteps('sent', voice)).toEqual(['react', 'reply', 'delete']);
     expect(chatMessageSteps('waiting', voice)).toEqual(['discard']);
     expect(chatMessageSteps('refused', voice)).toEqual(['retry', 'discard']);
     expect(chatMessageStep('sent', 'edit', voice)).toBe('impossible');
@@ -35,9 +35,9 @@ describe('a chat message as one machine', () => {
   it('offers each stage its own steps, in menu order', () => {
     expect(chatMessageSteps('waiting', fresh)).toEqual(['copy', 'discard']);
     expect(chatMessageSteps('refused', fresh)).toEqual(['retry', 'copy', 'discard']);
-    expect(chatMessageSteps('sent', fresh)).toEqual(['reply', 'copy', 'edit', 'delete']);
+    expect(chatMessageSteps('sent', fresh)).toEqual(['react', 'reply', 'copy', 'edit', 'delete']);
     expect(chatMessageSteps('sent', { ...fresh, edited: true })).toContain('history');
-    expect(chatMessageSteps('sent', { ...fresh, mine: false })).toEqual(['reply', 'copy']);
+    expect(chatMessageSteps('sent', { ...fresh, mine: false })).toEqual(['react', 'reply', 'copy']);
     expect(chatMessageSteps('deleted', fresh)).toEqual([]);
     expect(chatMessageSteps('note', fresh)).toEqual([]);
   });

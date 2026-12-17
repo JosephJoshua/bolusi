@@ -9,6 +9,7 @@ import {
   type ChatAttachment,
   type ChatSentCard,
   type ChatChange,
+  type ChatReactionEmoji,
   type ChatSearchAsk,
   type ChatSearchResponse,
   type ChatVersionsResponse,
@@ -87,6 +88,8 @@ export interface ChatController {
   ): string;
   edit(messageId: string, body: string): void;
   remove(messageId: string): void;
+  /** The person's one reaction to a message; null takes it back. */
+  react(messageId: string, emoji: ChatReactionEmoji | null): void;
   /** The person has the conversation open and has seen everything in it. */
   markRead(conversationId: string): void;
   /** Send a refused message again as it was. */
@@ -226,6 +229,9 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     remove(messageId) {
       act((changeId) => ({ changeId, type: 'message.delete', messageId }));
+    },
+    react(messageId, emoji) {
+      act((changeId) => ({ changeId, type: 'message.react', messageId, emoji }));
     },
     markRead(conversationId) {
       const conversation = state.conversations.get(conversationId);

@@ -7,6 +7,8 @@ import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import {
   faceOf,
   lineActions,
+  lineReacts,
+  reactionCounts,
   namesOf,
   type ChatLineAction,
 } from '@bolusi/device/models/chat/rules';
@@ -34,7 +36,12 @@ import {
   useVoiceLevel,
 } from '@bolusi/modules/screen-kit';
 import { EverywhereSearch } from '@bolusi/modules/repair/screens';
-import { CHAT_BODY_MAX, type ChatCardKind, type ChatPhoto as ChatPhotoItem } from '@bolusi/schemas';
+import {
+  CHAT_BODY_MAX,
+  CHAT_REACTIONS,
+  type ChatCardKind,
+  type ChatPhoto as ChatPhotoItem,
+} from '@bolusi/schemas';
 import {
   ActionChip,
   touch,
@@ -196,6 +203,8 @@ export function ChatRoom({
   } | null>(null);
   const loadPhoto = photos?.load;
   const [picked, setPicked] = useState<MessageEntry | null>(null);
+  /** The message whose reactions are listed by who gave them. */
+  const [reacted, setReacted] = useState<MessageEntry | null>(null);
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [discarding, setDiscarding] = useState<MessageEntry | null>(null);
   const [versions, setVersions] = useState<Versions | null>(null);
@@ -309,6 +318,8 @@ export function ChatRoom({
         entry={item}
         apart={apartFrom(item, entriesRef.current[index + 1])}
         onPick={setPicked}
+        onReactions={setReacted}
+        me={state.userId}
         onAct={act}
         onJump={jump}
         found={item.kind === 'message' && item.line.id === found}
@@ -677,6 +688,41 @@ export function ChatRoom({
               </View>
             )}
           </Sheet>
+        ) : reacted !== null ? (
+          <Sheet
+            title={t('auth.chat.reaction.who')}
+            subtitle={reacted.said.replace(/\s+/g, ' ').slice(0, 80)}
+            closeLabel={t('core.action.close')}
+            onClose={() => setReacted(null)}
+            testID="chat-reacted"
+          >
+            <View style={styles.actions}>
+              {reacted.line.reactions.map((reaction) => {
+                const own = reaction.userId === state.userId;
+                return (
+                  <ListRow
+                    key={reaction.userId}
+                    primaryText={own ? t('auth.chat.you') : (names.person(reaction.userId) ?? '…')}
+                    leading={<Text style={styles.reactEmoji}>{reaction.emoji}</Text>}
+                    trailing={
+                      own ? (
+                        <TextButton
+                          label={t('auth.chat.reaction.yours')}
+                          icon="close"
+                          onPress={() => {
+                            controller.react(reacted.line.id, null);
+                            setReacted(null);
+                          }}
+                          testID="chat-reacted-own"
+                        />
+                      ) : undefined
+                    }
+                    testID="chat-reacted-row"
+                  />
+                );
+              })}
+            </View>
+          </Sheet>
         ) : picked !== null ? (
           <Sheet
             title={
@@ -687,6 +733,42 @@ export function ChatRoom({
             onClose={() => setPicked(null)}
             testID="chat-actions"
           >
+            {lineReacts(picked.line) ? (
+              <View
+                style={styles.reactPick}
+                accessibilityLabel={t('auth.chat.reaction.pick')}
+                testID="chat-react"
+              >
+                {CHAT_REACTIONS.map((emoji) => {
+                  const own = picked.line.reactions.some(
+                    (reaction) => reaction.userId === state.userId && reaction.emoji === emoji,
+                  );
+                  return (
+                    <Pressable
+                      key={emoji}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: own }}
+                      accessibilityLabel={t(
+                        own ? 'auth.chat.reaction.takeBack' : 'auth.chat.reaction.give',
+                        { emoji },
+                      )}
+                      onPress={() => {
+                        controller.react(picked.line.id, own ? null : emoji);
+                        setPicked(null);
+                      }}
+                      style={({ pressed }) => [
+                        styles.reactOne,
+                        own ? styles.reactionOwn : null,
+                        pressed ? styles.pressed : null,
+                      ]}
+                      testID={`chat-react-${CHAT_REACTIONS.indexOf(emoji)}`}
+                    >
+                      <Text style={styles.reactEmoji}>{emoji}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
             <View style={styles.actions}>
               {pickedActions.map((action) => (
                 <ListRow
@@ -809,6 +891,8 @@ const STAGED = 72;
 const Entry = memo(function Entry({
   entry,
   onPick,
+  onReactions,
+  me,
   onAct,
   onJump,
   found,
@@ -822,6 +906,9 @@ const Entry = memo(function Entry({
 }: {
   readonly entry: ChatEntry;
   readonly onPick: (entry: MessageEntry) => void;
+  /** Lists who reacted to the message. */
+  readonly onReactions: (entry: MessageEntry) => void;
+  readonly me: string;
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
   /** Brings the message a quote answers into view. */
   readonly onJump: (messageId: string) => void;
@@ -853,6 +940,7 @@ const Entry = memo(function Entry({
   const { line } = entry;
   const [foot, setFoot] = useState(0);
   const open = line.deleted ? undefined : () => onPick(entry);
+  const counts = reactionCounts(line, me);
   const playVideo = videos?.play;
   const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
   // Photos with no text: the time stands on its own row under them.
@@ -1002,6 +1090,28 @@ const Entry = memo(function Entry({
             {footNode}
           </Pressable>
         </View>
+        {counts.length === 0 ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={[
+              t('auth.chat.reaction.who'),
+              ...counts.map((one) =>
+                t('auth.chat.reaction.count', { emoji: one.emoji, count: one.count }),
+              ),
+            ].join(', ')}
+            onPress={() => onReactions(entry)}
+            style={[styles.reactions, line.mine ? styles.reactionsMine : null]}
+            testID="chat-reactions"
+          >
+            {counts.map((one) => (
+              <View key={one.emoji} style={[styles.reaction, one.mine ? styles.reactionOwn : null]}>
+                <Text style={[styles.reactionText, one.mine ? styles.reactionTextOwn : null]}>
+                  {one.count > 1 ? `${one.emoji} ${one.count}` : one.emoji}
+                </Text>
+              </View>
+            ))}
+          </Pressable>
+        )}
         {line.tick === 'refused' ? (
           <View style={styles.refusedBlock} testID="chat-refused">
             <Text style={styles.refusedTitle}>{t('auth.chat.tick.refused')}</Text>
@@ -1156,6 +1266,43 @@ const styles = StyleSheet.create({
   targetTitle: { ...type.caption, fontWeight: '600', color: color.primary },
   targetText: { ...type.bodySm, color: color.textMuted },
   actions: { marginHorizontal: -space.lg },
+  reactPick: { flexDirection: 'row', justifyContent: 'space-between', paddingBottom: space.sm },
+  reactOne: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: color.surfaceAlt,
+    borderWidth: 2,
+    borderColor: color.surfaceAlt,
+  },
+  reactEmoji: { ...type.title },
+  // Under the bubble, on its side and from its edge.
+  reactions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.xs,
+    alignItems: 'flex-start',
+    marginTop: space.xs,
+    alignSelf: 'flex-start',
+    // The whole row is one thing to press: as tall and wide as a finger needs.
+    minHeight: touch.min,
+    minWidth: touch.min,
+  },
+  reactionsMine: { alignSelf: 'flex-end' },
+  reaction: {
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs / 2,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  },
+  reactionOwn: { borderColor: color.primary, backgroundColor: color.infoBg },
+  reactionText: { ...type.bodySm, color: color.text },
+  // The person's own is also said by weight, not by colour alone.
+  reactionTextOwn: { fontWeight: '700', color: color.primary },
   sheetNote: { ...type.body, color: color.textMuted },
   versions: { gap: space.md },
   version: { gap: space.xs / 2 },

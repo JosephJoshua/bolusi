@@ -5,6 +5,8 @@ import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import {
   faceOf,
   lineActions,
+  lineReacts,
+  reactionCounts,
   namesOf,
   titleMatches,
   type ChatFace,
@@ -49,7 +51,9 @@ import {
 import { EverywhereDialog } from '@bolusi/modules/repair/desktop';
 import {
   CHAT_BODY_MAX,
+  CHAT_REACTIONS,
   type ChatCardKind,
+  type ChatReactionEmoji,
   type ChatSearchAsk,
   type ChatSearchKind,
   type ChatPhoto as ChatAttachment,
@@ -67,6 +71,7 @@ import {
   Spinner,
   StatePanel,
   ToggleChip,
+  Tooltip,
   VoiceBar,
   type MenuItem,
 } from '@bolusi/ui-web';
@@ -96,6 +101,7 @@ import {
   Video,
   WifiOff,
   SearchX,
+  SmilePlus,
   ClipboardList,
   X,
   type LucideIcon,
@@ -939,6 +945,11 @@ function Room({
                 marked={entry.line.id === marked}
                 actions={lineActions(entry.line, now)}
                 onAct={run}
+                me={state.userId}
+                nameOf={(userId) =>
+                  userId === state.userId ? t('auth.chat.you') : (names.person(userId) ?? '…')
+                }
+                onReact={controller.react}
                 loadPhoto={loadPhoto}
                 voices={voices}
                 videos={videos}
@@ -1030,6 +1041,9 @@ function Bubble({
   videos,
   files,
   cards,
+  me,
+  nameOf,
+  onReact,
 }: {
   readonly entry: MessageEntry;
   /** Just found by the search: ringed for a moment. */
@@ -1042,8 +1056,15 @@ function Bubble({
   readonly videos: StaffChatVideos | undefined;
   readonly files: StaffChatFiles | undefined;
   readonly cards: StaffChatCards | undefined;
+  readonly me: string;
+  /** A person's name as this reader sees it: "Anda" for themselves. */
+  readonly nameOf: (userId: string) => string;
+  readonly onReact: (messageId: string, emoji: ChatReactionEmoji | null) => void;
 }): React.JSX.Element {
   const { line } = entry;
+  const [reacting, setReacting] = useState(false);
+  const counts = reactionCounts(line, me);
+  const own = line.reactions.find((reaction) => reaction.userId === me)?.emoji ?? null;
   const hasVoice = line.voice !== null && voices !== undefined;
   const playVideo = videos?.play;
   const hasVideo = line.video !== null && playVideo !== undefined;
@@ -1154,6 +1175,17 @@ function Bubble({
             </span>
           </span>
         </div>
+        {lineReacts(line) ? (
+          <IconButton
+            icon={SmilePlus}
+            label={t('auth.chat.reaction.pick')}
+            size="sm"
+            className="shrink-0"
+            aria-expanded={reacting}
+            onClick={() => setReacting((was) => !was)}
+            data-testid={`${TEST_ID}.react`}
+          />
+        ) : null}
         {items.length === 0 ? null : (
           <Menu
             align={line.mine ? 'end' : 'start'}
@@ -1171,6 +1203,68 @@ function Bubble({
           />
         )}
       </div>
+      {reacting ? (
+        <div
+          className="mb-1 flex gap-0.5 rounded-full border border-border bg-surface p-1 shadow-md"
+          role="group"
+          aria-label={t('auth.chat.reaction.pick')}
+          data-testid={`${TEST_ID}.reactPick`}
+        >
+          {CHAT_REACTIONS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              aria-pressed={own === emoji}
+              aria-label={t(
+                own === emoji ? 'auth.chat.reaction.takeBack' : 'auth.chat.reaction.give',
+                { emoji },
+              )}
+              onClick={() => {
+                onReact(line.id, own === emoji ? null : emoji);
+                setReacting(false);
+              }}
+              className={clsx(
+                'flex size-9 cursor-pointer items-center justify-center rounded-full text-title transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary',
+                own === emoji && 'bg-info-bg',
+              )}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {counts.length === 0 ? null : (
+        <div className="flex flex-wrap gap-1" data-testid={`${TEST_ID}.reactions`}>
+          {counts.map((one) => (
+            <Tooltip
+              key={one.emoji}
+              side="top"
+              label={line.reactions
+                .filter((reaction) => reaction.emoji === one.emoji)
+                .map((reaction) => nameOf(reaction.userId))
+                .join(', ')}
+            >
+              <button
+                type="button"
+                aria-pressed={one.mine}
+                aria-label={t(
+                  one.mine ? 'auth.chat.reaction.takeBack' : 'auth.chat.reaction.give',
+                  { emoji: one.emoji },
+                )}
+                onClick={() => onReact(line.id, one.mine ? null : one.emoji)}
+                className={clsx(
+                  'flex h-8 cursor-pointer items-center rounded-full border px-2.5 text-body text-text transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+                  one.mine
+                    ? 'border-primary bg-info-bg font-bold text-primary'
+                    : 'border-border bg-surface hover:bg-surface-alt',
+                )}
+              >
+                {one.count > 1 ? `${one.emoji} ${String(one.count)}` : one.emoji}
+              </button>
+            </Tooltip>
+          ))}
+        </div>
+      )}
       {entry.refusal === null ? null : (
         <div
           className="flex flex-wrap items-center justify-end gap-x-2"
