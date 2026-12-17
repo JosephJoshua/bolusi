@@ -15,6 +15,8 @@
 // Process scaffold (tsx loader, shutdown lifecycle, failure reporting) is shared with
 // `harness-chaos-server.mjs` — see `harness-server-entry.mjs`, which also documents why these imports
 // are relative `dist/` paths rather than `@bolusi/harness`.
+import { createECDH } from 'node:crypto';
+
 import { installShutdownHandlers, registerTsLoader, runEntry } from './harness-server-entry.mjs';
 
 import {
@@ -63,11 +65,16 @@ async function main() {
   // With the tenant's system key, as production runs: the server writes its own records after a
   // push (an arrival priced at harga kirim, a delivery at its bill's price, a closed charge).
   const systemSecrets = new Map();
+  // `--web-push`: a VAPID public key, so the web app's browsers may turn notifications on.
+  const webPushPublicKey = process.argv.includes('--web-push')
+    ? createECDH('prime256v1').generateKeys().toString('base64url')
+    : undefined;
   running = await startHarnessServer({
     productionAuth: true,
     wallClock: true,
     port,
     systemKeyStore: systemSignerKeyStore(systemSecrets),
+    ...(webPushPublicKey === undefined ? {} : { webPushPublicKey }),
   });
 
   const credentials = await provisionLaneOwner(running.server, (tenantId, seed) =>

@@ -1,7 +1,7 @@
 // The back office in a browser tab, against a real server: the owner signs in and the browser is
 // theirs, then a PIN opens Beranda; after a reload the tab opens its own data again without signing
 // in; a second tab says the first one holds the data; "Keluar" ends the browser's registration and
-// erases it.
+// erases it. A browser with no private storage says so.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import { startLane, type Lane, type RunningLane } from './lane.js';
@@ -102,4 +102,23 @@ test('Keluar ends the browser’s registration and erases it', async () => {
   // Signed in again from the start: the old registration is over and nothing was kept.
   await signIn(page);
   await context.close();
+});
+
+test('a browser that keeps no private storage says so instead of opening forever', async ({
+  browser,
+}) => {
+  // A private window or an old browser: the core's worker finds no OPFS. The app's service worker
+  // stays off so the worker's file is fetched where the test can change it.
+  const bare = await browser.newContext({ serviceWorkers: 'block' });
+  await bare.route(/\/assets\/worker-[^/]*\.js$/, async (route) => {
+    const response = await route.fetch();
+    const body = `delete StorageManager.prototype.getDirectory;\n${await response.text()}`;
+    await route.fulfill({ response, body });
+  });
+  const tab = await bare.newPage();
+  await tab.goto(appUrl);
+  await expect(tab.getByTestId('boot.noStorage')).toBeVisible({ timeout: 30_000 });
+  await expect(tab.getByText('Browser ini tidak dapat menyimpan data Bolusi')).toBeVisible();
+  await shot(tab, '6-no-storage');
+  await bare.close();
 });

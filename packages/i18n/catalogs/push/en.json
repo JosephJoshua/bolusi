@@ -23,10 +23,18 @@
     "title": "Part arrived",
     "body": "The part for your repair has arrived. Tap to view."
   },
+  "price": {
+    "title": "Customer answered a price change",
+    "body": "A customer answered a price change on a servisan. Tap to view."
+  },
   "permission": {
     "title": "Turn on notifications?",
     "message": "So you know when something needs a look, even when the app is closed.",
     "allow": "Turn on",
     "later": "Not now"
+  },
+  "reorder": {
+    "title": "Parts to order",
+    "body": "Some parts will run out before a new order arrives. Tap to see what to order."
   }
 }

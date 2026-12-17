@@ -398,8 +398,12 @@ WhatsApp message and a person presses send. All of it works offline.
 - **After pickup, only a review ask:** a store can ask customers for a review a
   few days after pickup, with a check that the phone works. Off until the owner
   sets the review link. Each customer is asked once, and an ask not sent within
-  two weeks of falling due is dropped ("Minta ulasan"). No "warranty ends soon"
-  message.
+  two weeks of falling due is dropped ("Minta ulasan").
+- **Follow-ups after pickup (2026-12-16):** Pelanggan's "Perlu dihubungi" lists
+  repaired phones whose warranty ends within 3 days, and phones that went home
+  3 months ago ("how is the phone"). Each is sent once per servisan from the
+  same tap-to-WhatsApp, and a follow-up not sent within two weeks drops off.
+  Warranty claims are never followed up.
 - **Past repairs:** each servisan lists the customer's other servisan in the
   store (when, phone, number, status, complaint and amount), each a tap away.
   Full customer records wait for the customer module.
@@ -613,6 +617,10 @@ Agreed with the owner, as the first part of parts, purchasing and stock.
   part never changes the price.
 - **Offline first:** two phones may take the last part; stock goes below zero
   and the owner sees it under "Stok minus" instead of the repair being blocked.
+  Pieces taken below zero cost the average then; when priced stock comes in, the
+  difference to its price counts in Untung rugi as "Selisih harga beli". So does
+  the difference when a bill prices parts that already left on a Kiriman or a
+  supplier return: those keep the cost they left at.
   A count is the shelf at the moment it was made (by the phone's clock): a take
   made after it still comes off when it syncs, one made before is already in the
   count, and of two counts the later one stands.
@@ -712,8 +720,10 @@ Designed so a later warehouse is just another place stock moves between.
   The server checks every step, including that the other store is one of the
   business's.
 - **Buy price from the bill:** an order's open bills price its deliveries: the
-  nota's price plus the part's share of the ongkir, spread by value (by pieces
-  when every part is free), weighted across several bills. Recording, editing or
+  nota's price plus the part's share of the ongkir less the nota's discount
+  ("Diskon nota", never more than the parts come to), spread by value (by pieces
+  when every part is free), weighted across several bills. The first bill of an
+  order starts with the ongkir and discount AI read off its nota photos. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
   price. A price typed at a delivery stands until a bill for it changes. A
   delivery counted in after its bill (by a Kasir, whose phone holds no bills)
@@ -787,7 +797,7 @@ Agreed with the owner on 2026-12-09.
   server refuses a day before it was sent). Both stores see it. A Kiriman still
   on its way after that day reads "Terlambat N hari" on both sides and is listed
   under "Kiriman terlambat" in Perlu dicek; parts on their way count against
-  Hampir habis at the receiving store.
+  Perlu dipesan at the receiving store.
 - **Built (Bayar ke Gudang):** each store's Tagihan in Belanja shows what it
   owes each Gudang: Kiriman arrivals at harga kirim, less parts it sent back
   to the Gudang (a Kiriman to it, at the cost frozen as they left, "Dikirim
@@ -802,17 +812,17 @@ Agreed with the owner on 2026-12-09.
   a drawer stays in Kas. The server refuses either in the other book. Owners
   still see these payments in Kas history and the account's money out.
 - **Built (Permintaan barang):** under Kiriman, a store asks the Gudang or
-  another store for parts ("Minta barang"), filled by hand or from Hampir habis
-  (up to each minimum, counting what is on its way). The store asked sends it as
+  another store for parts ("Minta barang"), filled by hand or from Perlu dipesan
+  (what it says to order, counting what is on its way). The store asked sends it as
   a Kiriman, from what it has (partly, if need be), or declines with a reason;
   the store that asked may withdraw it while it waits. Nothing moves until it is
   sent. The first answer stands; the server refuses a send that does not match
   its request.
-- **Built (Pesan dari Hampir habis):** in Belanja, the parts running low become
-  one order draft per supplier each was last ordered from (a placed order, a
-  supplier still on the list), each up to its minimum less what suppliers are
-  already sending, drafts included. Parts never ordered are listed apart to add
-  by hand. Nothing goes to a supplier until a draft is sent.
+- **Built (Buat pesanan dari Perlu dipesan):** in Belanja, or "Pesan semua" on
+  Perlu dipesan, the parts to order become one order draft per supplier (added to
+  a draft already started) and one Permintaan barang per store they come from,
+  each at what Perlu dipesan says. Parts with no source yet are listed apart to
+  add by hand. Nothing goes to a supplier until a draft is sent.
 - **Built (barcode labels):** at a Gudang, and at a store (Joseph 2026-12-11), from the counter PC, on one
   40×30 mm thermal label printer that takes TSPL (we chose the Xprinter
   XP-365B, USB, 203 dpi). "Cetak label" on Barang, on ticked parts and on a
@@ -1003,9 +1013,16 @@ with BPJS and PPh 21 comes later and builds on these records.
   recorded on another store's servisan to break or hijack the link.
 - The page (`<site>/c/<code>`, served by our server from `apps/web`) shows the
   status and its history, the phone model, Total, paid and Sisa, price changes
-  waiting for the customer's yes (read only; they answer the store on WhatsApp),
-  the warranty (its end date after pickup) and the store's name, address and
+  waiting for the customer's yes, the warranty (its end date after pickup) and the store's name, address and
   contact. No photos, customer details, notes or staff names.
+- The customer agrees to or declines a price rise on the page (Joseph
+  2026-12-16): "Setuju" / "Tidak setuju", asked once more, shown with the new
+  total. Whoever holds the link may answer, as the slip is the credential. The
+  server records it as the store would, signed by the business's system device
+  and judged by the change's own rule; the servisan's history names the
+  customer, and whoever asked for the change and the technician get a push.
+  Only a rise on an open servisan that is no warranty claim is answered there; a
+  lower price or a claim's charge stays the store's call and is shown apart.
 - The page closes 30 days after the longest warranty ends (or 30 days after
   pickup when there is none). Lookups are rate limited per IP and never indexed.
 - Slips: dot-matrix strikes both sheets, so the QR is on every copy. It sits at
@@ -1182,6 +1199,14 @@ checked by the server, and the whole sale works offline.
   customer's category (Reseller) is not applied. Stock, returns (pro-rata) and reports see
   only the items; each paket shows as its own line on the cart, struk, Faktur and Riwayat.
   The server checks each paket as it stood at the sale, its items and its saving.
+- **Penawaran and Pesanan (Joseph 2026-12-16):** a cart for a named customer may be saved as
+  a penawaran instead of sold ("Simpan penawaran"), its prices and discount holding until a
+  picked day (3, 7, 14 or 30 days; the server allows up to 90). It prints or goes by WhatsApp.
+  Jual's "Pesanan" section lists them; "Jadikan penjualan" puts one in the cart at its prices.
+  A penawaran never changes (a new price means withdrawing it and writing another), is sold
+  once, and holds no stock. Past its day, withdrawn or already sold, the cart is at the list
+  again. Discounts below the customer's prices follow the discount rules, checked on the
+  server. Reseller order links (Joseph yes 2026-12-16) also land in Pesanan.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
@@ -1241,9 +1266,24 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   days (a store setting, 3 by default); those waiting for a part are counted apart.
   The owner sets it under Batas waktu; the board lists late work under Terlambat (for
   everyone, with its count on the tab), and a late row says how many days it has been in.
-- Running low means below a part's minimum stock. Bolusi suggests each minimum from the
-  last 30 days of use (about a week's worth); the owner can change any of them, or put one
-  back on the suggestion, from the part's page. Stok has a "Hampir habis" list of these parts.
+- Smart reordering (Joseph 2026-12-16): per part per store Bolusi counts "Pesan saat sisa" =
+  daily use × (arrival days + safety days), and the amount to order fills stock up to the
+  next order too ("Pesan tiap", a store setting, 14 days by default), less what is coming,
+  asked for or drafted, in whole packs. Daily use is the last 60 days, skipping days with
+  nothing on the shelf; no seasons. Arrival days are learned per supplier and per store a
+  part comes from (the middle of past supplies, the slowest above it as safety, 14 days
+  until one arrives); the owner may set them. The source is the part's last supplier or
+  store asked, and the owner may pin one. The owner's own "Pesan saat sisa" wins; 0 is
+  "Jangan dipesan lagi". Stok's "Perlu dipesan" lists the parts below it, what runs out
+  first on top, each as "Pesan 12 · Cukup 4 hari lagi". At a Gudang, use counts what it
+  sends to stores. Tanya AI and Beranda read the same numbers. The owner changes a part's
+  number, its source, that source's arrival days and the store's "Pesan tiap" in the part's
+  "Pemesanan". From 08:00 WIT each day, whoever buys for a store (Belanja sparepart) gets a
+  push when one of its parts will run out before a new order could arrive; each part is told
+  once while it stays at risk. The push names no part; a tap opens Perlu dipesan.
+  Owners also get two Stok views: "Lama tidak keluar" (on the shelf, nothing moved for 90
+  days, the same list Tanya AI reads) and "Tidak dipesan lagi"; ticked parts become
+  "Jangan dipesan lagi" or "Pesan lagi" in one step, with Batalkan.
 - A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
   and supplier debt stay owner-only.
 - Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.
@@ -1311,6 +1351,12 @@ Agreed with the owner on 2026-12-10.
   "Lihat absensi", owner decision 2026-12-11): the month's late tally per person, each
   day's in and out with notes, and each clock's photo and distance. Far clocks in Perlu
   dicek follow the same switch. Nothing is deducted from pay automatically.
+- **Leave (owner decision 2026-12-16):** whoever keeps Absensi records a person's Cuti, Izin,
+  Sakit or Libur from a day for 1 to 31 days, with an optional note, and can take it away; never
+  their own. A day the store was open (someone clocked there), that is over, on which someone who
+  had already started clocking at the store neither clocked nor had leave counts as "Tidak masuk".
+  Absensi's "Rekap bulan ini" shows each person's late days, missing days and leave days; the list
+  has a "Tidak masuk" filter, and the Excel file says it per day. No pay is cut for either.
 
 ## Laporan and Pembukuan (2026-12-09)
 
@@ -1380,6 +1426,73 @@ of each entry is the opening balance (equity).
   (else the row is sent back). A row already in Bolusi is not entered twice.
 - An entry is cancelled with a reason while nothing has been paid or spent on it.
 
+## Supplier warranty claims and Titip jual (2026-12-16)
+
+Agreed with the owner 2026-12-16 ("yes to all"). Claims build on Rusak and "Retur ke supplier"
+above; they are not a second system.
+
+- **Supplier warranty days:** each supplier has a default ("garansi 7 hari") and a part may have
+  its own days, which win. A part's warranty runs from its last delivery from that supplier at the
+  store before it went to Rusak (average costing keeps no batches).
+- **Why a part broke:** whenever parts go to Rusak (set aside by whoever counts, a technician's
+  put-back, a sale's Klaim garansi or a customer return) staff choose "Cacat dari supplier" or
+  "Rusak di toko"; a stok opname correction of Rusak carries no cause and is never claimable. Only
+  supplier faults can be claimed; store damage stays a store loss and shows in Perlu dicek as every
+  move into Rusak already does. Technicians are never charged automatically.
+- **Siap diklaim:** claimable Rusak parts grouped by supplier, each with its deadline and proof
+  (the servisan or sale it came from, the note or photo). One tap makes the return and a WhatsApp
+  text for the supplier. A claim that runs out within 2 days shows in Perlu dicek.
+- **While it is away:** a return keeps its courier and resi, added when sent or later, and may pay
+  its shipping from a drawer (Kas shows it as "Ongkir retur"). A return the supplier has not
+  answered 14 days after it left shows in Perlu dicek.
+- **Who:** whoever buys parts ("Belanja sparepart") may send a claim; settling it stays with
+  returns, and credit with whoever records bills.
+
+**Titip jual** (consignment): goods a supplier leaves at the store, paid only when they are gone.
+
+- An item is either the business's own or one supplier's Titip jual, never both; the same goods
+  bought outright are a second item. The owner sets a fixed payout per piece ("harga setor");
+  the store sets its own selling price. A new payout counts from then on.
+- Sold, used or written off like any item and counted in stock opname. Every piece that leaves
+  the business other than back to its supplier adds its payout to what is owed that supplier; a
+  customer return takes it off. Pieces missing at a count are owed like a sale.
+- Paid through the existing "Bayar supplier"; the supplier gets a WhatsApp statement of what sold,
+  what is left and what is owed. Unsold pieces may be taken back by the supplier at no cost.
+- Not the business's asset in Neraca; its cost reaches Laba rugi only as it sells, at the payout.
+
+As built:
+
+- **Nothing owed is stored.** What a supplier is owed is read from the stock movements and the
+  lines Laba rugi counts, so the two cannot drift.
+- **Whose goods a piece was is the server's order, not a phone's clock.** After each push the
+  server records for every movement of an item that ever was Titip jual whose goods it was then
+  (`inventory.stock_owned`, written only by the server). Time only picks the harga setor (a
+  supplier's first one when the movement reads as earlier). A harga setor dated at or before the
+  item's latest terms, or before a movement the server has not judged, is refused. A movement a
+  phone has not sent yet reads by the terms at its time until the server answers. Counts still
+  take their change from the order of device times, like all stock.
+- **A piece that comes back** (cancelled sale, return, put-back) takes off what the piece it
+  reverses put on: that supplier and that harga setor, first out first back, whatever the payout
+  or the supplier is now. A count that finds more only cancels what earlier counts put on, never
+  below nothing: extra pieces come in with "Terima titip jual", not as credit.
+- **Titip jual money is separate from bills.** Only money paid through "Bayar titip jual" (a tag
+  on the payment) pays Titip jual; other money pays bills and bill credit as before, so a bill
+  that reads paid stays paid. Paid beyond what is owed waits for the next pieces ("Lebih bayar").
+  The supplier page's bill total is titled "Tagihan belum dibayar".
+- **Who:** only the owner sets the supplier and the harga setor (`inventory.set_consignment`, with
+  the approval PIN). Whoever receives deliveries counts Titip jual in ("Terima titip jual")
+  and hands it back ("Ambil kembali"). Amounts show only to whoever reads both costs and bills;
+  a device whose people do not read costs holds no harga setor.
+- **Switching** an item between the store's own and Titip jual, or to another supplier, is refused
+  while any store holds a piece (shelf, Rusak or on a Kiriman). The server decides: a device sees
+  only its own store. Titip jual items cannot go on an order, a bill, a priced receipt or a supplier
+  return; a mistaken receipt is undone with "Ambil kembali".
+- **Kirim laporan** counts from the last payment for Titip jual, from the start, or from a typed
+  date (dd/mm/yyyy; the app has no date picker). When the period's total differs from what is
+  owed it says "Sisa sebelumnya" or "Sudah dibayar"; nothing left reads "Lunas".
+- **Barang** filters by "Pemilik" (Milik toko, Titip jual). A Titip jual item shows no buying
+  unit; ownership decisions go through `inventory/ownership-machine.ts`.
+
 ## Blocking a lost device (2026-11-25)
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last
@@ -1416,6 +1529,49 @@ with the stores' habit of wrapping the phone in its slip and kept the slip.
   clock. The server checks only that it names this store's servisan, each once; a
   phone handed over on another device meanwhile simply leaves the list.
 
+## Internal chat (2026-12-16)
+
+Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
+
+- **Who talks:** every store has its own conversation for the people who work there
+  now, with nobody creating or maintaining it. Any two people can chat one to one,
+  across stores. Anyone can create a group and add people; only its admin renames
+  it or removes someone, and when the admin leaves the longest-standing member
+  takes over. Outsiders (a supplier, a courier) are people who can only chat:
+  added by an owner or Manajer, they see only the conversations they were added to.
+- **One device, both jobs:** a person's own phone carries their normal work and
+  their chats. On a shared store device a person's chats open after their PIN, and
+  the server takes a message only from a person it has proven itself.
+- **Owners read everything,** one-to-one chats included, and the app says so.
+- **Nothing is lost:** a message can be edited for 15 minutes and deleted by its
+  author. An edit shows "Diedit" and keeps every earlier text; a delete shows
+  "Pesan dihapus" and the server keeps the original for the owner. Messages are
+  kept forever.
+- **What can be sent:** text, voice notes (plain audio, no AI), photos, short
+  videos, PDF files, and any record as a card (servisan, barang, pelanggan,
+  penjualan, tagihan, kiriman). A card shows each reader only what their role may
+  see. No calls, no polls.
+- **Work on top:** an announcement lists who has read it ("Sudah dibaca", small and
+  inline), and any message can become a task for someone.
+- **Offline:** messages written offline wait with a clear mark and send on their
+  own. Each conversation shows sent and read ticks, replies to a message, reactions,
+  mentions, mute and search, the same on phone, PC and web.
+
+Chat is not written as signed operations: a conversation is read by its members
+rather than by a permission, and its history is paged instead of held whole on
+every device. The server keeps the conversations (`apps/server/src/chat`) and a
+device keeps a cache and an outbox.
+
+A card carries only which record it is, and a person sends only a record they may
+read. Every reader sees its number or name, written by the server. The rest (the
+customer, the status, the stock) comes from the reader's own device, by the reads
+their role already uses there, so someone at another store or without the
+permission sees the name alone. A card opens its record where the reader may open it.
+
+A photo sent in a chat rides the media upload like every other photo, and the
+server lets a person open it only while they may read its message: a member of the
+conversation, the message not deleted, the file uploaded by the device that sent it.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on
@@ -1437,11 +1593,11 @@ phase/task workflow is retired.
 ## Deferred and excluded scope
 
 Agent mode is deferred to V2; e-Faktur/PPN remain separate later scope decisions
-(payroll extras are agreed above). Attendance, wholesale delivery, continuous GPS, chat, full
+(payroll extras are agreed above). Attendance, wholesale delivery, continuous GPS, full
 reporting, and desktop also remain later scope discussions.
 Their ideas and milestone context are retained in [product direction](product-direction.md).
 
-Vouchers/store credit/loyalty points, voice input/messages, delivery of repaired
+Vouchers/store credit/loyalty points, voice input, delivery of repaired
 phones, facial recognition/behavioral analysis and custom BI/query builders remain
 explicitly excluded unless the owner revisits them. They are not simply queued
 for the next release. Android/iOS parity remains part of the direction.

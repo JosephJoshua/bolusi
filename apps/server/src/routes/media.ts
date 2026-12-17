@@ -10,7 +10,13 @@
 // chunk-PUT rate limit 600/min/device, others 120/min/device.
 import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { isVideoMime, MEDIA_READ_HEADER, PERSON_SESSION_HEADER } from '@bolusi/schemas';
+import {
+  isAudioMime,
+  isDocumentMime,
+  isVideoMime,
+  MEDIA_READ_HEADER,
+  PERSON_SESSION_HEADER,
+} from '@bolusi/schemas';
 
 import { personOfSession, worksAt } from '../auth/person-sessions.js';
 import { requireDevice } from '../auth/principal.js';
@@ -21,12 +27,16 @@ import { assembleChunks, isAllowedMime, magicBytesMatch } from '../media/assembl
 import { mediaStorageKey, streamToBytes, type BlobStore } from '../media/blob-store.js';
 import { MEDIA_CHUNK_RATE_PER_MINUTE, mediaBlobStore } from '../media/config.js';
 import { renderMediaError } from '../media/errors.js';
+import { chatMediaReadable } from '../chat/service.js';
 import { mayReadMedia } from '../media/reads.js';
 import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from '../sync/read-set.js';
 import { sweepAbandonedUploads } from '../media/sweep.js';
 import {
+  DEVICE_DAILY_UPLOAD_BYTES,
   MEDIA_CHUNK_SIZE,
   MEDIA_MAX_SIZE_BYTES,
+  AUDIO_MAX_SIZE_BYTES,
+  DOCUMENT_MAX_SIZE_BYTES,
   VIDEO_MAX_SIZE_BYTES,
   zMediaChunkParam,
   zMediaIdParam,
@@ -36,6 +46,8 @@ import {
 import { enforceBucket, type RateLimitStore } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { createWithTenant } from '../tenant.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Init/complete-body byte cap (api/03-media §7). Small JSON envelope — a large one is a bug. */
 const MEDIA_JSON_BODY_LIMIT = 16 * 1024; // 16 KiB
@@ -185,6 +197,70 @@ export function createMediaRouter(deps: ServerDeps) {
     return personalDeviceReadSet(db, device.tenantId, person, storeId, deps.readScope);
   };
 
+  type Db = Parameters<Parameters<typeof withTenant>[1]>[0];
+  type ReadMedia = {
+    readonly id: string;
+    readonly deviceId: string;
+    readonly storeId: string | null;
+  };
+
+  /**
+   * Whether a change that names the item lets it be read here (media/reads.ts): `device` when the
+   * device itself may keep it, `person` when only the signed-in person's session opened it.
+   */
+  const readByChange = async (
+    db: Db,
+    device: DevicePrincipal,
+    token: string | undefined,
+    media: ReadMedia,
+  ): Promise<'device' | 'person' | null> => {
+    // Another store's photo only for a person visiting it, as they read it there; it is the
+    // person's read, not the device's.
+    if (media.storeId !== null && media.storeId !== device.storeId) {
+      const visitReads = await visitorReadSet(db, device, token, media.storeId);
+      if (visitReads.length === 0) return null;
+      const may = await mayReadMedia(db, deps.readScope, media, { ...device, readSet: visitReads });
+      return may ? 'person' : null;
+    }
+    const reads = await readerReadSet(db, device, token);
+    if (await mayReadMedia(db, deps.readScope, media, { ...device, readSet: reads.held })) {
+      return 'device';
+    }
+    if (reads.extra.length === 0) return null;
+    const readSet = [...reads.held, ...reads.extra];
+    return (await mayReadMedia(db, deps.readScope, media, { ...device, readSet }))
+      ? 'person'
+      : null;
+  };
+
+  /**
+   * Whether the item was sent in a chat the person here may read (chat/service.ts). The person is
+   * whoever the request proves: the owner of a phone that is one person's, which may keep the
+   * file, or the one signed in on a shared device, which may not.
+   */
+  const readInChat = async (
+    db: Db,
+    device: DevicePrincipal,
+    token: string | undefined,
+    media: ReadMedia,
+  ): Promise<'device' | 'person' | null> => {
+    const row = await db
+      .selectFrom('devices')
+      .select('personalUserId')
+      .where('id', '=', device.deviceId)
+      .executeTakeFirst();
+    if (row === undefined) return null;
+    const session =
+      row.personalUserId === null && token !== undefined
+        ? await personOfSession(db, { token, device, now: deps.now() })
+        : null;
+    const userId = row.personalUserId ?? session;
+    if (userId === null) return null;
+    const actor = { tenantId: device.tenantId, userId, deviceId: device.deviceId };
+    if (!(await chatMediaReadable(db, actor, media))) return null;
+    return row.personalUserId === null ? 'person' : 'device';
+  };
+
   /** Server-authoritative received chunk indexes, ascending (api/03-media §3.3). */
   const receivedChunks = (
     db: Parameters<Parameters<typeof withTenant>[1]>[0],
@@ -220,10 +296,23 @@ export function createMediaRouter(deps: ServerDeps) {
 
           // Media-code semantic checks (NOT VALIDATION_FAILED): allowlist + size cap (api/03 §3.1).
           if (!isAllowedMime(body.mime)) return renderMediaError(c, 'MIME_UNSUPPORTED');
-          // A clip is only ever a `video` item, and a `video` item only ever a clip.
+          // A clip is only ever a `video` item, a voice note an `audio` item and a PDF a `document`
+          // item, and none of those types holds anything else.
           const video = isVideoMime(body.mime);
+          const audio = isAudioMime(body.mime);
           if (video !== (body.type === 'video')) return renderMediaError(c, 'MIME_UNSUPPORTED');
-          const cap = video ? VIDEO_MAX_SIZE_BYTES : MEDIA_MAX_SIZE_BYTES;
+          if (audio !== (body.type === 'audio')) return renderMediaError(c, 'MIME_UNSUPPORTED');
+          const document = isDocumentMime(body.mime);
+          if (document !== (body.type === 'document')) {
+            return renderMediaError(c, 'MIME_UNSUPPORTED');
+          }
+          const cap = video
+            ? VIDEO_MAX_SIZE_BYTES
+            : audio
+              ? AUDIO_MAX_SIZE_BYTES
+              : document
+                ? DOCUMENT_MAX_SIZE_BYTES
+                : MEDIA_MAX_SIZE_BYTES;
           if (body.sizeBytes > cap) return renderMediaError(c, 'MEDIA_TOO_LARGE');
 
           // Clear this tenant's abandoned uploads in a transaction of its own, so neither side's
@@ -304,6 +393,24 @@ export function createMediaRouter(deps: ServerDeps) {
               });
             }
 
+            // The device's day of uploads, finished or not, stays within its budget.
+            const now = deps.now();
+            const started = await db
+              .selectFrom('media')
+              .select((eb) => [
+                eb.fn.coalesce(eb.fn.sum<string>('byteSize'), eb.val('0')).as('bytes'),
+                eb.fn.min('createdAt').as('first'),
+              ])
+              .where('deviceId', '=', device.deviceId)
+              .where('createdAt', '>', String(now - DAY_MS))
+              .executeTakeFirstOrThrow();
+            if (Number(started.bytes) + body.sizeBytes > DEVICE_DAILY_UPLOAD_BYTES) {
+              const freesAt = Number(started.first ?? now) + DAY_MS;
+              throw new ApiError('RATE_LIMITED', {
+                retryAfterSeconds: Math.max(1, Math.ceil((freesAt - now) / 1000)),
+              });
+            }
+
             const totalChunks = Math.ceil(body.sizeBytes / MEDIA_CHUNK_SIZE);
             // `media`'s uniqueness is `(tenant_id, id)` (10-db §8; migration 0011, task 170 / D23 §2),
             // NOT global `id`. So an id another tenant already holds simply does NOT exist in this
@@ -337,7 +444,7 @@ export function createMediaRouter(deps: ServerDeps) {
                 chunksTotal: totalChunks,
                 storageKey: null,
                 status: 'receiving',
-                createdAt: deps.now(),
+                createdAt: now,
               })
               .onConflict((oc) => oc.columns(['tenantId', 'id']).doNothing())
               .executeTakeFirst();
@@ -528,6 +635,8 @@ export function createMediaRouter(deps: ServerDeps) {
             case 'ok':
               // A store cost's nota may be the photo that just arrived (ai/cost-nota-check.ts).
               deps.costNotaCheck?.(device.tenantId);
+              // Or a handover's photo (ai/handover-photo-check.ts).
+              deps.handoverPhotoCheck?.(device.tenantId);
               return c.json({ status: 'complete' as const });
             case 'already':
               return c.json({ status: 'complete' as const });
@@ -563,28 +672,10 @@ export function createMediaRouter(deps: ServerDeps) {
             return null;
           }
           const token = c.req.header(PERSON_SESSION_HEADER);
-          // Another store's photo only for a person visiting it, as they read it there; it is the
-          // person's read, not the device's.
-          if (media.storeId !== null && media.storeId !== device.storeId) {
-            const visitReads = await visitorReadSet(db, device, token, media.storeId);
-            if (visitReads.length === 0) return null;
-            if (
-              !(await mayReadMedia(db, deps.readScope, media, { ...device, readSet: visitReads }))
-            ) {
-              return null;
-            }
-            return { media, person: true };
-          }
-          const reads = await readerReadSet(db, device, token);
-          if (await mayReadMedia(db, deps.readScope, media, { ...device, readSet: reads.held })) {
-            return { media, person: false };
-          }
-          if (reads.extra.length === 0) return null;
-          const readSet = [...reads.held, ...reads.extra];
-          if (!(await mayReadMedia(db, deps.readScope, media, { ...device, readSet }))) {
-            return null;
-          }
-          return { media, person: true };
+          const byChange = await readByChange(db, device, token, media);
+          if (byChange !== null) return { media, person: byChange === 'person' };
+          const sentInChat = await readInChat(db, device, token, media);
+          return sentInChat === null ? null : { media, person: sentInChat === 'person' };
         });
         if (found === null) return renderMediaError(c, 'MEDIA_NOT_FOUND');
         const { media } = found;
@@ -607,6 +698,8 @@ export function createMediaRouter(deps: ServerDeps) {
           return renderMediaError(c, 'STORAGE_ERROR');
         }
         c.header('Content-Type', media.mimeType);
+        // Served as what its first bytes proved it is (complete's magic check), never sniffed as more.
+        c.header('X-Content-Type-Options', 'nosniff');
         c.header('Content-Length', String(Number(media.byteSize)));
         // streamToBytes returns a fresh, exact-size Uint8Array, so its backing buffer IS the file
         // bytes (c.body takes ArrayBuffer, not a view).

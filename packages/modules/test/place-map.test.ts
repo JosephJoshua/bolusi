@@ -18,7 +18,11 @@ function runtimeOf(preset: Preset) {
 
 function mapOf(
   preset: Preset,
-  { storeKind = 'store', visiting = false }: { storeKind?: StoreKind; visiting?: boolean } = {},
+  {
+    storeKind = 'store',
+    visiting = false,
+    chat = false,
+  }: { storeKind?: StoreKind; visiting?: boolean; chat?: boolean } = {},
 ): Record<string, readonly string[]> {
   const map: readonly Place[] = placeMap({
     runtime: runtimeOf(preset),
@@ -26,6 +30,7 @@ function mapOf(
     visiting,
     overview: preset === 'owner' || preset === 'manager',
     managesStaff: preset === 'owner',
+    chat,
   });
   return Object.fromEntries(map.map((place) => [place.key, place.sections]));
 }
@@ -54,7 +59,7 @@ describe('placeMap', () => {
   test('an owner at a store sees every place and section, Perlu dicek first in Beranda', () => {
     expect(mapOf('owner')).toEqual({
       beranda: ['attention', 'summary', 'reports'],
-      sell: ['sale', 'prices', 'history', 'customers'],
+      sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
       repair: ['board', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers', 'opname'],
@@ -72,7 +77,7 @@ describe('placeMap', () => {
 
   test('a Kasir works the counter: Jual, Servisan, the drawer and Barang, nothing to decide', () => {
     expect(mapOf('cashier')).toEqual({
-      sell: ['sale', 'prices', 'history', 'customers'],
+      sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
       repair: ['board', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers'],
@@ -109,5 +114,11 @@ describe('placeMap', () => {
     expect(map.kas?.[0]).toBe('kas');
     // Colleagues' records are the home store's.
     expect(map.team).toEqual(['attendance', 'pay']);
+  });
+
+  test('Chat is a place for everyone where the device reaches it, on a visit too', () => {
+    expect(mapOf('technician').chat).toBeUndefined();
+    expect(mapOf('technician', { chat: true }).chat).toEqual(['chat']);
+    expect(Object.keys(mapOf('owner', { chat: true, visiting: true })).at(-1)).toBe('chat');
   });
 });

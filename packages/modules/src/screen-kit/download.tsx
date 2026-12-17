@@ -5,12 +5,13 @@
 // Who may: the owners' `platform.export_data`, granted by the server to the owner roles only. A
 // download holds only rows this device already has, which least-privilege sync limits to what the
 // person may read, through the list's own permission-checked reads.
-import { formatDateTime, t } from '@bolusi/i18n';
+import { t } from '@bolusi/i18n';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 
 import { sheetFileName, XLSX_MIME, type ListDownload } from './sheet.js';
 import { useToast } from './toast.js';
+import { paperDateTime } from './paper-dates.js';
 
 export interface SavedFile {
   readonly name: string;
@@ -77,7 +78,7 @@ export function useListDownload(
       const title = download.title;
       const note = t(narrowed ? 'core.table.downloadNoteNarrowed' : 'core.table.downloadNote', {
         title,
-        at: formatDateTime(at.getTime()),
+        at: paperDateTime(at.getTime()),
       });
       const file = await download.write(note);
       const result = await save({

@@ -82,6 +82,8 @@ export class JourneyRig {
       readonly deviceRateLimits?: NonNullable<
         Parameters<typeof startHarnessServer>[0]
       >['deviceRateLimits'];
+      /** QRIS through a stand-in Xendit in test mode, for this journey's business. */
+      readonly qris?: boolean;
     } = {},
   ) {}
 
@@ -97,6 +99,7 @@ export class JourneyRig {
     // With the tenant's system key, as production runs: the server writes its own records after a
     // push (an arrival priced at harga kirim, a delivery at its bill's price).
     const systemSecrets = new Map<string, Uint8Array>();
+    const qrisTenants = new Set<string>();
     this.#running = await startHarnessServer({
       productionAuth: true,
       wallClock: true,
@@ -105,10 +108,12 @@ export class JourneyRig {
       ...(this.options.deviceRateLimits === undefined
         ? {}
         : { deviceRateLimits: this.options.deviceRateLimits }),
+      ...(this.options.qris === true ? { qrisTestTenants: qrisTenants } : {}),
     });
     this.#lane = await provisionLaneOwner(this.#running.server, (tenantId, seed) =>
       systemSecrets.set(tenantId, seed),
     );
+    qrisTenants.add(this.#lane.tenantId);
   }
 
   async close(): Promise<void> {
@@ -222,13 +227,19 @@ export async function switchTo(device: Device, userId: string, pin: string): Pro
   await signIn(device, userId, pin);
 }
 
-/** Sync now and wait until nothing is left to send (changes and photos) and a pull has run. */
+/**
+ * Sync now and wait until nothing is left to send (changes and photos) and a cycle that ended after
+ * the request has pushed and pulled: an idle loop read right after the request may not have started.
+ */
 export async function settle(device: Device): Promise<void> {
+  const before = (await device.state()).sync?.state.lastSuccessfulSyncAt ?? null;
   await device.call('test.requestSync');
   await until(
     async () => (await device.state()).sync,
     (sync) =>
       sync !== null &&
+      sync.state.lastSuccessfulSyncAt !== null &&
+      sync.state.lastSuccessfulSyncAt !== before &&
       sync.pendingOperationCount === 0 &&
       sync.pendingMediaCount === 0 &&
       sync.loopState === 'idle' &&
@@ -355,4 +366,14 @@ export async function expectNothingRefused(device: Device): Promise<void> {
     rejected: [],
     quarantined: [],
   });
+}
+
+/** A fresh UUIDv7, as a device mints its record ids. */
+export function uuidv7(): string {
+  const hex = Date.now().toString(16).padStart(12, '0');
+  const rand = [...crypto.getRandomValues(new Uint8Array(10))]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+  const variant = ((parseInt(rand.slice(3, 4), 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${rand.slice(0, 3)}-${variant}${rand.slice(4, 7)}-${rand.slice(7, 19)}`;
 }

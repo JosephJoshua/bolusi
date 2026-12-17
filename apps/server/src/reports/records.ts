@@ -436,6 +436,7 @@ async function stockBy(
 
 const STOCK_TERMS = {
   counted: 'record.count',
+  repriced: 'record.repriced',
   lost: 'record.lost',
   found: 'record.found',
   credit: 'record.credit',

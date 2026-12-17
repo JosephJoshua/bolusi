@@ -1,12 +1,14 @@
 // Many ticked items at once, the same on the phone and the PC: move them to another category,
-// archive them, or make archived ones active again. Each item is its own `editItem`, checked by the
-// server like a single edit, and Batalkan puts every one back as it was. The screens only draw it.
+// archive them, make archived ones active again, or stop ordering them ("Jangan dipesan lagi") and
+// start again. Each item is its own `editItem` or `setMinimum`, checked by the server like a single
+// change, and Batalkan puts every one back as it was. The screens only draw it.
 import { useState } from 'react';
 
 import { useBulkRunner, useDoneNote, type BulkOutcome, type BulkRow } from '../screen-kit/index.js';
 
 import { ti } from './i18n.js';
 import { itemDetails, type CategoryRow, type ItemDetailRow } from './queries.js';
+import { reordersOf } from './reorder-view.js';
 import { useInventoryQuery, useInventoryRuntime } from './runtime.js';
 
 /** Where ticked items go: a category, or none. */
@@ -116,9 +118,54 @@ export function useItemsBulk(onDone: (outcome: BulkOutcome) => void) {
     );
   };
 
+  /**
+   * "Jangan dipesan lagi" (`never`) sets each part's "Pesan saat sisa" to 0; "Pesan lagi" takes that
+   * away, so Bolusi's number counts again. Batalkan puts back each part's own number.
+   */
+  const setNeverOrdered = (items: readonly BulkRow[], never: boolean): void => {
+    const before = new Map<string, number | null>();
+    void (async () => {
+      const now = runtime.now?.() ?? Date.now();
+      const pins = await reordersOf(
+        runtime,
+        items.map((row) => row.id),
+        now,
+      ).catch(() => new Map());
+      const outcome = await bulk.run(items, async (itemId) => {
+        const pin: number | null = pins.get(itemId)?.set ?? null;
+        // Already as asked: nothing to change, and nothing to take back.
+        if ((pin === 0) === never) return;
+        await runtime.run('setMinimum', { itemId, minimum: never ? 0 : null });
+        before.set(itemId, pin);
+      });
+      if (outcome === null) return;
+      if (before.size > 0) {
+        say(
+          ti(never ? 'inventory.many.neverDone' : 'inventory.many.againDone', {
+            count: before.size,
+          }),
+          async () => {
+            let failure: unknown = undefined;
+            for (const [itemId, minimum] of before) {
+              try {
+                await runtime.run('setMinimum', { itemId, minimum });
+              } catch (error) {
+                failure ??= error;
+              }
+            }
+            if (failure !== undefined) throw failure;
+          },
+          [...before.keys()],
+        );
+      }
+      onDone(outcome);
+    })();
+  };
+
   return {
     bulk,
     categories,
+    setNeverOrdered,
     retryCategories: () => setReloadNonce((n) => n + 1),
     losing,
     /** Moves the items to `target`, first asking when some would lose details there. */

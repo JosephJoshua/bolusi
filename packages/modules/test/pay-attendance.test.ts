@@ -127,6 +127,8 @@ describe('late and far', () => {
         clock('e', 'Budi', 'out', at(17, 0)),
         clock('f', 'Ani', 'in', at(8, 40) + 86_400_000),
       ],
+      leaves: [],
+      firstClocks: [],
     };
     const days = attendanceDays(read, () => null);
     expect(days.map((day) => day.day)).toEqual(['2026-12-11', '2026-12-10']);
@@ -138,7 +140,96 @@ describe('late and far', () => {
     expect(ani?.lastOut).toBeNull();
     expect(budi?.late).toBe(0);
     expect(budi?.lastOut?.id).toBe('e');
-    expect(lateTallies(days)).toEqual([{ userId: 'Ani', name: 'Ani', times: 2, minutes: 65 }]);
+    expect(lateTallies(days)).toEqual([
+      {
+        userId: 'Ani',
+        name: 'Ani',
+        times: 2,
+        minutes: 65,
+        absent: 0,
+        leave: { cuti: 0, izin: 0, sakit: 0, libur: 0 },
+      },
+    ]);
+  });
+
+  test('a day the store opened counts someone missing unless they had leave; closed days and days before they started never', () => {
+    const day = 86_400_000;
+    const clock = (id: string, userId: string, when: number): ClockRow => ({
+      id,
+      userId,
+      name: userId,
+      kind: 'in',
+      at: when,
+      photo: null,
+      place: null,
+      distance: null,
+    });
+    // Ani clocks every day from the 8th; Budi started on the 9th, was sick on the 10th and 11th, and
+    // did not come on the 12th; nobody came on the 13th (the store was shut). Cici never clocked.
+    const read: AttendanceRead = {
+      setting: { startMinutes: null, graceMinutes: 10, spot: null },
+      starts: [],
+      clocks: [
+        clock('a8', 'Ani', at(8, 0) - 2 * day),
+        clock('a9', 'Ani', at(8, 0) - day),
+        clock('b9', 'Budi', at(8, 0) - day),
+        clock('a10', 'Ani', at(8, 0)),
+        clock('a11', 'Ani', at(8, 0) + day),
+        clock('a12', 'Ani', at(8, 0) + 2 * day),
+        clock('a14', 'Ani', at(8, 0) + 4 * day),
+      ],
+      leaves: [
+        {
+          id: 'l1',
+          userId: 'Budi',
+          kind: 'sakit',
+          fromDay: '2026-12-10',
+          toDay: '2026-12-11',
+          note: 'Demam',
+          createdBy: 'Owner',
+          createdAt: at(9, 0),
+        },
+      ],
+      firstClocks: [
+        { userId: 'Ani', at: at(8, 0) - 2 * day },
+        { userId: 'Budi', at: at(8, 0) - day },
+      ],
+    };
+    const staff = [
+      { id: 'Ani', name: 'Ani' },
+      { id: 'Budi', name: 'Budi' },
+      { id: 'Cici', name: 'Cici' },
+    ];
+    const days = attendanceDays(read, () => null, [], {
+      firstDay: '2026-12-01',
+      lastDay: '2026-12-31',
+      // The 14th is today: not over, so nobody is missing on it yet.
+      today: '2026-12-14',
+      staff,
+    });
+    const byDay = new Map(days.map((one) => [one.day, one.people]));
+    expect(byDay.has('2026-12-13')).toBe(false);
+    expect(byDay.get('2026-12-08')?.map((one) => one.userId)).toEqual(['Ani']);
+    const sick = byDay.get('2026-12-10')?.find((one) => one.userId === 'Budi');
+    expect(sick).toMatchObject({ absent: false, leave: { kind: 'sakit' } });
+    const missed = byDay.get('2026-12-12')?.find((one) => one.userId === 'Budi');
+    expect(missed).toMatchObject({ absent: true, leave: null, clocks: [] });
+    expect(dayNotes(missed!)).toEqual([tpay('pay.attendance.absent')]);
+    expect(byDay.get('2026-12-14')?.map((one) => one.userId)).toEqual(['Ani']);
+    expect(lateTallies(days)).toEqual([
+      {
+        userId: 'Budi',
+        name: 'Budi',
+        times: 0,
+        minutes: 0,
+        absent: 1,
+        leave: { cuti: 0, izin: 0, sakit: 2, libur: 0 },
+      },
+    ]);
+    // Without the month (today's screen) nobody is listed away.
+    expect(
+      attendanceDays(read, () => null).every((one) => one.people.every((p) => !p.absent)),
+    ).toBe(true);
   });
 
   test('flagged clocks still to check stay on the day until checked; the distance is said once', () => {
@@ -156,6 +247,8 @@ describe('late and far', () => {
       setting: { startMinutes: null, graceMinutes: 10, spot: STORE },
       starts: [],
       clocks: [far],
+      leaves: [],
+      firstClocks: [],
     };
     const flag = {
       conflictId: 'c1',
@@ -196,12 +289,68 @@ describe('late and far', () => {
         clock('eight', at(8, 40)),
         clock('nine', at(9, 25) + 2 * day),
       ],
+      leaves: [],
+      firstClocks: [],
     };
     const late = attendanceDays(read, () => null).map((one) => one.people[0]?.late);
     // Newest day first: 09.25 under 09.00 with 30 minutes' grace is on time; 08.40 under 08.00 with
     // 10 is 40 minutes late (the later grace does not reach back); before any start time, nobody is.
     expect(late).toEqual([0, 40, 0]);
     expect(startAt(read.starts, at(5, 0))).toBeNull();
+  });
+});
+
+describe('leave', () => {
+  test('whoever keeps Absensi records leave for staff, never their own; it is read with the month and taken away', async () => {
+    const h = await harness(9605);
+    const leave = {
+      userId: h.cashierId,
+      kind: 'sakit',
+      fromDay: '2026-12-10',
+      days: 2,
+      note: 'Demam',
+    };
+    // A cashier keeps no Absensi.
+    await expect(
+      h.pay('recordLeave', { ...leave, userId: h.technicianId }, h.cashierId),
+    ).rejects.toBeInstanceOf(DomainError);
+    // A Manajer does not excuse their own day.
+    const own = await h.pay('recordLeave', { ...leave, userId: h.managerId }, h.managerId).then(
+      () => null,
+      (e: unknown) => refusalKeyOf(e),
+    );
+    expect(own).toBe('pay.refusal.ownLeave');
+    await expect(h.pay('recordLeave', { ...leave, days: 32 }, h.managerId)).rejects.toBeInstanceOf(
+      DomainError,
+    );
+    await expect(
+      h.pay('recordLeave', { ...leave, fromDay: '2026-02-30' }, h.managerId),
+    ).rejects.toBeInstanceOf(DomainError);
+    const { leaveId } = (await h.pay('recordLeave', leave, h.managerId)) as { leaveId: string };
+    const month = {
+      from: Date.UTC(2026, 11, 1) - STORE_UTC_OFFSET_MS,
+      to: Date.UTC(2027, 0, 1) - STORE_UTC_OFFSET_MS,
+    };
+    const read = (await h.payQuery('attendance', month, h.storeOwnerId)).rows[0] as AttendanceRead;
+    expect(read.leaves).toMatchObject([
+      {
+        id: leaveId,
+        userId: h.cashierId,
+        kind: 'sakit',
+        fromDay: '2026-12-10',
+        toDay: '2026-12-11',
+        note: 'Demam',
+        createdBy: h.managerId,
+      },
+    ]);
+    // A month it does not reach reads none.
+    const november = { from: Date.UTC(2026, 10, 1) - STORE_UTC_OFFSET_MS, to: month.from };
+    expect(
+      ((await h.payQuery('attendance', november, h.storeOwnerId)).rows[0] as AttendanceRead).leaves,
+    ).toEqual([]);
+    await h.pay('voidLeave', { id: leaveId }, h.storeOwnerId);
+    const after = (await h.payQuery('attendance', month, h.storeOwnerId)).rows[0] as AttendanceRead;
+    expect(after.leaves).toEqual([]);
   });
 });
 

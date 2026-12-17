@@ -1,6 +1,6 @@
 // Kiriman tracking on the phone and the PC (tracking.ts): how it reads, whether it is late, and the
 // form its sender notes it in. The screens only draw them.
-import { formatDate, formatNumber } from '@bolusi/i18n';
+import { formatDayInText, formatNumber } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 import { useState } from 'react';
 
@@ -11,6 +11,7 @@ import { useInventoryRuntime } from '../runtime.js';
 import { TRANSFER_STAGE_CHIP } from './form.js';
 import type { TransferDetailRow, TransferRow } from './queries.js';
 import { MAX_BOXES, MAX_CARRIER, MAX_RESI } from './tracking.js';
+import { paperDate } from '../../screen-kit/paper-dates.js';
 
 const DAY_MS = 86_400_000;
 /** Midday of a store day: its date reads the same in any time zone a device is set to. */
@@ -84,7 +85,7 @@ export function trackingFacts(
     facts.push({
       key: 'expected',
       label: ti('inventory.tracking.expected'),
-      value: formatDate(transfer.expectedOn + HALF_DAY_MS),
+      value: paperDate(transfer.expectedOn + HALF_DAY_MS),
     });
   }
   if (transfer.carrier !== null) {
@@ -217,7 +218,7 @@ export function useTrackingForm(
     arrivalText:
       expectedOn === null
         ? null
-        : ti('inventory.tracking.by', { date: formatDate(expectedOn + HALF_DAY_MS) }),
+        : ti('inventory.tracking.by', { date: formatDayInText(expectedOn + HALF_DAY_MS) }),
     daysError:
       attempted && daysBad
         ? ti('inventory.tracking.daysBad', { max: formatNumber(MAX_DAYS) })

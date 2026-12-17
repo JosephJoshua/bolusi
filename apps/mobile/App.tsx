@@ -23,7 +23,15 @@ import {
   Rows,
 } from '@bolusi/ui';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { SafeAreaInsetsContext, type EdgeInsets } from 'react-native-safe-area-context';
 import { Linking, Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
 
@@ -72,6 +80,12 @@ import {
   type StoreVisits,
   type VisitStore,
   type VoiceRecorder,
+  type StaffChatCards,
+  type StaffChatFiles,
+  type StaffChatPhotos,
+  type StaffChatVideos,
+  type VideoCapture,
+  type VideoPlayback,
 } from '@bolusi/modules/screen-kit';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
@@ -117,8 +131,11 @@ import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { PinScreen } from './src/screens/pin/PinScreen.js';
 import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
+import { CHAT_VIDEO_MAX_SECONDS } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
+import { ChatHome } from './src/screens/chat/ChatHome.js';
+import type { ChatVoices } from './src/screens/chat/voice.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
   BerandaSections,
@@ -172,6 +189,8 @@ import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
+import type { ChatController } from '@bolusi/device/bootstrap/chat';
+import { unreadTotal } from '@bolusi/device/models/chat/view';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
@@ -197,6 +216,7 @@ import {
   customerNoteUrl,
   EverywhereSearch,
   repairSearchSources,
+  ticketCardHit,
   moneyRuntimeOf,
   payRuntimeOf,
   phoneDocumentPrinter,
@@ -227,7 +247,11 @@ import {
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
-import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/screens';
+import {
+  ITEM_RECORD_KIND,
+  inventorySearchSources,
+  itemCardHit,
+} from '@bolusi/modules/inventory/screens';
 import { buysParts, linesInPieces, opensPurchasing } from '@bolusi/modules/purchasing';
 import {
   ORDER_RECORD_KIND,
@@ -431,10 +455,23 @@ export interface AppProps {
   readonly aiLimits?: AiLimitControls | undefined;
   /** "Tanya AI"; absent for someone who may not ask, so the account menu has no row for it. */
   readonly assistant?: AssistantControls | undefined;
+  /** The signed-in person's chats; absent where the device cannot reach the staff chat. */
+  readonly chat?: ChatController | undefined;
   /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
   readonly overview?: OverviewControls | undefined;
   /** The microphone for Tanya AI's questions asked out loud; absent where nothing can record. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
+  /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
+  readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
+  /** Chat: choosing a PDF and handing one to the app that opens it; absent on a device without them. */
+  readonly chatFiles?:
+    | {
+        readonly pick: NonNullable<StaffChatFiles['pick']>;
+        readonly hand: (uri: string, name: string) => Promise<boolean>;
+      }
+    | undefined;
+  /** Chat: the video recorder and player; absent on a device without them. */
+  readonly chatVideos?: { readonly record: VideoCapture; readonly play: VideoPlayback } | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -795,6 +832,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
+  // A run-out notification opens Barang on Perlu dipesan, once per tap.
+  const [reorderTap, setReorderTap] = useState<{ readonly storeId: string } | null>(null);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
       const day = pushRoute.summaryDay;
@@ -806,6 +845,8 @@ export default function App(props: AppProps): React.JSX.Element {
       );
       const ticketId = pushRoute.ticketId;
       setPartTicket(ticketId === undefined ? null : { ticketId });
+      const reorderStoreId = pushRoute.reorderStoreId;
+      setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
       // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
       if (pushRoute.route === 'devices') setDevicesBack('home');
       setRoute(
@@ -1135,6 +1176,7 @@ export default function App(props: AppProps): React.JSX.Element {
           visiting,
           overview: props.overview !== undefined,
           managesStaff: props.staff !== undefined || props.canUnlock || props.canReset,
+          chat: props.chat !== undefined,
         });
   // Tim opens from the account menu: Absensi, Gaji and the colleagues' pages. A build without the
   // modules still has the colleagues' pages.
@@ -1194,6 +1236,78 @@ export default function App(props: AppProps): React.JSX.Element {
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own. Either way
   // it is a tab of the home surface; the tab bar names it Beranda when it sits inside.
+  // Unread messages across the person's chats, on the Chat tab wherever they are.
+  // Photos in chat ride the same camera, gallery and checked download as every other photo.
+  const chatPhotoSource = props.repair ?? props.notes;
+  const chatPick = props.repair?.pickPhoto;
+  const chatPhotos = useMemo<StaffChatPhotos | undefined>(
+    () =>
+      chatPhotoSource === undefined
+        ? undefined
+        : {
+            capture: chatPhotoSource.capturePhoto,
+            pick: chatPick,
+            load: chatPhotoSource.loadThumbnail,
+          },
+    [chatPhotoSource, chatPick],
+  );
+  const chatVideoParts = props.chatVideos;
+  const chatVideos = useMemo<StaffChatVideos | undefined>(
+    () =>
+      chatVideoParts === undefined
+        ? undefined
+        : {
+            record: () =>
+              chatVideoParts.record({
+                title: t('auth.chat.video.record'),
+                hint: t('auth.chat.video.hint'),
+                maxMs: CHAT_VIDEO_MAX_SECONDS * 1000,
+              }),
+            play: (clip, title) => {
+              void chatVideoParts
+                .play({ mediaId: clip.mediaId, sha256: clip.sha256, mime: clip.mime }, { title })
+                .catch(() => undefined);
+            },
+          },
+    [chatVideoParts],
+  );
+  const chatFileParts = props.chatFiles;
+  const chatFiles = useMemo<StaffChatFiles | undefined>(
+    () =>
+      chatPhotoSource === undefined || chatFileParts === undefined
+        ? undefined
+        : {
+            pick: chatFileParts.pick,
+            open: async (file) => {
+              const here = await chatPhotoSource.loadThumbnail({
+                kind: 'signed',
+                mediaId: file.mediaId,
+                sha256: file.sha256,
+                mime: file.mime,
+              });
+              if (here.kind === 'unavailable') return 'unavailable';
+              if (here.kind !== 'ready') return 'failed';
+              return (await chatFileParts.hand(here.uri, file.name)) ? 'opened' : 'failed';
+            },
+          },
+    [chatPhotoSource, chatFileParts],
+  );
+  const chatVoiceParts = props.chatVoices;
+  const useChatRecorder = props.useVoiceRecorder;
+  const chatVoices = useMemo<ChatVoices | undefined>(
+    () =>
+      chatPhotoSource === undefined || chatVoiceParts === undefined
+        ? undefined
+        : {
+            ...chatVoiceParts,
+            useRecorder: useChatRecorder,
+            load: chatPhotoSource.loadThumbnail,
+          },
+    [chatPhotoSource, chatVoiceParts, useChatRecorder],
+  );
+  const unreadChats = useSyncExternalStore(props.chat?.subscribe ?? subscribeToNothing, () =>
+    props.chat === undefined ? 0 : unreadTotal(props.chat.state()),
+  );
   const attentionInBeranda = sectionsOf(placesShown, 'beranda').includes('attention');
   const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
@@ -1340,6 +1454,15 @@ export default function App(props: AppProps): React.JSX.Element {
     });
     selectTab('repair');
   }, [partTicket, homeTabs, selectTab]);
+  // A tapped run-out notification shows Barang on Perlu dipesan, where the parts to order are.
+  useEffect(() => {
+    if (reorderTap === null) return;
+    setReorderTap(null);
+    if (!homeTabs.includes('items')) return;
+    askNonce.current += 1;
+    setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', stock: 'low' } });
+    selectTab('items');
+  }, [reorderTap, homeTabs, selectTab]);
   /** A customer's servisan, from their page in Jual: Servisan opens it, back returning to Jual. */
   const openTicketFromSell = useCallback(
     (ticketId: string): void => {
@@ -1487,6 +1610,38 @@ export default function App(props: AppProps): React.JSX.Element {
     },
     [selectTab],
   );
+  // Cards in the chat: a servisan or an item found by the same search, read for the person here
+  // by the reads their own places use, and opened where it lives.
+  const cardRepair = homeTabs.includes('repair') ? props.repair : undefined;
+  const cardItems = homeTabs.includes('items') ? itemsRuntime : undefined;
+  const chatCards = useMemo<StaffChatCards>(
+    () => ({
+      sources: [
+        ...(cardRepair === undefined ? [] : repairSearchSources(cardRepair, { customers: false })),
+        ...(cardItems === undefined ? [] : inventorySearchSources(cardItems)),
+      ],
+      lookup: (card) => {
+        const found =
+          card.kind === REPAIR_DOCUMENT_KIND
+            ? cardRepair === undefined
+              ? null
+              : ticketCardHit(cardRepair, card.id)
+            : cardItems === undefined
+              ? null
+              : itemCardHit(cardItems, card.id);
+        // A read that is refused or fails leaves the card with what everyone sees.
+        return found === null ? Promise.resolve(null) : found.catch(() => null);
+      },
+      opener: {
+        kinds: [
+          ...(cardRepair === undefined ? [] : [REPAIR_DOCUMENT_KIND]),
+          ...(cardItems === undefined ? [] : [ITEM_RECORD_KIND]),
+        ],
+        open: (record) => openHit({ ...record, title: '', detail: null }),
+      },
+    }),
+    [cardRepair, cardItems, openHit],
+  );
   // Barang mounts on its first visit and then stays, like Servisan; it unmounts with the session.
   const [itemsOpenedBy, setItemsOpenedBy] = useState<string | null>(null);
   if (tab === 'items' && currentUser !== null && itemsOpenedBy !== currentUser.id) {
@@ -1505,10 +1660,13 @@ export default function App(props: AppProps): React.JSX.Element {
    * leaving home still asks about a half-done intake on the hidden Servisan, after showing it.
    */
   const repairNavRef = useRef<SurfaceNav | null>(null);
-  const placeNavRef = useRef<Readonly<Record<'kas' | 'items' | 'sell', SurfaceNav | null>>>({
+  const placeNavRef = useRef<
+    Readonly<Record<'kas' | 'items' | 'sell' | 'chat', SurfaceNav | null>>
+  >({
     kas: null,
     items: null,
     sell: null,
+    chat: null,
   });
   const tabRef = useRef<HomeTab>(tab);
   const backTabRef = useRef<HomeTab>(backTab);
@@ -1587,6 +1745,15 @@ export default function App(props: AppProps): React.JSX.Element {
     (nav: SurfaceNav | null): void => {
       placeNavRef.current = { ...placeNavRef.current, sell: nav };
       setSellTabs(placeTabsShow(nav));
+      syncHomeNav();
+    },
+    [syncHomeNav],
+  );
+  const [chatTabs, setChatTabs] = useState(true);
+  const registerChatNav = useCallback(
+    (nav: SurfaceNav | null): void => {
+      placeNavRef.current = { ...placeNavRef.current, chat: nav };
+      setChatTabs(placeTabsShow(nav));
       syncHomeNav();
     },
     [syncHomeNav],
@@ -2052,14 +2219,19 @@ export default function App(props: AppProps): React.JSX.Element {
                             ? props.canDecideConflicts === true
                             : category === 'approval'
                               ? props.canDecideApprovals === true
-                              : category === 'part'
-                                ? // Told to whoever works on servisan, whose part came in.
-                                  props.repair !== undefined &&
-                                  repairAbilities(props.repair.hasPermission).work
-                                : category !== 'summary' ||
-                                  (props.assistant !== undefined &&
+                              : category === 'reorder'
+                                ? // Told to whoever buys for the store.
+                                  props.repair?.purchasing !== undefined &&
+                                  buysParts(props.repair.purchasing)
+                                : category === 'part' || category === 'price'
+                                  ? // Told to whoever works on servisan: a part came in, or a
+                                    // customer answered a price change.
                                     props.repair !== undefined &&
-                                    landsOnBeranda(props.repair)),
+                                    repairAbilities(props.repair.hasPermission).work
+                                  : category !== 'summary' ||
+                                    (props.assistant !== undefined &&
+                                      props.repair !== undefined &&
+                                      landsOnBeranda(props.repair)),
                         )}
                         device={props.deviceInfo}
                         currentUser={currentUser}
@@ -2817,11 +2989,13 @@ export default function App(props: AppProps): React.JSX.Element {
                               ? kasTabs
                               : tab === 'sell'
                                 ? sellTabs
-                                : itemsTabs;
+                                : tab === 'chat'
+                                  ? chatTabs
+                                  : itemsTabs;
                       const tabs =
                         tabsShow && barTabs.length > 1 ? (
                           <TabBar
-                            tabs={barTabs.map((key) => homeTabItem(key, showsDrawer))}
+                            tabs={barTabs.map((key) => homeTabItem(key, showsDrawer, unreadChats))}
                             selected={tab === 'attention' && attentionInBeranda ? 'beranda' : tab}
                             onSelect={selectBarTab}
                             variant={tabsAsRail ? 'rail' : 'bar'}
@@ -3006,6 +3180,25 @@ export default function App(props: AppProps): React.JSX.Element {
                                                 }
                                               : undefined
                                           }
+                                        />
+                                      </ShellTabsProvider>
+                                    </View>
+                                  ) : null}
+                                  {tab === 'chat' && props.chat !== undefined ? (
+                                    <View style={FILL}>
+                                      <ShellTabsProvider tabs={bottomTabs('chat')}>
+                                        <ChatHome
+                                          controller={props.chat}
+                                          now={props.clock ?? systemClock.now}
+                                          offline={props.sync.isOffline}
+                                          syncChip={homeSyncChip}
+                                          avatar={homeAvatar}
+                                          onRegisterSurfaceNav={registerChatNav}
+                                          photos={chatPhotos}
+                                          voices={chatVoices}
+                                          videos={chatVideos}
+                                          files={chatFiles}
+                                          cards={chatCards}
                                         />
                                       </ShellTabsProvider>
                                     </View>
@@ -3243,8 +3436,16 @@ type HomeTab = Exclude<PlaceKey, 'team'>;
 
 /** A place's tab: its name, read at render so it follows the language, and its icon. */
 /** The home tabs; Kas without the drawer is Gaji alone, as on the PC. */
-function homeTabItem(key: HomeTab, showsDrawer: boolean): TabBarTab<HomeTab> {
+function homeTabItem(key: HomeTab, showsDrawer: boolean, unreadChats: number): TabBarTab<HomeTab> {
   switch (key) {
+    case 'chat':
+      return {
+        key,
+        label: t('auth.chat.title'),
+        icon: 'chat',
+        count: unreadChats,
+        ...(unreadChats > 0 ? { countLabel: t('auth.chat.unread', { count: unreadChats }) } : {}),
+      };
     case 'beranda':
       return { key, label: t('auth.charts.title'), icon: 'beranda' };
     case 'attention':
@@ -3264,6 +3465,7 @@ function homeTabItem(key: HomeTab, showsDrawer: boolean): TabBarTab<HomeTab> {
   }
 }
 
+const subscribeToNothing = (): (() => void) => () => undefined;
 const FILL = { flex: 1 } as const;
 const HIDDEN = { display: 'none' } as const;
 /** A visit keeps no repair draft: the home store's half-done work stays as it was. */

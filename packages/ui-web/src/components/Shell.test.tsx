@@ -115,3 +115,45 @@ describe('Sidebar', () => {
     expect(r.getByTestId('nav.purchasing').getAttribute('aria-current')).toBe('page');
   });
 });
+
+describe('Sidebar place keys', () => {
+  test('Alt+1 to Alt+9 open the places in their listed order, never over a dialog', () => {
+    const sell = vi.fn();
+    const stock = vi.fn();
+    const repair = vi.fn();
+    const nav: (NavItem | NavGroup)[] = [
+      { key: 'sell', label: 'Jual', icon: ShoppingCart, active: false, onSelect: sell },
+      {
+        key: 'items',
+        label: 'Barang',
+        items: [
+          { key: 'stock', label: 'Stok', icon: Package, active: false, onSelect: stock },
+          { key: 'buy', label: 'Belanja', icon: Package, active: false, onSelect: vi.fn() },
+        ],
+      },
+      { key: 'repair', label: 'Servisan', icon: Wrench, active: true, onSelect: repair },
+    ];
+    render(
+      <TooltipProvider>
+        <Sidebar nav={nav} label="Menu" />
+      </TooltipProvider>,
+    );
+    fireEvent.keyDown(window, { code: 'Digit1', key: '1', altKey: true });
+    fireEvent.keyDown(window, { code: 'Digit2', key: '2', altKey: true });
+    expect(sell).toHaveBeenCalledTimes(1);
+    // A place with sections opens its first.
+    expect(stock).toHaveBeenCalledTimes(1);
+    // Without Alt the digit is typed, and a key past the last place does nothing.
+    fireEvent.keyDown(window, { code: 'Digit3', key: '3' });
+    fireEvent.keyDown(window, { code: 'Digit4', key: '4', altKey: true });
+    expect(repair).not.toHaveBeenCalled();
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.append(dialog);
+    fireEvent.keyDown(window, { code: 'Digit3', key: '3', altKey: true });
+    dialog.remove();
+    expect(repair).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { code: 'Digit3', key: '3', altKey: true });
+    expect(repair).toHaveBeenCalledTimes(1);
+  });
+});

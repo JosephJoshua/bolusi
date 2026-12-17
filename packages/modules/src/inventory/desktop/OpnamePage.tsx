@@ -1,7 +1,7 @@
 // Stock opname on the counter PC (Barang › Stock opname): the store's open opname, counted and
 // reviewed here, or the past ones with a button to start the next. Starting is F2, for whoever runs
 // opnames; only one can be open in a store.
-import { formatDate, t } from '@bolusi/i18n';
+import { formatDay, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -314,7 +314,7 @@ function historyColumns(categories: readonly CategoryRow[]): Column[] {
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <RecordNumber value={row.opnameNumber} />
-          <span className="tabular text-small text-text-muted">{formatDate(row.startedAt)}</span>
+          <span className="tabular text-small text-text-muted">{formatDay(row.startedAt)}</span>
         </span>
       ),
     },

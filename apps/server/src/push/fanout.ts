@@ -52,6 +52,8 @@ import {
   composeDevice,
   composeDeviceRequest,
   composePart,
+  composePrice,
+  composeReorder,
   composeSummary,
   composeSync,
   resolveLocale,
@@ -123,6 +125,8 @@ interface Recipient {
   readonly deviceId: string;
   readonly token: string;
   readonly locale: string | null;
+  /** A browser's subscription, when the device is a browser of the web back office. */
+  readonly web?: OutgoingPush['web'];
 }
 
 /** A store's device with its token: what its read set is worked out from. */
@@ -184,7 +188,12 @@ function outgoing(
   recipients: readonly Recipient[],
   compose: (r: Recipient) => ComposedPush,
 ): OutgoingPush[] {
-  return recipients.map((r) => ({ to: r.token, deviceId: r.deviceId, push: compose(r) }));
+  return recipients.map((r) => ({
+    to: r.token,
+    deviceId: r.deviceId,
+    push: compose(r),
+    ...(r.web === undefined ? {} : { web: r.web }),
+  }));
 }
 
 /**
@@ -394,7 +403,8 @@ interface PersonRecipient extends Recipient {
 }
 
 /**
- * Active devices with a token, each with the person it is for at the moment: the owner of a personal phone,
+ * Active devices with a token or a browser's subscription, each with the person it is for at the
+ * moment: the owner of a personal phone or browser,
  * or on a shared device whoever is signed in there (their live person session, the latest one).
  * A shared device nobody is signed in on gets none. The token's registrant is not read: on a shared
  * device that is whoever registered it last, who may have signed out since.
@@ -415,7 +425,32 @@ async function currentPeople(
     ])
     .where('d.status', '=', 'active');
   if (storeId !== undefined) q = q.where('d.storeId', '=', storeId);
-  const devices = await q.execute();
+  // Browsers of the web back office: each is its person's own, told by Web Push (web-push.ts).
+  let browsers = db
+    .selectFrom('webPushSubscriptions as w')
+    .innerJoin('devices as d', 'd.id', 'w.deviceId')
+    .select([
+      'w.deviceId as deviceId',
+      'w.endpoint as endpoint',
+      'w.p256dh as p256dh',
+      'w.auth as auth',
+      'd.storeId as storeId',
+      'd.personalUserId as personalUserId',
+    ])
+    .where('d.status', '=', 'active');
+  if (storeId !== undefined) browsers = browsers.where('d.storeId', '=', storeId);
+  const devices: (Omit<PersonRecipient, 'locale' | 'userId' | 'personal'> & {
+    readonly personalUserId: string | null;
+  })[] = [
+    ...(await q.execute()),
+    ...(await browsers.execute()).map((b) => ({
+      deviceId: b.deviceId,
+      token: b.endpoint,
+      storeId: b.storeId,
+      personalUserId: b.personalUserId,
+      web: { endpoint: b.endpoint, p256dh: b.p256dh, auth: b.auth },
+    })),
+  ];
   const shared = devices.filter((d) => d.personalUserId === null).map((d) => d.deviceId);
   const sessions =
     shared.length === 0
@@ -437,7 +472,14 @@ async function currentPeople(
     const userId = d.personalUserId ?? signedIn.get(d.deviceId);
     if (userId !== undefined) {
       const personal = d.personalUserId !== null;
-      people.push({ deviceId: d.deviceId, token: d.token, storeId: d.storeId, userId, personal });
+      people.push({
+        deviceId: d.deviceId,
+        token: d.token,
+        storeId: d.storeId,
+        userId,
+        personal,
+        ...(d.web === undefined ? {} : { web: d.web }),
+      });
     }
   }
   const userIds = [...new Set(people.map((p) => p.userId))];
@@ -656,6 +698,82 @@ export async function sendPartArrived(
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'part',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * A customer agreed to or declined a price change on their status page: told to whoever asked for
+ * the change and the servisan's technician, on the devices they can use in its store.
+ */
+export async function sendPriceAnswered(
+  deps: PushDeliveryDeps,
+  params: {
+    tenantId: string;
+    storeId: string;
+    ticketId: string;
+    userIds: readonly string[];
+  },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const people = await currentPeople(db, deps.now(), params.storeId);
+      const out: OutgoingPush[] = [];
+      for (const userId of new Set(params.userIds)) {
+        if (!(await usableOnDevice(db, { storeId: params.storeId }, userId))) continue;
+        const theirs = people.filter((p) => p.userId === userId);
+        out.push(
+          ...outgoing(theirs, (r) => composePrice(params.ticketId, resolveLocale(localeRow(r)))),
+        );
+      }
+      return out;
+    });
+    await dispatch(deps, params.tenantId, 'price', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'price',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `reorder` (smart reordering): parts of a store will run out before a new order could arrive. Told
+ * to whoever buys for that store (Belanja sparepart), on the devices they use there.
+ */
+export async function sendReorderNeeded(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; storeId: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const out: OutgoingPush[] = [];
+      for (const person of await currentPeople(db, deps.now(), params.storeId)) {
+        const buys = await hasPermission(db, {
+          userId: person.userId,
+          tenantId: params.tenantId,
+          storeId: params.storeId,
+          permissionId: PURCHASING_PERMISSION.buy,
+        });
+        if (buys) {
+          out.push(
+            ...outgoing([person], (r) =>
+              composeReorder(params.storeId, resolveLocale(localeRow(r))),
+            ),
+          );
+        }
+      }
+      return out;
+    });
+    await dispatch(deps, params.tenantId, 'reorder', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'reorder',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });

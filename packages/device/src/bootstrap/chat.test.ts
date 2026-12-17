@@ -1,0 +1,608 @@
+// A person's chats on a device (bootstrap/chat.ts, models/chat) against a fake server that follows
+// the real one's contract: what the person writes shows at once and waits offline, is sent once,
+// and what the server says replaces it; the cache brings it all back, sealed, on the next run.
+import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
+import {
+  CHAT_OPENING_PAGE,
+  directConversationId,
+  type ChatConversation,
+  type ChatMessage,
+  type ChatSyncRequest,
+  type ChatSyncResponse,
+} from '@bolusi/schemas';
+import { nodeColumnAead } from '@bolusi/test-support';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
+import { lineActions, namesOf } from '../models/chat/rules.js';
+import { inboxOf, timelineOf, unreadTotal } from '../models/chat/view.js';
+import { fileSize, inboxEntries, voiceLength } from '../models/chat/words.js';
+
+import { createChatController, type ChatCache, type ChatController } from './chat.js';
+import { CHAT_CACHE_MESSAGES_MAX, createChatCache, deleteChatCacheExcept } from './chat-cache.js';
+import type { ChatTransport } from './chat-transport.js';
+
+const ME = '018f0000-0000-7000-8000-000000000001';
+const ANI = '018f0000-0000-7000-8000-000000000002';
+const ROOM = '018f0000-0000-7000-8000-0000000000aa';
+
+/** A server with one store room holding `ME` and `ANI`, enough of the contract to drive a device. */
+function server() {
+  // The real server's counter has moved by the time a conversation exists.
+  let seq = 1;
+  let online = true;
+  const messages: (ChatMessage & { changeSeq: number })[] = [];
+  const conversations = new Map<string, ChatConversation>();
+  const reads = new Map<string, number>();
+  const calls: ChatSyncRequest[] = [];
+  const room = (id: string, kind: ChatConversation['kind'], members: string[]): void => {
+    if (conversations.has(id)) return;
+    conversations.set(id, {
+      id,
+      kind,
+      storeId: null,
+      title: kind === 'group' ? 'Grup' : null,
+      createdAt: 1,
+      members: members.map((userId) => ({ userId, admin: false, readSeq: 0 })),
+      lastSeq: 0,
+      unread: 0,
+    });
+  };
+  room(ROOM, 'group', [ME, ANI]);
+  const changed = new Map<string, number>([[ROOM, 1]]);
+  const add = (
+    conversationId: string,
+    authorId: string,
+    body: string,
+    id: string,
+    media: ChatMessage['media'] = [],
+    card: ChatMessage['card'] = null,
+  ): void => {
+    seq += 1;
+    messages.push({
+      id,
+      conversationId,
+      seq,
+      authorId,
+      body,
+      media,
+      card,
+      event: null,
+      replyTo: null,
+      sentAt: seq,
+      editedAt: null,
+      deletedAt: null,
+      changeSeq: seq,
+    });
+    changed.set(conversationId, seq);
+  };
+  const wire = (message: (typeof messages)[number]): ChatMessage => {
+    const copy: Partial<(typeof messages)[number]> = { ...message };
+    delete copy.changeSeq;
+    return copy as ChatMessage;
+  };
+  const transport: ChatTransport = {
+    sync(request) {
+      if (!online) return Promise.resolve({ ok: false, reason: 'offline' });
+      calls.push(request);
+      const results: ChatSyncResponse['results'] = [];
+      for (const change of request.changes) {
+        if (change.type === 'message.send') {
+          if (change.body === 'ditolak') {
+            results.push({ changeId: change.changeId, status: 'refused', reason: 'notMember' });
+            continue;
+          }
+          if (!messages.some((m) => m.id === change.messageId)) {
+            add(
+              change.conversationId,
+              ME,
+              change.body,
+              change.messageId,
+              change.media,
+              // The server writes the title everyone reads, whatever the device called it.
+              change.card === null
+                ? null
+                : { kind: change.card.kind, id: change.card.id, title: 'K7Q-0012', storeId: null },
+            );
+            reads.set(change.conversationId, seq);
+          }
+        } else if (change.type === 'direct.open') {
+          const id = directConversationId(ME, change.peerId);
+          room(id, 'direct', [ME, change.peerId]);
+          seq += 1;
+          changed.set(id, seq);
+        } else if (change.type === 'read') {
+          reads.set(change.conversationId, change.throughSeq);
+          seq += 1;
+          changed.set(change.conversationId, seq);
+        }
+        results.push({ changeId: change.changeId, status: 'ok' });
+      }
+      const out = new Map<string, ChatMessage>();
+      if (request.cursor > 0) {
+        for (const m of messages) if (m.changeSeq > request.cursor) out.set(m.id, wire(m));
+      }
+      for (const id of request.want) {
+        const newest = messages.filter((m) => m.conversationId === id).slice(-CHAT_OPENING_PAGE);
+        for (const m of newest) out.set(m.id, wire(m));
+      }
+      const sent = [...conversations.values()]
+        .filter((c) => (changed.get(c.id) ?? 0) > request.cursor || request.want.includes(c.id))
+        .map((c) => {
+          const mine = reads.get(c.id) ?? 0;
+          const here = messages.filter((m) => m.conversationId === c.id);
+          return {
+            ...c,
+            lastSeq: here[here.length - 1]?.seq ?? 0,
+            unread: here.filter((m) => m.authorId !== ME && m.seq > mine).length,
+            members: c.members.map((member) =>
+              member.userId === ME ? { ...member, readSeq: mine } : member,
+            ),
+          };
+        });
+      return Promise.resolve({
+        ok: true,
+        value: {
+          results,
+          conversationIds: [...conversations.keys()].sort(),
+          conversations: sent,
+          messages: [...out.values()],
+          opened: request.want,
+          cursor: seq,
+          hasMore: false,
+        },
+      });
+    },
+    history(conversationId, before, limit) {
+      if (!online) return Promise.resolve({ ok: false, reason: 'offline' });
+      const older = messages
+        .filter((m) => m.conversationId === conversationId && m.seq < before)
+        .reverse();
+      return Promise.resolve({
+        ok: true,
+        value: { messages: older.slice(0, limit).map(wire), hasMore: older.length > limit },
+      });
+    },
+    versions: () => Promise.resolve({ ok: true, value: { versions: [] } }),
+    people: () =>
+      online
+        ? Promise.resolve({
+            ok: true,
+            value: {
+              people: [ME, ANI].map((userId) => ({
+                userId,
+                name: userId === ME ? 'Budi' : 'Ani',
+                storeIds: [],
+                active: true,
+              })),
+              stores: [],
+            },
+          })
+        : Promise.resolve({ ok: false, reason: 'offline' }),
+  };
+  return {
+    transport,
+    calls,
+    say: (body: string, conversationId = ROOM) =>
+      add(
+        conversationId,
+        ANI,
+        body,
+        `018f0000-0000-7000-8000-${String(seq + 1).padStart(12, '0')}`,
+      ),
+    setOnline: (value: boolean) => {
+      online = value;
+    },
+    removeRoom: (id: string) => conversations.delete(id),
+    bodies: () => messages.map((m) => m.body),
+  };
+}
+
+const memory = (): ChatCache => {
+  let kept: Awaited<ReturnType<ChatCache['load']>> = null;
+  return {
+    load: () => Promise.resolve(kept),
+    save: (state) => {
+      kept = state;
+      return Promise.resolve();
+    },
+  };
+};
+
+function device(
+  s: ReturnType<typeof server>,
+  cache: ChatCache = memory(),
+  holdMedia?: (messageId: string, media: ChatMessage['media']) => void,
+): ChatController {
+  let n = 0;
+  return createChatController({
+    userId: ME,
+    transport: s.transport,
+    cache,
+    ...(holdMedia === undefined ? {} : { holdMedia: (id, media) => holdMedia(id, [...media]) }),
+    now: () => 1_000 + n,
+    newId: () => {
+      n += 1;
+      return `018f0000-0000-7000-9000-${String(n).padStart(12, '0')}`;
+    },
+  });
+}
+
+const bodies = (chat: ChatController, id = ROOM) => timelineOf(chat.state(), id).map((l) => l.body);
+const ticks = (chat: ChatController, id = ROOM) => timelineOf(chat.state(), id).map((l) => l.tick);
+
+test('a message shows at once, waits while offline and is sent once the server is reached', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  s.setOnline(false);
+
+  chat.send(ROOM, 'LCD ada?');
+  expect(bodies(chat)).toEqual(['LCD ada?']);
+  expect(ticks(chat)).toEqual(['waiting']);
+  expect(await chat.sync()).toBe('offline');
+  expect(ticks(chat)).toEqual(['waiting']);
+  expect(inboxOf(chat.state())[0]?.last?.body).toBe('LCD ada?');
+
+  s.setOnline(true);
+  expect(await chat.sync()).toBe('synced');
+  expect(bodies(chat)).toEqual(['LCD ada?']);
+  expect(ticks(chat)).toEqual(['sent']);
+  expect(chat.state().outbox).toEqual([]);
+  // Asked again, nothing is sent twice.
+  await chat.sync();
+  expect(s.bodies()).toEqual(['LCD ada?']);
+});
+
+test('a refused message stays visible as refused until it is dropped', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  chat.send(ROOM, 'ditolak');
+  await chat.sync();
+  const line = timelineOf(chat.state(), ROOM)[0];
+  expect(line).toMatchObject({ tick: 'refused', refused: 'notMember' });
+  // It is not sent again on its own.
+  const calls = s.calls.length;
+  await chat.sync();
+  expect(s.calls.slice(calls).every((call) => call.changes.length === 0)).toBe(true);
+  chat.discard(line?.changeId ?? '');
+  expect(bodies(chat)).toEqual([]);
+});
+
+test('what others write arrives, counts as unread, and reading clears it', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  s.say('Halo');
+  s.say('Ada orang?');
+  await chat.sync();
+  expect(bodies(chat)).toEqual(['Halo', 'Ada orang?']);
+  expect(unreadTotal(chat.state())).toBe(2);
+
+  chat.markRead(ROOM);
+  // Cleared at once, before the server answers.
+  expect(unreadTotal(chat.state())).toBe(0);
+  await chat.sync();
+  expect(unreadTotal(chat.state())).toBe(0);
+  // Nothing new to read: no second mark is sent.
+  const calls = s.calls.length;
+  chat.markRead(ROOM);
+  expect(s.calls.length).toBe(calls);
+});
+
+test('a new one-to-one chat is usable before the server knows it', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  s.setOnline(false);
+  const id = chat.openDirect(ANI);
+  chat.send(id, 'Bu Ani');
+  expect(inboxOf(chat.state()).map((row) => row.conversation.id)).toContain(id);
+  expect(bodies(chat, id)).toEqual(['Bu Ani']);
+  // Opening it again makes no second request.
+  expect(chat.openDirect(ANI)).toBe(id);
+  expect(chat.state().outbox.filter((p) => p.change.type === 'direct.open')).toHaveLength(1);
+
+  s.setOnline(true);
+  await chat.sync();
+  expect(bodies(chat, id)).toEqual(['Bu Ani']);
+  expect(ticks(chat, id)).toEqual(['sent']);
+});
+
+test('a long conversation opens on its newest page and older pages come when asked', async () => {
+  const s = server();
+  for (let i = 1; i <= CHAT_OPENING_PAGE + 12; i += 1) s.say(`pesan ${i}`);
+  const chat = device(s);
+  await chat.start();
+  expect(bodies(chat)).toHaveLength(CHAT_OPENING_PAGE);
+  expect(bodies(chat)[0]).toBe('pesan 13');
+
+  expect(await chat.loadOlder(ROOM)).toBe('loaded');
+  expect(bodies(chat)).toHaveLength(CHAT_OPENING_PAGE + 12);
+  expect(bodies(chat)[0]).toBe('pesan 1');
+  expect(await chat.loadOlder(ROOM)).toBe('none');
+});
+
+test('a conversation the person is no longer in disappears with its messages', async () => {
+  const s = server();
+  s.say('rahasia');
+  const chat = device(s);
+  await chat.start();
+  expect(bodies(chat)).toEqual(['rahasia']);
+  s.removeRoom(ROOM);
+  await chat.sync();
+  expect(inboxOf(chat.state())).toEqual([]);
+  expect(chat.state().messages.has(ROOM)).toBe(false);
+});
+
+let db: ClientDb;
+beforeEach(async () => {
+  await closeClientDb();
+  db = await openClientDb({
+    driverFactory: openBetterSqlite3Driver,
+    keyStore: { getDatabaseEncryptionKey: () => Promise.resolve('a'.repeat(64)) },
+    aead: nodeColumnAead,
+    location: ':memory:',
+  });
+  await runClientMigrations(db.driver, { now: () => 1 });
+});
+afterEach(async () => {
+  await closeClientDb();
+});
+
+const diskCache = (keepConversations: boolean): ChatCache =>
+  createChatCache(db.db, {
+    keepConversations,
+    now: () => 5,
+    transaction: (fn) => db.transaction(() => fn()),
+  });
+
+/** Wait for the controller's queued cache writes. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test('a person’s own phone brings their chats back offline, sealed on disk', async () => {
+  const s = server();
+  s.say('Stok LCD tinggal dua');
+  const first = device(s, diskCache(true));
+  await first.start();
+  s.setOnline(false);
+  first.send(ROOM, 'Siap, saya pesan');
+  await settle();
+
+  const raw = await db.driver.execute('SELECT body FROM chat_cache_conversations');
+  expect(JSON.stringify(raw.rows)).not.toContain('Stok LCD');
+  const head = await db.driver.execute('SELECT body FROM chat_cache');
+  expect(JSON.stringify(head.rows)).not.toContain('Siap, saya pesan');
+
+  // The app restarts with no connection: everything is there, the unsent message still waiting.
+  const second = device(s, diskCache(true));
+  await second.start();
+  expect(bodies(second)).toEqual(['Stok LCD tinggal dua', 'Siap, saya pesan']);
+  expect(ticks(second)).toEqual([null, 'waiting']);
+  s.setOnline(true);
+  await second.sync();
+  expect(s.bodies()).toEqual(['Stok LCD tinggal dua', 'Siap, saya pesan']);
+});
+
+test('a shared device keeps only what waits to be sent', async () => {
+  const s = server();
+  s.say('obrolan pribadi');
+  const first = device(s, diskCache(false));
+  await first.start();
+  s.setOnline(false);
+  first.send(ROOM, 'belum terkirim');
+  await settle();
+  const kept = await db.driver.execute('SELECT count(*) AS n FROM chat_cache_conversations');
+  expect(Number((kept.rows[0] as { n: number }).n)).toBe(0);
+
+  const second = device(s, diskCache(false));
+  await second.start();
+  expect(inboxOf(second.state())).toEqual([]);
+  expect(second.state().outbox.map((p) => p.change.type)).toEqual(['message.send']);
+  s.setOnline(true);
+  await second.sync();
+  expect(bodies(second)).toEqual(['obrolan pribadi', 'belum terkirim']);
+});
+
+test('only the newest messages are kept, and the rest is fetched again', async () => {
+  const s = server();
+  const total = CHAT_CACHE_MESSAGES_MAX + 30;
+  for (let i = 1; i <= total; i += 1) s.say(`pesan ${i}`);
+  const first = device(s, diskCache(true));
+  await first.start();
+  while ((await first.loadOlder(ROOM)) === 'loaded');
+  expect(bodies(first)).toHaveLength(total);
+  await settle();
+
+  s.setOnline(false);
+  const second = device(s, diskCache(true));
+  await second.start();
+  expect(bodies(second)).toHaveLength(CHAT_CACHE_MESSAGES_MAX);
+  expect(bodies(second)[0]).toBe('pesan 31');
+  s.setOnline(true);
+  expect(await second.loadOlder(ROOM)).toBe('loaded');
+  expect(bodies(second)[0]).toBe('pesan 1');
+});
+
+test('someone who left the roster leaves no chats on the device', async () => {
+  const s = server();
+  s.say('halo');
+  const chat = device(s, diskCache(true));
+  await chat.start();
+  await settle();
+  await deleteChatCacheExcept(db.db, [ANI], (fn) => db.transaction(() => fn()));
+  expect(await diskCache(true).load(ME)).toBeNull();
+});
+
+test('the people a chat names are listed with it, and kept only on a personal device', async () => {
+  for (const keepConversations of [true, false]) {
+    const s = server();
+    const cache = diskCache(keepConversations);
+    const first = device(s, cache);
+    await first.start();
+    expect(first.state().people.get(ANI)?.name).toBe('Ani');
+    await settle();
+    const kept = await diskCache(keepConversations).load(ME);
+    expect(kept?.people.has(ANI) ?? false).toBe(keepConversations);
+  }
+});
+
+test('a photo goes out with its message, is held for upload, and stays with the line', async () => {
+  const s = server();
+  const held: [string, string[]][] = [];
+  const chat = device(s, memory(), (messageId, media) =>
+    held.push([messageId, media.map((item) => item.mediaId)]),
+  );
+  await chat.start();
+  s.setOnline(false);
+  const photo = {
+    kind: 'image' as const,
+    mediaId: '018f0000-0000-7000-8000-0000000000f1',
+    sha256: 'a'.repeat(64),
+    mime: 'image/jpeg' as const,
+    sizeBytes: 9_000,
+  };
+
+  const messageId = chat.send(ROOM, '', null, [photo]);
+  // Held under the message at once, so the upload does not wait for a connection.
+  expect(held).toEqual([[messageId, [photo.mediaId]]]);
+  expect(timelineOf(chat.state(), ROOM).map((l) => [l.tick, l.media])).toEqual([
+    ['waiting', [photo]],
+  ]);
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain('Foto');
+
+  s.setOnline(true);
+  await chat.sync();
+  expect(timelineOf(chat.state(), ROOM).map((l) => [l.tick, l.media])).toEqual([['sent', [photo]]]);
+  // Text alone holds nothing.
+  chat.send(ROOM, 'tanpa foto');
+  expect(held).toHaveLength(1);
+});
+
+test('a video is kept apart from photos, held for upload, and named in the list when it has no words', async () => {
+  const s = server();
+  const held: string[] = [];
+  const chat = device(s, memory(), (_, media) => held.push(...media.map((item) => item.mediaId)));
+  await chat.start();
+  const video = {
+    kind: 'video' as const,
+    mediaId: '018f0000-0000-7000-8000-0000000000f3',
+    sha256: 'c'.repeat(64),
+    mime: 'video/mp4' as const,
+    sizeBytes: 3_200_000,
+    durationMs: 12_000,
+  };
+
+  chat.send(ROOM, '', null, [video]);
+  await chat.sync();
+  expect(held).toEqual([video.mediaId]);
+  const [line] = timelineOf(chat.state(), ROOM);
+  expect(line).toMatchObject({ tick: 'sent', media: [], voice: null, video });
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain('Video');
+
+  // With words beside it, the list reads the words.
+  chat.send(ROOM, 'Layarnya berkedip', null, [
+    { ...video, mediaId: video.mediaId.replace('f3', 'f4') },
+  ]);
+  await chat.sync();
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 3_000)[0]?.preview).toContain(
+    'Layarnya berkedip',
+  );
+});
+
+test('a document is kept apart from photos, held for upload, and read by its name in the list', async () => {
+  const s = server();
+  const held: string[] = [];
+  const chat = device(s, memory(), (_, media) => held.push(...media.map((item) => item.mediaId)));
+  await chat.start();
+  const file = {
+    kind: 'file' as const,
+    mediaId: '018f0000-0000-7000-8000-0000000000e3',
+    sha256: 'e'.repeat(64),
+    mime: 'application/pdf' as const,
+    sizeBytes: 420_000,
+    name: 'Daftar harga LCD Desember.pdf',
+  };
+
+  chat.send(ROOM, '', null, [file]);
+  await chat.sync();
+  expect(held).toEqual([file.mediaId]);
+  const [line] = timelineOf(chat.state(), ROOM);
+  expect(line).toMatchObject({ tick: 'sent', media: [], voice: null, video: null, file });
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain(
+    'Daftar harga LCD Desember.pdf',
+  );
+  expect(fileSize(file.sizeBytes)).toBe('410 KB');
+  expect(fileSize(1_300_000)).toBe('1,2 MB');
+
+  // With words beside it, the list reads the words.
+  chat.send(ROOM, 'Harga baru mulai besok', null, [
+    { ...file, mediaId: file.mediaId.replace('e3', 'e4') },
+  ]);
+  await chat.sync();
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 3_000)[0]?.preview).toContain(
+    'Harga baru mulai besok',
+  );
+});
+
+test('a card waits under the name its sender found it by, then reads as the server names it', async () => {
+  const s = server();
+  const chat = device(s, memory());
+  await chat.start();
+  s.setOnline(false);
+  const card = {
+    kind: 'repair.ticket' as const,
+    id: '018f0000-0000-7000-8000-0000000000c1',
+    title: 'K7Q-12',
+  };
+
+  chat.send(ROOM, '', null, [], card);
+  const [waiting] = timelineOf(chat.state(), ROOM);
+  expect(waiting).toMatchObject({ tick: 'waiting', card: { ...card, storeId: null } });
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain(
+    'Servisan K7Q-12',
+  );
+
+  s.setOnline(true);
+  await chat.sync();
+  const [sent] = timelineOf(chat.state(), ROOM);
+  expect(sent).toMatchObject({ tick: 'sent', card: { id: card.id, title: 'K7Q-0012' } });
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 3_000)[0]?.preview).toContain(
+    'Servisan K7Q-0012',
+  );
+});
+
+test('a voice note stands as its own line: named in the list, with nothing to copy or change', async () => {
+  const s = server();
+  const held: string[] = [];
+  const chat = device(s, memory(), (_, media) => held.push(...media.map((item) => item.mediaId)));
+  await chat.start();
+  const voice = {
+    kind: 'audio' as const,
+    mediaId: '018f0000-0000-7000-8000-0000000000f2',
+    sha256: 'b'.repeat(64),
+    mime: 'audio/mp4' as const,
+    sizeBytes: 14_000,
+    durationMs: 85_000,
+  };
+
+  chat.send(ROOM, '', null, [voice]);
+  await chat.sync();
+  expect(held).toEqual([voice.mediaId]);
+  const [line] = timelineOf(chat.state(), ROOM);
+  // Kept apart from photos, so a screen never tries to draw it as one.
+  expect(line).toMatchObject({ tick: 'sent', media: [], voice });
+  if (line === undefined) return;
+  expect(lineActions(line, line.sentAt + 1_000)).toEqual(['reply', 'delete']);
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain(
+    'Pesan suara',
+  );
+  expect(voiceLength(voice.durationMs)).toBe('1 menit 25 detik');
+  expect(voiceLength(7_200)).toBe('7 detik');
+  expect(voiceLength(120_000)).toBe('2 menit');
+
+  // Deleted, the note is gone from the line as its words would be.
+  chat.remove(line.id);
+  expect(timelineOf(chat.state(), ROOM)[0]).toMatchObject({ deleted: true, voice: null });
+});

@@ -12,6 +12,8 @@
 // - Parts lost on their way to another store (an owner's settlement), at the sender's average when
 //   they left; found again, they come back.
 // - Parts returned to a supplier for credit: the credit less what they cost the store.
+// - Titip jual (inventory cost.ts): a supplier's pieces cost their payout once they are gone, and
+//   are never the stores' own worth; what was counted is what the stores owe (catalog.ts).
 // - Parts another store received from this one: what the receiver paid (a Gudang's harga kirim)
 //   less this store's average when they left. Between stores at average cost it is nothing.
 import {
@@ -20,9 +22,11 @@ import {
   heldBefore,
   NO_STOCK_PROFIT,
   shareOf,
+  sliceOf,
   stockProfitOfItem,
   type CostFold,
 } from '@bolusi/modules/inventory';
+import { settledBefore } from '@bolusi/modules/purchasing';
 import {
   PROFIT_ACCOUNTS,
   PROFIT_LINES,
@@ -58,7 +62,7 @@ export interface ProfitPart {
   /** Rupiah: income positive, costs and losses negative. */
   readonly amount: number;
   /** A part used, sold or counted; parts lost or found on the way; a supplier's credit. */
-  readonly kind: 'used' | 'sold' | 'counted' | 'lost' | 'found' | 'credit' | 'shipped';
+  readonly kind: 'used' | 'sold' | 'counted' | 'repriced' | 'lost' | 'found' | 'credit' | 'shipped';
   /** The movement's, settlement's or credit's id. */
   readonly id: string;
   readonly at: number;
@@ -72,19 +76,35 @@ function emptyLines(): Record<ProfitLine, number> {
 
 type Folded = Map<string, Awaited<ReturnType<typeof costedItems>>>;
 
+type ItemFold = Folded extends Map<string, Map<string, infer Fold>> ? Fold : never;
+
+/**
+ * The folds already read on each connection, by store and part. A fold covers a part's whole
+ * history, so a report showing two dates (Neraca now and before, its stock, returns and deliveries)
+ * reads each part once; the next request runs on a connection of its own and reads afresh.
+ */
+const foldsRead = new WeakMap<TenantDb, Map<string, Map<string, ItemFold>>>();
+
 /** Each store's parts, folded once and only for the parts asked. */
 async function foldsOf(
   db: TenantDb,
   tenantId: string,
   itemsByStore: ReadonlyMap<string, ReadonlySet<string>>,
 ): Promise<Folded> {
+  const read = foldsRead.get(db) ?? new Map<string, Map<string, ItemFold>>();
+  foldsRead.set(db, read);
   const out: Folded = new Map();
   for (const [storeId, items] of itemsByStore) {
-    out.set(
-      storeId,
+    const known = read.get(storeId) ?? new Map<string, ItemFold>();
+    read.set(storeId, known);
+    const missing = [...items].filter((itemId) => !known.has(itemId));
+    if (missing.length > 0) {
       // The projection's reader: the same fold a device runs for one part's cost.
-      await costedItems(db as never, { tenantId, storeId }, [...items]),
-    );
+      const folded = await costedItems(db as never, { tenantId, storeId }, missing);
+      for (const [itemId, fold] of folded) known.set(itemId, fold);
+    }
+    // A map of its own: `atSenderCost` replaces entries in it for a business read as one.
+    out.set(storeId, new Map([...items].map((itemId) => [itemId, known.get(itemId)!] as const)));
   }
   return out;
 }
@@ -149,12 +169,12 @@ async function atSenderCost(
   );
   for (const row of mine) {
     const items = folds.get(row.storeId)!;
-    const { rows } = items.get(row.itemId)!;
+    const { rows, terms } = items.get(row.itemId)!;
     if (!rows.some((one) => prices.has(one.id) && one.unitCost !== prices.get(one.id))) continue;
     const repriced = rows.map((one) =>
       prices.has(one.id) ? { ...one, unitCost: prices.get(one.id)! } : one,
     );
-    items.set(row.itemId, { rows: repriced, fold: foldCost(repriced) });
+    items.set(row.itemId, { rows: repriced, fold: foldCost(repriced, terms), terms });
   }
 }
 
@@ -328,28 +348,32 @@ export async function storeProfits(
     .where('s.at', '>=', from)
     .where('s.at', '<', before)
     .execute();
-  const creditLines =
+  // Each credited part costs its slice of what the return's pieces left at, after the pieces
+  // settlements before it took: so credits and what is still out (Neraca) add up to the rupiah.
+  const creditReturns = [...new Set(credited.map((row) => row.returnId))];
+  const creditTurns =
     credited.length === 0
       ? []
       : await db
           .selectFrom('purchasingReturnSettlementLines as l')
           .innerJoin('purchasingReturnSettlements as s', 's.id', 'l.settlementId')
-          .innerJoin('inventoryMovements as m', (join) =>
-            join
-              .onRef('m.storeId', '=', 's.storeId')
-              .onRef('m.useId', '=', 's.returnId')
-              .onRef('m.itemId', '=', 'l.itemId')
-              .on('m.kind', '=', 'sent')
-              .on('m.useKind', '=', 'supplier_return'),
-          )
-          .select(['l.settlementId', 's.storeId', 'l.itemId', 'l.qty', 'm.id as movementId'])
-          .where(
-            'l.settlementId',
-            'in',
-            credited.map((row) => row.id),
-          )
+          .select(['s.id', 's.at', 's.storeId', 's.returnId', 'l.itemId', 'l.qty'])
+          .where('s.returnId', 'in', creditReturns)
           .execute();
-  for (const row of creditLines) need(needed, row.storeId, row.itemId);
+  const creditIds = new Set(credited.map((row) => row.id));
+  const creditLines = creditTurns.filter((row) => creditIds.has(row.id));
+  const creditSent =
+    credited.length === 0
+      ? []
+      : await db
+          .selectFrom('inventoryMovements')
+          .select(['storeId', 'useId', 'itemId', 'id', 'qty'])
+          .where('storeId', 'in', stores)
+          .where('kind', '=', 'sent')
+          .where('useKind', '=', 'supplier_return')
+          .where('useId', 'in', creditReturns)
+          .execute();
+  for (const row of creditSent) need(needed, row.storeId, row.itemId);
 
   // Parts another store counted in, in the days, from transfers these stores sent; an arrival an
   // owner voided never came.
@@ -410,7 +434,7 @@ export async function storeProfits(
             );
       add(storeId, 'parts', stock.used);
       add(storeId, 'goods', stock.sold);
-      add(storeId, 'stock', stock.counted);
+      add(storeId, 'stock', stock.counted + stock.repriced);
       unpriced(storeId, itemId, stock.unpriced);
     }
   }
@@ -438,13 +462,27 @@ export async function storeProfits(
   const creditStore = new Map(credited.map((row) => [row.id, row.storeId]));
   const creditAt = new Map(credited.map((row) => [row.id, Number(row.at)]));
   const creditCost = new Map<string, number | null>();
+  const leftOnReturns = returnedWorths(
+    creditSent.map((row) => ({ ...row, returnId: row.useId ?? '' })),
+    folds,
+  );
   for (const row of creditLines) {
-    const average = averageAt(folds, row.storeId, row.itemId, row.movementId);
-    const before = creditCost.get(row.settlementId);
-    if (average === null) unpriced(row.storeId, row.itemId, Number(row.qty));
+    const out = leftOnReturns.get(`${row.returnId}:${row.itemId}`);
+    if (out === undefined) continue;
+    const qty = Number(row.qty);
+    const before = creditCost.get(row.id);
+    if (out.worth === null) unpriced(row.storeId, row.itemId, qty);
+    const taken = creditTurns
+      .filter(
+        (turn) =>
+          turn.returnId === row.returnId && turn.itemId === row.itemId && settledBefore(turn, row),
+      )
+      .reduce((sum, turn) => sum + Number(turn.qty), 0);
     creditCost.set(
-      row.settlementId,
-      average === null || before === null ? null : (before ?? 0) + Number(row.qty) * average,
+      row.id,
+      out.worth === null || before === null
+        ? null
+        : (before ?? 0) + sliceOf(out.worth, out.pieces, taken, qty),
     );
   }
   for (const [id, amount] of creditOf) {
@@ -466,6 +504,8 @@ export async function storeProfits(
   // them took in did.
   for (const row of arrived) {
     if (combined && storeIds.includes(row.receiverId)) continue;
+    // Titip jual sent on is still its supplier's: the sender earned nothing on it.
+    if (folds.get(row.senderId)?.get(row.itemId)?.fold.consigned.has(row.sentId) === true) continue;
     const average = averageAt(folds, row.senderId, row.itemId, row.sentId);
     const qty = Number(row.qty);
     if (average === null || row.unitCost === null) unpriced(row.senderId, row.itemId, qty);
@@ -617,7 +657,7 @@ export async function heldParts(
 /**
  * What the stores owed suppliers just before `beforeMs` for parts already counted in whose bill was
  * not recorded yet: each delivery's pieces past what the order's standing bills billed by then, at
- * the worth they added to the stock (their typed price, or the average they came in at). Bills pay
+ * what they cost (their typed price, or the average they came in at). Bills pay
  * an order's earliest deliveries first. Neraca holds it as Utang, so goods bought on credit never
  * read as the owner's until the nota comes.
  */
@@ -679,10 +719,41 @@ export async function unbilledDeliveries(
     const qty = Number(row.qty);
     const pieces = Math.min(left, qty);
     unbilled.set(k, left - pieces);
-    const worth = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
+    // What the delivery cost: what it added to the stock, less what it re-priced of pieces taken
+    // below zero before it came (`CostFold.repriced`, which Laba rugi counts).
+    const fold = folds.get(row.storeId)?.get(row.itemId)?.fold;
+    const added = fold?.moved.get(row.id) ?? null;
+    const worth = added === null ? null : added - (fold?.repriced.get(row.id) ?? 0);
     if (worth !== null) owed += pieces === qty ? worth : shareOf(worth, pieces, qty);
   }
   return owed;
+}
+
+/**
+ * What each return's pieces of a part left at, all together, and how many, by
+ * `${returnId}:${itemId}`: null worth while one of them left with no cost.
+ */
+function returnedWorths(
+  sent: readonly {
+    readonly storeId: string;
+    readonly returnId: string;
+    readonly itemId: string;
+    readonly id: string;
+    readonly qty: number | string;
+  }[],
+  folds: Folded,
+): Map<string, { worth: number | null; pieces: number }> {
+  const out = new Map<string, { worth: number | null; pieces: number }>();
+  for (const row of sent) {
+    const k = `${row.returnId}:${row.itemId}`;
+    const was = out.get(k) ?? { worth: 0, pieces: 0 };
+    const left = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
+    out.set(k, {
+      worth: was.worth === null || left === null ? null : was.worth - left,
+      pieces: was.pieces + Math.abs(Number(row.qty)),
+    });
+  }
+  return out;
 }
 
 /**
@@ -720,21 +791,16 @@ export async function partsOutOnReturns(
     .where('s.at', '<', String(beforeMs))
     .groupBy(['s.returnId', 'l.itemId'])
     .execute();
-  const key = (returnId: string, itemId: string) => `${returnId}:${itemId}`;
-  const done = new Map(settled.map((row) => [key(row.returnId, row.itemId), Number(row.pieces)]));
+  const done = new Map<string, number>(
+    settled.map((row) => [`${row.returnId}:${row.itemId}`, Number(row.pieces)]),
+  );
   const needed = new Map<string, Set<string>>();
   for (const row of sent) need(needed, row.storeId, row.itemId);
   const folds = await foldsAs(db, first.tenantId, needed, options.combined ? storeIds : null);
   let out = 0;
-  for (const row of sent) {
-    const k = key(row.returnId, row.itemId);
-    const qty = Math.abs(Number(row.qty));
-    const settledHere = Math.min(done.get(k) ?? 0, qty);
-    done.set(k, (done.get(k) ?? 0) - settledHere);
-    const open = qty - settledHere;
-    if (open <= 0) continue;
-    const left = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
-    if (left !== null) out += open === qty ? -left : shareOf(-left, open, qty);
+  for (const [k, { worth, pieces }] of returnedWorths(sent, folds)) {
+    if (worth === null) continue;
+    out += shareOf(worth, Math.max(0, pieces - (done.get(k) ?? 0)), pieces);
   }
   return out;
 }

@@ -20,6 +20,10 @@ import {
   AiUsageRes,
   PutAiLimitReq,
   ReadCountSheetReq,
+  CheckHandoverPhotoReq,
+  CheckHandoverPhotoRes,
+  ReadPriceListReq,
+  ReadPriceListRes,
   ReadCountSheetRes,
   AskReq,
   type AskEvent,
@@ -88,7 +92,9 @@ import {
   type AiRequest,
   type AiRunOptions,
 } from '../ai/gateway.js';
-import { checkNota, notaRequest } from '../ai/nota.js';
+import { checkNota, notaDoubts, notaRequest, notaRereadRequest } from '../ai/nota.js';
+import { intakePhotoOf, lookAtHandoverPhoto } from '../ai/handover-photo-check.js';
+import { checkPriceList, priceListRequest } from '../ai/price-list.js';
 import type { AiPart } from '../ai/providers.js';
 import { orderRequest } from '../ai/order-read.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
@@ -139,7 +145,7 @@ function undraftedMessage(planned: Exclude<PlannedMessage, { kind: 'draft' }>): 
 
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
 /** What a kept reading is of; the `ai_reads.kind` check holds the same list. */
-type AiReadKind = 'nota' | 'countSheet' | 'receipt' | 'order';
+type AiReadKind = 'nota' | 'countSheet' | 'receipt' | 'order' | 'priceList';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -246,6 +252,14 @@ export function createAiRouter(deps: ServerDeps) {
       request: (photo: AiPart & { kind: 'image' }) => AiRequest<T>;
       check: (reading: T) => R;
       res: z.ZodType<R>;
+      /**
+       * A second look by the stronger model when the first reading leaves `doubts`: the reading
+       * with fewer is kept. Without budget or a model for it, the first reading stands.
+       */
+      reread?: {
+        doubts: (checked: R) => number;
+        request: (photo: AiPart & { kind: 'image' }, first: R) => AiRequest<T>;
+      };
     },
   ): Promise<Response> {
     const device = requireDevice(c);
@@ -299,17 +313,15 @@ export function createAiRouter(deps: ServerDeps) {
     const ai = deps.ai;
     if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
     const bytes = await streamToBytes(await blobStore.getStream(found.media.storageKey!));
+    const photo = {
+      kind: 'image',
+      mimeType: found.media.mimeType,
+      base64: Buffer.from(bytes).toString('base64'),
+    } as const;
+    const caller = { tenantId, storeId, userId: found.userId };
     let result;
     try {
-      result = await ai.run(
-        { tenantId, storeId, userId: found.userId },
-        'scan',
-        reader.request({
-          kind: 'image',
-          mimeType: found.media.mimeType,
-          base64: Buffer.from(bytes).toString('base64'),
-        }),
-      );
+      result = await ai.run(caller, 'scan', reader.request(photo));
     } catch (error) {
       if (error instanceof AiBudgetError) {
         throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
@@ -318,7 +330,24 @@ export function createAiRouter(deps: ServerDeps) {
       throw error;
     }
 
-    const body = reader.check(result.value);
+    let body = reader.check(result.value);
+    let costMilliRp = result.costMilliRp;
+    let model = result.model;
+    const doubts = reader.reread?.doubts(body) ?? 0;
+    if (reader.reread !== undefined && doubts > 0) {
+      try {
+        const second = await ai.run(caller, 'scanReread', reader.reread.request(photo, body));
+        costMilliRp += second.costMilliRp;
+        const again = reader.check(second.value);
+        if (reader.reread.doubts(again) < doubts) {
+          body = again;
+          model = second.model;
+        }
+      } catch (error) {
+        if (!(error instanceof AiBudgetError) && !(error instanceof AiUnavailableError))
+          throw error;
+      }
+    }
     await withTenant(c, (db) =>
       db
         .insertInto('aiReads')
@@ -327,8 +356,8 @@ export function createAiRouter(deps: ServerDeps) {
           mediaId,
           kind: reader.kind,
           result: JSON.stringify(body),
-          model: result.model,
-          costMrp: String(result.costMilliRp),
+          model,
+          costMrp: String(costMilliRp),
           readBy: found.userId,
           createdAt: String(deps.now()),
         })
@@ -491,6 +520,7 @@ export function createAiRouter(deps: ServerDeps) {
           readPhoto(c, c.req.valid('json').mediaId, {
             kind: 'nota',
             request: notaRequest,
+            reread: { doubts: notaDoubts, request: notaRereadRequest },
             check: checkNota,
             res: ReadNotaRes,
           }),
@@ -505,6 +535,85 @@ export function createAiRouter(deps: ServerDeps) {
             res: ReadCountSheetRes,
           }),
         ),
+      )
+      .post('/read/price-list', zJson(ReadPriceListReq), (c) =>
+        withIdentityErrors(c, () =>
+          readPhoto(c, c.req.valid('json').mediaId, {
+            kind: 'priceList',
+            request: priceListRequest,
+            check: checkPriceList,
+            res: ReadPriceListRes,
+          }),
+        ),
+      )
+      // The counter's warning before a phone leaves (ai/handover-photo-check.ts): the handover
+      // photo just taken here, held against the servisan's intake photo. Whoever may hand a phone
+      // over may ask, with or without the AI scan switch; the store pays, never the person. The
+      // look is kept, so the server's own check of the saved handover pays nothing more.
+      .post('/check/handover-photo', zJson(CheckHandoverPhotoReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const device = requireDevice(c);
+          const tenantId = tenantIdFromContext(c);
+          const storeId = device.storeId;
+          if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+          const { ticketId, mediaId } = c.req.valid('json');
+          const found = await withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, deps.now());
+            await requirePermission(db, {
+              actor: acting,
+              storeId,
+              permissionId: REPAIR_PERMISSION.handover,
+            });
+            const ticket = await db
+              .selectFrom('repairTickets')
+              .select('id')
+              .where('id', '=', ticketId)
+              .where('storeId', '=', storeId)
+              .executeTakeFirst();
+            const media = await db
+              .selectFrom('media')
+              .select(['id', 'status', 'mimeType', 'storageKey'])
+              .where('id', '=', mediaId)
+              // Only a photo this device took: the one its handover form holds.
+              .where('deviceId', '=', device.deviceId)
+              .executeTakeFirst();
+            if (
+              ticket === undefined ||
+              media === undefined ||
+              media.status !== 'complete' ||
+              media.storageKey === null
+            ) {
+              throw new ApiError('NOT_FOUND');
+            }
+            if (!READABLE_MIME.has(media.mimeType)) throw new ApiError('VALIDATION_FAILED');
+            return {
+              userId: acting.userId,
+              handover: { mediaId, mimeType: media.mimeType, storageKey: media.storageKey },
+              intake: await intakePhotoOf(db, ticketId),
+            };
+          });
+          // Nothing to hold it against: nothing to say.
+          if (found.intake === null) throw new ApiError('NOT_FOUND');
+          const ai = deps.ai;
+          if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
+          try {
+            const look = await lookAtHandoverPhoto(
+              { forTenant: deps.forTenant, now: deps.now, blobStore },
+              ai,
+              { tenantId, storeId, userId: null },
+              found.userId,
+              found.intake,
+              found.handover,
+            );
+            return c.json(CheckHandoverPhotoRes.parse(look));
+          } catch (error) {
+            if (error instanceof AiBudgetError) {
+              throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
+            }
+            if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
+            throw error;
+          }
+        }),
       )
       // A figure from the business catalog (ai/catalog.ts), for the assistant and saved charts: only
       // stores where the person may both ask AI and read what the measure counts.

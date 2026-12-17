@@ -48,6 +48,8 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
       'summary',
       'approval',
       'part',
+      'price',
+      'reorder',
     ]);
   });
 
@@ -64,6 +66,8 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
       summary: false,
       approval: false,
       part: false,
+      price: false,
+      reorder: false,
     });
   });
 

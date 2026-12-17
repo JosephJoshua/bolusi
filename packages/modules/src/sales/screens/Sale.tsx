@@ -4,10 +4,18 @@
  * category; a tap adds one, a product's colour is tapped on its own. "Bayar" opens the cart with
  * the payment under it, and the done step says the change. The rules live in `useSale`.
  */
-import { formatMoney, joinFactsWhole, keepCodeWhole, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  formatDayInText,
+  formatMoney,
+  joinFactsWhole,
+  keepCodeWhole,
+  t,
+  translateErrorCode,
+} from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
+  Banner,
   border,
   Button,
   color,
@@ -23,6 +31,7 @@ import {
   Rows,
   STACK_AMOUNT_SCALE,
   SearchField,
+  SegmentedControl,
   size,
   space,
   Text,
@@ -37,6 +46,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
+import { ConsignedMark } from '../../inventory/screens/ConsignedMark.js';
 import { useScanSell } from '../scan-sell.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
@@ -53,6 +63,8 @@ import { PartForm } from '../../inventory/screens/PartForm.js';
 import { useNewItem } from '../new-item.js';
 import { PriceStep } from './ItemPrices.js';
 import { useSaleReceipt } from '../receipt-actions.js';
+import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from '../quote-list.js';
+import { QuoteActions } from './QuoteActions.js';
 import { ReceiptActions } from './ReceiptActions.js';
 import { BonSection } from './BonSection.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
@@ -64,7 +76,7 @@ import {
   type PlaceHeader,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { MAX_SALE_LINES } from '../constants.js';
+import { MAX_QUOTE_NOTE, MAX_SALE_LINES } from '../constants.js';
 import { useOrderFill } from '../order-fill.js';
 import { OrderFillStep } from './OrderFill.js';
 import { overStock, pickStock } from '../pick-stock.js';
@@ -119,7 +131,11 @@ type SaleStep =
   | 'newItem'
   | 'newPrice'
   /** "Terima pembayaran" for the customer's old bon, from the checkout. */
-  | 'payBon';
+  | 'payBon'
+  /** "Simpan penawaran": how long the cart's prices hold, and a note for the buyer. */
+  | 'quote'
+  /** The quote just saved: print it or send it. */
+  | 'quoteSaved';
 
 export function SaleSurface({
   chrome,
@@ -136,8 +152,12 @@ export function SaleSurface({
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);
   const [view, setView] = useState<SaleStep>('list');
-  const showList = useCallback(() => setView('list'), []);
-  useSellTo(sale, sellTo, showList);
+  // A customer's page opens the item list for them; a quote opens its cart, ready to be paid.
+  const showTaken = useCallback(
+    (taken: SellTo) => setView('quote' in taken ? 'checkout' : 'list'),
+    [],
+  );
+  useSellTo(sale, sellTo, showTaken);
   // The name searched for, then the item saved from it, while it is added.
   const [adding, setAdding] = useState<{ name: string; itemId: string | null }>({
     name: '',
@@ -149,7 +169,8 @@ export function SaleSurface({
   };
   // The customer pick goes back where it was opened: the list or the checkout.
   const [pickFrom, setPickFrom] = useState<SaleStep>('list');
-  const shown: SaleStep = sale.done !== null ? 'checkout' : view;
+  const shown: SaleStep =
+    sale.done !== null ? 'checkout' : sale.quoteSaved !== null ? 'quoteSaved' : view;
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const toList = (): void => setView('list');
 
@@ -167,7 +188,10 @@ export function SaleSurface({
       back: () => {
         const current = saleRef.current;
         if (current.done !== null) current.startNew();
-        else if (current.payment.qris.open !== null) current.payment.qris.close();
+        else if (current.quoteSaved !== null) {
+          current.closeQuoteSaved();
+          setView('list');
+        } else if (current.payment.qris.open !== null) current.payment.qris.close();
         else if (guardRef.current !== null) guardRef.current(() => setView('list'));
         else setView('list');
       },
@@ -237,6 +261,33 @@ export function SaleSurface({
       />
     );
   }
+  if (sale.quoteSaved !== null) {
+    return (
+      <QuoteSavedStep
+        chrome={chrome}
+        sale={sale}
+        now={now ?? Date.now}
+        printer={receiptPrinter}
+        documents={documentPrinter}
+        onNew={() => {
+          sale.closeQuoteSaved();
+          toList();
+        }}
+        testID={`${testID}.quoteSaved`}
+      />
+    );
+  }
+  if (shown === 'quote' && sale.canQuote) {
+    return (
+      <QuoteSaveStep
+        chrome={chrome}
+        sale={sale}
+        now={now ?? Date.now}
+        onBack={() => setView('checkout')}
+        testID={`${testID}.quote`}
+      />
+    );
+  }
   if (sale.done !== null) {
     return (
       <DoneStep
@@ -290,6 +341,7 @@ export function SaleSurface({
           setPickFrom('checkout');
           setView('customer');
         }}
+        onQuote={() => setView('quote')}
         testID={`${testID}.checkout`}
       />
     );
@@ -486,11 +538,13 @@ function SaleList({
         {/* Money already in for a cart no device saved: a lasting state, said in words, while
             nothing is searched (the search results need the room). */}
         {sale.paidCarts.length === 0 || typed !== '' ? null : (
-          <View style={styles.addNew}>
-            <TextButton
-              label={tsales('sales.paid.banner', { count: sale.paidCarts.length })}
-              onPress={onOpenHeld}
-              edge="start"
+          // Money is in but no sale is recorded yet: a warning with its one move, saving it.
+          <View style={styles.paidBanner}>
+            <Banner
+              variant="warning"
+              message={tsales('sales.paid.banner', { count: sale.paidCarts.length })}
+              actionLabel={tsales('sales.paid.save')}
+              onAction={onOpenHeld}
               testID={`${testID}.paidOpen`}
             />
           </View>
@@ -649,6 +703,7 @@ const ProductRow = memo(function ProductRow({
               {details}
             </ValueText>
           )}
+          {product.consigned ? <ConsignedMark testID={`${testID}.consigned`} /> : null}
         </View>
         <View style={styles.priceBox}>
           <Text
@@ -1044,6 +1099,7 @@ function CheckoutStep({
   onBack,
   onPayBon,
   onPickCustomer,
+  onQuote,
   testID,
 }: {
   readonly chrome: ScreenChrome;
@@ -1051,9 +1107,12 @@ function CheckoutStep({
   readonly onBack: () => void;
   readonly onPayBon: (() => void) | null;
   readonly onPickCustomer: () => void;
+  /** "Simpan penawaran": the cart kept as a quote for its customer instead of sold. */
+  readonly onQuote: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const [clearing, setClearing] = useState(false);
+  const fromQuote = sale.quote === null ? null : quoteCartLine(sale.quote);
   const [discounting, setDiscounting] = useState(false);
   const next = saleNextStep(sale);
   const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
@@ -1110,6 +1169,26 @@ function CheckoutStep({
       }
       testID={testID}
     >
+      {/* A cart taken from a quote says whether its prices still hold, and lets go of it. */}
+      {fromQuote === null ? null : (
+        <View style={styles.quoteBanner}>
+          <Banner
+            variant={fromQuote.variant}
+            message={fromQuote.message}
+            footer={
+              sale.locked ? undefined : (
+                <TextButton
+                  label={tsales('sales.quote.detach')}
+                  onPress={() => sale.quote?.detach()}
+                  edge="start"
+                  testID={`${testID}.quoteDetach`}
+                />
+              )
+            }
+            testID={`${testID}.quote`}
+          />
+        </View>
+      )}
       {/* Who buys, and so at which price: picked again here without going back to the list. */}
       <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
       <Section
@@ -1179,7 +1258,12 @@ function CheckoutStep({
               )}
               {line.unitPrice === null ? (
                 <Text style={styles.warning}>
-                  {tsales('sales.checkout.noPrice', { category: sale.categoryName })}
+                  {tsales(
+                    sale.setsPrices ? 'sales.checkout.noPriceOwn' : 'sales.checkout.noPrice',
+                    {
+                      category: sale.categoryName,
+                    },
+                  )}
                 </Text>
               ) : null}
               {line.onHand !== null && overStock(line) ? (
@@ -1210,6 +1294,20 @@ function CheckoutStep({
         />
         {/* Closing the cart's section, apart from each line's "Hapus" and never at the foot of
             the page: there it sat against "Simpan penjualan", one slip from saving the cart. */}
+        {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. Its own
+            row, apart from "Kosongkan", so the two never read as a pair. */}
+        {sale.customer !== null && sale.quote === null && sale.lines.length > 0 && !sale.locked ? (
+          <View style={styles.quoteOpen}>
+            <Button
+              label={tsales('sales.quote.save')}
+              variant="secondary"
+              size="compact"
+              onPress={onQuote}
+              disabled={!sale.canQuote}
+              testID={`${testID}.quoteOpen`}
+            />
+          </View>
+        ) : null}
         {sale.lines.length > 0 && !sale.locked ? (
           <View style={styles.clear}>
             <TextButton
@@ -1312,11 +1410,140 @@ function DoneStep({
   );
 }
 
+/**
+ * "Simpan penawaran": the cart, priced for its customer, kept as a quote until the day picked, with
+ * a note for the buyer; nothing is sold and no stock moves.
+ */
+function QuoteSaveStep({
+  chrome,
+  sale,
+  now,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly sale: Sale;
+  readonly now: () => number;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [days, setDays] = useState<number>(7);
+  const [note, setNote] = useState('');
+  const validUntil = quoteValidUntil(now(), days);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.quote.save')}
+      onBack={onBack}
+      primaryLabel={tsales('sales.quote.save')}
+      onPrimary={() => sale.saveQuote(validUntil, note)}
+      primaryDisabled={!sale.canQuote}
+      busy={sale.runner.busy}
+      errorCode={sale.runner.errorCode}
+      onClearError={sale.runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.quoteBuyer} testID={`${testID}.buyer`}>
+        {sale.customer?.name ?? ''}
+      </Text>
+      <Text style={styles.quoteTotal} testID={`${testID}.total`}>
+        {sale.total === null ? '…' : formatMoney(sale.total)}
+      </Text>
+      <View style={styles.quoteFields}>
+        <View>
+          <Text style={styles.customerName}>{tsales('sales.quote.validFor')}</Text>
+          <SegmentedControl<string>
+            options={QUOTE_DAY_CHOICES.map((count) => ({
+              value: String(count),
+              label: tsales('sales.quote.days', { count }),
+            }))}
+            value={String(days)}
+            onChange={(value) => setDays(Number(value))}
+            testID={`${testID}.days`}
+          />
+          <Text style={styles.quoteUntil} testID={`${testID}.until`}>
+            {tsales('sales.quote.validUntil', { date: formatDayInText(validUntil) })}
+          </Text>
+        </View>
+        <TextInput
+          label={tsales('sales.quote.note')}
+          value={note}
+          onChangeText={(text) => setNote(text.slice(0, MAX_QUOTE_NOTE))}
+          placeholder={tsales('sales.quote.notePlaceholder')}
+          multiline
+          testID={`${testID}.note`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** The quote just saved: its number and total, printed or sent to the buyer, then a new cart. */
+function QuoteSavedStep({
+  chrome,
+  sale,
+  now,
+  printer,
+  documents,
+  onNew,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly sale: Sale;
+  readonly now: () => number;
+  readonly printer: ReceiptPrinter | null;
+  readonly documents: DocumentPrinter | null;
+  readonly onNew: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const saved = sale.quoteSaved!;
+  const view = useQuoteView(saved.quoteId, now, printer, documents);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.sell.title')}
+      onBack={onNew}
+      primaryLabel={tsales('sales.quote.new')}
+      onPrimary={onNew}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <OutcomeState
+        tone="success"
+        icon="check"
+        title={tsales('sales.quote.saved')}
+        message={tsales('sales.quote.savedSummary', {
+          number: keepCodeWhole(saved.quoteNumber),
+          amount: formatMoney(saved.total),
+        })}
+        testID={`${testID}.outcome`}
+      >
+        <Text style={styles.bonLine} testID={`${testID}.for`}>
+          {tsales('sales.quote.savedFor', {
+            name: saved.customerName,
+            date: formatDayInText(saved.validUntil),
+          })}
+        </Text>
+      </OutcomeState>
+      <QuoteActions view={view} testID={testID} />
+    </FlowScreen>
+  );
+}
+
 const styles = StyleSheet.create({
   tools: { marginBottom: space.sm, gap: space.sm },
+  quoteBanner: { marginBottom: space.md },
+  quoteBuyer: { ...type.heading, color: color.text },
+  quoteTotal: { ...type.display, color: color.text, ...numeric, marginTop: space.xs },
+  quoteOpen: { marginTop: space.md, alignItems: 'flex-start' },
+  quoteFields: { gap: space.lg, marginTop: space.lg },
+  quoteUntil: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600' },
   // A text button on its own line keeps its full height (a large font wraps it).
   addNew: { alignItems: 'flex-start' },
+  paidBanner: { marginTop: space.sm },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   customer: {
     flexDirection: 'row',

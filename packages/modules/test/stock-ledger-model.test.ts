@@ -164,6 +164,8 @@ async function runSteps(seed: number, steps: readonly Step[]): Promise<void> {
                 rusak: s.rusak,
                 // Damaged goes back with what was wrong (owner decision 2026-12-09).
                 note: s.rusak ? 'Layar bergaris' : '',
+                // And with whose fault it is (owner decision 2026-12-16).
+                cause: s.rusak ? 'supplier' : null,
               },
               h.technicianId,
             ),
@@ -186,7 +188,9 @@ async function runSteps(seed: number, steps: readonly Step[]): Promise<void> {
           await refused(() =>
             h.runInventory(
               s.t === 'toRusak' ? 'moveToRusak' : 'moveFromRusak',
-              { itemId, qty: s.qty, note: 'Uji' },
+              s.t === 'toRusak'
+                ? { itemId, qty: s.qty, note: 'Uji', cause: 'store' }
+                : { itemId, qty: s.qty, note: 'Uji' },
               h.ownerId,
             ),
           ),

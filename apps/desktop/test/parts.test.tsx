@@ -83,11 +83,13 @@ async function searchFor(text: string, shown: RegExp): Promise<void> {
 }
 
 describe('parts on the PC', () => {
-  it('lists the shelf for owners and staff; only owners see Stok minus and can add', async () => {
+  it('lists the shelf for owners and staff; only owners see Stok di bawah 0 and can add', async () => {
     await renderApp(OWNER);
     await openParts();
     expect(byTestId('inventory.desk.add')).toBeTruthy();
-    expect(screen.getByTestId('inventory.desk.views.belowZero').textContent).toMatch(/Stok minus/);
+    expect(screen.getByTestId('inventory.desk.views.belowZero').textContent).toMatch(
+      /Stok di bawah 0/,
+    );
     // An owner also buys: the stock is "Stok" under Barang, named in the trail and the sidebar.
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Stok');
     expect(byTestId('page.crumb.items').textContent).toBe('Barang');
@@ -103,7 +105,7 @@ describe('parts on the PC', () => {
     expect(screen.getByTestId('inventory.desk.views.outOfStock')).toBeTruthy();
   });
 
-  it('shows the items below zero in Stok minus, with their stock in red', async () => {
+  it('shows the items below zero in Stok di bawah 0, with their stock in red', async () => {
     await renderApp(OWNER);
     await openParts();
     await showView('belowZero');

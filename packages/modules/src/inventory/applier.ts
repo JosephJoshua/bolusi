@@ -16,6 +16,7 @@ import {
   INVENTORY_MINIMUM_ENTITY,
   TAG_FACET,
   type MovementKind,
+  type RusakCause,
   type StockPlace,
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
@@ -43,6 +44,7 @@ export const inventoryItemsTable: ProjectionTableManifest = {
     product_id: 'text',
     pack_name: 'text',
     pack_size: 'integer',
+    consignment_supplier_id: 'text',
   },
   primaryKey: ['id'],
   entityType: INVENTORY_ITEM_ENTITY,
@@ -119,6 +121,7 @@ export const inventoryMovementsTable: ProjectionTableManifest = {
     use_label: 'text',
     note: 'text',
     photo_json: 'text',
+    rusak_cause: 'text',
     user_id: 'text',
     at: 'integer',
   },
@@ -388,6 +391,8 @@ interface Movement {
   readonly note: string | null;
   /** A damaged part's photo (a put-back into Rusak). */
   readonly photo?: MediaRef | null;
+  /** Why parts went into Rusak; absent on an op signed before the cause was asked. */
+  readonly rusakCause?: RusakCause | undefined;
   /** When it happened, if not when the op was made: an opname's count, as of when it was counted. */
   readonly at?: number;
 }
@@ -415,6 +420,8 @@ export async function insertMovement(
       useLabel: movement.use?.label ?? null,
       note: movement.note,
       photoJson: movement.photo == null ? null : canonicalJson(movement.photo),
+      // Only a move into Rusak has a cause, whatever its payload carries.
+      rusakCause: movement.place === 'rusak' ? (movement.rusakCause ?? null) : null,
       userId: op.userId,
       at: movement.at ?? op.timestamp,
     })
@@ -460,7 +467,12 @@ export const itemTakenApplier: Applier = async (db, op) => {
 
 export const itemPutBackApplier: Applier = async (db, op) => {
   const payload = payloadOf<
-    UsePayload & { readonly rusak?: boolean; readonly note?: string; readonly photo?: MediaRef }
+    UsePayload & {
+      readonly rusak?: boolean;
+      readonly note?: string;
+      readonly photo?: MediaRef;
+      readonly cause?: RusakCause;
+    }
   >(op);
   await insertMovement(db, op, {
     itemId: payload.itemId,
@@ -473,6 +485,7 @@ export const itemPutBackApplier: Applier = async (db, op) => {
     // v2: what was wrong with a damaged part, said or photographed.
     note: payload.note ?? null,
     photo: payload.photo ?? null,
+    rusakCause: payload.cause,
   });
 };
 
@@ -610,6 +623,7 @@ export const itemSaleReversedApplier: Applier = async (db, op) => {
     qty: number;
     sink: { kind: string; id: string; label: string };
     damaged?: boolean;
+    cause?: RusakCause;
   }>(op);
   await insertMovement(db, op, {
     itemId: payload.itemId,
@@ -619,6 +633,7 @@ export const itemSaleReversedApplier: Applier = async (db, op) => {
     counted: null,
     use: payload.sink,
     note: null,
+    rusakCause: payload.cause,
   });
 };
 
@@ -628,6 +643,7 @@ export const itemWarrantySwappedApplier: Applier = async (db, op) => {
     itemId: string;
     qty: number;
     sink: { kind: string; id: string; label: string };
+    cause?: RusakCause;
   }>(op);
   await insertMovement(db, op, {
     itemId: payload.itemId,
@@ -638,6 +654,7 @@ export const itemWarrantySwappedApplier: Applier = async (db, op) => {
     counted: null,
     use: payload.sink,
     note: null,
+    rusakCause: payload.cause,
   });
 };
 
@@ -645,6 +662,7 @@ interface MovePayload {
   readonly itemId: string;
   readonly qty: number;
   readonly note: string | null;
+  readonly cause?: RusakCause;
 }
 
 /**
@@ -664,9 +682,25 @@ function moveApplier(from: StockPlace, to: StockPlace): Applier {
       counted: null,
       use: null,
       note: payload.note,
+      rusakCause: payload.cause,
     });
   };
 }
 
 export const movedToRusakApplier = moveApplier('stock', 'rusak');
 export const movedFromRusakApplier = moveApplier('rusak', 'stock');
+
+/**
+ * An owner's word on why a move into Rusak broke replaces the one it was recorded with. It writes
+ * the movement's own row (the op's entity), so a re-fold replays the move and then this.
+ */
+export const rusakCauseChangedApplier: Applier = async (db, op) => {
+  const { cause } = payloadOf<{ cause: RusakCause }>(op);
+  await db
+    .updateTable('inventoryMovements')
+    .set({ rusakCause: cause })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('place', '=', 'rusak')
+    .execute();
+};

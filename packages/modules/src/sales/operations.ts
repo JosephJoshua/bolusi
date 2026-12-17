@@ -23,6 +23,8 @@ import {
   customerCategorySetApplier,
   openingBonRecordedApplier,
   openingBonVoidedApplier,
+  quoteWrittenApplier,
+  quoteCancelledApplier,
   priceCategoriesSetApplier,
   pricesSetApplier,
   storePricesSetApplier,
@@ -57,6 +59,8 @@ import {
   SALES_OPENING_BON_ENTITY,
   MAX_WARRANTY_DAYS,
   MAX_ORDER_WORDS,
+  MAX_QUOTE_NOTE,
+  SALES_QUOTE_ENTITY,
 } from './constants.js';
 import {
   checkoutOpenedRule,
@@ -81,6 +85,8 @@ import {
   pricesSetRule,
   storePricesSetRule,
   paketSetRule,
+  quoteWrittenRule,
+  quoteCancelledRule,
 } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 import { paketDeclaration, zSalePakets } from './paket.js';
@@ -237,6 +243,11 @@ export const saleRecordedPayload = z
     rounding: saleRecordedRounding,
     /** "Paket": the pakets the lines made up; each one's saving is already off the total. */
     pakets: zSalePakets,
+    /**
+     * "Penawaran": the quote it was made from, whose prices and discount it may keep while the
+     * quote holds. Null for a sale at the list.
+     */
+    quoteId: zUuid.nullable().default(null),
   })
   .strict()
   .refine((payload) => payload.bon <= payload.total, {
@@ -246,6 +257,41 @@ export const saleRecordedPayload = z
 export type SaleRecordedPayload = z.infer<typeof saleRecordedPayload>;
 
 export const saleSettledPayload = z.object({}).strict();
+
+/** The lines of a sale or a quote: each item once. */
+const zPricedLines = z
+  .array(zSaleLine)
+  .min(1)
+  .max(MAX_SALE_LINES)
+  .refine((lines) => new Set(lines.map((line) => line.itemId)).size === lines.length, {
+    message: 'an item is listed twice',
+  });
+
+/**
+ * "Penawaran": goods priced for a named customer at their category's prices then, with any
+ * discount and pakets as a sale has them, held until `validUntil`.
+ */
+export const quoteWrittenPayload = z
+  .object({
+    quoteNumber: z.string().min(1).max(30),
+    customerId: zUuid,
+    categoryId: zUuid,
+    lines: zPricedLines,
+    discount: zSaleDiscount.nullable(),
+    pakets: zSalePakets,
+    /** The lines less pakets and the discount. */
+    total: z.number().int().min(1),
+    validUntil: zMsEpoch,
+    note: z.string().trim().max(MAX_QUOTE_NOTE).nullable(),
+  })
+  .strict();
+export type QuoteWrittenPayload = z.infer<typeof quoteWrittenPayload>;
+
+/** "Batalkan penawaran", with why. */
+export const quoteCancelledPayload = z
+  .object({ reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON) })
+  .strict();
+export type QuoteCancelledPayload = z.infer<typeof quoteCancelledPayload>;
 
 /** "Batalkan penjualan": the whole sale taken back, with why. */
 export const saleCancelledPayload = z
@@ -345,6 +391,8 @@ export const checkoutOpenedPayload = checkoutOpenedPayloadV1
       .min(1)
       .max(MAX_SALE_LINES),
     discount: zSaleDiscount.nullable(),
+    /** "Penawaran": the quote the cart was made from, so the device ringing it up prices it alike. */
+    quoteId: zUuid.nullable().default(null),
   })
   .strict();
 export type CheckoutOpenedPayload = z.infer<typeof checkoutOpenedPayload>;
@@ -558,6 +606,29 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.sell,
     read: P.read,
     entityType: SALES_ORDER_WORD_ENTITY,
+  },
+  [SALES_OP.quoteWritten]: {
+    schemaVersion: 1,
+    payload: quoteWrittenPayload,
+    reversal: 'Superseded by the next sales.quote_issued; withdrawn by sales.quote_cancelled.',
+    apply: quoteWrittenApplier,
+    rule: quoteWrittenRule,
+    // Whoever sells quotes the same prices; a discount on it is judged as on a sale.
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_QUOTE_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.quoteCancelled]: {
+    schemaVersion: 1,
+    payload: quoteCancelledPayload,
+    reversal: 'Not reversible: a new quote is written.',
+    apply: quoteCancelledApplier,
+    rule: quoteCancelledRule,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_QUOTE_ENTITY,
+    places: SALE_PLACES,
   },
   [SALES_OP.warrantyClaimed]: {
     schemaVersion: 1,

@@ -11,6 +11,7 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 import { storeMonth, zUuid } from '@bolusi/schemas';
 
 import { advanceBalance } from './advances.js';
+import { countSettledSince, settledCountsThrough } from '../money/rules.js';
 import { userNames } from '../shared/user-names.js';
 import type { PayoutFigures } from './commands.js';
 import {
@@ -229,7 +230,11 @@ async function payPeopleHandler(
       tax: taxOn
         ? await taxContextAt(qctx.db, scopeOf(qctx), userId, at, month, method)
         : NO_TAX_CONTEXT,
-      lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, earned, sold),
+      lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, {
+        earned,
+        sold,
+        kasbon: seesKasbon,
+      }),
     });
   }
   return {
@@ -246,6 +251,23 @@ export const payPeopleQuery = {
   input: payPeopleInput,
   handler: payPeopleHandler,
 } as const;
+
+/** Marks each standing record whose drawer an owner counted and settled after it. */
+async function withDrawerSettled<
+  T extends { readonly createdAt: number; readonly voidedAt: number | null },
+>(qctx: Qctx, rows: readonly T[], drawerOf: (row: T) => string): Promise<T[]> {
+  const standing = rows.filter((row) => row.voidedAt === null);
+  const through = await settledCountsThrough(
+    qctx.db as unknown as Parameters<typeof settledCountsThrough>[0],
+    qctx.storeId ?? '',
+    standing.map(drawerOf),
+  );
+  return rows.map((row) => ({
+    ...row,
+    drawerSettled:
+      row.voidedAt === null && countSettledSince(through, drawerOf(row), row.createdAt),
+  }));
+}
 
 // ── payPerson ──────────────────────────────────────────────────────────────────────────────────
 
@@ -267,6 +289,11 @@ export interface PayoutRow {
   readonly createdAt: number;
   readonly voidedAt: number | null;
   readonly voidReason: string | null;
+  /**
+   * Its drawer was counted after it and an owner settled that count, so it can no longer be cancelled
+   * (the rule's `countSettledSince`).
+   */
+  readonly drawerSettled: boolean;
 }
 
 export interface AdjustmentRow {
@@ -330,7 +357,7 @@ async function payPersonHandler(
   const earned = await earnedServisan(dbOf(qctx), scope, { until: at, technicianId: input.userId });
   const sold = await earnedSales(dbOf(qctx), scope, { until: at, sellerId: input.userId });
   const commission = await commissionBalance(dbOf(qctx), scope, input.userId, at, earned, sold);
-  const payouts = (
+  const read = (
     await qctx.db
       .selectFrom('payPayouts')
       .selectAll()
@@ -356,7 +383,9 @@ async function payPersonHandler(
     createdAt: Number(row.createdAt),
     voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
     voidReason: row.voidReason,
+    drawerSettled: false,
   }));
+  const payouts = await withDrawerSettled(qctx, read, (row) => row.account);
   const lastPaidAt = payouts.find((row) => row.voidedAt === null)?.createdAt ?? 0;
   const thisMonth = payouts.find((row) => row.month === month && row.voidedAt === null);
   const adjustments = (
@@ -491,6 +520,11 @@ export interface AdvanceRow {
   readonly createdAt: number;
   readonly voidedAt: number | null;
   readonly voidReason: string | null;
+  /**
+   * Its drawer was counted after it and an owner settled that count, so it can no longer be cancelled
+   * (the rule's `countSettledSince`).
+   */
+  readonly drawerSettled: boolean;
 }
 
 export interface RepaymentRow {
@@ -504,6 +538,11 @@ export interface RepaymentRow {
   readonly createdAt: number;
   readonly voidedAt: number | null;
   readonly voidReason: string | null;
+  /**
+   * Its drawer was counted after it and an owner settled that count, so it can no longer be cancelled
+   * (the rule's `countSettledSince`).
+   */
+  readonly drawerSettled: boolean;
 }
 
 export interface KasbonStatement {
@@ -536,6 +575,7 @@ async function kasbonOf(qctx: Qctx, userId: string): Promise<KasbonStatement> {
     createdAt: Number(row.createdAt),
     voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
     voidReason: row.voidReason,
+    drawerSettled: false,
   }));
   const repayments = (
     await qctx.db
@@ -557,8 +597,14 @@ async function kasbonOf(qctx: Qctx, userId: string): Promise<KasbonStatement> {
     createdAt: Number(row.createdAt),
     voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
     voidReason: row.voidReason,
+    drawerSettled: false,
   }));
-  return { balance, installment, advances, repayments };
+  return {
+    balance,
+    installment,
+    advances: await withDrawerSettled(qctx, advances, (row) => row.account),
+    repayments: await withDrawerSettled(qctx, repayments, (row) => row.via),
+  };
 }
 
 export const kasbonInput = z.object({ userId: zUuid }).strict();
@@ -660,6 +706,72 @@ export const repaymentsByIdQuery = {
         createdAt: Number(row.createdAt),
         voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
         balance: balances.get(row.userId) ?? 0,
+      })),
+      nextCursor: null,
+    };
+  },
+} as const;
+
+export const payoutsByIdInput = z
+  .object({ ids: z.array(zUuid).max(200), at: z.number().int().nonnegative() })
+  .strict();
+
+/** A month's pay the server flagged for paying more commission than was owed. */
+export interface FlaggedPayoutRow {
+  readonly id: string;
+  readonly userId: string;
+  /** Their name on this device; null for someone it does not know. */
+  readonly name: string | null;
+  /** `2026-11`. */
+  readonly month: string;
+  /** The commission paid with it. */
+  readonly commission: number;
+  readonly createdBy: string;
+  readonly createdByName: string | null;
+  readonly createdAt: number;
+  readonly voidedAt: number | null;
+  /** The person's commission at `at`: below zero while more went out than they earned. */
+  readonly owed: number;
+}
+
+/** Payouts by id, for the ones the server flagged in Perlu dicek (`commissionOverpaid`). */
+export const payoutsByIdQuery = {
+  name: 'payoutsById',
+  permission: PAY_PERMISSION.read,
+  input: payoutsByIdInput,
+  handler: async (
+    input: z.output<typeof payoutsByIdInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<FlaggedPayoutRow>> => {
+    if (input.ids.length === 0) return { rows: [], nextCursor: null };
+    const scope = scopeOf(qctx);
+    const found = await qctx.db
+      .selectFrom('payPayouts')
+      .select(['id', 'userId', 'month', 'commission', 'createdBy', 'createdAt', 'voidedAt'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('id', 'in', input.ids)
+      .execute();
+    const names = await userNames(
+      qctx.db,
+      found.flatMap((row) => [row.userId, row.createdBy]),
+    );
+    const owed = new Map<string, number>();
+    for (const userId of new Set(found.map((row) => row.userId))) {
+      owed.set(userId, (await commissionBalance(dbOf(qctx), scope, userId, input.at)).owed);
+    }
+    return {
+      rows: found.map((row) => ({
+        id: row.id,
+        userId: row.userId,
+        name: names.get(row.userId) ?? null,
+        month: row.month,
+        commission: Number(row.commission),
+        createdBy: row.createdBy,
+        createdByName: names.get(row.createdBy) ?? null,
+        createdAt: Number(row.createdAt),
+        voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
+        owed: owed.get(row.userId) ?? 0,
       })),
       nextCursor: null,
     };

@@ -45,6 +45,8 @@ const zBillDetails = z
     dueOn: zBillDay.nullable().default(null),
     /** Ongkir and other charges on the nota, whole rupiah. */
     charges: z.number().int().min(0).max(MAX_BILL_CHARGES).default(0),
+    /** A discount taken off the whole nota, whole rupiah. */
+    discount: z.number().int().min(0).max(MAX_BILL_CHARGES).default(0),
     note: zOptionalText(MAX_PURCHASING_NOTE),
     lines: z
       .array(
@@ -77,8 +79,12 @@ async function billPayload(ctx: CommandContext, input: BillInput) {
   if (new Set(lines.map((line) => line.itemId)).size !== lines.length) {
     throw invalid('lines', 'a part twice');
   }
+  // The discount comes off the parts, so no part ends up costing less than nothing.
+  if (input.discount > lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0)) {
+    throw invalid('discount', 'discount above the parts');
+  }
   // What a part comes to with its share of the charges must fit a stock price.
-  const landed = landedCosts([{ charges: input.charges, lines }]);
+  const landed = landedCosts([{ charges: input.charges, discount: input.discount, lines }]);
   if ([...landed.values()].some((cost) => cost > MAX_UNIT_COST)) {
     throw invalid('charges', 'a part costs more than a stock price can be');
   }
@@ -94,6 +100,7 @@ async function billPayload(ctx: CommandContext, input: BillInput) {
     billedOn: input.billedOn,
     dueOn: input.dueOn,
     charges: input.charges,
+    discount: input.discount,
     note: input.note,
     // A part taken off the list since is still billed: it was bought before.
     lines: lines.map((line) => {
@@ -255,6 +262,7 @@ export async function editBillHandler(
     bill.billedOn === payload.billedOn &&
     bill.dueOn === payload.dueOn &&
     bill.charges === payload.charges &&
+    bill.discount === payload.discount &&
     bill.note === payload.note &&
     bill.lines.length === payload.lines.length &&
     bill.lines.every((line, i) => {

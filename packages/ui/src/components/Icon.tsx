@@ -103,6 +103,8 @@ export const ICON_GLYPHS = Object.freeze({
   print: 'printer-outline',
   /** The paper a device prints on. */
   paper: 'file-outline',
+  /** A chat: a document (a PDF) sent with a message. */
+  document: 'file-document-outline',
   /** Settings: how long until something is flagged (phones not collected). */
   clock: 'clock-outline',
   /** A report's period. */
@@ -159,6 +161,8 @@ export const ICON_GLYPHS = Object.freeze({
   order: 'message-text-outline',
   /** A few items sold together at one price ("Paket"). */
   paket: 'gift-outline',
+  /** Titip jual: a supplier's goods kept at the store. */
+  consigned: 'handshake-outline',
   /** Perlu dicek: what waits on an owner or Manajer. */
   attention: 'clipboard-alert-outline',
   /** Beranda: the owner's saved charts. */
@@ -201,6 +205,9 @@ export const ICON_GLYPHS = Object.freeze({
   discard: 'trash-can-outline',
   /** Tanya AI: ask a question out loud. */
   speak: 'microphone-outline',
+  /** A voice note's round button: plays it, or pauses it while it plays. */
+  playSound: 'play',
+  pauseSound: 'pause',
   /** A chat: send the message. */
   send: 'arrow-up',
   /** A chat: stop the answer that is coming, inside a filled round button. */
@@ -209,6 +216,23 @@ export const ICON_GLYPHS = Object.freeze({
   summary: 'text-box-check-outline',
   /** Lists: "Unduh Excel", the list as a spreadsheet file (owners). */
   download: 'file-download-outline',
+  /** Chat: a sent document is handed to the app that opens it. */
+  openFile: 'open-in-new',
+  /** Why a part broke: it came faulty from its supplier, or it broke in the store. */
+  supplierFault: 'truck-alert-outline',
+  storeFault: 'store-alert-outline',
+  /** How a parcel travels: the courier and resi of a supplier return. */
+  shipping: 'truck-delivery-outline',
+  /** Chat: the place where staff write to each other. */
+  chat: 'message-text-outline',
+  /** Chat: a message everyone it was for has read. (`check` is sent, `pending` is waiting.) */
+  read: 'check-all',
+  /** Chat: answer a message. */
+  reply: 'reply-outline',
+  /** Chat: copy a message's text. */
+  copy: 'content-copy',
+  /** Chat: leave a group. */
+  leave: 'logout',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;

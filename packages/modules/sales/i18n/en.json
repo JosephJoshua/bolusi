@@ -17,7 +17,9 @@
     "serviceTakenBack": "Service taken back",
     "paketSet": "Paket set",
     "openingBonRecorded": "Bon from before Bolusi recorded",
-    "openingBonVoided": "Bon from before Bolusi cancelled"
+    "openingBonVoided": "Bon from before Bolusi cancelled",
+    "quoteIssued": "Quotation written",
+    "quoteCancelled": "Quotation cancelled"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -68,7 +70,13 @@
     "staleCategories": "The price category list was changed on another device. Open the latest list and make your change again.",
     "openingBonTwice": "A bon from before Bolusi is already recorded for this customer.",
     "openingBonNotFound": "This bon from before Bolusi was not found or is already cancelled.",
-    "openingBonPaid": "Part of this bon is already paid, so it cannot be cancelled."
+    "openingBonPaid": "Part of this bon is already paid, so it cannot be cancelled.",
+    "quoteWrittenTwice": "This quotation is already saved.",
+    "quoteNumberNotThisDevice": "The quotation number is not from this device.",
+    "quoteNumberUsed": "The quotation number is already used.",
+    "quoteNotFound": "This quotation is not for this customer in this store.",
+    "quoteCancelled": "This quotation is already cancelled.",
+    "wrongValidUntil": "A quotation is valid for 1 to 90 days."
   },
   "category": {
     "umum": "Umum"
@@ -164,6 +172,7 @@
     "inCart": "{count} in cart",
     "add": "Add {name}",
     "cartEmpty": "Cart is empty",
+    "cartEmptyHint": "Search or scan an item, then press Add or one of its choices.",
     "cartSummary": "{pieces} items",
     "toPay": "Pay",
     "full": "A sale holds at most {max} different items.",
@@ -193,6 +202,7 @@
     "total": "Total",
     "payment": "Paid with",
     "noPrice": "No {category} price yet. Ask an owner to set it in Items.",
+    "noPriceOwn": "No {category} price yet. Set it in Items.",
     "qtyTimes": "{qty} × {price}",
     "qtyLocked": "Quantity {qty}",
     "lockedPaid": "The cart cannot change once it is paid.",
@@ -284,7 +294,10 @@
       "purchases": "Purchases",
       "lastAt": "Last visit",
       "owed": "Unpaid",
-      "deposit": "Deposit"
+      "deposit": "Deposit",
+      "followUp": "Reason",
+      "repair": "Repair",
+      "pickedUp": "Handed over"
     },
     "since": "Since {date}",
     "category": "Price category",
@@ -337,7 +350,10 @@
     "sendBill": "Send bill",
     "showDeposit": "With deposit",
     "noneDeposit": "No customer has a deposit.",
-    "depositShort": "Deposit {amount}"
+    "depositShort": "Deposit {amount}",
+    "showFollowUp": "To contact",
+    "noneFollowUp": "No customers to contact today.",
+    "pickedUp": "Handed over {date}"
   },
   "receipt": {
     "bon": "Bon",
@@ -464,7 +480,8 @@
     "cancelTitle": "Cancel a sale of {total}",
     "cancelTitleOf": "Cancel sale {number}",
     "pendingRow": "Discount, awaiting approval",
-    "ifApproved": "{amount} if approved"
+    "ifApproved": "{amount} if approved",
+    "quoted": "Discount from the quote."
   },
   "cancel": {
     "title": "Cancel sale",
@@ -663,7 +680,8 @@
     "when": "Paid {time}",
     "by": "by {name}",
     "noGoods": "Its items were not kept. Add the items bought again.",
-    "banner": "{count} paid carts not saved"
+    "banner": "{count} paid carts not saved",
+    "save": "Save now"
   },
   "bill": {
     "greeting": "Hello {name}, here is your bill:",
@@ -728,5 +746,78 @@
     "saleNamed": "Sale {number} · {name} · {amount}",
     "deposit": "Customer deposit",
     "depositNamed": "Deposit of {name}"
+  },
+  "quote": {
+    "save": "Save quote",
+    "validFor": "Prices hold",
+    "days": "{count} days",
+    "validUntil": "Valid until {date}",
+    "note": "Note for the customer",
+    "notePlaceholder": "For example: shipping charged separately",
+    "needsCustomer": "Choose a customer first to save a quote.",
+    "saved": "Quote saved",
+    "savedSummary": "{number} · {amount}",
+    "savedFor": "For {name}, valid until {date}.",
+    "print": "Print",
+    "printed": "Quote printed.",
+    "printFailed": "The quote did not print. Try again.",
+    "send": "Send by WA",
+    "new": "New sale",
+    "holdsUntil": "Quoted prices hold until {date}.",
+    "lapsed": "The quote has run out. Prices are back to normal.",
+    "withdrawn": "The quote was withdrawn. Prices are back to normal.",
+    "soldAlready": "The quote was already sold. Prices are back to normal.",
+    "detach": "Use normal prices",
+    "sell": "Turn into a sale",
+    "cantTake": "Finish the payment in progress first, then open this quote again.",
+    "cancel": "Withdraw quote",
+    "cancelHint": "Write the reason first.",
+    "cancelReason": "Reason",
+    "cancelledToast": "Quote {number} withdrawn.",
+    "cancelledBy": "Withdrawn by {name}",
+    "writtenBy": "Written by {name}, {date}",
+    "written": "Written {date}",
+    "soldAs": "Sold as {number}",
+    "items": "Items",
+    "status": {
+      "open": "Waiting",
+      "agreed": "Agreed",
+      "sold": "Sold",
+      "expired": "Expired",
+      "cancelled": "Withdrawn"
+    },
+    "paperTitle": "PRICE QUOTATION",
+    "paperValid": "Valid until",
+    "jobName": "Quote {number}",
+    "messageTitle": "Quote {number} from {store}",
+    "summary": "{amount} · valid until {date}",
+    "copied": "Quote copied. Paste it into the customer’s WhatsApp.",
+    "cancelWhat": "This quote’s prices will no longer hold.",
+    "noteLabel": "Note"
+  },
+  "quotes": {
+    "title": "Orders",
+    "search": "Search quotes",
+    "filter": {
+      "active": "Open",
+      "sold": "Sold",
+      "all": "All"
+    },
+    "none": "No quotes yet.",
+    "noneHint": "In Sell, choose the customer and the items, then press Save quote.",
+    "noMatches": "No quotes match.",
+    "col": {
+      "number": "Quote no.",
+      "customer": "Customer",
+      "pieces": "Pieces",
+      "validUntil": "Valid until",
+      "status": "Status",
+      "total": "Total"
+    },
+    "noneIn": {
+      "active": "No quotes waiting.",
+      "sold": "No quotes sold yet.",
+      "all": "No quotes yet."
+    }
   }
 }

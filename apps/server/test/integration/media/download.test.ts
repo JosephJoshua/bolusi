@@ -183,6 +183,7 @@ describe('download headers & conditional', () => {
     const res = await h.app.request(downloadReq(m.mediaId, ctx.auth));
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('image/png');
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(res.headers.get('Content-Length')).toBe(String(bytes.length));
     expect(res.headers.get('ETag')).toBe(`"${m.sha256}"`);
     expect(res.headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');

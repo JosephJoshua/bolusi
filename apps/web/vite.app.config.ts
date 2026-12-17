@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +26,27 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+/**
+ * The service worker (src/app/sw.js), written out with this build's id and every file the build
+ * made, so the browser keeps exactly these for opening the app offline.
+ */
+function serviceWorker(): Plugin {
+  return {
+    name: 'bolusi-service-worker',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const files = Object.keys(bundle)
+        .filter((name) => name !== 'index.html')
+        .sort();
+      const build = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 16);
+      const source = readFileSync(new URL('src/app/sw.js', import.meta.url), 'utf8')
+        .replace("'__BOLUSI_BUILD__'", JSON.stringify(build))
+        .replace('__BOLUSI_FILES__', JSON.stringify(files));
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+    },
+  };
+}
+
 const version = (
   JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }
 ).version;
@@ -32,7 +54,7 @@ const version = (
 export default defineConfig({
   root: 'src/app',
   base: '/app/',
-  plugins: [react(), tailwindcss(), contentSecurityPolicy()],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy(), serviceWorker()],
   resolve: {
     // Shared with the PC app rather than copied.
     alias: { '@desktop': fileURLToPath(new URL('../desktop/src', import.meta.url)) },

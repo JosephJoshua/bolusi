@@ -9,6 +9,7 @@ export * from './constants.js';
 export type * from './schema.js';
 export { PURCHASING_REFUSALS, deliveryRepricedToBill, receiptMakesOrderOver } from './rules.js';
 export { purchaseReceiptSource } from './stock-source.js';
+export { settledBefore } from './returns/stock.js';
 export { landedCosts } from './bills/landed.js';
 export { orderMessage, orderMessageUrl } from './order-message.js';
 export type { NotaReadOutcome } from './nota-match.js';
@@ -38,4 +39,17 @@ export type {
   EditSupplierInput,
   ReceiveOrderInput,
 } from './commands.js';
-export { allocate, type BillToPay, type PaymentPart } from './payments/balances.js';
+export {
+  allocate,
+  consignmentBalance,
+  consignmentBalances,
+  type ConsignmentBalance,
+  type BillToPay,
+  type PaymentPart,
+} from './payments/balances.js';
+export type { ReceiveConsignmentInput, TakeBackConsignmentInput } from './consignment/commands.js';
+export type {
+  ConsignmentItemRow,
+  ConsignmentVisitRow,
+  SupplierConsignmentRow,
+} from './consignment/queries.js';

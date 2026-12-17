@@ -65,8 +65,15 @@ server answers on both.
 | `MEDIA_S3_*`          | required: endpoint, region, bucket, key id, secret         |
 | `ALERT_URL`           | https URL that takes a plain-text POST                     |
 | `AI_*`                | optional                                                   |
+| `WEB_PUSH_*`          | `PUBLIC_KEY`, `PRIVATE_KEY`, `SUBJECT`; see below          |
 
 A blank line means unset. Meanings are in [Server configuration](architecture.md#server-configuration).
+
+Browser notifications for the web app need a key pair, made once and kept (with a new pair each
+browser subscribes again the next time it opens):
+`pnpm --filter @bolusi/server web-push-keys` prints `WEB_PUSH_PUBLIC_KEY` and
+`WEB_PUSH_PRIVATE_KEY`; add `WEB_PUSH_SUBJECT=mailto:<owner address>`. Unset, browsers offer no
+notifications.
 
 ## Deploy
 

@@ -2,7 +2,7 @@
  * Permintaan barang driven through the real phone screens in a browser, over the in-memory demo
  * (`packages/modules/src/inventory/transfers/demo.ts`): Manokwari has asked this store for parts,
  * this store waits on Jayapura, and Manokwari declined an earlier one. The store asked sends what it
- * has (a Kiriman) or declines with why; the store that asked fills a request from Hampir habis and
+ * has (a Kiriman) or declines with why; the store that asked fills a request from Perlu dipesan and
  * withdraws one still waiting.
  *
  * HONEST CEILING: a browser approximation. The hardware back and a real device font are device QA.
@@ -48,8 +48,8 @@ test('a request asked of this store is sent as a Kiriman, short parts and all', 
   await shoot(page, 'phone-02-incoming');
   await tap(page, 'inventory.request.send');
   await expect(page.getByTestId('inventory.send.answers')).toContainText(
-    // Store time: the request was asked on 21/07 at the store, as its detail says.
-    'Permintaan Toko Manokwari, 21/07',
+    // Store time: the request was asked on 21 July at the store, as its detail says.
+    'Permintaan Toko Manokwari, 21 Jul',
   );
   // Fewer than asked because this store has no more: the line says so.
   await expect(page.getByTestId('inventory.send')).toContainText(
@@ -85,7 +85,7 @@ test('a request asked of this store is declined with its reason', async ({ page 
   await expect(page.getByTestId('inventory.request.reason')).toContainText('Stok sedang kosong.');
 });
 
-test('a request is filled from Hampir habis and sent to another store', async ({ page }) => {
+test('a request is filled from Perlu dipesan and sent to another store', async ({ page }) => {
   await openRequests(page);
   await tap(page, 'inventory.requests.new');
   await expect(page.getByText('Pilih toko terlebih dahulu.')).toBeVisible();

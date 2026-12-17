@@ -5,7 +5,7 @@
  *
  * VoidBillStep — void a bill entered by mistake, with the reason. It stays in the history.
  */
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDayInText, formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -40,7 +40,7 @@ import { billCheckKey, billLineHint, billLineText, dueText, notaText } from '../
 import type { BillDetailRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
 import { billChip, paymentLine, wholeParts } from '../payments/pay-form.js';
-import type { PaymentRow } from '../payments/queries.js';
+import { paymentCancellable, type PaymentRow } from '../payments/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 
 export interface BillDetailProps {
@@ -140,7 +140,8 @@ export function BillDetail({
   function renderBill(row: BillDetailRow): React.JSX.Element {
     const open = row.status === 'open';
     const settled = open && row.balance === 0;
-    const parts = row.total - row.charges;
+    const parts = row.total - row.charges + row.discount;
+    const adds = row.charges !== 0 || row.discount !== 0;
     const hints = row.lines.map(billLineHint);
     const chip = billChip(row, dayStart(Date.now()));
     return (
@@ -185,10 +186,10 @@ export function BillDetail({
               {row.voidedAt === null ? null : (
                 <Text style={styles.meta}>
                   {row.voidedByName === null
-                    ? tp('purchasing.bill.voided', { date: formatDateTime(row.voidedAt) })
+                    ? tp('purchasing.bill.voided', { date: formatDayTimeInText(row.voidedAt) })
                     : tp('purchasing.bill.voidedBy', {
                         name: row.voidedByName,
-                        date: formatDateTime(row.voidedAt),
+                        date: formatDayTimeInText(row.voidedAt),
                       })}
                 </Text>
               )}
@@ -229,7 +230,7 @@ export function BillDetail({
           </Rows>
           <View style={styles.totals}>
             {/* Parts' sum only when there is more than one part to add up. */}
-            {row.charges === 0 || row.lines.length < 2 ? null : (
+            {!adds || row.lines.length < 2 ? null : (
               <AmountRow
                 label={tp('purchasing.bill.subtotal')}
                 value={parts}
@@ -247,7 +248,15 @@ export function BillDetail({
                 testID={`${testID}.charges`}
               />
             )}
-            {row.charges === 0 ? null : <RowDivider />}
+            {row.discount === 0 ? null : (
+              <AmountRow
+                label={tp('purchasing.bill.discount')}
+                value={-row.discount}
+                tone="muted"
+                testID={`${testID}.discount`}
+              />
+            )}
+            {adds ? <RowDivider /> : null}
             <AmountRow
               label={tp('purchasing.bill.total')}
               value={row.total}
@@ -293,13 +302,13 @@ export function BillDetail({
                         <Text style={styles.linePrice}>
                           {tp('purchasing.pay.voided', { reason: payment.voidReason ?? '' })}
                         </Text>
-                      ) : pays && open ? (
+                      ) : pays && open && paymentCancellable(payment) ? (
                         <View style={styles.paymentAction}>
                           <TextButton
                             label={tp('purchasing.pay.void')}
                             accessibilityLabel={tp('purchasing.pay.voidLabel', {
                               amount: formatMoney(payment.amount),
-                              date: formatDate(payment.createdAt),
+                              date: formatDayInText(payment.createdAt),
                             })}
                             tone="danger"
                             onPress={() => onVoidPayment(row, payment)}
@@ -338,10 +347,10 @@ export function BillDetail({
 
         <Text style={styles.recorded}>
           {row.createdByName === null
-            ? tp('purchasing.bill.recordedAt', { date: formatDate(row.createdAt) })
+            ? tp('purchasing.bill.recordedAt', { date: formatDayInText(row.createdAt) })
             : tp('purchasing.bill.recorded', {
                 name: row.createdByName,
-                date: formatDate(row.createdAt),
+                date: formatDayInText(row.createdAt),
               })}
         </Text>
 

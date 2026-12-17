@@ -122,3 +122,35 @@ export function useWithdrawRequest(port: Pick<ApprovalsPort, 'run'>, kind: strin
     confirm,
   };
 }
+
+/**
+ * Answering requests straight from a list's rows, one runner for the whole list: `answerable`
+ * says whether a row may be answered there (a waiting request this decider may approve within
+ * their limit; one beyond it opens in full to say why), and `answer` approves or rejects it
+ * without a note. The decision goes through the same command, so a shared device still asks for
+ * the approval PIN. `onDone` gets what happened, in words.
+ */
+export function useApprovalAnswers(port: ApprovalsPort, onDone: (notice: string) => void) {
+  const runner = useActionRunner();
+  const [answering, setAnswering] = useState<string | null>(null);
+  const answerable = (request: ApprovalRow): boolean =>
+    request.canDecide &&
+    request.status === 'waiting' &&
+    approvalBeyondLimit(request, port.limitOf) === null;
+  const answer = (request: ApprovalRow, approve: boolean): void => {
+    setAnswering(request.id);
+    void runner
+      .run(() =>
+        port.run(approve ? 'approveRequest' : 'rejectRequest', {
+          requestId: request.id,
+          note: null,
+        }),
+      )
+      .then((result) => {
+        setAnswering(null);
+        if (result !== undefined)
+          onDone(ta(approve ? 'approvals.done.approved' : 'approvals.done.rejected'));
+      });
+  };
+  return { runner, answering, answerable, answer };
+}

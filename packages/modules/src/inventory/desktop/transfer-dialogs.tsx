@@ -66,7 +66,7 @@ export interface SendDialogProps {
 
 /**
  * Kirim barang: the store it goes to, the parts and how many, and a note for that store. As
- * "Minta barang" the same form asks another store for parts, and can fill itself from Hampir habis.
+ * "Minta barang" the same form asks another store for parts, and can fill itself from Perlu dipesan.
  */
 export function SendDialog({
   onClose,

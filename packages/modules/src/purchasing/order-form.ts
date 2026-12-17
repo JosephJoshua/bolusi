@@ -1,6 +1,7 @@
 // What the order and receive forms hold, on the phone and the PC alike: the same lines, the same
 // checks before saving, the same input to the commands. Platform-free and pure.
-import { formatDate, formatDateTime, formatPhone } from '@bolusi/i18n';
+import { formatDayInText, formatDayTime, formatPhone } from '@bolusi/i18n';
+import type { MediaRef } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../inventory/constants.js';
 import type { PickOption } from '../screen-kit/pick-options.js';
@@ -44,7 +45,18 @@ export interface OrderDraft {
   readonly lines: readonly DraftLine[];
   /** The Tanya AI answer that drafted it, so the order carries the AI mark; absent otherwise. */
   readonly aiTurnId?: string | null;
+  /**
+   * The pages of the supplier's nota it was read from ("Isi dari foto nota"): kept on the order as
+   * it is placed, and Terima barang opens on them. Absent otherwise.
+   */
+  readonly notaPhotos?: readonly MediaRef[];
+  /** The nota lines the person matched to a part by hand, kept as the supplier's words for it. */
+  readonly notaWords?: readonly { readonly itemId: string; readonly text: string }[];
 }
+
+/** Whether the order was read from a nota: it is placed and received in one go, never kept a draft. */
+export const fromNota = (draft: Pick<OrderDraft, 'notaPhotos'>): boolean =>
+  (draft.notaPhotos?.length ?? 0) > 0;
 
 /** When an order was made or placed, and that Tanya AI drafted it when it did; one part each. */
 export function orderDates(
@@ -52,8 +64,8 @@ export function orderDates(
 ): string[] {
   return [
     row.orderedAt === null
-      ? tp('purchasing.order.created', { date: formatDate(row.createdAt) })
-      : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) }),
+      ? tp('purchasing.order.created', { date: formatDayInText(row.createdAt) })
+      : tp('purchasing.order.ordered', { date: formatDayInText(row.orderedAt) }),
     ...(row.aiDrafted ? [tp('purchasing.order.fromAi')] : []),
   ];
 }
@@ -378,7 +390,7 @@ export interface OrderHistoryEntry {
  */
 export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHistoryEntry[] {
   const meta = (at: number, name: string | null): string =>
-    [formatDateTime(at), name].filter((part): part is string => part !== null).join(' · ');
+    [formatDayTime(at), name].filter((part): part is string => part !== null).join(' · ');
   const entries: (OrderHistoryEntry & { readonly at: number })[] = [];
   for (const receipt of receipts) {
     entries.push({
@@ -466,7 +478,7 @@ export function receiptCount(receipt: Pick<ReceiptRow, 'lines'>): number {
 
 /** When a delivery came, never split between the date and the time ("21/07/2026 03.01"). */
 export function receiptWhen(receipt: Pick<ReceiptRow, 'at'>): string {
-  return formatDateTime(receipt.at).replaceAll(' ', '\u00a0');
+  return formatDayTime(receipt.at).replaceAll(' ', '\u00a0');
 }
 
 /**

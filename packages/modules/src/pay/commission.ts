@@ -9,6 +9,7 @@
 // Commission is a running balance: what was earned up to a moment, plus an owner's changes by hand,
 // less what payouts already paid. Whatever changes after a payout comes off or onto the next one.
 import type { ReadonlyProjectionDb } from '@bolusi/core';
+import type { SignedOperation } from '@bolusi/schemas';
 
 import { PART_USE_KINDS } from '../inventory/constants.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
@@ -20,6 +21,7 @@ import { handedOverRepairs } from '../repair/paid-work.js';
 import type { RepairDatabase } from '../repair/schema.js';
 import { SALE_SINK_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import type { SalesDatabase } from '../sales/schema.js';
+import { PAY_OP } from './constants.js';
 import type { PayDatabase } from './schema.js';
 
 /** Any reader over the tables commission reads: a rule's projection or a query's. */
@@ -320,4 +322,20 @@ export async function commissionBalance(
     owed: earnedTotal + adjustedTotal - paidTotal,
     pending,
   };
+}
+
+/**
+ * Whether a month's pay, once accepted, left the person's commission below zero by paying some:
+ * more commission went out than they had earned (`pay_payout.overpaid`). A payout taking commission
+ * back, or paying none, never is. Read after the op is applied, as the server's checks are.
+ */
+export async function commissionOverpaid(
+  db: CommissionDb,
+  op: Pick<SignedOperation, 'type' | 'tenantId' | 'storeId' | 'payload' | 'timestamp'>,
+): Promise<boolean> {
+  if (op.type !== PAY_OP.salaryPaid) return false;
+  const { userId, commission } = op.payload as { userId: string; commission: number };
+  if (commission <= 0) return false;
+  const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
+  return (await commissionBalance(db, scope, userId, op.timestamp)).owed < 0;
 }

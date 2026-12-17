@@ -32,7 +32,48 @@
     "hoursAgo": "{count, plural, one {# hour ago} other {# hours ago}}",
     "daysAgo": "{count, plural, one {# day ago} other {# days ago}}",
     "durationSeconds": "{count, plural, one {# second} other {# seconds}}",
-    "durationMinutes": "{count, plural, one {# minute} other {# minutes}}"
+    "durationMinutes": "{count, plural, one {# minute} other {# minutes}}",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "tomorrow": "Tomorrow",
+    "dayTime": "{day} {time}",
+    "month": {
+      "m01": "Jan",
+      "m02": "Feb",
+      "m03": "Mar",
+      "m04": "Apr",
+      "m05": "May",
+      "m06": "Jun",
+      "m07": "Jul",
+      "m08": "Aug",
+      "m09": "Sep",
+      "m10": "Oct",
+      "m11": "Nov",
+      "m12": "Dec"
+    },
+    "monthLong": {
+      "m01": "January",
+      "m02": "February",
+      "m03": "March",
+      "m04": "April",
+      "m05": "May",
+      "m06": "June",
+      "m07": "July",
+      "m08": "August",
+      "m09": "September",
+      "m10": "October",
+      "m11": "November",
+      "m12": "December"
+    },
+    "weekday": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -49,6 +90,7 @@
     "notifySummary": "Nightly store summary",
     "notifyApproval": "Requests from staff",
     "notifyPart": "Parts you wait for",
+    "notifyPrice": "Customer price answers",
     "deviceName": "Phone name",
     "store": "Store",
     "business": "Business",
@@ -59,7 +101,8 @@
     "other": "Other",
     "appVersion": "App version",
     "deviceId": "Device ID",
-    "team": "Store team"
+    "team": "Store team",
+    "notifyReorder": "Parts to order"
   },
   "language": {
     "id": "Bahasa Indonesia",
@@ -86,6 +129,7 @@
     "DEVICE_NOT_ENROLLED": "This device isn’t enrolled yet. Enroll it first.",
     "USER_DEACTIVATED": "Your account has been deactivated. Contact the store owner.",
     "PIN_RATE_LIMITED": "Too many wrong PIN tries. Wait a moment, then try again.",
+    "PIN_NOT_SET": "You don’t have a PIN yet. Ask the owner to make one for you, then try again.",
     "PIN_LOCKED": "PIN locked. Ask the store owner to unlock it or set a new PIN.",
     "LAST_ADMIN_PROTECTED": "Not allowed. There must always be at least one active main owner.",
     "ROLE_IN_USE": "This role is still assigned to users, so it can’t be removed yet. Unassign it from everyone first.",
@@ -122,7 +166,7 @@
     "declinedByOwner": "The owner turned this change down. Ask the owner before recording it again."
   },
   "rejection": {
-    "BAD_SIGNATURE": "Failed the server check. Tell the store owner.",
+    "BAD_SIGNATURE": "The server could not check this change. Tell the store owner.",
     "CHAIN_BROKEN": "This device’s history is broken and sending stopped. Tell the store owner now.",
     "CHAIN_GAP": "Something was missing. Resending automatically.",
     "CHAIN_HALTED": "Waiting on an earlier change.",
@@ -283,5 +327,12 @@
     "hint": "Type at least 2 letters.",
     "none": "Nothing matches “{text}”.",
     "shortcut": "Search (Ctrl+K)"
+  },
+  "datePicker": {
+    "choose": "Choose a date",
+    "previous": "Previous month",
+    "next": "Next month",
+    "today": "Today",
+    "pickEnd": "Pick the end date"
   }
 }

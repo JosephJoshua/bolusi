@@ -31,6 +31,7 @@ import {
 } from '../payment-entry.js';
 import type { PaymentAccountRow } from '../queries.js';
 import { qrAmountOk, unresolvedText, type QrisCheckout } from '../qris-hooks.js';
+import { focusSoon } from '../../screen-kit/desktop/index.js';
 
 export interface PaymentLinesProps {
   readonly lines: readonly PaymentLine[];
@@ -142,7 +143,13 @@ export function PaymentLines({
                     label: method.label,
                   }))}
                   value={account}
-                  onChange={(next) =>
+                  onChange={(next) => {
+                    // Paying all of it in cash: the money the customer hands over is what is
+                    // typed next, so the cursor goes there; with no amount yet (a deposit, where
+                    // nothing is due) the amount comes first.
+                    if (lines.length === 1 && lineKind(next, accounts) === 'cash') {
+                      focusSoon((rupiah(line.amount) ?? 0) > 0 ? `${id}.tendered` : `${id}.amount`);
+                    }
                     set(line.key, {
                       account: next,
                       // From the deposit, never more than is left of it.
@@ -155,8 +162,8 @@ export function PaymentLines({
                       reference: '',
                       qr: undefined,
                       manual: false,
-                    })
-                  }
+                    });
+                  }}
                   testId={`${id}.methods`}
                 />
               </div>

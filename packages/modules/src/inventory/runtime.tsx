@@ -28,8 +28,15 @@ export interface PickedFile {
 /** Why a label job did not print: no label printer chosen, the chosen one is gone, or it failed. */
 export type LabelPrintProblem = 'noPrinter' | 'printerMissing' | 'failed';
 
-/** This PC's barcode label printer, apart from the one slips go to. */
-export interface LabelPrinter {
+/**
+ * Where barcode labels print: the PC's label printer, a 40 × 30 mm thermal roll apart from the
+ * printer slips go to; or, in a browser, A4 sheets of the same labels through the print dialog.
+ */
+export type LabelPrinter = LabelRollPrinter | LabelSheetPrinter;
+
+/** The PC's thermal label printer. */
+export interface LabelRollPrinter {
+  readonly kind: 'roll';
   /** The printers Windows knows, by name. */
   readonly list: () => Promise<readonly { readonly name: string; readonly label: string }[]>;
   /** The one labels go to; null until someone picks one. */
@@ -40,6 +47,13 @@ export interface LabelPrinter {
     tspl: string,
     jobName: string,
   ) => Promise<{ readonly ok: true } | { readonly ok: false; readonly problem: LabelPrintProblem }>;
+}
+
+/** A browser's printing: A4 sheets of labels (barcode-label.ts `labelSheetHtml`) to its print dialog. */
+export interface LabelSheetPrinter {
+  readonly kind: 'sheet';
+  /** Opens the print dialog on the page; resolves once it is up or done. */
+  readonly print: (html: string) => Promise<void>;
 }
 
 export type InventoryRuntime = ModulePort<InventoryModule> &

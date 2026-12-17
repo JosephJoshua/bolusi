@@ -67,6 +67,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'notChargeable',
     'chargeMismatch',
     'aboveCharged',
+    'notReducible',
     'aboveOwed',
     'accountNotUsable',
     'referenceRequired',
@@ -1125,9 +1126,31 @@ export async function voidCounted(
 }
 
 /**
- * Whether an owner settled a count of this drawer made after `at`. A drawer record from before it
- * is then part of a book that owner put right: cancelling it would open the difference again.
- * Exported for the modules whose records take drawer cash (a supplier payment, pay).
+ * For each of these drawers, when its latest count an owner settled was made. A drawer record from
+ * before it is part of a book that owner put right: cancelling it would open the difference again.
+ */
+export async function settledCountsThrough(
+  db: Db,
+  storeId: string,
+  drawers: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  if (drawers.length === 0) return new Map();
+  const rows = await db
+    .selectFrom('moneyEntries as a')
+    .innerJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
+    .select((eb) => ['c.drawer', eb.fn.max<number | string>('c.createdAt').as('at')])
+    .where('a.storeId', '=', storeId)
+    .where('a.kind', '=', 'cash_adjusted')
+    .where('c.kind', '=', 'cash_counted')
+    .where('c.drawer', 'in', [...new Set(drawers)])
+    .groupBy('c.drawer')
+    .execute();
+  return new Map(rows.map((row) => [row.drawer ?? CASH_ACCOUNT, Number(row.at)]));
+}
+
+/**
+ * Whether an owner settled a count of this drawer made after `at`. Exported for the modules whose
+ * records take drawer cash (a supplier payment, pay).
  */
 export async function settledCountAfter(
   db: Db,
@@ -1135,17 +1158,103 @@ export async function settledCountAfter(
   drawer: string,
   at: number,
 ): Promise<boolean> {
-  const settled = await db
-    .selectFrom('moneyEntries as a')
-    .innerJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
-    .select('a.id')
-    .where('a.storeId', '=', storeId)
-    .where('a.kind', '=', 'cash_adjusted')
-    .where('c.kind', '=', 'cash_counted')
-    .where('c.createdAt', '>', at)
-    .where('c.drawer', '=', drawer)
-    .executeTakeFirst();
-  return settled !== undefined;
+  return countSettledSince(await settledCountsThrough(db, storeId, [drawer]), drawer, at);
+}
+
+/**
+ * Whether, by `settledCountsThrough`, an owner settled a count of `drawer` made after `at`: what
+ * recorded drawer cash at `at` is then final. An account that is not a drawer is never counted.
+ */
+export function countSettledSince(
+  through: ReadonlyMap<string, number>,
+  drawer: string,
+  at: number,
+): boolean {
+  return (through.get(drawer) ?? -Infinity) > at;
+}
+
+/** The deposits among `ids` an owner settled as a kasbon or a loss, while that settlement stands. */
+export async function settledDeposits(
+  db: Db,
+  storeId: string,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .selectFrom('moneyEntries')
+    .select('relatedEntryId')
+    .where('relatedEntryId', 'in', [...ids])
+    .where('storeId', '=', storeId)
+    .where('kind', 'in', [...DEPOSIT_SETTLING_KINDS])
+    .where('voidedAt', 'is', null)
+    .execute();
+  return new Set(rows.flatMap((row) => (row.relatedEntryId === null ? [] : [row.relatedEntryId])));
+}
+
+/** The drawers a cash move moved cash in: a transfer between drawers moved it in both. */
+export function cashMoveDrawers(entry: {
+  readonly drawer: string | null;
+  readonly subKind: string | null;
+  readonly account: string | null;
+}): readonly string[] {
+  return [
+    entry.drawer ?? CASH_ACCOUNT,
+    ...(entry.subKind === 'transfer' && entry.account !== null ? [entry.account] : []),
+  ];
+}
+
+/**
+ * Why a standing cash move can no longer be cancelled, or null: a deposit settled as a kasbon or a
+ * loss, or a later count of one of its drawers settled. The rule and Kas's Batalkan read it alike.
+ */
+export function cashMoveLock(
+  entry: {
+    readonly id: string;
+    readonly createdAt: number;
+    readonly drawer: string | null;
+    readonly subKind: string | null;
+    readonly account: string | null;
+  },
+  settledThrough: ReadonlyMap<string, number>,
+  deposits: ReadonlySet<string>,
+): 'depositSettled' | 'laterCountSettled' | null {
+  if (deposits.has(entry.id)) return 'depositSettled';
+  const later = cashMoveDrawers(entry).some((drawer) =>
+    countSettledSince(settledThrough, drawer, entry.createdAt),
+  );
+  return later ? 'laterCountSettled' : null;
+}
+
+/** What a payment's cancel looks at on its document: money given back, and its deposit. */
+export interface PaymentVoidFacts {
+  /** Refunds and standing payments on the document, all accounts. */
+  readonly refunded: number;
+  readonly paidIn: number;
+  /** The same through the payment's own account. */
+  readonly refundedThrough: number;
+  readonly paidInThrough: number;
+  /** What is left of the deposit when the payment put money into one; null otherwise. */
+  readonly depositLeft: number | null;
+}
+
+/**
+ * Why a standing payment can no longer be cancelled, or null. The book never shows more given back
+ * than came in, on the document and through the payment's own account, so a payment whose money
+ * was already handed back stays. Money left as a deposit that already paid for something stays too.
+ * The rule and Kas's Batalkan read it alike.
+ */
+export function paymentVoidLock(
+  amount: number,
+  facts: PaymentVoidFacts,
+): 'paymentRefunded' | 'depositSpent' | null {
+  if (
+    facts.refunded > facts.paidIn - amount ||
+    facts.refundedThrough > facts.paidInThrough - amount
+  ) {
+    return 'paymentRefunded';
+  }
+  if (facts.depositLeft !== null && facts.depositLeft < amount) return 'depositSpent';
+  return null;
 }
 
 async function requireNoLaterSettledCount(
@@ -1194,6 +1303,32 @@ export async function payoutEntryMatches(
     entry.voidedBy === null &&
     entry.createdBy === op.userId &&
     entry.account === expected.account &&
+    Number(entry.amount) === expected.amount
+  );
+}
+
+/**
+ * Whether a store cost stands in Kas under `op.entityId`: a cash-out of kind `expense` by the op's
+ * author, for exactly `amount` out of `drawer`, not cancelled. A record of another module that says
+ * a cost was paid (a return's shipping) requires it, as payouts require theirs.
+ */
+export async function storeCostStands(
+  db: Db,
+  op: SignedOperation,
+  expected: { readonly amount: number; readonly drawer: string },
+): Promise<boolean> {
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select(['kind', 'subKind', 'amount', 'drawer', 'createdBy', 'voidedBy'])
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  return (
+    entry?.kind === 'cash_moved' &&
+    entry.subKind === 'expense' &&
+    entry.voidedBy === null &&
+    entry.createdBy === op.userId &&
+    (entry.drawer ?? CASH_ACCOUNT) === expected.drawer &&
     Number(entry.amount) === expected.amount
   );
 }
@@ -1257,7 +1392,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const { db } = ctx;
     const { document, amount } = payloadOf<{ document: MoneyDocument; amount: number }>(op);
     await requireFreshEntry(db, op);
-    await requireDocument(db, op, document);
+    const { source, lookup } = await requireDocument(db, op, document);
+    if (
+      source.reducible !== undefined &&
+      !(await source.reducible(db as unknown as Kysely<never>, lookup))
+    ) {
+      throw refuse('notReducible', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'document', issue: 'its charge is only taken off by its own cancel' },
+      });
+    }
     const store = storeOf(op);
     const charged = await documentTotal(db, store, document, 'charge_recorded');
     const reduced = await documentTotal(db, store, document, 'charge_reduced');
@@ -1454,25 +1598,27 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     if (entry.voidedBy !== null) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
-    // As with a refund, the book never shows more given back than came in, on the document and
-    // through the payment's own account: a payment whose money was already handed back stays, or
-    // re-recording it would pay the customer out twice and leave that account short.
     if (entry.documentKind !== null && entry.documentId !== null) {
       const document = { kind: entry.documentKind, id: entry.documentId };
-      for (const account of [undefined, entry.account ?? CASH_ACCOUNT]) {
-        const { refunded, paidIn } = await givenBackAndPaidIn(db, storeOf(op), document, account);
-        if (refunded > paidIn - Number(entry.amount)) {
-          throw refuse('paymentRefunded', {
-            details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
-          });
-        }
-      }
-    }
-    // Money left as a deposit that already paid a sale stays: cancelling it would leave the
-    // customer having spent money the store never had.
-    if (entry.documentKind === DEPOSIT_DOCUMENT_KIND && entry.documentId !== null) {
-      if ((await depositLeft(db, storeOf(op), entry.documentId)) < Number(entry.amount)) {
-        throw refuse('depositSpent', {
+      const all = await givenBackAndPaidIn(db, storeOf(op), document, undefined);
+      const through = await givenBackAndPaidIn(
+        db,
+        storeOf(op),
+        document,
+        entry.account ?? CASH_ACCOUNT,
+      );
+      const lock = paymentVoidLock(Number(entry.amount), {
+        refunded: all.refunded,
+        paidIn: all.paidIn,
+        refundedThrough: through.refunded,
+        paidInThrough: through.paidIn,
+        depositLeft:
+          entry.documentKind === DEPOSIT_DOCUMENT_KIND
+            ? await depositLeft(db, storeOf(op), entry.documentId)
+            : null,
+      });
+      if (lock !== null) {
+        throw refuse(lock, {
           details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
         });
       }
@@ -1581,13 +1727,17 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     if (entry.voidedBy !== null) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
-    await requireDepositUnsettled(db, op, op.entityId);
     // A transfer moved cash in two drawers: a settled count of either stops its void.
-    for (const drawer of [
-      entry.drawer ?? CASH_ACCOUNT,
-      ...(entry.subKind === 'transfer' && entry.account !== null ? [entry.account] : []),
-    ]) {
-      await requireNoLaterSettledCount(db, op, drawer, Number(entry.createdAt));
+    const lock = cashMoveLock(
+      { ...entry, createdAt: Number(entry.createdAt) },
+      await settledCountsThrough(db, storeOf(op), cashMoveDrawers(entry)),
+      await settledDeposits(db, storeOf(op), [op.entityId]),
+    );
+    if (lock !== null) {
+      throw refuse(lock, {
+        code: 'INVALID_TRANSITION',
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+      });
     }
     // Only someone who uses the drawer, and for a transfer both drawers, takes a move back.
     await requireDrawerUse(ctx, op, entry.drawer ?? CASH_ACCOUNT);
@@ -2152,14 +2302,19 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'document', issue: 'not a customer deposit' },
       });
     }
-    await requireDocument(db, op, document);
+    const { source, lookup } = await requireDocument(db, op, document);
+    // The same customer saved twice (two devices importing one sheet) still has one.
+    const same =
+      source.sameAs === undefined
+        ? [document.id]
+        : await source.sameAs(db as unknown as Kysely<never>, lookup);
     const standing = await db
       .selectFrom('moneyEntries')
       .select('id')
       .where('storeId', '=', storeOf(op))
       .where('kind', '=', 'deposit_opened')
       .where('documentKind', '=', document.kind)
-      .where('documentId', '=', document.id)
+      .where('documentId', 'in', same.length === 0 ? [document.id] : same)
       .where('voidedBy', 'is', null)
       .executeTakeFirst();
     if (standing !== undefined) {

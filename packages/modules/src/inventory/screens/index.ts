@@ -19,5 +19,5 @@ export {
   type PhoneModelOption,
 } from '../runtime.js';
 export { registerInventoryCatalog, ti } from '../i18n.js';
-export { ITEM_RECORD_KIND, inventorySearchSources } from '../everywhere.js';
+export { ITEM_RECORD_KIND, inventorySearchSources, itemCardHit } from '../everywhere.js';
 export type { StockAsk } from '../elsewhere-view.js';

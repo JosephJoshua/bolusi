@@ -4,7 +4,7 @@
 // on it, and an import of the lot from one sheet (opening-sheet.ts). Every entry goes through the
 // modules' own owner-only commands, so the server judges it as if typed. The apps only draw this.
 import { errorCodeOrUnexpected, normalizeText, refusalKeyOf } from '@bolusi/core';
-import { formatDate, formatMoney, translateFailure } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, translateFailure } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS } from '@bolusi/schemas';
 import { useRef, useState } from 'react';
 
@@ -12,6 +12,7 @@ import { MONEY_PERMISSION } from '../money/constants.js';
 import type { BillRow } from '../purchasing/bills/queries.js';
 import type { SupplierRow } from '../purchasing/queries.js';
 import type { OpeningKasbonRow } from '../pay/queries.js';
+import { payCancelAllowed } from '../pay/machine.js';
 import type { OpeningCustomerRow, SaleCustomerRow } from '../sales/queries.js';
 import {
   useActionRunner,
@@ -105,7 +106,7 @@ async function readOpenings(rt: RepairRuntime): Promise<OpeningData> {
 
 function entriesOf(data: OpeningData): Readonly<Record<OpeningKind, OpeningEntry[]>> {
   const due = (at: number | null) =>
-    at === null ? null : tn('repair.opening.fact.due', { date: formatDate(at) });
+    at === null ? null : tn('repair.opening.fact.due', { date: formatDayInText(at) });
   const out: Record<OpeningKind, OpeningEntry[]> = {
     supplier: [],
     bon: [],
@@ -153,7 +154,8 @@ function entriesOf(data: OpeningData): Readonly<Record<OpeningKind, OpeningEntry
       // A person's kasbon is one balance: this entry reads what of it is still owed, at most itself.
       left: Math.max(0, Math.min(row.balance, row.amount)),
       state: cancelled ? 'cancelled' : row.balance <= 0 ? 'settled' : 'owed',
-      canCancel: !cancelled && row.balance >= row.amount,
+      // On the opening-balance account, never a drawer: no count can settle it.
+      canCancel: payCancelAllowed('advance', { ...row, drawerSettled: false }),
     });
   }
   // What still stands first, then what was settled, then what was cancelled.

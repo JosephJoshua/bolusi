@@ -25,7 +25,10 @@
     "stockDamaged": "Items moved to Rusak",
     "rusakRestored": "Items moved back from Rusak",
     "stockReturned": "Items returned to supplier",
-    "minimumSet": "Minimum stock changed",
+    "minimumSet": "Reorder point changed",
+    "arrivalDaysSet": "Arrival days changed",
+    "orderEverySet": "Order schedule changed",
+    "reorderSourceSet": "Restock source changed",
     "openingCostSet": "Opening cost set",
     "transferArrivalVoided": "Transfer arrival voided",
     "receiptReversed": "Voided receipt taken out of stock",
@@ -40,7 +43,12 @@
     "itemSaleReversed": "Goods back from a sale",
     "itemWarrantySwapped": "Warranty swap",
     "barcodeAssigned": "Shop barcode given",
-    "itemPackSet": "Buying unit set"
+    "itemPackSet": "Buying unit set",
+    "rusakCauseChanged": "Rusak cause changed",
+    "itemConsigned": "Titip jual set",
+    "consignmentPriced": "Payout set",
+    "stockTakenBack": "Titip jual goods taken back",
+    "stockOwned": "Goods owner recorded"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -61,6 +69,7 @@
     "transferMismatch": "The shipment details do not match.",
     "transferCancelled": "The sending store has cancelled this shipment.",
     "sameStore": "Choose another store to send to.",
+    "wrongStore": "This setting is for this store only.",
     "notOnTransfer": "This item is not on the shipment.",
     "moreThanSent": "That is more than was sent.",
     "nothingToCancel": "This shipment can no longer be cancelled because some of it has arrived.",
@@ -102,7 +111,15 @@
     "requestMismatch": "This Kiriman does not match its request.",
     "barcodeNotShops": "This code is not the shop barcode for this item.",
     "hasBarcode": "This item already has a barcode.",
-    "notInStock": "Not every item has come into stock."
+    "notInStock": "Not every item has come into stock.",
+    "notIntoRusak": "This move into Rusak was not found.",
+    "consignmentHeld": "This item is still in stock. Titip jual can only change while no store holds any.",
+    "consignmentMismatch": "The Titip jual details do not match. Try again.",
+    "consignedItem": "This item is Titip jual. Receive it from the supplier’s page, not from a purchase.",
+    "notConsigned": "This item is not Titip jual.",
+    "notConsignedHere": "This item is not Titip jual from this supplier.",
+    "consignmentBackdated": "This device’s clock is behind. Check the clock and try again.",
+    "ownerNotYours": "Only the server records whose goods a movement is."
   },
   "list": {
     "requested": "{count} already requested",
@@ -128,18 +145,25 @@
     "filterCount": "Filter ({count})",
     "scan": "Scan",
     "pickPart": "Pick an item to see its details.",
-    "noLow": "Nothing is running low.",
-    "low": "Running low"
+    "noLow": "Nothing needs ordering.",
+    "low": "To order",
+    "noSlow": "No parts have been sitting still.",
+    "noNotOrdered": "No parts are set to not be ordered again."
   },
   "place": {
     "stock": "Stock"
   },
   "filter": {
     "active": "All",
-    "low": "Running low",
+    "low": "To order",
     "belowZero": "Below zero",
     "archived": "Archived",
-    "outOfStock": "Out of stock"
+    "outOfStock": "Out of stock",
+    "slow": "Not moving",
+    "notOrdered": "Not ordered again",
+    "consigned": "Titip jual",
+    "ownGoods": "The store’s own",
+    "allGoods": "All"
   },
   "action": {
     "add": "Add item",
@@ -236,7 +260,9 @@
     "receiptVoided": "Receipt on {source} voided",
     "sold": "Sold, {sale}",
     "unsold": "Back from sale {sale}",
-    "warrantySwap": "Warranty swap {sale}"
+    "warrantySwap": "Warranty swap {sale}",
+    "consignmentIn": "Titip jual from {source}",
+    "consignmentOut": "Taken back by {source}"
   },
   "stepper": {
     "decrease": "Fewer",
@@ -305,7 +331,8 @@
       "nameDesc": "Name Z–A",
       "stockAsc": "Lowest stock",
       "stockDesc": "Highest stock"
-    }
+    },
+    "owner": "Owner"
   },
   "category": {
     "listTitle": "Categories",
@@ -403,7 +430,9 @@
     "receiptNoLabel": "{qty} pcs",
     "missing": "Not filled in",
     "setOpening": "Set opening cost",
-    "currency": "Rp"
+    "currency": "Rp",
+    "payout": "Payout",
+    "payoutSince": "In force since {date}"
   },
   "bulk": {
     "open": "Add many",
@@ -865,7 +894,16 @@
       "save": "Move back",
       "action": "Back from Rusak",
       "done": "Items moved back to stock."
-    }
+    },
+    "causeLabel": "Why it broke",
+    "causeSupplier": "Faulty from the supplier",
+    "causeSupplierHint": "Can be claimed from the supplier",
+    "causeStore": "Broke at the store",
+    "causeStoreHint": "Cannot be claimed",
+    "causeHint": "Choose why it broke first.",
+    "causeUnknown": "No cause given",
+    "causeChange": "Change cause",
+    "causeChanged": "Cause changed."
   },
   "many": {
     "move": "Move category",
@@ -876,23 +914,11 @@
     "moveConfirm": "Move",
     "archiveTitle": "Archive {count} items?",
     "archived": "{count} items archived.",
-    "restored": "{count} items active again."
-  },
-  "minimum": {
-    "label": "Minimum stock",
-    "value": "Minimum {count}",
-    "none": "No minimum yet",
-    "off": "Not watched",
-    "suggestedFrom": "Suggested: about 1 week ({used} used in 30 days)",
-    "unused": "Not used in the last 30 days",
-    "changed": "Changed from the suggestion ({count})",
-    "edit": "Edit",
-    "hint": "Marked Running low when this store has fewer than this.",
-    "useSuggested": "Use the suggestion ({count})",
-    "save": "Save",
-    "bad": "Enter 0 to 9999.",
-    "saved": "Minimum stock saved.",
-    "field": "Minimum quantity"
+    "restored": "{count} items active again.",
+    "never": "Don’t order again",
+    "again": "Order again",
+    "neverDone": "{count} parts won’t be ordered again.",
+    "againDone": "{count} parts are back in the To order count."
   },
   "priceCheck": {
     "section": "Price check",
@@ -1091,8 +1117,8 @@
       "title": "Ask for items",
       "store": "Request from",
       "pickStore": "Pick a store",
-      "fillLow": "Fill from Running low",
-      "noneLow": "No items are running low.",
+      "fillLow": "Fill from To order",
+      "noneLow": "Nothing needs ordering.",
       "filled": "{count} items added.",
       "onHand": "{count} in stock here",
       "there": "{count} at {store}",
@@ -1147,6 +1173,7 @@
     "action": "Print labels",
     "title": "Print labels",
     "lead": "40 × 30 mm labels on this computer’s label printer.",
+    "leadSheets": "40 × 30 mm labels, 36 to an A4 sheet.",
     "parts": "Items",
     "addPart": "Add item",
     "noParts": "Search for an item or scan its barcode.",
@@ -1160,7 +1187,13 @@
     "preview": "Label preview",
     "printer": "Label printer",
     "printerSearch": "Search printers",
-    "noPrinters": "No printer is installed on this PC yet.",
+    "noPrinters": "No printer is installed on this computer yet.",
+    "paper": "Paper",
+    "paperHint": "Choose A4 paper and 100% scale in the print window.",
+    "startAt": "Start at label number",
+    "startAtHint": "Skip labels already used on a sticker sheet.",
+    "sheetUsed": "Grey: already used. Blue: these labels.",
+    "sheets": "Sheets: {count}",
     "pickParts": "Choose an item first.",
     "priceFirst": "Some parts have no sell price yet. Set their price, or print without prices.",
     "noneFit": "These barcodes do not fit on the label.",
@@ -1169,6 +1202,7 @@
     "print": "Print {count} labels",
     "jobName": "Barcode labels",
     "done": "{count} labels sent to the printer.",
+    "doneSheets": "The print window opened.",
     "problem": {
       "noPrinter": "Choose the label printer first.",
       "printerMissing": "The label printer was not found. Check its cable and power, then try again.",
@@ -1211,5 +1245,81 @@
     "saved": "Buying unit saved.",
     "removed": "Buying unit removed.",
     "preview": "1 {name} = {size} pieces"
+  },
+  "reorder": {
+    "label": "Ordering",
+    "edit": "Change",
+    "order": "Order {count}",
+    "orderPacks": "Order {count} ({packs} {name})",
+    "drafted": "Already on an order draft",
+    "never": "Don’t order again",
+    "unused": "Not used in the last {days} days",
+    "enough": "Enough stock",
+    "daysLeft": "Lasts {count} more days",
+    "lastDay": "Runs out today",
+    "used": "{count} used in {days} days",
+    "from": "From {name}, {arrives}",
+    "arrives": "arrives in about {count} days",
+    "arrivesSet": "arrives in {count} days",
+    "orderAt": "Order when down to {count}",
+    "field": "Order when down to",
+    "hint": "Goes to To order when stock, counting what is on its way, is below this number.",
+    "neverCaption": "This item never goes to To order.",
+    "useWorked": "Use Bolusi’s number ({count})",
+    "save": "Save",
+    "bad": "Enter 1 to 9999.",
+    "saved": "Ordering saved.",
+    "orderAll": "Order all",
+    "neverState": "Not ordered again",
+    "sourceField": "Order from",
+    "sourceSearch": "Search stores or suppliers",
+    "sourceAuto": "Automatic",
+    "sourceAutoLast": "Last from {name}",
+    "sourceAutoNone": "Never ordered",
+    "sourceStore": "Stock request",
+    "sourceSupplier": "Supplier",
+    "arrivalField": "Days to arrive from {name}",
+    "arrivalFor": "For every part from {name}.",
+    "arrivalLearned": "Bolusi’s count: about {days} days, from the last {count} orders.",
+    "arrivalDefault": "Bolusi’s count: {days} days, as no order has arrived yet.",
+    "everyField": "Order every",
+    "everyHint": "For every part in this store.",
+    "daysUnit": "days",
+    "daysBad": "Enter 1 to {max} days.",
+    "stillSince": "Not moved since {date}",
+    "neverMoved": "Never moved"
+  },
+  "supplierWarranty": {
+    "label": "Supplier warranty",
+    "days": "{count} days",
+    "follows": "Same as the supplier",
+    "edit": "Change",
+    "unit": "days",
+    "hint": "Leave empty to follow the supplier’s warranty.",
+    "tooLong": "At most {max} days.",
+    "save": "Save",
+    "saved": "Supplier warranty saved."
+  },
+  "consignment": {
+    "label": "Titip jual",
+    "own": "The store’s own goods",
+    "of": "Titip jual from {supplier}",
+    "payoutLine": "Payout {amount}",
+    "set": "Make it Titip jual",
+    "edit": "Change",
+    "intro": "The supplier is paid only for pieces that are gone.",
+    "supplier": "Supplier",
+    "payout": "Payout per piece",
+    "supplierMissing": "Pick a supplier.",
+    "payoutMissing": "Enter the payout.",
+    "save": "Save",
+    "remove": "Make it the store’s own",
+    "held": "There is still stock, so the supplier cannot change yet.",
+    "heldOwn": "This item is still in stock. Titip jual can be set once no store holds any.",
+    "noSuppliers": "No suppliers yet. Add one in Belanja first.",
+    "saved": "Titip jual saved.",
+    "removed": "This item is the store’s own again.",
+    "pickSupplier": "Pick a supplier",
+    "searchSupplier": "Search supplier name"
   }
 }

@@ -67,18 +67,18 @@ const REQUIRED_IOS_USAGE_DESCRIPTIONS: Record<string, Readonly<Record<string, st
   // Foreground only — `ports/location.ts` reads a foreground grant, never `Always`.
   'expo-location': {
     NSLocationWhenInUseUsageDescription:
-      'Izinkan aplikasi memakai lokasi untuk mencatat tempat pekerjaan dilakukan.',
+      'Izinkan aplikasi menggunakan lokasi untuk mencatat tempat absen dan pekerjaan.',
   },
   // Photos, and the ownership video with its sound.
   'expo-camera': {
-    NSCameraUsageDescription: 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.',
+    NSCameraUsageDescription: 'Izinkan aplikasi menggunakan kamera untuk mengambil foto dan video.',
     NSMicrophoneUsageDescription:
-      'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
+      'Izinkan aplikasi menggunakan mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
   },
   // The store logo, picked from the gallery (repair print settings).
   'expo-image-picker': {
     NSPhotoLibraryUsageDescription: 'Izinkan aplikasi membuka galeri untuk memilih logo toko.',
-    NSCameraUsageDescription: 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.',
+    NSCameraUsageDescription: 'Izinkan aplikasi menggunakan kamera untuk mengambil foto dan video.',
   },
 };
 

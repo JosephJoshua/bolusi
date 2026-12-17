@@ -747,6 +747,80 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/pay/own?at=0'),
   },
+  'POST /v1/chat/sync': {
+    // Chat is read and written as the acting person; another business's person is not one of
+    // this device's, so nothing of either business's talk is reached.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/sync',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ cursor: 0, want: [], changes: [] }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/sync'),
+  },
+  'GET /v1/chat/people': {
+    // Chat is read and written as the acting person; another business's person is not one of
+    // this device's, so nothing of either business's talk is reached.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/people',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/chat/people'),
+  },
+  'GET /v1/chat/conversations/:id/messages': {
+    // Chat is read and written as the acting person; another business's person is not one of
+    // this device's, so nothing of either business's talk is reached.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/conversations/00000000-0000-7000-8000-000000000001/messages?before=1&limit=1',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/chat/conversations/00000000-0000-7000-8000-000000000001/messages?before=1&limit=1',
+    ),
+  },
+  'GET /v1/chat/messages/:id/versions': {
+    // Chat is read and written as the acting person; another business's person is not one of
+    // this device's, so nothing of either business's talk is reached.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/messages/00000000-0000-7000-8000-000000000001/versions',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/chat/messages/00000000-0000-7000-8000-000000000001/versions',
+    ),
+  },
   'PUT /v1/ai/limits': {
     // The store is another business's: refused as a denial, never a 404 that confirms it exists.
     crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
@@ -808,6 +882,44 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/read/count-sheet'),
+  },
+  'POST /v1/ai/check/handover-photo': {
+    // Read as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/check/handover-photo',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ ticketId: ctx.tenantBUserId, mediaId: ctx.tenantBUserId }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: only a servisan of the device's own store is looked at",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/check/handover-photo'),
+  },
+  'POST /v1/ai/read/price-list': {
+    // Read as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/read/price-list',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ mediaId: ctx.tenantBUserId }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: only a photo from the device's own store is read",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/read/price-list'),
   },
   'POST /v1/ai/ask': {
     // Asked as the acting person; another business's person is not one of this device's.
@@ -1618,6 +1730,28 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/push/tokens'),
   },
+  // A browser's Web Push subscription (push/web-push.ts): always the bearer device's own.
+  'GET /v1/push/web-key': {
+    crossTenant: { kind: 'absent', reason: 'the server’s public key; no id is read' },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/push/web-key'),
+  },
+  'PUT /v1/push/web-subscription': {
+    crossTenant: {
+      kind: 'absent',
+      reason: 'binds to the bearer device; the body carries only the browser’s endpoint and keys',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PUT', () => '/v1/push/web-subscription'),
+  },
+  'DELETE /v1/push/web-subscription': {
+    crossTenant: { kind: 'absent', reason: 'removes the bearer device’s own subscription' },
+    unassignedStore: { kind: 'absent', reason: 'same — no store parameter exists on this route' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('DELETE', () => '/v1/push/web-subscription'),
+  },
 
   // ── phone handoff ─────────────────────────────────────────────────────────────────────────────
   'POST /v1/handoff': {
@@ -1656,6 +1790,23 @@ export const PROBE_REGISTRY: ProbeRegistry = {
         'bearer-exempt by design: the customer has no account, so the link code printed on their slip is the credential',
     },
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/public/status/0000000000'),
+  },
+  'POST /v1/public/status/:code/prices/:lineId': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: the link code names one servisan in one tenant, and the line id is looked up only on that servisan (apps/server public-status.test.ts, a line of another servisan)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: the customer answers a price rise from the link on their slip, and the code is the credential',
+    },
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      () => '/v1/public/status/0000000000/prices/00000000-0000-7000-8000-000000000000',
+    ),
   },
   'GET /v1/public/health': {
     crossTenant: {

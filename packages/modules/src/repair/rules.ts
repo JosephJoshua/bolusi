@@ -11,7 +11,7 @@
 import { sql, type Kysely } from 'kysely';
 import type { z } from 'zod';
 
-import { defineRefusals, DomainError, type OpRule } from '@bolusi/core';
+import { defineRefusals, type DomainError, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermit } from '../approvals/permits.js';
@@ -19,7 +19,6 @@ import { INVENTORY_ITEM_ENTITY } from '../inventory/constants.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import {
   REPAIR_APPROVAL_KIND,
-  HANDOVER_UNDO_WINDOW_MS,
   REPAIR_UNDO_GRACE_MS,
   REPAIR_CUSTOMER_ENTITY,
   REPAIR_OP,
@@ -82,6 +81,14 @@ import type {
   ticketOpenedPayload,
   workPhotosAddedPayload,
 } from './operations.js';
+import {
+  readyToCollect,
+  servisanOpen,
+  stepAllowed,
+  stepRefusal,
+  type TicketStepFacts,
+  type TicketStepName,
+} from './machine.js';
 import { pricesForModels, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 import { statusCodeFor } from './status-link.js';
@@ -174,6 +181,8 @@ export const REPAIR_REFUSALS = defineRefusals(
     'checkEmpty',
     'checkTwice',
     'reviewAlreadyAsked',
+    'claimNoFollowUp',
+    'followUpAlreadySent',
     'released',
     'notUncollected',
     'lost',
@@ -192,7 +201,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'closedDownPayment',
   ] as const,
 );
-type RepairRefusal = Parameters<typeof REPAIR_REFUSALS.refuse>[0];
+export type RepairRefusal = Parameters<typeof REPAIR_REFUSALS.refuse>[0];
 const { refuse } = REPAIR_REFUSALS;
 
 /**
@@ -661,58 +670,18 @@ export function invalidTransition(
   });
 }
 
-/** Why a ticket in `outcome` cannot take this step: its current state, in the person's words. */
-const OUTCOME_REFUSAL: Readonly<Record<RepairOutcome, RepairRefusal>> = {
-  received: 'notStarted',
-  in_repair: 'inRepair',
-  waiting_for_parts: 'waitingForParts',
-  repaired: 'repaired',
-  cancelled: 'cancelled',
-};
-
-/** A phone still in the store: not handed back, let go of (Lepas HP) or lost (HP hilang). */
-export function requireInStore(ticket: TicketState, event: string): void {
-  if (ticket.location === 'returned') {
-    throw invalidTransition(ticket, event, 'returned', 'the device has already been returned');
-  }
-  requireNotClosed(ticket, event);
-}
-
 /**
- * Lepas HP and HP hilang are final: nothing about the servisan, its fee or its payments changes
- * afterwards.
+ * Refuses `step` when the servisan's state does not allow it, by the one machine the screens offer
+ * steps from (machine.ts).
  */
-export function requireNotClosed(ticket: TicketState, event: string): void {
-  if (ticket.location === 'released') {
-    throw invalidTransition(ticket, event, 'released', 'the phone was released');
-  }
-  if (ticket.location === 'lost') {
-    throw invalidTransition(ticket, event, 'lost', 'the phone was lost');
-  }
-}
-
-/** A ticket that is still being worked on: in the store and not cancelled. */
-export function requireOpen(ticket: TicketState, event: string): void {
-  requireInStore(ticket, event);
-  if (ticket.outcome === 'cancelled') {
-    throw invalidTransition(ticket, event, 'cancelled', 'the ticket is cancelled');
-  }
-}
-
-function requireOutcome(
+export function requireStep<S extends TicketStepName>(
   ticket: TicketState,
+  step: S,
+  facts: TicketStepFacts[S],
   event: string,
-  allowed: readonly RepairOutcome[],
 ): void {
-  requireOpen(ticket, event);
-  if (!allowed.includes(ticket.outcome)) {
-    throw invalidTransition(
-      ticket,
-      event,
-      OUTCOME_REFUSAL[ticket.outcome],
-      `not allowed while ${ticket.outcome}`,
-    );
-  }
+  const refusal = stepRefusal(step, facts);
+  if (refusal !== null) throw invalidTransition(ticket, event, refusal.reason, refusal.why);
 }
 
 export function missingPhotos(stage: WorkPhotoStage, why: string): DomainError {
@@ -722,15 +691,6 @@ export function missingPhotos(stage: WorkPhotoStage, why: string): DomainError {
     message: why,
   });
 }
-
-/** The outcomes work can be (re)started from: new, paused, or reopened after a repair. */
-const STARTABLE: readonly RepairOutcome[] = ['received', 'waiting_for_parts', 'repaired'];
-
-/** The outcomes each work-photo stage may be added in: before photos come with a (re)start. */
-const PHOTO_STAGE_OUTCOMES: Readonly<Record<WorkPhotoStage, readonly RepairOutcome[]>> = {
-  before: STARTABLE,
-  after: ['in_repair'],
-};
 
 // ── reads ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -1147,14 +1107,7 @@ async function requireIntakePhotos(
  */
 export const ticketRepairTypesChangedRule: Rule = async (op, { db, holdsPermission }) => {
   const ticket = await loadTicket(db, op);
-  requireOpen(ticket, op.type);
-  // A claim's types and warranty are its servisan's, so it never gets its own.
-  if (ticket.claimOfTicketId !== null) {
-    throw refuse('claimWithTypes', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'repairTypes', issue: 'a claim with repair types' },
-    });
-  }
+  requireStep(ticket, 'repairTypes', ticket, op.type);
   if (
     !(await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) &&
     !(await holdsPermission(op.userId, REPAIR_PERMISSION.work))
@@ -1422,7 +1375,7 @@ export const ticketOpenedRule: Rule = async (op, ctx) => {
  */
 export const ticketClaimedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
-  requireOpen(ticket, op.type);
+  requireStep(ticket, 'claim', ticket, op.type);
   if (ticket.technicianId === op.userId) {
     throw invalidTransition(ticket, op.type, 'alreadyYours', 'already yours');
   }
@@ -1441,7 +1394,7 @@ export const ticketClaimedRule: Rule = async (op, { db }) => {
 export const technicianAssignedRule: Rule = async (op, { db, holdsPermission }) => {
   const { technicianId } = payloadOf<Payload<typeof technicianAssignedPayload>>(op);
   const ticket = await loadTicket(db, op);
-  requireOpen(ticket, op.type);
+  requireStep(ticket, 'assign', ticket, op.type);
   if (ticket.technicianId === technicianId) {
     throw invalidTransition(ticket, op.type, 'alreadyAssigned', 'already assigned to them');
   }
@@ -1458,13 +1411,13 @@ export const technicianAssignedRule: Rule = async (op, { db, holdsPermission }) 
 export const workPhotosAddedRule: Rule = async (op, { db }) => {
   const { stage } = payloadOf<Payload<typeof workPhotosAddedPayload>>(op);
   const ticket = await loadTicket(db, op);
-  requireOutcome(ticket, op.type, PHOTO_STAGE_OUTCOMES[stage]);
+  requireStep(ticket, 'photos', { ...ticket, stage }, op.type);
 };
 
 /** Start, resume or reopen work: someone has taken the ticket, and a before photo exists. */
 export const workStartedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
-  requireOutcome(ticket, op.type, STARTABLE);
+  requireStep(ticket, 'start', ticket, op.type);
   if (ticket.technicianId === null) {
     throw invalidTransition(ticket, op.type, 'noTechnician', 'nobody has taken the ticket');
   }
@@ -1482,7 +1435,8 @@ export const workStartedRule: Rule = async (op, { db }) => {
  * still on its list, so the store can be told when it comes in.
  */
 export const workPausedRule: Rule = async (op, { db }) => {
-  requireOutcome(await loadTicket(db, op), op.type, ['received', 'in_repair']);
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'pause', ticket, op.type);
   const { part } = payloadOf<{ part?: { itemId: string } }>(op);
   if (part === undefined) return;
   const item = await (db as unknown as Kysely<InventoryDatabase>)
@@ -1506,7 +1460,7 @@ export const workPausedRule: Rule = async (op, { db }) => {
  */
 export const markedRepairedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
-  requireOutcome(ticket, op.type, ['in_repair']);
+  requireStep(ticket, 'finish', ticket, op.type);
   if (op.schemaVersion >= 2 && ticket.technicianId !== op.userId) {
     throw invalidTransition(ticket, op.type, 'takenElsewhere', 'someone else holds it');
   }
@@ -1525,18 +1479,9 @@ export const markedRepairedRule: Rule = async (op, { db }) => {
  * discounts. The standard fee is the store's as these records have it, not the payload's, which the
  * device writing it could set to anything.
  */
-/** A servisan that can be cancelled: open, and never handed over. */
-function requireCancellable(ticket: TicketState, event: string): void {
-  requireOpen(ticket, event);
-  // A handover taken back was charged and paid for: it goes home again, it is not cancelled.
-  if (ticket.returnedAt !== null) {
-    throw invalidTransition(ticket, event, 'handedOverBefore', 'it was handed over before');
-  }
-}
-
 export const ticketCancelledRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
-  requireCancellable(ticket, op.type);
+  requireStep(ticket, 'cancel', ticket, op.type);
   // v1, from before fees, names no fee and charges nothing (the applier records no fee): a drop
   // of the whole standard fee, which an older phone must not get past the limit with.
   const { fee: named, standardFee } = payloadOf<{ fee?: number; standardFee?: number }>(op);
@@ -1657,9 +1602,8 @@ export async function ticketDiscounts(db: Db, ref: TicketRef): Promise<number> {
 /** What a cancel of this open servisan is measured from now, or null when it cannot be cancelled. */
 export async function cancelBasisOf(db: Db, ref: TicketRef): Promise<CancelBasis | null> {
   const ticket = await findTicket(db, ref);
-  if (ticket === undefined || ticket.location !== 'in_store' || ticket.outcome === 'cancelled') {
-    return null;
-  }
+  // Whether it can still be cancelled is the ask's `open` (ticketStepOpen); this is only its amount.
+  if (ticket === undefined || !servisanOpen(ticket)) return null;
   return cancelBasis(db, ref, ticket);
 }
 
@@ -1720,7 +1664,7 @@ export const quoteChangeProposedRule: Rule = async (op, ctx) => {
   checkLineSign(line.kind, line.amount);
   await requireDiscountPermission(op, ctx, [line.amount], line.lineId);
   const ticket = await loadTicket(db, op);
-  requireOpen(ticket, op.type);
+  requireStep(ticket, 'price', ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
   await requireNotBelowCharged(db, op, ticket, line.amount);
   await requireFreshLine(db, ticket, line.lineId, op.type);
@@ -1748,7 +1692,7 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
     });
   }
   const ticket = await loadTicket(db, op);
-  requireOpen(ticket, op.type);
+  requireStep(ticket, 'price', ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
   await requireNotBelowCharged(db, op, ticket, line.amount);
   await requireClaimChargePermission(op, holdsPermission, ticket, line.amount);
@@ -1772,7 +1716,7 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
 export const quoteProposalDeclinedRule: Rule = async (op, { db }) => {
   const { lineId } = payloadOf<Payload<typeof quoteProposalDeclinedPayload>>(op);
   const ticket = await loadTicket(db, op);
-  requireOpen(ticket, op.type);
+  requireStep(ticket, 'price', ticket, op.type);
   requireProposal(ticket, await findLine(db, op, lineId), lineId, op.type);
 };
 
@@ -1784,18 +1728,12 @@ export const quoteProposalDeclinedRule: Rule = async (op, { db }) => {
 export const deviceReturnedRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const ticket = await loadTicket(db, op);
-  requireInStore(ticket, op.type);
-  if (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled') {
-    throw invalidTransition(ticket, op.type, 'notFinished', 'repair is not finished');
-  }
-  if (ticket.outcome === 'repaired' && (await pendingProposals(db, op)) > 0) {
-    throw invalidTransition(
-      ticket,
-      op.type,
-      'priceChangesPending',
-      'price proposals are undecided',
-    );
-  }
+  requireStep(
+    ticket,
+    'handover',
+    { ...ticket, pendingProposals: await pendingProposals(db, op) },
+    op.type,
+  );
   if (
     freeHandoverNeedsOwner(ticket) &&
     !(await ctx.holdsPermission(op.userId, REPAIR_PERMISSION.warrantyException)) &&
@@ -1827,16 +1765,10 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
  */
 export const deviceReleasedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
-  requireInStore(ticket, op.type);
-  if (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled') {
-    throw invalidTransition(ticket, op.type, 'notFinished', 'repair is not finished');
-  }
   const at = Math.min(op.timestamp, ctx.receivedAt ?? op.timestamp);
   const days = await storeUncollectedDays(ctx.db, { tenantId: op.tenantId, storeId: storeOf(op) });
   // The same line the board's "Belum diambil" draws (flows.ts `uncollectedDays`).
-  if (ticket.readyAt === null || ticket.readyAt >= uncollectedBefore(days, at)) {
-    throw invalidTransition(ticket, op.type, 'notUncollected', 'not waited long enough');
-  }
+  requireStep(ticket, 'release', { ...ticket, waitedFrom: uncollectedBefore(days, at) }, op.type);
 };
 
 /**
@@ -1845,23 +1777,21 @@ export const deviceReleasedRule: Rule = async (op, ctx) => {
  * leaves it in the store). Whatever its status; nothing is charged.
  */
 export const deviceLostRule: Rule = async (op, ctx) => {
-  requireInStore(await loadTicket(ctx.db, op), op.type);
+  const ticket = await loadTicket(ctx.db, op);
+  requireStep(ticket, 'markLost', ticket, op.type);
 };
 
 /** A limited role (a Manajer) never covers this: only an unlimited canceller, an owner. */
 const OWNERS_ONLY = Number.MAX_SAFE_INTEGER;
 
 /**
- * A change to a cancelled servisan, dated as the cancel or before it, would fold ahead of the cancel
- * it changes: only a phone that never saw the cancel, or one whose clock was set back, writes one.
+ * A change to a cancelled servisan dated as the cancel or before it would fold ahead of the cancel it
+ * changes: only a phone that never saw the cancel, or one whose clock was set back, writes one.
  */
-function requireCancelled(
+function requireSignedAfterCancel(
   ticket: TicketState,
   op: Pick<SignedOperation, 'type' | 'timestamp'>,
 ): void {
-  if (ticket.outcome !== 'cancelled') {
-    throw invalidTransition(ticket, op.type, 'notCancelled', 'the servisan is not cancelled');
-  }
   if (ticket.cancelledAt !== null && op.timestamp <= ticket.cancelledAt) {
     throw invalidTransition(ticket, op.type, 'beforeCancel', 'it is dated before the cancel');
   }
@@ -1874,11 +1804,8 @@ function requireCancelled(
  */
 export const ticketReopenedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
-  requireInStore(ticket, op.type);
-  requireCancelled(ticket, op);
-  if (ticket.returnedAt !== null) {
-    throw invalidTransition(ticket, op.type, 'handedOverBefore', 'it was handed over before');
-  }
+  requireStep(ticket, 'reopenCancelled', ticket, op.type);
+  requireSignedAfterCancel(ticket, op);
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, OWNERS_ONLY);
   const charged = await documentTotal(
     ctx.db as unknown as Kysely<never>,
@@ -1897,8 +1824,8 @@ export const ticketReopenedRule: Rule = async (op, ctx) => {
  */
 export const cancelFeeChangedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
-  requireNotClosed(ticket, op.type);
-  requireCancelled(ticket, op);
+  requireStep(ticket, 'cancelFee', ticket, op.type);
+  requireSignedAfterCancel(ticket, op);
   const { fee } = payloadOf<Payload<typeof cancelFeeChangedPayload>>(op);
   if (fee === (ticket.cancelFee ?? 0)) {
     throw refuse('nothingChanged', {
@@ -1935,27 +1862,14 @@ export const handoverReversedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, op);
   // The server holds it to when it received the undo too, so a phone clock set back cannot stretch it.
   const at = Math.max(op.timestamp, ctx.receivedAt ?? op.timestamp);
-  await requireHandoverUndoable(db, op, ticket, op.type, at);
+  requireStep(ticket, 'undoHandover', { ...ticket, at, claimed: await hasClaim(db, op) }, op.type);
   // Like a cancel, a limited role (a Manajer) takes back only a handover of a bill within its
   // cancel limit: what the customer was charged, less what was taken off it.
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, await ticketBilled(db, op));
 };
 
-/** A handover that can be taken back at `at`: within its window, with no warranty claim on it. */
-async function requireHandoverUndoable(
-  db: Db,
-  ref: TicketRef,
-  ticket: TicketState,
-  event: string,
-  at: number,
-): Promise<void> {
-  if (ticket.location !== 'returned') {
-    throw invalidTransition(ticket, event, 'notReturned', 'the phone has not been handed over');
-  }
-  // Counted from the first handover, so taking it back again and again never stretches it.
-  if (ticket.returnedAt === null || at - ticket.returnedAt > HANDOVER_UNDO_WINDOW_MS) {
-    throw invalidTransition(ticket, event, 'undoTooLate', 'the handover was too long ago');
-  }
+/** Whether a warranty claim names this servisan: its pickup is then where that warranty counts from. */
+async function hasClaim(db: Db, ref: TicketRef): Promise<boolean> {
   const claim = await db
     .selectFrom('repairTickets')
     .select('id')
@@ -1963,9 +1877,7 @@ async function requireHandoverUndoable(
     .where('tenantId', '=', ref.tenantId)
     .where('storeId', '=', storeOf(ref))
     .executeTakeFirst();
-  if (claim !== undefined) {
-    throw invalidTransition(ticket, event, 'handoverHasClaim', 'a warranty claim names it');
-  }
+  return claim !== undefined;
 }
 
 /**
@@ -1980,19 +1892,15 @@ export async function ticketStepOpen(
 ): Promise<boolean> {
   const ticket = await findTicket(db, ref);
   if (ticket === undefined) return false;
-  try {
-    if (step === 'cancel') requireCancellable(ticket, REPAIR_OP.ticketCancelled);
-    if (step === 'cancelFee') {
-      requireNotClosed(ticket, REPAIR_OP.cancelFeeChanged);
-      requireCancelled(ticket, { type: REPAIR_OP.cancelFeeChanged, timestamp: at });
-    }
-    if (step === 'undoHandover') {
-      await requireHandoverUndoable(db, ref, ticket, REPAIR_OP.handoverReversed, at);
-    }
-    return true;
-  } catch (error) {
-    if (error instanceof DomainError) return false;
-    throw error;
+  switch (step) {
+    case 'cancel':
+      return stepAllowed('cancel', ticket);
+    case 'cancelFee':
+      return (
+        stepAllowed('cancelFee', ticket) && (ticket.cancelledAt === null || at > ticket.cancelledAt)
+      );
+    case 'undoHandover':
+      return stepAllowed('undoHandover', { ...ticket, at, claimed: await hasClaim(db, ref) });
   }
 }
 
@@ -2018,7 +1926,7 @@ export const UNDOABLE_CHANGES: Readonly<Record<string, string>> = {
 export const changeRevertedRule: Rule = async (op, { db, holdsPermission }) => {
   const { undoes } = payloadOf<Payload<typeof changeRevertedPayload>>(op);
   const ticket = await loadTicket(db, op);
-  requireOpen(ticket, op.type);
+  requireStep(ticket, 'undo', ticket, op.type);
   const events = await db
     .selectFrom('repairTicketEvents')
     .select(['id', 'kind', 'actorId', 'at'])
@@ -2072,7 +1980,7 @@ export const changeRevertedRule: Rule = async (op, { db, holdsPermission }) => {
  */
 export const ticketDetailsCorrectedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
-  requireInStore(ticket, op.type);
+  requireStep(ticket, 'correct', ticket, op.type);
   const payload = payloadOf<Payload<typeof ticketDetailsCorrectedPayload>>(op);
   if (Object.keys(payload).every((field) => field === 'reason')) {
     throw refuse('nothingChanged', {
@@ -2239,13 +2147,7 @@ async function ticketLedger(db: Db, ref: TicketRef) {
  */
 export async function handoverDebt(db: Db, ref: TicketRef): Promise<number | null> {
   const ticket = await findTicket(db, ref);
-  if (
-    ticket === undefined ||
-    ticket.location !== 'in_store' ||
-    (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled')
-  ) {
-    return null;
-  }
+  if (ticket === undefined || !readyToCollect(ticket)) return null;
   const { expected, charged, balance } = await ticketLedger(db, ref);
   return Math.max(0, Math.max(0, expected - charged) + balance);
 }
@@ -2408,7 +2310,7 @@ export const ownStoreSettingRule: Rule = (op) =>
 export const downPaymentReceivedRule: Rule = async (op, { db }) => {
   const { amount } = payloadOf<Payload<typeof downPaymentReceivedPayload>>(op);
   const ticket = await loadTicket(db, op);
-  requireOpen(ticket, op.type);
+  requireStep(ticket, 'downPayment', ticket, op.type);
   const row = await db
     .selectFrom('repairTickets')
     .select('downPayment')
@@ -2428,7 +2330,7 @@ export const downPaymentReceivedRule: Rule = async (op, { db }) => {
  */
 export const downPaymentCorrectedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
-  requireNotClosed(ticket, op.type);
+  requireStep(ticket, 'correctDownPayment', ticket, op.type);
   const { amount } = payloadOf<Payload<typeof downPaymentCorrectedPayload>>(op);
   const row = await ctx.db
     .selectFrom('repairTickets')
@@ -2447,13 +2349,7 @@ export const downPaymentCorrectedRule: Rule = async (op, ctx) => {
 export const slipPrintedRule: Rule = async (op, { db }) => {
   const { slip } = payloadOf<Payload<typeof slipPrintedPayload>>(op);
   const ticket = await loadTicket(db, op);
-  const ready =
-    ticket.location === 'returned' ||
-    ticket.outcome === 'repaired' ||
-    ticket.outcome === 'cancelled';
-  if (slip === 'handover' && !ready) {
-    throw invalidTransition(ticket, op.type, 'notFinished', 'not ready to hand over');
-  }
+  if (slip === 'handover') requireStep(ticket, 'handoverSlip', ticket, op.type);
 };
 
 /** Any servisan of this store, at any stage: a part may be found wrong after the handover too. */
@@ -2540,9 +2436,25 @@ export const phonesCheckedRule: Rule = async (op, { db }) => {
  */
 export const pickupRemindedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
-  requireInStore(ticket, op.type);
-  if (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled') {
-    throw invalidTransition(ticket, op.type, 'notFinished', 'not ready to collect');
+  requireStep(ticket, 'remindPickup', ticket, op.type);
+};
+
+/**
+ * A follow-up after pickup (the warranty ends soon, or how the phone is doing): a phone that went
+ * home repaired, not a warranty claim, and each kind once per servisan.
+ */
+export const followUpSentRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'followUp', ticket, op.type);
+  const sent = await db
+    .selectFrom('repairTicketEvents')
+    .select('id')
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .where('kind', '=', op.type)
+    .executeTakeFirst();
+  if (sent !== undefined) {
+    throw invalidTransition(ticket, op.type, 'followUpAlreadySent', 'already followed up');
   }
 };
 
@@ -2552,12 +2464,7 @@ export const pickupRemindedRule: Rule = async (op, { db }) => {
  */
 export const reviewAskedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
-  if (ticket.location !== 'returned') {
-    throw invalidTransition(ticket, op.type, 'notReturned', 'the phone has not been handed over');
-  }
-  if (ticket.outcome !== 'repaired') {
-    throw invalidTransition(ticket, op.type, OUTCOME_REFUSAL[ticket.outcome], 'not repaired');
-  }
+  requireStep(ticket, 'askReview', ticket, op.type);
   const asked = await db
     .selectFrom('repairTicketEvents as a')
     .innerJoin('repairTickets as o', 'o.id', 'a.ticketId')

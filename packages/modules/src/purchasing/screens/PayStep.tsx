@@ -7,7 +7,7 @@
  * VoidPaymentStep, VoidGudangPaymentStep — cancel a payment recorded by mistake, with the reason.
  * It stays in the history.
  */
-import { formatDate, formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 import { color, space, Text, TextInput, SegmentedControl, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -19,6 +19,7 @@ import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../cons
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import {
+  useConsignmentPayForm,
   useGudangPayForm,
   usePayForm,
   useVoidPayment,
@@ -76,6 +77,34 @@ export function PayStep({ bill, onDone, ...props }: PayStepProps): React.JSX.Ele
 export interface GudangPayStepProps extends Omit<PayStepProps, 'bill'> {
   readonly gudang: GudangChoice;
   readonly account: GudangAccountRow;
+}
+
+export interface ConsignmentPayStepProps extends Omit<PayStepProps, 'bill'> {
+  readonly supplier: { readonly id: string; readonly name: string };
+  /** What is left to pay for Titip jual. */
+  readonly owed: number;
+}
+
+/** Bayar titip jual: what is left to pay for the supplier's pieces that are gone. */
+export function ConsignmentPayStep({
+  supplier,
+  owed,
+  onDone,
+  testID = 'purchasing.consignmentPay',
+  ...props
+}: ConsignmentPayStepProps): React.JSX.Element {
+  return (
+    <PaymentFormStep
+      {...props}
+      testID={testID}
+      form={useConsignmentPayForm({ supplierId: supplier.id, owed }, onDone)}
+      title={tp('purchasing.consignment.payTitle')}
+      payee={supplier.name}
+      reference={null}
+      owed={tp('purchasing.consignment.owedLine', { amount: formatMoney(owed) })}
+      aboveText={tp('purchasing.consignment.aboveOwed')}
+    />
+  );
 }
 
 /** Bayar ke Gudang: what is still owed to start with, from the drawer, a bank or the owner. */
@@ -229,7 +258,7 @@ export function VoidPaymentStep({
       form={useVoidPayment(payment, onDone)}
       headline={`${formatMoney(payment.amount)} · ${bill.supplierName}`}
       meta={[
-        formatDate(payment.createdAt),
+        formatDay(payment.createdAt),
         sourceLabel(
           { kind: payment.sourceKind, name: payment.accountName },
           payment.severalDrawers,

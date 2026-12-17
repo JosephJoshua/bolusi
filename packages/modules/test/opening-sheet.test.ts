@@ -35,6 +35,8 @@ test('kinds are read from the words people use, kasbon before bon', () => {
   expect(openingKindOf('Bon pelanggan')).toBe('bon');
   expect(openingKindOf('Titipan')).toBe('deposit');
   expect(openingKindOf('Utang supplier')).toBe('supplier');
+  expect(openingKindOf('Piutang pelanggan')).toBe('bon');
+  expect(openingKindOf('Piutang')).toBe('bon');
   expect(openingKindOf('lainnya')).toBeNull();
 });
 
@@ -72,6 +74,19 @@ test('each row says the first thing that keeps it from being entered', () => {
     amount: 2_450_000,
   });
   expect(sheet.rows[1]).toMatchObject({ phone: '0813-4455-6677', note: 'Buku bon' });
+});
+
+test('amounts typed the English way keep their thousands', () => {
+  const sheet = readOpeningSheet(
+    readCsvRows(
+      [
+        'Jenis,Nama,HP,No nota,Tanggal,Jumlah,Jatuh tempo,Cicilan,Catatan',
+        'Bon,Yakobus Mandowen,0813-4455-6677,,,"250,000",20/12/2026,,',
+        'Bon,Ruth Wanma,0812-1111-2222,,,"1,250,000.00",20/12/2026,,',
+      ].join('\n'),
+    ),
+  );
+  expect(sheet.rows.map((row) => row.amount)).toEqual([250_000, 1_250_000]);
 });
 
 test('a sheet without the Jenis and Jumlah headings is not read', () => {

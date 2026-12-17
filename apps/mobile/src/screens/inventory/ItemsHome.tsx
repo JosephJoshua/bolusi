@@ -214,6 +214,12 @@ export function ItemsHome({
     setPicked('transfers');
     setAskStock((last) => ({ nonce: (last?.nonce ?? 0) + 1, target: ask }));
   }, []);
+  // "Pesan semua" on Perlu dipesan: Belanja opens its restock step.
+  const [restock, setRestock] = useState<PlaceOpen<true> | null>(null);
+  const orderLow = useCallback(() => {
+    setPicked('orders');
+    setRestock((last) => ({ nonce: (last?.nonce ?? 0) + 1, target: true }));
+  }, []);
   const showNewOrder = useMemo(
     () =>
       open !== null && open.target.section === 'orders' && open.target.newOrder !== undefined
@@ -285,6 +291,7 @@ export function ItemsHome({
             showStock={showStock}
             openRecord={openRecord}
             onAskStock={moves ? askFromPart : undefined}
+            onOrderLow={buys && purchasing !== undefined ? orderLow : undefined}
           />
         </SalesRuntimeProvider>
       </View>
@@ -301,6 +308,8 @@ export function ItemsHome({
               showNewOrder={showNewOrder}
               showSupplier={showSupplier}
               showReturn={showReturn}
+              showRestock={restock}
+              openRecord={openRecord}
             />
           </View>
         </PurchasingRuntimeProvider>

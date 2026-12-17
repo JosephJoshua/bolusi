@@ -19,6 +19,7 @@ function build(): string {
     join(dir, 'app', 'assets', 'sqlite3-abc123.wasm'),
     new Uint8Array([0, 97, 115, 109]),
   );
+  writeFileSync(join(dir, 'app', 'sw.js'), "self.addEventListener('push', () => {});");
   writeFileSync(join(dir, '..', 'secret.txt'), 'not for the web');
   return dir;
 }
@@ -87,6 +88,17 @@ describe('the web app', () => {
         'not for the web',
       );
     }
+  });
+
+  test('the back office’s service worker sits beside its page as script, never cached', async () => {
+    const { app } = makeTestApp({ webDir: build() });
+    const worker = await app.request('http://srv.test/app/sw.js');
+    expect(worker.status).toBe(200);
+    expect(worker.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+    expect(worker.headers.get('cache-control')).toBe('no-cache');
+    expect(await worker.text()).toContain("addEventListener('push'");
+    // Its icon is not in this build: a missing file, not the page.
+    expect((await app.request('http://srv.test/app/icon-192.png')).status).toBe(404);
   });
 
   test('nothing outside the build is served', async () => {

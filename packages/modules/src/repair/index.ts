@@ -48,10 +48,16 @@ export { deviceCode, formatTicketNumber, ticketCounter } from './ticket-number.j
 export { whatsAppNumber } from '../shared/whatsapp.js';
 export * from './status-link.js';
 export {
+  customerAnswersPrice,
+  customerPriceAnswer,
   readCustomerStatus,
   statusPageEndsAt,
+  type CustomerPriceAnswer,
   type CustomerStatusRead,
+  type StatusNoteSource,
 } from './customer-status.js';
+export type { PriceListReadOutcome, PriceReadRow } from './price-read.js';
+export type { HandoverPhotoAnswer } from './handover-photo.js';
 export type {
   CustomerRow,
   QuoteLineRow,
@@ -95,3 +101,12 @@ export {
   type AwaitedPart,
   type TicketAwaitingPart,
 } from './awaited-part.js';
+export {
+  followUpDue,
+  followUpMessage,
+  followUpReason,
+  followUpUrl,
+  FOLLOW_UP_OP,
+  type FollowUpKind,
+  type FollowUpRow,
+} from './follow-ups.js';

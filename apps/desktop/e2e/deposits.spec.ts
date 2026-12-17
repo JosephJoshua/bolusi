@@ -96,7 +96,9 @@ for (const [width, height] of [
     await check(`pane-${size}`);
     await page.getByTestId('sales.desk.customers.pane.deposit.take').click();
     await page.getByTestId('sales.desk.deposit.pay.line0.methods.cash').click();
-    await page.getByTestId('sales.desk.deposit.pay.line0.amount').fill('200000');
+    // Nothing is due, so after Tunai the cursor waits in the amount, not in the money handed over.
+    await expect(page.getByTestId('sales.desk.deposit.pay.line0.amount')).toBeFocused();
+    await page.keyboard.type('200000');
     await check(`take-${size}`);
     await page.getByRole('button', { name: 'Simpan titipan Rp 200.000' }).click();
     await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);
@@ -187,7 +189,7 @@ for (const [width, height] of [
     // ── Laporan › Neraca owes customers' deposits on a line of their own ──────────────────────
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.reports').click();
-    await page.getByRole('tab', { name: 'Neraca' }).click();
+    await page.getByRole('tab', { name: 'Harta & utang' }).click();
     await expect(page.getByTestId('desktop.reports.table.debts')).toContainText(
       'Titipan pelanggan',
     );

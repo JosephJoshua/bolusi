@@ -1,6 +1,7 @@
 /**
  * SellHome — the Jual place at the shell's Jual tab: the counter sale, with the item list it reads
- * from Barang and the drawer it pays into from Kas; Cek harga, a customer's price question;
+ * from Barang and the drawer it pays into from Kas; Pesanan, the quotes written for named buyers;
+ * Cek harga, a customer's price question;
  * Riwayat, the store's sales by day; and Pelanggan,
  * the store's customers. It stays mounted once opened, so a cart is still there after a look at
  * another place, the history or a customer. While
@@ -23,10 +24,12 @@ import {
 import { RepairRuntimeProvider, type RepairRuntime } from '@bolusi/modules/repair/screens';
 import {
   CustomersSurface,
+  QuotesSurface,
   SaleSurface,
   SalesHistorySurface,
   SalesRuntimeProvider,
   tsales,
+  type QuoteDetail,
   type SaleCustomerRow,
   type SellTo,
   type SaleDraftKeeping,
@@ -130,10 +133,19 @@ export function SellHome({
     setSellTo({ nonce: Date.now(), customer });
     setSection('sale');
   }, []);
+  // A quote in Pesanan turned into a sale: Jual takes it into the cart.
+  const sellQuote = useCallback((quote: QuoteDetail) => {
+    setSellTo({ nonce: Date.now(), quote });
+    setSection('sale');
+  }, []);
   const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   const registerSaleStep = useCallback(
     (step: PlaceStep | null) =>
       setSteps((current) => (current.sale === step ? current : { ...current, sale: step })),
+    [],
+  );
+  const registerQuotesStep = useCallback(
+    (step: PlaceStep | null) => setSteps((current) => ({ ...current, quotes: step })),
     [],
   );
   const registerHistoryStep = useCallback(
@@ -201,6 +213,19 @@ export function SellHome({
               />
             </View>
           ) : null}
+          {shown.includes('quotes') ? (
+            <View style={section === 'quotes' ? styles.fill : styles.hidden}>
+              <QuotesSurface
+                chrome={chrome}
+                place={place}
+                now={now}
+                receiptPrinter={receiptPrinter}
+                documentPrinter={documentPrinter}
+                onRegisterStep={registerQuotesStep}
+                onSell={sells ? sellQuote : undefined}
+              />
+            </View>
+          ) : null}
           {shown.includes('prices') ? (
             <View style={section === 'prices' ? styles.fill : styles.hidden}>
               <PriceCheck chrome={chrome} place={place} />
@@ -243,6 +268,7 @@ type Section = PlaceSections['sell'];
 
 const SECTION_LABEL: Readonly<Record<Section, () => string>> = {
   sale: () => tsales('sales.sell.title'),
+  quotes: () => tsales('sales.quotes.title'),
   prices: () => ti('inventory.priceCheck.section'),
   history: () => tsales('sales.history.short'),
   customers: () => tsales('sales.customerList.title'),
@@ -250,6 +276,7 @@ const SECTION_LABEL: Readonly<Record<Section, () => string>> = {
 
 const NO_STEPS: Readonly<Record<Section, PlaceStep | null>> = {
   sale: null,
+  quotes: null,
   prices: null,
   history: null,
   customers: null,

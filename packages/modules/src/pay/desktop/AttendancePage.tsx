@@ -9,6 +9,7 @@ import {
   Button,
   ButtonLink,
   Chip,
+  ConfirmDialog,
   Dialog,
   IconButton,
   OverflowText,
@@ -23,6 +24,8 @@ import {
 } from '@bolusi/ui-web';
 import {
   CalendarClock,
+  CalendarOff,
+  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -30,10 +33,13 @@ import {
   MapPin,
   TriangleAlert,
   UserCheck,
+  UserX,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
 import { tableView, useTableView } from '../../screen-kit/table-view.js';
@@ -48,7 +54,10 @@ import {
   filterOptions,
   flagNotes,
   lateText,
-  tallyText,
+  leaveDaysText,
+  leaveKindText,
+  leaveText,
+  tallyLines,
   placeText,
   startLine,
   useAttendance,
@@ -60,8 +69,17 @@ import {
   type DayCheck,
   type PersonDay,
 } from '../attendance-view.js';
-import { FAR_METERS } from '../attendance.js';
-import type { AttendanceSetting, ClockRow } from '../attendance-queries.js';
+import { FAR_METERS, type LeaveKind } from '../attendance.js';
+import type { AttendanceSetting, ClockRow, LeaveRow } from '../attendance-queries.js';
+import {
+  LEAVE_KINDS,
+  LEAVE_STARTS,
+  MAX_LEAVE_NOTE,
+  useLeaveForm,
+  useLeaveRemove,
+  type LeaveStartWith,
+} from '../leave-form.js';
+import type { PayPerson } from '../runtime.js';
 import { tpay } from '../i18n.js';
 import { usePayRuntime } from '../runtime.js';
 import { monthText } from '../statement-view.js';
@@ -179,7 +197,10 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const [view, setView] = useTableView('pay.attendance', () => tableView(NO_FACETS));
   const [opened, setOpened] = useState<DayRowItem | null>(null);
   const [setOpen, setSetOpen] = useState(false);
+  const [leaveFor, setLeaveFor] = useState<LeaveStartWith | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const testId = 'pay.attendance.desk';
+  const recordsLeave = attendance.canRecordLeave && attendance.leavePeople.length > 0;
   const columns = useMemo(() => attendanceColumns(), []);
   const start = setting === null ? null : startLine(setting);
   return (
@@ -189,15 +210,25 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
         trail={trail}
         trailLabel={t('core.nav.trail')}
         actions={
-          attendance.canSet && setting !== null ? (
-            <Button
-              label={tpay(start === null ? 'pay.attendance.setup' : 'pay.attendanceSet.title')}
-              icon={CalendarClock}
-              variant={start === null ? 'primary' : undefined}
-              onClick={() => setSetOpen(true)}
-              data-testid={`${testId}.set`}
-            />
-          ) : null
+          <>
+            {recordsLeave ? (
+              <Button
+                label={tpay('pay.leave.add')}
+                icon={CalendarPlus}
+                onClick={() => setLeaveFor({ userId: null, day: null })}
+                data-testid={`${testId}.leave`}
+              />
+            ) : null}
+            {attendance.canSet && setting !== null ? (
+              <Button
+                label={tpay(start === null ? 'pay.attendance.setup' : 'pay.attendanceSet.title')}
+                icon={CalendarClock}
+                variant={start === null ? 'primary' : undefined}
+                onClick={() => setSetOpen(true)}
+                data-testid={`${testId}.set`}
+              />
+            ) : null}
+          </>
         }
       />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pb-3">
@@ -228,7 +259,12 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           </span>
         )}
       </div>
-      {read.status === 'ready' && setting?.startMinutes != null ? (
+      {notice === null ? null : (
+        <p className="px-6 pb-3 text-body text-text" role="status" data-testid={`${testId}.notice`}>
+          {notice}
+        </p>
+      )}
+      {read.status === 'ready' && (setting?.startMinutes != null || tallies.length > 0) ? (
         <section
           className="flex flex-wrap items-baseline gap-x-6 gap-y-1 px-6 pb-3"
           data-testid={`${testId}.late`}
@@ -244,9 +280,18 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                 data-testid={`${testId}.tally.${tally.userId}`}
               >
                 <span className="text-body text-text">{tally.name}</span>
-                <span className="whitespace-nowrap text-body font-semibold text-warning-text">
-                  {tallyText(tally)}
-                </span>
+                {tallyLines(tally).map((line) => (
+                  <span
+                    key={line.text}
+                    className={
+                      line.warns
+                        ? 'whitespace-nowrap text-body font-semibold text-warning-text'
+                        : 'whitespace-nowrap text-body text-text-muted'
+                    }
+                  >
+                    {line.text}
+                  </span>
+                ))}
               </p>
             ))
           )}
@@ -300,6 +345,35 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           dayCheck={attendance.dayCheck}
           onClose={() => setOpened(null)}
           onChecked={() => setOpened(null)}
+          onRecordLeave={
+            recordsLeave &&
+            opened.person.absent &&
+            attendance.leavePeople.some((one) => one.id === opened.person.userId)
+              ? () => {
+                  setOpened(null);
+                  setLeaveFor({ userId: opened.person.userId, day: opened.day.day });
+                }
+              : null
+          }
+          canRemoveLeave={attendance.canRecordLeave && opened.person.userId !== attendance.readerId}
+          onLeaveRemoved={(leave) => {
+            setOpened(null);
+            setNotice(tpay('pay.leave.removed', { kind: leaveKindText(leave.kind) }));
+          }}
+        />
+      )}
+      {leaveFor === null ? null : (
+        <LeaveDialog
+          now={now}
+          start={leaveFor}
+          people={attendance.leavePeople}
+          onClose={() => setLeaveFor(null)}
+          onDone={(leave) => {
+            setLeaveFor(null);
+            setNotice(
+              tpay('pay.leave.done', { kind: leaveKindText(leave.kind), name: leave.name }),
+            );
+          }}
         />
       )}
       {setOpen && setting !== null ? (
@@ -369,12 +443,25 @@ function attendanceColumns(): Column[] {
     },
     {
       id: 'notes',
-      accessorFn: (row) => row.person.far.length + row.person.open.length,
+      accessorFn: (row) =>
+        row.person.far.length + row.person.open.length + (row.person.absent ? 1 : 0),
       header: tpay('pay.attendance.col.notes'),
       enableSorting: false,
       meta: { track: 'minmax(200px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
         <span className="flex flex-col gap-1">
+          {row.person.absent ? (
+            <span className="flex items-center gap-1 text-body font-semibold text-warning-text">
+              <UserX size={14} aria-hidden className="shrink-0" />
+              {tpay('pay.attendance.absent')}
+            </span>
+          ) : null}
+          {row.person.leave === null ? null : (
+            <span className="flex items-center gap-1 text-body text-text">
+              <CalendarOff size={14} aria-hidden className="shrink-0 text-text-muted" />
+              <OverflowText text={leaveText(row.person.leave)} className="text-body text-text" />
+            </span>
+          )}
           {flagNotes(row.person).map((note) => (
             <span key={note} className="flex items-center gap-1 text-body text-warning-text">
               <MapPin size={14} aria-hidden className="shrink-0" />
@@ -394,14 +481,24 @@ function PersonDayDialog({
   dayCheck,
   onClose,
   onChecked,
+  onRecordLeave,
+  canRemoveLeave,
+  onLeaveRemoved,
 }: {
   readonly day: AttendanceDay;
   readonly person: PersonDay;
   readonly dayCheck: DayCheck;
   readonly onClose: () => void;
   readonly onChecked: () => void;
+  /** A missing day opened by whoever records leave: record it from here. */
+  readonly onRecordLeave: (() => void) | null;
+  readonly canRemoveLeave: boolean;
+  readonly onLeaveRemoved: (leave: LeaveRow) => void;
 }): React.JSX.Element {
   const check = dayCheck.check(person, onChecked);
+  const remover = useLeaveRemove(onLeaveRemoved);
+  const [confirming, setConfirming] = useState(false);
+  const leave = person.leave;
   const [zoomed, setZoomed] = useState<number | null>(null);
   const runtime = usePayRuntime();
   const photos = person.clocks.filter(
@@ -418,7 +515,7 @@ function PersonDayDialog({
       closeLabel={t('core.action.close')}
       size="md"
       footer={
-        check === null ? undefined : (
+        check !== null ? (
           <>
             <Button
               label={t('core.action.close')}
@@ -435,12 +532,61 @@ function PersonDayDialog({
               data-testid={`${testId}.check`}
             />
           </>
-        )
+        ) : onRecordLeave !== null ? (
+          <>
+            <Button
+              label={t('core.action.close')}
+              variant="secondary"
+              onClick={onClose}
+              data-testid={`${testId}.close`}
+            />
+            <Button
+              label={tpay('pay.leave.add')}
+              variant="primary"
+              icon={CalendarPlus}
+              onClick={onRecordLeave}
+              data-testid={`${testId}.recordLeave`}
+            />
+          </>
+        ) : leave !== null && canRemoveLeave ? (
+          <>
+            <Button
+              label={tpay('pay.leave.remove')}
+              variant="danger"
+              busy={remover.runner.busy}
+              onClick={() => setConfirming(true)}
+              data-testid={`${testId}.removeLeave`}
+            />
+            <Button
+              label={t('core.action.close')}
+              variant="secondary"
+              onClick={onClose}
+              data-testid={`${testId}.close`}
+            />
+          </>
+        ) : undefined
       }
       testId={testId}
     >
       <div className="flex flex-col gap-4 pb-4">
         <ActionError errorCode={dayCheck.runner.errorCode} onDismiss={dayCheck.runner.clearError} />
+        <ActionError errorCode={remover.runner.errorCode} onDismiss={remover.runner.clearError} />
+        {leave === null ? null : (
+          <dl
+            className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4"
+            data-testid={`${testId}.leave`}
+          >
+            <LeaveFact label={tpay('pay.leave.kindLabel')} value={leaveKindText(leave.kind)} />
+            <LeaveFact label={tpay('pay.leave.dates')} value={leaveDaysText(leave)} />
+            {leave.note === null ? null : (
+              <LeaveFact label={tpay('pay.leave.noteFact')} value={leave.note} />
+            )}
+            <LeaveFact
+              label={tpay('pay.leave.recordedBy')}
+              value={runtime.nameOf(leave.createdBy) ?? tpay('pay.attendance.someone')}
+            />
+          </dl>
+        )}
         {notes.length === 0 ? null : (
           <ul className="flex flex-col gap-1">
             {notes.map((note) => (
@@ -488,6 +634,23 @@ function PersonDayDialog({
           ))}
         </div>
       </div>
+      {leave === null ? null : (
+        <ConfirmDialog
+          open={confirming}
+          title={tpay('pay.leave.removeTitle', { kind: leaveKindText(leave.kind) })}
+          message={tpay('pay.leave.removeMessage')}
+          confirmLabel={tpay('pay.leave.removeConfirm')}
+          cancelLabel={tpay('pay.leave.removeKeep')}
+          closeLabel={t('core.action.close')}
+          destructive
+          onConfirm={() => {
+            setConfirming(false);
+            remover.remove(leave);
+          }}
+          onCancel={() => setConfirming(false)}
+          testId={`${testId}.removeConfirm`}
+        />
+      )}
       <ClockPhotoViewer
         photos={photos}
         index={zoomed}
@@ -497,6 +660,21 @@ function PersonDayDialog({
         load={runtime.loadThumbnail}
       />
     </Dialog>
+  );
+}
+
+function LeaveFact({
+  label,
+  value,
+}: {
+  readonly label: string;
+  readonly value: string;
+}): React.JSX.Element {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <dt className="text-small text-text-muted">{label}</dt>
+      <dd className="text-body font-semibold break-words text-text">{value}</dd>
+    </div>
   );
 }
 
@@ -563,6 +741,129 @@ function ClockPhotoViewer({
         position: (at, total) => tpay('pay.attendance.photoPosition', { index: at, total }),
       }}
     />
+  );
+}
+
+// ── leave ──────────────────────────────────────────────────────────────────────────────────────
+
+/** "Catat cuti atau izin": whose, which kind, from which day and for how many days, and why. */
+function LeaveDialog({
+  now,
+  start,
+  people,
+  onClose,
+  onDone,
+}: {
+  readonly now: () => number;
+  readonly start: LeaveStartWith;
+  readonly people: readonly PayPerson[];
+  readonly onClose: () => void;
+  readonly onDone: (leave: { readonly kind: LeaveKind; readonly name: string }) => void;
+}): React.JSX.Element {
+  const form = useLeaveForm(start, people, now, onDone);
+  const testId = 'pay.attendance.desk.leaveForm';
+  return (
+    <TaskDialog
+      title={
+        start.userId === null || form.name === null
+          ? tpay('pay.leave.title')
+          : tpay('pay.leave.titleFor', { name: form.name })
+      }
+      runner={form.runner}
+      dirty={form.dirty}
+      discard={{
+        title: tpay('pay.discard.title'),
+        message: tpay('pay.discard.message'),
+        confirm: tpay('pay.discard.confirm'),
+        keep: tpay('pay.discard.keep'),
+      }}
+      onClose={onClose}
+      submitLabel={tpay('pay.leave.save')}
+      onSubmit={form.submit}
+      submitDisabled={form.missing !== null}
+      hint={form.missing === null ? null : tpay(form.missing)}
+      summary={<span className="text-small text-text-muted">{tpay('pay.leave.noPay')}</span>}
+      testId={testId}
+    >
+      {start.userId === null ? (
+        <fieldset className="flex flex-col gap-2" data-testid={`${testId}.people`}>
+          <legend className="mb-1 text-small font-semibold text-text">
+            {tpay('pay.leave.person')}
+          </legend>
+          <PickList
+            options={people.map((person) => ({ id: person.id, title: person.name }))}
+            value={form.userId}
+            onChange={form.setUserId}
+            label={tpay('pay.leave.person')}
+            searchHint={tpay('pay.leave.personSearch')}
+            testId={`${testId}.person`}
+          />
+        </fieldset>
+      ) : null}
+      <div role="group" aria-label={tpay('pay.leave.kindLabel')}>
+        <p className="mb-2 text-small font-semibold text-text">{tpay('pay.leave.kindLabel')}</p>
+        <Segmented<LeaveKind>
+          label={tpay('pay.leave.kindLabel')}
+          options={LEAVE_KINDS.map((kind) => ({ value: kind, label: leaveKindText(kind) }))}
+          value={form.kind}
+          onChange={form.setKind}
+          testId={`${testId}.kind`}
+        />
+      </div>
+      <div className="flex flex-col gap-4">
+        <div role="group" aria-label={tpay('pay.leave.from')}>
+          <p className="mb-2 text-small font-semibold text-text">{tpay('pay.leave.from')}</p>
+          <Segmented
+            label={tpay('pay.leave.from')}
+            options={LEAVE_STARTS.map((from) => ({
+              value: from,
+              label: tpay(
+                from === 'today'
+                  ? 'pay.leave.today'
+                  : from === 'yesterday'
+                    ? 'pay.leave.yesterday'
+                    : 'pay.leave.otherDay',
+              ),
+            }))}
+            value={form.from}
+            onChange={form.setFrom}
+            testId={`${testId}.from`}
+          />
+          {form.from === 'other' ? (
+            <div className="mt-2">
+              <DayField
+                label={tpay('pay.leave.dateField')}
+                value={form.fromOther}
+                onChange={form.setFromOther}
+                now={Date.now()}
+                testId={`${testId}.date`}
+              />
+            </div>
+          ) : null}
+        </div>
+        <TextField
+          label={tpay('pay.leave.days')}
+          value={form.daysText}
+          onChange={(event) => form.setDaysText(event.target.value)}
+          suffix={tpay('pay.leave.daysUnit')}
+          hint={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
+          error={form.missing === 'pay.leave.badDays' ? tpay(form.missing) : undefined}
+          inputMode="numeric"
+          maxLength={2}
+          autoComplete="off"
+          className="w-40"
+          data-testid={`${testId}.days`}
+        />
+      </div>
+      <TextField
+        label={tpay('pay.leave.note')}
+        value={form.note}
+        onChange={(event) => form.setNote(event.target.value)}
+        maxLength={MAX_LEAVE_NOTE}
+        autoComplete="off"
+        data-testid={`${testId}.note`}
+      />
+    </TaskDialog>
   );
 }
 

@@ -575,6 +575,10 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
     .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.damaged$/)
     .first()
     .click();
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.cause\.store$/)
+    .first()
+    .click();
   await fill(page, 'sales.history.sale.return.reason', 'Retak di sudut');
   await expect(page.getByTestId('sales.history.sale.return.amount').first()).not.toHaveText('Rp 0');
   await expect(page.getByTestId('sales.history.sale.return.backBy').first()).toBeVisible();
@@ -628,6 +632,10 @@ test('a counter asks for a return, sees what it asked while it waits, and takes 
     .click();
   await page
     .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.damaged$/)
+    .first()
+    .click();
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.cause\.store$/)
     .first()
     .click();
   await fill(page, 'sales.history.sale.return.reason', 'Retak di sudut');
@@ -858,6 +866,7 @@ test('the counter swaps a faulty tempered glass under warranty, and finds a past
     'Garansi sampai',
   );
   await fill(page, 'sales.history.sale.claim.reason', 'Retak sendiri');
+  await tap(page, 'sales.history.sale.claim.cause.supplier');
   await shoot(page, 'claim');
   await primary.click();
   await expect(page.getByTestId('sales.history.sale.claims').first()).toContainText(
@@ -938,7 +947,7 @@ test('a cart another phone lost after its QR was paid is saved here as its sale'
   await page.goto('/?screen=repair&state=counter');
   await tap(page, 'shell-tabs.sell');
   await expect(page.getByTestId('sales.sell.paidOpen').first()).toBeVisible();
-  await tap(page, 'sales.sell.paidOpen');
+  await tap(page, 'sales.sell.paidOpen.action');
   const paid = page.getByTestId('sales.sell.held.paid-s-paid-demo').first();
   await expect(paid).toContainText('Tempered glass');
   await expect(paid).toContainText(/J-\u2060?DEMO-\u2060?Q1/);

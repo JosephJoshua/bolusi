@@ -7,7 +7,14 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { serverStockCost } from '../src/index.js';
-import { foldCost, heldBefore, type CostMovement } from '../src/inventory/cost.js';
+import {
+  foldCost,
+  heldBefore,
+  OWN_ITEM,
+  shareOf,
+  sliceOf,
+  type CostMovement,
+} from '../src/inventory/cost.js';
 import { landedCosts } from '../src/purchasing/bills/landed.js';
 import { inventoryOperations } from '../src/inventory/operations.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
@@ -111,15 +118,18 @@ describe('the average cost fold', () => {
     //  5 | 2 in, no price yet          |      18 | 108, one receipt unpriced
     //  6 | counted 0                   |       0 | 108
     //  7 | 1 in at 90                  |       1 | 90 (nothing on hand to mix with)
-    const fold = foldCost([
-      move('g', 7, 'received', 1, { unitCost: 90 }),
-      move('a', 1, 'counted', 10, { counted: 10 }),
-      move('b', 2, 'received', 5, { unitCost: 100 }),
-      move('c', 3, 'taken', -3),
-      move('d', 4, 'received', 4, { unitCost: 130 }),
-      move('e', 5, 'received', 2),
-      move('f', 6, 'counted', -18, { counted: 0 }),
-    ]);
+    const fold = foldCost(
+      [
+        move('g', 7, 'received', 1, { unitCost: 90 }),
+        move('a', 1, 'counted', 10, { counted: 10 }),
+        move('b', 2, 'received', 5, { unitCost: 100 }),
+        move('c', 3, 'taken', -3),
+        move('d', 4, 'received', 4, { unitCost: 130 }),
+        move('e', 5, 'received', 2),
+        move('f', 6, 'counted', -18, { counted: 0 }),
+      ],
+      OWN_ITEM,
+    );
     expect(fold.average).toBe(90);
     expect(fold.unpriced).toBe(1);
     expect(fold.at.get('a')).toBeNull();
@@ -129,12 +139,15 @@ describe('the average cost fold', () => {
   });
 
   test('stock below zero takes the next price as it is; ties keep id order', () => {
-    const fold = foldCost([
-      move('b', 1, 'received', 2, { unitCost: 50_000 }),
-      move('a', 1, 'taken', -1),
-      move('c', 2, 'taken', -4),
-      move('d', 3, 'received', 3, { unitCost: 70_000 }),
-    ]);
+    const fold = foldCost(
+      [
+        move('b', 1, 'received', 2, { unitCost: 50_000 }),
+        move('a', 1, 'taken', -1),
+        move('c', 2, 'taken', -4),
+        move('d', 3, 'received', 3, { unitCost: 70_000 }),
+      ],
+      OWN_ITEM,
+    );
     // a (take) runs before b at the same time: nothing priced yet.
     expect(fold.at.get('a')).toBeNull();
     // -1 + 2 - 4 = -3 on hand, so the next price stands alone.
@@ -142,42 +155,54 @@ describe('the average cost fold', () => {
   });
 
   test('parts sent to another store leave at the average and leave less to mix with', () => {
-    const fold = foldCost([
-      move('a', 1, 'received', 4, { unitCost: 100 }),
-      move('b', 2, 'sent', -3),
-      move('c', 3, 'received', 1, { unitCost: 200 }),
-    ]);
+    const fold = foldCost(
+      [
+        move('a', 1, 'received', 4, { unitCost: 100 }),
+        move('b', 2, 'sent', -3),
+        move('c', 3, 'received', 1, { unitCost: 200 }),
+      ],
+      OWN_ITEM,
+    );
     expect(fold.at.get('b')).toBe(100);
     // 1 left at 100, 1 in at 200: (100 + 200) ÷ 2. Had the send not counted, (4×100 + 200) ÷ 5 = 120.
     expect(fold.average).toBe(150);
   });
 
   test('rounds half up once per receipt, in whole rupiah', () => {
-    const fold = foldCost([
-      move('a', 1, 'received', 2, { unitCost: 10_001 }),
-      move('b', 2, 'received', 1, { unitCost: 10_000 }),
-    ]);
+    const fold = foldCost(
+      [
+        move('a', 1, 'received', 2, { unitCost: 10_001 }),
+        move('b', 2, 'received', 1, { unitCost: 10_000 }),
+      ],
+      OWN_ITEM,
+    );
     // (2 × 10.001 + 10.000) ÷ 3 = 10.000,67 → 10.001
     expect(fold.average).toBe(10_001);
   });
 
   test('keeps what the stock cost to the rupiah: the last piece out takes what is left', () => {
     // 3 at 870.000 with 50.000 ongkir: Rp 2.660.000 in all, 886.666,67 a piece.
-    const fold = foldCost([
-      move('a', 1, 'received', 3, { unitCost: 886_667, totalCost: 2_660_000 }),
-      move('b', 2, 'taken', -1, { useId: 's1' }),
-      move('c', 3, 'taken', -1, { useId: 's2' }),
-    ]);
+    const fold = foldCost(
+      [
+        move('a', 1, 'received', 3, { unitCost: 886_667, totalCost: 2_660_000 }),
+        move('b', 2, 'taken', -1, { useId: 's1' }),
+        move('c', 3, 'taken', -1, { useId: 's2' }),
+      ],
+      OWN_ITEM,
+    );
     expect(fold.average).toBe(886_667);
     expect(fold.value).toBe(886_666);
     expect(fold.moved.get('b')).toBe(-886_667);
     expect(fold.moved.get('c')).toBe(-886_667);
-    const last = foldCost([
-      move('a', 1, 'received', 3, { unitCost: 886_667, totalCost: 2_660_000 }),
-      move('b', 2, 'taken', -1),
-      move('c', 3, 'taken', -1),
-      move('d', 4, 'sold', -1),
-    ]);
+    const last = foldCost(
+      [
+        move('a', 1, 'received', 3, { unitCost: 886_667, totalCost: 2_660_000 }),
+        move('b', 2, 'taken', -1),
+        move('c', 3, 'taken', -1),
+        move('d', 4, 'sold', -1),
+      ],
+      OWN_ITEM,
+    );
     expect(last.moved.get('d')).toBe(-886_666);
     expect(last.value).toBe(0);
     // Every rupiah paid left with a piece.
@@ -185,12 +210,15 @@ describe('the average cost fold', () => {
   });
 
   test('a put-back comes in at the average it went out at; a priced receipt mixes in the exact worth', () => {
-    const fold = foldCost([
-      move('a', 1, 'received', 3, { unitCost: 886_667, totalCost: 2_660_000 }),
-      move('b', 2, 'taken', -2),
-      move('c', 3, 'put_back', 2),
-      move('d', 4, 'received', 1, { unitCost: 900_000 }),
-    ]);
+    const fold = foldCost(
+      [
+        move('a', 1, 'received', 3, { unitCost: 886_667, totalCost: 2_660_000 }),
+        move('b', 2, 'taken', -2),
+        move('c', 3, 'put_back', 2),
+        move('d', 4, 'received', 1, { unitCost: 900_000 }),
+      ],
+      OWN_ITEM,
+    );
     expect(fold.moved.get('b')).toBe(-1_773_334);
     expect(fold.moved.get('c')).toBe(1_773_334);
     expect(fold.value).toBe(3_560_000);
@@ -207,7 +235,7 @@ describe('the average cost fold', () => {
       move('d', 4, 'counted', -2, { counted: 6 }),
       move('e', 5, 'received', 4, { unitCost: 200 }),
     ];
-    const fold = foldCost(movements);
+    const fold = foldCost(movements, OWN_ITEM);
     const at = (moment: number) => {
       const { held, average } = heldBefore(movements, fold, moment);
       return [held.get('stock'), held.get('rusak'), average];
@@ -279,7 +307,7 @@ describe('buy prices at receiving', () => {
       entityId: stock.entityId,
       payload: { itemId: lcd, unitCost: 185_000 },
     });
-    const declared = inventoryOperations({} as never, {} as never, {} as never);
+    const declared = inventoryOperations({} as never, {} as never, {} as never, {} as never);
     expect(declared['inventory.stock_costed']!.read).toBe('inventory.read_cost');
     expect(declared['inventory.stock_received']!.read).toBe('inventory.read');
   });
@@ -724,13 +752,30 @@ describe('Harga modal awal: the opening cost of stock that was counted, not boug
 
   test('the fold: a priced count starts the average, a later delivery mixes in', () => {
     const base = { place: 'stock', fromPlace: null, useKind: null, useId: null } as const;
-    const fold = foldCost([
-      { ...base, id: 'a', at: 1, kind: 'counted', qty: 5, counted: 5, unitCost: 100 },
-      { ...base, id: 'b', at: 2, kind: 'taken', qty: -1, counted: null, unitCost: null },
-      { ...base, id: 'c', at: 3, kind: 'received', qty: 4, counted: null, unitCost: 200 },
-    ]);
+    const fold = foldCost(
+      [
+        { ...base, id: 'a', at: 1, kind: 'counted', qty: 5, counted: 5, unitCost: 100 },
+        { ...base, id: 'b', at: 2, kind: 'taken', qty: -1, counted: null, unitCost: null },
+        { ...base, id: 'c', at: 3, kind: 'received', qty: 4, counted: null, unitCost: 200 },
+      ],
+      OWN_ITEM,
+    );
     expect(fold.at.get('b')).toBe(100);
     // (4 × 100 + 4 × 200) ÷ 8 = 150.
     expect(fold.average).toBe(150);
+  });
+});
+
+describe('pieces settled one after another', () => {
+  test('slices and what is still left add up to the whole worth, to the rupiah', () => {
+    // A last piece out took the odd rupiah: 3 pieces left on a return at 46.019.
+    const worth = 46_019;
+    const first = sliceOf(worth, 3, 0, 1);
+    const second = sliceOf(worth, 3, 1, 1);
+    const left = shareOf(worth, 1, 3);
+    expect(first + second + left).toBe(worth);
+    expect(sliceOf(worth, 3, 0, 3)).toBe(worth);
+    // Asking for more than is out takes what is out, never more.
+    expect(sliceOf(worth, 3, 2, 5)).toBe(left);
   });
 });

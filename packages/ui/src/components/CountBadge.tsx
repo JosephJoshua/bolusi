@@ -11,20 +11,34 @@ export interface CountBadgeProps {
   readonly count: number;
   /** On a selected (primary) pill: the badge inverts so it still reads. */
   readonly selected?: boolean | undefined;
+  /** What waits unseen (unread messages): the count on the brand colour, to be noticed. */
+  readonly unseen?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
 export function CountBadge({
   count,
   selected = false,
+  unseen = false,
   testID,
 }: CountBadgeProps): React.JSX.Element {
   return (
     <View
       testID={testID}
-      style={[styles.badge, { backgroundColor: selected ? color.onPrimary : color.surfaceAlt }]}
+      style={[
+        styles.badge,
+        {
+          backgroundColor: unseen ? color.primary : selected ? color.onPrimary : color.surfaceAlt,
+        },
+      ]}
     >
-      <Text style={[styles.text, numeric, { color: selected ? color.primary : color.textMuted }]}>
+      <Text
+        style={[
+          styles.text,
+          numeric,
+          { color: unseen ? color.onPrimary : selected ? color.primary : color.textMuted },
+        ]}
+      >
         {String(count)}
       </Text>
     </View>

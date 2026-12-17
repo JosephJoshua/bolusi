@@ -43,7 +43,7 @@ import { runPull } from '../sync/pull.js';
 import type { CopyOffer } from '@bolusi/schemas';
 import { APPROVAL_OP } from '@bolusi/modules/approvals';
 import { MONEY_OP } from '@bolusi/modules/money';
-import { arrivedPart } from '@bolusi/modules/repair';
+import { arrivedPart, REPAIR_OP } from '@bolusi/modules/repair';
 import { runPush } from '../sync/push.js';
 
 /** The person a device was set up for, or null for a shared store device. */
@@ -109,6 +109,13 @@ export function createSyncRouter(deps: ServerDeps) {
             .ops.some((op) => op.type === MONEY_OP.cashMoved && accepted.has(op.id))
         ) {
           deps.costNotaCheck?.(device.tenantId);
+        }
+        if (
+          c.req
+            .valid('json')
+            .ops.some((op) => op.type === REPAIR_OP.deviceReturned && accepted.has(op.id))
+        ) {
+          deps.handoverPhotoCheck?.(device.tenantId);
         }
         // A new approval request is told to whoever can decide it, after a short wait (fanout.ts).
         for (const op of c.req.valid('json').ops) {
@@ -227,18 +234,18 @@ export function createSyncRouter(deps: ServerDeps) {
         const t = deps.now();
         const deviceKey = `person-pin-device:${device.deviceId}`;
         enforce(
-          deps.identityRateStore.hit(
+          await deps.identityRateStore.hit(
             deviceKey,
             IDENTITY_LIMITS.personPinPerDevice.limit,
             IDENTITY_LIMITS.personPinPerDevice.windowMs,
             t,
           ),
         );
-        // A failure slot is reserved before the first await and handed back on success, as login
+        // A failure slot is reserved before the PIN is checked and handed back on success, as login
         // does, so concurrent wrong guesses cannot all pass the check.
         const failKey = `person-pin-fail:${device.deviceId}:${body.userId}`;
         enforce(
-          deps.identityRateStore.hit(
+          await deps.identityRateStore.hit(
             failKey,
             IDENTITY_LIMITS.personPinFailPerUserDevice.limit,
             IDENTITY_LIMITS.personPinFailPerUserDevice.windowMs,
@@ -265,13 +272,17 @@ export function createSyncRouter(deps: ServerDeps) {
         );
         const matched = verifierRow !== undefined && checked;
         if (!matched) throw new ApiError('AUTH_INVALID_CREDENTIALS');
-        deps.identityRateStore.refund(
+        await deps.identityRateStore.refund(
           failKey,
           IDENTITY_LIMITS.personPinFailPerUserDevice.windowMs,
           t,
         );
         // A right PIN guessed nothing: a busy counter where staff take turns all day never locks.
-        deps.identityRateStore.refund(deviceKey, IDENTITY_LIMITS.personPinPerDevice.windowMs, t);
+        await deps.identityRateStore.refund(
+          deviceKey,
+          IDENTITY_LIMITS.personPinPerDevice.windowMs,
+          t,
+        );
         const result: PersonSessionResponse = await deps.forTenant(device.tenantId, async (db) => {
           const session = await mintPersonSession(db, {
             tenantId: device.tenantId,
@@ -302,7 +313,7 @@ export function createSyncRouter(deps: ServerDeps) {
         const t = deps.now();
         const deviceKey = `person-pin-device:${device.deviceId}`;
         enforce(
-          deps.identityRateStore.hit(
+          await deps.identityRateStore.hit(
             deviceKey,
             IDENTITY_LIMITS.personPinPerDevice.limit,
             IDENTITY_LIMITS.personPinPerDevice.windowMs,
@@ -332,7 +343,11 @@ export function createSyncRouter(deps: ServerDeps) {
             });
           },
         );
-        deps.identityRateStore.refund(deviceKey, IDENTITY_LIMITS.personPinPerDevice.windowMs, t);
+        await deps.identityRateStore.refund(
+          deviceKey,
+          IDENTITY_LIMITS.personPinPerDevice.windowMs,
+          t,
+        );
         return c.json(result);
       })
       .delete('/person-session', async (c) => {

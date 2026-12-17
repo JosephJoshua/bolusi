@@ -12,7 +12,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
 import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule } from '../src/index.js';
-import { foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import type { FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
@@ -214,8 +214,8 @@ describe('voiding a delivery', () => {
     ]);
     // The choice names each by when it came and how many it brought, the date and time unsplit.
     expect(both.receipts.map(receiptChoiceLabel)).toEqual([
-      expect.stringMatching(/^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d · 3\u00a0barang$/),
-      expect.stringMatching(/^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d · 2\u00a0barang$/),
+      expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d · 3\u00a0barang$/),
+      expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d · 2\u00a0barang$/),
     ]);
     expect(voidableReceipts(both, manager)).toEqual([]);
 
@@ -389,14 +389,17 @@ describe('the cost fold of a voided receipt', () => {
 
   test('neither its price nor its missing price counts; its parts move only', () => {
     const source = { useKind: 'purchase_receipt', useId: 'r2' };
-    const fold = foldCost([
-      move('a', 1, 'received', 4, { unitCost: 100, useKind: 'purchase_receipt', useId: 'r1' }),
-      move('b', 2, 'received', 4, { unitCost: 200, ...source }),
-      move('c', 3, 'taken', -1),
-      move('d', 4, 'reversed', -4, source),
-      move('e', 5, 'received', 2, { useKind: 'purchase_receipt', useId: 'r3' }),
-      move('f', 6, 'reversed', -2, { useKind: 'purchase_receipt', useId: 'r3' }),
-    ]);
+    const fold = foldCost(
+      [
+        move('a', 1, 'received', 4, { unitCost: 100, useKind: 'purchase_receipt', useId: 'r1' }),
+        move('b', 2, 'received', 4, { unitCost: 200, ...source }),
+        move('c', 3, 'taken', -1),
+        move('d', 4, 'reversed', -4, source),
+        move('e', 5, 'received', 2, { useKind: 'purchase_receipt', useId: 'r3' }),
+        move('f', 6, 'reversed', -2, { useKind: 'purchase_receipt', useId: 'r3' }),
+      ],
+      OWN_ITEM,
+    );
     expect(fold.average).toBe(100);
     expect(fold.unpriced).toBe(0);
     expect(fold.at.get('c')).toBe(100);

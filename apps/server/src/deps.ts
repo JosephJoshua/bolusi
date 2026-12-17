@@ -63,6 +63,7 @@ import {
 import { buildSystemWrites, type SystemWritesFn } from './sync/system-writes.js';
 import { uuidv7 } from './uuidv7.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
+import { handoverPhotoChecker } from './ai/handover-photo-check.js';
 import { mediaBlobStore } from './media/config.js';
 import { CopyService } from './sync/copy/service.js';
 
@@ -360,9 +361,15 @@ export interface ServerDeps {
   /** Tell the owners' phones at closing that the evening summary is ready (ai/summary-push.ts);
    *  production only, since tests send it by hand. */
   readonly summaryPush?: boolean;
+  /** This server's VAPID public key (push/web-push.ts), which browsers subscribe with; absent ⇒
+   *  Web Push is off and the web app offers no notifications. */
+  readonly webPushPublicKey?: string;
   /** Tell approval requests whose push a restart dropped (push/fanout.ts sweep); production only,
    *  since tests run the sweep by hand. */
   readonly approvalPushSweep?: boolean;
+  /** Tell whoever buys each morning when parts will run out before an order arrives
+   *  (push/runout-push.ts); production only, since tests send it by hand. */
+  readonly runoutPush?: boolean;
   /** The AI gateway (ai/gateway.ts). Absent ⇒ no provider key is set and AI features are off. */
   readonly ai?: AiGateway;
   /**
@@ -371,6 +378,12 @@ export interface ServerDeps {
    * is missing, and nothing is checked.
    */
   readonly costNotaCheck?: (tenantId: string) => void;
+  /**
+   * Starts a background look at the tenant's unchecked handover photos
+   * (ai/handover-photo-check.ts): called after an upload completes and after a push brings a
+   * handover. Absent ⇒ AI or the system key is missing, and nothing is checked.
+   */
+  readonly handoverPhotoCheck?: (tenantId: string) => void;
   /** TEST-ONLY observability: called with a route key when a stub handler executes. */
   readonly onStub?: (routeKey: string) => void;
   /** TEST-ONLY observability: cumulative decompressed bytes per gzip request (bound witness). */
@@ -538,6 +551,10 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.qrisSweep === true ? { qrisSweep: true } : {}),
     ...(overrides.summaryPush === true ? { summaryPush: true } : {}),
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
+    ...(overrides.runoutPush === true ? { runoutPush: true } : {}),
+    ...(overrides.webPushPublicKey === undefined
+      ? {}
+      : { webPushPublicKey: overrides.webPushPublicKey }),
     ...(overrides.ai === undefined ? {} : { ai: overrides.ai }),
     ...(overrides.onStub !== undefined ? { onStub: overrides.onStub } : {}),
     ...(overrides.webDir !== undefined ? { webDir: overrides.webDir } : {}),
@@ -554,5 +571,19 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
           ...resolved,
           blobStore: mediaBlobStore(),
         }));
-  return costNotaCheck === undefined ? resolved : { ...resolved, costNotaCheck };
+  // Every handover photo, held against the intake photo once both are on the server
+  // (ai/handover-photo-check.ts), on the same terms.
+  const handoverPhotoCheck =
+    overrides.handoverPhotoCheck ??
+    (resolved.ai === undefined || resolved.systemKeyStore === undefined
+      ? undefined
+      : handoverPhotoChecker({
+          ...resolved,
+          blobStore: mediaBlobStore(),
+        }));
+  return {
+    ...resolved,
+    ...(costNotaCheck === undefined ? {} : { costNotaCheck }),
+    ...(handoverPhotoCheck === undefined ? {} : { handoverPhotoCheck }),
+  };
 }
