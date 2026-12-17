@@ -5,6 +5,8 @@ import { Hono } from 'hono';
 
 import {
   zChatHistoryQuery,
+  type ChatOverseeResponse,
+  type ChatOverseenHistoryResponse,
   zChatSearchRequest,
   zChatSyncRequest,
   zUuid,
@@ -20,6 +22,8 @@ import {
   chatHistory,
   chatPeople,
   chatVersions,
+  overseeChats,
+  overseeHistory,
   searchChat,
   syncChat,
   type ChatActor,
@@ -109,6 +113,27 @@ export function createChatRouter(deps: ServerDeps) {
         );
         if (page === null) throw new ApiError('NOT_FOUND');
         const body: ChatHistoryResponse = page;
+        return c.json(body);
+      }),
+    )
+    .get('/all', (c) =>
+      withIdentityErrors(c, async () => {
+        const list = await withTenant(c, async (db) => overseeChats(db, await actorOf(c, db)));
+        if (list === null) throw new ApiError('PERMISSION_DENIED');
+        const body: ChatOverseeResponse = list;
+        return c.json(body);
+      }),
+    )
+    .get('/all/:id/messages', (c) =>
+      withIdentityErrors(c, async () => {
+        const id = zUuid.safeParse(c.req.param('id'));
+        const query = zChatHistoryQuery.safeParse(c.req.query());
+        if (!id.success || !query.success) throw new ApiError('VALIDATION_FAILED');
+        const page = await withTenant(c, async (db) =>
+          overseeHistory(db, await actorOf(c, db), id.data, query.data.before, query.data.limit),
+        );
+        if (page === null) throw new ApiError('NOT_FOUND');
+        const body: ChatOverseenHistoryResponse = page;
         return c.json(body);
       }),
     )

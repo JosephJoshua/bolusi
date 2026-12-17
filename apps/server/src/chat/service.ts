@@ -40,6 +40,8 @@ import {
   type ChatConversation,
   type ChatEvent,
   type ChatHistoryResponse,
+  type ChatOverseeResponse,
+  type ChatOverseenHistoryResponse,
   type ChatKind,
   type ChatMessage,
   type ChatPeopleResponse,
@@ -1378,19 +1380,24 @@ export async function chatMediaReadable(
   db: TenantDb,
   actor: ChatActor,
   media: { readonly id: string; readonly deviceId: string },
-): Promise<boolean> {
+): Promise<'member' | 'overseer' | null> {
   const named = await db
     .selectFrom('chatMessageMedia as a')
     .innerJoin('chatMessages as m', 'm.id', 'a.messageId')
-    .select('m.conversationId')
+    .select(['m.conversationId', 'm.deletedAt'])
     .where('a.mediaId', '=', media.id)
     .where('a.deviceId', '=', media.deviceId)
-    .where('m.deletedAt', 'is', null)
     .execute();
-  for (const conversationId of new Set(named.map((row) => row.conversationId))) {
-    if ((await readable(db, actor, conversationId)) !== null) return true;
+  const live = named.filter((row) => row.deletedAt === null);
+  for (const conversationId of new Set(live.map((row) => row.conversationId))) {
+    if ((await readable(db, actor, conversationId)) !== null) return 'member';
   }
-  return false;
+  // An owner looking over the chats reads what a message held, deleted or not.
+  if (named.length === 0) return null;
+  const scope = await overseerScope(db, actor);
+  if (scope === null) return null;
+  const within = await overseenIds(db, scope, [...new Set(named.map((row) => row.conversationId))]);
+  return within.size > 0 ? 'overseer' : null;
 }
 
 /** What messages carry beside their own row, by message. */
@@ -1965,6 +1972,187 @@ export async function chatVersions(
     .orderBy('id')
     .execute();
   return rows.map((row) => ({ body: row.body, replacedAt: Number(row.replacedAt) }));
+}
+
+/** Where the person may look over other people's conversations: everywhere, or at some stores. */
+interface OverseerScope {
+  readonly all: boolean;
+  readonly storeIds: readonly string[];
+}
+
+/** The person's reach as an owner looking over the chats, or null when they have none. */
+async function overseerScope(db: TenantDb, actor: ChatActor): Promise<OverseerScope | null> {
+  const granted = await storesGranting(db, {
+    userId: actor.userId,
+    tenantId: actor.tenantId,
+    permissionId: PLATFORM_PERMISSION.chatReadAll,
+  });
+  if (!granted.tenantWide && granted.storeIds.length === 0) return null;
+  return { all: granted.tenantWide, storeIds: granted.storeIds };
+}
+
+/**
+ * The conversations within an overseer's reach, of `among` when given. A store's owner reaches
+ * that store's own conversation and every one that a person of the store is or was in.
+ */
+async function overseenIds(
+  db: TenantDb,
+  scope: OverseerScope,
+  among?: readonly string[],
+): Promise<Set<string>> {
+  if (among !== undefined && among.length === 0) return new Set();
+  let query = db.selectFrom('chatConversations as c').select('c.id');
+  if (among !== undefined) query = query.where('c.id', 'in', among);
+  if (!scope.all) {
+    const stores = scope.storeIds;
+    query = query.where((eb) =>
+      eb.or([
+        eb('c.storeId', 'in', stores),
+        eb.exists(
+          eb
+            .selectFrom('chatMembers as m')
+            .innerJoin('userStores as s', 's.userId', 'm.userId')
+            .select('m.userId')
+            .whereRef('m.conversationId', '=', 'c.id')
+            .where('s.storeId', 'in', stores),
+        ),
+      ]),
+    );
+  }
+  return new Set((await query.execute()).map((row) => row.id));
+}
+
+/**
+ * Every conversation an owner may look over (GET /v1/chat/all), the last written first; null for
+ * someone who may not. Their own conversations are among them: what was deleted there shows here.
+ */
+export async function overseeChats(
+  db: TenantDb,
+  actor: ChatActor,
+): Promise<ChatOverseeResponse | null> {
+  const scope = await overseerScope(db, actor);
+  if (scope === null) return null;
+  const ids = [...(await overseenIds(db, scope))];
+  if (ids.length === 0) return { conversations: [] };
+  const [rows, counts, members, staff] = await Promise.all([
+    db
+      .selectFrom('chatConversations')
+      .select(['id', 'kind', 'storeId', 'title', 'createdAt'])
+      .where('id', 'in', ids)
+      .execute(),
+    db
+      .selectFrom('chatMessages')
+      .select((eb) => [
+        'conversationId',
+        eb.fn.max('sentAt').as('lastAt'),
+        eb.fn.countAll<string>().as('messages'),
+        eb.fn.count<string>('deletedAt').as('deleted'),
+      ])
+      .where('conversationId', 'in', ids)
+      .where('event', 'is', null)
+      .groupBy('conversationId')
+      .execute(),
+    db
+      .selectFrom('chatMembers')
+      .select(['conversationId', 'userId'])
+      .where('conversationId', 'in', ids)
+      .where('leftAt', 'is', null)
+      .orderBy('joinedAt')
+      .orderBy('userId')
+      .execute(),
+    db
+      .selectFrom('userStores')
+      .innerJoin('users', 'users.id', 'userStores.userId')
+      .select(['userStores.storeId as storeId', 'users.id as userId'])
+      .where('users.status', '=', 'active')
+      .where('users.isSystem', '=', false)
+      .orderBy('users.name')
+      .orderBy('users.id')
+      .execute(),
+  ]);
+  const countOf = new Map(counts.map((row) => [row.conversationId, row]));
+  // A conversation nobody wrote in yet has nothing to look over.
+  const conversations = rows.flatMap((row) => {
+    const count = countOf.get(row.id);
+    if (count === undefined) return [];
+    return {
+      id: row.id,
+      kind: row.kind as ChatKind,
+      storeId: row.storeId,
+      title: row.title,
+      memberIds:
+        row.kind === 'store'
+          ? staff.filter((one) => one.storeId === row.storeId).map((one) => one.userId)
+          : members.filter((one) => one.conversationId === row.id).map((one) => one.userId),
+      lastAt: count.lastAt === null ? null : Number(count.lastAt),
+      messages: Number(count.messages),
+      deleted: Number(count.deleted),
+    };
+  });
+  conversations.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0) || a.id.localeCompare(b.id));
+  return { conversations };
+}
+
+/**
+ * A page of a conversation as an owner reads it (GET /v1/chat/all/:id/messages): a deleted
+ * message with what it said and held when it was deleted, an edited one with its earlier texts.
+ */
+export async function overseeHistory(
+  db: TenantDb,
+  actor: ChatActor,
+  conversationId: string,
+  before: number,
+  limit: number,
+): Promise<ChatOverseenHistoryResponse | null> {
+  const scope = await overseerScope(db, actor);
+  if (scope === null || !(await overseenIds(db, scope, [conversationId])).has(conversationId)) {
+    return null;
+  }
+  const rows = await db
+    .selectFrom('chatMessages')
+    .select(MESSAGE_COLUMNS)
+    .where('conversationId', '=', conversationId)
+    .where('seq', '<', String(before))
+    .orderBy('seq', 'desc')
+    .limit(limit + 1)
+    .execute();
+  const page = rows.slice(0, limit);
+  const earlier = new Map<string, { body: string; replacedAt: number }[]>();
+  if (page.length > 0) {
+    const versions = await db
+      .selectFrom('chatMessageVersions')
+      .select(['messageId', 'body', 'replacedAt'])
+      .where(
+        'messageId',
+        'in',
+        page.map((row) => row.id),
+      )
+      .orderBy('replacedAt')
+      .orderBy('id')
+      .execute();
+    for (const version of versions) {
+      const list = earlier.get(version.messageId) ?? [];
+      list.push({ body: version.body, replacedAt: Number(version.replacedAt) });
+      earlier.set(version.messageId, list);
+    }
+  }
+  // What a deleted message carried is read as if it still stood.
+  const parts = await partsOf(
+    db,
+    page.map((row) => ({ ...row, deletedAt: null })),
+  );
+  return {
+    messages: page.map((row) => {
+      const versions = earlier.get(row.id) ?? [];
+      // Deleting a message set its last text aside as its newest version.
+      const last = row.deletedAt === null ? undefined : versions.pop();
+      return {
+        ...wireMessage({ ...row, body: last?.body ?? row.body }, parts),
+        versions,
+      };
+    }),
+    hasMore: rows.length > limit,
+  };
 }
 
 /** Everyone in the business by name, and its stores: who a chat can reach (routes/chat.ts). */

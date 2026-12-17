@@ -3285,6 +3285,9 @@ export default function App(props: AppProps): React.JSX.Element {
                                           canAnnounce={props.repair.hasPermission(
                                             PLATFORM_PERMISSION.chatAnnounce,
                                           )}
+                                          canOversee={props.repair.hasPermission(
+                                            PLATFORM_PERMISSION.chatReadAll,
+                                          )}
                                         />
                                       </ShellTabsProvider>
                                     </View>

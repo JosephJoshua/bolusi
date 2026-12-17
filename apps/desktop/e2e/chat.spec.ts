@@ -358,6 +358,26 @@ for (const [width, height] of [
     await expect(room.getByText('Paling lambat besok')).toBeVisible();
     await check(page, `task-made-${size}`);
 
+    // An owner reads every conversation, one they are not in too: a deleted message reads as it
+    // was written, an edited one shows its first words, and nothing is written from there.
+    await page.getByTestId('desktop.chat.allOpen').click();
+    const all = page.getByTestId('desktop.chat.all');
+    await expect(all.getByTestId('desktop.chat.all.pick')).toBeVisible();
+    await expect(all.getByTestId('desktop.chat.all.row.deleted').first()).toBeVisible();
+    await check(page, `all-list-${size}`);
+    await all.getByTestId('desktop.chat.all.search').fill('citra');
+    await all.getByText('Ani Wijayanti dan Citra Rumbiak').click();
+    const read = all.getByTestId('desktop.chat.all.room');
+    await expect(read).toContainText('Satu saya bawa dulu tanpa dicatat, besok saya ganti.');
+    await expect(read.getByTestId('desktop.chat.all.deleted')).toContainText('Dihapus');
+    await expect(read.getByTestId('desktop.chat.all.earlier')).toContainText('280 ribu');
+    await expect(read.getByTestId('desktop.chat.all.readOnly')).toBeVisible();
+    await expect(page.getByTestId('desktop.chat.composer.send')).toHaveCount(0);
+    await expect(read.getByTestId('desktop.chat.more')).toHaveCount(0);
+    await check(page, `all-room-${size}`);
+    await all.getByTestId('desktop.chat.all.back').click();
+    await expect(all).toHaveCount(0);
+
     // A chat is muted from its header: marked in the list, and turned back on the same way.
     await page.getByTestId('desktop.chat.mute').click();
     await expect(list.getByTestId('desktop.chat.muted')).toHaveCount(1);

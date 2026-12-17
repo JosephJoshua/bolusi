@@ -77,6 +77,8 @@ export interface ChatInboxProps {
   readonly onNew: () => void;
   /** Opens the person's tasks; absent on the search of one conversation. */
   readonly onTasks?: (() => void) | undefined;
+  /** Opens every conversation, where the person is an owner. */
+  readonly onAll?: (() => void) | undefined;
   /** What the person last searched for, newest first. */
   readonly recent: readonly string[];
   readonly onForget: () => void;
@@ -97,6 +99,7 @@ export function ChatInbox({
   onOpen,
   onNew,
   onTasks,
+  onAll,
   recent,
   onForget,
   onMute,
@@ -448,6 +451,24 @@ export function ChatInbox({
                     ) : null}
                   </View>
                   {tasks > 0 ? <CountBadge count={tasks} unseen /> : null}
+                  <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
+                </Pressable>
+              )}
+              {searching || scope !== undefined || onAll === undefined ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('auth.chat.all.open')}, ${t('auth.chat.all.openHint')}`}
+                  onPress={onAll}
+                  style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+                  testID="chat-all-open"
+                >
+                  <View style={styles.tasksFace}>
+                    <Icon name="reveal" size={size.iconInline} color={color.primary} />
+                  </View>
+                  <View style={styles.words}>
+                    <Text style={styles.title}>{t('auth.chat.all.open')}</Text>
+                    <Text style={styles.previewText}>{t('auth.chat.all.openHint')}</Text>
+                  </View>
                   <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
                 </Pressable>
               )}
