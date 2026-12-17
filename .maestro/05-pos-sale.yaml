@@ -15,6 +15,12 @@ tags:
     id: 'sales.sell.search.field'
 - inputText: 'Holder HP motor'
 # Not in Barang: whoever may add items is offered to add it here, once the typing settles.
+# The iOS keyboard covers the offer and has no standard dismiss; its search key closes it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - hideKeyboard:
     optional: true
 - extendedWaitUntil:
