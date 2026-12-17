@@ -31,4 +31,5 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 export async function down(db: Kysely<unknown>): Promise<void> {
   await sql`DROP INDEX idx_chat_messages_search`.execute(db);
   await sql`ALTER TABLE chat_messages DROP COLUMN search_text`.execute(db);
+  await sql`DROP EXTENSION pg_trgm`.execute(db);
 }
