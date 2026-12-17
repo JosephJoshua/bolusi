@@ -8,6 +8,9 @@
 //   after the delivery. A Kiriman arrival is priced at the sender's average, when it arrives or
 //   once the sender's part gets a price (owner decision 2026-12-08), or at the harga kirim a Gudang's
 //   owner sets for a line that arrived with no price. Only a missing price is filled.
+// - A stock movement of an item that is or ever was Titip jual is given the owner the item had when
+//   the movement arrived, by the order of the server's own log, so no phone clock decides whether a
+//   sold piece is owed to a supplier (inventory consignment.ts `judgedOwner`).
 // - A servisan whose phone was let go of (Lepas HP) is charged the DP the store keeps, so it counts
 //   as income instead of standing forever as money paid ahead.
 // - A servisan whose phone was lost (HP hilang) is charged nothing: a charge a handover signed before
@@ -16,7 +19,14 @@ import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { FROZEN_SEND_KINDS, INVENTORY_COST_ENTITY, INVENTORY_OP } from './inventory/constants.js';
+import { judgedOwner } from './inventory/consignment.js';
+import {
+  FROZEN_SEND_KINDS,
+  INVENTORY_COST_ENTITY,
+  INVENTORY_MOVEMENT_ENTITY,
+  INVENTORY_OP,
+  INVENTORY_OWNER_ENTITY,
+} from './inventory/constants.js';
 import {
   unfrozenSendsFrom,
   unpricedArrivalsFrom,
@@ -133,6 +143,29 @@ export function stockPricingFollowUp(
     },
   };
 }
+
+/** Whose goods each accepted stock movement was, recorded once the push that brought it is judged. */
+export const stockOwnedFollowUp: SystemFollowUp = {
+  name: 'stock-owner',
+  subjectsOf(_db, op) {
+    return Promise.resolve(
+      op.storeId !== null && op.entityType === INVENTORY_MOVEMENT_ENTITY
+        ? [{ storeId: op.storeId, subject: op.entityId }]
+        : [],
+    );
+  },
+  async write(db, scope, movementId) {
+    const owner = await judgedOwner(db as never, scope, movementId);
+    if (owner === undefined) return null;
+    return {
+      type: INVENTORY_OP.stockOwned,
+      entityType: INVENTORY_OWNER_ENTITY,
+      entityId: movementId,
+      schemaVersion: 1,
+      payload: { itemId: owner.itemId, supplierId: owner.supplierId },
+    };
+  },
+};
 
 /** The ops that can change what a closed servisan (Lepas HP) keeps of its DP. */
 const DOCUMENT_MONEY_OPS: ReadonlySet<string> = new Set([

@@ -9,7 +9,7 @@ import { initI18n } from '@bolusi/i18n';
 import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
 import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
 import { INVENTORY_OP } from '../src/inventory/constants.js';
-import { foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
 import { movesIntoRusak } from '../src/inventory/rules.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementChange, movementTitle } from '../src/inventory/labels.js';
@@ -307,13 +307,16 @@ describe('what Rusak costs', () => {
   });
 
   test('a damaged part keeps the average, and a later receipt weighs it in', () => {
-    const fold = foldCost([
-      move('m1', 'received', 4, { unitCost: 100_000 }),
-      move('m2', 'moved', 2, { place: 'rusak', fromPlace: 'stock' }),
-      // The shelf counted at 2: Rusak's 2 are still held, so the store has 4 at Rp 100.000.
-      move('m3', 'counted', 0, { counted: 2 }),
-      move('m4', 'received', 4, { unitCost: 130_000 }),
-    ]);
+    const fold = foldCost(
+      [
+        move('m1', 'received', 4, { unitCost: 100_000 }),
+        move('m2', 'moved', 2, { place: 'rusak', fromPlace: 'stock' }),
+        // The shelf counted at 2: Rusak's 2 are still held, so the store has 4 at Rp 100.000.
+        move('m3', 'counted', 0, { counted: 2 }),
+        move('m4', 'received', 4, { unitCost: 130_000 }),
+      ],
+      OWN_ITEM,
+    );
     expect(fold.at.get('m2')).toBe(100_000);
     expect(fold.average).toBe((4 * 100_000 + 4 * 130_000) / 8);
   });

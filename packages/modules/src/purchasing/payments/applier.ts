@@ -18,6 +18,7 @@ export const purchasingPaymentsTable: ProjectionTableManifest = {
     source: 'text',
     reference: 'text',
     note: 'text',
+    consignment: 'integer',
     created_by: 'text',
     created_at: 'integer',
     voided_by: 'text',
@@ -38,6 +39,8 @@ export interface PaymentDetails {
   readonly source: string;
   readonly reference: string | null;
   readonly note: string | null;
+  /** Paid through "Bayar titip jual": it pays Titip jual and no bill. Absent before v3. */
+  readonly consignment?: boolean;
 }
 
 function payloadOf<T>(op: ProjectionOperation): T {
@@ -59,6 +62,7 @@ export const supplierPaidApplier: Applier = async (db, op) => {
       source: payload.source,
       reference: payload.reference,
       note: payload.note,
+      consignment: payload.consignment === true ? 1 : 0,
       createdBy: op.userId,
       createdAt: op.timestamp,
       voidedBy: null,

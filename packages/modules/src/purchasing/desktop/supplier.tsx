@@ -30,7 +30,14 @@ import { returnChip, returnProgress } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { useSupplierPage, type SupplierStanding } from '../supplier-page.js';
 import { SupplierDialog } from './dialogs.js';
-import { SupplierRefundDialog } from './payments.js';
+import { ConsignmentPayDialog, SupplierRefundDialog } from './payments.js';
+import {
+  ConsignmentBlock,
+  ConsignmentReportDialog,
+  ConsignmentVisitDialog,
+  type ConsignmentTask,
+} from './consignment.js';
+import { useSupplierConsignment } from '../consignment-page.js';
 
 /** Where a record from the supplier's page opens: its Belanja tab, beside the table. */
 export type SupplierRecord =
@@ -58,7 +65,9 @@ export function SupplierStandingDialog({
   const [retry, setRetry] = useState(0);
   const { query, credit, today, payFirst } = useSupplierPage(supplierId, retry);
   const buys = buysParts(usePurchasingRuntime());
-  const [task, setTask] = useState<'none' | 'edit' | 'refund'>('none');
+  const [task, setTask] = useState<'none' | 'edit' | 'refund' | ConsignmentTask>('none');
+  const titip = useSupplierConsignment(supplierId, 'lastPayment', retry);
+  const consignment = titip.query.status === 'ready' ? titip.query.data : null;
   const done = useDoneNote();
   const standing = query.status === 'ready' ? query.data : null;
   const supplier = standing?.supplier ?? null;
@@ -136,7 +145,20 @@ export function SupplierStandingDialog({
                     />
                   </div>
                 )}
-                <Standing row={row} today={today} onOpen={onOpenRecord} testId={testId} />
+                <ConsignmentBlock
+                  consignment={consignment}
+                  canMove={titip.canMove && !row.supplier.archived}
+                  canPay={titip.canPay}
+                  onTask={setTask}
+                  testId={`${testId}.consignment`}
+                />
+                <Standing
+                  row={row}
+                  quiet={consignment !== null && consignment.items.length > 0}
+                  today={today}
+                  onOpen={onOpenRecord}
+                  testId={testId}
+                />
               </div>
             )
           }
@@ -164,24 +186,65 @@ export function SupplierStandingDialog({
           }}
         />
       ) : null}
+      {typeof task === 'object' && supplier !== null ? (
+        task.kind === 'report' ? (
+          <ConsignmentReportDialog
+            supplier={supplier}
+            onClose={() => setTask('none')}
+            onSaid={(message) => done.say(message)}
+          />
+        ) : task.kind === 'pay' ? (
+          <ConsignmentPayDialog
+            supplier={supplier}
+            owed={task.owed}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setRetry((n) => n + 1);
+              done.say(tp('purchasing.consignment.paid'));
+            }}
+          />
+        ) : (
+          <ConsignmentVisitDialog
+            supplier={supplier}
+            direction={task.direction}
+            items={task.items}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setRetry((n) => n + 1);
+              done.say(
+                tp(
+                  task.direction === 'in'
+                    ? 'purchasing.consignment.received'
+                    : 'purchasing.consignment.takenBack',
+                ),
+              );
+            }}
+          />
+        )
+      ) : null}
     </>
   );
 }
 
 function Standing({
   row,
+  quiet,
   today,
   onOpen,
   testId,
 }: {
   readonly row: SupplierStanding;
+  /** The page already shows Titip jual, so "nothing running" is not said. */
+  readonly quiet: boolean;
   readonly today: number;
   readonly onOpen: (record: SupplierRecord) => void;
   readonly testId: string;
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const bills = row.bills;
   if ((bills === null || bills.total === 0) && row.ordersTotal === 0 && row.returnsTotal === 0) {
-    return (
+    return quiet ? null : (
       <p className="py-4 text-body text-text-muted" data-testid={`${testId}.nothing`}>
         {tp('purchasing.supplierPage.nothing')}
       </p>

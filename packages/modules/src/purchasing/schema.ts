@@ -153,6 +153,8 @@ export interface PurchasingPaymentsTable {
   /** A bank transfer's reference, as typed. */
   reference: string | null;
   note: string | null;
+  /** 1 when paid through "Bayar titip jual": it pays Titip jual and no bill. */
+  consignment: number;
   createdBy: string;
   createdAt: number;
   voidedBy: string | null;
@@ -333,7 +335,34 @@ export interface PurchasingReturnShippingTable {
   paidAt: number;
 }
 
+/** One Titip jual visit: a supplier leaving pieces at the store, or taking unsold ones back. */
+export interface PurchasingConsignmentMovesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  supplierId: string;
+  /** `in`: left at the store. `out`: taken back by the supplier. */
+  direction: string;
+  /** How it reads in an item's stock history: the supplier's name then. */
+  label: string;
+  note: string | null;
+  userId: string;
+  at: number;
+}
+
+export interface PurchasingConsignmentMoveLinesTable {
+  moveId: string;
+  position: number;
+  tenantId: string;
+  itemId: string;
+  qty: number;
+  /** Where the pieces went to or left from: `stock`, or `rusak` for damaged ones taken back. */
+  place: string;
+}
+
 export interface PurchasingDatabase {
+  purchasingConsignmentMoves: PurchasingConsignmentMovesTable;
+  purchasingConsignmentMoveLines: PurchasingConsignmentMoveLinesTable;
   purchasingSuppliers: PurchasingSuppliersTable;
   purchasingOrders: PurchasingOrdersTable;
   purchasingOrderLines: PurchasingOrderLinesTable;

@@ -47,6 +47,8 @@ export async function systemStockCost(
       .executeTakeFirst();
     if (frozen !== undefined) return null;
     const fold = (await costedItems(db as never, scope, [movement.itemId])).get(movement.itemId);
+    // Titip jual on a Kiriman is still its supplier's: no store pays another for it.
+    if (fold?.fold.consigned.has(movementId) === true) return null;
     const unitCost = fold?.fold.at.get(movementId) ?? null;
     return unitCost === null ? null : { itemId: movement.itemId, unitCost, totalCost: null };
   }

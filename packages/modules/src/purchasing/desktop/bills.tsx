@@ -797,6 +797,7 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
       <div role="group" aria-label={tp('purchasing.bill.lines')}>
         <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.bill.lines')}</p>
         <PartSearch
+          owner="own"
           label={tp('purchasing.form.addPart')}
           picked={new Set(draft.lines.map((line) => line.itemId))}
           onPick={(item) => setDraft(addBillLine(draft, item))}

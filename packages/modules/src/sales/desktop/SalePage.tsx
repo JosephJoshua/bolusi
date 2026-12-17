@@ -50,6 +50,7 @@ import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from 
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
+import { ConsignedMark } from '../../inventory/desktop/ConsignedMark.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
 import { QrisDialog } from '../../money/desktop/QrisDialog.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
@@ -430,6 +431,7 @@ function ProductRow({
             {[product.code, product.fits].filter((s) => s !== null && s !== '').join(' · ')}
           </div>
         )}
+        {product.consigned ? <ConsignedMark testId={`${row}.consigned`} /> : null}
         {count > 0 ? (
           <div className="text-small font-semibold text-primary" data-testid={`${row}.inCart`}>
             {tsales('sales.sell.inCart', { count })}

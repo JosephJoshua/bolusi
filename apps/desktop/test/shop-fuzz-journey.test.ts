@@ -3,7 +3,8 @@
 // PC (owner and Kasir) and a technician's phone that drop off the network at random, running a
 // seeded random walk of the commands the screens run (sales in cash, by transfer, on bon and from
 // a deposit; returns and cancels with their money back; servisan from intake to handover or
-// cancel; restock with and without a nota; supplier returns; store costs, owner's draws and their
+// cancel; restock with and without a nota; supplier returns; a supplier's Titip jual counted in,
+// sold, lost, taken back, repriced and paid; store costs, owner's draws and their
 // voids; bank deposits found or missing on the statement; blind drawer counts that come out short
 // or over; kasbon, pay), and a Gudang on its own PC that sends the store parts at harga kirim, has
 // them counted in, short or whole, settles what never came, and is paid. Whatever the walk, the
@@ -15,7 +16,9 @@
 // - Neraca moves by exactly Laba rugi plus what the owner put in and took out (and the stock the
 //   owner counted onto the shelves at the start), so no rupiah appears or vanishes between them,
 //   for the business as one and for the store and the Gudang each on its own;
-// - Arus kas ends at the money Neraca holds.
+// - Arus kas ends at the money Neraca holds;
+// - what the store owes its Titip jual supplier is each piece gone at the harga setor of its day,
+//   less what was paid, and Neraca owes exactly that beside the bills.
 //
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
 import { appendFileSync } from 'node:fs';
@@ -104,6 +107,8 @@ interface Item {
   readonly cost: number;
   /** Sold at the counter, or taken into a servisan. */
   readonly use: 'sale' | 'part';
+  /** A supplier's Titip jual: no cost of the store's, owed at its harga setor once gone. */
+  readonly titip?: true;
 }
 
 interface Sale {
@@ -255,6 +260,48 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     phone: null,
     note: null,
   })) as { supplierId: string };
+  // Titip jual: another supplier leaves goods the store pays for only once they are gone.
+  const { supplierId: titipSupplierId } = (await ownerAt('purchasing')('addSupplier', {
+    name: 'Cahaya Cell',
+    phone: null,
+    note: null,
+  })) as { supplierId: string };
+  /** The harga setor of each Titip jual item now. */
+  const payout = new Map<string, number>();
+  for (const spec of [
+    { name: 'Kabel data Type-C', price: 30_000, payout: 18_000, on: 12 },
+    { name: 'Earphone Robot RE10', price: 60_000, payout: 40_000, on: 8 },
+  ]) {
+    const { itemId } = (await ownerAt('inventory')('addItem', {
+      name: spec.name,
+      code: null,
+      categoryId: null,
+      fits: [],
+    })) as { itemId: string };
+    await ownerAt('inventory')('setConsignment', {
+      itemId,
+      terms: { supplierId: titipSupplierId, payout: spec.payout },
+    });
+    await ownerAt('sales')('setPrices', {
+      itemId,
+      prices: [{ categoryId: umum['id'], price: spec.price }],
+    });
+    await ownerAt('purchasing')('receiveConsignment', {
+      supplierId: titipSupplierId,
+      note: null,
+      lines: [{ itemId, qty: spec.on }],
+    });
+    items.push({
+      id: itemId,
+      name: spec.name,
+      price: spec.price,
+      cost: 0,
+      use: 'sale',
+      titip: true,
+    });
+    stock.set(itemId, spec.on);
+    payout.set(itemId, spec.payout);
+  }
   await ownerAt('pay')('setTerms', {
     userId: technician,
     salary: 1_500_000,
@@ -334,6 +381,45 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   /** Damaged pieces set aside, per part, and parts out with the supplier on a return. */
   const rusak = new Map<string, number>();
   const returns: { id: string; itemId: string; open: number }[] = [];
+  /** Every Titip jual piece gone so far at the harga setor of its day, and what was paid of it. */
+  let titipTotal = 0;
+  let titipPaid = 0;
+  /** The harga setor each sale's Titip jual pieces were owed at: what comes back comes off at it. */
+  const owedAt = new Map<string, number>();
+  /**
+   * `pieces` of an item left the business (or came back, below zero): owed if it is Titip jual.
+   * A sale's pieces are owed at that day's harga setor, and come back at it.
+   */
+  const gone = (itemId: string, pieces: number, saleId?: string) => {
+    const key = `${saleId ?? ''}:${itemId}`;
+    const at = saleId !== undefined && pieces < 0 ? owedAt.get(key) : payout.get(itemId);
+    if (saleId !== undefined && pieces > 0) owedAt.set(key, payout.get(itemId) ?? 0);
+    titipTotal += pieces * (at ?? 0);
+  };
+  /** Titip jual pieces counts found missing and no count found again, latest last. */
+  const missing = new Map<string, { payout: number; pieces: number }[]>();
+  /**
+   * A count that finds fewer owes the missing pieces at today's harga setor; one that finds more
+   * only takes off what earlier counts put on, latest first, and never goes below nothing.
+   */
+  const countedGone = (itemId: string, pieces: number) => {
+    const lots = missing.get(itemId) ?? [];
+    missing.set(itemId, lots);
+    if (pieces > 0) {
+      lots.push({ payout: payout.get(itemId) ?? 0, pieces });
+      titipTotal += pieces * (payout.get(itemId) ?? 0);
+      return;
+    }
+    let found = -pieces;
+    while (found > 0 && lots.length > 0) {
+      const lot = lots.at(-1)!;
+      const taken = Math.min(found, lot.pieces);
+      titipTotal -= taken * lot.payout;
+      lot.pieces -= taken;
+      found -= taken;
+      if (lot.pieces === 0) lots.pop();
+    }
+  };
   let kasbon = 0;
   /** Kiriman from the Gudang, and the pieces on each not counted in, back or written off yet. */
   const kirimans: { id: string; itemId: string; open: number }[] = [];
@@ -606,6 +692,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   type Step = { readonly name: string; readonly weight: number; run(): Promise<boolean> };
   const saleItems = items.filter((item) => item.use === 'sale');
   const partItems = items.filter((item) => item.use === 'part');
+  /** The store's own goods, which it orders and is billed for; and a supplier's Titip jual. */
+  const ownItems = items.filter((item) => item.titip !== true);
+  const titipItems = items.filter((item) => item.titip === true);
 
   const steps: Step[] = [
     {
@@ -650,7 +739,10 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           ...(bon > 0 ? { bon } : {}),
         })) as { saleId: string; saleNumber: string; total: number };
         if (sold.total !== total) surprises.push(`sale total ${sold.total} != ${total}`);
-        for (const [id, qty] of lines) stock.set(id, stock.get(id)! - qty);
+        for (const [id, qty] of lines) {
+          stock.set(id, stock.get(id)! - qty);
+          gone(id, qty, sold.saleId);
+        }
         if (how === 'deposit') deposits.set(customerId!, deposits.get(customerId!)! - paid);
         else credit(account, paid);
         sales.push({
@@ -779,7 +871,10 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         if (sold.total !== quote.total) {
           surprises.push(`sale from ${quote.quoteNumber} ${sold.total} != ${quote.total}`);
         }
-        for (const [id, qty] of lines) stock.set(id, stock.get(id)! - qty);
+        for (const [id, qty] of lines) {
+          stock.set(id, stock.get(id)! - qty);
+          gone(id, qty, sold.saleId);
+        }
         credit('cash', quote.total);
         sales.push({
           id: sold.saleId,
@@ -818,6 +913,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         sale.back.set(line.itemId, (sale.back.get(line.itemId) ?? 0) + 1);
         if (!damaged) stock.set(line.itemId, stock.get(line.itemId)! + 1);
         else rusak.set(line.itemId, (rusak.get(line.itemId) ?? 0) + 1);
+        gone(line.itemId, -1, sale.id);
         note(`  ${sale.number} 1 back${damaged ? ' damaged' : ''}`);
         await giveBack(sale);
         return true;
@@ -835,7 +931,10 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         await asOwner();
         await ownerAt('sales')('cancelSale', { saleId: sale.id, reason: 'Salah input' });
         sale.cancelled = true;
-        for (const line of sale.lines) stock.set(line.itemId, stock.get(line.itemId)! + line.qty);
+        for (const line of sale.lines) {
+          stock.set(line.itemId, stock.get(line.itemId)! + line.qty);
+          gone(line.itemId, -line.qty, sale.id);
+        }
         note(`  ${sale.number} cancelled`);
         await giveBack(sale);
         return true;
@@ -1001,7 +1100,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       name: 'restock',
       weight: 2,
       async run() {
-        const item = rnd.pick(items);
+        const item = rnd.pick(ownItems);
         const qty = rnd.int(2, 6);
         const unit = item.cost + rnd.int(-2, 3) * 1_000;
         await asOwner();
@@ -1051,6 +1150,82 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         bill.owed -= amount;
         credit(source, -amount);
         note(`  paid ${amount} from ${source === 'cash' ? 'cash' : 'bank'}`);
+        return true;
+      },
+    },
+    {
+      name: 'receive Titip jual',
+      weight: 2,
+      async run() {
+        const item = rnd.pick(titipItems);
+        const qty = rnd.int(1, 5);
+        // Whoever counts deliveries in: the owner or the Kasir.
+        if (rnd.chance(0.5)) await asOwner();
+        else await asCashier();
+        await act(counter, 'purchasing')('receiveConsignment', {
+          supplierId: titipSupplierId,
+          note: null,
+          lines: [{ itemId: item.id, qty }],
+        });
+        stock.set(item.id, stock.get(item.id)! + qty);
+        note(`  ${item.name} +${String(qty)} titip jual`);
+        return true;
+      },
+    },
+    {
+      name: 'Titip jual taken back',
+      weight: 1,
+      async run() {
+        const held = titipItems.filter((item) => stock.get(item.id)! > 0);
+        if (held.length === 0) return false;
+        const item = rnd.pick(held);
+        const qty = rnd.int(1, Math.min(2, stock.get(item.id)!));
+        await asOwner();
+        await ownerAt('purchasing')('takeBackConsignment', {
+          supplierId: titipSupplierId,
+          note: 'Tidak laku',
+          lines: [{ itemId: item.id, qty, place: 'stock' }],
+        });
+        stock.set(item.id, stock.get(item.id)! - qty);
+        note(`  ${item.name} -${String(qty)} taken back`);
+        return true;
+      },
+    },
+    {
+      name: 'new harga setor',
+      weight: 1,
+      async run() {
+        const item = rnd.pick(titipItems);
+        const next = payout.get(item.id)! + rnd.pick([-2_000, 1_000, 3_000]);
+        await asOwner();
+        await ownerAt('inventory')('setConsignment', {
+          itemId: item.id,
+          terms: { supplierId: titipSupplierId, payout: next },
+        });
+        payout.set(item.id, next);
+        note(`  ${item.name} harga setor ${String(next)}`);
+        return true;
+      },
+    },
+    {
+      name: 'pay Titip jual',
+      weight: 2,
+      async run() {
+        const owed = titipTotal - titipPaid;
+        if (owed <= 0) return false;
+        await asOwner();
+        const amount = rnd.chance(0.6) ? owed : Math.ceil(owed / 2);
+        const source = rnd.chance(0.5) && cash >= amount ? 'cash' : bank;
+        await ownerAt('purchasing')('paySupplier', {
+          supplierId: titipSupplierId,
+          billId: null,
+          amount,
+          source,
+          consignment: true,
+        });
+        titipPaid += amount;
+        credit(source, -amount);
+        note(`  titip jual paid ${String(amount)} from ${source === 'cash' ? 'cash' : 'bank'}`);
         return true;
       },
     },
@@ -1220,6 +1395,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           note: counted < stock.get(item.id)! ? 'Hilang di rak' : null,
         });
         note(`  ${item.name} counted ${String(counted)} (book ${String(stock.get(item.id))})`);
+        countedGone(item.id, stock.get(item.id)! - counted);
         stock.set(item.id, counted);
         return true;
       },
@@ -1232,6 +1408,17 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         if (held.length === 0) return false;
         const [itemId] = rnd.pick(held);
         await asOwner();
+        // A Titip jual piece goes back to its own supplier, with nothing owed either way.
+        if (payout.has(itemId)) {
+          await ownerAt('purchasing')('takeBackConsignment', {
+            supplierId: titipSupplierId,
+            note: 'Rusak',
+            lines: [{ itemId, qty: 1, place: 'rusak' }],
+          });
+          rusak.set(itemId, rusak.get(itemId)! - 1);
+          note(`  1 damaged ${items.find((one) => one.id === itemId)!.name} taken back`);
+          return true;
+        }
         const { returnId } = (await ownerAt('purchasing')('sendReturn', {
           supplierId,
           orderId: null,
@@ -1653,6 +1840,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         if (decision === 'accept') {
           for (const one of made) {
             stock.set(one.itemId, stock.get(one.itemId)! - one.qty);
+            gone(one.itemId, one.qty, one.sale.id);
             cash += one.price;
             sales.push(one.sale);
           }
@@ -1729,7 +1917,10 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         if (sold.total !== opened.total) {
           surprises.push(`QRIS sale total ${String(sold.total)} != ${String(opened.total)}`);
         }
-        for (const [id, qty] of lines) stock.set(id, stock.get(id)! - qty);
+        for (const [id, qty] of lines) {
+          stock.set(id, stock.get(id)! - qty);
+          gone(id, qty, sold.saleId);
+        }
         inQris += opened.total;
         sales.push({
           id: sold.saleId,
@@ -1763,6 +1954,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
             payments: [{ account: 'cash', amount: item.price, tendered: item.price }],
           })) as { saleId: string; saleNumber: string };
           stock.set(item.id, stock.get(item.id)! - 1);
+          gone(item.id, 1, sold.saleId);
           cash += item.price;
           sales.push({
             id: sold.saleId,
@@ -2136,6 +2328,32 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   }
   expect(assets['asset.receivable'] ?? 0, breakdown).toBe(bonLeft);
   const supplierBook = (await read(counter, 'purchasing', 'supplierCredit', { supplierId }))[0]!;
-  expect(debts['debt.suppliers'] ?? 0, breakdown).toBe(supplierBook['owed']);
+  // Titip jual: every piece gone at the harga setor of its day, less what was paid; never an
+  // asset of the store's, and owed in Neraca beside the bills (paid ahead, it is the supplier's
+  // to give back).
+  const titip = (
+    await read(counter, 'purchasing', 'supplierConsignment', {
+      supplierId: titipSupplierId,
+      since: 'start',
+    })
+  )[0] as unknown as {
+    items: { itemId: string; onHand: number; rusak: number }[];
+    money: { total: number; paid: number; owed: number; ahead: number };
+  };
+  expect({ total: titip.money.total, paid: titip.money.paid }, why).toEqual({
+    total: titipTotal,
+    paid: titipPaid,
+  });
+  expect(Object.fromEntries(titip.items.map((one) => [one.itemId, one.onHand])), why).toEqual(
+    Object.fromEntries(titipItems.map((item) => [item.id, stock.get(item.id)])),
+  );
+  // Titip jual stands beside the bills: paid ahead, it waits for the next pieces to go.
+  expect({ owed: titip.money.owed, ahead: titip.money.ahead }, why).toEqual({
+    owed: Math.max(0, titipTotal - titipPaid),
+    ahead: Math.max(0, titipPaid - titipTotal),
+  });
+  expect(debts['debt.suppliers'] ?? 0, breakdown).toBe(
+    Number(supplierBook['owed']) + titip.money.owed,
+  );
   expect(assets['asset.advances'] ?? 0, breakdown).toBe(kasbon);
 }, 900_000);

@@ -21,11 +21,15 @@ export { stockCostedOp, stockReceivedOp } from './commands.js';
 export {
   foldCost,
   heldBefore,
+  OWN_ITEM,
   shareOf,
   sliceOf,
+  type ConsignmentTerm,
   type CostFold,
   type CostMovement,
 } from './cost.js';
+export { consignmentEntries, consignmentOwed, type ConsignmentEntry } from './consignment-owed.js';
+export type { ConsignorTarget, SetConsignmentInput } from './consignment.js';
 export { shopBarcode } from './barcode-label.js';
 export { costedItems, type CostedMovement } from './use-costs.js';
 export {

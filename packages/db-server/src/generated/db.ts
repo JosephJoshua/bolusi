@@ -415,6 +415,16 @@ export interface InventoryCategories {
   updatedBy: string;
 }
 
+export interface InventoryConsignmentTerms {
+  id: string;
+  itemId: string;
+  payout: Int8 | null;
+  setAt: Int8;
+  setBy: string;
+  supplierId: string | null;
+  tenantId: string;
+}
+
 export interface InventoryCosts {
   at: Int8;
   itemId: string;
@@ -451,6 +461,7 @@ export interface InventoryItems {
   barcode: string | null;
   categoryId: string | null;
   code: string | null;
+  consignmentSupplierId: string | null;
   createdAt: Int8;
   createdBy: string;
   fieldValues: string;
@@ -492,6 +503,14 @@ export interface InventoryMinimums {
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;
+}
+
+export interface InventoryMovementOwners {
+  itemId: string;
+  movementId: string;
+  storeId: string;
+  supplierId: string | null;
+  tenantId: string;
 }
 
 export interface InventoryMovements {
@@ -1159,6 +1178,27 @@ export interface PurchasingBills {
   voidReason: string | null;
 }
 
+export interface PurchasingConsignmentMoveLines {
+  itemId: string;
+  moveId: string;
+  place: string;
+  position: number;
+  qty: number;
+  tenantId: string;
+}
+
+export interface PurchasingConsignmentMoves {
+  at: Int8;
+  direction: string;
+  id: string;
+  label: string;
+  note: string | null;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface PurchasingCredits {
   amount: Int8;
   billId: string | null;
@@ -1244,6 +1284,7 @@ export interface PurchasingOrders {
 export interface PurchasingPayments {
   amount: Int8;
   billId: string | null;
+  consignment: Generated<number>;
   createdAt: Int8;
   createdBy: string;
   id: string;
@@ -2124,6 +2165,7 @@ export interface DB {
   identityAudit: IdentityAudit;
   inventoryArrivalDays: InventoryArrivalDays;
   inventoryCategories: InventoryCategories;
+  inventoryConsignmentTerms: InventoryConsignmentTerms;
   inventoryCosts: InventoryCosts;
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
@@ -2131,6 +2173,7 @@ export interface DB {
   inventoryMarkupHistory: InventoryMarkupHistory;
   inventoryMarkups: InventoryMarkups;
   inventoryMinimums: InventoryMinimums;
+  inventoryMovementOwners: InventoryMovementOwners;
   inventoryMovements: InventoryMovements;
   inventoryOpnameCounts: InventoryOpnameCounts;
   inventoryOpnameRecounts: InventoryOpnameRecounts;
@@ -2183,6 +2226,8 @@ export interface DB {
   projectionWatermarks: ProjectionWatermarks;
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;
+  purchasingConsignmentMoveLines: PurchasingConsignmentMoveLines;
+  purchasingConsignmentMoves: PurchasingConsignmentMoves;
   purchasingCredits: PurchasingCredits;
   purchasingGudangPayments: PurchasingGudangPayments;
   purchasingItemWarranties: PurchasingItemWarranties;

@@ -7,7 +7,8 @@ import { PLATFORM_PERMISSION } from '@bolusi/core';
 import type { MediaRef, ReadNotaRes } from '@bolusi/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { ItemRow } from '../inventory/queries.js';
+import { itemOwnership, ownershipAllows } from '../inventory/ownership-machine.js';
+import { OWN_GOODS, type ItemRow } from '../inventory/queries.js';
 import { useInventoryRuntime } from '../inventory/runtime.js';
 import {
   useActionRunner,
@@ -95,6 +96,8 @@ export function useNotaPartSearch(): (typed: string) => Promise<readonly NotaOrd
               text: typed,
               filter: 'active',
               stockOnly: true,
+              // Titip jual is never ordered: its supplier leaves it at the store.
+              owner: OWN_GOODS,
               limit: NOTA_SEARCH_LIMIT,
             })
           ).rows.map(ofRow),
@@ -162,7 +165,9 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
         words: new Map(words.map((row) => [row.word, row.itemId])),
         item: async (itemId) => {
           const row = (await inventory.query('getItem', { itemId })).rows[0];
-          return row === undefined || row.archived ? null : ofRow(row);
+          return row === undefined || row.archived || !ownershipAllows(itemOwnership(row), 'buy')
+            ? null
+            : ofRow(row);
         },
         search,
       });
