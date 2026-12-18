@@ -1537,8 +1537,8 @@ Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
   now, with nobody creating or maintaining it. Any two people can chat one to one,
   across stores. Anyone can create a group and add people; only its admin renames
   it or removes someone, and when the admin leaves the longest-standing member
-  takes over. Outsiders (a supplier, a courier) are people who can only chat:
-  added by an owner or Manajer, they see only the conversations they were added to.
+  takes over. Outsiders (a supplier, a courier) who can only chat are not built:
+  Joseph set them aside on 2026-12-18, so Chat is for staff and owners only.
 - **One device, both jobs:** a person's own phone carries their normal work and
   their chats. On a shared store device a person's chats open after their PIN, and
   the server takes a message only from a person it has proven itself.
