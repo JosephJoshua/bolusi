@@ -674,7 +674,7 @@ test('an owner reads every conversation, with what was deleted and what was writ
   // The deleted message reads as it was written, and the edited one shows its first words.
   const room = page.getByTestId('chat-all-room').first();
   await expect(room).toContainText('Satu saya bawa dulu tanpa dicatat, besok saya ganti.');
-  await expect(room.getByTestId('chat-all-deleted').first()).toContainText('Dihapus');
+  await expect(room.getByTestId('chat-removed').first()).toContainText('Dihapus');
   await expect(room.getByTestId('chat-all-earlier').first()).toContainText('280 ribu');
   await expect(room.getByTestId('chat-all-read-only').first()).toContainText(
     'Anda hanya dapat membaca',

@@ -285,6 +285,7 @@ export function ChatPage({
           <Bubble
             entry={entry}
             readOnly
+            removed={entry.mark?.deleted ?? null}
             marked={false}
             actions={NO_ACTIONS}
             onAct={nothing}
@@ -1271,6 +1272,7 @@ function Room({
 function Bubble({
   entry,
   readOnly = false,
+  removed = null,
   marked,
   actions,
   onAct,
@@ -1290,6 +1292,8 @@ function Bubble({
   readonly entry: MessageEntry;
   /** Only read, as an owner looking over a conversation does: nothing on it is pressed. */
   readonly readOnly?: boolean;
+  /** "Dihapus hari ini 12.39" on a deleted message an owner reads as it was written. */
+  readonly removed?: string | null;
   /** Just found by the search: ringed for a moment. */
   readonly marked: boolean;
   readonly actions: readonly ChatLineAction[];
@@ -1352,13 +1356,26 @@ function Bubble({
             'flex min-w-0 flex-col gap-1 rounded-lg',
             marked && 'outline-2 -outline-offset-2 outline-primary',
             hasPhotos ? 'px-1.5 pt-1.5 pb-2' : 'px-3 py-2',
-            line.mine ? 'bg-info-bg' : 'bg-surface-alt',
-            entry.announcement !== null && 'border-l-[3px] border-primary',
+            removed !== null
+              ? 'border-l-[3px] border-danger bg-danger-bg'
+              : line.mine
+                ? 'bg-info-bg'
+                : 'bg-surface-alt',
+            removed === null && entry.announcement !== null && 'border-l-[3px] border-primary',
           )}
         >
           {entry.author === null ? null : (
             <span className="text-small font-bold" style={{ color: identityColor(line.authorId) }}>
               {entry.author}
+            </span>
+          )}
+          {removed === null ? null : (
+            <span
+              className="flex items-center gap-1.5 text-small font-bold text-danger"
+              data-testid={`${TEST_ID}.removed`}
+            >
+              <Trash2 size={14} aria-hidden className="shrink-0" />
+              {removed}
             </span>
           )}
           {entry.announcement === null ? null : (
