@@ -1,7 +1,6 @@
 // The web app's platform, in the core's worker: SQLite in the browser's private storage (OPFS), the
 // files in a second database there, noble crypto, and no WebSocket (a browser cannot send the device
 // token on the upgrade, so live updates use the server-sent events transport, which can).
-import type { RealtimeSocketCtor } from '@bolusi/device/bootstrap/realtime-client';
 import type { CorePlatform } from '@desktop/core/platform.js';
 
 import { webColumnAead, webCryptoPort, webSha256 } from './crypto.js';
@@ -11,11 +10,6 @@ import { openOpfsDriver, opfsPool } from './sqlite-driver.js';
 const FILES_DB = '/bolusi-files.db';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Refused at once, so the live-updates client moves on to server-sent events. */
-const noWebSocket = function NoWebSocket(): never {
-  throw new Error('a browser cannot authenticate a WebSocket upgrade');
-} as unknown as RealtimeSocketCtor;
 
 export async function webPlatform(): Promise<CorePlatform> {
   const { pool } = await opfsPool();
@@ -44,7 +38,8 @@ export async function webPlatform(): Promise<CorePlatform> {
         if (name !== FILES_DB) pool.unlink(name);
       }
     },
-    realtimeSocket: noWebSocket,
+    // Live updates start on server-sent events at once, with no WebSocket attempts first.
+    realtimeSocket: null,
     // One person's own browser (agreed 2026-12-13): it locks after 15 minutes idle and forgets
     // itself after 30 days without a sign-in.
     personal: { idleLockSeconds: 15 * 60, forgetAfterUnusedMs: 30 * DAY_MS },

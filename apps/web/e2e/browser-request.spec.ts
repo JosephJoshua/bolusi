@@ -114,3 +114,42 @@ test('the owner sees the web sign-in under Karyawan', async () => {
   await expect(ownerPage.getByTestId('desktop.staff.web')).toBeVisible();
   await shot(ownerPage, 'request-6-password');
 });
+
+test('the owner and the Manajer chat between their browsers', async () => {
+  const nav = (target: Page) => target.getByTestId('nav.chat');
+  // The password dialog and the staff dialog from the step before close first.
+  await ownerPage.keyboard.press('Escape');
+  await expect(ownerPage.getByTestId('desktop.staff.web')).toHaveCount(0);
+  await ownerPage.keyboard.press('Escape');
+  await expect(ownerPage.getByRole('dialog')).toHaveCount(0);
+  await nav(ownerPage).click();
+  await ownerPage.getByTestId('desktop.chat.new').click();
+  await ownerPage
+    .getByTestId('desktop.chat.people.pick')
+    .getByText(manager.name, { exact: true })
+    .click();
+  const ownerRoom = ownerPage.getByTestId('desktop.chat.room');
+  const ownerField = ownerRoom.getByRole('textbox', { name: 'Pesan' });
+  await ownerField.fill('Tolong cek stok LCD A15 sore ini.');
+  await ownerField.press('Enter');
+  await expect(ownerRoom.getByText('Tolong cek stok LCD A15 sore ini.')).toBeVisible();
+  await shot(ownerPage, 'chat-1-owner');
+
+  await nav(rinaPage).click();
+  await rinaPage
+    .getByTestId('desktop.chat.list')
+    .getByText('Pemilik', { exact: true })
+    .first()
+    .click({ timeout: 15_000 });
+  const rinaRoom = rinaPage.getByTestId('desktop.chat.room');
+  await expect(rinaRoom.getByText('Tolong cek stok LCD A15 sore ini.')).toBeVisible({
+    timeout: 30_000,
+  });
+  const rinaField = rinaRoom.getByRole('textbox', { name: 'Pesan' });
+  await rinaField.fill('Siap, tinggal tiga.');
+  await rinaField.press('Enter');
+  await shot(rinaPage, 'chat-2-manajer');
+
+  await expect(ownerRoom.getByText('Siap, tinggal tiga.')).toBeVisible({ timeout: 30_000 });
+  await shot(ownerPage, 'chat-3-owner-reply');
+});
