@@ -1364,6 +1364,11 @@ function Bubble({
             removed === null && entry.announcement !== null && 'border-l-[3px] border-primary',
           )}
         >
+          {entry.author === null ? null : (
+            <span className="text-small font-bold" style={{ color: identityColor(line.authorId) }}>
+              {entry.author}
+            </span>
+          )}
           {removed === null ? null : (
             <span
               className="flex items-center gap-1.5 text-small font-bold text-danger"
@@ -1371,11 +1376,6 @@ function Bubble({
             >
               <Trash2 size={14} aria-hidden className="shrink-0" />
               {removed}
-            </span>
-          )}
-          {entry.author === null ? null : (
-            <span className="text-small font-bold" style={{ color: identityColor(line.authorId) }}>
-              {entry.author}
             </span>
           )}
           {entry.announcement === null ? null : (
