@@ -1152,6 +1152,7 @@ const STAGED = 72;
 export const Entry = memo(function Entry({
   entry,
   readOnly = false,
+  removed = null,
   onPick,
   onReactions,
   onAck,
@@ -1172,6 +1173,8 @@ export const Entry = memo(function Entry({
   readonly entry: ChatEntry;
   /** Only read, as an owner looking over a conversation does: nothing on it is pressed. */
   readonly readOnly?: boolean;
+  /** "Dihapus hari ini 12.39" on a deleted message an owner reads as it was written. */
+  readonly removed?: string | null;
   readonly onPick: (entry: MessageEntry) => void;
   /** Lists who reacted to the message. */
   readonly onReactions: (entry: MessageEntry) => void;
@@ -1266,6 +1269,7 @@ export const Entry = memo(function Entry({
               line.mine ? styles.bubbleMine : styles.bubbleTheirs,
               found ? styles.bubbleFound : null,
               entry.announcement === null ? null : styles.bubbleAnnounce,
+              removed === null ? null : styles.bubbleRemoved,
               pressed && open !== undefined ? styles.pressed : null,
             ]}
             testID={`chat-message-${line.id}`}
@@ -1280,6 +1284,15 @@ export const Entry = memo(function Entry({
               >
                 {entry.author}
               </Text>
+            )}
+            {removed === null ? null : (
+              <View
+                style={[styles.announceHead, hasPhotos ? styles.authorPhotos : null]}
+                testID="chat-removed"
+              >
+                <Icon name="discard" size={size.iconChip} color={color.danger} />
+                <Text style={styles.removedLabel}>{removed}</Text>
+              </View>
             )}
             {entry.announcement === null ? null : (
               <View style={[styles.announceHead, hasPhotos ? styles.authorPhotos : null]}>
@@ -1535,6 +1548,13 @@ const styles = StyleSheet.create({
   // Photos reach nearer the bubble's edge than words do.
   bubblePhotos: { paddingHorizontal: space.xs, paddingTop: space.xs, paddingBottom: space.xs },
   bubbleAnnounce: { borderLeftWidth: 3, borderLeftColor: color.primary },
+  // A deleted message as its owner reads it: the whole bubble says so, not a note beside it.
+  bubbleRemoved: {
+    backgroundColor: color.dangerBg,
+    borderLeftWidth: 3,
+    borderLeftColor: color.danger,
+  },
+  removedLabel: { flexShrink: 1, ...type.caption, fontWeight: '700', color: color.danger },
   bubbleMine: { backgroundColor: color.infoBg, borderBottomRightRadius: radius.xs },
   bubbleTheirs: { backgroundColor: color.surfaceAlt, borderBottomLeftRadius: radius.xs },
   // Found from its quote: ringed for a moment, so the eye lands on it.

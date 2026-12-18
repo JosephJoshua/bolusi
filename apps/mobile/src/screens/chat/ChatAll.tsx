@@ -300,6 +300,7 @@ function Reading({
           <Entry
             entry={item}
             readOnly
+            removed={mark?.deleted ?? null}
             apart={
               item.kind === 'message' &&
               older?.kind === 'message' &&
@@ -321,7 +322,7 @@ function Reading({
             files={files}
             cards={cards}
           />
-          {mark === undefined || item.kind !== 'message' ? null : (
+          {mark === undefined || mark.earlier.length === 0 || item.kind !== 'message' ? null : (
             <View
               style={[styles.mark, item.line.mine ? styles.markMine : null]}
               testID={`chat-all-mark-${item.line.id}`}
@@ -337,12 +338,6 @@ function Reading({
                   <Text style={styles.earlierText}>{earlier.text}</Text>
                 </View>
               ))}
-              {mark.deleted === null ? null : (
-                <View style={styles.deletedMark} testID="chat-all-deleted">
-                  <Icon name="discard" size={size.iconChip} color={color.danger} />
-                  <Text style={styles.deletedMarkText}>{mark.deleted}</Text>
-                </View>
-              )}
             </View>
           )}
         </View>
@@ -472,17 +467,6 @@ const styles = StyleSheet.create({
   markHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   earlierWhen: { flex: 1, ...type.caption, color: color.textMuted, fontWeight: '600' },
   earlierText: { ...type.bodySm, color: color.textMuted },
-  // A state of the message, not something to press: a tinted tag, as a status is anywhere.
-  deletedMark: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xs / 2,
-    borderRadius: radius.sm,
-    backgroundColor: color.dangerBg,
-  },
-  deletedMarkText: { flexShrink: 1, ...type.caption, color: color.danger, fontWeight: '600' },
   readOnly: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -369,7 +369,7 @@ for (const [width, height] of [
     await all.getByText('Ani Wijayanti dan Citra Rumbiak').click();
     const read = all.getByTestId('desktop.chat.all.room');
     await expect(read).toContainText('Satu saya bawa dulu tanpa dicatat, besok saya ganti.');
-    await expect(read.getByTestId('desktop.chat.all.deleted')).toContainText('Dihapus');
+    await expect(read.getByTestId('desktop.chat.removed')).toContainText('Dihapus');
     await expect(read.getByTestId('desktop.chat.all.earlier')).toContainText('280 ribu');
     await expect(read.getByTestId('desktop.chat.all.readOnly')).toBeVisible();
     await expect(page.getByTestId('desktop.chat.composer.send')).toHaveCount(0);

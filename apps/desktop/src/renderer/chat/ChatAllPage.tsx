@@ -319,7 +319,7 @@ function Reading({
               ) : (
                 <div key={entry.key} className="flex flex-col gap-1">
                   {bubble(entry, openPhoto)}
-                  {entry.mark === undefined ? null : (
+                  {entry.mark === undefined || entry.mark.earlier.length === 0 ? null : (
                     <div
                       className={clsx(
                         'flex max-w-[78%] flex-col gap-1',
@@ -342,15 +342,6 @@ function Reading({
                           </span>
                         </div>
                       ))}
-                      {entry.mark.deleted === null ? null : (
-                        <span
-                          className="flex items-center gap-1.5 rounded-sm bg-danger-bg px-2 py-0.5 text-small font-semibold text-danger"
-                          data-testid={`${TEST_ID}.deleted`}
-                        >
-                          <Trash2 size={14} aria-hidden className="shrink-0" />
-                          {entry.mark.deleted}
-                        </span>
-                      )}
                     </div>
                   )}
                 </div>
