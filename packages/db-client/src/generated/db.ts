@@ -1122,6 +1122,27 @@ export interface QuarantinedOps {
   signedCoreJcs: string;
 }
 
+export interface RepairBookings {
+  arrivedAt: number | null;
+  cancelledAt: number | null;
+  cancelledBy: string | null;
+  customerName: string;
+  customerPhone: string | null;
+  deviceBrand: string;
+  deviceModel: string;
+  id: string | null;
+  madeAt: number;
+  madeBy: string;
+  problem: string;
+  remindedAt: number | null;
+  remindedBy: string | null;
+  repairTypesJson: string;
+  slotAt: number;
+  storeId: string;
+  tenantId: string;
+  ticketId: string | null;
+}
+
 export interface RepairCustomers {
   createdAt: number;
   createdBy: string;
@@ -1808,6 +1829,7 @@ export interface DB {
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;
+  repairBookings: RepairBookings;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
   repairPhoneCheckItems: RepairPhoneCheckItems;

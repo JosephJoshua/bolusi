@@ -349,6 +349,33 @@ export interface RepairTicketWaitingTable {
   setBy: string;
 }
 
+/** A customer coming with a phone at an agreed date and hour (`Janji servis`). */
+export interface RepairBookingsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** Who comes, as told on the phone; they become a customer when the phone is taken in. */
+  customerName: string;
+  customerPhone: string | null;
+  deviceBrand: string;
+  deviceModel: string;
+  /** JSON array of `{ item, label }`: the repairs asked for, as the list named them. */
+  repairTypesJson: string;
+  problem: string;
+  /** The start of the booked hour. */
+  slotAt: number;
+  madeBy: string;
+  madeAt: number;
+  /** The latest reminder since the time was agreed. */
+  remindedBy: string | null;
+  remindedAt: number | null;
+  cancelledBy: string | null;
+  cancelledAt: number | null;
+  /** The servisan it became when the customer came. */
+  ticketId: string | null;
+  arrivedAt: number | null;
+}
+
 export interface RepairDatabase {
   phoneModels: PhoneModelsTable;
   repairCustomers: RepairCustomersTable;
@@ -372,4 +399,5 @@ export interface RepairDatabase {
   repairStoreLate: RepairStoreLateTable;
   repairStoreSkills: RepairStoreSkillsTable;
   repairTicketWaiting: RepairTicketWaitingTable;
+  repairBookings: RepairBookingsTable;
 }

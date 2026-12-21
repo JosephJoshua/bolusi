@@ -1398,7 +1398,8 @@ Agreed with the owner on 2026-12-16.
   how many are booked that hour and no cap. "Janji hari ini" sits on Servisan; arrival
   is one tap to a prefilled intake. The day before, staff get a WhatsApp reminder to send;
   a booking still open at store close is "Tidak datang" and can be booked again. No DP; a
-  booking may raise a Permintaan for a missing part and shows when it arrived.
+  booking may raise a Permintaan for a missing part and shows when it arrived. Hours run
+  08.00 to 21.00, up to 90 days ahead, and a day closes at 22.00 store time.
 
 ## Laporan and Pembukuan (2026-12-09)
 

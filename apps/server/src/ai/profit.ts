@@ -7,7 +7,7 @@
 //   store costs, pay when paid, cash short or over at a count, and interest on loans (the owners'
 //   book included).
 // - Equipment in the owners' book, worn down evenly over its months of use (money books.ts).
-// - From stock at the store's moving average (inventory/stock-profit.ts): parts used, and parts a
+// - From stock at the store's moving average (inventory/stock-journal.ts): parts used, and parts a
 //   count wrote off or found.
 // - Parts lost on their way to another store (an owner's settlement), at the sender's average when
 //   they left; found again, they come back.
@@ -20,16 +20,20 @@ import {
   costedItems,
   foldCost,
   heldBefore,
-  NO_STOCK_PROFIT,
   shareOf,
-  sliceOf,
   stockFlow,
-  stockProfitOfItem,
-  type CostFold,
   type CostedMovement as StockMovement,
   type StockChange,
+  isStockLine,
+  stockJournal,
+  type Lot,
+  type LotEvent,
+  type SettlementOutcome,
+  type StockEntry,
+  type StockEntryKind,
+  type StockJournal,
 } from '@bolusi/modules/inventory';
-import { settledBefore } from '@bolusi/modules/purchasing';
+import type { ReturnOutcome } from '@bolusi/modules/purchasing';
 import {
   PROFIT_ACCOUNTS,
   PROFIT_LINES,
@@ -64,8 +68,7 @@ export interface ProfitPart {
   readonly line: ProfitLine;
   /** Rupiah: income positive, costs and losses negative. */
   readonly amount: number;
-  /** A part used, sold or counted; parts lost or found on the way; a supplier's credit. */
-  readonly kind: 'used' | 'sold' | 'counted' | 'repriced' | 'lost' | 'found' | 'credit' | 'shipped';
+  readonly kind: StockEntryKind;
   /** The movement's, settlement's or credit's id. */
   readonly id: string;
   readonly at: number;
@@ -137,22 +140,17 @@ async function tenantOf(db: TenantDb, storeIds: readonly string[]): Promise<stri
   return row?.tenantId ?? null;
 }
 
-/** Every part each store ever moved, folded; for `combined`, as one business (`foldsAs`). */
-async function wholeFolds(
+/** These parts (or all) as each store moved them, folded; `combined` as one business (`foldsAs`). */
+async function foldsIn(
   db: TenantDb,
   storeIds: readonly string[],
-  options: HeldOptions,
+  itemIds: ReadonlySet<string> | 'all',
+  combined: boolean,
 ): Promise<Folded> {
   const tenantId = await tenantOf(db, storeIds);
   if (tenantId === null) return new Map();
-  const all = new Map(storeIds.map((storeId) => [storeId, 'all'] as const));
-  return foldsAs(db, tenantId, all, options.combined ? storeIds : null);
-}
-
-/** The average a store's movement left or came in at, or null while its part has no cost here. */
-function averageAt(folds: Folded, storeId: string, itemId: string, movementId: string) {
-  const fold: CostFold | undefined = folds.get(storeId)?.get(itemId)?.fold;
-  return fold?.at.get(movementId) ?? null;
+  const needed = new Map(storeIds.map((storeId) => [storeId, itemIds] as const));
+  return foldsAs(db, tenantId, needed, combined ? storeIds : null);
 }
 
 function need(map: Map<string, Set<string>>, storeId: string, itemId: string): void {
@@ -274,6 +272,23 @@ export async function equipmentOf(
   }));
 }
 
+/** What these entries did to Laba rugi: one part per record, stock item and line. */
+function profitParts(entries: readonly StockEntry[]): ProfitPart[] {
+  const parts = new Map<string, ProfitPart>();
+  for (const { id, kind, storeId, itemId, at, from, to, amount } of entries) {
+    for (const [account, signed] of [
+      [from, amount],
+      [to, -amount],
+    ] as const) {
+      if (!isStockLine(account)) continue;
+      const key = `${id}:${itemId ?? ''}:${account}:${kind}`;
+      const was = parts.get(key)?.amount ?? 0;
+      parts.set(key, { id, kind, storeId, itemId, at, line: account, amount: was + signed });
+    }
+  }
+  return [...parts.values()];
+}
+
 /** Every store's profit over the range, for the stores asked; a store with nothing has all zeros. */
 export async function storeProfits(
   db: TenantDb,
@@ -335,235 +350,16 @@ export async function storeProfits(
     );
   }
 
-  const tenant = await db
-    .selectFrom('stores')
-    .select('tenantId')
-    .where('id', '=', stores[0]!)
-    .executeTakeFirst();
-  if (tenant === undefined) return profits;
-  const tenantId = tenant.tenantId;
-
-  // The parts whose fold each store needs: those used, sold or counted in the days, and those of the
-  // settlements, credits and arrivals below (each at the store the parts left).
-  const needed = new Map<string, Set<string>>();
-  const moved = await db
-    .selectFrom('inventoryMovements')
-    .select(['storeId', 'itemId'])
-    .distinct()
-    .where('storeId', 'in', stores)
-    .where('kind', 'in', ['taken', 'put_back', 'sold', 'counted'])
-    .where('at', '>=', from)
-    .where('at', '<', before)
-    .execute();
-  for (const row of moved) need(needed, row.storeId, row.itemId);
-
-  // Parts an owner wrote off as lost on the way, or found again, on transfers these stores sent.
-  const settled = await db
-    .selectFrom('inventoryTransferSettlementLines as l')
-    .innerJoin('inventoryTransferSettlements as s', 's.id', 'l.settlementId')
-    .innerJoin('inventoryTransfers as t', 't.id', 's.transferId')
-    .innerJoin('inventoryMovements as m', (join) =>
-      join
-        .onRef('m.storeId', '=', 't.storeId')
-        .onRef('m.useId', '=', 't.id')
-        .onRef('m.itemId', '=', 'l.itemId')
-        .on('m.kind', '=', 'sent')
-        .on('m.useKind', '=', 'transfer'),
-    )
-    .select(['s.id', 's.at', 't.storeId', 'l.itemId', 'l.outcome', 'l.qty', 'm.id as movementId'])
-    .where('t.storeId', 'in', stores)
-    .where('l.outcome', 'in', ['lost', 'found'])
-    .where('s.at', '>=', from)
-    .where('s.at', '<', before)
-    .execute();
-  for (const row of settled) need(needed, row.storeId, row.itemId);
-
-  // Parts these stores returned to a supplier and were given credit for.
-  const credited = await db
-    .selectFrom('purchasingReturnSettlements as s')
-    .innerJoin('purchasingCredits as c', 'c.id', 's.id')
-    .select(['s.id', 's.at', 's.storeId', 's.returnId', 'c.amount'])
-    .where('s.storeId', 'in', stores)
-    .where('s.outcome', '=', 'credited')
-    .where('s.at', '>=', from)
-    .where('s.at', '<', before)
-    .execute();
-  // Each credited part costs its slice of what the return's pieces left at, after the pieces
-  // settlements before it took: so credits and what is still out (Neraca) add up to the rupiah.
-  const creditReturns = [...new Set(credited.map((row) => row.returnId))];
-  const creditTurns =
-    credited.length === 0
-      ? []
-      : await db
-          .selectFrom('purchasingReturnSettlementLines as l')
-          .innerJoin('purchasingReturnSettlements as s', 's.id', 'l.settlementId')
-          .select(['s.id', 's.at', 's.storeId', 's.returnId', 'l.itemId', 'l.qty'])
-          .where('s.returnId', 'in', creditReturns)
-          .execute();
-  const creditIds = new Set(credited.map((row) => row.id));
-  const creditLines = creditTurns.filter((row) => creditIds.has(row.id));
-  const creditSent =
-    credited.length === 0
-      ? []
-      : await db
-          .selectFrom('inventoryMovements')
-          .select(['storeId', 'useId', 'itemId', 'id', 'qty'])
-          .where('storeId', 'in', stores)
-          .where('kind', '=', 'sent')
-          .where('useKind', '=', 'supplier_return')
-          .where('useId', 'in', creditReturns)
-          .execute();
-  for (const row of creditSent) need(needed, row.storeId, row.itemId);
-
-  // Parts another store counted in, in the days, from transfers these stores sent; an arrival an
-  // owner voided never came.
-  const arrived = await db
-    .selectFrom('inventoryMovements as r')
-    .innerJoin('inventoryTransferArrivals as a', 'a.id', 'r.useId')
-    .innerJoin('inventoryTransfers as t', 't.id', 'a.transferId')
-    .innerJoin('inventoryMovements as m', (join) =>
-      join
-        .onRef('m.storeId', '=', 't.storeId')
-        .onRef('m.useId', '=', 't.id')
-        .onRef('m.itemId', '=', 'r.itemId')
-        .on('m.kind', '=', 'sent')
-        .on('m.useKind', '=', 'transfer'),
-    )
-    .leftJoin('inventoryCosts as c', 'c.movementId', 'r.id')
-    .select([
-      'r.id',
-      'r.at',
-      'r.storeId as receiverId',
-      't.storeId as senderId',
-      'r.itemId',
-      'r.qty',
-      'c.unitCost',
-      'm.id as sentId',
-    ])
-    .where('t.storeId', 'in', stores)
-    .where('r.kind', '=', 'received')
-    .where('r.useKind', '=', 'transfer_arrival')
-    .where('a.voidedAt', 'is', null)
-    .where('r.at', '>=', from)
-    .where('r.at', '<', before)
-    .execute();
-  for (const row of arrived) need(needed, row.senderId, row.itemId);
-
-  const folds = await foldsAs(db, tenantId, needed, combined ? stores : null);
-
-  for (const [storeId, items] of folds) {
-    for (const [itemId, { rows, fold }] of items) {
-      const stock =
-        rows.length === 0
-          ? NO_STOCK_PROFIT
-          : stockProfitOfItem(
-              rows,
-              fold,
-              range,
-              sink &&
-                ((movement, line, amount) =>
-                  sink({
-                    storeId,
-                    line: line === 'used' ? 'parts' : line === 'sold' ? 'goods' : 'stock',
-                    amount,
-                    kind: line,
-                    id: movement.id,
-                    at: movement.at,
-                    itemId,
-                  })),
-            );
-      add(storeId, 'parts', stock.used);
-      add(storeId, 'goods', stock.sold);
-      add(storeId, 'stock', stock.counted + stock.repriced);
-      unpriced(storeId, itemId, stock.unpriced);
-    }
+  const itemIds = await itemsMovedIn(db, stores, range);
+  const journal = await stockJournalOf(db, stores, { combined, itemIds });
+  const inRange = (at: number) => at >= range.fromMs && at < range.beforeMs;
+  for (const part of profitParts(journal.entries.filter((entry) => inRange(entry.at)))) {
+    add(part.storeId, part.line, part.amount);
+    sink?.(part);
   }
-
-  for (const row of settled) {
-    const average = averageAt(folds, row.storeId, row.itemId, row.movementId);
-    const qty = Number(row.qty);
-    if (average === null) unpriced(row.storeId, row.itemId, qty);
-    else {
-      const amount = (row.outcome === 'lost' ? -qty : qty) * average;
-      add(row.storeId, 'stock', amount);
-      sink?.({
-        storeId: row.storeId,
-        line: 'stock',
-        amount,
-        kind: row.outcome === 'lost' ? 'lost' : 'found',
-        id: row.id,
-        at: Number(row.at),
-        itemId: row.itemId,
-      });
-    }
+  for (const { storeId, itemId, at, pieces } of journal.unpriced) {
+    if (inRange(at)) unpriced(storeId, itemId, pieces);
   }
-
-  const creditOf = new Map(credited.map((row) => [row.id, Number(row.amount)]));
-  const creditStore = new Map(credited.map((row) => [row.id, row.storeId]));
-  const creditAt = new Map(credited.map((row) => [row.id, Number(row.at)]));
-  const creditCost = new Map<string, number | null>();
-  const leftOnReturns = returnedWorths(
-    creditSent.map((row) => ({ ...row, returnId: row.useId ?? '' })),
-    folds,
-  );
-  for (const row of creditLines) {
-    const out = leftOnReturns.get(`${row.returnId}:${row.itemId}`);
-    if (out === undefined) continue;
-    const qty = Number(row.qty);
-    const before = creditCost.get(row.id);
-    if (out.worth === null) unpriced(row.storeId, row.itemId, qty);
-    const taken = creditTurns
-      .filter(
-        (turn) =>
-          turn.returnId === row.returnId && turn.itemId === row.itemId && settledBefore(turn, row),
-      )
-      .reduce((sum, turn) => sum + Number(turn.qty), 0);
-    creditCost.set(
-      row.id,
-      out.worth === null || before === null
-        ? null
-        : (before ?? 0) + sliceOf(out.worth, out.pieces, taken, qty),
-    );
-  }
-  for (const [id, amount] of creditOf) {
-    const cost = creditCost.get(id) ?? 0;
-    if (cost === null) continue;
-    add(creditStore.get(id)!, 'stock', amount - cost);
-    sink?.({
-      storeId: creditStore.get(id)!,
-      line: 'stock',
-      amount: amount - cost,
-      kind: 'credit',
-      id,
-      at: creditAt.get(id)!,
-      itemId: null,
-    });
-  }
-
-  // As one business, what another of the stores took in earned nothing yet; what a store outside
-  // them took in did.
-  for (const row of arrived) {
-    if (combined && storeIds.includes(row.receiverId)) continue;
-    // Titip jual sent on is still its supplier's: the sender earned nothing on it.
-    if (folds.get(row.senderId)?.get(row.itemId)?.fold.consigned.has(row.sentId) === true) continue;
-    const average = averageAt(folds, row.senderId, row.itemId, row.sentId);
-    const qty = Number(row.qty);
-    if (average === null || row.unitCost === null) unpriced(row.senderId, row.itemId, qty);
-    else {
-      const amount = qty * (Number(row.unitCost) - average);
-      add(row.senderId, 'shipped', amount);
-      sink?.({
-        storeId: row.senderId,
-        line: 'shipped',
-        amount,
-        kind: 'shipped',
-        id: row.id,
-        at: Number(row.at),
-        itemId: row.itemId,
-      });
-    }
-  }
-
   return profits;
 }
 
@@ -645,7 +441,7 @@ export async function heldPartsAt(
   options: HeldOptions = {},
 ): Promise<HeldPart[][]> {
   if (storeIds.length === 0 || moments.length === 0) return moments.map(() => []);
-  const folds = await wholeFolds(db, storeIds, options);
+  const folds = await foldsIn(db, storeIds, 'all', options.combined === true);
   return moments.map((beforeMs) =>
     [...folds].flatMap(([storeId, items]) =>
       [...items].flatMap(([itemId, costed]) => {
@@ -685,7 +481,7 @@ export async function partFlows(
   range: ProfitRange,
 ): Promise<PartFlow[]> {
   if (storeIds.length === 0) return [];
-  const folds = await wholeFolds(db, storeIds, {});
+  const folds = await foldsIn(db, storeIds, 'all', false);
   return [...folds].flatMap(([storeId, items]) =>
     [...items].flatMap(([itemId, { rows }]) => {
       const flow = stockFlow(rows, range.fromMs, range.beforeMs);
@@ -746,7 +542,7 @@ export async function unbilledDeliveriesAt(
     .groupBy(['b.orderId', 'b.billedOn', 'l.itemId'])
     .execute();
   // Each delivery's pieces, from the parts' own movements, at what it cost.
-  const folds = await wholeFolds(db, storeIds, options);
+  const folds = await foldsIn(db, storeIds, 'all', options.combined === true);
   const delivered: {
     orderId: string;
     itemId: string;
@@ -811,97 +607,62 @@ export async function unbilledDeliveriesAt(
 }
 
 /**
- * What each return's pieces of a part left at, all together, and how many, by
- * `${returnId}:${itemId}`: null worth while one of them left with no cost.
+ * The parts with any stock entry of these stores in the days: moved at any store (a Kiriman of
+ * theirs counted in elsewhere), or settled with nothing moved (lost, found, credited). Only their
+ * folds are needed to read the days.
  */
-function returnedWorths(
-  sent: readonly {
-    readonly storeId: string;
-    readonly returnId: string;
-    readonly itemId: string;
-    readonly id: string;
-    readonly qty: number | string;
-  }[],
-  folds: Folded,
-): Map<string, { worth: number | null; pieces: number }> {
-  const out = new Map<string, { worth: number | null; pieces: number }>();
-  for (const row of sent) {
-    const k = `${row.returnId}:${row.itemId}`;
-    const was = out.get(k) ?? { worth: 0, pieces: 0 };
-    const left = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
-    out.set(k, {
-      worth: was.worth === null || left === null ? null : was.worth - left,
-      pieces: was.pieces + Math.abs(Number(row.qty)),
-    });
-  }
-  return out;
-}
-
-/**
- * What the parts the stores sent back to suppliers were worth when they left, for the pieces whose
- * return was not settled yet just before `beforeMs`: no longer on a shelf or in Rusak, not yet a
- * credit, a replacement or back. Neraca holds them as Harta, so a return never reads as a loss.
- */
-export async function partsOutOnReturns(
+async function itemsMovedIn(
   db: TenantDb,
   storeIds: readonly string[],
-  beforeMs: number,
-  options: HeldOptions = {},
-): Promise<number> {
-  if (storeIds.length === 0) return 0;
-  const sent = await db
-    .selectFrom('purchasingReturns as r')
-    .innerJoin('inventoryMovements as m', (join) =>
-      join
-        .onRef('m.useId', '=', 'r.id')
-        .onRef('m.storeId', '=', 'r.storeId')
-        .on('m.useKind', '=', 'supplier_return')
-        .on('m.kind', '=', 'sent'),
-    )
-    .select(['r.tenantId', 'r.storeId', 'r.id as returnId', 'm.id', 'm.itemId', 'm.qty'])
-    .where('r.storeId', 'in', [...storeIds])
-    .where('m.at', '<', String(beforeMs))
-    .execute();
-  const first = sent[0];
-  if (first === undefined) return 0;
-  const settled = await db
-    .selectFrom('purchasingReturnSettlementLines as l')
-    .innerJoin('purchasingReturnSettlements as s', 's.id', 'l.settlementId')
-    .select(['s.returnId', 'l.itemId', sql<string>`SUM(l.qty)`.as('pieces')])
-    .where('s.storeId', 'in', [...storeIds])
-    .where('s.at', '<', String(beforeMs))
-    .groupBy(['s.returnId', 'l.itemId'])
-    .execute();
-  const done = new Map<string, number>(
-    settled.map((row) => [`${row.returnId}:${row.itemId}`, Number(row.pieces)]),
+  { fromMs, beforeMs }: ProfitRange,
+): Promise<ReadonlySet<string>> {
+  const [from, before] = [String(fromMs), String(beforeMs)];
+  const stores = [...storeIds];
+  const { rows } = await sql<{ itemId: string }>`
+    SELECT item_id AS "itemId" FROM inventory_movements WHERE at >= ${from} AND at < ${before}
+    UNION
+    SELECT l.item_id FROM inventory_transfer_settlement_lines l
+      JOIN inventory_transfer_settlements s ON s.id = l.settlement_id
+      WHERE s.at >= ${from} AND s.at < ${before}
+    UNION
+    SELECT l.item_id FROM purchasing_return_settlement_lines l
+      JOIN purchasing_return_settlements s ON s.id = l.settlement_id
+      WHERE s.store_id = ANY(${stores}) AND s.at >= ${from} AND s.at < ${before}`.execute(db);
+  return new Set(rows.map((row) => row.itemId));
+}
+
+/** The stock entries of these stores' whole history (reports/stock-journal.ts). */
+export async function stockJournalOf(
+  db: TenantDb,
+  storeIds: readonly string[],
+  options: HeldOptions & {
+    /** Only these parts' entries; every part's without it. */
+    readonly itemIds?: ReadonlySet<string>;
+  } = {},
+): Promise<StockJournal> {
+  const combined = options.combined === true;
+  const folds = await foldsIn(db, storeIds, options.itemIds ?? 'all', combined);
+  if (folds.size === 0) return { entries: [], unpriced: [] };
+  const stores = [...storeIds];
+  const items = [...folds].flatMap(([storeId, parts]) =>
+    [...parts].map(([itemId, { rows, fold }]) => ({ storeId, itemId, rows, fold })),
   );
-  const needed = new Map<string, Set<string>>();
-  for (const row of sent) need(needed, row.storeId, row.itemId);
-  const folds = await foldsAs(db, first.tenantId, needed, options.combined ? storeIds : null);
-  let out = 0;
-  for (const [k, { worth, pieces }] of returnedWorths(sent, folds)) {
-    if (worth === null) continue;
-    out += shareOf(worth, Math.max(0, pieces - (done.get(k) ?? 0)), pieces);
+  const lots = new Map<string, Lot & { sent: string[]; events: LotEvent[] }>();
+  const lotOf = (id: string, itemId: string) => lots.get(`${id}:${itemId}`);
+  for (const { storeId, itemId, rows } of items) {
+    for (const row of rows) {
+      if (row.kind !== 'sent' || row.useId === null) continue;
+      if (row.useKind !== 'transfer' && row.useKind !== 'supplier_return') continue;
+      const key = `${row.useId}:${itemId}`;
+      const account = row.useKind === 'transfer' ? 'transit' : 'returns';
+      const lot = lots.get(key) ?? { account, storeId, itemId, sent: [], events: [] };
+      lot.sent.push(row.id);
+      lots.set(key, lot);
+    }
   }
-  return out;
-}
 
-/**
- * What the parts the stores sent to another store were worth when they left, for the pieces not
- * accounted for yet just before `beforeMs`: not counted in there, not back on the sender's shelf and
- * not written off (the transfer's "Belum sampai", transfers/state.ts). Still the sender's, so
- * Neraca holds them as Harta until they arrive. An arrival counted in before the sender settles
- * it reads below zero here, against the parts the receiver already holds.
- */
-export async function partsInTransit(
-  db: TenantDb,
-  storeIds: readonly string[],
-  beforeMs: number,
-  options: HeldOptions = {},
-): Promise<number> {
-  if (storeIds.length === 0) return 0;
-  const at = String(beforeMs);
-  const sent = await db
+  // Kiriman these stores sent: cancelled, counted in (and voided), or settled by an owner.
+  const cancelled = await db
     .selectFrom('inventoryTransfers as t')
     .innerJoin('inventoryMovements as m', (join) =>
       join
@@ -910,66 +671,114 @@ export async function partsInTransit(
         .on('m.useKind', '=', 'transfer')
         .on('m.kind', '=', 'sent'),
     )
-    .select([
-      't.tenantId',
-      't.storeId',
-      't.id as transferId',
-      't.cancelledAt',
-      'm.id',
-      'm.itemId',
-      'm.qty',
-    ])
-    .where('t.storeId', 'in', [...storeIds])
-    .where('m.at', '<', at)
+    .select(['t.id', 't.cancelledAt', 'm.itemId', 'm.qty'])
+    .where('t.storeId', 'in', stores)
+    .where('t.cancelledAt', 'is not', null)
     .execute();
-  const first = sent[0];
-  if (first === undefined) return 0;
-  const transferIds = [...new Set(sent.map((row) => row.transferId))];
-  const key = (transferId: string, itemId: string) => `${transferId}:${itemId}`;
-  // Pieces accounted for per transfer and part: arrived, back, lost less found, less taken back
-  // and then arrived after all. A voided arrival counted until it was voided.
-  const done = new Map<string, number>();
-  const add = (transferId: string, itemId: string, qty: number) =>
-    done.set(key(transferId, itemId), (done.get(key(transferId, itemId)) ?? 0) + qty);
+  for (const row of cancelled) {
+    lotOf(row.id, row.itemId)?.events.push({
+      kind: 'shelf',
+      id: row.id,
+      at: Number(row.cancelledAt),
+      pieces: -Number(row.qty),
+      source: { kind: 'transfer_cancel', id: row.id },
+    });
+  }
   const arrivals = await db
-    .selectFrom('inventoryTransferArrivalLines as l')
-    .innerJoin('inventoryTransferArrivals as a', 'a.id', 'l.arrivalId')
-    .select(['l.transferId', 'l.itemId', sql<string>`SUM(l.qty)`.as('qty')])
-    .where('l.transferId', 'in', transferIds)
-    .where('a.at', '<', at)
-    .where((eb) => eb.or([eb('a.voidedAt', 'is', null), eb('a.voidedAt', '>=', at)]))
-    .groupBy(['l.transferId', 'l.itemId'])
+    .selectFrom('inventoryTransferArrivals as a')
+    .innerJoin('inventoryTransfers as t', 't.id', 'a.transferId')
+    .innerJoin('inventoryMovements as r', (join) =>
+      join
+        .onRef('r.useId', '=', 'a.id')
+        .on('r.useKind', '=', 'transfer_arrival')
+        .on('r.kind', '=', 'received'),
+    )
+    .leftJoin('inventoryCosts as c', 'c.movementId', 'r.id')
+    .select([
+      'r.id',
+      'r.at',
+      'r.itemId',
+      'r.qty',
+      'r.storeId as receiverId',
+      't.id as transferId',
+      'a.voidedAt',
+      'c.unitCost',
+    ])
+    .where('t.storeId', 'in', stores)
     .execute();
-  for (const row of arrivals) add(row.transferId, row.itemId, Number(row.qty));
+  for (const row of arrivals) {
+    const lot = lotOf(row.transferId, row.itemId);
+    if (lot === undefined) continue;
+    const pieces = Number(row.qty);
+    const arrival = {
+      kind: 'arrival' as const,
+      id: row.id,
+      movementId: row.id,
+      price: row.unitCost === null ? null : pieces * Number(row.unitCost),
+      inside: combined && storeIds.includes(row.receiverId),
+      voided: row.voidedAt !== null,
+    };
+    lot.events.push({ ...arrival, at: Number(row.at), pieces });
+    if (row.voidedAt !== null) {
+      lot.events.push({ ...arrival, at: Number(row.voidedAt), pieces: -pieces });
+    }
+  }
   const settled = await db
     .selectFrom('inventoryTransferSettlementLines as l')
     .innerJoin('inventoryTransferSettlements as s', 's.id', 'l.settlementId')
-    .select(['l.transferId', 'l.itemId', 'l.outcome', sql<string>`SUM(l.qty)`.as('qty')])
-    .where('l.transferId', 'in', transferIds)
-    .where('s.at', '<', at)
-    .groupBy(['l.transferId', 'l.itemId', 'l.outcome'])
+    .innerJoin('inventoryTransfers as t', 't.id', 's.transferId')
+    .select(['s.id', 's.at', 't.id as transferId', 'l.itemId', 'l.outcome', 'l.qty'])
+    .where('t.storeId', 'in', stores)
     .execute();
   for (const row of settled) {
     const qty = Number(row.qty);
-    add(row.transferId, row.itemId, row.outcome === 'back' || row.outcome === 'lost' ? qty : -qty);
+    const outcome = row.outcome as SettlementOutcome;
+    const event = { id: row.id, at: Number(row.at) };
+    lotOf(row.transferId, row.itemId)?.events.push(
+      outcome === 'lost' || outcome === 'found'
+        ? { ...event, kind: outcome, pieces: outcome === 'lost' ? qty : -qty }
+        : {
+            ...event,
+            kind: 'shelf',
+            pieces: outcome === 'back' ? qty : -qty,
+            source: { kind: 'transfer_settlement', id: row.id },
+          },
+    );
   }
-  const needed = new Map<string, Set<string>>();
-  for (const row of sent) need(needed, row.storeId, row.itemId);
-  const folds = await foldsAs(db, first.tenantId, needed, options.combined ? storeIds : null);
-  let out = 0;
-  for (const row of sent) {
-    const qty = -Number(row.qty);
-    // A cancel takes everything sent back to the shelf.
-    const cancelled = row.cancelledAt !== null && Number(row.cancelledAt) < beforeMs;
-    const k = key(row.transferId, row.itemId);
-    const accounted = (cancelled ? qty : 0) + (done.get(k) ?? 0);
-    done.delete(k);
-    const open = qty - accounted;
-    if (open === 0) continue;
-    const fold = folds.get(row.storeId)?.get(row.itemId)?.fold;
-    const left = fold?.moved.get(row.id) ?? null;
-    if (left === null) continue;
-    out += open === qty ? -left : shareOf(-left, open, qty);
+
+  // Returns to suppliers: credited, refused or replaced.
+  const turns = await db
+    .selectFrom('purchasingReturnSettlementLines as l')
+    .innerJoin('purchasingReturnSettlements as s', 's.id', 'l.settlementId')
+    .select(['s.id', 's.at', 's.returnId', 's.outcome', 'l.itemId', 'l.qty'])
+    .where('s.storeId', 'in', stores)
+    .execute();
+  for (const row of turns) {
+    const event = { id: row.id, at: Number(row.at), pieces: Number(row.qty) };
+    const outcome = row.outcome as ReturnOutcome;
+    lotOf(row.returnId, row.itemId)?.events.push(
+      outcome === 'credited'
+        ? { ...event, kind: 'credit' }
+        : {
+            ...event,
+            kind: 'shelf',
+            source: {
+              kind: outcome === 'refused' ? 'return_refused' : 'return_replacement',
+              id: row.id,
+            },
+          },
+    );
   }
-  return out;
+  const credits = await db
+    .selectFrom('purchasingReturnSettlements as s')
+    .innerJoin('purchasingCredits as c', 'c.id', 's.id')
+    .select(['s.id', 's.at', 's.storeId', 'c.amount'])
+    .where('s.storeId', 'in', stores)
+    .where('s.outcome', '=', 'credited')
+    .execute();
+  return stockJournal({
+    items,
+    lots: [...lots.values()],
+    credits: credits.map((row) => ({ ...row, at: Number(row.at), amount: Number(row.amount) })),
+  });
 }

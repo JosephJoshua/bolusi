@@ -114,6 +114,11 @@ export class DeviceSettingsFile {
     }
   }
 
+  /** Resolves once every change made so far is on disk (or failed): the app quits only after it. */
+  async settled(): Promise<void> {
+    await this.queue;
+  }
+
   update(patch: Partial<DeviceSettings>): Promise<void> {
     const next = this.queue.then(async () => {
       let current = EMPTY;

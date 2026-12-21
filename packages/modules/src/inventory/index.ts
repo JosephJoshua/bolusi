@@ -19,6 +19,7 @@ export type {
 } from './stock-source.js';
 export { stockCostedOp, stockReceivedOp } from './commands.js';
 export {
+  byTime,
   foldCost,
   heldBefore,
   stockFlow,
@@ -35,11 +36,15 @@ export type { ConsignorTarget } from './consignment.js';
 export { shopBarcode } from './barcode-label.js';
 export { costedItems, type CostedMovement } from './use-costs.js';
 export {
-  NO_STOCK_PROFIT,
-  stockProfitOfItem,
-  type StockProfit,
-  type StockProfitEach,
-} from './stock-profit.js';
+  heldIn,
+  isStockLine,
+  stockJournal,
+  type Lot,
+  type LotEvent,
+  type StockEntry,
+  type StockEntryKind,
+  type StockJournal,
+} from './stock-journal.js';
 export { countLowersStock, INVENTORY_REFUSALS, movesIntoRusak } from './rules.js';
 export { settlesLost } from './transfers/flags.js';
 export { itemDocument, itemSearchSource } from './search.js';

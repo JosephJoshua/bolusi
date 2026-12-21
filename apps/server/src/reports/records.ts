@@ -13,7 +13,7 @@ import {
   type ReportTerm,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import { INVENTORY_PERMISSION, isStockLine } from '@bolusi/modules/inventory';
 import {
   MONEY_PERMISSION,
   PROFIT_ACCOUNTS,
@@ -560,7 +560,7 @@ async function stockLosses(db: TenantDb, scope: ReportScope, open: Open): Promis
     figures: [rupiah('stockLoss')],
     found: shown.map((part) => ({
       // A settlement or count covers several parts: each part is its own record.
-      key: part.itemId === null ? part.id : `${part.id}:${part.itemId}`,
+      key: [part.id, part.itemId ?? '', part.line, part.kind].join(':'),
       at: part.at,
       label: '',
       term: STOCK_TERMS[part.kind as keyof typeof STOCK_TERMS],
@@ -661,8 +661,6 @@ async function stockChanges(
   };
 }
 
-const STOCK_LINES: ReadonlySet<ProfitLine> = new Set(['parts', 'goods', 'stock', 'shipped']);
-
 /** What one line of Laba rugi counts, or every line's for the total, as the report counts it. */
 async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
   if (open.row !== '' && !(PROFIT_LINES as readonly string[]).includes(open.row)) {
@@ -747,7 +745,7 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
 
   // Stock's records at the moving average, as Laba rugi counts them.
   const parts: ProfitPart[] = [];
-  if ([...STOCK_LINES].some(asked)) {
+  if (PROFIT_LINES.some((line) => isStockLine(line) && asked(line))) {
     await storeProfits(db, ids, scope.now, {
       combined,
       sink: (part) => {
@@ -784,7 +782,7 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
   const stockTerm = (part: ProfitPart): ReportTerm =>
     part.kind === 'used' || part.kind === 'sold' || part.kind === 'shipped'
       ? `line.${part.line}`
-      : STOCK_TERMS[part.kind];
+      : STOCK_TERMS[part.kind as keyof typeof STOCK_TERMS];
 
   const found: Found[] = [
     ...ledger.map((row) => ({
@@ -820,7 +818,7 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
     ...stock.map((part) => {
       const label = labels.get(part.id) ?? null;
       return {
-        key: part.itemId === null ? part.id : `${part.id}:${part.itemId}`,
+        key: [part.id, part.itemId ?? '', part.line, part.kind].join(':'),
         at: part.at,
         label: label ?? '',
         ...(label === null ? { term: stockTerm(part) } : {}),

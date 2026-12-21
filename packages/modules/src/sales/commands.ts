@@ -14,7 +14,7 @@ import {
 import { chargeOp, paymentOp, reduceChargeOp, zPaymentInput } from '../money/commands.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { documentMoneyQuery } from '../money/queries.js';
-import { zPhone } from '../repair/commands.js';
+import { zPhone } from '../repair/phone-input.js';
 import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
 import { sameCustomer } from '../repair/contact.js';
 import { canonicalJson } from '../shared/canonical-json.js';

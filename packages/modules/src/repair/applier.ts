@@ -40,6 +40,7 @@ import {
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
+  REPAIR_BOOKING_ENTITY,
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
@@ -308,6 +309,33 @@ export const repairTicketWaitingTable: ProjectionTableManifest = {
   primaryKey: ['ticket_id'],
   entityType: REPAIR_TICKET_ENTITY,
   entityIdColumn: 'ticket_id',
+  projectionVersion: 1,
+};
+
+export const repairBookingsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    customer_name: 'text',
+    customer_phone: 'text',
+    device_brand: 'text',
+    device_model: 'text',
+    repair_types_json: 'text',
+    problem: 'text',
+    slot_at: 'integer',
+    made_by: 'text',
+    made_at: 'integer',
+    reminded_by: 'text',
+    reminded_at: 'integer',
+    cancelled_by: 'text',
+    cancelled_at: 'integer',
+    ticket_id: 'text',
+    arrived_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: REPAIR_BOOKING_ENTITY,
+  entityIdColumn: 'id',
   projectionVersion: 1,
 };
 
@@ -2063,6 +2091,127 @@ export const customerWaitingSetApplier: ProjectionApplier<RepairDatabase> = asyn
     .onConflict((oc) => oc.column('ticketId').doNothing())
     .execute();
 };
+
+// ── bookings (Janji servis) ─────────────────────────────────────────────────────────────────────
+
+interface BookingDetails {
+  readonly customerName: string;
+  readonly customerPhone: string | null;
+  readonly device: { readonly brand: string; readonly model: string };
+  readonly repairTypes: readonly object[];
+  readonly problem: string;
+  readonly at: number;
+}
+
+function bookingColumns(details: BookingDetails) {
+  return {
+    customerName: details.customerName,
+    customerPhone: details.customerPhone,
+    deviceBrand: details.device.brand,
+    deviceModel: details.device.model,
+    repairTypesJson: canonicalJson(details.repairTypes),
+    problem: details.problem,
+    slotAt: details.at,
+  };
+}
+
+/** The booking as folded so far; undefined before anything about it was. */
+async function foldedBooking(db: Db, op: ProjectionOperation) {
+  return db
+    .selectFrom('repairBookings')
+    .select(['slotAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeIdOf(op))
+    .executeTakeFirst();
+}
+
+/** The hour of a booking nobody has told the details of yet: its change came first (`onBooking`). */
+const NO_SLOT = 0;
+
+async function insertBooking(
+  db: Db,
+  op: ProjectionOperation,
+  details: ReturnType<typeof bookingColumns>,
+): Promise<void> {
+  await db
+    .insertInto('repairBookings')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeIdOf(op),
+      ...details,
+      madeBy: op.userId,
+      madeAt: op.timestamp,
+      remindedBy: null,
+      remindedAt: null,
+      cancelledBy: null,
+      cancelledAt: null,
+      ticketId: null,
+      arrivedAt: null,
+    })
+    .execute();
+}
+
+/**
+ * Writes a later step on a booking. A colleague's phone with a slow clock folds its step before the
+ * booking it is about, so the row starts without details and `booking_made` fills them in.
+ */
+async function onBooking(
+  db: Db,
+  op: ProjectionOperation,
+  set: Partial<RepairDatabase['repairBookings']>,
+): Promise<void> {
+  if ((await foldedBooking(db, op)) === undefined) {
+    const none = { customerName: '', customerPhone: null, repairTypes: [], problem: '' };
+    await insertBooking(
+      db,
+      op,
+      bookingColumns({ ...none, device: { brand: '', model: '' }, at: NO_SLOT }),
+    );
+  }
+  await db
+    .updateTable('repairBookings')
+    .set(set)
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeIdOf(op))
+    .execute();
+}
+
+export const bookingMadeApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const details = bookingColumns(payloadOf<BookingDetails>(op));
+  const folded = await foldedBooking(db, op);
+  if (folded === undefined) return insertBooking(db, op, details);
+  await onBooking(db, op, {
+    ...(Number(folded.slotAt) === NO_SLOT ? details : {}),
+    madeBy: op.userId,
+    madeAt: op.timestamp,
+  });
+};
+
+/** New details; a new time has not been reminded of yet. */
+export const bookingChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const details = bookingColumns(payloadOf<BookingDetails>(op));
+  const folded = await foldedBooking(db, op);
+  const moved = folded !== undefined && Number(folded.slotAt) !== details.slotAt;
+  await onBooking(db, op, {
+    ...details,
+    ...(moved ? { remindedBy: null, remindedAt: null } : {}),
+  });
+};
+
+export const bookingCancelledApplier: ProjectionApplier<RepairDatabase> = (db, op) =>
+  onBooking(db, op, { cancelledBy: op.userId, cancelledAt: op.timestamp });
+
+export const bookingRemindedApplier: ProjectionApplier<RepairDatabase> = (db, op) =>
+  onBooking(db, op, { remindedBy: op.userId, remindedAt: op.timestamp });
+
+export const bookingArrivedApplier: ProjectionApplier<RepairDatabase> = (db, op) =>
+  onBooking(db, op, {
+    ticketId: payloadOf<{ ticketId: string }>(op).ticketId,
+    arrivedAt: op.timestamp,
+  });
 
 /** Rows written per statement, well under SQLite's bound-variable limit. */
 const CHECK_ITEMS_PER_INSERT = 100;
