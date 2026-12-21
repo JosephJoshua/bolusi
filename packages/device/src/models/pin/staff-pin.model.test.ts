@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'vitest';
 
 import type { PinTargetUser } from './pin-target.js';
-import { staffListState, staffPinActions, staffPinBodyKey } from './staff-pin.model.js';
+import {
+  staffListState,
+  staffPinActionKey,
+  staffPinActions,
+  staffPinBodyKey,
+} from './staff-pin.model.js';
 
 const OWNER = { id: 'u-owner', name: 'Andi', lockedOut: false };
 const BUDI = { id: 'u-budi', name: 'Budi', lockedOut: false };
@@ -78,5 +83,15 @@ describe('an owner who may only unlock', () => {
     expect(staffPinBodyKey(locked, ['unlock', 'reset'])).toBe('auth.pin.staff.lockedBody');
     expect(staffPinBodyKey(active, ['reset'])).toBeNull();
     expect(staffPinBodyKey({ ...active, needsFirstPin: true }, ['reset'])).toBe(null);
+  });
+});
+
+describe('the button names what happens', () => {
+  test('a person with no PIN gets one made, a PIN that exists is replaced', () => {
+    expect(staffPinActionKey({ ...BUDI, needsFirstPin: true }, 'reset')).toBe(
+      'auth.staff.makePinNow',
+    );
+    expect(staffPinActionKey(BUDI, 'reset')).toBe('auth.pin.staff.reset');
+    expect(staffPinActionKey(YOSUA, 'unlock')).toBe('auth.pin.staff.unlock');
   });
 });

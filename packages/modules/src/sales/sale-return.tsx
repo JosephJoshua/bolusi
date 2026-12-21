@@ -10,7 +10,7 @@ import { formatMoney } from '@bolusi/i18n';
 
 import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { standingAsk } from '../approvals/standing.js';
+import { answerableAsk, standingAsk } from '../approvals/standing.js';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
@@ -33,7 +33,9 @@ import { saleAllows, saleStage } from './machine.js';
  * Where a return stands for this person: nothing left or not theirs; theirs to take; to ask; asked
  * and waiting; turned down.
  */
-export type SaleReturnStatus = 'unavailable' | 'own' | 'ask' | 'waiting' | 'rejected';
+/** `answerFirst`: it would be asked, but another's ask for it waits for this person's answer. */
+export type SaleReturnStatus =
+  'unavailable' | 'own' | 'ask' | 'waiting' | 'rejected' | 'answerFirst';
 
 /** One item of the sale as the return picks it. */
 export interface ReturnPickLine {
@@ -224,6 +226,8 @@ export function saleReturnStatus(
     readonly lateAllowed: boolean;
   },
   request: Pick<ApprovalRow, 'status'> | null,
+  /** Another's return ask waits that this person may answer (approvals/standing.ts). */
+  answerable = false,
 ): SaleReturnStatus {
   if (
     !saleAllows(saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }), 'return')
@@ -235,6 +239,7 @@ export function saleReturnStatus(
   if (own.holds && (!own.late || own.lateAllowed) && !asksApproval(own.holds, own.limit, amount)) {
     return 'own';
   }
+  if (answerable) return 'answerFirst';
   if (request?.status === 'rejected') return 'rejected';
   return 'ask';
 }
@@ -385,6 +390,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
           weighed.status === 'ready' ? weighed.data : amount,
           { holds, limit, sells, late, lateAllowed },
           request,
+          answerableAsk(asks, SALES_APPROVAL_KIND.return, money.limitOf) !== null,
         );
   const ready =
     chosen.length > 0 &&

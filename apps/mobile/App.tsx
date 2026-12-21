@@ -279,6 +279,8 @@ export interface AppProps {
   readonly device: DeviceStatus;
   readonly users: readonly SwitcherUser[] | null;
   readonly usersError: string | null;
+  /** Everyone's name by id, from the directory: a personal phone signs in only its own person. */
+  readonly names?: Readonly<Record<string, string>>;
   readonly pinRow: (userId: string) => PinAttemptRow | null;
   readonly now: number;
   /**
@@ -1170,20 +1172,22 @@ export default function App(props: AppProps): React.JSX.Element {
   const moneyRuntime = useMemo((): MoneyRuntime | null => {
     if (props.repair === undefined) return null;
     const users = props.users ?? [];
+    const names = props.names ?? {};
     return moneyRuntimeOf(
       props.repair,
-      (userId) => users.find((user) => user.id === userId)?.name ?? null,
+      (userId) => names[userId] ?? users.find((user) => user.id === userId)?.name ?? null,
     );
-  }, [props.repair, props.users]);
+  }, [props.repair, props.users, props.names]);
   // Gaji, under Kas: the same people names, the money port its kasbon and pay leave through.
   const payRuntime = useMemo((): PayRuntime | null => {
     if (props.repair === undefined) return null;
     const users = props.users ?? [];
+    const names = props.names ?? {};
     return payRuntimeOf(
       props.repair,
-      (userId) => users.find((user) => user.id === userId)?.name ?? null,
+      (userId) => names[userId] ?? users.find((user) => user.id === userId)?.name ?? null,
     );
-  }, [props.repair, props.users]);
+  }, [props.repair, props.users, props.names]);
   // Another store open from here: every place it keeps, to read. The runtime offers no action a
   // visit refuses, so the screens leave out what only that store's own devices may do.
   const visiting = props.stores?.visiting != null;

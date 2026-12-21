@@ -554,6 +554,19 @@ export async function listSignInUsers<DB>(
   return personal === null ? roster : roster.filter((user) => user.id === personal);
 }
 
+/**
+ * Everyone in the directory by id, deactivated people included (history names them). A personal
+ * device signs in only its own person, yet its screens still name the colleagues in its records.
+ */
+export async function readPeopleNames<DB>(
+  db: Kysely<DB>,
+): Promise<Readonly<Record<string, string>>> {
+  const rows = await sql<{ id: string; name: string }>`
+    SELECT id, name FROM users_directory
+  `.execute(db);
+  return Object.fromEntries(rows.rows.map((row) => [row.id, row.name]));
+}
+
 /** Resolve ANY user's display name from the directory — including a deactivated one (for history). */
 export async function resolveUserName<DB>(db: Kysely<DB>, userId: string): Promise<string | null> {
   const rows = await sql<{ name: string }>`
