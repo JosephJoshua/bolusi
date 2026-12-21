@@ -1,6 +1,8 @@
 // The `repair` module's phone screens, importable only from apps (08 §3.2): the board, ticket detail
 // with its action steps, the intake wizard, the handover and the owner's settings, over a `RepairRuntime` the app binds.
 export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
+export { BookingsSurface, type BookingsSurfaceProps } from './Bookings.js';
+export { useBookingsToday } from '../bookings-view.js';
 export { AssignManyStep } from './TicketSteps.js';
 export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';

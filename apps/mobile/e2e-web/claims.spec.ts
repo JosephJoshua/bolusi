@@ -27,8 +27,11 @@ async function openReturns(page: Page): Promise<void> {
   await toServisan(page);
   await tap(page, 'shell-tabs.items');
   await tap(page, 'items.sections.orders');
-  await tap(page, 'purchasing.orders.filter.returns');
-  await expect(page.getByTestId('purchasing.orders.claims')).toBeVisible();
+  // Bringing the chip into view scrolls its row, and a press during a scroll does not count.
+  await expect(async () => {
+    await tap(page, 'purchasing.orders.filter.returns');
+    await expect(page.getByTestId('purchasing.orders.claims')).toBeVisible({ timeout: 1_000 });
+  }).toPass();
 }
 
 test('a part put back damaged asks whose fault it was', async ({ page }) => {

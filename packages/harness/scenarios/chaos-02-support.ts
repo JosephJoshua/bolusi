@@ -27,13 +27,16 @@
 //     commit, it is exactly F5 / F4. So F3 adds no distinct reachable state over {F2, F5, F4}.
 //
 // SCALE: the full (boundary k ∈ [0,B+C]) × (fault) cartesian product at this volume needs a fresh
-// server boot per case and is too heavy for the merge gate — this file runs a REPRESENTATIVE boundary
+// server boot per case and is too heavy for the merge gate — CHAOS-02 runs a REPRESENTATIVE boundary
 // per fault at the FULL spec volume (never a reduced volume — acceptance forbids that), and flags the
 // full cartesian sweep to [[106-chaos-heavy-scenario-scale-policy]] for the nightly lane.
 //
 // FALSIFICATION (§2.11): the positive control is the no-fault run (resume-completes == converges);
 // the negative control DROPS one foreign op before the sync and watches the digest DIVERGE from the
 // canonical fold — so "converged" means the ops all arrived, not that the oracle is blind.
+//
+// Two files hold its cases, so they run side by side: chaos-02-interrupted-push.test.ts (with both
+// controls) and chaos-02-interrupted-pull.test.ts.
 import {
   SyncLoop,
   type BundleRefreshOutcome,
@@ -46,24 +49,23 @@ import type { ClientDatabase } from '@bolusi/db-client';
 import type { SignedOperation } from '@bolusi/schemas';
 import { FakeClock, mulberry32, noblePort } from '@bolusi/test-support';
 import { sql } from 'kysely';
-import { describe, expect, test } from 'vitest';
+import { expect } from 'vitest';
 
 import { VirtualDevice, type DeviceIdentity } from '../src/device.js';
 import { HarnessServer } from '../src/server.js';
 import { mintIdentities } from '../src/identities.js';
 import { assertConvergence, canonicalFold, notesRows } from '../src/oracle.js';
-import { FaultFetch, type FaultPoint } from '../src/fault-fetch.js';
+import type { FaultFetch } from '../src/fault-fetch.js';
 import { HttpTransport, SILENT_SURFACE } from '../src/transport.js';
-import { activeVolumes, nightlyX4Seeds, resolveSeeds, withSeed } from '../src/index.js';
 
 // Before the harness server's now (its clock base, 1_726_100_000_000): the server refuses a timestamp
 // ahead of its own clock (core sync/clock-guard.ts), and these devices author in the past and sync later.
 const CLOCK_BASE = 1_726_100_000_000 - 6 * 60 * 60 * 1_000;
-const PUSH_BATCH = 500; // api/01 §3 cap.
-const PULL_LIMIT = 500;
+export const PUSH_BATCH = 500; // api/01 §3 cap.
+export const PULL_LIMIT = 500;
 
 /** A fake `TimerPort`: records scheduled backoff callbacks so the test fires them deterministically. */
-class ManualTimer implements TimerPort {
+export class ManualTimer implements TimerPort {
   readonly #pending: Array<{ fn: () => void; live: boolean }> = [];
   #scheduled = 0;
   schedule(_delayMs: number, fn: () => void): CancelTimer {
@@ -142,7 +144,7 @@ async function pullCursor(device: VirtualDevice): Promise<number> {
 }
 
 /** Every op row the device holds (its own + applied foreign) — the F5 rollback denominator. */
-async function deviceOpCount(device: VirtualDevice): Promise<number> {
+export async function deviceOpCount(device: VirtualDevice): Promise<number> {
   const rows = await sql<{ c: number }>`SELECT COUNT(*) AS c FROM operations`.execute(device.db);
   return Number(rows.rows[0]?.c ?? -1);
 }
@@ -172,7 +174,7 @@ interface Fixture {
  * `perSide` foreign ops are already ON the server (pushed straight, no fault) so the target must PULL
  * them. Both share one tenant/store so the target's pull scope covers the foreign ops.
  */
-async function buildFixture(seed: number, perSide: number): Promise<Fixture> {
+export async function buildFixture(seed: number, perSide: number): Promise<Fixture> {
   const server = await HarnessServer.boot();
   const [targetId, sourceId] = mintIdentities(seed, 2).devices as readonly [
     DeviceIdentity,
@@ -227,7 +229,7 @@ async function buildFixture(seed: number, perSide: number): Promise<Fixture> {
 }
 
 /** Wire the REAL SyncLoop for the target device over a fault-injecting transport + optional crash txn. */
-function buildLoop(
+export function buildLoop(
   fx: Fixture,
   faultFetch: FaultFetch,
   timer: ManualTimer,
@@ -256,7 +258,10 @@ function buildLoop(
  * which is the resume path §3.6 names. Deliberately not a second manual trigger: a manual trigger
  * takes the early-exit path and would prove the retry works only when a human presses refresh.
  */
-async function resumeViaBackoff(loop: SyncLoop<ClientDatabase>, timer: ManualTimer): Promise<void> {
+export async function resumeViaBackoff(
+  loop: SyncLoop<ClientDatabase>,
+  timer: ManualTimer,
+): Promise<void> {
   let guard = 0;
   while (timer.pending() > 0) {
     if (guard > 50) throw new Error('CHAOS-02: backoff did not converge within 50 resumes');
@@ -267,7 +272,7 @@ async function resumeViaBackoff(loop: SyncLoop<ClientDatabase>, timer: ManualTim
 }
 
 /** One trigger, then drive to a fully-drained state through the backoff timer. */
-async function driveToConvergence(
+export async function driveToConvergence(
   loop: SyncLoop<ClientDatabase>,
   timer: ManualTimer,
 ): Promise<void> {
@@ -277,7 +282,7 @@ async function driveToConvergence(
 }
 
 /** Assert the full §3.6 PASS block on a converged fixture. */
-async function assertConverged(fx: Fixture): Promise<void> {
+export async function assertConverged(fx: Fixture): Promise<void> {
   // Server holds EXACTLY the device's pushed ops — no loss, no dupes (F2 retries were `duplicate`).
   expect(await serverDeviceOpCount(fx.server, fx.device.identity.deviceId)).toBe(fx.localCount);
   // Every pushed op is `synced`.
@@ -296,7 +301,7 @@ async function assertConverged(fx: Fixture): Promise<void> {
 }
 
 /** A transaction that models F5: after the batch applies in-memory, abort ONCE → rollback (pull.ts). */
-function crashOnceTransaction(
+export function crashOnceTransaction(
   fx: Fixture,
   faultFetch: FaultFetch,
 ): { transaction: SyncLoopOptions<ClientDatabase>['transaction']; fired: () => number } {
@@ -330,166 +335,8 @@ function crashOnceTransaction(
  * Explicit `CHAOS_SEEDS` reproduction remains uncapped. Widening the CI sweep is [[106-chaos-heavy-scenario-scale-policy]]'s call, not this
  * file's, and this comment is the flag.
  */
-function chaos02Seeds(env: NodeJS.ProcessEnv = process.env): number[] {
-  const seeds = nightlyX4Seeds('CHAOS-02', resolveSeeds(env), env);
+export function chaos02Seeds(seeds: number[], env: NodeJS.ProcessEnv = process.env): number[] {
   const explicit = env.CHAOS_SEEDS !== undefined && env.CHAOS_SEEDS !== '';
   if (explicit || env.CHAOS_NIGHTLY === '1') return seeds;
   return seeds.slice(0, 1);
 }
-
-describe('CHAOS-02 interrupted sync at every batch boundary', () => {
-  const volumes = activeVolumes();
-  const perSide = volumes.interruptedOpsPerSide;
-
-  for (const seed of chaos02Seeds()) {
-    // Each fault is a REPRESENTATIVE batch boundary at the FULL spec volume (§3.6). Push requests are
-    // indices [0, pushBatches); pull requests follow. `perSide` ⇒ 4 push batches at CI scale.
-    const pushBatches = Math.ceil(perSide / PUSH_BATCH);
-    const pushBoundary = Math.min(2, pushBatches - 1); // a mid push batch
-    const pullBoundary = pushBatches + 1; // the 2nd pull batch
-
-    for (const point of ['F1', 'F2'] as const) {
-      test(`CHAOS-02 ${point} at a PUSH batch boundary → resume converges, no dupes, cursor at head [seed ${seed}]`, async () => {
-        await withSeed(
-          seed,
-          async () => {
-            const fx = await buildFixture(seed, perSide);
-            try {
-              const faultFetch = new FaultFetch(fx.server.fetch, [
-                { atIndex: pushBoundary, point },
-              ]);
-              const timer = new ManualTimer();
-              const loop = buildLoop(fx, faultFetch, timer, (fn) => fx.device.transaction(fn));
-              await loop.hydrate();
-              await driveToConvergence(loop, timer);
-              // DENOMINATOR (§2.11): the fault genuinely interrupted the sync — the loop threw and
-              // backed off at least once. Without this, "converged" is equally true of a run whose
-              // fault never fired, and the case would be green having tested nothing.
-              expect(faultFetch.requestCount).toBeGreaterThan(pushBoundary);
-              expect(timer.scheduledCount()).toBeGreaterThan(0);
-              expect(timer.pending()).toBe(0);
-              await assertConverged(fx);
-            } finally {
-              await fx.close();
-            }
-          },
-          'CHAOS-02',
-        );
-      });
-    }
-
-    for (const point of ['F1', 'F2'] as const) {
-      test(`CHAOS-02 ${point} at a PULL batch boundary → resume re-pulls, converges [seed ${seed}]`, async () => {
-        await withSeed(
-          seed,
-          async () => {
-            const fx = await buildFixture(seed, perSide);
-            try {
-              const faultFetch = new FaultFetch(fx.server.fetch, [
-                { atIndex: pullBoundary, point },
-              ]);
-              const timer = new ManualTimer();
-              const loop = buildLoop(fx, faultFetch, timer, (fn) => fx.device.transaction(fn));
-              await loop.hydrate();
-              await driveToConvergence(loop, timer);
-              // DENOMINATOR (§2.11): the pull was genuinely interrupted at its boundary.
-              expect(faultFetch.requestCount).toBeGreaterThan(pullBoundary);
-              expect(timer.scheduledCount()).toBeGreaterThan(0);
-              expect(timer.pending()).toBe(0);
-              await assertConverged(fx);
-            } finally {
-              await fx.close();
-            }
-          },
-          'CHAOS-02',
-        );
-      });
-    }
-
-    test(`CHAOS-02 F5 crash mid apply-transaction at a PULL boundary → rollback, re-pull re-applies, converges [seed ${seed}]`, async () => {
-      await withSeed(
-        seed,
-        async () => {
-          const fx = await buildFixture(seed, perSide);
-          try {
-            const faultFetch = new FaultFetch(fx.server.fetch, [
-              { atIndex: pullBoundary, point: 'F5' as FaultPoint },
-            ]);
-            const timer = new ManualTimer();
-            const crash = crashOnceTransaction(fx, faultFetch);
-            const loop = buildLoop(fx, faultFetch, timer, crash.transaction);
-            await loop.hydrate();
-
-            // Run the FIRST cycle only, so the post-crash state is observable BEFORE the resume.
-            loop.requestSync('manual');
-            await loop.settle();
-            expect(crash.fired()).toBe(1); // the crash DID fire (denominator, T-14)
-            expect(timer.scheduledCount()).toBeGreaterThan(0); // and forced a real backoff
-
-            // THE ROLLBACK, PROVEN. `fn()` had already inserted the batch's ops AND written the
-            // cursor (pull.ts steps 3–4) when the crash threw; if the transaction had NOT rolled
-            // back, those ops would be here. The device holds its own pushed ops plus EXACTLY the
-            // one pull batch that committed before the crashed one — the crashed batch is gone.
-            expect(await deviceOpCount(fx.device)).toBe(fx.localCount + PULL_LIMIT);
-
-            // Now let the backoff elapse: the re-pull from the UNMOVED cursor re-applies the batch.
-            await resumeViaBackoff(loop, timer);
-            expect(timer.pending()).toBe(0);
-            await assertConverged(fx);
-          } finally {
-            await fx.close();
-          }
-        },
-        'CHAOS-02',
-      );
-    });
-
-    test(`CHAOS-02 positive control: a NO-FAULT sync converges (== the resume target) [seed ${seed}]`, async () => {
-      await withSeed(
-        seed,
-        async () => {
-          const fx = await buildFixture(seed, perSide);
-          try {
-            const faultFetch = new FaultFetch(fx.server.fetch, []); // no scheduled fault
-            const timer = new ManualTimer();
-            const loop = buildLoop(fx, faultFetch, timer, (fn) => fx.device.transaction(fn));
-            await loop.hydrate();
-            await driveToConvergence(loop, timer);
-            // A fault-FREE run never backs off at all. This is what makes every fault case's
-            // `scheduledCount() > 0` attributable to the injected fault rather than to ambient
-            // flakiness — the two halves together are the watched-red pair (§2.11).
-            expect(timer.scheduledCount()).toBe(0);
-            expect(timer.pending()).toBe(0);
-            expect(faultFetch.firedClientCrashes).toHaveLength(0); // truly fault-free
-            await assertConverged(fx);
-          } finally {
-            await fx.close();
-          }
-        },
-        'CHAOS-02',
-      );
-    });
-  }
-
-  test('CHAOS-02 negative control: dropping one foreign op leaves the device DIVERGED from the canonical fold (the oracle is not blind)', async () => {
-    const seed = 1;
-    const fx = await buildFixture(seed, activeVolumes().interruptedOpsPerSide);
-    try {
-      const faultFetch = new FaultFetch(fx.server.fetch, []);
-      const timer = new ManualTimer();
-      const loop = buildLoop(fx, faultFetch, timer, (fn) => fx.device.transaction(fn));
-      await loop.hydrate();
-      await driveToConvergence(loop, timer);
-      // The device converged to the fold of ALL ops. Now compare it against a reference that is
-      // MISSING one foreign op — the digests MUST differ, proving the oracle detects a lost op.
-      const missingOne = fx.allOps.filter((op) => op.type.startsWith('notes.')).slice(0, -1);
-      const shortReference = await canonicalFold([
-        ...fx.allOps.filter((op) => !op.type.startsWith('notes.')),
-        ...missingOne,
-      ]);
-      expect(await fx.device.digest()).not.toBe(shortReference.digest);
-    } finally {
-      await fx.close();
-    }
-  });
-});

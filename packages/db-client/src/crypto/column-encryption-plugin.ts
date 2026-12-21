@@ -73,6 +73,7 @@ const BUILDER_ENCRYPTED_COLUMNS: Readonly<Record<string, ReadonlySet<string>>> =
   repair_tickets: new Set(['device_passcode', 'complaint', 'intake_notes', 'outcome_note']),
   repair_quote_lines: new Set(['reason', 'decision_note']),
   repair_ticket_events: new Set(['detail_json']),
+  repair_bookings: new Set(['customer_name', 'customer_phone', 'problem']),
 };
 
 /**

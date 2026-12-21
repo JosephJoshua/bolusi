@@ -1161,7 +1161,10 @@
       "month": "Bulan",
       "omzet": "Omzet",
       "taxable": "Kena pajak",
-      "pph": "PPh final"
+      "pph": "PPh final",
+      "customer": "Pelanggan",
+      "hour": "Jam",
+      "sales": "Jumlah struk"
     },
     "table": {
       "trial": "Neraca saldo",
@@ -1184,7 +1187,10 @@
       "equity": "Milik pemilik",
       "cashflow": "Uang masuk dan keluar",
       "records": "Catatan",
-      "tax": "PPh final per bulan"
+      "tax": "PPh final per bulan",
+      "customers": "Per pelanggan",
+      "cashiers": "Per kasir",
+      "hours": "Per jam"
     },
     "row": {
       "total": "Total",
@@ -1293,7 +1299,9 @@
         "lost": "Hilang di Kiriman",
         "found": "Ditemukan lagi",
         "credit": "Kredit supplier"
-      }
+      },
+      "otherCustomers": "Pelanggan lainnya",
+      "noCustomer": "Umum, tanpa nama"
     },
     "empty": "Belum ada angka yang dapat Anda lihat di laporan ini.",
     "emptyTable": "Tidak ada.",
@@ -1361,7 +1369,8 @@
         "general": "Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.",
         "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko."
       }
-    }
+    },
+    "busiest": "Paling ramai pukul {hour}."
   },
   "web": {
     "push": {
