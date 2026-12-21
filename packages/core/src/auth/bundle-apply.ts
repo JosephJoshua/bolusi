@@ -36,7 +36,12 @@ import {
   writeVerifier,
   type DirectoryGrantRow,
 } from './repo.js';
-import { assertVerifierInBounds, chooseEffectiveVerifier } from './verifier.js';
+import { deletePendingVerifiers } from './pin-flows.js';
+import {
+  assertVerifierInBounds,
+  chooseEffectiveVerifier,
+  compareVerifierAsOf,
+} from './verifier.js';
 
 /**
  * Apply `bundle` to the client directory (api/02-auth §5.2). Idempotent: re-applying the same bundle
@@ -166,6 +171,9 @@ async function applyVerifiers<DB>(db: Kysely<DB>, bundle: DeviceBundle): Promise
     if (winner !== null) {
       await writeVerifier(db, user.id, winner);
       keep.add(user.id);
+      // The server's PIN is as new as any made here: nothing is left to send for this person.
+      if (compareVerifierAsOf(winner, user.pinVerifier) === 0)
+        await deletePendingVerifiers(db, user.id);
     }
   }
   // Every verifier NOT in `keep` is stale directory data — the user was deactivated, lost their
