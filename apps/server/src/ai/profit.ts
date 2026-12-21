@@ -85,28 +85,65 @@ type ItemFold = Folded extends Map<string, Map<string, infer Fold>> ? Fold : nev
  */
 const foldsRead = new WeakMap<TenantDb, Map<string, Map<string, ItemFold>>>();
 
-/** Each store's parts, folded once and only for the parts asked. */
+/** The stores whose every part is already folded on each connection. */
+const wholeStoresRead = new WeakMap<TenantDb, Set<string>>();
+
+/** Each store's parts, folded once and only for the parts asked, or for all it ever moved. */
 async function foldsOf(
   db: TenantDb,
   tenantId: string,
-  itemsByStore: ReadonlyMap<string, ReadonlySet<string>>,
+  itemsByStore: ReadonlyMap<string, ReadonlySet<string> | 'all'>,
 ): Promise<Folded> {
   const read = foldsRead.get(db) ?? new Map<string, Map<string, ItemFold>>();
   foldsRead.set(db, read);
+  const whole = wholeStoresRead.get(db) ?? new Set<string>();
+  wholeStoresRead.set(db, whole);
   const out: Folded = new Map();
   for (const [storeId, items] of itemsByStore) {
     const known = read.get(storeId) ?? new Map<string, ItemFold>();
     read.set(storeId, known);
+    // The projection's reader: the same fold a device runs for one part's cost.
+    if (items === 'all') {
+      if (!whole.has(storeId)) {
+        const folded = await costedItems(db as never, { tenantId, storeId }, 'all');
+        for (const [itemId, fold] of folded) if (!known.has(itemId)) known.set(itemId, fold);
+        whole.add(storeId);
+      }
+      // A map of its own: `atSenderCost` replaces entries in it for a business read as one.
+      out.set(storeId, new Map(known));
+      continue;
+    }
     const missing = [...items].filter((itemId) => !known.has(itemId));
     if (missing.length > 0) {
-      // The projection's reader: the same fold a device runs for one part's cost.
       const folded = await costedItems(db as never, { tenantId, storeId }, missing);
       for (const [itemId, fold] of folded) known.set(itemId, fold);
     }
-    // A map of its own: `atSenderCost` replaces entries in it for a business read as one.
     out.set(storeId, new Map([...items].map((itemId) => [itemId, known.get(itemId)!] as const)));
   }
   return out;
+}
+
+/** The tenant the stores belong to (one business), or null for none. */
+async function tenantOf(db: TenantDb, storeIds: readonly string[]): Promise<string | null> {
+  if (storeIds.length === 0) return null;
+  const row = await db
+    .selectFrom('stores')
+    .select('tenantId')
+    .where('id', '=', storeIds[0]!)
+    .executeTakeFirst();
+  return row?.tenantId ?? null;
+}
+
+/** Every part each store ever moved, folded; for `combined`, as one business (`foldsAs`). */
+async function wholeFolds(
+  db: TenantDb,
+  storeIds: readonly string[],
+  options: HeldOptions,
+): Promise<Folded> {
+  const tenantId = await tenantOf(db, storeIds);
+  if (tenantId === null) return new Map();
+  const all = new Map(storeIds.map((storeId) => [storeId, 'all'] as const));
+  return foldsAs(db, tenantId, all, options.combined ? storeIds : null);
 }
 
 /** The average a store's movement left or came in at, or null while its part has no cost here. */
@@ -185,7 +222,7 @@ async function atSenderCost(
 async function foldsAs(
   db: TenantDb,
   tenantId: string,
-  needed: ReadonlyMap<string, ReadonlySet<string>>,
+  needed: ReadonlyMap<string, ReadonlySet<string> | 'all'>,
   business: readonly string[] | null,
 ): Promise<Folded> {
   const folds = await foldsOf(db, tenantId, needed);
@@ -612,46 +649,56 @@ export async function heldParts(
   beforeMs: number,
   options: HeldOptions = {},
 ): Promise<HeldPart[]> {
-  if (storeIds.length === 0) return [];
-  const touched = await db
-    .selectFrom('inventoryMovements')
-    .select([
-      'tenantId',
-      'storeId',
-      'itemId',
-      sql<string>`COALESCE(MAX(at) FILTER (WHERE kind IN ('taken', 'sold', 'sent')), MIN(at))`.as(
-        'quietSince',
-      ),
-    ])
-    .where('storeId', 'in', [...storeIds])
-    .where('at', '<', String(beforeMs))
-    .groupBy(['tenantId', 'storeId', 'itemId'])
-    .execute();
-  const first = touched[0];
-  if (first === undefined) return [];
-  const needed = new Map<string, Set<string>>();
-  for (const row of touched) need(needed, row.storeId, row.itemId);
-  const folds = await foldsAs(db, first.tenantId, needed, options.combined ? storeIds : null);
-  return touched.flatMap((row) => {
-    const costed = folds.get(row.storeId)?.get(row.itemId);
-    if (costed === undefined) return [];
-    const { held, average, usable, value } = heldBefore(costed.rows, costed.fold, beforeMs);
-    const stock = held.get('stock') ?? 0;
-    const rusak = held.get('rusak') ?? 0;
-    if (stock === 0 && rusak === 0) return [];
-    return [
-      {
-        storeId: row.storeId,
-        itemId: row.itemId,
-        stock,
-        rusak,
-        average,
-        worth: usable,
-        value,
-        quietSince: Number(row.quietSince),
-      },
-    ];
-  });
+  return (await heldPartsAt(db, storeIds, [beforeMs], options))[0]!;
+}
+
+/** `heldParts` at several moments, each part's history read and folded once for all of them. */
+export async function heldPartsAt(
+  db: TenantDb,
+  storeIds: readonly string[],
+  moments: readonly number[],
+  options: HeldOptions = {},
+): Promise<HeldPart[][]> {
+  if (storeIds.length === 0 || moments.length === 0) return moments.map(() => []);
+  const folds = await wholeFolds(db, storeIds, options);
+  return moments.map((beforeMs) =>
+    [...folds].flatMap(([storeId, items]) =>
+      [...items].flatMap(([itemId, costed]) => {
+        const { held, average, usable, value } = heldBefore(costed.rows, costed.fold, beforeMs);
+        const stock = held.get('stock') ?? 0;
+        const rusak = held.get('rusak') ?? 0;
+        if (stock === 0 && rusak === 0) return [];
+        return [
+          {
+            storeId,
+            itemId,
+            stock,
+            rusak,
+            average,
+            worth: usable,
+            value,
+            quietSince: quietSince(costed.rows, beforeMs),
+          },
+        ];
+      }),
+    ),
+  );
+}
+
+/** When pieces last left for use, sale or another store before `beforeMs`; else when it first came. */
+function quietSince(rows: readonly { at: number; kind: string }[], beforeMs: number): number {
+  let left: number | null = null;
+  let first = Infinity;
+  for (const row of rows) {
+    if (row.at >= beforeMs) continue;
+    if (row.at < first) first = row.at;
+    if (
+      (row.kind === 'taken' || row.kind === 'sold' || row.kind === 'sent') &&
+      row.at > (left ?? -Infinity)
+    )
+      left = row.at;
+  }
+  return left ?? first;
 }
 
 /**
@@ -667,66 +714,107 @@ export async function unbilledDeliveries(
   beforeMs: number,
   options: HeldOptions = {},
 ): Promise<number> {
-  if (storeIds.length === 0) return 0;
-  const received = await db
-    .selectFrom('purchasingReceipts as r')
-    .innerJoin('inventoryMovements as m', (join) =>
-      join
-        .onRef('m.useId', '=', 'r.id')
-        .on('m.useKind', '=', 'purchase_receipt')
-        .on('m.kind', '=', 'received'),
-    )
-    .select(['r.tenantId', 'r.storeId', 'r.orderId', 'm.id', 'm.itemId', 'm.qty', 'm.at'])
-    .where('r.storeId', 'in', [...storeIds])
-    .where('m.at', '<', String(beforeMs))
-    .where((eb) => eb.or([eb('r.voidedAt', 'is', null), eb('r.voidedAt', '>=', String(beforeMs))]))
-    .orderBy('m.at', 'desc')
-    .orderBy('m.id', 'desc')
-    .execute();
-  const first = received[0];
-  if (first === undefined) return 0;
+  return (await unbilledDeliveriesAt(db, storeIds, [beforeMs], options))[0]!;
+}
+
+/** `unbilledDeliveries` at several moments, from the folds and one read of the receipts and bills. */
+export async function unbilledDeliveriesAt(
+  db: TenantDb,
+  storeIds: readonly string[],
+  moments: readonly number[],
+  options: HeldOptions = {},
+): Promise<number[]> {
+  if (storeIds.length === 0 || moments.length === 0) return moments.map(() => 0);
+  const last = Math.max(...moments);
+  const receipts = new Map(
+    (
+      await db
+        .selectFrom('purchasingReceipts')
+        .select(['id', 'orderId', 'voidedAt'])
+        .where('storeId', 'in', [...storeIds])
+        .where((eb) => eb.or([eb('voidedAt', 'is', null), eb('voidedAt', '>=', String(last))]))
+        .execute()
+    ).map((row) => [row.id, row] as const),
+  );
+  if (receipts.size === 0) return moments.map(() => 0);
   const billed = await db
     .selectFrom('purchasingBills as b')
     .innerJoin('purchasingBillLines as l', 'l.billId', 'b.id')
-    .select(['b.orderId', 'l.itemId', sql<string>`SUM(l.qty * l.pack_size)`.as('pieces')])
+    .select([
+      'b.orderId',
+      'b.billedOn',
+      'l.itemId',
+      sql<string>`SUM(l.qty * l.pack_size)`.as('pieces'),
+    ])
     .where('b.storeId', 'in', [...storeIds])
     .where('b.status', '=', 'open')
-    .where('b.billedOn', '<', String(beforeMs))
+    .where('b.billedOn', '<', String(last))
     .where('b.orderId', 'is not', null)
-    .groupBy(['b.orderId', 'l.itemId'])
+    .groupBy(['b.orderId', 'b.billedOn', 'l.itemId'])
     .execute();
-  const key = (orderId: string, itemId: string) => `${orderId}:${itemId}`;
-  const billedPieces = new Map(
-    billed.map((row) => [key(row.orderId!, row.itemId), Number(row.pieces)] as const),
-  );
-  // Pieces per order and part, and the newest deliveries first: those are the ones not billed yet.
-  const receivedPieces = new Map<string, number>();
-  for (const row of received) {
-    const k = key(row.orderId, row.itemId);
-    receivedPieces.set(k, (receivedPieces.get(k) ?? 0) + Number(row.qty));
+  // Each delivery's pieces, from the parts' own movements, at what it cost.
+  const folds = await wholeFolds(db, storeIds, options);
+  const delivered: {
+    orderId: string;
+    itemId: string;
+    id: string;
+    at: number;
+    voidedAt: number | null;
+    qty: number;
+    worth: number | null;
+  }[] = [];
+  for (const items of folds.values()) {
+    for (const [itemId, { rows, fold }] of items) {
+      for (const row of rows) {
+        if (row.kind !== 'received' || row.useKind !== 'purchase_receipt' || row.at >= last)
+          continue;
+        const receipt = receipts.get(row.useId ?? '');
+        if (receipt === undefined) continue;
+        const added = fold.moved.get(row.id) ?? null;
+        delivered.push({
+          orderId: receipt.orderId,
+          itemId,
+          id: row.id,
+          at: row.at,
+          voidedAt: receipt.voidedAt === null ? null : Number(receipt.voidedAt),
+          qty: row.qty,
+          // What the delivery cost: what it added to the stock, less what it re-priced of pieces
+          // taken below zero before it came (`CostFold.repriced`, which Laba rugi counts).
+          worth: added === null ? null : added - (fold.repriced.get(row.id) ?? 0),
+        });
+      }
+    }
   }
-  const needed = new Map<string, Set<string>>();
-  for (const row of received) need(needed, row.storeId, row.itemId);
-  const folds = await foldsAs(db, first.tenantId, needed, options.combined ? storeIds : null);
-  const unbilled = new Map(
-    [...receivedPieces].map(([k, pieces]) => [k, pieces - (billedPieces.get(k) ?? 0)] as const),
-  );
-  let owed = 0;
-  for (const row of received) {
-    const k = key(row.orderId, row.itemId);
-    const left = unbilled.get(k) ?? 0;
-    if (left <= 0) continue;
-    const qty = Number(row.qty);
-    const pieces = Math.min(left, qty);
-    unbilled.set(k, left - pieces);
-    // What the delivery cost: what it added to the stock, less what it re-priced of pieces taken
-    // below zero before it came (`CostFold.repriced`, which Laba rugi counts).
-    const fold = folds.get(row.storeId)?.get(row.itemId)?.fold;
-    const added = fold?.moved.get(row.id) ?? null;
-    const worth = added === null ? null : added - (fold?.repriced.get(row.id) ?? 0);
-    if (worth !== null) owed += pieces === qty ? worth : shareOf(worth, pieces, qty);
-  }
-  return owed;
+  // The newest deliveries first: those are the ones not billed yet.
+  delivered.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  return moments.map((beforeMs) => {
+    // Pieces per order and part still unbilled.
+    const unbilled = new Map<string, Map<string, number>>();
+    const add = (orderId: string, itemId: string, pieces: number) => {
+      const items = unbilled.get(orderId) ?? new Map<string, number>();
+      unbilled.set(orderId, items);
+      items.set(itemId, (items.get(itemId) ?? 0) + pieces);
+    };
+    const standing = delivered.filter(
+      (row) => row.at < beforeMs && (row.voidedAt === null || row.voidedAt >= beforeMs),
+    );
+    for (const row of standing) add(row.orderId, row.itemId, row.qty);
+    for (const bill of billed) {
+      if (Number(bill.billedOn) < beforeMs) add(bill.orderId!, bill.itemId, -Number(bill.pieces));
+    }
+    let owed = 0;
+    for (const row of standing) {
+      const items = unbilled.get(row.orderId)!;
+      const left = items.get(row.itemId)!;
+      if (left <= 0) continue;
+      const pieces = Math.min(left, row.qty);
+      items.set(row.itemId, left - pieces);
+      if (row.worth !== null) {
+        owed += pieces === row.qty ? row.worth : shareOf(row.worth, pieces, row.qty);
+      }
+    }
+    return owed;
+  });
 }
 
 /**

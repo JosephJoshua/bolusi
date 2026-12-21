@@ -33,7 +33,7 @@ section{display:flex;flex-direction:column;gap:16px}
 header{display:flex;flex-direction:column;gap:4px}
 button,label.button{flex:1;display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 16px;border-radius:10px;border:1px solid #c9ccd4;background:#fff;color:#16181d;font-family:inherit;font-size:17px;font-weight:600;line-height:1.2;cursor:pointer;text-align:center}
 button.primary,label.primary{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
-button:disabled{opacity:.5}
+button:disabled,label.button:has(input:disabled){opacity:.5}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .note{padding:12px 14px;border-radius:10px;font-weight:600}
 .ok{background:#e7f6ec;color:#14632f}
@@ -187,6 +187,11 @@ $('file').addEventListener('change', async () => {
   input.value = '';
   if (!file || ask === null) return;
   note.hidden = true;
+  // Reading and shrinking a big photo takes a few seconds on a slow phone: say so, one at a time.
+  const label = $('take-label');
+  const before = label.textContent;
+  input.disabled = true;
+  if (L.preparing) label.textContent = L.preparing;
   try {
     const bitmap = await decode(file);
     const scale = Math.min(1, MAX / Math.max(bitmap.width, bitmap.height));
@@ -203,7 +208,8 @@ $('file').addEventListener('change', async () => {
     $('take-label').textContent = L.retake;
     $('take').classList.remove('primary');
     $('photo-send').hidden = false;
-  } catch { photo = null; show(L.unreadable, false); }
+  } catch { photo = null; label.textContent = before; show(L.unreadable, false); }
+  input.disabled = false;
 });
 $('photo-send').addEventListener('click', () => { if (photo) send($('photo-send'), photo, 'image/jpeg'); });
 
@@ -373,7 +379,7 @@ export function handoffPage(
   pad: { readonly width: number; readonly height: number },
   limits: { readonly strokes: number; readonly points: number; readonly videoBytes: number },
 ): string {
-  const text = (key: keyof HandoffPageLabels): string => escapeHtml(labels[key]);
+  const text = (key: keyof HandoffPageLabels): string => escapeHtml(labels[key] ?? '');
   return `<!doctype html>
 <html>
 <head>

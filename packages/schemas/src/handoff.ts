@@ -52,6 +52,8 @@ export const zHandoffPageLabels = z
     retry: zLabel,
     videoUnsupported: zLabel,
     videoTooLarge: zLabel,
+    /** While a chosen photo is read and made smaller, which takes a few seconds on a slow phone. */
+    preparing: zLabel.optional(),
   })
   .strict();
 export type HandoffPageLabels = z.infer<typeof zHandoffPageLabels>;

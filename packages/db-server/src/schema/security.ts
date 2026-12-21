@@ -61,7 +61,8 @@ export async function grantToApp(
  * `current_setting('app.tenant_id')` is the ONE-ARGUMENT form on purpose (§6.3: "current_setting
  * with no GUC set → error → fail closed"). The two-arg form would return NULL and degrade the
  * predicate to "no rows" silently; the raising form makes a missing set_config loud.
- * SEC-TENANT-02/05 pin this behaviour instead of assuming it.
+ * SEC-TENANT-02/05 pin this behaviour instead of assuming it. The sub-select makes it one value per
+ * query (an InitPlan) rather than a call and a cast per row scanned (migration 0164).
  */
 export async function enableTenantRls(
   db: Kysely<unknown>,
@@ -76,8 +77,8 @@ export async function enableTenantRls(
   await sql`
     CREATE POLICY ${sql.id(policy)} ON ${sql.table(table)}
       FOR ALL
-      USING      (${sql.ref(column)} = current_setting('app.tenant_id')::uuid)
-      WITH CHECK (${sql.ref(column)} = current_setting('app.tenant_id')::uuid)
+      USING      (${sql.ref(column)} = (SELECT current_setting('app.tenant_id')::uuid))
+      WITH CHECK (${sql.ref(column)} = (SELECT current_setting('app.tenant_id')::uuid))
   `.execute(db);
 }
 
