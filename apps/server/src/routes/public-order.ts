@@ -30,7 +30,6 @@ import { zPublicOrderRequest, type PublicOrderPage } from '@bolusi/schemas';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 
-import { sha256Hex } from '../crypto/index.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
@@ -40,6 +39,7 @@ import { lockTenantCounter } from '../oplog/server-seq.js';
 import { appendSystemOp } from '../oplog/system-op.js';
 import { sendLinkOrder } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
+import { idOfRequest } from '../request-id.js';
 import { loadSystemIdentity } from '../sync/conflict-wiring.js';
 import { systemRuleContext } from '../sync/system-writes.js';
 
@@ -53,16 +53,6 @@ export const PUBLIC_ORDER_WRITE_IP_PER_MINUTE = 20;
 export const PUBLIC_ORDERS_PER_LINK_PER_MINUTE = 5;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * The id of the order a reseller's page named `key`: the same key through the same link is the same
- * order, and no page can name a record of its own choosing. Shaped as a UUIDv7, as every record id.
- */
-function orderIdOf(linkCode: string, key: string): string {
-  const hex = sha256Hex(`bolusi/link-order/v1:${linkCode}:${key}`);
-  const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
 
 /** The page must never be cached by a proxy or indexed: the link is a credential. */
 const PRIVATE_HEADERS = {
@@ -166,7 +156,9 @@ export function createPublicOrderRouter(deps: ServerDeps) {
       const request = c.req.valid('json');
       const { tenantId, storeId } = link;
       const quoteId =
-        request.key === undefined ? deps.newOpLogId() : orderIdOf(link.code, request.key);
+        request.key === undefined
+          ? deps.newOpLogId()
+          : idOfRequest(['order', link.code], request.key);
       try {
         const answer = await deps.tenantPushQueue(tenantId, () =>
           deps.forTenant(tenantId, async (db) => {

@@ -57,6 +57,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { zJson } from '../middleware/validator-hook.js';
 import { announceDirectoryChange } from '../realtime/announce.js';
+import { idOfRequest } from '../request-id.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -270,6 +271,18 @@ export function createUsersRouter(deps: ServerDeps) {
           const userId = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
 
+            const newUserId =
+              body.key === undefined
+                ? uuidv7(t)
+                : idOfRequest(['user', tenantId, acting.userId], body.key);
+            const made = await db
+              .selectFrom('users')
+              .select('id')
+              .where('id', '=', newUserId)
+              .executeTakeFirst();
+            // Asked again after its answer was lost: the person it made stands.
+            if (made !== undefined) return newUserId;
+
             // Store-boundary (§5.4.3): the creator must hold auth.user_create in EVERY target store,
             // and each store must exist in this tenant.
             for (const storeId of body.storeIds) {
@@ -298,7 +311,6 @@ export function createUsersRouter(deps: ServerDeps) {
             }
             await enforceUsersQuota(deps, tenantId, t);
 
-            const newUserId = uuidv7(t);
             const passwordVerifier =
               body.password !== null ? await deps.passwordKdf.createVerifier(body.password) : null;
 
