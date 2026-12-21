@@ -47,7 +47,12 @@
     "storeSkillsChanged": "Keahlian teknisi diubah",
     "customerWaitingSet": "Pelanggan menunggu diubah",
     "warrantyReminded": "Dikabari garansi berakhir",
-    "checkInAsked": "Ditanya kabar HP"
+    "checkInAsked": "Ditanya kabar HP",
+    "bookingMade": "Janji servis dicatat",
+    "bookingChanged": "Janji servis diubah",
+    "bookingCancelled": "Janji servis dibatalkan",
+    "bookingReminded": "Pelanggan diingatkan tentang janji",
+    "bookingArrived": "Pelanggan datang sesuai janji"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -87,7 +92,7 @@
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
-    "load": "{count}\u00a0servisan aktif",
+    "load": "{count} servisan aktif",
     "suggested": "Disarankan",
     "notSkilled": "Bukan keahliannya",
     "away": "Belum absen"
@@ -892,7 +897,12 @@
     "lost": "HP ini sudah ditandai hilang.",
     "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan melalui Kas.",
     "claimNoFollowUp": "Klaim garansi tidak perlu dihubungi lagi.",
-    "followUpAlreadySent": "Pelanggan sudah dihubungi untuk ini."
+    "followUpAlreadySent": "Pelanggan sudah dihubungi untuk ini.",
+    "bookingNotFound": "Janji ini tidak ada di toko ini.",
+    "bookingPast": "Jam itu sudah lewat. Pilih jam lain.",
+    "bookingTooFar": "Janji paling jauh 90 hari dari hari ini.",
+    "bookingCancelled": "Janji ini sudah dibatalkan. Buat janji baru.",
+    "bookingArrived": "Pelanggan sudah datang dan HP sudah diterima."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1793,7 +1803,7 @@
     "title": "Per teknisi",
     "late": "{count} terlambat",
     "waiting": "{count} ditunggu",
-    "oldest": "paling lama {days}\u00a0hari",
+    "oldest": "paling lama {days} hari",
     "free": "Tidak ada servisan",
     "unassigned": "Belum ada teknisi",
     "empty": "Belum ada teknisi di toko ini.",

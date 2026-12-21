@@ -47,7 +47,12 @@
     "storeSkillsChanged": "Technician skills changed",
     "customerWaitingSet": "Customer waiting changed",
     "warrantyReminded": "Told the warranty ends",
-    "checkInAsked": "Asked how the phone is"
+    "checkInAsked": "Asked how the phone is",
+    "bookingMade": "Booking made",
+    "bookingChanged": "Booking changed",
+    "bookingCancelled": "Booking cancelled",
+    "bookingReminded": "Customer reminded of a booking",
+    "bookingArrived": "Customer came for a booking"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -87,7 +92,7 @@
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
-    "load": "{count}\u00a0active repairs",
+    "load": "{count} active repairs",
     "suggested": "Suggested",
     "notSkilled": "Not their repair",
     "away": "Not clocked in"
@@ -892,7 +897,12 @@
     "lost": "This phone is already marked lost.",
     "closedDownPayment": "This servisan is closed. Give the customer money back through Kas.",
     "claimNoFollowUp": "A warranty claim is not followed up.",
-    "followUpAlreadySent": "The customer was already contacted about this."
+    "followUpAlreadySent": "The customer was already contacted about this.",
+    "bookingNotFound": "This booking is not at this store.",
+    "bookingPast": "That hour has passed. Pick another.",
+    "bookingTooFar": "A booking can be at most 90 days ahead.",
+    "bookingCancelled": "This booking was cancelled. Make a new one.",
+    "bookingArrived": "The customer came and the phone was taken in."
   },
   "paper": {
     "title": "Slip paper",
@@ -1793,7 +1803,7 @@
     "title": "By technician",
     "late": "{count} late",
     "waiting": "{count} waited on",
-    "oldest": "oldest {days}\u00a0days",
+    "oldest": "oldest {days} days",
     "free": "No repairs in hand",
     "unassigned": "No technician yet",
     "empty": "This store has no technicians yet.",

@@ -20,6 +20,7 @@ import {
   REPORT_DRILLS,
   REPORTS,
   type MediaRef,
+  storeDayBounds,
   type ReportId,
   type ReportReq,
   type ReportRes,
@@ -1088,6 +1089,20 @@ function journey(world: ChainWorld): OpSpec[] {
     entityId: ticket,
     payload,
   });
+  const booking = {
+    customerName: 'Yohana Wenda',
+    customerPhone: '081234567890',
+    device: { brand: 'Samsung', model: 'A14' },
+    repairTypes: [{ item: 'screen', label: null }],
+    problem: 'LCD retak',
+    at: storeDayBounds(1_726_000_000_000).end + 10 * 3_600_000,
+  };
+  const onBooking = (n: number, type: string, payload: Record<string, unknown> = {}): OpSpec => ({
+    type,
+    entityType: 'repair_booking',
+    entityId: id(n),
+    payload,
+  });
   const document = {
     kind: 'repair.ticket',
     id: ticket,
@@ -1383,6 +1398,12 @@ function journey(world: ChainWorld): OpSpec[] {
     { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
     // The customer waits in the store while it is worked on.
     onTicket('repair.customer_waiting_set', { waiting: true }),
+    onBooking(0xb01, 'repair.booking_made', booking),
+    onBooking(0xb01, 'repair.booking_changed', { ...booking, problem: 'Layar pecah' }),
+    onBooking(0xb01, 'repair.booking_reminded'),
+    onBooking(0xb01, 'repair.booking_arrived', { ticketId: ticket }),
+    onBooking(0xb02, 'repair.booking_made', booking),
+    onBooking(0xb02, 'repair.booking_cancelled'),
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
     { ...onTicket('repair.marked_repaired', { note: '' }), schemaVersion: 2 },
     onTicket('repair.pickup_reminded', {}),

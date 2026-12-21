@@ -8,7 +8,7 @@
 import { sql, type Kysely } from 'kysely';
 import { afterEach, expect, test } from 'vitest';
 
-import type { SignedOperation } from '@bolusi/schemas';
+import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import {
   intake,
@@ -28,6 +28,7 @@ const TABLES = [
   'repair_quote_lines',
   'repair_ticket_photos',
   'repair_ticket_events',
+  'repair_bookings',
 ] as const;
 
 async function dump(h: RepairHarness): Promise<Record<string, unknown[]>> {
@@ -422,4 +423,35 @@ test('a phone closed as lost (HP hilang) stays lost when an earlier handover and
   expect(ticket.outcome).toBe('repaired');
   expect(ticket.returnedBy).toBeNull();
   await expectSameAsServer(ctx, [owner, front]);
+});
+
+test('a booking moved and cancelled on phones running behind keeps its new time and the cancel', async () => {
+  const ctx = await devices(481);
+  // The second device's clock is 17 minutes ahead: what the first does folds before the booking.
+  const { a: behind, b: ahead, server, sync } = ctx;
+  const at = storeDayBounds(ahead.now()).end + 10 * 3_600_000;
+  const details = {
+    customerName: 'Yohana Wenda',
+    customerPhone: '081234567890',
+    device: { brand: 'Samsung', model: 'Galaxy A14' },
+    repairTypes: [],
+    problem: 'LCD retak',
+  };
+  const { bookingId } = (await ahead.run('makeBooking', { ...details, at }, ahead.cashierId)) as {
+    bookingId: string;
+  };
+  await sync(ahead, behind);
+  await sync(ahead, server);
+  await behind.run(
+    'changeBooking',
+    { bookingId, ...details, at: at + 3_600_000 },
+    behind.cashierId,
+  );
+  await behind.run('cancelBooking', { bookingId }, behind.cashierId);
+  await sync(behind, server);
+
+  const booking = (await server.query('getBooking', { bookingId }, server.cashierId)).rows[0];
+  expect(booking).toMatchObject({ customerName: 'Yohana Wenda', at: at + 3_600_000 });
+  expect(booking.cancelledAt).not.toBeNull();
+  await expectSameAsServer(ctx, [behind, ahead]);
 });

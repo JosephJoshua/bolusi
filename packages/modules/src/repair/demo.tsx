@@ -538,6 +538,7 @@ function ticket(spec: {
     reminders: 0,
     remindedAt: null,
     waiting: spec.waiting ?? false,
+    bookedAt: null,
     // Every seeded ticket past "received" has had work started on it.
     workStarted: spec.outcome !== 'received' && (spec.extraPhotos ?? []).length > 0,
     devicePasscode: null,

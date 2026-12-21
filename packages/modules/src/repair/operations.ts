@@ -16,6 +16,11 @@ import {
   storeLateDaysChangedApplier,
   storeSkillsChangedApplier,
   customerWaitingSetApplier,
+  bookingArrivedApplier,
+  bookingCancelledApplier,
+  bookingChangedApplier,
+  bookingMadeApplier,
+  bookingRemindedApplier,
   priceRemovedApplier,
   priceSavedApplier,
   priceMarginSetApplier,
@@ -81,6 +86,7 @@ import {
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
+  REPAIR_BOOKING_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
   REPAIR_TICKET_ENTITY,
@@ -88,6 +94,7 @@ import {
   WORK_PHOTO_STAGES,
   WORK_PHOTOS_MAX,
 } from './constants.js';
+import { isBookingHour } from './booking-machine.js';
 import {
   INTAKE_OPTION_LISTS,
   MAX_LABEL,
@@ -112,6 +119,10 @@ import {
   markedRepairedRule,
   ownStoreSettingRule,
   customerWaitingSetRule,
+  bookingArrivedRule,
+  bookingChangedRule,
+  bookingMadeRule,
+  bookingStepRule,
   priceRemovedRule,
   priceSavedRule,
   pickupRemindedRule,
@@ -488,6 +499,28 @@ export type StoreSkillsChangedPayload = z.infer<typeof storeSkillsChangedPayload
 
 /** Whether the customer waits in the store for the phone. */
 export const customerWaitingSetPayload = z.object({ waiting: z.boolean() }).strict();
+
+/** Who comes, with which phone, for what, and when: `repair.booking_made` and its changes. */
+export const bookingDetailsPayload = z
+  .object({
+    customerName: zName,
+    customerPhone: z.string().max(40).nullable(),
+    device: zDevice.pick({ brand: true, model: true }).strict(),
+    /** The repairs asked for, as the store's list named them; none when it is not known yet. */
+    repairTypes: z
+      .array(zRecordedOption)
+      .max(MAX_TICKET_REPAIR_TYPES)
+      .refine((types) => new Set(types.map((type) => type.item)).size === types.length, {
+        message: 'a repair type is named twice',
+      }),
+    problem: z.string().trim().min(1).max(MAX_TEXT),
+    at: zMsEpoch.refine(isBookingHour, { message: 'not an hour bookings start at' }),
+  })
+  .strict();
+export type BookingDetailsPayload = z.infer<typeof bookingDetailsPayload>;
+
+/** The servisan a booking became. */
+export const bookingArrivedPayload = z.object({ ticketId: zUuid }).strict();
 
 /**
  * When this store reminds customers, replacing the previous settings: the days after a phone was
@@ -1308,6 +1341,56 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.bookingMade]: {
+    schemaVersion: 1,
+    payload: bookingDetailsPayload,
+    reversal: 'Reversed by repair.booking_cancelled.',
+    apply: bookingMadeApplier,
+    rule: bookingMadeRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_ENTITY,
+  },
+  [REPAIR_OP.bookingChanged]: {
+    schemaVersion: 1,
+    payload: bookingDetailsPayload,
+    reversal: 'Reversed by another repair.booking_changed with the previous details.',
+    apply: bookingChangedApplier,
+    rule: bookingChangedRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_ENTITY,
+  },
+  [REPAIR_OP.bookingCancelled]: {
+    schemaVersion: 1,
+    payload: emptyPayload,
+    reversal: 'Final: the customer is booked again with a new repair.booking_made.',
+    apply: bookingCancelledApplier,
+    rule: bookingStepRule('cancel'),
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_ENTITY,
+  },
+  [REPAIR_OP.bookingReminded]: {
+    schemaVersion: 1,
+    payload: emptyPayload,
+    reversal: 'A message sent is not taken back.',
+    apply: bookingRemindedApplier,
+    rule: bookingStepRule('remind'),
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_ENTITY,
+  },
+  [REPAIR_OP.bookingArrived]: {
+    schemaVersion: 1,
+    payload: bookingArrivedPayload,
+    reversal: 'Final: the servisan it opened is cancelled instead (repair.ticket_cancelled).',
+    apply: bookingArrivedApplier,
+    rule: bookingArrivedRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_ENTITY,
   },
   [REPAIR_OP.pickupReminded]: {
     schemaVersion: 1,

@@ -816,6 +816,9 @@ describe('at-rest column encryption — repair customer data', () => {
       passcode: 'PLAINTEXT-PASSCODE-pola Z 2580',
       note: 'PLAINTEXT-NOTE-tunggu LCD dari Jayapura',
       complaint: 'PLAINTEXT-COMPLAINT-layar retak kena air',
+      booked: 'PLAINTEXT-BOOKED-Ester Kogoya',
+      bookedPhone: 'PLAINTEXT-BOOKEDPHONE-081355667788',
+      problem: 'PLAINTEXT-PROBLEM-baterai cepat habis',
     };
     const base = {
       tenantId: '01920000-0000-7000-8000-0000000a0001',
@@ -897,6 +900,17 @@ describe('at-rest column encryption — repair customer data', () => {
       },
     });
     await apply('repair.work_paused', 'repair_ticket', ticketId, 4, { note: secret.note });
+    const bookingId = '01920000-0000-7000-8000-0000000c0004';
+    const booking = {
+      customerName: secret.booked,
+      customerPhone: secret.bookedPhone,
+      device: { brand: 'Samsung', model: 'A14' },
+      repairTypes: [],
+      problem: secret.problem,
+      at: 1_700_010_000_000,
+    };
+    await apply('repair.booking_made', 'repair_booking', bookingId, 5, booking);
+    await apply('repair.booking_changed', 'repair_booking', bookingId, 6, booking);
 
     const customer = await opened.db.db
       .selectFrom('repairCustomers')
