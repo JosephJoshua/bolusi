@@ -68,6 +68,8 @@ interface Kept {
   readonly cart: OrderCart;
   readonly delivery: OrderDelivery | null;
   readonly note: string;
+  /** The order last sent, until its answer comes: sent again unchanged, it goes under the same key. */
+  readonly sending?: { readonly key: string; readonly order: string } | undefined;
 }
 
 const EMPTY: Kept = { cart: {}, delivery: null, note: '' };
@@ -90,6 +92,10 @@ function readKept(code: string): Kept {
       cart,
       delivery: kept.delivery === 'pickup' || kept.delivery === 'delivery' ? kept.delivery : null,
       note: typeof kept.note === 'string' ? kept.note : '',
+      sending:
+        typeof kept.sending?.key === 'string' && typeof kept.sending.order === 'string'
+          ? kept.sending
+          : undefined,
     };
   } catch {
     return EMPTY;
@@ -106,6 +112,13 @@ function writeKept(code: string, kept: Kept): void {
   } catch {
     // A private window keeps no storage: the cart lives as long as the page.
   }
+}
+
+/** 128 random bits as hex, naming one order (PublicOrderRequest `key`). */
+function newOrderKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
 }
 
 export function OrderPage({
@@ -576,7 +589,10 @@ function Shop({
       say('success', tsales('sales.orderPage.agreed'));
     } else if (answer.kind === 'refused') {
       setPage(answer.page);
-      say('warning', tsales('sales.orderPage.refusal.decided'));
+      // Agreed already, by a tap whose answer never arrived.
+      const agreed = answer.page.quotes.find((one) => one.id === quoteId)?.step === 'agreed';
+      if (agreed) say('success', tsales('sales.orderPage.agreed'));
+      else say('warning', tsales('sales.orderPage.refusal.decided'));
     } else {
       say(
         'warning',
@@ -592,7 +608,11 @@ function Shop({
   const send = async () => {
     if (kept.delivery === null) return false;
     setBusy('send');
-    const answer = await sendOrder(code, orderRequest(cart, kept.delivery, kept.note), fetcher);
+    const request = orderRequest(cart, kept.delivery, kept.note);
+    const order = JSON.stringify(request);
+    const sending = kept.sending?.order === order ? kept.sending : { key: newOrderKey(), order };
+    setKept((now) => ({ ...now, sending }));
+    const answer = await sendOrder(code, { ...request, key: sending.key }, fetcher);
     setBusy(null);
     if (answer.kind === 'notFound') {
       onGone();

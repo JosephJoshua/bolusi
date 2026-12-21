@@ -207,10 +207,11 @@ export function withSyncResponse(
   for (const item of state.outbox) {
     const answer = sent.has(item.change.changeId) ? result.get(item.change.changeId) : undefined;
     if (answer === undefined) outbox.push(item);
-    // A refused reaction or step on a task (the message was deleted meanwhile) or mute (the
-    // person left the conversation) needs nobody's attention: it goes.
+    // A refused reaction or step on a task (the message was deleted meanwhile) or mute or read
+    // mark (the person left the conversation) needs nobody's attention: it goes.
     else if (
       answer.status === 'refused' &&
+      item.change.type !== 'read' &&
       item.change.type !== 'message.react' &&
       item.change.type !== 'message.ack' &&
       item.change.type !== 'task.set' &&

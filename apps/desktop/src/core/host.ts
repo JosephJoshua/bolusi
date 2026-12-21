@@ -384,6 +384,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   });
   const staffAdmin = createFetchStaffAdmin({
     baseUrl: deps.apiBaseUrl,
+    newId,
     deviceToken: loadDeviceToken,
     personSession,
     ...fetchOptions,
