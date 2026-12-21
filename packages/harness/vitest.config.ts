@@ -11,6 +11,7 @@ export default defineConfig({
     name: 'harness',
     environment: 'node',
     server: loadCompiledModules,
+    globalSetup: ['./src/vitest-setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}', 'scenarios/**/*.test.{ts,tsx}'],
     testTimeout: CHAOS_TIMEOUT,
     hookTimeout: CHAOS_TIMEOUT,

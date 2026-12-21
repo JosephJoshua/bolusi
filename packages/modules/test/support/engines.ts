@@ -15,7 +15,7 @@ import { CamelCasePlugin, Kysely, PGliteDialect, sql } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { createClientDialect, runClientMigrations, type DbDriver } from '@bolusi/db-client';
+import { createClientDialect, type DbDriver } from '@bolusi/db-client';
 import {
   createProjectionEngine,
   insertOpLogRow,
@@ -27,7 +27,7 @@ import {
 import { opRowOf } from '@bolusi/test-support';
 
 import { notesModule } from '../../src/notes/index.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMemoryDriver, openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
 // All ids are valid UUIDv7 hex (10-db §2 makes v7 the id format system-wide). This matters beyond
 // tidiness: the real server DDL types `id`/`tenant_id`/`store_id`/`media_id`/`created_by`/
@@ -237,8 +237,7 @@ export function notesProjectionEngine(
 
 /** Open one better-sqlite3 client engine (real 10-db §9 DDL) + a notes projection engine. */
 export async function openClientEngine(invalidation?: InvalidationBus): Promise<ClientEngine> {
-  const driver: DbDriver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver: DbDriver = await openMigratedDriver();
   const db = new Kysely<never>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

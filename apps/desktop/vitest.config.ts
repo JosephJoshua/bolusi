@@ -7,6 +7,7 @@ export default defineConfig({
     name: 'desktop',
     environment: 'jsdom',
     server: loadCompiledModules,
+    globalSetup: ['@bolusi/harness/vitest-setup'],
     include: ['test/**/*.test.{ts,tsx}'],
     setupFiles: ['./test/setup.ts'],
     // Most files render the whole window over the demo store: a file's first test pays for the

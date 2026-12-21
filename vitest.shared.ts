@@ -1,3 +1,13 @@
+import { availableParallelism } from 'node:os';
+
+import { MAX_PARALLEL_FILES } from './packages/db-server/src/testing/budget.js';
+
+/**
+ * How many test files run at once, in one pool for all the suites: every core, up to what the test
+ * Postgres has connections for. Its lane checks this number as it comes up.
+ */
+export const WORKERS = Math.min(availableParallelism(), MAX_PARALLEL_FILES);
+
 // Workspace packages a test uses in compiled form (`dist`), loaded by Node itself instead of being
 // transformed by Vite again for every run: loading them was more than half of the suites' work.
 //
