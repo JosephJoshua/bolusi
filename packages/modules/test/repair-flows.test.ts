@@ -9,8 +9,8 @@ import { mulberry32 } from '@bolusi/test-support';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { PAY_PERMISSION } from '../src/pay/constants.js';
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog, tn } from '../src/repair/i18n.js';
 import { openStepStale, ticketMove, ticketPageActions } from '../src/repair/ticket-view.js';
 

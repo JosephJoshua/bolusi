@@ -25,6 +25,7 @@ export {
 export {
   moduleTranslator,
   registerModuleCatalog,
+  type CatalogKey,
   type ModuleCatalogs,
   type ModuleCatalogTree,
 } from './i18n.js';

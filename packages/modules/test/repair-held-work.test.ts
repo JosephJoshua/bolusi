@@ -8,10 +8,10 @@ import { beforeAll, describe, expect, test } from 'vitest';
 
 import { formatMoney, initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
-import moneyEn from '../money/i18n/en.json' with { type: 'json' };
-import moneyId from '../money/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import moneyEn from '../src/money/i18n/en.json' with { type: 'json' };
+import moneyId from '../src/money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { heldKindOf, heldLine, heldSections, heldSummary } from '../src/repair/held-work.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';

@@ -5,8 +5,8 @@ import { beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
-import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
 import { readClaimReminders } from '../src/purchasing/claims/attention.js';
 import {
