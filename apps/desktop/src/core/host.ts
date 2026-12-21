@@ -240,7 +240,10 @@ export interface CoreHost {
   onState(listener: (state: CoreState) => void): () => void;
   /** Sync now (the PC woke up, or someone asked). */
   requestSync(): void;
-  /** Resolves once the sync running now, and the one it chains for a request made meanwhile, ends. */
+  /**
+   * Resolves once the sync running now, and the one it chains for a request made meanwhile, ends,
+   * and the signed-in person's store has pulled after it (a cycle only starts that pull).
+   */
   syncSettled(): Promise<void>;
   /**
    * Fires when a repair read may have changed (the live-query signal), naming the record when the
@@ -598,6 +601,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       active,
       users: snapshot.users,
       usersError: snapshot.usersError,
+      names: snapshot.names,
       pinRows,
       locked: snapshot.locked,
       lockReason: snapshot.lockReason,
@@ -1602,6 +1606,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'staff.clearWebLogin': (userId: string, memberId: string) =>
       staffFor(userId).webLogin.clear(memberId),
     'heldWork.list': (userId: string) => staffFor(userId).heldWork.list(),
+    'audit.read': (userId: string, query: Parameters<StaffControls['auditLog']>[0]) =>
+      staffFor(userId).auditLog(query),
     'heldWork.decide': (
       userId: string,
       group: Parameters<StaffControls['heldWork']['decide']>[0],
@@ -2019,6 +2025,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     requestSync: () => handlers['sync.requestManual'](),
     syncSettled: async () => {
       await sync?.settle();
+      await app?.person.sync();
     },
     stop,
     state: () => current,

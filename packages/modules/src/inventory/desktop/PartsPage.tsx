@@ -338,7 +338,7 @@ export function PartsPage({
           canManage ? (
             <Button
               label={ti('inventory.action.add')}
-              variant="primary"
+              variant="secondary"
               icon={Plus}
               onClick={() => setAdding(true)}
             />

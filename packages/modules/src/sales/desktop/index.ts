@@ -21,4 +21,5 @@ export { receiptPrinter } from '../receipt-printer.js';
 export { SalesHistoryPage, type SalesHistoryPageProps } from './SalesHistoryPage.js';
 export { QuotesPage, type QuotesPageProps } from './QuotesPage.js';
 export type { QuoteDetail } from '../quotes.js';
+export { useOrdersWaiting } from '../quote-list.js';
 export { saleCardHit, salesCardSources, salesSearchSources } from '../everywhere.js';

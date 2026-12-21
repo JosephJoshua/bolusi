@@ -973,10 +973,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // The lines to look at lead: nothing found first, then more than stock, said over the button.
     await expect(orderLines.first()).toContainText('kabel lightning');
     await expect(orderLines.nth(1)).toContainText('kurang dari pesanan');
-    await expect(page.getByTestId('sales.desk.sell.order.overStockNote')).toHaveText(
-      '1 baris melebihi stok, tetap dimasukkan.',
+    await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
+      '1 baris dilewati · 1 baris melebihi stok, tetap dimasukkan.',
     );
-    await expect(page.getByTestId('sales.desk.sell.order.apply')).toContainText('lewati 1 baris');
+    await expect(page.getByTestId('sales.desk.sell.order.apply')).not.toContainText('lewati');
     await check(`jual-order-read-${size}`);
     await orderLines
       .nth(1)
@@ -989,7 +989,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .filter({ hasText: 'Hitam' })
       .first()
       .click();
-    await expect(page.getByTestId('sales.desk.sell.order.overStockNote')).toHaveCount(0);
+    await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText('1 baris dilewati.');
     await page.getByTestId('sales.desk.sell.order.apply').click();
     await expect(page.getByTestId('sales.desk.sell.order')).toBeHidden();
     await check(`jual-order-filled-${size}`);
@@ -1416,7 +1416,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     const table = page.getByTestId('pay.attendance.desk.table');
     await expect(table.getByText('Sakit · Demam, ada surat dokter').first()).toBeVisible();
     await check(`attendance-away-${size}`);
-    await table.getByText('Tidak masuk', { exact: true }).first().click();
+    // Maria's own row: which other days read "Tidak masuk" depends on today's date.
+    await table
+      .getByRole('row')
+      .filter({ hasText: 'Maria' })
+      .getByText('Tidak masuk', { exact: true })
+      .first()
+      .click();
     await expect(page.getByTestId('pay.attendance.desk.day.recordLeave')).toBeVisible();
     await check(`attendance-missing-day-${size}`);
     await page.getByTestId('pay.attendance.desk.day.recordLeave').click();

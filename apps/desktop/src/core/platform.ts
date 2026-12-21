@@ -54,7 +54,8 @@ export interface CorePlatform {
   readonly files: FileStore;
   /** Delete the database and its side files, for an erase. */
   removeDatabase(): void;
-  readonly realtimeSocket: RealtimeSocketCtor;
+  /** The live-updates WebSocket; null where none can carry the device token (a browser uses SSE). */
+  readonly realtimeSocket: RealtimeSocketCtor | null;
   /** Null for a store's shared device (the counter PC). */
   readonly personal: PersonalDevicePolicy | null;
 }

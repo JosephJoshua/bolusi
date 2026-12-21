@@ -954,6 +954,8 @@ export function checkoutLine(sale: Sale): string | undefined {
     ]);
   }
   if (sale.total === null) return undefined;
+  // Paid in full by QR already: the total stands in the cart and the hint says it is paid.
+  if (sale.ready && sale.payment.paidByQr === sale.total) return undefined;
   const now = sale.total + sale.rounding - sale.bon.applied;
   const amount = formatMoney(now);
   const qrLine = sale.payment.lines.find((line) => line.key === sale.payment.nextQr);

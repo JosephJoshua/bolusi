@@ -11,6 +11,7 @@ import {
   type StaffRole,
 } from '@bolusi/core';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
+import { createDemoAuditLog } from '@bolusi/device/models/staff/audit-demo';
 import { createDemoHeldWork, createDemoStores } from '@bolusi/device/models/staff/demo';
 import { useRef, useState } from 'react';
 
@@ -115,6 +116,7 @@ export function heldWorkStaff(now: number): StaffControls {
     onDeleteRole: wait,
     unsyncedDevices: () => Promise.resolve([]),
     heldWork: createDemoHeldWork(now, wait),
+    auditLog: createDemoAuditLog(now, wait),
     webLogin: {
       read: () => Promise.resolve(null),
       set: () => Promise.resolve(),

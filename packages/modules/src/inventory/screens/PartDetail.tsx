@@ -3,6 +3,7 @@
  * and tags), and every movement here (counts, takes and put-backs, with who and for which
  * servisan). Owners count it, edit it, or take it off the list; the history stays either way.
  */
+import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import { recordPress, type RecordOpener } from '../../screen-kit/record-opener.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { formatDayTime, joinFactsWhole, t } from '@bolusi/i18n';
@@ -531,6 +532,7 @@ export function PartDetail({
           }
         />
 
+        <HistoryRow record={{ id: row.id, name: row.name }} testID={`${testID}.history`} />
         {canManage ? (
           <View style={styles.archive}>
             {row.archived ? (

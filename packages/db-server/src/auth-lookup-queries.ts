@@ -91,6 +91,21 @@ export function statusLinkQuery(code: string) {
   `;
 }
 
+/** Raw order-link row: the customer a reseller's order link code names, in one store. */
+export interface OrderLinkRow {
+  readonly tenantId: string;
+  readonly storeId: string;
+  readonly customerId: string;
+}
+
+/** Resolve a reseller's order link code to its customer and store. Cross-tenant, definer-gated. */
+export function orderLinkQuery(code: string) {
+  return sql<OrderLinkRow>`
+    SELECT tenant_id AS "tenantId", store_id AS "storeId", customer_id AS "customerId"
+      FROM public_find_order_link(${code})
+  `;
+}
+
 /** Raw unpaid-QR row: a QRIS charge the server should still check with Xendit. */
 export interface UnpaidQrisChargeRow {
   readonly tenantId: string;

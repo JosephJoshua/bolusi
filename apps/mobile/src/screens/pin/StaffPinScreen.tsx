@@ -49,6 +49,7 @@ import {
 import { StaffPinNewPin } from './StaffPinNewPin.js';
 import {
   staffListState,
+  staffPinActionKey,
   staffPinActions,
   staffPinBodyKey,
 } from '@bolusi/device/models/pin/staff-pin.model';
@@ -326,7 +327,7 @@ export function StaffPinScreen({
         bottomAction={
           primary === undefined ? undefined : (
             <Button
-              label={t(ACTION_LABEL[primary])}
+              label={t(staffPinActionKey(selected, primary))}
               onPress={() => run(primary)}
               busy={unlock.kind === 'submitting'}
               testID={`staff-pin-${primary}`}
@@ -368,7 +369,7 @@ export function StaffPinScreen({
           {secondary === undefined ? null : (
             <View style={styles.secondary}>
               <TextButton
-                label={t(ACTION_LABEL[secondary])}
+                label={t(staffPinActionKey(selected, secondary))}
                 onPress={() => run(secondary)}
                 // One change at a time: an unlock in flight must finish before a reset can start.
                 disabled={unlock.kind === 'submitting'}
@@ -441,11 +442,6 @@ export function StaffPinScreen({
     </Shell>
   );
 }
-
-const ACTION_LABEL = {
-  unlock: 'auth.pin.staff.unlock',
-  reset: 'auth.pin.staff.reset',
-} as const;
 
 /** The frame every step shares: a back arrow, no sync chip or avatar (a focused owner task). Never a
  *  scrolling AppShell: the list step is a `<List>`; the one step that scrolls is `StaffPinNewPin`. */

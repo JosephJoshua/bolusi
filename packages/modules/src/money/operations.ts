@@ -685,6 +685,9 @@ export function createMoneyOperations(
       rule: rules.cashCountedRule,
       permission: MONEY_PERMISSION.countCash,
       read: MONEY_PERMISSION.read,
+      audit: {
+        fields: [{ field: 'cashCount', after: 'counted', before: { key: 'expectedSeen' } }],
+      },
     },
     [MONEY_OP.cashAdjusted]: {
       // Settling a counted Selisih kas is the owner's decision, made visiting another store too.

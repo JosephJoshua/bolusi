@@ -24,7 +24,11 @@ import {
   resetPinReducer,
   type ResetPhase,
 } from '@bolusi/device/models/pin/reset-pin.model';
-import { staffListState, staffPinActions } from '@bolusi/device/models/pin/staff-pin.model';
+import {
+  staffListState,
+  staffPinActionKey,
+  staffPinActions,
+} from '@bolusi/device/models/pin/staff-pin.model';
 import { filterUsers, SWITCHER_SEARCH_MIN } from '@bolusi/device/models/switcher/model';
 import {
   Avatar,
@@ -226,7 +230,7 @@ export function StaffPinsPanel({
                 <div className="ml-auto flex shrink-0 items-center gap-2">
                   {actions.includes('reset') ? (
                     <Button
-                      label={t('auth.pin.staff.reset')}
+                      label={t(staffPinActionKey(user, 'reset'))}
                       variant={actions[0] === 'reset' ? 'secondary' : 'text'}
                       size="sm"
                       onClick={() => {

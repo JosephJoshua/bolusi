@@ -608,6 +608,8 @@ function CancelSaleStep({
 }): React.JSX.Element {
   const own = cancel.status === 'own';
   const waiting = cancel.status === 'waiting';
+  // Another's ask is this person's to answer first: nothing to press here meanwhile.
+  const held = waiting || cancel.status === 'answerFirst';
   const empty = cancel.reason.trim() === '';
   return (
     <FlowScreen
@@ -617,10 +619,10 @@ function CancelSaleStep({
       // The step is the confirm: one red press, as with a servisan's cancel. While an owner or
       // Manajer is asked, nothing more is pressed here.
       primaryLabel={
-        waiting ? undefined : own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')
+        held ? undefined : own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')
       }
       primaryVariant={own ? 'destructive' : 'primary'}
-      onPrimary={waiting ? undefined : () => cancel.run(onBack)}
+      onPrimary={held ? undefined : () => cancel.run(onBack)}
       primaryDisabled={empty}
       primaryHint={tsales('sales.cancel.reasonHint')}
       busy={cancel.runner.busy || cancel.withdraw.runner.busy}
@@ -666,13 +668,15 @@ function ReturnSaleStep({
   readonly testID: string;
 }): React.JSX.Element {
   const waiting = sale.status === 'waiting';
+  // Another's ask is this person's to answer first: the pieces can be picked, not asked for.
+  const held = waiting || sale.status === 'answerFirst';
   return (
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.return.title')}
       onBack={onBack}
-      primaryLabel={waiting ? undefined : returnActionLabel(sale)}
-      onPrimary={waiting ? undefined : () => sale.run(onBack)}
+      primaryLabel={held ? undefined : returnActionLabel(sale)}
+      onPrimary={held ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
       // Names only what is still missing: with a reason written, the pieces.
       primaryHint={returnHint(sale)}
@@ -1030,6 +1034,7 @@ function AskStatus({
   readonly note: string | null;
   readonly copy: {
     readonly waiting: string;
+    readonly answerFirst: string;
     readonly rejected: (note: string) => string;
     readonly rejectedNoNote: string;
   };
@@ -1061,6 +1066,13 @@ function AskStatus({
       </View>
     );
   }
+  if (status === 'answerFirst') {
+    return (
+      <View style={styles.banner}>
+        <Banner variant="warning" icon="clock" message={copy.answerFirst} testID={testID} />
+      </View>
+    );
+  }
   if (status !== 'rejected') return null;
   return (
     <View style={styles.banner}>
@@ -1086,6 +1098,7 @@ function CancelStatus({
       note={cancel.note}
       copy={{
         waiting: tsales('sales.cancel.waiting'),
+        answerFirst: tsales('sales.cancel.answerFirst'),
         rejected: (note) => tsales('sales.cancel.rejected', { note }),
         rejectedNoNote: tsales('sales.cancel.rejectedNoNote'),
       }}
@@ -1108,6 +1121,7 @@ function ReturnStatus({
       note={sale.note}
       copy={{
         waiting: tsales('sales.return.waiting'),
+        answerFirst: tsales('sales.return.answerFirst'),
         rejected: (note) => tsales('sales.return.rejected', { note }),
         rejectedNoNote: tsales('sales.return.rejectedNoNote'),
       }}
@@ -1149,10 +1163,11 @@ const styles = StyleSheet.create({
   },
   // At a large font an amount that no longer fits beside its label moves under it, to the right.
   backBy: { marginTop: space.sm, gap: space.xs },
+  backByCaption: { ...type.bodySm, color: color.textMuted },
   returnTotalRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
   returnPartLabel: { ...type.body, color: color.textMuted },
-  paketNote: { ...type.caption, color: color.textMuted },
+  paketNote: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   returnPartAmount: { ...type.body, color: color.textMuted, marginLeft: 'auto' },
   returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600', marginLeft: 'auto' },
   cancelled: {
@@ -1176,9 +1191,21 @@ function BackByList({
   readonly testID: string;
 }): React.JSX.Element | null {
   if (lines.length === 0) return null;
+  // One way back needs no amount: it is the whole sum just above.
+  const [only] = lines;
+  if (lines.length === 1 && only !== undefined) {
+    return (
+      // Right under the sum (the block's own small gap), as that sum's caption.
+      <View testID={testID}>
+        <Text style={styles.backByCaption} testID={`${testID}.${only.key}`}>
+          {tsales('sales.return.backByOne', { method: only.label })}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.backBy} testID={testID}>
-      <Text style={styles.returnPartLabel}>{tsales('sales.return.backBy')}</Text>
+      <Text style={styles.backByCaption}>{tsales('sales.return.backBy')}</Text>
       {lines.map((line) => (
         <View key={line.key} style={styles.returnTotalRow}>
           <Text style={styles.returnPartLabel}>{line.label}</Text>

@@ -15,6 +15,7 @@ import {
   Button,
   Chip,
   ChoiceList,
+  ConfirmDialog,
   Fact,
   FactGrid,
   IconButton,
@@ -33,9 +34,16 @@ import { CalendarClock, MessageCircle, SearchX, Users, Wrench, X } from 'lucide-
 import { useMemo, useState } from 'react';
 
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
-import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import {
+  ActionError,
+  QueryPanel,
+  TaskDialog,
+  type DiscardCopy,
+  HistoryButton,
+} from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { whatsAppUrl } from '../../shared/whatsapp.js';
+import { useOrderLinkForm, type OrderLinkForm } from '../order-link-form.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { listDownload } from '../../screen-kit/sheet.js';
@@ -301,7 +309,9 @@ export function CustomersPage({
         id: 'deposit',
         header: tsales('sales.customerList.col.deposit'),
         enableSorting: true,
-        meta: { track: '136px', align: 'end' },
+        // Folds last: beside an open customer the list keeps what is owed and when they last came,
+        // unless the list is narrowed to deposits, when the deposit is the point of every row.
+        meta: { track: '136px', align: 'end', ...(which === 'deposit' ? {} : { fold: 4 }) },
         cell: ({ row }) =>
           row.original.deposit === 0 ? null : (
             <span className="tabular">{formatMoney(row.original.deposit)}</span>
@@ -315,7 +325,7 @@ export function CustomersPage({
         cell: ({ row }) => <span className="tabular">{formatDay(row.original.lastAt)}</span>,
       },
     ],
-    [categories],
+    [categories, which],
   );
 
   return (
@@ -498,6 +508,8 @@ function CustomerPane({
   >('none');
   const deposits = depositAccess(useRepairRuntime().hasPermission);
   const { note, say } = useDoneNote<string>((text) => text);
+  const link = useOrderLinkForm(query.status === 'ready' ? query.data : null);
+  const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
   const pane = `${testId}.pane`;
 
   return (
@@ -522,56 +534,63 @@ function CustomerPane({
             />
           ) : (
             <>
-              <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
-                <div className="min-w-0 flex-1">
-                  <h2 className="break-words text-title font-bold text-text">{row.name}</h2>
-                  {row.phone === null ? null : (
-                    <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
-                  )}
-                  {/* Money they owe is taken below; otherwise the likeliest next step is selling,
-                      at the end of the line that says how long they have been a customer. */}
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                    <p className="text-small text-text-muted">
-                      {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
-                    </p>
-                    {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
-                      <Button
-                        variant="primary"
-                        className="ml-auto"
-                        label={tsales('sales.customerList.sell')}
-                        onClick={() =>
-                          onSell({
-                            id: row.id,
-                            name: row.name,
-                            phone: row.phone,
-                            categoryId: row.categoryId,
-                          })
-                        }
-                        data-testid={`${pane}.sell`}
-                      />
-                    ) : null}
+              <header className="border-b border-border px-6 pb-4 pt-4">
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="break-words text-title font-bold text-text">{row.name}</h2>
+                    {row.phone === null ? null : (
+                      <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
+                    )}
                   </div>
-                </div>
-                {edit.canEdit ? (
-                  <Button
-                    variant="text"
-                    label={tsales('sales.customerList.change')}
-                    aria-label={tsales('sales.customerList.edit')}
-                    onClick={() => {
-                      edit.start(row);
-                      say(null);
-                      setTask('edit');
-                    }}
-                    data-testid={`${pane}.edit`}
+                  {edit.canEdit ? (
+                    <Button
+                      variant="text"
+                      label={tsales('sales.customerList.change')}
+                      aria-label={tsales('sales.customerList.edit')}
+                      onClick={() => {
+                        edit.start(row);
+                        say(null);
+                        setTask('edit');
+                      }}
+                      data-testid={`${pane}.edit`}
+                    />
+                  ) : null}
+                  <HistoryButton
+                    record={{ id: row.id, name: row.name }}
+                    testId={`${pane}.history`}
                   />
-                ) : null}
-                <IconButton
-                  icon={X}
-                  label={t('core.action.close')}
-                  onClick={onClose}
-                  className="-mr-2"
-                  data-testid={`${pane}.close`}
-                />
+                  <IconButton
+                    icon={X}
+                    label={t('core.action.close')}
+                    onClick={onClose}
+                    className="-mr-2"
+                    data-testid={`${pane}.close`}
+                  />
+                </div>
+                {/* Money they owe is taken below; otherwise the likeliest next step is selling, at
+                    the end of the line that says how long they have been a customer, across the
+                    pane's whole width so it lines up with the pane's right edge. */}
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <p className="text-small text-text-muted">
+                    {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
+                  </p>
+                  {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
+                    <Button
+                      variant="primary"
+                      className="ml-auto"
+                      label={tsales('sales.customerList.sell')}
+                      onClick={() =>
+                        onSell({
+                          id: row.id,
+                          name: row.name,
+                          phone: row.phone,
+                          categoryId: row.categoryId,
+                        })
+                      }
+                      data-testid={`${pane}.sell`}
+                    />
+                  ) : null}
+                </div>
               </header>
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
@@ -675,7 +694,24 @@ function CustomerPane({
                         testId={`${pane}.deposit`}
                       />
                     ) : null}
+                    <OrderLinkFact
+                      link={link}
+                      onAsk={(ask) => {
+                        say(null);
+                        setLinkAsk(ask);
+                      }}
+                      onMake={() => {
+                        say(null);
+                        link.make(() => say(tsales('sales.orderLink.made')));
+                      }}
+                      onCopied={() => say(tsales('sales.orderLink.copied'))}
+                      testId={`${pane}.link`}
+                    />
                   </FactGrid>
+                  <ActionError
+                    errorCode={link.runner.errorCode}
+                    onDismiss={link.runner.clearError}
+                  />
                   {owedRows.length === 0 ? null : (
                     <Section
                       title={tsales('sales.customerList.owed')}
@@ -865,6 +901,29 @@ function CustomerPane({
                   }}
                 />
               ) : null}
+              <ConfirmDialog
+                open={linkAsk !== null}
+                title={tsales(
+                  linkAsk === 'off' ? 'sales.orderLink.offTitle' : 'sales.orderLink.replaceTitle',
+                )}
+                message={tsales(
+                  linkAsk === 'off' ? 'sales.orderLink.offHint' : 'sales.orderLink.replaceHint',
+                )}
+                confirmLabel={tsales(
+                  linkAsk === 'off' ? 'sales.orderLink.off' : 'sales.orderLink.replace',
+                )}
+                cancelLabel={t('core.action.back')}
+                closeLabel={t('core.action.close')}
+                destructive
+                onConfirm={() => {
+                  const ask = linkAsk;
+                  setLinkAsk(null);
+                  if (ask === 'off') link.turnOff(() => say(tsales('sales.orderLink.turnedOff')));
+                  else link.make(() => say(tsales('sales.orderLink.replaced')));
+                }}
+                onCancel={() => setLinkAsk(null)}
+                testId={`${pane}.link.confirm`}
+              />
               {task === 'bon' ? (
                 <BonDialog
                   row={row}
@@ -882,6 +941,105 @@ function CustomerPane({
         }
       </QueryPanel>
     </section>
+  );
+}
+
+/**
+ * "Link pesanan": whether they can order from their own phone, sending or copying it, and for owner
+ * or Manajer making, replacing or turning it off. Hidden from someone who could only see "none".
+ */
+function OrderLinkFact({
+  link,
+  onAsk,
+  onMake,
+  onCopied,
+  testId: id,
+}: {
+  readonly link: OrderLinkForm;
+  readonly onAsk: (ask: 'replace' | 'off') => void;
+  readonly onMake: () => void;
+  readonly onCopied: () => void;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (link.state !== 'on' && !link.canManage) return null;
+  const message = link.message;
+  const url = link.url;
+  return (
+    <Fact
+      label={tsales('sales.orderLink.title')}
+      value={
+        <>
+          {tsales(
+            link.state === 'on'
+              ? 'sales.orderLink.on'
+              : link.state === 'off'
+                ? 'sales.orderLink.none'
+                : 'sales.orderLink.needsPhone',
+          )}
+          {url === null ? null : (
+            <span
+              className="mt-1 block break-all text-small text-text-muted"
+              data-testid={`${id}.url`}
+            >
+              {url}
+            </span>
+          )}
+          {link.state === 'on' && link.canManage ? (
+            <span className="mt-1 flex flex-wrap gap-x-4">
+              <Button
+                variant="text"
+                edge="start"
+                label={tsales('sales.orderLink.replace')}
+                onClick={() => onAsk('replace')}
+                data-testid={`${id}.replace`}
+              />
+              <Button
+                variant="dangerText"
+                label={tsales('sales.orderLink.off')}
+                onClick={() => onAsk('off')}
+                data-testid={`${id}.off`}
+              />
+            </span>
+          ) : null}
+        </>
+      }
+      action={
+        link.state === 'off' ? (
+          <Button
+            variant="text"
+            label={tsales('sales.orderLink.make')}
+            onClick={onMake}
+            busy={link.runner.busy}
+            data-testid={`${id}.make`}
+          />
+        ) : link.state === 'on' ? (
+          <span className="flex flex-wrap justify-end gap-x-3">
+            {url === null ? null : (
+              <Button
+                variant="text"
+                label={tsales('sales.orderLink.copy')}
+                onClick={() => {
+                  void navigator.clipboard.writeText(url).then(onCopied, () => undefined);
+                }}
+                data-testid={`${id}.copy`}
+              />
+            )}
+            {message === null || message.number === null ? null : (
+              <Button
+                variant="text"
+                label={tsales('sales.orderLink.send')}
+                onClick={() =>
+                  window.open(whatsAppUrl(message.number!, message.text), '_blank', 'noopener')
+                }
+                data-testid={`${id}.send`}
+              />
+            )}
+          </span>
+        ) : undefined
+      }
+      wide
+      testId={id}
+    />
   );
 }
 

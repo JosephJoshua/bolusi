@@ -10,7 +10,7 @@ import { formatMoney } from '@bolusi/i18n';
 
 import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { standingAsk } from '../approvals/standing.js';
+import { answerableAsk, standingAsk } from '../approvals/standing.js';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
@@ -33,7 +33,9 @@ import { saleAllows, saleStage } from './machine.js';
  * Where a return stands for this person: nothing left or not theirs; theirs to take; to ask; asked
  * and waiting; turned down.
  */
-export type SaleReturnStatus = 'unavailable' | 'own' | 'ask' | 'waiting' | 'rejected';
+/** `answerFirst`: it would be asked, but another's ask for it waits for this person's answer. */
+export type SaleReturnStatus =
+  'unavailable' | 'own' | 'ask' | 'waiting' | 'rejected' | 'answerFirst';
 
 /** One item of the sale as the return picks it. */
 export interface ReturnPickLine {
@@ -123,18 +125,15 @@ export function returnTotals(amount: number, owed: number): readonly ReturnTotal
   ];
 }
 
-/** The return's button: what it does, and the money it gives back with it. */
-export function returnActionLabel(
-  sale: Pick<SaleReturn, 'status' | 'backBy'>,
-  /** False where the amount stands beside the button already (the PC footer). */
-  withAmount = true,
-): string {
+/**
+ * The return's button: what it does. The money it gives back stands next to it already (the
+ * PC footer, the phone's total over the dock), so the label stays one line at a large font.
+ */
+export function returnActionLabel(sale: Pick<SaleReturn, 'status' | 'backBy'>): string {
   if (sale.status !== 'own') return tsales('sales.return.ask');
-  const now = sale.backBy.filter((line) => line.now).reduce((sum, line) => sum + line.amount, 0);
-  if (now === 0) return tsales('sales.return.action');
-  return withAmount
-    ? tsales('sales.return.actionMoney', { amount: formatMoney(now) })
-    : tsales('sales.return.actionGive');
+  return sale.backBy.some((line) => line.now && line.amount > 0)
+    ? tsales('sales.return.actionGive')
+    : tsales('sales.return.action');
 }
 
 /** What an own return says before it takes the pieces back and gives the money. */
@@ -224,6 +223,8 @@ export function saleReturnStatus(
     readonly lateAllowed: boolean;
   },
   request: Pick<ApprovalRow, 'status'> | null,
+  /** Another's return ask waits that this person may answer (approvals/standing.ts). */
+  answerable = false,
 ): SaleReturnStatus {
   if (
     !saleAllows(saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }), 'return')
@@ -235,6 +236,7 @@ export function saleReturnStatus(
   if (own.holds && (!own.late || own.lateAllowed) && !asksApproval(own.holds, own.limit, amount)) {
     return 'own';
   }
+  if (answerable) return 'answerFirst';
   if (request?.status === 'rejected') return 'rejected';
   return 'ask';
 }
@@ -385,6 +387,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
           weighed.status === 'ready' ? weighed.data : amount,
           { holds, limit, sells, late, lateAllowed },
           request,
+          answerableAsk(asks, SALES_APPROVAL_KIND.return, money.limitOf) !== null,
         );
   const ready =
     chosen.length > 0 &&

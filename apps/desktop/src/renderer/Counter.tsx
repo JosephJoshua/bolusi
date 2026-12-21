@@ -22,6 +22,7 @@ import {
   CustomersPage,
   QuotesPage,
   receiptPrinter,
+  useOrdersWaiting,
   SalePage,
   SalesHistoryPage,
   SalesRuntimeProvider,
@@ -40,6 +41,7 @@ import {
   opensOwnPay,
   tpay,
 } from '@bolusi/modules/pay/desktop';
+import { AuditPage } from '@bolusi/modules/audit/desktop';
 import {
   keptIntakeDraft,
   placeMap,
@@ -77,9 +79,11 @@ import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
 import {
   changeView,
   NO_STORE_VISITS,
+  RecordHistoryProvider,
   TableViewProvider,
   useStoreSwitch,
   useTableView,
+  type HistoryRecord,
   type PlaceOpen,
   type SearchHit,
   type StoreVisits,
@@ -157,6 +161,7 @@ import {
   LayoutDashboard,
   MessagesSquare,
   ChartColumn,
+  FileClock,
 } from 'lucide-react';
 import {
   useCallback,
@@ -256,6 +261,9 @@ type Page =
   | { readonly kind: 'attendance' }
   // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
   | { readonly kind: 'team' }
+  // Tim's Riwayat perubahan: who changed what and when, read live from the server; opened from a
+  // record, that record's lines, with the page it came from to go back to.
+  | { readonly kind: 'audit'; readonly record?: HistoryRecord; readonly back?: Page }
   | { readonly kind: 'settings'; readonly section?: 'computer' | 'devices' | StoreBasicSetting }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
@@ -467,6 +475,7 @@ function CounterPages({
     visiting,
     overview: overview !== undefined,
     managesStaff: managesStaff(settings),
+    readsAudit: settings?.staff !== undefined,
     chat: chat !== undefined,
   });
   // Photos in chat ride the same camera, file picker and checked download as every other photo.
@@ -581,6 +590,8 @@ function CounterPages({
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
   // Parts, for whoever may read the list; their filter is still there when they come back.
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
+  // Orders from customers' links and quotes they agreed to, waiting in Pesanan.
+  const ordersWaiting = useOrdersWaiting(sales, Date.now);
   // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const saleReceipts = useMemo(() => receiptPrinter(repair), [repair]);
@@ -635,6 +646,11 @@ function CounterPages({
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
   const showsPay = shows(placesShown, 'team', 'pay');
   const showsStaff = shows(placesShown, 'team', 'staff');
+  const showsAudit = shows(placesShown, 'team', 'audit');
+  // A record's own "Riwayat perubahan" opens the log narrowed to it, and back returns to it.
+  const openHistory = showsAudit
+    ? (record: HistoryRecord) => go({ kind: 'audit', record, back: page })
+    : null;
   const teamTrail = [{ key: 'team', label: t('core.nav.team') }];
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
@@ -656,7 +672,9 @@ function CounterPages({
   const [settingsVisit, setSettingsVisit] = useState(0);
   const go = (next: Page): void => {
     // Settings opened at a section (the printer reminder) goes there even from Settings.
-    const toSection = next.kind === 'settings' && next.section !== undefined;
+    const toSection =
+      (next.kind === 'settings' && next.section !== undefined) ||
+      (next.kind === 'audit' && page.kind === 'audit' && next.record !== page.record);
     if (next.kind !== page.kind || toSection) {
       leave(() => {
         if (toSection) setSettingsVisit((n) => n + 1);
@@ -684,6 +702,12 @@ function CounterPages({
             icon: FileText,
             active: page.kind === 'quotes',
             onSelect: () => go({ kind: 'quotes' }),
+            ...(ordersWaiting > 0
+              ? {
+                  count: ordersWaiting,
+                  countLabel: tsales('sales.sell.ordersWaiting', { count: ordersWaiting }),
+                }
+              : {}),
           },
         ]
       : []),
@@ -748,6 +772,17 @@ function CounterPages({
             icon: Users,
             active: page.kind === 'team',
             onSelect: () => go({ kind: 'team' }),
+          },
+        ]
+      : []),
+    ...(showsAudit
+      ? [
+          {
+            key: 'audit',
+            label: t('auth.audit.title'),
+            icon: FileClock,
+            active: page.kind === 'audit',
+            onSelect: () => go({ kind: 'audit' }),
           },
         ]
       : []),
@@ -1254,6 +1289,7 @@ function CounterPages({
                           (page.kind === 'pay' && !showsPay) ||
                           (page.kind === 'attendance' && !showsAttendance) ||
                           (page.kind === 'team' && !showsStaff) ||
+                          (page.kind === 'audit' && !showsAudit) ||
                           (page.kind === 'parts' && !showsParts) ||
                           (page.kind === 'purchasing' && !showsPurchasing) ||
                           (page.kind === 'transfers' && !showsTransfers) ||
@@ -1682,6 +1718,15 @@ function CounterPages({
         <PayRuntimeProvider runtime={pay}>
           <AttendancePage now={Date.now} trail={teamTrail} />
         </PayRuntimeProvider>
+      ) : page.kind === 'audit' && showsAudit && settings?.staff !== undefined ? (
+        <AuditPage
+          key={page.record?.id ?? 'all'}
+          read={settings.staff.auditLog}
+          now={Date.now}
+          trail={page.record === undefined ? teamTrail : undefined}
+          record={page.record}
+          onBack={page.back === undefined ? undefined : () => go(page.back!)}
+        />
       ) : page.kind === 'team' && showsStaff && settings !== undefined ? (
         <SettingsPage
           scope="staff"
@@ -1786,13 +1831,15 @@ function CounterPages({
   );
   return (
     <MoneyRuntimeProvider runtime={money}>
-      <ToastHost
-        key={person.userId}
-        place={toastPlace(page, selectedTicketId)}
-        collapsed={collapsed}
-      >
-        {shell}
-      </ToastHost>
+      <RecordHistoryProvider open={openHistory}>
+        <ToastHost
+          key={person.userId}
+          place={toastPlace(page, selectedTicketId)}
+          collapsed={collapsed}
+        >
+          {shell}
+        </ToastHost>
+      </RecordHistoryProvider>
     </MoneyRuntimeProvider>
   );
 }

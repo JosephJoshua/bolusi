@@ -42,3 +42,58 @@ export function saleStepRefusal(
 export function saleAllows(stage: SaleStage, step: SaleStep): boolean {
   return saleStepRefusal(stage, step) === null;
 }
+
+// ── penawaran ────────────────────────────────────────────────────────────────────────────────
+//
+// A quote waits for the buyer (open), may be said yes to from their link (agreed), and ends sold,
+// past its last day (expired) or withdrawn (cancelled). The cancel and agree rules and the screens
+// that offer "Batalkan penawaran" read the same table.
+
+/**
+ * What became of a quote: still waiting for the buyer, said yes to from their link, made into a
+ * sale, past its last day, or withdrawn.
+ */
+export type QuoteStatus = 'open' | 'agreed' | 'sold' | 'expired' | 'cancelled';
+
+/** A sale made from it counts first: what the buyer took is what matters. */
+export function quoteStatus(
+  quote: {
+    readonly validUntil: number;
+    readonly agreedAt: number | null;
+    readonly cancelledAt: number | null;
+    readonly saleNumber: string | null;
+  },
+  now: number,
+): QuoteStatus {
+  if (quote.saleNumber !== null) return 'sold';
+  if (quote.cancelledAt !== null) return 'cancelled';
+  if (now > quote.validUntil) return 'expired';
+  return quote.agreedAt !== null ? 'agreed' : 'open';
+}
+
+/** Still waiting for the buyer or agreed to: it may be sold from or withdrawn. */
+export function quoteLive(status: QuoteStatus): boolean {
+  return status === 'open' || status === 'agreed';
+}
+
+/** The steps a quote's status decides. */
+export type QuoteStep = 'cancel' | 'agree';
+
+/** Why a quote cannot take `step`; null when it can. */
+export function quoteStepRefusal(
+  step: QuoteStep,
+  quote: { readonly status: QuoteStatus; readonly origin: 'store' | 'link' },
+): 'quoteCancelled' | 'quoteClosed' | 'quoteNotAgreeable' | null {
+  if (step === 'agree') {
+    return quote.status === 'open' && quote.origin === 'store' ? null : 'quoteNotAgreeable';
+  }
+  if (quoteLive(quote.status)) return null;
+  return quote.status === 'cancelled' ? 'quoteCancelled' : 'quoteClosed';
+}
+
+export function quoteAllows(
+  step: QuoteStep,
+  quote: { readonly status: QuoteStatus; readonly origin: 'store' | 'link' },
+): boolean {
+  return quoteStepRefusal(step, quote) === null;
+}

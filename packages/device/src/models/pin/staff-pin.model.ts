@@ -55,3 +55,12 @@ export function staffPinBodyKey(
     ? 'auth.pin.staff.lockedBody'
     : null;
 }
+
+/** A person with no PIN yet gets one made ("Buat PIN"); a PIN that exists is replaced ("Buat PIN baru"). */
+export function staffPinActionKey(
+  user: PinTargetUser,
+  action: StaffPinAction,
+): 'auth.pin.staff.unlock' | 'auth.pin.staff.reset' | 'auth.staff.makePinNow' {
+  if (action === 'unlock') return 'auth.pin.staff.unlock';
+  return user.needsFirstPin === true ? 'auth.staff.makePinNow' : 'auth.pin.staff.reset';
+}
