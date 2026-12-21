@@ -67,7 +67,6 @@ if [ -e "$RESTORED_MARK" ]; then
   echo "== marking the log as restored"
   psql_value "SELECT record_log_restore($(date -u +%s%3N))" > /dev/null
   rm "$RESTORED_MARK"
-  restored=1
 fi
 
 # The server's own login (bolusi_app exists once the first migration ran): a password is set and
@@ -87,7 +86,7 @@ for _ in $(seq 1 60); do
     echo "deployed $(as_app git log -1 --format='%h %s')"
     if [ ! -e "$PGBACKREST_CONF" ]; then
       echo "warning: $ETC_DIR/backup.env names no bucket, so nothing is backed up yet" >&2
-    elif [ -n "${restored:-}" ] || ! has_history; then
+    elif ! has_history; then
       echo "== first copy for the minute-by-minute history"
       systemctl start bolusi-backup.service
     fi
