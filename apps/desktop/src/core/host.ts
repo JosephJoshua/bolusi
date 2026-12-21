@@ -240,7 +240,10 @@ export interface CoreHost {
   onState(listener: (state: CoreState) => void): () => void;
   /** Sync now (the PC woke up, or someone asked). */
   requestSync(): void;
-  /** Resolves once the sync running now, and the one it chains for a request made meanwhile, ends. */
+  /**
+   * Resolves once the sync running now, and the one it chains for a request made meanwhile, ends,
+   * and the signed-in person's store has pulled after it (a cycle only starts that pull).
+   */
   syncSettled(): Promise<void>;
   /**
    * Fires when a repair read may have changed (the live-query signal), naming the record when the
@@ -2022,6 +2025,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     requestSync: () => handlers['sync.requestManual'](),
     syncSettled: async () => {
       await sync?.settle();
+      await app?.person.sync();
     },
     stop,
     state: () => current,
