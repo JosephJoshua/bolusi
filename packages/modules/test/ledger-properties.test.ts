@@ -396,6 +396,29 @@ describe('average cost', () => {
     );
   });
 
+  test('a part bought at Rp 0 with the stock below zero is worth 0, not -0', () => {
+    // The property above found it once: -4 pieces x Rp 0 is -0, and -0 is not 0.
+    const base = { place: 'stock' as const, fromPlace: null, counted: null, useId: null };
+    const fold = foldCost(
+      [
+        { ...base, id: 'a', at: 1, kind: 'taken', qty: -5, unitCost: null, useKind: null },
+        {
+          ...base,
+          id: 'b',
+          at: 2,
+          kind: 'received',
+          qty: 1,
+          unitCost: 0,
+          useKind: 'purchase_receipt',
+        },
+      ],
+      OWN_ITEM,
+    );
+    expect(Object.is(fold.value, 0)).toBe(true);
+    expect(Object.is(fold.moved.get('b'), 0)).toBe(true);
+    expect(Object.is(fold.worth.get('b'), 0)).toBe(true);
+  });
+
   test('stays a whole rupiah between the cheapest and dearest price paid', () => {
     fc.assert(
       fc.property(movements, (list) => {
