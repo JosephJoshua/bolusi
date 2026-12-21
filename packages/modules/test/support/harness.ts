@@ -5,12 +5,7 @@
 // denial op — every step between is production code (T-7).
 import { CamelCasePlugin, Kysely, sql } from 'kysely';
 
-import {
-  createClientDialect,
-  runClientMigrations,
-  type ClientDatabase,
-  type DbDriver,
-} from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
 import type { SignedOperation } from '@bolusi/schemas';
 import { mulberry32, noblePort, randomBytes as prngBytes, opRowOf } from '@bolusi/test-support';
 
@@ -35,7 +30,7 @@ import {
 } from '@bolusi/core';
 
 import { notesModule } from '../../src/notes/index.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
 /** The op store over the REAL driver: one driver-level transaction per command, shared with the
  *  Kysely handle the projection engine writes through — what makes append+project atomic (04 §5.1).
@@ -118,8 +113,7 @@ export interface Harness {
  * is enrolled first (05 §9.5) so commands can chain.
  */
 export async function openHarness(seed: number): Promise<Harness> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

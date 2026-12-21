@@ -7,12 +7,7 @@
 import { CamelCasePlugin, Kysely, sql } from 'kysely';
 import { beforeEach, afterEach, describe, expect, test } from 'vitest';
 
-import {
-  createClientDialect,
-  runClientMigrations,
-  type ClientDatabase,
-  type DbDriver,
-} from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
 
 import {
   assemblePermissionRegistry,
@@ -22,7 +17,7 @@ import {
   STORE_ID_META_KEY,
   TENANT_ID_META_KEY,
 } from '../../src/index.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 import {
   MAIN_OWNER_IDS,
   ROLE_MAIN_OWNER,
@@ -103,8 +98,7 @@ async function writeBundle(): Promise<void> {
 }
 
 beforeEach(async () => {
-  driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  driver = await openMigratedDriver();
   db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],
