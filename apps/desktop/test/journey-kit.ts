@@ -213,7 +213,16 @@ export async function waitForPeople(device: Device): Promise<void> {
 }
 
 export async function signIn(device: Device, userId: string, pin: string): Promise<void> {
-  const outcome = await device.call('session.submitPin', userId, pin);
+  // A PIN set on another device a moment ago may still be on its way to the server.
+  const outcome = await until(
+    async () => {
+      const answer = await device.call<{ kind: string }>('session.submitPin', userId, pin);
+      if (answer.kind === 'needs_first_pin') await settle(device);
+      return answer;
+    },
+    (answer) => answer.kind !== 'needs_first_pin',
+    `the PIN of ${userId} to reach ${device.name}`,
+  );
   expect(outcome).toMatchObject({ kind: 'opened' });
   await until(
     async () => (await device.state()).session,
