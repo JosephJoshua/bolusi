@@ -65,6 +65,35 @@ test('LAST_ADMIN_PROTECTED: deactivating the sole active tenant admin → 409, t
   expect(((await second.json()) as { status: string }).status).toBe('deactivated');
 });
 
+test('LAST_ADMIN_PROTECTED: two main owners deactivating each other at once leave one', async () => {
+  const { tenantId, ownerId } = await tenant();
+  const other = await seedUser(h, {
+    tenantId,
+    name: 'Second',
+    storeIds: [],
+    roleKeys: ['main_owner'],
+  });
+  const deactivate = async (actor: string, target: string) => {
+    const control = await seedControlSession(h, { tenantId, userId: actor });
+    return () =>
+      h.app.request(`http://srv.test/v1/users/${target}/deactivate`, {
+        method: 'POST',
+        headers: bearer(control),
+      });
+  };
+  const requests = [await deactivate(ownerId, other), await deactivate(other, ownerId)];
+
+  await Promise.all(requests.map((send) => send()));
+
+  const active = await h.idb.db
+    .selectFrom('users')
+    .select('id')
+    .where('id', 'in', [ownerId, other])
+    .where('status', '=', 'active')
+    .execute();
+  expect(active).toHaveLength(1);
+});
+
 test('create: password requires loginIdentifier (422); globally-unique login collision (409); scope must cover storeIds (403) (I-9: loginIdentifier is globally unique across tenants, enforced server-side at creation)', async () => {
   const { tenantId, s1, ownerId } = await tenant();
   const control = await seedControlSession(h, { tenantId, userId: ownerId });
