@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "defineModule manifests (04-module-contract). Split exports: ./notes = platform-free manifest, ./notes/screens = RN (08 \u00a73.2)",
+  "description": "defineModule manifests (04-module-contract). Split exports: ./notes = platform-free manifest, ./notes/screens = RN (08 §3.2)",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -92,6 +92,10 @@
     "./sales/desktop": {
       "types": "./dist/sales/desktop/index.d.ts",
       "default": "./dist/sales/desktop/index.js"
+    },
+    "./sales/order-page-view": {
+      "types": "./dist/sales/order-page-view.d.ts",
+      "default": "./dist/sales/order-page-view.js"
     },
     "./purchasing": {
       "types": "./dist/purchasing/index.d.ts",

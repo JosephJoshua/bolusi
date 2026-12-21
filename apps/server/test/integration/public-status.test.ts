@@ -79,6 +79,7 @@ const directory: AuthDirectory = {
   findLoginCredential: () => Promise.reject(new Error('no tokens in this suite')),
   findUnpaidQrisCharges: () => Promise.resolve([]),
   findEveningTenants: () => Promise.resolve([]),
+  findOrderLink: () => Promise.resolve(undefined),
   async findStatusLink(code) {
     const { rows } = await sql<{
       tenantId: string;

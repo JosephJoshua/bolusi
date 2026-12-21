@@ -621,6 +621,14 @@ export async function stockHere<DB>(
   return new Map(rows.map((row) => [row.itemId, Number(row.onHand)]));
 }
 
+/** This store's stock of every item it ever held, for a reseller's order page (sales/order-page.ts). */
+export async function stockAllHere<DB>(
+  qctx: QueryContext<DB>,
+): Promise<ReadonlyMap<string, number>> {
+  const rows = await stockByPart(qctx as unknown as Qctx, 'stock').execute();
+  return new Map(rows.map((row) => [row.itemId, Number(row.onHand)]));
+}
+
 /** This store's usable stock and Rusak of each of `itemIds` now, for another module's screen. */
 export async function heldHere<DB>(
   qctx: QueryContext<DB>,

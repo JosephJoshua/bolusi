@@ -23,14 +23,16 @@ export const consoleAccessLogSink: AccessLogSink = (record) => {
 };
 
 /**
- * Paths that carry a credential, never logged: a phone handoff's pairing key, and a customer's
- * status link code (its page and its data).
+ * Paths that carry a credential, never logged: a phone handoff's pairing key, a customer's status
+ * link code and a reseller's order link code (their pages and their data).
  */
 const loggedPath = (path: string): string =>
   path
     .replace(/^\/h\/[^/]+/, '/h/:key')
     .replace(/^\/c\/[^/]+/i, '/c/:code')
-    .replace(/^\/v1\/public\/status\/[^/]+/i, '/v1/public/status/:code');
+    .replace(/^\/p\/[^/]+/i, '/p/:code')
+    .replace(/^\/v1\/public\/status\/[^/]+/i, '/v1/public/status/:code')
+    .replace(/^\/v1\/public\/order\/[^/]+/i, '/v1/public/order/:code');
 
 export function accessLog(options: { sink: AccessLogSink }): MiddlewareHandler<AppEnv> {
   return async (c, next) => {

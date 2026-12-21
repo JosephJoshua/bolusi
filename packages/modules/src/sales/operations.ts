@@ -25,6 +25,9 @@ import {
   openingBonVoidedApplier,
   quoteWrittenApplier,
   quoteCancelledApplier,
+  quoteOrderedApplier,
+  quoteAgreedApplier,
+  orderLinkSetApplier,
   priceCategoriesSetApplier,
   pricesSetApplier,
   storePricesSetApplier,
@@ -61,6 +64,8 @@ import {
   MAX_ORDER_WORDS,
   MAX_QUOTE_NOTE,
   SALES_QUOTE_ENTITY,
+  SALES_ORDER_LINK_ENTITY,
+  ORDER_DELIVERIES,
 } from './constants.js';
 import {
   checkoutOpenedRule,
@@ -87,6 +92,9 @@ import {
   paketSetRule,
   quoteWrittenRule,
   quoteCancelledRule,
+  quoteOrderedRule,
+  quoteAgreedRule,
+  orderLinkSetRule,
 } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 import { paketDeclaration, zSalePakets } from './paket.js';
@@ -292,6 +300,51 @@ export const quoteCancelledPayload = z
   .object({ reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON) })
   .strict();
 export type QuoteCancelledPayload = z.infer<typeof quoteCancelledPayload>;
+
+/**
+ * A reseller's order from their link, written by the server: their goods at their category's
+ * prices then, with no discount or paket, held for the store to confirm until `validUntil`.
+ */
+export const quoteOrderedPayload = z
+  .object({
+    quoteNumber: z.string().min(1).max(30),
+    customerId: zUuid,
+    categoryId: zUuid,
+    lines: zPricedLines,
+    total: z.number().int().min(1),
+    validUntil: zMsEpoch,
+    delivery: z.enum(ORDER_DELIVERIES),
+    /** The reseller's note to the store. */
+    note: z.string().trim().max(MAX_QUOTE_NOTE).nullable(),
+  })
+  .strict();
+export type QuoteOrderedPayload = z.infer<typeof quoteOrderedPayload>;
+
+/** "Setuju": the buyer agreed to the store's quote from their link. */
+export const quoteAgreedPayload = z.object({}).strict();
+
+/**
+ * "Link pesanan" made or replaced (a new nonce and its code), or turned off (both null). The code
+ * is a hash of the nonce and where the link lives (order-link.ts); the rule checks one against
+ * the other.
+ */
+export const orderLinkSetPayload = z
+  .object({
+    nonce: z
+      .string()
+      .regex(/^[0-9a-f]{32}$/)
+      .nullable(),
+    code: z
+      .string()
+      .regex(/^[0-9A-HJKMNP-TV-Z]{12}$/)
+      .nullable(),
+  })
+  .strict()
+  .refine((payload) => (payload.nonce === null) === (payload.code === null), {
+    message: 'a nonce goes with its code',
+    path: ['code'],
+  });
+export type OrderLinkSetPayload = z.infer<typeof orderLinkSetPayload>;
 
 /** "Batalkan penjualan": the whole sale taken back, with why. */
 export const saleCancelledPayload = z
@@ -647,6 +700,42 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.sell,
     read: P.read,
     entityType: SALES_QUOTE_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.quoteOrdered]: {
+    schemaVersion: 1,
+    payload: quoteOrderedPayload,
+    reversal: 'Withdrawn by sales.quote_cancelled.',
+    apply: quoteOrderedApplier,
+    rule: quoteOrderedRule,
+    // Written only by the server for the reseller's link; the rule refuses any other author.
+    permission: null,
+    read: P.read,
+    entityType: SALES_QUOTE_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.quoteAgreed]: {
+    schemaVersion: 1,
+    payload: quoteAgreedPayload,
+    reversal: 'Not reversible: the store withdraws the quote instead.',
+    apply: quoteAgreedApplier,
+    rule: quoteAgreedRule,
+    // Written only by the server for the buyer's link; the rule refuses any other author.
+    permission: null,
+    read: P.read,
+    entityType: SALES_QUOTE_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.orderLinkSet]: {
+    schemaVersion: 1,
+    payload: orderLinkSetPayload,
+    reversal: 'Superseded by the next sales.order_link_set.',
+    apply: orderLinkSetApplier,
+    rule: orderLinkSetRule,
+    // Who sets a customer's price category decides who may order at it from a link.
+    permission: P.setCustomerCategory,
+    read: P.read,
+    entityType: SALES_ORDER_LINK_ENTITY,
     places: SALE_PLACES,
   },
   [SALES_OP.warrantyClaimed]: {

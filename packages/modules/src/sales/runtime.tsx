@@ -29,6 +29,8 @@ export interface SalesRuntime extends SalesPort, LiveSource {
   readonly pickPhoto?: PhotoCapture | undefined;
   /** A picked screenshot's thumbnail. Absent ⇒ none is shown. */
   readonly loadThumbnail?: ThumbnailLoader | undefined;
+  /** The site that serves customers' order pages; null where this app has none. */
+  readonly site?: string | null | undefined;
 }
 
 const SalesRuntimeContext = createRuntimeContext<SalesRuntime>('sales');

@@ -15,6 +15,7 @@ import {
   Button,
   Chip,
   ChoiceList,
+  ConfirmDialog,
   Fact,
   FactGrid,
   IconButton,
@@ -34,6 +35,7 @@ import { useMemo, useState } from 'react';
 
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
 import {
+  ActionError,
   QueryPanel,
   TaskDialog,
   type DiscardCopy,
@@ -41,6 +43,7 @@ import {
 } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { whatsAppUrl } from '../../shared/whatsapp.js';
+import { useOrderLinkForm, type OrderLinkForm } from '../order-link-form.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { listDownload } from '../../screen-kit/sheet.js';
@@ -503,6 +506,8 @@ function CustomerPane({
   >('none');
   const deposits = depositAccess(useRepairRuntime().hasPermission);
   const { note, say } = useDoneNote<string>((text) => text);
+  const link = useOrderLinkForm(query.status === 'ready' ? query.data : null);
+  const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
   const pane = `${testId}.pane`;
 
   return (
@@ -681,7 +686,24 @@ function CustomerPane({
                         testId={`${pane}.deposit`}
                       />
                     ) : null}
+                    <OrderLinkFact
+                      link={link}
+                      onAsk={(ask) => {
+                        say(null);
+                        setLinkAsk(ask);
+                      }}
+                      onMake={() => {
+                        say(null);
+                        link.make(() => say(tsales('sales.orderLink.made')));
+                      }}
+                      onCopied={() => say(tsales('sales.orderLink.copied'))}
+                      testId={`${pane}.link`}
+                    />
                   </FactGrid>
+                  <ActionError
+                    errorCode={link.runner.errorCode}
+                    onDismiss={link.runner.clearError}
+                  />
                   {owedRows.length === 0 ? null : (
                     <Section
                       title={tsales('sales.customerList.owed')}
@@ -871,6 +893,29 @@ function CustomerPane({
                   }}
                 />
               ) : null}
+              <ConfirmDialog
+                open={linkAsk !== null}
+                title={tsales(
+                  linkAsk === 'off' ? 'sales.orderLink.offTitle' : 'sales.orderLink.replaceTitle',
+                )}
+                message={tsales(
+                  linkAsk === 'off' ? 'sales.orderLink.offHint' : 'sales.orderLink.replaceHint',
+                )}
+                confirmLabel={tsales(
+                  linkAsk === 'off' ? 'sales.orderLink.off' : 'sales.orderLink.replace',
+                )}
+                cancelLabel={t('core.action.back')}
+                closeLabel={t('core.action.close')}
+                destructive
+                onConfirm={() => {
+                  const ask = linkAsk;
+                  setLinkAsk(null);
+                  if (ask === 'off') link.turnOff(() => say(tsales('sales.orderLink.turnedOff')));
+                  else link.make(() => say(tsales('sales.orderLink.replaced')));
+                }}
+                onCancel={() => setLinkAsk(null)}
+                testId={`${pane}.link.confirm`}
+              />
               {task === 'bon' ? (
                 <BonDialog
                   row={row}
@@ -888,6 +933,105 @@ function CustomerPane({
         }
       </QueryPanel>
     </section>
+  );
+}
+
+/**
+ * "Link pesanan": whether they can order from their own phone, sending or copying it, and for owner
+ * or Manajer making, replacing or turning it off. Hidden from someone who could only see "none".
+ */
+function OrderLinkFact({
+  link,
+  onAsk,
+  onMake,
+  onCopied,
+  testId: id,
+}: {
+  readonly link: OrderLinkForm;
+  readonly onAsk: (ask: 'replace' | 'off') => void;
+  readonly onMake: () => void;
+  readonly onCopied: () => void;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (link.state !== 'on' && !link.canManage) return null;
+  const message = link.message;
+  const url = link.url;
+  return (
+    <Fact
+      label={tsales('sales.orderLink.title')}
+      value={
+        <>
+          {tsales(
+            link.state === 'on'
+              ? 'sales.orderLink.on'
+              : link.state === 'off'
+                ? 'sales.orderLink.none'
+                : 'sales.orderLink.needsPhone',
+          )}
+          {url === null ? null : (
+            <span
+              className="mt-1 block break-all text-small text-text-muted"
+              data-testid={`${id}.url`}
+            >
+              {url}
+            </span>
+          )}
+          {link.state === 'on' && link.canManage ? (
+            <span className="mt-1 flex flex-wrap gap-x-4">
+              <Button
+                variant="text"
+                edge="start"
+                label={tsales('sales.orderLink.replace')}
+                onClick={() => onAsk('replace')}
+                data-testid={`${id}.replace`}
+              />
+              <Button
+                variant="dangerText"
+                label={tsales('sales.orderLink.off')}
+                onClick={() => onAsk('off')}
+                data-testid={`${id}.off`}
+              />
+            </span>
+          ) : null}
+        </>
+      }
+      action={
+        link.state === 'off' ? (
+          <Button
+            variant="text"
+            label={tsales('sales.orderLink.make')}
+            onClick={onMake}
+            busy={link.runner.busy}
+            data-testid={`${id}.make`}
+          />
+        ) : link.state === 'on' ? (
+          <span className="flex flex-wrap justify-end gap-x-3">
+            {url === null ? null : (
+              <Button
+                variant="text"
+                label={tsales('sales.orderLink.copy')}
+                onClick={() => {
+                  void navigator.clipboard.writeText(url).then(onCopied, () => undefined);
+                }}
+                data-testid={`${id}.copy`}
+              />
+            )}
+            {message === null || message.number === null ? null : (
+              <Button
+                variant="text"
+                label={tsales('sales.orderLink.send')}
+                onClick={() =>
+                  window.open(whatsAppUrl(message.number!, message.text), '_blank', 'noopener')
+                }
+                data-testid={`${id}.send`}
+              />
+            )}
+          </span>
+        ) : undefined
+      }
+      wide
+      testId={id}
+    />
   );
 }
 
