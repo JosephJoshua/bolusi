@@ -11,7 +11,7 @@ import { RESERVED_NAMESPACES } from './catalog.mjs';
  * @property {string} id           provenance for error messages (e.g. 'catalogs/core/id.json')
  * @property {string} namespace    first key segment this file owns
  * @property {string} locale       'id' | 'en' | 'zh'
- * @property {boolean} [isModule]  true for module-owned catalogs (packages/modules/<id>/i18n)
+ * @property {boolean} [isModule]  true for module-owned catalogs (packages/modules/src/<id>/i18n)
  * @property {Record<string, unknown>} tree  nested object, namespace segment stripped
  */
 

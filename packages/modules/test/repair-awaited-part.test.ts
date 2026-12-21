@@ -9,8 +9,8 @@ import { beforeAll } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
 
-import enInventory from '../inventory/i18n/en.json' with { type: 'json' };
-import idInventory from '../inventory/i18n/id.json' with { type: 'json' };
+import enInventory from '../src/inventory/i18n/en.json' with { type: 'json' };
+import idInventory from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { lowStockLines, sendLineCaption } from '../src/inventory/transfers/request-forms.js';
 import { awaitedPart, ticketsAwaitingParts } from '../src/repair/awaited-part.js';

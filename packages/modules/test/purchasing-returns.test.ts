@@ -8,10 +8,10 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import inventoryEn from '../inventory/i18n/en.json' with { type: 'json' };
-import inventoryId from '../inventory/i18n/id.json' with { type: 'json' };
-import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
-import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import inventoryEn from '../src/inventory/i18n/en.json' with { type: 'json' };
+import inventoryId from '../src/inventory/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementChange, movementTitle } from '../src/inventory/labels.js';

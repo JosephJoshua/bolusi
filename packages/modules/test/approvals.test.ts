@@ -7,8 +7,8 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { bindModulePort, DomainError, limitOfAllowance, refusalKeyOf } from '@bolusi/core';
 import { formatMoney, initI18n } from '@bolusi/i18n';
 
-import approvalsEn from '../approvals/i18n/en.json' with { type: 'json' };
-import approvalsId from '../approvals/i18n/id.json' with { type: 'json' };
+import approvalsEn from '../src/approvals/i18n/en.json' with { type: 'json' };
+import approvalsId from '../src/approvals/i18n/id.json' with { type: 'json' };
 import { withdrawCopy } from '../src/approvals/decide.js';
 import { approvalKindKey } from '../src/approvals/i18n.js';
 import { approvalKinds } from '../src/index.js';

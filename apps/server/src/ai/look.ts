@@ -17,7 +17,13 @@ import { z } from 'zod';
 
 import { holdsOwnerPowers } from '../auth/permissions.js';
 
-import { PLAN_QUERY_SCHEMA, PlanQuery, catalogText, parseJson, plannedQueries } from './ask.js';
+import {
+  PLAN_QUERY_SCHEMA,
+  PlanQuery,
+  catalogText,
+  parseJson,
+  plannedQueries,
+} from './catalog-plan.js';
 import { measurePermission, runMeasure } from './catalog.js';
 import type { AiGateway, AiRequest } from './gateway.js';
 import { daySummary } from './summary.js';

@@ -4,8 +4,8 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
-import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 
 import type { OrderDetailRow } from '../src/purchasing/queries.js';
 import { MAX_ORDER_LINES } from '../src/purchasing/constants.js';

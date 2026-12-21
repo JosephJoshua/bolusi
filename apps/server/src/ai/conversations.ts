@@ -5,8 +5,7 @@ import {
   AI_CONVERSATION_KEEP_DAYS,
   AI_CONVERSATIONS_LISTED,
   AiDraft,
-  MeasureReq,
-  MeasureRes,
+  AskSource,
   SummaryRes,
   type ConversationRes,
   type ConversationTurn,
@@ -15,7 +14,8 @@ import {
 import type { TenantDb } from '@bolusi/db-server';
 import { z } from 'zod';
 
-import { ASK_HISTORY_TURNS, type AskTurn } from './ask.js';
+import { ASK_HISTORY_TURNS, AskTrace, type AskTurn } from './ask.js';
+import type { AskRead } from './ask-tools.js';
 import { recheckFindings } from './look.js';
 import { measurePermission } from './catalog.js';
 import { uuidv7 } from '../uuidv7.js';
@@ -24,8 +24,12 @@ const DAY_MS = 86_400_000;
 /** A conversation's title: its first question, cut at a word. */
 const TITLE_MAX = 80;
 
-const StoredQueries = z.array(MeasureReq);
-const StoredResults = z.array(MeasureRes);
+const StoredSources = z.array(AskSource);
+/** Absent on an answer kept before what it read was: it is not shown again. */
+const StoredReads = z
+  .array(z.object({ permission: z.string(), storeIds: z.array(z.string()) }))
+  .nullable();
+const StoredTrace = AskTrace.nullable();
 const StoredFollowUps = z.array(z.string());
 const StoredDrafts = z.array(AiDraft);
 const StoredSummary = SummaryRes.nullable();
@@ -51,7 +55,7 @@ async function owns(db: TenantDb, userId: string, id: string): Promise<boolean> 
 type Readable = (permission: string) => Promise<readonly string[]>;
 
 /**
- * Whether a kept answer is hidden from the person now: worded from a figure they may no longer read
+ * Whether a kept answer is hidden from the person now: worded from something they may no longer read
  * in a store it covered, or from an AI finding they may no longer see. A summary's findings are
  * replaced by their verdicts as they stand now.
  */
@@ -59,7 +63,7 @@ function hiddenCheck(
   db: TenantDb,
   userId: string,
   readable: Readable,
-): (results: readonly MeasureRes[], summary: SummaryRes | null) => Promise<boolean> {
+): (reads: readonly AskRead[] | null, summary: SummaryRes | null) => Promise<boolean> {
   const allowed = new Map<string, ReadonlySet<string>>();
   const storesFor = async (permission: string): Promise<ReadonlySet<string>> => {
     let stores = allowed.get(permission);
@@ -69,11 +73,11 @@ function hiddenCheck(
     }
     return stores;
   };
-  return async (results, summary) => {
-    let hidden = false;
-    for (const result of results) {
-      const readableStores = await storesFor(measurePermission(result.measure));
-      if (!result.stores.every((store) => readableStores.has(store.id))) hidden = true;
+  return async (reads, summary) => {
+    let hidden = reads === null;
+    for (const read of reads ?? []) {
+      const stores = await storesFor(read.permission);
+      if (!read.storeIds.every((id) => stores.has(id))) hidden = true;
     }
     // A summary is shown again only while every figure in it may still be read in its store, and
     // every AI finding in it may still be seen; each finding shows its verdict as it stands now.
@@ -105,7 +109,7 @@ export async function conversationHistory(
   if (!(await owns(db, userId, id))) return null;
   const rows = await db
     .selectFrom('aiTurns')
-    .select(['question', 'answer', 'queries', 'drafts', 'results', 'summary'])
+    .select(['question', 'answer', 'reads', 'trace', 'summary'])
     .where('conversationId', '=', id)
     .orderBy('createdAt', 'desc')
     .limit(ASK_HISTORY_TURNS)
@@ -114,14 +118,13 @@ export async function conversationHistory(
   const turns: AskTurn[] = [];
   for (const row of rows.reverse()) {
     const hidden = await isHidden(
-      StoredResults.catch([]).parse(row.results),
+      StoredReads.catch(null).parse(row.reads),
       StoredSummary.catch(null).parse(row.summary),
     );
     turns.push({
       question: row.question,
       answer: hidden ? null : row.answer,
-      queries: StoredQueries.catch([]).parse(row.queries),
-      drafts: StoredDrafts.catch([]).parse(row.drafts),
+      trace: hidden ? null : StoredTrace.catch(null).parse(row.trace),
     });
   }
   return turns;
@@ -134,8 +137,9 @@ export interface NewTurn {
   readonly conversationId: string | undefined;
   readonly question: string;
   readonly answer: string | null;
-  readonly queries: readonly MeasureReq[];
-  readonly results: readonly MeasureRes[];
+  readonly sources: readonly AskSource[];
+  readonly reads: readonly AskRead[];
+  readonly trace: AskTrace | null;
   readonly followUps: readonly string[];
   readonly drafts: readonly AiDraft[];
   readonly today: string;
@@ -185,8 +189,9 @@ export async function keepTurn(
       conversationId,
       question: turn.question,
       answer: turn.answer,
-      queries: JSON.stringify(turn.queries),
-      results: JSON.stringify(turn.results),
+      sources: JSON.stringify(turn.sources),
+      reads: JSON.stringify(turn.reads),
+      trace: turn.trace === null ? null : JSON.stringify(turn.trace),
       followUps: JSON.stringify(turn.followUps),
       drafts: JSON.stringify(turn.drafts),
       today: turn.today,
@@ -234,7 +239,8 @@ export async function readConversation(
       'id',
       'question',
       'answer',
-      'results',
+      'sources',
+      'reads',
       'followUps',
       'drafts',
       'summary',
@@ -248,15 +254,15 @@ export async function readConversation(
   const isHidden = hiddenCheck(db, userId, readable);
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
-    const results = StoredResults.catch([]).parse(row.results);
+    const sources = StoredSources.catch([]).parse(row.sources);
     const drafts = StoredDrafts.catch([]).parse(row.drafts);
     const summary = StoredSummary.catch(null).parse(row.summary);
-    const hidden = await isHidden(results, summary);
+    const hidden = await isHidden(StoredReads.catch(null).parse(row.reads), summary);
     turns.push({
       id: row.id,
       question: row.question,
       answer: hidden ? null : row.answer,
-      results: hidden ? [] : results,
+      sources: hidden ? [] : sources,
       ...(hidden ? { hidden: true } : {}),
       today: row.today,
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
@@ -350,8 +356,9 @@ export async function keepSummary(
     conversationId: undefined,
     question: args.title,
     answer: args.answer,
-    queries: [],
-    results: [],
+    sources: [],
+    reads: [],
+    trace: null,
     followUps: [],
     drafts: [],
     today: args.today,

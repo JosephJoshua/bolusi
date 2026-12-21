@@ -22,12 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: corepack enable
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm i18n:check
@@ -83,12 +78,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: corepack enable
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm exec tsc -b
       - run: pnpm exec vitest run --shard=${{ matrix.shard }}/6
       - name: Verify database types
@@ -99,32 +89,22 @@ jobs:
           pnpm --filter @bolusi/db-client db:codegen
           git diff --exit-code -- packages/db-client/src/generated
 
-  # The counter PC app in a real Electron window (keyboard handling, layout at common sizes). Each
-  # layout walk takes minutes, so it gets a runner of its own; the rest is split in two.
+  # The counter PC app in a real Electron window (keyboard handling, layout at common sizes). Spec
+  # files run side by side on one runner; the three layout walks, each minutes long, share another.
   desktop-e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: &desktop-e2e-parts
-          - --project=layout-1024x520
-          - --project=layout-1366x768
-          - --project=layout-1920x1080
-          - --project=rest --shard=1/2
-          - --project=rest --shard=2/2
+        part: ['--project=layout-*', --project=rest]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: corepack enable
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm exec tsc -b
-      - run: xvfb-run -a pnpm --filter @bolusi/desktop e2e ${{ matrix.part }}
+      - run: pnpm --filter @bolusi/desktop e2e '${{ matrix.part }}'
       # What the page held when a test failed (Playwright's error context), to find a rare failure's
       # cause from the run itself.
       - if: failure()
@@ -142,14 +122,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: corepack enable
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm exec tsc -b
-      - run: pnpm --filter @bolusi/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @bolusi/web exec playwright install chromium
       - run: pnpm --filter @bolusi/web build
       - run: pnpm --filter @bolusi/web e2e
       - if: failure()
@@ -176,17 +151,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: *desktop-e2e-parts
+        # One desktop, so the windows run one by one: the layout walks each on a runner of their own.
+        part:
+          - --project=layout-1024x520
+          - --project=layout-1366x768
+          - --project=layout-1920x1080
+          - --project=rest --shard=1/2
+          - --project=rest --shard=2/2
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: corepack enable
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm exec tsc -b
       - name: Install a test printer that writes to a file
         shell: pwsh
@@ -200,7 +176,8 @@ jobs:
       - run: pnpm --filter @bolusi/desktop exec vitest run test/raw-print.windows.test.ts
       # As released, except Playwright needs the inspect switch (`--inspect=0`) to drive the app.
       - run: pnpm --filter @bolusi/desktop run build
-      - run: pnpm --filter @bolusi/desktop exec electron-builder --win --publish never '--config.electronFuses.enableNodeCliInspectArguments=true'
+      # Only the installer that is kept is compressed; the others install the same files.
+      - run: pnpm --filter @bolusi/desktop exec electron-builder --win --publish never '--config.electronFuses.enableNodeCliInspectArguments=true' ${{ matrix.part != '--project=layout-1024x520' && '--config.compression=store' || '' }}
       - name: Install it silently, as an update would
         shell: pwsh
         run: |
@@ -210,7 +187,7 @@ jobs:
           if (-not (Test-Path $exe)) { Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter Bolusi.exe | Select-Object -First 1 | ForEach-Object { $exe = $_.FullName } }
           "BOLUSI_E2E_EXECUTABLE=$exe" >> $env:GITHUB_ENV
       - run: pnpm --filter @bolusi/desktop exec playwright test -c e2e/playwright.config.ts ${{ matrix.part }}
-      - if: matrix.part == '--project=rest --shard=1/2'
+      - if: matrix.part == '--project=layout-1024x520'
         uses: actions/upload-artifact@v4
         with:
           name: bolusi-desktop-installer
@@ -224,19 +201,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: corepack enable
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
+      # What Metro transformed before, named by content: a cold bundle takes two minutes, a warm one
+      # seconds. Saved by main alone, whose caches every branch can read.
+      - uses: actions/cache/restore@v4
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @bolusi/mobile exec playwright install --with-deps --only-shell chromium
-      - run: pnpm --filter @bolusi/mobile test:visual --shard=${{ matrix.shard }}/3
+          path: /tmp/metro-cache
+          key: metro-${{ github.sha }}
+          restore-keys: metro-
+      - run: pnpm --filter @bolusi/mobile exec playwright install --only-shell chromium
+      - run: pnpm --filter @bolusi/mobile test:visual --shard=${{ matrix.shard }}/4
+      - if: github.ref == 'refs/heads/main' && matrix.shard == 1
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/metro-cache
+          key: metro-${{ github.sha }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

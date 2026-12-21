@@ -7,8 +7,8 @@ import { beforeAll, describe, expect, test } from 'vitest';
 
 import { formatMoney, initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { APPROVAL_PERMISSION } from '../src/approvals/constants.js';
 import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
 import { APPROVALS_VIEW_MAX } from '../src/repair/flows.js';
@@ -29,8 +29,8 @@ import {
 } from '../src/repair/attention.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
-import salesEnCatalog from '../sales/i18n/en.json' with { type: 'json' };
-import salesIdCatalog from '../sales/i18n/id.json' with { type: 'json' };
+import salesEnCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
+import salesIdCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { SALES_APPROVAL_KIND } from '../src/sales/constants.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 

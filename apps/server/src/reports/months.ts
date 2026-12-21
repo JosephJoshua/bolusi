@@ -5,12 +5,11 @@
 // Months close in order and only the last closed one opens again, so the closed ones are always a
 // run from the business's first month and the first open month is the one after them.
 import type { ReportId, ReportTable } from '@bolusi/schemas';
-import { monthAfter, monthEnd, monthStart } from '@bolusi/schemas';
+import { monthAfter, monthEnd, monthStart, storeDayOf } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 
 import { moneyBefore } from './cashflow.js';
 import { profitStores, summed } from './profit.js';
-import { storeDay } from '../ai/ask.js';
 import { dayStart } from '../ai/catalog.js';
 import { DAY_MS, type ReportScope } from './tables.js';
 
@@ -60,7 +59,7 @@ export async function firstOpenMonth(db: TenantDb, closes: readonly MonthClose[]
     .selectFrom('stores')
     .select((eb) => eb.fn.min('createdAt').as('at'))
     .executeTakeFirst();
-  return storeDay(Number(first?.at ?? 0)).slice(0, 7);
+  return storeDayOf(Number(first?.at ?? 0)).slice(0, 7);
 }
 
 /**

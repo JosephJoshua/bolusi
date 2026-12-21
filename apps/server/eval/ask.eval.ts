@@ -16,8 +16,9 @@ import {
   makeIdentityHarness,
   type IdentityHarness,
 } from '../test/helpers/identity-app.js';
+import { FRESH_QUESTIONS } from './fresh.js';
 import { QUESTIONS } from './questions.js';
-import { seedWorld } from './world.js';
+import { FRESH_SHOP, SHOP, seedWorld } from './world.js';
 
 const RP_PER_USD = 17_000;
 /** Questions asked at the same time. */
@@ -42,6 +43,9 @@ const providers: AiProviders = {
 
 /** `AI_EVAL_MODEL=gemini-3.8-flash` puts one model in front; `AI_EVAL_ONLY=stok` picks questions. */
 const only = process.env['AI_EVAL_ONLY'];
+/** `AI_EVAL_SET=fresh` asks another shop's questions, never tuned against: the honest score. */
+const fresh = process.env['AI_EVAL_SET'] === 'fresh';
+const questions = fresh ? FRESH_QUESTIONS : QUESTIONS;
 const first = process.env['AI_EVAL_MODEL'] as AiModelId | undefined;
 if (first !== undefined) {
   if (!(first in AI_MODELS)) throw new Error(`no such model: ${first}`);
@@ -135,7 +139,7 @@ test('Tanya AI answers the shop’s questions', async () => {
     },
   });
   try {
-    const world = await seedWorld(h);
+    const world = await seedWorld(h, fresh ? FRESH_SHOP : SHOP);
     await h.idb.db
       .insertInto('aiLimits')
       .values({
@@ -148,7 +152,7 @@ test('Tanya AI answers the shop’s questions', async () => {
       })
       .execute();
     const asked: Asked[] = [];
-    const waiting = QUESTIONS.filter((one) => only === undefined || one.id.includes(only));
+    const waiting = questions.filter((one) => only === undefined || one.id.includes(only));
     await Promise.all(
       Array.from({ length: AT_ONCE }, async () => {
         for (let one = waiting.shift(); one !== undefined; one = waiting.shift()) {
@@ -191,7 +195,7 @@ test('Tanya AI answers the shop’s questions', async () => {
       .execute();
     asked.sort(
       (a, b) =>
-        QUESTIONS.findIndex((q) => q.id === a.id) - QUESTIONS.findIndex((q) => q.id === b.id),
+        questions.findIndex((q) => q.id === a.id) - questions.findIndex((q) => q.id === b.id),
     );
     const median = (values: number[]) =>
       values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;

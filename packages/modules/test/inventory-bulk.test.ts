@@ -7,8 +7,8 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
 
-import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
-import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 
 import { bulkColumns, readRow, splitList, type RowContext } from '../src/inventory/bulk-entry.js';

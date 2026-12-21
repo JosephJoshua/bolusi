@@ -2,13 +2,8 @@
 import { CamelCasePlugin, Kysely } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  createClientDialect,
-  runClientMigrations,
-  type ClientDatabase,
-  type DbDriver,
-} from '@bolusi/db-client';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
 import {
   DEVICE_SETUP_META_KEY,
@@ -22,8 +17,7 @@ let driver: DbDriver | null = null;
 let db: Kysely<ClientDatabase> | null = null;
 
 async function open(): Promise<Kysely<ClientDatabase>> {
-  driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  driver = await openMigratedDriver();
   db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

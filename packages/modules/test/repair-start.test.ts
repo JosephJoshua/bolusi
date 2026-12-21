@@ -3,8 +3,8 @@
 import { initI18n } from '@bolusi/i18n';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import repairEn from '../repair/i18n/en.json' with { type: 'json' };
-import repairId from '../repair/i18n/id.json' with { type: 'json' };
+import repairEn from '../src/repair/i18n/en.json' with { type: 'json' };
+import repairId from '../src/repair/i18n/id.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { DAY_MS } from '../src/repair/flows.js';
 import type { TicketSummaryRow } from '../src/repair/queries.js';

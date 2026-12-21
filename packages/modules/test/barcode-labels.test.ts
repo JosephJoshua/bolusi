@@ -17,8 +17,8 @@ import {
 } from '../src/inventory/barcode-label.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { labelBlocker } from '../src/inventory/label-form.js';
-import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
-import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 beforeAll(() => {

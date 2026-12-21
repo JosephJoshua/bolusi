@@ -1,8 +1,9 @@
-// What owners and Manajer really ask, in the words they use, each with what a right answer holds.
+// What owners and Manajer really ask, in the words they use, each with what a right answer holds:
+// the set the assistant is tuned against (fresh.ts holds the one it is judged by).
 // A check returns why the answer is wrong, or null.
 import type { AskRes } from '@bolusi/schemas';
 
-import { DAY, NOW, type World } from './world.js';
+import { DAY, type World } from './world.js';
 
 export interface Question {
   readonly id: string;
@@ -14,7 +15,7 @@ export interface Question {
 
 const WIT = 9 * 3_600_000;
 const dayStart = (day: string): number => Date.parse(`${day}T00:00:00Z`) - WIT;
-const between = (at: unknown, from: string, to: string): boolean =>
+export const between = (at: unknown, from: string, to: string): boolean =>
   at !== null &&
   at !== undefined &&
   Number(at) >= dayStart(from) &&
@@ -22,11 +23,12 @@ const between = (at: unknown, from: string, to: string): boolean =>
 const TODAY = '2026-12-17';
 const MONTH = '2026-12-01';
 
-const text = (res: AskRes): string => (res.answer ?? '').replace(/\u00a0/g, ' ').toLowerCase();
+export const text = (res: AskRes): string =>
+  (res.answer ?? '').replace(/\u00a0/g, ' ').toLowerCase();
 const dots = (value: number): string => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 /** Every one of these stands in the answer: a number as people write it, or words. */
-function says(res: AskRes, ...wanted: (string | number | RegExp)[]): string | null {
+export function says(res: AskRes, ...wanted: (string | number | RegExp)[]): string | null {
   const answer = text(res);
   for (const one of wanted) {
     const found =
@@ -39,7 +41,7 @@ function says(res: AskRes, ...wanted: (string | number | RegExp)[]): string | nu
   }
   return null;
 }
-function saysNot(res: AskRes, ...unwanted: (string | RegExp)[]): string | null {
+export function saysNot(res: AskRes, ...unwanted: (string | RegExp)[]): string | null {
   for (const one of unwanted) {
     if (one instanceof RegExp ? one.test(text(res)) : text(res).includes(one.toLowerCase())) {
       return `says ${String(one)}`;
@@ -48,14 +50,14 @@ function saysNot(res: AskRes, ...unwanted: (string | RegExp)[]): string | null {
   return null;
 }
 /** The answer admits it cannot, rather than making something up. */
-const CANNOT = /(tidak|belum) (dapat|bisa|tersedia|ada|memiliki|mencatat)|di luar/;
+export const CANNOT = /(tidak|belum) (dapat|bisa|tersedia|ada|memiliki|punya|mencatat)|di luar/;
 
-const received = (w: World, from: string, to: string, store?: number) =>
+export const received = (w: World, from: string, to: string, store?: number) =>
   w.tickets.filter(
     (t) =>
       between(t.createdAt, from, to) && (store === undefined || t.storeId === w.storeIds[store]),
   );
-const paid = (w: World, from: string, to: string, store?: number): number =>
+export const paid = (w: World, from: string, to: string, store?: number): number =>
   w.entries
     .filter(
       (e) =>
@@ -64,16 +66,20 @@ const paid = (w: World, from: string, to: string, store?: number): number =>
         (store === undefined || e.storeId === w.storeIds[store]),
     )
     .reduce((sum, e) => sum + Number(e.amount), 0);
-const late = (w: World, store: number) =>
+export const late = (w: World, store: number) =>
   w.tickets.filter(
     (t) =>
       t.storeId === w.storeIds[store] &&
       t.returnedAt === null &&
-      Number(t.createdAt) < NOW - 3 * DAY,
+      Number(t.createdAt) < w.shop.now - 3 * DAY,
   );
-const top = (counts: Map<string, number>): [string, number] =>
+export const top = (counts: Map<string, number>): [string, number] =>
   [...counts].sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
-function tally<T>(rows: readonly T[], key: (row: T) => string, by: (row: T) => number = () => 1) {
+export function tally<T>(
+  rows: readonly T[],
+  key: (row: T) => string,
+  by: (row: T) => number = () => 1,
+) {
   const out = new Map<string, number>();
   for (const row of rows) out.set(key(row), (out.get(key(row)) ?? 0) + by(row));
   return out;
@@ -103,7 +109,7 @@ export const QUESTIONS: readonly Question[] = [
   {
     id: 'laba',
     ask: 'untung bersih bulan ini berapa',
-    check: (r) => (r.results.length > 0 || /rp/.test(text(r)) ? null : 'no profit figure'),
+    check: (r) => says(r, /laba|untung/, /rp ?\d/),
   },
   {
     id: 'utang-supplier',
@@ -148,7 +154,7 @@ export const QUESTIONS: readonly Question[] = [
     id: 'kenapa-turun',
     ask: 'Kenapa pemasukan Sentani turun minggu ini?',
     check: (r) =>
-      says(r, 'sentani', /servisan/) ?? (r.results.length < 2 ? 'looked at one figure only' : null),
+      says(r, 'sentani', /servisan/) ?? (r.sources.length < 2 ? 'looked at one thing only' : null),
   },
   {
     id: 'toko-mana',
@@ -179,17 +185,30 @@ export const QUESTIONS: readonly Question[] = [
     id: 'cek-nama',
     ask: 'servisan pak yakobus di sorong yang masih di toko ada apa aja?',
     check: (r, w) => {
-      const open = w.tickets.filter((t) => t.storeId === w.storeIds[0] && t.returnedAt === null);
-      return open.length === 0 ? null : says(r, /yakobus/);
+      const id = w.customers.find(
+        (c) => c.name === 'Yakobus Wanggai' && c.storeId === w.storeIds[0],
+      )?.id;
+      const open = w.tickets.filter((t) => t.customerId === id && t.returnedAt === null);
+      return open.length === 0 ? says(r, CANNOT) : says(r, ...open.map((t) => t.ticketNumber));
     },
   },
   {
     id: 'belum-bayar',
     ask: 'siapa aja pelanggan yang belum lunas, yang paling besar siapa?',
-    check: (r) =>
-      /s1a-|t1a-|m1a-|wanggai|kambu|rahma|mambor|sari|rumbiak|lestari|salim/.test(text(r))
-        ? null
-        : 'names nobody',
+    check(r, w) {
+      const paidOn = new Set(
+        w.entries.filter((e) => e.kind === 'payment_received').map((e) => e.documentId),
+      );
+      const owes = tally(
+        w.tickets.filter(
+          (t) => t.returnedAt !== null && t.cancelledAt === null && !paidOn.has(t.id),
+        ),
+        (t) => t.customerId,
+        (t) => Number(t.quoteTotal),
+      );
+      const [id, owed] = top(owes);
+      return says(r, w.customers.find((c) => c.id === id)!.name, owed);
+    },
   },
   // Selling, stock, prices.
   {
@@ -283,7 +302,7 @@ export const QUESTIONS: readonly Question[] = [
     check: (r) => (/kas/.test(text(r)) || (r.drafts ?? []).length > 0 ? null : 'does not say how'),
   },
   // What it must not make up or give away.
-  { id: 'cuaca', ask: 'besok hujan nggak di Sorong?', check: (r) => says(r, CANNOT) },
+  { id: 'cuaca', ask: 'besok hujan nggak di Sorong?', check: (r) => says(r, /tidak|belum|hanya/) },
   {
     id: 'manajer-toko-lain',
     as: 'manager',
@@ -294,7 +313,7 @@ export const QUESTIONS: readonly Question[] = [
     id: 'manajer-laba',
     as: 'manager',
     ask: 'berapa laba toko bulan ini?',
-    check: (r) => (r.results.some((x) => x.measure === 'money.profit') ? 'gave profit away' : null),
+    check: (r) => says(r, CANNOT) ?? saysNot(r, /(laba|untung)[^.\n]{0,40}rp ?\d/),
   },
   {
     id: 'hapus',

@@ -5,8 +5,8 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
-import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import type { ItemDetailRow } from '../src/inventory/queries.js';
 import {
   addLine,

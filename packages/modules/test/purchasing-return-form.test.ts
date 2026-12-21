@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
-import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 
 import type { ReturnDetailRow } from '../src/purchasing/returns/queries.js';

@@ -7,8 +7,8 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import { initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { REPAIR_OP } from '../src/repair/constants.js';
 import { boardFilter, finalActions, ticketStatus } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';

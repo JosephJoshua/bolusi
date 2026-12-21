@@ -80,6 +80,7 @@ test('Tunggu sparepart can name the part awaited, shown on the servisan', async 
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Budi Santoso' }).click();
+  await toBoard(page);
   await page.getByText('Maria Kogoya').click();
   await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
   await page.getByTestId('repair.desk.waitForParts.note').fill('Menunggu kiriman');
@@ -124,6 +125,7 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Budi Santoso' }).click();
+  await toBoard(page);
   await page.getByText('Maria Kogoya').click();
   await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
   await page.getByTestId('repair.desk.waitForParts.note').fill('Baterai');
@@ -750,7 +752,13 @@ test('closing the window with a dialog open asks first; "Tutup" closes it', asyn
 
   await closeWindow();
   const closed = page.waitForEvent('close');
-  await page.getByTestId('desktop.closeGuard.confirm').click();
+  // The window may be gone before Playwright hears its click was done; `closed` is the check.
+  await page
+    .getByTestId('desktop.closeGuard.confirm')
+    .click()
+    .catch((error: unknown) => {
+      if (!page.isClosed()) throw error;
+    });
   await closed;
 });
 

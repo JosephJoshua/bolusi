@@ -24,6 +24,7 @@ import {
   voiceListening,
   type AssistantConversation,
   type AssistantOutcome,
+  plainAnswer,
 } from '@bolusi/device/models/assistant/model';
 import { AI_CONVERSATION_KEEP_DAYS } from '@bolusi/schemas';
 import { t } from '@bolusi/i18n';
@@ -339,7 +340,7 @@ function Conversation({
         : null;
   const asked = chat.turns.length;
   // The latest question and its answer take at least the whole view, so a new question scrolls to
-  // its top with "Menghitung…" under it, and the answer then reads down from there.
+  // its top with "Memeriksa…" under it, and the answer then reads down from there.
   const [viewport, setViewport] = useState(0);
   useEffect(() => {
     const element = scroller.current;
@@ -609,7 +610,7 @@ function Turn({
           </p>
         ) : (
           <p className="whitespace-pre-wrap text-body text-text" data-testid={`${TEST_ID}.writing`}>
-            {turn.written}
+            {plainAnswer(turn.written)}
             <span
               className="ml-px inline-block h-[1.1em] w-0.5 translate-y-[0.2em] animate-pulse rounded-full bg-primary"
               aria-hidden
