@@ -43,6 +43,7 @@ import {
   SearchX,
   ShieldCheck,
   TriangleAlert,
+  UserRound,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -85,6 +86,8 @@ import {
   type TicketAction,
   type TicketStep,
   repairedDoneKey,
+  waitingFact,
+  customerWaits,
 } from '../flows.js';
 import { flaggedMissing } from '../phone-check.js';
 import { useTicketPage, waitingCancel, waitingKinds } from '../ticket-page.js';
@@ -213,6 +216,7 @@ export function TicketPane({
     changed,
     runInPlace,
     markFound,
+    setWaiting,
   } = useTicketPage(ticketId, 'desk.ticket');
   const printing = runtime.printing;
   const [step, setStep] = useState<Step>(() =>
@@ -469,6 +473,11 @@ export function TicketPane({
               </Tooltip>
             ) : null}
             <StatusChip status={ticketStatus(row)} />
+            {customerWaits(row) ? (
+              <span className="contents" data-testid="repair.desk.ticket.waitingChip">
+                <Chip label={tn('repair.board.waiting')} icon={UserRound} tone="warning" />
+              </span>
+            ) : null}
             {cancelAsked === undefined ? null : (
               <span className="contents" data-testid="repair.desk.ticket.cancelWaiting">
                 <Chip label={tn('repair.approval.cancelWaiting')} icon={Clock} tone="warning" />
@@ -626,6 +635,7 @@ export function TicketPane({
 
   function renderBody(row: TicketDetailRow): React.JSX.Element {
     const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
+    const wait = waitingFact(row, can.intake);
     // The phone's name reads as one; its colour is a line of its own, as on the phone.
     const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     const finals = finalActions(actions, 'page');
@@ -673,6 +683,34 @@ export function TicketPane({
             wide
             testId="repair.desk.ticket.technician"
           />
+          {wait === null ? null : (
+            <Fact
+              label={tn('repair.ticket.customer')}
+              value={tn(wait.waiting ? 'repair.ticket.waits' : 'repair.ticket.comesBack')}
+              action={
+                wait.canChange ? (
+                  <Tooltip
+                    label={tn(wait.waiting ? 'repair.ticket.markLeft' : 'repair.ticket.markWaits')}
+                  >
+                    <Button
+                      label={t('core.action.edit')}
+                      aria-label={tn(
+                        wait.waiting ? 'repair.ticket.markLeft' : 'repair.ticket.markWaits',
+                      )}
+                      variant="text"
+                      size="sm"
+                      className="-my-1"
+                      onClick={() => setWaiting(!wait.waiting)}
+                      disabled={runner.busy}
+                      data-testid="repair.desk.ticket.waiting.change"
+                    />
+                  </Tooltip>
+                ) : undefined
+              }
+              wide
+              testId="repair.desk.ticket.waiting"
+            />
+          )}
           {awaitedPart(row) === null ? null : (
             <Fact
               label={tn('repair.work.awaitedPart')}
@@ -1204,6 +1242,8 @@ export function TicketPane({
           <AssignDialog
             {...common}
             currentTechnicianId={row.technicianId}
+            repairTypes={row.repairTypes.map((type) => type.item)}
+            now={now()}
             onDone={() => {
               closeStep();
               changed(tn('repair.done.assigned'), 'repair.technician_assigned');

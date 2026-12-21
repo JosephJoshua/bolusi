@@ -1372,6 +1372,29 @@ Agreed with the owner on 2026-12-10.
   Absensi's "Rekap bulan ini" shows each person's late days, missing days and leave days; the list
   has a "Tidak masuk" filter, and the Excel file says it per day. No pay is cut for either.
 
+## Bookings and the technician queue (2026-12-16)
+
+Agreed with the owner on 2026-12-16.
+
+- **Technician queue:** an owner or Manajer ticks which repair types each technician
+  does ("Keahlian teknisi"; nobody ticked does every repair). The work queue runs: a
+  customer waiting in the store ("Ditunggu di toko", set at intake or on the servisan), then
+  bookings, then the earliest promised finish, then the oldest.
+- **Suggested, never given out by itself:** intake and "Tugaskan" mark one technician
+  "Disarankan": does that repair, clocked in today through Absen (unknown where the store
+  does not use Absen), fewest repairs in hand. The counter may give the work at intake or
+  leave it for later.
+- **"Ambil servisan berikutnya"** takes the first unheld job in queue order whose repairs are the
+  technician's; any other job may still be picked by hand. "Per teknisi" shows owners
+  and Manajer each technician's open work, the late ones and the oldest.
+- **Bookings ("Janji servis"):** staff record them, offline too. Each store also gets a
+  public booking link (name, WhatsApp, model, problem, preferred time) that only makes a
+  request; staff confirm it or propose another time. A slot is a date and an hour, with
+  how many are booked that hour and no cap. "Janji hari ini" sits on Servisan; arrival
+  is one tap to a prefilled intake. The day before, staff get a WhatsApp reminder to send;
+  a booking still open at store close is "Tidak datang" and can be booked again. No DP; a
+  booking may raise a Permintaan for a missing part and shows when it arrived.
+
 ## Laporan and Pembukuan (2026-12-09)
 
 Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, all counted on the

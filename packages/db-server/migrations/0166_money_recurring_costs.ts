@@ -1,6 +1,6 @@
 // Recurring store costs (owner decision 2026-12-16): rent, electricity and the like remind the
 // store each month from their due day until a cost is recorded for that month or an owner skips it.
-// Mirrors client migration 112.
+// Mirrors client migration 113.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';

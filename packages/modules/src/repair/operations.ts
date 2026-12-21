@@ -14,6 +14,8 @@ import {
   storeCancelFeesChangedApplier,
   storeUncollectedDaysChangedApplier,
   storeLateDaysChangedApplier,
+  storeSkillsChangedApplier,
+  customerWaitingSetApplier,
   priceRemovedApplier,
   priceSavedApplier,
   priceMarginSetApplier,
@@ -78,6 +80,7 @@ import {
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
+  REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
   REPAIR_TICKET_ENTITY,
@@ -108,6 +111,7 @@ import {
   intakeOptionsChangedRule,
   markedRepairedRule,
   ownStoreSettingRule,
+  customerWaitingSetRule,
   priceRemovedRule,
   priceSavedRule,
   pickupRemindedRule,
@@ -449,6 +453,41 @@ export const storeUncollectedDaysChangedPayload = z
 export const storeLateDaysChangedPayload = z
   .object({ days: z.number().int().min(1).max(MAX_LATE_DAYS) })
   .strict();
+
+/** The most technicians one store's skill list names; far above any store's staff. */
+export const MAX_SKILLED_TECHNICIANS = 100;
+
+/**
+ * Which repair types each technician of the store takes, replacing the previous list. A technician
+ * the list leaves out takes every repair, so a store that never sets it loses nothing.
+ */
+export const storeSkillsChangedPayload = z
+  .object({
+    technicians: z
+      .array(
+        z
+          .object({
+            userId: zUuid,
+            repairTypes: z
+              .array(zOptionId)
+              .min(1)
+              .max(MAX_OPTIONS)
+              .refine((ids) => new Set(ids).size === ids.length, {
+                message: 'a repair type is named twice',
+              }),
+          })
+          .strict(),
+      )
+      .max(MAX_SKILLED_TECHNICIANS)
+      .refine((rows) => new Set(rows.map((row) => row.userId)).size === rows.length, {
+        message: 'a technician is named twice',
+      }),
+  })
+  .strict();
+export type StoreSkillsChangedPayload = z.infer<typeof storeSkillsChangedPayload>;
+
+/** Whether the customer waits in the store for the phone. */
+export const customerWaitingSetPayload = z.object({ waiting: z.boolean() }).strict();
 
 /**
  * When this store reminds customers, replacing the previous settings: the days after a phone was
@@ -1248,6 +1287,27 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.setUncollectedDays,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_REMINDERS_ENTITY,
+  },
+  [REPAIR_OP.storeSkillsChanged]: {
+    schemaVersion: 1,
+    payload: storeSkillsChangedPayload,
+    reversal: 'Reversed by saving the previous list again.',
+    apply: storeSkillsChangedApplier,
+    rule: ownStoreSettingRule,
+    permission: REPAIR_PERMISSION.setSkills,
+    // The counter reads it too: it suggests a technician at intake.
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_SKILLS_ENTITY,
+  },
+  [REPAIR_OP.customerWaitingSet]: {
+    schemaVersion: 1,
+    payload: customerWaitingSetPayload,
+    reversal: 'Reversed by repair.customer_waiting_set with the other answer.',
+    apply: customerWaitingSetApplier,
+    rule: customerWaitingSetRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
   },
   [REPAIR_OP.pickupReminded]: {
     schemaVersion: 1,

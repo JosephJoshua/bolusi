@@ -1,9 +1,9 @@
-// Client migration 112: recurring store costs and the months recorded or skipped for them
-// (`money`). Mirrors server migration 0165.
+// Client migration 113: recurring store costs and the months recorded or skipped for them
+// (`money`). Mirrors server migration 0166.
 import type { ClientMigration } from './types.js';
 
 export const moneyRecurringCostsMigration: ClientMigration = {
-  version: 112,
+  version: 113,
   name: 'money_recurring_costs',
   statements: [
     `CREATE TABLE money_recurring_costs (

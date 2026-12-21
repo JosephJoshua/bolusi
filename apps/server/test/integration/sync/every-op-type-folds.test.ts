@@ -1204,6 +1204,12 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { days: 5 },
     },
     {
+      type: 'repair.store_skills_changed',
+      entityType: 'repair_store_skills',
+      entityId: world.storeId,
+      payload: { technicians: [{ userId: world.userId, repairTypes: ['battery', 'screen'] }] },
+    },
+    {
       type: 'repair.store_reminders_changed',
       entityType: 'repair_store_reminders',
       entityId: world.storeId,
@@ -1375,6 +1381,8 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 2,
     },
     { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
+    // The customer waits in the store while it is worked on.
+    onTicket('repair.customer_waiting_set', { waiting: true }),
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
     { ...onTicket('repair.marked_repaired', { note: '' }), schemaVersion: 2 },
     onTicket('repair.pickup_reminded', {}),

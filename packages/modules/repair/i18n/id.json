@@ -44,6 +44,8 @@
     "storeLateDaysChanged": "Batas servisan terlambat diubah",
     "deviceLost": "HP hilang",
     "ticketReopened": "Servisan dibuka lagi",
+    "storeSkillsChanged": "Keahlian teknisi diubah",
+    "customerWaitingSet": "Pelanggan menunggu diubah",
     "warrantyReminded": "Dikabari garansi berakhir",
     "checkInAsked": "Ditanya kabar HP"
   },
@@ -85,7 +87,10 @@
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
-    "load": "{count} servisan aktif"
+    "load": "{count}\u00a0servisan aktif",
+    "suggested": "Disarankan",
+    "notSkilled": "Bukan keahliannya",
+    "away": "Belum absen"
   },
   "board": {
     "emptyHint": "Servisan yang masuk akan muncul di sini.",
@@ -139,7 +144,8 @@
     "readyDaysAgo": "{days} hari lalu",
     "remindNth1": "Pengingat pertama",
     "remindNth2": "Pengingat kedua",
-    "remindNth3": "Pengingat ketiga"
+    "remindNth3": "Pengingat ketiga",
+    "waiting": "Ditunggu di toko"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -286,7 +292,11 @@
       "photos": "Foto HP",
       "price": "Biaya & estimasi",
       "review": "Periksa kembali"
-    }
+    },
+    "waiting": "Pelanggan menunggu di toko",
+    "waitingHint": "Dikerjakan lebih dulu",
+    "technicianLater": "Pilih nanti",
+    "suggested": "Disarankan: {name} · {facts}"
   },
   "peripheral": {
     "box": "Dus",
@@ -425,7 +435,12 @@
     "title": "Servisan",
     "unassigned": "Belum ada teknisi",
     "reminded": "Dikabari {count} kali, terakhir {date} oleh {name}",
-    "remindedNoName": "Dikabari {count} kali, terakhir {date}"
+    "remindedNoName": "Dikabari {count} kali, terakhir {date}",
+    "customer": "Pelanggan",
+    "waits": "Menunggu di toko",
+    "comesBack": "Kembali nanti",
+    "markWaits": "Tandai pelanggan menunggu",
+    "markLeft": "Tandai pelanggan kembali nanti"
   },
   "work": {
     "afterHint": "Minimal satu, setelah HP diperbaiki.",
@@ -456,7 +471,9 @@
     "cancelFeeChanged": "Biaya pembatalan diubah.",
     "waitForParts": "Ditandai tunggu sparepart.",
     "assigned": "Teknisi ditunjuk.",
-    "partGradesChecked": "Ditandai sudah dicek."
+    "partGradesChecked": "Ditandai sudah dicek.",
+    "waiting": "Pelanggan menunggu di toko",
+    "notWaiting": "Pelanggan kembali nanti"
   },
   "passcode": {
     "show": "Tampilkan",
@@ -1147,7 +1164,9 @@
     "noFee": "Tanpa biaya pembatalan",
     "settlement": "Penyelesaian: {text}",
     "reopenedTo": "Kembali ke: {status}",
-    "byCustomer": "Pelanggan, lewat halaman status"
+    "byCustomer": "Pelanggan, lewat halaman status",
+    "waiting": "Pelanggan menunggu di toko",
+    "left": "Pelanggan tidak menunggu lagi"
   },
   "cancelFee": {
     "title": "Biaya pembatalan",
@@ -1755,6 +1774,33 @@
     "newCustomers": "{count} pelanggan baru",
     "noCash": "Tidak ada uang yang masuk atau keluar laci.",
     "savedAs": "Dicatat untuk {name}, pemilik nomor ini di Bolusi."
+  },
+  "queue": {
+    "taken": "{number} jadi tugas Anda",
+    "takeNext": "Ambil servisan berikutnya"
+  },
+  "skills": {
+    "all": "Semua servis",
+    "none": "Belum ada servis dipilih",
+    "title": "Keahlian teknisi",
+    "summary": "Servis yang dikerjakan tiap teknisi",
+    "help": "Saat servisan diterima, Bolusi menyarankan teknisi yang mengerjakan servis itu. Teknisi tetap boleh mengambil servisan lain. Semua servis juga mencakup jenis servis yang ditambahkan nanti.",
+    "save": "Simpan",
+    "saved": "Keahlian teknisi disimpan.",
+    "pickOne": "Pilih minimal satu servis untuk {name}.",
+    "noTechnicians": "Belum ada teknisi di toko ini.",
+    "noTypes": "Belum ada jenis servis. Tambahkan di Pilihan servisan.",
+    "types": "Servis yang dikerjakan"
+  },
+  "team": {
+    "title": "Per teknisi",
+    "late": "{count} terlambat",
+    "waiting": "{count} ditunggu",
+    "oldest": "paling lama {days}\u00a0hari",
+    "free": "Tidak ada servisan",
+    "unassigned": "Belum ada teknisi",
+    "empty": "Belum ada teknisi di toko ini.",
+    "showList": "Lihat di daftar"
   },
   "followUp": {
     "title": "Perlu dihubungi",
