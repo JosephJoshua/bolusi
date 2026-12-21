@@ -193,7 +193,7 @@ describe('Tanya AI', () => {
       personSession: () => Promise.resolve('bps_proof'),
       fetchImpl,
     });
-  const RES = { answer: 'Tidak ada servisan.', results: [] };
+  const RES = { answer: 'Tidak ada servisan.', sources: [] };
 
   test('asks as the person signed in and returns the answer with its figures', async () => {
     const doFetch = vi.fn(async () => jsonResponse(200, RES));
@@ -239,8 +239,11 @@ describe('Tanya AI', () => {
   test('a streamed answer tells each step and the words as they come, then lands whole', async () => {
     const doFetch = vi.fn(async () =>
       streamed([
-        { type: 'step', step: { kind: 'planning' } },
-        { type: 'step', step: { kind: 'counting', measures: ['repair.received'] } },
+        { type: 'step', step: { kind: 'thinking' } },
+        {
+          type: 'step',
+          step: { kind: 'looking', at: [{ kind: 'figure', measure: 'repair.received' }] },
+        },
         { type: 'text', text: 'Tidak' },
         { type: 'text', text: 'Tidak ada servisan.' },
         { type: 'done', res: RES },
@@ -254,8 +257,8 @@ describe('Tanya AI', () => {
     );
     expect(outcome).toEqual({ kind: 'answered', res: RES });
     expect(steps).toEqual([
-      { kind: 'planning' },
-      { kind: 'counting', measures: ['repair.received'] },
+      { kind: 'thinking' },
+      { kind: 'looking', at: [{ kind: 'figure', measure: 'repair.received' }] },
     ]);
     expect(texts).toEqual(['Tidak', 'Tidak ada servisan.']);
     const [, init] = (doFetch.mock.calls[0] as unknown as [string, RequestInit])!;
@@ -265,7 +268,7 @@ describe('Tanya AI', () => {
   test('an error after the stream began says why; stopping aborts the request', async () => {
     const failing = vi.fn(async () =>
       streamed([
-        { type: 'step', step: { kind: 'planning' } },
+        { type: 'step', step: { kind: 'thinking' } },
         { type: 'error', error: { code: 'AI_BUDGET_USED' } },
       ]),
     );

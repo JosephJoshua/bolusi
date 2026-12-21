@@ -946,10 +946,22 @@
       "low": "Below usual"
     },
     "step": {
-      "planning": "Reading the question…",
-      "counting": "Counting {measures}…",
-      "writing": "Writing the answer…",
+      "thinking": "Thinking…",
+      "looking": "Checking {things}…",
       "and": "and"
+    },
+    "look": {
+      "report": "the {report} report",
+      "named": "{what} “{words}”",
+      "repairs": "repairs",
+      "sales": "sales",
+      "owing": "customers who still owe",
+      "items": "stock and prices",
+      "bills": "supplier bills",
+      "cashMoves": "cash records",
+      "repairPrices": "repair prices",
+      "sum": "the sums",
+      "draft": "the form for you"
     }
   },
   "charts": {

@@ -775,6 +775,10 @@ function buildRootProps(): RootProps {
       baseUrl: apiBaseUrl(),
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
       personSession,
+      newId: createUuidV7Generator({
+        now: () => systemClock.now(),
+        randomBytes: (n) => quickCryptoPort.randomBytes(n),
+      }),
     }),
     aiLimits: createFetchAiLimits({
       baseUrl: apiBaseUrl(),

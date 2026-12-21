@@ -646,7 +646,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         (session) => session.userId,
         async (flowDeps, session) => {
           await changePinFlow(flowDeps, { userId: session.userId, currentPin, newPin });
-          person.pinChanged(session.userId, newPin);
+          await person.pinChanged(session.userId, currentPin, newPin);
         },
       ),
 

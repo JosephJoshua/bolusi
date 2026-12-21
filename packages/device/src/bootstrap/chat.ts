@@ -6,6 +6,7 @@
 // asked again on the server's poke, when the connection returns, and after every action.
 import {
   directConversationId,
+  storableText,
   type ChatAttachment,
   type ChatSentCard,
   type ChatChange,
@@ -145,16 +146,42 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
   let running: Promise<ChatSyncOutcome> | null = null;
   let queued: Promise<ChatSyncOutcome> | null = null;
   let saving: Promise<void> = Promise.resolve();
+  let loading: Promise<void> | null = null;
+  let listedPeople = false;
+
+  /**
+   * What was kept is read once, before the first call to the server and before anything is written
+   * over it. Until then only the person's own actions change the state, so they go after what
+   * already waited.
+   */
+  const loaded = (): Promise<void> => {
+    loading ??= deps.cache
+      .load(deps.userId)
+      .catch(() => null)
+      .then((kept) => {
+        if (kept === null) return;
+        set({
+          ...kept,
+          outbox: [...kept.outbox, ...state.outbox],
+          searches: state.searches.length > 0 ? state.searches : kept.searches,
+        });
+      });
+    return loading;
+  };
 
   const set = (next: ChatState): void => {
     if (next === state) return;
     state = next;
     // One write at a time, each of the newest state; a failed write costs only the cache.
-    saving = saving.then(() => deps.cache.save(state)).catch(() => undefined);
+    saving = saving
+      .then(loaded)
+      .then(() => deps.cache.save(state))
+      .catch(() => undefined);
     for (const listener of listeners) listener();
   };
 
   const runSync = async (): Promise<ChatSyncOutcome> => {
+    await loaded();
     for (let round = 0; round < SYNC_ROUNDS_MAX; round += 1) {
       const request = syncRequestOf(state);
       const answer = await deps.transport.sync(request);
@@ -162,10 +189,14 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       set(withSyncResponse(state, request, answer.value));
       if (!needsSync(state, answer.value)) break;
     }
-    // Names for whoever the conversations mention; asked once per sync, never in a loop.
-    if (missesPeople(state)) {
+    // Names for whoever the conversations mention; asked once per sync, never in a loop. Kept names
+    // are asked again once per run, so a new colleague can be found and a changed name is read.
+    if (!listedPeople || missesPeople(state)) {
       const listed = await deps.transport.people();
-      if (listed.ok) set(withPeople(state, listed.value));
+      if (listed.ok) {
+        listedPeople = true;
+        set(withPeople(state, listed.value));
+      }
     }
     return 'synced';
   };
@@ -202,9 +233,6 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       };
     },
     async start() {
-      const kept = await deps.cache.load(deps.userId).catch(() => null);
-      // Only when nothing happened meanwhile: an action taken while loading wins.
-      if (kept !== null && state.cursor === 0 && state.outbox.length === 0) set(kept);
       await sync();
     },
     sync,
@@ -220,13 +248,18 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         changeId,
         type: 'group.create',
         conversationId,
-        title: title.trim(),
+        title: storableText(title).trim(),
         memberIds: [...new Set(memberIds)].filter((id) => id !== deps.userId),
       }));
       return conversationId;
     },
     renameGroup(conversationId, title) {
-      act((changeId) => ({ changeId, type: 'group.rename', conversationId, title: title.trim() }));
+      act((changeId) => ({
+        changeId,
+        type: 'group.rename',
+        conversationId,
+        title: storableText(title).trim(),
+      }));
     },
     addMembers(conversationId, userIds) {
       if (userIds.length === 0) return;
@@ -248,8 +281,10 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         type: 'message.send',
         messageId,
         conversationId,
-        body,
-        media: [...media],
+        body: storableText(body),
+        media: media.map((item) =>
+          item.kind === 'file' ? { ...item, name: storableText(item.name) } : item,
+        ),
         card,
         replyTo,
         mentions: [...(more.mentions ?? [])],
@@ -259,7 +294,13 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       return messageId;
     },
     edit(messageId, body) {
-      act((changeId) => ({ changeId, type: 'message.edit', messageId, body }));
+      act((changeId) => ({
+        changeId,
+        type: 'message.edit',
+        messageId,
+        body: storableText(body),
+        writtenAt: deps.now(),
+      }));
     },
     remove(messageId) {
       act((changeId) => ({ changeId, type: 'message.delete', messageId }));

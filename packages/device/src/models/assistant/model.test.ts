@@ -1,5 +1,11 @@
 // "Tanya AI": each figure the answer came from, worded as a card shows it.
-import { AI_REST_ROW_KEY, storeTime } from '@bolusi/schemas';
+import {
+  AI_REST_ROW_KEY,
+  storeTime,
+  type AiMeasure,
+  type AskRes,
+  type MeasureRes,
+} from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import {
@@ -8,9 +14,15 @@ import {
   conversationTurns,
   conversationWhen,
   periodName,
+  plainAnswer,
 } from './model.js';
 
 const STORE = '01920000-0000-7000-8000-0000000000a1';
+
+/** Figures as the server hands them over with an answer. */
+function figures(all: readonly MeasureRes[]): AskRes['sources'] {
+  return all.map((figure, i) => ({ ref: `S${String(i + 1)}`, kind: 'figure', figure }));
+}
 
 test('a period says its shared month or year once', () => {
   expect(periodName('2026-11-30', '2026-11-30')).toBe('30 November 2026');
@@ -22,7 +34,7 @@ test('a period says its shared month or year once', () => {
 test('figures are named, counted or in rupiah, and broken down by store or day', () => {
   const view = assistantAnswer({
     answer: 'Ada 3 servisan, Rp 150.000.',
-    results: [
+    sources: figures([
       {
         measure: 'repair.received',
         unit: 'count',
@@ -46,7 +58,7 @@ test('figures are named, counted or in rupiah, and broken down by store or day',
         rows: [],
         total: 150_000,
       },
-    ],
+    ]),
   });
   expect(view.answer).toBe('Ada 3 servisan, Rp\u00A0150.000.');
   expect(view.figures[0]).toMatchObject({
@@ -71,7 +83,7 @@ test('figures are named, counted or in rupiah, and broken down by store or day',
 test('the folded tail of a long breakdown is marked, so a screen draws it quieter', () => {
   const view = assistantAnswer({
     answer: null,
-    results: [
+    sources: figures([
       {
         measure: 'inventory.used',
         unit: 'count',
@@ -88,7 +100,7 @@ test('the folded tail of a long breakdown is marked, so a screen draws it quiete
         ],
         total: 62,
       },
-    ],
+    ]),
   });
   expect(view.figures[0]).toMatchObject({
     title: 'Sparepart terpakai',
@@ -104,7 +116,7 @@ test('the folded tail of a long breakdown is marked, so a screen draws it quiete
 test('a breakdown by store carries bars against its largest row', () => {
   const view = assistantAnswer({
     answer: null,
-    results: [
+    sources: figures([
       {
         measure: 'repair.received',
         unit: 'count',
@@ -118,7 +130,7 @@ test('a breakdown by store carries bars against its largest row', () => {
         ],
         total: 50,
       },
-    ],
+    ]),
   });
   expect(view.figures[0]).toMatchObject({
     bars: true,
@@ -130,7 +142,7 @@ test('a breakdown by store carries bars against its largest row', () => {
 test('a breakdown by day becomes a column for every day, a day with none at 0', () => {
   const view = assistantAnswer({
     answer: null,
-    results: [
+    sources: figures([
       {
         measure: 'money.payments',
         unit: 'rupiah',
@@ -144,7 +156,7 @@ test('a breakdown by day becomes a column for every day, a day with none at 0', 
         ],
         total: 250_000,
       },
-    ],
+    ]),
   });
   const figure = view.figures[0];
   expect(figure?.bars).toBe(false);
@@ -175,7 +187,7 @@ test('a breakdown by day becomes a column for every day, a day with none at 0', 
 test('a period longer than the chart holds keeps its rows only', () => {
   const view = assistantAnswer({
     answer: null,
-    results: [
+    sources: figures([
       {
         measure: 'repair.received',
         unit: 'count',
@@ -186,7 +198,7 @@ test('a period longer than the chart holds keeps its rows only', () => {
         rows: [{ key: '2026-03-01', label: '2026-03-01', value: 1 }],
         total: 1,
       },
-    ],
+    ]),
   });
   expect(view.figures[0]?.days).toBeNull();
 });
@@ -194,7 +206,7 @@ test('a period longer than the chart holds keeps its rows only', () => {
 test('a narrowed figure says what it was narrowed to; one read at a day end says "Per"', () => {
   const view = assistantAnswer({
     answer: 'Ada 2 servisan Samsung di toko.',
-    results: [
+    sources: figures([
       {
         measure: 'repair.open',
         unit: 'count',
@@ -207,7 +219,7 @@ test('a narrowed figure says what it was narrowed to; one read at a day end says
         rows: [{ key: '', label: 'Total', value: 2 }],
         total: 2,
       },
-    ],
+    ]),
   });
   expect(view.figures[0]).toMatchObject({
     title: 'Servisan di toko',
@@ -234,7 +246,7 @@ test('a reopened conversation answers each turn as it was, and keeps a hidden on
         id: '01920000-0000-7000-8000-0000000000d1',
         question: 'Berapa servisan masuk?',
         answer: 'Ada 3 servisan.',
-        results: [],
+        sources: [],
         today: '2026-11-30',
         followUps: ['Bagaimana dengan kemarin?'],
         helpful: true,
@@ -244,7 +256,7 @@ test('a reopened conversation answers each turn as it was, and keeps a hidden on
         id: '01920000-0000-7000-8000-0000000000d2',
         question: 'Berapa biaya toko?',
         answer: null,
-        results: [],
+        sources: [],
         hidden: true,
         today: '2026-11-30',
         followUps: [],
@@ -267,15 +279,30 @@ test('a reopened conversation answers each turn as it was, and keeps a hidden on
 });
 
 test('what the assistant does while answering reads as a short line', () => {
-  expect(askStepText({ kind: 'planning' })).toBe('Memahami pertanyaan…');
-  expect(askStepText({ kind: 'counting', measures: ['repair.received'] })).toBe(
-    'Menghitung servisan masuk…',
-  );
+  expect(askStepText({ kind: 'thinking' })).toBe('Berpikir…');
+  const figure = (measure: AiMeasure) => ({ kind: 'figure', measure }) as const;
   expect(
     askStepText({
-      kind: 'counting',
-      measures: ['repair.received', 'money.payments', 'repair.received', 'money.refunds'],
+      kind: 'looking',
+      at: ['repair.received', 'money.payments', 'repair.received', 'money.refunds'].map((one) =>
+        figure(one as AiMeasure),
+      ),
     }),
-  ).toBe('Menghitung servisan masuk, pembayaran masuk dan pengembalian dana…');
-  expect(askStepText({ kind: 'writing' })).toBe('Menulis jawaban…');
+  ).toBe('Memeriksa servisan masuk, pembayaran masuk dan pengembalian dana…');
+  expect(
+    askStepText({
+      kind: 'looking',
+      at: [
+        { kind: 'repairs', words: 'S1A-0100' },
+        { kind: 'report', report: 'sales' },
+      ],
+    }),
+  ).toBe('Memeriksa servisan “S1A-0100” dan laporan Penjualan…');
+});
+
+test('an answer’s marks are not read as words, whole or half written', () => {
+  expect(plainAnswer('**Sentani** turun.\n\n[[S1]]\n\nCek stok.')).toBe(
+    'Sentani turun.\n\nCek stok.',
+  );
+  expect(plainAnswer('Sentani turun.\n[[S')).toBe('Sentani turun.');
 });

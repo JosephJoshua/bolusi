@@ -87,8 +87,32 @@ test('an order asks pickup or delivery first, then goes with the total the resel
       delivery: 'pickup',
       note: null,
       total: 120_000,
+      key: expect.stringMatching(/^[0-9a-f]{32}$/) as string,
     },
   ]);
+});
+
+test('an order whose answer never arrived is sent again under the same key', async () => {
+  const keys: string[] = [];
+  const server = vi.fn<typeof fetch>((_url, init) => {
+    if (init?.method !== 'POST') return Promise.resolve(json(200, PAGE));
+    keys.push((JSON.parse(String(init.body)) as { key: string }).key);
+    return keys.length === 1
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : Promise.resolve(json(200, { page: PAGE, number: 'P-SYS-0001' }));
+  });
+  render(<OrderPage code="K7M2Q9XA4BRS" fetcher={server} />);
+  fireEvent.click(await screen.findByTestId('goods-add'));
+  fireEvent.click(screen.getByTestId('cart-open'));
+  fireEvent.click(await screen.findByText('Saya ambil di toko'));
+  fireEvent.click(screen.getByTestId('order-send'));
+  await waitFor(() => expect(keys).toHaveLength(1));
+  await waitFor(() =>
+    expect(screen.getByTestId('order-send').hasAttribute('disabled')).toBe(false),
+  );
+  fireEvent.click(screen.getByTestId('order-send'));
+  await waitFor(() => expect(screen.getByTestId('order-sent')).toBeTruthy());
+  expect(keys[1]).toBe(keys[0]);
 });
 
 test('a link no longer working says so', async () => {

@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import { entityUnit, type OperationDeclaration } from '@bolusi/core';
-import { zMediaRef, zUuid } from '@bolusi/schemas';
+import { zMediaRef, zStoreDay, zUuid } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../shared/optional-text.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
@@ -73,7 +73,6 @@ import {
   zLeaveKind,
   zSpot,
   zStartMinutes,
-  zStoreDay,
 } from './attendance.js';
 import type { PayDatabase } from './schema.js';
 import { zBpjsProgrammes, zBpjsRates, zBpjsWage } from './bpjs.js';
