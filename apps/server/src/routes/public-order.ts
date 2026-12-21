@@ -6,7 +6,8 @@
 //                                 turned-off code
 //   POST /v1/public/order/:code/orders   "Kirim pesanan" (PublicOrderRequest): recorded as a
 //                                 `sales.quote_ordered` the server signs for the reseller; answers
-//                                 `{ page, number }`, or 409 CHANGE_REFUSED with `details.reason`
+//                                 `{ page, number }` (the same answer when the same `key` is sent
+//                                 again), or 409 CHANGE_REFUSED with `details.reason`
 //                                 (OrderRefusal) and `details.page`, the page as it now stands
 //   POST /v1/public/order/:code/quotes/:quoteId/agree   "Setuju" on the store's penawaran: a
 //                                 `sales.quote_agreed`; answers the page, or 409 CHANGE_REFUSED
@@ -16,6 +17,7 @@
 // transaction's lock order, as a pushed op; the store's sellers are told by push.
 import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
 import {
+  linkOrderNumber,
   linkOrderWrite,
   normalizeOrderCode,
   quoteOfLink,
@@ -37,6 +39,7 @@ import { lockTenantCounter } from '../oplog/server-seq.js';
 import { appendSystemOp } from '../oplog/system-op.js';
 import { sendLinkOrder } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
+import { idOfRequest } from '../request-id.js';
 import { loadSystemIdentity } from '../sync/conflict-wiring.js';
 import { systemRuleContext } from '../sync/system-writes.js';
 
@@ -152,7 +155,10 @@ export function createPublicOrderRouter(deps: ServerDeps) {
       const link = await findLink(deps, c, 'order-write', PUBLIC_ORDER_WRITE_IP_PER_MINUTE);
       const request = c.req.valid('json');
       const { tenantId, storeId } = link;
-      const quoteId = deps.newOpLogId();
+      const quoteId =
+        request.key === undefined
+          ? deps.newOpLogId()
+          : idOfRequest(['order', link.code], request.key);
       try {
         const answer = await deps.tenantPushQueue(tenantId, () =>
           deps.forTenant(tenantId, async (db) => {
@@ -160,6 +166,14 @@ export function createPublicOrderRouter(deps: ServerDeps) {
             await lockTenantCounter(db, tenantId);
             const keyStore = deps.systemKeyStore;
             if (keyStore === undefined) throw new ApiError('INTERNAL');
+            const sent = await linkOrderNumber(
+              db as unknown as Parameters<typeof linkOrderNumber>[0],
+              link,
+              quoteId,
+            );
+            if (sent !== null) {
+              return { page: await readPage(db, link, deps.now()), number: sent, again: true };
+            }
             const { systemDeviceId } = await loadSystemIdentity(db, tenantId, keyStore);
             const write = await linkOrderWrite(
               db as unknown as Parameters<typeof linkOrderWrite>[0],
@@ -188,14 +202,18 @@ export function createPublicOrderRouter(deps: ServerDeps) {
             return {
               page: await readPage(db, link, deps.now()),
               number: write.payload.quoteNumber,
+              again: false,
             };
           }),
         );
-        announceChange(deps, [{ tenantId, storeId }]);
-        deps.deliveryDispatcher.dispatch(() =>
-          sendLinkOrder(deps.pushDelivery, { tenantId, storeId, quoteId, kind: 'ordered' }),
-        );
-        return c.json(answer);
+        const { again, ...body } = answer;
+        if (!again) {
+          announceChange(deps, [{ tenantId, storeId }]);
+          deps.deliveryDispatcher.dispatch(() =>
+            sendLinkOrder(deps.pushDelivery, { tenantId, storeId, quoteId, kind: 'ordered' }),
+          );
+        }
+        return c.json(body);
       } catch (error) {
         if (error instanceof Refused) {
           throw new ApiError('CHANGE_REFUSED', { reason: error.reason, page: error.page });

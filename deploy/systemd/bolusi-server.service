@@ -15,6 +15,8 @@ WorkingDirectory=/srv/bolusi/app
 EnvironmentFile=/etc/bolusi/server.env
 ExecStart=/usr/local/bin/node apps/server/dist/main.js
 Restart=always
+# A restart is not a failure: OnFailure runs once the restarts stop, not at each of them.
+RestartMode=direct
 RestartSec=5
 # 4 GB host shared with PostgreSQL.
 Environment=NODE_OPTIONS=--max-old-space-size=1536

@@ -349,6 +349,24 @@ describe('an intake restored after the app died mid-submit', () => {
     expect(onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ ticketId }));
   });
 
+  test('gives the work to nobody when the technician it names has left', async () => {
+    h = await openRepairScreenHarness(5107);
+    const ticketId = '01920000-0000-7000-8000-00000000a153';
+    const kept = async (technicianId: string): Promise<IntakeDraft> => {
+      const onDraftChange = vi.fn();
+      const screen = await mount(h!, h!.managerId, {
+        restoredDraft: { ...restored(ticketId), technicianId },
+        onDraftChange,
+      });
+      await settle();
+      screen.unmount();
+      return onDraftChange.mock.lastCall?.[0] as IntakeDraft;
+    };
+
+    expect((await kept(h.technicianId)).technicianId).toBe(h.technicianId);
+    expect((await kept('01920000-0000-7000-8000-00000000a154')).technicianId).toBeNull();
+  });
+
   test('a new intake takes its ticket id up front, so the saved draft carries it', async () => {
     h = await openRepairScreenHarness(5106);
     const onDraftChange = vi.fn();

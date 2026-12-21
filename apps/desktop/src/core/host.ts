@@ -380,10 +380,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   const uploadPinVerifier = createFetchPinVerifierUpload({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
-    personSession,
+    pinProof: (userId) => app?.person.pinProof(userId) ?? Promise.resolve(null),
   });
   const staffAdmin = createFetchStaffAdmin({
     baseUrl: deps.apiBaseUrl,
+    newId,
     deviceToken: loadDeviceToken,
     personSession,
     ...fetchOptions,
@@ -840,9 +841,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       loadStores: () => current.listStores(),
       context: () => current.staffContext(),
       refreshDirectory: async () => {
-        if (sync === null) return;
-        sync.requestManual();
-        await sync.settle();
+        await sync?.refreshDirectory();
       },
     });
   }

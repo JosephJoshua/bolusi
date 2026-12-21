@@ -46,6 +46,10 @@ import {
   voidDepositOpeningInput,
   voidCashMoveHandler,
   voidCashMoveInput,
+  saveRecurringCostHandler,
+  saveRecurringCostInput,
+  skipRecurringMonthHandler,
+  skipRecurringMonthInput,
 } from './commands.js';
 import {
   bookEntriesQuery,
@@ -74,6 +78,12 @@ import {
   paymentChecksQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
+import {
+  moneyRecurringCostsTable,
+  moneyRecurringSettledTable,
+  recurringCostsQuery,
+  recurringDueQuery,
+} from './recurring.js';
 import type { MoneyDatabase } from './schema.js';
 
 function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSources) {
@@ -92,6 +102,8 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         [MONEY_TABLE.categories]: moneyCategoriesTable,
         [MONEY_TABLE.ownerEntries]: moneyOwnerEntriesTable,
         [MONEY_TABLE.ownerLines]: moneyOwnerLinesTable,
+        [MONEY_TABLE.recurringCosts]: moneyRecurringCostsTable,
+        [MONEY_TABLE.recurringSettled]: moneyRecurringSettledTable,
       },
     },
 
@@ -260,6 +272,16 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         input: adjustCashInput,
         handler: adjustCashHandler,
       },
+      saveRecurringCost: {
+        permission: MONEY_PERMISSION.manageAccounts,
+        input: saveRecurringCostInput,
+        handler: saveRecurringCostHandler,
+      },
+      skipRecurringMonth: {
+        permission: MONEY_PERMISSION.manageAccounts,
+        input: skipRecurringMonthInput,
+        handler: skipRecurringMonthHandler,
+      },
       saveCategory: {
         permission: MONEY_PERMISSION.manageCategories,
         input: saveCategoryInput,
@@ -283,6 +305,8 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
     },
 
     queries: {
+      recurringCosts: recurringCostsQuery,
+      recurringDue: recurringDueQuery,
       paymentAccounts: paymentAccountsQuery,
       documentMoney: documentMoneyQuery,
       cashDrawer: cashDrawerQuery,

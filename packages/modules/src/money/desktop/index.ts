@@ -14,6 +14,7 @@ export {
   recordsCosts,
 } from '../kas.js';
 export { MoneyCategoriesSettings } from './MoneyCategories.js';
+export { RecurringCostsSettings } from './RecurringCosts.js';
 export { KasBooks } from './Books.js';
 export { QrisDialog, type QrisDialogProps } from './QrisDialog.js';
 export { forgetShownQrs, useQrisCheckout, type QrisCheckout } from '../qris-hooks.js';

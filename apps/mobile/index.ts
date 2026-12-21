@@ -767,7 +767,7 @@ function buildRootProps(): RootProps {
     uploadPinVerifier: createFetchPinVerifierUpload({
       baseUrl: apiBaseUrl(),
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
-      personSession,
+      pinProof: (userId) => foregroundApp?.person.pinProof(userId) ?? Promise.resolve(null),
     }),
     // THE OWNER'S STAFF CALLS (owner decision 2026-10-27): online-only `POST/PATCH /v1/users…` as the
     // signed-in owner, on the same per-call device bearer.
@@ -775,6 +775,10 @@ function buildRootProps(): RootProps {
       baseUrl: apiBaseUrl(),
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
       personSession,
+      newId: createUuidV7Generator({
+        now: () => systemClock.now(),
+        randomBytes: (n) => quickCryptoPort.randomBytes(n),
+      }),
     }),
     aiLimits: createFetchAiLimits({
       baseUrl: apiBaseUrl(),

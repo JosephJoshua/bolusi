@@ -38,6 +38,8 @@ export interface AiModel {
   readonly images: boolean;
   /** Whether it hears recorded speech. */
   readonly audio: boolean;
+  /** Gemini's lowest `thinkingLevel` this model takes; the other providers turn thinking off. */
+  readonly leastThinking?: 'minimal' | 'low';
 }
 
 export const AI_MODELS = {
@@ -48,6 +50,7 @@ export const AI_MODELS = {
     maxInputTokens: 1_000_000,
     images: true,
     audio: true,
+    leastThinking: 'minimal',
   },
   'gemini-3.1-flash-lite': {
     id: 'gemini-3.1-flash-lite',
@@ -56,6 +59,7 @@ export const AI_MODELS = {
     maxInputTokens: 1_000_000,
     images: true,
     audio: true,
+    leastThinking: 'minimal',
   },
   'gemini-3.8-flash': {
     id: 'gemini-3.8-flash',
@@ -73,6 +77,7 @@ export const AI_MODELS = {
     maxInputTokens: 1_000_000,
     images: true,
     audio: true,
+    leastThinking: 'low',
   },
   'qwen3.7-plus': {
     id: 'qwen3.7-plus',
@@ -109,6 +114,10 @@ export interface AiRoute {
   readonly economy: readonly AiModelId[];
   /** How long one model call may take before the next model is tried. */
   readonly timeoutMs: number;
+  /** How long a streamed call may stay silent at its start before the next model is tried. */
+  readonly firstWordMs?: number;
+  /** 'usual' lets the model think as long as it likes to; absent, as little as it can. */
+  readonly thinking?: 'usual';
 }
 
 export const AI_ROUTES: Record<AiFeature, AiRoute> = {
@@ -121,11 +130,15 @@ export const AI_ROUTES: Record<AiFeature, AiRoute> = {
     models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
     economy: ['gemini-3.5-flash-lite'],
     timeoutMs: 30_000,
+    thinking: 'usual',
   },
   assistant: {
-    models: ['qwen3.7-plus', 'deepseek-flash', 'gemini-3.8-flash'],
-    economy: ['qwen3.7-flash', 'deepseek-flash'],
+    // In the order they did on the owner's questions (apps/server/eval): right most often, then
+    // soonest. Qwen has had no key to be measured with.
+    models: ['deepseek-flash', 'gemini-3.5-flash-lite', 'qwen3.7-plus'],
+    economy: ['deepseek-flash', 'qwen3.7-flash'],
     timeoutMs: 20_000,
+    firstWordMs: 6_000,
   },
   router: {
     models: ['qwen3.7-flash', 'gemini-3.1-flash-lite'],

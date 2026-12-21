@@ -1,12 +1,13 @@
 // An intake's draft, the same on the phone and the PC. It carries the servisan's id from the
 // start, so a draft kept across a crash between opening the servisan and clearing the draft opens
 // nothing twice: the servisan is shown instead. Photos and the ownership video a kept draft
-// refers to that no longer load are dropped, so they are taken again.
+// refers to that no longer load are dropped, so they are taken again; so is a technician who left.
 import { useEffect, useRef, useState } from 'react';
 
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { ActionRunner } from '../screen-kit/index.js';
 
+import { REPAIR_PERMISSION } from './constants.js';
 import {
   capturedThumbnailRef,
   emptyIntakeDraft,
@@ -56,6 +57,29 @@ export function useIntakeDraft(
       }));
       setPhotosExpired(true);
     });
+    return () => {
+      live = false;
+    };
+  }, [restoredOnce, runtime]);
+
+  // The technician a kept draft gives the work to may have left since, or the person now at the
+  // screen may not give work out: the form shows nobody then, so nobody is given it.
+  useEffect(() => {
+    const kept = restoredOnce?.technicianId ?? null;
+    if (kept === null) return;
+    let live = true;
+    const drop = (): void => {
+      if (live) setDraft((d) => (d.technicianId === kept ? { ...d, technicianId: null } : d));
+    };
+    if (!runtime.hasPermission(REPAIR_PERMISSION.assign)) drop();
+    else {
+      void runtime.technicians().then(
+        (people) => {
+          if (!people.some((person) => person.id === kept)) drop();
+        },
+        () => undefined,
+      );
+    }
     return () => {
       live = false;
     };

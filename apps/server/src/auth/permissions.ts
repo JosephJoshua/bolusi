@@ -5,6 +5,7 @@
 // about whose directory is current.
 //
 // Used by the identity endpoints before they mutate and by the push pipeline for every synced op.
+import { sql } from 'kysely';
 import {
   computeEffectiveSet,
   evaluateAllowance,
@@ -286,13 +287,17 @@ export async function requirePermission(
 /**
  * Count active tenant admins (02-permissions §5.4.4): active users holding `auth.role_manage` via a
  * TENANT-WIDE grant. `excludeUserId` drops one user from the count (the last-admin guard asks
- * "would deactivating THIS user leave zero?").
+ * "would deactivating THIS user leave zero?"). Whoever asks holds the answer to the end of their
+ * transaction: two owners taking each other out at once are asked one after the other.
  */
 export async function countActiveTenantAdmins(
   db: TenantDb,
   tenantId: string,
   options: { excludeUserId?: string } = {},
 ): Promise<number> {
+  await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`tenant-admins:${tenantId}`}, 0))`.execute(
+    db,
+  );
   // Candidates are the users with any grant of a role carrying the permission; the evaluator then
   // decides each one, so the count can never call someone an admin whom `isTenantAdmin` would not.
   let query = db

@@ -27,6 +27,7 @@
     "provision-tenant": "tsx src/cli/provision-tenant.ts",
     "web-push-keys": "tsx src/cli/web-push-keys.ts",
     "typecheck": "tsc --noEmit",
+    "ai:eval": "vitest run --config eval/vitest.config.ts",
     "crawl-phone-catalog": "tsx src/cli/crawl-phone-catalog.ts",
     "load-phone-catalog": "tsx src/cli/load-phone-catalog.ts",
     "backup-store": "tsx src/cli/backup-store.ts"

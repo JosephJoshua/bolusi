@@ -54,6 +54,8 @@ const SPEC_TABLES = [
   'money_lines',
   'money_owner_entries',
   'money_owner_lines',
+  'money_recurring_costs',
+  'money_recurring_settled',
   'notes',
   'operations',
   'pay_adjustments',
@@ -193,6 +195,8 @@ const SPEC_INDEXES = [
   'idx_money_owner_entries_store',
   'idx_money_owner_lines_entry',
   'idx_money_owner_lines_store_account',
+  'idx_money_recurring_costs_store',
+  'idx_money_recurring_settled_cost',
   'idx_notes_created',
   'idx_operations_arrival_seq',
   'idx_operations_device_seq',
@@ -352,7 +356,7 @@ describe('runClientMigrations against a fresh database', () => {
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
-      103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
+      103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -464,7 +468,8 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 110, name: 'media_document', applied_at: 1_700_000_000_000 },
       { version: 111, name: 'sales_order_links', applied_at: 1_700_000_000_000 },
       { version: 112, name: 'repair_queue', applied_at: 1_700_000_000_000 },
-      { version: 113, name: 'repair_bookings', applied_at: 1_700_000_000_000 },
+      { version: 113, name: 'money_recurring_costs', applied_at: 1_700_000_000_000 },
+      { version: 114, name: 'repair_bookings', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -479,7 +484,7 @@ describe('runner is idempotent', () => {
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
-      103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
+      103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
     ]);
     expect(second.applied).toEqual([]);
 

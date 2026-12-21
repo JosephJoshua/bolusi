@@ -1,10 +1,10 @@
-// Client migration 113: bookings, "Janji servis" (`repair`). Mirrors server 0166.
+// Client migration 114: bookings, "Janji servis" (`repair`). Mirrors server 0167.
 //
 // Customer name, phone and problem are sealed at rest (crypto/column-encryption-plugin.ts).
 import type { ClientMigration } from './types.js';
 
 export const repairBookingsMigration: ClientMigration = {
-  version: 113,
+  version: 114,
   name: 'repair_bookings',
   statements: [
     `CREATE TABLE repair_bookings (

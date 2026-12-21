@@ -1408,6 +1408,9 @@
       "dueToday": "Jatuh tempo hari ini",
       "overLimit": "Melebihi batas bon {limit}"
     },
+    "recurring": {
+      "title": "Biaya rutin belum dicatat"
+    },
     "handoverPhoto": {
       "title": "Foto serah terima berbeda",
       "otherPhone": "HP di foto serah terima tampak berbeda",
