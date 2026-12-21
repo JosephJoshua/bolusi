@@ -8,8 +8,8 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import enCatalog from '../sales/i18n/en.json' with { type: 'json' };
-import idCatalog from '../sales/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 
 import { DAY_MS } from '../src/sales/constants.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';

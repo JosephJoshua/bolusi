@@ -1,9 +1,12 @@
 import { defineConfig } from 'vitest/config';
 
+import { loadCompiled } from '../../vitest.shared.js';
+
 export default defineConfig({
   test: {
     name: 'modules',
     environment: 'node',
+    server: loadCompiled,
     include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
     // STARVATION MARGIN, not a work-time budget (task 111, inheriting task 67's class + method).
     // `test/applier-conformance.test.ts` (T-8, the both-engine merge gate) is the HEAVIEST body in

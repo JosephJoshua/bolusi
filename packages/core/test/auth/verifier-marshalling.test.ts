@@ -20,12 +20,7 @@
 import { CamelCasePlugin, Kysely } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  createClientDialect,
-  runClientMigrations,
-  type ClientDatabase,
-  type DbDriver,
-} from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
 
 import {
   chooseEffectiveVerifier,
@@ -33,7 +28,7 @@ import {
   writeVerifier,
   type PinVerifier,
 } from '../../src/index.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
 const NIL = '00000000-0000-0000-0000-000000000000';
 const SHARED_TS = 1_726_000_000_000;
@@ -56,8 +51,7 @@ function verifierAtSeq(seq: number, hashB64: string): PinVerifier {
 let open: { db: Kysely<ClientDatabase>; driver: DbDriver } | null = null;
 
 async function openClientDb(): Promise<{ db: Kysely<ClientDatabase>; driver: DbDriver }> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

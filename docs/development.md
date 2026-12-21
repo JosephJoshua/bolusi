@@ -145,7 +145,7 @@ pnpm harness:serve-lane                # a local server with an owner (prints th
 BOLUSI_API_URL=http://127.0.0.1:3000 pnpm --filter @bolusi/desktop start
 BOLUSI_DESKTOP_DEMO=1 pnpm --filter @bolusi/desktop start   # seeded demo, no core
 pnpm --filter @bolusi/desktop dev     # renderer only (demo), in a browser at localhost:5183
-pnpm --filter @bolusi/desktop e2e     # Electron end-to-end tests; use xvfb-run on Linux
+pnpm --filter @bolusi/desktop e2e     # Electron end-to-end tests; needs Xvfb on Linux
 ```
 
 `BOLUSI_API_URL` is read when the app is built (written to `dist/main/build-config.json`)

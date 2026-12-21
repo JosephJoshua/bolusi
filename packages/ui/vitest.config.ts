@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from 'vitest/config';
 
+import { loadCompiled } from '../../vitest.shared.js';
+
 /**
  * `@bolusi/ui` runs its component tests on `test-renderer` (React 19's maintained replacement for
  * the deprecated `react-test-renderer`) against DOUBLES of the native packages — see the header of
@@ -30,6 +32,7 @@ export default defineConfig({
   test: {
     name: 'ui',
     environment: 'node',
+    server: loadCompiled,
     include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
   },
 });

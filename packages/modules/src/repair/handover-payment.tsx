@@ -10,6 +10,7 @@ import { useRef, useState } from 'react';
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import {
+  lastLineNumber,
   newPaymentLine,
   paymentEntry,
   type PaymentDeposit,
@@ -109,8 +110,7 @@ export function useHandoverPayment(
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(restored?.lines ?? null);
   const [payLater, setPayLater] = useState(restored?.payLater ?? false);
   const [unpaidReason, setUnpaidReason] = useState(restored?.unpaidReason ?? '');
-  // New lines are keyed past the restored ones, so no two lines share a key.
-  const keys = useRef(restored?.lines?.length ?? 0);
+  const keys = useRef(lastLineNumber(restored?.lines ?? []));
   const qris = useQrisCheckout({
     ...qrisInput,
     lines: typedLines ?? (due > 0 ? [newPaymentLine('line0', due)] : []),

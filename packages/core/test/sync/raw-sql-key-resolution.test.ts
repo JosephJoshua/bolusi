@@ -22,12 +22,7 @@
 import { CamelCasePlugin, Kysely, sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  createClientDialect,
-  runClientMigrations,
-  type ClientDatabase,
-  type DbDriver,
-} from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
 import type { SignedOperation } from '@bolusi/schemas';
 import { noblePort, type Prng, opRowOf } from '@bolusi/test-support';
 
@@ -47,7 +42,7 @@ import {
   insertOpLogRow,
   type OpSyncStatus,
 } from '../../src/index.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 import {
   deviceInfoOf,
   FakeClock,
@@ -73,8 +68,7 @@ interface Handles {
 }
 
 async function openHandles(): Promise<Handles> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   // Two handles, ONE underlying connection (better-sqlite3 :memory:), so both see the same rows and
   // the ONLY difference between them is the plugin — which is precisely the variable under test.
   const withPlugin = new Kysely<ClientDatabase>({

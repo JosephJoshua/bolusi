@@ -6,7 +6,7 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src"],
+  "include": ["src", "src/*/i18n/id.json"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/*/desktop"],
   "references": [
     {

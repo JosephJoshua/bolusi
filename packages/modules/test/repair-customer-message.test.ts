@@ -3,8 +3,8 @@
 import { initI18n, setLocale } from '@bolusi/i18n';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import {
   customerMessage,
   customerMessageKind,

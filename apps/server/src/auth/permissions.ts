@@ -285,6 +285,16 @@ export async function requirePermission(
 }
 
 /**
+ * One change to the business-wide directory (its main owners, roles and stores) at a time, to the
+ * end of the transaction: what a change checked still holds when it writes.
+ */
+async function lockDirectory(db: TenantDb, tenantId: string): Promise<void> {
+  await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`directory:${tenantId}`}, 0))`.execute(
+    db,
+  );
+}
+
+/**
  * Count active tenant admins (02-permissions §5.4.4): active users holding `auth.role_manage` via a
  * TENANT-WIDE grant. `excludeUserId` drops one user from the count (the last-admin guard asks
  * "would deactivating THIS user leave zero?"). Whoever asks holds the answer to the end of their
@@ -295,9 +305,7 @@ export async function countActiveTenantAdmins(
   tenantId: string,
   options: { excludeUserId?: string } = {},
 ): Promise<number> {
-  await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`tenant-admins:${tenantId}`}, 0))`.execute(
-    db,
-  );
+  await lockDirectory(db, tenantId);
   // Candidates are the users with any grant of a role carrying the permission; the evaluator then
   // decides each one, so the count can never call someone an admin whom `isTenantAdmin` would not.
   let query = db
@@ -334,12 +342,13 @@ export async function isTenantAdmin(
 /**
  * Only the main owner (a tenant admin) gets past this, and on a shared device only with their
  * approval PIN; anyone else is denied, and the denial is on record. Guards the business-wide
- * directory: roles and stores.
+ * directory (roles and stores), so changes to it go one after the other.
  */
 export async function requireMainOwner(
   db: TenantDb,
   acting: Actor & { readonly deviceStoreId: string | null },
 ): Promise<void> {
+  await lockDirectory(db, acting.tenantId);
   if (await isTenantAdmin(db, acting.tenantId, acting.userId)) {
     requireDecisionProof(acting, TENANT_ADMIN_PERMISSION);
     return;

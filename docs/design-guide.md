@@ -340,7 +340,7 @@ scrolls away instead of covering rows at a large font. Sync state is a quiet chi
 
 Natural, formal Indonesian, as a good bank or marketplace app writes it:
 short, exact, polite, never stiff. All copy lives in the `id.json` catalogs
-(`packages/i18n/catalogs/*`, `packages/modules/*/i18n`); the phone, the PC,
+(`packages/i18n/catalogs/*`, `packages/modules/src/*/i18n`); the phone, the PC,
 the status page and the printed slips read from them. Reuse a key before
 adding one, and use the glossary below for every term.
 

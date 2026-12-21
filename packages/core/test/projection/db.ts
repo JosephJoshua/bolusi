@@ -5,12 +5,7 @@
 // engine, never a re-implementation of it (T-7).
 import { CamelCasePlugin, Kysely, sql } from 'kysely';
 
-import {
-  createClientDialect,
-  runClientMigrations,
-  type ClientDatabase,
-  type DbDriver,
-} from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
 import type { SignedOperation } from '@bolusi/schemas';
 import { noblePort, opRowOf } from '@bolusi/test-support';
 
@@ -22,7 +17,7 @@ import {
   type ModuleProjectionManifest,
   type ProjectionEngine,
 } from '../../src/index.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 import { notesModule, type GeneratedOp } from './notes-fixture.js';
 
 /** The oracle's SHA-256 (real crypto via the noble CryptoPort — testing-guide §2.1 L1/L2). */
@@ -62,8 +57,7 @@ export async function runInTransaction<T>(
 export async function openProjectionHarness(
   modules: readonly ModuleProjectionManifest<ClientDatabase>[] = [notesModule],
 ): Promise<ProjectionHarness> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

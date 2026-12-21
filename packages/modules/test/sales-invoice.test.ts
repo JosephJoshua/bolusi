@@ -6,8 +6,8 @@ import { PAPER_PRESETS, layoutGrid, renderHtml, type PaperSettings } from '@bolu
 import { initI18n } from '@bolusi/i18n';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import enCatalog from '../sales/i18n/en.json' with { type: 'json' };
-import idCatalog from '../sales/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import { invoiceDocument, type InvoiceSale } from '../src/sales/invoice.js';
 

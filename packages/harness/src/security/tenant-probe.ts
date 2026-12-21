@@ -14,11 +14,11 @@
 // `auth_find_login_credential` SECURITY DEFINER function the production `findLoginCredential`
 // calls — only the handle differs, exactly as `forTenant` does.
 import { createHash } from 'node:crypto';
-import { serverPglite } from '../server-pglite.js';
+import { openServerDb } from '../server-pglite.js';
 
-import { CamelCasePlugin, Kysely, PGliteDialect, sql } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 
-import { migrateToLatest, type DB } from '@bolusi/db-server';
+import { type DB } from '@bolusi/db-server';
 import { createApp } from '@bolusi/server';
 import { createVerifyToken, InMemoryTokenStore } from '@bolusi/server/test-support';
 import { bytesToBase64 } from '@bolusi/core';
@@ -117,12 +117,7 @@ export interface TenantProbeFixture {
  * session for tenant A, and three media rows covering the SEC-MEDIA-03 legs.
  */
 export async function openTenantProbeFixture(): Promise<TenantProbeFixture> {
-  const pglite = serverPglite();
-  const db = new Kysely<DB>({
-    dialect: new PGliteDialect({ pglite }),
-    plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],
-  });
-  await migrateToLatest(db);
+  const db = await openServerDb();
 
   const clock = new FakeClock(CLOCK_BASE);
   const accessLogs: string[] = [];

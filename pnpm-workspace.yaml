@@ -58,6 +58,8 @@ catalog:
   '@formatjs/icu-messageformat-parser': 3.5.14
 
   # bootstrap support pins (recorded in 08 §7)
+  # Only for ESLint and Expo, which load the compiler as a library. Everything is compiled and
+  # typechecked by the root's typescript 7, the native compiler: a third of the time.
   typescript: 5.9.3
   typescript-eslint: 8.64.0
   '@types/better-sqlite3': 7.6.13
