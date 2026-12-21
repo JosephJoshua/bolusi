@@ -320,10 +320,8 @@ the default on a new payment line. `test/integration/xendit-live.test.ts` runs
 the flow against Xendit's test mode when `XENDIT_TEST_SECRET_KEY` holds a test
 key.
 
-## Limits to carry into repair work
+## Current limits
 
-- Platform, auth, Notes and the repair core are registered. Repair has no screens
-  yet; inventory and accounting do not exist.
 - Every op type declares the permission its author needs and the record kind it
   writes. The server checks each pushed op with the same `evaluatePermission`
   the device runs, against the server's roles in the device's store. A refused
@@ -357,13 +355,14 @@ key.
   positions leave gaps in a device's logged chain that `refused_operations`
   (seq and hash) accounts for. Each refusal carries a reason the module
   declares (`defineRefusals`), with its own copy in every language.
-- Pull scope is tied to the enrolled store. Cross-store workflows require sync
-  and authorization work, not just screens.
+- A device's own pull is tied to its enrolled store. A visit reads one other store at a
+  time and writes only `anyStore` op types, so a new cross-store workflow needs sync and
+  authorization work, not just screens.
 - Physical 2 GB Android performance was deferred, not measured. Emulator/Simulator
   results are not hardware benchmarks. Signed iOS and physical iPhone verification
   are also still owed.
-- First sync on a new device replays the store's whole history; there is no
-  snapshot. `pnpm --filter @bolusi/modules bench:first-sync` measures it with
+- Without `COPY_DIR` (fast setup, below), or for a small business, first sync on a new
+  device replays the store's whole history. `pnpm --filter @bolusi/modules bench:first-sync` measures it with
   realistic repair tickets. On a laptop (Node, October 2026), one year at 50
   tickets a day is about 122k ops: about 28 MB gzipped on the wire, about 250 s
   to pull, verify and apply, and a 304 MB device database (555 MB before client

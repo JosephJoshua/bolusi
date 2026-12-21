@@ -1,0 +1,201 @@
+// What the Tanya AI tests share: a business with two stores, a model that replies as scripted, and
+// asking over HTTP as a person of the business.
+import type { AskRes } from '@bolusi/schemas';
+
+import type { AiGateway, AiRequest } from '../../../src/ai/gateway.js';
+import type { AiToolCall } from '../../../src/ai/providers.js';
+import { uuidv7 } from '../../../src/uuidv7.js';
+import {
+  asPerson,
+  provision,
+  seedDevice,
+  seedUser,
+  type IdentityHarness,
+} from '../../helpers/identity-app.js';
+
+/** 30 Nov 2026, 10.00 WIT. */
+export const NOV30 = Date.UTC(2026, 10, 30, 1);
+
+/** What the model says when its script is used up. */
+export const REPLY = 'Jawaban.\n---\n- Bagaimana dengan bulan lalu?';
+
+/** One reply of the model: words, or the tools it asks for. */
+export type Scripted = string | readonly (readonly [name: string, args: unknown])[];
+
+export interface ScriptedAi {
+  readonly ai: AiGateway;
+  /** What the model was sent, call by call. */
+  readonly calls: AiRequest<unknown>[];
+  /** What it replies, in turn. */
+  readonly script: Scripted[];
+}
+
+export function scriptedAi(): ScriptedAi {
+  const calls: AiRequest<unknown>[] = [];
+  const script: Scripted[] = [];
+  const next = (): readonly [text: string, asked: readonly AiToolCall[]] => {
+    const reply = script.shift() ?? REPLY;
+    if (typeof reply === 'string') return [reply, []];
+    return ['', reply.map(([name, args], at) => ({ id: `c${String(at)}`, name, args }))];
+  };
+  const ai: AiGateway = {
+    run(_caller, feature, request, options) {
+      if (feature !== 'assistant') throw new Error(`not scripted: ${feature}`);
+      // The messages as they stood: the loop adds to them as it goes.
+      calls.push({ ...request, messages: [...request.messages] } as AiRequest<unknown>);
+      // A reply that cannot be used is asked for again, as the gateway does with its next model.
+      for (let tries = 0; ; tries += 1) {
+        const [text, asked] = next();
+        for (let end = 4; end < text.length; end += 6) options?.onText?.(text.slice(0, end));
+        if (text !== '') options?.onText?.(text);
+        try {
+          return Promise.resolve({
+            value: request.parse(text, asked),
+            model: 'deepseek-flash',
+            costMilliRp: 500,
+          });
+        } catch (error) {
+          if (tries === 2) return Promise.reject(error as Error);
+        }
+      }
+    },
+  };
+  return { ai, calls, script };
+}
+
+/** What the tools answered the model, as it read them. */
+export function toolResults(request: AiRequest<unknown>): unknown[] {
+  return request.messages.flatMap((message) =>
+    message.parts.flatMap((part) => (part.kind === 'toolResult' ? [part.result] : [])),
+  );
+}
+
+export async function askShop(h: IdentityHarness) {
+  const p = await provision(h, {
+    tenantName: 'T',
+    storeNames: ['Sorong Kota', 'Sentani'],
+    ownerName: 'O',
+    ownerLogin: `o-${String(Math.random())}`,
+  });
+  const [storeA, storeB] = p.storeIds as [string, string];
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const person = (name: string, role: string) =>
+    seedUser(h, { tenantId: p.tenantId, name, storeIds: [storeA], roleKeys: [role] });
+  return {
+    tenantId: p.tenantId,
+    owner: p.ownerUserId,
+    storeA,
+    storeB,
+    device,
+    manager: await person('M', 'manager'),
+    cashier: await person('K', 'cashier'),
+  };
+}
+
+export async function askIn(
+  h: IdentityHarness,
+  token: string,
+  userId: string,
+  question: string,
+  conversationId?: string,
+): Promise<{ status: number; body: AskRes }> {
+  const res = await h.app.request('http://srv.test/v1/ai/ask', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    body: JSON.stringify({ question, ...(conversationId === undefined ? {} : { conversationId }) }),
+  });
+  return { status: res.status, body: (await res.json()) as AskRes };
+}
+
+export interface Conversation {
+  readonly id: string;
+  readonly title: string;
+  readonly turns: readonly {
+    readonly question: string;
+    readonly answer: string | null;
+    readonly sources: readonly unknown[];
+    readonly drafts?: readonly unknown[];
+    readonly hidden?: boolean;
+  }[];
+}
+
+export async function conversations(
+  h: IdentityHarness,
+  token: string,
+  userId: string,
+  path = '',
+  method = 'GET',
+  body?: unknown,
+): Promise<{ status: number; body: unknown }> {
+  const res = await h.app.request(`http://srv.test/v1/ai/conversations${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: res.status === 204 ? null : ((await res.json()) as unknown) };
+}
+
+/** A servisan with its customer, as the server keeps them. */
+export async function seedServisan(
+  h: IdentityHarness,
+  at: {
+    readonly tenantId: string;
+    readonly storeId: string;
+    readonly by: string;
+    readonly number: string;
+    readonly customer: string;
+    readonly phone?: string | null;
+    readonly brand?: string;
+    readonly createdAt?: number;
+  },
+): Promise<{ ticketId: string; customerId: string }> {
+  const when = String(at.createdAt ?? NOV30);
+  const customerId = uuidv7();
+  const ticketId = uuidv7();
+  await h.idb.db
+    .insertInto('repairCustomers')
+    .values({
+      id: customerId,
+      tenantId: at.tenantId,
+      storeId: at.storeId,
+      name: at.customer,
+      phone: at.phone ?? null,
+      createdAt: when,
+      createdBy: at.by,
+      updatedAt: when,
+      updatedBy: at.by,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('repairTickets')
+    .values({
+      id: ticketId,
+      tenantId: at.tenantId,
+      storeId: at.storeId,
+      ticketNumber: at.number,
+      customerId,
+      deviceBrand: at.brand ?? 'Samsung',
+      deviceModel: 'A55',
+      deviceColor: 'Hitam',
+      complaint: 'LCD',
+      intakeNotes: '',
+      checklistJson: '[]',
+      peripheralsJson: '[]',
+      location: 'in_store',
+      outcome: 'received',
+      quoteTotal: '0',
+      createdAt: when,
+      createdBy: at.by,
+      updatedAt: when,
+    })
+    .execute();
+  return { ticketId, customerId };
+}

@@ -4,9 +4,11 @@
 import {
   AI_FILTERS,
   AI_REST_ROW_KEY,
+  ASK_SOURCE_MARK,
   type AiDraft,
   type AiFilters,
   type AiMeasure,
+  type AskLook,
   type AskRes,
   type AskStep,
   type ChartSpec,
@@ -278,17 +280,36 @@ export function measureName(measure: AiMeasure): string {
   return t(`auth.assistant.measure.${measure}`);
 }
 
+/** What one look-up looks at: "servisan masuk", "laporan Penjualan", "servisan “S1A-0100”". */
+function lookText(look: AskLook): string {
+  switch (look.kind) {
+    case 'figure':
+      return measureName(look.measure).toLowerCase();
+    case 'report':
+      return t('auth.assistant.look.report', { report: t(`auth.reports.tab.${look.report}`) });
+    case 'sum':
+    case 'draft':
+      return t(`auth.assistant.look.${look.kind}`);
+    default: {
+      const what = t(`auth.assistant.look.${look.kind}`);
+      return look.words === undefined
+        ? what
+        : t('auth.assistant.look.named', { what, words: look.words });
+    }
+  }
+}
+
 /**
- * What the assistant is doing now, as the person reads it while waiting: "Menghitung servisan masuk
- * dan pembayaran masuk…". Each figure named once.
+ * What the assistant is doing now, as the person reads it while waiting: "Memeriksa servisan masuk
+ * dan pembayaran masuk…". Each thing named once.
  */
 export function askStepText(step: AskStep): string {
-  if (step.kind !== 'counting') return t(`auth.assistant.step.${step.kind}`);
-  const names = [...new Set(step.measures)].map((measure) => measureName(measure).toLowerCase());
+  if (step.kind === 'thinking') return t('auth.assistant.step.thinking');
+  const names = [...new Set(step.at.map(lookText))];
   const last = names.pop() ?? '';
-  const measures =
+  const things =
     names.length === 0 ? last : `${names.join(', ')} ${t('auth.assistant.step.and')} ${last}`;
-  return t('auth.assistant.step.counting', { measures });
+  return t('auth.assistant.step.looking', { things });
 }
 
 /** `2026-11-30` → "30 November 2026". */
@@ -427,14 +448,30 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
   };
 }
 
+/** The answer's words alone, finished or still being written: its source marks and bold taken off. */
+export function plainAnswer(answer: string): string {
+  return (
+    answer
+      .replace(ASK_SOURCE_MARK, '')
+      // A mark still being written at the end is not words yet.
+      .replace(/\[\[?S?\d*\]?$/, '')
+      .replace(/\*\*/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+      // An amount never breaks after "Rp", however the model spaced it.
+      .replace(/\bRp\s+(?=\d)/g, 'Rp\u00A0')
+  );
+}
+
 export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAnswer {
   return {
-    // An amount never breaks after "Rp", however the model spaced it.
-    answer: res.answer === null ? null : res.answer.replace(/\bRp\s+(?=\d)/g, 'Rp\u00A0'),
-    figures: res.results.map((result, index) => ({
-      ...assistantFigure(result, index),
-      spec: chartSpec(result, res.today),
-    })),
+    answer: res.answer === null ? null : plainAnswer(res.answer),
+    figures: res.sources
+      .flatMap((source) => (source.kind === 'figure' ? [source.figure] : []))
+      .map((result, index) => ({
+        ...assistantFigure(result, index),
+        spec: chartSpec(result, res.today),
+      })),
     followUps: res.followUps ?? [],
     drafts: (res.drafts ?? []).map((draft, index) =>
       answeredDraft(draft, index, res.turnId ?? null),
@@ -499,7 +536,7 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
       answer: assistantAnswer(
         {
           answer: turn.answer,
-          results: turn.results,
+          sources: turn.sources,
           today: turn.today,
           followUps: turn.followUps,
           ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),

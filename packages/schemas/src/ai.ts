@@ -585,22 +585,7 @@ export type SummaryRes = z.infer<typeof SummaryRes>;
 export const SummaryOpenReq = z.object({ day: zStoreDay.optional() }).strict();
 export type SummaryOpenReq = z.infer<typeof SummaryOpenReq>;
 
-// ============ POST /v1/ai/ask ============
-/** The most follow-up questions offered under one answer. */
-export const AI_FOLLOW_UPS_MAX = 3;
-
-/**
- * An owner's question about the business's figures, in their own words. With `conversationId` it
- * follows on from that conversation's earlier questions ("dan bulan lalu?"); without, it starts one.
- */
-export const AskReq = z
-  .object({
-    question: z.string().trim().min(1).max(500),
-    conversationId: z.string().uuid().optional(),
-  })
-  .strict();
-export type AskReq = z.infer<typeof AskReq>;
-
+// ============ Work an answer fills in (ask.ts) ============
 /** The most rupiah a drafted store cost may hold; the Kas form judges the drawer. */
 export const AI_DRAFT_MAX_RP = 1_000_000_000;
 
@@ -680,56 +665,6 @@ export const AiDraft = z.discriminatedUnion('kind', [
 ]);
 export type AiDraft = z.infer<typeof AiDraft>;
 
-export const AskRes = z.object({
-  /**
-   * The answer in Indonesian, worded from `results` only; a question back when the question could
-   * be read two ways; null when nothing could answer it.
-   */
-  answer: z.string().nullable(),
-  /** The figures the answer was worded from, to show beside it. */
-  results: z.array(MeasureRes),
-  /** The store day (WIT) it was asked on, so a figure kept as a chart keeps "this month". */
-  today: zStoreDay.optional(),
-  /** The conversation it belongs to, to ask the next question in. */
-  conversationId: z.string().uuid().optional(),
-  /** This question and answer within it. */
-  turnId: z.string().uuid().optional(),
-  /** Questions to ask next, or the choices of a question back; tapping one asks it. */
-  followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX).optional(),
-  /** Work drafted from the question, to open filled on its usual screen; never saved here. */
-  drafts: z.array(AiDraft).max(1).optional(),
-});
-export type AskRes = z.infer<typeof AskRes>;
-
-/**
- * POST /v1/ai/ask asked with `Accept: text/event-stream`: the answer as it comes, one JSON event per
- * `data:` line. What the assistant is doing now, then the answer's text as it is written (the whole
- * text so far each time; '' when it starts over on another model), then the whole answer, kept.
- */
-export const AskStep = z.discriminatedUnion('kind', [
-  /** Reading the question and choosing what to count. */
-  z.object({ kind: z.literal('planning') }).strict(),
-  /** Counting these figures. */
-  z.object({ kind: z.literal('counting'), measures: z.array(z.enum(AI_MEASURES)) }).strict(),
-  /** Writing the answer from what was counted. */
-  z.object({ kind: z.literal('writing') }).strict(),
-]);
-export type AskStep = z.infer<typeof AskStep>;
-
-export const AskEvent = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('step'), step: AskStep }).strict(),
-  z.object({ type: z.literal('text'), text: z.string() }).strict(),
-  z.object({ type: z.literal('done'), res: AskRes }).strict(),
-  /** The same error the plain request answers with, once the stream has begun. */
-  z
-    .object({
-      type: z.literal('error'),
-      error: z.object({ code: z.string(), details: z.record(z.string(), z.unknown()).optional() }),
-    })
-    .strict(),
-]);
-export type AskEvent = z.infer<typeof AskEvent>;
-
 // ============ /v1/ai/transcribe ============
 /** The longest question asked out loud; the recording stops itself here. */
 export const AI_VOICE_MAX_SECONDS = 60;
@@ -780,38 +715,6 @@ export const ConversationsRes = z.object({
   ),
 });
 export type ConversationsRes = z.infer<typeof ConversationsRes>;
-
-/** One question and its answer, as it was answered then. */
-export const ConversationTurn = z.object({
-  id: z.string().uuid(),
-  question: z.string(),
-  /**
-   * Null when nothing answered it, or when the person may no longer read a figure it was worded
-   * from (`hidden`): then neither the answer nor its figures are shown again.
-   */
-  answer: z.string().nullable(),
-  results: z.array(MeasureRes),
-  hidden: z.literal(true).optional(),
-  today: zStoreDay,
-  followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX),
-  /** Work drafted from it, to open filled again. */
-  drafts: z.array(AiDraft).max(1).optional(),
-  /** The evening summary this turn shows: the store day's figures beside the usual day. */
-  summary: SummaryRes.optional(),
-  /** The person's thumbs up (true) or down (false), if given. */
-  helpful: z.boolean().nullable(),
-  /** Epoch ms. */
-  askedAt: z.number().int(),
-});
-export type ConversationTurn = z.infer<typeof ConversationTurn>;
-
-/** GET /v1/ai/conversations/:id: its questions and answers, oldest first. */
-export const ConversationRes = z.object({
-  id: z.string().uuid(),
-  title: z.string(),
-  turns: z.array(ConversationTurn),
-});
-export type ConversationRes = z.infer<typeof ConversationRes>;
 
 /** PUT /v1/ai/conversations/:id/turns/:turnId/feedback: whether an answer helped. */
 export const TurnFeedbackReq = z.object({ helpful: z.boolean() }).strict();

@@ -1,0 +1,649 @@
+// Tanya AI's answers over HTTP (docs/ai.md, "Answering a question"): the model looks things up with
+// tools run as the person asking, never past what they may read, and the conversation is theirs.
+import { AskEvent } from '@bolusi/schemas';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import { uuidv7 } from '../../../src/uuidv7.js';
+import { grantRole } from '../oplog/helpers.js';
+import {
+  asPerson,
+  makeIdentityHarness,
+  seedUser,
+  type IdentityHarness,
+} from '../../helpers/identity-app.js';
+import {
+  askIn,
+  askShop,
+  conversations,
+  NOV30,
+  scriptedAi,
+  seedServisan,
+  toolResults,
+  type Conversation,
+  type ScriptedAi,
+} from './asking.js';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+let h: IdentityHarness;
+let model: ScriptedAi;
+beforeEach(async () => {
+  model = scriptedAi();
+  h = await makeIdentityHarness({ deps: () => ({ ai: model.ai }) });
+  h.clock.set(NOV30);
+});
+afterEach(async () => {
+  await h.close();
+});
+
+const today = { from: '2026-11-30', to: '2026-11-30' };
+const received = (by: string, more: object = {}) =>
+  ['count', { measure: 'repair.received', ...today, by, ...more }] as const;
+
+async function money(
+  tenantId: string,
+  storeId: string,
+  by: string,
+  entry: { kind: string; amount: number; reason?: string; category?: string; drawer?: string },
+) {
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: uuidv7(),
+      tenantId,
+      storeId,
+      kind: entry.kind,
+      ...(entry.kind === 'cash_moved' ? { subKind: 'expense' } : {}),
+      reason: entry.reason ?? null,
+      category: entry.category ?? null,
+      drawer: entry.drawer ?? null,
+      amount: String(entry.amount),
+      createdAt: String(NOV30),
+      createdBy: by,
+    })
+    .execute();
+}
+
+test('the model looks up as the person: their stores only, and what does not fit is told to it', async () => {
+  const { tenantId, owner, storeA, storeB, device, manager } = await askShop(h);
+  await seedServisan(h, { tenantId, storeId: storeA, by: owner, number: 'A1-0001', customer: 'X' });
+  await seedServisan(h, { tenantId, storeId: storeB, by: owner, number: 'B1-0001', customer: 'Y' });
+  model.script.push([
+    received('store'),
+    received('total', { storeIds: [storeB] }),
+    received('category'),
+    received('total', { filter: { part: 'LCD' } }),
+    ['no_such_tool', {}],
+    ['count', { measure: 'repair.received', from: 'kemarin', to: '2026-11-30', by: 'total' }],
+  ]);
+  const res = await askIn(h, device.token, manager, 'Berapa servisan masuk hari ini?');
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({
+    answer: 'Jawaban.',
+    followUps: ['Bagaimana dengan bulan lalu?'],
+    today: '2026-11-30',
+    sources: [
+      { ref: 'S1', kind: 'figure', figure: { total: 1, stores: [{ name: 'Sorong Kota' }] } },
+    ],
+  });
+  expect(res.body.sources).toHaveLength(1);
+  // The Manajer's store is all the model is told of.
+  expect(model.calls[0]!.system).toContain('Sorong Kota');
+  expect(JSON.stringify(model.calls)).not.toContain('Sentani');
+  const [counted, ...refused] = toolResults(model.calls[1]!);
+  expect(counted).toMatchObject({ ref: 'S1', total: 1 });
+  expect(refused).toHaveLength(5);
+  for (const one of refused) expect(one).toStrictEqual({ error: expect.any(String) });
+  expect(refused[0]).toMatchObject({ error: expect.stringContaining('not allowed') });
+});
+
+test('nothing the Manajer may not read reaches the model, by any tool', async () => {
+  const { tenantId, owner, storeA, storeB, device, manager } = await askShop(h);
+  await seedServisan(h, {
+    tenantId,
+    storeId: storeB,
+    by: owner,
+    number: 'B1-0077',
+    customer: 'Orang Sentani',
+  });
+  await money(tenantId, storeB, owner, {
+    kind: 'cash_moved',
+    amount: 777_000,
+    reason: 'rahasia sentani',
+    category: 'meals',
+  });
+  // Paid from a bank account: only whoever may record account money reads it.
+  await money(tenantId, storeA, owner, {
+    kind: 'cash_moved',
+    amount: 888_000,
+    reason: 'rahasia bank',
+    category: 'meals',
+    drawer: 'transfer',
+  });
+  const supplierId = uuidv7();
+  const stamp = { createdAt: String(NOV30), createdBy: owner };
+  await h.idb.db
+    .insertInto('purchasingSuppliers')
+    .values({
+      id: supplierId,
+      tenantId,
+      name: 'Supplier Rahasia',
+      archived: 0,
+      ...stamp,
+      updatedAt: String(NOV30),
+      updatedBy: owner,
+    })
+    .execute();
+  const billId = uuidv7();
+  await h.idb.db
+    .insertInto('purchasingBills')
+    .values({
+      id: billId,
+      tenantId,
+      storeId: storeA,
+      billNumber: 'TG-9',
+      supplierId,
+      billedOn: String(NOV30),
+      dueOn: null,
+      charges: '0',
+      status: 'open',
+      ...stamp,
+      updatedAt: String(NOV30),
+      updatedBy: owner,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingBillLines')
+    .values({
+      billId,
+      position: 0,
+      tenantId,
+      itemId: uuidv7(),
+      itemName: 'LCD',
+      qty: 1,
+      unitPrice: '666000',
+    })
+    .execute();
+  const month = { from: '2026-11-01', to: '2026-11-30' };
+  const everything = [
+    ['find_repairs', { words: 'Sentani' }],
+    ['find_repairs', { words: 'B1-0077' }],
+    ['find_repairs', { storeIds: [storeB] }],
+    ['find_cash_moves', { direction: 'out', ...month }],
+    ['find_bills', {}],
+    ['count', { measure: 'money.profit', ...month, by: 'store' }],
+    ['report', { report: 'profit', ...month }],
+    ['report', { report: 'stores', ...month, storeId: storeB }],
+  ] as const;
+  model.script.push([...everything]);
+  const res = await askIn(h, device.token, manager, 'Tunjukkan semuanya');
+  expect(res.status).toBe(200);
+  const read = JSON.stringify([toolResults(model.calls[1]!), res.body]);
+  for (const secret of [
+    'Orang Sentani',
+    '777000',
+    '888000',
+    '666000',
+    'rahasia',
+    'Rahasia',
+    'TG-9',
+  ]) {
+    expect(read).not.toContain(secret);
+  }
+  expect(toolResults(model.calls[1]!)[4]).toStrictEqual({
+    error: 'This person is not allowed to read this.',
+  });
+
+  // The owner, asked the same, is told all of it.
+  model.calls.length = 0;
+  model.script.push([...everything]);
+  const theirs = await askIn(h, device.token, owner, 'Tunjukkan semuanya');
+  const seen = JSON.stringify(theirs.body);
+  for (const known of ['Orang Sentani', '777000', '888000', '666000', 'Supplier Rahasia']) {
+    expect(seen).toContain(known);
+  }
+  // Another business's people and figures are never there to find.
+  const other = await askShop(h);
+  model.calls.length = 0;
+  model.script.push([...everything.filter(([, args]) => !('storeIds' in args))]);
+  await askIn(h, other.device.token, other.owner, 'Tunjukkan semuanya');
+  const elsewhere = JSON.stringify(toolResults(model.calls[1]!));
+  for (const secret of ['777000', '888000', '666000', 'Rahasia', 'B1-0077']) {
+    expect(elsewhere).not.toContain(secret);
+  }
+});
+
+test('customers reach the model as marks, never by name or number, and people read the name', async () => {
+  const { tenantId, owner, storeA, device } = await askShop(h);
+  await seedServisan(h, {
+    tenantId,
+    storeId: storeA,
+    by: owner,
+    number: 'A1-0001',
+    customer: 'Yakobus Mandowen',
+    phone: '0812 3456 7890',
+  });
+  model.script.push(
+    [['find_repairs', { words: 'yakobus' }]],
+    '[[P1]] punya A1-0001.\n---\nKapan [[P1]] datang?',
+  );
+  const first = await askIn(h, device.token, owner, 'servisan pak yakobus?');
+  expect(first.body.answer).toBe('Yakobus Mandowen punya A1-0001.');
+  expect(first.body.followUps).toStrictEqual(['Kapan Yakobus Mandowen datang?']);
+  expect(first.body.sources).toMatchObject([
+    { ref: 'S1', kind: 'repairs', found: 1, rows: [{ customerName: 'Yakobus Mandowen' }] },
+  ]);
+  await askIn(h, device.token, owner, 'sudah selesai?', first.body.conversationId!);
+  const sent = JSON.stringify(model.calls);
+  expect(sent).toContain('[[P1]]');
+  expect(sent).not.toContain('Mandowen');
+  expect(sent).not.toContain('3456');
+});
+
+test('a figure no look-up gave is sent back once; the total shown is one the server counted', async () => {
+  const { device, owner } = await askShop(h);
+  model.script.push([received('total')], 'Uang masuk Rp 9.999.000.', 'Belum ada servisan masuk.');
+  const res = await askIn(h, device.token, owner, 'Berapa servisan masuk hari ini?');
+  expect(res.body.answer).toBe('Belum ada servisan masuk.');
+});
+
+test('the looking ends: after its rounds the model must answer with what it has', async () => {
+  const { device, owner } = await askShop(h);
+  for (let i = 0; i < 6; i += 1) model.script.push([received('total')]);
+  const res = await askIn(h, device.token, owner, 'Cek terus');
+  expect(res.status).toBe(200);
+  expect(res.body.answer).toBe('Jawaban.');
+  expect(model.calls).toHaveLength(7);
+  expect(model.calls.map((call) => call.tools?.closed ?? false)).toStrictEqual([
+    ...Array.from({ length: 6 }, () => false),
+    true,
+  ]);
+});
+
+test('a question asked for a stream tells each step, the answer as it is written, then all of it', async () => {
+  const { tenantId, owner, storeA, device, manager } = await askShop(h);
+  await seedServisan(h, { tenantId, storeId: storeA, by: owner, number: 'A1-0001', customer: 'X' });
+  model.script.push([received('total'), ['find_repairs', { words: 'A1-0001' }]]);
+  const res = await h.app.request('http://srv.test/v1/ai/ask', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      Authorization: `Bearer ${device.token}`,
+      ...(await asPerson(h, device.token, manager)),
+    },
+    body: JSON.stringify({ question: 'Berapa servisan masuk hari ini?' }),
+  });
+  expect(res.status).toBe(200);
+  expect(res.headers.get('Content-Type')).toContain('text/event-stream');
+  const events = (await res.text())
+    .split('\n')
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => AskEvent.parse(JSON.parse(line.slice(5))));
+  expect(events.filter((event) => event.type === 'step')).toStrictEqual([
+    { type: 'step', step: { kind: 'thinking' } },
+    {
+      type: 'step',
+      step: {
+        kind: 'looking',
+        at: [
+          { kind: 'figure', measure: 'repair.received' },
+          { kind: 'repairs', words: 'A1-0001' },
+        ],
+      },
+    },
+    { type: 'step', step: { kind: 'thinking' } },
+  ]);
+  // Only the answer is shown as it comes: never the dashes, nor the follow-ups after them.
+  const written = events.flatMap((event) => (event.type === 'text' ? [event.text] : []));
+  expect(written.at(-1)).toBe('Jawaban.');
+  for (const text of written) expect('Jawaban.'.startsWith(text)).toBe(true);
+  const done = events.at(-1);
+  expect(done?.type === 'done' ? done.res : null).toMatchObject({
+    answer: 'Jawaban.',
+    followUps: ['Bagaimana dengan bulan lalu?'],
+    sources: [{ figure: { total: 1 } }, { found: 1 }],
+  });
+});
+
+test('the counter may not ask', async () => {
+  const { device, cashier } = await askShop(h);
+  expect((await askIn(h, device.token, cashier, 'Berapa omzet?')).status).toBe(403);
+  expect(model.calls).toHaveLength(0);
+});
+
+test('a follow-up reads its conversation, which only its person can open, rate or delete', async () => {
+  const { owner, device, manager } = await askShop(h);
+  model.script.push([received('total')]);
+  const first = await askIn(h, device.token, manager, 'Berapa servisan masuk hari ini?');
+  const conversationId = first.body.conversationId as string;
+
+  // The follow-up reads the first question, what was looked up for it and its answer.
+  model.calls.length = 0;
+  const second = await askIn(h, device.token, manager, 'Per toko?', conversationId);
+  expect(second.body.conversationId).toBe(conversationId);
+  const history = JSON.stringify(model.calls[0]!.messages);
+  expect(history).toContain('Berapa servisan masuk hari ini?');
+  expect(history).toContain('"by":"total"');
+  expect(history).toContain('Jawaban.');
+
+  // A question that reads two ways is asked back, its choices to tap.
+  model.calls.length = 0;
+  model.script.push([
+    ['ask_back', { question: 'Bulan ini atau bulan lalu?', choices: ['Bulan ini', 'Bulan lalu'] }],
+  ]);
+  const back = await askIn(h, device.token, manager, 'Berapa biayanya?', conversationId);
+  expect(back.body).toMatchObject({
+    answer: 'Bulan ini atau bulan lalu?',
+    sources: [],
+    followUps: ['Bulan ini', 'Bulan lalu'],
+  });
+  expect(model.calls).toHaveLength(1);
+
+  expect((await conversations(h, device.token, manager)).body).toMatchObject({
+    conversations: [{ id: conversationId, title: 'Berapa servisan masuk hari ini?' }],
+  });
+  const opened = await conversations(h, device.token, manager, `/${conversationId}`);
+  const { turns } = opened.body as Conversation;
+  expect(turns.map((turn) => turn.question)).toStrictEqual([
+    'Berapa servisan masuk hari ini?',
+    'Per toko?',
+    'Berapa biayanya?',
+  ]);
+  expect(turns[0]!.sources).toStrictEqual(first.body.sources);
+
+  const rated = `/${conversationId}/turns/${first.body.turnId!}/feedback`;
+  const rate = (userId: string) =>
+    conversations(h, device.token, userId, rated, 'PUT', { helpful: false });
+  expect((await rate(manager)).status).toBe(204);
+
+  // The owner, on the same device, finds none of it.
+  expect((await conversations(h, device.token, owner, `/${conversationId}`)).status).toBe(404);
+  expect((await askIn(h, device.token, owner, 'Per toko?', conversationId)).status).toBe(404);
+  expect((await rate(owner)).status).toBe(404);
+  const remove = (userId: string) =>
+    conversations(h, device.token, userId, `/${conversationId}`, 'DELETE');
+  expect((await remove(owner)).status).toBe(404);
+  expect((await conversations(h, device.token, owner)).body).toStrictEqual({ conversations: [] });
+  expect((await remove(manager)).status).toBe(204);
+  expect((await conversations(h, device.token, manager)).body).toStrictEqual({ conversations: [] });
+});
+
+test('an answer from what the person may no longer read is not shown again, nor sent to the model', async () => {
+  const { storeB, device, manager } = await askShop(h);
+  model.script.push([received('total')], 'Ada nol servisan rahasia.');
+  const asked = await askIn(h, device.token, manager, 'Berapa servisan masuk hari ini?');
+  const conversationId = asked.body.conversationId!;
+  // Read in a store the manager is no longer in.
+  const kept = await h.idb.db
+    .selectFrom('aiTurns')
+    .select('reads')
+    .where('conversationId', '=', conversationId)
+    .executeTakeFirstOrThrow();
+  const reads = kept.reads as { permission: string; storeIds: string[] }[];
+  expect(reads).toHaveLength(1);
+  await h.idb.db
+    .updateTable('aiTurns')
+    .set({ reads: JSON.stringify([{ ...reads[0]!, storeIds: [storeB] }]) })
+    .where('conversationId', '=', conversationId)
+    .execute();
+  const opened = await conversations(h, device.token, manager, `/${conversationId}`);
+  expect((opened.body as Conversation).turns).toMatchObject([
+    { question: 'Berapa servisan masuk hari ini?', answer: null, sources: [], hidden: true },
+  ]);
+  model.calls.length = 0;
+  expect((await askIn(h, device.token, manager, 'Per toko?', conversationId)).status).toBe(200);
+  const history = JSON.stringify(model.calls[0]!.messages);
+  expect(history).toContain('Berapa servisan masuk hari ini?');
+  expect(history).not.toContain('rahasia');
+  expect(history).not.toContain('toolResult');
+});
+
+test('servisan, sales and customers who owe are found by what people call them', async () => {
+  const { tenantId, owner, storeA, device } = await askShop(h);
+  const old = await seedServisan(h, {
+    tenantId,
+    storeId: storeA,
+    by: owner,
+    number: 'A1-0001',
+    customer: 'Maria Kambu',
+    createdAt: NOV30 - 9 * DAY,
+  });
+  await seedServisan(h, {
+    tenantId,
+    storeId: storeA,
+    by: owner,
+    number: 'A1-0002',
+    customer: 'Petrus',
+    brand: 'Xiaomi',
+  });
+  // Maria's is priced at 450.000 with 100.000 paid.
+  for (const [account, side, amount] of [
+    ['receivable', 'debit', 450_000],
+    ['receivable', 'credit', 100_000],
+  ] as const) {
+    await h.idb.db
+      .insertInto('moneyLines')
+      .values({
+        id: uuidv7(),
+        tenantId,
+        storeId: storeA,
+        entryId: uuidv7(),
+        account,
+        documentKind: 'repair.ticket',
+        documentId: old.ticketId,
+        debit: side === 'debit' ? String(amount) : '0',
+        credit: side === 'credit' ? String(amount) : '0',
+        at: String(NOV30),
+      })
+      .execute();
+  }
+  model.script.push([
+    ['find_repairs', { state: 'late' }],
+    ['find_repairs', { words: 'xiaomi petrus' }],
+    ['who_owes', {}],
+    ['find_repairs', { words: 'tidak ada orangnya' }],
+    ['find_sales', {}],
+    ['calculate', { sums: ['round((450000 - 100000) / 450000 * 100, 1)', '1 / 0'] }],
+  ]);
+  const res = await askIn(h, device.token, owner, 'cek');
+  const results = toolResults(model.calls[1]!);
+  expect(results).toMatchObject([
+    { found: 1, rows: [{ number: 'A1-0001', customer: '[[P1]]', late: true, daysInShop: 9 }] },
+    { found: 1, rows: [{ number: 'A1-0002' }] },
+    {
+      found: 1,
+      totalRp: 350_000,
+      rows: [{ customer: '[[P1]]', owed: 350_000, records: [{ number: 'A1-0001' }] }],
+    },
+    { found: 0, rows: [] },
+    { found: 0, totalRp: 0 },
+    [{ is: 77.8 }, { error: 'divided by zero' }],
+  ]);
+  expect(res.body.sources.map((source) => source.kind)).toStrictEqual([
+    'repairs',
+    'repairs',
+    'owing',
+    'repairs',
+    'sales',
+  ]);
+});
+
+test('a store cost asked for is drafted as the Kas form to check, for whoever may take cash out', async () => {
+  const { device, manager } = await askShop(h);
+  model.script.push([
+    ['draft_cost', { amountRp: 350_000, reason: ' token listrik ', categoryId: 'utilities' }],
+  ]);
+  const asked = await askIn(h, device.token, manager, 'Catat biaya token listrik 350 ribu');
+  expect(asked.body.drafts).toStrictEqual([
+    {
+      kind: 'money.cost',
+      amountRp: 350_000,
+      reason: 'token listrik',
+      categoryId: 'utilities',
+      categoryName: expect.any(String),
+    },
+  ]);
+  expect(asked.body.sources).toStrictEqual([]);
+  // One call: the form is filled, nothing is looked up or worded.
+  expect(model.calls).toHaveLength(1);
+  expect(model.calls[0]!.system).toContain('utilities');
+  // A category the business does not have, and an amount past the cap, are left to the person.
+  model.script.push([
+    ['draft_cost', { amountRp: 5_000_000_000, reason: 'sewa', categoryId: 'made-up' }],
+  ]);
+  const odd = await askIn(h, device.token, manager, 'Catat sewa', asked.body.conversationId);
+  expect(odd.body.drafts).toStrictEqual([
+    { kind: 'money.cost', amountRp: null, reason: 'sewa', categoryId: null, categoryName: null },
+  ]);
+  // The follow-up read the earlier draft.
+  expect(JSON.stringify(model.calls.at(-1)!.messages)).toContain('filledIn');
+  // Opened again, the draft is there to open again.
+  const opened = await conversations(h, device.token, manager, `/${asked.body.conversationId!}`);
+  expect((opened.body as Conversation).turns[0]!.drafts).toStrictEqual(asked.body.drafts);
+});
+
+test('a supplier order asked for is drafted with the parts of the list, for whoever may order', async () => {
+  const { tenantId, owner, device } = await askShop(h);
+  const now = String(NOV30);
+  const stamp = { createdAt: now, createdBy: owner, updatedAt: now, updatedBy: owner };
+  const item = async (name: string, archived = 0) => {
+    const id = uuidv7();
+    await h.idb.db
+      .insertInto('inventoryItems')
+      .values({ id, tenantId, name, nameAuto: 0, archived, fieldValues: '{}', ...stamp })
+      .execute();
+    return id;
+  };
+  const lcd = await item('LCD Samsung A55');
+  await item('LCD Samsung A55 Original');
+  await item('Baterai iPhone 11');
+  await item('Baterai iPhone 11 Pro');
+  await item('Kabel lama', 1);
+  const supplierId = uuidv7();
+  await h.idb.db
+    .insertInto('purchasingSuppliers')
+    .values({ id: supplierId, tenantId, name: 'Sumber Jaya', archived: 0, ...stamp })
+    .execute();
+  const order = [
+    'draft_order',
+    {
+      supplierId,
+      lines: [
+        // Its own name: that part, though a longer one holds the same words.
+        { part: 'lcd samsung a55', qty: 5 },
+        // Two parts hold these words equally: left for the person.
+        { part: 'baterai iphone', qty: 2 },
+        { part: 'Kabel lama', qty: 1 },
+        { part: 'LCD Samsung A55', qty: 0 },
+      ],
+    },
+  ] as const;
+  model.script.push([order]);
+  const asked = await askIn(h, device.token, owner, 'Pesan 5 LCD A55 ke Sumber Jaya');
+  expect(asked.body.answer).toContain('Pesan');
+  expect(asked.body.drafts).toStrictEqual([
+    {
+      kind: 'purchasing.order',
+      supplierId,
+      supplierName: 'Sumber Jaya',
+      // Named twice, one line; a quantity under one is one.
+      lines: [{ itemId: lcd, name: 'LCD Samsung A55', qty: 6 }],
+      unmatched: ['baterai iphone', 'Kabel lama'],
+    },
+  ]);
+  expect(model.calls[0]!.system).toContain('Sumber Jaya');
+});
+
+test('a message to a customer is drafted for a servisan of this store, by its number or name', async () => {
+  const { tenantId, owner, storeA, storeB, device, manager } = await askShop(h);
+  const servisan = (number: string, customer: string, phone: string | null, storeId = storeA) =>
+    seedServisan(h, { tenantId, storeId, by: owner, number, customer, phone });
+  const { ticketId } = await servisan('A3K-0012', 'Yakobus Mandowen', '0812 3456 7890');
+  await servisan('A3K-0013', 'Maria Rumbewas', '081298765432');
+  await servisan('B7Q-0040', 'Maria Rumbewas', '081298765432');
+  await servisan('A3K-0014', 'Petrus', null);
+  await servisan('C2X-0020', 'Sentani Orang', '0813111222', storeB);
+  const say = (named: string) => {
+    model.script.push([
+      [
+        'draft_message',
+        { servisan: named, text: '  Sparepart LCD masih dalam pengiriman dari supplier.  ' },
+      ],
+    ]);
+  };
+  // By its whole number, any case; by its counter alone; by its customer's name.
+  for (const named of ['a3k-0012', '12', 'Yakobus']) {
+    say(named);
+    const asked = await askIn(h, device.token, manager, `Kabari ${named} LCD masih dikirim`);
+    expect(asked.body.drafts).toStrictEqual([
+      {
+        kind: 'repair.message',
+        ticketId,
+        ticketNumber: 'A3K-0012',
+        customerName: 'Yakobus Mandowen',
+        device: 'Samsung A55',
+        note: 'Sparepart LCD masih dalam pengiriman dari supplier.',
+      },
+    ]);
+    expect(asked.body.answer).toContain('WhatsApp');
+  }
+  // A follow-up reads what was drafted without the customer's name or number.
+  say('A3K-0012');
+  const first = await askIn(h, device.token, manager, 'Kabari A3K-0012');
+  await askIn(h, device.token, manager, 'tambahkan besok sore', first.body.conversationId!);
+  const sent = JSON.stringify(model.calls.at(-1)!.messages);
+  expect(sent).toContain('A3K-0012');
+  expect(sent).not.toContain('Mandowen');
+  expect(JSON.stringify(model.calls)).not.toContain('3456');
+
+  // Two servisan answer to a name; another store's; a number WhatsApp cannot take.
+  for (const [named, why] of [
+    ['Maria', 'More than one'],
+    ['C2X-0020', 'No servisan of this store'],
+    ['A3K-0014', 'cannot take WhatsApp'],
+  ] as const) {
+    say(named);
+    const asked = await askIn(h, device.token, manager, `Kabari ${named}`);
+    expect(asked.body.drafts).toBeUndefined();
+    expect(toolResults(model.calls.at(-1)!)).toStrictEqual([
+      { error: expect.stringContaining(why) },
+    ]);
+  }
+});
+
+test('work the person may not do is not filled in for them', async () => {
+  const { tenantId, owner, storeA, device } = await askShop(h);
+  await seedServisan(h, {
+    tenantId,
+    storeId: storeA,
+    by: owner,
+    number: 'A1-0001',
+    customer: 'X',
+    phone: '081234567890',
+  });
+  // Someone who may ask and nothing else.
+  const watcher = await seedUser(h, { tenantId, name: 'W', storeIds: [storeA], roleKeys: [] });
+  await grantRole(h.idb.db, {
+    tenantId,
+    userId: watcher,
+    roleId: uuidv7(),
+    roleName: 'Pengamat',
+    permissionIds: ['platform.ai_ask'],
+  });
+  model.script.push([
+    ['draft_cost', { amountRp: 1_000, reason: 'x' }],
+    ['draft_order', { lines: [{ part: 'LCD', qty: 1 }] }],
+    ['draft_message', { servisan: 'A1-0001', text: 'Halo' }],
+    ['find_repairs', { words: 'A1-0001' }],
+    ['find_items', { words: 'LCD' }],
+  ]);
+  const res = await askIn(h, device.token, watcher, 'Siapkan semuanya');
+  expect(res.status).toBe(200);
+  expect(res.body.drafts).toBeUndefined();
+  expect(res.body.sources).toStrictEqual([]);
+  expect(toolResults(model.calls[1]!)).toStrictEqual(
+    Array.from({ length: 5 }, () => ({ error: expect.stringContaining('not allowed') })),
+  );
+});

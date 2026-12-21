@@ -6,7 +6,6 @@ import { AI_ORDER_DRAFT_MAX_LINES, type SupplierOrderDraft } from '@bolusi/schem
 import type { TenantDb } from '@bolusi/db-server';
 import { sql } from 'kysely';
 
-import type { AskPlan } from './ask.js';
 import { wordsIn } from './catalog.js';
 
 const MAX_QTY = 10_000;
@@ -32,19 +31,21 @@ async function partsNamed(
 }
 
 /**
- * The order the plan drafted, as the Belanja form takes it; null when none, or when the person may
- * not order (`suppliers` null). A name that matches no part, or several equally, is left unmatched.
+ * The order as the Belanja form takes it; null when it names no part. A name that matches no part,
+ * or several equally, is left unmatched.
  */
-export async function plannedOrder(
+export async function draftedOrder(
   db: TenantDb,
-  plan: AskPlan,
-  suppliers: readonly { readonly id: string; readonly name: string }[] | null,
+  asked: {
+    readonly supplierId?: string | undefined;
+    readonly lines: readonly { readonly part: string; readonly qty: number }[];
+  },
+  suppliers: readonly { readonly id: string; readonly name: string }[],
 ): Promise<SupplierOrderDraft | null> {
-  if (plan.order === null || suppliers === null) return null;
-  const supplier = suppliers.find((one) => one.id === plan.order?.supplierId) ?? null;
+  const supplier = suppliers.find((one) => one.id === asked.supplierId) ?? null;
   const lines: { itemId: string; name: string; qty: number }[] = [];
   const unmatched: string[] = [];
-  for (const line of plan.order.lines.slice(0, AI_ORDER_DRAFT_MAX_LINES)) {
+  for (const line of asked.lines.slice(0, AI_ORDER_DRAFT_MAX_LINES)) {
     const said = line.part.trim().replace(/\s+/g, ' ').slice(0, 200);
     if (said === '') continue;
     const qty = Math.min(MAX_QTY, Math.max(1, Math.round(line.qty)));
@@ -70,7 +71,7 @@ export async function plannedOrder(
   };
 }
 
-/** The business's suppliers still in use, to name in the plan. */
+/** The business's suppliers still in use, to name in the prompt. */
 export async function activeSuppliers(
   db: TenantDb,
 ): Promise<{ readonly id: string; readonly name: string }[]> {

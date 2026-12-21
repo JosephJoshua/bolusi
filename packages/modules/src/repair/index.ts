@@ -43,6 +43,8 @@ export {
   type FindDeviceModelInput,
   type SearchDeviceModelsInput,
 } from './device-models.js';
+export { priceDocument } from './prices.queries.js';
+export { modelNumbersMatch, parseModels, priceModelLabel } from './price-rows.js';
 export { deviceCode, formatTicketNumber, ticketCounter } from './ticket-number.js';
 // Whether a customer's number can take a WhatsApp message, for the server's drafted messages.
 export { whatsAppNumber } from '../shared/whatsapp.js';

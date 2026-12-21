@@ -66,6 +66,16 @@ Docker, costs a few hundred rupiah, and never runs with the tests. Run it before
 and after changing a model, a prompt or a tool. `AI_EVAL_ONLY=stok` picks questions
 and `AI_EVAL_MODEL=gemini-3.5-flash-lite` tries one model.
 
+`AI_EVAL_SET=fresh` asks another 36 questions about another shop on another day, for the owner
+and a Manajer (`eval/fresh.ts`). The assistant is tuned against the first set only; the fresh one
+is the score to judge it by. Read the answers too: a check can pass an answer with a wrong
+side remark.
+
+| 2026-12-21                | First set | Fresh set, first run | Whole answer | Cost  |
+| ------------------------- | --------- | -------------------- | ------------ | ----- |
+| Plan, count, then word it | 15 of 32  | not asked            | 3,7 s        | Rp 31 |
+| Step by step with tools   | 32 of 32  | 34 of 36             | 2,0 s        | Rp 19 |
+
 ## More features and the running cost (agreed 2026-12-16)
 
 Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
@@ -95,7 +105,7 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 
 | Feature                             | Each use            | A month    |
 | ----------------------------------- | ------------------- | ---------- |
-| Tanya AI question                   | Rp 60 to 100        | Rp 50.000  |
+| Tanya AI question                   | about Rp 20         | Rp 12.000  |
 | Nightly look                        | Rp 3.000 a night    | Rp 90.000  |
 | Biaya toko nota check               | Rp 50               | Rp 75.000  |
 | Nota, count sheet, price list pages | Rp 50 to 150 a page | Rp 15.000  |
@@ -104,7 +114,7 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 | Diagnosis hint                      | Rp 0 (counted)      | Rp 0       |
 | Status page explanation             | Rp 1 a servisan     | Rp 30.000  |
 
-About Rp 470.000 a month, Rp 47.000 a store. The per-servisan features must stay at
+About Rp 430.000 a month, Rp 43.000 a store. The per-servisan features must stay at
 these sizes (small photos, the cheap text model), or the total passes the
 Rp 1.000.000 ceiling.
 
@@ -299,8 +309,8 @@ state, and a drawer kept to some roles counts only for whoever manages Kas accou
 
 A figure can be narrowed by `filter`: phone brand, model words and technician for servisan, part
 words for parts used, stock and bills, supplier for bills. Filters are the owner's words matched
-case-blind against the business's own names (every word somewhere in the name), never ids a model
-could guess; a filter a measure does not take is refused rather than ignored. The card says what
+case-blind against the business's own names (every word somewhere in the name; a phone's brand and
+model are read together, so "iPhone" finds an "Apple"), never ids a model could guess; a filter a measure does not take is refused rather than ignored. The card says what
 it was narrowed to ("Merek Samsung · Teknisi Andi"), and a saved chart keeps its filter.
 
 It covers only the stores where the person has "Tanya AI" (`platform.ai_ask`, owners and Manajer
@@ -310,12 +320,6 @@ the parts it could not price (`inventory.unpriced`) show what parts cost, so the
 beli" (owners by default). On Beranda, one store's Laba rugi card on that store's own device offers
 "Isi harga beli" for the unpriced part most pieces wait on, opening it in Stok. Not in the catalog
 yet: staff pay.
-
-`POST /v1/ai/ask` answers a question in a short fixed loop (`ai/ask.ts`): the model plans up
-to four catalog queries (never SQL), the server counts each as the person (a query they may
-not ask is left out), and the model words the answer from those results only. The results
-come back beside the answer so each figure can be checked. A question no measure answers
-gets one sentence saying so, without a second call.
 
 "Tanya AI" opens from the account menu and from Beranda on the phone, and from Beranda on the
 PC, for someone who holds the switch. The answer sits above "Sumber angka", one card per figure it was
@@ -375,18 +379,45 @@ Tanya AI; Tanya AI itself opens from it. Owners (whoever reads supplier bills) o
 Beranda; a Manajer and the counter still open on Perlu dicek (or Servisan), where their day
 starts (`landsOnBeranda`).
 
+## Answering a question
+
+`POST /v1/ai/ask` (`ai/ask.ts`) lets the model look things up step by step until it can answer
+(2026-12-21): it asks for tools, several at once, reads what came back and asks again, at most 6
+rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`):
+
+- `count` a measure of the catalog, or read a whole `report` of Laporan;
+- find records one by one (`ai/records.ts`): servisan, sales, customers who owe, parts and goods with
+  their stock and price, repair prices, supplier bills, store costs; at most 20 listed, with how many
+  there are;
+- `calculate`: the server does the sums, the model never adds up;
+- fill in work (see "Drafted actions") or ask one question back.
+
+Rules that hold whatever the model writes:
+
+- Every tool runs as the person asking, as they stand at that moment. What they may not read answers
+  "not allowed", never zero, and the model is told of only their stores. Nothing here writes.
+- The model never sees a customer's name or number in what it looks up: names are marks such as
+  `[[P1]]` that the server fills in before anyone reads the answer (`ai/names.ts`). A name the person
+  types in their own question is sent as typed.
+- Every rupiah amount, percentage and large number in an answer must stand in a result, and a
+  percentage said between two amounts must be the change between them (`ai/figure-check.ts`). An
+  answer that fails is asked for once more; a figure it keeps to after that is let through.
+- What the answer was made from comes back as `sources` beside it, each with a `ref` the text can
+  place (`[[S2]]`).
+
 ## Conversations
 
 Tanya AI is a conversation (Joseph, 2026-12-01). `POST /v1/ai/ask` takes an
-optional `conversationId`. The planner then sees the last 6 questions of that
-conversation, with what was counted for each and the answer, so "and last month?"
-works. A question that could be read two ways gets one question back, with up to 3
+optional `conversationId`. The model then reads the last 6 questions of that
+conversation with their answers, and for the last 2 what was looked up, so "and last month?"
+and "the second one" work. A question that could be read two ways gets one question back, with up to 3
 choices to tap. Every answer comes with up to 3 follow-up questions.
 
 Conversations live only on the server (`ai_conversations`, `ai_turns`), are kept
 90 days after their last question, and belong to the person who asked: nobody
 else can open, rate or delete them (404). When a conversation is reopened, a turn
-whose figures the person may no longer read is shown without its answer. The
+worded from anything the person may no longer read, in any store it covered, is shown
+without its answer, and is not sent to the model either. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
 live in `useChat` and `useChatHistory` in screen-kit. Phone and PC only draw them.
 
@@ -410,7 +441,7 @@ screen-kit; each app only brings its recorder.
 ## Drafted actions
 
 Tanya AI can fill in work for the person to check and save on its usual screen
-(2026-12-05). The planner returns a draft instead of queries; the server checks it
+(2026-12-05). The model calls a draft tool; the server checks it
 against the person's permission and the business's own lists, keeps it with the
 turn, and the answer shows it as a card. Its button opens the normal form already
 filled; nothing is saved until the person presses that form's own button, so the

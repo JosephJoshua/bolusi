@@ -7,11 +7,10 @@ import type { TenantDb } from '@bolusi/db-server';
 import { whatsAppNumber } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
-import type { AskPlan } from './ask.js';
 import { wordsIn } from './catalog.js';
 
-/** What came of a message the plan drafted: the draft, or why there is none to send. */
-export type PlannedMessage =
+/** What came of a message asked for: the draft, or why there is none to send. */
+export type DraftedMessage =
   | { readonly kind: 'draft'; readonly draft: CustomerMessageDraft }
   /** No servisan of this store goes by what the person said. */
   | { readonly kind: 'notFound' }
@@ -65,20 +64,14 @@ async function servisanNamed(db: TenantDb, storeId: string, said: string): Promi
   return inStore.where(wordsIn(sql.ref('c.name'), said)).execute();
 }
 
-/**
- * The customer message the plan drafted; null when none, or when the person may not message
- * customers (`allowed` false). The servisan must be one of this store's.
- */
-export async function plannedMessage(
+/** The customer message asked for. The servisan must be one of this store's. */
+export async function draftedMessage(
   db: TenantDb,
-  plan: AskPlan,
+  asked: { readonly ticket: string; readonly text: string },
   storeId: string,
-  allowed: boolean,
-): Promise<PlannedMessage | null> {
-  if (plan.message === null || !allowed) return null;
-  const note = plan.message.text.trim().slice(0, AI_MESSAGE_NOTE_MAX).trim();
-  const said = plan.message.ticket.trim().replace(/\s+/g, ' ').slice(0, 200);
-  if (note === '') return null;
+): Promise<DraftedMessage> {
+  const note = asked.text.trim().slice(0, AI_MESSAGE_NOTE_MAX).trim();
+  const said = asked.ticket.trim().replace(/\s+/g, ' ').slice(0, 200);
   const found = said === '' ? [] : await servisanNamed(db, storeId, said);
   if (found.length === 0) return { kind: 'notFound' };
   if (found.length > 1) return { kind: 'several' };

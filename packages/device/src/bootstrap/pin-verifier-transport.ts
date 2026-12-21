@@ -63,6 +63,11 @@ export function createFetchPinVerifierUpload(
         body: JSON.stringify({ verifierRef, verifier }),
       });
       if (!response.ok) {
+        // Nothing here proves who made the change yet (an owner reset a PIN offline and left): it
+        // goes once they sign in here again.
+        if (response.status === 403 && proof === null) {
+          throw new Error('pin-verifier upload waits for the person who made it to sign in');
+        }
         // 403 (acting user not permitted), 404 (target not in the server's directory) and 422 (the
         // server refuses the verifier itself, e.g. an `asOf` it will never accept) are PERMANENT for
         // this POST — retrying the identical request can never succeed, so DROP it
