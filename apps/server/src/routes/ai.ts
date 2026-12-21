@@ -28,7 +28,6 @@ import {
   AskReq,
   type AskEvent,
   type AskStep,
-  type AiDraft,
   type AskRes,
   type ConversationsRes,
   TurnFeedbackReq,
@@ -45,7 +44,6 @@ import {
   ReportReq,
   StockElsewhereReq,
   type OverviewRes,
-  type MeasureRes,
   ReadOrderReq,
   ReadOrderRes,
   ReadReceiptReq,
@@ -53,6 +51,8 @@ import {
   ReadNotaReq,
   ReadNotaRes,
   type AiLimitScope,
+  type MeasureRes,
+  storeDayOf,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { Hono, type Context } from 'hono';
@@ -61,17 +61,10 @@ import type { z } from 'zod';
 
 import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
-import {
-  answerRequest,
-  answerSoFar,
-  planRequest,
-  plannedCost,
-  plannedQueries,
-  storeDay,
-} from '../ai/ask.js';
+import { answerQuestion } from '../ai/ask.js';
+import { runTool, type AskPerson, type ToolOutcome } from '../ai/ask-tools.js';
 import { costCategories, runMeasure } from '../ai/catalog.js';
-import { activeSuppliers, plannedOrder } from '../ai/order-draft.js';
-import { plannedMessage, type PlannedMessage } from '../ai/message-draft.js';
+import { activeSuppliers } from '../ai/order-draft.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
@@ -125,24 +118,6 @@ import { uuidv7 } from '../uuidv7.js';
 
 const toRp = (milli: number): number => Math.ceil(milli / 1000);
 
-/** What the assistant says over a drafted piece of work, by where it is saved. */
-const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
-  'money.cost': 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
-  'purchasing.order': 'Sudah saya siapkan. Periksa jumlahnya, lalu tekan Pesan.',
-  'repair.message': 'Sudah saya tulis. Periksa, lalu kirim lewat WhatsApp.',
-};
-
-/** What the assistant says when a customer message could not be drafted, by why. */
-function undraftedMessage(planned: Exclude<PlannedMessage, { kind: 'draft' }>): string {
-  if (planned.kind === 'notFound') {
-    return 'Servisan itu tidak saya temukan di toko ini. Sebutkan nomor servisannya.';
-  }
-  if (planned.kind === 'several') {
-    return 'Ada lebih dari satu servisan yang cocok. Sebutkan nomor servisannya.';
-  }
-  return `Nomor HP pelanggan servisan ${planned.ticketNumber} tidak bisa menerima WhatsApp. Perbaiki dulu nomornya di servisan itu.`;
-}
-
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
 /** What a kept reading is of; the `ai_reads.kind` check holds the same list. */
 type AiReadKind = 'nota' | 'countSheet' | 'receipt' | 'order' | 'priceList';
@@ -182,6 +157,34 @@ export function createAiRouter(deps: ServerDeps) {
       storeIds: asking.storeIds,
       readable,
       actor: { userId: acting.userId, tenantId, provesDecisions: acting.provesDecisions },
+    };
+  }
+
+  /** Who asks Tanya AI, with the lists the assistant fills work in from. */
+  async function askPerson(
+    db: TenantDb,
+    scope: Awaited<ReturnType<typeof askingScope>>,
+    tenantId: string,
+    storeId: string,
+  ): Promise<AskPerson> {
+    const holds = async (permission: string) =>
+      (await scope.readable(permission)).includes(storeId);
+    return {
+      tenantId,
+      userId: scope.userId,
+      storeId,
+      stores: await db
+        .selectFrom('stores')
+        .select(['id', 'name'])
+        .where('id', 'in', [...scope.storeIds])
+        .orderBy('name')
+        .execute(),
+      readable: scope.readable,
+      reportStoreIds: await scope.readable(PLATFORM_PERMISSION.viewOverview),
+      // The Kas and Belanja forms judge the rest when they are saved.
+      costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,
+      suppliers: (await holds(PURCHASING_PERMISSION.buy)) ? await activeSuppliers(db) : null,
+      messagesCustomers: await holds(REPAIR_PERMISSION.intake),
     };
   }
 
@@ -632,7 +635,7 @@ export function createAiRouter(deps: ServerDeps) {
           withTenant(c, async (db) => {
             const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
             const now = deps.now();
-            const today = storeDay(now);
+            const today = storeDayOf(now);
             const { period, storeId } = c.req.valid('json');
             const overview = await overviewCards(
               db,
@@ -662,7 +665,7 @@ export function createAiRouter(deps: ServerDeps) {
                 scope.storeIds,
                 scope.readable,
                 now,
-                storeDay(now),
+                storeDayOf(now),
               ),
             );
           }),
@@ -701,7 +704,7 @@ export function createAiRouter(deps: ServerDeps) {
               userId: scope.userId,
               readable: scope.readable,
               nowMs: now,
-              today: storeDay(now),
+              today: storeDayOf(now),
             };
             if (body.action === 'close') await closeMonth(db, { ...args, tenantId });
             else await reopenMonth(db, { ...args, reason: body.reason ?? '' });
@@ -760,7 +763,7 @@ export function createAiRouter(deps: ServerDeps) {
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
-            const today = storeDay(deps.now());
+            const today = storeDayOf(deps.now());
             const day = c.req.valid('query').day ?? today;
             // A day still to come has no figures to set beside anything.
             if (day > today) throw new ApiError('VALIDATION_FAILED');
@@ -775,7 +778,7 @@ export function createAiRouter(deps: ServerDeps) {
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
             const now = deps.now();
-            const today = storeDay(now);
+            const today = storeDayOf(now);
             const day = c.req.valid('json').day ?? today;
             if (day > today) throw new ApiError('VALIDATION_FAILED');
             const summary = await summaryFor(db, day, scope);
@@ -800,7 +803,7 @@ export function createAiRouter(deps: ServerDeps) {
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
-            const today = storeDay(deps.now());
+            const today = storeDayOf(deps.now());
             const rows = await db
               .selectFrom('aiCharts')
               .select(['id', 'spec'])
@@ -833,7 +836,7 @@ export function createAiRouter(deps: ServerDeps) {
             const spec = c.req.valid('json');
             const now = deps.now();
             // Refused here as it would be when opened: a figure they may not read, or a range too long.
-            await runMeasure(db, chartQuery(spec, storeDay(now)), scope.readable);
+            await runMeasure(db, chartQuery(spec, storeDayOf(now)), scope.readable);
             const kept = await db
               .selectFrom('aiCharts')
               .select((eb) => [
@@ -878,8 +881,6 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
-      // An owner's question, answered from the catalog only (ai/ask.ts): the model plans which
-      // measures to ask, the server counts them as the person, the model words the answer.
       // A question asked out loud, written down for the person to check; asked like a typed one.
       .post('/transcribe', zJson(TranscribeReq), (c) =>
         withIdentityErrors(c, async () => {
@@ -896,45 +897,25 @@ export function createAiRouter(deps: ServerDeps) {
           return c.json({ text } satisfies TranscribeRes, 200);
         }),
       )
+      // A question answered (ai/ask.ts): the model looks things up with tools the server runs as the
+      // person, then words the answer from what came back.
       .post('/ask', zJson(AskReq), (c) =>
         withIdentityErrors(c, async () => {
           const tenantId = tenantIdFromContext(c);
           const storeId = requireDevice(c).storeId;
           if (storeId === null) throw new ApiError('PERMISSION_DENIED');
           const { question, conversationId } = c.req.valid('json');
-          const scope = await withTenant(c, async (db) => {
-            const found = await askingScope(c, db);
-            const stores = await db
-              .selectFrom('stores')
-              .select(['id', 'name'])
-              .where('id', 'in', [...found.storeIds])
-              .orderBy('name')
-              .execute();
+          const { person, history } = await withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
             // A follow-up reads its conversation's earlier questions; another person's is not found.
-            const history =
+            const turns =
               conversationId === undefined
                 ? []
-                : await conversationHistory(db, found.userId, conversationId, found.readable);
-            if (history === null) throw new ApiError('NOT_FOUND');
-            // A store cost is drafted only for someone who may take money out of this store's
-            // drawer; the Kas form judges the rest when they save it.
-            const movesCash = (await found.readable(MONEY_PERMISSION.moveCash)).includes(storeId);
-            const categories = movesCash ? await costCategories(db) : null;
-            // An order is drafted only for someone who may order parts in this store.
-            const buys = (await found.readable(PURCHASING_PERMISSION.buy)).includes(storeId);
-            const suppliers = buys ? await activeSuppliers(db) : null;
-            // A customer message is drafted only for someone who talks to this store's customers.
-            const messages = (await found.readable(REPAIR_PERMISSION.intake)).includes(storeId);
-            return { userId: found.userId, stores, history, categories, suppliers, messages };
+                : await conversationHistory(db, scope.userId, conversationId, scope.readable);
+            if (turns === null) throw new ApiError('NOT_FOUND');
+            return { person: await askPerson(db, scope, tenantId, storeId), history: turns };
           });
-          const caller = { tenantId, storeId, userId: scope.userId };
-          const context = {
-            today: storeDay(deps.now()),
-            stores: scope.stores,
-            costCategories: scope.categories,
-            suppliers: scope.suppliers,
-            messagesCustomers: scope.messages,
-          };
+          const caller = { tenantId, storeId, userId: person.userId };
 
           /** The question answered and kept, telling `follow` what it is doing as it goes. */
           const answer = async (follow: {
@@ -942,84 +923,51 @@ export function createAiRouter(deps: ServerDeps) {
             readonly text: (soFar: string) => void;
             readonly signal?: AbortSignal;
           }): Promise<AskRes> => {
-            const calling = follow.signal === undefined ? {} : { signal: follow.signal };
-            follow.step({ kind: 'planning' });
-            const plan = await assistantCall(
-              caller,
-              planRequest(question, context, scope.history),
-              'assistant',
-              calling,
+            const { answer: words, ...answered } = await answerQuestion(
+              { question, history, person },
+              {
+                call: (request, onText) =>
+                  assistantCall(caller, request, 'assistant', {
+                    onText,
+                    ...(follow.signal === undefined ? {} : { signal: follow.signal }),
+                  }),
+                // Every round is read as the person stands then, not as they stood when they asked.
+                runTools: (calls, names) =>
+                  withTenant(c, async (db) => {
+                    const scope = await askingScope(c, db);
+                    const now = await askPerson(db, scope, tenantId, storeId);
+                    const out: ToolOutcome[] = [];
+                    for (const one of calls) {
+                      out.push(await runTool(one, { db, person: now, names, now: deps.now() }));
+                    }
+                    return out;
+                  }),
+                step: follow.step,
+                text: follow.text,
+                now: deps.now,
+              },
             );
-            const cost = plannedCost(plan, scope.categories);
-            const order =
-              cost === null
-                ? await withTenant(c, (db) => plannedOrder(db, plan, scope.suppliers))
-                : null;
-            const message =
-              cost === null && order === null
-                ? await withTenant(c, (db) => plannedMessage(db, plan, storeId, scope.messages))
-                : null;
-            const draft: AiDraft | null =
-              cost ?? order ?? (message?.kind === 'draft' ? message.draft : null);
-            const drafts: AiDraft[] = draft === null ? [] : [draft];
-            // A drafted piece of work is only filled in: nothing is counted for it.
-            const queries = draft === null && message === null ? plannedQueries(plan) : [];
-            if (queries.length > 0) {
-              follow.step({ kind: 'counting', measures: queries.map((query) => query.measure) });
-            }
-            // Each query counted as the person; one they may not ask is left out, not answered.
-            const results = await withTenant(c, async (db) => {
-              const found = await askingScope(c, db);
-              const out: MeasureRes[] = [];
-              for (const query of queries) {
-                try {
-                  out.push(await runMeasure(db, query, found.readable));
-                } catch (error) {
-                  if (!(error instanceof ApiError)) throw error;
-                }
-              }
-              return out;
-            });
-            // A question that reads two ways is asked back, its choices to tap; one no figure
-            // answers says what cannot be told yet.
-            let worded: { answer: string | null; followUps: readonly string[] };
-            if (draft !== null) worded = { answer: DRAFT_ANSWER[draft.kind], followUps: [] };
-            else if (message !== null && message.kind !== 'draft') {
-              worded = { answer: undraftedMessage(message), followUps: [] };
-            } else if (results.length > 0) {
-              follow.step({ kind: 'writing' });
-              worded = await assistantCall(
-                caller,
-                answerRequest(question, results, context, scope.history),
-                'assistant',
-                { ...calling, onText: (soFar) => follow.text(answerSoFar(soFar)) },
-              );
-            } else if (plan.clarify !== null && queries.length === 0) {
-              worded = { answer: plan.clarify.question, followUps: plan.clarify.choices };
-            } else worded = { answer: plan.cannot, followUps: [] };
+            const today = storeDayOf(deps.now());
             const kept = await withTenant(c, (db) =>
               keepTurn(db, {
                 tenantId,
-                userId: scope.userId,
+                userId: person.userId,
                 conversationId,
                 question,
-                answer: worded.answer,
-                queries,
-                results,
-                followUps: worded.followUps,
-                drafts,
-                today: context.today,
+                answer: words,
+                ...answered,
+                today,
                 now: deps.now(),
               }),
             );
             return {
-              answer: worded.answer,
-              results,
-              today: context.today,
+              answer: words,
+              sources: [...answered.sources],
+              today,
               conversationId: kept.conversationId,
               turnId: kept.turnId,
-              followUps: [...worded.followUps],
-              ...(drafts.length === 0 ? {} : { drafts }),
+              followUps: [...answered.followUps],
+              ...(answered.drafts.length === 0 ? {} : { drafts: [...answered.drafts] }),
             } satisfies AskRes;
           };
 

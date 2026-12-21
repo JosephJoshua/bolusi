@@ -3,14 +3,13 @@
 // ready. The push carries the day only; tapping it opens the summary in Tanya AI, counted then as
 // the person who opens it. A look that fails never holds back the push.
 import type { ForTenant } from '@bolusi/db-server';
-import { latestSummaryDay } from '@bolusi/schemas';
+import { latestSummaryDay, storeDayOf } from '@bolusi/schemas';
 
 import type { AuthDirectory } from '../auth/directory.js';
 import { sendSummaryReady, type PushDeliveryDeps } from '../push/fanout.js';
 
 import { uuidv7 } from '../uuidv7.js';
 
-import { storeDay } from './ask.js';
 import type { AiGateway } from './gateway.js';
 import { runNightlyLook } from './look.js';
 
@@ -28,7 +27,7 @@ export interface SummaryPushDeps {
 
 /** The store day whose summary is due at `now`, or null before closing time. */
 export function summaryDueDay(now: number): string | null {
-  const today = storeDay(now);
+  const today = storeDayOf(now);
   return latestSummaryDay(now) === today ? today : null;
 }
 

@@ -18,6 +18,7 @@ export * from './sales-order-page.js';
 export * from './qris.js';
 export * from './ai.js';
 export * from './reports.js';
+export * from './ask.js';
 export * from './stock-elsewhere.js';
 export * from './store-day.js';
 export * from './held-work.js';
