@@ -11,13 +11,14 @@ import {
   parseBigInt,
 } from 'kysely-generic-sqlite';
 import type { IGenericSqlite } from 'kysely-generic-sqlite';
-import { CompiledQuery, SqliteAdapter } from 'kysely';
+import { SqliteAdapter } from 'kysely';
 import type {
   AbortableOperationOptions,
   DatabaseConnection,
   Dialect,
   QueryResult,
   RootOperationNode,
+  CompiledQuery,
 } from 'kysely';
 
 import type { DbDriver, DbRow, DbValue } from '../driver.js';
