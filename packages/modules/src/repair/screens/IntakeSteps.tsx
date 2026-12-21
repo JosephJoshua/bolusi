@@ -223,12 +223,15 @@ export function DeviceStep({
   modelError,
   imeiError,
   lockError,
+  brief = false,
   testID,
 }: StepProps & {
   readonly brandError: string | undefined;
   readonly modelError: string | undefined;
-  readonly imeiError: string | undefined;
-  readonly lockError: string | undefined;
+  readonly imeiError?: string | undefined;
+  readonly lockError?: string | undefined;
+  /** A booking: which phone it is, without what only the phone in hand can tell. */
+  readonly brief?: boolean | undefined;
 }): React.JSX.Element {
   const device = draft.device;
   const set = (patch: Partial<IntakeDraft['device']>): void =>
@@ -345,63 +348,67 @@ export function DeviceStep({
           )}
         </View>
       )}
-      <View style={repairStyles.gap}>
-        <TextInput
-          label={tn('repair.device.colorField')}
-          value={device.color}
-          onChangeText={(color) => set({ color })}
-          autoCorrect={false}
-          testID={`${testID}.color`}
-        />
-        {colours.length === 0 ? null : (
-          <View style={styles.suggestions}>
-            <ChipRow testID={`${testID}.colours`}>
-              {colours.map((colour) => (
-                <ToggleChip
-                  key={colour}
-                  label={colour}
-                  selected={device.color === colour}
-                  onToggle={() => set({ color: device.color === colour ? '' : colour })}
-                  testID={`${testID}.colour.${colour}`}
-                />
-              ))}
-            </ChipRow>
-          </View>
-        )}
-      </View>
-      <View style={repairStyles.gap}>
-        {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
-        {fixedImei === '' ? (
-          <TextInput
-            label={tn('repair.device.imeiField')}
-            value={device.imei}
-            onChangeText={(imei) => {
-              imeiScan.clearProblem();
-              set({ imei: imeiInput(imei) });
-            }}
-            keyboardType="number-pad"
-            errorMessage={imeiScan.problem ?? imeiError}
-            testID={`${testID}.imei`}
-          />
-        ) : null}
-        {fixedImei === '' && imeiScan.scan !== undefined ? (
-          <View style={styles.inlineAction}>
-            <TextButton
-              label={tn('repair.device.scanImei')}
-              icon="scan"
-              onPress={imeiScan.scan}
-              testID={`${testID}.scanImei`}
+      {brief ? null : (
+        <>
+          <View style={repairStyles.gap}>
+            <TextInput
+              label={tn('repair.device.colorField')}
+              value={device.color}
+              onChangeText={(color) => set({ color })}
+              autoCorrect={false}
+              testID={`${testID}.color`}
             />
+            {colours.length === 0 ? null : (
+              <View style={styles.suggestions}>
+                <ChipRow testID={`${testID}.colours`}>
+                  {colours.map((colour) => (
+                    <ToggleChip
+                      key={colour}
+                      label={colour}
+                      selected={device.color === colour}
+                      onToggle={() => set({ color: device.color === colour ? '' : colour })}
+                      testID={`${testID}.colour.${colour}`}
+                    />
+                  ))}
+                </ChipRow>
+              </View>
+            )}
           </View>
-        ) : null}
-      </View>
-      <ScreenLockField
-        kind={device.lockKind}
-        value={device.passcode}
-        onChange={(lockKind, passcode) => set({ lockKind, passcode })}
-        error={lockError}
-        testID={`${testID}.lock`}
-      />
+          <View style={repairStyles.gap}>
+            {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
+            {fixedImei === '' ? (
+              <TextInput
+                label={tn('repair.device.imeiField')}
+                value={device.imei}
+                onChangeText={(imei) => {
+                  imeiScan.clearProblem();
+                  set({ imei: imeiInput(imei) });
+                }}
+                keyboardType="number-pad"
+                errorMessage={imeiScan.problem ?? imeiError}
+                testID={`${testID}.imei`}
+              />
+            ) : null}
+            {fixedImei === '' && imeiScan.scan !== undefined ? (
+              <View style={styles.inlineAction}>
+                <TextButton
+                  label={tn('repair.device.scanImei')}
+                  icon="scan"
+                  onPress={imeiScan.scan}
+                  testID={`${testID}.scanImei`}
+                />
+              </View>
+            ) : null}
+          </View>
+          <ScreenLockField
+            kind={device.lockKind}
+            value={device.passcode}
+            onChange={(lockKind, passcode) => set({ lockKind, passcode })}
+            error={lockError}
+            testID={`${testID}.lock`}
+          />
+        </>
+      )}
     </View>
   );
 }
@@ -519,10 +526,13 @@ export function ConditionStep({
   complaintError,
   gradeError,
   hints,
+  brief = false,
   testID,
 }: StepProps & {
   readonly complaintError: string | undefined;
   readonly gradeError?: string | undefined;
+  /** A booking: what is wrong and the repairs asked for, before anyone checks the phone. */
+  readonly brief?: boolean | undefined;
   /** What like servisan of this phone turned out to be; null when there is nothing to show. */
   readonly hints: IntakeHintsView | null;
 }): React.JSX.Element {
@@ -582,7 +592,7 @@ export function ConditionStep({
           />
         </Section>
       )}
-      {options.checks.length === 0 ? null : (
+      {brief || options.checks.length === 0 ? null : (
         <Section
           title={tn('repair.condition.checks')}
           action={
@@ -626,21 +636,25 @@ export function ConditionStep({
           ))}
         </Section>
       )}
-      <AccessoriesSection
-        draft={draft}
-        update={update}
-        accessories={options.accessories}
-        testID={testID}
-      />
-      <View style={repairStyles.gap}>
-        <TextInput
-          label={tn('repair.condition.notes')}
-          value={draft.intakeNotes}
-          onChangeText={(intakeNotes) => update({ intakeNotes })}
-          multiline
-          testID={`${testID}.notes`}
-        />
-      </View>
+      {brief ? null : (
+        <>
+          <AccessoriesSection
+            draft={draft}
+            update={update}
+            accessories={options.accessories}
+            testID={testID}
+          />
+          <View style={repairStyles.gap}>
+            <TextInput
+              label={tn('repair.condition.notes')}
+              value={draft.intakeNotes}
+              onChangeText={(intakeNotes) => update({ intakeNotes })}
+              multiline
+              testID={`${testID}.notes`}
+            />
+          </View>
+        </>
+      )}
     </View>
   );
 }

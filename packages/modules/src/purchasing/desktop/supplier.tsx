@@ -24,7 +24,7 @@ import { notaText } from '../bills/bill-form.js';
 import { buysParts } from '../constants.js';
 import { tp } from '../i18n.js';
 import { billChipIn, billRowLines, wholeParts } from '../payments/pay-form.js';
-import { STAGE_CHIP } from '../order-form.js';
+import { orderChip } from '../order-form.js';
 import { STAGE_ICON } from './stage.js';
 import { returnChip, returnProgress } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
@@ -293,7 +293,7 @@ function Standing({
             <RecordButton
               key={order.id}
               title={order.orderNumber}
-              chip={{ label: tp(`purchasing.stage.${order.stage}`), ...STAGE_CHIP[order.stage] }}
+              chip={orderChip(order)}
               lines={[
                 wholeParts([
                   tp('purchasing.list.parts', { count: order.lineCount }),

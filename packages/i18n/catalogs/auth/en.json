@@ -1189,7 +1189,10 @@
       "month": "Month",
       "omzet": "Turnover",
       "taxable": "Taxable",
-      "pph": "PPh final"
+      "pph": "PPh final",
+      "customer": "Customer",
+      "hour": "Hour",
+      "sales": "Sales"
     },
     "table": {
       "trial": "Trial balance",
@@ -1212,7 +1215,10 @@
       "equity": "Owner’s share",
       "cashflow": "Money in and out",
       "records": "Records",
-      "tax": "PPh final by month"
+      "tax": "PPh final by month",
+      "customers": "By customer",
+      "cashiers": "By cashier",
+      "hours": "By hour"
     },
     "row": {
       "total": "Total",
@@ -1321,7 +1327,9 @@
         "lost": "Lost in transfer",
         "found": "Found again",
         "credit": "Supplier credit"
-      }
+      },
+      "otherCustomers": "Other customers",
+      "noCustomer": "Walk-in, no name"
     },
     "empty": "There are no figures you can see in this report yet.",
     "emptyTable": "None.",
@@ -1389,7 +1397,8 @@
         "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
         "omzet": "Turnover is repair income, goods sold and other income from every store."
       }
-    }
+    },
+    "busiest": "Busiest at {hour}."
   },
   "web": {
     "push": {

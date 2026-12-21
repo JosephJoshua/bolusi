@@ -46,6 +46,7 @@ import {
   keptIntakeDraft,
   placeMap,
   placesAt,
+  sameIntakeSource,
   shows,
   REPAIR_DOCUMENT_KIND,
   startedByOther,
@@ -69,11 +70,14 @@ import {
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/desktop';
 import {
+  BookingsPage,
   CUSTOMER_RECORD_KIND,
+  useBookingsToday,
   customerCardHit,
   customerSearchSources,
   repairSearchSources,
   ticketCardHit,
+  useRequestsWaiting,
 } from '@bolusi/modules/repair/desktop';
 import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
 import {
@@ -143,6 +147,7 @@ import {
 import {
   ArrowLeftRight,
   Banknote,
+  CalendarClock,
   HandCoins,
   ChevronDown,
   ClipboardCheck,
@@ -217,8 +222,10 @@ type Page =
   | { readonly kind: 'board' }
   // Checking the phones in the store, from the board's Di toko view.
   | { readonly kind: 'check' }
-  // A warranty claim's intake starts from a draft made from the servisan it claims on.
-  | { readonly kind: 'intake'; readonly claim?: IntakeDraft }
+  // Janji: the customers who will come, by day and hour.
+  | { readonly kind: 'bookings' }
+  // An intake filled in beforehand (`from`): from the servisan a claim is on, or from a booking.
+  | { readonly kind: 'intake'; readonly from?: IntakeDraft }
   | { readonly kind: 'parts' }
   | { readonly kind: 'priceCheck' }
   // Selling over the counter: the items, the cart and the payment.
@@ -276,7 +283,13 @@ type Page =
   | { readonly kind: 'setup' };
 
 /** The pages of Servisan, which a Gudang does not have. */
-const SERVISAN_PAGES: ReadonlySet<Page['kind']> = new Set(['board', 'check', 'intake', 'prices']);
+const SERVISAN_PAGES: ReadonlySet<Page['kind']> = new Set([
+  'board',
+  'check',
+  'intake',
+  'bookings',
+  'prices',
+]);
 
 /** The screen a toast belongs to: the page, and on the board the servisan open beside it. */
 function toastPlace(page: Page, ticketId: string | null): string {
@@ -568,18 +581,18 @@ function CounterPages({
   }, []);
   // The servisan an intake just saved: its pane offers the slip once.
   const [openedTicketId, setOpenedTicketId] = useState<string | null>(null);
-  // A claim asked for while another intake waits unsaved: it would take that intake's place.
-  const [claimAsked, setClaimAsked] = useState<IntakeDraft | null>(null);
-  const startClaim = (claim: IntakeDraft): void => {
-    if (restoredDraft === null) setPage({ kind: 'intake', claim });
-    // A claim on the same servisan already started: carry on with it.
-    else if (
-      restoredDraft.claimOf !== null &&
-      restoredDraft.claimOf.ticketId === claim.claimOf?.ticketId
-    ) {
-      setPage({ kind: 'intake' });
-    } else setClaimAsked(claim);
+  // An intake asked for from a claim or a booking while another waits unsaved, whose place it would
+  // take.
+  const [intakeAsked, setIntakeAsked] = useState<IntakeDraft | null>(null);
+  const startIntakeFrom = (draft: IntakeDraft): void => {
+    if (restoredDraft === null) setPage({ kind: 'intake', from: draft });
+    // Already started from the same servisan or booking: carry on with it.
+    else if (sameIntakeSource(restoredDraft, draft)) setPage({ kind: 'intake' });
+    else setIntakeAsked(draft);
   };
+  const fromBooking = intakeAsked !== null && intakeAsked.bookingId !== null;
+  // Customers who booked for today and are still to come.
+  const bookingsToday = useBookingsToday(Date.now);
   // The queue and search the person was on are still there when they come back from an intake.
   const [filters, setFilters] = useTableView<BoardFilters>(
     'repair.board',
@@ -593,6 +606,8 @@ function CounterPages({
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan.
   const ordersWaiting = useOrdersWaiting(sales, Date.now);
+  // Approvals waiting for this person, counted on Perlu dicek from every page.
+  const requestsWaiting = useRequestsWaiting(repair);
   // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const saleReceipts = useMemo(() => receiptPrinter(repair), [repair]);
@@ -615,7 +630,7 @@ function CounterPages({
   const itemSections = showsPurchasing || showsTransfers || showsOpname;
   // Stok, Belanja and Kiriman sit under Barang, which is no page of its own: its crumb only names the place.
   const itemsTrail = [{ key: 'items', label: ti('inventory.list.title') }];
-  // Daftar harga sits under Servisan beside the board, for everyone who reads servisan.
+  // Janji and Daftar harga sit under Servisan beside the board, for everyone who reads servisan.
   const repairTrail = [{ key: 'repair', label: tn('repair.board.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
   const showsKas = shows(placesShown, 'kas', 'kas');
@@ -642,6 +657,19 @@ function CounterPages({
       : showsRepair || !SERVISAN_PAGES.has(chosen.kind)
         ? chosen
         : firstPlace;
+  const attentionItem = {
+    key: 'attention',
+    label: tn('repair.attention.title'),
+    icon: ClipboardList,
+    active: page.kind === 'attention',
+    onSelect: () => go({ kind: 'attention' }),
+    ...(requestsWaiting > 0
+      ? {
+          count: requestsWaiting,
+          countLabel: tn('repair.attention.requestsWaiting', { count: requestsWaiting }),
+        }
+      : {}),
+  };
   // Tim: Absensi for owners and Manajer, Gaji for whoever reads pay or keeps kasbon, and Karyawan
   // for whoever looks after colleagues. Salary paid out still posts to Kas.
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
@@ -810,6 +838,7 @@ function CounterPages({
         );
         go({ kind: 'parts' });
         return;
+      case 'ordersOverdue':
       case 'partlyReceived':
         setOrdersFilter('open');
         go({ kind: 'purchasing' });
@@ -1204,17 +1233,7 @@ function CounterPages({
                     label: t('auth.charts.title'),
                     icon: LayoutDashboard,
                     items: [
-                      ...(attentionInBeranda
-                        ? [
-                            {
-                              key: 'attention',
-                              label: tn('repair.attention.title'),
-                              icon: ClipboardList,
-                              active: page.kind === 'attention',
-                              onSelect: () => go({ kind: 'attention' }),
-                            },
-                          ]
-                        : []),
+                      ...(attentionInBeranda ? [attentionItem] : []),
                       {
                         key: 'beranda',
                         label: t('auth.reports.summary'),
@@ -1247,17 +1266,7 @@ function CounterPages({
                         go(overview === undefined ? { kind: 'assistant' } : { kind: 'beranda' }),
                     },
                   ]),
-            ...(showsAttention && !attentionInBeranda
-              ? [
-                  {
-                    key: 'attention',
-                    label: tn('repair.attention.title'),
-                    icon: ClipboardList,
-                    active: page.kind === 'attention',
-                    onSelect: () => go({ kind: 'attention' }),
-                  },
-                ]
-              : []),
+            ...(showsAttention && !attentionInBeranda ? [attentionItem] : []),
             // Jual: the counter, Cek harga, Riwayat (the store's sales by day) and Pelanggan, as on
             // the phone. One of them alone is a single row named Jual.
             ...(sellItems.length > 1
@@ -1302,6 +1311,21 @@ function CounterPages({
                           (page.kind === 'customers' && !showsSalesRecords) ||
                           (page.kind === 'opname' && !showsOpname),
                         onSelect: () => go({ kind: 'board' }),
+                      },
+                      {
+                        key: 'bookings',
+                        label: tn('repair.booking.section'),
+                        icon: CalendarClock,
+                        active: page.kind === 'bookings',
+                        onSelect: () => go({ kind: 'bookings' }),
+                        ...(bookingsToday.count === 0
+                          ? {}
+                          : {
+                              count: bookingsToday.count,
+                              countLabel: tn('repair.booking.today', {
+                                count: bookingsToday.count,
+                              }),
+                            }),
                       },
                       {
                         key: 'prices',
@@ -1679,7 +1703,7 @@ function CounterPages({
               : (target) => go({ kind: 'kas', open: { nonce: Date.now(), target } })
           }
           onOpenSyncStatus={onOpenSyncStatus}
-          onStartClaim={visiting ? undefined : startClaim}
+          onStartClaim={visiting ? undefined : startIntakeFrom}
           onOpenPart={openPartPage}
           visiting={visiting}
           heldWork={settings.staff?.heldWork}
@@ -1692,6 +1716,13 @@ function CounterPages({
                 }
           }
           notice={visiting ? undefined : <BrowserAlertsOffer alerts={settings.browserAlerts} />}
+        />
+      ) : page.kind === 'bookings' ? (
+        <BookingsPage
+          trail={repairTrail}
+          now={Date.now}
+          onArrive={visiting ? undefined : startIntakeFrom}
+          onOpenTicket={openTicket}
         />
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />
@@ -1757,13 +1788,13 @@ function CounterPages({
         />
       ) : page.kind === 'intake' ? (
         <IntakePage
-          // A claim starts from its servisan; kept like any intake, it survives a lock or a visit to
+          // Started from a claim or a booking; kept like any intake, it survives a lock or a visit to
           // another section and reopens as the intake in progress.
-          key={page.claim === undefined ? 'intake' : 'claim'}
+          key={page.from === undefined ? 'intake' : 'from'}
           now={Date.now}
-          restoredDraft={page.claim ?? restoredDraft}
-          prefilled={page.claim !== undefined}
-          startedBy={page.claim === undefined ? startedBy : null}
+          restoredDraft={page.from ?? restoredDraft}
+          prefilled={page.from !== undefined}
+          startedBy={page.from === undefined ? startedBy : null}
           onDraftChange={keepDraft}
           onOpened={(ticketId) => {
             keepDraft(null);
@@ -1794,25 +1825,29 @@ function CounterPages({
                 ? 'intake'
                 : 'claim'
           }
-          onStartClaim={startClaim}
+          onStartClaim={startIntakeFrom}
           onOpenPart={openPartPage}
           onOpenSyncStatus={onOpenSyncStatus}
           onCheckPhones={() => setPage({ kind: 'check' })}
         />
       )}
       <ConfirmDialog
-        open={claimAsked !== null}
-        title={tn('repair.warrantyClaim.replaceTitle')}
+        open={intakeAsked !== null}
+        title={tn(
+          fromBooking ? 'repair.booking.replaceTitle' : 'repair.warrantyClaim.replaceTitle',
+        )}
         message={tn('repair.warrantyClaim.replaceMessage')}
-        confirmLabel={tn('repair.warrantyClaim.replaceConfirm')}
+        confirmLabel={tn(
+          fromBooking ? 'repair.booking.replaceConfirm' : 'repair.warrantyClaim.replaceConfirm',
+        )}
         cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {
-          if (claimAsked !== null) setPage({ kind: 'intake', claim: claimAsked });
-          setClaimAsked(null);
+          if (intakeAsked !== null) setPage({ kind: 'intake', from: intakeAsked });
+          setIntakeAsked(null);
         }}
-        onCancel={() => setClaimAsked(null)}
+        onCancel={() => setIntakeAsked(null)}
         testId="desktop.claimReplacesIntake"
       />
       {ownPayOpen && pay !== null ? (

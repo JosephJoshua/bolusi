@@ -397,7 +397,13 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const tickets: Ticket[] = [];
   const bills: { id: string; owed: number }[] = [];
   /** Deliveries counted in whose bill has not come yet. */
-  const unbilled: { orderId: string; itemId: string; qty: number; unit: number }[] = [];
+  const unbilled: {
+    orderId: string;
+    receiptId: string;
+    itemId: string;
+    qty: number;
+    unit: number;
+  }[] = [];
   /** Damaged pieces set aside, per part, and parts out with the supplier on a return. */
   const rusak = new Map<string, number>();
   const returns: { id: string; itemId: string; open: number; shipping: string | null }[] = [];
@@ -442,7 +448,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   };
   let kasbon = 0;
   /** Kiriman from the Gudang, and the pieces on each not counted in, back or written off yet. */
-  const kirimans: { id: string; itemId: string; open: number }[] = [];
+  const kirimans: { id: string; itemId: string; sent: number; open: number }[] = [];
   /** Cash moves an owner may void, and bank deposits still to be found on the statement. */
   const moves: { id: string; kind: 'expense' | 'income' | 'withdrawal'; amount: number }[] = [];
   const banked: { id: string; amount: number }[] = [];
@@ -1302,15 +1308,33 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         // The owner counts it in with the nota's price, or the Kasir without one.
         const priced = rnd.chance(0.5);
         if (!priced) await asCashier();
-        await act(counter, 'purchasing')('receiveOrder', {
+        const { receiptId } = (await act(counter, 'purchasing')('receiveOrder', {
           orderId,
           lines: [{ itemId: item.id, qty, unitCost: priced ? unit : null }],
           note: null,
-        });
+        })) as { receiptId: string };
         stock.set(item.id, stock.get(item.id)! + qty);
-        unbilled.push({ orderId, itemId: item.id, qty, unit });
+        unbilled.push({ orderId, receiptId, itemId: item.id, qty, unit });
         if (rnd.chance(0.7)) await recordBill(unbilled.length - 1);
         note(`  ${item.name} +${qty} at ${unit}${priced ? '' : ' (no price yet)'}`);
+        return true;
+      },
+    },
+    {
+      name: 'void a delivery',
+      weight: 1,
+      async run() {
+        // Counted in by mistake and not billed: its pieces leave the shelf, whatever the average is
+        // by then.
+        const at = unbilled.findIndex((one) => stock.get(one.itemId)! >= one.qty);
+        if (at === -1) return false;
+        const [{ orderId, receiptId, itemId, qty }] = unbilled.splice(at, 1) as [
+          (typeof unbilled)[number],
+        ];
+        await asOwner();
+        await ownerAt('purchasing')('voidReceipt', { orderId, receiptId, reason: 'Salah hitung' });
+        stock.set(itemId, stock.get(itemId)! - qty);
+        note(`  ${items.find((one) => one.id === itemId)!.name} -${String(qty)}`);
         return true;
       },
     },
@@ -1832,8 +1856,53 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         if (asked !== undefined) requests.splice(requests.indexOf(asked), 1);
         await settle(depot);
         gudangStock.set(itemId, onHand - qty);
-        kirimans.push({ id: transferId, itemId, open: qty });
+        kirimans.push({ id: transferId, itemId, sent: qty, open: qty });
         note(`  ${items.find((one) => one.id === itemId)!.name} ${String(qty)} sent`);
+        return true;
+      },
+    },
+    {
+      name: 'restock the Gudang',
+      weight: 1,
+      async run() {
+        // At a new price, so what is on its way was sent at another average.
+        const [itemId, onHand] = rnd.pick([...gudangStock]);
+        const qty = rnd.int(1, 4);
+        const cost = GUDANG.find(
+          (spec) => spec.name === items.find((one) => one.id === itemId)!.name,
+        )!.cost;
+        await atGudangAsOwner();
+        const { orderId } = (await atGudang('purchasing')('draftOrder', {
+          supplierId,
+          note: null,
+          lines: [{ itemId, qty }],
+          place: true,
+        })) as { orderId: string };
+        await settle(depot);
+        await atGudang('purchasing')('receiveOrder', {
+          orderId,
+          lines: [{ itemId, qty, unitCost: cost + rnd.int(1, 9) * 3_500 }],
+          note: null,
+        });
+        await settle(depot);
+        gudangStock.set(itemId, onHand + qty);
+        note(`  Gudang ${items.find((one) => one.id === itemId)!.name} +${String(qty)}`);
+        return true;
+      },
+    },
+    {
+      name: 'cancel a Kiriman',
+      weight: 1,
+      async run() {
+        const at = kirimans.findIndex((one) => one.open === one.sent);
+        if (at === -1) return false;
+        const kiriman = kirimans[at]!;
+        await atGudangAsOwner();
+        await atGudang('inventory')('cancelTransfer', { transferId: kiriman.id, reason: null });
+        await settle(depot);
+        kirimans.splice(at, 1);
+        gudangStock.set(kiriman.itemId, gudangStock.get(kiriman.itemId)! + kiriman.sent);
+        note(`  ${String(kiriman.sent)} taken back`);
         return true;
       },
     },

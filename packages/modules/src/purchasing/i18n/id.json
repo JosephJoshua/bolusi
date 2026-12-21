@@ -89,6 +89,7 @@
   "stage": {
     "draft": "Draf",
     "ordered": "Dipesan",
+    "overdue": "Belum datang {count} hari",
     "partial": "Diterima sebagian",
     "received": "Diterima",
     "over": "Diterima lebih",

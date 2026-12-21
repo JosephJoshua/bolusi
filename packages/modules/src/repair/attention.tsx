@@ -107,8 +107,10 @@ import {
   useActionRunner,
   useBulkRunner,
   useDoneNote,
+  useLiveQuery,
   type ActionRunner,
   type BulkRunner,
+  type LiveSource,
   type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
@@ -127,6 +129,22 @@ export async function readApprovals(
   if (!runtime.approvals.hasPermission(APPROVAL_PERMISSION.use)) return [];
   const input = targetId === undefined ? {} : { targetId };
   return (await runtime.approvals.query('approvalRequests', input)).rows;
+}
+
+const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
+
+/**
+ * How many approval requests wait for this person's answer, kept live: the count on Perlu dicek,
+ * shown wherever they are in the app, since a colleague and a customer wait at the counter for it.
+ */
+export function useRequestsWaiting(runtime: RepairRuntime | null): number {
+  const state = useLiveQuery<LiveSource, number>(
+    runtime ?? NO_SOURCE,
+    async () =>
+      runtime === null ? 0 : (await readApprovals(runtime)).filter((row) => row.canDecide).length,
+    'requestsWaiting',
+  );
+  return state.status === 'ready' ? state.data : 0;
 }
 
 /** A request this person may answer, with the servisan it is on (null when it is not here yet). */
@@ -236,6 +254,8 @@ export interface Attention {
   readonly missing: number | null;
   readonly belowZero: number | null;
   readonly partlyReceived: number | null;
+  /** Orders nothing of which has arrived, past the days their supplier usually takes. */
+  readonly ordersOverdue: number | null;
   /**
    * Transfers this store sent where more is accounted for than was sent: only the sending owner
    * settles them, so they wait on whoever may settle.
@@ -1406,12 +1426,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
 
   const purchasing = rt.purchasing;
   let partlyReceived: number | null = null;
+  let ordersOverdue: number | null = null;
   if (purchasing !== undefined && opensPurchasing(inventory, purchasing)) {
     let open: OrderRow[] = [];
     let offset = 0;
     for (let n = 0; n < ORDER_PAGES_MAX; n += 1) {
       const page = await purchasing.query('listOrders', {
         filter: 'open',
+        now,
         limit: ORDER_PAGE,
         offset,
       });
@@ -1420,6 +1442,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       offset = Number(page.nextCursor);
     }
     partlyReceived = open.filter((order) => order.stage === 'partial').length;
+    ordersOverdue = open.filter((order) => order.overdueDays !== null).length;
   }
 
   // Only "over" waits on the sender: what is still on its way waits on the receiving store.
@@ -1478,6 +1501,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     missing,
     belowZero,
     partlyReceived,
+    ordersOverdue,
     transfersOver,
     transfersLate,
     opnameWaiting,
@@ -1598,6 +1622,7 @@ export const ATTENTION_COUNTS = [
   'missing',
   'uncollected',
   'belowZero',
+  'ordersOverdue',
   'partlyReceived',
   'transfersOver',
   'transfersLate',
@@ -1613,6 +1638,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   missing: 'repair.attention.missing',
   uncollected: 'repair.attention.uncollected',
   belowZero: 'repair.attention.belowZero',
+  ordersOverdue: 'repair.attention.ordersOverdue',
   partlyReceived: 'repair.attention.partlyReceived',
   transfersOver: 'repair.attention.transfersOver',
   transfersLate: 'repair.attention.transfersLate',
@@ -1644,6 +1670,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.uncollected ?? 0;
     case 'belowZero':
       return attention.belowZero ?? 0;
+    case 'ordersOverdue':
+      return attention.ordersOverdue ?? 0;
     case 'partlyReceived':
       return attention.partlyReceived ?? 0;
     case 'transfersOver':

@@ -1142,7 +1142,7 @@ checked by the server, and the whole sale works offline.
   printer and roll in Settings, apart from the slip printer; a phone prints through the system
   dialog. Riwayat penjualan (a "Riwayat" section in Jual on the phone, a page under Jual on
   the PC) lists the store's sales one store day at a time with the day's count and takings,
-  searched by number, item, customer or cashier, and downloads for owners; a sale opens to its
+  searched across every day by number, item, customer or total, and downloads for owners; a sale opens to its
   lines and payments with its receipt to print again or send. "Beri diskon" takes one amount
   off the whole sale with a reason: an owner has no limit, a Manajer is held to the store's
   price drop limit, and the Kasir (or a Manajer above the limit) asks with "Minta persetujuan".
@@ -1387,7 +1387,8 @@ Agreed with the owner on 2026-12-16.
   how many are booked that hour and no cap. "Janji hari ini" sits on Servisan; arrival
   is one tap to a prefilled intake. The day before, staff get a WhatsApp reminder to send;
   a booking still open at store close is "Tidak datang" and can be booked again. No DP; a
-  booking may raise a Permintaan for a missing part and shows when it arrived.
+  booking may raise a Permintaan for a missing part and shows when it arrived. Hours run
+  08.00 to 21.00, up to 90 days ahead, and a day closes at 22.00 store time.
 
 ## Laporan and Pembukuan (2026-12-09)
 
@@ -1395,7 +1396,7 @@ Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, al
 server from what the stores already record, never kept on a device.
 
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
-  and kategori; Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, returns, Kas
+  and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, returns, Kas
   differences, stock corrections per person); Stok (value, slow movers, losses); Uang (payment method
   mix, Bayar nanti still owed and supplier debt by age). Any period beside the one before; every
   figure opens its records; owners download Excel. A Manajer sees only their stores and no costs.

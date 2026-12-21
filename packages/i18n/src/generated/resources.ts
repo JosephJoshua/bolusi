@@ -1543,6 +1543,9 @@ const source = {
           omzet: 'Omzet',
           taxable: 'Kena pajak',
           pph: 'PPh final',
+          customer: 'Pelanggan',
+          hour: 'Jam',
+          sales: 'Jumlah struk',
         },
         table: {
           trial: 'Neraca saldo',
@@ -1566,6 +1569,9 @@ const source = {
           cashflow: 'Uang masuk dan keluar',
           records: 'Catatan',
           tax: 'PPh final per bulan',
+          customers: 'Per pelanggan',
+          cashiers: 'Per kasir',
+          hours: 'Per jam',
         },
         row: {
           total: 'Total',
@@ -1668,6 +1674,8 @@ const source = {
             found: 'Ditemukan lagi',
             credit: 'Kredit supplier',
           },
+          otherCustomers: 'Pelanggan lainnya',
+          noCustomer: 'Umum, tanpa nama',
         },
         empty: 'Belum ada angka yang dapat Anda lihat di laporan ini.',
         emptyTable: 'Tidak ada.',
@@ -1737,6 +1745,7 @@ const source = {
               'Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko.',
           },
         },
+        busiest: 'Paling ramai pukul {hour}.',
       },
       web: {
         push: {
@@ -4008,6 +4017,9 @@ export const resources = {
             omzet: 'Turnover',
             taxable: 'Taxable',
             pph: 'PPh final',
+            customer: 'Customer',
+            hour: 'Hour',
+            sales: 'Sales',
           },
           table: {
             trial: 'Trial balance',
@@ -4031,6 +4043,9 @@ export const resources = {
             cashflow: 'Money in and out',
             records: 'Records',
             tax: 'PPh final by month',
+            customers: 'By customer',
+            cashiers: 'By cashier',
+            hours: 'By hour',
           },
           row: {
             total: 'Total',
@@ -4133,6 +4148,8 @@ export const resources = {
               found: 'Found again',
               credit: 'Supplier credit',
             },
+            otherCustomers: 'Other customers',
+            noCustomer: 'Walk-in, no name',
           },
           empty: 'There are no figures you can see in this report yet.',
           emptyTable: 'None.',
@@ -4203,6 +4220,7 @@ export const resources = {
               omzet: 'Turnover is repair income, goods sold and other income from every store.',
             },
           },
+          busiest: 'Busiest at {hour}.',
         },
         web: {
           push: {

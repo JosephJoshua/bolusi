@@ -30,7 +30,6 @@ import {
 import { compactModel } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
 import { costOnUse, foldCost, openingCount, OWN_ITEM, type ConsignmentTerm } from './cost.js';
-import { stockProfitOfItem } from './stock-profit.js';
 import type { ConsignorRow } from './consignment.js';
 import {
   causeOf as queryCauseOf,
@@ -1760,20 +1759,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       entries: (supplierId) =>
         [...consignment.keys()].flatMap((itemId) => {
           const { own, fold } = costed(itemId);
-          const out: { itemId: string; at: number; pieces: number; amount: number }[] = [];
-          stockProfitOfItem(
-            own,
-            fold,
-            { fromMs: Number.NEGATIVE_INFINITY, beforeMs: Number.POSITIVE_INFINITY },
-            (movement, line) => {
-              if (line === 'repriced') return;
-              for (const part of fold.owed.get(movement.id) ?? []) {
-                if (part.supplierId !== supplierId) continue;
-                out.push({ itemId, at: movement.at, pieces: part.pieces, amount: part.amount });
-              }
-            },
+          return own.flatMap(({ id, at }) =>
+            (fold.owed.get(id) ?? [])
+              .filter((part) => part.supplierId === supplierId)
+              .map(({ pieces, amount }) => ({ itemId, at, pieces, amount })),
           );
-          return out;
         }),
       move: (direction, line, visit) => {
         if (direction === 'in') {

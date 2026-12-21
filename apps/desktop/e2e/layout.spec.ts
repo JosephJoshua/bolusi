@@ -22,7 +22,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
 import { pointerAway } from './pointer.js';
-import { openPlace } from './sidebar.js';
+import { navButton, openPlace } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
@@ -203,11 +203,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       ['Barang', 'barang'],
       ['Pengaturan', 'pengaturan'],
     ] as const) {
-      await page
-        .getByRole('navigation')
-        .getByRole('button', { name: place, exact: true })
-        .first()
-        .click();
+      await navButton(page, place).first().click();
       await check(`${name}-${size}`);
       if (place === 'Kas') {
         // The counter's store cost above the drawer's limit goes to the owner instead of saving.
@@ -268,11 +264,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     }
 
     // Jual: a lone item clicked twice, a case colour, then cash with change.
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Jual', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Jual').first().click();
     await page.getByTestId('sales.desk.sell.table').waitFor();
     await check(`jual-${size}`);
     await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
@@ -402,11 +394,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`jual-bon-done-${size}`);
     await page.getByTestId('sales.desk.sell.cart.new').click();
     // Riwayat penjualan: today's sale, opened beside the table with its receipt again.
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Riwayat penjualan', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Riwayat penjualan').first().click();
     const sold = page.getByTestId('sales.desk.history.table').getByRole('row').nth(1);
     await expect(sold).toContainText('Tempered glass');
     await check(`jual-history-${size}`);
@@ -485,14 +473,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('sales.desk.history.sale.cancelStatus.withdraw')).toBeVisible();
     await check(`jual-cancel-waiting-sale-${size}`, ['stranded-action']);
     await page.getByTestId('sales.desk.history.sale.close').click();
-    // Today's sale by its number from yesterday: the found sale alone in the table, with its amount.
+    // Today's sale by its number from yesterday: the search looks through every day.
     // The number column (J-<device code>-<counter>) runs into the items column's first word.
     const number =
       /J-[A-Z0-9]+-\d+(?=[A-Z][a-z])/.exec((await sold.textContent()) ?? '')?.[0] ?? '';
     expect(number).not.toBe('');
     await page.getByTestId('sales.desk.history.previous').click();
     await page.getByTestId('sales.desk.history.search').fill(number);
-    await expect(page.getByTestId('sales.desk.history.byNumber')).toContainText(number);
+    await expect(page.getByTestId('sales.desk.history.allDays')).toBeVisible();
     // Found in the same table, alone, its row opening the sale beside it.
     await expect(page.getByTestId('sales.desk.history.table')).toContainText(number);
     await expect(page.getByTestId('sales.desk.history.table')).toContainText('Rp');
@@ -541,11 +529,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // The glass's stock history names the sale it left with, and opens it in Riwayat penjualan.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Stok', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Stok').first().click();
     await page.getByTestId('inventory.desk.search').fill('tempered a14');
     await page
       .getByTestId('inventory.desk.parts')
@@ -572,11 +556,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // The counter counts a delivery in: no new order, no prices, no nota reading.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Belanja', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Belanja').first().click();
     await expect(page.getByTestId('purchasing.desk.table')).toBeVisible();
     await expect(page.getByTestId('purchasing.desk.new')).toHaveCount(0);
     await page
@@ -669,6 +649,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Penjualan' }).click();
     await page.getByTestId('desktop.reports.table.categories').waitFor();
     await check(`reports-sales-${size}`);
+    // The same sales by who bought, who sold and at what hour, further down.
+    await page.getByTestId('desktop.reports.table.hours').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('desktop.reports.table.hours')).toContainText('08.00');
+    await check(`reports-sales-hours-${size}`);
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
@@ -905,11 +889,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.locator('[data-testid^="repair.desk.attention.requests.row."]').first().click();
     await check(`perlu-dicek-visit-answer-${size}`);
     await page.keyboard.press('Escape');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Kas', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Kas').first().click();
     await page.getByTestId('money.desk.kas').waitFor();
     await expect(page.getByTestId('money.desk.kas.count')).toHaveCount(0);
     await check(`kas-visit-${size}`);
@@ -919,11 +899,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.stores.back').click();
     await expect(page.getByTestId('desktop.stores.banner')).toHaveCount(0);
     // Posisi kas: every drawer and account, as an owner reads it.
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Kas', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Kas').first().click();
     // An owner's store cost filled from its receipt photo, read by AI.
     await page.getByTestId('money.desk.kas.move').click();
     await page.getByTestId('money.desk.move.kind.expense').click();
@@ -945,11 +921,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('money.desk.positions.drawers').waitFor();
     await check(`positions-${size}`);
     // "Isi dari pesan": a buyer's WhatsApp order read into the cart, one line changed by hand.
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Jual', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Jual').first().click();
     await page.getByTestId('sales.desk.sell.orderOpen').click();
     await page
       .getByTestId('sales.desk.sell.order.text')
@@ -993,11 +965,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.sell.order.apply').click();
     await expect(page.getByTestId('sales.desk.sell.order')).toBeHidden();
     await check(`jual-order-filled-${size}`);
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Kas', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Kas').first().click();
     // Riwayat narrowed by method: the drawers first, then each account.
     await page.getByTestId('money.desk.kas.tabs.history').click();
     await page.getByTestId('money.desk.history.filter.method').click();
@@ -1039,11 +1007,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('money.desk.settle.firstCounted')).toHaveCount(0);
     // The owner's price list is a sheet to type or paste into.
     await openPlace(page, 'Servisan');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Daftar harga', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Daftar harga').first().click();
     await expect(page.getByTestId('repair.desk.prices.grid')).toBeVisible();
     await check(`prices-sheet-${size}`);
     // "Isi dari foto": the shop's own list read from a photo lands as new rows to check.
@@ -1073,22 +1037,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       ['Kiriman', 'inventory.desk.transfers.table'],
     ] as const) {
       await openPlace(page, 'Barang');
-      await page
-        .getByRole('navigation')
-        .getByRole('button', { name: place, exact: true })
-        .first()
-        .click();
+      await navButton(page, place).first().click();
       await page.getByTestId(row).getByRole('row').nth(1).click();
       await check(`${place.toLowerCase()}-${size}`);
     }
 
     // Terima barang from a two-page nota: the page beside every line read off it.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Belanja', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Belanja').first().click();
     // A part not on the list yet is added from the order itself, under the search.
     await page.keyboard.press('F2');
     await page.getByTestId('purchasing.desk.form.part.search').fill('Flexible volume Oppo A78');
@@ -1199,11 +1155,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // The owner's supplier bills: the Tagihan list, and one bill open beside it.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Belanja', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Belanja').first().click();
     await page.getByTestId('purchasing.desk.views.bills').click();
     await expect(page.getByTestId('purchasing.desk.bills')).toBeVisible();
     await check(`bills-${size}`);
@@ -1258,11 +1210,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // The owner's Gaji in Tim: the people, a technician's pay open beside them, and paying him.
     await openPlace(page, 'Tim');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Gaji', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Gaji').first().click();
     await expect(page.getByTestId('pay.desk.table')).toBeVisible();
     await check(`gaji-${size}`);
     await page.getByTestId('pay.desk.giveKasbon').click();
@@ -1361,11 +1309,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // Absensi in Tim: who came late this month, each day's clocks, one day opened, the setting.
     await openPlace(page, 'Tim');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Absensi', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Absensi').first().click();
     await expect(page.getByTestId('pay.attendance.desk.table')).toBeVisible();
     await expect(page.getByTestId('pay.attendance.desk.late')).toBeVisible();
     await check(`attendance-${size}`);
@@ -1449,11 +1393,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('pay.desk.clock')).toHaveCount(0);
 
     // The owner's repair types, each part repair with its grades and each grade's warranty.
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Pengaturan', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Pengaturan').first().click();
     await page.getByRole('button', { name: 'Jenis servisan', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.options.repairTypes.rows')).toBeVisible();
     await check(`repair-types-${size}`);
@@ -1558,11 +1498,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await openPlace(page, 'Beranda');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Ringkasan', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Ringkasan').first().click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
     await page.getByTestId('desktop.beranda.ask').click();
     // Tanya AI: a conversation. An example asks at once, answered beside the figures it came from,
@@ -1827,11 +1763,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`beranda-opened-${size}`);
     // Laba rugi waits on a buy price: its card opens that part in Stok, where the price is filled in.
     await openPlace(page, 'Beranda');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Ringkasan', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Ringkasan').first().click();
     await page.getByTestId('desktop.beranda.store').getByText('Toko Sorong Kota').click();
     // Every part without a buy price is named under the warning, each opening on its own.
     await expect(page.getByTestId('desktop.beranda.unpriced.part')).toHaveText([
@@ -1845,11 +1777,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('inventory.desk.part.missing')).toBeVisible();
     // Another store's Kas card opens that store's Kas as a visit; its other lists stay closed.
     await openPlace(page, 'Beranda');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Ringkasan', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Ringkasan').first().click();
     await page.getByTestId('desktop.beranda.store').getByText('Toko Abepura').click();
     await expect(page.getByTestId('desktop.beranda.card.open.open')).toHaveCount(0);
     await expect(page.getByTestId('desktop.beranda.card.cash.open')).toHaveText(
@@ -1869,11 +1797,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.stores.banner')).toHaveCount(0);
     // The latest evening summary on Beranda opens in Tanya AI.
     await openPlace(page, 'Beranda');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Ringkasan', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Ringkasan').first().click();
     await expect(page.getByTestId('desktop.beranda.summaryLook')).toHaveCount(3);
     await check(`beranda-summary-${size}`);
     await page.getByTestId('desktop.beranda.summaryOpen').click();
@@ -1882,11 +1806,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Stok opname', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Stok opname').first().click();
     await expect(page.getByTestId('inventory.desk.opname.work.sheet')).toBeVisible();
     await check(`opname-sheet-${size}`);
     // Typing in the printed sheet from a photo of it: the page beside every row read.
@@ -1924,11 +1844,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // A part with a damaged piece in Rusak, and the owner setting another aside.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Stok', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Stok').first().click();
     await page.getByTestId('inventory.desk.search').fill('A14 KW');
     await page
       .getByTestId('inventory.desk.parts')
@@ -2014,11 +1930,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // A delivery recorded by mistake: the owner voids one still standing (each is offered), with why,
     // from "Lainnya" beside close; cancelling stays the one red link at the end.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Belanja', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Belanja').first().click();
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')
@@ -2066,11 +1978,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // A Kiriman counted in here by mistake: received, then its arrival voided.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Kiriman', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Kiriman').first().click();
     await page
       .getByTestId('inventory.desk.transfers.table')
       .getByRole('row')
@@ -2117,11 +2025,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-busy-ticked-${size}`);
 
     // Cocokkan mutasi: the hand-taken transfer, QRIS and EDC payments, one flagged as missing.
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Kas', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Kas').first().click();
     await page.getByTestId('money.desk.kas.tabs.checks').click();
     await expect(page.getByTestId('money.desk.checks.table')).toBeVisible();
     await check(`payment-checks-${size}`);
@@ -2184,11 +2088,7 @@ for (const [width, height] of [
     // A section of a folded place shows once the place is open.
     const nav = async (section: string, place?: string) => {
       if (place !== undefined) await openPlace(page, place);
-      await page
-        .getByRole('navigation')
-        .getByRole('button', { name: section, exact: true })
-        .first()
-        .click();
+      await navButton(page, section).first().click();
     };
 
     // The counter's approved store cost, not needed after all: taken back after a confirm.
@@ -2409,11 +2309,7 @@ for (const [width, height] of [
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Belanja', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Belanja').first().click();
     await page.getByTestId('purchasing.desk.views.returns').click();
     const returns = page.getByTestId('purchasing.desk.returns');
     await returns.getByRole('row').filter({ hasText: 'Di supplier' }).first().click();

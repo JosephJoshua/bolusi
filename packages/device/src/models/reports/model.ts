@@ -273,7 +273,12 @@ const EXPLAINED: Partial<Record<ReportTableId, TranslationKey>> = {
 };
 
 /** Rows with no records of their own to open. */
-const NOT_OPENED: ReadonlySet<string> = new Set(['others', 'line.correction', 'flow.correction']);
+const NOT_OPENED: ReadonlySet<string> = new Set([
+  'others',
+  'otherCustomers',
+  'line.correction',
+  'flow.correction',
+]);
 
 /** Reports of what stood at the end of the period, not of what happened in it. */
 const POSITION_REPORTS: ReadonlySet<ReportId> = new Set(['balance']);
@@ -340,10 +345,17 @@ function changeOf(column: ReportColumn, now: number | null, before: number | nul
   return said(`${formatNumber(ratio)}%`);
 }
 
+/** An hour of the day, "08" as "08.00–09.00". */
+function hourLabel(hour: string): string {
+  const next = String((Number(hour) + 1) % 24).padStart(2, '0');
+  return `${hour}.00\u2060–\u2060${next}.00`;
+}
+
 /** A row's name: a term the app words, a repair type built into the app, or the business's own. */
 function rowLabel(table: ReportTableId, row: ReportRow): string {
   if (row.term !== undefined) return t(`auth.reports.row.${row.term}`);
   if (table === 'tax' && row.label === '') return aiMonthName(row.key);
+  if (table === 'hours') return hourLabel(row.key);
   if (table === 'repairTypes' && row.label === '') {
     return builtInLabel('repairTypes', row.key) ?? row.key;
   }
@@ -442,6 +454,7 @@ export function reportModel(res: ReportRes): ReportModel {
           [
             unpricedTotal(table) ? t('auth.reports.unpriced') : null,
             table.id === 'tax' ? taxNote(res) : null,
+            table.id === 'hours' ? busiestNote(table) : null,
             (() => {
               const key = EXPLAINED[table.id];
               return key === undefined ? null : t(key);
@@ -468,6 +481,15 @@ export function reportModel(res: ReportRes): ReportModel {
             summary: res.tax.settings === null ? null : taxSummary(res.tax.settings),
           },
   };
+}
+
+/** The hour with the most sales, so an owner sees when the counter needs another pair of hands. */
+function busiestNote(table: ReportRes['tables'][number]): string | null {
+  const at = table.columns.findIndex((column) => column.id === 'sales') - 1;
+  const most = Math.max(0, ...table.rows.map((row) => row.values[at] ?? 0));
+  if (most === 0 || table.rows.length < 2) return null;
+  const busiest = table.rows.find((row) => row.values[at] === most)!;
+  return t('auth.reports.busiest', { hour: hourLabel(busiest.key) });
 }
 
 /** What the Pajak table counts, and how the business pays. */

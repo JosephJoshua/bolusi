@@ -240,6 +240,7 @@ export function DateField({
   hint,
   error,
   disabled = false,
+  startOpen = false,
   className,
   testId,
 }: {
@@ -254,11 +255,13 @@ export function DateField({
   readonly hint?: string | undefined;
   readonly error?: string | undefined;
   readonly disabled?: boolean | undefined;
+  /** Shows the month at once, for a field that appears because the person asked for another day. */
+  readonly startOpen?: boolean | undefined;
   readonly className?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const field = useRef<HTMLButtonElement>(null);
   const shown = value === null ? null : say(value);
   return (

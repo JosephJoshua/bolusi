@@ -1,6 +1,8 @@
 // The `repair` module's phone screens, importable only from apps (08 §3.2): the board, ticket detail
 // with its action steps, the intake wizard, the handover and the owner's settings, over a `RepairRuntime` the app binds.
 export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
+export { BookingsSurface, type BookingsSurfaceProps } from './Bookings.js';
+export { useBookingsToday } from '../bookings-view.js';
 export { AssignManyStep } from './TicketSteps.js';
 export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';
@@ -45,7 +47,12 @@ export { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 export { registerRepairCatalog, tn, type RepairKey } from '../i18n.js';
 export { AttentionList, type AttentionListProps } from './AttentionList.js';
 export type { AttentionCount, AttentionRequest } from '../attention.js';
-export { attentionTime, describeAttentionRequest, readAttention } from '../attention.js';
+export {
+  attentionTime,
+  describeAttentionRequest,
+  readAttention,
+  useRequestsWaiting,
+} from '../attention.js';
 export type { HeldWorkPort } from '../held-work.js';
 export type { WaitingBrowsersPort } from '../waiting-browsers.js';
 export { answersInPlace } from '../approval-copy.js';
