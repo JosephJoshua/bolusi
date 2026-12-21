@@ -121,7 +121,7 @@
   },
   "unrecognised": {
     "title": "HP ini perlu didaftarkan ulang",
-    "body": "Server tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
+    "body": "Bolusi tidak lagi mengenali HP ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
     "action": "Daftarkan ulang HP ini"
   },
   "opType": {
@@ -242,7 +242,7 @@
     "hidePassword": "Sembunyikan kata sandi",
     "unrecognised": {
       "title": "Komputer ini perlu didaftarkan ulang",
-      "body": "Server tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
+      "body": "Bolusi tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
       "action": "Daftarkan ulang komputer ini"
     },
     "unsyncedBody": "Akan disinkronkan setelah komputer ini terdaftar, tetap atas nama pembuatnya.",
@@ -549,7 +549,9 @@
       "aiAsk": "Tanya AI",
       "aiAskHint": "Pertanyaan tentang angka usaha, menggunakan anggaran AI",
       "overview": "Beranda",
-      "overviewHint": "Angka usaha yang boleh dilihat, tanpa AI"
+      "overviewHint": "Angka usaha yang boleh dilihat, tanpa AI",
+      "chatAnnounce": "Kirim pengumuman di Chat",
+      "chatAnnounceHint": "Pesan yang dikonfirmasi pembaca dengan “Sudah dibaca”"
     },
     "risky": "Berisiko"
   },
@@ -643,7 +645,7 @@
   },
   "approval": {
     "title": "PIN persetujuan",
-    "summary": "Untuk menyetujui keputusan di perangkat bersama. Hanya dicek server, tidak disimpan di perangkat.",
+    "summary": "Untuk menyetujui keputusan di perangkat bersama. Hanya dicek oleh Bolusi, tidak disimpan di perangkat.",
     "set": "Atur",
     "ask": {
       "title": "PIN persetujuan",
@@ -803,7 +805,8 @@
       "inventory": {
         "used": "Sparepart terpakai",
         "stock": "Stok barang",
-        "low": "Barang hampir habis",
+        "low": "Barang perlu dipesan",
+        "slow": "Barang tidak bergerak",
         "unpriced": "Barang belum ada harga beli",
         "owedToGudang": "Utang toko ke Gudang ini"
       },
@@ -931,7 +934,8 @@
           "costs": "Biaya toko {value}"
         },
         "inventory": {
-          "low": "{value} barang hampir habis"
+          "low": "{value} barang perlu dipesan",
+          "slow": "{value} barang tidak bergerak 90 hari"
         }
       },
       "usualNone": "biasanya tidak ada",
@@ -1004,14 +1008,14 @@
     "same": "Sama dengan {than}",
     "returned": "{count} sudah diambil",
     "late": "{count} terlambat",
-    "low": "{count} hampir habis",
+    "low": "{count} perlu dipesan",
     "open": {
       "kas": "Buka Kas",
       "kasAt": "Buka Kas {store}",
       "board": "Buka Servisan",
       "late": "Lihat yang terlambat",
       "parts": "Buka Barang",
-      "low": "Lihat yang hampir habis",
+      "low": "Lihat yang perlu dipesan",
       "bills": "Buka Tagihan supplier"
     },
     "servisan": "{count} servisan",
@@ -1406,13 +1410,12 @@
   },
   "chat": {
     "title": "Chat",
-    "search": "Cari nama atau grup",
+    "search": "Cari pesan atau nama",
     "new": "Chat baru",
     "newGroup": "Grup baru",
     "you": "Anda",
     "storeKind": "Semua karyawan toko",
-    "members": "{count} anggota",
-    "ownerReads": "Pemilik dapat membaca chat ini.",
+    "members": "{count} anggota",
     "empty": {
       "title": "Belum ada chat",
       "body": "Mulai chat dengan rekan kerja Anda.",
@@ -1439,7 +1442,8 @@
     "composer": {
       "field": "Pesan",
       "placeholder": "Tulis pesan",
-      "send": "Kirim"
+      "send": "Kirim",
+      "caption": "Tulis keterangan"
     },
     "tick": {
       "waiting": "Menunggu dikirim",
@@ -1459,6 +1463,72 @@
     "discard": "Buang",
     "waitingNote": "{count} pesan menunggu internet",
     "older": "Lihat pesan sebelumnya",
+    "discardAsk": {
+      "title": "Buang pesan ini?",
+      "body": "Pesan yang belum terkirim ini akan hilang."
+    },
+    "find": {
+      "image": "Foto",
+      "video": "Video",
+      "audio": "Pesan suara",
+      "file": "Dokumen",
+      "card": "Data toko",
+      "names": "Percakapan",
+      "messages": "Pesan",
+      "searching": "Mencari…",
+      "none": "Tidak ditemukan",
+      "noneHint": "Coba kata lain.",
+      "all": "Semua pesan yang cocok sudah ditampilkan ({count}).",
+      "held": "Belum terhubung internet. Yang ditampilkan hanya pesan yang tersimpan di perangkat ini.",
+      "failed": "Pencarian belum berhasil. Coba lagi.",
+      "recent": "Pencarian terakhir",
+      "again": "Cari lagi: {text}",
+      "forget": "Hapus",
+      "forgetTitle": "Hapus pencarian terakhir?",
+      "forgetBody": "Chat dan pesan Anda tidak ikut terhapus.",
+      "inChat": "Cari di chat ini",
+      "inChatHint": "Ketik kata untuk mencari pesan di chat ini.",
+      "scope": "Hanya di {title}",
+      "scopeClear": "Semua chat"
+    },
+    "announce": {
+      "label": "Pengumuman",
+      "ack": "Sudah dibaca",
+      "acked": "Sudah Anda baca",
+      "readers": "{read} dari {total} sudah membaca",
+      "who": "Siapa yang sudah membaca",
+      "read": "Sudah membaca",
+      "waiting": "Belum membaca",
+      "nobody": "Belum ada",
+      "everyone": "Semua sudah membaca",
+      "send": "Kirim sebagai pengumuman",
+      "sendHint": "Setiap anggota diminta menekan “Sudah dibaca”.",
+      "staged": "Dikirim sebagai pengumuman",
+      "remove": "Batalkan pengumuman"
+    },
+    "mention": {
+      "list": "Sebut anggota",
+      "pick": "Sebut {name}",
+      "mark": "Anda disebut"
+    },
+    "mute": {
+      "on": "Bisukan",
+      "off": "Bunyikan",
+      "mark": "Dibisukan",
+      "switch": "Bisukan chat ini",
+      "note": "Pesan baru tetap masuk, tetapi tanpa notifikasi.",
+      "offNote": "Chat ini sedang dibisukan."
+    },
+    "reaction": {
+      "pick": "Beri reaksi",
+      "give": "Beri reaksi {emoji}",
+      "takeBack": "Batalkan reaksi {emoji}",
+      "count": "{emoji} {count} orang",
+      "who": "Reaksi",
+      "yours": "Batalkan"
+    },
+    "newest": "Ke pesan terbaru",
+    "quoteOpen": "Lihat pesan yang dibalas",
     "action": {
       "reply": "Balas",
       "edit": "Ubah",
@@ -1513,6 +1583,138 @@
     "pickOne": "Pilih chat untuk membukanya.",
     "more": "Pilihan pesan",
     "picked": "{count} orang dipilih",
-    "retryPlain": "Kirim tanpa balasan"
+    "retryPlain": "Kirim sebagai pesan biasa",
+    "photo": {
+      "one": "Foto",
+      "many": "{count} foto",
+      "camera": "Ambil foto",
+      "add": "Tambah foto",
+      "remove": "Hapus foto",
+      "failed": "Foto tidak dapat ditambahkan. Coba lagi.",
+      "unavailable": "Foto belum sampai",
+      "mismatch": "Foto rusak",
+      "open": "Buka foto",
+      "position": "{index} dari {total}",
+      "previous": "Foto sebelumnya",
+      "next": "Foto berikutnya",
+      "download": "Simpan foto",
+      "gallery": "Pilih foto dari galeri",
+      "computer": "Pilih foto dari komputer"
+    },
+    "voice": {
+      "name": "Pesan suara",
+      "record": "Rekam pesan suara",
+      "recording": "Merekam",
+      "send": "Kirim pesan suara",
+      "cancel": "Buang",
+      "play": "Putar pesan suara",
+      "pause": "Jeda",
+      "keeping": "Menyimpan rekaman",
+      "micDenied": "Izinkan mikrofon untuk merekam pesan suara.",
+      "noMic": "Mikrofon tidak ditemukan.",
+      "tooShort": "Rekaman terlalu singkat. Coba lagi.",
+      "tooLong": "Rekaman terlalu panjang.",
+      "notKept": "Rekaman tidak dapat disimpan. Coba lagi.",
+      "unavailable": "Pesan suara belum sampai",
+      "mismatch": "Pesan suara rusak",
+      "close": "Tutup",
+      "seconds": "{count} detik",
+      "minutes": "{count} menit",
+      "minutesSeconds": "{minutes} menit {seconds} detik"
+    },
+    "video": {
+      "name": "Video",
+      "record": "Rekam video",
+      "play": "Putar video",
+      "hint": "Rekam video untuk dikirim. Maksimal 1 menit.",
+      "add": "Tambah foto atau video",
+      "remove": "Hapus video",
+      "failed": "Foto atau video tidak dapat ditambahkan. Coba lagi."
+    },
+    "card": {
+      "ticket": "Servisan",
+      "item": "Barang",
+      "customer": "Pelanggan",
+      "sale": "Penjualan",
+      "bill": "Tagihan supplier",
+      "transfer": "Kiriman",
+      "pick": "Pilih data toko",
+      "search": "Cari servisan, pelanggan, barang, nomor nota",
+      "hint": "Ketik nomor servisan, nama pelanggan, nama barang, atau nomor nota.",
+      "open": "Buka",
+      "closed": "Tidak dapat dibuka",
+      "remove": "Hapus kartu"
+    },
+    "file": {
+      "name": "Dokumen",
+      "pick": "Pilih dokumen PDF",
+      "open": "Buka dokumen",
+      "remove": "Hapus dokumen",
+      "add": "Tambahkan ke pesan",
+      "kind": "Dokumen PDF",
+      "tooLarge": "Dokumen terlalu besar. Maksimal 16 MB.",
+      "notKept": "Dokumen tidak dapat ditambahkan. Coba lagi.",
+      "unavailable": "Dokumen belum sampai. Coba lagi nanti.",
+      "failed": "Dokumen tidak dapat dibuka.",
+      "opening": "Membuka dokumen",
+      "save": "Simpan dokumen",
+      "saved": "Disimpan di Unduhan."
+    },
+    "all": {
+      "open": "Semua percakapan",
+      "openHint": "Chat semua karyawan",
+      "pair": "{first} dan {second}",
+      "count": "{count} pesan",
+      "deletedCount": "{count} dihapus",
+      "deletedAt": "Dihapus {when}",
+      "editedAt": "Sebelum diedit {when}",
+      "search": "Cari nama orang atau grup",
+      "none": "Belum ada percakapan",
+      "noneHint": "Percakapan karyawan tampil di sini setelah ada pesan.",
+      "noMatch": "Tidak ada percakapan dengan nama itu",
+      "offlineTitle": "Belum terhubung internet",
+      "offlineHint": "Daftar ini muncul setelah perangkat ini terhubung internet.",
+      "failedTitle": "Percakapan belum dapat dimuat",
+      "failedHint": "Coba lagi sebentar lagi.",
+      "refusedTitle": "Hanya untuk pemilik",
+      "refusedHint": "Jabatan Anda tidak dapat membuka semua percakapan.",
+      "readOnly": "Anda hanya dapat membaca percakapan ini.",
+      "back": "Kembali ke daftar",
+      "toChat": "Kembali ke Chat",
+      "pickOne": "Pilih percakapan untuk dibaca",
+      "meta": "{count} · {time}"
+    },
+    "task": {
+      "make": "Jadikan tugas",
+      "title": "Tugas",
+      "yours": "Tugas Anda",
+      "for": "Tugas untuk {name}",
+      "due": "Paling lambat {day}",
+      "from": "Dari {name}",
+      "to": "Untuk {name}",
+      "wordless": "Pesan tanpa tulisan",
+      "whose": "Untuk siapa?",
+      "when": "Paling lambat kapan?",
+      "noDay": "Tanpa batas waktu",
+      "in3": "3 hari lagi",
+      "in7": "Seminggu lagi",
+      "change": "Ubah tugas",
+      "save": "Simpan",
+      "done": "Selesai",
+      "markDone": "Tandai selesai",
+      "reopen": "Belum selesai",
+      "remove": "Hapus tugas",
+      "removeTitle": "Hapus tugas ini?",
+      "removeBody": "Pesannya tetap ada di chat.",
+      "overdue": "Terlambat, seharusnya {day}",
+      "mine": "Untuk Anda",
+      "asked": "Anda minta",
+      "finished": "Selesai",
+      "none": "Belum ada tugas",
+      "noneHint": "Buka menu sebuah pesan, lalu pilih “Jadikan tugas”.",
+      "open": "Buka pesan",
+      "count": "{count} tugas untuk Anda",
+      "list": "Daftar tugas"
+    }
   }
 }

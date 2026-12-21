@@ -1,0 +1,38 @@
+# Settings -> switch the language id <-> en, and the screen's strings follow, not only the check.
+#
+# The check (`settings-locale-<locale>.check`) follows Root's state, which once moved while the copy
+# stayed Indonesian (task 211). So each arm also asserts `settings-rendered-locale-<locale>`, whose
+# testID carries the locale the strings actually resolve in (SettingsScreen.tsx reads it from
+# i18next). Copy is not asserted: a reworded catalog would red a flow on an edit that broke nothing.
+appId: com.bolusi.app
+tags:
+  - live
+  - settings
+  - i18n
+---
+- runFlow: subflows/unlock.yaml
+- tapOn:
+    id: 'ui.avatarButton'
+- tapOn:
+    id: 'shell-open-settings'
+- assertVisible:
+    id: 'settings-screen'
+- takeScreenshot:
+    path: i18n-01-settings
+- tapOn:
+    id: 'settings-locale-en'
+- assertVisible:
+    id: 'settings-locale-en.check'
+- assertVisible:
+    id: 'settings-rendered-locale-en'
+- takeScreenshot:
+    path: i18n-02-en
+# Back to Indonesian, the way someone stranded in a language they cannot read gets out.
+- tapOn:
+    id: 'settings-locale-id'
+- assertVisible:
+    id: 'settings-locale-id.check'
+- assertVisible:
+    id: 'settings-rendered-locale-id'
+- takeScreenshot:
+    path: i18n-03-id

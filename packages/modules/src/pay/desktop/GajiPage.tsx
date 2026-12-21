@@ -7,7 +7,9 @@ import {
   Banner,
   Button,
   Chip,
+  type ColumnDef,
   ConfirmDialog,
+  type Crumb,
   Dialog,
   Fact,
   FactGrid,
@@ -19,8 +21,6 @@ import {
   PageHeader,
   Section,
   StatePanel,
-  type ColumnDef,
-  type Crumb,
 } from '@bolusi/ui-web';
 import {
   Check,
@@ -616,7 +616,8 @@ function PersonPane({
           {more.length === 0 ? null : (
             <Menu
               trigger={
-                <IconButton
+                <Button
+                  size="sm"
                   icon={Ellipsis}
                   label={tpay('pay.person.more')}
                   data-testid={`${testId}.more`}

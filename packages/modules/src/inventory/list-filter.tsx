@@ -1,9 +1,16 @@
 // What the items list is narrowed to, on the phone and the PC: a stock view, a category, field
 // values and tags. Each app keeps one, so it outlives a trip into an item.
 import type { CategoryField } from './categories.js';
-import { INVENTORY_PERMISSION, TAG_FACET, minimumUsedSince } from './constants.js';
+import { INVENTORY_PERMISSION, TAG_FACET } from './constants.js';
 import type { InventoryKey } from './i18n.js';
-import { NO_CATEGORY, type ItemSort, type ListPartsInput, type PartFilter } from './queries.js';
+import {
+  CONSIGNED_GOODS,
+  NO_CATEGORY,
+  OWN_GOODS,
+  type ItemSort,
+  type ListPartsInput,
+  type PartFilter,
+} from './queries.js';
 import { useInventoryQuery } from './runtime.js';
 
 export interface ListFilter {
@@ -13,9 +20,19 @@ export interface ListFilter {
   readonly tags: readonly string[];
   /** By field id of the chosen category. */
   readonly values: Readonly<Record<string, readonly string[]>>;
+  /** Whose goods ("Pemilik"): the store's own, suppliers' Titip jual, or absent for both. */
+  readonly owner?: GoodsOwner | null | undefined;
   /** The phone's order; null runs by name. The PC sorts by its columns instead. */
   readonly sort?: ItemSort | null | undefined;
 }
+
+/** Whose goods a list is narrowed to. */
+export type GoodsOwner = typeof OWN_GOODS | typeof CONSIGNED_GOODS;
+export const GOODS_OWNERS: readonly GoodsOwner[] = [OWN_GOODS, CONSIGNED_GOODS];
+export const GOODS_OWNER_KEY: Readonly<Record<GoodsOwner, InventoryKey>> = {
+  own: 'inventory.filter.ownGoods',
+  consigned: 'inventory.filter.consigned',
+};
 
 export const NO_FILTER: ListFilter = { stock: 'active', categoryId: null, tags: [], values: {} };
 
@@ -47,6 +64,7 @@ export function phoneFilterCount(filter: ListFilter): number {
 export function filterCount(filter: ListFilter): number {
   return (
     (filter.stock === 'active' ? 0 : 1) +
+    (filter.owner == null ? 0 : 1) +
     filter.tags.length +
     Object.values(filter.values).reduce((sum, values) => sum + values.length, 0)
   );
@@ -62,8 +80,9 @@ export function listInput(
   return {
     text,
     filter: filter.stock,
-    // The minimums count the last 30 days of use, read against this device's clock.
-    usedSince: minimumUsedSince(now),
+    owner: filter.owner ?? null,
+    // "Perlu dipesan" counts the last days of use back from this device's clock.
+    now,
     categoryId: filter.categoryId,
     tags: [...filter.tags],
     values: Object.fromEntries(
@@ -76,12 +95,12 @@ export function listInput(
 }
 
 /**
- * The stock views this person may pick. Stock below zero and archived items are the owners' to sort
- * out, so only someone who manages the list sees them.
+ * The stock views this person may pick. Stock below zero, archived items, slow parts and those not
+ * ordered again are the owners' to sort out, so only someone who manages the list sees them.
  */
 export function stockViews(hasPermission: (id: string) => boolean): readonly PartFilter[] {
   return hasPermission(INVENTORY_PERMISSION.manageItems)
-    ? ['active', 'low', 'outOfStock', 'belowZero', 'archived']
+    ? ['active', 'low', 'outOfStock', 'slow', 'notOrdered', 'belowZero', 'archived']
     : ['active', 'low', 'outOfStock'];
 }
 
@@ -91,6 +110,8 @@ export const STOCK_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
   outOfStock: 'inventory.filter.outOfStock',
   belowZero: 'inventory.filter.belowZero',
   archived: 'inventory.filter.archived',
+  slow: 'inventory.filter.slow',
+  notOrdered: 'inventory.filter.notOrdered',
 };
 
 /** What an empty stock view lacks, said when nothing else narrows the list. */
@@ -100,6 +121,8 @@ export const EMPTY_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
   belowZero: 'inventory.list.noBelowZero',
   outOfStock: 'inventory.list.noOutOfStock',
   archived: 'inventory.list.noArchived',
+  slow: 'inventory.list.noSlow',
+  notOrdered: 'inventory.list.noNotOrdered',
 };
 
 export interface FilterChoices {

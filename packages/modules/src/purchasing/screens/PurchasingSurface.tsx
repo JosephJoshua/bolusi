@@ -13,6 +13,7 @@ import {
   type DiscardGuard,
   type PlaceOpen,
   type PlaceStep,
+  type RecordOpener,
   useDoneNote,
   useToast,
   usePlaceOpen,
@@ -43,7 +44,18 @@ import {
 import type { BillDetailRow, BillListFilter } from '../bills/queries.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { BillDetail, VoidBillStep } from './BillDetail.js';
-import { GudangPayStep, PayStep, VoidGudangPaymentStep, VoidPaymentStep } from './PayStep.js';
+import {
+  ConsignmentPayStep,
+  GudangPayStep,
+  PayStep,
+  VoidGudangPaymentStep,
+  VoidPaymentStep,
+} from './PayStep.js';
+import {
+  ConsignmentReportStep,
+  ConsignmentVisitStep,
+  type ConsignmentTask,
+} from './ConsignmentScreens.js';
 import { GudangAccount } from './GudangAccount.js';
 import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
 import { usePurchasingRuntime, type GudangChoice } from '../runtime.js';
@@ -63,7 +75,9 @@ import { ReceiveStep } from './ReceiveStep.js';
 import { SupplierRefundStep } from './RefundStep.js';
 import { SupplierForm, SupplierPickStep } from './SupplierScreens.js';
 import { SupplierPage } from './SupplierPage.js';
+import { ClaimGroupScreen, ClaimListScreen, ShippingStep } from './ClaimScreens.js';
 import { ReturnDetail, ReturnForm, SettleReturnStep, VoidCreditStep } from './ReturnScreens.js';
+import type { ReturnShippingRow } from '../claims/queries.js';
 import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
 import {
   EMPTY_RETURN,
@@ -134,6 +148,15 @@ type View =
   | { readonly kind: 'returnPick' }
   | { readonly kind: 'returnSupplier' }
   | { readonly kind: 'returnSupplierForm' }
+  /** Every supplier with parts ready to claim ("Lihat semua"). */
+  | { readonly kind: 'claimList' }
+  /** One supplier's parts; `fromAll` when opened from the whole list, where back returns. */
+  | { readonly kind: 'claims'; readonly groupKey: string; readonly fromAll?: boolean }
+  | {
+      readonly kind: 'returnShipping';
+      readonly row: ReturnDetailRow;
+      readonly shipping: ReturnShippingRow;
+    }
   | { readonly kind: 'returnSettle'; readonly row: ReturnDetailRow }
   | {
       readonly kind: 'returnVoidCredit';
@@ -143,7 +166,12 @@ type View =
   | { readonly kind: 'supplierPage'; readonly supplierId: string }
   | { readonly kind: 'restock' }
   | { readonly kind: 'supplier'; readonly supplier?: SupplierRow | undefined }
-  | { readonly kind: 'supplierRefund'; readonly supplier: SupplierRow; readonly credit: number };
+  | { readonly kind: 'supplierRefund'; readonly supplier: SupplierRow; readonly credit: number }
+  | {
+      readonly kind: 'consignment';
+      readonly supplier: SupplierRow;
+      readonly task: ConsignmentTask;
+    };
 
 export interface PurchasingSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -158,8 +186,14 @@ export interface PurchasingSurfaceProps {
   readonly showNewOrder?: PlaceOpen<OrderDraft> | null | undefined;
   /** One supplier's page (from the search across places). */
   readonly showSupplier?: PlaceOpen<string> | null | undefined;
+  /** "Pesan semua" on Barang's Perlu dipesan: the restock step opens. */
+  readonly showRestock?: PlaceOpen<true> | null | undefined;
   /** One return to a supplier (an item's stock history). */
   readonly showReturn?: PlaceOpen<string> | null | undefined;
+  /** One supplier's bill (a card in the chat). */
+  readonly showBill?: PlaceOpen<string> | null | undefined;
+  /** Opens the servisan or sale a part ready to claim came from. */
+  readonly openRecord?: RecordOpener | undefined;
 }
 
 /** The order, bill or return a view is about, which its toasts stay with. */
@@ -199,7 +233,10 @@ export function PurchasingSurface({
   showOrder,
   showNewOrder,
   showSupplier,
+  showRestock,
   showReturn,
+  showBill,
+  openRecord,
 }: PurchasingSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
   const filterStep = useListFilterStep();
@@ -252,6 +289,14 @@ export function PurchasingSurface({
       setView({ kind: 'return', returnId });
     }
   });
+  usePlaceOpen(showBill, (billId) => {
+    if (writing === null && billWriting === null && returnDraft === null) {
+      setFromSupplier(null);
+      // Back from the bill is the Tagihan view of the list.
+      setFilter('bills');
+      setView({ kind: 'bill', billId });
+    }
+  });
   usePlaceOpen(showSupplier, (supplierId) => {
     if (writing === null && billWriting === null && returnDraft === null) {
       setFromSupplier(null);
@@ -284,6 +329,8 @@ export function PurchasingSurface({
     view.kind === 'order' ||
     view.kind === 'bill' ||
     view.kind === 'return' ||
+    view.kind === 'claims' ||
+    view.kind === 'claimList' ||
     view.kind === 'gudang' ||
     view.kind === 'supplierPage';
   const split = useListDetailSplit() && beside;
@@ -309,7 +356,11 @@ export function PurchasingSurface({
           return;
         case 'gudang':
         case 'restock':
+        case 'claimList':
           setView({ kind: 'list' });
+          return;
+        case 'claims':
+          setView(view.fromAll === true ? { kind: 'claimList' } : { kind: 'list' });
           return;
         case 'gudangPay':
         case 'gudangVoid':
@@ -327,6 +378,7 @@ export function PurchasingSurface({
           setView({ kind: 'returnForm' });
           return;
         case 'returnSettle':
+        case 'returnShipping':
         case 'returnVoidCredit':
           setView({ kind: 'return', returnId: view.row.id });
           return;
@@ -381,6 +433,7 @@ export function PurchasingSurface({
               : { kind: 'supplierPage', supplierId: view.supplier.id },
           );
           return;
+        case 'consignment':
         case 'supplierRefund': {
           const guard = guardRef.current;
           const close = (): void => setView({ kind: 'supplierPage', supplierId: view.supplier.id });
@@ -416,6 +469,11 @@ export function PurchasingSurface({
   usePlaceOpen(showNewOrder, (filled) => {
     if (writing === null && billWriting === null && returnDraft === null) write(filled);
   });
+  usePlaceOpen(showRestock, () => {
+    if (writing === null && billWriting === null && returnDraft === null) {
+      setView({ kind: 'restock' });
+    }
+  });
   const openBill = (billId: string, done: PurchasingKey | null = null): void => {
     setNotice(done);
     setView({ kind: 'bill', billId });
@@ -443,11 +501,13 @@ export function PurchasingSurface({
         ? view.billId
         : view.kind === 'return'
           ? view.returnId
-          : view.kind === 'gudang'
-            ? view.gudang.id
-            : view.kind === 'supplierPage'
-              ? view.supplierId
-              : null;
+          : view.kind === 'claims'
+            ? view.groupKey
+            : view.kind === 'gudang'
+              ? view.gudang.id
+              : view.kind === 'supplierPage'
+                ? view.supplierId
+                : null;
 
   const list = (
     <OrderList
@@ -484,6 +544,14 @@ export function PurchasingSurface({
       onNewReturn={() => {
         setReturnDraft(EMPTY_RETURN);
         setView({ kind: 'returnForm' });
+      }}
+      onOpenClaims={(groupKey) => {
+        setFromSupplier(null);
+        if (groupKey !== openId) setView({ kind: 'claims', groupKey });
+      }}
+      onOpenAllClaims={() => {
+        setFromSupplier(null);
+        setView({ kind: 'claimList' });
       }}
       selectedId={split ? openId : null}
     />
@@ -556,9 +624,30 @@ export function PurchasingSurface({
         hideBack={split}
         onBack={leaveRecord}
         onSettle={(row) => setView({ kind: 'returnSettle', row })}
+        onShipping={(row, shipping) => setView({ kind: 'returnShipping', row, shipping })}
         onVoidCredit={(row, credit) => setView({ kind: 'returnVoidCredit', row, credit })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
+      />
+    ) : view.kind === 'claims' ? (
+      <ClaimGroupScreen
+        key={view.groupKey}
+        chrome={paneChrome}
+        hideBack={split}
+        groupKey={view.groupKey}
+        onBack={() => setView(view.fromAll === true ? { kind: 'claimList' } : { kind: 'list' })}
+        onMakeReturn={(draft) => {
+          setReturnDraft(draft);
+          setView({ kind: 'returnForm' });
+        }}
+        openRecord={openRecord}
+      />
+    ) : view.kind === 'claimList' ? (
+      <ClaimListScreen
+        chrome={paneChrome}
+        hideBack={split}
+        onBack={() => setView({ kind: 'list' })}
+        onOpen={(groupKey) => setView({ kind: 'claims', groupKey, fromAll: true })}
       />
     ) : view.kind === 'supplierPage' ? (
       <SupplierPage
@@ -585,6 +674,7 @@ export function PurchasingSurface({
           openReturn(returnId);
         }}
         onRefund={(supplier, credit) => setView({ kind: 'supplierRefund', supplier, credit })}
+        onConsignment={(supplier, task) => setView({ kind: 'consignment', supplier, task })}
       />
     ) : split ? (
       <EmptyState
@@ -619,9 +709,21 @@ export function PurchasingSurface({
       case 'order':
       case 'bill':
       case 'return':
+      case 'claims':
+      case 'claimList':
       case 'gudang':
       case 'supplierPage':
         return null;
+      case 'returnShipping':
+        return (
+          <ShippingStep
+            chrome={chrome}
+            row={view.row}
+            shipping={view.shipping}
+            onDone={() => openReturn(view.row.id, 'purchasing.shipping.saved')}
+            onCancel={() => setView({ kind: 'return', returnId: view.row.id })}
+          />
+        );
       case 'returnForm':
         return (
           <ReturnForm
@@ -643,6 +745,7 @@ export function PurchasingSurface({
         return (
           <PickPartStep
             chrome={chrome}
+            owner="own"
             title={tp('purchasing.return.pickPart')}
             testID="purchasing.returnPick"
             withRusak
@@ -723,6 +826,7 @@ export function PurchasingSurface({
         return (
           <PickPartStep
             chrome={chrome}
+            owner="own"
             title={tp('purchasing.pick.title')}
             testID="purchasing.pick"
             picked={new Set(billDraft.lines.map((line) => line.itemId))}
@@ -889,6 +993,7 @@ export function PurchasingSurface({
         return (
           <PickPartStep
             chrome={chrome}
+            owner="own"
             title={tp('purchasing.pick.title')}
             testID="purchasing.pick"
             picked={new Set(draft.lines.map((line) => line.itemId))}
@@ -977,6 +1082,40 @@ export function PurchasingSurface({
               }
             }}
             onCancel={leave}
+          />
+        );
+      }
+      case 'consignment': {
+        const { supplier, task } = view;
+        const back = (): void => setView({ kind: 'supplierPage', supplierId: supplier.id });
+        const done = (message: PurchasingKey) => (): void => {
+          toast?.({ message: tp(message) });
+          back();
+        };
+        return task.kind === 'report' ? (
+          <ConsignmentReportStep chrome={chrome} supplier={supplier} onCancel={back} />
+        ) : task.kind === 'pay' ? (
+          <ConsignmentPayStep
+            chrome={chrome}
+            supplier={supplier}
+            owed={task.owed}
+            onDone={done('purchasing.consignment.paid')}
+            onCancel={back}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        ) : (
+          <ConsignmentVisitStep
+            chrome={chrome}
+            supplier={supplier}
+            direction={task.direction}
+            items={task.items}
+            onDone={done(
+              task.direction === 'in'
+                ? 'purchasing.consignment.received'
+                : 'purchasing.consignment.takenBack',
+            )}
+            onCancel={back}
+            onRegisterDiscardGuard={registerGuard}
           />
         );
       }

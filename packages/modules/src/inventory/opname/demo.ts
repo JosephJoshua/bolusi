@@ -4,7 +4,7 @@
 // `adjustmentOf` and `lossValue` the real queries and rules use, so the screens read what they would.
 import type { ReadCountSheetRes } from '@bolusi/schemas';
 import { OPNAME_USE_KIND, type MovementKind, type OpnameStage } from '../constants.js';
-import { foldCost } from '../cost.js';
+import { foldCost, type ConsignmentTerm } from '../cost.js';
 import type { MovementRow } from '../queries.js';
 import { INVENTORY_REFUSALS } from '../rules.js';
 import type { OpnameApprovalPlan, OpnameReview, OpnameRow, OpnameSheet } from './queries.js';
@@ -66,6 +66,8 @@ export interface DemoOpnamesOptions {
   readonly items: () => readonly DemoItem[];
   readonly movements: () => readonly Movement[];
   readonly costOf: (movementId: string) => number | null;
+  /** An item's Titip jual terms, as the shelf keeps them. */
+  readonly termsOf: (itemId: string) => readonly ConsignmentTerm[];
   readonly record: (
     itemId: string,
     kind: MovementKind,
@@ -159,7 +161,10 @@ export function demoOpnames(options: DemoOpnamesOptions) {
   const uncountedAtOf = (opname: DemoOpname): number =>
     opname.head.submittedAt ?? Number.MAX_SAFE_INTEGER;
   const average = (itemId: string): number | null =>
-    foldCost(movementsOf(itemId).map((m) => ({ ...m, unitCost: options.costOf(m.id) }))).average;
+    foldCost(
+      movementsOf(itemId).map((m) => ({ ...m, unitCost: options.costOf(m.id) })),
+      options.termsOf(itemId),
+    ).average;
 
   const plan = (opname: DemoOpname, missingAsZero: boolean) => {
     const at = uncountedAtOf(opname);

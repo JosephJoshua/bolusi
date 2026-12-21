@@ -236,6 +236,33 @@ export const ReadPriceListRes = z.object({
 });
 export type ReadPriceListRes = z.infer<typeof ReadPriceListRes>;
 
+// ============ POST /v1/ai/check/handover-photo ============
+/** What the model says of a handover photo beside an intake photo; "unsure" raises nothing. */
+export const HandoverPhotoLook = z
+  .object({
+    samePhone: z.enum(['yes', 'no', 'unsure']),
+    newDamage: z.enum(['yes', 'no', 'unsure']),
+  })
+  .strict();
+export type HandoverPhotoLook = z.infer<typeof HandoverPhotoLook>;
+
+/** What a look comes to: nothing to say, another phone, or damage intake did not show. */
+export const HANDOVER_PHOTO_VERDICTS = ['fine', 'otherPhone', 'newDamage'] as const;
+export const HandoverPhotoVerdict = z.enum(HANDOVER_PHOTO_VERDICTS);
+export type HandoverPhotoVerdict = z.infer<typeof HandoverPhotoVerdict>;
+
+export const CheckHandoverPhotoReq = z
+  .object({ ticketId: z.string().uuid(), mediaId: z.string().uuid() })
+  .strict();
+export type CheckHandoverPhotoReq = z.infer<typeof CheckHandoverPhotoReq>;
+
+/** The kept look at one handover photo, with the intake photo it was held against. */
+export const CheckHandoverPhotoRes = z.object({
+  verdict: HandoverPhotoVerdict,
+  intakeMediaId: z.string().uuid(),
+});
+export type CheckHandoverPhotoRes = z.infer<typeof CheckHandoverPhotoRes>;
+
 // ============ POST /v1/ai/read/receipt ============
 /** A category the person may file the cost under, as their form offers it. */
 export const ReceiptCategoryChoice = z
@@ -342,6 +369,7 @@ export const AI_MEASURES = [
   'purchasing.overdue',
   'repair.late',
   'inventory.low',
+  'inventory.slow',
   'money.profit',
   'inventory.unpriced',
   'purchasing.gudangOwed',
@@ -459,10 +487,12 @@ export const AI_SUMMARY_MEASURES = [
 ] as const satisfies readonly AiMeasure[];
 export type AiSummaryMeasure = (typeof AI_SUMMARY_MEASURES)[number];
 
-/** The fixed checks counted beside the figures: servisan past the store's late days, parts low. */
+/** The fixed checks counted beside the figures: servisan past the store's late days, parts low,
+ * and slow items when there are more of them than the day before. */
 export const AI_SUMMARY_CHECKS = [
   'repair.late',
   'inventory.low',
+  'inventory.slow',
 ] as const satisfies readonly AiMeasure[];
 export type AiSummaryCheck = (typeof AI_SUMMARY_CHECKS)[number];
 

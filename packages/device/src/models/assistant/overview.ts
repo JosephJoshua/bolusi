@@ -60,7 +60,7 @@ export interface UnpricedParts {
 }
 
 /**
- * Where a card opens: Kas, the board (or its Terlambat list), Barang (or Hampir habis), bills, or
+ * Where a card opens: Kas, the board (or its Terlambat list), Barang (or Perlu dipesan), bills, or
  * (`price`) one of the parts whose buy price Laba rugi still waits on, from its unpriced list.
  */
 export type OverviewPlace = CardPlace | 'price';

@@ -6,12 +6,14 @@ import {
   chatGroupStep,
   chatMemberStage,
   chatMessageStage,
+  chatMessageStep,
   chatMessageSteps,
   type ChatGroupStep,
   type ChatConversation,
   type ChatMessageStage,
   type ChatMessageStep,
   type ChatPerson,
+  type ChatReactionEmoji,
 } from '@bolusi/schemas';
 
 import { initialsOf } from '../switcher/model.js';
@@ -19,8 +21,12 @@ import { initialsOf } from '../switcher/model.js';
 import type { ChatState } from './state.js';
 import type { ChatLine } from './view.js';
 
-/** What a held message offers, in the order the menu shows it. */
-export type ChatLineAction = ChatMessageStep;
+/**
+ * What a held message offers, in the order the menu shows it. A reaction is not in the menu: it
+ * is offered above it, one press each (`lineReacts`). "Sudah dibaca" is not either: it stands
+ * under the announcement itself (`lineAcks`).
+ */
+export type ChatLineAction = Exclude<ChatMessageStep, 'react' | 'ack'>;
 
 /** The stage of a line the device holds (schemas chat-machine.ts). */
 export function lineStage(line: ChatLine): ChatMessageStage {
@@ -33,11 +39,60 @@ export function lineStage(line: ChatLine): ChatMessageStage {
 }
 
 export function lineActions(line: ChatLine, now: number): readonly ChatLineAction[] {
-  return chatMessageSteps(lineStage(line), {
+  const steps = chatMessageSteps(lineStage(line), {
     mine: line.mine,
     edited: line.edited,
     age: now - line.sentAt,
-  });
+    voice: line.voice !== null,
+  }).filter((step): step is ChatLineAction => step !== 'react' && step !== 'ack');
+  // Photos sent with no text leave nothing to copy.
+  return line.body.trim() === '' ? steps.filter((step) => step !== 'copy') : steps;
+}
+
+/** Whether the person can react to this line now: any message the server has, not deleted. */
+export function lineReacts(line: ChatLine): boolean {
+  return (
+    chatMessageStep(lineStage(line), 'react', {
+      mine: line.mine,
+      edited: line.edited,
+      age: 0,
+      voice: line.voice !== null,
+    }) === null
+  );
+}
+
+/** Whether the person can still confirm this announcement: a reader who has not yet. */
+export function lineAcks(line: ChatLine, me: string): boolean {
+  return (
+    !line.acks.includes(me) &&
+    chatMessageStep(lineStage(line), 'ack', {
+      mine: line.mine,
+      edited: line.edited,
+      age: 0,
+      voice: line.voice !== null,
+      announcement: line.announcement,
+    }) === null
+  );
+}
+
+/** One reaction under a message: how many gave it, and whether the person is among them. */
+export interface ChatReactionCount {
+  readonly emoji: ChatReactionEmoji;
+  readonly count: number;
+  readonly mine: boolean;
+}
+
+/** A line's reactions counted, in the order each was first given. */
+export function reactionCounts(line: ChatLine, me: string): readonly ChatReactionCount[] {
+  const counts = new Map<ChatReactionEmoji, { count: number; mine: boolean }>();
+  for (const reaction of line.reactions) {
+    const was = counts.get(reaction.emoji) ?? { count: 0, mine: false };
+    counts.set(reaction.emoji, {
+      count: was.count + 1,
+      mine: was.mine || reaction.userId === me,
+    });
+  }
+  return [...counts].map(([emoji, value]) => ({ emoji, ...value }));
 }
 
 /** Whether the person may change the conversation this way (schemas chat-machine.ts). */
@@ -165,6 +220,11 @@ export function namesOf(state: ChatState): {
 export type ChatFace =
   | { readonly kind: 'person'; readonly id: string; readonly initials: string }
   | { readonly kind: 'store' | 'group' };
+
+/** One person's picture, wherever a list offers people. */
+export function personFace(userId: string, name: string): ChatFace {
+  return { kind: 'person', id: userId, initials: initialsOf(name) };
+}
 
 export function faceOf(conversation: ChatConversation, me: string, title: string): ChatFace {
   if (conversation.kind === 'store') return { kind: 'store' };

@@ -5,13 +5,27 @@
 import {
   directConversationId,
   storeConversationId,
+  storeDayOf,
   type ChatConversation,
+  type ChatAttachment,
+  type ChatCard,
   type ChatMessage,
+  type ChatOverseenConversation,
+  type ChatOverseenMessage,
 } from '@bolusi/schemas';
 
 import type { ChatController } from '../../bootstrap/chat.js';
 
-import { emptyChatState, withChange, withoutPending, withRetry, type ChatState } from './state.js';
+import {
+  emptyChatState,
+  withChange,
+  withoutPending,
+  withoutSearches,
+  withRetry,
+  withSearch,
+  type ChatState,
+} from './state.js';
+import { heldFinds } from './search.js';
 
 const id = (n: number): string => `018f0000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
@@ -34,6 +48,82 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 /** `size: 'none'` is a person nobody has written to yet. */
+/** A made-up photo of a message: no such file exists, the harness draws a stand-in for it. */
+export function demoChatPhoto(n: number): ChatAttachment {
+  const hex = n.toString(16).padStart(12, '0');
+  return {
+    kind: 'image',
+    mediaId: `01920000-0000-7000-8000-${hex}`,
+    sha256: hex.padStart(64, 'c'),
+    mime: 'image/jpeg',
+    sizeBytes: 120_000,
+  };
+}
+
+/** A voice note that stands in for a recording: seven seconds long. */
+export const DEMO_CHAT_VOICE: ChatAttachment = {
+  kind: 'audio',
+  mediaId: '01920000-0000-7000-8000-0000000000a1',
+  sha256: 'a1'.padStart(64, 'd'),
+  mime: 'audio/mp4',
+  sizeBytes: 14_000,
+  durationMs: 7_000,
+};
+
+/** A short video that stands in for a recording. */
+export const DEMO_CHAT_VIDEO: ChatAttachment = {
+  kind: 'video',
+  mediaId: '01920000-0000-7000-8000-0000000000b1',
+  sha256: 'b1'.padStart(64, 'd'),
+  mime: 'video/mp4',
+  sizeBytes: 3_200_000,
+  durationMs: 12_000,
+};
+
+/** A PDF that stands in for a sent document. */
+export const DEMO_CHAT_FILE: ChatAttachment = {
+  kind: 'file',
+  mediaId: '01920000-0000-7000-8000-0000000000c1',
+  sha256: 'c1'.padStart(64, 'd'),
+  mime: 'application/pdf',
+  sizeBytes: 420_000,
+  name: 'Daftar harga LCD Desember.pdf',
+};
+
+/**
+ * Two records sent as cards, named as the demo shop's own servisan and Barang name them, so the
+ * card reads and opens there as a real one does.
+ */
+export const DEMO_CHAT_CARDS = {
+  ticket: { kind: 'repair.ticket', id: 't-1', title: 'K7Q-0012', storeId: SORONG },
+  /** A servisan of another store: its reader here sees the number and the store, no more. */
+  elsewhere: { kind: 'repair.ticket', id: 't-elsewhere', title: 'M4P-0031', storeId: MANOKWARI },
+  item: {
+    kind: 'inventory.item',
+    id: 'item-demo-ic-power',
+    title: 'IC power Redmi Note 12',
+    storeId: null,
+  },
+  /** A customer: every reader gets only whose store's it is; the name is the reader's own read. */
+  customer: { kind: 'repair.customer', id: 'cust-demo-yance', title: '', storeId: SORONG },
+  /** Another store's customer: nobody here reads the name. */
+  customerElsewhere: {
+    kind: 'repair.customer',
+    id: 'cust-demo-elsewhere',
+    title: '',
+    storeId: MANOKWARI,
+  },
+  sale: { kind: 'sales.sale', id: 'sale-demo-0231', title: 'J-SRG-0231', storeId: SORONG },
+  /** A supplier's bill, which a technician does not read: the number and the store, no more. */
+  bill: { kind: 'purchasing.bill', id: 'bill-demo-0018', title: 'TG-GJ-0018', storeId: GUDANG },
+  transfer: {
+    kind: 'inventory.transfer',
+    id: 'transfer-demo-0045',
+    title: 'KR-GJ-0045',
+    storeId: GUDANG,
+  },
+} as const satisfies Record<string, ChatCard>;
+
 export function demoChatState(now: number, size: 'some' | 'none' = 'some'): ChatState {
   const people = [
     { userId: DEMO_CHAT_ME, name: 'Budi Santoso', storeIds: [SORONG], active: true },
@@ -72,7 +162,14 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       seq,
       authorId,
       body,
+      media: [],
+      card: null,
       event: null,
+      reactions: [],
+      mentions: [],
+      announcement: false,
+      acks: [],
+      task: null,
       replyTo: null,
       sentAt: now - ago,
       editedAt: null,
@@ -95,6 +192,14 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     EKO,
     26 * HOUR,
     'Ada yang pernah ganti konektor cas Redmi Note 12? Jalurnya putus.',
+    {
+      task: {
+        assigneeId: DEMO_CHAT_ME,
+        createdBy: CITRA,
+        dueDay: null,
+        doneAt: now - 24 * HOUR,
+      },
+    },
   );
   say(
     DEMO_CHAT_GROUP,
@@ -102,14 +207,43 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     25 * HOUR,
     'Pernah. Jumper dari kapasitor di sebelahnya, nanti saya kirim fotonya.',
   );
+  say(DEMO_CHAT_GROUP, DEMO_CHAT_ME, 24 * HOUR, 'Ini jalurnya.', { media: [demoChatPhoto(1)] });
+  say(DEMO_CHAT_GROUP, EKO, 23 * HOUR, '', {
+    media: [2, 3, 4, 5, 6].map((n) => demoChatPhoto(n)),
+  });
   say(DEMO_CHAT_GROUP, CITRA, 3 * HOUR, 'Terima kasih, Mas Budi. Sangat membantu.');
+  say(DEMO_CHAT_GROUP, EKO, 2 * HOUR, '', { media: [DEMO_CHAT_VOICE] });
+  say(DEMO_CHAT_GROUP, CITRA, 100 * MIN, 'Speakernya berbunyi seperti ini.', {
+    media: [DEMO_CHAT_VIDEO],
+  });
+  say(DEMO_CHAT_GROUP, EKO, 95 * MIN, '', { media: [DEMO_CHAT_FILE] });
 
-  say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.');
+  say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.', {
+    task: { assigneeId: DEWI, createdBy: DEMO_CHAT_ME, dueDay: null, doneAt: null },
+  });
   say(direct3, DEMO_CHAT_ME, 27 * HOUR, 'Baik, terima kasih.');
+  say(direct3, DEWI, 27 * HOUR - 20 * MIN, 'Ini kirimannya.', { card: DEMO_CHAT_CARDS.transfer });
+  say(direct3, DEWI, 27 * HOUR - 25 * MIN, 'Pelanggan Manokwari ini menunggu barang yang sama.', {
+    card: DEMO_CHAT_CARDS.customerElsewhere,
+  });
+  say(direct3, DEWI, 27 * HOUR - 30 * MIN, 'Tagihannya sudah masuk ke Pak Joseph.', {
+    card: DEMO_CHAT_CARDS.bill,
+  });
+  say(direct3, DEWI, 26 * HOUR, '', { card: DEMO_CHAT_CARDS.item });
 
-  say(direct2, JOSEPH, 5 * HOUR, 'Budi, servisan iPhone 13 milik Pak Yance tolong didahulukan.');
+  say(direct2, JOSEPH, 5 * HOUR, 'Budi, servisan iPhone 13 milik Pak Yance tolong didahulukan.', {
+    task: {
+      assigneeId: DEMO_CHAT_ME,
+      createdBy: JOSEPH,
+      dueDay: storeDayOf(now - 24 * HOUR),
+      doneAt: null,
+    },
+  });
   say(direct2, DEMO_CHAT_ME, 5 * HOUR - 4 * MIN, 'Siap, Pak. Hari ini selesai.');
   say(direct2, JOSEPH, 30 * MIN, 'Terima kasih. Kabari saya setelah diserahkan.');
+  say(direct2, JOSEPH, 28 * MIN, 'Yang ini masih menunggu sparepart dari Anda.', {
+    card: DEMO_CHAT_CARDS.elsewhere,
+  });
 
   const asked = say(DEMO_CHAT_STORE, ANI, 30 * HOUR, 'LCD iPhone 11 masih ada?');
   say(
@@ -118,6 +252,11 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     30 * HOUR - 2 * MIN,
     'Masih dua. Satu sudah dipesan pelanggan.',
     {
+      reactions: [
+        { userId: ANI, emoji: '👍' },
+        { userId: FITRI, emoji: '👍' },
+        { userId: CITRA, emoji: '🙏' },
+      ],
       replyTo: asked.id,
     },
   );
@@ -125,7 +264,23 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     body: '',
     deletedAt: now - 29 * HOUR + MIN,
   });
-  say(DEMO_CHAT_STORE, ANI, 2 * HOUR, 'Pelanggan servisan SRV-0412 menanyakan kapan selesai.');
+  say(
+    DEMO_CHAT_STORE,
+    JOSEPH,
+    5 * HOUR,
+    'Mulai Senin toko buka pukul 08.00. Mohon datang 15 menit lebih awal.',
+    { announcement: true, acks: [ANI] },
+  );
+  say(
+    DEMO_CHAT_STORE,
+    DEMO_CHAT_ME,
+    4 * HOUR,
+    'Stok opname hari Sabtu pukul 18.00. Semua teknisi ikut.',
+    { announcement: true, acks: [ANI, FITRI] },
+  );
+  say(DEMO_CHAT_STORE, ANI, 2 * HOUR, 'Pelanggan servisan SRV-0412 menanyakan kapan selesai.', {
+    task: { assigneeId: DEMO_CHAT_ME, createdBy: ANI, dueDay: storeDayOf(now), doneAt: null },
+  });
   say(
     DEMO_CHAT_STORE,
     DEMO_CHAT_ME,
@@ -135,9 +290,24 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       editedAt: now - 2 * HOUR + 5 * MIN,
     },
   );
-  say(DEMO_CHAT_STORE, FITRI, 40 * MIN, 'Baterai Samsung A12 habis, tolong masuk daftar belanja.');
+  say(DEMO_CHAT_STORE, ANI, 60 * MIN, 'Pelanggan ini minta dikabari kalau LCD sudah datang.', {
+    card: DEMO_CHAT_CARDS.customer,
+  });
+  say(DEMO_CHAT_STORE, FITRI, 55 * MIN, 'Mohon cetak ulang notanya.', {
+    card: DEMO_CHAT_CARDS.sale,
+  });
+  say(
+    DEMO_CHAT_STORE,
+    FITRI,
+    40 * MIN,
+    'Baterai Samsung A12 habis. @Budi Santoso tolong masuk daftar belanja.',
+    { mentions: [DEMO_CHAT_ME] },
+  );
   say(DEMO_CHAT_STORE, ANI, 12 * MIN, 'Sudah saya catat di Belanja.');
 
+  say(DEMO_CHAT_DIRECT, ANI, 25 * MIN, 'Mas, yang ini mohon didahulukan.', {
+    card: DEMO_CHAT_CARDS.ticket,
+  });
   say(DEMO_CHAT_DIRECT, ANI, 20 * MIN, 'Mas, pelanggan sudah datang untuk mengambil iPhone 13.');
   const mine = say(
     DEMO_CHAT_DIRECT,
@@ -165,6 +335,8 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       members,
       lastSeq: held[held.length - 1]?.seq ?? 0,
       unread: 0,
+      muted: false,
+      mentioned: 0,
       ...more,
     };
   };
@@ -173,7 +345,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       DEMO_CHAT_STORE,
       'store',
       [DEMO_CHAT_ME, ANI, FITRI, JOSEPH].map((userId) => member(userId, false, 0)),
-      { storeId: SORONG, unread: 2 },
+      { storeId: SORONG, unread: 2, mentioned: 1 },
     ),
     conversation(DEMO_CHAT_DIRECT, 'direct', [
       member(DEMO_CHAT_ME, false, seq),
@@ -202,6 +374,20 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     conversations: new Map(conversations.map((one) => [one.id, one])),
     messages,
     loaded: new Map(conversations.map((one) => [one.id, { from: 1, hasOlder: false }])),
+    tasks: [...messages.values()].flat().flatMap((message) =>
+      message.task === null ||
+      (message.task.assigneeId !== DEMO_CHAT_ME && message.task.createdBy !== DEMO_CHAT_ME)
+        ? []
+        : [
+            {
+              ...message.task,
+              messageId: message.id,
+              conversationId: message.conversationId,
+              text: message.body,
+              createdAt: message.sentAt,
+            },
+          ],
+    ),
   };
   // One message the server turned down, and one still waiting for a connection.
   state = withChange(state, {
@@ -210,6 +396,10 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     messageId: id(1901),
     conversationId: DEMO_CHAT_GROUP,
     body: 'Fotonya menyusul.',
+    media: [],
+    card: null,
+    mentions: [],
+    announcement: false,
     replyTo: id(1999),
     sentAt: now - 90 * MIN,
   });
@@ -223,12 +413,77 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     messageId: id(1902),
     conversationId: DEMO_CHAT_DIRECT,
     body: 'Notanya saya cetak sekarang.',
+    media: [],
+    card: null,
+    mentions: [],
+    announcement: false,
     replyTo: null,
     sentAt: now - MIN,
   });
 }
 
 /** A controller over a state that only this screen changes. */
+/** A one-to-one chat the demo's person is not in, as an owner reads it: one message deleted, one edited. */
+function demoOverseen(now: number): {
+  readonly conversation: ChatOverseenConversation;
+  readonly messages: readonly ChatOverseenMessage[];
+} {
+  const conversationId = directConversationId(ANI, CITRA);
+  const say = (
+    n: number,
+    authorId: string,
+    ago: number,
+    body: string,
+    more: Partial<ChatOverseenMessage> = {},
+  ): ChatOverseenMessage => ({
+    id: id(5000 + n),
+    conversationId,
+    seq: n,
+    authorId,
+    body,
+    media: [],
+    card: null,
+    event: null,
+    reactions: [],
+    mentions: [],
+    announcement: false,
+    acks: [],
+    task: null,
+    replyTo: null,
+    sentAt: now - ago,
+    editedAt: null,
+    deletedAt: null,
+    versions: [],
+    ...more,
+  });
+  const messages = [
+    say(1, CITRA, 3 * HOUR, 'Ani, LCD Redmi Note 12 di Sorong masih ada?'),
+    say(2, ANI, 3 * HOUR - 4 * MIN, 'Masih 2. Harga dari supplier 310 ribu.', {
+      editedAt: now - 3 * HOUR + 6 * MIN,
+      versions: [
+        { body: 'Masih 2. Harga dari supplier 280 ribu.', replacedAt: now - 3 * HOUR + 6 * MIN },
+      ],
+    }),
+    say(3, CITRA, 2 * HOUR, 'Satu saya bawa dulu tanpa dicatat, besok saya ganti.', {
+      deletedAt: now - 2 * HOUR + 9 * MIN,
+    }),
+    say(4, ANI, 2 * HOUR - 12 * MIN, 'Tolong buat Kiriman saja, supaya stoknya cocok.'),
+  ];
+  return {
+    conversation: {
+      id: conversationId,
+      kind: 'direct',
+      storeId: null,
+      title: null,
+      memberIds: [ANI, CITRA],
+      lastAt: messages[messages.length - 1]!.sentAt,
+      messages: messages.length,
+      deleted: 1,
+    },
+    messages,
+  };
+}
+
 export function createDemoChatController(initial: ChatState, now: () => number): ChatController {
   let state = initial;
   let n = 5000;
@@ -274,7 +529,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
     renameGroup: () => undefined,
     addMembers: () => undefined,
     removeMember: () => undefined,
-    send(conversationId, body, replyTo = null) {
+    send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = next();
       set(
         withChange(state, {
@@ -283,7 +538,11 @@ export function createDemoChatController(initial: ChatState, now: () => number):
           messageId,
           conversationId,
           body,
+          media: [...media],
+          card,
           replyTo,
+          mentions: [...(more.mentions ?? [])],
+          announcement: more.announcement ?? false,
           sentAt: now(),
         }),
       );
@@ -293,16 +552,36 @@ export function createDemoChatController(initial: ChatState, now: () => number):
       set(withChange(state, { changeId: next(), type: 'message.edit', messageId, body })),
     remove: (messageId) =>
       set(withChange(state, { changeId: next(), type: 'message.delete', messageId })),
+    mute: (conversationId, muted) =>
+      set(withChange(state, { changeId: next(), type: 'mute', conversationId, muted })),
+    ack: (messageId) =>
+      set(withChange(state, { changeId: next(), type: 'message.ack', messageId })),
+    setTask: (messageId, assigneeId, dueDay) =>
+      set(withChange(state, { changeId: next(), type: 'task.set', messageId, assigneeId, dueDay })),
+    doneTask: (messageId, done) =>
+      set(withChange(state, { changeId: next(), type: 'task.done', messageId, done })),
+    removeTask: (messageId) =>
+      set(withChange(state, { changeId: next(), type: 'task.remove', messageId })),
+    react: (messageId, emoji) =>
+      set(withChange(state, { changeId: next(), type: 'message.react', messageId, emoji })),
     markRead(conversationId) {
       const conversation = state.conversations.get(conversationId);
       if (conversation === undefined || conversation.unread === 0) return;
       const conversations = new Map(state.conversations);
-      conversations.set(conversationId, { ...conversation, unread: 0 });
+      conversations.set(conversationId, { ...conversation, unread: 0, mentioned: 0 });
       set({ ...state, conversations });
     },
     retry: (changeId) => set(withRetry(state, changeId)),
     discard: (changeId) => set(withoutPending(state, changeId)),
+    rememberSearch: (text) => set(withSearch(state, text)),
+    forgetSearches: () => set(withoutSearches(state)),
     loadOlder: () => Promise.resolve('none'),
+    // The demo holds every message it has, so its own search is the whole search.
+    search: (ask) =>
+      Promise.resolve({
+        ok: true,
+        value: { messages: [...heldFinds(state, ask)], hasMore: false },
+      }),
     versions: () =>
       Promise.resolve({
         ok: true,
@@ -310,5 +589,52 @@ export function createDemoChatController(initial: ChatState, now: () => number):
           versions: [{ body: 'Sedang saya kerjakan, selesai pukul 15.00.', replacedAt: now() }],
         },
       }),
+    // The demo's person looks over the chats as an owner would: their own, and one they are not in.
+    oversee: () => {
+      const apart = demoOverseen(now());
+      const held = [...state.conversations.values()].flatMap((conversation) => {
+        const said = (state.messages.get(conversation.id) ?? []).filter(
+          (message) => message.event === null,
+        );
+        const last = said[said.length - 1];
+        if (last === undefined) return [];
+        return [
+          {
+            id: conversation.id,
+            kind: conversation.kind,
+            storeId: conversation.storeId,
+            title: conversation.title,
+            memberIds: conversation.members.map((member) => member.userId),
+            lastAt: last.sentAt,
+            messages: said.length,
+            deleted: said.filter((message) => message.deletedAt !== null).length,
+          },
+        ];
+      });
+      return Promise.resolve({
+        ok: true,
+        value: {
+          conversations: [apart.conversation, ...held].sort(
+            (a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0),
+          ),
+        },
+      });
+    },
+    overseeHistory: (conversationId) => {
+      const apart = demoOverseen(now());
+      const messages =
+        conversationId === apart.conversation.id
+          ? apart.messages
+          : (state.messages.get(conversationId) ?? []).map((message) => ({
+              ...message,
+              // What a deleted message said stays with the server; the demo stands in for it.
+              body: message.deletedAt === null ? message.body : 'Uang kas saya pinjam dulu, ya.',
+              versions: [],
+            }));
+      return Promise.resolve({
+        ok: true,
+        value: { messages: [...messages].reverse(), hasMore: false },
+      });
+    },
   };
 }

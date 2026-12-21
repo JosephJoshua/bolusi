@@ -166,6 +166,8 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'aiAsk', permissionIds: [PLATFORM_PERMISSION.aiAsk] },
       // Beranda's figures need no AI: owners and managers keep it with AI off (Joseph 2026-12-09).
       { id: 'overview', permissionIds: [PLATFORM_PERMISSION.viewOverview] },
+      // An announcement asks every reader to confirm it: owners and managers by default.
+      { id: 'chatAnnounce', permissionIds: [PLATFORM_PERMISSION.chatAnnounce] },
     ],
   },
 ] as const satisfies readonly RoleAbilityGroup[];
@@ -235,6 +237,7 @@ export const PRESET_ROLE_ABILITIES = {
     'aiScan',
     'aiAsk',
     'overview',
+    'chatAnnounce',
   ],
   staff: ['notes'],
 } as const satisfies Record<string, readonly RoleAbilityId[]>;
@@ -299,6 +302,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   INVENTORY_PERMISSION.voidReceipt,
   // What the stores pay the Gudang for what it sends (owner decision 2026-12-09).
   INVENTORY_PERMISSION.setShippingPrice,
+  // Whose goods an item is and what a piece pays the supplier (owner decision 2026-12-16).
+  INVENTORY_PERMISSION.setConsignment,
   // What parts cost to buy and what the store owes its suppliers (owner decision 2026-11-25).
   PURCHASING_PERMISSION.bills,
   // Money leaving the business to suppliers (owner decision 2026-11-25).
@@ -311,6 +316,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   SALES_PERMISSION.setStorePrices,
   // Goods back after the 7 return days: an owner allows it (owner decision 2026-11-29).
   SALES_PERMISSION.returnLate,
+  // Every conversation of the store's people, deleted messages included (owner decision 2026-12-16).
+  PLATFORM_PERMISSION.chatReadAll,
 ];
 
 const BY_ID = new Map(ROLE_ABILITIES.map((ability) => [ability.id, ability]));

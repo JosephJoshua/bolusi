@@ -1,6 +1,10 @@
 // Internal chat (product-scope.md, "Internal chat") over real Postgres and the real routes: who
 // reads which conversation, what each person may change, that nothing sent is ever lost to an edit
 // or a delete, and that a device names nobody the server has not proven.
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import {
@@ -8,13 +12,28 @@ import {
   CHAT_OPENING_PAGE,
   directConversationId,
   storeConversationId,
+  type ChatAttachment,
+  type ChatSentCard,
+  type ChatSearchRequest,
+  type ChatSearchResponse,
   type ChatChange,
   type ChatHistoryResponse,
+  type ChatOverseeResponse,
+  type ChatOverseenHistoryResponse,
   type ChatPeopleResponse,
   type ChatSyncResponse,
 } from '@bolusi/schemas';
 
+import { FakePushPort } from '../../src/push/port.js';
 import { uuidv7 } from '../../src/uuidv7.js';
+import {
+  buildImage,
+  chunkReq,
+  completeReq,
+  downloadReq,
+  initReq,
+  sha256Hex,
+} from '../helpers/media.js';
 import {
   asPerson,
   makeIdentityHarness,
@@ -26,8 +45,12 @@ import {
 } from '../helpers/identity-app.js';
 
 let h: IdentityHarness;
+let pushes: FakePushPort;
 beforeEach(async () => {
-  h = await makeIdentityHarness();
+  // Where the media routes keep uploaded files, read when the app is made.
+  process.env['MEDIA_STORAGE_DIR'] = await mkdtemp(path.join(tmpdir(), 'bolusi-chat-test-'));
+  pushes = new FakePushPort();
+  h = await makeIdentityHarness({ deps: () => ({ pushPort: pushes }) });
 });
 afterEach(async () => {
   await h.close();
@@ -95,16 +118,64 @@ async function sync(
   return (await res.json()) as ChatSyncResponse;
 }
 
-function send(conversationId: string, body: string, messageId = id()): Draft {
+function send(
+  conversationId: string,
+  body: string,
+  messageId = id(),
+  media: ChatAttachment[] = [],
+  card: ChatSentCard | null = null,
+  mentions: string[] = [],
+  announcement = false,
+): Draft {
   return {
     type: 'message.send',
     messageId,
     conversationId,
     body,
+    media,
+    card,
     replyTo: null,
+    mentions,
+    announcement,
     sentAt: h.clock.now(),
   };
 }
+
+/** Upload a small photo from a device, as its media queue would, and name it for a message. */
+async function photo(
+  seat: Seat,
+  device: { deviceId: string; token: string },
+  seed: string,
+): Promise<ChatAttachment> {
+  const bytes = buildImage(900, 'image/jpeg', seed);
+  const mediaId = id();
+  const auth = `Bearer ${device.token}`;
+  const init = {
+    sizeBytes: bytes.length,
+    sha256: sha256Hex(bytes),
+    mime: 'image/jpeg',
+    type: 'image',
+    metadata: {
+      capturedAt: h.clock.now(),
+      location: null,
+      userId: seat.userId,
+      deviceId: device.deviceId,
+    },
+  };
+  expect((await h.app.request(initReq(mediaId, init, auth))).status).toBe(200);
+  expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
+  expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(200);
+  return {
+    kind: 'image',
+    mediaId,
+    sha256: init.sha256,
+    mime: 'image/jpeg',
+    sizeBytes: bytes.length,
+  };
+}
+
+const open = (seat: Seat, mediaId: string) =>
+  h.app.request(downloadReq(mediaId, `Bearer ${seat.token}`, seat.headers));
 
 const statuses = (res: ChatSyncResponse) => res.results.map((r) => r.reason ?? r.status);
 
@@ -287,6 +358,340 @@ test('a deleted message leaves its mark and its text stays on the server', async
   expect(kept.map((row) => row.body)).toEqual(['Uang kas saya pinjam dulu']);
 });
 
+test('a member mutes a conversation for themselves only, and their other devices hear of it', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  await sync(budi, [send(room, 'LCD sudah datang', id())]);
+  const before = await sync(ani, [], { want: [room] });
+  expect(before.conversations.find((c) => c.id === room)?.muted).toBe(false);
+
+  expect(
+    statuses(await sync(citra, [{ type: 'mute', conversationId: room, muted: true }])),
+  ).toEqual(['notMember']);
+  expect(
+    statuses(
+      await sync(ani, [
+        { type: 'mute', conversationId: room, muted: true },
+        { type: 'mute', conversationId: room, muted: true },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+
+  // Her other device hears of it from its cursor on; nobody else's copy is muted.
+  const heard = await sync(ani, [], { cursor: before.cursor });
+  expect(heard.conversations.find((c) => c.id === room)?.muted).toBe(true);
+  const other = await sync(budi, [], { want: [room] });
+  expect(other.conversations.find((c) => c.id === room)?.muted).toBe(false);
+  // A muted chat still counts what is unread: muting hides nothing.
+  await sync(budi, [send(room, 'Tolong dicek', id())]);
+  const still = await sync(ani, [], { want: [room] });
+  expect(still.conversations.find((c) => c.id === room)?.unread).toBe(2);
+
+  expect(
+    statuses(
+      await sync(ani, [
+        { type: 'mute', conversationId: room, muted: false },
+        { type: 'mute', conversationId: room, muted: false },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+  const now = await sync(ani, [], { want: [room] });
+  expect(now.conversations.find((c) => c.id === room)?.muted).toBe(false);
+});
+
+test('a message names only people in its conversation, and a named person hears of it apart from the rest', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  const messageId = id();
+  // Citra is not in this store's chat, the writer is not named to themselves, a name twice is once.
+  await sync(budi, [
+    send(room, '@Ani tolong cek kas', messageId, [], null, [
+      ani.userId,
+      ani.userId,
+      citra.userId,
+      budi.userId,
+    ]),
+  ]);
+  await sync(budi, [send(room, 'Yang lain lanjut saja', id())]);
+  const heard = await sync(ani, [], { want: [room] });
+  expect(heard.messages.find((m) => m.id === messageId)?.mentions).toEqual([ani.userId]);
+  const hers = heard.conversations.find((c) => c.id === room);
+  expect(hers?.unread).toBe(2);
+  expect(hers?.mentioned).toBe(1);
+  const his = (await sync(budi, [], { want: [room] })).conversations.find((c) => c.id === room);
+  expect(his?.mentioned).toBe(0);
+
+  // Once she has read that far it no longer waits for her.
+  const through = heard.messages.find((m) => m.id === messageId)?.seq ?? 0;
+  await sync(ani, [{ type: 'read', conversationId: room, throughSeq: through }]);
+  const read = (await sync(ani, [], { want: [room] })).conversations.find((c) => c.id === room);
+  expect(read?.mentioned).toBe(0);
+  expect(read?.unread).toBe(1);
+
+  // A deleted message names nobody.
+  const second = id();
+  await sync(budi, [send(room, '@Ani satu lagi', second, [], null, [ani.userId])]);
+  await sync(budi, [{ type: 'message.delete', messageId: second }]);
+  const after = await sync(ani, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === second)?.mentions).toEqual([]);
+  expect(after.conversations.find((c) => c.id === room)?.mentioned).toBe(0);
+});
+
+test('only a role that may announce sends an announcement, and each reader confirms it once', async () => {
+  const { p, storeA, storeB, deviceA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  const mariaId = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Maria',
+    storeIds: [storeA],
+    roleKeys: ['manager'],
+  });
+  const maria: Seat = {
+    userId: mariaId,
+    token: deviceA.token,
+    headers: await asPerson(h, deviceA.token, mariaId),
+  };
+  const announce = (conversationId: string, body: string, messageId: string): Draft =>
+    send(conversationId, body, messageId, [], null, [], true);
+
+  // A technician may not, in the store's chat or in a group; nobody may in a one-to-one chat.
+  expect(statuses(await sync(budi, [announce(room, 'Besok libur', id())]))).toEqual(['notAllowed']);
+  const direct = directConversationId(maria.userId, budi.userId);
+  expect(
+    statuses(
+      await sync(maria, [
+        { type: 'direct.open', peerId: budi.userId },
+        announce(direct, 'Besok libur', id()),
+      ]),
+    ),
+  ).toEqual(['ok', 'notAllowed']);
+  // A Manajer of this store may not announce in another store's chat.
+  expect(
+    statuses(await sync(maria, [announce(storeConversationId(storeB), 'Besok libur', id())])),
+  ).toEqual(['notMember']);
+
+  const messageId = id();
+  const ordinary = id();
+  expect(
+    statuses(
+      await sync(maria, [
+        announce(room, 'Mulai Senin toko buka pukul 08.00', messageId),
+        send(room, 'Terima kasih', ordinary),
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+  const before = await sync(ani, [], { want: [room] });
+  expect(before.messages.find((m) => m.id === messageId)).toMatchObject({
+    announcement: true,
+    acks: [],
+  });
+  expect(before.messages.find((m) => m.id === ordinary)?.announcement).toBe(false);
+
+  // Its writer confirms nothing, an ordinary message is not confirmed, a stranger reads nothing.
+  const ack = (id_: string): Draft => ({ type: 'message.ack', messageId: id_ });
+  expect(statuses(await sync(maria, [ack(messageId)]))).toEqual(['notAllowed']);
+  expect(statuses(await sync(ani, [ack(ordinary)]))).toEqual(['notAllowed']);
+  expect(statuses(await sync(citra, [ack(messageId)]))).toEqual(['notMember']);
+
+  // A press twice counts once, and the writer hears of it from her cursor on.
+  expect(statuses(await sync(ani, [ack(messageId), ack(messageId)]))).toEqual(['ok', 'ok']);
+  const heard = await sync(maria, [], { cursor: before.cursor });
+  expect(heard.messages.find((m) => m.id === messageId)?.acks).toEqual([ani.userId]);
+  await sync(budi, [ack(messageId)]);
+  const both = await sync(maria, [], { want: [room] });
+  expect(both.messages.find((m) => m.id === messageId)?.acks).toEqual(
+    expect.arrayContaining([ani.userId, budi.userId]),
+  );
+
+  // Deleted, it shows no readers and takes no more.
+  const second = id();
+  await sync(maria, [announce(room, 'Salah kirim', second)]);
+  await sync(ani, [ack(second)]);
+  await sync(maria, [{ type: 'message.delete', messageId: second }]);
+  expect(statuses(await sync(budi, [ack(second)]))).toEqual(['deleted']);
+  const after = await sync(maria, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === second)?.acks).toEqual([]);
+});
+
+test('a message becomes a task for someone in its chat, who marks it done; only its asker changes it', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  const messageId = id();
+  await sync(budi, [send(room, 'Tolong pesan LCD iPhone 11 dua buah', messageId)]);
+  const set = (assigneeId: string, dueDay: string | null = null): Draft => ({
+    type: 'task.set',
+    messageId,
+    assigneeId,
+    dueDay,
+  });
+  const done = (value: boolean): Draft => ({ type: 'task.done', messageId, done: value });
+
+  // Not for someone outside the chat, not by someone outside it, and nothing to finish yet.
+  expect(statuses(await sync(budi, [set(citra.userId)]))).toEqual(['unknownPerson']);
+  expect(statuses(await sync(citra, [set(citra.userId)]))).toEqual(['notMember']);
+  expect(statuses(await sync(ani, [done(true)]))).toEqual(['notFound']);
+
+  const before = await sync(ani, [], { want: [room] });
+  expect(
+    statuses(await sync(budi, [set(ani.userId, '2026-12-20'), set(ani.userId, '2026-12-20')])),
+  ).toEqual(['ok', 'ok']);
+  // She hears of it on the message and on her list; so does he, as the one who asked.
+  const heard = await sync(ani, [], { cursor: before.cursor });
+  expect(heard.messages.find((m) => m.id === messageId)?.task).toEqual({
+    assigneeId: ani.userId,
+    createdBy: budi.userId,
+    dueDay: '2026-12-20',
+    doneAt: null,
+  });
+  expect(heard.tasks).toMatchObject([
+    { messageId, conversationId: room, text: 'Tolong pesan LCD iPhone 11 dua buah' },
+  ]);
+  expect((await sync(budi)).tasks.map((task) => task.messageId)).toEqual([messageId]);
+  expect((await sync(citra)).tasks).toEqual([]);
+
+  // Only the asker changes or removes it; the one it is for finishes it and takes that back.
+  expect(statuses(await sync(ani, [set(budi.userId)]))).toEqual(['notAllowed']);
+  expect(statuses(await sync(ani, [{ type: 'task.remove', messageId }]))).toEqual(['notAllowed']);
+  expect(statuses(await sync(ani, [done(true), done(true)]))).toEqual(['ok', 'ok']);
+  const finished = await sync(budi, [], { want: [room] });
+  expect(finished.messages.find((m) => m.id === messageId)?.task?.doneAt).toBe(h.clock.now());
+  expect(finished.tasks[0]?.doneAt).toBe(h.clock.now());
+  // Finished, it is not changed; reopened, it is.
+  expect(statuses(await sync(budi, [set(budi.userId)]))).toEqual(['notAllowed']);
+  expect(statuses(await sync(ani, [done(false)]))).toEqual(['ok']);
+  expect(statuses(await sync(budi, [set(budi.userId)]))).toEqual(['ok']);
+  expect((await sync(ani)).tasks).toEqual([]);
+
+  // Removed, the message stays and the task is gone; a deleted message takes no task.
+  expect(
+    statuses(
+      await sync(budi, [
+        { type: 'task.remove', messageId },
+        { type: 'task.remove', messageId },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+  const after = await sync(budi, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)).toMatchObject({
+    body: 'Tolong pesan LCD iPhone 11 dua buah',
+    task: null,
+  });
+  expect(after.tasks).toEqual([]);
+  await sync(budi, [set(ani.userId), { type: 'message.delete', messageId }]);
+  expect(statuses(await sync(ani, [done(true)]))).toEqual(['deleted']);
+  expect((await sync(ani)).tasks).toEqual([]);
+  expect(
+    (await sync(ani, [], { want: [room] })).messages.find((m) => m.id === messageId)?.task,
+  ).toBeNull();
+});
+
+test('a sent message tells the other person on their phone once, and a repeat of the call tells nobody again', async () => {
+  const { p, storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  // Ani's own phone, with a token to reach it.
+  const phone = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  await h.idb.db
+    .updateTable('devices')
+    .set({ personalUserId: ani.userId })
+    .where('id', '=', phone.deviceId)
+    .execute();
+  await h.idb.db
+    .insertInto('pushTokens')
+    .values({
+      id: id(),
+      tenantId: p.tenantId,
+      deviceId: phone.deviceId,
+      userId: ani.userId,
+      expoPushToken: 'ExponentPushToken[chat-test]',
+      updatedAt: 1,
+    })
+    .execute();
+
+  const change = { ...send(room, 'Uang kas sudah saya hitung', id()), changeId: id() };
+  const call = () =>
+    h.app.request('http://srv.test/v1/chat/sync', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${budi.token}`,
+        'Content-Type': 'application/json',
+        ...budi.headers,
+      },
+      body: JSON.stringify({ cursor: 0, changes: [change] }),
+    });
+  expect((await call()).status).toBe(200);
+  await h.deliveries.flush();
+  // Beside the silent wake every change sends, one visible notification about the chat.
+  const told = () => pushes.allSent.filter((m) => m.push.data.category === 'chat');
+  expect(told().map((m) => m.push.data)).toEqual([
+    { category: 'chat', route: 'chat', params: { conversationId: room } },
+  ]);
+  expect(JSON.stringify(pushes.allSent)).not.toContain('Uang kas');
+
+  // The same change again (its answer was lost): taken as done, and nobody is told twice.
+  expect((await call()).status).toBe(200);
+  await h.deliveries.flush();
+  expect(told()).toHaveLength(1);
+});
+
+test('a member reacts once to a message, changes it or takes it back, and everyone hears of it', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  const messageId = id();
+  await sync(budi, [send(room, 'LCD sudah datang', messageId)]);
+  const before = await sync(budi, [], { want: [room] });
+
+  // Someone outside the conversation reacts to nothing in it.
+  expect(statuses(await sync(citra, [{ type: 'message.react', messageId, emoji: '👍' }]))).toEqual([
+    'notMember',
+  ]);
+  expect(
+    statuses(
+      await sync(ani, [
+        { type: 'message.react', messageId, emoji: '👍' },
+        { type: 'message.react', messageId, emoji: '👍' },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+  h.clock.advance(1000);
+  await sync(budi, [{ type: 'message.react', messageId, emoji: '🙏' }]);
+
+  // The writer's device hears of it from its cursor on, as it hears of an edit.
+  const heard = await sync(budi, [], { cursor: before.cursor });
+  expect(heard.messages.find((m) => m.id === messageId)?.reactions).toEqual([
+    { userId: ani.userId, emoji: '👍' },
+    { userId: budi.userId, emoji: '🙏' },
+  ]);
+
+  // One reaction per person: another replaces it, null takes it back.
+  await sync(ani, [{ type: 'message.react', messageId, emoji: '❤️' }]);
+  await sync(budi, [{ type: 'message.react', messageId, emoji: null }]);
+  const now = await sync(ani, [], { want: [room] });
+  expect(now.messages.find((m) => m.id === messageId)?.reactions).toEqual([
+    { userId: ani.userId, emoji: '❤️' },
+  ]);
+
+  // An emoji outside the set is not a reaction, and a deleted message takes none and shows none.
+  const odd = await h.app.request('http://srv.test/v1/chat/sync', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${ani.token}`,
+      'Content-Type': 'application/json',
+      ...ani.headers,
+    },
+    body: JSON.stringify({
+      cursor: 0,
+      changes: [{ changeId: id(), type: 'message.react', messageId, emoji: '💩' }],
+    }),
+  });
+  expect(odd.status).toBe(422);
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect(statuses(await sync(ani, [{ type: 'message.react', messageId, emoji: '👍' }]))).toEqual([
+    'deleted',
+  ]);
+  const gone = await sync(ani, [], { want: [room] });
+  expect(gone.messages.find((m) => m.id === messageId)?.reactions).toEqual([]);
+});
+
 test('sending twice writes once, and nobody takes over another person’s message', async () => {
   const { storeA, budi, ani } = await setup();
   const room = storeConversationId(storeA);
@@ -435,4 +840,794 @@ test('everyone in the business is listed by name with their stores; a stranger g
     headers: { Authorization: `Bearer ${citra.token}` },
   });
   expect(bare.status).toBeGreaterThanOrEqual(400);
+});
+
+test('a photo sent in a chat opens for the people of that chat only, until it is deleted', async () => {
+  const { p, storeA, deviceA, budi, citra } = await setup();
+  // A third person on a third device, in neither store B nor the one-to-one chat.
+  const deviceC = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const dediId = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Dedi',
+    storeIds: [storeA],
+    roleKeys: ['technician'],
+  });
+  const dedi: Seat = {
+    userId: dediId,
+    token: deviceC.token,
+    headers: await asPerson(h, deviceC.token, dediId),
+  };
+  const room = directConversationId(budi.userId, citra.userId);
+  const shot = await photo(budi, deviceA, 'lcd');
+  const messageId = id();
+
+  const sent = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    send(room, '', messageId, [shot]),
+  ]);
+  expect(statuses(sent)).toEqual(['ok', 'ok']);
+
+  const hers = await sync(citra, [], { want: [room] });
+  expect(hers.messages.find((m) => m.id === messageId)?.media).toEqual([shot]);
+  const page = (await (
+    await get(citra, `/conversations/${room}/messages?before=99`)
+  ).json()) as ChatHistoryResponse;
+  expect(page.messages.find((m) => m.id === messageId)?.media).toEqual([shot]);
+
+  // Citra opens it at another store with her own session; the device may not keep it.
+  const opened = await open(citra, shot.mediaId);
+  expect(opened.status).toBe(200);
+  expect(opened.headers.get('Cache-Control')).toBe('no-store');
+  // Not without her session, and not for someone outside the chat.
+  expect((await h.app.request(downloadReq(shot.mediaId, `Bearer ${citra.token}`))).status).toBe(
+    404,
+  );
+  expect((await open(dedi, shot.mediaId)).status).toBe(404);
+
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect((await open(citra, shot.mediaId)).status).toBe(404);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)?.media).toEqual([]);
+});
+
+test('naming a photo another device took opens nothing, and a message must say something', async () => {
+  const { storeA, storeB, deviceA, deviceB, budi, ani, citra } = await setup();
+  const roomA = storeConversationId(storeA);
+  const roomB = storeConversationId(storeB);
+  // Budi's photo, sent nowhere: his device's alone.
+  const shot = await photo(budi, deviceA, 'nota');
+  expect((await open(citra, shot.mediaId)).status).toBe(404);
+
+  // Citra names it in her own store's chat from her device: taken, and it opens nothing.
+  const claimed = await sync(citra, [send(roomB, 'lihat', id(), [shot])]);
+  expect(statuses(claimed)).toEqual(['ok']);
+  expect((await open(citra, shot.mediaId)).status).toBe(404);
+  expect(deviceB.deviceId).not.toBe(deviceA.deviceId);
+
+  const empty = await sync(ani, [send(roomA, '   '), send(roomA, 'dua kali', id(), [shot, shot])]);
+  expect(statuses(empty)).toEqual(['notAllowed', 'notAllowed']);
+});
+
+/** A recorded voice note (WebM by its first bytes), uploaded whole from this device. */
+async function voiceNote(
+  seat: Seat,
+  device: { deviceId: string; token: string },
+  seed: string,
+  declared: { mime: string; type: string } = { mime: 'audio/webm', type: 'audio' },
+  head: readonly number[] = [0x1a, 0x45, 0xdf, 0xa3],
+): Promise<{ status: number; note: ChatAttachment }> {
+  const bytes = buildImage(900, 'image/jpeg', seed);
+  bytes.set(head);
+  const mediaId = id();
+  const auth = `Bearer ${device.token}`;
+  const init = {
+    sizeBytes: bytes.length,
+    sha256: sha256Hex(bytes),
+    ...declared,
+    metadata: {
+      capturedAt: h.clock.now(),
+      location: null,
+      userId: seat.userId,
+      deviceId: device.deviceId,
+    },
+  };
+  const started = await h.app.request(initReq(mediaId, init, auth));
+  if (started.status === 200) {
+    expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
+    expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(200);
+  }
+  return {
+    status: started.status,
+    note: {
+      kind: 'audio',
+      mediaId,
+      sha256: init.sha256,
+      mime: 'audio/webm',
+      sizeBytes: bytes.length,
+      durationMs: 7000,
+    },
+  };
+}
+
+test('a voice note is a message of its own: heard by the chat, never edited, gone once deleted', async () => {
+  const { deviceA, budi, citra } = await setup();
+  const room = directConversationId(budi.userId, citra.userId);
+  const { status, note } = await voiceNote(budi, deviceA, 'suara');
+  expect(status).toBe(200);
+  const shot = await photo(budi, deviceA, 'foto');
+  const second = (await voiceNote(budi, deviceA, 'suara-2')).note;
+  const messageId = id();
+
+  // Words, a photo or a second note beside it are refused; alone it is taken.
+  const tried = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    send(room, 'dengar ini', id(), [note]),
+    send(room, '', id(), [note, shot]),
+    send(room, '', id(), [note, second]),
+    send(room, '', messageId, [note]),
+  ]);
+  expect(statuses(tried)).toEqual(['ok', 'notAllowed', 'notAllowed', 'notAllowed', 'ok']);
+
+  // The other person gets it with its length and may fetch the file from her own store's device.
+  const hers = await sync(citra, [], { want: [room] });
+  expect(hers.messages.find((m) => m.id === messageId)?.media).toEqual([note]);
+  expect((await open(citra, note.mediaId)).status).toBe(200);
+  // The refused messages named the other note, and nothing opens it.
+  expect((await open(citra, second.mediaId)).status).toBe(404);
+
+  // Said, not written: there is no text to change.
+  const edited = await sync(budi, [{ type: 'message.edit', messageId, body: 'ralat' }]);
+  expect(statuses(edited)).toEqual(['notAllowed']);
+
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect((await open(citra, note.mediaId)).status).toBe(404);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)?.media).toEqual([]);
+});
+
+test('a recording is uploaded only as audio, and audio only as a recording', async () => {
+  const { deviceA, budi } = await setup();
+  // A sound file declared as a photo, and a photo's type given a sound file's kind.
+  expect((await voiceNote(budi, deviceA, 'a', { mime: 'audio/webm', type: 'image' })).status).toBe(
+    422,
+  );
+  expect((await voiceNote(budi, deviceA, 'b', { mime: 'image/jpeg', type: 'audio' })).status).toBe(
+    422,
+  );
+  expect((await voiceNote(budi, deviceA, 'c', { mime: 'audio/ogg', type: 'audio' })).status).toBe(
+    422,
+  );
+});
+
+test('a short video stands alone in its message, with words or none, and the chat may open it', async () => {
+  const { deviceA, budi, citra } = await setup();
+  const room = directConversationId(budi.userId, citra.userId);
+  const clip = async (seed: string): Promise<ChatAttachment> => {
+    const { status, note } = await voiceNote(budi, deviceA, seed, {
+      mime: 'video/webm',
+      type: 'video',
+    });
+    expect(status).toBe(200);
+    return {
+      kind: 'video',
+      mediaId: note.mediaId,
+      sha256: note.sha256,
+      mime: 'video/webm',
+      sizeBytes: note.sizeBytes,
+      durationMs: seed === 'video' ? 12_000 : null,
+    };
+  };
+  const video = await clip('video');
+  const second = await clip('video-2');
+  const shot = await photo(budi, deviceA, 'foto');
+  const messageId = id();
+
+  // A photo or a second video beside it is refused; alone it is taken, with words or without.
+  const tried = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    send(room, '', id(), [video, shot]),
+    send(room, '', id(), [video, second]),
+    send(room, 'Layarnya berkedip', messageId, [video]),
+    send(room, '', id(), [second]),
+  ]);
+  expect(statuses(tried)).toEqual(['ok', 'notAllowed', 'notAllowed', 'ok', 'ok']);
+
+  const hers = await sync(citra, [], { want: [room] });
+  expect(hers.messages.find((m) => m.id === messageId)?.media).toEqual([video]);
+  expect((await open(citra, video.mediaId)).status).toBe(200);
+
+  // Its words may be rewritten; the video stays.
+  const edited = await sync(budi, [{ type: 'message.edit', messageId, body: 'Layarnya mati' }]);
+  expect(statuses(edited)).toEqual(['ok']);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)?.media).toEqual([video]);
+
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect((await open(citra, video.mediaId)).status).toBe(404);
+});
+
+const PDF_HEAD = [...'%PDF-1.7'].map((letter) => letter.charCodeAt(0));
+
+test('a PDF stands alone in its message under its name, with words or none, and the chat may open it', async () => {
+  const { deviceA, budi, citra } = await setup();
+  const room = directConversationId(budi.userId, citra.userId);
+  const pdf = async (seed: string, name: string): Promise<ChatAttachment> => {
+    const { status, note } = await voiceNote(
+      budi,
+      deviceA,
+      seed,
+      { mime: 'application/pdf', type: 'document' },
+      PDF_HEAD,
+    );
+    expect(status).toBe(200);
+    return {
+      kind: 'file',
+      mediaId: note.mediaId,
+      sha256: note.sha256,
+      mime: 'application/pdf',
+      sizeBytes: note.sizeBytes,
+      name,
+    };
+  };
+  const list = await pdf('pdf', 'Daftar harga LCD Desember.pdf');
+  const second = await pdf('pdf-2', 'Nota supplier.pdf');
+  const shot = await photo(budi, deviceA, 'foto');
+  const messageId = id();
+
+  // A photo or a second document beside it is refused; alone it is taken, with words or without.
+  const tried = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    send(room, '', id(), [list, shot]),
+    send(room, '', id(), [list, second]),
+    send(room, 'Harga baru mulai besok', messageId, [list]),
+    send(room, '', id(), [second]),
+  ]);
+  expect(statuses(tried)).toEqual(['ok', 'notAllowed', 'notAllowed', 'ok', 'ok']);
+
+  // The other person gets it with its name and may fetch the file.
+  const hers = await sync(citra, [], { want: [room] });
+  expect(hers.messages.find((m) => m.id === messageId)?.media).toEqual([list]);
+  expect((await open(citra, list.mediaId)).status).toBe(200);
+
+  // Its words may be rewritten; the document and its name stay.
+  const edited = await sync(budi, [{ type: 'message.edit', messageId, body: 'Harga baru' }]);
+  expect(statuses(edited)).toEqual(['ok']);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === messageId)?.media).toEqual([list]);
+
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect((await open(citra, list.mediaId)).status).toBe(404);
+});
+
+test('a document is uploaded only as a PDF that begins as one, and a PDF only as a document', async () => {
+  const { deviceA, budi } = await setup();
+  const as = (seed: string, mime: string, type: string, head = PDF_HEAD) =>
+    voiceNote(budi, deviceA, seed, { mime, type }, head);
+  expect((await as('a', 'application/pdf', 'image')).status).toBe(422);
+  expect((await as('b', 'image/jpeg', 'document')).status).toBe(422);
+  expect((await as('c', 'application/msword', 'document')).status).toBe(422);
+  // Declared a PDF, but the file's first bytes say otherwise: refused when the upload is closed.
+  const bytes = buildImage(900, 'image/jpeg', 'not-a-pdf');
+  const mediaId = id();
+  const auth = `Bearer ${deviceA.token}`;
+  const init = {
+    sizeBytes: bytes.length,
+    sha256: sha256Hex(bytes),
+    mime: 'application/pdf',
+    type: 'document',
+    metadata: {
+      capturedAt: h.clock.now(),
+      location: null,
+      userId: budi.userId,
+      deviceId: deviceA.deviceId,
+    },
+  };
+  expect((await h.app.request(initReq(mediaId, init, auth))).status).toBe(200);
+  expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
+  expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(422);
+});
+
+/** A servisan of one store and an item of the business, as the server keeps them. */
+async function records(tenantId: string, storeId: string, by: string) {
+  const customerId = id();
+  const ticketId = id();
+  const itemId = id();
+  const base = { tenantId, storeId };
+  await h.idb.db
+    .insertInto('repairCustomers')
+    .values({
+      ...base,
+      id: customerId,
+      name: 'Yohanis',
+      phone: null,
+      createdAt: 1n,
+      createdBy: by,
+      updatedAt: 1n,
+      updatedBy: by,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('repairTickets')
+    .values({
+      ...base,
+      id: ticketId,
+      ticketNumber: 'K7Q-0012',
+      customerId,
+      deviceBrand: 'Samsung',
+      deviceModel: 'Galaxy A14',
+      deviceColor: '',
+      complaint: 'Layar retak',
+      intakeNotes: '',
+      checklistJson: '[]',
+      peripheralsJson: '[]',
+      outcome: 'received',
+      location: 'in_store',
+      technicianId: null,
+      quoteTotal: 750_000n,
+      createdAt: 1n,
+      createdBy: by,
+      updatedAt: 1n,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryItems')
+    .values({
+      id: itemId,
+      tenantId,
+      name: 'LCD Samsung Galaxy A12',
+      archived: 0,
+      nameAuto: 0,
+      fieldValues: '{}',
+      createdAt: 1,
+      createdBy: by,
+      updatedAt: 1,
+      updatedBy: by,
+    })
+    .execute();
+  return { ticketId, itemId };
+}
+
+test('a record goes as a card only from someone who may read it, and reads as its number or name', async () => {
+  const { p, storeA, storeB, deviceA, budi, citra } = await setup();
+  const { ticketId, itemId } = await records(p.tenantId, storeB, citra.userId);
+  // Someone who works at store A with no role: they chat, and read no servisan and no Barang.
+  const dediId = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Dedi',
+    storeIds: [storeA],
+    roleKeys: [],
+  });
+  const dedi: Seat = {
+    userId: dediId,
+    token: deviceA.token,
+    headers: await asPerson(h, deviceA.token, dediId),
+  };
+  const room = directConversationId(budi.userId, citra.userId);
+  const ticket = { kind: 'repair.ticket' as const, id: ticketId, title: 'apa saja' };
+  const item = { kind: 'inventory.item' as const, id: itemId, title: '' };
+  const card = (conversationId: string, messageId: string, sent: ChatSentCard, body = '') =>
+    send(conversationId, body, messageId, [], sent);
+
+  // Budi reads servisan at his own store only: store B's servisan is not his to send, and an id
+  // that names nothing is refused the same way. An item belongs to every store, so he may.
+  const mine = id();
+  const tried = await sync(budi, [
+    { type: 'direct.open', peerId: citra.userId },
+    card(room, id(), ticket),
+    card(room, id(), { ...ticket, id: id() }),
+    card(room, mine, item),
+    // A card stands alone: no photo beside it.
+    send(room, '', id(), [await photo(budi, deviceA, 'foto')], item),
+  ]);
+  expect(statuses(tried)).toEqual(['ok', 'notAllowed', 'notAllowed', 'ok', 'notAllowed']);
+  const theirs = id();
+  expect(statuses(await sync(citra, [card(room, theirs, ticket, 'Tolong dicek')]))).toEqual(['ok']);
+  // Who reads neither sends neither.
+  const dediRoom = directConversationId(dedi.userId, citra.userId);
+  const refused = await sync(dedi, [
+    { type: 'direct.open', peerId: citra.userId },
+    card(dediRoom, id(), item),
+    card(dediRoom, id(), ticket),
+  ]);
+  expect(statuses(refused)).toEqual(['ok', 'notAllowed', 'notAllowed']);
+
+  // Every reader gets the number or the name the server keeps, never what the sender wrote, and
+  // nothing else of the record.
+  const got = await sync(budi, [], { want: [room] });
+  expect(got.messages.find((m) => m.id === theirs)?.card).toEqual({
+    kind: 'repair.ticket',
+    id: ticketId,
+    title: 'K7Q-0012',
+    storeId: storeB,
+  });
+  expect(got.messages.find((m) => m.id === mine)?.card).toEqual({
+    kind: 'inventory.item',
+    id: itemId,
+    title: 'LCD Samsung Galaxy A12',
+    storeId: null,
+  });
+
+  // Its words may be rewritten and the card stays; once deleted it carries none.
+  expect(
+    statuses(await sync(citra, [{ type: 'message.edit', messageId: theirs, body: 'Sudah dicek' }])),
+  ).toEqual(['ok']);
+  await sync(budi, [{ type: 'message.delete', messageId: mine }]);
+  const after = await sync(citra, [], { want: [room] });
+  expect(after.messages.find((m) => m.id === theirs)?.card?.title).toBe('K7Q-0012');
+  expect(after.messages.find((m) => m.id === mine)?.card).toBeNull();
+});
+
+test('an owner looks over every conversation and reads what was deleted; nobody else may', async () => {
+  const { p, storeA, storeB, deviceA, budi, ani, citra } = await setup();
+  // Another device than the one the photo below is uploaded from, which holds its own uploads.
+  const office = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const owner: Seat = {
+    userId: p.ownerUserId,
+    token: office.token,
+    headers: await asPerson(h, office.token, p.ownerUserId),
+  };
+  const direct = directConversationId(budi.userId, ani.userId);
+  const shot = await photo(budi, deviceA, 'hidden');
+  const textId = id();
+  const photoId = id();
+  await sync(budi, [
+    { type: 'direct.open', peerId: ani.userId },
+    send(direct, 'Uang kas saya pinjam 200', textId),
+    send(direct, 'ini buktinya', photoId, [shot]),
+    send(direct, 'besok saya ganti'),
+  ]);
+  h.clock.advance(60_000);
+  await sync(budi, [{ type: 'message.edit', messageId: textId, body: 'Uang kas saya pinjam 500' }]);
+  h.clock.advance(60_000);
+  await sync(budi, [
+    { type: 'message.delete', messageId: textId },
+    { type: 'message.delete', messageId: photoId },
+  ]);
+  await sync(citra, [send(storeConversationId(storeB), 'Toko B buka')]);
+
+  // The owner is in none of these, and still lists them all, the last written first.
+  const list = (await (await get(owner, '/all')).json()) as ChatOverseeResponse;
+  expect(list.conversations.map((c) => c.id)).toEqual([storeConversationId(storeB), direct]);
+  expect(list.conversations[1]).toMatchObject({
+    kind: 'direct',
+    messages: 3,
+    deleted: 2,
+  });
+  expect([...list.conversations[1]!.memberIds].sort()).toEqual([budi.userId, ani.userId].sort());
+
+  const page = (await (
+    await get(owner, `/all/${direct}/messages?before=99`)
+  ).json()) as ChatOverseenHistoryResponse;
+  const text = page.messages.find((m) => m.id === textId)!;
+  // What it said when it was deleted, and what it said before the edit.
+  expect(text.body).toBe('Uang kas saya pinjam 500');
+  expect(text.deletedAt).not.toBeNull();
+  expect(text.versions.map((v) => v.body)).toEqual(['Uang kas saya pinjam 200']);
+  const held = page.messages.find((m) => m.id === photoId)!;
+  expect(held.body).toBe('ini buktinya');
+  expect(held.media).toEqual([shot]);
+  expect(page.messages.find((m) => m.body === 'besok saya ganti')).toMatchObject({
+    deletedAt: null,
+    versions: [],
+  });
+  // The deleted photo opens for the owner alone, and never stays on the device.
+  const opened = await open(owner, shot.mediaId);
+  expect(opened.status).toBe(200);
+  expect(opened.headers.get('Cache-Control')).toBe('no-store');
+  expect((await open(citra, shot.mediaId)).status).toBe(404);
+
+  // The people in the chat still read only the mark, and nobody without the right looks over.
+  const hers = await sync(ani, [], { want: [direct] });
+  expect(hers.messages.find((m) => m.id === textId)?.body).toBe('');
+  expect((await get(ani, '/all')).status).toBe(403);
+  expect((await get(ani, `/all/${direct}/messages?before=99`)).status).toBe(404);
+
+  // A store's owner reaches the chats of that store's people, not another store's.
+  const ownerB = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Pemilik B',
+    storeIds: [storeB],
+    roleKeys: ['store_owner'],
+  });
+  const deviceB = await seedDevice(h, { tenantId: p.tenantId, storeId: storeB });
+  const seatB: Seat = {
+    userId: ownerB,
+    token: deviceB.token,
+    headers: await asPerson(h, deviceB.token, ownerB),
+  };
+  const theirs = (await (await get(seatB, '/all')).json()) as ChatOverseeResponse;
+  expect(theirs.conversations.map((c) => c.id)).toEqual([storeConversationId(storeB)]);
+  expect((await get(seatB, `/all/${direct}/messages?before=99`)).status).toBe(404);
+  expect((await open(seatB, shot.mediaId)).status).toBe(404);
+  // Once someone of that store is in a conversation, its owner reaches it.
+  await sync(citra, [
+    { type: 'direct.open', peerId: budi.userId },
+    send(directConversationId(citra.userId, budi.userId), 'Halo Budi'),
+  ]);
+  const wider = (await (await get(seatB, '/all')).json()) as ChatOverseeResponse;
+  expect(wider.conversations.map((c) => c.id)).toContain(
+    directConversationId(citra.userId, budi.userId),
+  );
+  expect(wider.conversations.map((c) => c.id)).not.toContain(direct);
+});
+
+test('an owner in a browser, with no device to upload from, sends text only', async () => {
+  const { p, deviceA, budi } = await setup();
+  const shot = await photo(budi, deviceA, 'web');
+  const owner: Seat = {
+    userId: p.ownerUserId,
+    token: await seedControlSession(h, { tenantId: p.tenantId, userId: p.ownerUserId }),
+    headers: {},
+  };
+  const direct = directConversationId(p.ownerUserId, budi.userId);
+  const sent = await sync(owner, [
+    { type: 'direct.open', peerId: budi.userId },
+    send(direct, 'foto', id(), [shot]),
+    send(direct, 'tanpa foto'),
+  ]);
+  expect(statuses(sent)).toEqual(['ok', 'notAllowed', 'ok']);
+});
+
+test('a customer, a sale, a bill and a Kiriman go as cards from those who may read them', async () => {
+  const { p, storeA, storeB, deviceA, budi, citra } = await setup();
+  const [customerId, saleId, billId, transferId] = [id(), id(), id(), id()];
+  await h.idb.db
+    .insertInto('repairCustomers')
+    .values({
+      id: customerId,
+      tenantId: p.tenantId,
+      storeId: storeB,
+      name: 'Yance Wanggai',
+      phone: null,
+      createdAt: 1n,
+      createdBy: citra.userId,
+      updatedAt: 1n,
+      updatedBy: citra.userId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('salesSales')
+    .values({
+      id: saleId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleNumber: 'J-A1-0007',
+      customerId: null,
+      categoryId: id(),
+      total: 50_000n,
+      pieces: 1,
+      soldBy: budi.userId,
+      soldAt: 1n,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingBills')
+    .values({
+      id: billId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      billNumber: 'TG-A1-0003',
+      supplierId: id(),
+      billedOn: 1n,
+      charges: 0n,
+      status: 'open',
+      createdBy: p.ownerUserId,
+      createdAt: 1n,
+      updatedBy: p.ownerUserId,
+      updatedAt: 1n,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryTransfers')
+    .values({
+      id: transferId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      toStoreId: storeB,
+      transferNumber: 'KR-B9-4471',
+      sentBy: budi.userId,
+      sentAt: 1n,
+    })
+    .execute();
+  const kasirId = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Kiki',
+    storeIds: [storeA],
+    roleKeys: ['cashier'],
+  });
+  const kasir: Seat = {
+    userId: kasirId,
+    token: deviceA.token,
+    headers: await asPerson(h, deviceA.token, kasirId),
+  };
+  const owner: Seat = {
+    userId: p.ownerUserId,
+    token: await seedControlSession(h, { tenantId: p.tenantId, userId: p.ownerUserId }),
+    headers: {},
+  };
+  const card = (room: string, messageId: string, kind: ChatSentCard['kind'], recordId: string) =>
+    send(room, '', messageId, [], { kind, id: recordId, title: 'apa saja' });
+
+  // A customer is a store's: its own staff send it, another store's do not. A Kiriman is read at
+  // the store it left and the store it goes to.
+  const room = directConversationId(budi.userId, citra.userId);
+  const [customer, transfer] = [id(), id()];
+  expect(
+    statuses(
+      await sync(budi, [
+        { type: 'direct.open', peerId: citra.userId },
+        card(room, id(), 'repair.customer', customerId),
+        card(room, id(), 'inventory.transfer', transferId),
+        // A technician reads no sale and no supplier's bill.
+        card(room, id(), 'sales.sale', saleId),
+        card(room, id(), 'purchasing.bill', billId),
+      ]),
+    ),
+  ).toEqual(['ok', 'notAllowed', 'ok', 'notAllowed', 'notAllowed']);
+  expect(
+    statuses(
+      await sync(citra, [
+        card(room, customer, 'repair.customer', customerId),
+        card(room, transfer, 'inventory.transfer', transferId),
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+
+  // A sale goes from the counter of its store; a bill from someone who reads bills.
+  const kasirRoom = directConversationId(kasir.userId, budi.userId);
+  const sale = id();
+  expect(
+    statuses(
+      await sync(kasir, [
+        { type: 'direct.open', peerId: budi.userId },
+        card(kasirRoom, sale, 'sales.sale', saleId),
+        card(kasirRoom, id(), 'purchasing.bill', billId),
+      ]),
+    ),
+  ).toEqual(['ok', 'ok', 'notAllowed']);
+  const ownerRoom = directConversationId(owner.userId, budi.userId);
+  const bill = id();
+  expect(
+    statuses(
+      await sync(owner, [
+        { type: 'direct.open', peerId: budi.userId },
+        card(ownerRoom, bill, 'purchasing.bill', billId),
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+
+  // Every reader gets the number and the store. A customer's name is not among what everyone
+  // reads: the card says whose store's customer it is and no more.
+  const got = await sync(budi, [], { want: [room, kasirRoom, ownerRoom] });
+  const cardOf = (messageId: string) => got.messages.find((m) => m.id === messageId)?.card;
+  expect(cardOf(customer)).toEqual({
+    kind: 'repair.customer',
+    id: customerId,
+    title: '',
+    storeId: storeB,
+  });
+  expect(cardOf(transfer)).toEqual({
+    kind: 'inventory.transfer',
+    id: transferId,
+    title: 'KR-B9-4471',
+    storeId: storeA,
+  });
+  expect(cardOf(sale)).toMatchObject({ title: 'J-A1-0007', storeId: storeA });
+  expect(cardOf(bill)).toMatchObject({ title: 'TG-A1-0003', storeId: storeA });
+
+  // A card is found by its number, and never by a name its readers may not read.
+  // Budi and Citra each sent the Kiriman: both messages are found.
+  const byNumber = (await search(budi, { text: 'kr-b9-4471' })).messages;
+  expect(byNumber).toHaveLength(2);
+  expect(byNumber.map((m) => m.card?.id)).toEqual([transferId, transferId]);
+  expect((await search(budi, { text: 'yance' })).messages).toEqual([]);
+});
+
+async function search(seat: Seat, request: Partial<ChatSearchRequest>) {
+  const res = await h.app.request('http://srv.test/v1/chat/search', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${seat.token}`,
+      'Content-Type': 'application/json',
+      ...seat.headers,
+    },
+    body: JSON.stringify(request),
+  });
+  expect(res.status).toBe(200);
+  return (await res.json()) as ChatSearchResponse;
+}
+
+const found = async (seat: Seat, request: Partial<ChatSearchRequest>) =>
+  (await search(seat, request)).messages.map((message) => message.body);
+
+test('a search finds every message the person may read: with a slip, by what it carries, page by page', async () => {
+  const { p, storeA, storeB, deviceA, budi, ani, citra } = await setup();
+  const { ticketId } = await records(p.tenantId, storeA, budi.userId);
+  const room = storeConversationId(storeA);
+  const withAni = directConversationId(budi.userId, ani.userId);
+  const edited = id();
+  const deleted = id();
+  expect(
+    statuses(
+      await sync(budi, [
+        send(room, 'LCD Samsung Galaxy A14 sudah datang'),
+        send(room, 'Pak Djoko menanyakan baterai iPhone 11'),
+        { type: 'direct.open', peerId: ani.userId },
+        send(withAni, 'Rahasia: kode brankas diganti'),
+        send(withAni, '', id(), [await photo(budi, deviceA, 'satu')]),
+        send(withAni, 'Mohon didahulukan', id(), [], {
+          kind: 'repair.ticket',
+          id: ticketId,
+          title: '',
+        }),
+        send(room, 'Konektor salah ketik', edited),
+        send(room, 'Pesan yang akan dihapus samsung', deleted),
+      ]),
+    ),
+  ).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
+  h.clock.advance(1000);
+  expect(
+    statuses(
+      await sync(budi, [
+        { type: 'message.edit', messageId: edited, body: 'Konektor cas Oppo A5s' },
+        { type: 'message.delete', messageId: deleted },
+      ]),
+    ),
+  ).toEqual(['ok', 'ok']);
+
+  // A slip in a word, a part of a word, and the old and new spelling of a name all find it.
+  expect(await found(budi, { text: 'samsng' })).toEqual(['LCD Samsung Galaxy A14 sudah datang']);
+  expect(await found(budi, { text: 'bater iphon' })).toEqual([
+    'Pak Djoko menanyakan baterai iPhone 11',
+  ]);
+  expect(await found(budi, { text: 'joko' })).toEqual(['Pak Djoko menanyakan baterai iPhone 11']);
+  // A message is found by what it says now, and a deleted one by nothing.
+  expect(await found(budi, { text: 'oppo' })).toEqual(['Konektor cas Oppo A5s']);
+  expect(await found(budi, { text: 'salah ketik' })).toEqual([]);
+  expect(await found(budi, { text: 'dihapus' })).toEqual([]);
+  // A card is found by its servisan's number, and by being a card; a photo by being a photo.
+  expect(await found(budi, { text: '0012' })).toEqual(['Mohon didahulukan']);
+  expect(await found(budi, { kinds: ['card'] })).toEqual(['Mohon didahulukan']);
+  expect((await search(budi, { kinds: ['image'] })).messages.map((m) => m.media.length)).toEqual([
+    1,
+  ]);
+  expect(await found(budi, { text: 'didahulukan', kinds: ['image'] })).toEqual([]);
+
+  // Only the conversations the person is in: Ani reads the store's and her own, Citra neither.
+  expect(await found(ani, { text: 'brankas' })).toEqual(['Rahasia: kode brankas diganti']);
+  expect(await found(citra, { text: 'brankas' })).toEqual([]);
+  expect(await found(citra, { text: 'samsung' })).toEqual([]);
+  expect(await found(citra, { text: 'samsung', conversationId: room })).toEqual([]);
+  expect(await found(budi, { text: 'samsung', conversationId: withAni })).toEqual([]);
+  expect(storeB).not.toBe(storeA);
+
+  // Newest first, and the older finds follow: none is left out.
+  const many = Array.from({ length: 7 }, (_, n) => send(room, `Stok kabel data nomor ${n}`));
+  await sync(budi, many);
+  const first = await search(budi, { text: 'kabel', limit: 3 });
+  expect(first.messages.map((m) => m.body)).toEqual([
+    'Stok kabel data nomor 6',
+    'Stok kabel data nomor 5',
+    'Stok kabel data nomor 4',
+  ]);
+  expect(first.hasMore).toBe(true);
+  const all = [...first.messages];
+  let page = first;
+  while (page.hasMore) {
+    page = await search(budi, { text: 'kabel', limit: 3, before: all[all.length - 1]!.seq });
+    all.push(...page.messages);
+  }
+  expect(all).toHaveLength(7);
+
+  // Nothing asked for is not a search.
+  const empty = await h.app.request('http://srv.test/v1/chat/search', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${budi.token}`,
+      'Content-Type': 'application/json',
+      ...budi.headers,
+    },
+    body: JSON.stringify({ text: '  ' }),
+  });
+  expect(empty.status).toBe(422);
 });

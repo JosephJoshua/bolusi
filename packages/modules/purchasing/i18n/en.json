@@ -23,7 +23,13 @@
     "gudangPaid": "Payment to Gudang",
     "gudangPaymentVoided": "Payment to Gudang cancelled",
     "returnSettlementVoided": "Return result voided",
-    "supplierCreditVoided": "Supplier credit voided"
+    "supplierCreditVoided": "Supplier credit voided",
+    "supplierWarrantySet": "Supplier warranty set",
+    "itemWarrantySet": "Supplier warranty for an item set",
+    "returnTracked": "Return shipment noted",
+    "returnShippingPaid": "Return shipping paid",
+    "consignmentReceived": "Titip jual goods received",
+    "consignmentTakenBack": "Titip jual goods taken back"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -62,6 +68,7 @@
     "returnOtherSupplier": "This return belongs to another supplier.",
     "notOnReturn": "This item is not on this return.",
     "moreThanOut": "That is more than is still with the supplier.",
+    "returnSettled": "Every part on this return is already settled.",
     "creditNotAllowed": "Only whoever records supplier bills can credit returned items.",
     "creditMissing": "This credit note does not match a credited settlement of this return.",
     "aboveCredit": "That is more than this supplier’s credit.",
@@ -72,7 +79,12 @@
     "creditNotFound": "This supplier credit isn’t in this store.",
     "creditVoided": "This supplier credit is already voided.",
     "creditRefunded": "The supplier already paid this credit back, so it cannot be voided.",
-    "settlementNotCredit": "This return result isn’t a credit."
+    "settlementNotCredit": "This return result isn’t a credit.",
+    "returnSendNotAllowed": "Your role is not allowed to send returns.",
+    "returnShippingPaid": "The shipping for this return is already recorded.",
+    "consignmentMismatch": "The Titip jual details do not match. Try again.",
+    "consignedItem": "Titip jual items are not ordered. Receive them from the supplier’s page.",
+    "notConsignedHere": "This item is not this supplier’s Titip jual."
   },
   "stage": {
     "draft": "Draft",
@@ -269,7 +281,11 @@
     "archive": "Archive",
     "archiveTitle": "Archive {name}?",
     "archiveMessage": "The supplier can no longer be picked for new orders. Order history is kept.",
-    "restore": "Make active again"
+    "restore": "Make active again",
+    "warranty": "Warranty length (days)",
+    "warrantyNone": "None",
+    "warrantyDays": "{count}-day warranty",
+    "warrantyTooLong": "At most {max} days."
   },
   "done": {
     "placed": "Order placed. Send it to the supplier on WhatsApp.",
@@ -331,7 +347,7 @@
     "today": "Today",
     "yesterday": "Yesterday",
     "otherDay": "Another date",
-    "dateField": "Date (dd/mm/yyyy)",
+    "dateField": "Nota date",
     "terms": "Due",
     "termNone": "No terms",
     "termDays": "{count} days",
@@ -376,7 +392,7 @@
       "lines": "Add a part first.",
       "price": "Enter a price for every part.",
       "discount": "The nota discount cannot be more than the parts.",
-      "date": "Enter a valid invoice date.",
+      "date": "Pick the nota date.",
       "days": "Enter the days to pay, 1 to 365."
     },
     "col": {
@@ -451,7 +467,8 @@
   },
   "view": {
     "orders": "Orders",
-    "returns": "Returns"
+    "returns": "Returns",
+    "claims": "Ready to claim"
   },
   "return": {
     "title": "Return",
@@ -591,29 +608,33 @@
     "voidHintOwner": "The Gudang bill goes up by this amount again, and the money goes back to the owner."
   },
   "restock": {
-    "action": "Order what runs low",
-    "button": "Running low",
-    "title": "Running low",
-    "lead": "For servisan waiting and up to minimum stock, less what is already ordered. Nothing goes to suppliers yet; quantities can be changed on the drafts.",
+    "action": "Make orders from To order",
+    "button": "To order",
+    "title": "To order",
+    "lead": "For servisan waiting and stock until the next order, less what is already ordered or asked for. Drafts are not sent to suppliers yet; quantities can be changed on the drafts.",
     "line": "{count} pcs",
     "stock": "{count} in stock",
-    "coming": "{count} already ordered",
-    "none": "Nothing running low needs ordering.",
-    "unknown": "Never ordered",
-    "unknownHint": "Add these to an order yourself.",
+    "coming": "{count} already ordered or asked for",
+    "none": "Nothing needs ordering.",
+    "unknown": "No source yet",
+    "unknownHint": "Not included. Add these to an order yourself.",
     "save": "Make {count} order drafts",
     "footer": "Nothing goes to suppliers yet. Quantities can be changed on the drafts.",
     "done": "{count} order drafts made.",
-    "leadShort": "For servisan waiting and up to minimum stock, less what is already ordered.",
+    "leadShort": "For servisan waiting and stock until the next order, less what is already ordered.",
     "toDraft": "Goes onto draft {number}",
     "otherDrafts": "{count} more drafts to this supplier in Belanja",
     "saveInto": "Save to {count} draft orders",
     "saveOne": "Add to the order draft",
     "doneInto": "{count} draft orders saved.",
-    "archivedRemoved": "{count} archived items were taken off the drafts."
+    "archivedRemoved": "{count} archived items were taken off the drafts.",
+    "saveBoth": "Make orders and requests",
+    "saveAsks": "Send {count} stock requests",
+    "asked": "{count} stock requests sent.",
+    "askHint": "Sent now as a stock request."
   },
   "supplierPage": {
-    "owed": "Unpaid",
+    "owed": "Unpaid bills",
     "owedTotal": "Total",
     "overdue": "{count} bills are overdue.",
     "orders": "Open orders",
@@ -628,7 +649,86 @@
   },
   "everywhere": {
     "suppliers": "Suppliers",
-    "orders": "Orders"
+    "orders": "Orders",
+    "bills": "Supplier bills"
+  },
+  "claim": {
+    "empty": "Nothing is ready to claim.",
+    "emptyHint": "Parts that came faulty from a supplier show here.",
+    "pieces": "{count} pcs",
+    "unknownSupplier": "Supplier not known",
+    "unknownHint": "Pick the supplier when making the return.",
+    "send": "Make return",
+    "all": "See all",
+    "lateAll": "The supplier’s warranty has passed.",
+    "lateSome": "The warranty on some parts has passed.",
+    "reason": "Warranty claim",
+    "chip": {
+      "left": "{count} days left",
+      "today": "Last day today",
+      "tomorrow": "Last day tomorrow",
+      "late": "Past warranty",
+      "until": "Until {date}"
+    },
+    "source": {
+      "repair": "Repair {label}",
+      "sale": "Sale {label}"
+    },
+    "into": "Into Rusak {date}",
+    "fact": {
+      "delivered": "Delivered by supplier",
+      "deadline": "Claim deadline",
+      "into": "Into Rusak",
+      "by": "By",
+      "source": "From",
+      "note": "Note"
+    },
+    "noDeadline": "No deadline",
+    "photo": "Photo of the part",
+    "open": {
+      "repair": "Open repair",
+      "sale": "Open sale"
+    },
+    "message": {
+      "greeting": "Hello {supplier}, we are sending return {number}:",
+      "reason": "Reason: {reason}",
+      "courier": "Courier: {courier}",
+      "resi": "Tracking number: {resi}"
+    },
+    "whatsapp": "Send on WhatsApp",
+    "copy": "Copy message"
+  },
+  "shipping": {
+    "title": "Shipping",
+    "add": "Note shipping",
+    "edit": "Change",
+    "none": "No courier or tracking number yet.",
+    "courier": "Courier",
+    "resi": "Tracking number",
+    "photo": "Photo of the receipt",
+    "photoTake": "Take receipt photo",
+    "photoRetake": "Retake receipt photo",
+    "cost": "Return shipping",
+    "costHint": "Fill in when shipping is paid from a drawer.",
+    "drawer": "Paid from",
+    "save": "Save",
+    "saved": "Shipping saved.",
+    "needPhoto": "Take a photo of the receipt as proof of the shipping cost.",
+    "needSomething": "Fill in the courier, tracking number or a photo.",
+    "kasReason": "Shipping for return {number}",
+    "paidFrom": "Paid from the drawer",
+    "aboveLimit": "Above today’s drawer limit. Record this shipping in Kas.",
+    "mainDrawer": "Main drawer",
+    "resiPhotoOpen": "View receipt photo"
+  },
+  "attention": {
+    "claimSoon": {
+      "value": "{count} pcs"
+    },
+    "unanswered": {
+      "value": "{count} pcs",
+      "sent": "Sent {days} days ago"
+    }
   },
   "notaOrder": {
     "title": "Fill from a nota photo",
@@ -654,5 +754,74 @@
     "place": "Order and receive items",
     "skipped": "{count} nota lines are not ordered.",
     "lineQty": "On the nota: {text} · {qty} pcs"
+  },
+  "consignment": {
+    "title": "Titip jual",
+    "owed": "Left to pay",
+    "pay": "Pay",
+    "stock": "Stock {count}",
+    "rusak": "Rusak {count}",
+    "sold": "Sold {count}",
+    "payoutEach": "Payout {amount}",
+    "receive": "Receive consignment",
+    "takeBack": "Take back",
+    "report": "Send statement",
+    "history": "Titip jual history",
+    "visitIn": "Received {count} pieces",
+    "visitOut": "{count} pieces taken back",
+    "receiveTitle": "Receive consignment",
+    "takeBackTitle": "Take back",
+    "stockNow": "In stock now {count}",
+    "fromStock": "From stock ({count} here)",
+    "fromRusak": "From Damaged ({count} here)",
+    "note": "Note (optional)",
+    "gapNone": "Enter a quantity for at least one item.",
+    "receiveAction": "Receive consignment",
+    "receiveSave": "Receive {count} pieces",
+    "takeBackAction": "Take back",
+    "takeBackSave": "Record {count} pieces taken",
+    "received": "Titip jual goods received.",
+    "takenBack": "The pieces taken back are recorded.",
+    "nothingHere": "None of this supplier’s goods are at the store.",
+    "qty": "Quantity of {name}",
+    "reportTitle": "Titip jual statement",
+    "period": "Count from",
+    "sinceLastPayment": "Last payment",
+    "sinceStart": "The start",
+    "sinceOther": "Another date",
+    "preview": "Message",
+    "send": "Send on WhatsApp",
+    "share": "Share statement",
+    "copy": "Copy statement",
+    "payTitle": "Pay Titip jual",
+    "owedLine": "Left to pay {amount}",
+    "aboveOwed": "More than is owed. The rest goes toward the next consignment pieces.",
+    "paid": "Titip jual payment recorded.",
+    "message": {
+      "greeting": "Hello {supplier}, here is the Titip jual statement at {store}.",
+      "greetingNoStore": "Hello {supplier}, here is the Titip jual statement.",
+      "periodSince": "Period {from} to {to}",
+      "periodAll": "From the start to {to}",
+      "item": "{n}. {name}",
+      "received": "Left with us {qty}",
+      "sold": "Sold {qty} x {price} = {amount}",
+      "soldMixed": "Sold {qty} = {amount}",
+      "soldNone": "None sold yet",
+      "takenBack": "Taken back {qty}",
+      "left": "Left at the store {qty}",
+      "leftRusak": "Left at the store {qty} ({rusak} damaged)",
+      "paid": "Already paid: {amount}",
+      "owed": "Still to pay: {amount}",
+      "thanks": "Thank you.",
+      "period": "Sold in total: {amount}",
+      "before": "Left from before: {amount}",
+      "ahead": "Paid ahead: {amount}",
+      "settled": "Paid in full."
+    },
+    "itemCount": "{count} items",
+    "ahead": "Paid ahead",
+    "settled": "Paid in full",
+    "neverPaid": "Never paid yet.",
+    "dateField": "From"
   }
 }

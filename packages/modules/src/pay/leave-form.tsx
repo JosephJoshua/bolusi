@@ -6,8 +6,6 @@ import { STORE_UTC_OFFSET_MS, storeDayOf } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
-import { paperDate } from '../screen-kit/paper-dates.js';
-import { parseDay } from '../purchasing/bills/bill-form.js';
 
 import {
   LEAVE_KINDS,
@@ -22,18 +20,13 @@ import { usePayRuntime, type PayPerson } from './runtime.js';
 
 export { LEAVE_KINDS, LEAVE_MAX_DAYS, MAX_PAY_NOTE as MAX_LEAVE_NOTE };
 
-/** Where leave starts: today, yesterday (a sick day told the morning after), or a typed day. */
+/** Where leave starts: today, yesterday (a sick day told the morning after), or a picked day. */
 export type LeaveStart = 'today' | 'yesterday' | 'other';
 export const LEAVE_STARTS: readonly LeaveStart[] = ['today', 'yesterday', 'other'];
 
 /** A store day's moment, its noon on the store's clock. */
 function dayAt(day: string): number {
   return Date.parse(`${day}T12:00:00Z`) - STORE_UTC_OFFSET_MS;
-}
-
-/** "14/12/2026" for a store day, as the date field takes it. */
-function dayText(day: string): string {
-  return paperDate(dayAt(day));
 }
 
 /** What a leave form opens with: a person and a day already known (a missing day opened), or none. */
@@ -57,22 +50,21 @@ export function useLeaveForm(
       : start.day === addStoreDays(today, -1)
         ? 'yesterday'
         : 'other';
-  const initialText = start.day === null || initialStart !== 'other' ? '' : dayText(start.day);
+  const initialOther = start.day === null || initialStart !== 'other' ? null : dayAt(start.day);
   const [userId, setUserId] = useState<string | null>(start.userId);
   const [kind, setKind] = useState<LeaveKind>('izin');
   const [from, setFrom] = useState<LeaveStart>(initialStart);
-  const [fromText, setFromText] = useState(initialText);
+  const [fromOther, setFromOther] = useState<number | null>(initialOther);
   const [daysText, setDaysText] = useState('1');
   const [note, setNote] = useState('');
-  const typed = from === 'other' ? parseDay(fromText) : null;
   const fromDay =
     from === 'today'
       ? today
       : from === 'yesterday'
         ? addStoreDays(today, -1)
-        : typed === null
+        : fromOther === null
           ? null
-          : storeDayOf(typed);
+          : storeDayOf(fromOther);
   const typedDays = /^\s*\d{1,2}\s*$/.test(daysText) ? Number(daysText.trim()) : null;
   const days = typedDays === null || typedDays < 1 || typedDays > LEAVE_MAX_DAYS ? null : typedDays;
   const missing =
@@ -107,8 +99,9 @@ export function useLeaveForm(
     setKind,
     from,
     setFrom,
-    fromText,
-    setFromText,
+    /** The day picked for `other` (its start), null until one is. */
+    fromOther,
+    setFromOther,
     /** The days typed (on the PC) or stepped (on the phone, where they stay a number). */
     daysText,
     setDaysText,
@@ -126,7 +119,7 @@ export function useLeaveForm(
       userId !== start.userId ||
       kind !== 'izin' ||
       from !== initialStart ||
-      fromText !== initialText ||
+      fromOther !== initialOther ||
       daysText !== '1' ||
       note !== '',
     submit,

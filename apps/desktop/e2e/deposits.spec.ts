@@ -13,7 +13,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
+import { expectCleanLayout, settleAnimations } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { openPlace } from './sidebar.js';
@@ -35,7 +35,7 @@ test.afterEach(async () => {
 });
 
 async function check(name: string): Promise<void> {
-  await page.waitForTimeout(250);
+  await page.evaluate(settleAnimations, 2000);
   await shoot(page, { path: path.join(ARTIFACTS, `${name}.png`) });
   await expectCleanLayout(
     page,

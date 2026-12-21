@@ -6,7 +6,7 @@ import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { acceptsRupiahText, groupedRupiah, parseRupiah } from '../shared/rupiah.js';
 
-import { countNeedsReason, MAX_UNIT_COST } from './constants.js';
+import { countNeedsReason, MAX_UNIT_COST, type RusakCause } from './constants.js';
 import { ti } from './i18n.js';
 import { itemDetails, type ItemDetailRow, type ItemRow } from './queries.js';
 import { useInventoryRuntime } from './runtime.js';
@@ -102,8 +102,11 @@ export interface MoveRusakForm {
   /** Stock and Rusak once the move is saved, said under the number as it changes. */
   readonly caption: string;
   readonly dirty: boolean;
-  /** A save was tried without the reason every move needs. */
-  readonly noteMissing: boolean;
+  /** Into Rusak only: whose fault the damage is; null until picked, and null for a move back. */
+  readonly cause: RusakCause | null;
+  readonly setCause: (cause: RusakCause) => void;
+  /** What still stops the save, said in one line beside its button; null when it can go. */
+  readonly problem: string | null;
   readonly save: () => void;
 }
 
@@ -113,22 +116,24 @@ export function useMoveRusak(part: ItemRow, move: RusakMove, onDone: () => void)
   const runner = useActionRunner();
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
-  const [noNote, setNoNote] = useState(false);
+  const [cause, setCause] = useState<RusakCause | null>(null);
   const max = Math.max(1, move === 'toRusak' ? part.onHand : part.rusak);
   const sign = move === 'toRusak' ? 1 : -1;
+  // The cause first: it is the first thing asked.
+  const problem =
+    move === 'toRusak' && cause === null
+      ? ti('inventory.rusak.causeHint')
+      : note.trim() === ''
+        ? ti('inventory.rusak.reasonMissing')
+        : null;
 
   const save = (): void => {
-    if (note.trim() === '') {
-      setNoNote(true);
-      return;
-    }
+    if (problem !== null) return;
     void runner
       .run(() =>
-        runtime.run(move === 'toRusak' ? 'moveToRusak' : 'moveFromRusak', {
-          itemId: part.id,
-          qty,
-          note,
-        }),
+        move === 'toRusak' && cause !== null
+          ? runtime.run('moveToRusak', { itemId: part.id, qty, note, cause })
+          : runtime.run('moveFromRusak', { itemId: part.id, qty, note }),
       )
       .then((result) => {
         if (result !== undefined) onDone();
@@ -141,16 +146,15 @@ export function useMoveRusak(part: ItemRow, move: RusakMove, onDone: () => void)
     setQty,
     max,
     note,
-    setNote: (next) => {
-      setNote(next);
-      setNoNote(false);
-    },
+    setNote,
     caption: ti('inventory.rusak.after', {
       stock: part.onHand - sign * qty,
       rusak: part.rusak + sign * qty,
     }),
-    dirty: qty !== 1 || note !== '',
-    noteMissing: noNote,
+    dirty: qty !== 1 || note !== '' || cause !== null,
+    cause,
+    setCause,
+    problem,
     save,
   };
 }

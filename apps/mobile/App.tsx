@@ -65,7 +65,7 @@ import {
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/screens';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
-import { salesSearchSources } from '@bolusi/modules/sales/screens';
+import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/screens';
 import { SellHome } from './src/screens/sales/SellHome.js';
 import { EverywhereButton } from './src/screens/search/EverywhereButton.js';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
@@ -80,6 +80,13 @@ import {
   type StoreVisits,
   type VisitStore,
   type VoiceRecorder,
+  staffChatCardsOf,
+  type StaffChatCards,
+  type StaffChatFiles,
+  type StaffChatPhotos,
+  type StaffChatVideos,
+  type VideoCapture,
+  type VideoPlayback,
 } from '@bolusi/modules/screen-kit';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
@@ -125,9 +132,11 @@ import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { PinScreen } from './src/screens/pin/PinScreen.js';
 import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
+import { CHAT_VIDEO_MAX_SECONDS } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
 import { ChatHome } from './src/screens/chat/ChatHome.js';
+import type { ChatVoices } from './src/screens/chat/voice.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
   BerandaSections,
@@ -178,7 +187,7 @@ import {
   openNotificationSettings,
 } from './src/push/notification-settings.js';
 import type { PushRouteRequest } from './src/push/router.js';
-import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
+import { errorCodeOrUnexpected, PLATFORM_PERMISSION, type PinAttemptRow } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
@@ -208,6 +217,9 @@ import {
   customerNoteUrl,
   EverywhereSearch,
   repairSearchSources,
+  customerCardHit,
+  customerSearchSources,
+  ticketCardHit,
   moneyRuntimeOf,
   payRuntimeOf,
   phoneDocumentPrinter,
@@ -238,9 +250,19 @@ import {
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
-import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/screens';
-import { buysParts, linesInPieces, opensPurchasing } from '@bolusi/modules/purchasing';
 import {
+  ITEM_RECORD_KIND,
+  TRANSFER_RECORD_KIND,
+  inventorySearchSources,
+  itemCardHit,
+  transferCardHit,
+  transferCardSources,
+} from '@bolusi/modules/inventory/screens';
+import { buysParts, linesInPieces, opensBills, opensPurchasing } from '@bolusi/modules/purchasing';
+import {
+  BILL_RECORD_KIND,
+  billCardHit,
+  billCardSources,
   ORDER_RECORD_KIND,
   purchasingSearchSources,
   SUPPLIER_RECORD_KIND,
@@ -450,6 +472,17 @@ export interface AppProps {
   readonly overview?: OverviewControls | undefined;
   /** The microphone for Tanya AI's questions asked out loud; absent where nothing can record. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
+  /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
+  readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
+  /** Chat: choosing a PDF and handing one to the app that opens it; absent on a device without them. */
+  readonly chatFiles?:
+    | {
+        readonly pick: NonNullable<StaffChatFiles['pick']>;
+        readonly hand: (uri: string, name: string) => Promise<boolean>;
+      }
+    | undefined;
+  /** Chat: the video recorder and player; absent on a device without them. */
+  readonly chatVideos?: { readonly record: VideoCapture; readonly play: VideoPlayback } | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -810,6 +843,18 @@ export default function App(props: AppProps): React.JSX.Element {
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
+  // A run-out notification opens Barang on Perlu dipesan, once per tap.
+  const [reorderTap, setReorderTap] = useState<{ readonly storeId: string } | null>(null);
+  // A chat notification opens Chat on its conversation, once per tap.
+  const [chatTap, setChatTap] = useState<{
+    readonly conversationId: string;
+    readonly nonce: number;
+  } | null>(null);
+  const [chatOpen, setChatOpen] = useState<{
+    readonly conversationId: string;
+    readonly nonce: number;
+  } | null>(null);
+  const chatTaps = useRef(0);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
       const day = pushRoute.summaryDay;
@@ -821,6 +866,11 @@ export default function App(props: AppProps): React.JSX.Element {
       );
       const ticketId = pushRoute.ticketId;
       setPartTicket(ticketId === undefined ? null : { ticketId });
+      const reorderStoreId = pushRoute.reorderStoreId;
+      setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
+      const conversationId = pushRoute.chatConversationId;
+      if (conversationId !== undefined) chatTaps.current += 1;
+      setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
       // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
       if (pushRoute.route === 'devices') setDevicesBack('home');
       setRoute(
@@ -1213,6 +1263,74 @@ export default function App(props: AppProps): React.JSX.Element {
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own. Either way
   // it is a tab of the home surface; the tab bar names it Beranda when it sits inside.
   // Unread messages across the person's chats, on the Chat tab wherever they are.
+  // Photos in chat ride the same camera, gallery and checked download as every other photo.
+  const chatPhotoSource = props.repair ?? props.notes;
+  const chatPick = props.repair?.pickPhoto;
+  const chatPhotos = useMemo<StaffChatPhotos | undefined>(
+    () =>
+      chatPhotoSource === undefined
+        ? undefined
+        : {
+            capture: chatPhotoSource.capturePhoto,
+            pick: chatPick,
+            load: chatPhotoSource.loadThumbnail,
+          },
+    [chatPhotoSource, chatPick],
+  );
+  const chatVideoParts = props.chatVideos;
+  const chatVideos = useMemo<StaffChatVideos | undefined>(
+    () =>
+      chatVideoParts === undefined
+        ? undefined
+        : {
+            record: () =>
+              chatVideoParts.record({
+                title: t('auth.chat.video.record'),
+                hint: t('auth.chat.video.hint'),
+                maxMs: CHAT_VIDEO_MAX_SECONDS * 1000,
+              }),
+            play: (clip, title) => {
+              void chatVideoParts
+                .play({ mediaId: clip.mediaId, sha256: clip.sha256, mime: clip.mime }, { title })
+                .catch(() => undefined);
+            },
+          },
+    [chatVideoParts],
+  );
+  const chatFileParts = props.chatFiles;
+  const chatFiles = useMemo<StaffChatFiles | undefined>(
+    () =>
+      chatPhotoSource === undefined || chatFileParts === undefined
+        ? undefined
+        : {
+            pick: chatFileParts.pick,
+            open: async (file) => {
+              const here = await chatPhotoSource.loadThumbnail({
+                kind: 'signed',
+                mediaId: file.mediaId,
+                sha256: file.sha256,
+                mime: file.mime,
+              });
+              if (here.kind === 'unavailable') return 'unavailable';
+              if (here.kind !== 'ready') return 'failed';
+              return (await chatFileParts.hand(here.uri, file.name)) ? 'opened' : 'failed';
+            },
+          },
+    [chatPhotoSource, chatFileParts],
+  );
+  const chatVoiceParts = props.chatVoices;
+  const useChatRecorder = props.useVoiceRecorder;
+  const chatVoices = useMemo<ChatVoices | undefined>(
+    () =>
+      chatPhotoSource === undefined || chatVoiceParts === undefined
+        ? undefined
+        : {
+            ...chatVoiceParts,
+            useRecorder: useChatRecorder,
+            load: chatPhotoSource.loadThumbnail,
+          },
+    [chatPhotoSource, chatVoiceParts, useChatRecorder],
+  );
   const unreadChats = useSyncExternalStore(props.chat?.subscribe ?? subscribeToNothing, () =>
     props.chat === undefined ? 0 : unreadTotal(props.chat.state()),
   );
@@ -1362,6 +1480,23 @@ export default function App(props: AppProps): React.JSX.Element {
     });
     selectTab('repair');
   }, [partTicket, homeTabs, selectTab]);
+  // A tapped run-out notification shows Barang on Perlu dipesan, where the parts to order are.
+  useEffect(() => {
+    if (reorderTap === null) return;
+    setReorderTap(null);
+    if (!homeTabs.includes('items')) return;
+    askNonce.current += 1;
+    setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', stock: 'low' } });
+    selectTab('items');
+  }, [reorderTap, homeTabs, selectTab]);
+  // A tapped chat notification shows Chat on the conversation it is about.
+  useEffect(() => {
+    if (chatTap === null) return;
+    setChatTap(null);
+    if (!homeTabs.includes('chat')) return;
+    setChatOpen(chatTap);
+    selectTab('chat');
+  }, [chatTap, homeTabs, selectTab]);
   /** A customer's servisan, from their page in Jual: Servisan opens it, back returning to Jual. */
   const openTicketFromSell = useCallback(
     (ticketId: string): void => {
@@ -1505,9 +1640,93 @@ export default function App(props: AppProps): React.JSX.Element {
       } else if (hit.kind === SUPPLIER_RECORD_KIND) {
         setItemsOpen({ nonce, target: { section: 'orders', orders: 'open', supplierId: hit.id } });
         selectTab('items');
+      } else if (hit.kind === BILL_RECORD_KIND) {
+        setItemsOpen({ nonce, target: { section: 'orders', orders: 'bills', billId: hit.id } });
+        selectTab('items');
+      } else if (hit.kind === TRANSFER_RECORD_KIND) {
+        setItemsOpen({ nonce, target: { section: 'transfers', transferId: hit.id } });
+        selectTab('items');
       }
     },
     [selectTab],
+  );
+  // Cards in the chat: a record of each place this person has here, found by that place's own
+  // search, read by its own read, and opened where it lives.
+  const cardRepair = homeTabs.includes('repair') ? props.repair : undefined;
+  const cardCustomers = homeTabs.includes('sell') ? props.repair : undefined;
+  const cardSales = homeTabs.includes('sell') ? salesRuntime : null;
+  const cardItems = homeTabs.includes('items') ? itemsRuntime : undefined;
+  const cardTransfers =
+    cardItems !== undefined && opensTransfers(cardItems) ? cardItems : undefined;
+  const cardBills =
+    cardItems !== undefined &&
+    props.repair?.purchasing !== undefined &&
+    opensPurchasing(cardItems, props.repair.purchasing) &&
+    opensBills(props.repair.purchasing)
+      ? props.repair.purchasing
+      : undefined;
+  const chatCards = useMemo<StaffChatCards>(
+    () =>
+      staffChatCardsOf(
+        [
+          ...(cardRepair === undefined
+            ? []
+            : [
+                {
+                  kind: REPAIR_DOCUMENT_KIND,
+                  sources: repairSearchSources(cardRepair, { customers: false }),
+                  lookup: (id: string) => ticketCardHit(cardRepair, id),
+                },
+              ]),
+          ...(cardItems === undefined
+            ? []
+            : [
+                {
+                  kind: ITEM_RECORD_KIND,
+                  sources: inventorySearchSources(cardItems),
+                  lookup: (id: string) => itemCardHit(cardItems, id),
+                },
+              ]),
+          ...(cardCustomers === undefined
+            ? []
+            : [
+                {
+                  kind: CUSTOMER_RECORD_KIND,
+                  sources: customerSearchSources(cardCustomers),
+                  lookup: (id: string) => customerCardHit(cardCustomers, id),
+                },
+              ]),
+          ...(cardSales === null
+            ? []
+            : [
+                {
+                  kind: SALES_DOCUMENT_KIND,
+                  sources: salesCardSources(cardSales),
+                  lookup: (id: string) => saleCardHit(cardSales, id),
+                },
+              ]),
+          ...(cardBills === undefined
+            ? []
+            : [
+                {
+                  kind: BILL_RECORD_KIND,
+                  sources: billCardSources(cardBills),
+                  lookup: (id: string) => billCardHit(cardBills, id),
+                },
+              ]),
+          ...(cardTransfers === undefined
+            ? []
+            : [
+                {
+                  kind: TRANSFER_RECORD_KIND,
+                  sources: transferCardSources(cardTransfers),
+                  lookup: (id: string) => transferCardHit(cardTransfers, id),
+                },
+              ]),
+        ],
+        (record) => openHit({ ...record, title: '', detail: null }),
+      ),
+    [cardRepair, cardCustomers, cardSales, cardItems, cardBills, cardTransfers, openHit],
   );
   // Barang mounts on its first visit and then stays, like Servisan; it unmounts with the session.
   const [itemsOpenedBy, setItemsOpenedBy] = useState<string | null>(null);
@@ -2086,15 +2305,19 @@ export default function App(props: AppProps): React.JSX.Element {
                             ? props.canDecideConflicts === true
                             : category === 'approval'
                               ? props.canDecideApprovals === true
-                              : category === 'part' || category === 'price'
-                                ? // Told to whoever works on servisan: a part came in, or a
-                                  // customer answered a price change.
-                                  props.repair !== undefined &&
-                                  repairAbilities(props.repair.hasPermission).work
-                                : category !== 'summary' ||
-                                  (props.assistant !== undefined &&
+                              : category === 'reorder'
+                                ? // Told to whoever buys for the store.
+                                  props.repair?.purchasing !== undefined &&
+                                  buysParts(props.repair.purchasing)
+                                : category === 'part' || category === 'price'
+                                  ? // Told to whoever works on servisan: a part came in, or a
+                                    // customer answered a price change.
                                     props.repair !== undefined &&
-                                    landsOnBeranda(props.repair)),
+                                    repairAbilities(props.repair.hasPermission).work
+                                  : category !== 'summary' ||
+                                    (props.assistant !== undefined &&
+                                      props.repair !== undefined &&
+                                      landsOnBeranda(props.repair)),
                         )}
                         device={props.deviceInfo}
                         currentUser={currentUser}
@@ -3057,6 +3280,18 @@ export default function App(props: AppProps): React.JSX.Element {
                                           syncChip={homeSyncChip}
                                           avatar={homeAvatar}
                                           onRegisterSurfaceNav={registerChatNav}
+                                          open={chatOpen}
+                                          photos={chatPhotos}
+                                          voices={chatVoices}
+                                          videos={chatVideos}
+                                          files={chatFiles}
+                                          cards={chatCards}
+                                          canAnnounce={props.repair.hasPermission(
+                                            PLATFORM_PERMISSION.chatAnnounce,
+                                          )}
+                                          canOversee={props.repair.hasPermission(
+                                            PLATFORM_PERMISSION.chatReadAll,
+                                          )}
                                         />
                                       </ShellTabsProvider>
                                     </View>

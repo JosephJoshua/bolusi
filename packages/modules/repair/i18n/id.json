@@ -34,9 +34,9 @@
     "priceSaved": "Harga servisan disimpan",
     "priceRemoved": "Harga servisan dihapus",
     "storePricesSet": "Harga toko diubah",
-    "priceMarginSet": "Margin minimum diubah",
+    "priceMarginSet": "Batas persen untung diubah",
     "priceCostKept": "Harga tetap digunakan",
-    "pricePartSet": "Sparepart acuan margin diubah",
+    "pricePartSet": "Sparepart acuan untung diubah",
     "pickupReminded": "Pelanggan dikabari",
     "reviewAsked": "Ulasan diminta",
     "storeRemindersChanged": "Pengingat pelanggan diubah",
@@ -92,6 +92,7 @@
     "noMatches": "Servisan tidak ditemukan",
     "noMatchesHint": "Coba kata lain.",
     "priceChangeWaiting": "Harga perlu dikonfirmasi",
+    "priceChangeShort": "Cek harga",
     "approvalWaiting": "Menunggu persetujuan",
     "searchHint": "Cari nama, HP, nomor",
     "title": "Servisan",
@@ -204,7 +205,12 @@
     "restOk": "Sisanya normal",
     "notesLabel": "Catatan",
     "repairTypes": "Jenis servisan",
-    "grade": "Kualitas untuk {name}"
+    "grade": "Kualitas untuk {name}",
+    "hints": {
+      "basis": "Dari {total} servisan {phone} dengan keluhan serupa di toko ini",
+      "share": "{count} servisan",
+      "shareUsual": "{share} · biasanya {amount}"
+    }
   },
   "customer": {
     "change": "Ganti pelanggan",
@@ -260,7 +266,11 @@
     "payLaterRejectedNote": "Ditolak {name}: {note}",
     "title": "Serah terima HP",
     "freeReason": "Alasan",
-    "free": "Serah terima gratis"
+    "free": "Serah terima gratis",
+    "photoWarning": {
+      "otherPhone": "HP di foto ini tampak berbeda dari foto saat HP diterima. Pastikan HP milik pelanggan ini sebelum diserahkan.",
+      "newDamage": "Foto ini tampak menunjukkan kerusakan baru. Periksa HP bersama pelanggan sebelum diserahkan."
+    }
   },
   "intake": {
     "discard": "Buang",
@@ -1061,7 +1071,8 @@
       "placeholder": "Contoh: K7M2Q9XA4BRS",
       "submit": "Cek",
       "invalid": "Kode terdiri dari 12 huruf dan angka. Periksa kembali."
-    }
+    },
+    "explanation": "Penjelasan dari teknisi"
   },
   "video": {
     "title": "Video kepemilikan",
@@ -1163,7 +1174,7 @@
     "elsewhere": "Juga menunggu",
     "atStore": "Diselesaikan di perangkat toko",
     "uncollected": "HP belum diambil",
-    "belowZero": "Stok minus",
+    "belowZero": "Stok di bawah 0",
     "partlyReceived": "Belanja diterima sebagian",
     "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
@@ -1206,7 +1217,8 @@
       "on": "Terkait",
       "note": "Keterangan",
       "meta": "Siapa dan kapan",
-      "value": "Jumlah"
+      "value": "Jumlah",
+      "answer": "Jawaban"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
     "searchHintGudang": "Cari permintaan atau peminta",
@@ -1295,7 +1307,7 @@
       "title": "Kelengkapan dihapus"
     },
     "margins": {
-      "title": "Margin di bawah minimum"
+      "title": "Persen untung di bawah batas"
     },
     "openTicket": "Buka servisan",
     "orderOver": {
@@ -1355,10 +1367,10 @@
       "days": "{count} hari",
       "note": "Sampai {span} setelah batas waktu.",
       "clockBack": "Jam HP mundur: dibuat setelah sinkron terakhir.",
-      "noteNoDeadline": "Dibuat tepat waktu menurut jam HP, sampai di server sesudah batas.",
+      "noteNoDeadline": "Dibuat tepat waktu menurut jam HP, terkirim sesudah batas.",
       "madeAt": "Dibuat (jam HP)",
       "deadline": "Batas waktu",
-      "arrivedAt": "Diterima server",
+      "arrivedAt": "Terkirim",
       "syncedAt": "Sinkron terakhir"
     },
     "bon": {
@@ -1366,6 +1378,22 @@
       "late": "Lewat jatuh tempo {days} hari",
       "dueToday": "Jatuh tempo hari ini",
       "overLimit": "Melebihi batas bon {limit}"
+    },
+    "handoverPhoto": {
+      "title": "Foto serah terima berbeda",
+      "otherPhone": "HP di foto serah terima tampak berbeda",
+      "newDamage": "Tampak ada kerusakan baru di foto serah terima",
+      "note": "Bandingkan kedua foto.",
+      "returnedAt": "Diserahkan",
+      "before": "Saat diterima",
+      "after": "Saat diserahkan",
+      "missing": "Foto tidak ada"
+    },
+    "claimSoon": {
+      "title": "Klaim garansi supplier"
+    },
+    "unanswered": {
+      "title": "Retur belum dijawab"
     }
   },
   "bulk": {
@@ -1518,15 +1546,15 @@
       }
     },
     "margin": {
-      "title": "Margin minimum",
-      "label": "Batas margin (%)",
-      "hint": "Saat sparepart naik dan margin harga turun di bawah batas ini, harga masuk Perlu dicek.",
+      "title": "Batas persen untung",
+      "label": "Batas persen untung (%)",
+      "hint": "Jika harga beli sparepart naik sampai untungnya di bawah batas ini, harga servis itu muncul di Perlu dicek.",
       "invalid": "Isi 1 sampai 90, atau kosongkan.",
       "off": "Kosongkan untuk mematikan",
       "value": "{percent}%",
       "save": "Simpan",
-      "saved": "Margin minimum disimpan.",
-      "detail": "Margin {margin}%, minimum {minimum}%",
+      "saved": "Batas persen untung disimpan.",
+      "detail": "Untung {margin}%, batas {minimum}%",
       "part": "{part} · beli {cost}",
       "now": "Harga sekarang {amount}",
       "use": "Gunakan {amount}",
@@ -1534,18 +1562,18 @@
       "applied": "Harga diubah ke {amount}.",
       "kept": "Harga sekarang tetap digunakan.",
       "ask": "Naikkan harga?",
-      "field": "Batas margin",
+      "field": "Batas persen untung",
       "chosen": "Sparepart dipilih",
       "learned": "Dipelajari dari {count} servisan",
       "fact": {
         "price": "Harga sekarang",
         "cost": "Harga beli",
-        "margin": "Margin",
+        "margin": "Persen untung",
         "minimum": "Minimum"
       },
       "change": "Ganti sparepart",
       "pickTitle": "Pilih sparepart",
-      "pickHint": "Harga beli sparepart ini digunakan untuk menghitung margin harga.",
+      "pickHint": "Harga beli sparepart ini digunakan untuk menghitung persen untung harga.",
       "learn": "Pelajari dari servisan",
       "cost": "Harga beli {amount}",
       "noCost": "Belum ada harga beli",
@@ -1556,7 +1584,7 @@
       "learnSet": "Sparepart dipelajari lagi dari servisan.",
       "current": "Digunakan sekarang",
       "parts": "Sparepart tiap harga",
-      "partsHint": "Margin tiap harga dihitung dari harga beli sparepartnya.",
+      "partsHint": "Persen untung tiap harga dihitung dari harga beli sparepartnya.",
       "partsSearch": "Cari harga atau sparepart",
       "partsNone": "Tidak ada harga yang cocok.",
       "noPart": "Sparepart belum diketahui",

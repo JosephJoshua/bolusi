@@ -3,19 +3,24 @@
  * device: SIM tray, case, charger). A selected chip shows a check icon as well as the fill, so it
  * reads without colour (§6.3), and announces itself as `checked`. The check takes the room the
  * unselected chip pads its label with, so toggling never changes its width and a row of chips
- * stays put.
+ * stays put. A chip with a picture of what it stands for shows the check in the picture's place.
+ * In a sideways `ChipRow` a chip just picked is brought clear of the row's faded edge.
  */
 import { Text } from '../text.js';
-import { Pressable, StyleSheet } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, type LayoutChangeEvent } from 'react-native';
 
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
-import { Icon } from './Icon.js';
+import { useRevealInRow } from './ChipRow.js';
+import { Icon, type IconName } from './Icon.js';
 
 export interface ToggleChipProps {
   /** Already-localized. */
   readonly label: string;
   readonly selected: boolean;
   readonly onToggle: () => void;
+  /** What the chip stands for, pictured before its label while it is not picked. */
+  readonly icon?: IconName | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -50,8 +55,17 @@ export function ToggleChip({
   label,
   selected,
   onToggle,
+  icon,
   testID = 'ui.toggleChip',
 }: ToggleChipProps): React.JSX.Element {
+  const reveal = useRevealInRow();
+  const box = useRef<{ x: number; width: number } | null>(null);
+  const was = useRef(selected);
+  useEffect(() => {
+    if (selected && !was.current && reveal !== null && box.current !== null)
+      reveal(box.current.x, box.current.width);
+    was.current = selected;
+  }, [selected, reveal]);
   return (
     <Pressable
       testID={testID}
@@ -59,11 +73,19 @@ export function ToggleChip({
       accessibilityLabel={label}
       accessibilityState={{ checked: selected }}
       onPress={onToggle}
+      onLayout={
+        reveal === null
+          ? undefined
+          : (event: LayoutChangeEvent) => {
+              const { x, width } = event.nativeEvent.layout;
+              box.current = { x, width };
+            }
+      }
       hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP }}
       style={[
         styles.chip,
         {
-          paddingHorizontal: selected ? space.md : space.md + CHECK_ROOM,
+          paddingHorizontal: selected || icon !== undefined ? space.md : space.md + CHECK_ROOM,
           backgroundColor: selected ? color.infoBg : color.surface,
           borderColor: selected ? color.primary : color.border,
         },
@@ -71,7 +93,9 @@ export function ToggleChip({
     >
       {selected ? (
         <Icon name="check" size={size.iconChip} color={color.info} testID={`${testID}.check`} />
-      ) : null}
+      ) : icon === undefined ? null : (
+        <Icon name={icon} size={size.iconChip} color={color.textMuted} />
+      )}
       <Text style={[styles.label, { color: selected ? color.info : color.text }]}>{label}</Text>
     </Pressable>
   );

@@ -85,6 +85,7 @@ import {
   type SyncTriggers,
 } from './triggers.js';
 import { systemTimer } from '../ports/timer.js';
+import { workClock } from '../ports/clock.js';
 
 /** Cap on the retained surfacing buffer — a device running for a week must not grow it unbounded. */
 const SURFACE_BUFFER_MAX = 100;
@@ -260,7 +261,11 @@ class SyncClientImpl implements SyncClient {
       unitOf: deps.unitOf,
       ...(deps.pushBatchSize === undefined ? {} : { pushBatchSize: deps.pushBatchSize }),
       ...(deps.pullLimit === undefined ? {} : { pullLimit: deps.pullLimit }),
-      onPullBatch: (batch) => void this.noteFirstSyncBatch(batch),
+      onPullBatch: (batch) => {
+        // Work is stamped with the server's time from here on (ports/clock.ts `workClock`).
+        workClock.anchor(batch.serverTime);
+        void this.noteFirstSyncBatch(batch);
+      },
       ...(deps.copy === undefined
         ? {}
         : {

@@ -49,6 +49,7 @@ import {
   createFetchConversations,
   createFetchCountSheetReader,
   createFetchStockElsewhere,
+  createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
   createFetchReceiptReader,
   createFetchNotaReader,
@@ -77,9 +78,9 @@ import {
   expoCameraPermission,
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
-import { useNativeVoiceRecorder } from './src/media/native-voice.js';
+import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { expoGallery } from './src/media/native-gallery.js';
-import { pickSpreadsheet } from './src/media/native-documents.js';
+import { expoChatDocuments, pickSpreadsheet } from './src/media/native-documents.js';
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
 import { eraseAppFiles, phonePhotoFiles, sha256Hex } from './src/media/files.js';
@@ -90,7 +91,7 @@ import { expoUpdatesPort } from './src/ports/updates.js';
 import { blePrinterPort } from './src/ports/bluetooth.js';
 import { expoPrintPlatform } from './src/ports/print.js';
 import { expoBackgroundTaskPlatform } from './src/ports/background-task.js';
-import { systemClock } from '@bolusi/device/ports/clock';
+import { systemClock, workClock } from '@bolusi/device/ports/clock';
 import { deviceColumnAead } from './src/ports/aead.js';
 import { quickCryptoPort } from './src/ports/crypto.js';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
@@ -436,7 +437,8 @@ function createEnrollment(
     enrollTransport: createEnrollTransport({ baseUrl }),
     keystore,
     crypto: quickCryptoPort,
-    clock: systemClock,
+    // The runtime stamps work with the server's time carried forward (ports/clock.ts).
+    clock: workClock,
     idSource: createUuidV7Generator({
       now: () => systemClock.now(),
       randomBytes: (n) => quickCryptoPort.randomBytes(n),
@@ -604,6 +606,12 @@ function createRepair(
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
     }),
+    // A handover photo held against the intake photo, before the phone leaves.
+    checkHandoverPhoto: createFetchHandoverPhotoCheck({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
     readOrder: createFetchOrderReader({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
@@ -730,9 +738,10 @@ function buildRootProps(): RootProps {
     createPushRegistration,
     // The staff chat as the signed-in person: the server keeps every conversation, this phone a
     // cache of them (sealed, and only on a phone that is one person's own) and what waits to be sent.
-    createChat: (app, userId, keepConversations) =>
+    createChat: (app, userId, keepConversations, holdMedia) =>
       createChatController({
         userId,
+        holdMedia,
         transport: createChatTransport({
           baseUrl: apiBaseUrl(),
           deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
@@ -802,6 +811,8 @@ function buildRootProps(): RootProps {
     scanPlatform: createExpoScanPlatform(),
     videoPlatform: createExpoVideoPlatform(),
     useVoiceRecorder: useNativeVoiceRecorder,
+    voiceDeck: createNativeVoiceDeck(),
+    chatDocuments: expoChatDocuments,
     cameraPermission: expoCameraPermission,
     localeStore: fileLocaleStore,
     // Synchronous, so the splash lets go on this frame even while loading keeps the JS thread busy.

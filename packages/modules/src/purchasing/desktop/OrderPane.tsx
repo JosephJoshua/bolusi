@@ -9,10 +9,10 @@ import {
   ConfirmDialog,
   IconButton,
   Menu,
+  RecordNumber,
   Section,
   StatePanel,
   Timeline,
-  RecordNumber,
 } from '@bolusi/ui-web';
 import { Ellipsis, SearchX, Send, X } from 'lucide-react';
 import { useState } from 'react';
@@ -37,7 +37,7 @@ import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
 import { OrderCostsSection, PriceDialog } from './costs.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
-import { opensBills } from '../constants.js';
+import { opensBills, sendsReturns as maySendReturns } from '../constants.js';
 import type { BillDraft } from '../bills/bill-form.js';
 import { billDraftForOrder } from '../bills/open-bill.js';
 import { BillDialog, OrderBillsSection } from './bills.js';
@@ -86,7 +86,7 @@ export function OrderPane({
   const [task, setTaskState] = useState<Task>({ kind: receiving ? 'receive' : 'none' });
   const setTask = (kind: 'none' | 'edit' | 'receive' | 'cancel'): void => setTaskState({ kind });
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
-  const sendsReturns = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
+  const sendsReturns = maySendReturns(runtime);
   const inventory = useInventoryRuntime();
   // What came in over the order, on a return to the supplier for the owner to say why.
   const returnOver = (row: OrderDetailRow): void => {
@@ -197,7 +197,8 @@ export function OrderPane({
             {more.length === 0 ? null : (
               <Menu
                 trigger={
-                  <IconButton
+                  <Button
+                    size="sm"
                     icon={Ellipsis}
                     label={tp('purchasing.action.more')}
                     disabled={runner.busy}

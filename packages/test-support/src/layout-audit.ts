@@ -669,12 +669,46 @@ interface AuditPage {
   evaluate<R, A>(fn: (arg: A) => R, arg: A): Promise<R>;
 }
 
+/**
+ * Waits until no finite CSS transition or animation is running, so colours and boxes are read at
+ * their settled values: a button turning from its disabled grey to the primary fill reads as low
+ * contrast halfway. Endless ones (a spinner, a skeleton pulse) never settle and are not waited for.
+ * Runs inside the page, so it stays self-contained.
+ */
+export async function settleAnimations(timeoutMs: number): Promise<void> {
+  const deadline = performance.now() + timeoutMs;
+  const frame = (): Promise<void> =>
+    new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  for (;;) {
+    // A frame first, so a transition started by the last change is already listed.
+    await frame();
+    const running = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.playState === 'running' &&
+          animation.effect?.getComputedTiming().endTime !== Infinity,
+      );
+    const left = deadline - performance.now();
+    if (running.length === 0 || left <= 0) return;
+    await Promise.race([
+      Promise.allSettled(running.map((animation) => animation.finished)),
+      new Promise((resolve) => setTimeout(resolve, left)),
+    ]);
+  }
+}
+
 /** Throws one readable error listing every issue on the page, for a failing test to show. */
 export async function expectCleanLayout(
   page: AuditPage,
   options: LayoutAuditOptions,
   label = '',
 ): Promise<void> {
+  await page.evaluate(settleAnimations, 2000);
   const issues = await page.evaluate(auditLayout, options);
   if (issues.length === 0) return;
   const lines = issues.map((issue) => `  ${issue.rule}: ${issue.where} (${issue.detail})`);

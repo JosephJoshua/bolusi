@@ -1385,7 +1385,7 @@ describe('Retur barang', () => {
   const giveBack = (
     h: RepairHarness,
     saleId: string,
-    lines: { itemId: string; qty: number; damaged: boolean }[],
+    lines: { itemId: string; qty: number; damaged: boolean; cause?: 'supplier' | 'store' }[],
     userId: string,
     reason = 'Salah ukuran',
   ) => h.sales('returnSale', { saleId, reason, lines }, userId) as Promise<{ amount: number }>;
@@ -1450,7 +1450,12 @@ describe('Retur barang', () => {
       h.storeOwnerId,
     );
     expect(first.amount).toBe(35_000);
-    await giveBack(h, sale.saleId, [{ itemId: softcase, qty: 1, damaged: true }], h.storeOwnerId);
+    await giveBack(
+      h,
+      sale.saleId,
+      [{ itemId: softcase, qty: 1, damaged: true, cause: 'supplier' }],
+      h.storeOwnerId,
+    );
     expect(await onHand(h, softcase)).toBe(3);
     expect(await rusakOf(h, softcase)).toBe(1);
     // Paid Rp 105.000 for what is now Rp 35.000: Rp 70.000 to give back.
@@ -1668,7 +1673,11 @@ describe('Klaim garansi', () => {
     return { categoryId, charger: itemId };
   }
   const claim = (h: RepairHarness, saleId: string, itemId: string, qty: number, userId: string) =>
-    h.sales('claimWarranty', { saleId, itemId, qty, reason: 'Tidak mengisi' }, userId);
+    h.sales(
+      'claimWarranty',
+      { saleId, itemId, qty, reason: 'Tidak mengisi', cause: 'supplier' },
+      userId,
+    );
 
   test('the counter swaps a faulty piece for the same item: stock out, Rusak in, no money', async () => {
     const h = await harness(95);

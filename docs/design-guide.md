@@ -414,6 +414,12 @@ name), whose full text is one tap away.
 one line ("Rp" and "50.000" together). Let the label beside it wrap instead
 (`repairStyles.rowText` beside `rowValue`), or give the value its own line.
 
+**Dates are picked, never typed.** A form's date is a `DayField` (phone:
+`screen-kit/screens/day-field.tsx`, PC: `screen-kit/desktop/day-field.tsx`):
+the month opens under the field, on the store's clock, with days outside the
+allowed range shown but shut. Quick choices ("Hari ini", "Kemarin") may sit
+beside it.
+
 Supported range: 360 dp wide phones and the system font up to 1.3×.
 
 ## 10. Review before showing anyone

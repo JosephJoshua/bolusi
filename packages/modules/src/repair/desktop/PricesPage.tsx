@@ -6,12 +6,15 @@ import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
+  type CellProblem,
   ChoiceList,
+  type ColumnDef,
   ConfirmDialog,
+  type Crumb,
   Dialog,
   EditableGrid,
   FilterPopover,
-  IconButton,
+  type GridColumn,
   Menu,
   PageHeader,
   SearchField,
@@ -19,10 +22,6 @@ import {
   Switch,
   Tabs,
   TextField,
-  type CellProblem,
-  type ColumnDef,
-  type Crumb,
-  type GridColumn,
 } from '@bolusi/ui-web';
 import { Camera, Check, Ellipsis, Percent, Plus, ReceiptText, Store, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -742,7 +741,8 @@ function PriceSheetPage({
               // dicek, and the part each price watches).
               <Menu
                 trigger={
-                  <IconButton
+                  <Button
+                    size="sm"
                     icon={Ellipsis}
                     label={tn('repair.action.more')}
                     data-testid={`${testId}.more`}

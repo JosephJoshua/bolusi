@@ -443,6 +443,8 @@ export const moveCashInput = z
     entryId: zUuidV7.optional(),
     /** A store cost's receipt photo; ignored for every other kind. */
     receipt: zMediaRef.nullable().default(null),
+    /** The supplier return whose shipping this store cost pays (purchasing records it beside). */
+    shippingOfReturn: zUuidV7.nullable().default(null),
   })
   .strict();
 export type MoveCashInput = z.input<typeof moveCashInput>;
@@ -488,6 +490,7 @@ export async function moveCashHandler(
       ...(input.drawer === CASH_ACCOUNT ? {} : { drawer: input.drawer }),
       category: hasCategory(kind) ? input.category : null,
       receipt: kind === 'expense' ? input.receipt : null,
+      shippingOfReturn: kind === 'expense' ? input.shippingOfReturn : null,
     },
     input.entryId,
   );

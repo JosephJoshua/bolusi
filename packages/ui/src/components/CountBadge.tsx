@@ -13,6 +13,8 @@ export interface CountBadgeProps {
   readonly selected?: boolean | undefined;
   /** What waits unseen (unread messages): the count on the brand colour, to be noticed. */
   readonly unseen?: boolean | undefined;
+  /** Unseen in a muted place: still a filled badge, in grey, so it reads as waiting but silent. */
+  readonly silent?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -20,6 +22,7 @@ export function CountBadge({
   count,
   selected = false,
   unseen = false,
+  silent = false,
   testID,
 }: CountBadgeProps): React.JSX.Element {
   return (
@@ -28,7 +31,13 @@ export function CountBadge({
       style={[
         styles.badge,
         {
-          backgroundColor: unseen ? color.primary : selected ? color.onPrimary : color.surfaceAlt,
+          backgroundColor: unseen
+            ? color.primary
+            : silent
+              ? color.textMuted
+              : selected
+                ? color.onPrimary
+                : color.surfaceAlt,
         },
       ]}
     >
@@ -36,7 +45,9 @@ export function CountBadge({
         style={[
           styles.text,
           numeric,
-          { color: unseen ? color.onPrimary : selected ? color.primary : color.textMuted },
+          {
+            color: unseen || silent ? color.onPrimary : selected ? color.primary : color.textMuted,
+          },
         ]}
       >
         {String(count)}

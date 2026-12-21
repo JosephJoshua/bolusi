@@ -4,7 +4,18 @@
 // Everything the person does lands in the outbox first and shows at once; one call at a time sends
 // what waits and brings back what changed. With no connection the outbox simply waits: `sync` is
 // asked again on the server's poke, when the connection returns, and after every action.
-import { directConversationId, type ChatChange, type ChatVersionsResponse } from '@bolusi/schemas';
+import {
+  directConversationId,
+  type ChatAttachment,
+  type ChatSentCard,
+  type ChatChange,
+  type ChatReactionEmoji,
+  type ChatSearchAsk,
+  type ChatSearchResponse,
+  type ChatVersionsResponse,
+  type ChatOverseeResponse,
+  type ChatOverseenHistoryResponse,
+} from '@bolusi/schemas';
 
 import {
   emptyChatState,
@@ -15,6 +26,8 @@ import {
   withChange,
   withHistory,
   withoutPending,
+  withoutSearches,
+  withSearch,
   withPeople,
   withRetry,
   withSyncResponse,
@@ -37,6 +50,11 @@ export interface ChatControllerDeps {
   readonly cache: ChatCache;
   readonly now: () => number;
   readonly newId: () => string;
+  /**
+   * Hold what a message is sent with until it is uploaded: the media queue uploads only what
+   * something names. Absent where nothing can be sent with a message.
+   */
+  readonly holdMedia?: (messageId: string, media: readonly ChatAttachment[]) => void;
 }
 
 export type ChatSyncOutcome = 'synced' | ChatFailure;
@@ -44,6 +62,14 @@ export type ChatSyncOutcome = 'synced' | ChatFailure;
 /** How many calls one `sync` makes at most before it yields; the next trigger carries on. */
 const SYNC_ROUNDS_MAX = 20;
 const HISTORY_PAGE = 50;
+
+/** What a message goes out with beside its words and what it carries. */
+export interface ChatSendMore {
+  /** The people the words name. */
+  readonly mentions?: readonly string[] | undefined;
+  /** It goes out as an announcement, which each reader confirms. */
+  readonly announcement?: boolean | undefined;
+}
 
 export interface ChatController {
   state(): ChatState;
@@ -62,9 +88,30 @@ export interface ChatController {
   /** Take someone out of a group; the person themselves to leave it. */
   removeMember(conversationId: string, userId: string): void;
   /** Returns the new message's id. */
-  send(conversationId: string, body: string, replyTo?: string | null): string;
+  send(
+    conversationId: string,
+    body: string,
+    replyTo?: string | null,
+    media?: readonly ChatAttachment[],
+    /** A record sent as a card, alone in the message with the words or none. */
+    card?: ChatSentCard | null,
+    /** The people the words name, and whether it goes out as an announcement. */
+    more?: ChatSendMore,
+  ): string;
   edit(messageId: string, body: string): void;
   remove(messageId: string): void;
+  /** "Sudah dibaca" on an announcement. */
+  ack(messageId: string): void;
+  /** Makes a message a task for someone, or changes whose it is and the day it is due. */
+  setTask(messageId: string, assigneeId: string, dueDay: string | null): void;
+  /** "Selesai" on a task, or taking that back. */
+  doneTask(messageId: string, done: boolean): void;
+  /** The message stops being a task. */
+  removeTask(messageId: string): void;
+  /** The person's one reaction to a message; null takes it back. */
+  react(messageId: string, emoji: ChatReactionEmoji | null): void;
+  /** No notice of new messages here, and none counted on the chat place; the person's own choice. */
+  mute(conversationId: string, muted: boolean): void;
   /** The person has the conversation open and has seen everything in it. */
   markRead(conversationId: string): void;
   /** Send a refused message again as it was. */
@@ -75,6 +122,21 @@ export interface ChatController {
   loadOlder(conversationId: string): Promise<'loaded' | 'none' | ChatFailure>;
   /** An edited message's earlier texts, read live. */
   versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
+  /** Search the server's whole history, read live: the device holds only the newest messages. */
+  search(request: ChatSearchAsk): Promise<ChatAnswer<ChatSearchResponse>>;
+  /** The person opened a find of these words: kept among their recent searches. */
+  rememberSearch(text: string): void;
+  forgetSearches(): void;
+  /**
+   * Every conversation the person may look over as an owner, read live and never kept on the
+   * device; `refused` for anyone who may not.
+   */
+  oversee(): Promise<ChatAnswer<ChatOverseeResponse>>;
+  /** A page of one of them before `before`, deleted messages with what they said. */
+  overseeHistory(
+    conversationId: string,
+    before: number,
+  ): Promise<ChatAnswer<ChatOverseenHistoryResponse>>;
 }
 
 export function createChatController(deps: ChatControllerDeps): ChatController {
@@ -178,15 +240,20 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     removeMember(conversationId, userId) {
       act((changeId) => ({ changeId, type: 'members.remove', conversationId, userId }));
     },
-    send(conversationId, body, replyTo = null) {
+    send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = deps.newId();
+      if (media.length > 0) deps.holdMedia?.(messageId, media);
       act((changeId) => ({
         changeId,
         type: 'message.send',
         messageId,
         conversationId,
         body,
+        media: [...media],
+        card,
         replyTo,
+        mentions: [...(more.mentions ?? [])],
+        announcement: more.announcement ?? false,
         sentAt: deps.now(),
       }));
       return messageId;
@@ -196,6 +263,24 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     remove(messageId) {
       act((changeId) => ({ changeId, type: 'message.delete', messageId }));
+    },
+    ack(messageId) {
+      act((changeId) => ({ changeId, type: 'message.ack', messageId }));
+    },
+    setTask(messageId, assigneeId, dueDay) {
+      act((changeId) => ({ changeId, type: 'task.set', messageId, assigneeId, dueDay }));
+    },
+    doneTask(messageId, done) {
+      act((changeId) => ({ changeId, type: 'task.done', messageId, done }));
+    },
+    removeTask(messageId) {
+      act((changeId) => ({ changeId, type: 'task.remove', messageId }));
+    },
+    mute(conversationId, muted) {
+      act((changeId) => ({ changeId, type: 'mute', conversationId, muted }));
+    },
+    react(messageId, emoji) {
+      act((changeId) => ({ changeId, type: 'message.react', messageId, emoji }));
     },
     markRead(conversationId) {
       const conversation = state.conversations.get(conversationId);
@@ -231,5 +316,15 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       return 'loaded';
     },
     versions: (messageId) => deps.transport.versions(messageId),
+    search: (request) => deps.transport.search(request),
+    oversee: () => deps.transport.oversee(),
+    overseeHistory: (conversationId, before) =>
+      deps.transport.overseeHistory(conversationId, before, HISTORY_PAGE),
+    rememberSearch(text) {
+      set(withSearch(state, text));
+    },
+    forgetSearches() {
+      set(withoutSearches(state));
+    },
   };
 }

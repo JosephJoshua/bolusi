@@ -12,10 +12,10 @@ import {
   FactGrid,
   IconButton,
   Menu,
+  RecordNumber,
   Section,
   StatePanel,
   Timeline,
-  RecordNumber,
 } from '@bolusi/ui-web';
 import { Ellipsis, SearchX, X } from 'lucide-react';
 import { useState } from 'react';
@@ -164,7 +164,8 @@ export function TransferPane({
             {more.length === 0 ? null : (
               <Menu
                 trigger={
-                  <IconButton
+                  <Button
+                    size="sm"
                     icon={Ellipsis}
                     label={ti('inventory.transfer.action.more')}
                     disabled={runner.busy}

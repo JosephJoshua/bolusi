@@ -253,13 +253,27 @@ export function demoReturns(options: DemoReturnsOptions) {
         return Promise.resolve({ creditId: credit.id });
       },
     },
-    /** One return still with the supplier, and one the supplier refused, for the preview. */
+    /** The supplier a return went to; null when there is no such return. */
+    supplierOf: (returnId: string): string | null =>
+      returns.find((ret) => ret.id === returnId)?.supplierId ?? null,
+    /**
+     * One return still with the supplier, one the supplier refused, and one sent over two weeks ago
+     * with no answer yet (whose id comes back), for the preview.
+     */
     seed: async (
       parts: readonly { readonly id: string }[],
       supplierIds: readonly [string, string],
       daysAgo: (days: number) => number,
-    ): Promise<void> => {
-      if (parts.length < 3) return;
+    ): Promise<string | null> => {
+      if (parts.length < 3) return null;
+      const waiting = await send(
+        {
+          supplierId: supplierIds[1],
+          reason: 'Klaim garansi',
+          lines: [{ itemId: parts[3 % parts.length]!.id, qty: 2, place: 'rusak' }],
+        },
+        daysAgo(16),
+      );
       await send(
         {
           supplierId: supplierIds[1],
@@ -270,7 +284,7 @@ export function demoReturns(options: DemoReturnsOptions) {
       );
       settle(
         {
-          returnId: returns[0]!.id,
+          returnId: returns[1]!.id,
           outcome: 'refused',
           note: 'Kerusakan karena pemasangan',
           lines: [{ itemId: parts[2]!.id, qty: 1 }],
@@ -297,6 +311,7 @@ export function demoReturns(options: DemoReturnsOptions) {
         },
         daysAgo(1),
       );
+      return waiting.returnId;
     },
   };
 }

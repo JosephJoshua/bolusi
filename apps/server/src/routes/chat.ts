@@ -5,10 +5,14 @@ import { Hono } from 'hono';
 
 import {
   zChatHistoryQuery,
+  type ChatOverseeResponse,
+  type ChatOverseenHistoryResponse,
+  zChatSearchRequest,
   zChatSyncRequest,
   zUuid,
   type ChatHistoryResponse,
   type ChatPeopleResponse,
+  type ChatSearchResponse,
   type ChatSyncResponse,
   type ChatVersionsResponse,
 } from '@bolusi/schemas';
@@ -18,14 +22,19 @@ import {
   chatHistory,
   chatPeople,
   chatVersions,
+  overseeChats,
+  overseeHistory,
+  searchChat,
   syncChat,
   type ChatActor,
+  type ChatSent,
 } from '../chat/service.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { zJson } from '../middleware/validator-hook.js';
+import { sendChatMessage } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
 import { createWithTenant } from '../tenant.js';
 
@@ -49,10 +58,13 @@ export function createChatRouter(deps: ServerDeps) {
       withIdentityErrors(c, async () => {
         const request = c.req.valid('json');
         let tenantId = '';
+        let sent: ChatSent[] = [];
         const body: ChatSyncResponse = await withTenant(c, async (db) => {
           const actor = await actorOf(c, db);
           tenantId = actor.tenantId;
-          return syncChat(db, actor, request, deps.now());
+          // Fresh on every run of this transaction, so only what was committed is told.
+          sent = [];
+          return syncChat(db, actor, request, deps.now(), (one) => sent.push(one));
         });
         // After the commit: the other people's devices come and fetch what was written. A read
         // mark alone wakes nobody; its ticks arrive with the next thing that does.
@@ -64,6 +76,21 @@ export function createChatRouter(deps: ServerDeps) {
         ) {
           announceChange(deps, [{ tenantId, storeId: null }]);
         }
+        // The people a new message is for are told on their phones, without a word of it.
+        for (const one of sent) {
+          deps.deliveryDispatcher.dispatch(() =>
+            sendChatMessage(deps.pushDelivery, { tenantId, ...one }),
+          );
+        }
+        return c.json(body);
+      }),
+    )
+    .post('/search', zJson(zChatSearchRequest), (c) =>
+      withIdentityErrors(c, async () => {
+        const request = c.req.valid('json');
+        const body: ChatSearchResponse = await withTenant(c, async (db) =>
+          searchChat(db, await actorOf(c, db), request, deps.now()),
+        );
         return c.json(body);
       }),
     )
@@ -86,6 +113,27 @@ export function createChatRouter(deps: ServerDeps) {
         );
         if (page === null) throw new ApiError('NOT_FOUND');
         const body: ChatHistoryResponse = page;
+        return c.json(body);
+      }),
+    )
+    .get('/all', (c) =>
+      withIdentityErrors(c, async () => {
+        const list = await withTenant(c, async (db) => overseeChats(db, await actorOf(c, db)));
+        if (list === null) throw new ApiError('PERMISSION_DENIED');
+        const body: ChatOverseeResponse = list;
+        return c.json(body);
+      }),
+    )
+    .get('/all/:id/messages', (c) =>
+      withIdentityErrors(c, async () => {
+        const id = zUuid.safeParse(c.req.param('id'));
+        const query = zChatHistoryQuery.safeParse(c.req.query());
+        if (!id.success || !query.success) throw new ApiError('VALIDATION_FAILED');
+        const page = await withTenant(c, async (db) =>
+          overseeHistory(db, await actorOf(c, db), id.data, query.data.before, query.data.limit),
+        );
+        if (page === null) throw new ApiError('NOT_FOUND');
+        const body: ChatOverseenHistoryResponse = page;
         return c.json(body);
       }),
     )
