@@ -628,6 +628,22 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       (ctx) => `/v1/users/${ctx.tenantBUserId}/unsynced-devices`,
     ),
   },
+  // "Riwayat perubahan" (routes/audit.ts).
+  'GET /v1/audit': {
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/audit',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: `/v1/audit?storeIds=${ctx.tenantAStore2Id}`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/audit'),
+  },
   // Work of staff who left (routes/held-work.ts).
   'GET /v1/held-work': {
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

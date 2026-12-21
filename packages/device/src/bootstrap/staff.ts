@@ -10,7 +10,13 @@ import {
   type StaffDraft,
   type UnsyncedDevice,
 } from '@bolusi/core';
-import type { HeldWorkDecided, HeldWorkGroup, StoreKind } from '@bolusi/schemas';
+import type {
+  AuditPage,
+  AuditQuery,
+  HeldWorkDecided,
+  HeldWorkGroup,
+  StoreKind,
+} from '@bolusi/schemas';
 
 /** What "Karyawan" needs from the composition root: reads and server-backed changes. */
 export interface StaffControls {
@@ -45,6 +51,8 @@ export interface StaffControls {
   readonly heldWork: HeldWorkControls;
   /** Someone's sign-in for the web app: read it, give one, or take it away. */
   readonly webLogin: WebLoginControls;
+  /** "Riwayat perubahan": one page of who changed what and when, read live from the server. */
+  readonly auditLog: (query: AuditQuery) => Promise<AuditPage>;
 }
 
 /** "Akses web" (owner decision 2026-12-13): a Manajer's or bookkeeper's sign-in for the web app. */
@@ -150,6 +158,7 @@ export function createStaffControls(deps: StaffControlsDeps): StaffControls {
       clear: async (userId) =>
         deps.port.clearWebLogin({ actingUserId: context().actingUserId, userId }),
     },
+    auditLog: async (query) => deps.port.auditLog({ actingUserId: context().actingUserId, query }),
     heldWork: {
       list: async () => deps.port.heldWork({ actingUserId: context().actingUserId }),
       // Taken-in changes arrive by sync like any other; the server pokes the store's devices.

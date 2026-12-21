@@ -447,6 +447,15 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setBonLimit,
     read: P.read,
     entityType: SALES_CUSTOMER_ENTITY,
+    audit: {
+      fields: [
+        {
+          field: 'bonLimit',
+          after: 'bonLimit',
+          before: { previous: [SALES_OP.customerBonLimitSet] },
+        },
+      ],
+    },
   },
   [SALES_OP.openingBonRecorded]: {
     schemaVersion: 1,
@@ -481,6 +490,16 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setPrices,
     read: P.read,
     entityType: SALES_PRICES_ENTITY,
+    audit: {
+      fields: [
+        {
+          field: 'sellPrice',
+          after: 'price',
+          before: { previous: [SALES_OP.pricesSet] },
+          list: { key: 'prices', by: 'categoryId', names: SALES_PRICE_CATEGORIES_ENTITY },
+        },
+      ],
+    },
   },
   [SALES_OP.storePricesSet]: {
     schemaVersion: 1,

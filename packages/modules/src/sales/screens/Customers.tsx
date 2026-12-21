@@ -4,6 +4,7 @@
  * category and bon limit they buy at, which an owner or Manajer changes there. The rules are shared
  * with the PC (customer-page.tsx).
  */
+import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import {
   formatDayInText,
   formatMoney,
@@ -936,6 +937,7 @@ function CustomerBody({
           </Rows>
         </Section>
       ) : null}
+      <HistoryRow record={{ id: row.id, name: row.name }} testID={`${testID}.history`} />
     </View>
   );
 }

@@ -15,6 +15,7 @@ import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import { deviceList } from '@bolusi/device/models/devices/model';
 import type { HeldWorkControls, StaffControls } from '@bolusi/device/bootstrap/staff';
 import { createDemoHeldWork, createDemoStores } from '@bolusi/device/models/staff/demo';
+import { createDemoAuditLog } from '@bolusi/device/models/staff/audit-demo';
 import { demoBusy, demoRepairRuntime, type DemoRepairRole } from '@bolusi/modules/repair/demo';
 import type { RepairRuntime } from '@bolusi/modules/repair/desktop';
 
@@ -256,6 +257,9 @@ let demoStores: ReturnType<typeof createDemoStores> | undefined;
 const webLogins = new Map<string, string>();
 
 /** Staff controls for the demo's owners; others manage no one. Changes last until reload. */
+/** The demo's "Riwayat perubahan", read relative to when the page opened. */
+let demoAudit: StaffControls['auditLog'] | undefined;
+
 export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
   if (person.role !== 'owner' && person.role !== 'storeOwner') return undefined;
   const server = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 400));
@@ -317,6 +321,7 @@ export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
         { id: 'd-pc', name: 'Komputer Kasir', lastContactAt: Date.now() - 3 * HOUR },
       ]),
     heldWork: (demoHeld ??= createDemoHeldWork(Date.now(), server)),
+    auditLog: (demoAudit ??= createDemoAuditLog(Date.now(), server)),
     webLogin: {
       read: async (userId) => {
         await server();

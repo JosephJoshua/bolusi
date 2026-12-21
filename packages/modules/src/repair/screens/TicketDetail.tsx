@@ -63,7 +63,12 @@ import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import { PastRepairs } from './PastRepairs.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
-import { rejectedCount, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
+import {
+  rejectedCount,
+  useRecordHistory,
+  type DiscardGuard,
+  type StepBack,
+} from '../../screen-kit/index.js';
 
 import { tn, type RepairKey } from '../i18n.js';
 import {
@@ -224,6 +229,7 @@ export function TicketDetail({
   onRegisterDiscardGuard,
   testID = 'repair.ticket',
 }: TicketDetailProps): React.JSX.Element {
+  const openHistory = useRecordHistory();
   const stackedRows = useStackedRows();
   const {
     runtime,
@@ -932,6 +938,17 @@ export function TicketDetail({
             },
           ]
         : []),
+      // Who changed this servisan and when, for an owner; never the bar's lead move.
+      ...(openHistory === null
+        ? []
+        : [
+            {
+              key: 'history',
+              label: t('auth.audit.title'),
+              onPress: () => openHistory({ id: row.id, name: row.ticketNumber }),
+              correction: true as const,
+            },
+          ]),
     ];
   }
 
