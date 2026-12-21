@@ -26,6 +26,7 @@ import { deviceCode, deviceCounter } from '../shared/device-code.js';
 import { DAY_MS, LINK_ORDER_DAYS, QUOTE_NUMBER_PREFIX } from './constants.js';
 import type { QuoteOrderedPayload } from './operations.js';
 import { loadPrices, sellPrice } from './pricing.js';
+import { quoteStatus } from './machine.js';
 import { customerCategoryAt } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -208,20 +209,28 @@ async function pageQuotes(
     const cancelledAt = head.cancelledAt === null ? null : Number(head.cancelledAt);
     const validUntil = Number(head.validUntil);
     const fromLink = head.origin === 'link';
-    let step: OrderQuoteStep;
-    if (sold !== undefined) {
-      if (sold < since) continue;
-      step = 'done';
-    } else if (cancelledAt !== null) {
-      if (cancelledAt < since) continue;
-      step = 'cancelled';
-    } else if (now > validUntil) {
-      step = 'cancelled';
-    } else if (fromLink) {
-      step = 'sent';
-    } else {
-      step = head.agreedAt === null ? 'needsYou' : 'agreed';
-    }
+    const status = quoteStatus(
+      {
+        validUntil,
+        agreedAt: head.agreedAt === null ? null : Number(head.agreedAt),
+        cancelledAt,
+        saleNumber: sold === undefined ? null : head.id,
+      },
+      now,
+    );
+    // A sale or a cancel the buyer saw before this visit is not shown again.
+    if (status === 'sold' && sold !== undefined && sold < since) continue;
+    if (status === 'cancelled' && cancelledAt !== null && cancelledAt < since) continue;
+    const step: OrderQuoteStep =
+      status === 'sold'
+        ? 'done'
+        : status === 'cancelled' || status === 'expired'
+          ? 'cancelled'
+          : fromLink
+            ? 'sent'
+            : status === 'agreed'
+              ? 'agreed'
+              : 'needsYou';
     out.push({
       id: head.id,
       number: head.quoteNumber,
