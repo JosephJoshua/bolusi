@@ -242,6 +242,7 @@ describe('the counters are DERIVED — no stored count column exists to read (01
       'lastSyncError',
       'pushHalted',
       'readSet',
+      'resendRefusedAfter',
       'syncDisabled',
       'syncDisabledReason',
       'tokenRejectedCount',
