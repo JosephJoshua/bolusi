@@ -64,6 +64,37 @@ export interface ConflictDeclaration {
 }
 
 /**
+ * What an op of this type changed, for Riwayat perubahan: each value it sets with the value it
+ * replaced, so an owner reads a price, a fee or a stock figure before and after. The server reads
+ * this when it builds the log; it never folds.
+ */
+export interface OperationAudit {
+  readonly fields: readonly OperationAuditField[];
+}
+
+export interface OperationAuditField {
+  /** The value's name in the log's words (`auth.audit.field.<field>`). */
+  readonly field: string;
+  /** The payload key holding the new value; within each entry of `list` when one is given. */
+  readonly after: string;
+  /**
+   * Where the replaced value is: another key of the same payload (the drawer's expected cash beside
+   * the count), or the same key in the latest earlier op of these types on the same record.
+   */
+  readonly before: { readonly key: string } | { readonly previous: readonly string[] };
+  /**
+   * A payload holding several values (prices by category): the list's key, the key naming each
+   * entry, and the kind of record that key names, so each change reads with its name.
+   */
+  readonly list?: { readonly key: string; readonly by: string; readonly names: string };
+  /**
+   * A value for one part of the record (a quote line), named by this payload key: earlier ops count
+   * only where they name the same part, at their top level or inside one of `lists`.
+   */
+  readonly match?: { readonly key: string; readonly lists?: readonly string[] };
+}
+
+/**
  * The envelope scope an op type is recorded in (05 §2.1: `storeId` null = tenant-scoped).
  *
  * Declared on the TYPE for the same reason `schemaVersion` is (see below): it is a property of the
@@ -139,6 +170,8 @@ export interface OperationDeclaration<DB> {
   readonly concerns?: OperationConcerns;
   /** Optional collision declaration (01 §8.1). Absent ⇒ this type never produces a Conflict. */
   readonly conflict?: ConflictDeclaration;
+  /** The values it sets, before and after, for Riwayat perubahan. Absent: none worth showing. */
+  readonly audit?: OperationAudit;
   /** Envelope scope (01 §6; 05 §2.1). Default `'store'`. */
   readonly scope?: OperationScope;
   /**

@@ -20,5 +20,6 @@ export * from './reports.js';
 export * from './stock-elsewhere.js';
 export * from './store-day.js';
 export * from './held-work.js';
+export * from './audit.js';
 export * from './chat.js';
 export * from './chat-machine.js';

@@ -39,6 +39,7 @@ import { PermissionDeniedError } from '../identity/denial-audit.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { zJson } from '../middleware/validator-hook.js';
+import { opDetails, payloadOfOp, type OpDetails } from '../oplog/op-details.js';
 import { judgeHeldOps } from '../oplog/pipeline.js';
 import { announceChange, scopesOfOps } from '../realtime/announce.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
@@ -123,96 +124,14 @@ async function claimGroup(
   return rows.map(heldRow).sort((a, b) => a.seq - b.seq);
 }
 
-type HeldDetails = Pick<HeldChange, 'subject' | 'part' | 'amount' | 'kind'>;
-
-function payloadOf(op: unknown): Record<string, unknown> {
-  const parsed: unknown = typeof op === 'string' ? JSON.parse(op) : op;
-  const payload =
-    parsed !== null && typeof parsed === 'object'
-      ? (parsed as { readonly payload?: unknown }).payload
-      : undefined;
-  return payload !== null && typeof payload === 'object'
-    ? (payload as Record<string, unknown>)
-    : {};
-}
-
-function labelIn(value: unknown): string | null {
-  if (value === null || typeof value !== 'object') return null;
-  const label = (value as { readonly label?: unknown }).label;
-  return typeof label === 'string' ? label : null;
-}
-
-/**
- * What each held change is about, read from its own payload the way every module writes it: the
- * servisan number a money or stock line carries as its label, the part and how many, the amount.
- * A servisan change without one takes the number its servisan was opened with, here or earlier.
- */
-async function heldDetails(
-  db: TenantDb,
-  rows: readonly HeldRow[],
-): Promise<ReadonlyMap<string, HeldDetails>> {
-  const payloads = new Map(rows.map((row) => [row.id, payloadOf(row.op)] as const));
-  const numberOf = new Map<string, string>();
-  for (const row of rows) {
-    const ticketNumber = payloads.get(row.id)!['ticketNumber'];
-    if (row.entityType === 'repair_ticket' && typeof ticketNumber === 'string') {
-      numberOf.set(row.entityId, ticketNumber);
-    }
-  }
-  const unnumbered = [
-    ...new Set(
-      rows
-        .filter((row) => row.entityType === 'repair_ticket' && !numberOf.has(row.entityId))
-        .map((row) => row.entityId),
-    ),
-  ];
-  if (unnumbered.length > 0) {
-    for (const ticket of await db
-      .selectFrom('repairTickets')
-      .select(['id', 'ticketNumber'])
-      .where('id', 'in', unnumbered)
-      .execute()) {
-      numberOf.set(ticket.id, ticket.ticketNumber);
-    }
-  }
-  const itemIds = [
-    ...new Set(
-      [...payloads.values()].flatMap((payload) =>
-        typeof payload['itemId'] === 'string' ? [payload['itemId']] : [],
-      ),
-    ),
-  ];
-  const itemNames = new Map(
-    itemIds.length === 0
-      ? []
-      : (
-          await db
-            .selectFrom('inventoryItems')
-            .select(['id', 'name'])
-            .where('id', 'in', itemIds)
-            .execute()
-        ).map((item) => [item.id, item.name] as const),
-  );
-  const out = new Map<string, HeldDetails>();
-  for (const row of rows) {
-    const payload = payloads.get(row.id)!;
-    const itemName =
-      typeof payload['itemId'] === 'string' ? itemNames.get(payload['itemId']) : undefined;
-    const qty = payload['qty'];
-    out.set(row.id, {
-      subject:
-        labelIn(payload['document']) ??
-        labelIn(payload['use']) ??
-        (row.entityType === 'repair_ticket' ? (numberOf.get(row.entityId) ?? null) : null),
-      part:
-        itemName !== undefined && Number.isInteger(qty)
-          ? { name: itemName, qty: qty as number }
-          : null,
-      amount: Number.isInteger(payload['amount']) ? (payload['amount'] as number) : null,
-      kind: typeof payload['kind'] === 'string' ? payload['kind'] : null,
-    });
-  }
-  return out;
+/** What the owner needs to judge a held change; the note is theirs to read in the servisan. */
+function heldDetails({
+  subject,
+  part,
+  amount,
+  kind,
+}: OpDetails): Pick<HeldChange, 'subject' | 'part' | 'amount' | 'kind'> {
+  return { subject, part, amount, kind };
 }
 
 export function createHeldWorkRouter(deps: ServerDeps) {
@@ -262,7 +181,10 @@ export function createHeldWorkRouter(deps: ServerDeps) {
               .executeTakeFirstOrThrow();
             const departures = await departuresOf(db, first.userId, first.storeId);
             const ending = departureEnding(departures, first.opAt);
-            const details = await heldDetails(db, held);
+            const details = await opDetails(
+              db,
+              held.map((row) => ({ ...row, payload: payloadOfOp(row.op) })),
+            );
             out.push({
               deviceId: first.deviceId,
               deviceName: device.name,
@@ -279,7 +201,7 @@ export function createHeldWorkRouter(deps: ServerDeps) {
                 entityType: row.entityType,
                 entityId: row.entityId,
                 at: row.opAt,
-                ...details.get(row.id),
+                ...heldDetails(details.get(row.id)!),
               })),
             });
           }

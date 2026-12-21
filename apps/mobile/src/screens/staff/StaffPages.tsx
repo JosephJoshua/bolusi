@@ -33,6 +33,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useLatestCallback } from '../../hooks/useLatestCallback.js';
 import { PinPerson } from '../pin/PinEntry.js';
+import { HistoryRow } from '@bolusi/modules/audit/screens';
 
 import {
   deactivateMessage,
@@ -285,6 +286,7 @@ export function PersonForm({
                 </Rows>
               </View>
             )}
+            <HistoryRow record={{ id: editing.id, name: editing.name }} testID="staff-history" />
             {/* Destructive, so set apart at the end and confirmed (design guide §2). */}
             <View style={[styles.edge, styles.danger]}>
               <TextButton

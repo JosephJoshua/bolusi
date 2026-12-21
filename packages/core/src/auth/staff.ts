@@ -10,7 +10,14 @@
  * Platform-free so the phone and the counter PC offer the same choices. The server enforces the same
  * rules again (apps/server routes/users.ts): these only decide what to offer.
  */
-import type { HeldWorkDecided, HeldWorkDecision, HeldWorkGroup, StoreKind } from '@bolusi/schemas';
+import type {
+  AuditPage,
+  AuditQuery,
+  HeldWorkDecided,
+  HeldWorkDecision,
+  HeldWorkGroup,
+  StoreKind,
+} from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 
 import { parseLimitAmounts, type LimitAmounts } from '../authz/limits.js';
@@ -602,6 +609,11 @@ export interface StaffAdminPort {
   decideHeldWork(
     input: { readonly actingUserId: string } & HeldWorkDecision,
   ): Promise<HeldWorkDecided>;
+  /** One page of "Riwayat perubahan": who changed what and when, read live from the server. */
+  auditLog(input: {
+    readonly actingUserId: string;
+    readonly query: AuditQuery;
+  }): Promise<AuditPage>;
 }
 
 /** A store device that may still hold someone's unsent work (`unsyncedDevices`). */
