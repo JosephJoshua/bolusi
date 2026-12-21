@@ -18,7 +18,6 @@ import {
   SegmentedControl,
   space,
   Text,
-  TextButton,
   touch,
   type,
 } from '@bolusi/ui';
@@ -30,6 +29,7 @@ import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from '../../opname/queries.js';
 import {
+  countedByText,
   SHEET_FILTERS,
   countBlocked,
   lineByCode,
@@ -227,19 +227,17 @@ export function CountList({
                   testID: `${testID}.scan`,
                 }
           }
+          photo={
+            onScan === undefined || !editable
+              ? undefined
+              : {
+                  label: ti('inventory.opname.scan.action'),
+                  onPress: onScan,
+                  testID: `${testID}.fromPhoto`,
+                }
+          }
           testID={`${testID}.search`}
         />
-        {onScan === undefined || !editable ? null : (
-          <View style={styles.fromPhoto}>
-            <TextButton
-              label={ti('inventory.opname.scan.action')}
-              icon="camera"
-              edge="start"
-              onPress={onScan}
-              testID={`${testID}.fromPhoto`}
-            />
-          </View>
-        )}
       </View>
       <View style={styles.filters}>
         <SegmentedControl<SheetFilter>
@@ -284,9 +282,7 @@ const CountRow = memo(function CountRow({
   testID,
 }: CountRowProps): React.JSX.Element {
   const who =
-    line.countedByName === null || line.recount
-      ? null
-      : ti('inventory.opname.sheet.countedBy', { name: line.countedByName });
+    line.countedByName === null || line.recount ? null : countedByText(line.countedByName);
   const rusak =
     line.countedRusak === null
       ? null
@@ -342,7 +338,6 @@ const CountRow = memo(function CountRow({
 
 const styles = StyleSheet.create({
   search: { marginBottom: space.sm },
-  fromPhoto: { alignSelf: 'flex-start', marginTop: space.xs },
   filters: { marginBottom: space.xs },
   group: {
     ...type.caption,

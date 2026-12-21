@@ -1,7 +1,7 @@
 // The PC's approval pieces: the requests on a record (a servisan's pane), and the dialog that
 // answers one (approve or reject, with a note) or takes it back. What a request is about reads in
 // its own module's words, handed in as an `ApprovalDescription`.
-import { formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDayTime, formatMoney, t } from '@bolusi/i18n';
 import { Button, Chip, ConfirmDialog, Dialog, Section, TextField } from '@bolusi/ui-web';
 import { CircleCheck, CircleX, Clock, Undo2, type LucideIcon } from 'lucide-react';
 
@@ -214,7 +214,7 @@ export function ApprovalDialog({
           <p className="text-small text-text-muted">
             {ta('approvals.step.askedBy', {
               name: request.requestedByName ?? '–',
-              time: askedAt ?? formatDateTime(request.requestedAt),
+              time: askedAt ?? formatDayTime(request.requestedAt),
             })}
           </p>
         </div>

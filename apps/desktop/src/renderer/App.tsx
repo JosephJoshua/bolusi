@@ -2,7 +2,13 @@
 // then the counter. Which one is a pure function of the core's state (the phone's `resolveZone`), so
 // a lock or a blocked PC can never leave someone's work on screen.
 import {
+  createSilentVoiceDeck,
   SignInAgainContext,
+  voicePlaybackOf,
+  type StaffChatFiles,
+  type StaffChatKeptVoice,
+  type StaffChatVoices,
+  type VoiceClip,
   type StoreVisits,
   type VisitOutcome,
   type VisitStore,
@@ -39,7 +45,11 @@ import type {
   MonthOutcome,
   TranscribeOutcome,
 } from '@bolusi/device/bootstrap/ai-transport';
-import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
+import {
+  createDemoAssistantControls,
+  createDemoVoiceRecorder,
+} from '@bolusi/device/models/assistant/demo';
+import { createDemoChatController, demoChatState } from '@bolusi/device/models/chat/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
@@ -60,7 +70,7 @@ import {
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
 import { dataArriving } from '@bolusi/device/models/sync-status/model';
-import { setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
+import { createDomVoiceDeck, setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
 import { CircleAlert, Lock, LogOut, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -72,6 +82,7 @@ import {
   type SignOutOutcome,
 } from '../core/api.js';
 import type { Client } from '../main/rpc.js';
+import { useBrowserAlerts, usePushOpened } from './browser-push.js';
 
 import { EnrolScreen } from './auth/EnrolScreen.js';
 import { RequestWaitingScreen } from './auth/RequestWaitingScreen.js';
@@ -87,6 +98,8 @@ import { useDecisionPrompt, type ApprovalPinPort, type ConfirmingOwner } from '.
 import { createCoreRepairRuntime } from './core-runtime.js';
 import { printersBridge } from './print.js';
 import type { SettingsAccess } from './settings/access.js';
+import { createWindowChat } from './chat/controller.js';
+import { createWindowChatFiles } from './chat/files.js';
 import { Counter } from './Counter.js';
 import {
   DEMO_PEOPLE,
@@ -102,6 +115,42 @@ import {
 import { SyncStatusButton } from './SyncStatus.js';
 import { useReportBusy } from './updates.js';
 import { useCore } from './use-core.js';
+
+/** The window's one player for voice notes. */
+const WINDOW_VOICE_PLAYBACK = voicePlaybackOf(createDomVoiceDeck());
+
+/** The demo's documents: a made-up PDF chosen at once, and a save that writes nothing. */
+const DEMO_CHAT_FILES: StaffChatFiles = {
+  pick: () =>
+    Promise.resolve({
+      kind: 'file',
+      mediaId: '01920000-0000-7000-8000-c00000000001',
+      sha256: 'c'.repeat(64),
+      mime: 'application/pdf',
+      sizeBytes: 1_300_000,
+      name: 'Nota supplier 14 Desember.pdf',
+    }),
+  open: () => Promise.resolve('saved'),
+};
+
+let demoVoices = 0;
+const demoVoiceId = (): string => {
+  demoVoices += 1;
+  return `01920000-0000-7000-8000-b${demoVoices.toString(16).padStart(11, '0')}`;
+};
+
+/** The demo's voice notes: a made-up voice, kept nowhere, played without sound. */
+const DEMO_CHAT_VOICES: Omit<StaffChatVoices, 'load'> = {
+  recorder: createDemoVoiceRecorder(),
+  keep: () =>
+    Promise.resolve({
+      mediaId: demoVoiceId(),
+      sha256: 'd'.repeat(64),
+      mime: 'audio/webm',
+      sizeBytes: 14_000,
+    }),
+  usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000)),
+};
 
 /** How often typing and clicking count as "still here" for the idle lock. */
 const ACTIVITY_EVERY_MS = 5_000;
@@ -134,6 +183,7 @@ function Gate({ dialogs }: { readonly dialogs: CaptureDialogs }): React.JSX.Elem
   if (core.mode === 'connecting') return <BootScreen failed={false} />;
   if (core.mode === 'unavailable') return <BootScreen failed />;
   if (core.mode === 'otherTab') return <OtherTabScreen />;
+  if (core.mode === 'noStorage') return <NoStorageScreen />;
   const { state } = core;
   if (state === null || state.phase === 'booting') return <BootScreen failed={false} />;
   if (state.phase === 'failed') return <BootScreen failed />;
@@ -156,6 +206,20 @@ function BootScreen({ failed }: { readonly failed: boolean }): React.JSX.Element
           <p className="text-body text-text-muted">{t('auth.pc.opening')}</p>
         </div>
       )}
+    </AuthLayout>
+  );
+}
+
+/** A browser that keeps no private storage cannot hold the web app's data. */
+function NoStorageScreen(): React.JSX.Element {
+  return (
+    <AuthLayout testId="boot.noStorage">
+      <StatePanel
+        icon={CircleAlert}
+        tone="danger"
+        title={t('auth.pc.noStorage')}
+        hint={t('auth.pc.noStorageHint')}
+      />
     </AuthLayout>
   );
 }
@@ -470,9 +534,37 @@ function LiveCounter({
     [client, grants, userId, storeName, capture, state.statusSite],
   );
 
-  const settings = useSettingsAccess(client, state, session, userId, approval, (about) =>
+  const baseSettings = useSettingsAccess(client, state, session, userId, approval, (about) =>
     askDecision.current(about),
   );
+  // A browser's notifications: switched in Pengaturan, offered on Perlu dicek; none on a PC.
+  const browserAlerts = useBrowserAlerts(client, userId, state.deviceInfo?.deviceId ?? null);
+  const settings = useMemo(
+    () => (browserAlerts === undefined ? baseSettings : { ...baseSettings, browserAlerts }),
+    [baseSettings, browserAlerts],
+  );
+  // The place a clicked notification is about, opened once the person is signed in.
+  const [pushOpened, donePushOpened] = usePushOpened();
+  // The person's staff chat: held by this window while they are signed in, fetched through the
+  // core, and asked again after every sync cycle (the server's poke starts one).
+  const chat = useMemo(() => createWindowChat(client, userId), [client, userId]);
+  // Voice notes: the core keeps a recording as this person; the window's one player plays them.
+  const chatVoices = useMemo(
+    () => ({
+      keep: (clip: VoiceClip) =>
+        client.call<StaffChatKeptVoice | null>('chat.keepVoice', userId, clip),
+      usePlayback: WINDOW_VOICE_PLAYBACK,
+    }),
+    [client, userId],
+  );
+  const chatFiles = useMemo(() => createWindowChatFiles(client, userId), [client, userId]);
+  useEffect(() => {
+    void chat.start();
+  }, [chat]);
+  const lastSyncAt = state.sync?.state.lastSuccessfulSyncAt ?? null;
+  useEffect(() => {
+    if (lastSyncAt !== null) void chat.sync();
+  }, [chat, lastSyncAt]);
   // "Tanya AI": the core asks the server as this person; a call that fails is an answer it explains.
   const canAskAi = session.canAskAi;
   const assistant = useMemo(
@@ -730,13 +822,19 @@ function LiveCounter({
             )
           }
           onOpenSyncStatus={() => setSyncOpen(true)}
+          offline={state.sync?.isOffline === true}
           refused={state.sync?.rejected.length ?? 0}
           settings={settings}
           assistant={assistant}
           overview={overview}
+          chat={chat}
+          chatVoices={chatVoices}
+          chatFiles={chatFiles}
           restoredDraft={restoredDraft}
           onDraftChange={onDraftChange}
           salesKeeping={salesKeeping}
+          pushOpened={pushOpened}
+          onPushOpened={donePushOpened}
           setupPending={state.setupFor === userId}
           onSetupDone={() => void client.call('device.finishSetup').catch(() => undefined)}
         />
@@ -1007,6 +1105,10 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     };
   }, [person, capture, visit]);
   const demoAssistant = useMemo(() => createDemoAssistantControls(), []);
+  const demoChat = useMemo(
+    () => createDemoChatController(demoChatState(Date.now()), () => Date.now()),
+    [],
+  );
   // The demo has no core to keep the language: it switches the window, until the next load.
   const [, setDemoLocale] = useState(getLocale);
   const settings = useMemo(
@@ -1057,6 +1159,11 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         onDraftChange={setDraft}
         salesKeeping={salesKeeping}
         settings={settings}
+        chat={demoChat}
+        chatVoices={DEMO_CHAT_VOICES}
+        chatFiles={DEMO_CHAT_FILES}
+        chatAnnounces
+        chatOversees
         assistant={
           person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
             ? undefined

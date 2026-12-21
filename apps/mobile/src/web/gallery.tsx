@@ -49,6 +49,7 @@ import { StyleSheet, View } from 'react-native';
 import App from '../../App.js';
 import { BrandIntro } from '../bootstrap/BrandIntro.js';
 import { CaptureScreen, type CaptureScreenState } from '../media/CaptureScreen.js';
+import { ScanScreen } from '../media/ScanScreen.js';
 import { SignaturePadScreen, type SignaturePadState } from '../media/SignaturePadScreen.js';
 import {
   initialEnrollmentState,
@@ -93,6 +94,7 @@ import {
 } from './staff-demo.js';
 import { AiLimitsDemo } from './ai-limits-demo.js';
 import { AssistantDemo, BerandaDemo, ReportsDemo } from './assistant-demo.js';
+import { CHAT_DEMO_STATES, ChatDemo, createDemoShellChat } from './chat-demo.js';
 import { createDemoDeviceControls, DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -414,6 +416,7 @@ function AppMode({
 }): React.JSX.Element {
   const [, force] = useReducer((n: number) => n + 1, 0);
   const [assistant] = useState(() => (withAssistant ? createDemoAssistantControls() : undefined));
+  const [chat] = useState(createDemoShellChat);
   // One runtime per mount, so a create/edit interaction accumulates instead of resetting each render.
   const [notes] = useState(() => demoNotesRuntime());
   const [repair] = useState(() =>
@@ -556,6 +559,7 @@ function AppMode({
       notificationPermission={notifications}
       assistant={assistant}
       overview={assistant}
+      chat={chat}
       staff={staff}
     />
   );
@@ -671,6 +675,38 @@ function captureScreen(state: string, kind: CaptureScreenState): React.JSX.Eleme
         onUsePhoto={noop}
         onRetry={noop}
         onBack={noop}
+      />
+    </ApproxFrame>
+  );
+}
+
+/** The IMEI scan, which also reads the IMEI printed on the box. */
+function imeiScanScreen(state: string, read: 'idle' | 'reading' | 'missing'): React.JSX.Element {
+  return (
+    <ApproxFrame screen="scan" state={state}>
+      <ScanScreen
+        state={{ kind: 'scanning' }}
+        hint="Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#."
+        preview={
+          <View testID="scan-web-placeholder" style={styles.cameraPlaceholder}>
+            <Text style={styles.cameraPlaceholderText}>
+              Camera preview unavailable on web (device-only) — RNW approximation
+            </Text>
+          </View>
+        }
+        syncChip={slot('harness-scan-chip')}
+        avatar={slot('harness-scan-avatar')}
+        onBack={noop}
+        onTyped={() => false}
+        digits
+        readText={noop}
+        readTextLabel="Baca angka IMEI"
+        reading={read === 'reading'}
+        textMissing={
+          read === 'missing'
+            ? 'IMEI belum dapat dibaca. Dekatkan kamera ke angka IMEI, lalu coba lagi.'
+            : undefined
+        }
       />
     </ApproxFrame>
   );
@@ -1000,6 +1036,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['many', { members: STAFF_MANY }],
       ['empty', { members: STAFF_DEMO.filter((m) => m.id === STAFF_ACTOR) }],
       ['offline', { members: STAFF_DEMO, offline: true }],
+      ['unreachable', { members: STAFF_DEMO, unreachable: true }],
       ['unsynced', { members: STAFF_DEMO, unsynced: true }],
     ] as const
   ).map(([state, props]) => ({
@@ -1064,6 +1101,17 @@ export const ENTRIES: readonly HarnessEntry[] = [
     ),
   })),
 
+  // Chat (everyone) — the list, a conversation of each kind, and the steps that start one.
+  ...CHAT_DEMO_STATES.map((state) => ({
+    screen: 'chat',
+    state,
+    render: () => (
+      <ApproxFrame screen="chat" state={state}>
+        <ChatDemo state={state} />
+      </ApproxFrame>
+    ),
+  })),
+
   // Beranda (owner, Manajer) — two saved charts counted now; none yet; no connection.
   ...(
     [
@@ -1114,6 +1162,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['ready', {}],
       ['list', { extraRole: true }],
       ['offline', { offline: true }],
+      ['unreachable', { unreachable: true }],
     ] as const
   ).map(([state, props]) => ({
     screen: 'limits',
@@ -1153,6 +1202,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
     [
       ['ready', {}],
       ['offline', { offline: true }],
+      ['unreachable', { unreachable: true }],
     ] as const
   ).map(([state, props]) => ({
     screen: 'roles',
@@ -1169,6 +1219,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
     [
       ['ready', {}],
       ['offline', { offline: true }],
+      ['unreachable', { unreachable: true }],
     ] as const
   ).map(([state, props]) => ({
     screen: 'stores',
@@ -1457,6 +1508,11 @@ export const ENTRIES: readonly HarnessEntry[] = [
     state: 'lowStorage',
     render: () => captureScreen('lowStorage', { kind: 'refused_low_storage' }),
   },
+
+  // IMEI scan — the camera looking, reading the printed text, and text with no IMEI in it.
+  { screen: 'scan', state: 'imei', render: () => imeiScanScreen('imei', 'idle') },
+  { screen: 'scan', state: 'reading', render: () => imeiScanScreen('reading', 'reading') },
+  { screen: 'scan', state: 'missing', render: () => imeiScanScreen('missing', 'missing') },
 
   // Signature (media) — loading / unauthorized / ready / error.
   {

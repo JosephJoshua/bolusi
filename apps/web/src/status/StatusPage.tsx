@@ -4,10 +4,19 @@
 import {
   customerPageView,
   tn,
+  type CustomerPagePrice,
   type CustomerPageView,
   type CustomerStatusTone,
 } from '@bolusi/modules/repair/customer-page';
-import { BrandMark, Button, ButtonLink, Skeleton, StatePanel, Timeline } from '@bolusi/ui-web';
+import {
+  Banner,
+  BrandMark,
+  Button,
+  ButtonLink,
+  Skeleton,
+  StatePanel,
+  Timeline,
+} from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
   CircleX,
@@ -21,9 +30,13 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { fetchStatus, type StatusResult } from './api.js';
+import { answerPrice, fetchStatus, type StatusResult } from './api.js';
+
+type Answer = 'agree' | 'decline';
+/** What the last answer did, said above the page's money. */
+type AnswerNotice = { readonly tone: 'success' | 'warning'; readonly message: string };
 
 const TONE: Readonly<
   Record<CustomerStatusTone, { readonly icon: LucideIcon; readonly ring: string }>
@@ -44,12 +57,40 @@ export function StatusPage({
 }): React.JSX.Element {
   const [result, setResult] = useState<StatusResult | null>(null);
   const [reloading, setReloading] = useState(false);
+  const [notice, setNotice] = useState<AnswerNotice | null>(null);
 
   const load = useCallback(async () => {
     setReloading(true);
+    setNotice(null);
     setResult(await fetchStatus(code, fetcher));
     setReloading(false);
   }, [code, fetcher]);
+
+  const answer = useCallback(
+    async (lineId: string, given: Answer): Promise<boolean> => {
+      const sent = await answerPrice(code, lineId, given, fetcher);
+      switch (sent.kind) {
+        case 'answered':
+          setResult({ kind: 'found', status: sent.status });
+          setNotice({
+            tone: 'success',
+            message: tn(
+              given === 'agree'
+                ? 'repair.customerPage.pending.agreed'
+                : 'repair.customerPage.pending.declined',
+            ),
+          });
+          return true;
+        case 'decided':
+          await load();
+          setNotice({ tone: 'warning', message: tn('repair.customerPage.pending.decided') });
+          return true;
+        case 'failed':
+          return false;
+      }
+    },
+    [code, fetcher, load],
+  );
 
   useEffect(() => {
     document.title = tn('repair.customerPage.title');
@@ -64,6 +105,8 @@ export function StatusPage({
           view={customerPageView(result.status)}
           onReload={() => void load()}
           reloading={reloading}
+          notice={notice}
+          onAnswer={answer}
         />
       );
     case 'notFound':
@@ -73,7 +116,12 @@ export function StatusPage({
           title={tn('repair.customerPage.notFound.title')}
           hint={tn('repair.customerPage.notFound.hint')}
           action={
-            <ButtonLink href="/" size="lg" label={tn('repair.customerPage.notFound.retype')} />
+            <ButtonLink
+              href="/"
+              variant="primary"
+              size="lg"
+              label={tn('repair.customerPage.notFound.retype')}
+            />
           }
         />
       );
@@ -105,9 +153,21 @@ export function StatusPage({
   }
 }
 
-function Column({ children }: { readonly children: ReactNode }): React.JSX.Element {
+function Column({
+  children,
+  grow = false,
+}: {
+  readonly children: ReactNode;
+  /** Fill what a bar below it leaves (`flex-1` in a full-height column) rather than the screen. */
+  readonly grow?: boolean;
+}): React.JSX.Element {
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-[480px] flex-col gap-6 px-4 pb-6 pt-6">
+    <main
+      className={clsx(
+        'mx-auto flex w-full max-w-[480px] flex-col gap-6 px-4 pb-6 pt-6',
+        grow ? 'flex-1' : 'min-h-full',
+      )}
+    >
       {children}
     </main>
   );
@@ -193,21 +253,146 @@ function Block({
   );
 }
 
+/** Two answers side by side; on a narrow screen they stack, the main one on top. */
+function AnswerButtons({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  return (
+    <div className="flex flex-wrap-reverse gap-3 [&>*]:grow [&>*]:basis-[8rem]">{children}</div>
+  );
+}
+
+/**
+ * One price rise the customer may answer here. The answer is asked once more before it is sent,
+ * since agreeing commits them to pay it; a failure shows beside the buttons that sent it.
+ */
+function PendingPrice({
+  line,
+  answer,
+  onAnswer,
+}: {
+  readonly line: CustomerPagePrice;
+  readonly answer: NonNullable<CustomerPagePrice['answer']>;
+  readonly onAnswer: (lineId: string, answer: Answer) => Promise<boolean>;
+}): React.JSX.Element {
+  const [asking, setAsking] = useState<Answer | null>(null);
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asking !== null) box.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [asking, failed]);
+  const send = async (given: Answer): Promise<void> => {
+    setSending(true);
+    setFailed(false);
+    const settled = await onAnswer(line.lineId, given);
+    setSending(false);
+    if (settled) setAsking(null);
+    else setFailed(true);
+  };
+  return (
+    <div ref={box} data-testid={`pending-price-${line.lineId}`} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <p className="min-w-0 flex-[1_1_10rem] break-words text-body text-text">{line.label}</p>
+        <p className="whitespace-nowrap text-heading font-semibold tabular-nums text-text">
+          {line.amount}
+        </p>
+      </div>
+      <div className="flex items-baseline justify-between gap-4 border-t border-warning/30 pt-3">
+        <span className="text-body text-text">{tn('repair.customerPage.pending.newTotal')}</span>
+        <span className="whitespace-nowrap text-body font-semibold tabular-nums text-text">
+          {answer.newTotal}
+        </span>
+      </div>
+      {asking === null ? (
+        <AnswerButtons>
+          <Button
+            size="lg"
+            label={tn('repair.customerPage.pending.decline')}
+            onClick={() => setAsking('decline')}
+          />
+          <Button
+            variant="primary"
+            size="lg"
+            label={tn('repair.customerPage.pending.agree')}
+            onClick={() => setAsking('agree')}
+          />
+        </AnswerButtons>
+      ) : (
+        <div
+          role="group"
+          aria-label={asking === 'agree' ? answer.confirmAgree : answer.confirmDecline}
+          className="flex flex-col gap-3 border-t border-warning/30 pt-3"
+        >
+          <div className="flex flex-col gap-1">
+            <p className="text-body font-semibold text-text">
+              {asking === 'agree' ? answer.confirmAgree : answer.confirmDecline}
+            </p>
+            {asking === 'decline' ? (
+              <p className="text-body text-text">
+                {tn('repair.customerPage.pending.confirmDeclineHint')}
+              </p>
+            ) : null}
+          </div>
+          {failed ? (
+            <p role="alert" className="text-body text-on-danger-bg">
+              {tn('repair.customerPage.pending.failed')}
+            </p>
+          ) : null}
+          <AnswerButtons>
+            <Button
+              size="lg"
+              label={tn('repair.customerPage.pending.back')}
+              disabled={sending}
+              onClick={() => {
+                setAsking(null);
+                setFailed(false);
+              }}
+            />
+            <Button
+              variant="primary"
+              size="lg"
+              label={tn(
+                asking === 'agree'
+                  ? 'repair.customerPage.pending.agreeYes'
+                  : 'repair.customerPage.pending.declineYes',
+              )}
+              busy={sending}
+              onClick={() => void send(asking)}
+            />
+          </AnswerButtons>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Found({
   view,
   onReload,
   reloading,
+  notice,
+  onAnswer,
 }: {
   readonly view: CustomerPageView;
   readonly onReload: () => void;
   readonly reloading: boolean;
+  readonly notice: AnswerNotice | null;
+  readonly onAnswer: (lineId: string, answer: Answer) => Promise<boolean>;
 }): React.JSX.Element {
   const tone = TONE[view.tone];
   const StatusIcon = tone.icon;
   const contact = view.whatsAppUrl !== null || view.phoneUrl !== null;
+  // A rise the customer answers here is the page's one main action; any other change waiting is
+  // the store's to settle, shown apart so its rows never seem to share those buttons.
+  const answerable = view.pendingPrices.flatMap((line) =>
+    line.answer === null ? [] : [{ line, answer: line.answer }],
+  );
+  const storeDecides = view.pendingPrices.filter((line) => line.answer === null);
+  const asking = answerable.length > 0;
+  // The contact bar follows the column in one full-height stack, so on a short page it sits below
+  // the footer instead of over it.
   return (
-    <>
-      <Column>
+    <div className="flex min-h-full flex-col">
+      <Column grow>
         <header className="flex flex-col gap-1">
           <p className="text-heading font-semibold text-text">{view.storeName}</p>
           {view.storeLines.map((line) => (
@@ -238,23 +423,51 @@ function Found({
               )}
             </div>
           </div>
+          {view.explanation === null ? null : (
+            // What the technician noted, in plain words (the server writes it; docs/ai.md). A
+            // quiet box of its own, so the status and what to do next still lead.
+            <div className="flex flex-col gap-1 rounded-md bg-surface-alt p-3">
+              <p className="flex items-center gap-2 text-small text-text-muted">
+                <Wrench aria-hidden size={16} className="shrink-0" />
+                {tn('repair.customerPage.explanation')}
+              </p>
+              <p
+                data-testid="status-explanation"
+                className="break-words text-body text-text [text-wrap:pretty]"
+              >
+                {view.explanation}
+              </p>
+            </div>
+          )}
           <div className="flex flex-col gap-1 border-t border-border pt-4">
             <p className="break-words text-body font-semibold text-text">{view.device}</p>
             <p className="text-small text-text-muted">{view.reference}</p>
           </div>
         </section>
 
-        {view.pendingPrices.length === 0 ? null : (
+        {notice === null ? null : <Banner tone={notice.tone} message={notice.message} />}
+
+        {answerable.length === 0 ? null : (
           <section
             data-testid="pending-prices"
-            className="flex flex-col gap-3 rounded-md bg-warning-bg p-4"
+            className="flex flex-col gap-4 rounded-md bg-warning-bg p-4"
           >
             <h2 className="text-heading font-semibold text-text">
               {tn('repair.customerPage.pending.title')}
             </h2>
-            <Rows rows={view.pendingPrices} />
-            <p className="text-body text-text">{tn('repair.customerPage.pending.hint')}</p>
+            {answerable.map(({ line, answer }) => (
+              <PendingPrice key={line.lineId} line={line} answer={answer} onAnswer={onAnswer} />
+            ))}
           </section>
+        )}
+
+        {storeDecides.length === 0 ? null : (
+          <Block title={tn('repair.customerPage.pending.storeTitle')} testId="store-prices">
+            <Rows rows={storeDecides} />
+            <p className="text-small text-text-muted">
+              {tn('repair.customerPage.pending.storeHint')}
+            </p>
+          </Block>
         )}
 
         {view.money === null ? null : (
@@ -310,13 +523,14 @@ function Found({
 
       {contact ? (
         <div className="sticky bottom-0 border-t border-border bg-surface">
-          <div className="mx-auto flex w-full max-w-[480px] gap-3 px-4 py-3">
+          <div className="mx-auto flex w-full max-w-[480px] flex-wrap gap-3 px-4 py-3">
             {view.phoneUrl === null ? null : (
               <ButtonLink
                 href={view.phoneUrl}
                 size="lg"
                 icon={Phone}
                 label={tn('repair.customerPage.contact.call')}
+                className="grow basis-0 max-[359px]:px-3! max-[359px]:[&_svg]:hidden"
               />
             )}
             {view.whatsAppUrl === null ? null : (
@@ -324,16 +538,16 @@ function Found({
                 href={view.whatsAppUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                variant="primary"
+                variant={asking ? 'secondary' : 'primary'}
                 size="lg"
                 icon={MessageCircle}
                 label={tn('repair.customerPage.contact.whatsApp')}
-                className="flex-1"
+                className="grow basis-0 max-[359px]:px-3! max-[359px]:[&_svg]:hidden"
               />
             )}
           </div>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

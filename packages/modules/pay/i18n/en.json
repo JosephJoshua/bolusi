@@ -12,10 +12,12 @@
     "storeSalesCommissionSet": "Sales commission set",
     "bpjsSet": "BPJS set",
     "bpjsTermsSet": "Employee BPJS programmes set",
-    "taxSet": "PPh 21 set",
+    "taxSet": "PPh 21 set",
     "taxTermsSet": "Employee PTKP status set",
     "attendanceClocked": "Clocked in or out",
-    "attendanceSet": "Clock-in rules set"
+    "attendanceSet": "Clock-in rules set",
+    "leaveRecorded": "Leave recorded",
+    "leaveVoided": "Leave removed"
   },
   "refusal": {
     "notStaff": "This person does not work at this store.",
@@ -31,6 +33,8 @@
     "payoutNotFound": "This payout is not in this store.",
     "alreadyVoided": "This was already cancelled.",
     "drawerSettled": "The drawer was closed and settled after this, so it can no longer be cancelled.",
+    "writeOffStands": "A kasbon write-off cannot be cancelled.",
+    "newerPayout": "Cancel the later month’s pay first. Pay is cancelled newest first.",
     "monthPaid": "This month is already paid.",
     "monthOutOfRange": "Pay is only for this month or one of the two before it.",
     "salaryAboveTerms": "The salary is more than the salary set for this person.",
@@ -44,13 +48,16 @@
     "bankOwners": "Only an owner can record a repayment into a bank account.",
     "ownerFundsOwners": "Only an owner can pay from their own money.",
     "openingOwners": "Only an owner can record a kasbon owed from before Bolusi.",
+    "openingKasbonExists": "A kasbon from before Bolusi is already recorded for this employee.",
     "moneyNotRecorded": "This record is saved only together with its money in Kas.",
     "otherBusiness": "BPJS can only be set for this business.",
     "bpjsNotAsSet": "The BPJS held back must match the current BPJS setting. Open Bayar gaji again.",
-    "taxNotAsSet": "PPh 21 must match the current setting. Open Bayar gaji again.",
-    "yearNotSettled": "The year’s PPh 21 is settled in December or when someone leaves.",
+    "taxNotAsSet": "PPh 21 must match the current setting. Open Bayar gaji again.",
+    "yearNotSettled": "The year’s PPh 21 is settled in December or when someone leaves.",
     "notOwnPhoto": "Take the attendance photo yourself on this device.",
-    "stalePhoto": "Take a new attendance photo for this clock."
+    "stalePhoto": "Take a new attendance photo for this clock.",
+    "ownLeave": "Your own leave is recorded by whoever you report to.",
+    "leaveNotFound": "This leave was not found."
   },
   "place": {
     "title": "Pay"
@@ -93,11 +100,11 @@
     "askedChip": "Waiting for the owner",
     "former": "Inactive",
     "bpjs": "BPJS {amount}",
-    "pph21": "PPh 21 {amount}",
+    "pph21": "PPh 21 {amount}",
     "dues": "To pay over this month: {parts}",
     "duesBpjs": "BPJS {amount} (incl. the store’s share)",
-    "duesTax": "PPh 21 {amount}",
-    "duesOff": "BPJS and PPh 21 off"
+    "duesTax": "PPh 21 {amount}",
+    "duesOff": "BPJS and PPh 21 off"
   },
   "person": {
     "salary": "Monthly salary",
@@ -146,11 +153,12 @@
     "cancelPayout": "Cancel the {month} payout",
     "bpjs": "BPJS held back",
     "bpjsStore": "The store bears {amount}",
-    "pph21": "PPh 21 held back",
-    "pph21Refund": "PPh 21 paid back"
+    "pph21": "PPh 21 held back",
+    "pph21Refund": "PPh 21 paid back"
   },
   "kasbon": {
     "title": "Give kasbon",
+    "titleFor": "Kasbon for {name}",
     "person": "Employee",
     "personSearch": "Search by name",
     "personPick": "Pick an employee",
@@ -176,7 +184,8 @@
     "doneFor": "Kasbon {amount} for {name} recorded.",
     "askedFor": "Advance request sent to the owner.",
     "installmentHintEmpty": "Taken from pay every month until paid off.",
-    "current": "Kasbon left now: {amount}."
+    "current": "Kasbon left now: {amount}.",
+    "currentOver": "Kasbon overpaid: {amount}."
   },
   "repay": {
     "title": "Take a kasbon installment",
@@ -214,11 +223,11 @@
     "doneFor": "{month} pay for {name} is paid.",
     "bpjs": "BPJS held back",
     "bpjsStore": "The store bears {amount}, paid to BPJS yourself.",
-    "pph21": "PPh 21 held back",
-    "pph21Refund": "PPh 21 overpaid, paid back",
+    "pph21": "PPh 21 held back",
+    "pph21Refund": "PPh 21 overpaid, paid back",
     "pph21Ter": "Effective rate {rate}% of {amount}.",
     "pph21Year": "Counted for the year, less what was held back.",
-    "pph21Settled": "PPh 21 (counted for the year)"
+    "pph21Settled": "PPh 21 (counted for the year)"
   },
   "terms": {
     "title": "Salary and commission",
@@ -307,8 +316,9 @@
       "kasbon": "Kasbon left",
       "toPay": "Take-home pay",
       "bpjs": "BPJS",
-      "pph21": "PPh 21"
+      "pph21": "PPh 21"
     },
+    "overpaid": "Overpaid",
     "close": "Close"
   },
   "sheet": {
@@ -316,8 +326,8 @@
     "yes": "Yes"
   },
   "bpjs": {
-    "set": "BPJS and PPh 21",
-    "title": "BPJS and PPh 21",
+    "set": "BPJS and PPh 21",
+    "title": "BPJS and PPh 21",
     "on": "Count BPJS in pay",
     "onHint": "Applies to every store. You still pay BPJS yourself.",
     "ratesHint": "The official 2026 rates are filled in; change them if the rules change.",
@@ -343,20 +353,20 @@
     "missingRate": "Type each rate as a number, such as 0.24.",
     "missingCap": "Type the wage cap.",
     "programmeHeader": "Programme",
-    "taxOn": "Count PPh 21 in pay",
+    "taxOn": "Count PPh 21 in pay",
     "taxOnHint": "Held back from pay each month and counted again for the year in December. You still pay and report it to the tax office yourself.",
     "setShort": "Set up",
-    "setLink": "Set up BPJS and PPh 21"
+    "setLink": "Set up BPJS and PPh 21"
   },
   "taxYear": {
-    "title": "PPh 21 for {year}",
+    "title": "PPh 21 for {year}",
     "hint": "Provisional; final after December’s pay.",
     "gross": "Gross income",
     "jabatan": "Job expense allowance",
     "pension": "JHT and JP contributions",
     "ptkp": "PTKP ({status})",
     "taxable": "Taxable income",
-    "tax": "PPh 21 for the year",
+    "tax": "PPh 21 for the year",
     "withheld": "Already held back",
     "final": "Final for the A1 slip.",
     "short": "Held back too little",
@@ -393,13 +403,12 @@
   "attendance": {
     "title": "Attendance",
     "someone": "Employee",
-    "lateTitle": "Late this month",
-    "tally": "{count} times, {duration}",
-    "noneLate": "Nobody was late.",
+    "lateTitle": "This month",
+    "noneLate": "Nobody came late or was missing.",
     "empty": "No clocks this month.",
     "noStart": "Set a start time to count who is late.",
     "setup": "Set start time",
-    "startLine": "Starts {time} · {grace}\u00a0min grace",
+    "startLine": "Starts {time} · {grace} min grace",
     "farIn": "Clocked in far from the store",
     "farOut": "Clocked out far from the store",
     "near": "{distance} from the store",
@@ -442,7 +451,15 @@
     "emptyOpen": "Every flagged clock has been checked.",
     "check": "Mark as checked",
     "checked": "Clocks marked as checked.",
-    "seeMap": "View on map"
+    "seeMap": "View on map",
+    "tallyLate": "Late {count} times, {duration}",
+    "tallyAbsent": "Missing {count} days",
+    "tallyLeave": "{kind} {count} days",
+    "absent": "Missing",
+    "filterAway": "Away",
+    "emptyAway": "Nobody was away this month.",
+    "leaveDays": "{from} to {to}",
+    "leaveRecorded": "Recorded by {name}"
   },
   "attendanceSet": {
     "title": "Clock-in rules",
@@ -462,5 +479,46 @@
     "graceUnit": "min",
     "badGrace": "Write 0 to 120 minutes.",
     "spotAbroad": "This point is outside Indonesia. Check the numbers again."
+  },
+  "leave": {
+    "kind": {
+      "cuti": "Annual leave",
+      "izin": "Permitted leave",
+      "sakit": "Sick",
+      "libur": "Day off"
+    },
+    "add": "Record leave",
+    "title": "Record leave",
+    "titleFor": "Leave for {name}",
+    "person": "Employee",
+    "personPick": "Choose an employee",
+    "personSearch": "Search by name",
+    "kindLabel": "Kind",
+    "from": "From",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "otherDay": "Another day",
+    "dateField": "Start date",
+    "days": "How many days",
+    "until": "Until {date}",
+    "note": "Note (optional)",
+    "save": "Save",
+    "missingPerson": "Choose an employee first.",
+    "badDate": "Pick the start date.",
+    "done": "{kind} for {name} recorded.",
+    "noPay": "Pay is not cut automatically.",
+    "remove": "Remove",
+    "removeTitle": "Remove this {kind}?",
+    "removeMessage": "Days without a clock in will count as missing.",
+    "removeConfirm": "Remove",
+    "removeKeep": "Back",
+    "removed": "{kind} removed.",
+    "recordedBy": "Recorded by",
+    "dates": "Dates",
+    "noteFact": "Note",
+    "fewer": "Fewer days",
+    "more": "More days",
+    "badDays": "Enter 1 to 31 days.",
+    "daysUnit": "days"
   }
 }

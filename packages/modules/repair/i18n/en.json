@@ -43,7 +43,9 @@
     "deviceReleased": "Phone released",
     "storeLateDaysChanged": "Late-work limit changed",
     "deviceLost": "Phone lost",
-    "ticketReopened": "Servisan reopened"
+    "ticketReopened": "Servisan reopened",
+    "warrantyReminded": "Told the warranty ends",
+    "checkInAsked": "Asked how the phone is"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -90,6 +92,7 @@
     "noMatches": "No repair matches that search.",
     "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
+    "priceChangeShort": "Price check",
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",
     "title": "Repairs",
@@ -202,7 +205,12 @@
     "restOk": "Mark the rest OK",
     "notesLabel": "Notes",
     "repairTypes": "Repair type",
-    "grade": "Grade for {name}"
+    "grade": "Grade for {name}",
+    "hints": {
+      "basis": "From {total} repairs of {phone} with a similar complaint at this store",
+      "share": "{count} repairs",
+      "shareUsual": "{share} · usually {amount}"
+    }
   },
   "customer": {
     "change": "Choose another customer",
@@ -223,6 +231,8 @@
     "scanImei": "Scan IMEI",
     "scanImeiHint": "Point the camera at the IMEI barcode on the box or on the *#06# screen.",
     "scanNoImei": "That code isn’t an IMEI. Scan the IMEI barcode on the box or on the *#06# screen.",
+    "scanTextNoImei": "The IMEI could not be read. Hold the camera closer to the IMEI digits and try again.",
+    "scanReadImei": "Read the IMEI digits",
     "scanFailed": "The camera couldn’t open. Type the IMEI.",
     "passcodeLabel": "Screen lock",
     "modelHint": "e.g. Galaxy A55, Redmi Note 13",
@@ -256,7 +266,11 @@
     "payLaterRejectedNote": "Rejected by {name}: {note}",
     "title": "Phone pickup",
     "freeReason": "Reason",
-    "free": "Free handover"
+    "free": "Free handover",
+    "photoWarning": {
+      "otherPhone": "The phone in this photo looks different from the photo taken when it was left. Make sure it is this customer’s phone before handing it over.",
+      "newDamage": "This photo seems to show new damage. Check the phone with the customer before handing it over."
+    }
   },
   "intake": {
     "discard": "Discard intake",
@@ -859,7 +873,9 @@
     "released": "This phone was already released.",
     "notUncollected": "This phone has not waited past the uncollected days yet.",
     "lost": "This phone is already marked lost.",
-    "closedDownPayment": "This servisan is closed. Give the customer money back through Kas."
+    "closedDownPayment": "This servisan is closed. Give the customer money back through Kas.",
+    "claimNoFollowUp": "A warranty claim is not followed up.",
+    "followUpAlreadySent": "The customer was already contacted about this."
   },
   "paper": {
     "title": "Slip paper",
@@ -992,15 +1008,30 @@
     },
     "hint": {
       "estimate": "Expected by {date}",
-      "ready": "Your phone is ready to collect. Please bring the slip.",
+      "ready": "Please bring the slip when you collect it.",
       "cancelled": "You can collect your phone at the store.",
       "returned": "Collected {date}",
       "released": "The phone was not collected in time. Please contact the store.",
-      "lost": "Please contact the store to settle this."
+      "lost": "We are sorry, your phone cannot be found at the store. Please contact the store to settle this.",
+      "readyDue": "Bring the slip and {amount} when you collect it."
     },
     "pending": {
       "title": "Needs your approval",
-      "hint": "The price changed. Contact the store to accept or decline it."
+      "agree": "Agree",
+      "decline": "Disagree",
+      "confirmAgree": "Agree to the extra {amount}?",
+      "confirmDecline": "Decline the extra {amount}?",
+      "confirmDeclineHint": "The store will contact you about the repair.",
+      "agreeYes": "Yes, agree",
+      "declineYes": "Yes, decline",
+      "back": "Back",
+      "agreed": "Thank you. The store will continue the repair at the new price.",
+      "declined": "Thank you. The store will contact you about the repair.",
+      "decided": "This price change was already answered.",
+      "failed": "Your answer was not sent. Check your internet connection, then try again.",
+      "newTotal": "New total",
+      "storeTitle": "Price changes",
+      "storeHint": "Contact the store if you have questions about this change."
     },
     "money": {
       "title": "Cost",
@@ -1008,12 +1039,12 @@
       "cancelFee": "Cancellation fee",
       "paid": "Paid",
       "due": "Left to pay",
-      "overpaid": "Overpaid",
+      "overpaid": "Returned to you",
       "settled": "Paid"
     },
     "history": "History",
     "contact": {
-      "whatsApp": "Chat with the store",
+      "whatsApp": "WhatsApp",
       "call": "Call"
     },
     "whatsApp": "Hello, I have a question about repair {number} ({device}).",
@@ -1025,22 +1056,23 @@
       "retype": "Type the code"
     },
     "ended": {
-      "title": "This link has ended",
+      "title": "Status tracking has ended",
       "hint": "The warranty is over. Contact the store if you have questions."
     },
     "error": {
       "title": "Could not load",
-      "hint": "Check your internet connection, then try again.",
+      "hint": "Check your internet connection.",
       "retry": "Try again"
     },
     "lookup": {
       "title": "Check a repair",
-      "hint": "Enter the code on your repair slip.",
-      "label": "Repair code",
-      "placeholder": "For example: K7M2-Q9XA-4BRS",
+      "hint": "Type the address or code under the QR code on your slip.",
+      "label": "Status code",
+      "placeholder": "For example: K7M2Q9XA4BRS",
       "submit": "Check",
       "invalid": "The code is 12 letters and numbers. Please check it."
-    }
+    },
+    "explanation": "From the technician"
   },
   "video": {
     "title": "Ownership video",
@@ -1114,12 +1146,14 @@
     "fee": "Cancellation bill: {amount}",
     "noFee": "Cancellation bill: no charge",
     "settlement": "Settled: {text}",
-    "reopenedTo": "Back to: {status}"
+    "reopenedTo": "Back to: {status}",
+    "byCustomer": "Customer, on the status page"
   },
   "cancelFee": {
     "title": "Cancellation bill",
     "paid": "Billed {bill} now, {amount} paid.",
     "unpaid": "Billed {bill} now.",
+    "refund": "The extra {amount} must go back to the customer.",
     "input": "New bill",
     "reason": "Why the change?",
     "save": "Save bill",
@@ -1183,7 +1217,8 @@
       "on": "On",
       "note": "Details",
       "meta": "Who and when",
-      "value": "Amount"
+      "value": "Amount",
+      "answer": "Answer"
     },
     "searchHint": "Search ticket, customer or requester",
     "searchHintGudang": "Search requests or who asked",
@@ -1297,10 +1332,18 @@
     },
     "kasbonOverpaid": {
       "title": "Kasbon paid back over",
-      "value": "Over {amount}",
+      "value": "Over {amount}",
       "settled": "Back in order",
       "paid": "Kasbon paid {amount}",
       "note": "Give the excess back to the employee, then cancel this payment in Gaji.",
+      "someone": "Employee"
+    },
+    "commissionOverpaid": {
+      "title": "Commission paid over",
+      "value": "Over {amount}",
+      "settled": "Back in order",
+      "paid": "Commission paid {amount} · {month} pay",
+      "note": "The excess comes off the next pay.",
       "someone": "Employee"
     },
     "transferLost": {
@@ -1335,6 +1378,22 @@
       "late": "{days} days past due",
       "dueToday": "Due today",
       "overLimit": "Above the bon limit of {limit}"
+    },
+    "handoverPhoto": {
+      "title": "Handover photo differs",
+      "otherPhone": "The phone in the handover photo looks different",
+      "newDamage": "The handover photo seems to show new damage",
+      "note": "Compare the two photos.",
+      "returnedAt": "Handed over",
+      "before": "When left",
+      "after": "When handed over",
+      "missing": "No photo"
+    },
+    "claimSoon": {
+      "title": "Supplier warranty claims"
+    },
+    "unanswered": {
+      "title": "Returns not answered"
     }
   },
   "bulk": {
@@ -1449,10 +1508,47 @@
       "banner": "{count} repairs are not on the price list yet.",
       "view": "View"
     },
+    "read": {
+      "action": "Fill from photo",
+      "camera": "Photo of the price list",
+      "take": "Take a photo of the price list",
+      "more": "Photograph another page",
+      "start": "Photograph the shop’s price list; handwriting works too. Each price read shows here to check before it is saved.",
+      "reading": "Reading the photo…",
+      "later": "The photo has not been read because the device is not online.",
+      "budget": "This month’s AI limit is used up. Type the prices from the paper.",
+      "unavailable": "AI cannot be used right now. Try again later or type from the paper.",
+      "denied": "Your role may not read paper with AI.",
+      "empty": "This photo does not read as a price list. Retake it closer and in good light.",
+      "again": "Try again",
+      "added": "{count} prices from the photo are in the bottom rows. Check them against the paper, then save.",
+      "unclear": "Unclear in the photo, read as {amount}. Type the price from the paper.",
+      "written": "The paper says “{text}”. Type the price from the paper.",
+      "noPrice": "The price could not be read. Type it from the paper.",
+      "repeated": "{model} is already on the price list for this repair and grade.",
+      "noPhone": "Phone model not read",
+      "onPaper": "On paper: {text}",
+      "complete": "Complete",
+      "change": "Change",
+      "openFor": "Open the price for {phones}",
+      "save": "Save {count} prices",
+      "waiting": "{count} more prices are not complete.",
+      "waitingBanner": "{count} prices from the photo are not saved yet.",
+      "check": "Not clear: {parts}",
+      "completeNext": "Complete a price",
+      "waitingTitle": "To complete",
+      "readyTitle": "Ready to save",
+      "part": {
+        "type": "repair type",
+        "phone": "phone model",
+        "grade": "grade",
+        "price": "price"
+      }
+    },
     "margin": {
       "title": "Minimum margin",
       "label": "Margin limit (%)",
-      "hint": "When a part costs more and a price’s margin falls under this limit, the price goes to Perlu dicek.",
+      "hint": "If a part’s buy price rises until the profit falls under this limit, that repair price shows in Perlu dicek.",
       "invalid": "Enter 1 to 90, or leave it empty.",
       "off": "Leave empty to turn off",
       "value": "{percent}%",
@@ -1656,5 +1752,20 @@
     "newCustomers": "{count} new customers",
     "noCash": "No money goes into or out of the drawer.",
     "savedAs": "Entered for {name}, who has this number in Bolusi."
+  },
+  "followUp": {
+    "title": "To contact",
+    "empty": "No customers to contact today.",
+    "send": "Send message",
+    "warrantyEndsToday": "Warranty ends today",
+    "warrantyEndsTomorrow": "Warranty ends tomorrow",
+    "warrantyEndsIn": "Warranty ends in {count} days",
+    "checkInDue": "{months} months since the repair",
+    "warranty": "Hello {name}, the warranty on the repair of your {device} ends {date}.",
+    "warrantyAt": "Hello {name}, the warranty on the repair of your {device} at {store} ends {date}.",
+    "warrantyAsk": "If anything is still wrong with the phone, please come to the store before then.",
+    "checkIn": "Hello {name}, it has been {months} months since your {device} was repaired.",
+    "checkInAt": "Hello {name}, it has been {months} months since your {device} was repaired at {store}.",
+    "checkInAsk": "How is the phone doing? If anything is wrong, we are happy to help."
   }
 }

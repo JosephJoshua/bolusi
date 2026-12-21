@@ -10,7 +10,8 @@
 import { reportLoader, type OverviewControls } from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
-  REPORT_PERIODS,
+  reportPeriodFor,
+  reportPeriods,
   openableFigures,
   reportFigureTitle,
   reportMonths,
@@ -83,7 +84,12 @@ export function ReportsScreen({
   report: shownReport,
 }: ReportsScreenProps): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
-  const report = useReport<ReportModel, ReportId, ChartsFailure>(load, shownReport, 'thisMonth');
+  const report = useReport<ReportModel, ReportId, ChartsFailure>(
+    load,
+    shownReport,
+    'thisMonth',
+    reportPeriodFor,
+  );
   const [picking, setPicking] = useState<'period' | 'store' | null>(null);
   const { setReport } = report;
   useEffect(() => setReport(shownReport), [setReport, shownReport]);
@@ -141,7 +147,7 @@ export function ReportsScreen({
           >
             <Rows>
               {[
-                ...REPORT_PERIODS.map((preset) => preset as string),
+                ...reportPeriods(report.report).map((preset) => preset as string),
                 ...months.map((month) => reportPeriodKey({ kind: 'month', month: month.month })),
               ].map((key) => (
                 <ListRow
@@ -273,7 +279,7 @@ export function ReportsScreen({
                 key={`${shown.report}.${table.id}`}
                 table={table}
                 onOpen={records.open}
-                fileTitle={`${t(`auth.reports.report.${shown.report}`)} ${table.title} ${shown.range}`}
+                fileTitle={`${t(`auth.reports.file.${shown.report}`)} ${table.title} ${shown.range}`}
               />
             ))}
           </View>

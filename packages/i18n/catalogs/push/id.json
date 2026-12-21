@@ -23,10 +23,28 @@
     "title": "Sparepart sudah datang",
     "body": "Sparepart untuk servisan Anda sudah datang. Ketuk untuk melihat."
   },
+  "price": {
+    "title": "Pelanggan menjawab perubahan harga",
+    "body": "Pelanggan sudah menjawab perubahan harga servisan. Ketuk untuk melihat."
+  },
   "permission": {
     "title": "Aktifkan notifikasi?",
     "message": "Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.",
     "allow": "Aktifkan",
     "later": "Nanti saja"
+  },
+  "reorder": {
+    "title": "Barang perlu dipesan",
+    "body": "Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan."
+  },
+  "chat": {
+    "title": "Pesan baru di Chat",
+    "body": "Ada pesan baru untuk Anda. Ketuk untuk membaca.",
+    "namedTitle": "Anda disebut di Chat",
+    "namedBody": "Ada pesan yang menyebut nama Anda. Ketuk untuk membaca.",
+    "announcedTitle": "Pengumuman baru di Chat",
+    "announcedBody": "Ada pengumuman untuk Anda. Ketuk untuk membaca.",
+    "taskTitle": "Tugas baru untuk Anda",
+    "taskBody": "Ada tugas untuk Anda di Chat. Ketuk untuk melihat."
   }
 }

@@ -44,6 +44,14 @@ export {
 // `@bolusi/server`) can stand up a genuine tenant + main-owner over PGlite for the emulator
 // enrollment lane (task 201). NOT a bypass: it is the exact single transaction production
 // provisioning runs — same argon2id password verifier, same roles/grants, same forTenant injection.
+// QRIS through Xendit (qris/service.ts): the real sealer and the port's shape, so the harness can
+// stand Xendit in with QRs that a test-mode payment pays, as Xendit's own test mode does.
+export { createSecretSealer } from './qris/seal.js';
+// The identity limits' window store, for a journey that compresses a shop's day into minutes.
+export { InMemoryWindowLimitStore, type WindowLimitStore } from './identity/rate-limits.js';
+export type { QrisConfig } from './qris/service.js';
+export type { XenditPort, XenditQr, XenditQrPayment } from './qris/xendit.js';
+
 export {
   provisionTenant,
   defaultProvisionDeps,

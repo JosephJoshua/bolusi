@@ -188,7 +188,7 @@ describe('the PC over the offline core', () => {
     // Sending cannot help, so registering again is the one action offered.
     expect(screen.queryByTestId('desktop.sync.now')).toBeNull();
     expect(screen.getByTestId('desktop.sync.dialog').textContent).toContain(
-      'Server tidak lagi mengenali komputer ini',
+      'Bolusi tidak lagi mengenali komputer ini',
     );
     fireEvent.click(screen.getByTestId('desktop.sync.reenrol'));
     expect(await screen.findByTestId('enrol.credentials')).toBeTruthy();
@@ -283,7 +283,7 @@ describe('the PC over the offline core', () => {
     renderApp();
     const row = await screen.findByTestId(`repair.desk.attention.heldWork.${group.userId}`);
     expect(row.textContent).toContain('Selfina Ayomi');
-    expect(row.textContent).toContain('1 servisan');
+    expect(row.textContent).toContain('1\u00A0servisan');
     fireEvent.click(row);
     const open = await screen.findByTestId('repair.desk.attention.heldWork.open');
     expect(open.textContent).toContain('Servisan diterima');

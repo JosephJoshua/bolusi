@@ -1,7 +1,7 @@
 // What the bill form holds, on the phone and the PC alike: the same lines and prices, the same
 // payment terms, the same checks before saving and the same input to the commands. Pure.
-import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { storeClock, storeDayBounds, storeTime } from '@bolusi/schemas';
+import { formatDay, formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
 import {
@@ -43,7 +43,7 @@ export const draftPieces = (line: Pick<BillDraftLine, 'qty' | 'pack' | 'inPacks'
 export const BILL_TERMS = [0, 14, 30] as const;
 export type BillTerm = (typeof BILL_TERMS)[number] | 'other';
 
-/** The nota's date: today, yesterday, or one typed as dd/mm/yyyy. */
+/** The nota's date: today, yesterday, or one picked on the calendar. */
 export type BilledDay = 'today' | 'yesterday' | 'other';
 
 export interface BillDraft {
@@ -53,12 +53,14 @@ export interface BillDraft {
   readonly orderNumber: string | null;
   readonly supplierRef: string;
   readonly billedDay: BilledDay;
-  /** The typed date when `billedDay` is `other`. */
-  readonly billedText: string;
+  /** The day picked when `billedDay` is `other` (its start), null until one is. */
+  readonly billedOther: number | null;
   readonly term: BillTerm;
   /** Days typed when `term` is `other`. */
   readonly termDays: string;
   readonly charges: string;
+  /** The discount taken off the whole nota, as typed. */
+  readonly discount: string;
   readonly note: string;
   readonly lines: readonly BillDraftLine[];
 }
@@ -69,10 +71,11 @@ export const EMPTY_BILL: BillDraft = {
   orderNumber: null,
   supplierRef: '',
   billedDay: 'today',
-  billedText: '',
+  billedOther: null,
   term: 0,
   termDays: '',
   charges: '',
+  discount: '',
   note: '',
   lines: [],
 };
@@ -89,18 +92,7 @@ function addDays(day: number, days: number): number {
   return storeDayBounds(day).start + days * DAY_MS;
 }
 
-/** "20/11/2026" as typed, to the start of that day; null when it is not a real date. */
-export function parseDay(text: string): number | null {
-  const match = /^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\s*$/.exec(text);
-  if (match === null) return null;
-  const [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const at = storeTime(year, month, day);
-  const clock = storeClock(at);
-  if (clock.year !== year || clock.month !== month || clock.day !== day) return null;
-  return year < 2020 || year > 2099 ? null : at;
-}
-
-/** The nota's date the draft says, or null while a typed one is not a date. */
+/** The nota's date the draft says, or null while none is picked. */
 export function billedOnOf(draft: BillDraft, now: number): number | null {
   switch (draft.billedDay) {
     case 'today':
@@ -108,7 +100,7 @@ export function billedOnOf(draft: BillDraft, now: number): number | null {
     case 'yesterday':
       return addDays(startOfDay(now), -1);
     case 'other':
-      return parseDay(draft.billedText);
+      return draft.billedOther;
   }
 }
 
@@ -209,10 +201,11 @@ export function billDraftOf(bill: BillDetailRow, now: number): BillDraft {
     orderNumber: bill.orderNumber,
     supplierRef: bill.supplierRef ?? '',
     billedDay,
-    billedText: billedDay === 'other' ? formatDate(bill.billedOn) : '',
+    billedOther: billedDay === 'other' ? bill.billedOn : null,
     term,
     termDays: term === 'other' ? String(days) : '',
     charges: bill.charges === 0 ? '' : groupedRupiah(String(bill.charges)),
+    discount: bill.discount === 0 ? '' : groupedRupiah(String(bill.discount)),
     note: bill.note ?? '',
     lines: bill.lines.map((line) => ({
       itemId: line.itemId,
@@ -324,12 +317,23 @@ export const linePrice = (line: Pick<BillDraftLine, 'price'>): number | null =>
 export const chargesOf = (draft: Pick<BillDraft, 'charges'>): number =>
   parseRupiah(draft.charges, MAX_BILL_CHARGES) ?? 0;
 
-/** The total so far: every priced line and the charges. */
-export function draftTotal(draft: BillDraft): number {
+export const discountOf = (draft: Pick<BillDraft, 'discount'>): number =>
+  parseRupiah(draft.discount, MAX_BILL_CHARGES) ?? 0;
+
+/** What the priced lines come to, before charges and the discount. */
+export function draftParts(draft: Pick<BillDraft, 'lines'>): number {
   return billTotal(
     draft.lines.map((line) => ({ qty: line.qty, unitPrice: linePrice(line) ?? 0 })),
-    chargesOf(draft),
+    0,
   );
+}
+
+/**
+ * The total so far: every priced line and the charges, less the discount. Never below nothing: a
+ * discount typed before its parts is asked about by `billGap`, not shown as money owed back.
+ */
+export function draftTotal(draft: BillDraft): number {
+  return Math.max(0, draftParts(draft) + chargesOf(draft) - discountOf(draft));
 }
 
 /** What the draft still needs before it can be saved, first thing first; null when complete. */
@@ -337,6 +341,7 @@ export function billGap(draft: BillDraft, now: number): PurchasingKey | null {
   if (draft.supplierId === null) return 'purchasing.bill.gap.supplier';
   if (draft.lines.length === 0) return 'purchasing.bill.gap.lines';
   if (draft.lines.some((line) => linePrice(line) === null)) return 'purchasing.bill.gap.price';
+  if (discountOf(draft) > draftParts(draft)) return 'purchasing.bill.gap.discount';
   if (billedOnOf(draft, now) === null) return 'purchasing.bill.gap.date';
   if (termDaysOf(draft) === null) return 'purchasing.bill.gap.days';
   return null;
@@ -352,6 +357,7 @@ export function billInput(draft: BillDraft, now: number) {
     billedOn: billedOnOf(draft, now) ?? startOfDay(now),
     dueOn: dueOnOf(draft, now),
     charges: chargesOf(draft),
+    discount: discountOf(draft),
     note: trimmed(draft.note),
     lines: draft.lines.map((line) => ({
       itemId: line.itemId,
@@ -373,7 +379,7 @@ export function billDraftChanged(draft: BillDraft, from: BillDraft): boolean {
 export function dueText(bill: { readonly dueOn: number | null }): string {
   return bill.dueOn === null
     ? tp('purchasing.bill.noDue')
-    : tp('purchasing.bill.due', { date: formatDate(bill.dueOn) });
+    : tp('purchasing.bill.due', { date: formatDayInText(bill.dueOn) });
 }
 
 /**
@@ -384,7 +390,7 @@ export function notaText(bill: {
   readonly supplierRef: string | null;
   readonly billedOn: number;
 }): string {
-  const date = formatDate(bill.billedOn);
+  const date = formatDay(bill.billedOn);
   return bill.supplierRef === null
     ? tp('purchasing.bill.notaDate', { date })
     : tp('purchasing.bill.nota', { ref: keepCodeWhole(bill.supplierRef), date });

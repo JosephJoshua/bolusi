@@ -9,6 +9,7 @@ import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 import { useInventoryRuntime } from '../inventory/runtime.js';
 import { billGap, billInput, dueOnOf, type BillDraft } from './bills/bill-form.js';
 import type { BillDetailRow, BillRow } from './bills/queries.js';
+import { MAX_WARRANTY_DAYS } from './claims/claimable.js';
 import { PURCHASING_PERMISSION } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import {
@@ -17,6 +18,7 @@ import {
   receiptCount,
   receiptItemsLine,
   receiptWhen,
+  fromNota,
   receiveInput,
   type OrderDraft,
 } from './order-form.js';
@@ -50,7 +52,12 @@ export function useSaveOrder(
             ? (
                 await runtime.run(
                   'draftOrder',
-                  orderInput(draft, place),
+                  // A nota's pages, and the lines matched by hand, go with the order only as it is placed.
+                  {
+                    ...orderInput(draft, place),
+                    notaPhotos: place ? [...(draft.notaPhotos ?? [])] : [],
+                    notaWords: place && fromNota(draft) ? [...(draft.notaWords ?? [])] : [],
+                  },
                   // An order Tanya AI drafted is saved with the AI mark.
                   draft.aiTurnId === undefined || draft.aiTurnId === null
                     ? undefined
@@ -302,7 +309,17 @@ export interface SupplierForm {
     readonly phone: string | null;
     readonly note: string | null;
   };
-  /** The typed details differ from the supplier's (or a new one has any). */
+  /**
+   * "Garansi supplier": the days typed, digits only; null for whoever does not buy, who neither
+   * sees nor sets them.
+   */
+  readonly warranty: {
+    readonly text: string;
+    readonly setText: (text: string) => void;
+    /** More days than a warranty can run. */
+    readonly invalid: boolean;
+  } | null;
+  /** The typed details or days differ from the supplier's (or a new one has any). */
   readonly changed: boolean;
   /** Adds the supplier, or saves it with `archived`. */
   readonly save: (archived: boolean) => void;
@@ -324,10 +341,15 @@ export function useSupplierForm(
   const [phone, setPhone] = useState(supplier?.phone ?? '');
   const [note, setNote] = useState(supplier?.note ?? '');
   const details = { name: name.trim(), phone: phone.trim() || null, note: note.trim() || null };
-  const changed =
+  const setsWarranty = runtime.hasPermission(PURCHASING_PERMISSION.buy);
+  const [warranty, setWarranty] = useState(warrantyText(supplier?.warrantyDays ?? null));
+  const days = warrantyDaysOf(warranty);
+  const warrantyChanged = setsWarranty && days !== (supplier?.warrantyDays ?? null);
+  const detailsChanged =
     details.name !== (supplier?.name ?? '') ||
     details.phone !== (supplier?.phone ?? null) ||
     details.note !== (supplier?.note ?? null);
+  const changed = detailsChanged || warrantyChanged;
   return {
     runner,
     name,
@@ -337,17 +359,36 @@ export function useSupplierForm(
     note,
     setNote,
     details,
+    warranty: setsWarranty
+      ? {
+          text: warranty,
+          setText: (text) => setWarranty(text.replace(/\D/g, '').slice(0, 4)),
+          invalid: days !== null && days > MAX_WARRANTY_DAYS,
+        }
+      : null,
     changed,
     save: (archived) => {
       // Read before saving: a store that changes the row in place has already moved it after.
       const was = supplier?.archived ?? false;
       void runner
-        .run(async () =>
-          supplier === undefined
-            ? (await runtime.run('addSupplier', details)).supplierId
-            : (await runtime.run('editSupplier', { supplierId: supplier.id, archived, ...details }))
-                .supplierId,
-        )
+        .run(async () => {
+          // The details are saved only when they or the archive changed: days alone are their own
+          // record, which whoever buys may set without editing the supplier.
+          const supplierId =
+            supplier === undefined
+              ? (await runtime.run('addSupplier', details)).supplierId
+              : detailsChanged || archived !== was
+                ? (
+                    await runtime.run('editSupplier', {
+                      supplierId: supplier.id,
+                      archived,
+                      ...details,
+                    })
+                  ).supplierId
+                : supplier.id;
+          if (warrantyChanged) await runtime.run('setSupplierWarranty', { supplierId, days });
+          return supplierId;
+        })
         .then((supplierId) => {
           if (supplierId === undefined) return;
           onDone(
@@ -368,6 +409,17 @@ export function useSupplierForm(
       message: tp('purchasing.supplier.archiveMessage'),
     },
   };
+}
+
+/** Warranty days as their field shows them: empty for none. */
+export function warrantyText(days: number | null): string {
+  return days === null ? '' : String(days);
+}
+
+/** The days a warranty field holds: null when empty or zero (no warranty). */
+export function warrantyDaysOf(text: string): number | null {
+  const days = Number.parseInt(text, 10);
+  return Number.isFinite(days) && days > 0 ? days : null;
 }
 
 // ── supplier returns ───────────────────────────────────────────────────────────────────────────

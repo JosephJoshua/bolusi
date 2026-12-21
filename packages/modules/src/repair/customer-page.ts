@@ -4,12 +4,13 @@
 //
 // Written for the customer, not the counter: their phone is "HP-mu", the steps are what they wait
 // for ("Sedang diperbaiki", "Siap diambil"), and nothing names staff or internal states.
-import { formatDate, formatDateTime, formatMoney, formatSignedMoney } from '@bolusi/i18n';
+import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
 import type { PublicRepairStatus, RepairStatusStep } from '@bolusi/schemas';
 
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { tn, type RepairKey } from './i18n.js';
 import { warrantyLine } from './labels.js';
+import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 // What the web page needs besides the view, so it loads this entry and not the whole module.
 export { registerRepairCatalog, tn } from './i18n.js';
@@ -39,6 +40,18 @@ const STEP_TONE: Readonly<Record<RepairStatusStep, CustomerStatusTone>> = {
   lost: 'danger',
 };
 
+/** A waiting price change; `answer` is set when the customer may agree or decline it here. */
+export interface CustomerPagePrice extends CustomerPageRow {
+  readonly lineId: string;
+  readonly answer: {
+    /** "Setujui biaya tambahan Rp 250.000?" */
+    readonly confirmAgree: string;
+    readonly confirmDecline: string;
+    /** The bill once agreed: "Rp 900.000". */
+    readonly newTotal: string;
+  } | null;
+}
+
 export interface CustomerPageRow {
   readonly label: string;
   readonly amount: string;
@@ -55,6 +68,8 @@ export interface CustomerPageView {
   readonly tone: CustomerStatusTone;
   /** One line under the status: when it should be done, or what to do now. */
   readonly statusHint: string | null;
+  /** The technician's note in plain words, as the server wrote it for the customer; null for none. */
+  readonly explanation: string | null;
   /** Changes of step, newest first. */
   readonly steps: readonly {
     readonly key: string;
@@ -62,7 +77,7 @@ export interface CustomerPageView {
     readonly meta: string;
   }[];
   /** Price changes waiting for the customer's yes, signed: "+Rp 250.000". */
-  readonly pendingPrices: readonly CustomerPageRow[];
+  readonly pendingPrices: readonly CustomerPagePrice[];
   /**
    * Null once the phone was let go of (Tidak diambil) or lost: the customer pays nothing more, and
    * what happens to money paid is settled with the store (the hint says to contact it).
@@ -91,15 +106,19 @@ function statusHint(status: PublicRepairStatus): string | null {
     case 'waiting_for_parts':
       return status.estimatedReadyAt === null
         ? null
-        : tn('repair.customerPage.hint.estimate', { date: formatDate(status.estimatedReadyAt) });
-    case 'repaired':
-      return tn('repair.customerPage.hint.ready');
+        : tn('repair.customerPage.hint.estimate', { date: paperDate(status.estimatedReadyAt) });
+    case 'repaired': {
+      const due = status.money.total - status.money.paid;
+      return due > 0
+        ? tn('repair.customerPage.hint.readyDue', { amount: formatMoney(due) })
+        : tn('repair.customerPage.hint.ready');
+    }
     case 'cancelled':
       return tn('repair.customerPage.hint.cancelled');
     case 'returned':
       return status.returnedAt === null
         ? null
-        : tn('repair.customerPage.hint.returned', { date: formatDate(status.returnedAt) });
+        : tn('repair.customerPage.hint.returned', { date: paperDate(status.returnedAt) });
     case 'released':
       return tn('repair.customerPage.hint.released');
     case 'lost':
@@ -163,17 +182,29 @@ export function customerPageView(status: PublicRepairStatus): CustomerPageView {
     status: tn(STEP_KEY[status.status]),
     tone: STEP_TONE[status.status],
     statusHint: statusHint(status),
+    explanation: status.explanation?.trim() || null,
     steps: status.steps
       .map((step, index) => ({
         key: `${step.step}-${String(index)}`,
         title: tn(STEP_KEY[step.step]),
-        meta: formatDateTime(step.at),
+        meta: paperDateTime(step.at),
       }))
       .reverse(),
-    pendingPrices: status.pendingPrices.map((line) => ({
-      label: line.description,
-      amount: formatSignedMoney(line.amount),
-    })),
+    pendingPrices: status.pendingPrices.map((line) => {
+      const values = { amount: formatMoney(line.amount) };
+      return {
+        lineId: line.lineId,
+        label: line.description,
+        amount: formatSignedMoney(line.amount),
+        answer: line.customerAnswers
+          ? {
+              confirmAgree: tn('repair.customerPage.pending.confirmAgree', values),
+              confirmDecline: tn('repair.customerPage.pending.confirmDecline', values),
+              newTotal: formatMoney(status.money.total + line.amount),
+            }
+          : null,
+      };
+    }),
     money: moneyOf(status),
     warranty: hasWarranty(status)
       ? status.repairTypes.map((type) =>
@@ -188,6 +219,6 @@ export function customerPageView(status: PublicRepairStatus): CustomerPageView {
         : null,
     whatsAppUrl: number === null ? null : whatsAppUrl(number, greeting),
     phoneUrl: number === null ? null : `tel:+${number}`,
-    updated: tn('repair.customerPage.updated', { date: formatDateTime(status.updatedAt) }),
+    updated: tn('repair.customerPage.updated', { date: paperDateTime(status.updatedAt) }),
   };
 }

@@ -1,7 +1,7 @@
 // What the store owes a Gudang on the counter PC: a line above the bills, and the pane it opens,
 // with what came in at harga kirim, the payments, and Bayar ke Gudang. The figures and forms are
 // the phone's (gudang/account.tsx, pay.tsx).
-import { formatDate, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import { Banner, Button, IconButton, Section, StatePanel } from '@bolusi/ui-web';
 import { SearchX, Warehouse, X } from 'lucide-react';
 import { useState } from 'react';
@@ -20,6 +20,7 @@ import {
 import type { GudangPaymentRow } from '../gudang/queries.js';
 import { usePurchasingRuntime, type GudangChoice } from '../runtime.js';
 import { GudangPayDialog, VoidGudangPaymentDialog } from './payments.js';
+import { paymentCancellable } from '../payments/queries.js';
 
 /** Each Gudang's account as one line above the bills table; a click opens it beside the list. */
 export function GudangLines({
@@ -113,9 +114,6 @@ export function GudangPane({
                     >
                       {gudangStandingText(row)}
                     </p>
-                    <p className="mt-1 text-small text-text-muted">
-                      {tp('purchasing.gudang.about')}
-                    </p>
                   </div>
                   <IconButton
                     icon={X}
@@ -190,12 +188,12 @@ export function GudangPane({
                                   </span>
                                 ) : null}
                               </span>
-                              {!cancelled && pays ? (
+                              {paymentCancellable(payment) && pays ? (
                                 <Button
                                   label={tp('purchasing.pay.void')}
                                   aria-label={tp('purchasing.pay.voidLabel', {
                                     amount: formatMoney(payment.amount),
-                                    date: formatDate(payment.createdAt),
+                                    date: formatDayInText(payment.createdAt),
                                   })}
                                   variant="dangerText"
                                   onClick={() => {

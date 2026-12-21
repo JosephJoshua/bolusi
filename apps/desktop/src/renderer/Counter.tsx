@@ -20,6 +20,7 @@ import {
 import { KasPage, MoneyRuntimeProvider, recordsCosts, tm } from '@bolusi/modules/money/desktop';
 import {
   CustomersPage,
+  QuotesPage,
   receiptPrinter,
   SalePage,
   SalesHistoryPage,
@@ -48,15 +49,31 @@ import {
   startedByOther,
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
-import { salesSearchSources } from '@bolusi/modules/sales/desktop';
-import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/desktop';
+import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/desktop';
 import {
+  ITEM_RECORD_KIND,
+  TRANSFER_RECORD_KIND,
+  inventorySearchSources,
+  itemCardHit,
+  transferCardHit,
+  transferCardSources,
+} from '@bolusi/modules/inventory/desktop';
+import {
+  BILL_RECORD_KIND,
+  billCardHit,
+  billCardSources,
   ORDER_RECORD_KIND,
   purchasingSearchSources,
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/desktop';
-import { CUSTOMER_RECORD_KIND, repairSearchSources } from '@bolusi/modules/repair/desktop';
-import type { StoreKind } from '@bolusi/schemas';
+import {
+  CUSTOMER_RECORD_KIND,
+  customerCardHit,
+  customerSearchSources,
+  repairSearchSources,
+  ticketCardHit,
+} from '@bolusi/modules/repair/desktop';
+import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
 import {
   changeView,
   NO_STORE_VISITS,
@@ -68,6 +85,12 @@ import {
   type StoreVisits,
   type TableViewStore,
   type VisitStore,
+  staffChatCardsOf,
+  type StaffChatCards,
+  type StaffChatFiles,
+  type StaffChatPhotos,
+  type StaffChatVideos,
+  type StaffChatVoices,
 } from '@bolusi/modules/screen-kit';
 import type { CostPrefill } from '@bolusi/modules/money';
 import {
@@ -76,7 +99,7 @@ import {
   tp,
   type BelanjaTab,
 } from '@bolusi/modules/purchasing/desktop';
-import { buysParts, linesInPieces, type OrderDraft } from '@bolusi/modules/purchasing';
+import { buysParts, linesInPieces, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
   IntakePage,
@@ -109,6 +132,7 @@ import {
   OverflowText,
   Sidebar,
   SidebarToggle,
+  useWebVoiceRecorder,
   type MenuItem,
 } from '@bolusi/ui-web';
 import {
@@ -118,6 +142,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
+  FileText,
   Package,
   Settings,
   ShoppingBag,
@@ -130,9 +155,18 @@ import {
   Wallet,
   Wrench,
   LayoutDashboard,
+  MessagesSquare,
   ChartColumn,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 
 import type { SettingsAccess } from './settings/access.js';
 import { managesStaff, SettingsPage, type LeaveGuard } from './settings/SettingsPage.js';
@@ -144,6 +178,11 @@ import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
+import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { ChatPage } from './chat/ChatPage.js';
+import type { ChatController } from '@bolusi/device/bootstrap/chat';
+import { unreadTotal } from '@bolusi/device/models/chat/view';
+import { BrowserAlertsOffer, type PushPlace } from './browser-push.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
@@ -157,6 +196,7 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
   'intake',
   'check',
   'sell',
+  'quotes',
   'settings',
   'team',
   'setup',
@@ -167,6 +207,7 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
 
 type Page =
   | { readonly kind: 'attention' }
+  | { readonly kind: 'chat'; readonly conversationId?: string | undefined }
   | { readonly kind: 'board' }
   // Checking the phones in the store, from the board's Di toko view.
   | { readonly kind: 'check' }
@@ -177,6 +218,8 @@ type Page =
   // Selling over the counter: the items, the cart and the payment.
   // `sellTo`: a customer's page started a sale to them.
   | { readonly kind: 'sell'; readonly sellTo?: SellTo | undefined }
+  // Pesanan: the quotes written for named buyers, beside Jual.
+  | { readonly kind: 'quotes' }
   | {
       readonly kind: 'salesHistory';
       /** A sale opened from a customer's page, shown on its day. */
@@ -191,8 +234,12 @@ type Page =
       readonly supplierId?: string | undefined;
       /** A return to a supplier opened on Retur (from an item's history). */
       readonly returnId?: string | undefined;
+      /** A supplier's bill opened on Tagihan (a card in the chat). */
+      readonly billId?: string | undefined;
       /** A new order Tanya AI filled in, with when it was asked, so each opens afresh. */
       readonly newOrder?: { readonly nonce: number; readonly draft: OrderDraft } | undefined;
+      /** "Pesan semua" on Perlu dipesan, with when it was asked, so each opens afresh. */
+      readonly restock?: number | undefined;
     }
   | {
       readonly kind: 'transfers';
@@ -285,12 +332,27 @@ interface CounterProps {
   readonly sync?: ReactNode;
   /** Opens the sync panel, from a servisan the server refused a change on. */
   readonly onOpenSyncStatus?: (() => void) | undefined;
+  /** This PC has no connection now, for the pages that work only online to say so as they open. */
+  readonly offline?: boolean | undefined;
   /** This person's own changes the server refused, still to be looked at (Perlu dicek counts them). */
   readonly refused?: number | undefined;
   /** What Settings may do for this person besides the repair settings; the demo has only staff. */
   readonly settings?: SettingsAccess | undefined;
   /** "Tanya AI"; absent for someone who may not ask, so the sidebar has no entry for it. */
   readonly assistant?: AssistantControls | undefined;
+  /** The person's staff chat; absent where this window cannot reach it. */
+  readonly chat?: ChatController | undefined;
+  /**
+   * Keeping and playing voice notes in the chat. The microphone is this window's own unless one is
+   * handed in (the demo's, which hears a made-up voice).
+   */
+  readonly chatVoices?: Omit<StaffChatVoices, 'load'> | undefined;
+  /** Choosing a PDF for the chat and saving a sent one; absent where this window cannot. */
+  readonly chatFiles?: StaffChatFiles | undefined;
+  /** Whether the chat's person may announce, where the chat is not this session's (the demo). */
+  readonly chatAnnounces?: boolean | undefined;
+  /** Whether the chat's person reads every conversation, where the chat is not this session's. */
+  readonly chatOversees?: boolean | undefined;
   /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
   readonly overview?: OverviewControls | undefined;
   /** This PC's unfinished intake, kept across a lock, a restart or a switch to someone else. */
@@ -319,9 +381,17 @@ interface CounterProps {
    */
   readonly visitLanding?: 'kas' | null | undefined;
   readonly onVisitLanding?: ((place: 'kas' | null) => void) | undefined;
+  /**
+   * The place a clicked notification is about (the web app), kept by the window across the remount
+   * a store visit causes; `onPushOpened` once it is opened.
+   */
+  readonly pushOpened?: { readonly place: PushPlace; readonly nonce: number } | null | undefined;
+  readonly onPushOpened?: (() => void) | undefined;
 }
 
 const NOTHING = (): void => undefined;
+/** Nothing to listen to where there is no chat. */
+const NO_CHAT = (): (() => void) => NOTHING;
 
 /** Tables remember how each person likes them (sort, rows per page, columns) on this PC. */
 const TABLE_STORE: TableViewStore = {
@@ -346,6 +416,7 @@ function CounterPages({
   menuItems,
   sync,
   onOpenSyncStatus,
+  offline = false,
   refused = 0,
   settings = {},
   restoredDraft,
@@ -357,8 +428,15 @@ function CounterPages({
   stores,
   visitLanding = null,
   onVisitLanding = NOTHING,
+  pushOpened = null,
+  onPushOpened = NOTHING,
   assistant: assistantHere,
   overview: overviewHere,
+  chat,
+  chatVoices,
+  chatFiles,
+  chatAnnounces,
+  chatOversees,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
   // (the core offers no other action on a visit). Its own devices sell, take servisan and keep the
@@ -389,7 +467,54 @@ function CounterPages({
     visiting,
     overview: overview !== undefined,
     managesStaff: managesStaff(settings),
+    chat: chat !== undefined,
   });
+  // Photos in chat ride the same camera, file picker and checked download as every other photo.
+  const chatPhotos = useMemo<StaffChatPhotos>(
+    () => ({
+      capture: repair.capturePhoto,
+      pick: repair.pickPhoto,
+      load: repair.loadThumbnail,
+    }),
+    [repair],
+  );
+  // Short videos in chat: the recorder and player the servisan ownership video uses.
+  const chatVideos = useMemo<StaffChatVideos | undefined>(() => {
+    const { recordVideo, playVideo } = repair;
+    if (playVideo === undefined) return undefined;
+    return {
+      record:
+        recordVideo === undefined
+          ? undefined
+          : () =>
+              recordVideo({
+                title: t('auth.chat.video.record'),
+                hint: t('auth.chat.video.hint'),
+                maxMs: CHAT_VIDEO_MAX_SECONDS * 1000,
+              }),
+      play: (clip, title) => {
+        void playVideo(
+          { mediaId: clip.mediaId, sha256: clip.sha256, mime: clip.mime },
+          { title },
+        ).catch(() => undefined);
+      },
+    };
+  }, [repair]);
+  const windowRecorder = useWebVoiceRecorder();
+  const chatVoiceKit = useMemo<StaffChatVoices | undefined>(
+    () =>
+      chatVoices === undefined
+        ? undefined
+        : {
+            ...chatVoices,
+            recorder: chatVoices.recorder ?? windowRecorder,
+            load: repair.loadThumbnail,
+          },
+    [chatVoices, repair, windowRecorder],
+  );
+  const unreadChats = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
+    chat === undefined ? 0 : unreadTotal(chat.state()),
+  );
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own.
   const attentionInBeranda = shows(placesShown, 'beranda', 'attention');
   const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
@@ -484,6 +609,7 @@ function CounterPages({
   const showsKas = shows(placesShown, 'kas', 'kas');
   // Jual, for whoever may sell, wherever the store keeps a counter.
   const showsSale = shows(placesShown, 'sell', 'sale');
+  const showsQuotes = shows(placesShown, 'sell', 'quotes');
   // Riwayat penjualan and Pelanggan, for whoever reads the store's sales.
   const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // A cart left open at Jual (an idle lock, a restart) is where the counter carries on.
@@ -547,6 +673,17 @@ function CounterPages({
             icon: ShoppingBag,
             active: page.kind === 'sell',
             onSelect: () => go({ kind: 'sell' }),
+          },
+        ]
+      : []),
+    ...(showsQuotes
+      ? [
+          {
+            key: 'quotes',
+            label: tsales('sales.quotes.title'),
+            icon: FileText,
+            active: page.kind === 'quotes',
+            onSelect: () => go({ kind: 'quotes' }),
           },
         ]
       : []),
@@ -766,6 +903,55 @@ function CounterPages({
     setSelectedTicketId(ticketId);
     go({ kind: 'board' });
   };
+  // A clicked notification opens its place. One about another store's request opens that store
+  // (a visit lands on its Perlu dicek); anything else of this store's is opened at home, so a visit
+  // is left first and the remounted pages open it.
+  const openPushed = useRef<() => void>(NOTHING);
+  openPushed.current = () => {
+    if (pushOpened === null) return;
+    const place = pushOpened.place;
+    // A chat is not a store's: it opens wherever the person is.
+    if (place.kind === 'chat') {
+      onPushOpened();
+      if (chat !== undefined) go({ kind: 'chat', conversationId: place.conversationId });
+      return;
+    }
+    const here = stores?.visiting ?? stores?.home ?? null;
+    if (place.kind === 'approvals' || place.kind === 'reorder') {
+      const there =
+        place.storeId === null || here === null || place.storeId === here.id
+          ? null
+          : storeSwitch.list.status === 'ready'
+            ? (storeSwitch.list.stores.find((store) => store.id === place.storeId) ?? null)
+            : null;
+      onPushOpened();
+      if (there !== null) storeSwitch.choose(there);
+      else if (place.kind === 'reorder') openFromBeranda('low', null, null);
+      else if (showsAttention) go({ kind: 'attention' });
+      return;
+    }
+    if (visiting && stores !== undefined) {
+      storeSwitch.choose(stores.home);
+      return;
+    }
+    onPushOpened();
+    switch (place.kind) {
+      case 'devices':
+        if (settings.devices !== undefined) go({ kind: 'settings', section: 'devices' });
+        return;
+      case 'summary':
+        if (assistant !== undefined) go({ kind: 'assistant', summaryDay: place.day });
+        return;
+      case 'servisan':
+        if (showsRepair) openTicket(place.ticketId);
+        return;
+    }
+  };
+  const pushNonce = pushOpened?.nonce ?? null;
+  const storesReady = storeSwitch.list.status === 'ready';
+  useEffect(() => {
+    if (pushNonce !== null) openPushed.current();
+  }, [pushNonce, storesReady]);
   const openSaleRecord = (sale: { readonly id: string; readonly at: number }): void =>
     go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
   // The search over every place shown here, each hit opened where its record lives.
@@ -798,8 +984,86 @@ function CounterPages({
     else if (hit.kind === SUPPLIER_RECORD_KIND) {
       setOrdersFilter('suppliers');
       go({ kind: 'purchasing', supplierId: hit.id });
+    } else if (hit.kind === BILL_RECORD_KIND) {
+      setOrdersFilter('bills');
+      go({ kind: 'purchasing', billId: hit.id });
+    } else if (hit.kind === TRANSFER_RECORD_KIND) {
+      if (transfersFilter === 'requests') setTransfersFilter('all');
+      go({ kind: 'transfers', transferId: hit.id });
     }
   };
+  // Cards in the chat: a record of each place this person has here, found by that place's own
+  // search, read by its own read, and opened where it lives.
+  const openHitRef = useRef(openHit);
+  openHitRef.current = openHit;
+  const cardInventory = showsParts ? inventory : undefined;
+  const cardSales = showsSalesRecords ? sales : null;
+  const cardTransfers = showsTransfers ? cardInventory : undefined;
+  const cardBills =
+    showsPurchasing && purchasing !== undefined && opensBills(purchasing) ? purchasing : undefined;
+  const chatCards = useMemo<StaffChatCards>(
+    () =>
+      staffChatCardsOf(
+        [
+          ...(showsRepair
+            ? [
+                {
+                  kind: REPAIR_DOCUMENT_KIND,
+                  sources: repairSearchSources(repair, { customers: false }),
+                  lookup: (id: string) => ticketCardHit(repair, id),
+                },
+              ]
+            : []),
+          ...(cardInventory === undefined
+            ? []
+            : [
+                {
+                  kind: ITEM_RECORD_KIND,
+                  sources: inventorySearchSources(cardInventory),
+                  lookup: (id: string) => itemCardHit(cardInventory, id),
+                },
+              ]),
+          ...(showsSalesRecords
+            ? [
+                {
+                  kind: CUSTOMER_RECORD_KIND,
+                  sources: customerSearchSources(repair),
+                  lookup: (id: string) => customerCardHit(repair, id),
+                },
+              ]
+            : []),
+          ...(cardSales === null
+            ? []
+            : [
+                {
+                  kind: SALES_DOCUMENT_KIND,
+                  sources: salesCardSources(cardSales),
+                  lookup: (id: string) => saleCardHit(cardSales, id),
+                },
+              ]),
+          ...(cardBills === undefined
+            ? []
+            : [
+                {
+                  kind: BILL_RECORD_KIND,
+                  sources: billCardSources(cardBills),
+                  lookup: (id: string) => billCardHit(cardBills, id),
+                },
+              ]),
+          ...(cardTransfers === undefined
+            ? []
+            : [
+                {
+                  kind: TRANSFER_RECORD_KIND,
+                  sources: transferCardSources(cardTransfers),
+                  lookup: (id: string) => transferCardHit(cardTransfers, id),
+                },
+              ]),
+        ],
+        (record) => openHitRef.current({ ...record, title: '', detail: null }),
+      ),
+    [repair, cardInventory, cardSales, cardBills, cardTransfers, showsRepair, showsSalesRecords],
+  );
   // Whoever buys reads the deliveries and returns an item's history names.
   const buysHere = showsPurchasing && purchasing !== undefined && buysParts(purchasing);
   const openMovementRecord = (record: {
@@ -835,6 +1099,11 @@ function CounterPages({
             onViewChange={setPartsList}
             onRegisterLeaveGuard={registerLeaveGuard}
             openPart={openPart}
+            onOrderLow={
+              buysHere && purchasing !== undefined
+                ? () => go({ kind: 'purchasing', restock: Date.now() })
+                : undefined
+            }
             openRecord={{
               kinds: [
                 ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
@@ -990,6 +1259,7 @@ function CounterPages({
                           (page.kind === 'transfers' && !showsTransfers) ||
                           (page.kind === 'priceCheck' && !showsPriceCheck) ||
                           (page.kind === 'sell' && !showsSale) ||
+                          (page.kind === 'quotes' && !showsQuotes) ||
                           (page.kind === 'salesHistory' && !showsSalesRecords) ||
                           (page.kind === 'customers' && !showsSalesRecords) ||
                           (page.kind === 'opname' && !showsOpname),
@@ -1092,6 +1362,24 @@ function CounterPages({
                   },
                 ]
               : teamItems.map((item) => ({ ...item, label: t('core.nav.team') }))),
+            // Chat is the person's own, on a visit too.
+            ...(chat !== undefined && shows(placesShown, 'chat')
+              ? [
+                  {
+                    key: 'chat',
+                    label: t('auth.chat.title'),
+                    icon: MessagesSquare,
+                    active: page.kind === 'chat',
+                    onSelect: () => go({ kind: 'chat' }),
+                    ...(unreadChats > 0
+                      ? {
+                          count: unreadChats,
+                          countLabel: t('auth.chat.unread', { count: unreadChats }),
+                        }
+                      : {}),
+                  },
+                ]
+              : []),
             // Settings are this PC's store's: back there first.
             ...(visiting
               ? []
@@ -1118,10 +1406,26 @@ function CounterPages({
             setPage({ kind: 'settings', section });
           }}
         />
+      ) : page.kind === 'chat' && chat !== undefined ? (
+        <ChatPage
+          key={page.conversationId ?? 'chat'}
+          initialOpen={page.conversationId}
+          controller={chat}
+          now={Date.now}
+          offline={offline}
+          photos={chatPhotos}
+          voices={chatVoiceKit}
+          videos={chatVideos}
+          files={chatFiles}
+          cards={chatCards}
+          canAnnounce={chatAnnounces ?? repair.hasPermission(PLATFORM_PERMISSION.chatAnnounce)}
+          canOversee={chatOversees ?? repair.hasPermission(PLATFORM_PERMISSION.chatReadAll)}
+        />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage
           controls={assistant}
           summaryDay={page.summaryDay}
+          offline={offline}
           onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
           // Drafted work opens filled on its usual page, where it is checked and saved: a store
           // cost on Kas, a supplier order on Belanja, a message to a customer in WhatsApp.
@@ -1196,6 +1500,21 @@ function CounterPages({
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
+      ) : page.kind === 'quotes' && showsQuotes && sales !== null ? (
+        <SalesRuntimeProvider runtime={sales}>
+          <QuotesPage
+            place={{ title: tsales('sales.quotes.title'), trail: sellTrail }}
+            now={Date.now}
+            receiptPrinter={saleReceipts}
+            documentPrinter={documentPrinter}
+            onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+            onSell={
+              showsSale
+                ? (quote) => go({ kind: 'sell', sellTo: { nonce: Date.now(), quote } })
+                : undefined
+            }
+          />
+        </SalesRuntimeProvider>
       ) : page.kind === 'salesHistory' && showsSalesRecords && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <SalesHistoryPage
@@ -1250,15 +1569,25 @@ function CounterPages({
                 page.orderId ??
                 page.supplierId ??
                 page.returnId ??
-                String(page.newOrder?.nonce ?? '')
+                page.billId ??
+                String(page.newOrder?.nonce ?? page.restock ?? '')
               }
+              restock={page.restock !== undefined}
               openOrderId={page.orderId}
               openReturnId={page.returnId}
+              openBillId={page.billId}
               openSupplierId={page.supplierId}
               newOrder={page.newOrder?.draft}
               filter={ordersFilter}
               onFilterChange={setOrdersFilter}
               place={{ title: tp('purchasing.list.title'), trail: itemsTrail }}
+              openRecord={{
+                kinds: [
+                  ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
+                  ...(showsSalesRecords ? [MOVEMENT_RECORD.sale] : []),
+                ],
+                open: openMovementRecord,
+              }}
             />
           </PurchasingRuntimeProvider>
         </InventoryRuntimeProvider>
@@ -1290,6 +1619,14 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenReturns={
+            visiting
+              ? undefined
+              : (returnId) => {
+                  setOrdersFilter('returns');
+                  go({ kind: 'purchasing', returnId });
+                }
+          }
           onOpenTicket={showsRepair ? openTicket : undefined}
           onOpenCustomer={
             showsSalesRecords && sales !== null
@@ -1309,6 +1646,7 @@ function CounterPages({
                   onOpen: () => go({ kind: 'settings', section: 'devices' }),
                 }
           }
+          notice={visiting ? undefined : <BrowserAlertsOffer alerts={settings.browserAlerts} />}
         />
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />

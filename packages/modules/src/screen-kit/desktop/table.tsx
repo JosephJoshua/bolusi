@@ -2,7 +2,7 @@
 // table itself sorted from its headers, and the footer that pages it. A page supplies its columns,
 // its facets and the rows of the current page; this owns how they behave, so every list searches,
 // filters, sorts, pages and hides columns the same way (servisan, Barang, Belanja, Kas…).
-import { formatDate, formatNumber, t } from '@bolusi/i18n';
+import { formatDay, formatNumber, t } from '@bolusi/i18n';
 import { storeTime } from '@bolusi/schemas';
 import { FuzzyIndex, type Synonyms } from '@bolusi/core';
 import {
@@ -84,7 +84,7 @@ export function ChoiceFacet({
 
 function dayText(day: string): string {
   const [year, month, date] = day.split('-').map(Number) as [number, number, number];
-  return formatDate(storeTime(year, month, date));
+  return formatDay(storeTime(year, month, date));
 }
 
 /** A date facet (received, paid, ordered) with the usual quick choices. */
@@ -123,7 +123,13 @@ export function DayFacet({
         clear: t('core.table.filter.clear'),
         from: t('core.table.filter.from'),
         to: t('core.table.filter.to'),
+        previous: t('core.datePicker.previous'),
+        next: t('core.datePicker.next'),
+        pickStart: t('core.datePicker.choose'),
+        pickEnd: t('core.datePicker.pickEnd'),
       }}
+      say={(at) => formatDay(at, now)}
+      now={now}
       testId={testId}
     />
   );
@@ -274,7 +280,9 @@ export function TableFrame<T, V extends TableView<unknown>>({
           className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
         >
           {/* Kept whole: the row scrolls rather than squeeze it under the filters after it. */}
-          {lead === undefined ? null : <div className="flex shrink-0 items-center">{lead}</div>}
+          {lead === undefined ? null : (
+            <div className="flex shrink-0 items-center gap-4">{lead}</div>
+          )}
           {filters}
           {filtered ? (
             <Button

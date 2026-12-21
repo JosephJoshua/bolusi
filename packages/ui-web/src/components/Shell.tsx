@@ -7,7 +7,7 @@ import {
   PanelLeftOpen,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { IconButton } from './IconButton.js';
 import { Tooltip } from './Tooltip.js';
@@ -19,6 +19,10 @@ export interface NavItem {
   readonly active: boolean;
   readonly onSelect: () => void;
   readonly shortcut?: string | undefined;
+  /** How many things wait there (unread chats), drawn as a count on the row. */
+  readonly count?: number | undefined;
+  /** The count in words, read aloud: required with `count`. */
+  readonly countLabel?: string | undefined;
 }
 
 /**
@@ -110,6 +114,28 @@ export function Sidebar({
   readonly onToggle?: (() => void) | undefined;
   readonly toggleLabels?: SidebarToggleLabels | undefined;
 }): React.JSX.Element {
+  // Alt+1 to Alt+9 open the places in the order they are listed, so the counter moves from
+  // Servisan to Jual without the mouse. Each place's tooltip names its key.
+  const places = nav.map((entry) => (isGroup(entry) ? entry.items[0] : entry));
+  const placeKey = (index: number): string | undefined =>
+    index < 9 ? `Alt+${String(index + 1)}` : undefined;
+  const openPlace = useRef(places);
+  openPlace.current = places;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!/^Digit[1-9]$/.test(event.code)) return;
+      const index = Number(event.code.slice('Digit'.length)) - 1;
+      // A dialog owns the keyboard while it is up.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]') !== null) return;
+      const place = openPlace.current[index];
+      if (place === undefined) return;
+      event.preventDefault();
+      place.onSelect();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   useEffect(() => {
     if (onToggle === undefined) return;
     const onKey = (event: KeyboardEvent): void => {
@@ -158,9 +184,15 @@ export function Sidebar({
           header === undefined && toggle === null && 'pt-3',
         )}
       >
-        {nav.map((entry) => {
+        {nav.map((entry, index) => {
           if (!isGroup(entry)) {
-            return <SidebarItem key={entry.key} item={entry} collapsed={collapsed} />;
+            return (
+              <SidebarItem
+                key={entry.key}
+                item={{ ...entry, shortcut: entry.shortcut ?? placeKey(index) }}
+                collapsed={collapsed}
+              />
+            );
           }
           const first = entry.items[0];
           if (first === undefined) return null;
@@ -171,7 +203,13 @@ export function Sidebar({
             return (
               <SidebarItem
                 key={entry.key}
-                item={{ ...first, label: entry.label, icon: Icon, active: false }}
+                item={{
+                  ...first,
+                  label: entry.label,
+                  icon: Icon,
+                  active: false,
+                  shortcut: placeKey(index),
+                }}
                 collapsed={collapsed}
                 expanded={false}
               />
@@ -246,12 +284,18 @@ function SidebarItem({
       <button
         type="button"
         aria-current={item.active ? 'page' : undefined}
-        aria-label={collapsed ? item.label : undefined}
+        aria-label={
+          collapsed
+            ? item.countLabel === undefined
+              ? item.label
+              : `${item.label}, ${item.countLabel}`
+            : undefined
+        }
         aria-expanded={expanded}
         onClick={item.onSelect}
         data-testid={`nav.${item.key}`}
         className={clsx(
-          'flex cursor-pointer items-center gap-3 rounded-sm text-body font-semibold transition-colors',
+          'relative flex cursor-pointer items-center gap-3 rounded-sm text-body font-semibold transition-colors',
           collapsed
             ? 'min-h-8 justify-center py-1'
             : nested
@@ -265,6 +309,18 @@ function SidebarItem({
         {nested && !collapsed ? null : <item.icon size={18} aria-hidden className="shrink-0" />}
         {collapsed ? null : (
           <span className="flex-1 break-words text-left leading-tight">{item.label}</span>
+        )}
+        {item.count === undefined ? null : (
+          <span
+            aria-label={item.countLabel}
+            data-testid={`nav.${item.key}.count`}
+            className={clsx(
+              'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-small font-semibold text-white',
+              collapsed && 'absolute -top-1 right-0',
+            )}
+          >
+            {item.count > 99 ? '99+' : String(item.count)}
+          </span>
         )}
       </button>
     </Tooltip>
@@ -347,8 +403,10 @@ export function PageHeader({
 }): React.JSX.Element {
   useBackGesture(onBack);
   return (
-    <header className="flex h-16 shrink-0 items-center gap-6 px-6">
-      <div className="flex min-w-0 items-center gap-2">
+    // One line when it fits; in a narrow window (a browser zoomed in) the page's own controls and
+    // its actions wrap under the title instead of covering it.
+    <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
+      <div className="flex min-w-0 shrink-0 items-center gap-2">
         {onBack === undefined ? null : (
           <IconButton
             icon={ArrowLeft}
@@ -393,9 +451,11 @@ export function PageHeader({
           {title}
         </h1>
       </div>
-      <div className="flex min-w-0 flex-1 items-center">{children}</div>
+      <div className="flex min-w-0 flex-1 basis-48 items-center">{children}</div>
       {actions === undefined ? null : (
-        <div className="flex shrink-0 items-center gap-3">{actions}</div>
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-3">
+          {actions}
+        </div>
       )}
     </header>
   );

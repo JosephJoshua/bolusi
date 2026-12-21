@@ -2,9 +2,14 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
-import { zUuid, zUuidV7 } from '@bolusi/schemas';
+import { zMsEpoch, zUuid, zUuidV7 } from '@bolusi/schemas';
 
-import { INVENTORY_MOVEMENT_ENTITY, INVENTORY_OP } from '../inventory/constants.js';
+import {
+  INVENTORY_MOVEMENT_ENTITY,
+  INVENTORY_OP,
+  RUSAK_CAUSES,
+  type RusakCause,
+} from '../inventory/constants.js';
 import { chargeOp, paymentOp, reduceChargeOp, zPaymentInput } from '../money/commands.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { documentMoneyQuery } from '../money/queries.js';
@@ -36,6 +41,8 @@ import {
   WARRANTY_SINK_KIND,
   OPENING_BON_DOCUMENT_KIND,
   SALES_OPENING_BON_ENTITY,
+  SALES_QUOTE_ENTITY,
+  MAX_QUOTE_NOTE,
 } from './constants.js';
 import {
   openingBonRecordedPayload,
@@ -50,8 +57,10 @@ import {
   cashRoundingSetPayload,
   saleRecordedRounding,
   zSaleDiscount,
+  quoteCancelledPayload,
   type SaleDiscount,
 } from './operations.js';
+import { nextQuoteNumberQuery, quoteQuery } from './quotes.js';
 import {
   customerTermsQuery,
   saleCheckoutQuery,
@@ -72,6 +81,8 @@ import {
   type SalePaket,
 } from './paket.js';
 import { returnAmount } from './returns.js';
+import { checkoutCartOf } from './applier.js';
+import { saleAllows, saleStage } from './machine.js';
 
 export const setPriceCategoriesInput = z
   .object({
@@ -330,6 +341,8 @@ export const recordSaleInput = z
     rounding: saleRecordedRounding,
     /** The pakets the cart makes up (paket.ts `applyPakets`): their saving comes off the total. */
     pakets: zCartPakets,
+    /** "Penawaran": the quote the cart was made from, whose prices it charges while it holds. */
+    quoteId: zUuid.nullable().default(null),
   })
   .strict();
 export type RecordSaleInput = z.input<typeof recordSaleInput>;
@@ -361,6 +374,10 @@ async function priceSale(
     readonly lines: z.output<typeof zSaleLines>;
     readonly discount: SaleDiscount | null;
     readonly pakets: z.output<typeof zCartPakets>;
+    readonly quoteId: string | null;
+    /** The sale's id where already known (a QR's checkout, a minted cart). */
+    readonly saleId?: string | null;
+    readonly checkoutId?: string | null;
   },
   ctx: CommandContext,
 ): Promise<PricedSale> {
@@ -380,6 +397,20 @@ async function priceSale(
       row.prices.find((price) => price.categoryId === categoryId)?.price ?? null,
     ]),
   );
+  // A quote's prices stand over the list for its items until it is withdrawn or sold once; past its
+  // last day the sale's rule judges it at the list again.
+  if (input.quoteId !== null) {
+    const quote = (await ctx.query(quoteQuery, { quoteId: input.quoteId, now: 0 })).rows[0];
+    if (quote === undefined || quote.customerId !== input.customerId) {
+      throw invalid('quoteId', 'not a quote of this customer here');
+    }
+    const thisSale = input.checkoutId ?? input.saleId ?? null;
+    if (quote.cancelledAt === null && (quote.saleId === null || quote.saleId === thisSale)) {
+      for (const line of quote.lines) {
+        if (prices.has(line.itemId)) prices.set(line.itemId, line.unitPrice);
+      }
+    }
+  }
   const items = (await ctx.query(saleItemsQuery, { itemIds })).rows;
   const names = new Map(items.map((row) => [row.id, row.name]));
   const services = new Set(items.filter((row) => row.service).map((row) => row.id));
@@ -452,6 +483,7 @@ export const openCheckoutInput = z
     lines: zSaleLines,
     discount: zSaleDiscount.nullable().default(null),
     pakets: zCartPakets,
+    quoteId: zUuid.nullable().default(null),
   })
   .strict();
 export type OpenCheckoutInput = z.input<typeof openCheckoutInput>;
@@ -473,7 +505,8 @@ export async function openCheckoutHandler(
     opened !== undefined &&
     opened.total === total &&
     opened.customerId === input.customerId &&
-    canonicalJson(opened.cart) === canonicalJson({ lines, discount: input.discount })
+    canonicalJson(opened.cart) ===
+      canonicalJson(checkoutCartOf({ lines, discount: input.discount, quoteId: input.quoteId }))
   ) {
     return { ops: [], result: { saleNumber: opened.saleNumber, total } };
   }
@@ -492,6 +525,7 @@ export async function openCheckoutHandler(
           customerId: input.customerId,
           lines,
           discount: input.discount,
+          quoteId: input.quoteId,
         },
       }),
     ],
@@ -557,6 +591,7 @@ export async function recordSaleHandler(
         bon: input.bon,
         rounding: input.rounding,
         pakets,
+        quoteId: input.quoteId,
       }),
       // Jasa leaves no stock.
       ...lines
@@ -583,6 +618,79 @@ export async function recordSaleHandler(
     ],
     result: { saleId, saleNumber, total },
   };
+}
+
+export const writeQuoteInput = z
+  .object({
+    /** The cart's own id, minted on the device: a discount approved for it is the quote's. */
+    quoteId: zUuidV7,
+    customerId: zUuid,
+    lines: zSaleLines,
+    discount: zSaleDiscount.nullable().default(null),
+    pakets: zCartPakets,
+    validUntil: zMsEpoch,
+    note: z.string().trim().max(MAX_QUOTE_NOTE).nullable().default(null),
+  })
+  .strict();
+export type WriteQuoteInput = z.input<typeof writeQuoteInput>;
+
+/**
+ * "Simpan penawaran": the cart priced for its named customer as a sale would be, kept as a quote
+ * under this device's next number, its prices held until `validUntil`.
+ */
+export async function writeQuoteHandler(
+  input: z.output<typeof writeQuoteInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ quoteId: string; quoteNumber: string; total: number }>> {
+  requireStore(ctx, 'lines');
+  const priced = await priceSale({ ...input, quoteId: null }, ctx);
+  const quoteNumber = (await ctx.query(nextQuoteNumberQuery, { deviceId: ctx.deviceId })).rows[0]!
+    .quoteNumber;
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.quoteWritten,
+        entityType: SALES_QUOTE_ENTITY,
+        entityId: input.quoteId,
+        payload: {
+          quoteNumber,
+          customerId: input.customerId,
+          categoryId: priced.categoryId,
+          lines: priced.lines,
+          discount: input.discount,
+          pakets: priced.pakets,
+          total: priced.total,
+          validUntil: input.validUntil,
+          note: input.note === null || input.note === '' ? null : input.note,
+        },
+      }),
+    ],
+    result: { quoteId: input.quoteId, quoteNumber, total: priced.total },
+  };
+}
+
+export const cancelQuoteInput = z
+  .object({ quoteId: zUuid })
+  .extend(quoteCancelledPayload.shape)
+  .strict();
+export type CancelQuoteInput = z.input<typeof cancelQuoteInput>;
+
+/** "Batalkan penawaran": the quote withdrawn, with why. */
+export function cancelQuoteHandler(
+  input: z.output<typeof cancelQuoteInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ quoteId: string }>> {
+  return Promise.resolve({
+    ops: [
+      ctx.op({
+        type: SALES_OP.quoteCancelled,
+        entityType: SALES_QUOTE_ENTITY,
+        entityId: input.quoteId,
+        payload: { reason: input.reason },
+      }),
+    ],
+    result: { quoteId: input.quoteId },
+  });
 }
 
 export const addSaleCustomerInput = z
@@ -639,7 +747,10 @@ export async function cancelSaleHandler(
   requireStore(ctx, 'saleId');
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
-  if (sale.cancelled !== null) throw invalid('saleId', 'already cancelled');
+  if (
+    !saleAllows(saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }), 'cancel')
+  )
+    throw invalid('saleId', 'not a standing sale');
   // Everything already came back by returns: nothing is left to cancel.
   if (sale.lines.every((line) => line.returned >= line.qty)) {
     throw invalid('saleId', 'all returned');
@@ -679,6 +790,8 @@ function takeBackOp(
     readonly qty: number;
     readonly service: boolean;
     readonly damaged?: boolean;
+    /** Why damaged pieces broke; stock asks it of every piece that lands in Rusak. */
+    readonly cause?: RusakCause | null;
   },
 ) {
   return line.service
@@ -696,7 +809,9 @@ function takeBackOp(
           itemId: line.itemId,
           qty: line.qty,
           sink,
-          ...(line.damaged === true ? { damaged: true } : {}),
+          ...(line.damaged === true
+            ? { damaged: true, ...(line.cause == null ? {} : { cause: line.cause }) }
+            : {}),
         },
       });
 }
@@ -712,8 +827,14 @@ export const returnSaleInput = z
             itemId: zUuid,
             qty: z.number().int().min(1).max(MAX_SALE_QTY),
             damaged: z.boolean(),
+            /** Why damaged pieces broke; asked with `damaged`, left out otherwise. */
+            cause: z.enum(RUSAK_CAUSES).nullable().default(null),
           })
-          .strict(),
+          .strict()
+          .refine((line) => !line.damaged || line.cause !== null, {
+            message: 'damaged pieces say why they broke',
+            path: ['cause'],
+          }),
       )
       .min(1)
       .max(MAX_SALE_LINES),
@@ -734,7 +855,10 @@ export async function returnSaleHandler(
   requireStore(ctx, 'saleId');
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
-  if (sale.cancelled !== null) throw invalid('saleId', 'cancelled');
+  if (
+    !saleAllows(saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }), 'return')
+  )
+    throw invalid('saleId', 'not a standing sale');
   const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
   for (const line of input.lines) {
     const sold = sale.lines.find((one) => one.itemId === line.itemId);
@@ -754,7 +878,13 @@ export async function returnSaleHandler(
         type: SALES_OP.saleReturned,
         entityType: SALES_RETURN_ENTITY,
         entityId: returnId,
-        payload: { saleId: sale.id, reason: input.reason, lines: input.lines, amount },
+        payload: {
+          saleId: sale.id,
+          reason: input.reason,
+          // The cause is stock's to keep, on the piece's move into Rusak.
+          lines: input.lines.map(({ itemId, qty, damaged }) => ({ itemId, qty, damaged })),
+          amount,
+        },
       }),
       // Between the return and its pieces, so the return's unit finds its share off.
       ...(amount > 0 ? [reduceChargeOp(ctx, document, amount, input.reason)] : []),
@@ -822,6 +952,8 @@ export const claimWarrantyInput = z
     itemId: zUuid,
     qty: z.number().int().min(1).max(MAX_SALE_QTY),
     reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
+    /** Why the faulty pieces broke: they land in Rusak, where stock asks it. */
+    cause: z.enum(RUSAK_CAUSES),
   })
   .strict();
 export type ClaimWarrantyInput = z.input<typeof claimWarrantyInput>;
@@ -851,13 +983,18 @@ export async function claimWarrantyHandler(
         type: SALES_OP.warrantyClaimed,
         entityType: SALES_WARRANTY_CLAIM_ENTITY,
         entityId: claimId,
-        payload: input,
+        payload: {
+          saleId: input.saleId,
+          itemId: input.itemId,
+          qty: input.qty,
+          reason: input.reason,
+        },
       }),
       ctx.op({
         type: INVENTORY_OP.itemWarrantySwapped,
         entityType: INVENTORY_MOVEMENT_ENTITY,
         entityId: ctx.newId(),
-        payload: { itemId: input.itemId, qty: input.qty, sink },
+        payload: { itemId: input.itemId, qty: input.qty, sink, cause: input.cause },
       }),
     ],
     result: { claimId },

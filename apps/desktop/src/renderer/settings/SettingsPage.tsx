@@ -64,9 +64,11 @@ import { Compass } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { CounterPerson } from '../Counter.js';
+import { useToastScope } from '@bolusi/modules/screen-kit';
 import { MediaSettings } from '../media-choice.js';
 import { StartWithWindows } from '../startup.js';
 import { useAppVersion } from '../updates.js';
+import { BrowserAlertsSettings } from '../browser-push.js';
 import type { SettingsAccess } from './access.js';
 import { ApprovalPinCard } from '../approval-pin.js';
 import { AccountPanel } from './AccountPanel.js';
@@ -345,10 +347,19 @@ export function SettingsPage({
       ? (groups[0]?.items[0]?.value ?? 'staff')
       : 'account';
 
+  // Each section is a screen of its own: a note saved in Batas biaya AI goes when Toko opens.
+  useToastScope(current);
+
   return (
     <>
       <PageHeader
-        title={scope === 'staff' ? t('auth.staff.title') : t('core.settings.title')}
+        title={
+          scope === 'staff'
+            ? // Tim's sections each name the page they open: Batas wewenang is not Karyawan.
+              (groups.flatMap((group) => group.items).find((item) => item.value === current)
+                ?.label ?? t('auth.staff.title'))
+            : t('core.settings.title')
+        }
         trail={trail}
         trailLabel={trail === undefined ? undefined : t('core.nav.trail')}
       />
@@ -497,6 +508,7 @@ function Page({
       return (
         <ComputerPanel
           device={access.device ?? null}
+          alerts={access.browserAlerts}
           onRename={access.renameDevice}
           onChooseLocale={access.chooseLocale}
           onOpenSetup={onOpenSetup}
@@ -516,12 +528,14 @@ function Page({
 /** This PC: the printer and paper its slips use, its language, and what it is registered as. */
 function ComputerPanel({
   device,
+  alerts,
   onRename,
   onChooseLocale,
   onOpenSetup,
   title,
 }: {
   readonly device: SettingsAccess['device'];
+  readonly alerts: SettingsAccess['browserAlerts'];
   readonly onRename: SettingsAccess['renameDevice'];
   readonly onChooseLocale: SettingsAccess['chooseLocale'];
   readonly onOpenSetup: (() => void) | undefined;
@@ -545,6 +559,13 @@ function ComputerPanel({
       }
       testId="desktop.settings.computer"
     >
+      {alerts === undefined ||
+      alerts.status === 'checking' ||
+      alerts.status === 'unavailable' ? null : (
+        <Card testId="desktop.settings.alerts">
+          <BrowserAlertsSettings alerts={alerts} />
+        </Card>
+      )}
       <PrintSettings />
       <ReceiptPrintSettings />
       <MediaSettings />

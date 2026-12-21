@@ -49,6 +49,7 @@ export function ToggleChip({
   label,
   selected,
   onToggle,
+  icon: Glyph,
   skipTab = false,
   fill = false,
   testId,
@@ -56,6 +57,8 @@ export function ToggleChip({
   readonly label: string;
   readonly selected: boolean;
   readonly onToggle: () => void;
+  /** What the chip stands for, pictured before its label; the check takes its place when picked. */
+  readonly icon?: LucideIcon | undefined;
   /** A mouse shortcut for a field beside it: Tab passes it by instead of stopping at each chip. */
   readonly skipTab?: boolean;
   /** Takes its cell's whole width, its label centred (`ChipGrid`). */
@@ -79,7 +82,11 @@ export function ToggleChip({
       )}
     >
       {/* Picked reads without colour too (design guide §9), as the phone's chip. */}
-      {selected ? <Check size={CHECK_SIZE} aria-hidden className="shrink-0" /> : null}
+      {selected ? (
+        <Check size={CHECK_SIZE} aria-hidden className="shrink-0" />
+      ) : Glyph === undefined ? null : (
+        <Glyph size={CHECK_SIZE} aria-hidden className="shrink-0 text-text-muted" />
+      )}
       {label}
     </button>
   );

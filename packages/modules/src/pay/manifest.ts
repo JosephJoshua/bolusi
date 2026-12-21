@@ -15,6 +15,7 @@ import {
   payTermsTable,
   payAttendanceTable,
   payStoreAttendanceTable,
+  payLeavesTable,
 } from './applier.js';
 import {
   attendanceQuery,
@@ -57,6 +58,10 @@ import {
   clockInput,
   setAttendanceHandler,
   setAttendanceInput,
+  recordLeaveHandler,
+  recordLeaveInput,
+  voidLeaveHandler,
+  voidLeaveInput,
 } from './commands.js';
 import { PAY_MODULE_ID, PAY_PERMISSION, PAY_TABLE } from './constants.js';
 import { PAY_OPERATIONS } from './operations.js';
@@ -66,6 +71,7 @@ import {
   openingKasbonsQuery,
   kasbonQuery,
   repaymentsByIdQuery,
+  payoutsByIdQuery,
   payPeopleQuery,
   payPersonQuery,
 } from './queries.js';
@@ -120,7 +126,7 @@ export const PAY_PERMISSIONS = {
     scope: 'store',
     isDangerous: false,
     description:
-      "Can see everyone's clock-ins and outs, the late list and clocks far from the store.",
+      "Can see everyone's clock-ins and outs, the late list and clocks far from the store, and record staff leave.",
   },
 } as const;
 
@@ -148,6 +154,7 @@ export const payModuleManifest = {
       [PAY_TABLE.adjustments]: payAdjustmentsTable,
       [PAY_TABLE.attendance]: payAttendanceTable,
       [PAY_TABLE.storeAttendance]: payStoreAttendanceTable,
+      [PAY_TABLE.leaves]: payLeavesTable,
     },
   },
 
@@ -208,6 +215,12 @@ export const payModuleManifest = {
       input: setAttendanceInput,
       handler: setAttendanceHandler,
     },
+    recordLeave: {
+      permission: P.attendance,
+      input: recordLeaveInput,
+      handler: recordLeaveHandler,
+    },
+    voidLeave: { permission: P.attendance, input: voidLeaveInput, handler: voidLeaveHandler },
   },
 
   queries: {
@@ -217,6 +230,7 @@ export const payModuleManifest = {
     kasbonBalances: kasbonBalancesQuery,
     openingKasbons: openingKasbonsQuery,
     repaymentsById: repaymentsByIdQuery,
+    payoutsById: payoutsByIdQuery,
     bpjsSetting: bpjsSettingQuery,
     attendanceSetting: attendanceSettingQuery,
     attendanceToday: attendanceTodayQuery,

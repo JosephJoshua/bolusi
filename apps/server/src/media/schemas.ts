@@ -18,6 +18,7 @@ import type { Context } from 'hono';
 import { z, type ZodType } from 'zod';
 
 import {
+  MEDIA_ITEM_TYPES,
   zLocation,
   zMsEpoch,
   zSha256Hex,
@@ -33,13 +34,24 @@ import { respondError } from '../errors.js';
 export const MEDIA_MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10,485,760
 
 /** A video clip's cap, shared with the devices so they refuse a clip the server would. */
-export { VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
+export {
+  AUDIO_MAX_SIZE_BYTES,
+  DOCUMENT_MAX_SIZE_BYTES,
+  VIDEO_MAX_SIZE_BYTES,
+} from '@bolusi/schemas';
+
+/**
+ * What one device may start uploading in a day, counted by the sizes its inits declare: a busy
+ * counter's photos and intake clips stay far below it, while a device sending junk cannot fill the
+ * server's disk for every store. Past it, init answers RATE_LIMITED and the device retries later.
+ */
+export const DEVICE_DAILY_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024;
 
 /** Server-dictated chunk size, pinned (api/03-media §4). */
 export const MEDIA_CHUNK_SIZE = 262_144; // 256 KiB
 
 /** Media object types (10-db-schema §8 CHECK; api/03-media §3.1). */
-export const zMediaType = z.enum(['image', 'signature', 'video']);
+export const zMediaType = z.enum(MEDIA_ITEM_TYPES);
 
 /** Init metadata (api/03-media §3.1). Strict: unknown keys reject, keeping the idempotency
  *  comparison total. `userId`/`deviceId` existence is validated against the directory in the

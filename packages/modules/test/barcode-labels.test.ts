@@ -8,8 +8,11 @@ import {
   encodeCode128,
   labelLayout,
   labelNameLines,
+  labelSheetHtml,
   labelsTspl,
   LABEL_NAME_COLUMNS,
+  LABELS_PER_SHEET,
+  sheetsFor,
   shopBarcode,
 } from '../src/inventory/barcode-label.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
@@ -133,6 +136,61 @@ describe('the label', () => {
       ).toBeLessThanOrEqual(layout.width);
     }
     expect(labelLayout('Softcase', shopBarcode('x'), 'Rp\u00a035.000')!.price!.font).toBe('4');
+  });
+});
+
+describe('labels on A4 sheets (a browser)', () => {
+  const cells = (html: string): string[] =>
+    [...html.matchAll(/<div class="cell">(.*?)<\/div>/g)].map((m) => m[1] ?? '');
+
+  test('each part is drawn once and placed as often as asked, after the places already used', () => {
+    const html = labelSheetHtml(
+      [
+        { name: 'Softcase <A12>', barcode: '2012345678901234', copies: 3, price: 'Rp\u00a035.000' },
+        { name: 'Kabel & charger', barcode: '8991234567890', copies: 2 },
+      ],
+      { skip: 4, title: 'Label barcode' },
+    );
+    expect(html).toContain('@page{size:A4;margin:0}');
+    expect(html.match(/<symbol /g)).toHaveLength(2);
+    const placed = cells(html);
+    expect(placed).toHaveLength(4 + 3 + 2);
+    expect(placed.slice(0, 4).every((cell) => cell === '')).toBe(true);
+    expect(placed.filter((cell) => cell.includes('href="#l0"'))).toHaveLength(3);
+    expect(placed.filter((cell) => cell.includes('href="#l1"'))).toHaveLength(2);
+    // A name is text, never markup: the label shows it as typed (ASCII), escaped.
+    expect(html).toContain('Softcase &lt;A12&gt;');
+    expect(html).toContain('Kabel &amp; charger');
+    expect(html).not.toContain('<A12>');
+    expect(html).toContain('Rp 35.000');
+  });
+
+  test('a sheet holds 36 labels; more start a new sheet; at most one sheet less one is skipped', () => {
+    expect(LABELS_PER_SHEET).toBe(36);
+    expect(sheetsFor(0)).toBe(0);
+    expect(sheetsFor(36)).toBe(1);
+    expect(sheetsFor(37)).toBe(2);
+    expect(sheetsFor(33, 4)).toBe(2);
+    const html = labelSheetHtml([{ name: 'Softcase', barcode: '2012345678901234', copies: 50 }], {
+      skip: 99,
+      title: 'Label barcode',
+    });
+    expect(html.match(/<div class="sheet">/g)).toHaveLength(3);
+    expect(cells(html).filter((cell) => cell === '')).toHaveLength(35);
+    // 25 mm at the sides and 13.5 mm top and bottom: inside what an office printer reaches.
+    expect(html).toContain('padding:13.5mm 25mm');
+  });
+
+  test('a part whose code does not fit, or with no copies, is left out', () => {
+    const html = labelSheetHtml(
+      [
+        { name: 'Too long', barcode: 'X'.repeat(40), copies: 2 },
+        { name: 'None', barcode: '2012345678901234', copies: 0 },
+      ],
+      { title: 'Label barcode' },
+    );
+    expect(html).not.toContain('<symbol');
+    expect(cells(html)).toHaveLength(0);
   });
 });
 

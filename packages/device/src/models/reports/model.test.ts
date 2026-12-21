@@ -5,6 +5,9 @@ import { expect, test } from 'vitest';
 import { demoRecords, demoReport } from './demo.js';
 import {
   openableFigures,
+  REPORT_PERIODS,
+  reportPeriodFor,
+  reportPeriods,
   reportFigureTitle,
   reportOpenOf,
   reportModel,
@@ -93,18 +96,18 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     'Pembayaran masuk',
     'Pendapatan',
     'Laba',
-    'Margin',
+    'Persen untung',
     'Servisan selesai',
     'Selisih kas',
   ]);
   const abepura = table!.rows.find((row) => row.label === 'Toko Abepura')!;
-  expect(abepura.cells[0]).toMatchObject({ text: 'Rp 49.800.000', change: 'naik 6%' });
+  expect(abepura.cells[0]).toMatchObject({ text: 'Rp 49.800.000', change: '↑ naik 6%' });
   // A share moves by points; a shortfall keeps its sign, and growing it "naik".
   expect(abepura.cells[3]!.text).toMatch(/^\d+(,\d)?%$/);
-  expect(abepura.cells[3]!.change).toMatch(/^turun \d+,\d\u00a0poin$/);
+  expect(abepura.cells[3]!.change).toMatch(/^↓ turun dari \d+(,\d)?% jadi \d+(,\d)?%$/);
   expect(abepura.cells[5]).toMatchObject({
     text: '\u2212Rp\u00a035.000',
-    change: 'naik Rp\u00a035.000',
+    change: '↑ naik Rp\u00a035.000',
   });
   expect(table!.total!.label).toBe('Total');
 
@@ -186,7 +189,7 @@ test('a row opens each list once, those with something first; records read when 
   expect(listed.columns.map((column) => column.unit)).toStrictEqual(['time', 'rupiah']);
   expect(listed.detailHeader).toBe('Keterangan');
   expect(listed.rows[0]!.detail).toBe('Toko Abepura');
-  expect(listed.rows[0]!.cells[0]!.text).toMatch(/^\d{2}\/\d{2}\/2026 \d{2}\.\d{2}$/);
+  expect(listed.rows[0]!.cells[0]!.text).toMatch(/^[^ ]+\u00a0\d{2}\.\d{2}$/);
 });
 
 test('a figure moves by its size: a growing cost goes up, a profit turned loss goes down', () => {
@@ -214,10 +217,10 @@ test('a figure moves by its size: a growing cost goes up, a profit turned loss g
     ],
   });
   expect(model.tables[0]!.rows.map((row) => row.cells[0]!.change)).toStrictEqual([
-    'naik 4%',
-    'turun 10%',
-    'turun Rp\u00a01.500.000',
-    'naik Rp\u00a0300.000',
+    '↑ naik 4%',
+    '↓ turun 10%',
+    '↓ turun Rp\u00a01.500.000',
+    '↑ naik Rp\u00a0300.000',
   ]);
 });
 
@@ -238,6 +241,22 @@ test('Neraca says the day it stood on once, in its header', () => {
   expect(model.range).toBe('Posisi 30\u00a0September\u00a02026');
   expect(model.compared).toBe('Dibandingkan dengan 31\u00a0Agustus\u00a02026');
   expect(model.tables.every((table) => table.asOf === null)).toBe(true);
+});
+
+test('Neraca saldo offers months and years, and a week open moves to this month', () => {
+  expect(reportPeriods('accountant')).toStrictEqual(['thisMonth', 'lastMonth', 'thisYear']);
+  expect(reportPeriods('profit')).toStrictEqual(REPORT_PERIODS);
+  expect(reportPeriodFor('accountant', 'last7')).toBe('thisMonth');
+  expect(reportPeriodFor('accountant', 'month:2026-10')).toBe('month:2026-10');
+  expect(reportPeriodFor('profit', 'last7')).toBe('last7');
+});
+
+test('Neraca saldo sets itself beside no earlier period, so its header names none', () => {
+  const model = reportModel(
+    demoReport('accountant', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
+  );
+  expect(model.range).toBe('1\u2060–\u206030\u00a0November\u00a02026');
+  expect(model.compared).toBe('');
 });
 
 test('a Laba rugi line opens records that add up to it, inside the period', () => {

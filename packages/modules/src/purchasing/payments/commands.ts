@@ -28,12 +28,17 @@ export const paySupplierInput = z
     supplierId: z.string().min(1),
     /** The bill it pays, or null to pay ahead of any bill. */
     billId: z.string().min(1).nullable().default(null),
+    /** "Bayar titip jual": the money pays Titip jual and no bill. */
+    consignment: z.boolean().default(false),
     amount: z.number().int().min(1).max(MAX_PAYMENT),
     source: zPaymentSource,
     reference: zOptionalText(MAX_PAYMENT_REFERENCE),
     note: zOptionalText(MAX_PURCHASING_NOTE),
   })
-  .strict();
+  .strict()
+  .refine((input) => !input.consignment || input.billId === null, {
+    message: 'money for Titip jual names no bill',
+  });
 export type PaySupplierInput = z.input<typeof paySupplierInput>;
 
 /**
@@ -82,6 +87,7 @@ export async function paySupplierHandler(
         source: input.source,
         reference: input.reference,
         note: input.note,
+        consignment: input.consignment,
       },
     }),
   ];

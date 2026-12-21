@@ -5,7 +5,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { CountSheetReading, NotaReading, OrderReading, ReceiptReading } from '@bolusi/schemas';
+import type {
+  CountSheetReading,
+  NotaReading,
+  OrderReading,
+  PriceListReading,
+  HandoverPhotoLook,
+  ReceiptReading,
+} from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { AiBudgetError } from '../../../src/ai/budget.js';
@@ -35,7 +42,11 @@ const READING: NotaReading = {
 let h: IdentityHarness;
 let dir: string;
 let calls: { feature: string; request: AiRequest<unknown> }[];
-let answer: () => Promise<NotaReading | CountSheetReading | ReceiptReading>;
+let answer: (
+  feature: string,
+) => Promise<
+  NotaReading | CountSheetReading | ReceiptReading | PriceListReading | HandoverPhotoLook
+>;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'bolusi-ai-read-'));
@@ -45,7 +56,11 @@ beforeEach(async () => {
   const ai: AiGateway = {
     async run(_caller, feature, request) {
       calls.push({ feature, request: request as AiRequest<unknown> });
-      return { value: (await answer()) as never, model: 'gemini-3.5-flash-lite', costMilliRp: 900 };
+      return {
+        value: (await answer(feature)) as never,
+        model: 'gemini-3.5-flash-lite',
+        costMilliRp: 900,
+      };
     },
   };
   h = await makeIdentityHarness({ deps: () => ({ ai }) });
@@ -140,15 +155,62 @@ test('a manager reads a nota: lines as written, and the line that does not add u
     lineChecks: [true, false],
     totalCheck: true,
   });
-  expect(calls).toHaveLength(1);
-  expect(calls[0]!.feature).toBe('scan');
+  // Its doubts earned a second look, which read the same, so the first reading stands.
+  expect(calls.map((call) => call.feature)).toEqual(['scan', 'scanReread']);
   const image = calls[0]!.request.messages[0]!.parts[0]!;
   expect(image).toMatchObject({ kind: 'image', mimeType: 'image/jpeg' });
 
-  // The same photo again is the kept reading, and no second call.
+  // The same photo again is the kept reading, and no further call.
   const again = await read(device.token, manager, mediaId);
   expect(again).toStrictEqual(res);
-  expect(calls).toHaveLength(1);
+  expect(calls).toHaveLength(2);
+});
+
+test('a doubtful nota is read once more by the stronger model, and the clearer reading is kept', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const clear: NotaReading = {
+    ...READING,
+    lines: [READING.lines[0]!, { ...READING.lines[1]!, lineRp: 450_000, sure: true }],
+    totalRp: 1_300_000,
+    discountRp: 50_000,
+    shippingRp: null,
+  };
+  answer = (feature) => Promise.resolve(feature === 'scanReread' ? clear : READING);
+
+  const res = await read(
+    device.token,
+    manager,
+    await photo(p.tenantId, storeA, device.deviceId, manager),
+  );
+  expect(res.body).toStrictEqual({ reading: clear, lineChecks: [true, true], totalCheck: true });
+  // The second look is the same photo, told which line was doubted.
+  const second = calls[1]!.request.messages[0]!.parts;
+  expect(second[0]).toMatchObject({ kind: 'image' });
+  expect(second[1]).toMatchObject({ kind: 'text', text: expect.stringContaining('- bat a55 ori') });
+  // Both calls are what the reading cost.
+  const kept = await h.idb.db.selectFrom('aiReads').select(['costMrp']).executeTakeFirstOrThrow();
+  expect(Number(kept.costMrp)).toBe(1800);
+
+  // A reading with nothing to look at is not read twice.
+  calls = [];
+  answer = () => Promise.resolve(clear);
+  await read(device.token, manager, await photo(p.tenantId, storeA, device.deviceId, manager));
+  expect(calls.map((call) => call.feature)).toEqual(['scan']);
+});
+
+test('with no budget left for the second look, the first reading stands', async () => {
+  const { p, storeA, device, manager } = await setup();
+  answer = (feature) =>
+    feature === 'scanReread'
+      ? Promise.reject(new AiBudgetError('feature', 'scanReread'))
+      : Promise.resolve(READING);
+  const res = await read(
+    device.token,
+    manager,
+    await photo(p.tenantId, storeA, device.deviceId, manager),
+  );
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({ reading: READING, lineChecks: [true, false] });
 });
 
 test('the counter, without the switch, may not; nor may anyone read another store’s photo', async () => {
@@ -237,10 +299,51 @@ test('a count sheet is read on its own: a row read twice is marked, and the nota
   expect(calls).toHaveLength(1);
   answer = () => Promise.resolve(READING);
   expect((await read(device.token, manager, mediaId)).body).toMatchObject({ reading: READING });
-  expect(calls).toHaveLength(2);
+  // The nota reading is its own two calls: the read and its second look.
+  expect(calls).toHaveLength(3);
 
   // The counter, without the switch, may not.
   expect((await read(device.token, cashier, mediaId, 'count-sheet')).status).toBe(403);
+});
+
+test('a price list is read on its own, each price checked, and kept like any paper', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
+  const list: PriceListReading = {
+    lines: [
+      {
+        repair: 'LCD',
+        phones: 'iPhone 11',
+        grade: 'incell',
+        priceRp: 450_000,
+        priceText: '450',
+        sure: true,
+        top: 210,
+      },
+      {
+        repair: 'ganti batre',
+        phones: 'A12, A02s',
+        grade: null,
+        priceRp: 150,
+        priceText: '150',
+        sure: false,
+        top: 260,
+      },
+    ],
+  };
+  answer = () => Promise.resolve(list);
+
+  const res = await read(device.token, manager, mediaId, 'price-list');
+  expect(res.status).toBe(200);
+  // The second price lost its thousands: marked for the person to look at.
+  expect(res.body).toStrictEqual({ reading: list, priceChecks: [true, false] });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.feature).toBe('scan');
+  expect(calls[0]!.request.system).toContain('price list');
+
+  expect(await read(device.token, manager, mediaId, 'price-list')).toStrictEqual(res);
+  expect(calls).toHaveLength(1);
+  expect((await read(device.token, cashier, mediaId, 'price-list')).status).toBe(403);
 });
 
 test('a receipt is read with the categories offered, and a category not offered is dropped', async () => {
@@ -318,4 +421,96 @@ test('a buyer’s order is read from pasted text each time, and from a screensho
   );
   expect((await pasted(cashier, 'tg a14')).status).toBe(403);
   expect(calls).toHaveLength(3);
+});
+
+test('the counter’s handover photo is held against the intake photo once, charged to the store', async () => {
+  const { p, storeA, storeB, device, cashier } = await setup();
+  const technician = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'T',
+    storeIds: [storeA],
+    roleKeys: ['technician'],
+  });
+  const ticket = async (storeId: string, withIntake = true) => {
+    const id = uuidv7(h.clock.now());
+    const at = BigInt(h.clock.now());
+    await h.idb.db
+      .insertInto('repairTickets')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId,
+        ticketNumber: `T-${id.slice(-6)}`,
+        customerId: uuidv7(h.clock.now()),
+        deviceBrand: 'Samsung',
+        deviceModel: 'A14',
+        deviceColor: 'Hitam',
+        complaint: 'Layar retak',
+        intakeNotes: '',
+        checklistJson: '[]',
+        peripheralsJson: '[]',
+        quoteTotal: 0n,
+        outcome: 'repaired',
+        location: 'in_store',
+        createdAt: at,
+        createdBy: cashier,
+        updatedAt: at,
+      })
+      .execute();
+    if (withIntake) {
+      const front = await photo(p.tenantId, storeId, device.deviceId, cashier);
+      await h.idb.db
+        .insertInto('repairTicketPhotos')
+        .values({
+          tenantId: p.tenantId,
+          storeId,
+          ticketId: id,
+          slot: 'front',
+          mediaId: front,
+          mediaSha256: 'x'.repeat(64),
+          mediaMime: 'image/jpeg',
+          capturedAt: at,
+          addedAt: at,
+          addedBy: cashier,
+        })
+        .execute();
+    }
+    return id;
+  };
+  const check = async (userId: string, ticketId: string, mediaId: string) => {
+    const res = await h.app.request('http://srv.test/v1/ai/check/handover-photo', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+      body: JSON.stringify({ ticketId, mediaId }),
+    });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  answer = () => Promise.resolve({ samePhone: 'no', newDamage: 'unsure' });
+
+  const mine = await ticket(storeA);
+  const handover = await photo(p.tenantId, storeA, device.deviceId, cashier);
+  // A Kasir has no AI scan switch, and still gets the warning: it is the handover's own check.
+  const res = await check(cashier, mine, handover);
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({ verdict: 'otherPhone' });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.request.messages[0]!.parts.filter((part) => part.kind === 'image')).toHaveLength(
+    2,
+  );
+
+  // Kept by the handover photo: asked again, nothing more is paid.
+  expect(await check(cashier, mine, handover)).toStrictEqual(res);
+  expect(calls).toHaveLength(1);
+
+  // Whoever may not hand a phone over may not ask; another store's servisan is not found, and
+  // neither is a servisan with no intake photo to hold it against.
+  expect((await check(technician, mine, handover)).status).toBe(403);
+  const other = await photo(p.tenantId, storeA, device.deviceId, cashier);
+  expect((await check(cashier, await ticket(storeB), other)).status).toBe(404);
+  expect((await check(cashier, await ticket(storeA, false), other)).status).toBe(404);
+  expect(calls).toHaveLength(1);
 });

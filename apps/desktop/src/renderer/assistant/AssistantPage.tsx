@@ -51,10 +51,10 @@ import {
   ToggleChip,
   ChatComposer,
   useWebVoiceRecorder,
+  VoiceBar as SharedVoiceBar,
 } from '@bolusi/ui-web';
 import {
   CircleAlert,
-  Check,
   CircleCheck,
   CornerDownRight,
   MessageCircleQuestion,
@@ -65,7 +65,6 @@ import {
   ThumbsUp,
   Trash2,
   WifiOff,
-  X,
   ArrowRight,
   ClipboardCheck,
   TriangleAlert,
@@ -87,8 +86,11 @@ export function AssistantPage({
   onBack,
   draftOpeners = NO_OPENERS,
   summaryDay,
+  offline = false,
 }: {
   readonly controls: AssistantControls;
+  /** This PC has no connection now: said as the page opens, and asking waits for one. */
+  readonly offline?: boolean | undefined;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
   /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
@@ -201,6 +203,7 @@ export function AssistantPage({
           transcribe={controls.transcribe}
           draftOpeners={draftOpeners}
           openFailed={openFailed}
+          offline={offline}
           verdicts={verdicts}
           figureFooter={(key, spec) => (
             <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
@@ -295,10 +298,12 @@ function Conversation({
   transcribe,
   draftOpeners,
   openFailed,
+  offline,
   verdicts,
   figureFooter,
 }: {
   readonly chat: ChatState<AssistantOutcome>;
+  readonly offline: boolean;
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
   readonly draftOpeners: DraftOpeners;
@@ -386,9 +391,11 @@ function Conversation({
         className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 [scrollbar-gutter:stable_both-edges]"
       >
         <div className="mx-auto flex max-w-[45rem] flex-col gap-6">
-          {openFailed === null ? null : (
+          {openFailed !== null ? (
             <Banner tone="danger" icon={CircleAlert} message={openFailed} />
-          )}
+          ) : offline ? (
+            <Banner tone="warning" icon={WifiOff} message={assistantFailure('offline')} />
+          ) : null}
           {chat.turns.length > 0 ? null : (
             <div
               className="flex flex-col items-center gap-4 pt-[12vh] text-center"
@@ -440,7 +447,7 @@ function Conversation({
         className="border-t border-border bg-surface px-6 py-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!voice.busy) chat.submit();
+          if (!voice.busy && !offline) chat.submit();
         }}
       >
         <div className="mx-auto flex max-w-[45rem] flex-col gap-2">
@@ -466,7 +473,7 @@ function Conversation({
               label={t('auth.assistant.field')}
               maxLength={ASSISTANT_QUESTION_MAX}
               onSend={chat.submit}
-              canSend={chat.canAsk}
+              canSend={chat.canAsk && !offline}
               send={t('auth.assistant.send')}
               stop={
                 chat.asking ? { label: t('auth.assistant.stop'), onClick: chat.stop } : undefined
@@ -488,57 +495,23 @@ function Conversation({
 /** The microphone listening, then its words being written down: in place of the question field. */
 function VoiceBar({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Element {
   const level = useVoiceLevel(voice);
-  const recording = voice.state.kind === 'recording';
   return (
-    <div
-      className="flex min-h-[4.25rem] items-center gap-4 rounded-md bg-surface-alt px-4 py-3"
-      role="status"
-      data-testid={`${TEST_ID}.voice`}
-      data-state={voice.state.kind}
-    >
-      {recording ? (
-        <span className="relative flex size-6 shrink-0 items-center justify-center" aria-hidden>
-          {/* The halo grows with the voice the microphone hears. */}
-          <span
-            className="absolute size-3 rounded-full bg-danger opacity-25 transition-transform duration-75"
-            style={{ transform: `scale(${String(1 + level * 1.4)})` }}
-          />
-          <span className="relative size-3 rounded-full bg-danger" />
-        </span>
-      ) : (
-        <Spinner size={16} />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="text-body font-semibold text-text">
-          {voice.state.kind === 'recording'
-            ? voiceListening(voice.state.seconds)
-            : voice.state.kind === 'writing'
-              ? t('auth.assistant.voice.writing')
-              : t('auth.assistant.voice.speak')}
-        </p>
-        {recording ? (
-          <span className="text-small text-text-muted">{t('auth.assistant.voice.limit')}</span>
-        ) : null}
-      </div>
-      <Button
-        type="button"
-        variant="secondary"
-        icon={X}
-        label={t('auth.assistant.voice.cancel')}
-        onClick={voice.cancel}
-        data-testid={`${TEST_ID}.voiceCancel`}
-      />
-      {recording ? (
-        <Button
-          type="button"
-          variant="primary"
-          icon={Check}
-          label={t('auth.assistant.voice.done')}
-          onClick={voice.finish}
-          data-testid={`${TEST_ID}.voiceDone`}
-        />
-      ) : null}
-    </div>
+    <SharedVoiceBar
+      recording={voice.state.kind === 'recording'}
+      level={level}
+      state={voice.state.kind}
+      title={
+        voice.state.kind === 'recording'
+          ? voiceListening(voice.state.seconds)
+          : voice.state.kind === 'writing'
+            ? t('auth.assistant.voice.writing')
+            : t('auth.assistant.voice.speak')
+      }
+      hint={t('auth.assistant.voice.limit')}
+      cancel={{ label: t('auth.assistant.voice.cancel'), onClick: voice.cancel }}
+      done={{ label: t('auth.assistant.voice.done'), onClick: voice.finish }}
+      testId={`${TEST_ID}.voice`}
+    />
   );
 }
 

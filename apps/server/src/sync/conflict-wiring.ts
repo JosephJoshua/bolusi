@@ -57,7 +57,12 @@ import {
   MONEY_COUNT_REDONE,
   MONEY_PAID_AFTER_CANCEL,
 } from './money-conflicts.js';
-import { PAY_CLOCK_FAR, PAY_CLOCK_TIME_OFF, PAY_KASBON_OVERPAID } from './pay-conflicts.js';
+import {
+  PAY_CLOCK_FAR,
+  PAY_CLOCK_TIME_OFF,
+  PAY_COMMISSION_OVERPAID,
+  PAY_KASBON_OVERPAID,
+} from './pay-conflicts.js';
 import { PURCHASING_BILL_REPRICED, PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
 import { SALES_CLAIM_ARRIVED_LATE, SALES_RETURN_ARRIVED_LATE } from './sales-conflicts.js';
 import {
@@ -209,6 +214,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       PAY_CLOCK_FAR,
       PAY_CLOCK_TIME_OFF,
       PAY_KASBON_OVERPAID,
+      PAY_COMMISSION_OVERPAID,
     ],
     systemIdentity,
   };

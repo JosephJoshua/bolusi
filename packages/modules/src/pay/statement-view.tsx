@@ -3,12 +3,19 @@
  * when, where money came from or went, the kasbon history newest first, and which line may be
  * cancelled by whom. The screens only draw these.
  */
-import { formatDate, formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
+import {
+  formatDay,
+  formatDayInText,
+  formatDayTime,
+  formatMoney,
+  keepNumbersWhole,
+} from '@bolusi/i18n';
 
 import { accountLabel, drawerSourceLabel } from '../money/kas.js';
 
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import { SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
+import { payCancelAllowed } from './machine.js';
 import { bpjsRateText } from './bpjs.js';
 import {
   monthLabel,
@@ -102,9 +109,12 @@ export function payLine(row: PayRow): string | null {
 
 /**
  * What the month would pay this person now: the salary set and the commission owed, less the
- * usual kasbon installment, as the payout counts it. Null before an owner set the salary.
+ * usual kasbon installment, as the payout counts it. Null before an owner set the salary, and for a
+ * reader who does not see kasbon until the month is paid: the installment that comes off it is not
+ * known to them, and a figure without it would be too high.
  */
 export function takeHome(row: PayRow): number | null {
+  if (row.paid === null && row.kasbon === null) return null;
   return rowFigures(row)?.paid ?? null;
 }
 
@@ -173,12 +183,12 @@ export function monthText(month: string): string {
 
 /** A moment on screen that never splits between its date and time. */
 export function whenText(at: number): string {
-  return keepNumbersWhole(formatDateTime(at));
+  return keepNumbersWhole(formatDayTime(at));
 }
 
 /** A day on screen: `23/06/2026`. */
 export function dayText(at: number): string {
-  return formatDate(at);
+  return formatDay(at);
 }
 
 /** A phone's name on screen, its model number kept with the word before it ("Hot\u00A040"). */
@@ -261,7 +271,7 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       kind: 'advance' as const,
       row,
       undo:
-        row.voidedAt === null && can.manage
+        can.manage && payCancelAllowed('advance', { ...row, balance: kasbon.balance })
           ? { kind: 'advance' as const, id: row.id, amount: row.amount }
           : null,
     })),
@@ -269,10 +279,7 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       kind: 'repayment' as const,
       row,
       undo:
-        row.voidedAt === null &&
-        can.manage &&
-        row.via !== SALARY_REPAYMENT &&
-        row.via !== WRITTEN_OFF
+        can.manage && payCancelAllowed('repayment', row)
           ? { kind: 'repayment' as const, id: row.id, amount: row.amount }
           : null,
     })),
@@ -286,7 +293,10 @@ export function payoutUndo(
   row: PayoutRow,
   can: PayAbilities,
 ): PayUndo | null {
-  if (row.voidedAt !== null || !can.manage) return null;
+  const newerStanding = statement.payouts.some(
+    (other) => other.voidedAt === null && other.createdAt > row.createdAt,
+  );
+  if (!can.manage || !payCancelAllowed('payout', { ...row, newerStanding })) return null;
   const repaymentId =
     statement.kasbon?.repayments.find((repayment) => repayment.payoutId === row.id)?.id ?? null;
   return { kind: 'payout', id: row.id, repaymentId, amount: row.paid };
@@ -321,9 +331,8 @@ export function correctionsOf(
 ): { readonly key: string; readonly label: string; readonly undo: PayUndo }[] {
   const out: { key: string; label: string; undo: PayUndo }[] = [];
   if (statement !== null) {
-    // Payouts are taken back newest first, one month at a time, as they were paid.
-    const latest = statement.payouts.find((row) => row.voidedAt === null);
-    for (const row of latest === undefined ? [] : [latest]) {
+    // Payouts are taken back newest first, one month at a time, as they were paid (machine.ts).
+    for (const row of statement.payouts) {
       const undo = payoutUndo(statement, row, can);
       if (undo !== null) {
         out.push({
@@ -341,7 +350,7 @@ export function correctionsOf(
         key: `${line.kind}.${line.row.id}`,
         label: tpay(
           line.kind === 'advance' ? 'pay.person.cancelAdvance' : 'pay.person.cancelRepayment',
-          { amount: formatMoney(line.row.amount), date: formatDate(line.row.createdAt) },
+          { amount: formatMoney(line.row.amount), date: formatDayInText(line.row.createdAt) },
         ),
         undo: line.undo,
       });

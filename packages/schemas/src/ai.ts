@@ -114,9 +114,21 @@ export const NotaReading = z
       .nullable(),
     lines: z.array(NotaLine).max(200),
     totalRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
+    /**
+     * A discount taken off the whole nota and an ongkir added to it, when the paper prints them:
+     * the lines less the one plus the other make the total. Absent from readings kept before they
+     * were asked.
+     */
+    discountRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable().optional(),
+    shippingRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable().optional(),
   })
   .strict();
 export type NotaReading = z.infer<typeof NotaReading>;
+
+/** What a nota adds to its lines to make its total: its ongkir less its discount. */
+export function notaAdjustRp(reading: Pick<NotaReading, 'discountRp' | 'shippingRp'>): number {
+  return (reading.shippingRp ?? 0) - (reading.discountRp ?? 0);
+}
 
 /**
  * The reading with the server's own arithmetic beside it: for each line whether quantity times
@@ -181,6 +193,75 @@ export const ReadCountSheetRes = z.object({
   repeatedRows: z.array(z.number().int().min(1)),
 });
 export type ReadCountSheetRes = z.infer<typeof ReadCountSheetRes>;
+
+// ============ POST /v1/ai/read/price-list ============
+/** Read a shop's own repair price list (often handwritten) from a photo uploaded from this store. */
+export const ReadPriceListReq = z.object({ mediaId: z.string().uuid() }).strict();
+
+/** The most one price may be, as a repair line allows. */
+export const PRICE_LIST_MAX_RP = 1_000_000_000;
+
+/**
+ * One price as the paper gives it: a repair, the phones it is for, a part quality when written,
+ * and the price. A table cell is one line, with its row's and column's headings filled in.
+ */
+export const PriceListLine = z
+  .object({
+    /** The repair as written ("LCD", "ganti batre"). */
+    repair: z.string().max(200),
+    /** The phone or phones as written, separated by commas. */
+    phones: z.string().max(500),
+    /** The part quality as written ("ori", "kw", "incell"); null when none is. */
+    grade: z.string().max(100).nullable(),
+    /** The price in whole rupiah; null when it could not be read. */
+    priceRp: z.number().int().min(0).max(PRICE_LIST_MAX_RP).nullable(),
+    /** The price exactly as written ("450", "1,2jt"), to check the rupiah against. */
+    priceText: z.string().max(50),
+    /** False when the line is blurred, crossed out, overwritten or could be read two ways. */
+    sure: z.boolean(),
+    /** Where the line sits down the photo, in thousandths of its height from the top edge. */
+    top: z.number().int().min(0).max(1000).nullable(),
+  })
+  .strict();
+export type PriceListLine = z.infer<typeof PriceListLine>;
+
+export const PriceListReading = z.object({ lines: z.array(PriceListLine).max(1000) }).strict();
+export type PriceListReading = z.infer<typeof PriceListReading>;
+
+/** The reading, and per line whether its price looks like a shop's price (the server's own check). */
+export const ReadPriceListRes = z.object({
+  reading: PriceListReading,
+  /** One per line: false when the price is missing, under Rp 1.000 or not in whole hundreds. */
+  priceChecks: z.array(z.boolean()),
+});
+export type ReadPriceListRes = z.infer<typeof ReadPriceListRes>;
+
+// ============ POST /v1/ai/check/handover-photo ============
+/** What the model says of a handover photo beside an intake photo; "unsure" raises nothing. */
+export const HandoverPhotoLook = z
+  .object({
+    samePhone: z.enum(['yes', 'no', 'unsure']),
+    newDamage: z.enum(['yes', 'no', 'unsure']),
+  })
+  .strict();
+export type HandoverPhotoLook = z.infer<typeof HandoverPhotoLook>;
+
+/** What a look comes to: nothing to say, another phone, or damage intake did not show. */
+export const HANDOVER_PHOTO_VERDICTS = ['fine', 'otherPhone', 'newDamage'] as const;
+export const HandoverPhotoVerdict = z.enum(HANDOVER_PHOTO_VERDICTS);
+export type HandoverPhotoVerdict = z.infer<typeof HandoverPhotoVerdict>;
+
+export const CheckHandoverPhotoReq = z
+  .object({ ticketId: z.string().uuid(), mediaId: z.string().uuid() })
+  .strict();
+export type CheckHandoverPhotoReq = z.infer<typeof CheckHandoverPhotoReq>;
+
+/** The kept look at one handover photo, with the intake photo it was held against. */
+export const CheckHandoverPhotoRes = z.object({
+  verdict: HandoverPhotoVerdict,
+  intakeMediaId: z.string().uuid(),
+});
+export type CheckHandoverPhotoRes = z.infer<typeof CheckHandoverPhotoRes>;
 
 // ============ POST /v1/ai/read/receipt ============
 /** A category the person may file the cost under, as their form offers it. */
@@ -288,6 +369,7 @@ export const AI_MEASURES = [
   'purchasing.overdue',
   'repair.late',
   'inventory.low',
+  'inventory.slow',
   'money.profit',
   'inventory.unpriced',
   'purchasing.gudangOwed',
@@ -405,10 +487,12 @@ export const AI_SUMMARY_MEASURES = [
 ] as const satisfies readonly AiMeasure[];
 export type AiSummaryMeasure = (typeof AI_SUMMARY_MEASURES)[number];
 
-/** The fixed checks counted beside the figures: servisan past the store's late days, parts low. */
+/** The fixed checks counted beside the figures: servisan past the store's late days, parts low,
+ * and slow items when there are more of them than the day before. */
 export const AI_SUMMARY_CHECKS = [
   'repair.late',
   'inventory.low',
+  'inventory.slow',
 ] as const satisfies readonly AiMeasure[];
 export type AiSummaryCheck = (typeof AI_SUMMARY_CHECKS)[number];
 

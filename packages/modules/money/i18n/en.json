@@ -42,6 +42,7 @@
     "notChargeable": "Can’t bill this. The repair isn’t finished or the phone was released.",
     "chargeMismatch": "This was changed on another device, so the bill wasn’t recorded.",
     "aboveCharged": "The reduction is more than the bill.",
+    "notReducible": "This bill can only come down by cancelling it.",
     "aboveOwed": "The down payment is more than what is still owed.",
     "accountNotUsable": "This payment method isn’t available in this store.",
     "referenceRequired": "Enter the approval code from the EDC slip.",
@@ -711,7 +712,7 @@
     "noBank": "No bank account yet. Add one in Payment methods.",
     "asOf": "As of {date}",
     "wear": "Loses {amount} of value a month",
-    "paymentTotal": "Paid {total} · {owed} left",
+    "paymentTotal": "Loan left after this: {owed}",
     "owedNow": "Still owed {owed}",
     "save": {
       "equipment": "Save equipment",

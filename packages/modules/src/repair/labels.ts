@@ -2,8 +2,6 @@
 // peripheral, a photo slot) so either language reads them; a key this build does not know shows as
 // it was stored. An intake list item the owner named shows that name instead.
 import {
-  formatDate,
-  formatDateTime,
   formatMoney,
   formatPhone,
   formatSignedMoney,
@@ -44,6 +42,7 @@ import {
   type RepairTypeId,
   warrantyEnds,
 } from './intake-options.js';
+import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 const STATUS_KEY: Readonly<Record<TicketStatus, RepairKey>> = {
   received: 'repair.status.received',
@@ -241,7 +240,7 @@ export function warrantyTerms(type: RecordedRepairType, returnedAt: number | nul
     ? tn('repair.warranty.none')
     : ends === null
       ? tn('repair.warranty.days', { count: type.warrantyDays })
-      : tn('repair.warranty.until', { date: formatDate(ends) });
+      : tn('repair.warranty.until', { date: paperDate(ends) });
 }
 
 /**
@@ -256,12 +255,14 @@ export function warrantyLine(
 ): string {
   const name = repairTypeLabel(type);
   const terms = warrantyTerms(type, returnedAt);
-  return type.warrantyDays === 0
-    ? tn('repair.warranty.lineNone', { name })
-    : tn('repair.warranty.line', {
-        name,
-        terms: screen ? keepNumbersWhole(terms).replace(/ /g, '\u00A0') : terms,
-      });
+  const line =
+    type.warrantyDays === 0
+      ? tn('repair.warranty.lineNone', { name })
+      : tn('repair.warranty.line', { name, terms: screen ? keepNumbersWhole(terms) : terms });
+  if (!screen) return line;
+  // The part after the type's name ("garansi 30 hari") moves to the next line whole.
+  const at = line.lastIndexOf(' · ');
+  return at < 0 ? line : `${line.slice(0, at + 3)}${line.slice(at + 3).replace(/ /g, '\u00A0')}`;
 }
 
 /** What an open step says once the ticket changed under it and the step can no longer finish. */
@@ -475,7 +476,13 @@ export function historyEntry(event: TicketEventRow): {
       event.kind === REPAIR_OP.quoteChanged && event.detail['waitsForCustomer'] === true
         ? tn('repair.price.waitingEvent')
         : translateOpType(event.kind),
-    meta: [formatDateTime(event.at), event.actorName].filter((part) => part !== null).join(' · '),
+    // A price the customer agreed to or declined on their status page is theirs, not the server's.
+    meta: [
+      paperDateTime(event.at),
+      event.detail['byCustomer'] === true ? tn('repair.history.byCustomer') : event.actorName,
+    ]
+      .filter((part) => part !== null)
+      .join(' · '),
     ...(detail === '' ? {} : { detail }),
   };
 }
@@ -547,7 +554,7 @@ export function downPaymentTitleKey(mode: 'record' | 'correct', holds: boolean):
 
 /** "Dikabari 2 kali, terakhir 28/11/2026 10.15 oleh Rina": how often the customer was reminded. */
 export function remindedLine(reminded: ReminderSummary): string {
-  const date = formatDateTime(reminded.lastAt);
+  const date = paperDateTime(reminded.lastAt);
   return reminded.lastBy === null
     ? tn('repair.ticket.remindedNoName', { count: reminded.count, date })
     : tn('repair.ticket.reminded', { count: reminded.count, date, name: reminded.lastBy });

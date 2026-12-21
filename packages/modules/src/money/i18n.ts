@@ -159,6 +159,7 @@ export const MONEY_KEYS = [
   'money.opType.paymentChecked',
   'money.opType.refundPaid',
   'money.refusal.aboveCharged',
+  'money.refusal.notReducible',
   'money.refusal.aboveOwed',
   'money.refusal.accountKindChanged',
   'money.refusal.accountNotUsable',

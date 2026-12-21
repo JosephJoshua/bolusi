@@ -5,7 +5,7 @@ import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { Banner, Button, CaptureTile, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
@@ -858,7 +858,7 @@ export function VoidPaymentDialog({
             customer,
             accountLabel(entry.account ?? '', accounts, drawers),
             entry.documentLabel,
-            formatDateTime(entry.createdAt),
+            formatDayTime(entry.createdAt),
           ]
             .filter((part) => part !== null && part !== '')
             .join(' · ')}

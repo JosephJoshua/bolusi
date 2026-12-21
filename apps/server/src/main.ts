@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 
 import {
   assertRowSecurityRole,
+  createGuessWindowStore,
   findEveningTenants,
   forTenant as dbForTenant,
 } from '@bolusi/db-server';
@@ -20,10 +21,12 @@ import { gitHubReleaseSource } from './app-updates/releases.js';
 import { loadConfig } from './config.js';
 import { defaultClientIp } from './deps.js';
 import type { AppEnv } from './env.js';
+import { PostgresWindowLimitStore } from './identity/rate-limits.js';
 import { requireMediaStorage } from './media/config.js';
 import { clientIpBehindProxies } from './middleware/client-ip.js';
 import { serverCryptoPort } from './oplog/index.js';
 import { pushPortFromConfig } from './push/expo-transport.js';
+import { WebPushSender, withWebPush } from './push/web-push.js';
 import { qrisFromConfig } from './qris/config.js';
 import { serveWithRealtime } from './realtime/serve.js';
 import {
@@ -62,7 +65,10 @@ await assertRowSecurityRole();
 // running server actually delivers what `POST /v1/push/tokens` collects. An absent token is NOT a graceful "push off" — `pushPortFromConfig` THROWS here, before `serve`,
 // because a silent push port is the exact defect this task removed. resolveDeps's field default
 // (`unconfiguredPushPort`) exists only for the type-derivation `createApp()` and tests (fakes).
-const pushPort = pushPortFromConfig(config);
+// Browsers of the web back office get theirs by Web Push when VAPID keys are set (push/web-push.ts);
+// a key pair that does not belong together stops the boot here.
+const webPush = config.webPush === undefined ? null : new WebPushSender(config.webPush);
+const pushPort = withWebPush(pushPortFromConfig(config), webPush);
 
 // SYSTEM KEYS (review 2026-12-09): `SYSTEM_KEY_DIR` holds the `system-device-<tenantId>.key` files
 // `provision-tenant` writes. The server signs its own records with them (conflicts, stock prices, a
@@ -97,10 +103,14 @@ function productionClientIp(c: Context<AppEnv>): string {
 
 const app = createApp({
   clientIp: productionClientIp,
+  // Wrong-guess counters in Postgres (migration 0135): a restart hands out no fresh guesses.
+  identityRateStore: new PostgresWindowLimitStore(createGuessWindowStore()),
   secureCookies: config.secureCookies,
   pushPort,
+  ...(config.webPush === undefined ? {} : { webPushPublicKey: config.webPush.publicKey }),
   summaryPush: true,
   approvalPushSweep: true,
+  runoutPush: true,
   ...(config.webDir === undefined ? {} : { webDir: resolve(config.webDir) }),
   ...(config.copyDir === undefined ? {} : { copyDir: resolve(config.copyDir) }),
   systemKeyStore,

@@ -3,6 +3,7 @@
 // supplier's credit, are read from the payments. Drawer cash leaves the drawer's book only as the
 // owner's payment says, and comes back only when that payment is cancelled.
 import { sql } from 'kysely';
+import { paymentCancellable } from '../src/purchasing/payments/queries.js';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
@@ -363,6 +364,35 @@ describe('a nota owed from before Bolusi', () => {
     );
     await h.purchasing('voidBill', { billId, reason: 'Salah jumlah' }, h.ownerId);
     expect(await bill(h, billId)).toMatchObject({ status: 'void', balance: 0 });
+    // The same supplier added again on another device has the same nota owed once.
+    const nota = (await opening(h, supplierId)).billId;
+    await h.purchasing(
+      'editSupplier',
+      { supplierId, name: 'Sumber Jaya', phone: null, note: null, archived: true },
+      h.storeOwnerId,
+    );
+    const again = await addSupplier(h, 'Sumber Jaya');
+    await expectRefused(opening(h, again), 'VALIDATION_FAILED');
+    await h.purchasing('voidBill', { billId: nota, reason: 'Salah jumlah' }, h.ownerId);
+    await opening(h, again);
+    // Once something was paid on one, it stands: a payment from another device keeps it owed.
+    const { billId: paidOn } = (await h.purchasing(
+      'recordOpeningBill',
+      {
+        supplierId: again,
+        supplierRef: 'LAMA-8',
+        billedOn: BILLED_ON,
+        dueOn: null,
+        amount: 300_000,
+        note: null,
+      },
+      h.ownerId,
+    )) as { billId: string };
+    await pay(h, { supplierId: again, billId: paidOn, amount: 100_000, source: 'owner' });
+    await expectRefused(
+      h.purchasing('voidBill', { billId: paidOn, reason: 'Salah jumlah' }, h.ownerId),
+      'INVALID_TRANSITION',
+    );
   });
 
   test('the server refuses an edit that would give it parts', async () => {
@@ -672,12 +702,17 @@ describe('paying from another drawer', () => {
       { counted: 95_000, drawer: ref, note: '' },
       h.managerId,
     )) as { entryId: string };
+    expect((await bill(h, billId)).payments[0]).toMatchObject({ drawerSettled: false });
     await h.money('adjustCash', { amount: -5_000, countId, reason: 'Kurang' }, h.ownerId);
     await expectRefused(
       h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah' }, h.ownerId),
       'INVALID_TRANSITION',
       'money.refusal.laterCountSettled',
     );
+    // The bill reads the same lock, so Batalkan is no longer offered for a refusal.
+    const payment = (await bill(h, billId)).payments[0]!;
+    expect(payment).toMatchObject({ drawerSettled: true });
+    expect(paymentCancellable(payment)).toBe(false);
   });
 });
 
@@ -799,7 +834,7 @@ describe('how a bill reads in the list', () => {
     // The dot holds to the part before it, so no line starts with one.
     expect(lines.details?.split('\u00a0· ')).toEqual([
       'Total\u00a0Rp\u00a01.500.000',
-      expect.stringMatching(/^Jatuh tempo \d\d\/\u2060\d\d\/\u20602026$/),
+      expect.stringMatching(/^Jatuh tempo \d{1,2}\u00a0\p{L}+$/u),
     ]);
     expect(lines.meta.split('\u00a0· ')).toEqual([
       'TG-\u2060W4M-\u20600002',

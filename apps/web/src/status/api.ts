@@ -34,3 +34,39 @@ export async function fetchStatus(
     return { kind: 'failed' };
   }
 }
+
+export type PriceAnswerResult =
+  /** Recorded: the page as it now stands. */
+  | { readonly kind: 'answered'; readonly status: PublicRepairStatus }
+  /** Answered already, or the servisan moved on: reload to see how it stands. */
+  | { readonly kind: 'decided' }
+  /** No connection or a server fault: nothing was recorded, worth trying again. */
+  | { readonly kind: 'failed' };
+
+/** Send the customer's yes or no to one waiting price change. */
+export async function answerPrice(
+  code: string,
+  lineId: string,
+  answer: 'agree' | 'decline',
+  fetcher: typeof fetch = fetch,
+): Promise<PriceAnswerResult> {
+  try {
+    const res = await fetcher(
+      `/v1/public/status/${encodeURIComponent(code)}/prices/${encodeURIComponent(lineId)}`,
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answer }),
+        cache: 'no-store',
+      },
+    );
+    if (res.status === 409 || res.status === 404) return { kind: 'decided' };
+    if (!res.ok) return { kind: 'failed' };
+    const status = (await res.json()) as PublicRepairStatus;
+    return typeof status.status === 'string' && Array.isArray(status.steps)
+      ? { kind: 'answered', status }
+      : { kind: 'failed' };
+  } catch {
+    return { kind: 'failed' };
+  }
+}

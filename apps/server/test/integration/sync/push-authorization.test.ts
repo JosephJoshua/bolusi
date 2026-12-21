@@ -406,6 +406,67 @@ describe('a deactivated author is refused for every op type, permission-free one
   });
 });
 
+describe('sign-in records stay with the device and the person they are about', () => {
+  test('only the device a sign-in was opened on ends it; another device of the store is refused', async () => {
+    const { world, builder } = await setupWorld(3240);
+    const opened = builder.append({
+      type: 'auth.user_switched',
+      entityType: 'auth_session',
+      payload: { previousSessionId: null, previousUserId: null },
+    });
+    expect((await push(world, [opened])).results[0]).toMatchObject({ status: 'accepted' });
+
+    // A second device of the same store, with the same person signed in there.
+    const other = {
+      ...makeWorld(3241, serverCryptoPort),
+      tenantId: world.tenantId,
+      storeId: world.storeId,
+      userId: world.userId,
+    };
+    const otherBuilder = new ChainBuilder(other, serverCryptoPort);
+    const genesis = otherBuilder.genesis();
+    await seedDevice(db, other, { lastSeq: 1, lastHash: genesis.hash });
+    const end = (on: ChainBuilder) =>
+      on.append({
+        type: 'auth.session_ended',
+        entityType: 'auth_session',
+        entityId: opened.entityId,
+        payload: { reason: 'manual_lock' },
+      });
+
+    expect((await push(other, [end(otherBuilder)])).results[0]).toMatchObject({
+      status: 'rejected',
+      code: 'SCOPE_VIOLATION',
+    });
+    expect((await push(world, [end(builder)])).results[0]).toMatchObject({ status: 'accepted' });
+    const session = await db
+      .selectFrom('authSessions')
+      .select(['endedAt'])
+      .where('id', '=', opened.entityId)
+      .executeTakeFirstOrThrow();
+    expect(session.endedAt).not.toBeNull();
+  });
+
+  test('a PIN lockout is recorded only as the person whose PIN it was', async () => {
+    const { world, builder } = await setupWorld(3242);
+    const colleague = testId(32421);
+    await seedUser(db, world.tenantId, colleague);
+    const lockout = (entityId: string) =>
+      builder.append({
+        type: 'auth.pin_locked_out',
+        entityType: 'user_credential',
+        entityId,
+        payload: { consecutiveFailures: 10, windowStartedAt: 1_726_000_000_000 },
+        source: 'system',
+      });
+
+    const result = await push(world, [lockout(colleague), lockout(world.userId)]);
+
+    expect(result.results[0]).toMatchObject({ status: 'rejected', code: 'SCOPE_VIOLATION' });
+    expect(result.results[1]).toMatchObject({ status: 'accepted' });
+  });
+});
+
 describe('a refused op does not stop the device syncing', () => {
   test('the ops after a refused one are accepted, in the same batch and in the next', async () => {
     const { world, builder } = await setupWorld(3210);

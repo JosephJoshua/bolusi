@@ -25,7 +25,10 @@
     "stockDamaged": "Barang dipindah ke Rusak",
     "rusakRestored": "Barang dikembalikan dari Rusak",
     "stockReturned": "Barang diretur ke supplier",
-    "minimumSet": "Stok minimum diubah",
+    "minimumSet": "Batas pesan diubah",
+    "arrivalDaysSet": "Lama barang sampai diubah",
+    "orderEverySet": "Jadwal pesan diubah",
+    "reorderSourceSet": "Sumber barang diubah",
     "openingCostSet": "Modal awal diisi",
     "transferArrivalVoided": "Penerimaan kiriman dibatalkan",
     "receiptReversed": "Penerimaan dibatalkan, stok dikeluarkan",
@@ -40,7 +43,12 @@
     "itemSaleReversed": "Barang kembali dari penjualan",
     "itemWarrantySwapped": "Ganti barang garansi",
     "barcodeAssigned": "Barcode toko diberikan",
-    "itemPackSet": "Satuan beli diatur"
+    "itemPackSet": "Satuan beli diatur",
+    "rusakCauseChanged": "Penyebab rusak diubah",
+    "itemConsigned": "Titip jual diatur",
+    "consignmentPriced": "Harga setor diatur",
+    "stockTakenBack": "Barang titip jual diambil kembali",
+    "stockOwned": "Pemilik barang dicatat"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -61,6 +69,7 @@
     "transferMismatch": "Data kiriman tidak sesuai.",
     "transferCancelled": "Kiriman ini sudah dibatalkan toko pengirim.",
     "sameStore": "Pilih toko lain sebagai tujuan.",
+    "wrongStore": "Pengaturan ini hanya untuk toko ini.",
     "notOnTransfer": "Barang ini tidak ada di kiriman.",
     "moreThanSent": "Jumlah melebihi yang dikirim.",
     "nothingToCancel": "Kiriman ini tidak dapat dibatalkan karena sebagian sudah diterima.",
@@ -102,7 +111,15 @@
     "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya.",
     "barcodeNotShops": "Kode ini bukan barcode toko untuk barang ini.",
     "hasBarcode": "Barang ini sudah memiliki barcode.",
-    "notInStock": "Belum semua barang masuk ke stok."
+    "notInStock": "Belum semua barang masuk ke stok.",
+    "notIntoRusak": "Catatan masuk Rusak ini tidak ditemukan.",
+    "consignmentHeld": "Barang ini masih ada stoknya. Titip jual hanya dapat diubah saat stok di semua toko kosong.",
+    "consignmentMismatch": "Data titip jual tidak sesuai. Coba lagi.",
+    "consignedItem": "Barang ini titip jual. Terima dari halaman supplier, bukan dari pembelian.",
+    "notConsigned": "Barang ini bukan titip jual.",
+    "notConsignedHere": "Barang ini bukan titip jual dari supplier ini.",
+    "consignmentBackdated": "Jam perangkat ini tertinggal. Periksa jam, lalu coba lagi.",
+    "ownerNotYours": "Catatan pemilik barang hanya dibuat oleh server."
   },
   "list": {
     "requested": "{count} sudah diminta",
@@ -112,11 +129,11 @@
     "clearSearch": "Hapus pencarian",
     "emptyHint": "Barang yang ditambahkan akan muncul di sini.",
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
-    "noBelowZero": "Tidak ada stok minus.",
+    "noBelowZero": "Tidak ada stok di bawah 0.",
     "noArchived": "Belum ada barang yang diarsipkan.",
     "stock": "Stok",
     "stockCount": "Stok: {count}",
-    "belowZero": "Stok minus",
+    "belowZero": "Stok di bawah 0",
     "archived": "Diarsipkan",
     "noOutOfStock": "Tidak ada stok habis.",
     "noFilterMatches": "Tidak ada barang yang cocok dengan filter ini.",
@@ -128,18 +145,25 @@
     "filterCount": "Filter ({count})",
     "scan": "Pindai",
     "pickPart": "Pilih barang untuk melihat detailnya.",
-    "noLow": "Tidak ada barang yang hampir habis.",
-    "low": "Hampir habis"
+    "noLow": "Tidak ada barang yang perlu dipesan.",
+    "low": "Perlu dipesan",
+    "noSlow": "Tidak ada barang yang lama tidak keluar.",
+    "noNotOrdered": "Tidak ada barang yang diatur tidak dipesan lagi."
   },
   "place": {
     "stock": "Stok"
   },
   "filter": {
     "active": "Semua",
-    "low": "Hampir habis",
-    "belowZero": "Stok minus",
+    "low": "Perlu dipesan",
+    "belowZero": "Stok di bawah 0",
     "archived": "Diarsipkan",
-    "outOfStock": "Stok habis"
+    "outOfStock": "Stok habis",
+    "slow": "Lama tidak keluar",
+    "notOrdered": "Tidak dipesan lagi",
+    "consigned": "Titip jual",
+    "ownGoods": "Milik toko",
+    "allGoods": "Semua"
   },
   "action": {
     "add": "Tambah barang",
@@ -236,7 +260,9 @@
     "receiptVoided": "Penerimaan {source} dibatalkan",
     "sold": "Terjual, {sale}",
     "unsold": "Kembali dari penjualan {sale}",
-    "warrantySwap": "Ganti garansi {sale}"
+    "warrantySwap": "Ganti garansi {sale}",
+    "consignmentIn": "Titip jual dari {source}",
+    "consignmentOut": "Diambil kembali oleh {source}"
   },
   "stepper": {
     "decrease": "Kurangi",
@@ -305,7 +331,8 @@
       "nameDesc": "Nama Z–A",
       "stockAsc": "Stok sedikit",
       "stockDesc": "Stok banyak"
-    }
+    },
+    "owner": "Pemilik"
   },
   "category": {
     "listTitle": "Kategori",
@@ -403,7 +430,9 @@
     "receiptNoLabel": "{qty} pcs",
     "missing": "Belum diisi",
     "setOpening": "Isi modal awal",
-    "currency": "Rp"
+    "currency": "Rp",
+    "payout": "Harga setor",
+    "payoutSince": "Berlaku sejak {date}"
   },
   "bulk": {
     "open": "Tambah banyak",
@@ -495,7 +524,7 @@
     },
     "action": {
       "receive": "Terima barang",
-      "settle": "Catat yang belum sampai",
+      "settle": "Catat kekurangan",
       "settleOver": "Selesaikan kiriman",
       "cancel": "Batalkan kiriman",
       "more": "Lainnya"
@@ -657,7 +686,7 @@
       "reviewHint": "Bandingkan hasil hitung dengan stok sistem."
     },
     "sheet": {
-      "search": "Cari nama atau kode",
+      "search": "Cari barang",
       "filter": {
         "all": "Semua",
         "uncounted": "Belum dihitung",
@@ -865,7 +894,16 @@
       "save": "Kembalikan",
       "action": "Kembalikan dari Rusak",
       "done": "Barang dikembalikan ke stok."
-    }
+    },
+    "causeLabel": "Penyebab rusak",
+    "causeSupplier": "Cacat dari supplier",
+    "causeSupplierHint": "Dapat diklaim ke supplier",
+    "causeStore": "Rusak di toko",
+    "causeStoreHint": "Tidak dapat diklaim",
+    "causeHint": "Pilih penyebab rusak terlebih dahulu.",
+    "causeUnknown": "Penyebab belum diisi",
+    "causeChange": "Ubah penyebab",
+    "causeChanged": "Penyebab rusak diubah."
   },
   "many": {
     "move": "Pindahkan kategori",
@@ -876,23 +914,11 @@
     "moveConfirm": "Pindahkan",
     "archiveTitle": "Arsipkan {count} barang?",
     "archived": "{count} barang diarsipkan.",
-    "restored": "{count} barang aktif kembali."
-  },
-  "minimum": {
-    "label": "Stok minimum",
-    "value": "Minimum {count}",
-    "none": "Belum ada minimum",
-    "off": "Tidak dipantau",
-    "suggestedFrom": "Saran: cukup ±1 minggu ({used} terpakai dalam 30 hari)",
-    "unused": "Tidak terpakai 30 hari terakhir",
-    "changed": "Diubah dari saran ({count})",
-    "edit": "Ubah",
-    "hint": "Ditandai Hampir habis jika stok toko ini kurang dari jumlah ini.",
-    "useSuggested": "Gunakan saran ({count})",
-    "save": "Simpan",
-    "bad": "Isi 0 sampai 9999.",
-    "saved": "Stok minimum disimpan.",
-    "field": "Jumlah minimum"
+    "restored": "{count} barang aktif kembali.",
+    "never": "Jangan dipesan lagi",
+    "again": "Pesan lagi",
+    "neverDone": "{count} barang tidak dipesan lagi.",
+    "againDone": "{count} barang kembali masuk hitungan Perlu dipesan."
   },
   "priceCheck": {
     "section": "Cek harga",
@@ -1046,7 +1072,7 @@
     "by": "Perkiraan tiba {date}",
     "daysBad": "Isi 0 sampai {max} hari.",
     "edit": "Ubah",
-    "add": "Isi info pengiriman",
+    "add": "Isi info",
     "title": "Info pengiriman",
     "arrival": "Perkiraan tiba",
     "none": "Belum tahu",
@@ -1091,8 +1117,8 @@
       "title": "Minta barang",
       "store": "Minta dari",
       "pickStore": "Pilih toko",
-      "fillLow": "Isi dari Hampir habis",
-      "noneLow": "Tidak ada barang yang hampir habis.",
+      "fillLow": "Isi dari Perlu dipesan",
+      "noneLow": "Tidak ada barang yang perlu dipesan.",
       "filled": "{count} barang ditambahkan.",
       "onHand": "Stok di sini {count}",
       "there": "Stok di {store} {count}",
@@ -1147,6 +1173,7 @@
     "action": "Cetak label",
     "title": "Cetak label",
     "lead": "Label 40 × 30 mm di printer label komputer ini.",
+    "leadSheets": "Label 40 × 30 mm, 36 per lembar A4.",
     "parts": "Barang",
     "addPart": "Tambah barang",
     "noParts": "Cari barang atau pindai barcode-nya.",
@@ -1160,7 +1187,13 @@
     "preview": "Contoh label",
     "printer": "Printer label",
     "printerSearch": "Cari printer",
-    "noPrinters": "Belum ada printer terpasang di PC ini.",
+    "noPrinters": "Belum ada printer terpasang di komputer ini.",
+    "paper": "Kertas",
+    "paperHint": "Pilih kertas A4 dan skala 100% di jendela cetak.",
+    "startAt": "Mulai dari label nomor",
+    "startAtHint": "Lewati label yang sudah terpakai di lembar stiker.",
+    "sheetUsed": "Abu-abu: sudah terpakai. Biru: label ini.",
+    "sheets": "{count} lembar",
     "pickParts": "Pilih barang terlebih dahulu.",
     "priceFirst": "Ada barang yang belum ada harga jualnya. Atur harganya, atau cetak tanpa harga.",
     "noneFit": "Barcode barang ini tidak muat di label.",
@@ -1169,6 +1202,7 @@
     "print": "Cetak {count} label",
     "jobName": "Label barcode",
     "done": "{count} label dikirim ke printer.",
+    "doneSheets": "Jendela cetak dibuka.",
     "problem": {
       "noPrinter": "Pilih printer label terlebih dahulu.",
       "printerMissing": "Printer label tidak ditemukan. Periksa kabel dan dayanya, lalu coba lagi.",
@@ -1182,7 +1216,8 @@
   },
   "everywhere": {
     "items": "Barang",
-    "stock": "Stok {count}"
+    "stock": "Stok {count}",
+    "transfers": "Kiriman"
   },
   "elsewhere": {
     "title": "Stok di toko lain",
@@ -1211,5 +1246,81 @@
     "saved": "Satuan beli disimpan.",
     "removed": "Satuan beli dihapus.",
     "preview": "1 {name} = {size} satuan"
+  },
+  "reorder": {
+    "label": "Pemesanan",
+    "edit": "Ubah",
+    "order": "Pesan {count}",
+    "orderPacks": "Pesan {count} ({packs} {name})",
+    "drafted": "Sudah ada di draf pesanan",
+    "never": "Jangan dipesan lagi",
+    "unused": "Tidak terpakai {days} hari terakhir",
+    "enough": "Stok cukup",
+    "daysLeft": "Cukup {count} hari lagi",
+    "lastDay": "Habis hari ini",
+    "used": "Terpakai {count} dalam {days} hari",
+    "from": "Dari {name}, {arrives}",
+    "arrives": "sampai sekitar {count} hari",
+    "arrivesSet": "sampai {count} hari",
+    "orderAt": "Pesan saat sisa {count}",
+    "field": "Pesan saat sisa",
+    "hint": "Masuk Perlu dipesan jika stok, termasuk yang sedang dikirim, kurang dari angka ini.",
+    "neverCaption": "Barang ini tidak masuk Perlu dipesan.",
+    "useWorked": "Gunakan hitungan Bolusi ({count})",
+    "save": "Simpan",
+    "bad": "Isi 1 sampai 9999.",
+    "saved": "Pemesanan disimpan.",
+    "orderAll": "Pesan semua",
+    "neverState": "Tidak dipesan lagi",
+    "sourceField": "Pesan dari",
+    "sourceSearch": "Cari toko atau supplier",
+    "sourceAuto": "Otomatis",
+    "sourceAutoLast": "Terakhir dari {name}",
+    "sourceAutoNone": "Belum pernah dipesan",
+    "sourceStore": "Minta barang",
+    "sourceSupplier": "Supplier",
+    "arrivalField": "Lama sampai dari {name}",
+    "arrivalFor": "Untuk semua barang dari {name}.",
+    "arrivalLearned": "Hitungan Bolusi: sekitar {days} hari, dari {count} pesanan terakhir.",
+    "arrivalDefault": "Hitungan Bolusi: {days} hari, karena belum ada pesanan yang sampai.",
+    "everyField": "Pesan tiap",
+    "everyHint": "Untuk semua barang di toko ini.",
+    "daysUnit": "hari",
+    "daysBad": "Isi 1 sampai {max} hari.",
+    "stillSince": "Tidak keluar sejak {date}",
+    "neverMoved": "Belum pernah keluar"
+  },
+  "supplierWarranty": {
+    "label": "Garansi supplier",
+    "days": "{count} hari",
+    "follows": "Mengikuti supplier",
+    "edit": "Ubah",
+    "unit": "hari",
+    "hint": "Kosongkan agar mengikuti garansi supplier.",
+    "tooLong": "Paling lama {max} hari.",
+    "save": "Simpan",
+    "saved": "Garansi supplier disimpan."
+  },
+  "consignment": {
+    "label": "Titip jual",
+    "own": "Barang milik toko",
+    "of": "Titip jual dari {supplier}",
+    "payoutLine": "Harga setor {amount}",
+    "set": "Jadikan titip jual",
+    "edit": "Ubah",
+    "intro": "Supplier dibayar hanya untuk barang yang sudah keluar.",
+    "supplier": "Supplier",
+    "payout": "Harga setor per satuan",
+    "supplierMissing": "Pilih supplier.",
+    "payoutMissing": "Isi harga setor.",
+    "save": "Simpan",
+    "remove": "Jadikan milik toko",
+    "held": "Masih ada stok, jadi supplier belum dapat diganti.",
+    "heldOwn": "Barang ini masih ada stoknya. Titip jual dapat diatur setelah stok di semua toko kosong.",
+    "noSuppliers": "Belum ada supplier. Tambahkan supplier di Belanja terlebih dahulu.",
+    "saved": "Titip jual disimpan.",
+    "removed": "Barang ini kembali menjadi milik toko.",
+    "pickSupplier": "Pilih supplier",
+    "searchSupplier": "Cari nama supplier"
   }
 }

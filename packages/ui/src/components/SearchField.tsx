@@ -12,7 +12,8 @@
  *
  * A list that can be searched by scanning a code puts "Pindai" beside the field (`scan`), so it
  * takes no row of its own. Where the phone's room at the person's text size is short, the chip
- * draws its icon alone, so the placeholder keeps one line beside it.
+ * draws its icon alone, so the placeholder keeps one line beside it. A list typed in from paper
+ * may also be filled from a photo of it (`photo`), a second chip beside the first.
  */
 import { NativeTextInput as RNTextInput, Text } from '../text.js';
 import { useState } from 'react';
@@ -24,6 +25,12 @@ import { useViewport } from '../viewport.js';
 import { ActionChip } from './ActionChip.js';
 import { Icon } from './Icon.js';
 
+interface BesideAction {
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly testID?: string | undefined;
+}
+
 export interface SearchFieldProps {
   readonly value: string;
   readonly onChangeText: (value: string) => void;
@@ -34,12 +41,14 @@ export interface SearchFieldProps {
   /** Already-localized: the clear button's announced name. */
   readonly clearLabel: string;
   /** A scan beside the field ("Pindai"); its label is already localized. */
-  readonly scan?:
-    | { readonly label: string; readonly onPress: () => void; readonly testID?: string | undefined }
-    | undefined;
+  readonly scan?: BesideAction | undefined;
+  /** Fill the list from a photo ("Isi dari foto"), beside the scan; label already localized. */
+  readonly photo?: BesideAction | undefined;
   readonly testID?: string | undefined;
   /** Focus the field as it appears: a screen that is only this search. */
   readonly autoFocus?: boolean | undefined;
+  /** The person went to the field, before typing anything. */
+  readonly onFocus?: (() => void) | undefined;
 }
 
 /**
@@ -99,8 +108,10 @@ export function SearchField({
   accessibilityLabel,
   clearLabel,
   scan,
+  photo,
   testID = 'ui.searchField',
   autoFocus,
+  onFocus,
 }: SearchFieldProps): React.JSX.Element {
   const { width, textScale } = useViewport();
   const field = (
@@ -112,22 +123,39 @@ export function SearchField({
       clearLabel={clearLabel}
       testID={testID}
       autoFocus={autoFocus}
+      onFocus={onFocus}
     />
   );
-  if (scan === undefined) return field;
+  if (scan === undefined && photo === undefined) return field;
+  // Two chips beside the field leave room for their words only on a wide screen.
+  const room = (scan === undefined || photo === undefined ? 1 : 2) * ROOM_FOR_SCAN_WORDS;
+  const labelShown = width / textScale >= room;
   return (
     <View style={styles.withScan}>
       <View style={styles.fieldBeside}>{field}</View>
       {/* A chip holds to its row's top; this centres it on the field. */}
-      <View>
-        <ActionChip
-          label={scan.label}
-          icon="scan"
-          onPress={scan.onPress}
-          labelShown={width / textScale >= ROOM_FOR_SCAN_WORDS}
-          testID={scan.testID ?? `${testID}.scan`}
-        />
-      </View>
+      {scan === undefined ? null : (
+        <View>
+          <ActionChip
+            label={scan.label}
+            icon="scan"
+            onPress={scan.onPress}
+            labelShown={labelShown}
+            testID={scan.testID ?? `${testID}.scan`}
+          />
+        </View>
+      )}
+      {photo === undefined ? null : (
+        <View>
+          <ActionChip
+            label={photo.label}
+            icon="camera"
+            onPress={photo.onPress}
+            labelShown={labelShown}
+            testID={photo.testID ?? `${testID}.photo`}
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -140,6 +168,7 @@ function Field({
   clearLabel,
   testID,
   autoFocus,
+  onFocus,
 }: Omit<SearchFieldProps, 'scan' | 'testID'> & { readonly testID: string }): React.JSX.Element {
   const reveal = useRevealOnFocus();
   const [focused, setFocused] = useState(false);
@@ -163,6 +192,7 @@ function Field({
           onFocus={() => {
             setFocused(true);
             reveal.onFocus();
+            onFocus?.();
           }}
           onBlur={() => setFocused(false)}
           testID={`${testID}.field`}

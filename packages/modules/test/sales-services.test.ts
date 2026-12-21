@@ -248,7 +248,7 @@ describe('taking back a sale with a service', () => {
     await expect(
       h.sales(
         'claimWarranty',
-        { saleId: sale.saleId, itemId: s.pasang, qty: 1, reason: 'Rusak' },
+        { saleId: sale.saleId, itemId: s.pasang, qty: 1, reason: 'Rusak', cause: 'supplier' },
         h.storeOwnerId,
       ),
     ).rejects.toBeInstanceOf(DomainError);

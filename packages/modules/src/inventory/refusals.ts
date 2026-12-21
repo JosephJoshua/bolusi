@@ -39,11 +39,15 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'rusakNeedsProof',
   'moreThanInRusak',
   'moreThanInStock',
+  // Changing why a move into Rusak broke (rules.ts rusakCauseChangedRule).
+  'notIntoRusak',
   // Transfers between stores (transfers/rules.ts).
   'transferNotFound',
   'transferMismatch',
   'transferCancelled',
   'sameStore',
+  // Smart reordering (reorder-settings.ts): a store's own "Pesan tiap".
+  'wrongStore',
   'notOnTransfer',
   'moreThanSent',
   'nothingToCancel',
@@ -75,4 +79,12 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'countedInOpname',
   'overStockLossLimit',
   'adjustmentMismatch',
+  // Titip jual (consignment.ts, rules.ts requireOwnership).
+  'consignmentHeld',
+  'consignmentMismatch',
+  'consignedItem',
+  'notConsigned',
+  'notConsignedHere',
+  'consignmentBackdated',
+  'ownerNotYours',
 ] as const);

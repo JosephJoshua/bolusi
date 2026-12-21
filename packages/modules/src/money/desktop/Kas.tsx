@@ -4,7 +4,7 @@
  * owes or is owed on the right; Riwayat lists a day's records, where an owner cancels a payment.
  * Each task opens as a dialog over the page.
  */
-import { formatDate, formatMoney, formatSignedMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDay, formatMoney, formatSignedMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -100,6 +100,7 @@ import {
 } from './KasDialogs.js';
 import { KasPositions } from './KasPositions.js';
 import { PaymentChecks } from './PaymentChecks.js';
+import { paperDate } from '../../screen-kit/paper-dates.js';
 
 type KasTab = 'today' | 'history' | 'positions' | 'checks';
 
@@ -833,7 +834,7 @@ function History({
   );
   // The day's records the search and filters let through, on all pages.
   const download: ListDownload = listDownload(
-    moneySheet(`${tm('money.history.title')} · ${formatDate(day)}`, lineOf),
+    moneySheet(`${tm('money.history.title')} · ${paperDate(day)}`, lineOf),
     () => Promise.resolve(viewRows(loaded?.rows ?? [], everyRow(view), how, synonyms).rows),
   );
   const kindOptions = [...new Set([...lines.values()].map((line) => line.label))]
@@ -1030,7 +1031,7 @@ function History({
           className="min-w-40 text-center text-body font-semibold text-text"
           data-testid={`${testId}.day`}
         >
-          {day === today ? tm('money.history.today') : formatDate(day)}
+          {day === today ? tm('money.history.today') : formatDay(day, today)}
         </span>
         <Button
           label={tm('money.history.nextDay')}

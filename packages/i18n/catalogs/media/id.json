@@ -3,7 +3,7 @@
     "pending": "Belum disinkronkan",
     "uploading": "Mengirim foto…",
     "uploaded": "Foto disinkronkan",
-    "failed": "Gagal mengirim. Ketuk untuk mencoba lagi.",
+    "failed": "Belum dapat dikirim. Ketuk untuk mencoba lagi.",
     "waitingForConnection": "Menunggu koneksi"
   },
   "action": {
@@ -28,7 +28,7 @@
     "refusedBody": "Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi."
   },
   "upload": {
-    "persistentFailure": "{count} foto belum sampai ke server."
+    "persistentFailure": "{count} foto belum terkirim."
   },
   "scan": {
     "title": "Pindai kode",

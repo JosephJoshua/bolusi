@@ -34,16 +34,18 @@
     "priceSaved": "Harga servisan disimpan",
     "priceRemoved": "Harga servisan dihapus",
     "storePricesSet": "Harga toko diubah",
-    "priceMarginSet": "Margin minimum diubah",
+    "priceMarginSet": "Batas persen untung diubah",
     "priceCostKept": "Harga tetap digunakan",
-    "pricePartSet": "Sparepart acuan margin diubah",
+    "pricePartSet": "Sparepart acuan untung diubah",
     "pickupReminded": "Pelanggan dikabari",
     "reviewAsked": "Ulasan diminta",
     "storeRemindersChanged": "Pengingat pelanggan diubah",
     "deviceReleased": "HP dilepas",
     "storeLateDaysChanged": "Batas servisan terlambat diubah",
     "deviceLost": "HP hilang",
-    "ticketReopened": "Servisan dibuka lagi"
+    "ticketReopened": "Servisan dibuka lagi",
+    "warrantyReminded": "Dikabari garansi berakhir",
+    "checkInAsked": "Ditanya kabar HP"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -90,6 +92,7 @@
     "noMatches": "Servisan tidak ditemukan",
     "noMatchesHint": "Coba kata lain.",
     "priceChangeWaiting": "Harga perlu dikonfirmasi",
+    "priceChangeShort": "Cek harga",
     "approvalWaiting": "Menunggu persetujuan",
     "searchHint": "Cari nama, HP, nomor",
     "title": "Servisan",
@@ -202,7 +205,12 @@
     "restOk": "Sisanya normal",
     "notesLabel": "Catatan",
     "repairTypes": "Jenis servisan",
-    "grade": "Kualitas untuk {name}"
+    "grade": "Kualitas untuk {name}",
+    "hints": {
+      "basis": "Dari {total} servisan {phone} dengan keluhan serupa di toko ini",
+      "share": "{count} servisan",
+      "shareUsual": "{share} · biasanya {amount}"
+    }
   },
   "customer": {
     "change": "Ganti pelanggan",
@@ -223,6 +231,8 @@
     "scanImei": "Pindai IMEI",
     "scanImeiHint": "Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#.",
     "scanNoImei": "Kode itu bukan IMEI. Pindai barcode IMEI di dus HP atau di layar *#06#.",
+    "scanTextNoImei": "IMEI belum dapat dibaca. Dekatkan kamera ke angka IMEI, lalu coba lagi.",
+    "scanReadImei": "Baca angka IMEI",
     "scanFailed": "Kamera tidak dapat dibuka. Ketik IMEI secara manual.",
     "passcodeLabel": "Kunci layar",
     "modelHint": "Contoh: Galaxy A55",
@@ -256,7 +266,11 @@
     "payLaterRejectedNote": "Ditolak {name}: {note}",
     "title": "Serah terima HP",
     "freeReason": "Alasan",
-    "free": "Serah terima gratis"
+    "free": "Serah terima gratis",
+    "photoWarning": {
+      "otherPhone": "HP di foto ini tampak berbeda dari foto saat HP diterima. Pastikan HP milik pelanggan ini sebelum diserahkan.",
+      "newDamage": "Foto ini tampak menunjukkan kerusakan baru. Periksa HP bersama pelanggan sebelum diserahkan."
+    }
   },
   "intake": {
     "discard": "Buang",
@@ -859,7 +873,9 @@
     "released": "HP ini sudah dilepas.",
     "notUncollected": "HP ini belum melewati batas hari tidak diambil.",
     "lost": "HP ini sudah ditandai hilang.",
-    "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan melalui Kas."
+    "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan melalui Kas.",
+    "claimNoFollowUp": "Klaim garansi tidak perlu dihubungi lagi.",
+    "followUpAlreadySent": "Pelanggan sudah dihubungi untuk ini."
   },
   "paper": {
     "title": "Kertas nota",
@@ -992,15 +1008,30 @@
     },
     "hint": {
       "estimate": "Estimasi selesai {date}",
-      "ready": "HP Anda sudah dapat diambil. Mohon bawa nota.",
+      "ready": "Mohon bawa nota saat mengambil HP.",
       "cancelled": "HP Anda dapat diambil di toko.",
       "returned": "Diambil {date}",
       "released": "HP tidak diambil sampai batas waktu. Hubungi toko.",
-      "lost": "Hubungi toko untuk penyelesaiannya."
+      "lost": "Mohon maaf, HP Anda tidak ditemukan di toko. Hubungi toko untuk penyelesaiannya.",
+      "readyDue": "Bawa nota dan {amount} saat mengambil HP."
     },
     "pending": {
       "title": "Perlu persetujuan Anda",
-      "hint": "Harga berubah. Hubungi toko untuk menyetujui atau menolak."
+      "agree": "Setuju",
+      "decline": "Tidak setuju",
+      "confirmAgree": "Setujui biaya tambahan {amount}?",
+      "confirmDecline": "Tolak biaya tambahan {amount}?",
+      "confirmDeclineHint": "Toko akan menghubungi Anda tentang kelanjutan servisan.",
+      "agreeYes": "Ya, setuju",
+      "declineYes": "Ya, tolak",
+      "back": "Kembali",
+      "agreed": "Terima kasih. Toko akan melanjutkan perbaikan dengan harga baru.",
+      "declined": "Terima kasih. Toko akan menghubungi Anda tentang kelanjutan servisan.",
+      "decided": "Perubahan harga ini sudah dijawab.",
+      "failed": "Jawaban belum dikirim. Periksa koneksi internet Anda, lalu coba lagi.",
+      "newTotal": "Total baru",
+      "storeTitle": "Perubahan harga",
+      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini."
     },
     "money": {
       "title": "Biaya",
@@ -1008,12 +1039,12 @@
       "cancelFee": "Biaya pembatalan",
       "paid": "Sudah dibayar",
       "due": "Sisa bayar",
-      "overpaid": "Lebih bayar",
+      "overpaid": "Dikembalikan ke Anda",
       "settled": "Lunas"
     },
     "history": "Riwayat",
     "contact": {
-      "whatsApp": "WhatsApp toko",
+      "whatsApp": "WhatsApp",
       "call": "Telepon"
     },
     "whatsApp": "Halo, saya ingin menanyakan servisan {number} ({device}).",
@@ -1025,22 +1056,23 @@
       "retype": "Ketik ulang kode"
     },
     "ended": {
-      "title": "Link ini sudah berakhir",
+      "title": "Masa cek status sudah selesai",
       "hint": "Masa garansi sudah berakhir. Hubungi toko jika ada pertanyaan."
     },
     "error": {
       "title": "Belum dapat dimuat",
-      "hint": "Periksa koneksi internet Anda, lalu coba lagi.",
+      "hint": "Periksa koneksi internet Anda.",
       "retry": "Coba lagi"
     },
     "lookup": {
       "title": "Cek servisan",
-      "hint": "Masukkan kode di nota servisan Anda.",
-      "label": "Kode servisan",
-      "placeholder": "Contoh: K7M2-Q9XA-4BRS",
+      "hint": "Ketik alamat atau kode di bawah kode QR pada nota Anda.",
+      "label": "Kode cek status",
+      "placeholder": "Contoh: K7M2Q9XA4BRS",
       "submit": "Cek",
       "invalid": "Kode terdiri dari 12 huruf dan angka. Periksa kembali."
-    }
+    },
+    "explanation": "Penjelasan dari teknisi"
   },
   "video": {
     "title": "Video kepemilikan",
@@ -1114,12 +1146,14 @@
     "fee": "Biaya pembatalan: {amount}",
     "noFee": "Tanpa biaya pembatalan",
     "settlement": "Penyelesaian: {text}",
-    "reopenedTo": "Kembali ke: {status}"
+    "reopenedTo": "Kembali ke: {status}",
+    "byCustomer": "Pelanggan, lewat halaman status"
   },
   "cancelFee": {
     "title": "Biaya pembatalan",
     "paid": "Biaya sekarang {bill}, sudah dibayar {amount}.",
     "unpaid": "Biaya sekarang {bill}.",
+    "refund": "Kelebihan {amount} perlu dikembalikan ke pelanggan.",
     "input": "Biaya baru",
     "reason": "Alasan perubahan",
     "save": "Simpan biaya",
@@ -1140,7 +1174,7 @@
     "elsewhere": "Juga menunggu",
     "atStore": "Diselesaikan di perangkat toko",
     "uncollected": "HP belum diambil",
-    "belowZero": "Stok minus",
+    "belowZero": "Stok di bawah 0",
     "partlyReceived": "Belanja diterima sebagian",
     "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
@@ -1183,7 +1217,8 @@
       "on": "Terkait",
       "note": "Keterangan",
       "meta": "Siapa dan kapan",
-      "value": "Jumlah"
+      "value": "Jumlah",
+      "answer": "Jawaban"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
     "searchHintGudang": "Cari permintaan atau peminta",
@@ -1272,7 +1307,7 @@
       "title": "Kelengkapan dihapus"
     },
     "margins": {
-      "title": "Margin di bawah minimum"
+      "title": "Persen untung di bawah batas"
     },
     "openTicket": "Buka servisan",
     "orderOver": {
@@ -1297,10 +1332,18 @@
     },
     "kasbonOverpaid": {
       "title": "Lebih bayar kasbon",
-      "value": "Lebih {amount}",
+      "value": "Lebih {amount}",
       "settled": "Sudah sesuai",
       "paid": "Bayar kasbon {amount}",
       "note": "Kembalikan kelebihannya, lalu batalkan di Gaji.",
+      "someone": "Karyawan"
+    },
+    "commissionOverpaid": {
+      "title": "Lebih bayar komisi",
+      "value": "Lebih {amount}",
+      "settled": "Sudah sesuai",
+      "paid": "Komisi dibayar {amount} · Gaji {month}",
+      "note": "Kelebihannya dipotong dari gaji berikutnya.",
       "someone": "Karyawan"
     },
     "transferLost": {
@@ -1324,10 +1367,10 @@
       "days": "{count} hari",
       "note": "Sampai {span} setelah batas waktu.",
       "clockBack": "Jam HP mundur: dibuat setelah sinkron terakhir.",
-      "noteNoDeadline": "Dibuat tepat waktu menurut jam HP, sampai di server sesudah batas.",
+      "noteNoDeadline": "Dibuat tepat waktu menurut jam HP, terkirim sesudah batas.",
       "madeAt": "Dibuat (jam HP)",
       "deadline": "Batas waktu",
-      "arrivedAt": "Diterima server",
+      "arrivedAt": "Terkirim",
       "syncedAt": "Sinkron terakhir"
     },
     "bon": {
@@ -1335,6 +1378,22 @@
       "late": "Lewat jatuh tempo {days} hari",
       "dueToday": "Jatuh tempo hari ini",
       "overLimit": "Melebihi batas bon {limit}"
+    },
+    "handoverPhoto": {
+      "title": "Foto serah terima berbeda",
+      "otherPhone": "HP di foto serah terima tampak berbeda",
+      "newDamage": "Tampak ada kerusakan baru di foto serah terima",
+      "note": "Bandingkan kedua foto.",
+      "returnedAt": "Diserahkan",
+      "before": "Saat diterima",
+      "after": "Saat diserahkan",
+      "missing": "Foto tidak ada"
+    },
+    "claimSoon": {
+      "title": "Klaim garansi supplier"
+    },
+    "unanswered": {
+      "title": "Retur belum dijawab"
     }
   },
   "bulk": {
@@ -1449,16 +1508,53 @@
       "banner": "{count} servisan belum ada di daftar harga.",
       "view": "Lihat"
     },
+    "read": {
+      "action": "Isi dari foto",
+      "camera": "Foto daftar harga",
+      "take": "Ambil foto daftar harga",
+      "more": "Foto halaman lain",
+      "start": "Foto daftar harga toko. Tulisan tangan juga terbaca. Tiap harga muncul di sini untuk dicek sebelum disimpan.",
+      "reading": "Membaca foto…",
+      "later": "Foto belum terbaca karena perangkat belum terhubung internet.",
+      "budget": "Batas biaya AI bulan ini sudah habis. Ketik harganya dari kertas.",
+      "unavailable": "AI sedang tidak dapat digunakan. Coba lagi nanti atau ketik dari kertas.",
+      "denied": "Jabatan Anda tidak diizinkan membaca kertas dengan AI.",
+      "empty": "Foto ini tidak terbaca sebagai daftar harga. Foto ulang lebih dekat dan di tempat terang.",
+      "again": "Coba lagi",
+      "added": "{count} harga dari foto ada di baris paling bawah. Cocokkan dengan kertas, lalu simpan.",
+      "unclear": "Kurang jelas di foto, terbaca {amount}. Ketik harga dari kertas.",
+      "written": "Di kertas tertulis “{text}”. Ketik harga dari kertas.",
+      "noPrice": "Harga tidak terbaca. Ketik harga dari kertas.",
+      "repeated": "{model} sudah ada di daftar harga untuk servis dan kualitas ini.",
+      "noPhone": "Tipe HP tidak terbaca",
+      "onPaper": "Di kertas: {text}",
+      "complete": "Lengkapi",
+      "change": "Ubah",
+      "openFor": "Buka harga {phones}",
+      "save": "Simpan {count} harga",
+      "waiting": "{count} harga lain belum lengkap.",
+      "waitingBanner": "{count} harga dari foto belum disimpan.",
+      "check": "Belum jelas: {parts}",
+      "completeNext": "Lengkapi harga",
+      "waitingTitle": "Perlu dilengkapi",
+      "readyTitle": "Siap disimpan",
+      "part": {
+        "type": "jenis servisan",
+        "phone": "tipe HP",
+        "grade": "kualitas",
+        "price": "harga"
+      }
+    },
     "margin": {
-      "title": "Margin minimum",
-      "label": "Batas margin (%)",
-      "hint": "Saat sparepart naik dan margin harga turun di bawah batas ini, harga masuk Perlu dicek.",
+      "title": "Batas persen untung",
+      "label": "Batas persen untung (%)",
+      "hint": "Jika harga beli sparepart naik sampai untungnya di bawah batas ini, harga servis itu muncul di Perlu dicek.",
       "invalid": "Isi 1 sampai 90, atau kosongkan.",
       "off": "Kosongkan untuk mematikan",
       "value": "{percent}%",
       "save": "Simpan",
-      "saved": "Margin minimum disimpan.",
-      "detail": "Margin {margin}%, minimum {minimum}%",
+      "saved": "Batas persen untung disimpan.",
+      "detail": "Untung {margin}%, batas {minimum}%",
       "part": "{part} · beli {cost}",
       "now": "Harga sekarang {amount}",
       "use": "Gunakan {amount}",
@@ -1466,18 +1562,18 @@
       "applied": "Harga diubah ke {amount}.",
       "kept": "Harga sekarang tetap digunakan.",
       "ask": "Naikkan harga?",
-      "field": "Batas margin",
+      "field": "Batas persen untung",
       "chosen": "Sparepart dipilih",
       "learned": "Dipelajari dari {count} servisan",
       "fact": {
         "price": "Harga sekarang",
         "cost": "Harga beli",
-        "margin": "Margin",
+        "margin": "Persen untung",
         "minimum": "Minimum"
       },
       "change": "Ganti sparepart",
       "pickTitle": "Pilih sparepart",
-      "pickHint": "Harga beli sparepart ini digunakan untuk menghitung margin harga.",
+      "pickHint": "Harga beli sparepart ini digunakan untuk menghitung persen untung harga.",
       "learn": "Pelajari dari servisan",
       "cost": "Harga beli {amount}",
       "noCost": "Belum ada harga beli",
@@ -1488,7 +1584,7 @@
       "learnSet": "Sparepart dipelajari lagi dari servisan.",
       "current": "Digunakan sekarang",
       "parts": "Sparepart tiap harga",
-      "partsHint": "Margin tiap harga dihitung dari harga beli sparepartnya.",
+      "partsHint": "Persen untung tiap harga dihitung dari harga beli sparepartnya.",
       "partsSearch": "Cari harga atau sparepart",
       "partsNone": "Tidak ada harga yang cocok.",
       "noPart": "Sparepart belum diketahui",
@@ -1656,5 +1752,20 @@
     "newCustomers": "{count} pelanggan baru",
     "noCash": "Tidak ada uang yang masuk atau keluar laci.",
     "savedAs": "Dicatat untuk {name}, pemilik nomor ini di Bolusi."
+  },
+  "followUp": {
+    "title": "Perlu dihubungi",
+    "empty": "Tidak ada pelanggan yang perlu dihubungi hari ini.",
+    "send": "Kirim pesan",
+    "warrantyEndsToday": "Garansi berakhir hari ini",
+    "warrantyEndsTomorrow": "Garansi berakhir besok",
+    "warrantyEndsIn": "Garansi berakhir {count} hari lagi",
+    "checkInDue": "Sudah {months} bulan sejak servis",
+    "warranty": "Halo {name}, garansi servisan HP {device} berakhir {date}.",
+    "warrantyAt": "Halo {name}, garansi servisan HP {device} di {store} berakhir {date}.",
+    "warrantyAsk": "Jika masih ada keluhan pada HP, silakan datang ke toko sebelum tanggal tersebut.",
+    "checkIn": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki.",
+    "checkInAt": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki di {store}.",
+    "checkInAsk": "Bagaimana kondisi HP Anda sekarang? Jika ada keluhan, kami siap membantu."
   }
 }

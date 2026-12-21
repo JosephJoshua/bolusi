@@ -74,6 +74,8 @@ import {
   createFetchCharts,
   createFetchConversations,
   createFetchCountSheetReader,
+  createFetchHandoverPhotoCheck,
+  createFetchPriceListReader,
   createFetchStockElsewhere,
   createFetchReceiptReader,
   createFetchOrderReader,
@@ -87,6 +89,15 @@ import {
   type AssistantControls,
   type OverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
+import type { ChatCache } from '@bolusi/device/bootstrap/chat';
+import { createChatCache } from '@bolusi/device/bootstrap/chat-cache';
+import { createChatTransport, type ChatTransport } from '@bolusi/device/bootstrap/chat-transport';
+import {
+  packChatState,
+  unpackChatState,
+  type ChatKept,
+  type PackedChatState,
+} from '@bolusi/device/models/chat/pack';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
@@ -99,13 +110,19 @@ import {
   type SyncStatusReads,
 } from '@bolusi/device/bootstrap/sync-status-reads';
 import type { AppStatePort, NetInfoPort } from '@bolusi/device/bootstrap/triggers';
-import { createMediaClient, type MediaClient } from '@bolusi/device/media/client';
+import {
+  createMediaClient,
+  type DocumentKeeping,
+  type KeptVoice,
+  type MediaClient,
+  type VoiceClipBytes,
+} from '@bolusi/device/media/client';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
 import { createPhonePhotoLoader } from '@bolusi/device/media/phone-photos';
 import type { SignatureStroke, PadSize } from '@bolusi/device/media/signature-png';
 import type { DeviceInfo } from '@bolusi/device/models/settings/model';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
-import { systemClock } from '@bolusi/device/ports/clock';
+import { systemClock, workClock } from '@bolusi/device/ports/clock';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import {
   SecretDbKeyStore,
@@ -140,6 +157,8 @@ import {
   isVideoMime,
   type AiFindingVerdict,
   type ChartSpec,
+  type ChatSearchAsk,
+  type ChatSyncRequest,
   type MonthCloseReq,
   type OverviewPeriod,
   type TaxSettings,
@@ -172,6 +191,9 @@ import type {
   RepairChange,
   SessionView,
   SignOutOutcome,
+  WebPushKeyOutcome,
+  WebPushSaveOutcome,
+  WebPushSubscription,
 } from './api.js';
 import { createHandoffClient } from './handoff.js';
 import { heldPermissions } from './permissions.js';
@@ -218,6 +240,8 @@ export interface CoreHost {
   onState(listener: (state: CoreState) => void): () => void;
   /** Sync now (the PC woke up, or someone asked). */
   requestSync(): void;
+  /** Resolves once the sync running now, and the one it chains for a request made meanwhile, ends. */
+  syncSettled(): Promise<void>;
   /**
    * Fires when a repair read may have changed (the live-query signal), naming the record when the
    * change came from another device so the window can let it glow.
@@ -293,6 +317,8 @@ function parseAskedBrowser(raw: string | null): AskedBrowser | null {
 export function createCoreHost(deps: CoreHostDeps): CoreHost {
   initCoreI18n();
   const clock = deps.clock ?? systemClock;
+  // The runtime stamps work with the server's time carried forward (ports/clock.ts).
+  const workTime = deps.clock ?? workClock;
   const timer = deps.timer ?? systemTimer;
   const { platform } = deps;
   const crypto = platform.crypto;
@@ -306,6 +332,34 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   // seed the genesis and every later op are signed with.
   const keystore = new SecretKeyStore(deps.secrets);
   const loadDeviceToken = (): Promise<string | null> => keystore.loadDeviceToken();
+  /**
+   * A call to the server as this personal device, for its signed-in person: the response, or
+   * `offline` when the server could not be reached and `failed` with no registration to send.
+   */
+  async function deviceRequest(
+    userId: string,
+    method: 'GET' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<Response | 'offline' | 'failed'> {
+    if (platform.personal === null || signedInUserId() !== userId) {
+      throw new DomainError('PERMISSION_DENIED');
+    }
+    const token = await loadDeviceToken();
+    if (token === null) return 'failed';
+    try {
+      return await (deps.fetchImpl ?? fetch)(`${deps.apiBaseUrl}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    } catch {
+      return 'offline';
+    }
+  }
   const mediaFiles = createMediaFiles(platform.files, platform.aead, platform.sha256, () =>
     dbKeyStore.getDatabaseEncryptionKey(),
   );
@@ -343,6 +397,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const chatTransport = createChatTransport({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const assistant = createFetchAssistant({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -356,6 +416,18 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const notaReaderFor = createFetchNotaReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const priceListReaderFor = createFetchPriceListReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const handoverPhotoCheckFor = createFetchHandoverPhotoCheck({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -399,6 +471,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   });
 
   let app: Bootstrapped | null = null;
+  let chatCaches: ChatCache | null = null;
   let enrollment: AppEnrollment | null = null;
   let session: AppSessionController | null = null;
   let sync: SyncClient | null = null;
@@ -680,6 +753,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
       readReceipt: receiptReaderFor,
+      readPriceList: priceListReaderFor,
+      checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
       ...(visitStoreId === undefined ? {} : { visitStoreId }),
@@ -786,6 +861,28 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     const current = actingSession(session, userId);
     if (!current.snapshot().canSetLimits) throw new StaffAdminError('denied');
     return createAiLimitControls({ port: aiLimits, session: current });
+  }
+
+  /** The staff chat's server calls as the person signed in now; anyone signed in may chat. */
+  function chatFor(userId: string): ChatTransport {
+    actingSession(session, userId);
+    return chatTransport(userId);
+  }
+
+  /**
+   * Where the person's chats are kept between runs. A shared PC keeps only what waits to be sent;
+   * a browser that is one person's own keeps their conversations too, sealed.
+   */
+  function chatCacheFor(userId: string): ChatCache {
+    actingSession(session, userId);
+    const booted = app;
+    if (booted === null) throw new DomainError('NOT_AUTHENTICATED');
+    chatCaches ??= createChatCache(booted.db.db, {
+      keepConversations: platform.personal !== null,
+      now: () => clock.now(),
+      transaction: (fn) => booted.db.transaction(() => fn()),
+    });
+    return chatCaches;
   }
 
   /** "Tanya AI" as the person signed in now: someone who may ask. */
@@ -970,6 +1067,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       netInfo: deps.netInfo,
       ...fetchOptions,
       webSocketImpl: platform.realtimeSocket,
+      onMediaRequeued: () => media?.notifyAttached(),
       onBundleRefreshed: async () => {
         await enroll.evaluator.onBundleRefresh();
         await session?.refreshSettings();
@@ -1122,7 +1220,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         enrollTransport: enrollOrAsk,
         keystore,
         crypto,
-        clock,
+        clock: workTime,
         idSource: newId,
         location: NO_LOCATION,
         platform: platform.kind,
@@ -1357,6 +1455,37 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       return 'signedOut';
     },
 
+    // ── Web Push (a personal browser's notifications, owner decision 2026-12-16) ───────────────
+    // The browser asks the server's key, then keeps its subscription on the server under this
+    // device. Only on a personal device, for its one person.
+    async 'push.webKey'(userId: string): Promise<WebPushKeyOutcome> {
+      const response = await deviceRequest(userId, 'GET', '/v1/push/web-key');
+      if (response === 'offline' || response === 'failed') return { kind: response };
+      if (!response.ok) return { kind: 'failed' };
+      const body = (await response.json()) as { publicKey?: unknown };
+      return {
+        kind: 'key',
+        publicKey: typeof body.publicKey === 'string' ? body.publicKey : null,
+      };
+    },
+    async 'push.saveWeb'(
+      userId: string,
+      subscription: WebPushSubscription,
+    ): Promise<WebPushSaveOutcome> {
+      const response = await deviceRequest(userId, 'PUT', '/v1/push/web-subscription', {
+        endpoint: subscription.endpoint,
+        p256dh: subscription.p256dh,
+        auth: subscription.auth,
+      });
+      if (response === 'offline' || response === 'failed') return response;
+      return response.ok ? 'saved' : 'failed';
+    },
+    async 'push.forgetWeb'(userId: string): Promise<WebPushSaveOutcome> {
+      const response = await deviceRequest(userId, 'DELETE', '/v1/push/web-subscription');
+      if (response === 'offline' || response === 'failed') return response;
+      return response.ok ? 'saved' : 'failed';
+    },
+
     // ── PIN session ─────────────────────────────────────────────────────────────────────────────
     'session.refresh': () => requireSession().refresh(),
 
@@ -1489,6 +1618,52 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),
     'aiLimits.set': (userId: string, target: AiLimitRow, monthlyRp: number | null) =>
       aiLimitsFor(userId).set(target, monthlyRp),
+
+    // ── Chat (the server keeps every conversation; the window holds them, the core fetches) ────
+    'chat.sync': (userId: string, request: ChatSyncRequest) => chatFor(userId).sync(request),
+    'chat.history': (userId: string, conversationId: string, before: number, limit: number) =>
+      chatFor(userId).history(conversationId, before, limit),
+    'chat.versions': (userId: string, messageId: string) => chatFor(userId).versions(messageId),
+    'chat.search': (userId: string, request: ChatSearchAsk) => chatFor(userId).search(request),
+    'chat.people': (userId: string) => chatFor(userId).people(),
+    'chat.oversee': (userId: string) => chatFor(userId).oversee(),
+    'chat.overseeHistory': (
+      userId: string,
+      conversationId: string,
+      before: number,
+      limit: number,
+    ) => chatFor(userId).overseeHistory(conversationId, before, limit),
+    // A message's photos are uploaded once the message names them, like a change's.
+    'chat.holdMedia': async (
+      userId: string,
+      messageId: string,
+      media: readonly Pick<MediaRef, 'mediaId' | 'sha256'>[],
+    ): Promise<void> => {
+      const { client } = captureFor(userId);
+      for (const item of media) await client.attach(item, { id: messageId, userId });
+      client.notifyAttached();
+    },
+    // A voice note is kept like any capture: sealed on this PC and queued once a message names it.
+    'chat.keepVoice': (userId: string, clip: VoiceClipBytes): Promise<KeptVoice | null> => {
+      const { identity, client } = captureFor(userId);
+      return client.keepVoice(identity, clip);
+    },
+    // A chosen PDF is kept the same way; the window learns why when it is not.
+    'chat.keepDocument': (userId: string, file: VoiceClipBytes): Promise<DocumentKeeping> => {
+      const { identity, client } = captureFor(userId);
+      return client.keepDocument(identity, file);
+    },
+    'chat.load': async (userId: string): Promise<ChatKept> => {
+      const kept = await chatCacheFor(userId).load(userId);
+      return {
+        state: kept === null ? null : packChatState(kept),
+        keepsConversations: platform.personal !== null,
+      };
+    },
+    'chat.save': async (userId: string, packed: PackedChatState): Promise<void> => {
+      if (packed.userId !== userId) throw new DomainError('PERMISSION_DENIED');
+      await chatCacheFor(userId).save(unpackChatState(packed));
+    },
 
     // ── Tanya AI (online only; answered on the server, as the signed-in person) ────────────────
     'assistant.ask': async (
@@ -1756,6 +1931,16 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'repair.ticketSyncStatuses': (userId: string, ticketIds: readonly string[]) =>
       repairFor(userId).ticketSyncStatuses(ticketIds),
     'repair.technicians': (userId: string) => repairFor(userId).technicians(),
+    // The shop's own price list read from a photo by the server's AI, as the person.
+    'repair.readPriceList': (userId: string, mediaId: string) => {
+      const read = repairFor(userId).readPriceList;
+      return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
+    // A handover photo held against the intake photo by the server's AI, as the person.
+    'repair.checkHandoverPhoto': (userId: string, ticketId: string, mediaId: string) => {
+      const check = repairFor(userId).checkHandoverPhoto;
+      return check === undefined ? Promise.resolve(null) : check(ticketId, mediaId);
+    },
     'repair.loadThumbnail': (userId: string, ref: ThumbnailRef) =>
       repairFor(userId).loadThumbnail(ref),
     'repair.loadModelPhoto': (
@@ -1832,6 +2017,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     handlers,
     start,
     requestSync: () => handlers['sync.requestManual'](),
+    syncSettled: async () => {
+      await sync?.settle();
+    },
     stop,
     state: () => current,
     onState(listener) {

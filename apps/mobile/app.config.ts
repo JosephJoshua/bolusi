@@ -114,6 +114,11 @@ const config: ExpoConfig = {
       { image: './assets/splash-icon.png', imageWidth: 200, backgroundColor: '#0B4A41' },
     ],
     'expo-dev-client',
+    // Every iOS module is compiled here: Expo's ready-made frameworks (ExpoPrint, ExpoVideo, ...) are
+    // built against a newer ExpoModulesCore than this app ships and stop the app at launch, and the
+    // ready-made ExpoPrint would skip our patch. Before quick-crypto: its plugin writes the same
+    // Podfile properties, and the first plugin listed writes them last.
+    ['expo-build-properties', { ios: { usePrecompiledModules: false } }],
     // quick-crypto ships its own config plugin (peer: expo-build-properties) — 08 §2.2.
     'react-native-quick-crypto',
     // ── iOS usage descriptions, made DELIBERATE (task 87, D18 §3) ─────────────────────────────
@@ -149,7 +154,7 @@ const config: ExpoConfig = {
       'expo-location',
       {
         locationWhenInUsePermission:
-          'Izinkan aplikasi memakai lokasi untuk mencatat tempat pekerjaan dilakukan.',
+          'Izinkan aplikasi menggunakan lokasi untuk mencatat tempat absen dan pekerjaan.',
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
         motionUsagePermission: false,
@@ -163,9 +168,9 @@ const config: ExpoConfig = {
     [
       'expo-camera',
       {
-        cameraPermission: 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.',
+        cameraPermission: 'Izinkan aplikasi menggunakan kamera untuk mengambil foto dan video.',
         microphonePermission:
-          'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
+          'Izinkan aplikasi menggunakan mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
         recordAudioAndroid: true,
       },
     ],
@@ -175,7 +180,7 @@ const config: ExpoConfig = {
       'expo-audio',
       {
         microphonePermission:
-          'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
+          'Izinkan aplikasi menggunakan mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
         recordAudioAndroid: true,
         enableBackgroundRecording: false,
         enableBackgroundPlayback: false,
@@ -187,9 +192,9 @@ const config: ExpoConfig = {
       'expo-image-picker',
       {
         photosPermission: 'Izinkan aplikasi membuka galeri untuk memilih logo toko.',
-        cameraPermission: 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.',
+        cameraPermission: 'Izinkan aplikasi menggunakan kamera untuk mengambil foto dan video.',
         microphonePermission:
-          'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
+          'Izinkan aplikasi menggunakan mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
       },
     ],
     // Sale receipts print straight on a Bluetooth printer picked in Settings (ports/bluetooth.ts):
@@ -201,7 +206,7 @@ const config: ExpoConfig = {
         modes: [],
         neverForLocation: true,
         bluetoothAlwaysPermission:
-          'Izinkan aplikasi memakai Bluetooth untuk mencetak struk di printer struk.',
+          'Izinkan aplikasi menggunakan Bluetooth untuk mencetak struk di printer struk.',
       },
     ],
     // ── The on-device harness entry activity (task 27a/175) ───────────────────────────────────────
@@ -227,6 +232,8 @@ const config: ExpoConfig = {
     // Release builds signed with the Play upload key when the build has it. See withReleaseSigning.ts.
     './plugins/withReleaseSigning',
     './plugins/withTextViewBoundsForWidth',
+    // Enough memory for Gradle to finish a release build. See withGradleMemory.ts.
+    './plugins/withGradleMemory',
   ],
 };
 

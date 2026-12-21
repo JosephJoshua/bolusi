@@ -1,7 +1,9 @@
 // Cetak label (barcode-label.ts): the parts to label and how many of each, with or without the
 // price, the label printer, and the print. A part with no barcode is given the shop's code first, so
 // the label scans on every device once it syncs. A store prints shelf labels with the Umum price
-// here; a Gudang labels stock without one. Where the PC cannot print labels, nothing shows.
+// here; a Gudang labels stock without one. In a browser the same labels print on A4 sheets, from a
+// chosen place on the first sheet so a partly used sticker sheet is not wasted. Where nothing can
+// print labels, nothing shows.
 import { formatMoney } from '@bolusi/i18n';
 import { useEffect, useState } from 'react';
 
@@ -10,10 +12,14 @@ import type { CategoryPrice } from '../sales/queries.js';
 import { useSalesQuery } from '../sales/runtime.js';
 import {
   labelLayout,
+  labelSheetHtml,
   labelsTspl,
+  LABELS_PER_SHEET,
   MAX_LABEL_COPIES,
   MAX_LABEL_PARTS,
+  sheetsFor,
   shopBarcode,
+  type LabelJob,
   type LabelLayout,
 } from './barcode-label.js';
 import { INVENTORY_PERMISSION } from './constants.js';
@@ -72,7 +78,7 @@ export function labelBlocker(form: {
   return form.installed ? null : ti('inventory.label.pickPrinter');
 }
 
-/** Whether this PC prints labels for this person: with a label printer, receiving stock. */
+/** Whether labels print here for this person: a label printer or a browser's A4 sheets, receiving stock. */
 export function useLabelsHere(): LabelPrinter | null {
   const runtime = useInventoryRuntime();
   const printer = runtime.labelPrinter;
@@ -105,6 +111,13 @@ export interface LabelForm {
   readonly shown: LabelLine | null;
   /** Whether a part will be given the shop's code as it prints. */
   readonly givesCodes: boolean;
+  /** On A4 sheets (a browser) rather than the PC's label roll. */
+  readonly onSheets: boolean;
+  /** On sheets: the place the first label goes, 1 to 36, counted along the rows. */
+  readonly startAt: number;
+  readonly setStartAt: (place: number) => void;
+  /** On sheets: how many A4 sheets the print takes. */
+  readonly sheets: number;
   readonly printers: readonly { readonly name: string; readonly label: string }[];
   readonly chosen: string | null;
   readonly choose: (name: string) => void;
@@ -114,11 +127,14 @@ export interface LabelForm {
   readonly print: () => void;
 }
 
-/** The form behind Cetak label, starting with `start` (each at one label), or empty. */
+/**
+ * The form behind Cetak label, starting with `start` (each at one label), or empty. `onDone` gets
+ * what to tell once the labels went to the printer (or, on sheets, to the print dialog).
+ */
 export function useLabelForm(
   printer: LabelPrinter,
   start: readonly { readonly id: string; readonly name: string }[],
-  onDone: (count: number) => void,
+  onDone: (message: string) => void,
 ): LabelForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
@@ -153,6 +169,8 @@ export function useLabelForm(
   const [chosen, setChosen] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [touched, setTouched] = useState<string | null>(null);
+  const [startAt, setStartAt] = useState(1);
+  const onSheets = printer.kind === 'sheet';
 
   /** The part's own barcode, read once; until then it shows as needing the shop's. */
   const readBarcode = (itemId: string): void => {
@@ -187,6 +205,7 @@ export function useLabelForm(
 
   useEffect(() => {
     for (const item of start) readBarcode(item.id);
+    if (printer.kind === 'sheet') return undefined;
     let live = true;
     void Promise.all([printer.list(), printer.chosen()])
       .then(([list, picked]) => {
@@ -213,7 +232,7 @@ export function useLabelForm(
   const shown =
     fitting.find((line) => line.itemId === touched) ?? fitting[fitting.length - 1] ?? null;
   const total = fitting.reduce((sum, line) => sum + line.copies, 0);
-  const installed = chosen !== null && printers.some((p) => p.name === chosen);
+  const installed = onSheets || (chosen !== null && printers.some((p) => p.name === chosen));
   const blocker = labelBlocker({ lines, fitting, withPrice, installed });
 
   return {
@@ -236,12 +255,16 @@ export function useLabelForm(
     total,
     shown,
     givesCodes: fitting.some((line) => line.barcode === null),
+    onSheets,
+    startAt,
+    setStartAt: (place) => setStartAt(Math.max(1, Math.min(Math.round(place), LABELS_PER_SHEET))),
+    sheets: sheetsFor(total, startAt - 1),
     printers,
     chosen,
     choose: (name) => {
       setChosen(name);
       setProblem(null);
-      void printer.choose(name).catch(() => undefined);
+      if (printer.kind === 'roll') void printer.choose(name).catch(() => undefined);
     },
     problem,
     blocker,
@@ -252,22 +275,25 @@ export function useLabelForm(
       void runner
         .run(async () => {
           if (needCodes.length > 0) await runtime.run('assignBarcodes', { itemIds: needCodes });
-          return printer.print(
-            labelsTspl(
-              fitting.map((line) => ({
-                name: line.name,
-                barcode: line.barcode ?? shopBarcode(line.itemId),
-                copies: line.copies,
-                price: withPrice && line.price !== null ? formatMoney(line.price) : null,
-              })),
-            ),
-            ti('inventory.label.jobName'),
-          );
+          const jobs: readonly LabelJob[] = fitting.map((line) => ({
+            name: line.name,
+            barcode: line.barcode ?? shopBarcode(line.itemId),
+            copies: line.copies,
+            price: withPrice && line.price !== null ? formatMoney(line.price) : null,
+          }));
+          if (printer.kind === 'sheet') {
+            await printer.print(
+              labelSheetHtml(jobs, { skip: startAt - 1, title: ti('inventory.label.jobName') }),
+            );
+            return { ok: true } as const;
+          }
+          return printer.print(labelsTspl(jobs), ti('inventory.label.jobName'));
         })
         .then((result) => {
           if (result === undefined) return;
-          if (result.ok) onDone(total);
-          else setProblem(ti(PROBLEM_KEY[result.problem]));
+          if (!result.ok) setProblem(ti(PROBLEM_KEY[result.problem]));
+          else if (onSheets) onDone(ti('inventory.label.doneSheets'));
+          else onDone(ti('inventory.label.done', { count: total }));
         });
     },
   };

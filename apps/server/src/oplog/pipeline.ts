@@ -66,7 +66,13 @@ import {
   sealDecisionSessions,
   type DecisionProofs,
 } from './steps/decision.js';
-import { asTheyWere, departureHolding, holdOp } from './steps/departed.js';
+import {
+  asTheyWere,
+  departureHolding,
+  heldGroupKey,
+  holdOp,
+  waitsBehindHeld,
+} from './steps/departed.js';
 import { checkPermission, createAuthorLookup } from './steps/permission.js';
 import type { Departure } from '../identity/departures.js';
 import { checkRules, deviceKnewUntil } from './steps/rules.js';
@@ -267,6 +273,14 @@ async function judgeBatch(
     const results: PushOpResult[] = [];
     /** Ops of this batch kept for the owner (departed.ts). */
     const heldNow = new Set<string>();
+    /** Whose work in which store this batch kept for the owner (departed.ts `heldGroupKey`). */
+    const heldGroups = new Set<string>();
+    const keep = async (op: SignedOperation): Promise<void> => {
+      await holdOp(db, op, device, deps.now());
+      heldNow.add(op.id);
+      const key = heldGroupKey(op, device);
+      if (key !== null) heldGroups.add(key);
+    };
     /** The ops this batch accepted, in acceptance order — conflict detection's input (01 §8.2). */
     const accepted: SignedOperation[] = [];
     /** Significant conflicts, for the POST-COMMIT hook (03 §7). Collected, never fired, in here. */
@@ -482,10 +496,7 @@ async function judgeBatch(
           'PERMISSION_DENIED',
           holding === null ? permission.reason : HELD_FOR_OWNER_REASON,
         );
-        if (holding !== null) {
-          await holdOp(db, op, device, deps.now());
-          heldNow.add(op.id);
-        }
+        if (holding !== null) await keep(op);
         return;
       }
       // An op written into another store from a shared device (a store visit) is taken only with
@@ -507,6 +518,12 @@ async function judgeBatch(
         () => (usedDecision = true),
       );
       if (rules !== null) {
+        // Behind its author's work kept for the owner, it may build on that work: it waits too.
+        if (held === null && (await waitsBehindHeld(db, op, device, heldGroups))) {
+          await refuse(op, 'RULE_VIOLATED', HELD_FOR_OWNER_REASON);
+          await keep(op);
+          return;
+        }
         await refuse(op, 'RULE_VIOLATED', rules.reason);
         return;
       }
@@ -712,8 +729,7 @@ async function judgeBatch(
         );
         for (const op of span) {
           if (heldNow.has(op.id) || !refusedIds.has(op.id)) continue;
-          await holdOp(db, op, device, deps.now());
-          heldNow.add(op.id);
+          await keep(op);
         }
       }
       await sql`RELEASE SAVEPOINT push_unit`.execute(db);

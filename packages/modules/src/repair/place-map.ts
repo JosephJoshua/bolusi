@@ -24,7 +24,7 @@ export interface PlaceSections {
   readonly beranda: 'attention' | 'summary' | 'reports';
   readonly attention: never;
   /** Jual: the counter, Cek harga, the day's sales (Riwayat), and Pelanggan. */
-  readonly sell: 'sale' | 'prices' | 'history' | 'customers';
+  readonly sell: 'sale' | 'quotes' | 'prices' | 'history' | 'customers';
   /** Servisan: the board, and Daftar harga. */
   readonly repair: 'board' | 'prices';
   /** Kas: the drawer. */
@@ -33,6 +33,8 @@ export interface PlaceSections {
   readonly items: 'stock' | 'orders' | 'transfers' | 'opname';
   /** Tim: Absensi, Gaji, and Karyawan (the people, their PINs, Jabatan and Batas wewenang). */
   readonly team: 'attendance' | 'pay' | 'staff';
+  /** Chat: the person's conversations with colleagues. */
+  readonly chat: 'chat';
 }
 
 export type PlaceKey = keyof PlaceSections;
@@ -57,6 +59,8 @@ export interface PlaceMapInput {
   readonly overview: boolean;
   /** The person looks after colleagues here: their records, PINs, jabatan or limits. */
   readonly managesStaff?: boolean | undefined;
+  /** The device can reach the staff chat as this person. A visit keeps it: it is the person's own. */
+  readonly chat?: boolean | undefined;
 }
 
 /** The places this person sees, in order, each with the sections they see in it. */
@@ -66,6 +70,7 @@ export function placeMap({
   visiting,
   overview,
   managesStaff = false,
+  chat = false,
 }: PlaceMapInput): readonly Place[] {
   const places = placesAt(storeKind);
   const { inventory, purchasing, pay, sales } = runtime;
@@ -94,7 +99,8 @@ export function placeMap({
     {
       key: 'sell',
       sections: [
-        ...(sells ? (['sale'] as const) : []),
+        // Pesanan, the quotes written for named buyers, beside the counter that sells them.
+        ...(sells ? (['sale', 'quotes'] as const) : []),
         // Cek harga answers a customer at the counter: a store's, beside selling.
         ...(places.counter && items !== undefined && opensPriceCheck(items, sales ?? null)
           ? (['prices'] as const)
@@ -132,6 +138,7 @@ export function placeMap({
         ...(managesStaff && !visiting ? (['staff'] as const) : []),
       ],
     },
+    { key: 'chat', sections: chat ? ['chat'] : [] },
   ];
   return all.filter((place) =>
     place.key === 'attention' ? decides && !beranda : place.sections.length > 0,

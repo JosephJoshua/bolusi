@@ -1,6 +1,7 @@
 // What a customer's status page receives for a servisan (GET /v1/public/status/:code). Defined once
 // for the server, which builds it from its records, and the web page, which shows it. Only what the
-// customer already knows or is owed: no names of staff, no photos, no unlock code, no notes.
+// customer already knows or is owed: no names of staff, no photos, no unlock code, no notes as
+// the staff wrote them.
 import { z } from 'zod';
 
 export const REPAIR_STATUS_STEPS = [
@@ -44,8 +45,21 @@ export const zPublicRepairStatus = z
         paid: zIdr,
       })
       .strict(),
-    /** Price changes the store is waiting for the customer to agree to. */
-    pendingPrices: z.array(z.object({ description: z.string(), amount: zIdr }).strict()),
+    /**
+     * Price changes the store is waiting for the customer to agree to. `customerAnswers`: the
+     * customer may agree or decline it here (a rise on an open servisan that is no warranty claim);
+     * anything else the store settles with them.
+     */
+    pendingPrices: z.array(
+      z
+        .object({
+          lineId: z.string(),
+          description: z.string(),
+          amount: zIdr,
+          customerAnswers: z.boolean(),
+        })
+        .strict(),
+    ),
     /**
      * The repair types and their warranty days, as the servisan recorded them, with the part grade
      * the customer agreed to (null or absent: none).
@@ -64,6 +78,11 @@ export const zPublicRepairStatus = z
         })
         .strict(),
     ),
+    /**
+     * What the technician noted, in a few plain sentences written for the customer (docs/ai.md,
+     * "Status page explanation"); absent when there is no note to explain or none was written.
+     */
+    explanation: z.string().optional(),
     /** When the phone went home (the warranty counts from here); null while it is in the store. */
     returnedAt: zMs.nullable(),
     /** When the store last changed anything on it, as far as the server has heard. */
@@ -71,6 +90,10 @@ export const zPublicRepairStatus = z
   })
   .strict();
 export type PublicRepairStatus = z.infer<typeof zPublicRepairStatus>;
+
+/** The customer's answer to a price change on their status page (POST .../prices/:lineId). */
+export const zPublicPriceAnswer = z.object({ answer: z.enum(['agree', 'decline']) }).strict();
+export type PublicPriceAnswer = z.infer<typeof zPublicPriceAnswer>;
 
 /** A status page stays up this long after the warranty (or the pickup, without one) ends. */
 export const STATUS_PAGE_GRACE_MS = 30 * 24 * 60 * 60 * 1000;

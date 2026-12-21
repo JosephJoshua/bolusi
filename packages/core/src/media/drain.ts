@@ -29,6 +29,7 @@ import {
 import {
   clearBackoffForRetry,
   markFailed,
+  markReleased,
   markUploaded,
   markUploading,
   selectDrainable,
@@ -224,6 +225,8 @@ export class MediaDrainLoop<DB> {
         await this.recordFailure(item, disposition.code, disposition.message);
         break;
       case 'released':
+        this.transition('uploading', 'recover');
+        await markReleased(this.options.db, item.id);
         break;
     }
     this.options.onItemSettled?.();

@@ -223,7 +223,7 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
 .grid { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: ${v(4)}; }
 .grid th { font-size: 7.5pt; font-weight: 700; color: #555; text-align: left; padding: 0 2mm 1mm 0;
   border-bottom: 0.8pt solid #111; }
-.grid td { padding: ${v(1.2)} 2mm ${v(1.2)} 0; border-bottom: 0.4pt solid #ccc; vertical-align: bottom;
+.grid td { padding: ${v(1.2)} 2mm ${v(1.2)} 0; border-bottom: 0.4pt solid #ccc; vertical-align: top;
   overflow-wrap: anywhere; }
 .grid .section th { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
   color: #555; border-bottom: 0.4pt solid #ccc; padding: ${v(4)} 0 ${v(1.5)}; break-after: avoid; page-break-after: avoid; }
@@ -232,7 +232,8 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
 .grid .num { text-align: right; }
 .grid .write { width: 24mm; padding-right: 0; }
 .grid td.write { border-bottom: 0.8pt solid #111; }
-.grid.roomy td { height: 9mm; }
+/* A sheet to write on: the printed words sit on the line the pen writes along. */
+.grid.roomy td { height: 9mm; vertical-align: bottom; }
 .end { break-inside: avoid; page-break-inside: avoid; }
 .closing { margin-top: ${v(4)}; }
 .closing.with-link { display: flex; align-items: flex-end; gap: 8mm; }

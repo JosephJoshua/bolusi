@@ -58,6 +58,8 @@ export type ItemsOpenTarget =
       readonly supplierId?: string | undefined;
       /** One return to a supplier (an item's stock history). */
       readonly returnId?: string | undefined;
+      /** One supplier's bill (a card in the chat). */
+      readonly billId?: string | undefined;
     }
   | { readonly section: 'opname'; readonly show: OpnameShow }
   | {
@@ -201,6 +203,13 @@ export function ItemsHome({
         : null,
     [open],
   );
+  const showBill = useMemo(
+    () =>
+      open !== null && open.target.section === 'orders' && open.target.billId !== undefined
+        ? { nonce: open.nonce, target: open.target.billId }
+        : null,
+    [open],
+  );
   const showTransfer = useMemo(
     () =>
       open !== null && open.target.section === 'transfers' && open.target.transferId !== undefined
@@ -213,6 +222,12 @@ export function ItemsHome({
   const askFromPart = useCallback((ask: StockAsk) => {
     setPicked('transfers');
     setAskStock((last) => ({ nonce: (last?.nonce ?? 0) + 1, target: ask }));
+  }, []);
+  // "Pesan semua" on Perlu dipesan: Belanja opens its restock step.
+  const [restock, setRestock] = useState<PlaceOpen<true> | null>(null);
+  const orderLow = useCallback(() => {
+    setPicked('orders');
+    setRestock((last) => ({ nonce: (last?.nonce ?? 0) + 1, target: true }));
   }, []);
   const showNewOrder = useMemo(
     () =>
@@ -285,6 +300,7 @@ export function ItemsHome({
             showStock={showStock}
             openRecord={openRecord}
             onAskStock={moves ? askFromPart : undefined}
+            onOrderLow={buys && purchasing !== undefined ? orderLow : undefined}
           />
         </SalesRuntimeProvider>
       </View>
@@ -301,6 +317,9 @@ export function ItemsHome({
               showNewOrder={showNewOrder}
               showSupplier={showSupplier}
               showReturn={showReturn}
+              showBill={showBill}
+              showRestock={restock}
+              openRecord={openRecord}
             />
           </View>
         </PurchasingRuntimeProvider>

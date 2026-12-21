@@ -17,8 +17,14 @@ import { removedAccessories } from './applier.js';
 import { APPROVALS_VIEW_MAX, finishedRepair } from './flows.js';
 import { optionLabel, repairTypeLabel } from './labels.js';
 import { listFloor, listedLines } from './listed-quote.js';
-import { REPAIR_CONFLICT_KEY, REPAIR_PERMISSION } from './constants.js';
-import { cancelBase, NO_CANCEL_FEES, standardCancelFee, type TicketSummaryRow } from './queries.js';
+import { INTAKE_PHOTO_SLOTS, REPAIR_CONFLICT_KEY, REPAIR_PERMISSION } from './constants.js';
+import {
+  cancelBase,
+  NO_CANCEL_FEES,
+  standardCancelFee,
+  type TicketPhotoRow,
+  type TicketSummaryRow,
+} from './queries.js';
 import type { RepairRuntime } from './runtime.js';
 
 export interface BelowListTicket {
@@ -133,6 +139,56 @@ export async function readNoRepairType(
         finishedAt: event?.at ?? conflict.detectedAt,
       };
     }),
+  );
+}
+
+/** A handover whose photo the server's look found unlike the intake photo. */
+export interface HandoverPhotoFlag {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** What the look saw: another phone than the one left, or damage intake did not show. */
+  readonly saw: 'otherPhone' | 'newDamage';
+  /** The intake photo (the front, else the first there is) and the handover's; null when gone. */
+  readonly before: TicketPhotoRow | null;
+  readonly after: TicketPhotoRow | null;
+  /** Who handed the phone back, by name; null when this device does not know them. */
+  readonly by: string | null;
+  readonly at: number;
+}
+
+/** The handovers whose photo shows another phone or new damage, for an owner to look at. */
+export async function readHandoverPhotoFlags(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly HandoverPhotoFlag[] | null> {
+  const kinds = [
+    ['otherPhone', REPAIR_CONFLICT_KEY.handoverOtherPhone],
+    ['newDamage', REPAIR_CONFLICT_KEY.handoverNewDamage],
+  ] as const;
+  const flagged = await Promise.all(
+    kinds.map(async ([saw, key]) => ({ saw, rows: await flaggedTickets(rt, conflicts, key) })),
+  );
+  if (flagged.some((kind) => kind.rows === null)) return null;
+  return Promise.all(
+    flagged.flatMap(({ saw, rows }) =>
+      (rows ?? []).map(async ({ conflict, ticket }) => {
+        const detail = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0];
+        const event = detail?.events.find((row) => row.id === conflict.opAId);
+        const photos = detail?.photos ?? [];
+        const intake = INTAKE_PHOTO_SLOTS.map((slot) =>
+          photos.find((photo) => photo.slot === slot),
+        ).find((photo) => photo !== undefined);
+        return {
+          conflictId: conflict.id,
+          ticket,
+          saw,
+          before: intake ?? null,
+          after: photos.find((photo) => photo.slot === 'handover') ?? null,
+          by: event?.actorName ?? null,
+          at: event?.at ?? conflict.detectedAt,
+        };
+      }),
+    ),
   );
 }
 

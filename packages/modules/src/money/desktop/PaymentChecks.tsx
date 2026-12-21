@@ -3,7 +3,7 @@
  * an owner works down beside the bank statement, oldest first, answering each payment in its row.
  * Those flagged missing lead; those found today follow the open ones, so a slip can be put right.
  */
-import { formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -124,9 +124,10 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                 tone={STATE_TONE[line.state]}
               />
               {line.checkedBy === null ? null : (
-                // One line inside its column, the rest on hover, as the payment's own facts.
+                // Who answered and when wraps once inside its column; anything longer on hover.
                 <OverflowText
                   text={line.checkedBy}
+                  lines={2}
                   className="w-full text-small text-text-muted"
                   testId={`${testId}.checked.${entry.id}`}
                 />
@@ -167,7 +168,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                       answer: tm(CHECK_ANSWER_SPOKEN_KEY[outcome]),
                       method: line.method,
                       amount: formatMoney(entry.amount),
-                      time: formatDateTime(entry.createdAt),
+                      time: formatDayTimeInText(entry.createdAt),
                     })}
                     size="sm"
                     className="w-full"

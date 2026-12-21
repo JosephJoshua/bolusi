@@ -3,7 +3,7 @@
  * less what was paid. Paid from here (Bayar ke Gudang), and a payment made by mistake is cancelled
  * here.
  */
-import { formatDate, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -37,6 +37,7 @@ import type {
   GudangPaymentRow,
 } from '../gudang/queries.js';
 import { usePurchasingRuntime, type GudangChoice } from '../runtime.js';
+import { paymentCancellable } from '../payments/queries.js';
 
 export interface GudangAccountProps {
   readonly gudang: GudangChoice;
@@ -131,7 +132,6 @@ export function GudangAccount({
           <Text style={styles.balance} testID={`${testID}.standing`}>
             {gudangStandingText(row)}
           </Text>
-          <Text style={styles.meta}>{tp('purchasing.gudang.about')}</Text>
           <View style={styles.totals}>
             <AmountRow
               label={tp('purchasing.gudang.received')}
@@ -176,13 +176,13 @@ export function GudangAccount({
                         <Text style={styles.rowMeta}>
                           {tp('purchasing.pay.voided', { reason: payment.voidReason ?? '' })}
                         </Text>
-                      ) : pays ? (
+                      ) : pays && paymentCancellable(payment) ? (
                         <View style={styles.rowAction}>
                           <TextButton
                             label={tp('purchasing.pay.void')}
                             accessibilityLabel={tp('purchasing.pay.voidLabel', {
                               amount: formatMoney(payment.amount),
-                              date: formatDate(payment.createdAt),
+                              date: formatDayInText(payment.createdAt),
                             })}
                             tone="danger"
                             onPress={() => onVoidPayment(payment)}

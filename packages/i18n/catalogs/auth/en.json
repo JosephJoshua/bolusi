@@ -137,6 +137,8 @@
   },
   "staff": {
     "loadFailed": "The staff list could not be loaded.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The staff list shows once this phone is online.",
     "title": "Staff",
     "add": "Add staff",
     "addTitle": "New staff member",
@@ -230,6 +232,8 @@
     "opening": "Opening the store’s data…",
     "openFailed": "This computer’s data could not be opened",
     "openFailedHint": "Close the app and open it again. If it still happens, contact the store owner.",
+    "noStorage": "This browser cannot keep Bolusi’s data",
+    "noStorageHint": "Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).",
     "otherTab": "Bolusi is already open in another tab",
     "otherTabHint": "Close that tab, then reload this page.",
     "backTo": "Back to {name}",
@@ -310,6 +314,8 @@
   },
   "limits": {
     "loadFailed": "The limits could not be loaded.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The limits show once this phone is online.",
     "title": "Limits",
     "settingsSummary": "Discounts, refunds, pay later, stock loss and kasbon",
     "formTitle": "{role} limits",
@@ -402,6 +408,8 @@
   },
   "roles": {
     "loadFailed": "The roles could not be loaded.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The roles show once this phone is online.",
     "title": "Staff roles",
     "settingsSummary": "Choose what each role can do",
     "intro": "Choose what this role can do.",
@@ -541,12 +549,16 @@
       "aiAsk": "Ask AI",
       "aiAskHint": "Questions about the business’s figures, using the AI budget",
       "overview": "Beranda",
-      "overviewHint": "The business’s figures they may read, without AI"
+      "overviewHint": "The business’s figures they may read, without AI",
+      "chatAnnounce": "Send announcements in Chat",
+      "chatAnnounceHint": "A message each reader confirms with “Sudah dibaca”"
     },
     "risky": "Risky"
   },
   "stores": {
     "loadFailed": "The store list could not be loaded.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The stores show once this phone is online.",
     "title": "Stores & Gudang",
     "settingsSummary": "Add a store or Gudang, and rename them",
     "lead": "To use a new store, sign in as an owner on a new device, then pick that store.",
@@ -597,6 +609,7 @@
     "neverSynced": "never synced",
     "blockedAt": "blocked {time}",
     "blockedSection": "Blocked",
+    "activeSection": "Registered",
     "waitingSection": "Waiting for approval",
     "attentionSection": "New browsers",
     "requestDetail": "Asked by {name} · {time}",
@@ -792,7 +805,8 @@
       "inventory": {
         "used": "Spare parts used",
         "stock": "Items in stock",
-        "low": "Items running low",
+        "low": "Items to order",
+        "slow": "Slow items",
         "unpriced": "Items without a buy price",
         "owedToGudang": "Stores owe this Gudang"
       },
@@ -920,7 +934,8 @@
           "costs": "Store costs of {value}"
         },
         "inventory": {
-          "low": "{value} items running low"
+          "low": "{value} items to order",
+          "slow": "{value} items not moved for 90 days"
         }
       },
       "usualNone": "usually none",
@@ -975,7 +990,7 @@
       "used": "Parts used",
       "owed": "Owed to suppliers",
       "gudang": "Stores owe the Gudang",
-      "profit": "Profit and loss this month"
+      "profit": "Profit and loss"
     },
     "period": {
       "today": "Today",
@@ -993,14 +1008,14 @@
     "same": "Same as {than}",
     "returned": "{count} picked up",
     "late": "{count} late",
-    "low": "{count} running low",
+    "low": "{count} to order",
     "open": {
       "kas": "Open Kas",
       "kasAt": "Open Kas at {store}",
       "board": "Open Servisan",
       "late": "See the late ones",
       "parts": "Open Barang",
-      "low": "See what runs low",
+      "low": "See what to order",
       "bills": "Open supplier bills"
     },
     "servisan": "{count} repairs",
@@ -1071,6 +1086,19 @@
       "stock": "Stock",
       "tax": "Tax"
     },
+    "file": {
+      "accountant": "For the accountant",
+      "cashflow": "Cash flow",
+      "balance": "Balance sheet",
+      "profit": "Profit and loss",
+      "stores": "Store comparison",
+      "money": "Money",
+      "sales": "Sales",
+      "repairs": "Repairs",
+      "staff": "Staff check",
+      "stock": "Stock",
+      "tax": "Tax"
+    },
     "period": {
       "thisMonth": "This month",
       "lastMonth": "Last month",
@@ -1082,14 +1110,14 @@
     "compared": "Compared with {range}",
     "asOf": "As of {day}",
     "days": "{count} days",
-    "up": "up {change}",
-    "down": "down {change}",
+    "up": "↑ up {change}",
+    "down": "↓ down {change}",
     "explain": {
       "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds."
     },
-    "points": "{points}\u00a0pts",
+    "fromTo": "from {before} to {now}",
     "new": "New",
     "column": {
       "account": "Account",
@@ -1266,6 +1294,7 @@
         "cashCount": "Cash count",
         "kas": "Kas record",
         "count": "Stock count",
+        "repriced": "Buying price difference",
         "lost": "Lost in transfer",
         "found": "Found again",
         "credit": "Supplier credit"
@@ -1333,7 +1362,7 @@
       "isPkp": "PKP",
       "change": "Change",
       "note": {
-        "person": "The first Rp\u00a0500 million of turnover each year is tax-free, counted from January.",
+        "person": "The first Rp 500 million of turnover each year is tax-free, counted from January.",
         "final": "PPh final is 0.5% of turnover, paid by the 15th of the next month.",
         "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
         "omzet": "Turnover is repair income, goods sold and other income from every store."
@@ -1341,6 +1370,19 @@
     }
   },
   "web": {
+    "push": {
+      "title": "Notifications",
+      "on": "On. You are told when something waits for your decision, even with Bolusi closed.",
+      "off": "Off. You are not told when something waits for your decision.",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "blocked": "Notifications are blocked in this browser. Allow them with the icon beside the site address, then reload the page.",
+      "unsupported": "This browser cannot show notifications.",
+      "offline": "No internet connection. Try again once you are connected.",
+      "failed": "Notifications could not be turned on. Try again.",
+      "offer": "Get notifications in this browser when something waits for your decision.",
+      "later": "Not now"
+    },
     "browserOn": "{browser} on {system}",
     "enrollTitle": "Sign in to Bolusi",
     "instruction": "Only once in this browser. Your data stays here until you sign out.",
@@ -1351,7 +1393,7 @@
     "thisBrowser": "This browser",
     "signOutTitle": "Sign out of this browser?",
     "signOutMessage": "Bolusi’s data in this browser will be erased. To open it again, sign in with your account name and password.",
-    "signOutUnsent": "{count} changes have not been sent and will be lost.",
+    "signOutUnsent": "{count} changes have not been synced and will be lost.",
     "signOutOffline": "Signing out needs the internet.",
     "signOutFailed": "Could not sign out. Try again.",
     "stay": "Stay signed in",
@@ -1365,5 +1407,314 @@
     "refusedTitle": "Request refused",
     "refusedBody": "The owner refused this browser. Talk to the owner if needed, then ask again.",
     "startAgain": "Start again"
+  },
+  "chat": {
+    "title": "Chat",
+    "search": "Search messages or names",
+    "new": "New chat",
+    "newGroup": "New group",
+    "you": "You",
+    "storeKind": "Everyone at the store",
+    "members": "{count, plural, one {# person} other {# people}}",
+    "empty": {
+      "title": "No conversations yet",
+      "body": "Start a chat with a colleague.",
+      "none": "No messages yet. Say hello first."
+    },
+    "needsInternet": "Chat opens once this device is connected to the internet.",
+    "preview": {
+      "mine": "You: {text}",
+      "other": "{name}: {text}"
+    },
+    "deleted": "Message deleted",
+    "edited": "Edited",
+    "event": {
+      "created": "{name} created this group",
+      "renamed": "{name} renamed the group to “{title}”",
+      "added": "{name} added {people}",
+      "removed": "{name} removed {person}",
+      "left": "{name} left the group"
+    },
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "composer": {
+      "field": "Message",
+      "placeholder": "Write a message",
+      "send": "Send",
+      "caption": "Write a caption"
+    },
+    "tick": {
+      "waiting": "Waiting to send",
+      "sent": "Sent",
+      "read": "Read",
+      "refused": "Not sent"
+    },
+    "refused": {
+      "notMember": "You are no longer in this conversation.",
+      "notFound": "The message you replied to is gone.",
+      "notAllowed": "You are not allowed to do this.",
+      "unknownPerson": "This person is no longer active.",
+      "editWindowClosed": "A message can only be changed within 15 minutes of sending.",
+      "deleted": "This message was deleted."
+    },
+    "retry": "Send again",
+    "discard": "Discard",
+    "waitingNote": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection",
+    "older": "Show earlier messages",
+    "discardAsk": {
+      "title": "Discard this message?",
+      "body": "This unsent message will be lost."
+    },
+    "find": {
+      "image": "Photos",
+      "video": "Videos",
+      "audio": "Voice notes",
+      "file": "Documents",
+      "card": "Store records",
+      "names": "Conversations",
+      "messages": "Messages",
+      "searching": "Searching…",
+      "none": "Nothing found",
+      "noneHint": "Try another word.",
+      "all": "Every matching message is shown ({count}).",
+      "held": "No internet yet. Only messages kept on this device are shown.",
+      "failed": "The search did not work. Try again.",
+      "recent": "Recent searches",
+      "again": "Search again: {text}",
+      "forget": "Clear",
+      "forgetTitle": "Clear recent searches?",
+      "forgetBody": "Your chats and messages are not deleted.",
+      "inChat": "Search this chat",
+      "inChatHint": "Type a word to search the messages in this chat.",
+      "scope": "Only in {title}",
+      "scopeClear": "All chats"
+    },
+    "announce": {
+      "label": "Announcement",
+      "ack": "Mark as read",
+      "acked": "You have read this",
+      "readers": "{read} of {total} have read it",
+      "who": "Who has read it",
+      "read": "Have read it",
+      "waiting": "Not yet",
+      "nobody": "Nobody yet",
+      "everyone": "Everyone has read it",
+      "send": "Send as an announcement",
+      "sendHint": "Each member is asked to press “Sudah dibaca”.",
+      "staged": "Goes out as an announcement",
+      "remove": "Cancel the announcement"
+    },
+    "mention": {
+      "list": "Mention a member",
+      "pick": "Mention {name}",
+      "mark": "You were mentioned"
+    },
+    "mute": {
+      "on": "Mute",
+      "off": "Unmute",
+      "mark": "Muted",
+      "switch": "Mute this chat",
+      "note": "New messages still arrive, but without a notification.",
+      "offNote": "This chat is muted."
+    },
+    "reaction": {
+      "pick": "React",
+      "give": "React with {emoji}",
+      "takeBack": "Take back {emoji}",
+      "count": "{emoji} {count} people",
+      "who": "Reactions",
+      "yours": "Take back"
+    },
+    "newest": "Go to the newest message",
+    "quoteOpen": "See the answered message",
+    "action": {
+      "reply": "Reply",
+      "edit": "Edit",
+      "delete": "Delete message",
+      "copy": "Copy",
+      "history": "See before edits"
+    },
+    "replyingTo": "Replying to {name}",
+    "editing": "Editing message",
+    "stopReply": "Close reply",
+    "delete": {
+      "title": "Delete this message?",
+      "body": "Everyone will see “Message deleted”.",
+      "confirm": "Delete message"
+    },
+    "versions": {
+      "title": "Before edits",
+      "failed": "The history could not be opened. Try again."
+    },
+    "pick": {
+      "title": "New chat",
+      "search": "Search a name or store",
+      "empty": "No matching name."
+    },
+    "group": {
+      "title": "New group",
+      "name": "Group name",
+      "namePlaceholder": "For example: Sorong technicians",
+      "people": "Members",
+      "create": "Create group",
+      "needName": "Write a group name first.",
+      "needPeople": "Pick at least one person.",
+      "info": "Group info",
+      "rename": "Rename",
+      "add": "Add members",
+      "admin": "Admin",
+      "remove": "Remove",
+      "leave": "Leave group",
+      "leaveConfirm": {
+        "title": "Leave this group?",
+        "body": "You will no longer get this group’s messages.",
+        "confirm": "Leave"
+      },
+      "removeConfirm": {
+        "title": "Remove {name}?",
+        "body": "{name} can no longer read this group.",
+        "confirm": "Remove"
+      }
+    },
+    "unread": "{count, plural, one {# unread message} other {# unread messages}}",
+    "allStores": "All stores",
+    "pickOne": "Pick a chat to open it.",
+    "more": "Message options",
+    "picked": "{count} picked",
+    "retryPlain": "Send as a plain message",
+    "photo": {
+      "one": "Photo",
+      "many": "{count} photos",
+      "camera": "Take a photo",
+      "add": "Add a photo",
+      "remove": "Remove photo",
+      "failed": "The photo could not be added. Try again.",
+      "unavailable": "Photo not here yet",
+      "mismatch": "Photo is damaged",
+      "open": "Open photo",
+      "position": "{index} of {total}",
+      "previous": "Previous photo",
+      "next": "Next photo",
+      "download": "Save photo",
+      "gallery": "Choose a photo from the gallery",
+      "computer": "Choose a photo from this computer"
+    },
+    "voice": {
+      "name": "Voice note",
+      "record": "Record a voice note",
+      "recording": "Recording",
+      "send": "Send voice note",
+      "cancel": "Discard",
+      "play": "Play voice note",
+      "pause": "Pause",
+      "keeping": "Saving the recording",
+      "micDenied": "Allow the microphone to record a voice note.",
+      "noMic": "No microphone was found.",
+      "tooShort": "The recording is too short. Try again.",
+      "tooLong": "The recording is too long.",
+      "notKept": "The recording could not be saved. Try again.",
+      "unavailable": "Voice note not here yet",
+      "mismatch": "Voice note is damaged",
+      "close": "Close",
+      "seconds": "{count} sec",
+      "minutes": "{count} min",
+      "minutesSeconds": "{minutes} min {seconds} sec"
+    },
+    "video": {
+      "name": "Video",
+      "record": "Record a video",
+      "play": "Play the video",
+      "hint": "Record a video to send. At most 1 minute.",
+      "add": "Add a photo or a video",
+      "remove": "Remove the video",
+      "failed": "The photo or video could not be added. Try again."
+    },
+    "card": {
+      "ticket": "Servisan",
+      "item": "Item",
+      "customer": "Customer",
+      "sale": "Sale",
+      "bill": "Supplier bill",
+      "transfer": "Transfer",
+      "pick": "Choose a store record",
+      "search": "Search a servisan, a customer, an item or a receipt number",
+      "hint": "Type a servisan number, a customer name, an item name or a receipt number.",
+      "open": "Open",
+      "closed": "Cannot be opened",
+      "remove": "Remove the card"
+    },
+    "file": {
+      "name": "Document",
+      "pick": "Choose a PDF document",
+      "open": "Open the document",
+      "remove": "Remove the document",
+      "add": "Add to the message",
+      "kind": "PDF document",
+      "tooLarge": "The document is too large. At most 16 MB.",
+      "notKept": "The document could not be added. Try again.",
+      "unavailable": "The document is not here yet. Try again later.",
+      "failed": "The document could not be opened.",
+      "opening": "Opening the document",
+      "save": "Save the document",
+      "saved": "Saved in Downloads."
+    },
+    "all": {
+      "open": "All conversations",
+      "openHint": "Every employee’s chats",
+      "pair": "{first} and {second}",
+      "count": "{count} messages",
+      "deletedCount": "{count} deleted",
+      "deletedAt": "Deleted {when}",
+      "editedAt": "Before the edit {when}",
+      "search": "Search a person or a group",
+      "none": "No conversations yet",
+      "noneHint": "Staff conversations show here once there are messages.",
+      "noMatch": "No conversation with that name",
+      "offlineTitle": "Not connected to the internet",
+      "offlineHint": "This list shows once this device is connected to the internet.",
+      "failedTitle": "The conversations could not be loaded",
+      "failedHint": "Try again in a moment.",
+      "refusedTitle": "For owners only",
+      "refusedHint": "Your role cannot open all conversations.",
+      "readOnly": "You can only read this conversation.",
+      "back": "Back to the list",
+      "toChat": "Back to Chat",
+      "pickOne": "Pick a conversation to read",
+      "meta": "{count} · {time}"
+    },
+    "task": {
+      "make": "Make it a task",
+      "title": "Tasks",
+      "yours": "Your task",
+      "for": "Task for {name}",
+      "due": "Due {day}",
+      "from": "From {name}",
+      "to": "For {name}",
+      "wordless": "Message without text",
+      "whose": "Who is it for?",
+      "when": "Due by when?",
+      "noDay": "No due day",
+      "in3": "In 3 days",
+      "in7": "In a week",
+      "change": "Change task",
+      "save": "Save",
+      "done": "Done",
+      "markDone": "Mark as done",
+      "reopen": "Not done yet",
+      "remove": "Remove task",
+      "removeTitle": "Remove this task?",
+      "removeBody": "The message stays in the chat.",
+      "overdue": "Late, was due {day}",
+      "mine": "For you",
+      "asked": "You asked",
+      "finished": "Done",
+      "none": "No tasks yet",
+      "noneHint": "Open a message’s menu, then choose “Jadikan tugas”.",
+      "open": "Open message",
+      "count": "{count} tasks for you",
+      "list": "Task list"
+    }
   }
 }

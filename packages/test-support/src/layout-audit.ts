@@ -152,10 +152,10 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
     texts.push(el);
   }
 
-  // An amount, a code like PO-W4M-0002 or K7Q-0012, a phone number like 0812-3456-7890, a date
+  // An amount, a code like PO-W4M-0002, K7Q-0012 or K-01290, a phone number like 0812-3456-7890, a date
   // like 20/07/2026.
   const WHOLE_VALUES =
-    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011]\u2060?[A-Z0-9]{3,4}(?:[-\u2011]\u2060?\d{2,})?\b|\b0\d{3}[-\u2011]\u2060?\d{3,4}[-\u2011]\u2060?\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
+    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{1,4}[-\u2011]\u2060?[A-Z0-9]{3,5}(?:[-\u2011]\u2060?\d{2,})?\b|\b0\d{3}[-\u2011]\u2060?\d{3,4}[-\u2011]\u2060?\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
   const ladder = new Set<number>();
   for (const size of options.ladder) {
     ladder.add(Math.round(size * 10));
@@ -222,13 +222,27 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
     const ib = at(b);
     if (ia < 0 || ib < 0) return false;
     const [upper, lower] = ia < ib ? [a, b] : [b, a];
-    for (const node of stack.slice(Math.min(ia, ib), Math.max(ia, ib))) {
-      if (upper.contains(node) || node.contains(lower)) continue;
+    const filled = (node: Element): boolean => {
       const fill = /rgba?\(([^)]+)\)/
         .exec(getComputedStyle(node).backgroundColor)?.[1]
         ?.split(/[\s,/]+/);
-      if (fill !== undefined && fill.length >= 3 && Number(fill[3] ?? 1) > 0.6) return false;
+      return fill !== undefined && fill.length >= 3 && Number(fill[3] ?? 1) > 0.6;
+    };
+    for (const node of stack.slice(Math.min(ia, ib), Math.max(ia, ib))) {
+      if (upper.contains(node) || node.contains(lower)) continue;
+      if (filled(node)) return false;
     }
+    // A sticky header (a table's headings) slides over the rows under it: its own fill, or a row's
+    // that hit-testing leaves out of the stack, hides them where it covers them.
+    const raised: Element[] = [];
+    for (let up: Element | null = upper; up !== null && !up.contains(lower); up = up.parentElement)
+      raised.push(up);
+    if (raised.some((node) => ['sticky', 'fixed'].includes(getComputedStyle(node).position)))
+      for (const node of raised) {
+        const box = node.getBoundingClientRect();
+        const inside = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+        if (inside && filled(node)) return false;
+      }
     return true;
   };
   const boxes = texts.map((el) => {
@@ -655,12 +669,46 @@ interface AuditPage {
   evaluate<R, A>(fn: (arg: A) => R, arg: A): Promise<R>;
 }
 
+/**
+ * Waits until no finite CSS transition or animation is running, so colours and boxes are read at
+ * their settled values: a button turning from its disabled grey to the primary fill reads as low
+ * contrast halfway. Endless ones (a spinner, a skeleton pulse) never settle and are not waited for.
+ * Runs inside the page, so it stays self-contained.
+ */
+export async function settleAnimations(timeoutMs: number): Promise<void> {
+  const deadline = performance.now() + timeoutMs;
+  const frame = (): Promise<void> =>
+    new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  for (;;) {
+    // A frame first, so a transition started by the last change is already listed.
+    await frame();
+    const running = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.playState === 'running' &&
+          animation.effect?.getComputedTiming().endTime !== Infinity,
+      );
+    const left = deadline - performance.now();
+    if (running.length === 0 || left <= 0) return;
+    await Promise.race([
+      Promise.allSettled(running.map((animation) => animation.finished)),
+      new Promise((resolve) => setTimeout(resolve, left)),
+    ]);
+  }
+}
+
 /** Throws one readable error listing every issue on the page, for a failing test to show. */
 export async function expectCleanLayout(
   page: AuditPage,
   options: LayoutAuditOptions,
   label = '',
 ): Promise<void> {
+  await page.evaluate(settleAnimations, 2000);
   const issues = await page.evaluate(auditLayout, options);
   if (issues.length === 0) return;
   const lines = issues.map((issue) => `  ${issue.rule}: ${issue.where} (${issue.detail})`);

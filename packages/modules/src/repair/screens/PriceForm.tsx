@@ -123,7 +123,7 @@ export function PriceForm({
       primaryLabel={tn('repair.prices.save')}
       onPrimary={() => save()}
       secondary={
-        adding
+        adding && start.kind !== 'read'
           ? {
               label: tn('repair.prices.saveAnother'),
               onPress: () => save(true),
@@ -162,6 +162,12 @@ export function PriceForm({
       <View style={styles.fields}>
         {listEditable ? (
           <>
+            {start.kind !== 'read' ? null : (
+              // From "Isi dari foto": what the paper says, to complete the row from.
+              <Text style={styles.readNote} testID={`${testID}.readNote`}>
+                {start.note}
+              </Text>
+            )}
             <View>
               <Text style={styles.label}>{tn('repair.prices.repairType')}</Text>
               <SegmentedControl
@@ -301,6 +307,7 @@ export function PriceForm({
 
 const styles = StyleSheet.create({
   fields: { gap: space.xl },
+  readNote: { ...type.body, color: color.text },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   error: { ...type.caption, color: color.danger, marginTop: space.xs },
   suggested: { ...type.caption, color: color.textMuted, marginTop: -space.lg },

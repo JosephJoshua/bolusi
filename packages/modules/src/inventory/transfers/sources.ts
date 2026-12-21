@@ -6,7 +6,12 @@ import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { shippingPrice, type SettlementOutcome, type StockSinkKind } from '../constants.js';
+import {
+  FROZEN_SEND_KINDS,
+  shippingPrice,
+  type SettlementOutcome,
+  type StockSinkKind,
+} from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { InventoryDatabase } from '../schema.js';
 import type { StockSourceTarget, SystemCostInput } from '../stock-source.js';
@@ -160,6 +165,9 @@ async function arrivalCost({
   const sender = await costedItems(db as never, { tenantId, storeId: arrival.fromStoreId }, [
     itemId,
   ]);
+  // Titip jual sent on is still its supplier's: it arrives with no price, and nothing is owed
+  // the sender for it.
+  if (sender.get(itemId)?.fold.consigned.has(sent.id) === true) return null;
   const average = sender.get(itemId)?.fold.at.get(sent.id) ?? null;
   return harga(
     db as Db,
@@ -256,7 +264,7 @@ export function unpricedArrivalsFrom(
 }
 
 /**
- * Kiriman sends of one part from `storeId` whose cost is not frozen yet: the store had no average
+ * Kiriman and return sends of one part from `storeId` whose cost is not frozen yet: the store had no average
  * for it when they left, and a price it gets later freezes them.
  */
 export function unfrozenSendsFrom(
@@ -272,7 +280,7 @@ export function unfrozenSendsFrom(
     .where('m.storeId', '=', sender.storeId)
     .where('m.itemId', '=', sender.itemId)
     .where('m.kind', '=', 'sent')
-    .where('m.useKind', '=', 'transfer')
+    .where('m.useKind', 'in', [...FROZEN_SEND_KINDS])
     .where('c.movementId', 'is', null)
     .orderBy('m.id')
     .execute();

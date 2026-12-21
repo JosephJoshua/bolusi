@@ -37,6 +37,11 @@ export { isPresetRoleKey, translateRoleKey } from './role.js';
 export {
   formatDate,
   formatDateTime,
+  formatDay,
+  formatDayInText,
+  formatDayTime,
+  formatDayTimeInText,
+  formatShortDate,
   formatDuration,
   formatMoney,
   formatSignedMoney,
@@ -49,3 +54,16 @@ export {
   formatRelative,
   formatTime,
 } from './formatters.js';
+
+export type { CalendarDay, CalendarMonth, DayBounds } from './calendar.js';
+export {
+  calendarWeeks,
+  dayAllowed,
+  dayStart,
+  monthAllowed,
+  monthOf,
+  monthTitle,
+  shiftMonth,
+  stepDay,
+  weekdayNames,
+} from './calendar.js';

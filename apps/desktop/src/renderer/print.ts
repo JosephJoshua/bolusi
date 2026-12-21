@@ -48,12 +48,16 @@ export function printHtml(html: string): Promise<void> {
   });
 }
 
-/** The PC's barcode label printer, where the page runs inside the desktop app. */
+/**
+ * Where barcode labels print: inside the desktop app, the PC's label printer; in a browser (the web
+ * app), A4 sheets of the same labels through the print dialog.
+ */
 export function labelPrinting(
   printers: PrintersBridge | undefined = printersBridge(),
-): LabelPrinter | undefined {
-  if (printers === undefined) return undefined;
+): LabelPrinter {
+  if (printers === undefined) return { kind: 'sheet', print: printHtml };
   return {
+    kind: 'roll',
     list: async () =>
       (await printers.list()).map((printer) => ({
         name: printer.name,

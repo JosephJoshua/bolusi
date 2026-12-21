@@ -139,13 +139,20 @@ describe('supplier bills on the PC', () => {
       target: { value: '10000' },
     });
     expect(byTestId('purchasing.desk.billForm.total').textContent).toContain('95.000');
+    // A discount above the parts is asked to be fixed; one within them comes off the total.
+    fireEvent.change(byTestId('purchasing.desk.billForm.discount'), { target: { value: '90000' } });
+    expect(byTestId('purchasing.desk.billForm.hint').textContent).toBe(
+      'Diskon nota tidak boleh melebihi harga barang.',
+    );
+    fireEvent.change(byTestId('purchasing.desk.billForm.discount'), { target: { value: '5000' } });
+    expect(byTestId('purchasing.desk.billForm.total').textContent).toContain('90.000');
     fireEvent.click(byTestId('purchasing.desk.billForm.submit'));
     await waitFor(() => expect(screen.queryByTestId('purchasing.desk.billForm')).toBeNull());
 
     const pane = await screen.findByTestId('purchasing.desk.bill');
     expect((await screen.findByTestId('toast')).textContent).toContain('Tagihan dicatat.');
     expect(within(pane).getByText(/Nota AB-\u2060?77/)).toBeTruthy();
-    expect(byTestId('purchasing.desk.bill.total').textContent).toContain('95.000');
+    expect(byTestId('purchasing.desk.bill.total').textContent).toContain('90.000');
   });
 
   it('voids a bill with a reason, and it stays in the list', async () => {

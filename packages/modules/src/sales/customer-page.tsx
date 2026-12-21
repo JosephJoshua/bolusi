@@ -3,7 +3,7 @@
 // price category they buy at, their bon limit and the bon they still owe. Each app only draws it.
 import { useState } from 'react';
 
-import { formatDate, formatMoney, formatPhone, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatMoney, formatPhone, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { normalizePhone, phoneInvalid } from '../repair/contact.js';
@@ -56,12 +56,14 @@ export type CustomerColumn = 'name' | 'repairs' | 'purchases' | 'lastAt' | 'owed
  * Which customers the list shows: everyone, those still owing ("Belum lunas"), or those with a
  * deposit left ("Ada titipan").
  */
-export type CustomersShown = 'all' | 'owing' | 'deposit';
-export const CUSTOMERS_SHOWN: readonly CustomersShown[] = ['all', 'owing', 'deposit'];
+/** `followUp`: the customers due a message after pickup (repair follow-ups.ts), not a narrowing. */
+export type CustomersShown = 'all' | 'owing' | 'deposit' | 'followUp';
+export const CUSTOMERS_SHOWN: readonly CustomersShown[] = ['all', 'followUp', 'owing', 'deposit'];
 export const CUSTOMERS_SHOWN_LABEL = {
   all: 'sales.customerList.showAll',
   owing: 'sales.customerList.showOwing',
   deposit: 'sales.customerList.showDeposit',
+  followUp: 'sales.customerList.showFollowUp',
 } as const satisfies Record<CustomersShown, SalesKey>;
 
 /** What an empty "Belum lunas" or "Ada titipan" list says. */
@@ -69,6 +71,7 @@ export const CUSTOMERS_SHOWN_NONE = {
   all: 'sales.customerList.empty',
   owing: 'sales.customerList.noneOwing',
   deposit: 'sales.customerList.noneDeposit',
+  followUp: 'sales.customerList.noneFollowUp',
 } as const satisfies Record<CustomersShown, SalesKey>;
 
 type ShownRow = Pick<CustomerListRow, 'owed' | 'deposit'>;
@@ -77,6 +80,7 @@ const SHOWN_TEST: Readonly<Record<CustomersShown, (row: ShownRow) => boolean>> =
   all: () => true,
   owing: (row) => row.owed > 0,
   deposit: (row) => row.deposit > 0,
+  followUp: () => false,
 };
 
 export function customersShown<T extends ShownRow>(
@@ -87,15 +91,35 @@ export function customersShown<T extends ShownRow>(
 }
 
 /**
- * The choices worth offering: "Semua" and each narrowing some customer fits (or the one picked).
- * A single choice is no choice, so the screens draw none then.
+ * The choices worth offering: "Semua" and each narrowing some customer fits (or the one picked),
+ * and "Perlu dihubungi" while `followUps` are due. A single choice is no choice, so the screens draw
+ * none then.
  */
 export function customersShownOptions(
   rows: readonly ShownRow[] | null,
   picked: CustomersShown,
+  followUps = 0,
 ): readonly CustomersShown[] {
   return CUSTOMERS_SHOWN.filter(
-    (value) => value === 'all' || value === picked || (rows ?? []).some(SHOWN_TEST[value]),
+    (value) =>
+      value === 'all' ||
+      value === picked ||
+      (value === 'followUp' ? followUps > 0 : (rows ?? []).some(SHOWN_TEST[value])),
+  );
+}
+
+/** Follow-ups whose customer's name or number holds the typed text (digits match a number too). */
+export function followUpsMatching<T extends { customerName: string; customerPhone: string }>(
+  rows: readonly T[],
+  text: string,
+): readonly T[] {
+  const typed = text.trim().toLocaleLowerCase('id');
+  if (typed === '') return rows;
+  const digits = typed.replace(/\D/g, '');
+  return rows.filter(
+    (row) =>
+      row.customerName.toLocaleLowerCase('id').includes(typed) ||
+      (digits !== '' && row.customerPhone.replace(/\D/g, '').includes(digits)),
   );
 }
 
@@ -232,7 +256,7 @@ export function customerSaleLine(row: CustomerSaleRow): CustomerSaleLine {
             count: row.items.length - 1,
           })
         : (row.items[0] ?? ''),
-    detail: joinFactsWhole([formatDate(row.soldAt), keepCodeWhole(row.saleNumber)]),
+    detail: joinFactsWhole([formatDay(row.soldAt), keepCodeWhole(row.saleNumber)]),
     amount: row.total,
   };
 }

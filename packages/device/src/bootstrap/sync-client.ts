@@ -85,6 +85,7 @@ import {
   type SyncTriggers,
 } from './triggers.js';
 import { systemTimer } from '../ports/timer.js';
+import { workClock } from '../ports/clock.js';
 
 /** Cap on the retained surfacing buffer — a device running for a week must not grow it unbounded. */
 const SURFACE_BUFFER_MAX = 100;
@@ -260,7 +261,11 @@ class SyncClientImpl implements SyncClient {
       unitOf: deps.unitOf,
       ...(deps.pushBatchSize === undefined ? {} : { pushBatchSize: deps.pushBatchSize }),
       ...(deps.pullLimit === undefined ? {} : { pullLimit: deps.pullLimit }),
-      onPullBatch: (batch) => void this.noteFirstSyncBatch(batch),
+      onPullBatch: (batch) => {
+        // Work is stamped with the server's time from here on (ports/clock.ts `workClock`).
+        workClock.anchor(batch.serverTime);
+        void this.noteFirstSyncBatch(batch);
+      },
       ...(deps.copy === undefined
         ? {}
         : {
@@ -545,6 +550,8 @@ export interface SyncClientForAppConfig {
   readonly onBundleChecked?: () => void | Promise<void>;
   /** Trigger (d)'s native binding and the module-scope host (index.ts). */
   readonly background?: BackgroundBinding;
+  /** Captures went back on the upload queue (a refused change taken in): the media drain may run. */
+  readonly onMediaRequeued?: () => void;
 }
 
 /**
@@ -699,9 +706,11 @@ export function createSyncClientForApp(
     // its photos not yet sent, released at the refusal, go back on the upload queue.
     refoldReinstated: async (op) => {
       await app.engine.refoldEntityOf(op);
-      for (const ref of mediaRefsInPayload(op.payload)) {
+      const refs = mediaRefsInPayload(op.payload);
+      for (const ref of refs) {
         await attachMediaToOperation(app.db.db, ref, op);
       }
+      if (refs.length > 0) config.onMediaRequeued?.();
     },
     crypto: config.crypto,
     clock: config.clock,

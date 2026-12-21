@@ -4,10 +4,19 @@
  * category and bon limit they buy at, which an owner or Manajer changes there. The rules are shared
  * with the PC (customer-page.tsx).
  */
-import { formatDate, formatMoney, formatPhone, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  formatDayInText,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  keepNumbersWhole,
+  t,
+  translateErrorCode,
+} from '@bolusi/i18n';
 import {
   Amount,
   AmountRow,
+  Button,
   AppShell,
   Fact,
   FactGrid,
@@ -60,6 +69,7 @@ import {
   BON_MODE_LABEL,
   CUSTOMERS_SHOWN_NONE,
   customersShownOptions,
+  followUpsMatching,
   CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
@@ -86,6 +96,9 @@ import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
 import { depositAccess } from '../customer-deposit.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
+import type { FollowUpRow } from '../../repair/follow-ups.js';
+import { useFollowUps, type FollowUpsView } from '../../repair/follow-ups-view.js';
+import { tn } from '../../repair/i18n.js';
 import { tsales } from '../i18n.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 
@@ -129,6 +142,7 @@ type Shown =
 
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
 const NO_OWED: readonly CustomerDebt[] = [];
+const NO_FOLLOW_UPS: readonly FollowUpRow[] = [];
 
 export function CustomersSurface({
   chrome,
@@ -187,6 +201,7 @@ export function CustomersSurface({
           chrome={chrome}
           place={place}
           categories={categoryRows}
+          now={now}
           onOpen={(id) => setShown({ kind: 'customer', id })}
           testID={testID}
         />
@@ -280,15 +295,19 @@ function CustomerList({
   chrome,
   place,
   categories,
+  now,
   onOpen,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
   readonly categories: readonly PriceCategoryRow[];
+  readonly now: () => number;
   readonly onOpen: (customerId: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
+  const followUps = useFollowUps(now);
+  const dueRows = followUps.query.status === 'ready' ? followUps.query.data : NO_FOLLOW_UPS;
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
   const [text, setText] = useState('');
@@ -301,7 +320,7 @@ function CustomerList({
     () => (everyone === null ? null : customersShown(everyone, which)),
     [everyone, which],
   );
-  const choices = customersShownOptions(everyone, which);
+  const choices = customersShownOptions(everyone, which, dueRows.length);
   const shown = useMemo(
     () =>
       all === null
@@ -409,15 +428,134 @@ function CustomerList({
           />
         </View>
       ) : null}
-      <List
-        state={listState}
-        keyExtractor={(row) => row.id}
-        onEndReached={shown !== null && shown.total > shown.rows.length ? more : undefined}
-        renderRow={renderRow}
-        edgeToEdge
-        testID={`${testID}.list`}
-      />
+      {which === 'followUp' ? (
+        <FollowUpList
+          view={followUps}
+          text={text}
+          onOpen={open}
+          onOpenSyncStatus={place.onOpenSyncStatus}
+          testID={`${testID}.followUps`}
+        />
+      ) : (
+        <List
+          state={listState}
+          keyExtractor={(row) => row.id}
+          onEndReached={shown !== null && shown.total > shown.rows.length ? more : undefined}
+          renderRow={renderRow}
+          edgeToEdge
+          testID={`${testID}.list`}
+        />
+      )}
     </AppShell>
+  );
+}
+
+/**
+ * The customers due a follow-up today, each with the message a tap away; searched by name or number
+ * like the customers. Sending it takes the row off the list.
+ */
+function FollowUpList({
+  view,
+  text,
+  onOpen,
+  onOpenSyncStatus,
+  testID,
+}: {
+  readonly view: FollowUpsView;
+  readonly text: string;
+  readonly onOpen: (customerId: string) => void;
+  readonly onOpenSyncStatus: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+  const { query } = view;
+  const state = useMemo((): ListState<FollowUpRow> => {
+    switch (query.status) {
+      case 'loading':
+        return { kind: 'loading' };
+      case 'unauthorized':
+        return {
+          kind: 'unauthorized',
+          unauthorized: {
+            title: t('core.errors.PERMISSION_DENIED'),
+            hint: t('core.unauthorized.askOwner'),
+            backLabel: t('sync.status.screenTitle'),
+            onBack: onOpenSyncStatus,
+          },
+        };
+      case 'error':
+        return {
+          kind: 'error',
+          error: {
+            title: translateErrorCode(query.code),
+            errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
+            retryLabel: t('core.action.retry'),
+            onRetry: view.retry,
+          },
+        };
+      case 'ready': {
+        if (query.data.length === 0)
+          return { kind: 'empty', empty: { title: tsales('sales.customerList.noneFollowUp') } };
+        const rows = followUpsMatching(query.data, text);
+        return rows.length === 0
+          ? { kind: 'empty', empty: { title: t('core.status.noMatches') } }
+          : { kind: 'ready', items: rows };
+      }
+    }
+  }, [query, text, onOpenSyncStatus, view.retry]);
+  const send = (row: FollowUpRow): void => {
+    setFailed(false);
+    void view
+      .send(
+        row,
+        (url) => Linking.openURL(url),
+        Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
+      )
+      .then((opened) => setFailed(!opened));
+  };
+  return (
+    <>
+      {failed ? (
+        <Text style={styles.billProblem} testID={`${testID}.sendFailed`}>
+          {tsales('sales.receipt.sendFailed')}
+        </Text>
+      ) : null}
+      <List
+        state={state}
+        keyExtractor={(row) => `${row.ticketId}:${row.kind}`}
+        renderRow={(row) => (
+          <RecordRow
+            title={row.customerName}
+            trailing={
+              <Button
+                label={tn('repair.followUp.send')}
+                onPress={() => send(row)}
+                variant="secondary"
+                size="compact"
+                disabled={view.runner.busy}
+                testID={`${testID}.send.${row.ticketId}.${row.kind}`}
+              />
+            }
+            chip={
+              row.kind === 'warranty'
+                ? { label: view.reason(row), icon: 'calendar', tone: 'warning' }
+                : { label: view.reason(row), icon: 'repair', tone: 'neutral' }
+            }
+            details={keepNumbersWhole(row.device)}
+            meta={joinFactsWhole([
+              row.ticketNumber,
+              tsales('sales.customerList.pickedUp', { date: formatDayInText(row.returnedAt) }),
+            ])}
+            selected={false}
+            onPress={() => onOpen(row.customerId)}
+            testID={`${testID}.row.${row.ticketId}.${row.kind}`}
+          />
+        )}
+        edgeToEdge
+        testID={testID}
+      />
+    </>
   );
 }
 
@@ -462,7 +600,7 @@ const CustomerListRowView = memo(function CustomerListRowView({
       }
       chip={null}
       details={details === '' ? null : details}
-      meta={tsales('sales.customerList.lastVisit', { date: formatDate(row.lastAt) })}
+      meta={tsales('sales.customerList.lastVisit', { date: formatDayInText(row.lastAt) })}
       selected={false}
       onPress={() => onOpen(row.id)}
       testID={testID}
@@ -653,7 +791,7 @@ function CustomerBody({
           </Text>
         </InlineAction>
         <Text style={styles.since}>
-          {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
+          {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
         </Text>
       </View>
       <FactGrid>

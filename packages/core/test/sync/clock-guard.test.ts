@@ -67,6 +67,8 @@ describe('assertDeviceClockTrusted', () => {
   });
 });
 
+const HOUR = 3_600_000;
+
 describe('isDeviceClockBehind', () => {
   const reading = { lastServerTime: SERVER, lastServerTimeReceivedAt: SERVER };
 
@@ -78,7 +80,23 @@ describe('isDeviceClockBehind', () => {
 
   it('is true once the clock reads more than a day before a server time it saw', () => {
     expect(isDeviceClockBehind(reading, SERVER - CLOCK_BEHIND_MARGIN_MS - 1)).toBe(true);
-    expect(isDeviceClockBehind(reading, SERVER - CLOCK_BEHIND_MARGIN_MS)).toBe(false);
+  });
+
+  it('is true for a clock less than a day behind that reads the store day before', () => {
+    // The server said 09:00 WIT; the clock reads 15:00 WIT the day before.
+    const morning = Date.UTC(2026, 11, 16, 0);
+    const seen = { lastServerTime: morning, lastServerTimeReceivedAt: morning };
+    expect(isDeviceClockBehind(seen, morning - 18 * HOUR)).toBe(true);
+  });
+
+  it('allows a clock behind on the same store day, or by minutes of drift past midnight', () => {
+    const morning = Date.UTC(2026, 11, 16, 0);
+    const seen = { lastServerTime: morning, lastServerTimeReceivedAt: morning };
+    expect(isDeviceClockBehind(seen, morning - 8 * HOUR)).toBe(false);
+    // 00:02 WIT by the server, 23:59 WIT the day before on the device.
+    const midnight = Date.UTC(2026, 11, 15, 15, 2);
+    const late = { lastServerTime: midnight, lastServerTimeReceivedAt: midnight };
+    expect(isDeviceClockBehind(late, midnight - 3 * 60_000)).toBe(false);
   });
 
   it('is false once the clock is set right', () => {

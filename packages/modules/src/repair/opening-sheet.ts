@@ -77,16 +77,20 @@ function columnsOf(header: readonly string[]): Partial<Record<OpeningColumn, num
   return found;
 }
 
-/** A row's kind in the words people write it; kasbon is read before bon, which it contains. */
+/**
+ * A row's kind in the words people write it. Kasbon is read before bon, and piutang (owed to the
+ * store) before utang (owed by it), as each contains the other.
+ */
 export function openingKindOf(text: string): OpeningKind | null {
   const words = key(text);
   if (words === '') return null;
   if (words.includes('kasbon')) return 'kasbon';
   if (words.includes('titip') || words.includes('deposit')) return 'deposit';
+  if (words.includes('piutang')) return 'bon';
   if (words.includes('supplier') || words.includes('utang') || words.includes('nota')) {
     return 'supplier';
   }
-  if (words.includes('bon') || words.includes('piutang')) return 'bon';
+  if (words.includes('bon')) return 'bon';
   return null;
 }
 

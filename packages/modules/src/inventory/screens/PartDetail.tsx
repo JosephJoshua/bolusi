@@ -5,7 +5,7 @@
  */
 import { recordPress, type RecordOpener } from '../../screen-kit/record-opener.js';
 import { useDoneNote } from '../../screen-kit/index.js';
-import { formatDateTime, joinFactsWhole, t } from '@bolusi/i18n';
+import { formatDayTime, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -17,8 +17,10 @@ import {
   ConfirmSheet,
   Fact,
   FactGrid,
+  Icon,
   InlineAction,
   numeric,
+  size,
   space,
   Text,
   TextButton,
@@ -42,13 +44,17 @@ import { itemFacts } from '../item-facts.js';
 import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { MinimumSheet } from './MinimumSheet.js';
+import { ReorderSheet } from './ReorderSheet.js';
 import { ItemPackSheet } from './ItemPackSheet.js';
+import { ConsignmentStep } from './ConsignmentStep.js';
+import { useItemConsignment, type ItemConsignment } from '../consignment-form.js';
 import { packLine } from '../item-pack-form.js';
 import { PartCost } from './PartCost.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
 import { ProductOptions } from './ProductOptions.js';
-import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
+import { reorderChip, reorderLines, useItemReorder } from '../reorder-view.js';
+import { useSetsItemWarranty } from '../../purchasing/claims/item-warranty.js';
+import { SupplierWarrantyRow, SupplierWarrantySheet } from './SupplierWarranty.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import type { PriceEdit } from '../../sales/item-prices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
@@ -113,10 +119,15 @@ export function PartDetail({
   const cost = useAverageCost(itemId);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const [editingMinimum, setEditingMinimum] = useState(false);
+  const [editingReorder, setEditingReorder] = useState(false);
   const [editingPack, setEditingPack] = useState(false);
-  const minimumQuery = useItemMinimum(itemId);
-  const minimum = minimumQuery.status === 'ready' ? minimumQuery.data : null;
+  const reorderQuery = useItemReorder(itemId);
+  const reorder = reorderQuery.status === 'ready' ? reorderQuery.data : null;
+  const setsWarranty = useSetsItemWarranty();
+  const [editingWarranty, setEditingWarranty] = useState<{ readonly days: number | null } | null>(
+    null,
+  );
+  const [editingConsignment, setEditingConsignment] = useState(false);
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
   const archive = useArchiveItem((archived) =>
     setDone(archived ? 'inventory.done.archived' : 'inventory.done.restored'),
@@ -129,6 +140,10 @@ export function PartDetail({
   );
   const part = query.status === 'ready' ? query.data : undefined;
   const shownNotice = done ?? notice;
+  const consignment = useItemConsignment(
+    part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
+    reloadNonce,
+  );
 
   const setArchived = (row: ItemDetailRow, archived: boolean): void => {
     setConfirmArchive(false);
@@ -136,6 +151,23 @@ export function PartDetail({
     setDone(null);
     archive.setArchived(row, archived);
   };
+
+  if (editingConsignment && part !== undefined) {
+    return (
+      <ConsignmentStep
+        chrome={chrome}
+        item={part}
+        consignment={consignment}
+        onDone={(removed) => {
+          setEditingConsignment(false);
+          setReloadNonce((n) => n + 1);
+          setDone(removed ? 'inventory.consignment.removed' : 'inventory.consignment.saved');
+        }}
+        onClose={() => setEditingConsignment(false)}
+        testID={`${testID}.consignmentStep`}
+      />
+    );
+  }
 
   return (
     <AppShell
@@ -186,17 +218,29 @@ export function PartDetail({
             onCancel={() => setConfirmArchive(false)}
             testID={`${testID}.archiveConfirm`}
           />
-        ) : editingMinimum && part !== undefined && minimum !== null ? (
-          <MinimumSheet
+        ) : editingReorder && part !== undefined && reorder !== null ? (
+          <ReorderSheet
             itemId={part.id}
             name={part.name}
-            minimum={minimum}
+            row={reorder}
             onDone={() => {
-              setEditingMinimum(false);
-              setDone('inventory.minimum.saved');
+              setEditingReorder(false);
+              setDone('inventory.reorder.saved');
             }}
-            onClose={() => setEditingMinimum(false)}
-            testID={`${testID}.minimumSheet`}
+            onClose={() => setEditingReorder(false)}
+            testID={`${testID}.reorderSheet`}
+          />
+        ) : editingWarranty !== null && part !== undefined ? (
+          <SupplierWarrantySheet
+            itemId={part.id}
+            name={part.name}
+            days={editingWarranty.days}
+            onDone={() => {
+              setEditingWarranty(null);
+              setDone('inventory.supplierWarranty.saved');
+            }}
+            onClose={() => setEditingWarranty(null)}
+            testID={`${testID}.supplierWarrantySheet`}
           />
         ) : editingPack && part !== undefined ? (
           <ItemPackSheet
@@ -245,9 +289,43 @@ export function PartDetail({
     );
   }
 
+  /** Whose goods it is: always said for Titip jual; for the store's own only where it can be set. */
+  function consignmentRow(row: ItemDetailRow, view: ItemConsignment): React.JSX.Element | null {
+    const offered = view.canSet && !row.archived;
+    if (row.consignedBy === null && !offered) return null;
+    return (
+      <InlineAction
+        action={
+          offered ? (
+            <TextButton
+              label={ti(
+                row.consignedBy === null
+                  ? 'inventory.consignment.set'
+                  : 'inventory.consignment.edit',
+              )}
+              onPress={() => setEditingConsignment(true)}
+              disabled={runner.busy}
+              testID={`${testID}.consignment.edit`}
+            />
+          ) : null
+        }
+      >
+        <View testID={`${testID}.consignment`}>
+          <View style={styles.consigned}>
+            {row.consignedBy === null ? null : (
+              <Icon name="consigned" size={size.iconChip} color={color.info} />
+            )}
+            <Text style={[styles.minimum, styles.consignedText]}>{view.title}</Text>
+          </View>
+          {view.detail === null ? null : <Text style={styles.minimumSource}>{view.detail}</Text>}
+        </View>
+      </InlineAction>
+    );
+  }
+
   function renderPart(row: ItemDetailRow): React.JSX.Element {
     const below = row.onHand < 0;
-    const low = minimum !== null && !row.archived && runsLow(row, minimum);
+    const low = reorder !== null && !row.archived && reorder.needed;
     const facts = itemFacts(row);
     return (
       <View testID={`${testID}.content`}>
@@ -282,42 +360,58 @@ export function PartDetail({
                       </Text>
                     </InlineAction>
                   ) : null}
-                  {minimum === null ? null : (
+                  {reorder === null ? null : (
                     <InlineAction
                       action={
                         canManage && !row.archived ? (
                           <TextButton
-                            label={ti('inventory.minimum.edit')}
-                            onPress={() => setEditingMinimum(true)}
+                            label={ti('inventory.reorder.edit')}
+                            onPress={() => setEditingReorder(true)}
                             disabled={runner.busy}
-                            testID={`${testID}.minimum.edit`}
+                            testID={`${testID}.reorder.edit`}
                           />
                         ) : null
                       }
                     >
-                      <View testID={`${testID}.minimum`}>
-                        <Text style={styles.minimum}>{minimumLines(minimum).value}</Text>
-                        <Text style={styles.minimumSource}>{minimumLines(minimum).source}</Text>
+                      <View testID={`${testID}.reorder`}>
+                        <Text style={styles.minimum}>{reorderLines(reorder, row.pack).value}</Text>
+                        {reorderLines(reorder, row.pack).facts.map((fact) => (
+                          <Text key={fact} style={styles.minimumSource}>
+                            {fact}
+                          </Text>
+                        ))}
                       </View>
                     </InlineAction>
                   )}
-                  <InlineAction
-                    action={
-                      canManage && !row.archived ? (
-                        <TextButton
-                          label={ti('inventory.pack.edit')}
-                          onPress={() => setEditingPack(true)}
-                          disabled={runner.busy}
-                          testID={`${testID}.pack.edit`}
-                        />
-                      ) : null
-                    }
-                  >
-                    <View testID={`${testID}.pack`}>
-                      <Text style={styles.minimum}>{packLine(row.pack)}</Text>
-                      <Text style={styles.minimumSource}>{ti('inventory.pack.label')}</Text>
-                    </View>
-                  </InlineAction>
+                  {/* A supplier's goods are never bought, so they have no buying unit. */}
+                  {row.consignedBy !== null ? null : (
+                    <InlineAction
+                      action={
+                        canManage && !row.archived ? (
+                          <TextButton
+                            label={ti('inventory.pack.edit')}
+                            onPress={() => setEditingPack(true)}
+                            disabled={runner.busy}
+                            testID={`${testID}.pack.edit`}
+                          />
+                        ) : null
+                      }
+                    >
+                      <View testID={`${testID}.pack`}>
+                        <Text style={styles.minimum}>{packLine(row.pack)}</Text>
+                        <Text style={styles.minimumSource}>{ti('inventory.pack.label')}</Text>
+                      </View>
+                    </InlineAction>
+                  )}
+                  {setsWarranty ? (
+                    <SupplierWarrantyRow
+                      itemId={row.id}
+                      editable={!row.archived}
+                      onEdit={(days) => setEditingWarranty({ days })}
+                      testID={`${testID}.supplierWarranty`}
+                    />
+                  ) : null}
+                  {consignmentRow(row, consignment)}
                   {below || low || row.archived ? (
                     <View style={styles.chips}>
                       {below ? (
@@ -328,7 +422,7 @@ export function PartDetail({
                         />
                       ) : low ? (
                         <Chip
-                          label={lowLabel(row, minimum) ?? ''}
+                          label={reorder === null ? '' : (reorderChip(row, reorder) ?? '')}
                           icon="warning"
                           tone="warning"
                           testID={`${testID}.low`}
@@ -422,7 +516,7 @@ export function PartDetail({
                       key: movement.id,
                       title: movementLine(movement),
                       meta: joinFactsWhole(
-                        [formatDateTime(movement.at), movement.userName].filter(
+                        [formatDayTime(movement.at), movement.userName].filter(
                           (part) => part !== null,
                         ),
                       ),
@@ -470,6 +564,8 @@ const styles = StyleSheet.create({
   rusak: { ...type.bodySm, color: color.textMuted, ...numeric, marginTop: space.xs },
   minimum: { ...type.body, color: color.text, ...numeric, marginTop: space.sm },
   minimumSource: { ...type.caption, color: color.textMuted },
+  consigned: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm },
+  consignedText: { marginTop: 0, flexShrink: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   archive: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },

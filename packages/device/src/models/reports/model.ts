@@ -1,7 +1,7 @@
 // Laporan (docs/product-scope.md, "Laporan and Pembukuan"): a fixed report as both apps draw it,
 // each figure in words beside the period before, and each table as an Excel sheet. The periods a
 // report offers, counted in store days. NODE-SAFE.
-import { formatDateTime, formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
+import { formatDayTime, formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
 import { builtInLabel } from '@bolusi/modules/repair';
 import {
   drillable,
@@ -28,6 +28,17 @@ import { aiDayName, aiMonthName } from '../ai-limits/model.js';
 /** The quick periods every report offers; a month of the last year is picked apart. */
 export const REPORT_PERIODS = ['thisMonth', 'lastMonth', 'last7', 'thisYear'] as const;
 export type ReportPreset = (typeof REPORT_PERIODS)[number];
+
+/** The quick periods a report offers: Neraca saldo closes books by month or year, never by a week. */
+export function reportPeriods(report: ReportId): readonly ReportPreset[] {
+  return report === 'accountant' ? REPORT_PERIODS.filter((one) => one !== 'last7') : REPORT_PERIODS;
+}
+
+/** The period a report opens on when picked: the one open, unless it does not offer it. */
+export function reportPeriodFor(report: ReportId, period: string): string {
+  const preset = REPORT_PERIODS.find((one) => one === period);
+  return preset === undefined || reportPeriods(report).includes(preset) ? period : 'thisMonth';
+}
 
 /** A period as asked: a quick choice, or a whole calendar month (`YYYY-MM`). */
 export type ReportPeriod =
@@ -293,7 +304,7 @@ export function reportValueText(unit: ReportUnit, value: number | null): string 
     case 'days':
       return t('auth.reports.days', { count: value });
     case 'time':
-      return formatDateTime(value);
+      return formatDayTime(value);
     case 'count':
     case 'text':
       return formatNumber(value);
@@ -312,9 +323,8 @@ function changeOf(column: ReportColumn, now: number | null, before: number | nul
   const up = crossed ? now > before : Math.abs(now) > Math.abs(before);
   const said = (change: string) => t(up ? 'auth.reports.up' : 'auth.reports.down', { change });
   if (column.unit === 'permille') {
-    // Points always carry their tenth, so "1,0 poin" sits beside "0,1 poin" alike.
-    const points = (Math.abs(now - before) / 10).toFixed(1).replace('.', ',');
-    return said(t('auth.reports.points', { points }));
+    // Both shares, as people read them ("turun dari 30% jadi 25,6%"), not a difference in points.
+    return said(t('auth.reports.fromTo', { before: percent(before), now: percent(now) }));
   }
   if (column.unit === 'rupiah' && (crossed || before === 0)) {
     return before === 0 && now > 0
@@ -397,9 +407,9 @@ export function reportModel(res: ReportRes): ReportModel {
         res.report === 'tax'
         ? reportRangeText(`${res.to.slice(0, 4)}-01-01`, res.to)
         : reportRangeText(res.from, res.to),
-    // Pajak sets each month beside nothing but the year so far.
+    // Pajak sets each month beside nothing but the year so far; Neraca saldo has no earlier column.
     compared:
-      res.report === 'tax'
+      res.report === 'tax' || res.report === 'accountant'
         ? ''
         : t('auth.reports.compared', {
             range: standing

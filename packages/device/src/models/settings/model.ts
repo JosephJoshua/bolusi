@@ -43,6 +43,9 @@ export const MUTABLE_PUSH_CATEGORIES = [
   'summary',
   'approval',
   'part',
+  'price',
+  'reorder',
+  'chat',
 ] as const;
 
 export type MutablePushCategory = (typeof MUTABLE_PUSH_CATEGORIES)[number];
@@ -53,8 +56,18 @@ export type PushMuteState = Readonly<Record<MutablePushCategory, boolean>>;
 export function defaultMuteState(): PushMuteState {
   // Nothing is muted by default: a conflict needing the owner's decision, a device anomaly, the
   // owner's evening summary, a request waiting for their decision and the part a technician waits
-  // for are worth the interruption; each can be muted in the phone's own settings.
-  return { conflict: false, device: false, summary: false, approval: false, part: false };
+  // for, a customer's answer to a price change, and parts that will run out before an order arrives,
+  // are worth the interruption; each can be muted in the phone's own settings.
+  return {
+    conflict: false,
+    device: false,
+    summary: false,
+    approval: false,
+    part: false,
+    price: false,
+    reorder: false,
+    chat: false,
+  };
 }
 
 /**

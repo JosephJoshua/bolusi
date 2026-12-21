@@ -71,10 +71,17 @@ export function statusCodeFor(
 
 /**
  * A code as someone typed it: any case, with spaces or dashes, and the letters Crockford reads as
- * digits (O as 0; I and L as 1). Null when it cannot be a code.
+ * digits (O as 0; I and L as 1), alone or as the end of the address printed under the QR code
+ * (`bolusi.id/c/K7M2Q9XA4BRS`). Null when it cannot be a code.
  */
 export function normalizeStatusCode(typed: string): string | null {
-  const code = typed.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  const code = typed
+    .trim()
+    .replace(/^.*\/c\/(.*?)\/?$/i, '$1')
+    .toUpperCase()
+    .replace(/[\s-]/g, '')
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1');
   return STATUS_CODE_PATTERN.test(code) ? code : null;
 }
 

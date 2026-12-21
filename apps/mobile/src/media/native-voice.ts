@@ -3,13 +3,15 @@
 //
 // Speech only: mono AAC in MP4 at 16 kHz and 16 kbit/s, so a minute is some 120 KB, under the
 // server's limit. The file is read once, sent, and deleted; nothing is kept on the phone.
-import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
+import type { VoiceDeck, VoiceDeckState, VoiceRecorder } from '@bolusi/modules/screen-kit';
 import {
   AudioQuality,
   IOSOutputFormat,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
+  createAudioPlayer,
   useAudioRecorder,
+  type AudioPlayer,
   type RecordingOptions,
 } from 'expo-audio';
 import { File } from 'expo-file-system';
@@ -91,4 +93,65 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
       },
     };
   }, [recorder]);
+}
+
+/**
+ * The phone's one player for voice notes (the staff chat), made at the first note played. Its file
+ * is a decrypted copy in the cache; the player only reads it.
+ */
+export function createNativeVoiceDeck(): VoiceDeck {
+  let player: AudioPlayer | null = null;
+  let state: VoiceDeckState = { uri: null, playing: false, progress: 0 };
+  const listeners = new Set<() => void>();
+  const put = (next: VoiceDeckState): void => {
+    if (
+      next.uri === state.uri &&
+      next.playing === state.playing &&
+      next.progress === state.progress
+    ) {
+      return;
+    }
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  const ready = (): AudioPlayer => {
+    if (player !== null) return player;
+    const made = createAudioPlayer(null, { updateInterval: 100 });
+    made.addListener('playbackStatusUpdate', (status) => {
+      const ended = status.didJustFinish;
+      put({
+        uri: state.uri,
+        playing: status.playing && !ended,
+        progress:
+          ended || status.duration <= 0 ? 0 : Math.min(1, status.currentTime / status.duration),
+      });
+    });
+    player = made;
+    return made;
+  };
+  return {
+    play(uri) {
+      const deck = ready();
+      void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(
+        () => undefined,
+      );
+      if (state.uri !== uri) {
+        deck.replace(uri);
+        put({ uri, playing: false, progress: 0 });
+      } else if (deck.duration > 0 && deck.currentTime >= deck.duration) {
+        void deck.seekTo(0);
+      }
+      deck.play();
+    },
+    pause() {
+      player?.pause();
+    },
+    state: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }

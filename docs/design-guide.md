@@ -16,6 +16,16 @@ them instead of one-off values.
 - So: fast to scan, hard to make mistakes, works offline, readable at arm's
   length, one-handed on a phone. Every role can do its whole job on a phone
   only or a computer only.
+- **Design for someone who may never have finished primary school** (owner,
+  2026-12-16). Many staff read slowly or barely. Every screen must work for
+  them: clear, complete words (cut a word only where an unmistakable icon
+  carries the meaning), a clear icon and colour beside each state and action,
+  one obvious next step, no jargon or abbreviations, numbers and dates said
+  the way people speak ("besok", "2 hari lagi"), and forgiving input (typos,
+  any number format, an undo or a confirm before anything that loses work).
+  If a screen needs reading to be understood, it is not done.
+- **And it must still look beautiful:** calm layout, smooth transitions, and
+  small responses to every tap (§11). Simple never means plain or cheap.
 
 ## 2. Hierarchy: one thing leads
 
@@ -115,7 +125,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   what follows it. Items in a group are `space.sm` to `space.md` apart.
 - Use the width. One answer from a short set (how it was paid, which day, a
   filter) is a `SegmentedControl`: equal cells across the whole content width,
-  as many to a row as keep every label on one line, never a few pills sized to
+  as many to a row as keep every label on one line (a set that would otherwise
+  stack may share one row with labels on two lines), never a few pills sized to
   their text with half the row empty. A short checklist is a `CheckGrid`. Lint
   `bolusi/single-choice-control` refuses `ToggleChip`s used as radios, on the
   phone and the PC. On the PC one choice is `Segmented`: one line, and a list
@@ -402,6 +413,12 @@ name), whose full text is one tap away.
 **Values never split mid-phrase.** A money amount, a date or a name stays on
 one line ("Rp" and "50.000" together). Let the label beside it wrap instead
 (`repairStyles.rowText` beside `rowValue`), or give the value its own line.
+
+**Dates are picked, never typed.** A form's date is a `DayField` (phone:
+`screen-kit/screens/day-field.tsx`, PC: `screen-kit/desktop/day-field.tsx`):
+the month opens under the field, on the store's clock, with days outside the
+allowed range shown but shut. Quick choices ("Hari ini", "Kemarin") may sit
+beside it.
 
 Supported range: 360 dp wide phones and the system font up to 1.3×.
 

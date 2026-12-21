@@ -33,7 +33,14 @@ const IN_REPAIR: PublicRepairStatus = {
   ],
   estimatedReadyAt: Date.UTC(2026, 9, 30, 2),
   money: { total: 650_000, paid: 100_000 },
-  pendingPrices: [{ description: 'Baterai', amount: 250_000 }],
+  pendingPrices: [
+    {
+      lineId: '01920000-0000-7000-8000-000000000201',
+      description: 'Baterai',
+      amount: 250_000,
+      customerAnswers: true,
+    },
+  ],
   repairTypes: [{ item: 'screen', label: null, warrantyDays: 30 }],
   returnedAt: null,
   updatedAt: Date.UTC(2026, 9, 28, 3),
@@ -55,6 +62,22 @@ function serverAnswering(status: number, body: unknown) {
 const squashed = (el: HTMLElement): string => el.textContent!.replace(/\s/g, '');
 
 describe('a servisan in the store', () => {
+  test('shows the technician’s note in plain words when the server wrote one', async () => {
+    const explanation = 'Layar HP Anda perlu diganti dan sparepartnya sedang dipesan.';
+    const waiting: PublicRepairStatus = { ...IN_REPAIR, status: 'waiting_for_parts', explanation };
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, waiting)} />);
+
+    expect((await screen.findByTestId('status-explanation')).textContent).toBe(explanation);
+    expect(screen.getByText('Penjelasan dari teknisi')).toBeTruthy();
+    cleanup();
+
+    // No note, no block: the page reads as before.
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, IN_REPAIR)} />);
+    await screen.findByRole('heading', { level: 1, name: 'Sedang diperbaiki' });
+    expect(screen.queryByTestId('status-explanation')).toBeNull();
+    expect(screen.queryByText('Penjelasan dari teknisi')).toBeNull();
+  });
+
   test('leads with the status, then what is owed, the price waiting for a yes and the history', async () => {
     const server = serverAnswering(200, IN_REPAIR);
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
@@ -84,7 +107,7 @@ describe('a servisan in the store', () => {
   test('chats with the store on WhatsApp with the servisan named, or calls it', async () => {
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, IN_REPAIR)} />);
 
-    const chat = await screen.findByRole('link', { name: 'WhatsApp toko' });
+    const chat = await screen.findByRole('link', { name: 'WhatsApp' });
     const url = new URL(chat.getAttribute('href')!);
     expect(url.origin + url.pathname).toBe('https://wa.me/6281248001234');
     expect(url.searchParams.get('text')).toBe(
@@ -94,6 +117,25 @@ describe('a servisan in the store', () => {
     expect(screen.getByRole('link', { name: 'Telepon' }).getAttribute('href')).toBe(
       'tel:+6281248001234',
     );
+  });
+
+  test('ready to collect says what to bring, the amount left included, and only the slip once paid', async () => {
+    const ready = {
+      ...IN_REPAIR,
+      status: 'repaired',
+      steps: [...IN_REPAIR.steps, { step: 'repaired', at: Date.UTC(2026, 9, 28, 2) }],
+      pendingPrices: [],
+    } satisfies PublicRepairStatus;
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, ready)} />);
+    await screen.findByRole('heading', { level: 1, name: 'Siap diambil' });
+    expect(squashed(screen.getByTestId('status-card'))).toContain(
+      'BawanotadanRp550.000saatmengambilHP.',
+    );
+    cleanup();
+
+    const paid = { ...ready, money: { total: 650_000, paid: 650_000 } };
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, paid)} />);
+    expect(await screen.findByText('Mohon bawa nota saat mengambil HP.')).toBeTruthy();
   });
 
   test('loads again on Muat ulang', async () => {
@@ -110,8 +152,127 @@ describe('a servisan in the store', () => {
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, status)} />);
 
     await screen.findByRole('heading', { level: 1 });
-    expect(screen.queryByRole('link', { name: 'WhatsApp toko' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Telepon' })).toBeNull();
+  });
+});
+
+describe('a price change waiting for the customer', () => {
+  const LINE = '01920000-0000-7000-8000-000000000201';
+  const AGREED: PublicRepairStatus = {
+    ...IN_REPAIR,
+    money: { total: 900_000, paid: 100_000 },
+    pendingPrices: [],
+  };
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  /** A server that shows `IN_REPAIR`, then answers the POST with `answer`. */
+  function serverWith(answer: { status: number; body: unknown }) {
+    return vi.fn<typeof fetch>((_url, init) =>
+      Promise.resolve(
+        init?.method === 'POST' ? json(answer.status, answer.body) : json(200, IN_REPAIR),
+      ),
+    );
+  }
+  const posted = (server: ReturnType<typeof serverWith>) =>
+    server.mock.calls.filter(([, init]) => init?.method === 'POST');
+
+  test('agreeing shows the new total, asks once more, then sends it and shows the new bill', async () => {
+    const server = serverWith({ status: 200, body: AGREED });
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    const pending = await screen.findByTestId('pending-prices');
+    expect(squashed(pending)).toContain('Baterai+Rp250.000');
+    expect(squashed(pending)).toContain('TotalbaruRp900.000');
+    // Nothing waits on the store alone here.
+    expect(screen.queryByTestId('store-prices')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Setuju' }));
+    // Nothing is sent before the customer confirms.
+    expect(posted(server)).toEqual([]);
+    expect(screen.getByText('Setujui biaya tambahan Rp 250.000?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, setuju' }));
+
+    expect(
+      await screen.findByText('Terima kasih. Toko akan melanjutkan perbaikan dengan harga baru.'),
+    ).toBeTruthy();
+    expect(server).toHaveBeenCalledWith(
+      `/v1/public/status/K7M2Q9XA4BRS/prices/${LINE}`,
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ answer: 'agree' }) }),
+    );
+    expect(screen.queryByTestId('pending-prices')).toBeNull();
+    expect(squashed(screen.getByTestId('money'))).toContain('TotalRp900.000');
+  });
+
+  test('declining says the store will get in touch; Kembali takes the question back', async () => {
+    const server = serverWith({ status: 200, body: { ...IN_REPAIR, pendingPrices: [] } });
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tidak setuju' }));
+    expect(screen.getByText('Tolak biaya tambahan Rp 250.000?')).toBeTruthy();
+    expect(
+      screen.getByText('Toko akan menghubungi Anda tentang kelanjutan servisan.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali' }));
+    expect(screen.getByRole('button', { name: 'Setuju' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tidak setuju' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, tolak' }));
+    expect(
+      await screen.findByText(
+        'Terima kasih. Toko akan menghubungi Anda tentang kelanjutan servisan.',
+      ),
+    ).toBeTruthy();
+    expect(server).toHaveBeenCalledWith(
+      `/v1/public/status/K7M2Q9XA4BRS/prices/${LINE}`,
+      expect.objectContaining({ body: JSON.stringify({ answer: 'decline' }) }),
+    );
+  });
+
+  test('one answered already says so and shows the page as it stands', async () => {
+    const server = serverWith({ status: 409, body: { error: { code: 'CHANGE_REFUSED' } } });
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Setuju' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, setuju' }));
+    expect(await screen.findByText('Perubahan harga ini sudah dijawab.')).toBeTruthy();
+    // The page read again after the refusal.
+    expect(server.mock.calls.filter(([, init]) => init?.method !== 'POST')).toHaveLength(2);
+  });
+
+  test('a lost connection says so beside the buttons and keeps the question open', async () => {
+    const server = vi.fn<typeof fetch>((_url, init) =>
+      init?.method === 'POST'
+        ? Promise.reject(new TypeError('offline'))
+        : Promise.resolve(json(200, IN_REPAIR)),
+    );
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Setuju' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, setuju' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(
+      'Jawaban belum dikirim. Periksa koneksi internet Anda, lalu coba lagi.',
+    );
+    expect(screen.getByRole('group').contains(alert)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Ya, setuju' })).toBeTruthy();
+  });
+
+  test('a change only the store settles stands apart, with no buttons', async () => {
+    const server = serverAnswering(200, {
+      ...IN_REPAIR,
+      pendingPrices: [{ ...IN_REPAIR.pendingPrices[0]!, amount: -50_000, customerAnswers: false }],
+    });
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    const store = await screen.findByTestId('store-prices');
+    expect(squashed(store)).toContain('Baterai−Rp50.000');
+    expect(store.textContent).toContain('Hubungi toko jika ada pertanyaan tentang perubahan ini.');
+    expect(screen.queryByTestId('pending-prices')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Setuju' })).toBeNull();
   });
 });
 
@@ -134,7 +295,7 @@ describe('after pickup', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sudah diambil' })).toBeTruthy();
     expect(screen.getByText(/^Diambil /)).toBeTruthy();
-    expect(squashed(screen.getByTestId('money'))).toContain('LebihbayarRp50.000');
+    expect(squashed(screen.getByTestId('money'))).toContain('DikembalikankeAndaRp50.000');
     expect(screen.queryByTestId('pending-prices')).toBeNull();
     // Once home, the line names the end date, and the "from pickup" note is gone.
     const warranty = screen.getByTestId('warranty').textContent!;
@@ -165,7 +326,7 @@ describe('a cancelled servisan', () => {
     expect(screen.getByText('HP Anda dapat diambil di toko.')).toBeTruthy();
     const money = squashed(screen.getByTestId('money'));
     expect(money).toContain('BiayapembatalanRp50.000');
-    expect(money).toContain('LebihbayarRp50.000');
+    expect(money).toContain('DikembalikankeAndaRp50.000');
   });
 });
 
@@ -191,7 +352,7 @@ describe('when there is nothing to show', () => {
       />,
     );
 
-    expect(await screen.findByText('Link ini sudah berakhir')).toBeTruthy();
+    expect(await screen.findByText('Masa cek status sudah selesai')).toBeTruthy();
   });
 
   test('no connection offers to try again, and trying again shows the servisan', async () => {
@@ -222,8 +383,20 @@ describe('the front page', () => {
     const onOpen = vi.fn();
     render(<LookupPage onOpen={onOpen} />);
 
-    fireEvent.change(screen.getByLabelText('Kode servisan'), {
+    fireEvent.change(screen.getByLabelText('Kode cek status'), {
       target: { value: ' k7m2-q9xa-4brs ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cek' }));
+
+    expect(onOpen).toHaveBeenCalledWith('/c/K7M2Q9XA4BRS');
+  });
+
+  test('takes the whole address printed under the QR code too', () => {
+    const onOpen = vi.fn();
+    render(<LookupPage onOpen={onOpen} />);
+
+    fireEvent.change(screen.getByLabelText('Kode cek status'), {
+      target: { value: 'bolusi.id/c/K7M2Q9XA4BRS' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cek' }));
 
@@ -234,7 +407,7 @@ describe('the front page', () => {
     const onOpen = vi.fn();
     render(<LookupPage onOpen={onOpen} />);
 
-    fireEvent.change(screen.getByLabelText('Kode servisan'), { target: { value: 'K7Q-0042' } });
+    fireEvent.change(screen.getByLabelText('Kode cek status'), { target: { value: 'K7Q-0042' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cek' }));
 
     expect(onOpen).not.toHaveBeenCalled();

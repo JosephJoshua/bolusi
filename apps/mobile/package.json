@@ -75,11 +75,9 @@
   },
   "expo": {
     "autolinking": {
-      "android": {
-        "buildFromSource": [
-          "expo-print"
-        ]
-      }
+      "buildFromSource": [
+        "expo-print"
+      ]
     }
   }
 }

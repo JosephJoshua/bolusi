@@ -4,6 +4,7 @@ import {
   imeiInput,
   imeiInvalid,
   imeisIn,
+  imeisInPrint,
   normalizeImei,
   normalizePhone,
   phoneInvalid,
@@ -70,10 +71,40 @@ describe('IMEI', () => {
       '351234567890124',
     ]);
     expect(imeisIn('IMEI 35 678910 445566 0')).toEqual(['356789104455660']);
+    expect(imeisIn('IMEI1 35 100000 079190 0')).toEqual(['351000000791900']);
     // A serial number, a price and a 15-digit run that fails the check are not IMEIs.
     expect(imeisIn('S/N R58M12ABCDE Rp 2.499.000 356789104455661')).toEqual([]);
     // The same IMEI twice (barcode and text) is one.
     expect(imeisIn('356789104455660 356789104455660')).toEqual(['356789104455660']);
+  });
+
+  test('is found in text read off a box, line by line, IMEI 1 first', () => {
+    expect(
+      imeisInPrint([
+        'Galaxy A15 SM-A155F/DS',
+        'IMEI 1: 356789104455660',
+        'IMEI 2: 35 123456 789012 4',
+        'S/N: R58M12ABCDE',
+      ]),
+    ).toEqual(['356789104455660', '351234567890124']);
+    // Letters read in place of digits inside a long run of digits count as those digits.
+    expect(imeisInPrint(['IMEI1:35678910445566O'])).toEqual(['356789104455660']);
+    expect(imeisInPrint(['IMEI 35l234S67890I24'])).toEqual(['351234567890124']);
+    // Digits split over two lines are never joined into one IMEI.
+    expect(imeisInPrint(['IMEI 3567891044', '55660'])).toEqual([]);
+    // A misread digit fails the check digit instead of filling a wrong IMEI.
+    expect(imeisInPrint(['IMEI 356789104455668'])).toEqual([]);
+    // A label before grouped digits stays a label: its letters never join the IMEI.
+    expect(imeisInPrint(['IMEI 35 100000 079190 0'])).toEqual(['351000000791900']);
+    expect(imeisInPrint(['IMEI1 35 100000 079190 0'])).toEqual(['351000000791900']);
+    expect(imeisInPrint(['IMEI 2 35 100000 079190 0'])).toEqual(['351000000791900']);
+    // A number on a line labelled IMEI, or under one, comes before other numbers on the box.
+    expect(imeisInPrint(['EAN 356789104455660', 'IMEI', '351234567890124'])).toEqual([
+      '351234567890124',
+      '356789104455660',
+    ]);
+    // Words with few digits keep their letters: no IMEI is made from a model name.
+    expect(imeisInPrint(['SOLD BOX 1', 'Model: SM-A155F'])).toEqual([]);
   });
 
   test('the field keeps the IMEI pasted with words around it', () => {

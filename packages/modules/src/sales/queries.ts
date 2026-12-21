@@ -142,38 +142,71 @@ export async function customerTermsHandler(
   input: z.output<typeof customerTermsInput>,
   qctx: Qctx,
 ): Promise<QueryPage<CustomerTermsRow>> {
-  if (input.customerIds.length === 0) return { rows: [], nextCursor: null };
+  return { rows: await termsOfCustomers(qctx, input.customerIds, input.now), nextCursor: null };
+}
+
+/** Past this many customers the store's whole bon and deposit ledger is read once, not by id. */
+const TERMS_BY_ID_MAX = 500;
+
+/** The bon and deposit ledger read for a set of customers (or the whole store when null). */
+interface TermsLedger {
+  readonly open: ReadonlyMap<string, readonly OpenBon[]>;
+  readonly deposits: ReadonlyMap<string, number>;
+}
+
+async function termsLedgerOf(
+  qctx: Qctx,
+  customerIds: readonly string[] | null,
+): Promise<TermsLedger> {
   const storeId = qctx.storeId ?? '';
+  return {
+    open: await bonOpenOf(qctx, storeId, customerIds),
+    deposits: await depositBalancesOf(qctx, storeId, customerIds),
+  };
+}
+
+/**
+ * Each customer's terms here, in the order given. Any number of customers: a long list reads the
+ * store's ledger once instead of once per page of ids.
+ */
+export async function termsOfCustomers(
+  qctx: Qctx,
+  customerIds: readonly string[],
+  now?: number,
+  ledger?: TermsLedger,
+): Promise<CustomerTermsRow[]> {
+  if (customerIds.length === 0) return [];
+  const storeId = qctx.storeId ?? '';
+  const scope = customerIds.length > TERMS_BY_ID_MAX ? null : customerIds;
   const categories = new Map((await listCategories(qctx)).map((row) => [row.id, row]));
   const umum = categories.get(qctx.tenantId)!;
   // History in order: the last change per customer stands.
   const categoryOf = new Map<string, string | null>();
-  for (const row of await qctx.db
+  let categoryRows = qctx.db
     .selectFrom('salesCustomerCategories')
     .select(['customerId', 'categoryId'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', storeId)
-    .where('customerId', 'in', input.customerIds)
     .orderBy('setAt')
-    .orderBy('id')
-    .execute()) {
+    .orderBy('id');
+  if (scope !== null) categoryRows = categoryRows.where('customerId', 'in', [...scope]);
+  for (const row of await categoryRows.execute()) {
     categoryOf.set(row.customerId, row.categoryId);
   }
   const limitOf = new Map<string, number | null>();
-  for (const row of await qctx.db
+  let limitRows = qctx.db
     .selectFrom('salesCustomerBonLimits')
     .select(['customerId', 'bonLimit'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', storeId)
-    .where('customerId', 'in', input.customerIds)
     .orderBy('setAt')
-    .orderBy('id')
-    .execute()) {
+    .orderBy('id');
+  if (scope !== null) limitRows = limitRows.where('customerId', 'in', [...scope]);
+  for (const row of await limitRows.execute()) {
     limitOf.set(row.customerId, row.bonLimit === null ? null : Number(row.bonLimit));
   }
-  const open = await bonOpenOf(qctx, storeId, input.customerIds);
-  const deposits = await depositBalancesOf(qctx, storeId, input.customerIds);
-  const rows = input.customerIds.map((customerId) => {
+  const { open, deposits } = ledger ?? (await termsLedgerOf(qctx, scope));
+  return customerIds.map((customerId) => {
     // A category taken off the list since puts its customers back at Umum.
     const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
     const ownBonLimit = limitOf.get(customerId) ?? null;
@@ -190,16 +223,13 @@ export async function customerTermsHandler(
         Math.max(0, -(deposits.get(customerId) ?? 0)),
       bonDays: category.bonDays,
       bonOverdue:
-        input.now === undefined
+        now === undefined
           ? 0
-          : sales
-              .filter((sale) => dueAt(sale) <= input.now!)
-              .reduce((sum, sale) => sum + sale.owed, 0),
+          : sales.filter((sale) => dueAt(sale) <= now).reduce((sum, sale) => sum + sale.owed, 0),
       bonDueAt: sales.length === 0 ? null : Math.min(...sales.map(dueAt)),
       deposit: Math.max(0, deposits.get(customerId) ?? 0),
     };
   });
-  return { rows, nextCursor: null };
 }
 
 /**
@@ -342,27 +372,22 @@ export async function bonOverLimitHandler(
   _input: z.output<typeof bonOverLimitInput>,
   qctx: Qctx,
 ): Promise<QueryPage<BonOverLimitRow>> {
-  const store = qctx.storeId ?? '';
+  const ledger = await termsLedgerOf(qctx, null);
   const owing = [
     ...new Set([
-      ...(await bonOpenOf(qctx, store, null)).keys(),
-      ...[...(await depositBalancesOf(qctx, store, null))]
-        .filter(([, left]) => left < 0)
-        .map(([customerId]) => customerId),
+      ...ledger.open.keys(),
+      ...[...ledger.deposits].filter(([, left]) => left < 0).map(([customerId]) => customerId),
     ]),
   ];
   const rows: BonOverLimitRow[] = [];
-  for (let at = 0; at < owing.length; at += 500) {
-    const page = await customerTermsHandler({ customerIds: owing.slice(at, at + 500) }, qctx);
-    for (const row of page.rows) {
-      if (row.bonOwed > row.bonLimit) {
-        rows.push({
-          customerId: row.customerId,
-          name: '',
-          bonOwed: row.bonOwed,
-          bonLimit: row.bonLimit,
-        });
-      }
+  for (const row of await termsOfCustomers(qctx, owing, undefined, ledger)) {
+    if (row.bonOwed > row.bonLimit) {
+      rows.push({
+        customerId: row.customerId,
+        name: '',
+        bonOwed: row.bonOwed,
+        bonLimit: row.bonLimit,
+      });
     }
   }
   return { rows: await withNames(qctx, rows), nextCursor: null };
@@ -415,22 +440,16 @@ export async function bonOverdueHandler(
   input: z.output<typeof bonOverdueInput>,
   qctx: Qctx,
 ): Promise<QueryPage<BonOverdueRow>> {
-  const owing = [...(await bonOpenOf(qctx, qctx.storeId ?? '', null)).keys()];
+  const ledger = await termsLedgerOf(qctx, null);
   const rows: BonOverdueRow[] = [];
-  for (let at = 0; at < owing.length; at += 500) {
-    const page = await customerTermsHandler(
-      { customerIds: owing.slice(at, at + 500), now: input.now },
-      qctx,
-    );
-    for (const row of page.rows) {
-      if (row.bonOverdue > 0 && row.bonDueAt !== null) {
-        rows.push({
-          customerId: row.customerId,
-          name: '',
-          bonOverdue: row.bonOverdue,
-          bonDueAt: row.bonDueAt,
-        });
-      }
+  for (const row of await termsOfCustomers(qctx, [...ledger.open.keys()], input.now, ledger)) {
+    if (row.bonOverdue > 0 && row.bonDueAt !== null) {
+      rows.push({
+        customerId: row.customerId,
+        name: '',
+        bonOverdue: row.bonOverdue,
+        bonDueAt: row.bonDueAt,
+      });
     }
   }
   rows.sort((a, b) => a.bonDueAt - b.bonDueAt);
@@ -579,6 +598,8 @@ export const saleCheckoutInput = z.object({ checkoutId: zUuid }).strict();
 export interface CheckoutCart {
   readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
   readonly discount: SaleDiscount | null;
+  /** "Penawaran": the quote the cart was made from; absent when none. */
+  readonly quoteId?: string;
 }
 
 export interface SaleCheckoutRow {
@@ -649,6 +670,8 @@ export interface LostCartRow {
   /** Its goods, as named now; null when an app before carts were kept opened it. */
   readonly lines: readonly LostCartLine[] | null;
   readonly discount: SaleDiscount | null;
+  /** "Penawaran": the quote the cart was made from; null when none. */
+  readonly quoteId: string | null;
   readonly openedByName: string | null;
   /** When the first payment came in. */
   readonly paidAt: number;
@@ -722,10 +745,7 @@ async function lostCartsHandler(
         ).map((row) => [row.id, row]),
   );
   const categories = new Map(
-    (await customerTermsHandler({ customerIds }, qctx)).rows.map((row) => [
-      row.customerId,
-      row.categoryId,
-    ]),
+    (await termsOfCustomers(qctx, customerIds)).map((row) => [row.customerId, row.categoryId]),
   );
   const people = await userNames(
     qctx.db,
@@ -755,6 +775,7 @@ async function lostCartsHandler(
                 onHand: stock.get(line.itemId) ?? 0,
               })),
       discount: kept?.discount ?? null,
+      quoteId: kept?.quoteId ?? null,
       openedByName: people.get(cart.openedBy) ?? null,
       paidAt: Number(cart.paidAt),
     };

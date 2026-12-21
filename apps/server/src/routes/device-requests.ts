@@ -123,16 +123,10 @@ export function createDeviceRequestsRouter(deps: ServerDeps) {
               .select('userId')
               .where('userId', '=', control.userId)
               .executeTakeFirst();
-            if (pin === undefined) {
-              throw new ApiError('VALIDATION_FAILED', {
-                issues: [
-                  { path: ['pin'], code: 'custom', message: 'set a PIN on a store device first' },
-                ],
-              });
-            }
+            if (pin === undefined) throw new ApiError('PIN_NOT_SET');
             // The same daily budget enrolment spends: asking is how a browser gets registered.
             enforce(
-              deps.identityRateStore.hit(
+              await deps.identityRateStore.hit(
                 `enroll:${tenantId}`,
                 IDENTITY_LIMITS.enrollPerTenantDay.limit,
                 IDENTITY_LIMITS.enrollPerTenantDay.windowMs,

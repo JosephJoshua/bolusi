@@ -16,12 +16,12 @@ import { roleName } from '@bolusi/device/models/staff/roles';
 import { t } from '@bolusi/i18n';
 import { FormFooter, MoneyField, SaveBar } from '@bolusi/modules/repair/desktop';
 import { Banner, Button, Card, SettingsPanel, Skeleton, StatePanel } from '@bolusi/ui-web';
-import { CircleAlert, Users } from 'lucide-react';
+import { CircleAlert, Users, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Loaded =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'error' }
+  | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly roles: readonly LimitRole[] };
 
 /** What is typed per role and kind; null while a field is empty. */
@@ -72,8 +72,8 @@ export function LimitsPanel({
         });
         setLoaded({ kind: 'ready', roles });
         if (!keepTyped) setDraft(draftOf(roles));
-      } catch {
-        setLoaded({ kind: 'error' });
+      } catch (error: unknown) {
+        setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
       }
     },
     [actorUserId],
@@ -143,9 +143,15 @@ export function LimitsPanel({
         <Skeleton className="h-32" />
       ) : loaded.kind === 'error' ? (
         <StatePanel
-          icon={CircleAlert}
-          tone="danger"
-          title={t('auth.limits.loadFailed')}
+          // No connection says so as the page opens, not as a fault.
+          {...(loaded.kind === 'error' && loaded.offline
+            ? {
+                icon: WifiOff,
+                tone: 'neutral' as const,
+                title: t('auth.limits.offlineTitle'),
+                hint: t('auth.pc.settings.staffOffline'),
+              }
+            : { icon: CircleAlert, tone: 'danger' as const, title: t('auth.limits.loadFailed') })}
           action={
             <Button
               label={t('core.action.retry')}

@@ -1,6 +1,6 @@
 // Kiriman tracking on the phone and the PC (tracking.ts): how it reads, whether it is late, and the
 // form its sender notes it in. The screens only draw them.
-import { formatDate, formatNumber } from '@bolusi/i18n';
+import { formatDayInText, formatNumber } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 import { useState } from 'react';
 
@@ -11,6 +11,7 @@ import { useInventoryRuntime } from '../runtime.js';
 import { TRANSFER_STAGE_CHIP } from './form.js';
 import type { TransferDetailRow, TransferRow } from './queries.js';
 import { MAX_BOXES, MAX_CARRIER, MAX_RESI } from './tracking.js';
+import { paperDate } from '../../screen-kit/paper-dates.js';
 
 const DAY_MS = 86_400_000;
 /** Midday of a store day: its date reads the same in any time zone a device is set to. */
@@ -70,16 +71,21 @@ export function lateHint(
   );
 }
 
-/** Each noted part on its own line, "label · value"; empty when nothing was noted. */
+/** Each noted part as a fact; the resi last and `wide`; empty when nothing was noted. */
 export function trackingFacts(
   transfer: Pick<TransferDetailRow, 'carrier' | 'resi' | 'boxes' | 'expectedOn'>,
-): readonly { readonly key: string; readonly label: string; readonly value: string }[] {
-  const facts: { key: string; label: string; value: string }[] = [];
+): readonly {
+  readonly key: string;
+  readonly label: string;
+  readonly value: string;
+  readonly wide?: boolean;
+}[] {
+  const facts: { key: string; label: string; value: string; wide?: boolean }[] = [];
   if (transfer.expectedOn !== null) {
     facts.push({
       key: 'expected',
       label: ti('inventory.tracking.expected'),
-      value: formatDate(transfer.expectedOn + HALF_DAY_MS),
+      value: paperDate(transfer.expectedOn + HALF_DAY_MS),
     });
   }
   if (transfer.carrier !== null) {
@@ -89,14 +95,20 @@ export function trackingFacts(
       value: transfer.carrier,
     });
   }
-  if (transfer.resi !== null) {
-    facts.push({ key: 'resi', label: ti('inventory.tracking.resi'), value: transfer.resi });
-  }
   if (transfer.boxes !== null) {
     facts.push({
       key: 'boxes',
       label: ti('inventory.tracking.boxes'),
       value: formatNumber(transfer.boxes),
+    });
+  }
+  // A resi is one long code: it takes the whole row so it never breaks in two.
+  if (transfer.resi !== null) {
+    facts.push({
+      key: 'resi',
+      label: ti('inventory.tracking.resi'),
+      value: transfer.resi,
+      wide: true,
     });
   }
   return facts;
@@ -206,7 +218,7 @@ export function useTrackingForm(
     arrivalText:
       expectedOn === null
         ? null
-        : ti('inventory.tracking.by', { date: formatDate(expectedOn + HALF_DAY_MS) }),
+        : ti('inventory.tracking.by', { date: formatDayInText(expectedOn + HALF_DAY_MS) }),
     daysError:
       attempted && daysBad
         ? ti('inventory.tracking.daysBad', { max: formatNumber(MAX_DAYS) })

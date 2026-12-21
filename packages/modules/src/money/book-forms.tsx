@@ -1,6 +1,6 @@
 // "Peralatan dan pinjaman": the owners' guided entries (books.ts) as the phone and the PC show them,
 // the same lists and forms on both. Each app only draws them.
-import { formatDate, formatMoney } from '@bolusi/i18n';
+import { formatDay, formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -70,7 +70,7 @@ export interface BookRow {
 }
 
 function rowOf(entry: BookEntryRow, banks: readonly PaymentAccountRow[], now: number): BookRow {
-  const when = formatDate(entry.createdAt);
+  const when = formatDay(entry.createdAt);
   switch (entry.kind) {
     case 'equipment_bought': {
       const worn = wornDown(
@@ -154,7 +154,7 @@ export function loanPayments(
     .filter((entry) => entry.kind === 'loan_paid' && entry.loanId === loanId)
     .map((entry) => ({
       entry,
-      date: formatDate(entry.createdAt),
+      date: formatDay(entry.createdAt),
       total: formatMoney(entry.amount + entry.interest),
       split:
         entry.interest === 0
@@ -346,10 +346,7 @@ export function useBookForm(
           : undefined;
       case 'loan_paid':
         return typedAmount + typedInterest > 0 && amountProblem === null
-          ? tm('money.book.paymentTotal', {
-              total: formatMoney(typedAmount + typedInterest),
-              owed: formatMoney(owed - typedAmount),
-            })
+          ? tm('money.book.paymentTotal', { owed: formatMoney(owed - typedAmount) })
           : tm('money.book.owedNow', { owed: formatMoney(owed) });
       default:
         return undefined;
@@ -481,7 +478,7 @@ export function bookFacts(
     entry.kind === 'loan_received' ? 'money.book.source.into' : 'money.book.source.from',
     sourceLabel(entry.account, banks),
   );
-  const date = fact('money.book.fact.date', formatDate(entry.createdAt));
+  const date = fact('money.book.fact.date', formatDay(entry.createdAt));
   switch (entry.kind) {
     case 'equipment_bought': {
       const worn = wornDown(

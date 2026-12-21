@@ -66,6 +66,8 @@ export function FigureCard({
       >
         {figure.totalText}
       </p>
+      {/* The days it counts, right under the total they date. */}
+      <p className="break-words text-small text-text-muted">{figure.meta}</p>
       {comparison === null ? null : (
         <p className="break-words text-small text-text" data-testid={`${TEST_ID}.comparison`}>
           {comparison}
@@ -89,7 +91,6 @@ export function FigureCard({
       {figure.filter === null ? null : (
         <p className="break-words text-small text-text">{figure.filter}</p>
       )}
-      <p className="break-words text-small text-text-muted">{figure.meta}</p>
       {figure.days === null ? null : (
         <div className="flex flex-col gap-2 py-1">
           <TrendChart

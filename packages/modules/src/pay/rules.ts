@@ -9,7 +9,8 @@
 //   together. Kasbon comes back only up to what is open; writing it off is the owners'.
 // - One payout per person per month, for a month around now. Its salary is never more than the set
 //   salary; its commission never more than the server's own figure (commission.ts), and a take-back
-//   never more than what is owed back; its kasbon installment never more than the balance; what
+//   never more than what is owed back, unless the paying phone had not heard of a change made on
+//   another device (then it stands, and the next payout takes the difference back); its kasbon installment never more than the balance; what
 //   leaves the account is exactly salary + commission − installment, never below zero.
 // - A kasbon, a repayment and their cancels follow their money in Kas, recorded first in the same
 //   command (money payouts.ts): exactly that amount, account and person, or its cancel.
@@ -45,6 +46,7 @@ import { commissionBalance, type CommissionDb } from './commission.js';
 import {
   MONTH_PATTERN,
   PAY_ADVANCE_ENTITY,
+  PAY_LEAVE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
@@ -56,6 +58,7 @@ import { bpjsMonthAt } from './bpjs-records.js';
 import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
 import { taxMonthAt } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
+import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
 
@@ -79,6 +82,8 @@ export const PAY_REFUSALS = defineRefusals(
     'payoutNotFound',
     'alreadyVoided',
     'drawerSettled',
+    'writeOffStands',
+    'newerPayout',
     'monthPaid',
     'monthOutOfRange',
     'salaryAboveTerms',
@@ -92,6 +97,7 @@ export const PAY_REFUSALS = defineRefusals(
     'bankOwners',
     'ownerFundsOwners',
     'openingOwners',
+    'openingKasbonExists',
     'moneyNotRecorded',
     'otherBusiness',
     'bpjsNotAsSet',
@@ -100,6 +106,9 @@ export const PAY_REFUSALS = defineRefusals(
     'notOwnPhoto',
     // A clock's photo is taken for that clock: not an old one, nor one another clock used.
     'stalePhoto',
+    // Nobody records leave for themselves: whoever they report to records it.
+    'ownLeave',
+    'leaveNotFound',
   ],
   // Paid back beyond the kasbon this device knows: the server takes it (advances.ts), the form not.
   ['aboveBalance'] as const,
@@ -238,21 +247,31 @@ async function requireMoney(
 }
 
 /** Not once a later count of the drawer it came from or went into was settled. */
-async function requireDrawerOpen(
+/** The drawer this money moved through was counted after it and that count settled. */
+async function drawerSettledAfter(
   db: Db,
   op: SignedOperation,
   account: string,
   at: number,
-  entityType: string,
-): Promise<void> {
+): Promise<boolean> {
   const moneyDb = db as unknown as Kysely<MoneyDatabase>;
-  if (!(await isDrawerAccount(moneyDb, op, account))) return;
-  if (await settledCountAfter(moneyDb, op.storeId ?? '', account, at)) {
-    throw refuse('drawerSettled', {
-      code: 'INVALID_TRANSITION',
-      details: { entityType, entityId: op.entityId },
-    });
-  }
+  if (!(await isDrawerAccount(moneyDb, op, account))) return false;
+  return settledCountAfter(moneyDb, op.storeId ?? '', account, at);
+}
+
+/** A cancel the machine (machine.ts) allows, or the reason it gives. */
+function requireCancel<K extends PayCancel>(
+  op: SignedOperation,
+  entityType: string,
+  kind: K,
+  facts: PayCancelFacts[K],
+): void {
+  const reason = payCancelRefusal(kind, facts);
+  if (reason === null) return;
+  throw refuse(reason, {
+    code: reason === 'alreadyVoided' ? 'VALIDATION_FAILED' : 'INVALID_TRANSITION',
+    details: { entityType, entityId: op.entityId },
+  });
 }
 
 // ── terms ────────────────────────────────────────────────────────────────────────────────────
@@ -338,6 +357,25 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
   requireOther(op, payload.userId);
   await requireStaff(ctx, payload.userId);
   await requirePayAccount(ctx, op, payload.account, 'out');
+  // What someone owed from before Bolusi is entered once per person: a sheet imported on two devices
+  // before either sent it would otherwise have them owe it twice.
+  if (payload.account === SYSTEM_ACCOUNT.openingBalance) {
+    const standing = await ctx.db
+      .selectFrom('payAdvances')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('userId', '=', payload.userId)
+      .where('account', '=', SYSTEM_ACCOUNT.openingBalance)
+      .where('voidedAt', 'is', null)
+      .where('id', '!=', op.entityId)
+      .executeTakeFirst();
+    if (standing !== undefined) {
+      throw refuse('openingKasbonExists', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'userId', issue: 'already owes a kasbon from before Bolusi' },
+      });
+    }
+  }
   if (payload.installment > payload.amount) {
     throw refuse('installmentAboveAmount', {
       code: 'VALIDATION_FAILED',
@@ -451,18 +489,15 @@ export const advanceVoidedRule: Rule = async (op, { db }) => {
       details: { entityType: PAY_ADVANCE_ENTITY, entityId: op.entityId },
     });
   }
-  if (advance.voidedAt !== null) {
-    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
-  }
   requireOther(op, advance.userId);
   // Only while nothing has come back off it: then the balance still holds all of it.
   const { balance } = await advanceBalance(db, scopeOf(op), advance.userId);
-  if (balance < Number(advance.amount)) {
-    throw refuse('advanceSettled', {
-      details: { entityType: PAY_ADVANCE_ENTITY, entityId: op.entityId },
-    });
-  }
-  await requireDrawerOpen(db, op, advance.account, Number(advance.createdAt), PAY_ADVANCE_ENTITY);
+  requireCancel(op, PAY_ADVANCE_ENTITY, 'advance', {
+    voidedAt: advance.voidedAt === null ? null : Number(advance.voidedAt),
+    drawerSettled: await drawerSettledAfter(db, op, advance.account, Number(advance.createdAt)),
+    amount: Number(advance.amount),
+    balance,
+  });
   await requireMoney(db, op, { kind: 'kasbon_granted', voided: true });
 };
 
@@ -480,26 +515,22 @@ export const repaymentVoidedRule: Rule = async (op, { db }) => {
       details: { entityType: PAY_REPAYMENT_ENTITY, entityId: op.entityId },
     });
   }
-  if (repayment.voidedAt !== null) {
-    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
-  }
   requireOther(op, repayment.userId);
-  if (repayment.via === SALARY_REPAYMENT) {
+  const voidedAt = repayment.voidedAt === null ? null : Number(repayment.voidedAt);
+  if (repayment.via === SALARY_REPAYMENT && voidedAt === null) {
     // An installment goes only with its payout, cancelled first in the same command.
     const payout = await db
       .selectFrom('payPayouts')
       .select(['voidedAt'])
       .where('id', '=', repayment.payoutId ?? '')
       .executeTakeFirst();
-    if (payout?.voidedAt === null || payout === undefined) {
-      throw refuse('repaymentNotAsPayout', {
-        code: 'INVALID_TRANSITION',
-        details: { entityType: PAY_REPAYMENT_ENTITY, entityId: op.entityId },
-      });
-    }
-    return;
+    if (payout !== undefined && payout.voidedAt !== null) return;
   }
-  await requireDrawerOpen(db, op, repayment.via, Number(repayment.createdAt), PAY_REPAYMENT_ENTITY);
+  requireCancel(op, PAY_REPAYMENT_ENTITY, 'repayment', {
+    voidedAt,
+    drawerSettled: await drawerSettledAfter(db, op, repayment.via, Number(repayment.createdAt)),
+    via: repayment.via,
+  });
   await requireMoney(db, op, { kind: 'kasbon_settled', voided: true });
 };
 
@@ -537,6 +568,41 @@ export async function currentSalary(db: Db, op: SignedOperation, userId: string)
   // A payout made offline before a pay cut reached the store stands at the salary it was paid on;
   // one stamped before a raise it was already paid at (a slow phone clock) stands at the raise.
   return Math.max(await salaryOf(op.timestamp), await salaryOf(null));
+}
+
+/**
+ * Whether the paying device had not heard of something another device of the store recorded
+ * before it paid: a refund, a cancelled payment, a handover taken back or a part's price, each of
+ * which moves commission. The payout form pays what that device read as owed, and the cash is
+ * handed over, so the payout stands; what it paid beyond what is owed now comes off the next one,
+ * which the form takes back by itself. A device that had heard of everything pays the server's
+ * own figure. On the device itself (no sync time) its own figure is the server's.
+ */
+async function heardLess(
+  db: Kysely<PayDatabase>,
+  op: SignedOperation,
+  deviceSyncedAt: number | null,
+): Promise<boolean> {
+  if (deviceSyncedAt === null) return false;
+  const row = await (db as unknown as Kysely<ArrivalDatabase>)
+    .selectFrom('operations')
+    .select('id')
+    .where('storeId', '=', op.storeId ?? '')
+    .where('deviceId', '!=', op.deviceId)
+    .where('receivedAt', '>', Math.min(deviceSyncedAt, op.timestamp))
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+/** The server's op log, as far as `heardLess` reads it. */
+interface ArrivalDatabase {
+  readonly operations: {
+    readonly id: string;
+    readonly storeId: string | null;
+    readonly deviceId: string;
+    readonly receivedAt: string | number | bigint;
+  };
 }
 
 export const paidRule: Rule = async (op, ctx) => {
@@ -603,7 +669,10 @@ export const paidRule: Rule = async (op, ctx) => {
     payload.userId,
     op.timestamp,
   );
-  if (payload.commission > Math.max(owed, 0) || payload.commission < Math.min(owed, 0)) {
+  if (
+    (payload.commission > Math.max(owed, 0) || payload.commission < Math.min(owed, 0)) &&
+    !(await heardLess(db, op, ctx.deviceSyncedAt ?? null))
+  ) {
     throw refuse('commissionAboveOwed', {
       code: 'VALIDATION_FAILED',
       details: {
@@ -692,11 +761,21 @@ export const payoutVoidedRule: Rule = async (op, { db }) => {
       details: { entityType: PAY_PAYOUT_ENTITY, entityId: op.entityId },
     });
   }
-  if (payout.voidedAt !== null) {
-    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
-  }
   requireOther(op, payout.userId);
-  await requireDrawerOpen(db, op, payout.account, Number(payout.createdAt), PAY_PAYOUT_ENTITY);
+  const newer = await db
+    .selectFrom('payPayouts')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('userId', '=', payout.userId)
+    .where('voidedAt', 'is', null)
+    .where('createdAt', '>', payout.createdAt)
+    .executeTakeFirst();
+  requireCancel(op, PAY_PAYOUT_ENTITY, 'payout', {
+    voidedAt: payout.voidedAt === null ? null : Number(payout.voidedAt),
+    drawerSettled: await drawerSettledAfter(db, op, payout.account, Number(payout.createdAt)),
+    newerStanding: newer !== undefined,
+  });
 };
 
 // ── commission by hand ───────────────────────────────────────────────────────────────────────
@@ -710,6 +789,60 @@ export const commissionAdjustedRule: Rule = async (op, ctx) => {
     throw refuse('zeroAdjustment', {
       code: 'VALIDATION_FAILED',
       details: { field: 'amount', issue: 'not zero' },
+    });
+  }
+};
+
+// ── leave ──────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Leave for someone who works at this store, recorded by someone else: a Manajer does not excuse
+ * their own missing day. Its kind, days and note are the payload's own (operations.ts).
+ */
+export const leaveRecordedRule: Rule = async (op, ctx) => {
+  const { userId } = payloadOf<{ userId: string }>(op);
+  const taken = await ctx.db
+    .selectFrom('payLeaves')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) {
+    throw refuse('alreadyRecorded', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'id', issue: 'already exists' },
+    });
+  }
+  if (userId === op.userId) {
+    throw refuse('ownLeave', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'userId', issue: 'their own leave' },
+    });
+  }
+  await requireStaff(ctx, userId);
+};
+
+/** Leave of this store, still standing, taken away by someone other than whose it is. */
+export const leaveVoidedRule: Rule = async (op, { db }) => {
+  const leave = await db
+    .selectFrom('payLeaves')
+    .select(['userId', 'voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (leave === undefined) {
+    throw refuse('leaveNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PAY_LEAVE_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (leave.voidedAt !== null) {
+    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+  }
+  if (leave.userId === op.userId) {
+    throw refuse('ownLeave', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'userId', issue: 'their own leave' },
     });
   }
 };

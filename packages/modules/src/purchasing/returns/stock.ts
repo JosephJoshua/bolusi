@@ -5,7 +5,7 @@
 // movement for the same record and part.
 import type { Kysely } from 'kysely';
 
-import { costOfPieces, shareOf } from '../../inventory/cost.js';
+import { costOfPieces, sliceOf } from '../../inventory/cost.js';
 import type {
   StockSourceCheck,
   StockSourceTarget,
@@ -17,6 +17,7 @@ import { costedItems } from '../../inventory/use-costs.js';
 import type { ReturnOutcome } from '../constants.js';
 import { PURCHASING_REFUSALS } from '../rules.js';
 import type { PurchasingDatabase } from '../schema.js';
+import { requireMaySendReturn } from './rules.js';
 import { loadReturnState } from './state.js';
 
 const { refuse } = PURCHASING_REFUSALS;
@@ -37,6 +38,8 @@ function placeOf(check: StockSourceCheck): string {
 export const supplierReturnSink: StockSourceTarget = {
   async check(input) {
     const { op, sourceId, itemId, qty } = input;
+    // Stock's own op declares only that its author reads stock: who may send is decided here.
+    await requireMaySendReturn(op, input.holdsPermission);
     const db = input.db as Kysely<PurchasingDatabase>;
     const head = await db
       .selectFrom('purchasingReturns as r')
@@ -99,9 +102,21 @@ function settlementSource(outcome: Exclude<ReturnOutcome, 'credited'>): StockSou
   };
 }
 
+/** One settlement of a return, for the order settlements take a return's pieces in. */
+export interface SettlementTurn {
+  readonly id: string;
+  readonly at: number | string;
+}
+
+/** Whether settlement `a` took its pieces before `b`: by when it was made, then by id. */
+export function settledBefore(a: SettlementTurn, b: SettlementTurn): boolean {
+  return Number(a.at) < Number(b.at) || (Number(a.at) === Number(b.at) && a.id < b.id);
+}
+
 /**
- * What `qty` pieces of a part settled on a return come back worth: their share of what that part's
- * pieces left on the return at. The return holds them at that cost while they are away (Neraca), so
+ * What `qty` pieces of a part settled on a return come back worth: their slice of what that part's
+ * pieces left on the return at, after the pieces settlements before it took (`sliceOf`), so the
+ * settlements and what is still out (Neraca) add up to it to the rupiah. The return holds them at that cost while they are away (Neraca), so
  * coming back at the average of the day they return would move the stock's worth with nothing
  * booked against it. Null while they left with no cost.
  */
@@ -110,7 +125,7 @@ async function leftAt(input: SystemCostInput): Promise<SystemCost | null> {
   const db = input.db as Kysely<PurchasingDatabase & InventoryDatabase>;
   const settlement = await db
     .selectFrom('purchasingReturnSettlements')
-    .select('returnId')
+    .select(['id', 'returnId', 'at'])
     .where('id', '=', sourceId)
     .where('tenantId', '=', tenantId)
     .where('storeId', '=', storeId)
@@ -139,7 +154,18 @@ async function leftAt(input: SystemCostInput): Promise<SystemCost | null> {
   }
   const qty = Math.abs(back.qty);
   if (pieces <= 0 || qty <= 0) return null;
-  return costOfPieces(shareOf(worth, Math.min(qty, pieces), pieces), qty);
+  const settled = await db
+    .selectFrom('purchasingReturnSettlementLines as l')
+    .innerJoin('purchasingReturnSettlements as s', 's.id', 'l.settlementId')
+    .select(['s.id', 's.at', 'l.qty'])
+    .where('s.tenantId', '=', tenantId)
+    .where('s.returnId', '=', settlement.returnId)
+    .where('l.itemId', '=', itemId)
+    .execute();
+  const taken = settled
+    .filter((row) => settledBefore(row, settlement))
+    .reduce((sum, row) => sum + Number(row.qty), 0);
+  return costOfPieces(sliceOf(worth, pieces, taken, qty), qty);
 }
 
 export const returnReplacementSource = settlementSource('replaced');

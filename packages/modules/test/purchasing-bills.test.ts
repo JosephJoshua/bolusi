@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
-import type { SignedOperation } from '@bolusi/schemas';
+import { storeTime, type SignedOperation } from '@bolusi/schemas';
 
 import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
@@ -16,9 +16,11 @@ import {
   type BillRow,
 } from '../src/purchasing/bills/queries.js';
 import {
+  EMPTY_BILL,
   billCheckKey,
   billDraftFromOrder,
   billDraftOf,
+  billedOnOf,
 } from '../src/purchasing/bills/bill-form.js';
 import { landedCosts } from '../src/purchasing/bills/landed.js';
 import type { OrderDetailRow, ReceiptCostRow } from '../src/purchasing/queries.js';
@@ -552,6 +554,26 @@ describe('what a part cost, by its bills', () => {
     );
   });
 
+  test('a discount larger than the ongkir lowers each part by its share of the value', () => {
+    expect(
+      landedCosts([
+        {
+          charges: 10_000,
+          discount: 50_000,
+          lines: [
+            { itemId: 'lcd', qty: 3, unitPrice: 100_000 },
+            { itemId: 'battery', qty: 2, unitPrice: 50_000 },
+          ],
+        },
+      ]),
+    ).toEqual(
+      new Map([
+        ['lcd', 90_000],
+        ['battery', 45_000],
+      ]),
+    );
+  });
+
   test('two bills for one part count by how many each billed, rounded half up', () => {
     expect(
       landedCosts([
@@ -693,6 +715,44 @@ describe('the bill prices what arrived', () => {
     expect(await receipts(h, otherId)).toEqual([['LCD Redmi Note 10', 1, 110_000]]);
   });
 
+  test('a discount on the nota comes off what is owed and off what each part cost, by value', async () => {
+    const h = await harness(7336);
+    const { supplierId, lcd, battery, orderId } = await partlyArrived(h);
+    const details = { supplierId, orderId, billedOn: BILLED_ON };
+    // Rp 400.000 of parts, Rp 10.000 ongkir, Rp 50.000 off: Rp 40.000 comes off the parts in all.
+    const { billId } = (await h.purchasing(
+      'recordBill',
+      { ...details, charges: 10_000, discount: 50_000, lines: lines(lcd, battery) },
+      h.ownerId,
+    )) as { billId: string };
+    expect(await bill(h, billId)).toMatchObject({
+      charges: 10_000,
+      discount: 50_000,
+      total: 360_000,
+      balance: 360_000,
+    });
+    expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 90_000]]);
+
+    // Corrected to no discount, the parts cost the nota's price and their ongkir again.
+    await h.purchasing(
+      'editBill',
+      { billId, ...details, charges: 10_000, discount: 0, lines: lines(lcd, battery) },
+      h.ownerId,
+    );
+    expect(await bill(h, billId)).toMatchObject({ charges: 10_000, discount: 0, total: 410_000 });
+    expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 102_500]]);
+
+    // A discount is taken off the parts: more than they come to is refused, ongkir or not.
+    await expectRefused(
+      h.purchasing(
+        'editBill',
+        { billId, ...details, charges: 10_000, discount: 400_001, lines: lines(lcd, battery) },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+  });
+
   test('a bill whose ongkir would lift a part past any stock price is refused', async () => {
     const h = await harness(7334);
     const { supplierId, lcd, orderId } = await partlyArrived(h);
@@ -788,5 +848,24 @@ describe('a bill opened on an order', () => {
 
   test('without costs every price starts empty', () => {
     expect(billDraftFromOrder(order).lines.every((line) => line.price === '')).toBe(true);
+  });
+});
+
+describe('the nota date on the form', () => {
+  const now = storeTime(2026, 12, 17, 8);
+  test('another day is picked on the calendar; until one is, the form has no date', () => {
+    const other = { ...EMPTY_BILL, billedDay: 'other' as const };
+    expect(billedOnOf(other, now)).toBeNull();
+    expect(billedOnOf({ ...other, billedOther: storeTime(2026, 12, 2) }, now)).toBe(
+      storeTime(2026, 12, 2),
+    );
+    expect(billedOnOf(EMPTY_BILL, now)).toBe(storeTime(2026, 12, 17));
+  });
+
+  test('a bill dated before yesterday opens on that day, picked', () => {
+    const row = { billedOn: storeTime(2026, 12, 2) } as BillDetailRow;
+    const draft = billDraftOf({ ...row, dueOn: null, lines: [], charges: 0, discount: 0 }, now);
+    expect(draft.billedDay).toBe('other');
+    expect(draft.billedOther).toBe(storeTime(2026, 12, 2));
   });
 });

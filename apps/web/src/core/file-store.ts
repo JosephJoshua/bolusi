@@ -35,6 +35,8 @@ export function sqliteFileStore(
   options: { readonly now?: () => number; readonly freeSpace?: () => number } = {},
 ): FileStore {
   const now = options.now ?? (() => Date.now());
+  // A deleted photo's pages are zeroed, so no bytes stay behind in free pages after a sign-out.
+  db.exec('PRAGMA secure_delete = ON');
   db.exec(SCHEMA);
 
   const sizeOf = (path: string): number | null => {
@@ -140,10 +142,12 @@ export function sqliteFileStore(
         .filter((path) => folderOf(path) === folder)
         .map((path) => path.slice(prefix.length));
     },
-    removeAll: () =>
+    removeAll() {
       inTransaction(() => {
         db.exec('DELETE FROM chunks; DELETE FROM files;');
-      }),
+      });
+      db.exec('VACUUM');
+    },
     freeSpaceBytes: () => options.freeSpace?.() ?? Number.MAX_SAFE_INTEGER,
   };
 }

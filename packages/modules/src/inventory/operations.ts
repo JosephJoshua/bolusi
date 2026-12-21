@@ -24,6 +24,7 @@ import {
   movedFromRusakApplier,
   movedToRusakApplier,
   minimumSetApplier,
+  rusakCauseChangedApplier,
 } from './applier.js';
 import { MAX_FIELD_VALUE, zCategoryShape, zCategoryShapeV1, zFieldValues } from './categories.js';
 import {
@@ -41,6 +42,8 @@ import {
   MAX_MOVEMENT_QTY,
   MAX_UNIT_COST,
   RETURN_SINK_KINDS,
+  RUSAK_CAUSES,
+  TAKE_BACK_SINK_KINDS,
   PART_USE_KINDS,
   RECORDED_WITH_STOCK_SOURCE_KINDS,
   STOCK_PLACES,
@@ -60,6 +63,7 @@ import {
   stockCountedRule,
   stockReceivedRule,
   stockReturnedRule,
+  stockTakenBackRule,
   receiptReversedRule,
   stockSentRule,
   itemSoldRule,
@@ -68,6 +72,7 @@ import {
   stockMovedRule,
   movedFromRusakRule,
   minimumSetRule,
+  rusakCauseChangedRule,
 } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
 import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
@@ -76,8 +81,10 @@ import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { REQUEST_OPERATIONS } from './transfers/requests.js';
 import { BARCODE_OPERATIONS } from './barcode-assign.js';
 import { ITEM_PACK_OPERATIONS } from './item-pack.js';
+import { consignmentOperations, type ConsignorTarget } from './consignment.js';
 import { TRACKING_OPERATIONS } from './transfers/tracking.js';
 import { SHIPPING_PRICE_OPERATIONS } from './transfers/shipping-price.js';
+import { REORDER_SETTING_OPERATIONS } from './reorder-settings.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
@@ -207,17 +214,38 @@ export const itemPutBackPayloadV1 = itemTakenPayload
  * v2: a damaged part comes back with what was wrong with it, a note or a photo or both (rules.ts
  * `itemPutBackRule`), which Perlu dicek shows the owner (owner decision 2026-12-09).
  */
-export const itemPutBackPayload = itemPutBackPayloadV1
+export const itemPutBackPayloadV2 = itemPutBackPayloadV1
   .extend({
     note: z.string().trim().min(1).max(MAX_NOTE).optional(),
     photo: zMediaRef.optional(),
   })
   .strict();
 
+/** Why parts went into Rusak: the supplier's fault, or the store's. */
+export const zRusakCause = z.enum(RUSAK_CAUSES);
+
+/**
+ * v3: a damaged part also says why it broke (`cause`), and only a damaged one does (owner decision
+ * 2026-12-16): a supplier's fault can be claimed back, the store's own cannot.
+ */
+export const itemPutBackPayload = itemPutBackPayloadV2
+  .extend({ cause: zRusakCause.optional() })
+  .strict()
+  .refine((payload) => (payload.rusak === true) === (payload.cause !== undefined), {
+    message: 'a cause with a damaged part, and only then',
+    path: ['cause'],
+  });
+
 /** Parts moved between the store's stock and Rusak, and why. */
 export const stockMovedPayload = z
   .object({ itemId: zUuidV7, qty: zQty, note: z.string().trim().min(1).max(MAX_NOTE) })
   .strict();
+
+/** v2 of a move into Rusak: also whose fault the damage is. */
+export const stockDamagedPayload = stockMovedPayload.extend({ cause: zRusakCause }).strict();
+
+/** An owner's word on why a move into Rusak (the entity) broke. */
+export const rusakCauseChangedPayload = z.object({ cause: zRusakCause }).strict();
 
 export const zStockSource = z
   .object({ kind: z.enum(STOCK_SOURCE_KINDS), id: zUuidV7, label: z.string().min(1).max(60) })
@@ -261,6 +289,16 @@ export const stockReturnedPayload = z
   })
   .strict();
 
+/** Titip jual pieces their supplier took back, from stock or Rusak, and the visit that took them. */
+export const stockTakenBackPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    place: z.enum(STOCK_PLACES),
+    sink: z.object({ kind: z.enum(TAKE_BACK_SINK_KINDS), id: zUuidV7, label: zSinkLabel }).strict(),
+  })
+  .strict();
+
 /** Pieces sold at the counter, and the sale (its number) that sold them. */
 const zSaleSink = z
   .object({ kind: z.literal(SALE_SINK_KIND), id: zUuidV7, label: zSinkLabel })
@@ -279,7 +317,7 @@ export const itemSoldPayload = z
  * they came back damaged (a cancel's never are).
  */
 /** A warranty swap's pieces, filed under its claim (sales checks it). */
-export const itemWarrantySwappedPayload = z
+export const itemWarrantySwappedPayloadV1 = z
   .object({
     itemId: zUuidV7,
     qty: zQty,
@@ -289,7 +327,12 @@ export const itemWarrantySwappedPayload = z
   })
   .strict();
 
-export const itemSaleReversedPayload = z
+/** v2: why the faulty pieces broke, since they land in Rusak. */
+export const itemWarrantySwappedPayload = itemWarrantySwappedPayloadV1
+  .extend({ cause: zRusakCause })
+  .strict();
+
+export const itemSaleReversedPayloadV1 = z
   .object({
     itemId: zUuidV7,
     qty: zQty,
@@ -297,6 +340,15 @@ export const itemSaleReversedPayload = z
     damaged: z.boolean().optional(),
   })
   .strict();
+
+/** v2: pieces that came back damaged say why they broke, and only those do. */
+export const itemSaleReversedPayload = itemSaleReversedPayloadV1
+  .extend({ cause: zRusakCause.optional() })
+  .strict()
+  .refine((payload) => (payload.damaged === true) === (payload.cause !== undefined), {
+    message: 'a cause with damaged pieces, and only then',
+    path: ['cause'],
+  });
 
 /** A voided delivery's or arrival's parts back out of stock: as they came, filed under it. */
 export const receiptReversedPayload = z
@@ -334,6 +386,7 @@ export function inventoryOperations(
   targets: PartUseTargets,
   sources: StockSourceTargets,
   sinks: StockSinkTargets,
+  consignors: ConsignorTarget,
 ): Readonly<Record<string, OperationDeclaration<InventoryDatabase>>> {
   return {
     [INVENTORY_OP.categoryAdded]: {
@@ -408,10 +461,12 @@ export function inventoryOperations(
     },
     [INVENTORY_OP.itemPutBack]: {
       // v2: a damaged part names what was wrong; v1 could not, so none is taken again.
-      schemaVersion: 2,
+      // v3: and why it broke. v1 and v2 still fold, with no cause, so nothing of theirs is claimed;
+      // none is taken again, so no part goes into Rusak without saying why.
+      schemaVersion: 3,
       payload: itemPutBackPayload,
-      payloadByVersion: { 1: itemPutBackPayloadV1 },
-      minPushVersion: 2,
+      payloadByVersion: { 1: itemPutBackPayloadV1, 2: itemPutBackPayloadV2 },
+      minPushVersion: 3,
       reversal: 'Reversed by taking the part again with inventory.item_taken.',
       apply: itemPutBackApplier,
       rule: itemPutBackRule(targets),
@@ -461,7 +516,10 @@ export function inventoryOperations(
       places: SALE_PLACES,
     },
     [INVENTORY_OP.itemSaleReversed]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
+      payloadByVersion: { 1: itemSaleReversedPayloadV1 },
+      // v1 could bring pieces back damaged without saying why: none is taken again.
+      minPushVersion: 2,
       // Comes back only beside the cancel of the sale it names (core op-units.ts).
       unit: { key: saleOfPiece, role: 'part' },
       payload: itemSaleReversedPayload,
@@ -475,7 +533,10 @@ export function inventoryOperations(
       places: SALE_PLACES,
     },
     [INVENTORY_OP.itemWarrantySwapped]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
+      payloadByVersion: { 1: itemWarrantySwappedPayloadV1 },
+      // v1 put faulty pieces into Rusak without saying why: none is taken again.
+      minPushVersion: 2,
       // Moves only beside the claim it names (core op-units.ts).
       unit: { key: claimOfSwap, role: 'part' },
       payload: itemWarrantySwappedPayload,
@@ -489,8 +550,11 @@ export function inventoryOperations(
       places: SALE_PLACES,
     },
     [INVENTORY_OP.movedToRusak]: {
-      schemaVersion: 1,
-      payload: stockMovedPayload,
+      schemaVersion: 2,
+      payload: stockDamagedPayload,
+      payloadByVersion: { 1: stockMovedPayload },
+      // v1 set parts aside without saying why: none is taken again.
+      minPushVersion: 2,
       reversal: 'Reversed by inventory.rusak_restored, by an owner.',
       apply: movedToRusakApplier,
       rule: stockMovedRule,
@@ -509,16 +573,44 @@ export function inventoryOperations(
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },
+    [INVENTORY_OP.rusakCauseChanged]: {
+      schemaVersion: 1,
+      payload: rusakCauseChangedPayload,
+      // An owner's decision from Perlu dicek, made for any of their stores.
+      anyStore: true,
+      reversal: 'Reversed by another inventory.rusak_cause_changed with the previous cause.',
+      apply: rusakCauseChangedApplier,
+      rule: rusakCauseChangedRule,
+      // Whoever handled the part could call their own damage a supplier's fault: the owners decide.
+      permission: INVENTORY_PERMISSION.restoreRusak,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
     [INVENTORY_OP.stockReturned]: {
       schemaVersion: 1,
       payload: stockReturnedPayload,
       reversal: 'Brought back by inventory.stock_received from the return (refused or replaced).',
       apply: stockReturnedApplier,
       rule: stockReturnedRule(sinks),
-      permission: INVENTORY_PERMISSION.returnParts,
+      // Who may send is the return's to say (purchasing returns/stock.ts): its buyers too.
+      permission: INVENTORY_PERMISSION.read,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },
+    [INVENTORY_OP.stockTakenBack]: {
+      schemaVersion: 1,
+      // Leaves stock only beside the visit it names.
+      unit: { key: saleOfPiece, role: 'part' },
+      payload: stockTakenBackPayload,
+      reversal: 'Brought back by receiving the pieces again as Titip jual.',
+      apply: stockReturnedApplier,
+      rule: stockTakenBackRule(sinks),
+      // Whoever counts a supplier's goods in also hands back what did not sell.
+      permission: INVENTORY_PERMISSION.receive,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    ...consignmentOperations(consignors),
     [INVENTORY_OP.receiptReversed]: {
       schemaVersion: 1,
       // Leaves stock only beside the void of the receipt it names (core op-units.ts).
@@ -541,6 +633,7 @@ export function inventoryOperations(
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MINIMUM_ENTITY,
     },
+    ...REORDER_SETTING_OPERATIONS,
     ...TRANSFER_OPERATIONS,
     ...SHIPPING_PRICE_OPERATIONS,
     ...TRACKING_OPERATIONS,

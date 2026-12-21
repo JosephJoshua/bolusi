@@ -178,6 +178,9 @@ export function ChipRow({
   );
   const onContentSizeChange = useCallback(
     (contentWidth: number) => {
+      // A jump made before the content had this width stopped at the end it had then, whatever
+      // offset was asked for: take that, so the chip asked for is brought into sight again.
+      offset.current = Math.min(offset.current, Math.max(0, content.current - width.current));
       content.current = contentWidth;
       update();
       if (wanted.current !== null) scrollToShow(wanted.current.x, wanted.current.width);

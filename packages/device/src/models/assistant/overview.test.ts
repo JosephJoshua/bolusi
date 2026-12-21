@@ -111,11 +111,11 @@ test("at the Gudang, what the stores owe it opens nothing: it is no bill of the 
   expect(card.openLabel).toBeNull();
 });
 
-test('Laba rugi reads as a result for the month, beside the whole of last month', () => {
+test('Untung rugi reads as a result for the month, beside the whole of last month', () => {
   // Whatever the period, it counts the month: each store's result, signed in words.
   const every = overviewModel(demoOverview('today', null), 'today');
   const profit = every.cards.find((card) => card.id === 'profit')!;
-  expect(profit.figure.title).toBe('Laba rugi bulan ini');
+  expect(profit.figure.title).toBe('Untung rugi');
   expect(profit.figure.totalText).toBe('Laba Rp\u00a05.735.000');
   expect(profit.figure.bars).toBe(false);
   expect(profit.figure.rows.map((row) => [row.label, row.value])).toStrictEqual([
@@ -148,7 +148,7 @@ test('Laba rugi reads as a result for the month, beside the whole of last month'
   expect(lines[2]).toMatchObject({ label: 'Modal sparepart', value: '−Rp\u00a08.920.000' });
 });
 
-test('Laba rugi names the first few unpriced parts and counts the rest, a folded row too', () => {
+test('Untung rugi names the first few unpriced parts and counts the rest, a folded row too', () => {
   const res = demoOverview('month', '01920000-0000-7000-8000-00000000d001');
   const many = {
     ...res,

@@ -17,7 +17,9 @@
     "serviceTakenBack": "Jasa dikembalikan",
     "paketSet": "Paket diatur",
     "openingBonRecorded": "Bon sebelum Bolusi dicatat",
-    "openingBonVoided": "Bon sebelum Bolusi dibatalkan"
+    "openingBonVoided": "Bon sebelum Bolusi dibatalkan",
+    "quoteIssued": "Penawaran dibuat",
+    "quoteCancelled": "Penawaran dibatalkan"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -68,7 +70,13 @@
     "staleCategories": "Daftar kategori harga sudah diubah di perangkat lain. Buka daftar terbaru, lalu ulangi perubahan Anda.",
     "openingBonTwice": "Bon sebelum Bolusi untuk pelanggan ini sudah dicatat.",
     "openingBonNotFound": "Bon sebelum Bolusi ini tidak ditemukan atau sudah dibatalkan.",
-    "openingBonPaid": "Bon ini sudah dibayar sebagian, jadi tidak dapat dibatalkan."
+    "openingBonPaid": "Bon ini sudah dibayar sebagian, jadi tidak dapat dibatalkan.",
+    "quoteWrittenTwice": "Penawaran ini sudah disimpan.",
+    "quoteNumberNotThisDevice": "Nomor penawaran bukan dari perangkat ini.",
+    "quoteNumberUsed": "Nomor penawaran sudah digunakan.",
+    "quoteNotFound": "Penawaran ini bukan untuk pelanggan ini di toko ini.",
+    "quoteCancelled": "Penawaran ini sudah dibatalkan.",
+    "wrongValidUntil": "Penawaran berlaku 1 sampai 90 hari."
   },
   "category": {
     "umum": "Umum"
@@ -164,6 +172,7 @@
     "inCart": "{count} di keranjang",
     "add": "Tambah {name}",
     "cartEmpty": "Keranjang kosong",
+    "cartEmptyHint": "Cari atau pindai barang, lalu tekan Tambah atau salah satu pilihannya.",
     "cartSummary": "{pieces} barang",
     "toPay": "Bayar",
     "full": "Satu penjualan paling banyak {max} jenis barang.",
@@ -193,11 +202,12 @@
     "total": "Total",
     "payment": "Dibayar dengan",
     "noPrice": "Belum ada harga {category}. Minta pemilik mengisinya di Barang.",
+    "noPriceOwn": "Belum ada harga {category}. Isi harganya di Barang.",
     "qtyTimes": "{qty} × {price}",
     "qtyLocked": "Jumlah {qty}",
     "lockedPaid": "Isi keranjang tidak dapat diubah setelah dibayar.",
     "lockedDiscount": "Isi keranjang tidak dapat diubah selama diskon menunggu persetujuan.",
-    "overStock": "Stok tercatat {stock}. Penjualan tetap dapat disimpan dan stok minus akan dicek pemilik.",
+    "overStock": "Stok tercatat {stock}. Penjualan tetap dapat disimpan dan stok di bawah 0 akan dicek pemilik.",
     "save": "Simpan penjualan",
     "clear": "Kosongkan",
     "qtyOf": "Jumlah {name}"
@@ -267,7 +277,7 @@
   },
   "customerList": {
     "title": "Pelanggan",
-    "search": "Cari nama atau no. HP",
+    "search": "Cari nama atau nomor HP",
     "searchShort": "Nama atau no. HP",
     "empty": "Belum ada pelanggan",
     "showAll": "Semua",
@@ -284,7 +294,10 @@
       "purchases": "Pembelian",
       "lastAt": "Terakhir datang",
       "owed": "Belum lunas",
-      "deposit": "Titipan"
+      "deposit": "Titipan",
+      "followUp": "Alasan",
+      "repair": "Servisan",
+      "pickedUp": "Diserahkan"
     },
     "since": "Sejak {date}",
     "category": "Kategori harga",
@@ -337,7 +350,10 @@
     "sendBill": "Kirim tagihan",
     "showDeposit": "Ada titipan",
     "noneDeposit": "Tidak ada pelanggan dengan titipan.",
-    "depositShort": "Titipan {amount}"
+    "depositShort": "Titipan {amount}",
+    "showFollowUp": "Perlu dihubungi",
+    "noneFollowUp": "Tidak ada pelanggan yang perlu dihubungi hari ini.",
+    "pickedUp": "Diserahkan {date}"
   },
   "receipt": {
     "bon": "Bon",
@@ -441,7 +457,7 @@
     "summary": "{count} penjualan · {amount}",
     "openSale": "Buka penjualan",
     "actions": "Lainnya",
-    "foundOn": "Penjualan {number} dari tanggal {date}."
+    "foundOn": "Penjualan {number} dari {date}."
   },
   "discount": {
     "open": "Beri diskon",
@@ -464,7 +480,8 @@
     "cancelTitle": "Penjualan {total} dibatalkan",
     "cancelTitleOf": "Penjualan {number} dibatalkan",
     "pendingRow": "Diskon, menunggu persetujuan",
-    "ifApproved": "{amount} jika disetujui"
+    "ifApproved": "{amount} jika disetujui",
+    "quoted": "Diskon dari penawaran."
   },
   "cancel": {
     "title": "Batalkan penjualan",
@@ -663,7 +680,8 @@
     "when": "Dibayar {time}",
     "by": "oleh {name}",
     "noGoods": "Barangnya tidak tercatat. Masukkan lagi barang yang dibeli.",
-    "banner": "{count} keranjang sudah dibayar, belum disimpan"
+    "banner": "{count} keranjang sudah dibayar, belum disimpan",
+    "save": "Simpan sekarang"
   },
   "bill": {
     "greeting": "Halo {name}, berikut tagihan Anda:",
@@ -728,5 +746,78 @@
     "saleNamed": "Penjualan {number} · {name} · {amount}",
     "deposit": "Titipan pelanggan",
     "depositNamed": "Titipan {name}"
+  },
+  "quote": {
+    "save": "Simpan penawaran",
+    "validFor": "Harga berlaku",
+    "days": "{count} hari",
+    "validUntil": "Berlaku sampai {date}",
+    "note": "Catatan untuk pelanggan",
+    "notePlaceholder": "Contoh: ongkir dihitung terpisah",
+    "needsCustomer": "Pilih pelanggan dulu untuk menyimpan penawaran.",
+    "saved": "Penawaran tersimpan",
+    "savedSummary": "{number} · {amount}",
+    "savedFor": "Untuk {name}, berlaku sampai {date}.",
+    "print": "Cetak",
+    "printed": "Penawaran dicetak.",
+    "printFailed": "Penawaran tidak tercetak. Coba lagi.",
+    "send": "Kirim ke WA",
+    "new": "Penjualan baru",
+    "holdsUntil": "Harga penawaran berlaku sampai {date}.",
+    "lapsed": "Penawaran sudah lewat tanggalnya. Harga kembali ke harga biasa.",
+    "withdrawn": "Penawaran sudah dibatalkan. Harga kembali ke harga biasa.",
+    "soldAlready": "Penawaran sudah terjual. Harga kembali ke harga biasa.",
+    "detach": "Gunakan harga biasa",
+    "sell": "Jadikan penjualan",
+    "cantTake": "Selesaikan pembayaran yang berjalan dulu, lalu buka penawaran ini lagi.",
+    "cancel": "Batalkan penawaran",
+    "cancelHint": "Tulis alasannya dulu.",
+    "cancelReason": "Alasan",
+    "cancelledToast": "Penawaran {number} dibatalkan.",
+    "cancelledBy": "Dibatalkan {name}",
+    "writtenBy": "Dibuat {name}, {date}",
+    "written": "Dibuat {date}",
+    "soldAs": "Terjual sebagai {number}",
+    "items": "Barang",
+    "status": {
+      "open": "Menunggu",
+      "agreed": "Disetujui",
+      "sold": "Terjual",
+      "expired": "Lewat",
+      "cancelled": "Dibatalkan"
+    },
+    "paperTitle": "PENAWARAN HARGA",
+    "paperValid": "Berlaku sampai",
+    "jobName": "Penawaran {number}",
+    "messageTitle": "Penawaran {number} dari {store}",
+    "summary": "{amount} · berlaku sampai {date}",
+    "copied": "Penawaran disalin. Tempel di WhatsApp pelanggan.",
+    "cancelWhat": "Harga penawaran ini tidak berlaku lagi.",
+    "noteLabel": "Catatan"
+  },
+  "quotes": {
+    "title": "Pesanan",
+    "search": "Cari penawaran",
+    "filter": {
+      "active": "Berjalan",
+      "sold": "Terjual",
+      "all": "Semua"
+    },
+    "none": "Belum ada penawaran.",
+    "noneHint": "Di Jual, pilih pelanggan dan barangnya, lalu tekan Simpan penawaran.",
+    "noMatches": "Tidak ada penawaran yang cocok.",
+    "col": {
+      "number": "No. penawaran",
+      "customer": "Pelanggan",
+      "pieces": "Jumlah",
+      "validUntil": "Berlaku sampai",
+      "status": "Status",
+      "total": "Total"
+    },
+    "noneIn": {
+      "active": "Tidak ada penawaran yang menunggu.",
+      "sold": "Belum ada penawaran yang terjual.",
+      "all": "Belum ada penawaran."
+    }
   }
 }

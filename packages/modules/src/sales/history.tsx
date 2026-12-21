@@ -1,6 +1,6 @@
 // Riwayat penjualan, shared by the phone and the PC: the store's sales one store day at a time,
 // newest first, searched by number, customer, item, seller or amount, and downloaded as a sheet.
-import { formatDate, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import { formatDay, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { dayStart } from '../money/kas.js';
@@ -14,6 +14,7 @@ import type { DaySaleRow } from './queries.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
 import { useSalesQuery } from './runtime.js';
 import { salesSheet } from './sheets.js';
+import { paperDate } from '../screen-kit/paper-dates.js';
 
 export interface DaySales {
   readonly rows: readonly DaySaleRow[];
@@ -94,7 +95,7 @@ export function useSalesDay(
   return {
     day,
     isToday,
-    dayLabel: isToday ? tsales('sales.history.today') : formatDate(day),
+    dayLabel: isToday ? tsales('sales.history.today') : formatDay(day, today),
     previous: () => goTo(shiftDay(day, -1)),
     next: isToday ? null : () => goTo(shiftDay(day, 1)),
     toToday: () => onDay(null),
@@ -116,7 +117,7 @@ export function useSalesDay(
     emptyTitle: tsales(isToday ? 'sales.history.noneToday' : 'sales.history.noneDay'),
     download: (rows) =>
       query.status === 'ready'
-        ? listDownload(salesSheet(`${tsales('sales.history.title')} · ${formatDate(day)}`), () =>
+        ? listDownload(salesSheet(`${tsales('sales.history.title')} · ${paperDate(day)}`), () =>
             Promise.resolve(rows()),
           )
         : null,

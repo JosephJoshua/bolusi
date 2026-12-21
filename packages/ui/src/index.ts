@@ -121,6 +121,7 @@ export type { IconName, IconProps } from './components/Icon.js';
 export type { ListRowProps } from './components/ListRow.js';
 export type { LoadingStateProps } from './components/LoadingState.js';
 export type { PhotoSlotProps } from './components/PhotoSlot.js';
+export type { IconChoiceOption, IconChoiceProps } from './components/IconChoice.js';
 export type { PhotoStripItem, PhotoStripProps } from './components/PhotoStrip.js';
 export type {
   PhotoShareResult,
@@ -146,6 +147,7 @@ export type {
   SyncStatusChipProps,
 } from './components/SyncStatusChip.js';
 export type { ChatComposerProps } from './components/ChatComposer.js';
+export type { VoicePanelProps } from './components/VoicePanel.js';
 export type { TextButtonProps } from './components/TextButton.js';
 export type { BulkBarProps } from './components/BulkBar.js';
 export type { TextInputProps } from './components/TextInput.js';

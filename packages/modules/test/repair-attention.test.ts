@@ -112,10 +112,10 @@ describe('attentionTime', () => {
   test('names today and yesterday, then the date without its year, then with it', () => {
     expect(attentionTime(storeTime(2026, 11, 28, 9, 5), now)).toBe('Hari ini 09.05');
     expect(attentionTime(storeTime(2026, 11, 27, 20, 31), now)).toBe('Kemarin 20.31');
-    expect(attentionTime(storeTime(2026, 11, 18, 0, 30), now)).toBe('18/11 00.\u206030');
+    expect(attentionTime(storeTime(2026, 11, 18, 0, 30), now)).toBe('18 Nov 00.\u206030');
     // Another year's date keeps its year, joined to its time as the shorter form is.
     expect(attentionTime(storeTime(2025, 12, 31, 23, 0), now).replace(/\u2060/g, '')).toBe(
-      '31/12/2025\u00A023.00',
+      '31 Des 2025\u00A023.00',
     );
   });
 });

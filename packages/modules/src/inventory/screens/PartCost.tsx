@@ -4,7 +4,7 @@
  * part, so on a store device holding no costs the part still opens and only this section says it
  * needs internet. Never "Rp 0" for a price nobody has typed.
  */
-import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { border, color, numeric, space, type, Text, TextButton } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -71,7 +71,9 @@ function CostBody({
 }): React.JSX.Element {
   return (
     <View>
-      <Text style={styles.label}>{ti('inventory.cost.average')}</Text>
+      <Text style={styles.label}>
+        {ti(cost.consignment === null ? 'inventory.cost.average' : 'inventory.cost.payout')}
+      </Text>
       <Text
         style={cost.average === null ? styles.none : styles.average}
         testID={`${testID}.cost.average`}
@@ -80,6 +82,11 @@ function CostBody({
           ? ti('inventory.cost.noAverage')
           : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
       </Text>
+      {cost.consignment === null ? null : (
+        <Text style={styles.since} testID={`${testID}.cost.payoutSince`}>
+          {ti('inventory.cost.payoutSince', { date: formatDayInText(cost.consignment.since) })}
+        </Text>
+      )}
       {cost.unpriced === 0 ? null : (
         <Text style={styles.unpriced} testID={`${testID}.cost.unpriced`}>
           {ti('inventory.cost.unpriced', { count: cost.unpriced })}
@@ -102,7 +109,7 @@ function CostBody({
                         label: keepCodeWhole(receipt.label),
                       })}
                 </Text>
-                <Text style={styles.meta}>{formatDate(receipt.at)}</Text>
+                <Text style={styles.meta}>{formatDay(receipt.at)}</Text>
               </View>
               <Text style={receipt.unitCost === null ? styles.missing : styles.price}>
                 {receipt.unitCost === null
@@ -126,6 +133,7 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
   },
   none: { ...type.body, color: color.textMuted, marginTop: space.xs },
+  since: { ...type.caption, color: color.textMuted, marginTop: space.xs },
   unpriced: { ...type.bodySm, color: color.warning, marginTop: space.sm },
   receipts: { marginTop: space.md },
   row: {

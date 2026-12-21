@@ -21,6 +21,8 @@ export const AUTH_PIN_CHANGED = 'auth.pin_changed';
 export const AUTH_DEVICE_CHANGES_TRANSFERRED = 'auth.device_changes_transferred';
 export const AUTH_PIN_RESET = 'auth.pin_reset';
 export const AUTH_PIN_LOCKOUT_CLEARED = 'auth.pin_lockout_cleared';
+export const AUTH_PIN_LOCKED_OUT = 'auth.pin_locked_out';
+export const AUTH_SESSION_ENDED = 'auth.session_ended';
 export const PLATFORM_CONFLICT_DETECTED = 'platform.conflict_detected';
 export const PLATFORM_CONFLICT_ACKNOWLEDGED = 'platform.conflict_acknowledged';
 
@@ -65,6 +67,12 @@ export interface ScopeLookup {
   workedAt(userId: string, storeId: string, at: number): Promise<boolean>;
   /** May the actor reset or unlock the target's PIN as far as owner powers go (auth/permissions). */
   mayManageOwnerPin(actorUserId: string, targetUserId: string): Promise<boolean>;
+  /**
+   * The device a sign-in session was opened on, while that device is still enrolled; null for a
+   * session the server has not seen, or one opened on a device since revoked (a re-enrolled phone
+   * ends it under its new registration).
+   */
+  sessionDevice(sessionId: string): Promise<string | null>;
 }
 
 /**
@@ -149,6 +157,17 @@ export function createScopeLookup(db: TenantDb, tenantId: string): ScopeLookup {
       once(`ownerPin:${actorUserId}:${targetUserId}`, () =>
         mayManageOwnerPin(db, tenantId, actorUserId, targetUserId),
       ),
+    // Not memoized: a session opened earlier in the same batch is folded before its end arrives.
+    sessionDevice: async (sessionId) =>
+      (
+        await db
+          .selectFrom('authSessions as s')
+          .innerJoin('devices as d', 'd.id', 's.deviceId')
+          .select('s.deviceId')
+          .where('s.id', '=', sessionId)
+          .where('d.status', '!=', 'revoked')
+          .executeTakeFirst()
+      )?.deviceId ?? null,
   };
 }
 
@@ -343,6 +362,25 @@ export async function checkScope(
           reason: `${op.type} on an owner requires the actor to be the main owner`,
           tamper: false,
         };
+      }
+      return null;
+    }
+
+    case AUTH_PIN_LOCKED_OUT:
+      // The tenth wrong PIN is recorded as the person whose PIN it was (api/02-auth §6.3): nobody
+      // records a lockout in a colleague's name.
+      if (op.userId !== op.entityId) {
+        return { reason: 'auth.pin_locked_out must be signed as the locked-out user' };
+      }
+      return null;
+
+    case AUTH_SESSION_ENDED: {
+      // A sign-in ends on the device it was opened on: no other device closes it, so the record of
+      // who was signed in where cannot be rewritten from elsewhere. One the server has not seen yet
+      // (it arrives later), or one of a revoked phone that came back re-enrolled, folds as ever.
+      const openedOn = await lookup.sessionDevice(op.entityId);
+      if (openedOn !== null && openedOn !== op.deviceId) {
+        return { reason: 'auth.session_ended may only end a session opened on the same device' };
       }
       return null;
     }

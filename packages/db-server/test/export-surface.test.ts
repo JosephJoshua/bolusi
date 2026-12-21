@@ -95,6 +95,10 @@ const EXPECTED_EXPORTS = [
   'createPhoneCatalogWriterOn',
   'readPhoneModelPhotoFrom',
   'readPhoneModelsFrom',
+  // Migration 0135: the server's wrong-guess counters. A factory of fixed statements on a pool of
+  // its own over one global table of hashed keys and counts; it hands back no handle.
+  'createGuessWindowStore',
+  'guessWindowStoreOn',
   // The server's boot check that it connects as a row-security-bound role. Returns nothing.
   'assertRowSecurityRole',
 ].sort();
