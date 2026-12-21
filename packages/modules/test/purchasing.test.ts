@@ -768,6 +768,14 @@ describe('a Kasir counting a delivery in', () => {
     expect((await overdue(next)).listed).toBeNull();
     h.advance(day);
     expect((await overdue(next)).listed).toBe(6);
+    // It leads the list over a newer order still on time.
+    const { orderId: newer } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: battery, qty: 1 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    const listed = (await h.purchasingQuery('listOrders', { now: h.now() }, h.cashierId)).rows;
+    expect((listed as OrderRow[]).map((row) => row.id)).toEqual([next, newer, orderId]);
   });
 
   test('a technician, who does not receive, can neither see nor receive an order', async () => {

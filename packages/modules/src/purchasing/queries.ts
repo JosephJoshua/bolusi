@@ -465,7 +465,7 @@ export const listOrdersInput = z
 export type ListOrdersInput = z.input<typeof listOrdersInput>;
 
 /**
- * This store's orders, newest first. Open ones are drafts and orders with parts still to come; an
+ * This store's orders, overdue ones first, then newest first. Open ones are drafts and orders with parts still to come; an
  * order that received more than it asked for is done (the owner sees it flagged on the order).
  */
 export async function listOrdersHandler(
@@ -492,7 +492,12 @@ export async function listOrdersHandler(
       input.now,
     )
   ).filter((order) => orderKept(order, input, qctx.hasPermission(PURCHASING_PERMISSION.buy)));
-  return tablePage(orders, input, ORDER_TABLE, await shopSynonyms(qctx));
+  return tablePage(overdueFirst(orders), input, ORDER_TABLE, await shopSynonyms(qctx));
+}
+
+/** Overdue orders lead, the longest waited for first: they are the ones to chase. */
+export function overdueFirst(orders: readonly OrderRow[]): readonly OrderRow[] {
+  return [...orders].sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0));
 }
 
 /**

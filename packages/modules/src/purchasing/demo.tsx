@@ -36,6 +36,7 @@ import {
   listOrdersInput,
   ORDER_TABLE,
   orderKept,
+  overdueFirst,
   orderStage,
   stillToCome,
   supplierMatches,
@@ -742,7 +743,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           orderKept(o, parsed, actor().permissions.includes(PURCHASING_PERMISSION.buy)),
         )
         .sort((a, b) => b.createdAt - a.createdAt);
-      return Promise.resolve(tablePage(rows, parsed, ORDER_TABLE, demoSynonyms()));
+      return Promise.resolve(tablePage(overdueFirst(rows), parsed, ORDER_TABLE, demoSynonyms()));
     },
     listBills: (input) => {
       const filter = input['filter'] ?? 'open';
