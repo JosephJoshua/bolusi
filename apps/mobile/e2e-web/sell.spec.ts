@@ -110,7 +110,8 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   await expect(page.getByTestId('sales.history.sale.print').first()).toBeVisible();
   await expect(page.getByTestId('sales.history.sale.send').first()).toBeEnabled();
   await tap(page, 'sales.history.sale.back');
-  // A past day: nothing sold in the demo, and no later day to go to from today.
+  // The search cleared, the days step again: nothing sold in the demo, and no later day to go to from today.
+  await fill(page, 'sales.history.search', '');
   await tap(page, 'sales.history.previous');
   await expect(page.getByTestId('sales.history.empty').first()).toContainText(
     'Tidak ada penjualan',
