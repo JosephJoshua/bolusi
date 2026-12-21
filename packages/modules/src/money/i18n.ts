@@ -63,6 +63,7 @@ export const MONEY_KEYS = [
   'money.positions.deposits',
   'money.positions.depositsHeld',
   'money.positions.depositsHint',
+  'money.positions.depositUses',
   'money.drawers.title',
   'money.drawers.add',
   'money.drawers.addTitle',

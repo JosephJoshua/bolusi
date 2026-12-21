@@ -1581,6 +1581,7 @@ export function HandoverDialog({
     | 'cancelFee'
     | 'reduced'
     | 'downPayment'
+    | 'customerId'
     | 'refunds'
     | 'claimOfTicketId'
     | 'ticketNumber'
@@ -1835,6 +1836,7 @@ export function HandoverDialog({
               <PaymentLines
                 lines={payment.lines}
                 entry={payment.entry}
+                deposit={payment.deposit}
                 accounts={accounts}
                 onChange={payment.setLines}
                 newKey={payment.newKey}
@@ -1915,6 +1917,7 @@ export function HandoverDialog({
 export function DownPaymentDialog({
   ticketId,
   stale,
+  customerId,
   mode,
   current,
   total,
@@ -1922,6 +1925,7 @@ export function DownPaymentDialog({
   onAsked,
   onClose,
 }: StepDialogProps & {
+  readonly customerId: string | null;
   readonly mode: 'record' | 'correct';
   /** The down payment recorded now; null when none is. */
   readonly current: number | null;
@@ -1932,7 +1936,7 @@ export function DownPaymentDialog({
   const [typed, setTyped] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const form = useDownPaymentForm(
-    { ticketId, mode, current, total },
+    { ticketId, customerId, mode, current, total },
     { typed, reason },
     { onDone, onAsked },
   );
@@ -2002,6 +2006,7 @@ export function DownPaymentDialog({
           {form.asksMethod ? (
             <PaymentMethodField
               accounts={form.accounts}
+              deposit={form.deposit}
               account={form.method.account}
               reference={form.method.reference}
               onChange={form.setMethod}

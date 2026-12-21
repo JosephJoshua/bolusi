@@ -288,14 +288,36 @@ export function methodOffered(
  * it. None (`NO_METHOD`) when nothing is picked yet, or the account picked was switched off since,
  * so the counter picks again; where the store takes only cash, cash.
  */
-export function offeredAccount(account: string, accounts: readonly PaymentAccountRow[]): string {
-  if (accounts.length === 0) return CASH_ACCOUNT;
-  return methodOffered(account, accounts) ? account : NO_METHOD;
+export function offeredAccount(
+  account: string,
+  accounts: readonly PaymentAccountRow[],
+  deposit: PaymentDeposit | null = null,
+): string {
+  if (methodOffered(account, accounts, deposit)) return account;
+  return accounts.length === 0 ? CASH_ACCOUNT : NO_METHOD;
 }
 
 /** Whether a single payment (a DP) still needs its method picked. */
-export function methodMissing(account: string, accounts: readonly PaymentAccountRow[]): boolean {
-  return offeredAccount(account, accounts) === NO_METHOD;
+export function methodMissing(
+  account: string,
+  accounts: readonly PaymentAccountRow[],
+  deposit: PaymentDeposit | null = null,
+): boolean {
+  return offeredAccount(account, accounts, deposit) === NO_METHOD;
+}
+
+/** Whether a single payment (a DP) from the customer's deposit is more than they have left in it. */
+export function depositExceeded(
+  account: string,
+  amount: number,
+  accounts: readonly PaymentAccountRow[],
+  deposit: PaymentDeposit | null,
+): boolean {
+  return (
+    deposit !== null &&
+    offeredAccount(account, accounts, deposit) === DEPOSIT_METHOD &&
+    amount > deposit.left
+  );
 }
 
 /** Whether a single payment (a DP) still needs the reference its method asks for (an EDC code). */
@@ -303,9 +325,10 @@ export function referenceMissing(
   account: string,
   reference: string,
   accounts: readonly PaymentAccountRow[],
+  deposit: PaymentDeposit | null = null,
 ): boolean {
   return (
-    referenceRequired(lineKind(offeredAccount(account, accounts), accounts)) &&
+    referenceRequired(lineKind(offeredAccount(account, accounts, deposit), accounts)) &&
     reference.trim() === ''
   );
 }
@@ -344,8 +367,10 @@ export function chosenMethod(
   reference: string,
   accounts: readonly PaymentAccountRow[],
   drawer: string,
+  deposit: PaymentDeposit | null = null,
 ): { readonly account: string; readonly reference: string | null } {
-  const offered = offeredAccount(account, accounts);
+  const offered = offeredAccount(account, accounts, deposit);
+  if (offered === DEPOSIT_METHOD) return { account: offered, reference: null };
   const trimmed = reference.trim();
   return offered === CASH_ACCOUNT
     ? { account: drawer, reference: null }

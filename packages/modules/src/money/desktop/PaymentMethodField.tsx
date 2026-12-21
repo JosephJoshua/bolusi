@@ -7,11 +7,19 @@ import { Segmented, TextField } from '@bolusi/ui-web';
 
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
-import { lineKind, offeredAccount, paymentMethods } from '../payment-entry.js';
+import {
+  DEPOSIT_METHOD,
+  lineKind,
+  offeredAccount,
+  type PaymentDeposit,
+  paymentMethods,
+} from '../payment-entry.js';
 import type { PaymentAccountRow } from '../queries.js';
 
 export interface PaymentMethodFieldProps {
   readonly accounts: readonly PaymentAccountRow[];
+  /** The customer's deposit ("Titipan"), offered while something is left. */
+  readonly deposit?: PaymentDeposit | null | undefined;
   readonly account: string;
   readonly reference: string;
   readonly onChange: (method: { readonly account: string; readonly reference: string }) => void;
@@ -23,6 +31,7 @@ export interface PaymentMethodFieldProps {
 
 export function PaymentMethodField({
   accounts,
+  deposit = null,
   account,
   reference,
   onChange,
@@ -30,8 +39,10 @@ export function PaymentMethodField({
   testId,
   align = 'start',
 }: PaymentMethodFieldProps): React.JSX.Element | null {
-  if (accounts.length === 0) return null;
-  const chosen = offeredAccount(account, accounts);
+  const methods = paymentMethods(accounts, deposit);
+  // Cash alone needs no picking.
+  if (methods.length === 1) return null;
+  const chosen = offeredAccount(account, accounts, deposit);
   const kind = lineKind(chosen, accounts);
   return (
     <div
@@ -40,7 +51,7 @@ export function PaymentMethodField({
     >
       <Segmented
         label={tm('money.pay.method')}
-        options={paymentMethods(accounts).map((method) => ({
+        options={methods.map((method) => ({
           value: method.account,
           label: method.label,
         }))}
@@ -48,7 +59,7 @@ export function PaymentMethodField({
         onChange={(next) => onChange({ account: next, reference: '' })}
         testId={`${testId}.methods`}
       />
-      {kind === 'cash' ? null : (
+      {kind === 'cash' || chosen === DEPOSIT_METHOD ? null : (
         <TextField
           className={align === 'end' ? 'w-60' : undefined}
           label={tm(referenceRequired(kind) ? 'money.pay.approvalCode' : 'money.pay.reference')}

@@ -3,7 +3,8 @@
 // holds the one action that opens the ticket (Ctrl+Enter). The draft is the phone's (flows.ts): the
 // same checks, the same `openTicket` input, kept across an idle lock and released only on save or
 // discard.
-import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
+import type { PaymentDeposit } from '../../money/payment-entry.js';
+import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { useIntakeHints, type IntakeHintsView } from '../intake-hints-view.js';
 import { useListedQuote } from '../intake-prices.js';
 import type { ListedLine } from '../listed-quote.js';
@@ -126,6 +127,7 @@ const PROBLEM_FIELD: Readonly<Record<IntakeProblem, string>> = {
   belowList: 'repair.desk.intake.lines',
   downPaymentAboveTotal: 'repair.desk.intake.downPayment',
   downPaymentMethod: 'repair.desk.intake.downPaymentMethod.methods',
+  downPaymentDeposit: 'repair.desk.intake.downPayment',
   downPaymentReference: 'repair.desk.intake.downPaymentMethod.reference',
   screenLock: 'repair.desk.intake.lock.kind',
 };
@@ -195,6 +197,7 @@ export function IntakePage({
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
+  const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options);
   const hints = useIntakeHints(draft, options, now);
   const problemsBy = useMemo(
@@ -202,10 +205,10 @@ export function IntakePage({
       Object.fromEntries(
         SECTIONS.map((section) => [
           section,
-          stepProblems(draft, section, options, accounts, quote.floor),
+          stepProblems(draft, section, options, accounts, quote.floor, deposit),
         ]),
       ),
-    [draft, options, accounts, quote.floor],
+    [draft, options, accounts, quote.floor, deposit],
   ) as Readonly<Record<Section, IntakeProblem[]>>;
   const problems = SECTIONS.flatMap((section) => problemsBy[section]);
   const problemText = (problem: IntakeProblem): string | undefined =>
@@ -247,7 +250,7 @@ export function IntakePage({
       focusProblem(problems[0]!);
       return;
     }
-    openTicket(draft, options, accounts);
+    openTicket(draft, options, accounts, deposit);
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -457,7 +460,10 @@ export function IntakePage({
                     problemText('quoteLines')
                   }
                   listed={quote.listed}
-                  downPaymentError={problemText('downPaymentAboveTotal')}
+                  downPaymentError={
+                    problemText('downPaymentAboveTotal') ?? problemText('downPaymentDeposit')
+                  }
+                  deposit={deposit}
                   accounts={accounts}
                   referenceError={problemText('downPaymentReference')}
                 />
@@ -1383,6 +1389,7 @@ function PriceFields({
   lineError,
   totalError,
   downPaymentError,
+  deposit,
   accounts,
   referenceError,
   listed,
@@ -1399,6 +1406,8 @@ function PriceFields({
   readonly lineError: string | undefined;
   readonly totalError: string | undefined;
   readonly downPaymentError: string | undefined;
+  /** The customer's deposit ("Titipan"), offered for the DP while something is left. */
+  readonly deposit: PaymentDeposit | null;
   readonly accounts: readonly PaymentAccountRow[];
   readonly referenceError: string | undefined;
 }): React.JSX.Element {
@@ -1553,6 +1562,7 @@ function PriceFields({
           <div className="mt-3">
             <PaymentMethodField
               accounts={accounts}
+              deposit={deposit}
               account={draft.downPaymentAccount}
               reference={draft.downPaymentReference}
               onChange={({ account, reference }) =>

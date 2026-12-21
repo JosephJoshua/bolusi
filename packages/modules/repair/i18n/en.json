@@ -87,7 +87,7 @@
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
-    "load": "{count}\u00a0active repairs",
+    "load": "{count} active repairs",
     "suggested": "Suggested",
     "notSkilled": "Not their repair",
     "away": "Not clocked in"
@@ -371,6 +371,7 @@
     "refundDue": "To give back",
     "refundVia": "Give back by {method}",
     "refundCash": "Give back in cash",
+    "refundDeposit": "Back to the deposit",
     "newTotal": "Total {from} → {to}",
     "reduced": "Bill reduced",
     "billed": "Bill",
@@ -401,6 +402,7 @@
     "negativeTotal": "The discounts are larger than the price. The total cannot go below zero.",
     "downPaymentAboveTotal": "The down payment is more than the total.",
     "downPaymentMethod": "Pick how the DP was paid.",
+    "downPaymentDeposit": "The down payment is more than the customer has left in their deposit.",
     "downPaymentReference": "Enter the approval code from the EDC slip.",
     "screenLock": "Enter the screen lock, or choose None.",
     "ownershipVideo": "The ownership video isn’t recorded yet.",
@@ -667,6 +669,8 @@
     "total": "Total",
     "downPayment": "Down payment",
     "paid": "Paid",
+    "fromDeposit": "From the deposit",
+    "depositLeft": "Left in the deposit",
     "balance": "Balance due",
     "sign": {
       "customer": "Customer",
@@ -684,6 +688,7 @@
     "refund": "Still to give back",
     "refundVia": "Refunded by {method}",
     "refundCash": "Refunded in cash",
+    "refundDeposit": "Returned to the deposit",
     "link": "Track your repair"
   },
   "print": {
@@ -921,6 +926,7 @@
     "total": "Total: {amount}",
     "fee": "Cancellation fee: {amount}",
     "downPayment": "Down payment: {amount}",
+    "fromDeposit": "Paid from the deposit: {paid}. Left in the deposit: {left}.",
     "due": "Left to pay: {amount}",
     "refund": "Down payment returned: {amount}",
     "newTotal": "New total: {amount}.",
@@ -1798,7 +1804,7 @@
     "title": "By technician",
     "late": "{count} late",
     "waiting": "{count} waited on",
-    "oldest": "oldest {days}\u00a0days",
+    "oldest": "oldest {days} days",
     "free": "No repairs in hand",
     "unassigned": "No technician yet",
     "empty": "This store has no technicians yet.",

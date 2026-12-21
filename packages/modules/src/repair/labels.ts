@@ -1,6 +1,7 @@
 // The catalog key for each stored repair value. Values are stored as stable keys (a check, a
 // peripheral, a photo slot) so either language reads them; a key this build does not know shows as
 // it was stored. An intake list item the owner named shows that name instead.
+import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import {
   formatMoney,
   formatPhone,
@@ -317,6 +318,7 @@ export const DOWN_PAYMENT_GAP_KEY: Readonly<Record<DownPaymentGap, RepairKey>> =
   aboveTotal: 'repair.problem.downPaymentAboveTotal',
   amount: 'repair.hint.downPayment',
   method: 'repair.problem.downPaymentMethod',
+  deposit: 'repair.problem.downPaymentDeposit',
   reference: 'repair.problem.downPaymentReference',
   correctAmount: 'repair.hint.downPaymentCorrect',
   same: 'repair.hint.downPaymentSame',
@@ -501,7 +503,13 @@ export function historyEntry(event: TicketEventRow): {
  * One method's part of what goes back at handover: "Kembalikan lewat Transfer BCA" to the counter,
  * "Dikembalikan lewat Transfer BCA" on the slip; cash reads "Kembalikan tunai".
  */
-export function refundLabel(refund: Pick<TicketRefund, 'name'>, on: 'screen' | 'slip'): string {
+export function refundLabel(
+  refund: Pick<TicketRefund, 'name' | 'account'>,
+  on: 'screen' | 'slip',
+): string {
+  if (refund.account === SYSTEM_ACCOUNT.customerDeposits) {
+    return tn(on === 'slip' ? 'repair.slip.refundDeposit' : 'repair.price.refundDeposit');
+  }
   if (refund.name === null) {
     return tn(on === 'slip' ? 'repair.slip.refundCash' : 'repair.price.refundCash');
   }

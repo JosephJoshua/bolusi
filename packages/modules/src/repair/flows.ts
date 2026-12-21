@@ -18,6 +18,8 @@ import { MONEY_PERMISSION } from '../money/constants.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import {
   chosenMethod,
+  depositExceeded,
+  type PaymentDeposit,
   methodMissing,
   NO_METHOD,
   referenceMissing,
@@ -1201,7 +1203,14 @@ export function downPaymentStale(
 
 /** What still stands between a typed down payment and saving it; null when it can be saved. */
 export type DownPaymentGap =
-  'aboveTotal' | 'amount' | 'method' | 'reference' | 'correctAmount' | 'same' | 'reason';
+  | 'aboveTotal'
+  | 'amount'
+  | 'method'
+  | 'deposit'
+  | 'reference'
+  | 'correctAmount'
+  | 'same'
+  | 'reason';
 
 /**
  * A down payment being recorded or corrected, as typed. A new one is at least Rp 1; a correction
@@ -1218,6 +1227,8 @@ export function downPaymentEntry(input: {
   readonly methodMissing?: boolean;
   /** A new DP's method still lacks the reference it takes (an EDC's approval code). */
   readonly referenceMissing?: boolean;
+  /** It is paid from the customer's deposit, and is more than they have left in it. */
+  readonly depositExceeded?: boolean;
 }): {
   readonly amount: number | null;
   readonly aboveTotal: boolean;
@@ -1233,9 +1244,11 @@ export function downPaymentEntry(input: {
         ? 'amount'
         : input.methodMissing === true
           ? 'method'
-          : input.referenceMissing === true
-            ? 'reference'
-            : null
+          : input.depositExceeded === true
+            ? 'deposit'
+            : input.referenceMissing === true
+              ? 'reference'
+              : null
       : amount === null
         ? 'correctAmount'
         : amount === input.current
@@ -1244,9 +1257,11 @@ export function downPaymentEntry(input: {
             ? 'reason'
             : amount > 0 && input.methodMissing === true
               ? 'method'
-              : amount > 0 && input.referenceMissing === true
-                ? 'reference'
-                : null;
+              : amount > 0 && input.depositExceeded === true
+                ? 'deposit'
+                : amount > 0 && input.referenceMissing === true
+                  ? 'reference'
+                  : null;
   return { amount, aboveTotal, gap };
 }
 
@@ -1838,6 +1853,7 @@ export type IntakeProblem =
   | 'belowList'
   | 'downPaymentAboveTotal'
   | 'downPaymentMethod'
+  | 'downPaymentDeposit'
   | 'downPaymentReference';
 
 /** What each problem says, on the phone and on the PC. */
@@ -1858,6 +1874,7 @@ export const INTAKE_PROBLEM_KEY: Readonly<Record<IntakeProblem, RepairKey>> = {
   belowList: 'repair.problem.belowList',
   downPaymentAboveTotal: 'repair.problem.downPaymentAboveTotal',
   downPaymentMethod: 'repair.problem.downPaymentMethod',
+  downPaymentDeposit: 'repair.problem.downPaymentDeposit',
   downPaymentReference: 'repair.problem.downPaymentReference',
 };
 
@@ -1869,6 +1886,8 @@ export function stepProblems(
   accounts: readonly PaymentAccountRow[] = [],
   /** What the price list asks for the picked repairs (listed-quote.ts), 0 when it has none. */
   floor = 0,
+  /** The customer's deposit ("Titipan"), which may pay the DP. */
+  deposit: PaymentDeposit | null = null,
 ): IntakeProblem[] {
   const problems: IntakeProblem[] = [];
   switch (step) {
@@ -1920,18 +1939,25 @@ export function stepProblems(
       ) {
         problems.push('downPaymentAboveTotal');
       }
-      if (intakeDownPayment(draft) > 0 && methodMissing(draft.downPaymentAccount, accounts)) {
+      if (
+        intakeDownPayment(draft) > 0 &&
+        methodMissing(draft.downPaymentAccount, accounts, deposit)
+      ) {
         problems.push('downPaymentMethod');
       } else if (
+        depositExceeded(draft.downPaymentAccount, intakeDownPayment(draft), accounts, deposit)
+      ) {
+        problems.push('downPaymentDeposit');
+      } else if (
         intakeDownPayment(draft) > 0 &&
-        referenceMissing(draft.downPaymentAccount, draft.downPaymentReference, accounts)
+        referenceMissing(draft.downPaymentAccount, draft.downPaymentReference, accounts, deposit)
       ) {
         problems.push('downPaymentReference');
       }
       break;
     case 'review':
       for (const earlier of INTAKE_STEPS.slice(0, -1)) {
-        problems.push(...stepProblems(draft, earlier, options, accounts, floor));
+        problems.push(...stepProblems(draft, earlier, options, accounts, floor, deposit));
       }
       break;
   }
@@ -2078,11 +2104,18 @@ export function toOpenTicketInput(
   accounts: readonly PaymentAccountRow[],
   /** The drawer this device takes cash into: a cash DP goes there. */
   drawer: string,
+  deposit: PaymentDeposit | null = null,
 ): OpenTicketInput {
   const downPayment = intakeDownPayment(draft);
   const method =
     downPayment > 0
-      ? chosenMethod(draft.downPaymentAccount, draft.downPaymentReference, accounts, drawer)
+      ? chosenMethod(
+          draft.downPaymentAccount,
+          draft.downPaymentReference,
+          accounts,
+          drawer,
+          deposit,
+        )
       : { account: drawer, reference: null };
   const checklist = options.checks.flatMap(({ id, label }) => {
     const state: ChecklistState | undefined = draft.checks[id];

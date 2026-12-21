@@ -82,7 +82,11 @@ export function KasPositionsBody({
     query.status === 'ready'
       ? {
           status: 'ready' as const,
-          data: { ...positionLines(query.data.rows), deposits: query.data.deposits },
+          data: {
+            ...positionLines(query.data.rows),
+            deposits: query.data.deposits,
+            uses: query.data.uses,
+          },
         }
       : query;
   const periodPick = (
@@ -97,7 +101,7 @@ export function KasPositionsBody({
 
   return (
     <QueryView query={lines} onBack={onBack} onRetry={() => setNonce((n) => n + 1)} testID={testID}>
-      {({ drawers, flows, deposits }) =>
+      {({ drawers, flows, deposits, uses }) =>
         flows.length === 0 ? (
           <EmptyState title={tm('money.positions.none')} testID={`${testID}.empty`} />
         ) : (
@@ -166,6 +170,22 @@ export function KasPositionsBody({
                 <Text style={styles.hint}>{tm('money.positions.accountsHint')}</Text>
               ) : null}
             </Section>
+            {/* Over the same period: each time a customer's money paid for something. */}
+            {uses.length === 0 ? null : (
+              <Section title={tm('money.positions.depositUses')} testID={`${testID}.uses`}>
+                <Rows>
+                  {uses.map((use) => (
+                    <AmountRow
+                      key={use.id}
+                      label={use.title}
+                      detail={use.detail}
+                      value={use.amount}
+                      testID={`${testID}.use.${use.id}`}
+                    />
+                  ))}
+                </Rows>
+              </Section>
+            )}
           </View>
         )
       }

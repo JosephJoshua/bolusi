@@ -35,6 +35,7 @@ const sale: ReceiptSale = {
   rounding: 0,
   pakets: [],
   bon: 0,
+  depositLeft: null,
   payments: [
     { method: 'QRIS BCA', amount: 410_000, tendered: null },
     { method: 'Tunai', amount: 500_000, tendered: 600_000 },
@@ -81,6 +82,21 @@ describe('receiptDocument', () => {
       ['Dikembalikan', 'Rp\u00A0150.000'],
     ]);
     expect(receiptMessage(twice, 'Toko Sorong Kota')).toContain('Dikembalikan: Rp\u00A0150.000');
+  });
+
+  test('paid from Titipan, the receipt and its message end with what is left there', () => {
+    const paid: ReceiptSale = {
+      ...sale,
+      customerName: 'Yohanis',
+      payments: [{ method: 'Titipan', amount: 910_000, tendered: null }],
+      depositLeft: 90_000,
+    };
+    expect(receiptDocument(paid, header).totals.map((row) => [row.label, row.amount])).toEqual([
+      ['Total', 'Rp\u00A0910.000'],
+      ['Titipan', 'Rp\u00A0910.000'],
+      ['Sisa titipan', 'Rp\u00A090.000'],
+    ]);
+    expect(receiptMessage(paid, 'Toko Sorong Kota')).toContain('Sisa titipan: Rp\u00A090.000');
   });
 
   test('names the customer when the sale has one, and leaves the change out when there is none', () => {

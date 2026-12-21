@@ -372,6 +372,7 @@
     "customer": "Pelanggan",
     "total": "Total",
     "change": "Kembalian",
+    "depositLeft": "Sisa titipan",
     "refund": "Dikembalikan",
     "lineDetail": "{qty} x {price}",
     "returnPolicy": "Barang dapat dikembalikan dalam {days} hari dengan struk ini.",

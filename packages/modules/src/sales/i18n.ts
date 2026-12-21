@@ -208,6 +208,7 @@ export const SALES_KEYS = [
   'sales.receipt.customer',
   'sales.receipt.total',
   'sales.receipt.change',
+  'sales.receipt.depositLeft',
   'sales.receipt.refund',
   'sales.receipt.lineDetail',
   'sales.receipt.returnPolicy',

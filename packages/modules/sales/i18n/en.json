@@ -372,6 +372,7 @@
     "customer": "Customer",
     "total": "Total",
     "change": "Change",
+    "depositLeft": "Left in the deposit",
     "refund": "Refunded",
     "lineDetail": "{qty} x {price}",
     "returnPolicy": "Goods may be returned within {days} days with this receipt.",

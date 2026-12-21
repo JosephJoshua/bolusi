@@ -549,6 +549,7 @@ export function ReceiveDebtDialog({
           lines={receipt.lines}
           entry={entry}
           accounts={receipt.accounts}
+          deposit={receipt.deposit}
           onChange={receipt.setLines}
           newKey={receipt.newKey}
           qris={qris}
