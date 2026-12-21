@@ -834,6 +834,7 @@ describe('a cart paid by QR before it is rung up', () => {
         payment: { paidByQr, entry: { payments: [] } },
         discount: { status: 'none' },
         bon: { status: 'off' },
+        exchange: null,
       }) as unknown as Parameters<typeof saleHintKey>[0];
     expect(saleHintKey(sale(140_000))).toBe('sales.hint.paidTwice');
     // Paid exactly by QR: only saving is left, and the hint says it was paid.
@@ -842,7 +843,11 @@ describe('a cart paid by QR before it is rung up', () => {
   });
 
   test('the save footnote says money goes into Kas only when some does', () => {
-    const sale = (payments: { account: string; amount: number }[], bon: boolean) =>
+    const sale = (
+      payments: { account: string; amount: number }[],
+      bon: boolean,
+      exchange: { pays: number } | null = null,
+    ) =>
       ({
         lines: [{}],
         total: 70_000,
@@ -850,7 +855,8 @@ describe('a cart paid by QR before it is rung up', () => {
         ready: true,
         payment: { paidByQr: 0, entry: { payments } },
         discount: { status: 'none' },
-        bon: { status: bon ? 'ok' : 'off' },
+        bon: { status: bon ? 'ok' : 'off', applied: bon ? 40_000 : 0 },
+        exchange,
       }) as unknown as Parameters<typeof saleHintKey>[0];
     const cash = { account: CASH_ACCOUNT, amount: 30_000 };
     const titipan = { account: DEPOSIT_METHOD, amount: 30_000 };
@@ -859,6 +865,11 @@ describe('a cart paid by QR before it is rung up', () => {
     expect(saleHintKey(sale([titipan], false))).toBe('sales.hint.readyDeposit');
     expect(saleHintKey(sale([titipan], true))).toBe('sales.hint.readyDepositBon');
     expect(saleHintKey(sale([], true))).toBe('sales.hint.readyAllBon');
+    // Goods brought back pay some of it, or all.
+    const swap = { pays: 30_000 };
+    expect(saleHintKey(sale([cash], false, swap))).toBe('sales.exchange.paidHint');
+    expect(saleHintKey(sale([], true, swap))).toBe('sales.exchange.restBon');
+    expect(saleHintKey(sale([], false, swap))).toBe('sales.exchange.coveredHint');
   });
 
   test('a cart keeps its number, and its sale is rung up under it', async () => {
