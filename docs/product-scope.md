@@ -1230,6 +1230,12 @@ checked by the server, and the whole sale works offline.
   paper and in WhatsApp. "Jumlah barang" counts the pieces, without Jasa. A device can open the
   cash drawer wired to its receipt printer (Printer struk, off at first): only as a sale paid in
   cash is saved, never on a reprint, and with no button to open it by hand.
+- **Emptied carts** (Joseph, 2026-12-22): a cart emptied before it is paid stays on record with who
+  emptied it, when, all it held at its most and what that
+  came to before any discount, whether wiped at once or item by item. Kontrol staf
+  counts them per person. An item taken off a cart that is still sold is not recorded, nor is a
+  cart emptied item by item within 10 seconds of its first item. Holding a cart or keeping it as a
+  penawaran does not empty it, and a cart left behind stays on the device for whoever comes next.
 - **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
   drawer's Tutup kas and always needs Manajer or owner approval; later it is a
   return. Returns refund or exchange with approval, within 7 days unless an owner
@@ -1400,7 +1406,7 @@ Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, al
 server from what the stores already record, never kept on a device.
 
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
-  and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, returns, Kas
+  and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, emptied carts, returns, Kas
   differences, stock corrections per person); Stok (value, slow movers, losses, and Kartu stok: opening, in, out, count difference and
   closing pieces per item for one store, Joseph 2026-12-22); Uang (payment method
   mix, Bayar nanti still owed and supplier debt by age). Any month or picked days beside the period before; every

@@ -372,6 +372,19 @@ export interface SalesOrderLinksTable {
   setAt: number;
 }
 
+/** A cart emptied before it was paid. */
+export interface SalesEmptiedCartsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** JSON: `cartEmptiedPayload`'s lines. */
+  lines: string;
+  /** Null when an item had no price. */
+  total: number | null;
+  emptiedBy: string;
+  emptiedAt: number;
+}
+
 /** One item on a quote, at the price it holds. */
 export interface SalesQuoteLinesTable {
   quoteId: string;
@@ -407,6 +420,7 @@ export interface SalesDatabase {
   salesOpeningBons: SalesOpeningBonsTable;
   salesQuotes: SalesQuotesTable;
   salesOrderLinks: SalesOrderLinksTable;
+  salesEmptiedCarts: SalesEmptiedCartsTable;
   salesQuoteLines: SalesQuoteLinesTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;

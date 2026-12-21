@@ -556,18 +556,20 @@ function RecordsDialog({
       testId={testId}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           {others.length > 1 ? (
-            <Segmented
-              options={others.map((column) => ({ value: column.id, label: column.header }))}
-              value={figure.column.id}
-              onChange={(id) => {
-                const column = others.find((one) => one.id === id);
-                if (column !== undefined) records.open({ ...figure, column });
-              }}
-              label={title}
-              testId={`${testId}.figures`}
-            />
+            <div className="min-w-0 flex-1">
+              <Tabs
+                items={others.map((column) => ({ value: column.id, label: column.header }))}
+                value={figure.column.id}
+                onChange={(id) => {
+                  const column = others.find((one) => one.id === id);
+                  if (column !== undefined) records.open({ ...figure, column });
+                }}
+                label={title}
+                testId={`${testId}.figures`}
+              />
+            </div>
           ) : (
             <span />
           )}
@@ -638,10 +640,13 @@ function RecordsDialog({
                     className={clsx(index < table.rows.length - 1 && 'border-b border-border')}
                     data-testid={`${testId}.${row.key}`}
                   >
-                    {/* A record's number is a code: never split at its hyphen. */}
+                    {/* A record's number is a code: never split at its hyphen. Names wrap. */}
                     <th
                       scope="row"
-                      className="px-3 py-2 text-left align-top font-normal whitespace-nowrap"
+                      className={clsx(
+                        'px-3 py-2 text-left align-top font-normal',
+                        row.label.includes(' ') ? 'min-w-48' : 'whitespace-nowrap',
+                      )}
                     >
                       {row.label}
                     </th>
@@ -766,7 +771,10 @@ function ReportTable({
                   <tr className="border-b border-border bg-surface-alt">
                     <th
                       scope="col"
-                      className="px-3 py-2 text-left text-small font-semibold text-text-muted"
+                      className={clsx(
+                        cellPad(table),
+                        'text-left text-small font-semibold text-text-muted',
+                      )}
                     >
                       {table.label.header}
                     </th>
@@ -774,7 +782,10 @@ function ReportTable({
                       <th
                         key={column.id}
                         scope="col"
-                        className="px-3 py-2 text-right text-small font-semibold text-text-muted"
+                        className={clsx(
+                          cellPad(table),
+                          'text-right text-small font-semibold text-text-muted',
+                        )}
                       >
                         {column.header}
                       </th>
@@ -824,6 +835,11 @@ function ReportTable({
   );
 }
 
+/** A table of many figures sits closer, so all of them fit the smallest counter screen. */
+function cellPad(table: ReportTableModel): string {
+  return table.columns.length > 7 ? 'px-2 py-2' : 'px-3 py-2';
+}
+
 function Row({
   table,
   row,
@@ -846,14 +862,16 @@ function Row({
       <th
         scope="row"
         className={clsx(
-          'min-w-40 px-3 py-2 text-left align-top text-body',
+          cellPad(table),
+          table.columns.length > 7 ? 'min-w-32' : 'min-w-40',
+          'text-left align-top text-body',
           total ? 'font-semibold text-text' : 'font-normal text-text',
         )}
       >
         {row.label}
       </th>
       {row.cells.map((cell, index) => (
-        <td key={index} className="px-3 py-2 text-right align-top whitespace-nowrap">
+        <td key={index} className={clsx(cellPad(table), 'text-right align-top whitespace-nowrap')}>
           {table.columns[index]!.opens && row.opens && cell.value !== null ? (
             // A figure that opens its records reads as a link to them.
             <button

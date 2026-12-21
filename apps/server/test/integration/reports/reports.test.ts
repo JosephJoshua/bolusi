@@ -1024,6 +1024,30 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   await entry(OCT15, 'charge_reduced', 5_000, manager);
   // At Sentani, which a Manajer of Sorong Kota does not read, the owner took 30.000 off.
   await entry(NOV15, 'charge_reduced', 30_000, p.ownerUserId, { storeId: storeB });
+  // They emptied two carts, one with an item that has no price; the owner emptied one at Sentani.
+  const emptied = (at: number, by: string, storeId: string, prices: readonly (number | null)[]) =>
+    h.idb.db
+      .insertInto('salesEmptiedCarts')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId,
+        lines: JSON.stringify(
+          prices.map((unitPrice, i) => ({
+            itemId: uuidv7(at),
+            name: `Barang ${String(i + 1)}`,
+            qty: i + 1,
+            unitPrice,
+          })),
+        ),
+        total: prices.includes(null) ? null : '100000',
+        emptiedBy: by,
+        emptiedAt: String(at),
+      })
+      .execute();
+  await emptied(NOV15, manager, storeA, [100_000]);
+  await emptied(NOV15 + HOUR, manager, storeA, [1000, null, 1000, 1000, 1000, 1000, 1000]);
+  await emptied(NOV15, p.ownerUserId, storeB, [100_000]);
   // They put one part into Rusak, and their count found one fewer than the phone showed.
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
   for (const [kind, qty, place, fromPlace] of [
@@ -1060,6 +1084,7 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
     'cashDifference',
     'discounts',
     'voided',
+    'emptiedCarts',
     'cancelled',
     'damaged',
     'countedShort',
@@ -1067,15 +1092,34 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   ]);
   // Most to look at first.
   expect(staff!.rows.map((row) => [row.label, row.values, row.before])).toStrictEqual([
-    ['M', [-50_000, 20_000, 1, 0, 1, 1, 0], [0, 5_000, 0, 0, 0, 0, 0]],
-    ['O', [0, 30_000, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]],
+    ['M', [-50_000, 20_000, 1, 2, 0, 1, 1, 0], [0, 5_000, 0, 0, 0, 0, 0, 0]],
+    ['O', [0, 30_000, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]],
   ]);
-  expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 1, 0, 1, 1, 0]);
+  expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 1, 3, 0, 1, 1, 0]);
 
   // The Manajer reads Sorong Kota only: the owner's discount at Sentani is not theirs to see.
   const theirs = await report(manager, { report: 'staff', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.status).toBe(200);
   expect(theirs.body.tables[0]!.rows.map((row) => row.label)).toStrictEqual(['M']);
+
+  // Opened, each emptied cart says what it held and came to, only in the stores they read.
+  const carts = await report(manager, {
+    report: 'staff',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    open: { table: 'staff', column: 'emptiedCarts', row: '' },
+  });
+  expect(carts.status).toBe(200);
+  expect(
+    carts.body.tables[0]!.rows.map((row) => [row.label, row.detail, row.values]),
+  ).toStrictEqual([
+    [
+      '1\u00a0×\u00a0Barang 1, 2\u00a0×\u00a0Barang 2, 3\u00a0×\u00a0Barang 3, 4\u00a0×\u00a0Barang 4, 5\u00a0×\u00a0Barang 5, +2',
+      'M',
+      [NOV15 + HOUR, null],
+    ],
+    ['1\u00a0×\u00a0Barang 1', 'M', [NOV15, 100_000]],
+  ]);
 });
 
 test('Stok holds each store at its moving average, counts what went missing, and names slow parts', async () => {

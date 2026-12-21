@@ -1119,6 +1119,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve({ quoteId: quote.id });
       }
+      if (name === 'recordEmptiedCart') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        return Promise.resolve({});
+      }
       if (name === 'openCheckout') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));

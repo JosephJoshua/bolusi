@@ -1888,6 +1888,16 @@ export interface SalesCustomerCategories {
   tenantId: string;
 }
 
+export interface SalesEmptiedCarts {
+  emptiedAt: Int8;
+  emptiedBy: string;
+  id: string;
+  lines: string;
+  storeId: string;
+  tenantId: string;
+  total: Int8 | null;
+}
+
 export interface SalesOpeningBons {
   amount: Int8;
   customerId: string;
@@ -2386,6 +2396,7 @@ export interface DB {
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
+  salesEmptiedCarts: SalesEmptiedCarts;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;

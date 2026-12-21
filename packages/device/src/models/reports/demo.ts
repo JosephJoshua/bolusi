@@ -932,14 +932,14 @@ const PEOPLE: Record<
   string,
   readonly (readonly [string, string, boolean, readonly number[], readonly number[]])[]
 > = {
-  // Potongan harga, Kas dibatalkan, Ke Rusak, Kurang saat dihitung, Ditolak.
+  // Potongan harga, Kas dibatalkan, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang dikosongkan.
   [STORES[0].id]: [
-    ['s1', 'Maria Kaisiepo', true, [150_000, 3, 0, 2, 1], [100_000, 1, 0, 0, 0]],
-    ['t2', 'Ferdinand Rumbiak', false, [250_000, 0, 3, 0, 0], [300_000, 0, 1, 0, 2]],
+    ['s1', 'Maria Kaisiepo', true, [150_000, 3, 0, 2, 1, 4], [100_000, 1, 0, 0, 0, 1]],
+    ['t2', 'Ferdinand Rumbiak', false, [250_000, 0, 3, 0, 0, 0], [300_000, 0, 1, 0, 2, 0]],
   ],
   [STORES[1].id]: [
-    ['t3', 'Agustina Mansawan', true, [0, 1, 0, 0, 0], [0, 0, 0, 0, 1]],
-    ['t1', 'Yohanis Wenda', false, [50_000, 0, 2, 0, 0], [0, 0, 1, 0, 0]],
+    ['t3', 'Agustina Mansawan', true, [0, 1, 0, 0, 0, 1], [0, 0, 0, 0, 1, 2]],
+    ['t1', 'Yohanis Wenda', false, [50_000, 0, 2, 0, 0, 0], [0, 0, 1, 0, 0, 0]],
   ],
 };
 
@@ -954,6 +954,7 @@ function staffTables(counted: Counted): ReportTable[] {
         counts ? lineOf(store, 'cash', scale, pick === 'values' ? 'now' : 'before') : 0,
         k(slips[0]! * scale),
         slips[1]!,
+        slips[5]!,
         cancelledOf(key, pick),
         slips[2]!,
         slips[3]!,
@@ -970,6 +971,7 @@ function staffTables(counted: Counted): ReportTable[] {
         { id: 'cashDifference', unit: 'rupiah', compares: true },
         { id: 'discounts', unit: 'rupiah', compares: true },
         { id: 'voided', unit: 'count', compares: true },
+        { id: 'emptiedCarts', unit: 'count', compares: true },
         { id: 'cancelled', unit: 'count', compares: true },
         { id: 'damaged', unit: 'count', compares: true },
         { id: 'countedShort', unit: 'count', compares: true },
@@ -1387,6 +1389,22 @@ export function demoRecords(
         record(i, ticket(i), [], phones[i % phones.length]!),
       );
       break;
+    case 'emptiedCarts': {
+      columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+      const carts: readonly (readonly [string, number])[] = [
+        ['1\u00a0×\u00a0LCD Oppo A3s, 1\u00a0×\u00a0Tempered glass 9D Oppo A3s', 265_000],
+        ['2\u00a0×\u00a0Tempered glass 9D Samsung A15', 50_000],
+        [
+          '1\u00a0×\u00a0Baterai iPhone 11, 1\u00a0×\u00a0Casing bening iPhone 11, 1\u00a0×\u00a0Kabel data Lightning',
+          410_000,
+        ],
+      ];
+      rows = Array.from({ length: counted(cell) }, (_, i) => {
+        const [items, total] = carts[i % carts.length]!;
+        return record(i, items, [total]);
+      });
+      break;
+    }
     case 'voided':
       columns.push({ id: 'amount', unit: 'rupiah', compares: false });
       rows = Array.from({ length: counted(cell) }, (_, i) =>

@@ -28,6 +28,7 @@ import {
   quoteOrderedApplier,
   quoteAgreedApplier,
   orderLinkSetApplier,
+  cartEmptiedApplier,
   priceCategoriesSetApplier,
   pricesSetApplier,
   storePricesSetApplier,
@@ -65,6 +66,7 @@ import {
   MAX_QUOTE_NOTE,
   SALES_QUOTE_ENTITY,
   SALES_ORDER_LINK_ENTITY,
+  SALES_EMPTIED_CART_ENTITY,
   ORDER_DELIVERIES,
 } from './constants.js';
 import {
@@ -345,6 +347,27 @@ export const orderLinkSetPayload = z
     path: ['code'],
   });
 export type OrderLinkSetPayload = z.infer<typeof orderLinkSetPayload>;
+
+/** An emptied cart: everything it held, at the prices it showed. */
+export const cartEmptiedPayload = z
+  .object({
+    lines: z
+      .array(
+        z
+          .object({
+            itemId: zUuid,
+            name: z.string().min(1).max(MAX_SALE_LINE_NAME),
+            qty: z.number().int().min(1).max(MAX_SALE_QTY),
+            /** Null when the item had no price for the customer. */
+            unitPrice: z.number().int().min(1).max(MAX_SELL_PRICE).nullable(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_SALE_LINES),
+  })
+  .strict();
+export type CartEmptiedPayload = z.infer<typeof cartEmptiedPayload>;
 
 /** "Batalkan penjualan": the whole sale taken back, with why. */
 export const saleCancelledPayload = z
@@ -735,6 +758,17 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setCustomerCategory,
     read: P.read,
     entityType: SALES_ORDER_LINK_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.cartEmptied]: {
+    schemaVersion: 1,
+    payload: cartEmptiedPayload,
+    reversal: 'Not reversible: it records what happened, and nothing was sold.',
+    apply: cartEmptiedApplier,
+    rule: null,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_EMPTIED_CART_ENTITY,
     places: SALE_PLACES,
   },
   [SALES_OP.warrantyClaimed]: {

@@ -213,6 +213,7 @@ test('a row opens each list once, those with something first; records read when 
     'damaged',
     'cashDifference',
     'voided',
+    'emptiedCarts',
     'countedShort',
   ]);
 

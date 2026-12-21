@@ -40,6 +40,8 @@ export const SALES_OPENING_BON_ENTITY = 'sales_opening_bon' as const;
 export const SALES_QUOTE_ENTITY = 'sales_quote' as const;
 /** A customer's order link in one store. Id = the customer id. */
 export const SALES_ORDER_LINK_ENTITY = 'sales_order_link' as const;
+/** One cart emptied before it was paid. */
+export const SALES_EMPTIED_CART_ENTITY = 'sales_emptied_cart';
 
 /** The document kind money records name a sale by (money/documents.ts). */
 export const SALES_DOCUMENT_KIND = 'sales.sale' as const;
@@ -94,6 +96,7 @@ export const SALES_TABLE = {
   quotes: 'sales_quotes',
   quoteLines: 'sales_quote_lines',
   orderLinks: 'sales_order_links',
+  emptiedCarts: 'sales_emptied_carts',
 } as const;
 
 /** What the server flags in Perlu dicek about sales (sync/sales-conflicts.ts). */
@@ -178,6 +181,11 @@ export const SALES_OP = {
   quoteAgreed: 'sales.quote_agreed',
   /** "Link pesanan": a customer's order link made, replaced, or turned off. */
   orderLinkSet: 'sales.order_link_set',
+  /**
+   * A cart emptied before it was paid, all at once or item by item, with what it held: Kontrol staf
+   * counts them, since goods rung up and wiped can be a sale kept off the books.
+   */
+  cartEmptied: 'sales.cart_emptied',
 } as const;
 
 export const SALES_PERMISSION = {

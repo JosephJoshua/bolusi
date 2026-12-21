@@ -685,6 +685,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-records-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
+    await page.getByTestId('desktop.reports.open.staff.s1.emptiedCarts').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Oppo A3s');
+    await check(`reports-emptied-carts-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     // Laba rugi: each line beside the period before, the profit under them; a line opens its records.
     await page.getByRole('tab', { name: 'Untung rugi' }).click();
     await page.getByTestId('desktop.reports.table.profit').waitFor();

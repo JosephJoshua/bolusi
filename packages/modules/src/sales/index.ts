@@ -8,6 +8,7 @@ export {
 export * from './constants.js';
 export type * from './schema.js';
 export { SALES_REFUSALS } from './rules.js';
+export type { CartEmptiedPayload } from './operations.js';
 export type { ArrivedLateSaleRow, CustomerTermsRow, PriceCategoryRow } from './queries.js';
 export { priceCategoriesBasisOf } from './queries.js';
 export { claimArrivedLate, returnArrivedLate } from './arrived-late.js';

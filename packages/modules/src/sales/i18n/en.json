@@ -22,7 +22,8 @@
     "quoteCancelled": "Quotation cancelled",
     "quoteOrdered": "Order from the link",
     "quoteAgreed": "Quotation agreed by the customer",
-    "orderLinkSet": "Order link changed"
+    "orderLinkSet": "Order link changed",
+    "cartEmptied": "Cart emptied"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -127,7 +128,7 @@
     "confirm": "Leave",
     "keep": "Stay here",
     "saleTitle": "Empty the cart?",
-    "saleMessage": "Every item and payment entered is removed.",
+    "saleMessage": "Every item and payment entered is removed. This cart stays on record in the reports.",
     "saleConfirm": "Empty cart",
     "saleKeep": "Keep"
   },

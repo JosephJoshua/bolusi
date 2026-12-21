@@ -2257,6 +2257,18 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: customer,
       payload: orderLink(world, customer),
     },
+    // A cart emptied before it was paid, one of its items without a price.
+    {
+      type: 'sales.cart_emptied',
+      entityType: 'sales_emptied_cart',
+      entityId: id(0x9ee),
+      payload: {
+        lines: [
+          { itemId: id(0x9ef), name: 'LCD Oppo A3s', qty: 2, unitPrice: 250_000 },
+          { itemId: id(0x9f0), name: 'Tempered glass', qty: 1, unitPrice: null },
+        ],
+      },
+    },
     // "Mulai pakai Bolusi": the owner copies a bon from the paper book, cancels it as entered on
     // the wrong customer, and enters the customer's old Titipan, then cancels that too.
     {

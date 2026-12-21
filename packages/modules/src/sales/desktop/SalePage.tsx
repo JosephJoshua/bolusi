@@ -1097,7 +1097,7 @@ function CartPane({
         destructive
         onConfirm={() => {
           setClearing(false);
-          sale.startNew();
+          sale.emptyCart();
         }}
         onCancel={() => setClearing(false)}
         testId={`${pane}.clearConfirm`}

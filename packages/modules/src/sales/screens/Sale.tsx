@@ -1157,7 +1157,7 @@ function CheckoutStep({
               tone="destructive"
               onConfirm={() => {
                 setClearing(false);
-                sale.startNew();
+                sale.emptyCart();
                 onBack();
               }}
               cancelLabel={tsales('sales.discard.saleKeep')}

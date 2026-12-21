@@ -605,6 +605,84 @@ describe('the PC over the offline core', () => {
     expect(picked.textContent).toContain('Toko Sinar');
   });
 
+  it('keeps an emptied cart on record with all it held, and lets a slip of the finger go', async () => {
+    registerInventoryCatalog({ id: idInventoryCatalog, en: enInventoryCatalog });
+    registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
+    registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+    const selling = [
+      ...ALL,
+      ...Object.keys(INVENTORY_PERMISSIONS),
+      ...Object.keys(SALES_PERMISSIONS),
+    ];
+    const cart = (key: string, rungAt: number, itemIds: readonly string[]) => ({
+      key,
+      customer: null,
+      lines: itemIds.map((itemId) => ({ itemId, name: `Barang ${itemId}`, qty: 2, onHand: 5 })),
+      checkout: null,
+      total: null,
+      rungAt,
+      removed: [],
+      heldAt: 1,
+    });
+    core = new FakeCore(
+      ready({
+        session: session({
+          ...signedIn(OWNER, selling),
+          deviceDrafts: {
+            sales: {
+              current: null,
+              held: [
+                cart('one-by-one', 0, ['a', 'b']),
+                cart('at-once', Date.now(), ['c']),
+                cart('slip', Date.now(), ['d']),
+              ],
+            },
+          },
+        }),
+      }),
+    );
+    core.answers['money.qris.connections'] = () => [];
+    const recorded: unknown[] = [];
+    core.answers['sales.run'] = (_user, name, input) => {
+      if (name === 'recordEmptiedCart') recorded.push(input);
+      return {};
+    };
+    renderApp();
+    await onBoard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Jual' }));
+    const carryOn = async (key: string) => {
+      fireEvent.click(await screen.findByTestId('sales.desk.sell.heldOpen'));
+      fireEvent.click(await screen.findByTestId(`sales.desk.sell.held.${key}`));
+    };
+    const takeOff = async (itemId: string) =>
+      fireEvent.click(await screen.findByTestId(`sales.desk.sell.cart.line.${itemId}.remove`));
+    const line = (itemId: string) => ({
+      itemId,
+      name: `Barang ${itemId}`,
+      qty: 2,
+      unitPrice: expect.any(Number) as number,
+    });
+
+    await carryOn('one-by-one');
+    await takeOff('a');
+    expect(recorded).toEqual([]);
+    // Cut to one, set aside and carried on with: its record still says all it held.
+    fireEvent.click(await screen.findByTestId('sales.desk.sell.cart.line.b.qty.decrease'));
+    fireEvent.click(await screen.findByTestId('sales.desk.sell.cart.hold'));
+    fireEvent.click(await screen.findByTestId('sales.desk.sell.heldOpen'));
+    fireEvent.click(await screen.findByTestId(/^sales\.desk\.sell\.held\.held-/));
+    await takeOff('b');
+    await waitFor(() => expect(recorded).toEqual([{ lines: [line('b'), line('a')] }]));
+
+    await carryOn('slip');
+    await takeOff('d');
+    await carryOn('at-once');
+    fireEvent.click(await screen.findByTestId('sales.desk.sell.cart.clear'));
+    fireEvent.click(await screen.findByTestId('sales.desk.sell.cart.clearConfirm.confirm'));
+    await waitFor(() => expect(recorded).toHaveLength(2));
+    expect(recorded[1]).toEqual({ lines: [line('c')] });
+  });
+
   it("never shows one person's draft to another", async () => {
     const draft = { ownerUserId: 'u-owner', route: 'home', drafts: { repair: { name: 'x' } } };
     core = new FakeCore(

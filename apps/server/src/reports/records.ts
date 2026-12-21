@@ -24,6 +24,7 @@ import {
 } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { SALES_PERMISSION, type CartEmptiedPayload } from '@bolusi/modules/sales';
 import { sql, type SelectQueryBuilder } from 'kysely';
 
 import { NOT_THROUGH_DEPOSITS, standingBills } from '../ai/catalog.js';
@@ -444,6 +445,40 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
     })),
   ].sort((a, b) => b.at - a.at);
   return { figures: [count('sold'), rupiah('income')], found: found.slice(0, LIMIT) };
+}
+
+/** How many of an emptied cart's items its record names; the rest are counted. */
+const CART_ITEMS_NAMED = 5;
+
+/** Carts emptied before they were paid: what each held and came to. */
+async function emptiedCarts(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const ids = await storesWith(scope, SALES_PERMISSION.read);
+  let query = db
+    .selectFrom('salesEmptiedCarts as c')
+    .leftJoin('users as u', 'u.id', 'c.emptiedBy')
+    .select(['c.id', 'c.storeId', 'c.emptiedAt', 'c.lines', 'c.total', 'u.name as person'])
+    .where('c.storeId', 'in', ids);
+  query = inPeriod(query, 'c.emptiedAt', scope.now);
+  if (open.row !== '') query = query.where('c.emptiedBy', '=', open.row);
+  const rows = await query.orderBy('c.emptiedAt', 'desc').orderBy('c.id').limit(LIMIT).execute();
+  return {
+    figures: [rupiah('amount')],
+    found: rows.map((row) => {
+      const items = (JSON.parse(row.lines) as CartEmptiedPayload['lines']).map(
+        (line) => `${String(line.qty)}\u00a0×\u00a0${line.name}`,
+      );
+      const more = items.length - CART_ITEMS_NAMED;
+      const named = items.slice(0, CART_ITEMS_NAMED);
+      return {
+        key: row.id,
+        at: Number(row.emptiedAt),
+        label: [...named, ...(more > 0 ? [`+${String(more)}`] : [])].join(', '),
+        store: scope.stores.get(row.storeId) ?? '',
+        person: row.person,
+        values: [row.total === null ? null : Number(row.total)],
+      };
+    }),
+  };
 }
 
 /** Pieces one person put into Rusak, or that their counts found missing. */
@@ -976,6 +1011,8 @@ function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
       return kasBy(db, scope, open, 'discounts');
     case 'voided':
       return kasBy(db, scope, open, 'voided');
+    case 'emptiedCarts':
+      return emptiedCarts(db, scope, open);
     case 'sold':
       return saleLines(db, scope, open);
     case 'income':

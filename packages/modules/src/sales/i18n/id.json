@@ -22,7 +22,8 @@
     "quoteCancelled": "Penawaran dibatalkan",
     "quoteOrdered": "Pesanan dari link",
     "quoteAgreed": "Penawaran disetujui pelanggan",
-    "orderLinkSet": "Link pesanan diubah"
+    "orderLinkSet": "Link pesanan diubah",
+    "cartEmptied": "Keranjang dikosongkan"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -127,7 +128,7 @@
     "confirm": "Keluar",
     "keep": "Tetap di sini",
     "saleTitle": "Kosongkan keranjang?",
-    "saleMessage": "Semua barang dan pembayaran yang sudah diisi akan dihapus.",
+    "saleMessage": "Semua barang dan pembayaran yang sudah diisi akan dihapus. Keranjang ini tetap tercatat di laporan.",
     "saleConfirm": "Kosongkan",
     "saleKeep": "Jangan"
   },
