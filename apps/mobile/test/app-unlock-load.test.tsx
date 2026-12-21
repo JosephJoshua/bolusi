@@ -63,6 +63,7 @@ function props(extra: Partial<AppProps> = {}): AppProps {
     device: 'active',
     users: DEMO_USERS,
     usersError: null,
+    names: {},
     pinRow: () => null,
     now: HARNESS_NOW,
     session: { userId: OWNER.id },

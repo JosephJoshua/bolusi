@@ -598,6 +598,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       active,
       users: snapshot.users,
       usersError: snapshot.usersError,
+      names: snapshot.names,
       pinRows,
       locked: snapshot.locked,
       lockReason: snapshot.lockReason,
