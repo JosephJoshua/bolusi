@@ -212,7 +212,7 @@ export function judgeHeldOps(
   });
 }
 
-/** The last restore of this server from a backup, if it ever had one (migration 0167). */
+/** The last restore of this server from a backup, if it ever had one (migration 0168). */
 async function lastRestore(
   db: TenantDb,
   tenantId: string,
