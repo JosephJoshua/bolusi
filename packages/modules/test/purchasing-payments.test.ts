@@ -10,10 +10,10 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import moneyEn from '../money/i18n/en.json' with { type: 'json' };
-import moneyId from '../money/i18n/id.json' with { type: 'json' };
-import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
-import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import moneyEn from '../src/money/i18n/en.json' with { type: 'json' };
+import moneyId from '../src/money/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { BUILT_IN_CATEGORY_LISTS, drawerMoves, historyLine } from '../src/money/kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';

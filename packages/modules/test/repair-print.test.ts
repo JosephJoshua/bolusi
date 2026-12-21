@@ -12,8 +12,8 @@ import {
 } from '@bolusi/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import {
   handoverSlip,

@@ -5,8 +5,8 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../sales/i18n/en.json' with { type: 'json' };
-import idCatalog from '../sales/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 
 import { attentionFirst, orderNote } from '../src/sales/order-fill.js';
 import { matchOrder, wordsToLearn, type OrderFillLine } from '../src/sales/order-match.js';

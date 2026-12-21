@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { bookingMessage, bookingMessageUrl } from '../src/repair/booking-message.js';
 import type { BookingRow } from '../src/repair/bookings.queries.js';
 import {

@@ -7,8 +7,8 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { bindModulePort, DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../money/i18n/en.json' with { type: 'json' };
-import idCatalog from '../money/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/money/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/money/i18n/id.json' with { type: 'json' };
 import { categoryListProblems } from '../src/money/categories.js';
 import { categoryChoices } from '../src/money/category-settings.js';
 import { registerMoneyCatalog } from '../src/money/i18n.js';
