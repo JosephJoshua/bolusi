@@ -16,16 +16,11 @@ import {
   SYSTEM_ACCOUNT,
   wornDown,
 } from '@bolusi/modules/money';
+import { heldIn } from '@bolusi/modules/inventory';
 import { sql } from 'kysely';
 
 import { gudangBalances, standingBills, supplierCreditAt } from '../ai/catalog.js';
-import {
-  equipmentOf,
-  heldPartsAt,
-  partsInTransit,
-  partsOutOnReturns,
-  unbilledDeliveriesAt,
-} from '../ai/profit.js';
+import { equipmentOf, heldPartsAt, stockJournalOf, unbilledDeliveriesAt } from '../ai/profit.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
@@ -134,6 +129,7 @@ export async function standingsAt(
   const customers = await receivablesAt(db, ids, moments);
   const helds = await heldPartsAt(db, ids, moments, { combined });
   const unbilled = await unbilledDeliveriesAt(db, ids, moments, { combined });
+  const { entries } = await stockJournalOf(db, ids, { combined });
   const out: Standing[] = [];
   for (const [index, period] of periods.entries()) {
     const at = moments[index]!;
@@ -142,7 +138,7 @@ export async function standingsAt(
     const owedBy = customers[index]!;
     const stock = held.reduce((sum, part) => sum + (part.worth ?? 0), 0);
     // Rusak pieces still cost what they cost until a count writes them off or a supplier takes
-    // them (stock-profit.ts): Harta, apart from the usable stock.
+    // them (inventory stock-journal.ts): Harta, apart from the usable stock.
     const rusak = held.reduce((sum, part) => sum + part.value - (part.worth ?? 0), 0);
     const bills = (await standingBills(db, ids, at)).reduce((sum, bill) => sum + bill.owed, 0);
     // Worn down to the end of the last day shown, as Laba rugi counts it, so the two agree all day.
@@ -158,9 +154,9 @@ export async function standingsAt(
         ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
         ['asset.stock', stock],
         ['asset.rusak', rusak],
-        ['asset.returns', await partsOutOnReturns(db, ids, at, { combined })],
+        ['asset.returns', heldIn(entries, 'returns', at)],
         // Sent to another store and not counted in there yet.
-        ['asset.transit', await partsInTransit(db, ids, at, { combined })],
+        ['asset.transit', heldIn(entries, 'transit', at)],
         // Paid to suppliers ahead of their bills or of Titip jual pieces going, and credit notes not
         // used yet: theirs to deliver.
         ['asset.suppliers', await supplierCreditAt(db, ids, at)],

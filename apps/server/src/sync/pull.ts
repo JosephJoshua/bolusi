@@ -197,7 +197,7 @@ function conflictAbout(types: readonly string[]): RawBuilder<boolean> {
 
 /**
  * What a reader at `cursor` must put right when the server was restored from a backup that ends
- * before it (migration 0168): numbers between a restore's `kept_through` and `resumed_from` were only
+ * before it (migration 0169): numbers between a restore's `kept_through` and `resumed_from` were only
  * ever given to changes the restore lost. The earliest such restore answers first; the reader's next
  * page starts where that backup ended, and meets a later restore from there.
  */

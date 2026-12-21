@@ -106,7 +106,8 @@ import { mediaDocumentMigration } from './110-media-document.js';
 import { salesOrderLinksMigration } from './111-sales-order-links.js';
 import { repairQueueMigration } from './112-repair-queue.js';
 import { moneyRecurringCostsMigration } from './113-money-recurring-costs.js';
-import { restoredServerMigration } from './114-restored-server.js';
+import { repairBookingsMigration } from './114-repair-bookings.js';
+import { restoredServerMigration } from './115-restored-server.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -217,6 +218,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesOrderLinksMigration,
   repairQueueMigration,
   moneyRecurringCostsMigration,
+  repairBookingsMigration,
   restoredServerMigration,
 ];
 

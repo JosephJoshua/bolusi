@@ -48,7 +48,7 @@ export interface SyncState extends StalenessInput {
   readonly backfill: PullBackfill | null;
   /**
    * After a server was restored from a backup: this device's refused changes above this chain
-   * position are sent along again, to fill their places (client migration 114; sync/restored.ts).
+   * position are sent along again, to fill their places (client migration 115; sync/restored.ts).
    */
   readonly resendRefusedAfter: number | null;
 }

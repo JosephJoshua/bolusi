@@ -1563,6 +1563,27 @@ export interface RefusedOperations {
   userId: string;
 }
 
+export interface RepairBookings {
+  arrivedAt: Int8 | null;
+  cancelledAt: Int8 | null;
+  cancelledBy: string | null;
+  customerName: string;
+  customerPhone: string | null;
+  deviceBrand: string;
+  deviceModel: string;
+  id: string;
+  madeAt: Int8;
+  madeBy: string;
+  problem: string;
+  remindedAt: Int8 | null;
+  remindedBy: string | null;
+  repairTypesJson: string;
+  slotAt: Int8;
+  storeId: string;
+  tenantId: string;
+  ticketId: string | null;
+}
+
 export interface RepairCustomers {
   createdAt: Int8;
   createdBy: string;
@@ -2371,6 +2392,7 @@ export interface DB {
   qrisCharges: QrisCharges;
   qrisConnections: QrisConnections;
   refusedOperations: RefusedOperations;
+  repairBookings: RepairBookings;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
   repairPhoneCheckItems: RepairPhoneCheckItems;

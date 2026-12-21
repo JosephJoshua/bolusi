@@ -94,13 +94,9 @@ import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import { REPAIR_REFUSALS, checkDownPayment, requireProposal, requireStep } from './rules.js';
 import { STATUS_NONCE_BYTES, statusCodeFor, statusNonceFrom } from './status-link.js';
 import { formatTicketNumber } from './ticket-number.js';
-import {
-  imeiInvalid,
-  normalizeImei,
-  normalizePhone,
-  phoneInvalid,
-  sameCustomer,
-} from './contact.js';
+import { imeiInvalid, normalizeImei, sameCustomer } from './contact.js';
+import { zPhone } from './phone-input.js';
+import { bookingOp, loadBooking } from './bookings.commands.js';
 
 type OpDraft = ReturnType<CommandContext['op']>;
 
@@ -113,14 +109,6 @@ function statusLinkFor(ctx: CommandContext, ticketId: string): { code: string; n
 
 const zText = (max: number) => z.string().trim().max(max);
 const zRequiredText = (max: number) => z.string().trim().min(1).max(max);
-/** A customer's number, stored one way (`normalizePhone`); one that can't be dialled is refused. */
-export const zPhone = z
-  .string()
-  .trim()
-  .max(40)
-  .nullable()
-  .refine((phone) => phone === null || !phoneInvalid(phone), { message: 'not a phone number' })
-  .transform((phone) => (phone === null ? null : normalizePhone(phone)));
 /** 15 digits with a valid check digit, or nothing. */
 const zImei = z
   .string()
@@ -333,6 +321,8 @@ export const openTicketInput = z
     waiting: z.boolean().default(false),
     /** The technician the counter gives the work to; null leaves it for a technician to take. */
     technicianId: z.uuid().nullable().default(null),
+    /** The booking this customer came for; null for one who came without. */
+    bookingId: z.string().min(1).nullable().default(null),
   })
   .strict();
 export type OpenTicketInput = z.input<typeof openTicketInput>;
@@ -423,6 +413,10 @@ export async function openTicketHandler(
     }),
     ticketOp(ctx, ticketId, REPAIR_OP.statusLinkMade, statusLinkFor(ctx, ticketId)),
   );
+  // Come in for by a colleague on another phone meanwhile: the phone in hand is still taken in.
+  if (input.bookingId !== null && (await loadBooking(ctx, input.bookingId)).arrivedAt === null) {
+    ops.push(bookingOp(ctx, input.bookingId, REPAIR_OP.bookingArrived, { ticketId }));
+  }
   if (input.waiting) {
     ops.push(ticketOp(ctx, ticketId, REPAIR_OP.customerWaitingSet, { waiting: true }));
   }
