@@ -3,6 +3,7 @@
 // current, so a rerun costs a few seconds.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 import type { FullConfig } from '@playwright/test';
@@ -24,6 +25,10 @@ function build(): void {
     execFileSync('pnpm', args, { cwd: app, stdio: 'inherit', shell: process.platform === 'win32' });
   run(['exec', 'tsc', '-b', '../..']);
   run(['run', 'build']);
+  // Electron downloads itself at its first launch: here, before two workers launch it at once.
+  execFileSync(process.execPath, [createRequire(import.meta.url).resolve('electron/install.js')], {
+    stdio: 'inherit',
+  });
 }
 
 /** One virtual screen a worker, each on a display number the server found free. */
