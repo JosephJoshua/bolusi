@@ -27,13 +27,23 @@ import { PAY_PERMISSION } from './constants.js';
 export const DEMO_FAR_CLOCK_ID = 'att-far';
 /** Yesterday Siti's phone said 07.58 for her clock in; it reached the server at 09.06. */
 export const DEMO_TIME_OFF_CLOCK_ID = 'att-time-off';
-/** When that clock reached the server: 09.06 yesterday. */
+/** When that clock reached the server: 09.06 on the store's last open day. */
 export function demoTimeOffReached(now: number): number {
-  return storeDayBounds(now).start - 24 * 60 * 60_000 + (9 * 60 + 6) * 60_000;
+  return openDayBefore(storeDayBounds(now).start, 1) + (9 * 60 + 6) * MINUTE;
 }
 
 const DAY = 86_400_000;
 const MINUTE = 60_000;
+
+/** The start of the day the store was open `back` open days before `from` (it shuts on Sundays). */
+function openDayBefore(from: number, back: number): number {
+  let day = from;
+  for (let left = back; left > 0;) {
+    day -= DAY;
+    if (new Date(day + STORE_UTC_OFFSET_MS).getUTCDay() !== 0) left -= 1;
+  }
+  return day;
+}
 
 /** Toko Sorong Kota's spot in the demo. */
 const STORE_SPOT: Spot = { latE6: -876_512, lngE6: 131_254_190 };
@@ -103,14 +113,8 @@ export function demoAttendance(options: {
   // Budi was sick two days last week, with leave recorded; Maria did not come three days ago and
   // nobody recorded why, so Absensi counts her missing.
   // Days the store opened (it shuts on Sundays), counted back from today.
-  const openDayBefore = (from: number, back: number): number => {
-    let day = from;
-    for (let left = back; left > 0;) {
-      day -= DAY;
-      if (new Date(day + STORE_UTC_OFFSET_MS).getUTCDay() !== 0) left -= 1;
-    }
-    return day;
-  };
+  // "Yesterday" in the demo is the last day the store was open: on a Monday, Saturday.
+  const lastOpen = openDayBefore(today, 1);
   const missedDay = openDayBefore(today, 3);
   const sickFrom = openDayBefore(missedDay, 3);
   const away = (userId: string, day: number): boolean =>
@@ -142,7 +146,7 @@ export function demoAttendance(options: {
         continue;
       }
       // Yesterday Siti's clock in was stamped by a phone set back (below).
-      if (day !== today - DAY || habit.userId !== 'u-siti') {
+      if (day !== lastOpen || habit.userId !== 'u-siti') {
         clocks.push({
           id: `att-${String(n)}-in`,
           userId: habit.userId,
@@ -154,7 +158,7 @@ export function demoAttendance(options: {
       }
       const left = day + habit.left * MINUTE + (n % 9) * MINUTE;
       // Yesterday Yosua clocked out from home (below).
-      if (isToday || left > now || (day === today - DAY && habit.userId === 'u-yosua')) continue;
+      if (isToday || left > now || (day === lastOpen && habit.userId === 'u-yosua')) continue;
       clocks.push({
         id: `att-${String(n)}-out`,
         userId: habit.userId,
@@ -166,7 +170,7 @@ export function demoAttendance(options: {
     }
   }
   // Yesterday Yosua clocked out from home, 2,4 km away.
-  const yesterday = today - DAY;
+  const yesterday = lastOpen;
   const farAt = yesterday + 17 * 60 * MINUTE + 40 * MINUTE;
   clocks.push({
     id: DEMO_FAR_CLOCK_ID,
