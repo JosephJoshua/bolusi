@@ -90,6 +90,7 @@ import {
   type TableViewStore,
   type VisitStore,
   staffChatCardsOf,
+  useLeftChat,
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
@@ -1029,6 +1030,7 @@ function CounterPages({
   };
   // Cards in the chat: a record of each place this person has here, found by that place's own
   // search, read by its own read, and opened where it lives.
+  const leftAssistant = useLeftChat(person.userId);
   const openHitRef = useRef(openHit);
   openHitRef.current = openHit;
   const cardInventory = showsParts ? inventory : undefined;
@@ -1462,6 +1464,8 @@ function CounterPages({
           controls={assistant}
           summaryDay={page.summaryDay}
           offline={offline}
+          records={chatCards}
+          left={leftAssistant}
           onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
           // Drafted work opens filled on its usual page, where it is checked and saved: a store
           // cost on Kas, a supplier order on Belanja, a message to a customer in WhatsApp.

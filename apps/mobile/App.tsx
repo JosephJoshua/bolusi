@@ -85,6 +85,8 @@ import {
   type VisitStore,
   type VoiceRecorder,
   staffChatCardsOf,
+  useLeftChat,
+  type HeldRecords,
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
@@ -1438,9 +1440,13 @@ export default function App(props: AppProps): React.JSX.Element {
     currentUser !== null && homeTab.userId === currentUser.id && homeTabs.includes(homeTab.tab)
       ? homeTab.tab
       : startTab;
+  // Whether the servisan open now came from a Tanya AI answer: back returns to it.
+  const openedFromAssistant = useRef(false);
   const selectTab = useCallback(
-    (next: HomeTab, returnTo: HomeTab | null = null): void =>
-      setHomeTab({ userId: currentUser?.id ?? '', tab: next, returnTo }),
+    (next: HomeTab, returnTo: HomeTab | null = null): void => {
+      openedFromAssistant.current = false;
+      setHomeTab({ userId: currentUser?.id ?? '', tab: next, returnTo });
+    },
     [currentUser],
   );
   // Beranda's tab comes back to the section it was left on, Perlu dicek included.
@@ -1766,6 +1772,26 @@ export default function App(props: AppProps): React.JSX.Element {
       ),
     [cardRepair, cardCustomers, cardSales, cardItems, cardBills, cardTransfers, openHit],
   );
+  // What Tanya AI lists opens from its answer as the chat's cards do, over home.
+  const leftAssistant = useLeftChat(currentUser?.id ?? null);
+  const answerRecords = useMemo<HeldRecords>(
+    () => ({
+      lookup: chatCards.lookup,
+      ...(chatCards.opener === undefined
+        ? {}
+        : {
+            opener: {
+              kinds: chatCards.opener.kinds,
+              open: (record) => {
+                setRoute('home');
+                chatCards.opener?.open(record);
+                openedFromAssistant.current = true;
+              },
+            },
+          }),
+    }),
+    [chatCards],
+  );
   // Barang mounts on its first visit and then stays, like Servisan; it unmounts with the session.
   const [itemsOpenedBy, setItemsOpenedBy] = useState<string | null>(null);
   if (tab === 'items' && currentUser !== null && itemsOpenedBy !== currentUser.id) {
@@ -1977,7 +2003,10 @@ export default function App(props: AppProps): React.JSX.Element {
   const returnToRef = useRef<HomeTab | null>(null);
   returnToRef.current = homeTab.returnTo;
   const returnFromRepair = useCallback((): void => {
-    if (returnToRef.current !== null) selectTabRef.current(returnToRef.current);
+    if (openedFromAssistant.current) {
+      openedFromAssistant.current = false;
+      setRoute('assistant');
+    } else if (returnToRef.current !== null) selectTabRef.current(returnToRef.current);
   }, []);
 
   // The shell's edge-to-edge insets, resolved once per render and applied at BOTH `bolusi-app-shell`
@@ -2812,6 +2841,8 @@ export default function App(props: AppProps): React.JSX.Element {
                           useVoiceRecorder={props.useVoiceRecorder}
                           summaryDay={summaryOpen?.day}
                           offline={props.sync.isOffline}
+                          records={answerRecords}
+                          left={leftAssistant}
                           onClose={() => {
                             setSummaryOpen(null);
                             setRoute('home');

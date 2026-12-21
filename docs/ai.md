@@ -403,14 +403,17 @@ Rules that hold whatever the model writes:
   percentage said between two amounts must be the change between them (`ai/figure-check.ts`). An
   answer that fails is asked for once more; a figure it keeps to after that is let through.
 - What the answer was made from comes back as `sources` beside it, each with a `ref` the text can
-  place (`[[S2]]`).
+  place (`[[S2]]`). The chat draws it there: a chart, the records found (those this device holds
+  open, and back returns to the conversation) or the report's figures, each under its own name. A
+  source the text does not name waits folded under the answer.
 
 ## Conversations
 
 Tanya AI is a conversation (Joseph, 2026-12-01). `POST /v1/ai/ask` takes an
 optional `conversationId`. The model then reads the last 6 questions of that
 conversation with their answers, and for the last 2 what was looked up, so "and last month?"
-and "the second one" work. A question that could be read two ways gets one question back, with up to 3
+and "the second one" work. What the last answer looked up is said again right beside the new question,
+so after "and Fakfak?", "iPhone only" stays about Fakfak. A question that could be read two ways gets one question back, with up to 3
 choices to tap. Every answer comes with up to 3 follow-up questions.
 
 Conversations live only on the server (`ai_conversations`, `ai_turns`), are kept

@@ -142,6 +142,8 @@ export interface ReportCell {
   readonly text: string;
   /** "naik 25%", "turun Rp 50.000", "Dari 0", or null when not compared or unchanged. */
   readonly change: string | null;
+  /** The change is a fall. */
+  readonly fell: boolean;
 }
 
 export interface ReportRowModel {
@@ -362,18 +364,21 @@ function rowModel(
     opens: row.term === undefined || !NOT_OPENED.has(row.term),
     cells: figures.map((column, index) => {
       const value = row.values[index] ?? null;
+      const before = row.before[index] ?? null;
+      // Where the period started, or the closed months' late change, is no move of its own:
+      // comparing it with the period before tells nothing.
+      const change =
+        row.term === 'flow.opening' ||
+        row.term === 'line.correction' ||
+        row.term === 'flow.correction'
+          ? null
+          : changeOf(column, value, before);
       return {
         value,
         // An account sits on one side: the other is left blank, as an accountant writes it.
         text: table === 'trial' && value === 0 ? '' : reportValueText(column.unit, value),
-        // Where the period started, or the closed months' late change, is no move of its own:
-        // comparing it with the period before tells nothing.
-        change:
-          row.term === 'flow.opening' ||
-          row.term === 'line.correction' ||
-          row.term === 'flow.correction'
-            ? null
-            : changeOf(column, value, row.before[index] ?? null),
+        change,
+        fell: change !== null && (value ?? 0) < (before ?? 0),
       };
     }),
   };

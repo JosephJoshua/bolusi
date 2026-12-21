@@ -3,7 +3,7 @@
 import { t } from '@bolusi/i18n';
 import type { ChartPeriod, ChartsRes } from '@bolusi/schemas';
 
-import { assistantFigure, measureName, type AssistantFigure } from './model.js';
+import { assistantFigure, measureName, type AssistantFigure } from './figure.js';
 
 /** One saved chart on Beranda: its figure counted now, or why it cannot be. */
 export interface SavedChart {
