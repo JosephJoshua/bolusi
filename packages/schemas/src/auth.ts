@@ -15,6 +15,8 @@
 // produce) the arithmetic is byte-identical, and both reject everything else.
 import { z } from 'zod';
 
+import { zRequestKey } from './primitives.js';
+
 /** Lowercase canonical UUID that ALSO accepts the nil UUID (control-plane CanonicalRef, api/02-auth §5.2). */
 const zUuidOrNil = z
   .string()
@@ -386,6 +388,7 @@ export const CreateUserReq = z
     storeIds: UserStoreIds,
     roleIds: z.array(zId).min(1),
     pinVerifier: PinVerifierSchema.nullable(),
+    key: zRequestKey.optional(),
   })
   .strict()
   // password requires loginIdentifier (api/02-auth §5.4).

@@ -17,10 +17,17 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
+/** Ids in order: id-1, id-2, … */
+function ids(): () => string {
+  let next = 0;
+  return () => `id-${String((next += 1))}`;
+}
+
 function admin(fetchImpl: typeof fetch, token: string | null = 'bdt_secret') {
   return createFetchStaffAdmin({
     baseUrl: 'https://api.example.com',
     deviceToken: () => Promise.resolve(token),
+    newId: ids(),
     fetchImpl,
   });
 }
@@ -60,8 +67,29 @@ describe('the staff wire', () => {
         storeIds: ['s-1'],
         roleIds: ['r-cashier', 'r-tech'],
         pinVerifier: null,
+        key: 'id-1',
       },
     });
+  });
+
+  test('someone added again after a lost answer is the same request; the next person is another', async () => {
+    const keys: unknown[] = [];
+    let lost = true;
+    const doFetch = vi.fn((_url: string, init: RequestInit) => {
+      keys.push((JSON.parse(init.body as string) as { key: unknown }).key);
+      if (!lost) return Promise.resolve(jsonResponse(201, { userId: 'u-new' }));
+      lost = false;
+      return Promise.reject(new TypeError('Network request failed'));
+    });
+    const port = admin(doFetch as unknown as typeof fetch);
+    const rina = { actingUserId: 'u-owner', storeId: 's-1', name: 'Rina', roleIds: ['r-1'] };
+
+    await expect(port.create(rina)).rejects.toBeInstanceOf(StaffAdminError);
+    await port.create(rina);
+    // Added: another Rina is another person.
+    await port.create(rina);
+
+    expect(keys).toEqual(['id-1', 'id-1', 'id-2']);
   });
 
   test('update sends only what changed; setActive picks the endpoint', async () => {
@@ -251,6 +279,7 @@ describe('proving the acting owner', () => {
         asked.push(userId);
         return Promise.resolve('bps_owner');
       },
+      newId: ids(),
       fetchImpl: doFetch as unknown as typeof fetch,
     }).create({ actingUserId: 'u-owner', storeId: 's-1', name: 'Rina', roleIds: [] });
     expect(asked).toEqual(['u-owner']);

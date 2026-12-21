@@ -426,7 +426,7 @@ async function sendersOf(
 }
 
 /**
- * This store's parts that ever went into Rusak as a supplier's fault, each with what its claims are
+ * This store's own parts that ever went into Rusak as a supplier's fault, each with what its claims are
  * worked out from. A read for purchasing's claim queries, which hold the suppliers and receipts.
  */
 export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierFaultStock[]> {
@@ -440,7 +440,8 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
   const itemIds = [...new Set(lots.map((row) => row.itemId))];
   if (itemIds.length === 0) return [];
   const [items, moved, named] = await Promise.all([
-    partsWithStock(qctx, itemIds).execute(),
+    // Titip jual is the supplier's own: it goes back with "Ambil kembali", never on a return.
+    partsWithStock(qctx, itemIds).where('p.consignmentSupplierId', 'is', null).execute(),
     storeMovements(qctx)
       .where('itemId', 'in', itemIds)
       .where((eb) =>

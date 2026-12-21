@@ -29,11 +29,18 @@ import { summaryCardTitle, summaryView } from './summary.js';
 const STORE = '01920000-0000-7000-8000-00000000d001';
 const STORE_2 = '01920000-0000-7000-8000-00000000d002';
 
+/** Figures as the server hands them over with an answer. */
+function figures(all: readonly MeasureRes[]): AskRes['sources'] {
+  return all.map((figure, i) => ({ ref: `S${String(i + 1)}`, kind: 'figure', figure }));
+}
+const figuresOf = (res: AskRes): readonly MeasureRes[] =>
+  res.sources.flatMap((source) => (source.kind === 'figure' ? [source.figure] : []));
+
 const ANSWER: AskRes = {
   answer:
     'Minggu ini (24–30 November 2026) Toko Sorong Kota menerima 54 servisan dan Toko Abepura 38, ' +
     'jumlahnya 92. Pembayaran yang masuk di kedua toko sebesar Rp 5.185.000.',
-  results: [
+  sources: figures([
     {
       measure: 'repair.received',
       unit: 'count',
@@ -63,7 +70,7 @@ const ANSWER: AskRes = {
       rows: [{ key: '', label: 'Total', value: 5_185_000 }],
       total: 5_185_000,
     },
-  ],
+  ]),
   followUps: [
     'Bagaimana dengan minggu lalu?',
     'Siapa teknisi yang paling banyak menyelesaikan servisan?',
@@ -82,7 +89,7 @@ const MONTH: AskRes = {
   answer:
     'Bulan ini (1–30 November 2026) pembayaran masuk di kedua toko sebesar Rp 20.330.000. ' +
     'Hari terbanyak 27 November (Rp 1.305.000); pada 7 dan 21 November tidak ada pembayaran.',
-  results: [
+  sources: figures([
     {
       measure: 'money.payments',
       unit: 'rupiah',
@@ -96,7 +103,7 @@ const MONTH: AskRes = {
       }),
       total: PAYMENT_DAYS.reduce((sum, value) => sum + value, 0),
     },
-  ],
+  ]),
   followUps: ['Bagaimana dengan bulan lalu?', 'Berapa pembayaran masuk per toko?'],
 };
 
@@ -105,7 +112,7 @@ const COSTS: AskRes = {
   answer:
     'Biaya kedua toko bulan ini (1–30 November 2026) sebesar Rp 4.385.000, terbesar untuk listrik ' +
     '& air Rp 1.850.000, lalu bensin & transportasi Rp 1.120.000 dan makan & minum Rp 760.000.',
-  results: [
+  sources: figures([
     {
       measure: 'money.costs',
       unit: 'rupiah',
@@ -122,7 +129,7 @@ const COSTS: AskRes = {
       ],
       total: 4_385_000,
     },
-  ],
+  ]),
   followUps: ['Biaya mana yang paling naik dari bulan lalu?', 'Berapa uang masuk lain bulan ini?'],
 };
 
@@ -132,7 +139,7 @@ const PARTS: AskRes = {
     'Bulan ini (1–30 November 2026) sparepart yang paling banyak terpakai adalah LCD iPhone 11 ' +
     '(18 buah), Baterai Samsung A55 (14 buah) dan Konektor cas Type-C (11 buah), dari total 96 ' +
     'sparepart yang terpakai.',
-  results: [
+  sources: figures([
     {
       measure: 'inventory.used',
       unit: 'count',
@@ -149,7 +156,7 @@ const PARTS: AskRes = {
       ],
       total: 96,
     },
-  ],
+  ]),
   followUps: [
     'Berapa stok baterai Samsung A55 sekarang?',
     'Sparepart apa yang paling banyak terpakai bulan lalu?',
@@ -160,7 +167,7 @@ const PARTS: AskRes = {
 const STOCK: AskRes = {
   answer:
     'Per 30 November 2026 ada 14 LCD iPhone 11 di stok: 9 di Toko Sorong Kota dan 5 di Toko Abepura.',
-  results: [
+  sources: figures([
     {
       measure: 'inventory.stock',
       unit: 'count',
@@ -176,7 +183,7 @@ const STOCK: AskRes = {
       ],
       total: 14,
     },
-  ],
+  ]),
   followUps: [
     'Berapa LCD iPhone 11 yang terpakai bulan ini?',
     'Berapa tagihan supplier bulan ini?',
@@ -187,8 +194,8 @@ const STOCK: AskRes = {
 const DEMO_TODAY = '2026-11-30';
 
 /** Every canned figure, so a saved chart in the demo opens with one of them. */
-const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS, STOCK].flatMap(
-  (one) => one.results,
+const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS, STOCK].flatMap((one) =>
+  figuresOf(one),
 );
 
 interface DemoConversation {
@@ -376,12 +383,12 @@ const DEMO_SUMMARY_ANSWER = [
 /** The canned answer a question gets; "gaji" it cannot answer, "servisan" alone it asks back. */
 function demoAnswer(question: string): AskRes {
   if (/gaji/i.test(question)) {
-    return { answer: 'Gaji karyawan belum bisa ditanyakan ke asisten.', results: [] };
+    return { answer: 'Gaji karyawan belum bisa ditanyakan ke asisten.', sources: [] };
   }
   if (/^\s*servisan\s*\??\s*$/i.test(question)) {
     return {
       answer: 'Servisan yang mana yang Anda maksud?',
-      results: [],
+      sources: [],
       followUps: [
         'Berapa servisan masuk minggu ini?',
         'Berapa servisan yang masih di toko?',
@@ -392,7 +399,7 @@ function demoAnswer(question: string): AskRes {
   if (/^\s*catat/i.test(question)) {
     return {
       answer: 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
-      results: [],
+      sources: [],
       drafts: [
         {
           kind: 'money.cost',
@@ -407,7 +414,7 @@ function demoAnswer(question: string): AskRes {
   if (/^\s*pesan/i.test(question)) {
     return {
       answer: 'Sudah saya siapkan. Periksa jumlahnya, lalu tekan Pesan.',
-      results: [],
+      sources: [],
       drafts: [
         {
           kind: 'purchasing.order',
@@ -429,7 +436,7 @@ function demoAnswer(question: string): AskRes {
   if (/^\s*kabari/i.test(question)) {
     return {
       answer: 'Sudah saya tulis. Periksa, lalu kirim lewat WhatsApp.',
-      results: [],
+      sources: [],
       drafts: [
         {
           kind: 'repair.message',
@@ -463,7 +470,7 @@ export function createDemoAssistantControls({
       ? []
       : [MONTH, COSTS].map((res) => ({
           id: `01920000-0000-7000-8000-0000000c000${String((next += 1))}`,
-          spec: chartSpec(res.results[0] as MeasureRes, DEMO_TODAY),
+          spec: chartSpec(figuresOf(res)[0] as MeasureRes, DEMO_TODAY),
         }));
   let turns = 0;
   // Tutup bulan: the months closed, oldest first, changed as the owner closes or reopens one.
@@ -500,7 +507,7 @@ export function createDemoAssistantControls({
       id: turn.id,
       question: turn.question,
       answer: turn.res.answer,
-      results: turn.res.results,
+      sources: turn.res.sources,
       today: DEMO_TODAY,
       followUps: turn.res.followUps ?? [],
       ...(turn.summary === undefined ? {} : { summary: turn.summary }),
@@ -514,12 +521,14 @@ export function createDemoAssistantControls({
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const stopped = () => follow.signal?.aborted === true;
       const res = demoAnswer(question);
-      follow.onStep?.({ kind: 'planning' });
+      follow.onStep?.({ kind: 'thinking' });
       await wait(500);
-      if (res.results.length > 0) {
-        follow.onStep?.({ kind: 'counting', measures: res.results.map((one) => one.measure) });
+      if (res.sources.length > 0) {
+        follow.onStep?.({
+          kind: 'looking',
+          at: figuresOf(res).map((one) => ({ kind: 'figure', measure: one.measure })),
+        });
         await wait(500);
-        follow.onStep?.({ kind: 'writing' });
         const words = (res.answer ?? '').split(' ');
         for (let shown = 1; shown <= words.length && !stopped(); shown += 2) {
           follow.onText?.(words.slice(0, shown).join(' '));
@@ -590,7 +599,7 @@ export function createDemoAssistantControls({
             {
               id: demoTurnId(),
               question: 'Ringkasan 30\u00a0November\u00a02026',
-              res: { answer: DEMO_SUMMARY_ANSWER, results: [] },
+              res: { answer: DEMO_SUMMARY_ANSWER, sources: [] },
               summary: DEMO_SUMMARY,
             },
           ],

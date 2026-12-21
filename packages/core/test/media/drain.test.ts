@@ -643,6 +643,35 @@ describe('api/03 §8 per-code client behavior', () => {
   });
 });
 
+describe('a failure every item would share ends the pass', () => {
+  it.each([
+    ['the connection is down', null, null],
+    ['the device used up its requests for the minute', 'RATE_LIMITED', 429],
+  ] as const)(
+    '%s: one item is tried, and the next pass sends them all',
+    async (_, code, status) => {
+      const harness = await openMediaHarness();
+      for (const id of ['p-1', 'p-2', 'p-3']) await givenCapture(harness, id, jpegBytes(50));
+      if (code === null) harness.server.faults.dropAtChunkIndex = 0;
+      else harness.server.faults.failNextWith = { method: 'init', code, status };
+      const loop = loopFor(harness);
+      loop.requestDrain('periodic');
+      await loop.settle();
+
+      const states = async () =>
+        Promise.all(
+          ['p-1', 'p-2', 'p-3'].map(async (id) => (await readStatus(harness.db, id)).uploadStatus),
+        );
+      expect(await states()).toEqual(['failed', 'pending', 'pending']);
+
+      harness.clock.advance(60_000);
+      loop.requestDrain('periodic');
+      await loop.settle();
+      expect(await states()).toEqual(['uploaded', 'uploaded', 'uploaded']);
+    },
+  );
+});
+
 describe('HASH_MISMATCH — the fork where our own bytes are the suspect (06 §5.1)', () => {
   it('local file still matches the signed hash => retry from chunk 0 under normal backoff', async () => {
     const bytes = jpegBytes(2 * WIRE_CHUNK_SIZE);

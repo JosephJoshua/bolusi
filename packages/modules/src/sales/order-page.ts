@@ -335,3 +335,21 @@ export async function quoteOfLink(db: Db, link: OrderPageLink, quoteId: string):
     .executeTakeFirst();
   return quote !== undefined;
 }
+
+/** The number of the order this link already recorded under `quoteId`, or null when it has not. */
+export async function linkOrderNumber(
+  db: Db,
+  link: OrderPageLink,
+  quoteId: string,
+): Promise<string | null> {
+  const quote = await db
+    .selectFrom('salesQuotes')
+    .select('quoteNumber')
+    .where('id', '=', quoteId)
+    .where('tenantId', '=', link.tenantId)
+    .where('storeId', '=', link.storeId)
+    .where('customerId', '=', link.customerId)
+    .where('origin', '=', 'link')
+    .executeTakeFirst();
+  return quote?.quoteNumber ?? null;
+}

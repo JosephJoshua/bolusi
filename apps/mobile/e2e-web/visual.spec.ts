@@ -477,8 +477,8 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   // An example asks at once.
   await page.getByTestId('assistant-example-week').click();
   // What it is doing shows first, then the answer is written out as it comes.
-  await expect(page.getByTestId('assistant-asking')).toContainText('Menghitung servisan masuk');
-  await check(page, 'screens', 'assistant-counting');
+  await expect(page.getByTestId('assistant-asking')).toContainText('Memeriksa servisan masuk');
+  await check(page, 'screens', 'assistant-looking');
   await expect(page.getByTestId('assistant-writing')).toBeVisible();
   await check(page, 'screens', 'assistant-writing');
   const answer = () => page.getByTestId('assistant-answer').last();

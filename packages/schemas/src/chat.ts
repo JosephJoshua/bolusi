@@ -247,6 +247,8 @@ export const zChatChange = z.discriminatedUnion('type', [
     changeId: zUuid,
     messageId: zUuid,
     body: zBody,
+    /** The phone's clock when the person rewrote it: the window is judged then, not on arrival. */
+    writtenAt: zMsEpoch.optional(),
   }),
   z.strictObject({ type: z.literal('message.delete'), changeId: zUuid, messageId: zUuid }),
   /** "Sudah dibaca" on an announcement: said once, never taken back. */

@@ -19,9 +19,24 @@ this host only. Keep machine-specific paths out of shared config.
 On restricted networks, installation with `--ignore-scripts` can help, but native
 dependencies still need valid build artifacts before SQLite tests can run.
 The pre-commit hook formats staged files and scans the staged diff with gitleaks;
-install gitleaks before committing. Claude Code cloud sessions install a pinned,
-checksum-verified gitleaks through `.claude/hooks/session-start.sh`. CI also
-scans committed history.
+install gitleaks before committing. CI also scans committed history.
+
+### Claude Code cloud containers
+
+A new container has the code, Node 22 and Docker's binaries, and nothing installed:
+
+```sh
+pnpm install --frozen-lockfile          # also turns on the git hooks
+pnpm exec tsc -b                        # about 3 minutes from clean
+sudo setsid nohup dockerd >/tmp/dockerd.log 2>&1 </dev/null &   # real PostgreSQL tests
+export TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX=mirror.gcr.io       # Docker Hub refuses anonymous pulls
+export PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium       # browser lanes
+```
+
+The first commit installs a pinned, checksum-verified gitleaks by itself
+(`scripts/install-gitleaks.sh`). Exports do not carry over between an agent's commands,
+so set them in the command that needs them. If dockerd died, remove
+`/var/run/docker.pid` before starting it again. There is no KVM, so no emulator.
 
 ## Run
 

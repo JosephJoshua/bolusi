@@ -68,3 +68,16 @@ export function containsUnstorableText(value: unknown): boolean {
   }
   return false;
 }
+
+/** `text` without what Postgres cannot store (`containsUnstorableText`); the rest stays as it was. */
+export function storableText(text: string): string {
+  if (!isUnstorableString(text)) return text;
+  // By code point: a surrogate without its pair is one of its own.
+  return [...text].filter((point) => !isUnstorableString(point)).join('');
+}
+
+/**
+ * Names one request to make something, minted by who asks (at least 128 random bits): sent again
+ * after an answer that never arrived, it is still the one request and makes nothing twice.
+ */
+export const zRequestKey = z.string().regex(/^[0-9a-f-]{32,36}$/);
