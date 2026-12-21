@@ -256,6 +256,8 @@ export async function handCashBack(
   money: MoneyRuntime,
   sale: Pick<SaleRow, 'id' | 'saleNumber'>,
   cancelled: boolean,
+  /** Told of each amount as it goes back. */
+  given: (amount: number) => void = () => undefined,
 ): Promise<void> {
   const [document, drawers] = await Promise.all([
     money.query('documentMoney', { kind: SALES_DOCUMENT_KIND, id: sale.id }),
@@ -275,21 +277,27 @@ export async function handCashBack(
       reason: tsales(cancelled ? 'sales.cancel.refundReason' : 'sales.return.refundReason'),
       reference: null,
     });
+    given(line.amount);
   }
 }
 
 /**
  * Right after this person took a sale or its pieces back, its cash goes back in the same step
  * (owner decision 2026-12-12). The sale is already taken back when this runs: if the cash cannot
- * go now (the drawer is short, say), the sale keeps offering "Kembalikan tunai".
+ * go now (the drawer is short, say), the sale keeps offering "Kembalikan tunai". Returns the cash
+ * that did go back.
  */
 export async function cashBackAfter(
   money: MoneyRuntime,
   sale: Pick<SaleRow, 'id' | 'saleNumber'>,
   cancelled: boolean,
-): Promise<void> {
-  if (!money.hasPermission(MONEY_PERMISSION.refund)) return;
-  await handCashBack(money, sale, cancelled).catch(() => undefined);
+): Promise<number> {
+  if (!money.hasPermission(MONEY_PERMISSION.refund)) return 0;
+  let cash = 0;
+  await handCashBack(money, sale, cancelled, (amount) => {
+    cash += amount;
+  }).catch(() => undefined);
+  return cash;
 }
 
 function useReason(): [string, (reason: string) => void] {

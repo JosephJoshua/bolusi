@@ -3,7 +3,14 @@
  * to what was sold and how it was paid, with "Cetak ulang" and "Kirim struk" for a customer who
  * comes back for the receipt. The day and the search live in `useSalesHistory`.
  */
-import { formatDayInText, formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import {
+  formatDayInText,
+  formatDayTime,
+  formatMoney,
+  formatTime,
+  keepCodeWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -61,9 +68,17 @@ import {
   pickedLine,
   returnActionLabel,
   returnByLine,
+  returnsTitle,
   useSaleReturn,
+  type PiecesForm,
   type SaleReturn,
 } from '../sale-return.js';
+import {
+  exchangeHint,
+  useSaleExchange,
+  type ExchangeStart,
+  type SaleExchange,
+} from '../sale-exchange.js';
 import type { DaySaleRow, SaleClaimRow, SaleReturnRow } from '../queries.js';
 import { claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
@@ -80,6 +95,8 @@ export interface SalesHistorySurfaceProps {
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   /** Opens a sale's buyer in Pelanggan. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
+  /** "Tukar barang": Jual picks what replaces the pieces; absent where this device does not sell. */
+  readonly onExchange?: ((start: ExchangeStart) => void) | undefined;
   /** A sale to show from another place (a Kas record), on its own day. */
   readonly open?:
     { readonly nonce: number; readonly saleId: string; readonly soldAt: number } | null | undefined;
@@ -94,6 +111,7 @@ export function SalesHistorySurface({
   documentPrinter = null,
   onRegisterStep,
   onOpenCustomer,
+  onExchange,
   open = null,
   testID = 'sales.history',
 }: SalesHistorySurfaceProps): React.JSX.Element {
@@ -149,6 +167,8 @@ export function SalesHistorySurface({
         onOver={setOver}
         onBack={() => setOpened(null)}
         onOpenCustomer={onOpenCustomer}
+        onExchange={onExchange}
+        onOpenSale={setOpened}
         testID={`${testID}.sale`}
       />
     );
@@ -242,7 +262,7 @@ export function SalesHistorySurface({
   );
 }
 
-export type SaleStep = 'cancel' | 'return' | 'claim' | 'pay';
+export type SaleStep = 'cancel' | 'return' | 'exchange' | 'claim' | 'pay';
 
 /** One sale as it was rung up: its lines, its payments, and the receipt again. */
 export function SaleDetailStep({
@@ -255,6 +275,8 @@ export function SaleDetailStep({
   onOver,
   onBack,
   onOpenCustomer,
+  onExchange,
+  onOpenSale,
   testID,
 }: {
   readonly chrome: ScreenChrome;
@@ -268,11 +290,16 @@ export function SaleDetailStep({
   readonly onBack: () => void;
   /** Opens the buyer's page in Pelanggan; left out where that page is what opened the sale. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
+  /** Takes the pieces brought back to Jual to pick what replaces them; absent where none is sold. */
+  readonly onExchange?: ((start: ExchangeStart) => void) | undefined;
+  /** Opens the other sale of an exchange. */
+  readonly onOpenSale: (saleId: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer, documents);
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
+  const exchange = useSaleExchange(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
   // A cancel or a return waiting for its answer: no other correction of this sale meanwhile.
   const asked = cancel.status === 'waiting' || giveBackGoods.status === 'waiting';
@@ -321,6 +348,20 @@ export function SaleDetailStep({
         sale={giveBackGoods}
         onBack={() => onOver(null)}
         testID={`${testID}.return`}
+      />
+    );
+  }
+  if (over === 'exchange' && sale !== null && exchange.available && onExchange !== undefined) {
+    return (
+      <ExchangeStep
+        chrome={chrome}
+        exchange={exchange}
+        onBack={() => onOver(null)}
+        onNext={(start) => {
+          onOver(null);
+          onExchange(start);
+        }}
+        testID={`${testID}.exchange`}
       />
     );
   }
@@ -400,6 +441,24 @@ export function SaleDetailStep({
                 />
               </View>
             </>
+          )}
+          {exchange.from === null ? null : (
+            <View style={styles.customer}>
+              <Fact
+                label={tsales('sales.exchange.fromLabel')}
+                value={exchange.from.saleNumber}
+                action={
+                  <TextButton
+                    label={tsales('sales.history.detail.open')}
+                    accessibilityLabel={`${tsales('sales.history.detail.open')} ${exchange.from.saleNumber}`}
+                    onPress={() => onOpenSale(exchange.from!.saleId)}
+                    testID={`${testID}.exchangedFromOpen`}
+                  />
+                }
+                wide
+                testID={`${testID}.exchangedFrom`}
+              />
+            </View>
           )}
           {cancel.cancelled === null ? null : (
             <View style={styles.cancelled} testID={`${testID}.cancelled`}>
@@ -538,7 +597,7 @@ export function SaleDetailStep({
               ))}
             </Rows>
           </Section>
-          <SaleReturns returns={giveBackGoods.done} testID={testID} />
+          <SaleReturns returns={giveBackGoods.done} onOpenSale={onOpenSale} testID={testID} />
           <SaleClaims claims={claim.done} testID={testID} />
           {/* Apart from the receipt and its money, as a transfer's cancel is. */}
           <View style={styles.saleActions}>
@@ -551,6 +610,13 @@ export function SaleDetailStep({
             ) : null}
             {/* While a cancel or a return is asked, nothing else is taken back from the sale: the
                 answer comes first, so two approvals never pay out or move the same pieces twice. */}
+            {exchange.available && !asked && onExchange !== undefined ? (
+              <TextButton
+                label={tsales('sales.exchange.action')}
+                onPress={() => onOver('exchange')}
+                testID={`${testID}.exchangeOpen`}
+              />
+            ) : null}
             {giveBackGoods.status === 'unavailable' || asked ? null : (
               <TextButton
                 label={tsales('sales.return.action')}
@@ -746,51 +812,7 @@ function ReturnSaleStep({
                   </Text>
                 ))
             : null}
-          {waiting
-            ? null
-            : sale.lines.map((line) => (
-                <View
-                  key={line.itemId}
-                  style={styles.returnLine}
-                  testID={`${testID}.line.${line.itemId}`}
-                >
-                  <QuantityStepper
-                    label={line.name}
-                    value={line.qty}
-                    onChange={(qty) => sale.setQty(line.itemId, qty)}
-                    min={0}
-                    max={line.left}
-                    decreaseLabel={ti('inventory.stepper.decrease')}
-                    increaseLabel={ti('inventory.stepper.increase')}
-                    caption={
-                      line.returnedBefore > 0
-                        ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
-                            'sales.return.returnedBefore',
-                            { count: line.returnedBefore },
-                          )}`
-                        : tsales('sales.return.sold', { count: line.sold })
-                    }
-                    testID={`${testID}.line.${line.itemId}.qty`}
-                  />
-                  {line.qty > 0 && !line.service ? (
-                    <SwitchRow
-                      label={tsales('sales.return.damaged')}
-                      value={line.damaged}
-                      onValueChange={(damaged) => sale.setDamaged(line.itemId, damaged)}
-                      testID={`${testID}.line.${line.itemId}.damaged`}
-                    />
-                  ) : null}
-                  {line.qty > 0 && line.damaged ? (
-                    <View style={styles.cause}>
-                      <RusakCausePicker
-                        value={line.cause}
-                        onChange={(cause) => sale.setCause(line.itemId, cause)}
-                        testID={`${testID}.line.${line.itemId}.cause`}
-                      />
-                    </View>
-                  ) : null}
-                </View>
-              ))}
+          {waiting ? null : <PieceRows form={sale} testID={testID} />}
         </Rows>
       </View>
       <View style={styles.reason}>
@@ -812,35 +834,157 @@ function ReturnSaleStep({
         )}
       </View>
       <View style={styles.returnTotal}>
-        {sale.paketNote === null ? null : (
-          <Text style={styles.paketNote} testID={`${testID}.paketBroken`}>
-            {sale.paketNote}
-          </Text>
-        )}
-        {/* The last line is what the counter acts on; any lines above it explain it. */}
-        {sale.totals.map((total, index) => (
-          <View key={total.key} style={styles.returnTotalRow}>
-            <Text
-              style={
-                index === sale.totals.length - 1 ? styles.returnTotalLabel : styles.returnPartLabel
-              }
-            >
-              {total.label}
-            </Text>
-            <Text
-              style={
-                index === sale.totals.length - 1
-                  ? styles.returnTotalAmount
-                  : styles.returnPartAmount
-              }
-              testID={`${testID}.${total.key}`}
-            >
-              {formatMoney(total.amount)}
-            </Text>
-          </View>
-        ))}
+        <PieceTotals form={sale} testID={testID} />
         {/* How what goes back goes: each way the sale was paid. */}
         <BackByList lines={sale.backBy} testID={`${testID}.backBy`} />
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** The sale's items, each with how many came back, whether damaged, and why. */
+function PieceRows({
+  form,
+  testID,
+}: {
+  readonly form: PiecesForm;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      {form.lines.map((line) => (
+        <View key={line.itemId} style={styles.returnLine} testID={`${testID}.line.${line.itemId}`}>
+          <QuantityStepper
+            label={line.name}
+            value={line.qty}
+            onChange={(qty) => form.setQty(line.itemId, qty)}
+            min={0}
+            max={line.left}
+            decreaseLabel={ti('inventory.stepper.decrease')}
+            increaseLabel={ti('inventory.stepper.increase')}
+            caption={
+              line.returnedBefore > 0
+                ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
+                    'sales.return.returnedBefore',
+                    { count: line.returnedBefore },
+                  )}`
+                : tsales('sales.return.sold', { count: line.sold })
+            }
+            testID={`${testID}.line.${line.itemId}.qty`}
+          />
+          {line.qty > 0 && !line.service ? (
+            <SwitchRow
+              label={tsales('sales.return.damaged')}
+              value={line.damaged}
+              onValueChange={(damaged) => form.setDamaged(line.itemId, damaged)}
+              testID={`${testID}.line.${line.itemId}.damaged`}
+            />
+          ) : null}
+          {line.qty > 0 && line.damaged ? (
+            <View style={styles.cause}>
+              <RusakCausePicker
+                value={line.cause}
+                onChange={(cause) => form.setCause(line.itemId, cause)}
+                testID={`${testID}.line.${line.itemId}.cause`}
+              />
+            </View>
+          ) : null}
+        </View>
+      ))}
+    </>
+  );
+}
+
+/** What the pieces picked add up to; the last figure is what the counter acts on. */
+function PieceTotals({
+  form,
+  testID,
+}: {
+  readonly form: PiecesForm;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      {form.paketNote === null ? null : (
+        <Text style={styles.paketNote} testID={`${testID}.paketBroken`}>
+          {form.paketNote}
+        </Text>
+      )}
+      {/* The last line is what the counter acts on; any lines above it explain it. */}
+      {form.totals.map((total, index) => (
+        <View key={total.key} style={styles.returnTotalRow}>
+          <Text
+            style={
+              index === form.totals.length - 1 ? styles.returnTotalLabel : styles.returnPartLabel
+            }
+          >
+            {total.label}
+          </Text>
+          <Text
+            style={
+              index === form.totals.length - 1 ? styles.returnTotalAmount : styles.returnPartAmount
+            }
+            testID={`${testID}.${total.key}`}
+          >
+            {formatMoney(total.amount)}
+          </Text>
+        </View>
+      ))}
+    </>
+  );
+}
+
+/**
+ * "Tukar barang": the pieces brought back and why, then Jual opens to pick what replaces them. No
+ * approval: no money leaves the drawer.
+ */
+function ExchangeStep({
+  chrome,
+  exchange,
+  onBack,
+  onNext,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly exchange: SaleExchange;
+  readonly onBack: () => void;
+  readonly onNext: (start: ExchangeStart) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const { start } = exchange;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.exchange.title')}
+      onBack={onBack}
+      primaryLabel={tsales('sales.exchange.next')}
+      onPrimary={() => {
+        if (start !== null) onNext(start);
+      }}
+      primaryDisabled={start === null}
+      primaryHint={start === null ? exchangeHint(exchange) : undefined}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <Text style={styles.facts}>{tsales('sales.exchange.hint')}</Text>
+      <View style={styles.returnLines}>
+        <Rows>
+          <PieceRows form={exchange} testID={testID} />
+        </Rows>
+      </View>
+      <View style={styles.reason}>
+        <TextInput
+          label={tsales('sales.return.reason')}
+          value={exchange.reason}
+          onChangeText={exchange.setReason}
+          multiline
+          testID={`${testID}.reason`}
+        />
+      </View>
+      <View style={styles.returnTotal}>
+        <PieceTotals form={exchange} testID={testID} />
       </View>
     </FlowScreen>
   );
@@ -861,14 +1005,16 @@ function returnHint(sale: Pick<SaleReturn, 'lines' | 'reason'>): string {
 /** The returns already taken off a sale: who, when, why, which pieces and how much. */
 function SaleReturns({
   returns,
+  onOpenSale,
   testID,
 }: {
   readonly returns: readonly SaleReturnRow[];
+  readonly onOpenSale: (saleId: string) => void;
   readonly testID: string;
 }): React.JSX.Element | null {
   if (returns.length === 0) return null;
   return (
-    <Section title={tsales('sales.return.title')} testID={`${testID}.returns`}>
+    <Section title={returnsTitle(returns)} testID={`${testID}.returns`}>
       <Rows>
         {returns.map((row, index) => (
           <AmountRow
@@ -883,9 +1029,16 @@ function SaleReturns({
                   name: line.name,
                 }),
               ),
+              ...(row.exchange === null
+                ? []
+                : [
+                    tsales('sales.exchange.to', { number: keepCodeWhole(row.exchange.saleNumber) }),
+                  ]),
             ].join('\n')}
             value={-row.amount}
             signed
+            // An exchange opens the sale of the goods taken instead.
+            onPress={row.exchange === null ? undefined : () => onOpenSale(row.exchange!.saleId)}
             testID={`${testID}.return.${String(index)}`}
           />
         ))}

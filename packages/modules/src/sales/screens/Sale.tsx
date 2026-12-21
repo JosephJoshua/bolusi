@@ -63,6 +63,7 @@ import { PartForm } from '../../inventory/screens/PartForm.js';
 import { useNewItem } from '../new-item.js';
 import { PriceStep } from './ItemPrices.js';
 import { useSaleReceipt } from '../receipt-actions.js';
+import { exchangeLine } from '../sale-exchange.js';
 import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from '../quote-list.js';
 import { QuoteActions } from './QuoteActions.js';
 import { ReceiptActions } from './ReceiptActions.js';
@@ -469,6 +470,7 @@ function SaleList({
       testID={testID}
     >
       {place.sections}
+      <ExchangeBanner sale={sale} testID={testID} />
       <View style={styles.tools}>
         <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
         <ListSearchBar
@@ -1093,6 +1095,37 @@ function OldBonStep({
   );
 }
 
+/** "Tukar barang": whose goods this cart replaces and what they are worth, and the way out of it. */
+function ExchangeBanner({
+  sale,
+  testID,
+}: {
+  readonly sale: Sale;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const { exchange } = sale;
+  if (exchange === null) return null;
+  return (
+    <View style={styles.quoteBanner}>
+      <Banner
+        variant="info"
+        message={exchangeLine(exchange.draft, sale.lines.length === 0)}
+        footer={
+          sale.locked ? undefined : (
+            <TextButton
+              label={tsales('sales.exchange.detach')}
+              onPress={exchange.detach}
+              edge="start"
+              testID={`${testID}.exchangeDetach`}
+            />
+          )
+        }
+        testID={`${testID}.exchange`}
+      />
+    </View>
+  );
+}
+
 function CheckoutStep({
   chrome,
   sale,
@@ -1169,6 +1202,7 @@ function CheckoutStep({
       }
       testID={testID}
     >
+      <ExchangeBanner sale={sale} testID={testID} />
       {/* A cart taken from a quote says whether its prices still hold, and lets go of it. */}
       {fromQuote === null ? null : (
         <View style={styles.quoteBanner}>
@@ -1293,6 +1327,15 @@ function CheckoutStep({
             {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
           </Text>
         </View>
+        {/* The goods brought back pay first: taken off under the total, as money already in. */}
+        {sale.exchange === null || sale.exchange.pays === 0 ? null : (
+          <AmountRow
+            label={tsales('sales.exchange.line')}
+            value={-sale.exchange.pays}
+            signed
+            testID={`${testID}.exchangePays`}
+          />
+        )}
         {totalIfApproved(sale) === null ? null : (
           <Text style={styles.ifApproved} testID={`${testID}.ifApproved`}>
             {totalIfApproved(sale)}
@@ -1308,7 +1351,11 @@ function CheckoutStep({
             the page: there it sat against "Simpan penjualan", one slip from saving the cart. */}
         {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. Its own
             row, apart from "Kosongkan", so the two never read as a pair. */}
-        {sale.customer !== null && sale.quote === null && sale.lines.length > 0 && !sale.locked ? (
+        {sale.customer !== null &&
+        sale.quote === null &&
+        sale.exchange === null &&
+        sale.lines.length > 0 &&
+        !sale.locked ? (
           <View style={styles.quoteOpen}>
             <Button
               label={tsales('sales.quote.save')}
@@ -1339,7 +1386,7 @@ function CheckoutStep({
         testID={`${testID}.discount`}
       />
       <BonSection sale={sale} onPayBon={onPayBon} testID={`${testID}.bon`} />
-      {sale.total !== null && sale.total > sale.bon.applied ? (
+      {sale.total !== null && sale.total > sale.bon.applied + (sale.exchange?.pays ?? 0) ? (
         <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
           <PaymentLines
             lines={sale.payment.lines}
@@ -1373,6 +1420,8 @@ function DoneStep({
   readonly testID: string;
 }): React.JSX.Element {
   const done = sale.done!;
+  // Goods worth less than those brought back: the rest is handed over.
+  const back = done.exchange?.cashBack ?? 0;
   const receipt = useSaleReceipt(done.saleId, printer, documents);
   return (
     <FlowScreen
@@ -1396,18 +1445,34 @@ function DoneStep({
         })}
         testID={`${testID}.outcome`}
       >
-        {done.change > 0 || done.cash ? (
+        {done.change > 0 || done.cash || back > 0 ? (
           <View style={styles.change} testID={`${testID}.change`}>
             {done.change > 0 ? (
               <>
                 <Text style={styles.changeLabel}>{tsales('sales.done.change')}</Text>
                 <Text style={styles.changeAmount}>{formatMoney(done.change)}</Text>
               </>
+            ) : back > 0 ? (
+              <>
+                <Text style={styles.changeLabel}>{tsales('sales.exchange.doneBack')}</Text>
+                <Text style={styles.changeAmount}>{formatMoney(back)}</Text>
+              </>
             ) : (
               <Text style={styles.changeLabel}>{tsales('sales.done.exact')}</Text>
             )}
           </View>
         ) : null}
+        {done.exchange === null ? null : (
+          <Text style={styles.bonLine} testID={`${testID}.exchange`}>
+            {tsales('sales.exchange.done', {
+              amount: formatMoney(done.exchange.amount),
+              number: keepCodeWhole(done.exchange.saleNumber),
+            })}
+            {done.exchange.waits === 0
+              ? null
+              : `\n${tsales('sales.return.confirmLater', { amount: formatMoney(done.exchange.waits) })}`}
+          </Text>
+        )}
         {done.bon > 0 ? (
           <Text style={styles.bonLine} testID={`${testID}.bon`}>
             {tsales('sales.done.bon', {

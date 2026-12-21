@@ -1,0 +1,106 @@
+// "Tukar barang" on a sale in Riwayat, the same on the phone and the PC: the pieces brought back are
+// picked as for a return, then Jual rings up the goods taken instead with their value as payment
+// (sale.tsx `exchange`). Whoever sells does it: no money leaves the drawer. The server judges the
+// whole as one step (rules.ts, `saleExchangedRule`).
+import { formatMoney, keepCodeWhole } from '@bolusi/i18n';
+
+import { ti } from '../inventory/i18n.js';
+import type { ExchangeDraft } from './cart-draft.js';
+import { SALES_PERMISSION } from './constants.js';
+import { tsales } from './i18n.js';
+import { saleAllows, saleStage } from './machine.js';
+import type { SaleCustomerRow, SaleRef } from './queries.js';
+import { returnSplit } from './returns.js';
+import { useSalesRuntime } from './runtime.js';
+import { usePiecesBack, type PiecesForm } from './sale-return.js';
+
+/** The pieces picked, on their way to Jual: the cart starts for the same buyer. */
+export interface ExchangeStart {
+  readonly exchange: ExchangeDraft;
+  /** Buys at the same prices as before; null for a buyer without a name. */
+  readonly customer: SaleCustomerRow | null;
+}
+
+export interface SaleExchange extends PiecesForm {
+  /** This person may swap goods of this sale, and some are left to swap. */
+  readonly available: boolean;
+  /** The sale whose pieces paid for this one; null when none did. */
+  readonly from: SaleRef | null;
+  /** The pieces picked and why, for the cart that replaces them; null until ready. */
+  readonly start: ExchangeStart | null;
+}
+
+export function useSaleExchange(saleId: string, now: number): SaleExchange {
+  const runtime = useSalesRuntime();
+  const { sale, back, form } = usePiecesBack(saleId, now, {
+    worth: tsales('sales.exchange.goods'),
+    left: tsales('sales.exchange.worth'),
+  });
+  const { fields, chosen } = form(null);
+  // Jasa cannot be handed back, so it is never swapped.
+  const lines = fields.lines.filter((line) => !line.service);
+  const names = new Map(lines.map((line) => [line.itemId, line.name]));
+  const { reduces, refunds } = returnSplit(fields.amount, back.owed);
+  return {
+    ...fields,
+    lines,
+    from: sale?.exchangedFrom ?? null,
+    available:
+      sale !== null &&
+      runtime.hasPermission(SALES_PERMISSION.sell) &&
+      (!fields.late || runtime.hasPermission(SALES_PERMISSION.returnLate)) &&
+      saleAllows(
+        saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+        'return',
+      ) &&
+      lines.some((line) => line.left > 0),
+    start:
+      sale === null || !fields.ready
+        ? null
+        : {
+            customer:
+              sale.customerId === null
+                ? null
+                : {
+                    id: sale.customerId,
+                    name: sale.customerName ?? '',
+                    phone: sale.customerPhone,
+                    categoryId: sale.categoryId,
+                  },
+            exchange: {
+              saleId: sale.id,
+              saleNumber: sale.saleNumber,
+              reason: fields.reason.trim(),
+              lines: chosen.map((line) => ({ ...line, name: names.get(line.itemId) ?? '' })),
+              credit: refunds,
+              offBon: reduces,
+            },
+          },
+  };
+}
+
+/** What still has to be filled in before the goods that replace them are picked. */
+export function exchangeHint(form: Pick<PiecesForm, 'lines' | 'reason'>): string {
+  const picked = form.lines.some((line) => line.qty > 0);
+  const reasoned = form.reason.trim() !== '';
+  if (picked && !reasoned) return tsales('sales.exchange.reasonOnlyHint');
+  if (picked && form.lines.some((line) => line.qty > 0 && line.damaged && line.cause === null)) {
+    return ti('inventory.rusak.causeHint');
+  }
+  return tsales(!picked && reasoned ? 'sales.exchange.pickHint' : 'sales.exchange.reasonHint');
+}
+
+/** The cart's banner while it replaces goods: whose sale, and what they are worth. */
+export function exchangeLine(exchange: ExchangeDraft, empty: boolean): string {
+  const said =
+    exchange.credit > 0 || exchange.offBon === 0
+      ? tsales('sales.exchange.cart', {
+          number: keepCodeWhole(exchange.saleNumber),
+          amount: formatMoney(exchange.credit),
+        })
+      : tsales('sales.exchange.cartBon', {
+          number: keepCodeWhole(exchange.saleNumber),
+          amount: formatMoney(exchange.offBon),
+        });
+  return empty ? `${said} ${tsales('sales.exchange.cartPick')}` : said;
+}

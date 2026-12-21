@@ -97,6 +97,7 @@ import { CustomerPayStep } from './CustomerPayStep.js';
 import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
+import type { ExchangeStart } from '../sale-exchange.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
@@ -125,6 +126,8 @@ export interface CustomersSurfaceProps {
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   /** Starts a sale to the customer at Jual; absent where this device does not sell. */
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** "Tukar barang" on one of their sales; absent where this device does not sell. */
+  readonly onExchange?: ((start: ExchangeStart) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -158,6 +161,7 @@ export function CustomersSurface({
   open = null,
   onRegisterStep,
   onSell,
+  onExchange,
   testID = 'sales.customers',
 }: CustomersSurfaceProps): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({ kind: 'list' });
@@ -241,6 +245,8 @@ export function CustomersSurface({
           over={shown.over}
           onOver={(over) => setShown({ ...shown, over })}
           onBack={() => setShown({ kind: 'customer', id: shown.id })}
+          onExchange={onExchange}
+          onOpenSale={(saleId) => setShown({ ...shown, saleId, over: null })}
           testID={`${testID}.sale`}
         />
       );

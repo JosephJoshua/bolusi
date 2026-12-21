@@ -78,6 +78,7 @@ export function paidCartOf(row: LostCartRow): PaidCart {
       saleId: row.id,
       discount: row.discount === null ? null : { ...row.discount },
       bon: null,
+      exchange: null,
       quoteId: row.quoteId,
       total: row.total,
       heldAt: null,

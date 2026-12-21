@@ -1559,6 +1559,11 @@ function CounterPages({
             onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
             open={page.open}
             onOpenCustomer={(customerId) => go({ kind: 'customers', customerId })}
+            onExchange={
+              showsSale
+                ? (exchange) => go({ kind: 'sell', sellTo: { nonce: Date.now(), exchange } })
+                : undefined
+            }
           />
         </SalesRuntimeProvider>
       ) : page.kind === 'customers' && showsSalesRecords && sales !== null ? (
