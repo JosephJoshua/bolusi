@@ -103,7 +103,8 @@ import { inventoryReorderMigration } from './107-inventory-reorder.js';
 import { mediaAudioMigration } from './108-media-audio.js';
 import { titipJualMigration } from './109-titip-jual.js';
 import { mediaDocumentMigration } from './110-media-document.js';
-import { repairQueueMigration } from './111-repair-queue.js';
+import { salesOrderLinksMigration } from './111-sales-order-links.js';
+import { repairQueueMigration } from './112-repair-queue.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -211,6 +212,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   mediaAudioMigration,
   titipJualMigration,
   mediaDocumentMigration,
+  salesOrderLinksMigration,
   repairQueueMigration,
 ];
 

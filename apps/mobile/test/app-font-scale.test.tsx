@@ -43,6 +43,7 @@ function props(): AppProps {
     device: 'active',
     users: DEMO_USERS,
     usersError: null,
+    names: {},
     pinRow: () => null,
     now: HARNESS_NOW,
     session: { userId: DEMO_USERS[0]!.id },

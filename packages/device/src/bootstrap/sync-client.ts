@@ -537,8 +537,11 @@ export interface SyncClientForAppConfig {
   readonly timer?: TimerPort;
   /** Injected for tests; defaults to the global `fetch` (used by the sync legs AND the SSE reader). */
   readonly fetchImpl?: typeof fetch;
-  /** Injected for the composed realtime test; defaults to the RN/global `WebSocket` (task 105). */
-  readonly webSocketImpl?: RealtimeSocketCtor;
+  /**
+   * Injected for the composed realtime test; defaults to the RN/global `WebSocket` (task 105). `null`
+   * where there is none (a browser): live updates use SSE alone.
+   */
+  readonly webSocketImpl?: RealtimeSocketCtor | null;
   /**
    * Invoked AFTER a `'refreshed'` bundle commit so the permission evaluator can invalidate its memo
    * (02-permissions §6 (a): "a bundle refresh wrote a directory table"). Supplied by the composition

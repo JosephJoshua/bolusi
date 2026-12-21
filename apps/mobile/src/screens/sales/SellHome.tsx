@@ -56,6 +56,10 @@ export interface SellHomeProps {
   /** A customer opened on their page from another place (the search); back returns to the list. */
   readonly openCustomer?:
     { readonly nonce: number; readonly customerId: string } | null | undefined;
+  /** A quote to open in Pesanan, once per nonce (a tapped link-order notification). */
+  readonly openQuote?: { readonly nonce: number; readonly quoteId: string } | null | undefined;
+  /** Link orders and agreed quotes waiting in Pesanan, counted on its section. */
+  readonly ordersWaiting?: number | undefined;
   readonly onOpenTicket: (ticketId: string) => void;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
@@ -84,6 +88,8 @@ export function SellHome({
   onOpenTicket,
   openSale = null,
   openCustomer: customerAsked = null,
+  openQuote = null,
+  ordersWaiting = 0,
   syncChip,
   avatar,
   onOpenSyncStatus,
@@ -102,6 +108,11 @@ export function SellHome({
   if (openSale !== null && openSale.nonce !== saleNonce) {
     setSaleNonce(openSale.nonce);
     setSection('history');
+  }
+  const [quoteNonce, setQuoteNonce] = useState<number | null>(null);
+  if (openQuote !== null && openQuote.nonce !== quoteNonce && shown.includes('quotes')) {
+    setQuoteNonce(openQuote.nonce);
+    setSection('quotes');
   }
   // A sale's buyer opened from Riwayat: Pelanggan shows them, back returning to the sale.
   const [customerOpen, setCustomerOpen] = useState<{
@@ -181,7 +192,11 @@ export function SellHome({
   const sections = (
     <View key={section} style={styles.sections}>
       <SegmentedControl<Section>
-        options={shown.map((value) => ({ value, label: SECTION_LABEL[value]() }))}
+        options={shown.map((value) => ({
+          value,
+          label: SECTION_LABEL[value](),
+          ...(value === 'quotes' && ordersWaiting > 0 ? { count: ordersWaiting } : {}),
+        }))}
         value={section}
         onChange={setSection}
         layout="sections"
@@ -223,6 +238,7 @@ export function SellHome({
                 documentPrinter={documentPrinter}
                 onRegisterStep={registerQuotesStep}
                 onSell={sells ? sellQuote : undefined}
+                open={openQuote}
               />
             </View>
           ) : null}

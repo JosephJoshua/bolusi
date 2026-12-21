@@ -1206,7 +1206,14 @@ checked by the server, and the whole sale works offline.
   A penawaran never changes (a new price means withdrawing it and writing another), is sold
   once, and holds no stock. Past its day, withdrawn or already sold, the cart is at the list
   again. Discounts below the customer's prices follow the discount rules, checked on the
-  server. Reseller order links (Joseph yes 2026-12-16) also land in Pesanan.
+  server.
+- **Link pesanan (Joseph 2026-12-16):** owner or Manajer give a named customer with a phone one
+  standing link (`/p/<code>`, from Pelanggan), replaced or turned off there; anyone who sells
+  sends it by WhatsApp. The page lists the store's goods at that customer's prices as
+  Tersedia/Habis (no stock numbers, no reservation) and their open penawaran, which they may
+  "Setuju". An order picks Ambil or Kirim with a note and lands in Pesanan as a penawaran held
+  3 days; the counter adds Ongkir when selling it. Orders and agreeing are written by the server
+  alone; sellers get a push, and Jual counts new link orders and agreed penawaran.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
@@ -1551,6 +1558,23 @@ with the stores' habit of wrapping the phone in its slip and kept the slip.
 - **Offline:** a check is the shelf at the moment it was made by the checking phone's
   clock. The server checks only that it names this store's servisan, each once; a
   phone handed over on another device meanwhile simply leaves the list.
+
+## Riwayat perubahan: who changed what and when (2026-12-16)
+
+Agreed with the owner on 2026-12-16:
+
+- Only owners read it, for the stores they own. Business-wide changes (roles, the main owner's
+  settings) are the main owner's alone. Manajer do not see it.
+- It sits in Tim, and every servisan, item, customer and colleague opens its own history.
+- By default it shows changes taken in, changes the server refused (with the reason), and changes
+  to staff, roles, devices, limits and settings. Sign-ins, lockouts and refused attempts show only
+  when "Masuk & percobaan" is picked.
+- One plain line per change: what was done, the record and its figures, who and on which device.
+  Risky changes show before and after. A line opens its device, place, when it was made and when
+  it reached the server, and whether it was late or made on a wrong clock.
+- It is read live from the server after the PIN check and is never kept on the device, so it needs
+  internet. Owners can download it as Excel. There is no typed search: a record is found with its
+  own search, then opened from there.
 
 ## Internal chat (2026-12-16)
 

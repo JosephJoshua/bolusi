@@ -19,7 +19,10 @@
     "openingBonRecorded": "Bon from before Bolusi recorded",
     "openingBonVoided": "Bon from before Bolusi cancelled",
     "quoteIssued": "Quotation written",
-    "quoteCancelled": "Quotation cancelled"
+    "quoteCancelled": "Quotation cancelled",
+    "quoteOrdered": "Order from the link",
+    "quoteAgreed": "Quotation agreed by the customer",
+    "orderLinkSet": "Order link changed"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -76,7 +79,12 @@
     "quoteNumberUsed": "The quotation number is already used.",
     "quoteNotFound": "This quotation is not for this customer in this store.",
     "quoteCancelled": "This quotation is already cancelled.",
-    "wrongValidUntil": "A quotation is valid for 1 to 90 days."
+    "wrongValidUntil": "A quotation is valid for 1 to 90 days.",
+    "onlyByServer": "Only the server can record this.",
+    "orderLinkOff": "This customer’s order link is turned off.",
+    "wrongLinkCode": "This link code is not for this customer in this store.",
+    "quoteNotAgreeable": "This quotation is no longer waiting for the customer.",
+    "quoteClosed": "This quotation was already sold or is past its last day."
   },
   "category": {
     "umum": "Umum"
@@ -186,7 +194,8 @@
     "stock": "Stock {stock}",
     "service": "Jasa",
     "addShort": "Add",
-    "price": "Price"
+    "price": "Price",
+    "ordersWaiting": "{count, plural, one {# order waiting} other {# orders waiting}}"
   },
   "checkout": {
     "changeLine": "Change {amount}",
@@ -490,6 +499,7 @@
     "hint": "The goods go back to stock and the money back to the customer. This sale cannot be restored.",
     "ask": "Ask for approval",
     "waiting": "Waiting for the cancel to be approved.",
+    "answerFirst": "Another person’s cancel request is still waiting. Answer it in Perlu dicek first.",
     "rejected": "Cancel turned down: {note}",
     "rejectedNoNote": "Cancel turned down.",
     "cancelled": "Cancelled",
@@ -518,6 +528,7 @@
     "reducesBon": "Lowers the bon",
     "ask": "Ask for approval",
     "waiting": "Waiting for the return to be approved.",
+    "answerFirst": "Another person’s return request is still waiting. Answer it in Perlu dicek first.",
     "rejected": "Return turned down: {note}",
     "rejectedNoNote": "Return turned down.",
     "late": "More than 7 days since the sale. Only an owner can take the return.",
@@ -532,6 +543,7 @@
     "approvalTitleOf": "Return of {count} items from {number}",
     "byAsked": "Asked by {asker}, approved by {name}",
     "backBy": "Given back through",
+    "backByOne": "Through {method}",
     "backDeposit": "Customer deposit",
     "backOther": "QRIS, EDC or transfer, by an owner from Kas",
     "confirmTitleMoney": "Return {count} items and give back {amount}?",
@@ -543,7 +555,6 @@
     "confirmBon": "Bon goes down by {amount}.",
     "confirm": "Return items",
     "keep": "Check again",
-    "actionMoney": "Return and give back {amount}",
     "titleWaiting": "Return awaiting approval",
     "willGive": "To be given back"
   },
@@ -663,8 +674,8 @@
     "pickFor": "Pick an item for “{said}”",
     "leaveOut": "Leave out",
     "apply": "Put {count} in cart",
-    "overStockNote": "{count} lines go past stock and still go in.",
-    "applySkip": "Add {count} items, skip {skipped} lines",
+    "overStockNote": "{count} lines go past stock and still go in",
+    "skipNote": "Lines skipped: {count}",
     "applyNone": "Put in cart",
     "start": "Paste the message or pick a screenshot.",
     "qty": "Quantity",
@@ -793,11 +804,17 @@
     "summary": "{amount} · valid until {date}",
     "copied": "Quote copied. Paste it into the customer’s WhatsApp.",
     "cancelWhat": "This quote’s prices will no longer hold.",
-    "noteLabel": "Note"
+    "noteLabel": "Note",
+    "fromLink": "From the customer’s link",
+    "agreedByCustomer": "Customer agreed",
+    "orderedByLink": "Ordered by the customer through their order link.",
+    "orderPickup": "The customer picks up at the store.",
+    "orderDelivery": "Wants delivery. Add shipping when selling.",
+    "agreedOn": "The customer agreed on {date}."
   },
   "quotes": {
     "title": "Orders",
-    "search": "Search quotes",
+    "search": "Search orders",
     "filter": {
       "active": "Open",
       "sold": "Sold",
@@ -807,7 +824,7 @@
     "noneHint": "In Sell, choose the customer and the items, then press Save quote.",
     "noMatches": "No quotes match.",
     "col": {
-      "number": "Quote no.",
+      "number": "Number",
       "customer": "Customer",
       "pieces": "Pieces",
       "validUntil": "Valid until",
@@ -819,5 +836,85 @@
       "sold": "No quotes sold yet.",
       "all": "No quotes yet."
     }
+  },
+  "orderPage": {
+    "title": "Order goods",
+    "forCustomer": "For {name}",
+    "search": "Search goods",
+    "all": "All",
+    "available": "In stock",
+    "soldOut": "Sold out",
+    "add": "Add {name}",
+    "less": "Remove one {name}",
+    "qty": "Quantity of {name}",
+    "none": "No goods match.",
+    "noGoods": "The store has no goods to order yet.",
+    "cartOpen": "View order",
+    "cartCount": "{count} items",
+    "cartTitle": "Your order",
+    "back": "Back",
+    "cartEmpty": "No goods yet. Tap + on an item to add it.",
+    "each": "{qty} × {price}",
+    "total": "Total",
+    "deliveryQuestion": "Pick up or delivered?",
+    "pickup": "I pick it up",
+    "delivery": "Send it to me",
+    "deliveryHint": "The store adds the delivery fee.",
+    "note": "Note for the store",
+    "noteHint": "You may leave this empty.",
+    "send": "Send order",
+    "sentTitle": "Order sent",
+    "sentHint": "The store will check the order and then contact you.",
+    "sentNumber": "Order number",
+    "again": "Order again",
+    "quotesTitle": "Your orders and quotations",
+    "needsYouTitle": "A quotation for you",
+    "step": {
+      "needsYou": "Waiting for your agreement",
+      "agreed": "You agreed",
+      "sent": "Waiting for the store",
+      "done": "Handled by the store",
+      "cancelled": "Cancelled"
+    },
+    "validUntil": "Prices hold until {date}",
+    "discount": "Discount",
+    "agree": "Agree",
+    "agreed": "Thank you. The store has been told.",
+    "pickedUp": "Picked up",
+    "sentToYou": "Delivered",
+    "refusal": {
+      "soldOut": "This just sold out and was taken out of your order: {names}.",
+      "notOffered": "This is no longer sold and was taken out of your order: {names}.",
+      "pricesChanged": "Prices just changed. Check the total again, then send.",
+      "decided": "This quotation no longer waits for your agreement.",
+      "tooFast": "Wait a moment, then try again."
+    },
+    "notFoundTitle": "This link does not work",
+    "notFoundHint": "Ask the store for a new order link.",
+    "errorTitle": "Cannot connect",
+    "errorHint": "Check your internet, then try again.",
+    "retry": "Try again",
+    "chat": "Chat the store",
+    "deliveryMissing": "Choose first: pick up or delivery."
+  },
+  "orderLink": {
+    "title": "Order link",
+    "on": "On. The customer can order through this link.",
+    "none": "Off",
+    "needsPhone": "Add the customer’s phone number first",
+    "make": "Make link",
+    "send": "Send link",
+    "replace": "Replace link",
+    "off": "Turn off link",
+    "replaceTitle": "Replace the order link?",
+    "replaceHint": "The old link stops working. Send the new link to the customer.",
+    "offTitle": "Turn off the order link?",
+    "offHint": "The customer can no longer order through the link.",
+    "message": "Hello {name}, this is your link to order goods from us, at your prices:\n{url}",
+    "made": "Order link made. Send it to the customer.",
+    "replaced": "Order link replaced. Send the new link to the customer.",
+    "turnedOff": "Order link turned off.",
+    "copy": "Copy link",
+    "copied": "Link copied."
   }
 }

@@ -65,6 +65,8 @@ import {
   readPinAttempt,
   readBusinessStores,
   readStaffDirectory,
+  readPeopleNames,
+  readPinHolders,
   readVerifier,
   SessionManager,
   createWorkStore,
@@ -114,6 +116,8 @@ export interface AppSessionSnapshot {
   readonly session: ActiveSession | null;
   readonly users: readonly SwitcherUser[] | null;
   readonly usersError: string | null;
+  /** Everyone's name by id, from the directory: also the colleagues a personal device never signs in. */
+  readonly names: Readonly<Record<string, string>>;
   /**
    * A lock ended the session (api/02-auth §6.4) — `resolveZone`'s `locked` input, which is what turns
    * the switcher into the LOCK screen (no header back, §8.2) rather than a voluntary switch.
@@ -357,6 +361,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
   });
   const lockedOut = createLockedOutEmitter(commands);
   let users: readonly SwitcherUser[] | null = null;
+  let names: Readonly<Record<string, string>> = {};
   let usersError: string | null = null;
   const rows = new Map<string, PinAttemptRow | null>();
   const listeners = new Set<() => void>();
@@ -478,6 +483,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         session: manager.current,
         users,
         usersError,
+        names,
         locked: shellState.locked,
         lockReason: shellState.lockReason,
         workspace: shellState.workspace,
@@ -519,10 +525,12 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
 
     async refresh(): Promise<void> {
       try {
-        const [directory, firstPinUserId] = await Promise.all([
+        const [directory, firstPinUserId, everyone] = await Promise.all([
           listSignInUsers(db),
           firstPinUserOnThisDevice(db),
+          readPeopleNames(db),
         ]);
+        names = everyone;
         // Someone who left the roster can never unlock again: drop their saved drafts. Best
         // effort, so a failed delete never costs the switcher its list.
         await deleteWorkExcept(
@@ -697,6 +705,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
           ),
         )
       ).flat();
+      const pinHolders = await readPinHolders(db);
       return Promise.all(
         directory.map(async (user) => {
           const [roleKeys, attempt, verifier] = await Promise.all([
@@ -708,7 +717,8 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
             id: user.id,
             name: user.name,
             roleKeys,
-            needsFirstPin: verifier === null,
+            // A personal device holds only its own person's verifier: the bundle names the others.
+            needsFirstPin: verifier === null && !pinHolders.has(user.id),
             // Caller-derived lockout (pin-target.ts's contract): the ONE lockout machine (task 14), read
             // fresh here and never re-derived in the screen. Locked iff this device's attempt row for this
             // user is at the hard-lock threshold.

@@ -7,7 +7,13 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS, type SignedOperation } from '@bolusi/schemas';
 
-import { PAY_OP } from '../src/pay/index.js';
+import { PAY_OP, PAY_PERMISSION } from '../src/pay/index.js';
+import {
+  DEMO_FAR_CLOCK_ID,
+  DEMO_TIME_OFF_CLOCK_ID,
+  demoAttendance,
+  demoTimeOffReached,
+} from '../src/pay/attendance-demo.js';
 import { tpay } from '../src/pay/i18n.js';
 import {
   clockDistance,
@@ -479,4 +485,46 @@ describe('clocking', () => {
     expect(flagged?.distance?.far).toBe(true);
     expect(read.clocks.find((clock) => clock.id === op.entityId)?.distance).toBeNull();
   });
+});
+
+describe('the Absensi demo', () => {
+  // A Monday: the store shut yesterday (Sunday), so the demo's "yesterday" is Saturday.
+  for (const [name, now] of [
+    ['a Monday', Date.UTC(2026, 11, 21, 3)],
+    ['a Wednesday', Date.UTC(2026, 11, 16, 3)],
+  ] as const) {
+    test(`on ${name} only Maria's one missed day is missing`, () => {
+      const demo = demoAttendance({
+        now,
+        actor: () => ({ userId: 'u-andi', permissions: [PAY_PERMISSION.attendance] }),
+        notify: () => undefined,
+      });
+      const day = (at: number) => new Date(at + STORE_UTC_OFFSET_MS).toISOString().slice(0, 10);
+      const today = day(now);
+      const read = demo.queries['attendance']!({
+        from: Date.UTC(2026, 11, 1) - STORE_UTC_OFFSET_MS,
+        to: now,
+      })[0] as AttendanceRead;
+      const staff = ['u-siti', 'u-budi', 'u-yosua', 'u-maria'].map((id) => ({ id, name: id }));
+      const days = attendanceDays(read, () => null, [], {
+        firstDay: '2026-12-01',
+        lastDay: '2026-12-31',
+        today,
+        staff,
+      });
+      const absent = days.flatMap((one) =>
+        one.people.filter((person) => person.absent).map((person) => `${one.day} ${person.userId}`),
+      );
+      expect(absent).toHaveLength(1);
+      expect(absent[0]).toMatch(/ u-maria$/);
+      // The far clock out and the late-reaching clock in are on the last open day, never a Sunday.
+      const marked = read.clocks.filter((clock) =>
+        [DEMO_FAR_CLOCK_ID, DEMO_TIME_OFF_CLOCK_ID].includes(clock.id),
+      );
+      expect(
+        marked.map((clock) => new Date(clock.at + STORE_UTC_OFFSET_MS).getUTCDay()),
+      ).not.toContain(0);
+      expect(day(demoTimeOffReached(now))).toBe(day(marked[0]!.at));
+    });
+  }
 });

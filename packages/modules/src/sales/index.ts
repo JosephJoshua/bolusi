@@ -23,3 +23,18 @@ export { registerSalesCatalog } from './i18n.js';
 export type { OrderReader } from './order-match.js';
 export { splitSalePayments } from './receipt.js';
 export { refusedDepositSubject, refusedSaleSubject } from './refused-subject.js';
+export {
+  displayOrderCode,
+  normalizeOrderCode,
+  orderCodeFor,
+  orderLink,
+  orderNonceFrom,
+  ORDER_NONCE_BYTES,
+} from './order-link.js';
+export {
+  linkOrderWrite,
+  quoteOfLink,
+  readOrderPage,
+  type LinkOrderWrite,
+  type OrderPageLink,
+} from './order-page.js';

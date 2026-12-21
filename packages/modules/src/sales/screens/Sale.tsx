@@ -1223,18 +1223,30 @@ function CheckoutStep({
                 </Text>
               </View>
               {/* Under the name and amount, the row's whole width: beside the amount it broke. */}
-              {line.unitPrice === null ? null : (
+              {sale.locked ? (
+                line.qty === 1 && line.unitPrice !== null ? null : (
+                  // A paid cart cannot change: how many and at what price, on one line as in Riwayat;
+                  // one piece needs none, its amount is the price.
+                  <Text
+                    style={[styles.details, styles.each]}
+                    testID={`${testID}.line.${line.itemId}.qtyText`}
+                  >
+                    {line.unitPrice === null
+                      ? tsales('sales.checkout.qtyLocked', { qty: line.qty })
+                      : tsales('sales.receipt.lineDetail', {
+                          qty: line.qty,
+                          price: formatMoney(line.unitPrice),
+                        })}
+                  </Text>
+                )
+              ) : line.unitPrice === null ? null : (
                 <Text style={[styles.details, styles.each]}>
                   {line.onHand === null
                     ? formatMoney(line.unitPrice)
                     : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
                 </Text>
               )}
-              {sale.locked ? (
-                <Text style={styles.details} testID={`${testID}.line.${line.itemId}.qtyText`}>
-                  {tsales('sales.checkout.qtyLocked', { qty: line.qty })}
-                </Text>
-              ) : (
+              {sale.locked ? null : (
                 <View style={styles.lineQty}>
                   <QuantityStepper
                     label={tsales('sales.checkout.qtyOf', { name: line.name })}

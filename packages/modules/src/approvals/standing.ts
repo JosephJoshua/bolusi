@@ -39,3 +39,25 @@ export function standingAsk(
     null
   );
 }
+
+/**
+ * Another's ask of `kind`, still waiting, that this person may answer. While it waits the rules
+ * refuse a second ask (`alreadyAsked`), so a step this person would have to ask for waits on their
+ * answer to it in Perlu dicek instead; one they may take themselves still goes ahead.
+ */
+export function answerableAsk(
+  rows: readonly ApprovalRow[],
+  kind: string,
+  limitOf: LimitOf,
+): ApprovalRow | null {
+  return (
+    rows.find(
+      (row) =>
+        row.kind === kind &&
+        !row.mine &&
+        row.status === 'waiting' &&
+        row.canDecide &&
+        approvalBeyondLimit(row, limitOf) === null,
+    ) ?? null
+  );
+}

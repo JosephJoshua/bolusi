@@ -19,7 +19,7 @@ import {
 import { Archive, Handshake, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, HistoryButton, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { INVENTORY_PERMISSION, movementRecord } from '../constants.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
@@ -189,6 +189,10 @@ export function PartPane({
           >
             {row.name}
           </h2>
+          <HistoryButton
+            record={{ id: row.id, name: row.name }}
+            testId="inventory.desk.part.changes"
+          />
           <IconButton
             icon={X}
             label={ti('inventory.desk.closePart')}

@@ -13,6 +13,7 @@ import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { shopBarcode } from '@bolusi/modules/inventory';
 import { formatTicketNumber, statusCodeFor } from '@bolusi/modules/repair';
+import { orderCodeFor } from '@bolusi/modules/sales';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { findUnits } from '@bolusi/core';
 import {
@@ -41,11 +42,23 @@ function statusLink(world: ChainWorld, ticketId: string): { code: string; nonce:
   return { code: statusCodeFor(owner, nonce, (data) => serverCryptoPort.sha256(data)), nonce };
 }
 
+/** A reseller's order link as a phone makes it: a nonce and the code it gives this customer. */
+function orderLink(world: ChainWorld, customerId: string): { code: string; nonce: string } {
+  const nonce = 'fedcba9876543210'.repeat(2);
+  const owner = { tenantId: world.tenantId, storeId: world.storeId, customerId };
+  return { code: orderCodeFor(owner, nonce, (data) => serverCryptoPort.sha256(data)), nonce };
+}
+
 /**
- * Built by the server itself (conflict detection, whose goods a Titip jual movement was); a device
- * that pushes it is refused.
+ * Built by the server itself (conflict detection; whose goods a Titip jual movement was; a reseller's order and "Setuju" from their link,
+ * routes/public-order.ts, folded in public-order.test.ts); a device that pushes it is refused.
  */
-const SERVER_WRITTEN = new Set(['platform.conflict_detected', 'inventory.stock_owned']);
+const SERVER_WRITTEN = new Set([
+  'platform.conflict_detected',
+  'sales.quote_ordered',
+  'sales.quote_agreed',
+  'inventory.stock_owned',
+]);
 
 let db: Kysely<DB>;
 let appForTenant: ForTenant;
@@ -2208,6 +2221,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'sales_quote',
       entityId: id(0x9f0),
       payload: { reason: 'Diganti' },
+    },
+    // "Link pesanan": the owner makes the Reseller customer's order link.
+    {
+      type: 'sales.order_link_set',
+      entityType: 'sales_order_link',
+      entityId: customer,
+      payload: orderLink(world, customer),
     },
     // "Mulai pakai Bolusi": the owner copies a bon from the paper book, cancels it as entered on
     // the wrong customer, and enters the customer's old Titipan, then cancels that too.

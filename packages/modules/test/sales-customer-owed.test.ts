@@ -79,7 +79,8 @@ describe('a customer debt as their page lists it', () => {
     );
     const lines = bill!.text.split('\n');
     expect(lines[1]).toMatch(/^- Bon J-K7Q-0042: Rp 50\.000, jatuh tempo /);
-    expect(lines[2]).toMatch(/^- Bon sebelum Bolusi: Rp 50\.000, jatuh tempo /);
+    // A message is read later: its due day is a full date, even tomorrow's.
+    expect(lines[2]).toMatch(/^- Bon sebelum Bolusi: Rp 50\.000, jatuh tempo 17\/12\/2026$/);
     expect(lines[3]).toBe('- Kekurangan titipan: Rp 50.000');
     expect(lines[4]).toBe('Total: Rp 150.000');
   });

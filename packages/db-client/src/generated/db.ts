@@ -1413,6 +1413,16 @@ export interface SalesOpeningBons {
   voidReason: string | null;
 }
 
+export interface SalesOrderLinks {
+  code: string | null;
+  customerId: string;
+  nonce: string | null;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesOrderWords {
   customerId: string | null;
   id: string | null;
@@ -1788,6 +1798,7 @@ export interface DB {
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesOpeningBons: SalesOpeningBons;
+  salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;
   salesPaketVersions: SalesPaketVersions;
   salesPriceCategories: SalesPriceCategories;

@@ -872,6 +872,9 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
     conflict: { key: REPAIR_CONFLICT_KEY.outcome, severity: 'significant' },
+    audit: {
+      fields: [{ field: 'cancelFeeCharged', after: 'fee', before: { key: 'standardFee' } }],
+    },
   },
   [REPAIR_OP.quoteChangeProposed]: {
     schemaVersion: 1,
@@ -895,6 +898,16 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.quoteChange,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
+    audit: {
+      fields: [
+        {
+          field: 'quoteLine',
+          after: 'amount',
+          before: { previous: [REPAIR_OP.ticketOpened, REPAIR_OP.quoteChanged] },
+          match: { key: 'lineId', lists: ['quoteLines'] },
+        },
+      ],
+    },
   },
   [REPAIR_OP.quoteProposalDeclined]: {
     schemaVersion: 1,
@@ -1013,6 +1026,15 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
     conflict: { key: REPAIR_CONFLICT_KEY.outcome, severity: 'significant' },
+    audit: {
+      fields: [
+        {
+          field: 'cancelFee',
+          after: 'fee',
+          before: { previous: [REPAIR_OP.ticketCancelled, REPAIR_OP.cancelFeeChanged] },
+        },
+      ],
+    },
   },
   [REPAIR_OP.ticketDetailsCorrected]: {
     schemaVersion: 1,
@@ -1070,6 +1092,20 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.setCancelFees,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_CANCEL_FEES_ENTITY,
+    audit: {
+      fields: [
+        {
+          field: 'cancelFeeBeforeWork',
+          after: 'beforeWork',
+          before: { previous: [REPAIR_OP.storeCancelFeesChanged] },
+        },
+        {
+          field: 'cancelFeeAfterWork',
+          after: 'afterWork',
+          before: { previous: [REPAIR_OP.storeCancelFeesChanged] },
+        },
+      ],
+    },
   },
   [REPAIR_OP.downPaymentReceived]: {
     schemaVersion: 1,
@@ -1166,6 +1202,11 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_PRICE_ENTITY,
     // One list for the whole business, on every device. Two owners saving one row: the later wins.
     scope: 'tenant',
+    audit: {
+      fields: [
+        { field: 'repairPrice', after: 'amount', before: { previous: [REPAIR_OP.priceSaved] } },
+      ],
+    },
   },
   [REPAIR_OP.priceRemoved]: {
     schemaVersion: 1,

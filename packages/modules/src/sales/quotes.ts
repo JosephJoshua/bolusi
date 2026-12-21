@@ -22,27 +22,9 @@ import type { SalesDatabase } from './schema.js';
 
 type Qctx = QueryContext<SalesDatabase>;
 
-/**
- * What became of a quote: still waiting for the buyer, said yes to from their link, made into a
- * sale, past its last day, or withdrawn.
- */
-export type QuoteStatus = 'open' | 'agreed' | 'sold' | 'expired' | 'cancelled';
+import { quoteStatus, type QuoteStatus } from './machine.js';
 
-/** A sale made from it counts first: what the buyer took is what matters. */
-export function quoteStatus(
-  quote: {
-    readonly validUntil: number;
-    readonly agreedAt: number | null;
-    readonly cancelledAt: number | null;
-    readonly saleNumber: string | null;
-  },
-  now: number,
-): QuoteStatus {
-  if (quote.saleNumber !== null) return 'sold';
-  if (quote.cancelledAt !== null) return 'cancelled';
-  if (now > quote.validUntil) return 'expired';
-  return quote.agreedAt !== null ? 'agreed' : 'open';
-}
+export { quoteStatus, type QuoteStatus };
 
 /** Its prices may still be charged: not withdrawn and not past its last day. */
 export function quoteHolds(

@@ -759,7 +759,7 @@ function CartPane({
     return () => window.removeEventListener('keydown', onKey);
   }, [pane]);
   const frame =
-    'flex w-[300px] lg:w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
+    'flex w-[300px] lg:w-[360px] xl:w-[440px] shrink-0 flex-col border-l border-border bg-surface';
   if (sale.quoteSaved !== null) {
     return (
       <QuoteSavedPane
@@ -843,7 +843,7 @@ function CartPane({
               </span>
               {/* A locked cart (paid, or a discount waiting) only saves: nothing to hold or clear. */}
               {sale.locked ? null : (
-                <span className="flex items-center gap-1">
+                <span className="flex items-center gap-4">
                   <Button
                     label={tsales('sales.held.hold')}
                     icon={PauseCircle}

@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  quoteStepRefusal,
+  type QuoteStatus,
   saleAllows,
   saleStage,
   saleStepRefusal,
@@ -36,5 +38,29 @@ describe('the sale machine', () => {
     expect(saleStepRefusal('unpaid', 'cancel')).toBe('notSettled');
     expect(saleStepRefusal('cancelled', 'return')).toBe('alreadyCancelled');
     expect(saleStepRefusal('cancelled', 'settle')).toBe('alreadyCancelled');
+  });
+});
+
+describe('penawaran', () => {
+  const STATUSES: readonly QuoteStatus[] = ['open', 'agreed', 'sold', 'expired', 'cancelled'];
+
+  test('withdrawn only while waiting for the buyer or agreed to', () => {
+    const allowed = STATUSES.filter(
+      (status) => quoteStepRefusal('cancel', { status, origin: 'store' }) === null,
+    );
+    expect(allowed).toEqual(['open', 'agreed']);
+    expect(quoteStepRefusal('cancel', { status: 'cancelled', origin: 'store' })).toBe(
+      'quoteCancelled',
+    );
+    expect(quoteStepRefusal('cancel', { status: 'sold', origin: 'store' })).toBe('quoteClosed');
+    expect(quoteStepRefusal('cancel', { status: 'expired', origin: 'link' })).toBe('quoteClosed');
+  });
+
+  test('agreed to only once, from a store quote still open', () => {
+    expect(quoteStepRefusal('agree', { status: 'open', origin: 'store' })).toBeNull();
+    expect(quoteStepRefusal('agree', { status: 'open', origin: 'link' })).toBe('quoteNotAgreeable');
+    for (const status of STATUSES.filter((one) => one !== 'open')) {
+      expect(quoteStepRefusal('agree', { status, origin: 'store' })).toBe('quoteNotAgreeable');
+    }
   });
 });

@@ -628,6 +628,22 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       (ctx) => `/v1/users/${ctx.tenantBUserId}/unsynced-devices`,
     ),
   },
+  // "Riwayat perubahan" (routes/audit.ts).
+  'GET /v1/audit': {
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/audit',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: `/v1/audit?storeIds=${ctx.tenantAStore2Id}`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/audit'),
+  },
   // Work of staff who left (routes/held-work.ts).
   'GET /v1/held-work': {
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
@@ -1862,6 +1878,52 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticatedRequest: unauthLeg(
       'POST',
       () => '/v1/public/status/0000000000/prices/00000000-0000-7000-8000-000000000000',
+    ),
+  },
+  // ── reseller order page ───────────────────────────────────────────────────────────────────────
+  'GET /v1/public/order/:code': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: the random link code names one customer in one store of one tenant, and only that customer’s offer comes back (apps/server public-order.test.ts)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: the reseller has no account, so the code of the link the store sent them is the credential',
+    },
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/public/order/000000000000'),
+  },
+  'POST /v1/public/order/:code/orders': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: the code names one customer, and the items ordered are priced and stocked only in that customer’s store (apps/server public-order.test.ts, an item never offered)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: the reseller orders from the link the store sent them, and the code is the credential',
+    },
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/public/order/000000000000/orders'),
+  },
+  'POST /v1/public/order/:code/quotes/:quoteId/agree': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: the quote id is looked up only among the link customer’s own quotes in their store (apps/server public-order.test.ts, another customer’s quote)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: the reseller agrees from the link the store sent them, and the code is the credential',
+    },
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      () => '/v1/public/order/000000000000/quotes/00000000-0000-7000-8000-000000000000/agree',
     ),
   },
   'GET /v1/public/health': {

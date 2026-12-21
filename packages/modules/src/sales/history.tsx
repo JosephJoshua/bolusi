@@ -1,6 +1,6 @@
 // Riwayat penjualan, shared by the phone and the PC: the store's sales one store day at a time,
 // newest first, searched by number, customer, item, seller or amount, and downloaded as a sheet.
-import { formatDay, formatMoney } from '@bolusi/i18n';
+import { formatDay, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { dayStart } from '../money/kas.js';
@@ -180,12 +180,14 @@ export function saleWhoLine(sale: {
   readonly sellerName: string | null;
   readonly customerName: string | null;
 }): string {
-  return [
-    sale.sellerName === null ? null : `${tsales('sales.receipt.seller')}: ${sale.sellerName}`,
-    `${tsales('sales.receipt.customer')}: ${sale.customerName ?? tsales('sales.customers.anyone')}`,
-  ]
-    .filter((part) => part !== null)
-    .join(' · ');
+  // Each "Label: name" stays whole at a large font; only a very long name wraps inside.
+  return joinFactsWhole(
+    [
+      sale.sellerName === null ? '' : `${tsales('sales.receipt.seller')}: ${sale.sellerName}`,
+      `${tsales('sales.receipt.customer')}: ${sale.customerName ?? tsales('sales.customers.anyone')}`,
+    ],
+    40,
+  );
 }
 
 const SALE_NUMBER = /^J-[A-Z0-9-]+$/i;

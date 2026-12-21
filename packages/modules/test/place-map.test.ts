@@ -30,6 +30,7 @@ function mapOf(
     visiting,
     overview: preset === 'owner' || preset === 'manager',
     managesStaff: preset === 'owner',
+    readsAudit: preset === 'owner',
     chat,
   });
   return Object.fromEntries(map.map((place) => [place.key, place.sections]));
@@ -63,7 +64,7 @@ describe('placeMap', () => {
       repair: ['board', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers', 'opname'],
-      team: ['attendance', 'pay', 'staff'],
+      team: ['attendance', 'pay', 'staff', 'audit'],
     });
     expect(Object.keys(mapOf('owner'))).toEqual([
       'beranda',
@@ -101,7 +102,7 @@ describe('placeMap', () => {
     expect(mapOf('owner', { storeKind: 'warehouse_only' })).toEqual({
       beranda: ['attention', 'summary', 'reports'],
       items: ['stock', 'orders', 'transfers', 'opname'],
-      team: ['attendance', 'pay', 'staff'],
+      team: ['attendance', 'pay', 'staff', 'audit'],
     });
   });
 
@@ -112,8 +113,27 @@ describe('placeMap', () => {
     expect(map.attention).toEqual([]);
     expect(map.sell).toEqual(['prices', 'history', 'customers']);
     expect(map.kas?.[0]).toBe('kas');
-    // Colleagues' records are the home store's.
-    expect(map.team).toEqual(['attendance', 'pay']);
+    // Colleagues' records are the home store's; the change log is read from the server either way.
+    expect(map.team).toEqual(['attendance', 'pay', 'audit']);
+  });
+
+  test("Riwayat perubahan is the owners' alone, and only where the server can be asked", () => {
+    const manager = placeMap({
+      runtime: runtimeOf('manager'),
+      storeKind: 'store',
+      visiting: false,
+      overview: true,
+      readsAudit: true,
+    });
+    expect(manager.find((place) => place.key === 'team')?.sections).not.toContain('audit');
+    const ownerOffServer = placeMap({
+      runtime: runtimeOf('owner'),
+      storeKind: 'store',
+      visiting: false,
+      overview: false,
+      managesStaff: true,
+    });
+    expect(ownerOffServer.find((place) => place.key === 'team')?.sections).not.toContain('audit');
   });
 
   test('Chat is a place for everyone where the device reaches it, on a visit too', () => {

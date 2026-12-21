@@ -6,6 +6,11 @@ import { lazy, Suspense } from 'react';
 
 import { StatusPage } from './status/StatusPage.js';
 
+// A reseller's order page loads the sales copy and its own code only when its link is opened.
+const OrderPage = lazy(async () => ({
+  default: (await import('./order/OrderPage.js')).OrderPage,
+}));
+
 const LookupPage = lazy(async () => ({
   default: (await import('./status/LookupPage.js')).LookupPage,
 }));
@@ -13,10 +18,16 @@ const LookupPage = lazy(async () => ({
 export function App({ path }: { readonly path: string }): React.JSX.Element {
   // The QR and the printed link open /c/<code>; the code is matched in any case, as typed.
   const match = new RegExp(`^${STATUS_PATH_PREFIX}([^/]+)/?$`, 'i').exec(path);
+  // The order link opens /p/<code> (sales ORDER_PATH_PREFIX).
+  const order = /^\/p\/([^/]+)\/?$/i.exec(path);
   return (
     <div className="customer-type contents">
       {match !== null ? (
         <StatusPage code={decoded(match[1] ?? '')} />
+      ) : order !== null ? (
+        <Suspense fallback={null}>
+          <OrderPage code={decoded(order[1] ?? '')} />
+        </Suspense>
       ) : (
         <Suspense fallback={null}>
           <LookupPage />
