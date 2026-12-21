@@ -200,7 +200,12 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
   const [picked, setPicked] = useState<Readonly<Partial<Record<CashMoveKind, string | null>>>>(
-    prefill?.categoryId ? { expense: prefill.categoryId } : {},
+    // A monthly cost with no category is filed under "Lainnya" (null), not left to pick.
+    prefill?.categoryId
+      ? { expense: prefill.categoryId }
+      : prefill?.recurring
+        ? { expense: null }
+        : {},
   );
   const to =
     kind === 'transfer'
@@ -343,6 +348,7 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
               drawer: cash.ref,
               account: target,
               category: category ?? null,
+              recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
             }),
             aiFrom,
           ),
@@ -366,6 +372,8 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
             drawer: via ?? cash.ref,
             category: category ?? null,
             receipt: needsReceipt ? receipt : null,
+            // A month of a monthly cost opened from Perlu dicek is done with the cost that pays it.
+            recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
           },
           aiFrom,
         ),

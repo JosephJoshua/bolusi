@@ -34,6 +34,22 @@ jobs:
       # The web app the server serves (the customer's status page): it must build for production.
       - run: pnpm --filter @bolusi/web build
 
+  # The production server's build exactly as a new host runs it (deploy/deploy.sh): a clean checkout,
+  # only the packages it installs, and its own build order.
+  server-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: deploy/build.sh
+
   # Every vitest suite, split across six runners by file. The server and sync chaos suites are most
   # of the time: on one runner it took about 17 minutes, on four the busiest still took 8.
   test:
@@ -145,7 +161,7 @@ jobs:
 
   # The one check branch protection requires: green only when every Linux job above is.
   checks:
-    needs: [static, test, desktop-e2e, web-e2e]
+    needs: [static, server-build, test, desktop-e2e, web-e2e]
     if: always()
     runs-on: ubuntu-24.04
     steps:

@@ -1214,6 +1214,7 @@ describe('a cash-out request as a line', () => {
       drawer: 'cash',
       account: null,
       category: null,
+      recurring: null,
       decidedByName: 'Andi Pratama',
       requestedAt: new Date(2026, 6, 21, 3, 0).getTime(),
     } as const;

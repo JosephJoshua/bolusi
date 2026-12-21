@@ -108,7 +108,14 @@ it('a new PC still bringing in the store data does not say nothing waits', async
 });
 
 it('says nothing waits to be checked when only the lists below wait', async () => {
-  renderAttention(demoRepairRuntime('counter', { now: Date.now() }));
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  // The demo's monthly costs waiting this month are skipped, so only the lists remain.
+  const due = await runtime.money!.query('recurringDue', { at: Date.now() });
+  for (const row of due.rows as readonly { cost: { id: string }; month: string }[]) {
+    await runtime.money!.run('skipRecurringMonth', { id: row.cost.id, month: row.month });
+  }
+  runtime.actAs('counter');
+  renderAttention(runtime);
   const lists = await screen.findByTestId('repair.desk.attention.lists');
   expect(screen.queryAllByRole('tab')).toHaveLength(0);
   const note = screen.getByTestId('repair.desk.attention.onlyLists');

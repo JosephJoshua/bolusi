@@ -124,6 +124,39 @@ export interface MoneyCategoriesTable {
   updatedAt: number;
 }
 
+/** A store's monthly cost ("Biaya rutin"), as last saved. Keyed by its own id. */
+export interface MoneyRecurringCostsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  name: string;
+  /** A cost category (`categories.ts`); null for "Lainnya". */
+  category: string | null;
+  /** What it usually costs, integer IDR: the cost form starts from it. */
+  amount: number;
+  /** The day of the month it is due, 1 to 28. */
+  dueDay: number;
+  /** 1 while it reminds, 0 once stopped. */
+  active: number;
+  createdAt: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** One month of a monthly cost done. Keyed by the op. */
+export interface MoneyRecurringSettledTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  recurringId: string;
+  /** `2026-12`, store time. */
+  month: string;
+  /** The store cost recorded for it; null where an owner skipped the month. */
+  entryId: string | null;
+  settledBy: string;
+  settledAt: number;
+}
+
 export interface MoneyDatabase {
   moneyAccounts: MoneyAccountsTable;
   moneyEntries: MoneyEntriesTable;
@@ -131,4 +164,6 @@ export interface MoneyDatabase {
   moneyCategories: MoneyCategoriesTable;
   moneyOwnerEntries: MoneyOwnerEntriesTable;
   moneyOwnerLines: MoneyLinesTable;
+  moneyRecurringCosts: MoneyRecurringCostsTable;
+  moneyRecurringSettled: MoneyRecurringSettledTable;
 }

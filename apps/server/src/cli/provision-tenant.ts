@@ -10,6 +10,7 @@
 // passes for the tenant it is creating) and relies on the GLOBAL login_identifier UNIQUE index for
 // idempotency. Global reference data (`permissions`) is seeded by migration 0008, not here.
 import { closeSync, openSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { forTenant as dbForTenant, type ForTenant, type TenantDb } from '@bolusi/db-server';
@@ -330,7 +331,7 @@ export function emitProvisionOutput(
   ports.writeSecretFile(options.keyPath, `${result.systemDevicePrivateKeyB64}\n`);
   // The PATH, never the key. An operator who wants it in a pipe passes --print-key.
   ports.write(
-    `system device private key written to ${options.keyPath} (mode 0600) — move it to the server secret store (10-db §12) and delete the file. Pass --print-key to print it to stdout instead.\n`,
+    `system key written to ${resolve(options.keyPath)}. The server needs this file in SYSTEM_KEY_DIR for as long as the business exists: never delete it. Restart the server so it reads it.\n`,
   );
 }
 
@@ -355,6 +356,7 @@ async function main(): Promise<void> {
       // Explicit opt-in to putting the tenant signing key on stdout. Default: a 0600 file.
       'print-key': { type: 'boolean', default: false },
       'key-file': { type: 'string' },
+      help: { type: 'boolean', default: false },
     },
   });
 
@@ -362,10 +364,14 @@ async function main(): Promise<void> {
   const storeNames = values['store-name'] ?? [];
   const ownerName = values['owner-name'];
   const ownerLogin = values['owner-login'];
+  const usage =
+    'usage: provision-tenant --tenant-name N --store-name S [--store-name S...] [--warehouse-name G...] [--warehouse-only-name G...] --owner-name N --owner-login L [--key-file PATH | --print-key]\n';
+  if (values.help) {
+    process.stdout.write(usage);
+    return;
+  }
   if (!tenantName || storeNames.length === 0 || !ownerName || !ownerLogin) {
-    process.stderr.write(
-      'usage: provision-tenant --tenant-name N --store-name S [--store-name S...] [--warehouse-name G...] [--warehouse-only-name G...] --owner-name N --owner-login L\n',
-    );
+    process.stderr.write(usage);
     process.exit(2);
   }
 
