@@ -150,10 +150,13 @@ export const UNIT_SPLIT_REASON = 'the rest of this change comes in the next push
 
 /**
  * After a restore from a backup, every device sends again what the backup lacks, each in its own
- * time. For this long an older op a rule refuses is left on its device, to be judged again once the
- * change it builds on (a repair finished on another phone, before its handover here) has come in.
+ * time. For this long after the first of them reached it, an older op a rule refuses is left on its
+ * device, to be judged again once the change it builds on (a repair finished on another phone,
+ * before its handover here) has come in.
  */
-export const RESTORED_WAIT_MS = 30 * 60_000;
+export const RESTORED_WAIT_MS = 2 * 60 * 60_000;
+/** The wait ends this long after the restore in any case, for a tenant nothing has reached since. */
+export const RESTORED_WAIT_MAX_MS = 24 * 60 * 60_000;
 export const RESTORED_WAIT_REASON = 'waits for what other devices send again after a restore';
 
 /** An applier hit a unique violation on the batch's fast path; the batch is re-run op by op. */
@@ -207,14 +210,31 @@ export function judgeHeldOps(
   });
 }
 
-/** When this server was last restored from a backup, if it ever was (migration 0167). */
-async function lastRestoreAt(db: TenantDb, tenantId: string): Promise<number | null> {
-  const row = await db
+/** The last restore of this server from a backup (migration 0167), while its wait lasts. */
+async function restoreStillWaiting(
+  db: TenantDb,
+  tenantId: string,
+  now: number,
+): Promise<{ readonly at: number } | null> {
+  const restore = await db
     .selectFrom('logRestores')
-    .select((eb) => eb.fn.max('restoredAt').as('at'))
+    .select(['restoredAt', 'resumedFrom'])
     .where('tenantId', '=', tenantId)
+    .orderBy('restoredAt', 'desc')
+    .limit(1)
     .executeTakeFirst();
-  return row?.at == null ? null : Number(row.at);
+  if (restore === undefined) return null;
+  const at = Number(restore.restoredAt);
+  if (now >= at + RESTORED_WAIT_MAX_MS) return null;
+  const first = await db
+    .selectFrom('operations')
+    .select('receivedAt')
+    .where('tenantId', '=', tenantId)
+    .where('serverSeq', '>=', restore.resumedFrom)
+    .orderBy('serverSeq')
+    .limit(1)
+    .executeTakeFirst();
+  return first !== undefined && now >= Number(first.receivedAt) + RESTORED_WAIT_MS ? null : { at };
 }
 
 async function judgeBatch(
@@ -356,11 +376,10 @@ async function judgeBatch(
       reject(op, code, reason);
     };
     const refusals = new Map(identity.refused?.map((refusal) => [refusal.id, refusal]));
-    const restoredAt = held === null ? await lastRestoreAt(db, identity.tenantId) : null;
+    const restored =
+      held === null ? await restoreStillWaiting(db, identity.tenantId, deps.now()) : null;
     const waitsForOthers = (op: SignedOperation): boolean =>
-      restoredAt !== null &&
-      op.timestamp < restoredAt &&
-      deps.now() < restoredAt + RESTORED_WAIT_MS;
+      restored !== null && op.timestamp < restored.at;
     const authors = createAuthorLookup(db, identity.tenantId);
     const proofs =
       held === null

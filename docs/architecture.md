@@ -128,11 +128,11 @@ behind adapters. Node tests do not establish native performance or correctness.
   far it holds each device's chain: it drops the pulled changes the server lost, puts its own back on
   the queue with their files, and pulls again from there (`packages/core/src/sync/restored.ts`). A
   push that meets a shorter chain does the same from `CHAIN_GAP`'s `lastSeq`. Refused changes are
-  sent only to fill their chain positions, never judged again. For 30 minutes after the restore an
-  older change that breaks a rule waits on its device, since what it builds on may still be on
-  another one. What only the server had is gone: its own records are written anew, a QRIS payment's
-  notice and work done in the web app's online calls are not. A shared device that cleared the text
-  of an owner's change (least-privilege sync) cannot send it again; it stops pushing and asks to be
+  sent only to fill their chain positions, never judged again. For two hours after the first device
+  sends to the restored server, an older change that breaks a rule waits on its device, since what
+  it builds on may still be on another one. What only the server had is gone: its own records are written anew, a QRIS payment's
+  notice and work done in the web app's online calls are not. A shared device clears the text of an
+  owner's change (least-privilege sync) an hour after sending it, and cannot send it again after that; it stops pushing and asks to be
   enrolled again, which carries the rest over. An owner's decision whose approval session the server
   lost is refused and shows as such.
 - Every date and time a screen shows or computes is store time (WIT, UTC+9), whatever the

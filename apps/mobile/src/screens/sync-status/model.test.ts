@@ -65,6 +65,7 @@ function state(overrides: Partial<SyncState> = {}): SyncState {
     tokenRejectedCount: 0,
     readSet: null,
     backfill: null,
+    resendRefusedAfter: null,
     lastServerTime: NOW,
     lastServerTimeReceivedAt: NOW,
     ...overrides,

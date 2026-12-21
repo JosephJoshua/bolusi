@@ -25,6 +25,7 @@
 // banner clears from the real column (T-19), never a `?? Date.now()`.
 import {
   clearHeldText,
+  HELD_TEXT_KEPT_MS,
   drainPendingVerifiers,
   mediaRefsInPayload,
   OP_SYNC_STATUS_TABLE,
@@ -743,7 +744,11 @@ export function createSyncClientForApp(
     // Own changes of types the device does not hold keep only their chain links once sent.
     onPushed: () => {
       app.invalidation.emit(new Set([OP_SYNC_STATUS_TABLE]));
-      void clearHeldText(app.db.db, app.deviceReads.heldTypes()).catch(() => undefined);
+      void clearHeldText(
+        app.db.db,
+        app.deviceReads.heldTypes(),
+        config.clock.now() - HELD_TEXT_KEPT_MS,
+      ).catch(() => undefined);
     },
     onRequeued: () => {
       app.invalidation.emit(new Set([OP_SYNC_STATUS_TABLE]));

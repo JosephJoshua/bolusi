@@ -638,7 +638,7 @@ async function followReadSet<DB>(
     );
     // The device's own changes of those types stay as chain links: their text goes once sent,
     // and the records they built come off the disk.
-    await clearHeldText(deps.db, dropped);
+    await clearHeldText(deps.db, dropped, Number.MAX_SAFE_INTEGER);
     for (const record of await ownRecordsOf(deps.db, dropped)) await scope.refold(record);
     // A quarantined op waits to be applied once its signer is known; one of a dropped type must
     // not wait, or a later sidecar would bring it back into the log.

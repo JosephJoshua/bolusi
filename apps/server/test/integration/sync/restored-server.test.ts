@@ -8,7 +8,11 @@ import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import type { OpRegistry } from '../../../src/oplog/index.js';
-import { RESTORED_WAIT_MS, RESTORED_WAIT_REASON } from '../../../src/oplog/pipeline.js';
+import {
+  RESTORED_WAIT_MAX_MS,
+  RESTORED_WAIT_MS,
+  RESTORED_WAIT_REASON,
+} from '../../../src/oplog/pipeline.js';
 import { testRegistry } from '../oplog/helpers.js';
 import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
 
@@ -199,7 +203,30 @@ describe('a server restored from a backup', () => {
     expect(statusesOf(await push(b, [fresh]))).toEqual(['RULE_VIOLATED']);
 
     expect(statusesOf(await push(a, [handed]))).toEqual(['CHAIN_GAP']);
+    expect(statusesOf(await push(b, [note(b, 'the first to arrive')]))).toEqual(['accepted']);
     h.clock.advance(RESTORED_WAIT_MS);
+    expect(statusesOf(await push(a, [handed]))).toEqual(['RULE_VIOLATED']);
+  });
+
+  test('a shop that opens long after the restore still gets the whole wait', async () => {
+    await push(a, [a.builder.genesis()]);
+    await push(b, [b.builder.genesis()]);
+    const handed = note(a, 'after:repaired');
+    await restore(2);
+
+    h.clock.advance(RESTORED_WAIT_MAX_MS - RESTORED_WAIT_MS);
+    expect(statusesOf(await push(a, [handed]))).toEqual(['CHAIN_GAP']);
+    expect(statusesOf(await push(b, [note(b, 'repaired')]))).toEqual(['accepted']);
+    expect(statusesOf(await push(a, [handed]))).toEqual(['accepted']);
+  });
+
+  test('the wait ends a day after the restore when nothing else ever arrives', async () => {
+    await push(a, [a.builder.genesis()]);
+    const handed = note(a, 'after:never');
+    await restore(1);
+    h.clock.advance(RESTORED_WAIT_MAX_MS - 1);
+    expect(statusesOf(await push(a, [handed]))).toEqual(['CHAIN_GAP']);
+    h.clock.advance(1);
     expect(statusesOf(await push(a, [handed]))).toEqual(['RULE_VIOLATED']);
   });
 });
