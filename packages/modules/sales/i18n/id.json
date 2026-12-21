@@ -83,7 +83,8 @@
     "onlyByServer": "Hanya server yang dapat mencatat ini.",
     "orderLinkOff": "Link pesanan pelanggan ini sudah dimatikan.",
     "wrongLinkCode": "Kode link ini bukan untuk pelanggan ini di toko ini.",
-    "quoteNotAgreeable": "Penawaran ini tidak lagi menunggu persetujuan pelanggan."
+    "quoteNotAgreeable": "Penawaran ini tidak lagi menunggu persetujuan pelanggan.",
+    "quoteClosed": "Penawaran ini sudah terjual atau lewat masa berlakunya."
   },
   "category": {
     "umum": "Umum"

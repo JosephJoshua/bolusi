@@ -747,6 +747,7 @@ export const SALES_KEYS = [
   'sales.refusal.orderLinkOff',
   'sales.refusal.wrongLinkCode',
   'sales.refusal.quoteNotAgreeable',
+  'sales.refusal.quoteClosed',
   'sales.orderPage.title',
   'sales.orderPage.forCustomer',
   'sales.orderPage.search',

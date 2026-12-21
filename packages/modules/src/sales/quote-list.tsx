@@ -21,6 +21,7 @@ import { whatsAppNumber } from '../shared/whatsapp.js';
 import { DAY_MS, MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
 import { tsales, type SalesKey } from './i18n.js';
 import { quoteDocument, quoteMessage, type QuotePaper } from './quote-document.js';
+import { quoteAllows, quoteLive } from './machine.js';
 import type { QuoteDetail, QuoteRow, QuoteStatus } from './quotes.js';
 import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
 
@@ -32,7 +33,7 @@ export const QUOTE_FILTERS: readonly QuoteFilter[] = ['active', 'sold', 'all'];
 function inFilter(row: QuoteRow, filter: QuoteFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'sold') return row.status === 'sold';
-  return row.status === 'open' || row.status === 'agreed';
+  return quoteLive(row.status);
 }
 
 /** How quotes are searched: number, buyer, item names are not on the row, amount. */
@@ -137,7 +138,7 @@ export function quoteFlag(
 export function quoteMarks(
   row: Pick<QuoteRow, 'origin' | 'agreedAt' | 'status'>,
 ): { readonly kind: 'link' | 'agreed'; readonly text: string }[] {
-  const live = row.status === 'open' || row.status === 'agreed';
+  const live = quoteLive(row.status);
   return [
     ...(row.origin === 'link'
       ? [{ kind: 'link' as const, text: tsales('sales.quote.fromLink') }]
@@ -240,13 +241,16 @@ export function useQuoteView(
   const [cancelReason, setCancelReason] = useState('');
   const { note, say } = useDoneNote();
   const paper: QuotePaper | null = quote;
-  const live = quote !== null && (quote.status === 'open' || quote.status === 'agreed');
+  const live = quote !== null && quoteLive(quote.status);
   return {
     query,
     quote,
     retry: () => setNonce((n) => n + 1),
     canSell: live && runtime.hasPermission(SALES_PERMISSION.sell),
-    canCancel: live && runtime.hasPermission(SALES_PERMISSION.sell),
+    canCancel:
+      quote !== null &&
+      quoteAllows('cancel', quote) &&
+      runtime.hasPermission(SALES_PERMISSION.sell),
     canPrint: documents !== null,
     printing,
     print: () => {

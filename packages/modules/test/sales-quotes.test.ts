@@ -266,6 +266,12 @@ describe('Penawaran', () => {
     // The quote's prices went with its sale: the same goods again cost the list, 760.000 + 150.000.
     await expectRefused(sell(h, s, written.quoteId, 850_000), 'VALIDATION_FAILED');
     expect((await sell(h, s, written.quoteId, 910_000)).total).toBe(910_000);
+    // Sold, it is no longer withdrawn: the screens never offer it, and the server refuses it.
+    await expectRefused(
+      h.sales('cancelQuote', { quoteId: written.quoteId, reason: 'Salah' }, h.cashierId),
+      'INVALID_TRANSITION',
+      'sales.refusal.quoteClosed',
+    );
   });
 
   test('a withdrawn quote lends nothing, and is withdrawn once', async () => {

@@ -26,7 +26,8 @@ import {
   type DaySaleRow,
   type SaleRow,
 } from './queries.js';
-import { quoteStatus, type QuoteDetail, type QuoteRow } from './quotes.js';
+import { quoteStatus, quoteStepRefusal } from './machine.js';
+import type { QuoteDetail, QuoteRow } from './quotes.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { saleAllows, saleStage } from './machine.js';
 
@@ -1108,6 +1109,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (name === 'cancelQuote') {
         const quote = quotes.get(input['quoteId'] as string);
         if (quote === undefined) return Promise.reject(new DomainError('ENTITY_NOT_FOUND'));
+        const refusal = quoteStepRefusal('cancel', quoteNow((deps.now ?? Date.now)(), quote.id)!);
+        if (refusal !== null) return Promise.reject(SALES_REFUSALS.refuse(refusal));
         quotes.set(quote.id, {
           ...quote,
           cancelledAt: (deps.now ?? Date.now)(),
