@@ -334,9 +334,10 @@ export async function clearBackoffForRetry<DB>(
  */
 export async function requeueMediaOfLocalOps<DB>(db: Kysely<DB>): Promise<void> {
   await sql`
+    WITH waiting AS (SELECT id FROM operations WHERE sync_status = 'local')
     UPDATE media_items SET upload_status = 'pending', next_attempt_at = NULL
     WHERE upload_status = 'uploaded' AND local_path IS NOT NULL
-      AND attached_to_operation_id IN (SELECT id FROM operations WHERE sync_status = 'local')
+      AND attached_to_operation_id IN (SELECT id FROM waiting)
   `.execute(db);
 }
 
