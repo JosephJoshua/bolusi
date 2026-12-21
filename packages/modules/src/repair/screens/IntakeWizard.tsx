@@ -345,6 +345,11 @@ export function IntakeWizard({
               {tn('repair.video.expired')}
             </Text>
           ) : null}
+          {draft.bookingId !== null && step === 'customer' ? (
+            <Text style={[repairStyles.muted, styles.check]} testID={`${testID}.booking`}>
+              {tn('repair.booking.fromBooking')}
+            </Text>
+          ) : null}
           {draft.claimOf !== null && (step === 'customer' || step === 'review') ? (
             // Said where the intake starts and again before it opens, not on every step.
             <View style={styles.check}>

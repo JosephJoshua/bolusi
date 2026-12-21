@@ -25,10 +25,13 @@ import {
 import { gridColumns } from '../grid.js';
 import { Text } from '../text.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
+import { CountBadge } from './CountBadge.js';
 import { Icon } from './Icon.js';
 
 /** Space between cells, across and down; wider than two cells' touch slop together. */
 const GAP = touch.gap;
+/** What a count adds beside a label: its badge up to two digits, and the space before it. */
+const COUNT_EXTRA = sizes.iconInline + space.sm + space.sm;
 /** A radio cell's room either side of its label, inside its heaviest (picked) outline. */
 const PAD = space.md;
 /** Between the check (or tick box) and its label: room enough that they read as mark then words. */
@@ -52,6 +55,8 @@ export interface GridOption<V extends string> {
   readonly value: V;
   /** Already-localized. */
   readonly label: string;
+  /** How many it holds, as a badge after its label. */
+  readonly count?: number | undefined;
 }
 
 export interface OptionGridProps<V extends string> {
@@ -204,17 +209,18 @@ export function OptionGrid<V extends string>({
           };
         })
       : null;
+  const counts = options.some((option) => option.count !== undefined) ? COUNT_EXTRA : 0;
   const roomy = ready
-    ? pickColumns(width, widestLabel, labelWords, CELL_EXTRA[role], options.length)
+    ? pickColumns(width, widestLabel, labelWords, CELL_EXTRA[role] + counts, options.length)
     : 0;
   // A radio set that would stack tries once more with the least side room before giving each its row.
   const tight =
     roomy === 1 &&
     role === 'radio' &&
     options.length > 1 &&
-    pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length) > 1;
+    pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA + counts, options.length) > 1;
   const columns = tight
-    ? pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length)
+    ? pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA + counts, options.length)
     : roomy;
   const pad = tight ? TIGHT_PAD : PAD;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
@@ -240,7 +246,9 @@ export function OptionGrid<V extends string>({
             key={option.value}
             testID={`${testID}.${option.value}`}
             accessibilityRole={role}
-            accessibilityLabel={option.label}
+            accessibilityLabel={
+              option.count === undefined ? option.label : `${option.label} ${String(option.count)}`
+            }
             accessibilityState={
               role === 'radio' ? { checked: selected, selected } : { checked: selected }
             }
@@ -301,6 +309,13 @@ export function OptionGrid<V extends string>({
             >
               {option.label}
             </Text>
+            {option.count === undefined ? null : (
+              <CountBadge
+                count={option.count}
+                selected={selected}
+                testID={`${testID}.${option.value}.count`}
+              />
+            )}
           </Pressable>
         );
       })}
