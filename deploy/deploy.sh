@@ -11,24 +11,21 @@ ref=${1:?usage: deploy.sh <git ref> [--build-only]}
 # Builds run as root in the root-owned checkout, with root's own caches: nothing the server user
 # can write ever ends up in code root runs.
 as_app() {
-  (cd "$APP_DIR" && env HOME=/root COREPACK_ENABLE_DOWNLOAD_PROMPT=0 ELECTRON_SKIP_BINARY_DOWNLOAD=1 "$@")
+  (cd "$APP_DIR" && env HOME=/root "$@")
 }
 
-echo "== fetching $ref"
-as_app git fetch --quiet --tags --force origin
-commit=$(as_app git rev-parse --verify "origin/$ref^{commit}" 2>/dev/null ||
-  as_app git rev-parse --verify "$ref^{commit}") || die "no such ref: $ref"
-as_app git checkout --quiet --detach "$commit"
+# The deployed commit's own scripts do the rest, so a fix in them counts from its first deploy.
+if [ -z "${BOLUSI_DEPLOY_COMMIT:-}" ]; then
+  echo "== fetching $ref"
+  as_app git fetch --quiet --tags --force origin
+  commit=$(as_app git rev-parse --verify "origin/$ref^{commit}" 2>/dev/null ||
+    as_app git rev-parse --verify "$ref^{commit}") || die "no such ref: $ref"
+  as_app git checkout --quiet --detach "$commit"
+  BOLUSI_DEPLOY_COMMIT=$commit exec "$APP_DIR/deploy/deploy.sh" "$@"
+fi
 
 echo "== installing and building $(as_app git log -1 --format='%h %s')"
-# Only what the server, its migrations and the web pages need: no phone app dependencies. The back
-# office (apps/web's /app build) runs the PC's screens and core, so their packages are built too.
-as_app pnpm install --frozen-lockfile --config.engine-strict=false \
-  --filter bolusi --filter '@bolusi/server...' --filter '@bolusi/db-server...' --filter '@bolusi/web...'
-as_app pnpm exec tsc -b apps/server/tsconfig.build.json packages/ui-web/tsconfig.build.json \
-  packages/device/tsconfig.build.json packages/db-client/tsconfig.build.json \
-  packages/modules/tsconfig.desktop.json
-as_app pnpm --filter @bolusi/web build
+as_app deploy/build.sh
 if [ "${2:-}" = --build-only ]; then
   echo "built $(as_app git log -1 --format='%h %s')"
   exit 0
