@@ -5,10 +5,13 @@ import { defineConfig } from 'vitest/config';
 // and `pg` into config resolution (budget.ts's own header explains why it is a separate module).
 import { MAX_PARALLEL_FILES } from '@bolusi/db-server/testing/budget';
 
+import { loadCompiledModules } from '../../vitest.shared.js';
+
 export default defineConfig({
   test: {
     name: 'server',
     environment: 'node',
+    server: loadCompiledModules,
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
     // Boots THIS project's own real postgres:16 container, migrates a template once, clones a
     // database per file, and proves this run owns it before any test runs (D16, task 81; T-14d).

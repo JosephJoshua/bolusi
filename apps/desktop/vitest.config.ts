@@ -1,9 +1,12 @@
 import { defineConfig } from 'vitest/config';
 
+import { loadCompiledModules } from '../../vitest.shared.js';
+
 export default defineConfig({
   test: {
     name: 'desktop',
     environment: 'jsdom',
+    server: loadCompiledModules,
     include: ['test/**/*.test.{ts,tsx}'],
     setupFiles: ['./test/setup.ts'],
     // Most files render the whole window over the demo store: a file's first test pays for the
