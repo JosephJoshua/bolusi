@@ -62,6 +62,12 @@ import {
   supplierReturnSink,
 } from './purchasing/returns/stock.js';
 import { purchaseReceiptSource } from './purchasing/stock-source.js';
+import {
+  consignmentReceiptSource,
+  consignmentReturnSink,
+  supplierConsignor,
+} from './purchasing/consignment/operations.js';
+import { supplierOrderSupplies } from './purchasing/reorder-supplies.js';
 import { payApprovalKinds } from './pay/approval-kinds.js';
 import { repairApprovalKinds } from './repair/approval-kinds.js';
 import { salesApprovalKinds } from './sales/approval-kinds.js';
@@ -77,6 +83,7 @@ import { DEPOSIT_DOCUMENT_KIND } from './money/constants.js';
 import { saleStockSink, warrantyStockSink } from './sales/rules.js';
 import {
   closedChargeFollowUp,
+  stockOwnedFollowUp,
   stockPricingFollowUp,
   type SystemFollowUp,
 } from './system-writes.js';
@@ -90,11 +97,22 @@ const STOCK_SOURCES = {
   purchase_receipt: purchaseReceiptSource,
   return_replacement: returnReplacementSource,
   return_refused: returnRefusedSource,
+  consignment_receipt: consignmentReceiptSource,
 };
+/** Where parts come from besides Kiriman, for smart reordering: supplier orders. */
+export const REORDER_SUPPLIES = [supplierOrderSupplies];
+
 export const inventoryModule: InventoryModule = defineInventoryModule(
   { repair_ticket: repairPartUse },
   STOCK_SOURCES,
-  { supplier_return: supplierReturnSink, sale: saleStockSink, warranty: warrantyStockSink },
+  {
+    supplier_return: supplierReturnSink,
+    sale: saleStockSink,
+    warranty: warrantyStockSink,
+    consignment_return: consignmentReturnSink,
+  },
+  supplierConsignor,
+  REORDER_SUPPLIES,
 );
 
 /**
@@ -111,6 +129,8 @@ export function serverStockCost(
 
 /** Every record the server writes itself after a push (system-writes.ts), in the order it runs them. */
 export const SERVER_FOLLOW_UPS: readonly SystemFollowUp[] = [
+  // First: whose goods a movement was decides whether its cost is frozen below.
+  stockOwnedFollowUp,
   stockPricingFollowUp((db, scope, movementId) =>
     serverStockCost(db as unknown as Parameters<typeof serverStockCost>[0], scope, movementId),
   ),

@@ -95,7 +95,15 @@ import { drawerBookIndexMigration } from './099-drawer-book-index.js';
 import { cashCountExpectedSeenMigration } from './100-cash-count-expected-seen.js';
 import { salesQuotesMigration } from './101-sales-quotes.js';
 import { yearReadIndexesMigration } from './102-year-read-indexes.js';
-import { salesOrderLinksMigration } from './103-sales-order-links.js';
+import { billDiscountMigration } from './103-bill-discount.js';
+import { payLeavesMigration } from './104-pay-leaves.js';
+import { chatCacheMigration } from './105-chat-cache.js';
+import { supplierClaimsMigration } from './106-supplier-claims.js';
+import { inventoryReorderMigration } from './107-inventory-reorder.js';
+import { mediaAudioMigration } from './108-media-audio.js';
+import { titipJualMigration } from './109-titip-jual.js';
+import { mediaDocumentMigration } from './110-media-document.js';
+import { salesOrderLinksMigration } from './111-sales-order-links.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -195,6 +203,14 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   cashCountExpectedSeenMigration,
   salesQuotesMigration,
   yearReadIndexesMigration,
+  billDiscountMigration,
+  payLeavesMigration,
+  chatCacheMigration,
+  supplierClaimsMigration,
+  inventoryReorderMigration,
+  mediaAudioMigration,
+  titipJualMigration,
+  mediaDocumentMigration,
   salesOrderLinksMigration,
 ];
 

@@ -41,6 +41,10 @@ export const PLATFORM_PERMISSION = {
   aiAsk: 'platform.ai_ask',
   /** Beranda: the business's figures the person may read, counted without AI (Joseph 2026-12-09). */
   viewOverview: 'platform.view_overview',
+  /** Send an announcement in a chat: a message its readers confirm with "Sudah dibaca". */
+  chatAnnounce: 'platform.chat_announce',
+  /** Read every conversation of a store's people, deleted messages included (owners). */
+  chatReadAll: 'platform.chat_read_all',
   /** Every role: every search on every device uses the business's own words. */
   readSearchWords: 'platform.read_search_words',
   manageSearchWords: 'platform.manage_search_words',

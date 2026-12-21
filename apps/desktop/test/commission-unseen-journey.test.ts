@@ -138,7 +138,12 @@ test('a payout made before the office heard of a return stands, its commission o
     const payouts = (
       await read(device, 'pay', 'payPerson', { userId: cashier, at: Date.now() })
     )[0]!['payouts'] as { commission: number }[];
-    expect(payouts).toMatchObject([{ commission: COMMISSION }]);
+    // A failure names the PC and what its sync and decision held, to tell a pull from a read.
+    const state = await device.state();
+    expect(
+      payouts,
+      JSON.stringify({ device: device.name, sync: state.sync, session: state.session }),
+    ).toMatchObject([{ commission: COMMISSION }]);
   }
   expect(await owed(office)).toBe(-COMMISSION);
 

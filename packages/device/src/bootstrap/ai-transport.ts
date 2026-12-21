@@ -8,6 +8,7 @@
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modules/inventory';
 import type { ReceiptReadOutcome } from '@bolusi/modules/money';
+import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
 import type { OrderReader } from '@bolusi/modules/sales';
 import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/model.js';
 
@@ -20,6 +21,7 @@ import {
   AskRes,
   type AskStep,
   ChartsRes,
+  CheckHandoverPhotoRes,
   OverviewRes,
   ReportRes,
   StockElsewhereRes,
@@ -28,6 +30,7 @@ import {
   ConversationsRes,
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
+  ReadPriceListRes,
   ReadNotaRes,
   ReadOrderRes,
   ReadReceiptRes,
@@ -71,6 +74,28 @@ export function createFetchNotaReader(
   config: AiTransportConfig,
 ): (actingUserId: string) => (mediaId: string) => Promise<NotaReadOutcome> {
   return paperReader(config, '/v1/ai/read/nota', ReadNotaRes);
+}
+
+/** The price-list reader for one signed-in person, the same as the nota's. */
+export function createFetchPriceListReader(
+  config: AiTransportConfig,
+): (actingUserId: string) => (mediaId: string) => Promise<PriceListReadOutcome> {
+  return paperReader(config, '/v1/ai/read/price-list', ReadPriceListRes);
+}
+
+/**
+ * The handover photo check for one signed-in person: the answer when the server gave one,
+ * `notYet` while the photo has not reached it, null when there is nothing to say.
+ */
+export function createFetchHandoverPhotoCheck(
+  config: AiTransportConfig,
+): (actingUserId: string) => (ticketId: string, mediaId: string) => Promise<HandoverPhotoAnswer> {
+  const read = aiReader(config, '/v1/ai/check/handover-photo', CheckHandoverPhotoRes);
+  return (actingUserId) => async (ticketId, mediaId) => {
+    const outcome = await read(actingUserId)({ ticketId, mediaId });
+    if (outcome.kind === 'read') return outcome.result.verdict;
+    return outcome.kind === 'notYet' ? 'notYet' : null;
+  };
 }
 
 /** The count-sheet reader for one signed-in person, the same as the nota's. */

@@ -100,7 +100,7 @@ for (const [width, height] of [
     await check(`saved-${size}`);
     await page.getByTestId('sales.desk.sell.cart.new').click();
 
-    await nav('Pesanan');
+    await page.getByTestId('nav.quotes').first().click();
     const table = page.getByTestId('sales.desk.quotes.table');
     // The quote just written, and the demo reseller's order from their link.
     await expect(table.getByRole('row')).toHaveCount(3);
@@ -120,7 +120,7 @@ for (const [width, height] of [
     await fillQuote();
     await page.getByTestId('sales.desk.sell.cart.quoteSave.primary').click();
     await page.getByTestId('sales.desk.sell.cart.new').click();
-    await nav('Pesanan');
+    await page.getByTestId('nav.quotes').first().click();
     await table.getByRole('row').nth(1).click();
     await page.getByTestId('sales.desk.quotes.quote.more').click();
     await page.getByRole('menuitem', { name: 'Batalkan penawaran' }).click();

@@ -7,25 +7,36 @@ page says where to look and what the shop sees.
 
 ## How a state is decided
 
-| Record                  | State held as                                | Offered on screen by                    | Shared with the rule?                 |
-| ----------------------- | -------------------------------------------- | --------------------------------------- | ------------------------------------- |
-| Servisan                | `outcome` × `location` columns               | `ticketActions` (`repair/flows.ts`)     | No: mirrors `repair/rules.ts` by hand |
-| Price line              | `status` column                              | `ticketActions` (`decidePrice`)         | No                                    |
-| Approval request        | `status` column, `closed` derived on read    | `approvals/queries.ts`                  | Yes (`requireWaiting`, `basis`)       |
-| Supplier order          | `status` + stage folded from deliveries      | `orderActions(orderStage)`              | Yes                                   |
-| Supplier bill / payment | `status` / `voidedAt`; balances folded       | `payments/balances.ts`                  | Yes                                   |
-| Supplier return         | folded from settlements (`returns/state.ts`) | `ReturnState.lines[].open`              | Yes                                   |
-| Transfer                | folded (`transfers/state.ts`)                | `transferActions`                       | Yes                                   |
-| Stock opname            | `stage` column                               | `opnameOpen`, `takesCountAt`, `view.ts` | Yes                                   |
-| Money entry             | `voidedBy`, `checkedOutcome`                 | Kas screens                             | Rules only                            |
-| QRIS charge             | server table (`apps/server/src/qris`)        | `qris-hooks.tsx`                        | Server only                           |
-| Op sync, sync loop      | `packages/core/src/state-machines`           | sync status screen                      | Explicit tables with parity tests     |
+| Record                  | State held as                                | Offered on screen by                         | Shared with the rule?                                   |
+| ----------------------- | -------------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
+| Servisan                | `outcome` × `location` columns               | `ticketActions` (`repair/flows.ts`)          | Yes (`repair/machine.ts`)                               |
+| Price line              | `status` column                              | `ticketActions` (`decidePrice`)              | No                                                      |
+| Approval request        | `status` column, `closed` derived on read    | `approvals/queries.ts`                       | Yes (`requireWaiting`, `basis`)                         |
+| Supplier order          | `status` + stage folded from deliveries      | `orderActions(orderStage)`                   | Yes                                                     |
+| Supplier bill / payment | `status` / `voidedAt`; balances folded       | `payments/balances.ts`                       | Yes                                                     |
+| Supplier return         | folded from settlements (`returns/state.ts`) | `ReturnState.lines[].open`                   | Yes                                                     |
+| Transfer                | folded (`transfers/state.ts`)                | `transferActions`                            | Yes                                                     |
+| Stock opname            | `stage` column                               | `opnameOpen`, `takesCountAt`, `view.ts`      | Yes                                                     |
+| Sale                    | `settledAt`, `cancelledAt`                   | `saleAllows(saleStage)` (`sales/machine.ts`) | Yes                                                     |
+| Money entry             | `voidedBy`, `checkedOutcome`                 | Kas screens (`voidable`)                     | Cash moves: `cashMoveLock`; payments: `paymentVoidLock` |
+| Kasbon, repayment, pay  | `voidedAt`; balance folded                   | `kasbonLines`, `payoutUndo`, opening kit     | Yes (`pay/machine.ts`)                                  |
+| QRIS charge             | server table (`apps/server/src/qris`)        | `qris-hooks.tsx`                             | Server only                                             |
+| Op sync, sync loop      | `packages/core/src/state-machines`           | sync status screen                           | Explicit tables with parity tests                       |
 
 Where a fold is shared, a screen cannot offer what the server refuses. The
-servisan is the one large machine whose screen side is written apart from its
-rules: `test/repair-flows.test.ts` runs every offered action through its
-command and checks every accepted one is offered, for each role and state, and
-`staleStep` re-checks an open step against `ticketActions`. Change both together.
+servisan's steps are one typed table, `repair/machine.ts` (`stepRefusal`): the
+rules refuse through it (`requireStep`), and `ticketActions`, `staleStep`, the
+approval asks and the demo runtime offer through it. Who may take a step
+(permissions, limits, the holder) and facts in other records (photos, the
+ledger) stay with the rule. `test/repair-flows.test.ts` still walks every role
+and state both ways.
+
+Cancelling pay records is one table too, `pay/machine.ts` (`payCancelRefusal`):
+a kasbon only while all of it is still owed, an installment only with its
+payout, never a write-off, payouts newest first, and nothing whose drawer was
+counted and settled after it. A payment in Kas stays once its money went back
+or its Titipan was spent (`paymentVoidLock`); the rows carry the lock as
+`voidLock`, so Kas hides Batalkan where the server would refuse.
 
 ## Servisan
 
@@ -164,7 +175,17 @@ step stay with whoever buys.
 - **Into Rusak:** a put-back as Rusak needs a note or a photo
   (`rusakNeedsProof`). The server flags every move into Rusak
   (`inventory.into_rusak`) for Perlu dicek until an owner marks it checked; its
-  author cannot.
+  author cannot. Every move into Rusak also says why (`rusakCause`: `supplier`
+  or `store`), and the server refuses one without it; only an owner changes it
+  afterwards (`inventory.rusak_cause_changed`). Moves recorded before causes
+  were asked, and opname corrections, carry none.
+- **Claimable:** nothing is stored. `claimableLots` (`purchasing/claims/claimable.ts`)
+  works it out on read: Rusak pieces with cause `supplier`, less what later
+  returns took (oldest first) and what an owner brought back. The deadline is the
+  part's last delivery before the move plus the part's own warranty days, else
+  the supplier's; no days means no deadline. "Siap diklaim" and Perlu dicek read
+  this one answer. Perlu dicek reminds from 2 days before a deadline until 3 days
+  after it, and of a return still open 14 days after it was sent.
 - **A delivery and its stock:** `purchasing.order_received` and each part's
   `inventory.stock_received` are one unit, and the server refuses it unless every
   line of the delivery is in stock (`inStockUnit`, `notInStock`). A Kiriman
@@ -198,6 +219,14 @@ step stay with whoever buys.
   supplier's credit (`aboveCredit`) by the judging side's own balances.
 - **Return:** parts leave at once; each part is settled `replaced`, `refused` or
   `credited` (credit needs the bills permission) until nothing is still out.
+  Sending needs "Belanja sparepart" or the returns permission
+  (`requireMaySendReturn`); settling stays with returns. Courier, resi and a resi
+  photo are noted when sent or later (`purchasing.return_tracked`, latest wins).
+  Shipping is a store cost in Kas, category transport, linked to the return by
+  `purchasing.return_shipping_paid`. The cost names its return
+  (`money.cash_moved` v4 `shippingOfReturn`) and the two are one unit: the
+  server takes both or neither. One cost links to one return once, and a cost
+  cancelled in Kas drops off the return.
 
 ## Transfers between stores
 
@@ -239,7 +268,9 @@ one `stock_adjusted` per changed part; an approved opname missing some shows as
 Entries are facts; corrections are new entries. A payment is `live` → `voided`
 (owner or Manajer within the refund limit, drawer user), and a non-cash one is
 ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A cash move is
-voided until a later count of its drawer is settled. A count records what was
+voided until a later count of its drawer is settled; the same lock
+(`settledCountsThrough`, `countSettledSince`) hides Batalkan on Kas, Gaji and supplier or Gudang
+payments, so a cancel is never offered for a refusal. A count records what was
 counted. A blind count is saved when it is checked; while that check is off
 (also as its counter's device saw it: a change synced later can move it unseen),
 unexplained and unsettled, the next count of the drawer that store day must name

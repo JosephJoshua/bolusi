@@ -9,10 +9,19 @@
 // depend on that being harmless: the PIN lockout window (`notBefore` is a stored epoch that is never
 // recomputed downward — SEC-AUTH-04) and staleness (measured from the server-relative baseline, not
 // from this clock — 03 §8). Both treat this port as "roughly now", never as truth.
-import type { ClockPort } from '@bolusi/core';
+import { AnchoredClock, type ClockPort } from '@bolusi/core';
 
 export const systemClock: ClockPort = {
   now(): number {
     return Date.now();
   },
 };
+
+/**
+ * The clock work is stamped with (the command runtime's): the server's time carried forward from
+ * the last pull while this device's clocks agree, else the system clock (core sync/anchored-clock.ts).
+ * The sync client notes the server's time at each pull.
+ */
+export const workClock = new AnchoredClock(systemClock, {
+  now: () => globalThis.performance.now(),
+});

@@ -50,6 +50,29 @@
       "m10": "Okt",
       "m11": "Nov",
       "m12": "Des"
+    },
+    "monthLong": {
+      "m01": "Januari",
+      "m02": "Februari",
+      "m03": "Maret",
+      "m04": "April",
+      "m05": "Mei",
+      "m06": "Juni",
+      "m07": "Juli",
+      "m08": "Agustus",
+      "m09": "September",
+      "m10": "Oktober",
+      "m11": "November",
+      "m12": "Desember"
+    },
+    "weekday": {
+      "mon": "Sen",
+      "tue": "Sel",
+      "wed": "Rab",
+      "thu": "Kam",
+      "fri": "Jum",
+      "sat": "Sab",
+      "sun": "Min"
     }
   },
   "settings": {
@@ -79,7 +102,9 @@
     "other": "Lainnya",
     "appVersion": "Versi aplikasi",
     "deviceId": "ID perangkat",
-    "team": "Tim toko"
+    "team": "Tim toko",
+    "notifyReorder": "Barang yang perlu dipesan",
+    "notifyChat": "Pesan baru di Chat"
   },
   "language": {
     "id": "Bahasa Indonesia",
@@ -106,6 +131,7 @@
     "DEVICE_NOT_ENROLLED": "Perangkat ini belum terdaftar. Daftarkan terlebih dahulu.",
     "USER_DEACTIVATED": "Akun Anda sudah dinonaktifkan. Hubungi pemilik toko.",
     "PIN_RATE_LIMITED": "Terlalu banyak PIN salah. Tunggu sebentar, lalu coba lagi.",
+    "PIN_NOT_SET": "Anda belum memiliki PIN. Minta pemilik membuatkan PIN Anda, lalu coba lagi.",
     "PIN_LOCKED": "PIN terkunci. Minta pemilik toko membuka atau membuatkan PIN baru.",
     "LAST_ADMIN_PROTECTED": "Harus selalu ada minimal satu pemilik utama yang aktif.",
     "ROLE_IN_USE": "Jabatan ini masih digunakan karyawan, jadi belum dapat dihapus.",
@@ -303,5 +329,12 @@
     "hint": "Ketik minimal 2 huruf.",
     "none": "Tidak ada yang cocok dengan “{text}”.",
     "shortcut": "Cari (Ctrl+K)"
+  },
+  "datePicker": {
+    "choose": "Pilih tanggal",
+    "previous": "Bulan sebelumnya",
+    "next": "Bulan berikutnya",
+    "today": "Hari ini",
+    "pickEnd": "Pilih tanggal akhir"
   }
 }

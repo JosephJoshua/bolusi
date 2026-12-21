@@ -1,7 +1,7 @@
 /**
- * RestockStep — "Pesan dari Hampir habis": the parts running low, grouped by the supplier each was
- * last ordered from, at what brings it back to its minimum less what is already ordered. Saving makes
- * one order draft per supplier, to check and send from Belanja; parts never ordered are listed apart.
+ * RestockStep — "Buat pesanan dari Perlu dipesan": the parts to get in, grouped by where each comes
+ * from, at what Perlu dipesan says to order. Saving makes one order draft per supplier, to check and
+ * send from Belanja, and asks each store (the Gudang) for its parts; parts with no source are apart.
  */
 import { color, space, type, Text, numeric, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
@@ -39,7 +39,7 @@ export function RestockStep({
   const query = useRestockPlan(0);
   const { runner, make } = useMakeRestockDrafts(onDone);
   const plan = query.status === 'ready' ? query.data : null;
-  const count = plan?.groups.length ?? 0;
+  const count = (plan?.groups.length ?? 0) + (plan?.asks.length ?? 0);
   return (
     <FlowScreen
       chrome={chrome}
@@ -47,7 +47,7 @@ export function RestockStep({
       help={tp('purchasing.restock.lead')}
       onBack={onCancel}
       primaryLabel={restockSaveLabel(plan)}
-      onPrimary={() => plan !== null && make(plan.groups)}
+      onPrimary={() => plan !== null && make(plan)}
       primaryDisabled={count === 0}
       primaryHint={count === 0 ? tp('purchasing.restock.none') : undefined}
       busy={runner.busy}
@@ -58,7 +58,7 @@ export function RestockStep({
       <QueryView query={query} onBack={onCancel} onRetry={() => undefined} testID={testID}>
         {(data) => (
           <View>
-            {data.groups.length === 0 && data.unknown.length === 0 ? (
+            {data.groups.length === 0 && data.asks.length === 0 && data.unknown.length === 0 ? (
               <Text style={styles.muted}>{tp('purchasing.restock.none')}</Text>
             ) : null}
             {data.groups.map((group, index) => (
@@ -76,10 +76,21 @@ export function RestockStep({
                 <Lines lines={group.lines} testID={`${testID}.group.${group.supplierId}`} />
               </Section>
             ))}
+            {data.asks.map((ask, index) => (
+              <Section
+                key={ask.storeId}
+                title={ask.storeName}
+                first={data.groups.length === 0 && index === 0}
+                testID={`${testID}.ask.${ask.storeId}`}
+              >
+                <Text style={styles.muted}>{tp('purchasing.restock.askHint')}</Text>
+                <Lines lines={ask.lines} testID={`${testID}.ask.${ask.storeId}`} />
+              </Section>
+            ))}
             {data.unknown.length === 0 ? null : (
               <Section
                 title={tp('purchasing.restock.unknown')}
-                first={data.groups.length === 0}
+                first={data.groups.length === 0 && data.asks.length === 0}
                 testID={`${testID}.unknown`}
               >
                 <Text style={styles.muted}>{tp('purchasing.restock.unknownHint')}</Text>

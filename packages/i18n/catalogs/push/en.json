@@ -38,5 +38,19 @@
     "message": "So you know when something needs a look, even when the app is closed.",
     "allow": "Turn on",
     "later": "Not now"
+  },
+  "reorder": {
+    "title": "Parts to order",
+    "body": "Some parts will run out before a new order arrives. Tap to see what to order."
+  },
+  "chat": {
+    "title": "New message in Chat",
+    "body": "There is a new message for you. Tap to read it.",
+    "namedTitle": "You were mentioned in Chat",
+    "namedBody": "A message mentions you. Tap to read it.",
+    "announcedTitle": "New announcement in Chat",
+    "announcedBody": "There is an announcement for you. Tap to read.",
+    "taskTitle": "New task for you",
+    "taskBody": "There is a task for you in Chat. Tap to see it."
   }
 }

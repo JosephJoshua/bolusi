@@ -13,8 +13,9 @@ import { useState, type ReactNode } from 'react';
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
+import { CountBadge } from '../components/CountBadge.js';
 import { Icon, type IconName } from '../components/Icon.js';
-import { border, color, numeric, radius, size, space, touch, type } from '../tokens.js';
+import { border, color, size, space, touch, type } from '../tokens.js';
 import { ViewportProvider, useViewport } from '../viewport.js';
 
 export interface TabBarTab<K extends string> {
@@ -22,8 +23,10 @@ export interface TabBarTab<K extends string> {
   /** Already-localized. */
   readonly label: string;
   readonly icon: IconName;
-  /** New work waiting in the place ("Jual" with 2 orders from links), as a dot with the number. */
+  /** What waits in this place (unread messages): a count on its icon; none at 0. */
   readonly count?: number | undefined;
+  /** The count in words, read aloud after the label ("3 pesan belum dibaca"). */
+  readonly countLabel?: string | undefined;
 }
 
 export interface TabBarProps<K extends string> {
@@ -166,22 +169,9 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   pressed: { backgroundColor: color.surfaceAlt },
+  // Over the icon's top right corner, out of the flow, so a count moves no tab.
+  count: { position: 'absolute', top: -space.sm, left: space.md },
   label: { ...type.caption, color: color.textMuted, textAlign: 'center' },
-  // Over the icon's top end, as phones mark unread messages; ringed so it parts from the icon.
-  count: {
-    position: 'absolute',
-    top: -space.sm,
-    left: space.md,
-    minWidth: 22,
-    paddingHorizontal: space.xs,
-    borderRadius: radius.full,
-    borderWidth: 2,
-    borderColor: color.surface,
-    backgroundColor: color.danger,
-    alignItems: 'center',
-  },
-  // One line, no lineHeight, as a pill's label (Android 15+ drops words with one).
-  countText: { fontSize: type.caption.fontSize, fontWeight: '700', color: color.onDanger },
   labelSelected: { color: color.primary, fontWeight: '700' },
 });
 
@@ -250,7 +240,7 @@ export function TabBar<K extends string>({
               accessibilityRole="tab"
               accessibilityState={{ selected: chosen }}
               accessibilityLabel={
-                (tab.count ?? 0) > 0 ? `${tab.label}, ${String(tab.count)}` : tab.label
+                tab.countLabel === undefined ? tab.label : `${tab.label}, ${tab.countLabel}`
               }
               onPress={() => onSelect(tab.key)}
               style={({ pressed }) => [
@@ -263,13 +253,11 @@ export function TabBar<K extends string>({
             >
               <View>
                 <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
-                {(tab.count ?? 0) > 0 ? (
-                  <View style={styles.count} testID={`${testID}.${tab.key}.count`}>
-                    <Text style={[styles.countText, numeric]} maxFontSizeMultiplier={maxScale}>
-                      {(tab.count ?? 0) > 99 ? '99+' : String(tab.count)}
-                    </Text>
+                {tab.count === undefined || tab.count <= 0 ? null : (
+                  <View style={styles.count}>
+                    <CountBadge count={tab.count} unseen testID={`${testID}.${tab.key}.count`} />
                   </View>
-                ) : null}
+                )}
               </View>
               <Text
                 style={[styles.label, chosen && styles.labelSelected]}

@@ -43,7 +43,7 @@ import { runPull } from '../sync/pull.js';
 import type { CopyOffer } from '@bolusi/schemas';
 import { APPROVAL_OP } from '@bolusi/modules/approvals';
 import { MONEY_OP } from '@bolusi/modules/money';
-import { arrivedPart } from '@bolusi/modules/repair';
+import { arrivedPart, REPAIR_OP } from '@bolusi/modules/repair';
 import { runPush } from '../sync/push.js';
 
 /** The person a device was set up for, or null for a shared store device. */
@@ -109,6 +109,13 @@ export function createSyncRouter(deps: ServerDeps) {
             .ops.some((op) => op.type === MONEY_OP.cashMoved && accepted.has(op.id))
         ) {
           deps.costNotaCheck?.(device.tenantId);
+        }
+        if (
+          c.req
+            .valid('json')
+            .ops.some((op) => op.type === REPAIR_OP.deviceReturned && accepted.has(op.id))
+        ) {
+          deps.handoverPhotoCheck?.(device.tenantId);
         }
         // A new approval request is told to whoever can decide it, after a short wait (fanout.ts).
         for (const op of c.req.valid('json').ops) {

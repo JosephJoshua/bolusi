@@ -179,6 +179,7 @@
     "inCart": "{count} in cart",
     "add": "Add {name}",
     "cartEmpty": "Cart is empty",
+    "cartEmptyHint": "Search or scan an item, then press Add or one of its choices.",
     "cartSummary": "{pieces} items",
     "toPay": "Pay",
     "full": "A sale holds at most {max} different items.",
@@ -192,7 +193,8 @@
     "stock": "Stock {stock}",
     "service": "Jasa",
     "addShort": "Add",
-    "price": "Price"
+    "price": "Price",
+    "ordersWaiting": "{count, plural, one {# order waiting} other {# orders waiting}}"
   },
   "checkout": {
     "changeLine": "Change {amount}",
@@ -208,6 +210,7 @@
     "total": "Total",
     "payment": "Paid with",
     "noPrice": "No {category} price yet. Ask an owner to set it in Items.",
+    "noPriceOwn": "No {category} price yet. Set it in Items.",
     "qtyTimes": "{qty} × {price}",
     "qtyLocked": "Quantity {qty}",
     "lockedPaid": "The cart cannot change once it is paid.",

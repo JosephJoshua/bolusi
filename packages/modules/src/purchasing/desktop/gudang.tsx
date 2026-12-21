@@ -20,6 +20,7 @@ import {
 import type { GudangPaymentRow } from '../gudang/queries.js';
 import { usePurchasingRuntime, type GudangChoice } from '../runtime.js';
 import { GudangPayDialog, VoidGudangPaymentDialog } from './payments.js';
+import { paymentCancellable } from '../payments/queries.js';
 
 /** Each Gudang's account as one line above the bills table; a click opens it beside the list. */
 export function GudangLines({
@@ -187,7 +188,7 @@ export function GudangPane({
                                   </span>
                                 ) : null}
                               </span>
-                              {!cancelled && pays ? (
+                              {paymentCancellable(payment) && pays ? (
                                 <Button
                                   label={tp('purchasing.pay.void')}
                                   aria-label={tp('purchasing.pay.voidLabel', {

@@ -1,0 +1,90 @@
+# A change that needs the owner's approval PIN, on a business that has none yet: the owner makes one
+# with the account password (the lane login's, scripts/harness-lane-e2e.mjs) and it approves the
+# change. When the PIN exists already it is typed on the pad instead. The PIN is 582046, apart from
+# the login PIN 314159.
+appId: com.bolusi.app
+---
+- extendedWaitUntil:
+    visible:
+      id: 'approval-ask-screen'
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        id: 'approval-ask-create'
+    commands:
+      - tapOn:
+          id: 'approval-ask-create'
+      - runFlow:
+          when:
+            visible:
+              id: 'approval-setup-proof-password'
+          commands:
+            - tapOn:
+                id: 'approval-setup-proof-password'
+      - tapOn:
+          id: 'approval-setup-password.field'
+      - inputText: 'harness-otp-password-201b'
+      - tapOn:
+          id: 'approval-setup-password-next'
+      - runFlow: dismiss-system-dialogs.yaml
+      - repeat:
+          times: 2
+          commands:
+            - extendedWaitUntil:
+                visible:
+                  id: 'approval-setup-pad.key.5'
+                timeout: 20000
+            - tapOn:
+                id: 'approval-setup-pad.key.5'
+            - tapOn:
+                id: 'approval-setup-pad.key.8'
+            - tapOn:
+                id: 'approval-setup-pad.key.2'
+            - tapOn:
+                id: 'approval-setup-pad.key.0'
+            - tapOn:
+                id: 'approval-setup-pad.key.4'
+            - tapOn:
+                id: 'approval-setup-pad.key.6'
+      # A PIN made for a waiting change approves it and returns straight to it; the done page
+      # shows only when the change still needs the new PIN.
+      - extendedWaitUntil:
+          notVisible:
+            id: 'approval-setup-pad'
+          timeout: 20000
+      # Tapped only when its page is on screen: a tap aimed at a button that is just leaving
+      # lands on whatever takes its place (the Servisan tab, once).
+      - extendedWaitUntil:
+          visible:
+            id: 'approval-setup-done'
+          timeout: 3000
+          optional: true
+      - runFlow:
+          when:
+            visible:
+              id: 'approval-setup-done'
+          commands:
+            - tapOn:
+                id: 'approval-setup-finish'
+- runFlow:
+    when:
+      visible:
+        id: 'approval-ask-pad'
+    commands:
+      - tapOn:
+          id: 'approval-ask-pad.key.5'
+      - tapOn:
+          id: 'approval-ask-pad.key.8'
+      - tapOn:
+          id: 'approval-ask-pad.key.2'
+      - tapOn:
+          id: 'approval-ask-pad.key.0'
+      - tapOn:
+          id: 'approval-ask-pad.key.4'
+      - tapOn:
+          id: 'approval-ask-pad.key.6'
+- extendedWaitUntil:
+    notVisible:
+      id: 'approval-ask-screen'
+    timeout: 20000

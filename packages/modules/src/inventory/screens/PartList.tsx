@@ -25,6 +25,8 @@ import {
   ValueText,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
+
+import { ConsignedMark } from './ConsignedMark.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { refusedMessage, useSettledValue, type BulkRow } from '../../screen-kit/index.js';
@@ -52,6 +54,7 @@ import type { ItemRow } from '../queries.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { stockViewFacts } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
 
 const PAGE = 50;
@@ -64,6 +67,11 @@ export interface PartListProps {
   readonly place: PlaceHeader;
   readonly onOpenPart: (itemId: string) => void;
   readonly onAddPart: () => void;
+  /**
+   * "Pesan semua" on Perlu dipesan: one step that drafts the supplier orders and asks the Gudang
+   * (Belanja's restock step). Absent for whoever may not buy.
+   */
+  readonly onOrderLow?: (() => void) | undefined;
   /**
    * The part open beside the list on a wide screen: its row is marked, and adding one steps back to
    * an outlined button so the open part's next step is the one filled action on screen.
@@ -80,17 +88,22 @@ export interface PartListProps {
 export interface ItemTicks extends ListTicks {
   readonly onMove: (items: readonly BulkRow[]) => void;
   readonly onArchive: (items: readonly BulkRow[], archived: boolean) => void;
+  /** "Jangan dipesan lagi" (`never`), or "Pesan lagi" on the parts no longer ordered. */
+  readonly onNeverOrdered: (items: readonly BulkRow[], never: boolean) => void;
   /** True while a bulk step runs. */
   readonly busy: boolean;
 }
 
 const NOTHING_REQUESTED: ReadonlyMap<string, number> = new Map();
+const NO_FACTS: ReadonlyMap<string, string | null> = new Map();
 
 interface LoadedParts {
   readonly rows: readonly ItemRow[];
   readonly hasMore: boolean;
-  /** On Hampir habis: what this store asked for and still waits on, by part. */
+  /** On Perlu dipesan: what this store asked for and still waits on, by part. */
   readonly requested: ReadonlyMap<string, number>;
+  /** The view's line under each name ("Pesan 12 · Cukup 4 hari lagi"), by part (reorder-view.ts). */
+  readonly facts: ReadonlyMap<string, string | null>;
 }
 
 export function PartList({
@@ -100,6 +113,7 @@ export function PartList({
   place,
   onOpenPart,
   onAddPart,
+  onOrderLow,
   selectedId = null,
   ticks,
   testID = 'inventory.list',
@@ -124,16 +138,12 @@ export function PartList({
       // Every page scrolled to, re-read on each refresh so the live list stays whole.
       let rows: ItemRow[] = [];
       let next: string | null = '0';
+      const now = rt.now?.() ?? Date.now();
       for (let n = 0; n < pages && next !== null; n += 1) {
         const page: { readonly rows: readonly ItemRow[]; readonly nextCursor: string | null } =
           await rt.query(
             'listItems',
-            listInput(
-              filter,
-              searchText,
-              { limit: PAGE, offset: Number(next) },
-              rt.now?.() ?? Date.now(),
-            ),
+            listInput(filter, searchText, { limit: PAGE, offset: Number(next) }, now),
           );
         rows = [...rows, ...page.rows];
         next = page.nextCursor;
@@ -141,7 +151,8 @@ export function PartList({
       return {
         rows,
         hasMore: next !== null,
-        requested: filter.stock === 'low' ? await requestedParts(rt) : new Map(),
+        requested: filter.stock === 'low' ? await requestedParts(rt) : NOTHING_REQUESTED,
+        facts: await stockViewFacts(rt, filter.stock, rows, now),
       };
     },
     `parts:${searchText}:${filterKey}:${String(pages)}:${String(reloadNonce)}`,
@@ -195,6 +206,7 @@ export function PartList({
 
   const loaded = query.status === 'ready' ? query.data : null;
   const requested = loaded?.requested ?? NOTHING_REQUESTED;
+  const facts = loaded?.facts ?? NO_FACTS;
   // "Unduh Excel": every item the search and filters let through, its category by name.
   const categories = useInventoryQuery(
     async (rt) => (await rt.query('listCategories', { includeArchived: true })).rows,
@@ -228,6 +240,9 @@ export function PartList({
   });
   const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
   const archivedView = filter.stock === 'archived';
+  // On the slow view and Tidak dipesan lagi, ordering is the step to take, in place of a move.
+  const orderingView =
+    filter.stock === 'slow' || filter.stock === 'notOrdered' ? filter.stock : null;
   const [askingArchive, setAskingArchive] = useState(false);
 
   /** A code names one item: open it. Several, or none: search for it, which also shows near ones. */
@@ -252,12 +267,13 @@ export function PartList({
         selected={row.id === selectedId}
         tick={tickOf(row.id)}
         requested={requested.get(row.id) ?? 0}
+        fact={facts.get(row.id) ?? null}
         onTick={toggleTick}
         onOpen={open}
         testID={`${testID}.row.${row.id}`}
       />
     ),
-    [open, selectedId, tickOf, toggleTick, testID, requested],
+    [open, selectedId, tickOf, toggleTick, testID, requested, facts],
   );
 
   return (
@@ -286,15 +302,32 @@ export function PartList({
                 />
               </View>
               <View style={styles.manyAction}>
-                <Button
-                  label={ti('inventory.many.move')}
-                  disabled={ticks.busy}
-                  onPress={() => ticks.onMove(tickedRows)}
-                  testID={`${testID}.many.move`}
-                />
+                {orderingView === null ? (
+                  <Button
+                    label={ti('inventory.many.move')}
+                    disabled={ticks.busy}
+                    onPress={() => ticks.onMove(tickedRows)}
+                    testID={`${testID}.many.move`}
+                  />
+                ) : (
+                  <Button
+                    label={ti(
+                      orderingView === 'slow' ? 'inventory.many.never' : 'inventory.many.again',
+                    )}
+                    disabled={ticks.busy}
+                    onPress={() => ticks.onNeverOrdered(tickedRows, orderingView === 'slow')}
+                    testID={`${testID}.many.${orderingView === 'slow' ? 'never' : 'again'}`}
+                  />
+                )}
               </View>
             </View>
           </BulkBar>
+        ) : onOrderLow !== undefined && filter.stock === 'low' && (loaded?.rows.length ?? 0) > 0 ? (
+          <Button
+            label={ti('inventory.reorder.orderAll')}
+            onPress={onOrderLow}
+            testID={`${testID}.orderLow`}
+          />
         ) : canManage ? (
           <Button
             label={ti('inventory.action.add')}
@@ -387,6 +420,8 @@ interface PartListRowProps {
   readonly tick: RowTick;
   /** Asked of another store and still waited on ("2 sudah diminta"), or 0. */
   readonly requested: number;
+  /** The view's line: "Pesan 12 · Cukup 4 hari lagi", "Tidak keluar sejak 3 Sep"; or null. */
+  readonly fact: string | null;
   readonly onTick: (itemId: string) => void;
   readonly onOpen: (itemId: string) => void;
   readonly testID: string;
@@ -399,6 +434,7 @@ const PartListRow = memo(
     selected,
     tick,
     requested,
+    fact,
     onTick,
     onOpen,
     testID,
@@ -410,7 +446,9 @@ const PartListRow = memo(
     const label = [
       row.name,
       details,
+      fact ?? '',
       asked ?? '',
+      row.consignedBy === null ? '' : ti('inventory.consignment.label'),
       row.service
         ? ti('inventory.category.service')
         : ti('inventory.list.stockCount', { count: stockText(row.onHand) }),
@@ -452,6 +490,12 @@ const PartListRow = memo(
               {details}
             </ValueText>
           )}
+          {row.consignedBy === null ? null : <ConsignedMark testID={`${testID}.consigned`} />}
+          {fact === null ? null : (
+            <Text style={styles.fact} testID={`${testID}.fact`}>
+              {fact}
+            </Text>
+          )}
           {asked === null ? null : (
             <Text style={styles.requested} testID={`${testID}.requested`}>
               {asked}
@@ -487,6 +531,7 @@ const PartListRow = memo(
     prev.selected === next.selected &&
     prev.tick === next.tick &&
     prev.requested === next.requested &&
+    prev.fact === next.fact &&
     prev.onTick === next.onTick &&
     prev.onOpen === next.onOpen &&
     prev.testID === next.testID &&
@@ -512,6 +557,8 @@ const styles = StyleSheet.create({
   manyAction: { flexGrow: 1, flexBasis: 140 },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  // What to do about the part, or why it is in the view: the line read first after its name.
+  fact: { ...type.bodySm, color: color.text, fontWeight: '600', marginTop: space.xs },
   // A status, not a description: the info tone sets it apart from the code and fits line.
   requested: { ...type.bodySm, color: color.info, fontWeight: '600', marginTop: space.xs },
   stock: { alignItems: 'flex-end', flexShrink: 0 },

@@ -54,6 +54,10 @@ export interface PushRouteRequest {
   readonly ticketId?: string;
   /** A link order or an agreed quote, which Pesanan in Jual opens (route `home`). */
   readonly quoteId?: string;
+  /** Parts of this store will run out before an order arrives: Barang opens Perlu dipesan (`home`). */
+  readonly reorderStoreId?: string;
+  /** A conversation with a new message, which Chat opens (route `home`). */
+  readonly chatConversationId?: string;
 }
 
 /**
@@ -87,6 +91,10 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
   }
   if (nav.screen === 'servisan') return { route: 'home', ticketId: nav.params.ticketId };
   if (nav.screen === 'quotes') return { route: 'home', quoteId: nav.params.quoteId };
+  if (nav.screen === 'reorder') return { route: 'home', reorderStoreId: nav.params.storeId };
+  if (nav.screen === 'chat') {
+    return { route: 'home', chatConversationId: nav.params.conversationId };
+  }
   // A device alert (one blocked, or a new browser waiting for approval) opens Perangkat, where the
   // owner acts on it; the shell shows Sync Status instead to someone who cannot open Perangkat.
   if (nav.screen === 'devices') return { route: 'devices' };

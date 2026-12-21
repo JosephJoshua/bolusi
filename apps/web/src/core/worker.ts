@@ -8,11 +8,20 @@ import { serve, type Channel } from '@desktop/main/rpc.js';
 
 import { webPlatform } from './platform.js';
 import { openWebSecrets } from './secret-store.js';
-import { CORE_WORKER_RESTART, type CoreWorkerInit } from './protocol.js';
+import {
+  CORE_WORKER_FAILED,
+  CORE_WORKER_RESTART,
+  CORE_WORKER_SERVING,
+  type CoreWorkerFailed,
+  type CoreWorkerInit,
+} from './protocol.js';
 
 /** The worker's global, as far as the core needs it (the DOM typings this app builds with lack it). */
 interface WorkerScope {
-  readonly navigator: { readonly onLine: boolean };
+  readonly navigator: {
+    readonly onLine: boolean;
+    readonly storage?: { readonly getDirectory?: () => Promise<unknown> };
+  };
   postMessage(message: unknown): void;
   addEventListener(type: 'online' | 'offline', listener: () => void): void;
   addEventListener(
@@ -60,8 +69,32 @@ const netInfo: NetInfoPort = {
 // The tab keeps syncing and its idle lock keeps running while it is in the background.
 const appState: AppStatePort = { current: () => 'active', subscribe: () => () => undefined };
 
+/** Whether the browser gives this page private storage (OPFS) to keep its data in. */
+async function hasStorage(): Promise<boolean> {
+  const getDirectory = scope.navigator.storage?.getDirectory;
+  if (typeof getDirectory !== 'function') return false;
+  try {
+    await getDirectory.call(scope.navigator.storage);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function start(init: CoreWorkerInit, port: MessagePort): Promise<void> {
-  const [platform, secrets] = await Promise.all([webPlatform(), openWebSecrets()]);
+  if (!(await hasStorage())) {
+    scope.postMessage({ type: CORE_WORKER_FAILED, storage: false } satisfies CoreWorkerFailed);
+    return;
+  }
+  let platform: Awaited<ReturnType<typeof webPlatform>>;
+  let secrets: Awaited<ReturnType<typeof openWebSecrets>>;
+  try {
+    [platform, secrets] = await Promise.all([webPlatform(), openWebSecrets()]);
+  } catch (error) {
+    warn('core failed to open its storage', error);
+    scope.postMessage({ type: CORE_WORKER_FAILED, storage: true } satisfies CoreWorkerFailed);
+    return;
+  }
   const core = createCoreHost({
     platform,
     apiBaseUrl: init.apiBaseUrl,
@@ -83,6 +116,7 @@ async function start(init: CoreWorkerInit, port: MessagePort): Promise<void> {
   core.onRepairChanged((change) => server.emit(CORE_EVENTS.repairChanged, change));
   core.onHandoff((event) => server.emit(CORE_EVENTS.handoff, event));
   core.onAskProgress((progress) => server.emit(CORE_EVENTS.askProgress, progress));
+  scope.postMessage({ type: CORE_WORKER_SERVING });
   scope.addEventListener('online', () => core.requestSync());
   await core.start();
 }

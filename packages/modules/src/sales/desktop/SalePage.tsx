@@ -33,6 +33,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
+import { StockFigure } from '../../inventory/desktop/StockFigure.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
@@ -49,6 +50,7 @@ import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from 
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
+import { ConsignedMark } from '../../inventory/desktop/ConsignedMark.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
 import { QrisDialog } from '../../money/desktop/QrisDialog.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
@@ -278,14 +280,16 @@ export function SalePage({
                   <table
                     ref={tableRef}
                     onKeyDown={onResultsKey}
-                    className="w-full table-fixed border-collapse text-left"
+                    // In a narrow window (a browser zoomed in) the list scrolls sideways rather than
+                    // squeezing the names to a letter a line.
+                    className="w-full min-w-[420px] table-fixed border-collapse text-left"
                     data-testid={`${testId}.table`}
                   >
                     <colgroup>
                       <col />
                       <col className="w-[72px]" />
                       <col className="w-[128px]" />
-                      <col className="w-[52px]" />
+                      <col className="w-[104px]" />
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border text-small text-text-muted">
@@ -414,8 +418,6 @@ function ProductRow({
   const add = (): void =>
     onAdd({ itemId: product.key, name: product.name, onHand: product.onHand });
   const count = lone ? qtyInCart(sale, product.key) : 0;
-  const stockTone = (onHand: number): string =>
-    onHand < 0 ? 'font-semibold text-danger' : onHand === 0 ? 'text-text-muted' : 'text-text';
   return (
     <tr
       className={`border-b border-border align-top ${lone ? 'cursor-pointer hover:bg-surface-alt' : ''}`}
@@ -429,6 +431,7 @@ function ProductRow({
             {[product.code, product.fits].filter((s) => s !== null && s !== '').join(' · ')}
           </div>
         )}
+        {product.consigned ? <ConsignedMark testId={`${row}.consigned`} /> : null}
         {count > 0 ? (
           <div className="text-small font-semibold text-primary" data-testid={`${row}.inCart`}>
             {tsales('sales.sell.inCart', { count })}
@@ -452,9 +455,7 @@ function ProductRow({
                     <span className={option.onHand > 0 ? 'text-text' : 'text-text-muted'}>
                       {option.label}
                     </span>
-                    <span className={`tabular ${stockTone(option.onHand)}`}>
-                      {stockText(option.onHand)}
-                    </span>
+                    <StockFigure onHand={option.onHand} className="" />
                     {option.ownPrice === null ? null : (
                       <span className="tabular text-text-muted">
                         {formatMoney(option.ownPrice)}
@@ -474,9 +475,7 @@ function ProductRow({
         {!lone ? null : product.onHand === null ? (
           <span className="text-body text-text-muted">{pickStock(null)}</span>
         ) : (
-          <span className={`tabular text-body ${stockTone(product.onHand)}`}>
-            {stockText(product.onHand)}
-          </span>
+          <StockFigure onHand={product.onHand} />
         )}
       </td>
       <td className="tabular py-2 pl-3 text-right text-body font-semibold text-text">
@@ -490,9 +489,11 @@ function ProductRow({
       </td>
       <td className="py-1 pl-2 text-right">
         {lone ? (
-          <IconButton
+          <Button
             icon={Plus}
-            label={tsales('sales.sell.add', { name: product.name })}
+            size="sm"
+            label={tsales('sales.sell.addShort')}
+            aria-label={tsales('sales.sell.add', { name: product.name })}
             onClick={(event) => {
               // The row adds it too: one click, one piece.
               event.stopPropagation();
@@ -731,7 +732,8 @@ function CartPane({
   const [payingOld, setPayingOld] = useState(false);
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const next = saleNextStep(sale);
-  const hint = saleHint(sale);
+  // An empty cart says what to do in its own panel, so the footer does not say it again.
+  const hint = sale.lines.length === 0 ? null : saleHint(sale);
   const ifApproved = totalIfApproved(sale);
   // From anywhere on the page: F4 goes to how it is paid, Ctrl+Enter presses the main button, so
   // a sale goes from search to saved without the mouse (the same Ctrl+Enter as Servisan baru).
@@ -756,7 +758,8 @@ function CartPane({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [pane]);
-  const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
+  const frame =
+    'flex w-[300px] lg:w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
   if (sale.quoteSaved !== null) {
     return (
       <QuoteSavedPane
@@ -827,7 +830,11 @@ function CartPane({
       )}
       <div className="min-h-0 flex-1 overflow-auto px-4">
         {sale.lines.length === 0 ? (
-          <StatePanel icon={ShoppingCart} title={tsales('sales.sell.cartEmpty')} />
+          <StatePanel
+            icon={ShoppingCart}
+            title={tsales('sales.sell.cartEmpty')}
+            hint={tsales('sales.sell.cartEmptyHint')}
+          />
         ) : (
           <>
             <div className="flex items-center justify-between pt-3">
@@ -868,7 +875,12 @@ function CartPane({
               {sale.lines.map((line) => {
                 const lineHint =
                   line.unitPrice === null
-                    ? tsales('sales.checkout.noPrice', { category: sale.categoryName })
+                    ? tsales(
+                        sale.setsPrices ? 'sales.checkout.noPriceOwn' : 'sales.checkout.noPrice',
+                        {
+                          category: sale.categoryName,
+                        },
+                      )
                     : line.onHand !== null && overStock(line)
                       ? tsales('sales.checkout.overStock', { stock: stockText(line.onHand) })
                       : undefined;

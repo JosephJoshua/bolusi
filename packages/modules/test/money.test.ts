@@ -9,6 +9,7 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import { MONEY_OP } from '../src/money/index.js';
 import type { MoneyEntryRow } from '../src/money/queries.js';
+import { voidAbilities, voidable } from '../src/money/kas.js';
 import { REPAIR_DOCUMENT_KIND, REPAIR_PERMISSION } from '../src/repair/index.js';
 import { openRepairHarness, intake, type RepairHarness } from './support/repair-harness.js';
 
@@ -673,8 +674,17 @@ describe('refunds and voids are guarded', () => {
       { document, account: 'cash', amount: 30_000, reason: 'Batal sebagian' },
       h.storeOwnerId,
     );
-    // What came in still covers what went back.
+    // What came in still covers what went back; Kas offers Batalkan on each payment.
+    const lockOf = async (id: string) =>
+      (
+        (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h!.storeOwnerId))
+          .rows as MoneyEntryRow[]
+      ).find((row) => row.id === id)!.voidLock;
+    expect(await lockOf(entryIds[0]!)).toBeNull();
+    expect(await lockOf(entryIds[1]!)).toBeNull();
     await h.money('voidPayment', { entryId: entryIds[1]!, reason: 'Salah ketik' }, h.storeOwnerId);
+    // Kas reads the rule's own lock, so it no longer offers what the server refuses.
+    expect(await lockOf(entryIds[0]!)).toBe('paymentRefunded');
     // This one would leave more given back than paid in.
     await expectRefused(
       h.money('voidPayment', { entryId: entryIds[0]!, reason: 'Salah ketik' }, h.storeOwnerId),
@@ -710,6 +720,11 @@ describe('refunds and voids are guarded', () => {
       h.storeOwnerId,
     );
     // The cash went back, so the cash payment stays even though the QRIS one covers the amount.
+    const rows = (
+      await h.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h.storeOwnerId)
+    ).rows as MoneyEntryRow[];
+    expect(rows.find((row) => row.id === entryIds[0])?.voidLock).toBe('paymentRefunded');
+    expect(rows.find((row) => row.id === entryIds[1])?.voidLock).toBeNull();
     await expectRefused(
       h.money('voidPayment', { entryId: entryIds[0]!, reason: 'Salah ketik' }, h.storeOwnerId),
       'INVALID_TRANSITION',
@@ -842,12 +857,24 @@ describe('the drawer', () => {
       { counted: 70_000, note: '' },
       h.cashierId,
     )) as { entryId: string };
+    // Before the count is settled, Kas offers Batalkan.
+    const moveRow = async () =>
+      (
+        (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h!.storeOwnerId))
+          .rows as MoneyEntryRow[]
+      ).find((row) => row.id === move)!;
+    const owner = voidAbilities(() => true);
+    expect((await moveRow()).voidLock).toBeNull();
+    expect(voidable(await moveRow(), owner)).toBe(true);
     await h.money('adjustCash', { amount: -10_000, countId, reason: 'Kurang' }, h.storeOwnerId);
     await expectRefused(
       h.money('voidCashMove', { entryId: move, reason: 'Salah' }, h.storeOwnerId),
       'INVALID_TRANSITION',
       'laterCountSettled',
     );
+    // Kas reads the same lock, so Batalkan is no longer offered for a refusal.
+    expect((await moveRow()).voidLock).toBe('laterCountSettled');
+    expect(voidable(await moveRow(), owner)).toBe(false);
   });
 
   test('a count shows the difference against the book, and only an owner settles it', async () => {

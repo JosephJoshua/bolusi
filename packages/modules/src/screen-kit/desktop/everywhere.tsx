@@ -11,10 +11,14 @@ export function EverywhereDialog({
   sources,
   onOpen,
   onClose,
+  words,
 }: {
   readonly sources: readonly SearchSource[];
   readonly onOpen: (hit: SearchHit) => void;
   readonly onClose: () => void;
+  /** Other words for a search that picks a record instead of opening it (a card in the chat). */
+  readonly words?:
+    { readonly title: string; readonly placeholder: string; readonly hint: string } | undefined;
 }): React.JSX.Element {
   const [text, setText] = useState('');
   const found = useEverywhereSearch(sources, text);
@@ -24,7 +28,7 @@ export function EverywhereDialog({
     <Dialog
       open
       onRequestClose={onClose}
-      title={t('core.everywhere.title')}
+      title={words?.title ?? t('core.everywhere.title')}
       closeLabel={t('core.action.close')}
       size="md"
       testId={testId}
@@ -32,8 +36,8 @@ export function EverywhereDialog({
       <SearchField
         value={text}
         onChange={setText}
-        placeholder={t('core.everywhere.placeholder')}
-        label={t('core.everywhere.title')}
+        placeholder={words?.placeholder ?? t('core.everywhere.placeholder')}
+        label={words?.title ?? t('core.everywhere.title')}
         clearLabel={t('core.action.clearSearch')}
         onPick={first === undefined ? undefined : () => onOpen(first)}
         autoFocus
@@ -41,7 +45,9 @@ export function EverywhereDialog({
       />
       <div className="mt-3 min-h-48">
         {found.status === 'idle' ? (
-          <p className="py-4 text-body text-text-muted">{t('core.everywhere.hint')}</p>
+          <p className="py-4 text-body text-text-muted">
+            {words?.hint ?? t('core.everywhere.hint')}
+          </p>
         ) : found.status === 'searching' ? (
           <div className="flex justify-center py-6">
             <LoaderCircle aria-hidden className="size-5 animate-spin text-text-muted" />

@@ -100,7 +100,12 @@ serve(channel, {
   'test.start': () => core.start(),
   'test.stop': () => core.stop(),
   'test.state': () => core.state(),
-  'test.requestSync': () => core.requestSync(),
+  // Returns once this request's sync has run: a cycle already under way when it came only marks a
+  // rerun, and that cycle reads idle for a moment before the rerun starts.
+  async 'test.requestSync'() {
+    core.requestSync();
+    await core.syncSettled();
+  },
   'test.setOnline'(next: boolean) {
     online = next;
     for (const listener of netListeners) listener(next);

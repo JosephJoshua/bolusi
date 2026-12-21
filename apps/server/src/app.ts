@@ -17,6 +17,7 @@ import type { AppEnv } from './env.js';
 import { ApiError, respondError } from './errors.js';
 import { PermissionDeniedError, recordPermissionDenial } from './identity/denial-audit.js';
 import { sendDeviceAlert, startApprovalPushSweep } from './push/fanout.js';
+import { startRunoutPush } from './push/runout-push.js';
 import { accessLog } from './middleware/access-log.js';
 import { bearerAuth } from './middleware/auth.js';
 import { gzipDecompress } from './middleware/gzip-decompress.js';
@@ -26,6 +27,7 @@ import { createAiRouter } from './routes/ai.js';
 import { createAppUpdatesRouter } from './routes/app-updates.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createCatalogRouter } from './routes/catalog.js';
+import { createChatRouter } from './routes/chat.js';
 import { createDevicesRouter } from './routes/devices.js';
 import { createHandoffPageRouter, createHandoffRouter } from './routes/handoff.js';
 import { createMediaRouter } from './routes/media.js';
@@ -87,6 +89,8 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
   if (deps.summaryPush === true) startSummaryPush(deps);
   // A request whose push a restart dropped is told by the sweep (push/fanout.ts).
   if (deps.approvalPushSweep === true) startApprovalPushSweep(deps);
+  // Each morning whoever buys is told of parts that will run out first (push/runout-push.ts).
+  if (deps.runoutPush === true) startRunoutPush(deps);
 
   // PUSH `device` ALERT ON REVOCATION (api/04-push §3; task 134). The revoke handler fires this hook
   // post-commit (routes/devices.ts → revocationHooks.fire), the SAME registry the realtime
@@ -242,6 +246,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .get('/v1/public/health', (c) => c.text('ok'))
       .route('/v1/money/qris', createQrisRouter(deps))
       .route('/v1/pay', createPayRouter(deps))
+      .route('/v1/chat', createChatRouter(deps))
       // The store phone's page: no device token (the pairing key is its credential), so outside /v1.
       .route('/h', createHandoffPageRouter(deps))
       // Phones check for an over-the-air update before they hold a token, so also outside /v1.

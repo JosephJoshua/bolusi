@@ -76,7 +76,7 @@ for (const [width, height] of [
     await nav('Jual');
     // A number beside Pesanan, or a dot on its icon when the sidebar is folded.
     await expect(page.getByTestId('nav.quotes.count')).toBeVisible();
-    await nav('Pesanan');
+    await page.getByTestId('nav.quotes').first().click();
     const table = page.getByTestId('sales.desk.quotes.table');
     const row = table.getByRole('row').nth(1);
     await expect(row).toContainText('Dari link pelanggan');

@@ -38,6 +38,11 @@ export interface PickPartStepProps {
   readonly withRusak?: boolean | undefined;
   /** Offers to add what was searched for as a new item, for whoever may add one. */
   readonly onAddNew?: ((name: string) => void) | undefined;
+  /**
+   * Whose goods to offer: 'own' for what the business buys (orders, bills, returns), a supplier's
+   * id for that supplier's Titip jual. Absent: every item.
+   */
+  readonly owner?: string | null | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -49,6 +54,7 @@ export function PickPartStep({
   onCancel,
   withRusak = false,
   onAddNew,
+  owner = null,
   testID = 'inventory.pick',
 }: PickPartStepProps): React.JSX.Element {
   const inventory = useInventoryRuntime();
@@ -65,10 +71,11 @@ export function PickPartStep({
           text: searchText,
           filter: 'active',
           stockOnly: true,
+          owner,
           limit: PICK_LIMIT,
         })
       ).rows,
-    `pick:${searchText}:${String(reloadNonce)}`,
+    `pick:${searchText}:${owner ?? ''}:${String(reloadNonce)}`,
   );
 
   /** A scanned code adds its part when it names exactly one; otherwise it is searched for. */

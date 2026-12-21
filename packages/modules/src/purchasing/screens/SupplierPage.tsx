@@ -30,6 +30,8 @@ import { tp } from '../i18n.js';
 import { usePurchasingRuntime } from '../runtime.js';
 import { useSupplierPage, type SupplierStanding } from '../supplier-page.js';
 import { BillListRow, OrderListRow, ReturnListRow } from './OrderList.js';
+import { ConsignmentSection, type ConsignmentTask } from './ConsignmentScreens.js';
+import { useSupplierConsignment } from '../consignment-page.js';
 
 export interface SupplierPageProps {
   readonly chrome: ScreenChrome;
@@ -44,6 +46,8 @@ export interface SupplierPageProps {
   readonly onOpenReturn: (returnId: string) => void;
   /** Take the store's credit with the supplier back as money. */
   readonly onRefund: (supplier: SupplierStanding['supplier'], credit: number) => void;
+  /** A Titip jual task of this supplier: a visit, the statement, or paying what is owed. */
+  readonly onConsignment: (supplier: SupplierStanding['supplier'], task: ConsignmentTask) => void;
   readonly testID?: string | undefined;
 }
 
@@ -57,6 +61,7 @@ export function SupplierPage({
   onOpenBill,
   onOpenReturn,
   onRefund,
+  onConsignment,
   hideBack = false,
   testID = 'purchasing.supplierPage',
 }: SupplierPageProps): React.JSX.Element {
@@ -64,6 +69,8 @@ export function SupplierPage({
   const { query, credit, today, payFirst } = useSupplierPage(supplierId, retry);
   const buys = buysParts(usePurchasingRuntime());
   const standing = query.status === 'ready' ? query.data : null;
+  const titip = useSupplierConsignment(supplierId, 'lastPayment', retry);
+  const consignment = titip.query.status === 'ready' ? titip.query.data : null;
   const orders = standing !== null && buys && !standing.supplier.archived;
   return (
     <FlowScreen
@@ -133,6 +140,11 @@ export function SupplierPage({
                 {row.supplier.note === null ? null : (
                   <Text style={styles.note}>{row.supplier.note}</Text>
                 )}
+                {row.supplier.warrantyDays === null ? null : (
+                  <Text style={styles.note} testID={`${testID}.warranty`}>
+                    {tp('purchasing.supplier.warrantyDays', { count: row.supplier.warrantyDays })}
+                  </Text>
+                )}
               </View>
               {credit === null || credit <= 0 ? null : (
                 <View style={styles.credit}>
@@ -155,8 +167,16 @@ export function SupplierPage({
                   </FactGrid>
                 </View>
               )}
+              <ConsignmentSection
+                consignment={consignment}
+                canMove={titip.canMove && !row.supplier.archived}
+                canPay={titip.canPay}
+                onTask={(task) => onConsignment(row.supplier, task)}
+                testID={`${testID}.consignment`}
+              />
               <Standing
                 row={row}
+                quiet={consignment !== null && consignment.items.length > 0}
                 today={today}
                 onOpenOrder={onOpenOrder}
                 onOpenBill={onOpenBill}
@@ -173,6 +193,7 @@ export function SupplierPage({
 
 function Standing({
   row,
+  quiet,
   today,
   onOpenOrder,
   onOpenBill,
@@ -180,12 +201,14 @@ function Standing({
   testID,
 }: {
   readonly row: SupplierStanding;
+  /** The page already shows Titip jual, so "nothing running" is not said. */
+  readonly quiet: boolean;
   readonly today: number;
   readonly onOpenOrder: (orderId: string) => void;
   readonly onOpenBill: (billId: string) => void;
   readonly onOpenReturn: (returnId: string) => void;
   readonly testID: string;
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const bills = row.bills;
   const more = (shown: number, total: number) =>
     total > shown ? (
@@ -194,7 +217,7 @@ function Standing({
       </Text>
     ) : null;
   if ((bills === null || bills.total === 0) && row.ordersTotal === 0 && row.returnsTotal === 0) {
-    return (
+    return quiet ? null : (
       <Text style={styles.muted} testID={`${testID}.nothing`}>
         {tp('purchasing.supplierPage.nothing')}
       </Text>

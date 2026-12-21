@@ -13,6 +13,7 @@ import { userNames } from '../../shared/user-names.js';
 import { PURCHASING_PERMISSION } from '../constants.js';
 import { sourceAccounts, sourceKindOf, type PaymentSourceKind } from '../payments/queries.js';
 import type { PurchasingDatabase } from '../schema.js';
+import { countSettledSince, settledCountsThrough } from '../../money/rules.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
 type Db = QueryContext<PurchasingDatabase & InventoryDatabase>['db'];
@@ -35,6 +36,8 @@ export interface GudangPaymentRow {
   readonly voidedAt: number | null;
   readonly voidedByName: string | null;
   readonly voidReason: string | null;
+  /** Its drawer was counted after it and an owner settled that count: it can no longer be cancelled. */
+  readonly drawerSettled: boolean;
 }
 
 export interface GudangArrivalRow {
@@ -80,6 +83,7 @@ async function arrivals(qctx: Qctx, gudangIds: readonly string[]) {
         .on('m.useKind', '=', 'transfer_arrival'),
     )
     .leftJoin('inventoryCosts as c', 'c.movementId', 'm.id')
+    .innerJoin('inventoryItems as i', 'i.id', 'm.itemId')
     .select((eb) => [
       'a.id as arrivalId',
       'a.transferId',
@@ -91,7 +95,15 @@ async function arrivals(qctx: Qctx, gudangIds: readonly string[]) {
         .as('amount'),
       eb.fn
         .sum<number | string>(
-          eb.case().when('c.movementId', 'is', null).then(eb.ref('m.qty')).else(0).end(),
+          // Titip jual comes in with no price and none is waited for: it is its supplier's.
+          eb
+            .case()
+            .when(
+              eb.and([eb('c.movementId', 'is', null), eb('i.consignmentSupplierId', 'is', null)]),
+            )
+            .then(eb.ref('m.qty'))
+            .else(0)
+            .end(),
         )
         .as('unpriced'),
     ])
@@ -208,6 +220,11 @@ async function paymentRows(
   if (where.paymentId !== undefined) query = query.where('id', '=', where.paymentId);
   const rows = await query.orderBy('createdAt').orderBy('id').execute();
   if (rows.length === 0) return [];
+  const through = await settledCountsThrough(
+    qctx.db as unknown as Parameters<typeof settledCountsThrough>[0],
+    qctx.storeId ?? '',
+    rows.filter((row) => row.voidedAt === null).map((row) => row.source),
+  );
   const [names, accounts, drawers] = await Promise.all([
     userNames(
       qctx.db,
@@ -236,6 +253,8 @@ async function paymentRows(
     voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
     voidedByName: row.voidedBy === null ? null : (names.get(row.voidedBy) ?? null),
     voidReason: row.voidReason,
+    drawerSettled:
+      row.voidedAt === null && countSettledSince(through, row.source, Number(row.createdAt)),
   }));
 }
 

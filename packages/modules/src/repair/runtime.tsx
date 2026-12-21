@@ -1,6 +1,8 @@
 // The repair screens' runtime port (04 §7), the same pattern as notes: screens (phone and counter PC) read and write
 // through a small typed port the platform binds, never the database or the op log. The commands and
 // queries come straight from the module through `ModulePort`, so a new command needs no new wiring.
+import type { HandoverPhotoAnswer } from './handover-photo.js';
+import type { PriceListReadOutcome } from './price-read.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ModulePort, PaperSettings, PrintDocument, ReceiptWidth } from '@bolusi/core';
@@ -191,6 +193,15 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   /** Active colleagues who hold `repair.work` in this store, by name. */
   technicians(): Promise<readonly RepairTechnician[]>;
   readonly capturePhoto: PhotoCapture;
+  /**
+   * Ask the server to hold a handover photo just taken against the servisan's intake photo
+   * (docs/ai.md, "Handover photo check"). `notYet` while the photo has not uploaded; null when
+   * there is no answer to give (no connection to AI, no intake photo). Absent ⇒ never asked.
+   */
+  readonly checkHandoverPhoto?:
+    ((ticketId: string, mediaId: string) => Promise<HandoverPhotoAnswer>) | undefined;
+  /** Ask the server to read a photo of the shop's own price list (docs/ai.md); absent ⇒ none is read. */
+  readonly readPriceList?: ((mediaId: string) => Promise<PriceListReadOutcome>) | undefined;
   /**
    * Where the device is, asked for in context ("Absen"). Absent ⇒ this device has no location (a
    * PC), and clocks are recorded without one.

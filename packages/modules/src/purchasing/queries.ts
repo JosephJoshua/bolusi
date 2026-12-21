@@ -23,7 +23,13 @@ import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { userNames } from '../shared/user-names.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { isReversible } from '../inventory/rules.js';
-import { PURCHASING_PERMISSION, type OrderStage, type OrderStatus } from './constants.js';
+import {
+  MAX_ORDER_LINES,
+  PURCHASING_PERMISSION,
+  type OrderStage,
+  type OrderStatus,
+} from './constants.js';
+import { MAX_NOTA_WORD } from './nota-match.js';
 import type { PurchasingDatabase } from './schema.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
@@ -36,6 +42,8 @@ export interface SupplierRow {
   readonly phone: string | null;
   readonly note: string | null;
   readonly archived: boolean;
+  /** "Garansi supplier": days it answers for what it delivers; null when it gives none. */
+  readonly warrantyDays: number | null;
 }
 
 export interface OrderRow {
@@ -364,6 +372,7 @@ export async function listSuppliersHandler(
     phone: row.phone,
     note: row.note,
     archived: Number(row.archived) === 1,
+    warrantyDays: row.warrantyDays === null ? null : Number(row.warrantyDays),
   }));
   return {
     rows: rows
@@ -750,6 +759,40 @@ export const repricedDeliveriesQuery = {
   permission: INVENTORY_PERMISSION.readCost,
   input: repricedDeliveriesInput,
   handler: repricedDeliveriesHandler,
+} as const;
+
+// ── supplierWords ("Dari foto nota") ──────────────────────────────────────────────────────────
+
+export const supplierWordsInput = z
+  .object({
+    supplierId: z.string().min(1),
+    /** Nota lines folded by `notaWord`, as the words are kept. */
+    words: z.array(z.string().min(1).max(MAX_NOTA_WORD)).max(MAX_ORDER_LINES),
+  })
+  .strict();
+
+/** The parts this supplier's own words named on earlier receipts, for the words asked about. */
+export async function supplierWordsHandler(
+  input: z.output<typeof supplierWordsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly word: string; readonly itemId: string }>> {
+  if (input.words.length === 0) return { rows: [], nextCursor: null };
+  const rows = await qctx.db
+    .selectFrom('purchasingSupplierWords')
+    .select(['word', 'itemId'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('supplierId', '=', input.supplierId)
+    .where('word', 'in', input.words)
+    .orderBy('word')
+    .execute();
+  return { rows, nextCursor: null };
+}
+
+export const supplierWordsQuery = {
+  name: 'supplierWords',
+  permission: PURCHASING_PERMISSION.buy,
+  input: supplierWordsInput,
+  handler: supplierWordsHandler,
 } as const;
 
 // ── orderItems (the commands' read of the parts list) ─────────────────────────────────────────

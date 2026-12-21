@@ -39,6 +39,7 @@ import type { Kysely } from 'kysely';
 
 import type { AuthDirectory } from '../auth/directory.js';
 import { usableOnDevice } from '../auth/person-sessions.js';
+import { chatPushTargets } from '../chat/service.js';
 import {
   allowanceWithDirectory,
   evaluateWithDirectory,
@@ -49,12 +50,14 @@ import {
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import {
   composeApproval,
+  composeChat,
   composeConflict,
   composeDevice,
   composeDeviceRequest,
   composeOrder,
   composePart,
   composePrice,
+  composeReorder,
   composeSummary,
   composeSync,
   resolveLocale,
@@ -780,6 +783,86 @@ export async function sendLinkOrder(
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'order',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `reorder` (smart reordering): parts of a store will run out before a new order could arrive. Told
+ * to whoever buys for that store (Belanja sparepart), on the devices they use there.
+ */
+export async function sendReorderNeeded(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; storeId: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const out: OutgoingPush[] = [];
+      for (const person of await currentPeople(db, deps.now(), params.storeId)) {
+        const buys = await hasPermission(db, {
+          userId: person.userId,
+          tenantId: params.tenantId,
+          storeId: params.storeId,
+          permissionId: PURCHASING_PERMISSION.buy,
+        });
+        if (buys) {
+          out.push(
+            ...outgoing([person], (r) =>
+              composeReorder(params.storeId, resolveLocale(localeRow(r))),
+            ),
+          );
+        }
+      }
+      return out;
+    });
+    await dispatch(deps, params.tenantId, 'reorder', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'reorder',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `chat`: a message was sent in a conversation, or made a task for someone. Told to the people
+ * `chatPushTargets` names (or the one the task is for), on every device they are the current
+ * person of. The push carries the conversation's id only.
+ */
+export async function sendChatMessage(
+  deps: PushDeliveryDeps,
+  params: {
+    tenantId: string;
+    conversationId: string;
+    messageId: string;
+    /** The message was made a task for this person: they alone are told, in a task's words. */
+    taskFor?: string | undefined;
+  },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const targets =
+        params.taskFor === undefined
+          ? await chatPushTargets(db, params.messageId)
+          : [{ userId: params.taskFor, about: 'task' as const }];
+      if (targets.length === 0) return [];
+      const people = await currentPeople(db, deps.now());
+      return targets.flatMap((target) =>
+        outgoing(
+          people.filter((person) => person.userId === target.userId),
+          (r) => composeChat(params.conversationId, target.about, resolveLocale(localeRow(r))),
+        ),
+      );
+    });
+    await dispatch(deps, params.tenantId, 'chat', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'chat',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });

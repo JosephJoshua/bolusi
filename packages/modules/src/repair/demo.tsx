@@ -21,6 +21,7 @@ import {
   shopWordsSchema,
   type PaperSettings,
 } from '@bolusi/core';
+import type { ReadPriceListRes } from '@bolusi/schemas';
 import type {
   AnyMediaRef,
   MediaRef,
@@ -74,15 +75,11 @@ import {
   type RepairOutcome,
 } from './constants.js';
 import { normalizePhone } from './contact.js';
-import {
-  partsInWork,
-  reopenTarget,
-  ticketMoneyTarget,
-  uncollectedDays,
-  undoableHandover,
-} from './flows.js';
+import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
+import { stepRefusal, type TicketStepFacts, type TicketStepName } from './machine.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
+import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
 import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
 import { catalogKeys } from './device-models.js';
@@ -176,6 +173,12 @@ function localMidnight(at: number): number {
 /** "Now" for the runtime being built; a live demo passes the real clock. */
 let HARNESS_NOW = DEMO_NOW;
 
+/** Refuses a step the servisan's state does not allow, by the rules' own machine. */
+function demoStep<S extends TicketStepName>(step: S, facts: TicketStepFacts[S]): void {
+  const refusal = stepRefusal(step, facts);
+  if (refusal !== null) throw REPAIR_REFUSALS.refuse(refusal.reason);
+}
+
 /** The browser globals the harness touches, without a DOM lib in this package. */
 const browser = globalThis as unknown as {
   window?: Record<string, unknown> & { open(url: string, target: string): unknown };
@@ -205,6 +208,7 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(PAY_PERMISSION),
       PLATFORM_PERMISSION.manageSearchWords,
       PLATFORM_PERMISSION.exportData,
+      PLATFORM_PERMISSION.chatAnnounce,
       ...Object.values(SALES_PERMISSION),
     ],
   },
@@ -396,7 +400,7 @@ const NAMES = new Map<string, string>([
 const TECHNICIANS = ['u-budi', 'u-yosua', 'u-andi'];
 
 let mediaCounter = 0;
-function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): MediaRef {
+export function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): MediaRef {
   mediaCounter += 1;
   const hex = mediaCounter.toString(16).padStart(12, '0');
   return {
@@ -412,7 +416,7 @@ function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): MediaRef {
   };
 }
 
-function demoVideo(): VideoRef {
+export function demoVideo(): VideoRef {
   const { mediaId, sha256, sizeBytes, capturedAt, location, userId, deviceId } = demoMedia();
   return {
     mediaId,
@@ -862,7 +866,7 @@ function seedTickets(): TicketDetailRow[] {
         lines: [line('part', 'LCD Redmi Note 12', 550_000), line('labour', 'Pasang LCD', 75_000)],
         repairTypes: ['screen'],
         hoursAgo: 300,
-        extraPhotos: [photoRow('before:m10'), photoRow('after:m11')],
+        extraPhotos: [photoRow('before:m10'), photoRow('after:m11'), photoRow('handover')],
         location: 'returned',
         returnedBy: 'u-siti',
       }),
@@ -1178,9 +1182,11 @@ function withTotals(row: TicketDetailRow): TicketDetailRow {
   };
 }
 
-/** A small grey tile reading "demo photo", so a screenshot never passes for real evidence. */
-/** A stand-in photo per media id, portrait like a phone shot, tinted so swiping shows a change. */
-function placeholderUri(mediaId: string): string {
+/**
+ * A stand-in photo per media id, portrait like a phone shot, tinted so swiping shows a change. It
+ * reads "demo photo", so a screenshot never passes for real evidence.
+ */
+export function placeholderUri(mediaId: string): string {
   if (mediaId === DEMO_COST_NOTA_ID) return demoNotaUri();
   const n = parseInt(mediaId.slice(-4), 16) || 0;
   const hue = (n * 47) % 360;
@@ -1588,6 +1594,13 @@ export function demoRepairRuntime(
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
     lateDays: () => page([{ days: lateLimit }]),
     ...prices.queries,
+    // A year of the demo shop's servisan for whichever phone is at the counter.
+    intakeHints: (input) =>
+      page([
+        String(input['model']).trim() === ''
+          ? NO_HINTS
+          : intakeHints(DEMO_HINT_TICKETS, String(input['complaint'])),
+      ]),
     // The demo's own month of servisan, against its list, as the device's query reads them.
     priceGaps: async () => {
       const listed = new Set<string>();
@@ -1847,7 +1860,7 @@ export function demoRepairRuntime(
     },
     cancelTicket: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.returnedAt !== null) throw REPAIR_REFUSALS.refuse('handedOverBefore');
+      demoStep('cancel', t);
       return update(t.id, 'repair.ticket_cancelled', {
         outcome: 'cancelled',
         outcomeNote: String(input['reason']),
@@ -1863,7 +1876,7 @@ export function demoRepairRuntime(
     },
     changeCancelFee: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.outcome !== 'cancelled') throw REPAIR_REFUSALS.refuse('notCancelled');
+      demoStep('cancelFee', t);
       const fee = Number(input['fee']);
       return update(
         t.id,
@@ -1914,7 +1927,7 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       const about = input['about'] as 'pickup' | 'review' | 'warranty' | 'checkIn';
       if (about === 'warranty' || about === 'checkIn') {
-        if (t.location !== 'returned') throw REPAIR_REFUSALS.refuse('notReturned');
+        demoStep('followUp', t);
         if (t.events.some((event) => event.kind === FOLLOW_UP_OP[about])) {
           throw REPAIR_REFUSALS.refuse('followUpAlreadySent');
         }
@@ -1941,11 +1954,7 @@ export function demoRepairRuntime(
         return Promise.resolve({ ticketId: t.id });
       }
       const pickup = about === 'pickup';
-      if (pickup && t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
-      if (pickup && t.outcome !== 'repaired' && t.outcome !== 'cancelled') {
-        throw REPAIR_REFUSALS.refuse('notFinished');
-      }
-      if (!pickup && t.location !== 'returned') throw REPAIR_REFUSALS.refuse('notReturned');
+      demoStep(pickup ? 'remindPickup' : 'askReview', t);
       if (!pickup && tickets.some((o) => o.customerId === t.customerId && reviewAsked(o.events))) {
         throw REPAIR_REFUSALS.refuse('reviewAlreadyAsked');
       }
@@ -2121,8 +2130,7 @@ export function demoRepairRuntime(
     },
     undoHandover: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.location !== 'returned') throw REPAIR_REFUSALS.refuse('notReturned');
-      if (!undoableHandover(t, HARNESS_NOW)) throw REPAIR_REFUSALS.refuse('undoTooLate');
+      demoStep('undoHandover', { ...t, at: HARNESS_NOW, claimed: t.claims.length > 0 });
       return update(
         t.id,
         'repair.handover_reversed',
@@ -2137,13 +2145,7 @@ export function demoRepairRuntime(
     },
     releaseDevice: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
-      if (t.outcome !== 'repaired' && t.outcome !== 'cancelled') {
-        throw REPAIR_REFUSALS.refuse('notFinished');
-      }
-      if (uncollectedDays(t, uncollectedLimit, HARNESS_NOW) === null) {
-        throw REPAIR_REFUSALS.refuse('notUncollected');
-      }
+      demoStep('release', { ...t, waitedFrom: uncollectedBefore(uncollectedLimit, HARNESS_NOW) });
       return update(
         t.id,
         'repair.device_released',
@@ -2156,7 +2158,7 @@ export function demoRepairRuntime(
     },
     markDeviceLost: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
+      demoStep('markLost', t);
       const settlement = input['settlement'];
       return update(
         t.id,
@@ -2170,9 +2172,7 @@ export function demoRepairRuntime(
     // Back to where the servisan stood before its cancel, as the applier works it out.
     reopenCancelled: (input) => {
       const t = find(String(input['ticketId']));
-      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
-      if (t.outcome !== 'cancelled') throw REPAIR_REFUSALS.refuse('notCancelled');
-      if (t.returnedAt !== null) throw REPAIR_REFUSALS.refuse('handedOverBefore');
+      demoStep('reopenCancelled', t);
       const outcome = reopenTarget(t);
       const repairedAt = t.events.filter((event) => event.kind === 'repair.marked_repaired').at(-1);
       return update(
@@ -2701,6 +2701,14 @@ export function demoRepairRuntime(
         entityType: REPAIR_TICKET_ENTITY,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
+      // A handover whose photo the server's look found damage on that intake's did not show.
+      {
+        entryId: 't-8',
+        detectedAt: now - 2 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.handoverNewDamage,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-siti'],
+      },
       // A priced servisan finished with no repair type, which the list never judged.
       {
         entryId: 't-9',
@@ -2987,7 +2995,7 @@ export function demoRepairRuntime(
     now: HARNESS_NOW,
     actor: offeredActor,
     inventory,
-    storeName: 'Bolusi Wamena',
+    storeName: 'Toko Sorong Kota',
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
     subscribe: (listener) => {
       listeners.add(listener);
@@ -3262,9 +3270,17 @@ export function demoRepairRuntime(
     technicians: () =>
       Promise.resolve(TECHNICIANS.map((id) => ({ id, name: NAMES.get(id) ?? id }))),
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
+    readPriceList: (mediaId: string) => {
+      const page = priceListPages.get(mediaId) ?? demoPriceListPage(priceListPages.size);
+      priceListPages.set(mediaId, page);
+      return Promise.resolve({ kind: 'read' as const, result: page });
+    },
+    // One phone waiting for pickup looks damaged in its handover photo, so the warning shows.
+    checkHandoverPhoto: (ticketId: string) =>
+      Promise.resolve(ticketId === 't-11' ? ('newDamage' as const) : ('fine' as const)),
     captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     pickPhoto: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
-    recordVideo: () => Promise.resolve({ videoRef: demoVideo() }),
+    recordVideo: () => Promise.resolve({ videoRef: demoVideo(), durationMs: 12_000 }),
     // The demo's camera reads a dual-SIM box's QR code.
     scanCode: () => Promise.resolve(DEMO_IMEI_CODE),
     // The demo has no clip to show; the player closes at once.
@@ -3341,4 +3357,56 @@ function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
     at: Math.max(HARNESS_NOW - 90 * 60_000, (HARNESS_NOW + localMidnight(HARNESS_NOW)) / 2),
   };
   return [...discounts, cashOut];
+}
+
+const hintTickets = (
+  complaint: string,
+  types: readonly string[],
+  charges: readonly number[],
+): HintTicket[] =>
+  charges.map((charged) => ({
+    complaint,
+    types: types.map((item) => ({ item, label: null })),
+    charged,
+  }));
+
+/** What the demo shop repaired over the past year, for the intake's diagnosis hints. */
+const DEMO_HINT_TICKETS: readonly HintTicket[] = [
+  ...hintTickets('Layar retak', ['screen'], [450_000, 450_000, 475_000, 450_000, 500_000]),
+  ...hintTickets('Layar retak, sentuhan tidak jalan', ['screen'], [450_000, 480_000]),
+  ...hintTickets('Layar retak dan baterai boros', ['screen', 'battery'], [600_000, 620_000]),
+  ...hintTickets('Mati total', ['noPower'], [150_000, 200_000, 150_000, 175_000]),
+  ...hintTickets('Mati total setelah kena air', ['noPower', 'waterDamage'], [350_000, 300_000]),
+  ...hintTickets('Mati total, tidak dapat dicas', ['battery'], [180_000, 180_000, 200_000]),
+  ...hintTickets('Tidak dapat dicas', ['chargingPort'], [120_000, 120_000, 150_000, 120_000]),
+  ...hintTickets('Dicas lama penuh', ['battery'], [180_000, 200_000]),
+];
+
+/** The demo's handwritten price list, page by page as photographed; a third photo is no list. */
+const priceListPages = new Map<string, ReadPriceListRes>();
+function demoPriceListPage(at: number): ReadPriceListRes {
+  const line = (
+    repair: string,
+    phones: string,
+    grade: string | null,
+    priceText: string,
+    priceRp: number | null,
+    sure = true,
+  ) => ({ repair, phones, grade, priceRp, priceText, sure, top: null });
+  const pages = [
+    [
+      line('LCD', 'A55', 'ori', '950', 950_000),
+      line('LCD', 'A55', 'kw', '550', 550_000),
+      line('batre', 'redmi 13c', null, '175', 175_000),
+      line('konektor cas', 'A58, Y17s', null, '120', 120_000),
+      line('LCD', 'ip 13', 'ori', '1,2jt', 1_200_000, false),
+      line('ganti mesin', 'A14', null, '45', 45),
+    ],
+    [line('LCD', 'Hot 40 pro', 'kw', '425', 425_000)],
+  ];
+  const lines = pages[at] ?? [];
+  return {
+    reading: { lines },
+    priceChecks: lines.map((one) => one.priceRp !== null && one.priceRp >= 1_000),
+  };
 }

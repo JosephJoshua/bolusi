@@ -1,0 +1,315 @@
+// What the chat screens draw (product-scope.md, "Internal chat"): the list of conversations and one
+// conversation's lines, with what the person did here laid over what the server last said, so a
+// message appears the moment it is written and wears a waiting mark until the server has it.
+import {
+  directConversationId,
+  type ChatAttachment,
+  type ChatCard,
+  type ChatConversation,
+  type ChatEvent,
+  type ChatMessage,
+  type ChatPhoto,
+  type ChatReaction,
+  type ChatTask,
+  type ChatReactionEmoji,
+  type ChatRefusal,
+  type ChatDocument,
+  type ChatVideo,
+  type ChatVoice,
+} from '@bolusi/schemas';
+
+import type { ChatState } from './state.js';
+import { taskWithWaiting } from './tasks.js';
+
+/** How far one of the person's own messages got. */
+export type ChatTick = 'waiting' | 'refused' | 'sent' | 'read';
+
+export interface ChatQuote {
+  readonly id: string;
+  readonly authorId: string;
+  readonly body: string;
+  /** How many photos the answered message carries. */
+  readonly photos: number;
+  /** The answered message is a voice note. */
+  readonly voice: boolean;
+  /** The answered message carries a video. */
+  readonly video: boolean;
+  /** The name of the document the answered message carries; null when it carries none. */
+  readonly file: string | null;
+  /** The record the answered message carries as a card; null when it carries none. */
+  readonly card: ChatCard | null;
+  readonly deleted: boolean;
+}
+
+export interface ChatLine {
+  readonly id: string;
+  readonly conversationId: string;
+  /** Its place once the server has it; null while it waits. */
+  readonly seq: number | null;
+  readonly authorId: string;
+  readonly mine: boolean;
+  readonly body: string;
+  /** The photos sent with it, in order; none once deleted. */
+  readonly media: readonly ChatPhoto[];
+  /** Set when the message is a voice note; null once deleted. */
+  readonly voice: ChatVoice | null;
+  /** The video sent with it; null when none, and once deleted. */
+  readonly video: ChatVideo | null;
+  /** The document sent with it; null when none, and once deleted. */
+  readonly file: ChatDocument | null;
+  /**
+   * The record sent as a card; null when none, and once deleted. Its title is empty while the
+   * message waits to be sent: the server writes it.
+   */
+  readonly card: ChatCard | null;
+  /** Set for a line the app wrote itself ("Budi menambahkan Ani"). */
+  readonly event: ChatEvent | null;
+  /** The message this one answers; null when none, or when it is older than what is held. */
+  readonly quote: ChatQuote | null;
+  readonly sentAt: number;
+  readonly edited: boolean;
+  readonly deleted: boolean;
+  /** Who reacted with what, the person's own waiting reaction included; none once deleted. */
+  readonly reactions: readonly ChatReaction[];
+  /** The people its words name; none once deleted. */
+  readonly mentions: readonly string[];
+  /** The task the message was made into, with the person's own waiting steps; null for none. */
+  readonly task: ChatTask | null;
+  /** An announcement, which its readers confirm with "Sudah dibaca". */
+  readonly announcement: boolean;
+  /** Who confirmed it, the person's own waiting confirmation included; none once deleted. */
+  readonly acks: readonly string[];
+  /** Only on the person's own messages. */
+  readonly tick: ChatTick | null;
+  /** The waiting or refused change behind this line, to retry or drop it. */
+  readonly changeId: string | null;
+  readonly refused: ChatRefusal | null;
+}
+
+export interface ChatInboxRow {
+  readonly conversation: ChatConversation;
+  /** Its newest line, or null for a conversation nobody wrote in yet. */
+  readonly last: ChatLine | null;
+  readonly unread: number;
+  /** Unseen messages here that name the person. */
+  readonly mentioned: number;
+  /** What the list is ordered by: the newest line's time, else when it was made. */
+  readonly at: number;
+}
+
+/** The conversations the person sees: the server's, and the ones they just started here. */
+export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConversation> {
+  const all = new Map(state.conversations);
+  for (const { change, refused } of state.outbox) {
+    if (refused !== null) continue;
+    if (change.type === 'direct.open') {
+      const id = directConversationId(state.userId, change.peerId);
+      if (all.has(id)) continue;
+      all.set(id, {
+        id,
+        kind: 'direct',
+        storeId: null,
+        title: null,
+        createdAt: 0,
+        members: [state.userId, change.peerId].map((userId) => ({
+          userId,
+          admin: false,
+          readSeq: 0,
+        })),
+        lastSeq: 0,
+        unread: 0,
+        muted: false,
+        mentioned: 0,
+      });
+    } else if (change.type === 'group.create' && !all.has(change.conversationId)) {
+      all.set(change.conversationId, {
+        id: change.conversationId,
+        kind: 'group',
+        storeId: null,
+        title: change.title,
+        createdAt: 0,
+        members: [state.userId, ...change.memberIds.filter((id) => id !== state.userId)].map(
+          (userId) => ({ userId, admin: userId === state.userId, readSeq: 0 }),
+        ),
+        lastSeq: 0,
+        unread: 0,
+        muted: false,
+        mentioned: 0,
+      });
+    }
+  }
+  // What the person just chose here stands until the server answers.
+  for (const { change, refused } of state.outbox) {
+    if (refused !== null || change.type !== 'mute') continue;
+    const conversation = all.get(change.conversationId);
+    if (conversation !== undefined && conversation.muted !== change.muted) {
+      all.set(change.conversationId, { ...conversation, muted: change.muted });
+    }
+  }
+  return all;
+}
+
+function tickOf(conversation: ChatConversation | undefined, me: string, seq: number): ChatTick {
+  const others = conversation?.members.filter((member) => member.userId !== me) ?? [];
+  return others.length > 0 && others.every((member) => member.readSeq >= seq) ? 'read' : 'sent';
+}
+
+const photosOf = (media: readonly ChatAttachment[]): readonly ChatPhoto[] =>
+  media.filter((item) => item.kind === 'image');
+const voiceOf = (media: readonly ChatAttachment[]): ChatVoice | null =>
+  media.find((item) => item.kind === 'audio') ?? null;
+const videoOf = (media: readonly ChatAttachment[]): ChatVideo | null =>
+  media.find((item) => item.kind === 'video') ?? null;
+const fileOf = (media: readonly ChatAttachment[]): ChatDocument | null =>
+  media.find((item) => item.kind === 'file') ?? null;
+
+/** One conversation's lines, oldest first, as the person sees them now. */
+export function timelineOf(state: ChatState, conversationId: string): readonly ChatLine[] {
+  const conversation = conversationsOf(state).get(conversationId);
+  const held = state.messages.get(conversationId) ?? [];
+  const edits = new Map<string, string>();
+  const deletes = new Set<string>();
+  const reacts = new Map<string, ChatReactionEmoji | null>();
+  const acked = new Set<string>();
+  for (const { change, refused } of state.outbox) {
+    if (refused !== null) continue;
+    if (change.type === 'message.edit') edits.set(change.messageId, change.body);
+    if (change.type === 'message.delete') deletes.add(change.messageId);
+    if (change.type === 'message.react') reacts.set(change.messageId, change.emoji);
+    if (change.type === 'message.ack') acked.add(change.messageId);
+  }
+  const reactionsOf = (message: ChatMessage): readonly ChatReaction[] => {
+    const mine = reacts.get(message.id);
+    if (mine === undefined) return message.reactions;
+    const others = message.reactions.filter((reaction) => reaction.userId !== state.userId);
+    return mine === null ? others : [...others, { userId: state.userId, emoji: mine }];
+  };
+  const quoteOf = (id: string | null, lines: ReadonlyMap<string, ChatLine>): ChatQuote | null => {
+    const original = id === null ? undefined : lines.get(id);
+    return original === undefined
+      ? null
+      : {
+          id: original.id,
+          authorId: original.authorId,
+          body: original.body,
+          photos: original.media.length,
+          voice: original.voice !== null,
+          video: original.video !== null,
+          file: original.file?.name ?? null,
+          card: original.card,
+          deleted: original.deleted,
+        };
+  };
+
+  const lines = new Map<string, ChatLine>();
+  const push = (message: ChatMessage): void => {
+    const mine = message.authorId === state.userId;
+    const deleted = message.deletedAt !== null || deletes.has(message.id);
+    const edit = edits.get(message.id);
+    lines.set(message.id, {
+      id: message.id,
+      conversationId,
+      seq: message.seq,
+      authorId: message.authorId,
+      mine,
+      body: deleted ? '' : (edit ?? message.body),
+      media: deleted ? [] : photosOf(message.media),
+      voice: deleted ? null : voiceOf(message.media),
+      video: deleted ? null : videoOf(message.media),
+      file: deleted ? null : fileOf(message.media),
+      card: deleted ? null : message.card,
+      event: message.event,
+      quote: quoteOf(message.replyTo, lines),
+      sentAt: message.sentAt,
+      edited: !deleted && (message.editedAt !== null || edit !== undefined),
+      deleted,
+      reactions: deleted ? [] : reactionsOf(message),
+      mentions: deleted ? [] : message.mentions,
+      task: deleted ? null : taskWithWaiting(state, message.id, message.task, message.sentAt),
+      announcement: message.announcement,
+      acks: deleted
+        ? []
+        : acked.has(message.id) && !message.acks.includes(state.userId)
+          ? [...message.acks, state.userId]
+          : message.acks,
+      tick:
+        mine && message.event === null && !deleted
+          ? tickOf(conversation, state.userId, message.seq)
+          : null,
+      changeId: null,
+      refused: null,
+    });
+  };
+  for (const message of held) push(message);
+  for (const { change, refused } of state.outbox) {
+    if (change.type !== 'message.send' || change.conversationId !== conversationId) continue;
+    // Already answered and held: the server's line stands.
+    if (lines.has(change.messageId)) continue;
+    lines.set(change.messageId, {
+      id: change.messageId,
+      conversationId,
+      seq: null,
+      authorId: state.userId,
+      mine: true,
+      body: change.body,
+      media: photosOf(change.media),
+      voice: voiceOf(change.media),
+      video: videoOf(change.media),
+      file: fileOf(change.media),
+      card: change.card === null ? null : { ...change.card, storeId: null },
+      event: null,
+      quote: quoteOf(change.replyTo, lines),
+      sentAt: change.sentAt,
+      edited: false,
+      deleted: false,
+      reactions: [],
+      mentions: change.mentions,
+      task: null,
+      announcement: change.announcement,
+      acks: [],
+      tick: refused === null ? 'waiting' : 'refused',
+      changeId: change.changeId,
+      refused,
+    });
+  }
+  return [...lines.values()];
+}
+
+/** The list of conversations, the one written in last on top. */
+export function inboxOf(state: ChatState): readonly ChatInboxRow[] {
+  const read = new Map<string, number>();
+  for (const { change, refused } of state.outbox) {
+    if (refused === null && change.type === 'read') {
+      read.set(
+        change.conversationId,
+        Math.max(read.get(change.conversationId) ?? 0, change.throughSeq),
+      );
+    }
+  }
+  const rows: ChatInboxRow[] = [];
+  for (const conversation of conversationsOf(state).values()) {
+    const lines = timelineOf(state, conversation.id);
+    const last = lines[lines.length - 1] ?? null;
+    const seen = (read.get(conversation.id) ?? 0) >= conversation.lastSeq;
+    rows.push({
+      conversation,
+      last,
+      unread: seen ? 0 : conversation.unread,
+      mentioned: seen ? 0 : conversation.mentioned,
+      at: last?.sentAt ?? conversation.createdAt,
+    });
+  }
+  return rows.sort((a, b) => b.at - a.at || a.conversation.id.localeCompare(b.conversation.id));
+}
+
+/**
+ * Every unread message across the conversations the person has not muted, for the badge on the
+ * chat place. A muted conversation still shows its own count in the list, and counts here only
+ * for the messages that name the person.
+ */
+export function unreadTotal(state: ChatState): number {
+  return inboxOf(state).reduce(
+    (sum, row) => sum + (row.conversation.muted ? row.mentioned : row.unread),
+    0,
+  );
+}

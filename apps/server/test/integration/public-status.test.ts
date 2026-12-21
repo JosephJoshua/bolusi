@@ -14,6 +14,7 @@ import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/t
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
+import type { AiGateway, AiRequest } from '../../src/ai/gateway.js';
 import { createApp } from '../../src/app.js';
 import type { AuthDirectory } from '../../src/auth/directory.js';
 import { resolveDeps, SERVER_MODULES } from '../../src/deps.js';
@@ -89,8 +90,9 @@ const directory: AuthDirectory = {
   },
 };
 
-function app(now = NOW, perIpStore = new InMemoryRateLimitStore()) {
+function app(now = NOW, perIpStore = new InMemoryRateLimitStore(), ai?: AiGateway) {
   return createApp({
+    ...(ai === undefined ? {} : { ai }),
     forTenant: appForTenant,
     authDirectory: directory,
     now: () => now,
@@ -578,4 +580,83 @@ test('answers are limited per IP', async () => {
     expect((await answer(server, code, idsOf(4207)(0x2ff), { answer: 'agree' })).status).toBe(404);
   }
   expect((await answer(server, code, idsOf(4207)(0x201), { answer: 'agree' })).status).toBe(429);
+});
+
+/** A model that answers every note with `reply`, counting what it was asked. */
+function writer(reply: string) {
+  const asked: string[] = [];
+  const ai: AiGateway = {
+    run(caller, feature, request) {
+      const part = (request as AiRequest<unknown>).messages[0]!.parts[0]!;
+      asked.push(part.kind === 'text' ? part.text : '');
+      expect(feature).toBe('writing');
+      // Charged to the servisan's store, never to a person.
+      expect(caller.userId).toBeNull();
+      return Promise.resolve({
+        value: request.parse(reply),
+        model: 'gemini-3.5-flash-lite',
+        costMilliRp: 1_000,
+      });
+    },
+  };
+  return { ai, asked };
+}
+
+const paused = (note: string) => (at: { onTicket: ReturnType<typeof onTicketOf> }) => [
+  { ...at.onTicket('repair.work_paused', { note }), schemaVersion: 2 },
+];
+
+test('a paused servisan’s note reaches the customer in plain words, written once', async () => {
+  const { code } = await pushServisan(
+    4130,
+    undefined,
+    paused('lcd kosong di sinar jaya, pesan jkt'),
+  );
+  const { ai, asked } = writer('Layar HP Anda perlu diganti dan sparepartnya sedang dipesan.');
+  const server = app(NOW, new InMemoryRateLimitStore(), ai);
+
+  const first = zPublicRepairStatus.parse(await (await server.request(`${BASE}/${code}`)).json());
+  expect(first.status).toBe('waiting_for_parts');
+  expect(first.explanation).toBe('Layar HP Anda perlu diganti dan sparepartnya sedang dipesan.');
+  // The model saw the note and the phone, never the customer.
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toContain('lcd kosong di sinar jaya');
+  expect(asked[0]).toContain('Samsung Galaxy A14');
+  expect(asked[0]).not.toContain('Yohanis');
+  expect(asked[0]).not.toContain('0812');
+
+  const second = zPublicRepairStatus.parse(await (await server.request(`${BASE}/${code}`)).json());
+  expect(second.explanation).toBe(first.explanation);
+  expect(asked).toHaveLength(1);
+  // The staff's own words never reach the page.
+  expect(JSON.stringify(second)).not.toContain('sinar jaya');
+});
+
+test('an explanation that names a price or a time is never shown, and not written again', async () => {
+  const { code } = await pushServisan(4131, undefined, paused('lcd 450rb datang besok'));
+  const { ai, asked } = writer('Layar seharga Rp 450.000 datang besok.');
+  const server = app(NOW, new InMemoryRateLimitStore(), ai);
+
+  for (let visit = 0; visit < 2; visit += 1) {
+    const body = zPublicRepairStatus.parse(await (await server.request(`${BASE}/${code}`)).json());
+    expect(body.status).toBe('waiting_for_parts');
+    expect(body.explanation).toBeUndefined();
+  }
+  expect(asked).toHaveLength(1);
+});
+
+test('no note, or no AI, shows the page without an explanation', async () => {
+  const started = await pushServisan(4132);
+  const { ai, asked } = writer('Tidak dipakai.');
+  const withAi = app(NOW, new InMemoryRateLimitStore(), ai);
+  const body = zPublicRepairStatus.parse(
+    await (await withAi.request(`${BASE}/${started.code}`)).json(),
+  );
+  expect(body.explanation).toBeUndefined();
+  expect(asked).toHaveLength(0);
+
+  const noted = await pushServisan(4133, undefined, paused('ic power rusak'));
+  const res = await app().request(`${BASE}/${noted.code}`);
+  expect(res.status).toBe(200);
+  expect(zPublicRepairStatus.parse(await res.json()).explanation).toBeUndefined();
 });

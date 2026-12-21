@@ -42,6 +42,8 @@ export type RecordedVideoMime = (typeof RECORDER_TYPES)[number]['mime'];
 export interface RecordedClip {
   readonly blob: Blob;
   readonly mime: RecordedVideoMime;
+  /** From the press on record to the stop. */
+  readonly durationMs: number;
 }
 
 /** "0:07" for 7 s, as a recorder shows it. */
@@ -121,6 +123,7 @@ export function VideoRecorderDialog({
       videoBitsPerSecond: VIDEO_RECORDING.videoBitsPerSecond,
       audioBitsPerSecond: VIDEO_RECORDING.audioBitsPerSecond,
     });
+    const startedAt = Date.now();
     const chunks: Blob[] = [];
     running.addEventListener('dataavailable', (event) => {
       if (event.data.size > 0) chunks.push(event.data);
@@ -133,14 +136,13 @@ export function VideoRecorderDialog({
       setTooLarge(blob.size > maxBytes);
       setTake({
         kind: 'recorded',
-        clip: { blob, mime: format.mime },
+        clip: { blob, mime: format.mime, durationMs: Math.max(1, Date.now() - startedAt) },
         url: URL.createObjectURL(blob),
       });
     });
     recorder.current = running;
     // In one-second slices, so a stop at the limit loses at most the last moment.
     running.start(1000);
-    const startedAt = Date.now();
     setNow(startedAt);
     setTake({ kind: 'recording', startedAt });
   };

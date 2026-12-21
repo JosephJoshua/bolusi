@@ -2,20 +2,23 @@
 // often late and one clock out made far from the store, so the late list, the day table and Perlu
 // dicek show what an owner sees. The same figures as the module's: distance and late on read.
 import { DomainError } from '@bolusi/core';
-import { STORE_UTC_OFFSET_MS, storeDayBounds, type MediaRef } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, storeDayBounds, storeDayOf, type MediaRef } from '@bolusi/schemas';
 
 import {
   LATE_GRACE_MINUTES,
   clockDistance,
   spotOf,
+  leaveLastDay,
   type AttendanceKind,
   type ClockPlace,
+  type LeaveKind,
   type Spot,
 } from './attendance.js';
 import type {
   AttendanceRead,
   AttendanceSetting,
   ClockRow,
+  LeaveRow,
   StartTimeSet,
 } from './attendance-queries.js';
 import { PAY_PERMISSION } from './constants.js';
@@ -97,12 +100,41 @@ export function demoAttendance(options: {
     ) - STORE_UTC_OFFSET_MS;
   let n = 0;
   let ticks = 0;
+  // Budi was sick two days last week, with leave recorded; Maria did not come three days ago and
+  // nobody recorded why, so Absensi counts her missing.
+  // Days the store opened (it shuts on Sundays), counted back from today.
+  const openDayBefore = (from: number, back: number): number => {
+    let day = from;
+    for (let left = back; left > 0;) {
+      day -= DAY;
+      if (new Date(day + STORE_UTC_OFFSET_MS).getUTCDay() !== 0) left -= 1;
+    }
+    return day;
+  };
+  const missedDay = openDayBefore(today, 3);
+  const sickFrom = openDayBefore(missedDay, 3);
+  const away = (userId: string, day: number): boolean =>
+    (userId === 'u-budi' && day >= sickFrom && day <= sickFrom + DAY) ||
+    (userId === 'u-maria' && day === missedDay);
+  const leaves: LeaveRow[] = [
+    {
+      id: 'leave-budi',
+      userId: 'u-budi',
+      kind: 'sakit',
+      fromDay: storeDayOf(sickFrom),
+      toDay: storeDayOf(sickFrom + DAY),
+      note: 'Demam, ada surat dokter',
+      createdBy: 'u-andi',
+      createdAt: sickFrom + 9 * 60 * MINUTE,
+    },
+  ];
   for (let day = monthStart; day <= today; day += DAY) {
     // Sundays the store opens late with fewer people; the demo leaves them out.
     if (new Date(day + STORE_UTC_OFFSET_MS).getUTCDay() === 0) continue;
     const isToday = day === today;
     for (const habit of HABITS) {
       n += 1;
+      if (away(habit.userId, day)) continue;
       // Today only the early ones are in yet (the counter clocks in in the demo), and nobody has
       // gone home.
       const came = day + 8 * 60 * MINUTE + (habit.came[n % habit.came.length] ?? 0) * MINUTE;
@@ -166,11 +198,23 @@ export function demoAttendance(options: {
     name: null,
     distance: clockDistance(clock.place, setting.spot),
   });
-  const between = (from: number, to: number): AttendanceRead => ({
-    setting,
-    starts,
-    clocks: clocks.filter((clock) => clock.at >= from && clock.at < to).map(rowOf),
-  });
+  const between = (from: number, to: number, withLeave = false): AttendanceRead => {
+    const firstDay = storeDayOf(from);
+    const lastDay = storeDayOf(to - 1);
+    const firsts = new Map<string, number>();
+    for (const clock of clocks) {
+      if (clock.at < to && !firsts.has(clock.userId)) firsts.set(clock.userId, clock.at);
+    }
+    return {
+      setting,
+      starts,
+      clocks: clocks.filter((clock) => clock.at >= from && clock.at < to).map(rowOf),
+      leaves: withLeave
+        ? leaves.filter((leave) => leave.fromDay <= lastDay && leave.toDay >= firstDay)
+        : [],
+      firstClocks: withLeave ? [...firsts].map(([userId, at]) => ({ userId, at })) : [],
+    };
+  };
 
   const queries: Record<string, (input: Record<string, unknown>) => unknown[]> = {
     attendanceSetting: () => {
@@ -184,12 +228,20 @@ export function demoAttendance(options: {
     },
     attendance: (input) => {
       require(PAY_PERMISSION.attendance);
-      return [between(Number(input['from']), Number(input['to']))];
+      return [between(Number(input['from']), Number(input['to']), true)];
     },
     clocksById: (input) => {
       require(PAY_PERMISSION.attendance);
       const ids = new Set(input['ids'] as string[]);
-      return [{ setting, starts, clocks: clocks.filter((clock) => ids.has(clock.id)).map(rowOf) }];
+      return [
+        {
+          setting,
+          starts,
+          clocks: clocks.filter((clock) => ids.has(clock.id)).map(rowOf),
+          leaves: [],
+          firstClocks: [],
+        },
+      ];
     },
   };
   const commands: Record<string, (input: Record<string, unknown>) => unknown> = {
@@ -221,6 +273,31 @@ export function demoAttendance(options: {
         startMinutes: setting.startMinutes,
         graceMinutes: setting.graceMinutes,
       });
+      notify();
+      return null;
+    },
+    recordLeave: (input) => {
+      require(PAY_PERMISSION.attendance);
+      const fromDay = input['fromDay'] as string;
+      const days = input['days'] as number;
+      const id = `leave-new-${String((n += 1))}`;
+      leaves.push({
+        id,
+        userId: input['userId'] as string,
+        kind: input['kind'] as LeaveKind,
+        fromDay,
+        toDay: leaveLastDay({ fromDay, days }),
+        note: (input['note'] as string | null | undefined) ?? null,
+        createdBy: actor().userId,
+        createdAt: now + (ticks += 1) * MINUTE,
+      });
+      notify();
+      return { leaveId: id };
+    },
+    voidLeave: (input) => {
+      require(PAY_PERMISSION.attendance);
+      const at = leaves.findIndex((leave) => leave.id === input['id']);
+      if (at >= 0) leaves.splice(at, 1);
       notify();
       return null;
     },

@@ -25,6 +25,7 @@ import type { Kysely } from 'kysely';
 import type { SignedOperation } from '@bolusi/schemas';
 import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
 
+import { saleStage, saleStepRefusal, type SaleStep } from './machine.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { documentBalance, documentTotal, isDrawerAccount } from '../money/rules.js';
@@ -1245,6 +1246,19 @@ async function requireSale(db: Db, op: SignedOperation, saleId: string): Promise
   });
 }
 
+/** Refuses `step` when the sale's stage does not allow it (machine.ts). */
+function requireSaleStep(sale: SaleRow, step: SaleStep, saleId: string): void {
+  const refusal = saleStepRefusal(
+    saleStage({ settled: sale.settledAt !== null, cancelled: sale.cancelledAt !== null }),
+    step,
+  );
+  if (refusal === null) return;
+  throw refuse(refusal, {
+    code: 'VALIDATION_FAILED',
+    details: { entityType: SALES_SALE_ENTITY, entityId: saleId },
+  });
+}
+
 /**
  * Settled once charged its total and paid in full. The charge and payments are the ops just before
  * this one (`recordSaleHandler`), each judged on its own: one refused leaves a balance, so this is
@@ -1252,12 +1266,7 @@ async function requireSale(db: Db, op: SignedOperation, saleId: string): Promise
  */
 export const saleSettledRule: Rule = async (op, { db }) => {
   const sale = await requireSale(db, op, op.entityId);
-  if (sale.settledAt !== null) {
-    throw refuse('alreadySettled', {
-      code: 'VALIDATION_FAILED',
-      details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
-    });
-  }
+  requireSaleStep(sale, 'settle', op.entityId);
   const money = db as unknown as Parameters<typeof documentTotal>[0];
   const document = { kind: SALES_DOCUMENT_KIND, id: op.entityId };
   const store = op.storeId ?? '';
@@ -1495,18 +1504,7 @@ export async function warrantyClaimWhole(
 export const saleCancelledRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const sale = await requireSale(db, op, op.entityId);
-  if (sale.settledAt === null) {
-    throw refuse('notSettled', {
-      code: 'VALIDATION_FAILED',
-      details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
-    });
-  }
-  if (sale.cancelledAt !== null) {
-    throw refuse('alreadyCancelled', {
-      code: 'VALIDATION_FAILED',
-      details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
-    });
-  }
+  requireSaleStep(sale, 'cancel', op.entityId);
   const money = db as unknown as Kysely<MoneyDatabase>;
   const store = op.storeId ?? '';
   const accounts = await money
@@ -1595,18 +1593,7 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
     });
   }
   const sale = await requireSale(db, op, payload.saleId);
-  if (sale.settledAt === null) {
-    throw refuse('notSettled', {
-      code: 'VALIDATION_FAILED',
-      details: { entityType: SALES_SALE_ENTITY, entityId: payload.saleId },
-    });
-  }
-  if (sale.cancelledAt !== null) {
-    throw refuse('alreadyCancelled', {
-      code: 'VALIDATION_FAILED',
-      details: { entityType: SALES_SALE_ENTITY, entityId: payload.saleId },
-    });
-  }
+  requireSaleStep(sale, 'return', payload.saleId);
   const lines = (
     await db
       .selectFrom('salesSaleLines')
@@ -1864,18 +1851,7 @@ export const warrantyClaimedRule: Rule = async (op, ctx) => {
     });
   }
   const sale = await requireSale(db, op, payload.saleId);
-  if (sale.settledAt === null) {
-    throw refuse('notSettled', {
-      code: 'VALIDATION_FAILED',
-      details: { entityType: SALES_SALE_ENTITY, entityId: payload.saleId },
-    });
-  }
-  if (sale.cancelledAt !== null) {
-    throw refuse('alreadyCancelled', {
-      code: 'VALIDATION_FAILED',
-      details: { entityType: SALES_SALE_ENTITY, entityId: payload.saleId },
-    });
-  }
+  requireSaleStep(sale, 'claimWarranty', payload.saleId);
   if (payload.qty > (await heldPieces(db, op, payload.saleId, payload.itemId))) {
     throw refuse('notClaimable', {
       code: 'VALIDATION_FAILED',

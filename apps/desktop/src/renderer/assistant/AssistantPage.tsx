@@ -51,10 +51,10 @@ import {
   ToggleChip,
   ChatComposer,
   useWebVoiceRecorder,
+  VoiceBar as SharedVoiceBar,
 } from '@bolusi/ui-web';
 import {
   CircleAlert,
-  Check,
   CircleCheck,
   CornerDownRight,
   MessageCircleQuestion,
@@ -65,7 +65,6 @@ import {
   ThumbsUp,
   Trash2,
   WifiOff,
-  X,
   ArrowRight,
   ClipboardCheck,
   TriangleAlert,
@@ -496,57 +495,23 @@ function Conversation({
 /** The microphone listening, then its words being written down: in place of the question field. */
 function VoiceBar({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Element {
   const level = useVoiceLevel(voice);
-  const recording = voice.state.kind === 'recording';
   return (
-    <div
-      className="flex min-h-[4.25rem] items-center gap-4 rounded-md bg-surface-alt px-4 py-3"
-      role="status"
-      data-testid={`${TEST_ID}.voice`}
-      data-state={voice.state.kind}
-    >
-      {recording ? (
-        <span className="relative flex size-6 shrink-0 items-center justify-center" aria-hidden>
-          {/* The halo grows with the voice the microphone hears. */}
-          <span
-            className="absolute size-3 rounded-full bg-danger opacity-25 transition-transform duration-75"
-            style={{ transform: `scale(${String(1 + level * 1.4)})` }}
-          />
-          <span className="relative size-3 rounded-full bg-danger" />
-        </span>
-      ) : (
-        <Spinner size={16} />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="text-body font-semibold text-text">
-          {voice.state.kind === 'recording'
-            ? voiceListening(voice.state.seconds)
-            : voice.state.kind === 'writing'
-              ? t('auth.assistant.voice.writing')
-              : t('auth.assistant.voice.speak')}
-        </p>
-        {recording ? (
-          <span className="text-small text-text-muted">{t('auth.assistant.voice.limit')}</span>
-        ) : null}
-      </div>
-      <Button
-        type="button"
-        variant="secondary"
-        icon={X}
-        label={t('auth.assistant.voice.cancel')}
-        onClick={voice.cancel}
-        data-testid={`${TEST_ID}.voiceCancel`}
-      />
-      {recording ? (
-        <Button
-          type="button"
-          variant="primary"
-          icon={Check}
-          label={t('auth.assistant.voice.done')}
-          onClick={voice.finish}
-          data-testid={`${TEST_ID}.voiceDone`}
-        />
-      ) : null}
-    </div>
+    <SharedVoiceBar
+      recording={voice.state.kind === 'recording'}
+      level={level}
+      state={voice.state.kind}
+      title={
+        voice.state.kind === 'recording'
+          ? voiceListening(voice.state.seconds)
+          : voice.state.kind === 'writing'
+            ? t('auth.assistant.voice.writing')
+            : t('auth.assistant.voice.speak')
+      }
+      hint={t('auth.assistant.voice.limit')}
+      cancel={{ label: t('auth.assistant.voice.cancel'), onClick: voice.cancel }}
+      done={{ label: t('auth.assistant.voice.done'), onClick: voice.finish }}
+      testId={`${TEST_ID}.voice`}
+    />
   );
 }
 

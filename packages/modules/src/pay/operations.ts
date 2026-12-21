@@ -25,6 +25,8 @@ import {
   termsSetApplier,
   clockedApplier,
   attendanceSetApplier,
+  leaveRecordedApplier,
+  leaveVoidedApplier,
 } from './applier.js';
 import {
   MAX_COMMISSION_PERCENT,
@@ -42,6 +44,7 @@ import {
   PAY_STORE_ENTITY,
   PAY_ATTENDANCE_ENTITY,
   PAY_STORE_ATTENDANCE_ENTITY,
+  PAY_LEAVE_ENTITY,
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
@@ -60,8 +63,18 @@ import {
   storeCommissionSetRule,
   termsSetRule,
   clockedRule,
+  leaveRecordedRule,
+  leaveVoidedRule,
 } from './rules.js';
-import { zAttendanceKind, zGraceMinutes, zSpot, zStartMinutes } from './attendance.js';
+import {
+  zAttendanceKind,
+  zGraceMinutes,
+  zLeaveDays,
+  zLeaveKind,
+  zSpot,
+  zStartMinutes,
+  zStoreDay,
+} from './attendance.js';
 import type { PayDatabase } from './schema.js';
 import { zBpjsProgrammes, zBpjsRates, zBpjsWage } from './bpjs.js';
 import { zPtkpStatus } from './pph21.js';
@@ -199,6 +212,19 @@ export const attendanceSetPayload = z
     spot: zSpot.nullable(),
   })
   .strict();
+
+/** Someone's leave: its kind, its first store day and how many days, and why, if said. */
+export const leaveRecordedPayload = z
+  .object({
+    userId: zUuid,
+    kind: zLeaveKind,
+    fromDay: zStoreDay,
+    days: zLeaveDays,
+    note: zOptionalPayloadText(MAX_PAY_NOTE),
+  })
+  .strict();
+
+export const leaveVoidedPayload = z.object({}).strict();
 
 const P = PAY_PERMISSION;
 
@@ -395,5 +421,26 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     permission: P.manage,
     read: P.clock,
     entityType: PAY_STORE_ATTENDANCE_ENTITY,
+  },
+  [PAY_OP.leaveRecorded]: {
+    schemaVersion: 1,
+    payload: leaveRecordedPayload,
+    reversal: 'Taken away by pay.leave_voided.',
+    apply: leaveRecordedApplier,
+    rule: leaveRecordedRule,
+    // Whoever keeps Absensi records leave, as they are the ones who see a day missing.
+    permission: P.attendance,
+    read: P.attendance,
+    entityType: PAY_LEAVE_ENTITY,
+  },
+  [PAY_OP.leaveVoided]: {
+    schemaVersion: 1,
+    payload: leaveVoidedPayload,
+    reversal: 'Final: leave taken away by mistake is recorded again.',
+    apply: leaveVoidedApplier,
+    rule: leaveVoidedRule,
+    permission: P.attendance,
+    read: P.attendance,
+    entityType: PAY_LEAVE_ENTITY,
   },
 };

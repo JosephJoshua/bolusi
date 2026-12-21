@@ -28,11 +28,14 @@ import {
   FileSpreadsheet,
   Package,
   Plus,
+  ShoppingCart,
   Table2,
   Tags,
-  TriangleAlert,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { ConsignedMark } from './ConsignedMark.js';
+import { StockFigure } from './StockFigure.js';
 
 import {
   refusedMessage,
@@ -48,14 +51,16 @@ import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti } from '../i18n.js';
-import { stockText } from '../labels.js';
 import { canImportOlsera } from '../olsera-import.js';
 import {
   EMPTY_VIEW_KEY,
+  GOODS_OWNERS,
+  GOODS_OWNER_KEY,
   NO_FILTER,
   STOCK_VIEW_KEY,
   listInput,
   stockViews,
+  type GoodsOwner,
   useFilterChoices,
   type ListFilter,
 } from '../list-filter.js';
@@ -67,6 +72,7 @@ import {
   type PartFilter,
 } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { stockViewFacts } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
@@ -99,6 +105,11 @@ export interface PartsPageProps {
   readonly openPart?: { readonly itemId: string } | undefined;
   /** Opens the servisan or sale a stock movement was for. */
   readonly openRecord?: RecordOpener | undefined;
+  /**
+   * "Pesan semua" on Perlu dipesan: Belanja's step that drafts the supplier orders and asks the
+   * Gudang. Absent for whoever may not buy.
+   */
+  readonly onOrderLow?: (() => void) | undefined;
 }
 
 /** The columns the parts table sorts by. */
@@ -115,11 +126,14 @@ interface LoadedParts {
   readonly rows: readonly ItemRow[];
   readonly total: number;
   readonly belowZero: number;
-  /** On Hampir habis: what this store asked for and still waits on, by part. */
+  /** On Perlu dipesan: what this store asked for and still waits on, by part. */
   readonly requested: ReadonlyMap<string, number>;
+  /** The view's line under each name ("Pesan 12 · Cukup 4 hari lagi"), by part (reorder-view.ts). */
+  readonly facts: ReadonlyMap<string, string | null>;
 }
 
 const NOTHING_REQUESTED: ReadonlyMap<string, number> = new Map();
+const NO_FACTS: ReadonlyMap<string, string | null> = new Map();
 
 export function PartsPage({
   view,
@@ -130,6 +144,7 @@ export function PartsPage({
   onImportOlsera,
   openPart,
   openRecord,
+  onOrderLow,
 }: PartsPageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
@@ -169,11 +184,12 @@ export function PartsPage({
   );
   const query = useInventoryQuery<LoadedParts>(
     async (rt) => {
+      const now = rt.now?.() ?? Date.now();
       const { limit, offset, ...narrowing } = listInput(
         shownFilter,
         searchText,
         pageWindow(view),
-        rt.now?.() ?? Date.now(),
+        now,
       );
       const [page, count] = await Promise.all([
         rt.query('listItems', { ...narrowing, limit, offset, sort }),
@@ -183,8 +199,17 @@ export function PartsPage({
       const belowZero = canManage
         ? ((await rt.query('countBelowZero', {})).rows[0]?.count ?? 0)
         : 0;
-      const requested = shownFilter.stock === 'low' ? await requestedParts(rt) : NOTHING_REQUESTED;
-      return { scope, rows: page.rows, total: count.rows[0]?.count ?? 0, belowZero, requested };
+      const low = shownFilter.stock === 'low';
+      const requested = low ? await requestedParts(rt) : NOTHING_REQUESTED;
+      const facts = await stockViewFacts(rt, shownFilter.stock, page.rows, now);
+      return {
+        scope,
+        rows: page.rows,
+        total: count.rows[0]?.count ?? 0,
+        belowZero,
+        requested,
+        facts,
+      };
     },
     `desk.parts:${scope}:${String(reloadNonce)}`,
   );
@@ -215,6 +240,9 @@ export function PartsPage({
     ticked.set(new Set(outcome.refused.map((row) => row.id)));
   });
   const archivedView = shownFilter.stock === 'archived';
+  // On the slow view and Tidak dipesan lagi, whether the parts are ordered is a step of its own.
+  const orderingView =
+    shownFilter.stock === 'slow' || shownFilter.stock === 'notOrdered' ? shownFilter.stock : null;
   const shownCategories = categories.status === 'ready' ? categories.data : NO_CATEGORIES;
 
   const closePane = (): void => {
@@ -262,7 +290,14 @@ export function PartsPage({
     return (id: string) => names.get(id);
   }, [shownCategories]);
   const requested = loaded?.requested ?? NOTHING_REQUESTED;
-  const columns = useMemo(() => partColumns(categoryName, requested), [categoryName, requested]);
+  const facts = loaded?.facts ?? NO_FACTS;
+  const columns = useMemo(
+    () => partColumns(categoryName, requested, facts),
+    [categoryName, requested, facts],
+  );
+  // On Perlu dipesan, ordering is the step to take: it leads, and adding a part steps back.
+  const ordersLow =
+    onOrderLow !== undefined && shownFilter.stock === 'low' && (loaded?.rows.length ?? 0) > 0;
   // Every item the view lets through, on all pages.
   const download: ListDownload = listDownload(
     itemSheet(
@@ -284,7 +319,7 @@ export function PartsPage({
   );
   const fieldsNarrowed =
     filter.tags.length > 0 || Object.values(filter.values).some((v) => v.length > 0);
-  const resetFilters = (): void => update({ categoryId: null, tags: [], values: {} });
+  const resetFilters = (): void => update({ categoryId: null, owner: null, tags: [], values: {} });
   const problem =
     query.status === 'unauthorized' || query.status === 'error' ? (
       <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
@@ -341,6 +376,24 @@ export function PartsPage({
           />
         </FilterPopover>
       )}
+      <FilterPopover
+        label={ti('inventory.filterStep.owner')}
+        summary={filter.owner == null ? null : ti(GOODS_OWNER_KEY[filter.owner])}
+        clearLabel={t('core.table.filter.clear')}
+        onClear={() => update({ owner: null })}
+        testId="inventory.desk.filter.owner"
+      >
+        <ChoiceList
+          options={[
+            { value: ALL, label: ti('inventory.filter.allGoods') },
+            ...GOODS_OWNERS.map((value) => ({ value, label: ti(GOODS_OWNER_KEY[value]) })),
+          ]}
+          value={filter.owner ?? ALL}
+          onChange={(value) => update({ owner: value === ALL ? null : (value as GoodsOwner) })}
+          label={ti('inventory.filterStep.owner')}
+          testId="inventory.desk.filter.owner.list"
+        />
+      </FilterPopover>
       {choices.fields.map(({ field, values }) => (
         <ChoiceFacet
           key={field.id}
@@ -406,7 +459,7 @@ export function PartsPage({
         trail={place?.trail}
         trailLabel={t('core.nav.trail')}
         actions={
-          canManage || canSetUp || labels !== null ? (
+          canManage || canSetUp || labels !== null || ordersLow ? (
             <>
               {/* At a Gudang, Cetak label is the everyday step: it stays out, the setup folds. */}
               {labels === null ? null : (
@@ -449,11 +502,20 @@ export function PartsPage({
               {canManage ? (
                 <Button
                   label={ti('inventory.action.add')}
-                  variant="primary"
+                  variant={ordersLow ? 'secondary' : 'primary'}
                   icon={Plus}
                   shortcut="F2"
                   onClick={() => setAdding(true)}
                   data-testid="inventory.desk.add"
+                />
+              ) : null}
+              {ordersLow ? (
+                <Button
+                  label={ti('inventory.reorder.orderAll')}
+                  variant="primary"
+                  icon={ShoppingCart}
+                  onClick={onOrderLow}
+                  data-testid="inventory.desk.orderLow"
                 />
               ) : null}
             </>
@@ -510,7 +572,7 @@ export function PartsPage({
               lockedColumns={LOCKED_COLUMNS}
               getRowId={(row) => row.id}
               filters={facetFilters}
-              filtered={filter.categoryId !== null || fieldsNarrowed}
+              filtered={filter.categoryId !== null || filter.owner != null || fieldsNarrowed}
               download={download}
               onResetFilters={resetFilters}
               selectedId={selectedId}
@@ -552,6 +614,17 @@ export function PartsPage({
                       size="sm"
                       onClick={() => setLabelling(tickedRows)}
                       data-testid="inventory.desk.many.labels"
+                    />
+                  )}
+                  {orderingView === null ? null : (
+                    <Button
+                      label={ti(
+                        orderingView === 'slow' ? 'inventory.many.never' : 'inventory.many.again',
+                      )}
+                      size="sm"
+                      disabled={many.bulk.busy}
+                      onClick={() => many.setNeverOrdered(tickedRows, orderingView === 'slow')}
+                      data-testid={`inventory.desk.many.${orderingView === 'slow' ? 'never' : 'again'}`}
                     />
                   )}
                   <Button
@@ -654,6 +727,7 @@ type Column = ColumnDef<ItemRow, unknown>;
 function partColumns(
   categoryName: (id: string) => string | undefined,
   requested: ReadonlyMap<string, number>,
+  facts: ReadonlyMap<string, string | null>,
 ): Column[] {
   return [
     {
@@ -666,6 +740,17 @@ function partColumns(
           <OverflowText text={row.name} className="text-body font-semibold text-text" />
           {row.code === null ? null : (
             <OverflowText text={row.code} className="tabular text-small text-text-muted" />
+          )}
+          {row.consignedBy === null ? null : (
+            <ConsignedMark testId={`inventory.desk.table.consigned.${row.id}`} />
+          )}
+          {(facts.get(row.id) ?? null) === null ? null : (
+            <span
+              className="text-small font-semibold text-text"
+              data-testid={`inventory.desk.table.fact.${row.id}`}
+            >
+              {facts.get(row.id)}
+            </span>
           )}
           {(requested.get(row.id) ?? 0) > 0 ? (
             <span
@@ -716,22 +801,7 @@ function partColumns(
             {ti('inventory.category.service')}
           </span>
         ) : (
-          <span
-            className={
-              row.onHand < 0
-                ? 'tabular text-body font-semibold text-danger'
-                : row.onHand === 0
-                  ? 'tabular text-body text-text-muted'
-                  : 'tabular text-body text-text'
-            }
-            data-testid={`inventory.desk.table.stock.${row.id}`}
-          >
-            {/* Below zero is a mistake to look into: a warning mark, not the colour alone. */}
-            {row.onHand < 0 ? (
-              <TriangleAlert size={14} aria-hidden className="mr-1 inline align-[-2px]" />
-            ) : null}
-            {stockText(row.onHand)}
-          </span>
+          <StockFigure onHand={row.onHand} testId={`inventory.desk.table.stock.${row.id}`} />
         ),
     },
   ];

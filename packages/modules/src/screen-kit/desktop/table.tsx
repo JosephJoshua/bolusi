@@ -123,7 +123,13 @@ export function DayFacet({
         clear: t('core.table.filter.clear'),
         from: t('core.table.filter.from'),
         to: t('core.table.filter.to'),
+        previous: t('core.datePicker.previous'),
+        next: t('core.datePicker.next'),
+        pickStart: t('core.datePicker.choose'),
+        pickEnd: t('core.datePicker.pickEnd'),
       }}
+      say={(at) => formatDay(at, now)}
+      now={now}
       testId={testId}
     />
   );

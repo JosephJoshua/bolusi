@@ -17,6 +17,7 @@ import {
   PURCHASING_REFUSALS,
   alreadyRecorded,
   requireItems,
+  requireOwnGoods,
   requireOrder,
   requireSupplier,
 } from '../rules.js';
@@ -172,6 +173,28 @@ export async function isOpeningBill(db: Db, op: SignedOperation): Promise<boolea
   return line === undefined;
 }
 
+/**
+ * No part the bill gains is a supplier's Titip jual: that is paid as it sells, never billed. Lines
+ * the bill already had stay, so a bill from before the item became Titip jual can still be edited.
+ */
+async function requireOwnLines(db: Db, op: SignedOperation, payload: BillDetails): Promise<void> {
+  const had = new Set(
+    (
+      await db
+        .selectFrom('purchasingBillLines')
+        .select('itemId')
+        .where('tenantId', '=', op.tenantId)
+        .where('billId', '=', op.entityId)
+        .execute()
+    ).map((line) => line.itemId),
+  );
+  await requireOwnGoods(
+    db,
+    op,
+    payload.lines.map((line) => line.itemId).filter((itemId) => !had.has(itemId)),
+  );
+}
+
 async function requireDetails(db: Db, op: SignedOperation): Promise<void> {
   const payload = payloadOf<BillDetails>(op);
   await requireSupplier(db, op, payload.supplierId);
@@ -181,6 +204,7 @@ async function requireDetails(db: Db, op: SignedOperation): Promise<void> {
     op,
     payload.lines.map((line) => line.itemId),
   );
+  await requireOwnLines(db, op, payload);
   await requirePacksKnown(db, op, payload);
   if (payload.orderId === null) return;
   const order = await requireOrder(db, op, payload.orderId);

@@ -23,5 +23,5 @@ export { SalesHistorySurface, type SalesHistorySurfaceProps } from './SalesHisto
 export { QuotesSurface, type QuotesSurfaceProps } from './Quotes.js';
 export type { QuoteDetail } from '../quotes.js';
 export { ReceiptPrinterScreen, type ReceiptPrinterScreenProps } from './ReceiptPrinter.js';
-export { salesSearchSources } from '../everywhere.js';
 export { useOrdersWaiting } from '../quote-list.js';
+export { saleCardHit, salesCardSources, salesSearchSources } from '../everywhere.js';

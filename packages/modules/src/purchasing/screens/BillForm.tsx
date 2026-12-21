@@ -21,6 +21,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { type DiscardGuard } from '../../screen-kit/index.js';
+import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
   FlowScreen,
@@ -191,12 +192,12 @@ export function BillForm({
         />
         {draft.billedDay === 'other' ? (
           <View style={styles.field}>
-            <TextInput
+            <DayField
               label={tp('purchasing.bill.dateField')}
-              value={draft.billedText}
-              onChangeText={(billedText) => onChange({ ...draft, billedText })}
-              keyboardType="numbers-and-punctuation"
-              maxLength={10}
+              value={draft.billedOther}
+              onChange={(billedOther) => onChange({ ...draft, billedOther })}
+              now={at}
+              max={at}
               testID={`${testID}.date`}
             />
           </View>
@@ -343,6 +344,19 @@ export function BillForm({
           keyboardType="number-pad"
           selectTextOnFocus
           testID={`${testID}.charges`}
+        />
+      </View>
+      <View style={styles.field}>
+        <TextInput
+          label={tp('purchasing.bill.discount')}
+          value={rupiahFieldText(draft.discount, MAX_BILL_CHARGES)}
+          onChangeText={(text) => {
+            const kept = amountField(text, MAX_BILL_CHARGES);
+            if (kept !== null) onChange({ ...draft, discount: kept });
+          }}
+          keyboardType="number-pad"
+          selectTextOnFocus
+          testID={`${testID}.discount`}
         />
       </View>
       <View style={styles.field}>

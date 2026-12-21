@@ -25,7 +25,7 @@
 // oracle exactly, swapping only the driver PG16 → PGlite. Provision + password-verify + login-verify
 // all use the same real argon2id: `defaultProvisionDeps.createPasswordVerifier` and the `resolveDeps`
 // default `passwordKdf` are both `argon2PasswordKdf`, so no KDF is injected on either side.
-import { PGlite } from '@electric-sql/pglite';
+import { serverPglite } from '../src/server-pglite.js';
 import { CamelCasePlugin, Kysely, PGliteDialect, sql } from 'kysely';
 import { afterEach, describe, expect, test } from 'vitest';
 
@@ -65,7 +65,7 @@ interface ProductionAuthServer {
  * exported by name, but the parameter type is structural).
  */
 async function bootProductionAuth(): Promise<ProductionAuthServer> {
-  const pglite = new PGlite();
+  const pglite = serverPglite();
   const db = new Kysely<DB>({
     dialect: new PGliteDialect({ pglite }),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

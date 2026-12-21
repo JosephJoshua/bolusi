@@ -6,6 +6,7 @@
 // asks the same function, so the server writes only what its own rule accepts.
 import type { Kysely } from 'kysely';
 
+import { FROZEN_SEND_KINDS } from './constants.js';
 import type { InventoryDatabase } from './schema.js';
 import type { AllStockSourceTargets } from './stock-source.js';
 import { costedItems } from './use-costs.js';
@@ -36,8 +37,8 @@ export async function systemStockCost(
     .where('storeId', '=', scope.storeId)
     .executeTakeFirst();
   if (movement === undefined || movement.useId === null) return null;
-  // A Kiriman's parts leaving: frozen at the sender's average when they left, once.
-  if (movement.kind === 'sent' && movement.useKind === 'transfer') {
+  // A Kiriman's or a return's parts leaving: frozen at the average when they left, once.
+  if (movement.kind === 'sent' && FROZEN_SEND_KINDS.includes(movement.useKind ?? '')) {
     const frozen = await inventory
       .selectFrom('inventoryCosts')
       .select('movementId')
@@ -46,6 +47,8 @@ export async function systemStockCost(
       .executeTakeFirst();
     if (frozen !== undefined) return null;
     const fold = (await costedItems(db as never, scope, [movement.itemId])).get(movement.itemId);
+    // Titip jual on a Kiriman is still its supplier's: no store pays another for it.
+    if (fold?.fold.consigned.has(movementId) === true) return null;
     const unitCost = fold?.fold.at.get(movementId) ?? null;
     return unitCost === null ? null : { itemId: movement.itemId, unitCost, totalCost: null };
   }

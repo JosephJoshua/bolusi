@@ -8,6 +8,7 @@ import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../cons
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import {
+  useConsignmentPayForm,
   useGudangPayForm,
   usePayForm,
   useVoidPayment,
@@ -20,7 +21,7 @@ import type { GudangChoice } from '../runtime.js';
 import type { SupplierRow } from '../queries.js';
 import { useSupplierRefund } from '../refund.js';
 import { paymentLine, severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
-import type { PaymentRow } from '../payments/queries.js';
+import { paymentCancellable, type PaymentRow } from '../payments/queries.js';
 import { discardCopy } from './dialogs.js';
 import { PriceField } from './bills.js';
 
@@ -57,7 +58,7 @@ export function PaymentsSection({
                   </span>
                 ) : null}
               </span>
-              {!cancelled && mayCancel ? (
+              {paymentCancellable(payment) && mayCancel ? (
                 <Button
                   label={tp('purchasing.pay.void')}
                   aria-label={tp('purchasing.pay.voidLabel', {
@@ -118,6 +119,31 @@ export function PayDialog({
       aboveText={tp('purchasing.pay.aboveBalance')}
       onClose={onClose}
       testId="purchasing.desk.pay"
+    />
+  );
+}
+
+/** Bayar titip jual: what is left to pay for the supplier's pieces that are gone. */
+export function ConsignmentPayDialog({
+  supplier,
+  owed,
+  onClose,
+  onDone,
+}: {
+  readonly supplier: Pick<SupplierRow, 'id' | 'name'>;
+  readonly owed: number;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  return (
+    <PaymentDialog
+      form={useConsignmentPayForm({ supplierId: supplier.id, owed }, onDone)}
+      title={tp('purchasing.consignment.payTitle')}
+      description={supplier.name}
+      owedHint={tp('purchasing.consignment.owedLine', { amount: formatMoney(owed) })}
+      aboveText={tp('purchasing.consignment.aboveOwed')}
+      onClose={onClose}
+      testId="purchasing.desk.consignmentPay"
     />
   );
 }

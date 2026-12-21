@@ -128,6 +128,7 @@ export const SALES_KEYS = [
   'sales.sell.inCart',
   'sales.sell.add',
   'sales.sell.cartEmpty',
+  'sales.sell.cartEmptyHint',
   'sales.sell.cartSummary',
   'sales.sell.toPay',
   'sales.sell.full',
@@ -151,6 +152,7 @@ export const SALES_KEYS = [
   'sales.checkout.dueNowLine',
   'sales.checkout.payment',
   'sales.checkout.noPrice',
+  'sales.checkout.noPriceOwn',
   'sales.checkout.overStock',
   'sales.checkout.qtyLocked',
   'sales.checkout.qtyTimes',
@@ -821,6 +823,7 @@ export const SALES_KEYS = [
   'sales.quote.orderDelivery',
   'sales.quote.agreedOn',
   'sales.orderPage.deliveryMissing',
+  'sales.sell.ordersWaiting',
 ] as const;
 
 export type SalesKey = (typeof SALES_KEYS)[number];

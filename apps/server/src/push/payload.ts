@@ -34,6 +34,8 @@ export const PUSH_CATEGORIES = [
   'part',
   'price',
   'order',
+  'reorder',
+  'chat',
 ] as const;
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 
@@ -91,6 +93,26 @@ export type OrderPushData = {
 };
 
 /**
+ * Parts of a store will run out before a new order could arrive: opens that store's Perlu dipesan.
+ * The store's id, never a part or a number.
+ */
+export type ReorderPushData = {
+  readonly category: 'reorder';
+  readonly route: 'reorder';
+  readonly params: { readonly storeId: string };
+};
+
+/**
+ * A new message waits in a chat: opens that conversation. Its id only, never a word of the
+ * message, its writer or the conversation's name.
+ */
+export type ChatPushData = {
+  readonly category: 'chat';
+  readonly route: 'chat';
+  readonly params: { readonly conversationId: string };
+};
+
+/**
  * A composed push MINUS the recipient token (`to`), which the fanout attaches per device. `sync` is
  * data-only — no `title`, `body`, or `channelId`; the visible categories carry all three, and
  * `channelId` is `bolusi.<category>` — the shared `pushChannelId` scheme (`@bolusi/schemas`) the
@@ -140,6 +162,18 @@ export type ComposedPush =
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.order';
+    }
+  | {
+      readonly data: ReorderPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.reorder';
+    }
+  | {
+      readonly data: ChatPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.chat';
     };
 
 /** A composed push addressed to a device — what the `PushPort` sends. Carries `deviceId` so tickets
@@ -201,6 +235,18 @@ const zOrderData = z.strictObject({
   params: z.strictObject({ quoteId: z.uuid() }),
 });
 
+const zReorderData = z.strictObject({
+  category: z.literal('reorder'),
+  route: z.literal('reorder'),
+  params: z.strictObject({ storeId: z.uuid() }),
+});
+
+const zChatData = z.strictObject({
+  category: z.literal('chat'),
+  route: z.literal('chat'),
+  params: z.strictObject({ conversationId: z.uuid() }),
+});
+
 export const zComposedPush = z.discriminatedUnion('__kind', [
   z.strictObject({ __kind: z.literal('sync'), data: zSyncData }),
   z.strictObject({
@@ -251,6 +297,20 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.order'),
+  }),
+  z.strictObject({
+    __kind: z.literal('reorder'),
+    data: zReorderData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.reorder'),
+  }),
+  z.strictObject({
+    __kind: z.literal('chat'),
+    data: zChatData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.chat'),
   }),
 ]);
 
@@ -392,5 +452,38 @@ export function composeOrder(
     title: pushString(locale, kind === 'ordered' ? 'push.order.title' : 'push.order.agreedTitle'),
     body: pushString(locale, kind === 'ordered' ? 'push.order.body' : 'push.order.agreedBody'),
     channelId: pushChannelId('order'),
+  };
+}
+
+/** `reorder` — visible; parts of the store will run out before an order arrives, deep link to its Perlu dipesan. */
+export function composeReorder(storeId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'reorder', route: 'reorder', params: { storeId } },
+    title: pushString(locale, 'push.reorder.title'),
+    body: pushString(locale, 'push.reorder.body'),
+    channelId: pushChannelId('reorder'),
+  };
+}
+
+/**
+ * `chat` — visible; a new message waits in a conversation, deep link to it. An announcement, a
+ * message that names the reader and a task for them are each told in their own words.
+ */
+export function composeChat(
+  conversationId: string,
+  about: 'announcement' | 'named' | 'message' | 'task',
+  locale: Locale,
+): ComposedPush {
+  const words = {
+    announcement: ['push.chat.announcedTitle', 'push.chat.announcedBody'],
+    named: ['push.chat.namedTitle', 'push.chat.namedBody'],
+    message: ['push.chat.title', 'push.chat.body'],
+    task: ['push.chat.taskTitle', 'push.chat.taskBody'],
+  } as const;
+  return {
+    data: { category: 'chat', route: 'chat', params: { conversationId } },
+    title: pushString(locale, words[about][0]),
+    body: pushString(locale, words[about][1]),
+    channelId: pushChannelId('chat'),
   };
 }
