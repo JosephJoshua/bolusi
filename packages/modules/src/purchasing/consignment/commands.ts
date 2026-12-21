@@ -35,7 +35,6 @@ export const receiveConsignmentInput = z
       .max(MAX_ORDER_LINES),
   })
   .strict();
-export type ReceiveConsignmentInput = z.input<typeof receiveConsignmentInput>;
 
 export const takeBackConsignmentInput = z
   .object({
@@ -49,7 +48,6 @@ export const takeBackConsignmentInput = z
       .max(MAX_ORDER_LINES),
   })
   .strict();
-export type TakeBackConsignmentInput = z.input<typeof takeBackConsignmentInput>;
 
 /** How the visit reads in stock history: the supplier's name now. */
 async function labelOf(ctx: CommandContext, supplierId: string): Promise<string> {

@@ -61,9 +61,6 @@ export const AUTH_PERMISSION = {
   auditView: 'auth.audit_view',
 } as const;
 
-/** The `main_owner` role id (02-permissions §10) — the privileged-target rule pivots on it (§6.6). */
-export const MAIN_OWNER_ROLE_ID = 'main_owner';
-
 /**
  * The permission each auth op's author must hold (`OperationDeclaration.permission`). The three PIN
  * commands emit the credential ops; the rest are appended by the runtime outside any command

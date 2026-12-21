@@ -11,7 +11,6 @@ export const zWsFrame = z.object({
   type: z.string(),
   payload: z.looseObject({}),
 });
-export type WsFrame = z.infer<typeof zWsFrame>;
 
 /**
  * `sync.poke` (api/00 §12.1): payload is exactly `{}` — a non-empty payload is a
@@ -22,7 +21,6 @@ export const zSyncPokeMessage = z.strictObject({
   type: z.literal('sync.poke'),
   payload: z.strictObject({}),
 });
-export type SyncPokeMessage = z.infer<typeof zSyncPokeMessage>;
 
 /** Known v0 message registry — new types are additive (api/00 §4). */
 export const zWsMessage = z.discriminatedUnion('type', [zSyncPokeMessage]);

@@ -9,9 +9,6 @@ import { PLATFORM_PERMISSION, type ConflictSeverity, type ConflictStatus } from 
 import { readShopWords } from './projections/search-words.js';
 import type { PlatformDatabase } from './schema.js';
 
-/** Sort options (04 §6). The id tiebreaker is implicit — see `cursor.ts`. */
-export type ConflictSort = 'detectedAt.desc' | 'detectedAt.asc';
-
 /**
  * `listConflicts` input (04 §6).
  *

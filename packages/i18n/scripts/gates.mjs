@@ -390,31 +390,56 @@ export function checkErrorCodeCoverage(sources, registry = {}) {
 }
 
 /**
- * Gate: extraction — every `t()` key in code exists in the `id` catalog; unused catalog keys
- * are a warning only (07-i18n §7.3).
+ * Gate: extraction — every `t()` key in code exists in the `id` catalog.
  * @param {string[]} usedKeys
  * @param {CatalogSource[]} sources
- * @returns {{ errors: string[], warnings: string[] }}
+ * @returns {string[]}
  */
 export function checkExtraction(usedKeys, sources) {
-  const present = new Set();
-  for (const source of sources) {
-    if (source.locale !== SOURCE_LOCALE) continue;
-    for (const { key } of flattenSource(source)) present.add(key);
-  }
+  const present = new Set(labelsOf(sources));
+  return usedKeys
+    .filter((key) => !present.has(key))
+    .map((key) => `t('${key}') is used in code but absent from the '${SOURCE_LOCALE}' catalog`);
+}
 
-  const errors = [];
-  for (const key of usedKeys) {
-    if (!present.has(key))
-      errors.push(`t('${key}') is used in code but absent from the '${SOURCE_LOCALE}' catalog`);
-  }
+/** Labels named by a code, not by a screen: each has a test of its own that no code lacks one. */
+const LABEL_BY_CODE = /\.(opType|refusal)\.|^core\.(errors|rejection)\.|^(permission|role)\./;
 
-  const used = new Set(usedKeys);
-  const warnings = [];
-  for (const key of present) {
-    if (!used.has(key)) warnings.push(`catalog key '${key}' is not referenced by any t() call`);
+/**
+ * Gate: unused labels. A label no source names, whole (`'pay.board.empty'`) by the fixed start
+ * of a template (`` `pay.month.${m}` ``) or by its place in a catalog object, is one no screen
+ * can show.
+ * @param {string} code every shipping source file, joined
+ * @param {CatalogSource[]} sources
+ * @returns {string[]}
+ */
+export function checkUnusedLabels(code, sources) {
+  const named = new Set(Array.from(code.matchAll(/['"`]([a-zA-Z][\w.]*)['"`]/g), (m) => m[1]));
+  const starts = new Set(
+    Array.from(code.matchAll(/`([a-zA-Z]\w*\.\w+(?:\.\w*)*)\$\{/g), (m) => m[1]),
+  );
+  for (const [, start] of code.matchAll(/'([a-zA-Z]\w*\.\w+\.)'\s*\+/g)) starts.add(start);
+  // The server reads a catalog as an object: `MONEY_ID_CATALOG.profitLine[line]`.
+  for (const [, namespace, path] of code.matchAll(/\b([A-Z]+)_ID_CATALOG\.(\w+(?:\.\w+)*)/g)) {
+    const label = `${namespace.toLowerCase()}.${path}`;
+    named.add(label);
+    starts.add(`${label}.`);
   }
-  return { errors, warnings };
+  return labelsOf(sources)
+    .filter(
+      (key) =>
+        !LABEL_BY_CODE.test(key) &&
+        !named.has(key) &&
+        ![...starts].some((start) => key.startsWith(start)),
+    )
+    .map((key) => `no source names '${key}'; delete it from every locale`);
+}
+
+/** Every key the source locale ships. */
+function labelsOf(sources) {
+  return sources
+    .filter((source) => source.locale === SOURCE_LOCALE)
+    .flatMap((source) => flattenSource(source).map((entry) => entry.key));
 }
 
 /**

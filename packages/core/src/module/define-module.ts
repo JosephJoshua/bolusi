@@ -20,9 +20,7 @@ import type {
   ProjectionDb,
   ProjectionTableManifest,
 } from '../projection/manifest.js';
-import type { CommandContext, InputParser } from '../runtime/ctx.js';
-import type { CommandHandlerResult } from '../runtime/execute.js';
-import type { QueryContext, QueryPage } from '../query/qctx.js';
+import type { InputParser } from '../runtime/ctx.js';
 import { checkOpType } from './op-type.js';
 import type { OpRule } from './op-rules.js';
 import type { OperationUnit } from './op-units.js';
@@ -262,26 +260,6 @@ export function payloadSchemaFor<DB>(
   if (schemaVersion === declaration.schemaVersion) return declaration.payload;
   if (schemaVersion > declaration.schemaVersion) return undefined;
   return declaration.payloadByVersion?.[schemaVersion];
-}
-
-/** A command, as DECLARED in a manifest (04 §5). `name` is derived from the key — see `defineModule`. */
-export interface CommandDeclaration<TInput, TResult> {
-  readonly permission: string;
-  readonly input: InputParser<TInput>;
-  readonly handler: (
-    input: TInput,
-    ctx: CommandContext,
-  ) => CommandHandlerResult<TResult> | Promise<CommandHandlerResult<TResult>>;
-}
-
-/** A query, as DECLARED in a manifest (04 §6). `name` is derived from the key. */
-export interface QueryDeclaration<TInput, TRow, DB> {
-  readonly permission: string;
-  readonly input: InputParser<TInput>;
-  readonly handler: (
-    input: TInput,
-    qctx: QueryContext<DB>,
-  ) => QueryPage<TRow> | Promise<QueryPage<TRow>>;
 }
 
 /**

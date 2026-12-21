@@ -176,14 +176,6 @@ export function customerRowDetails(
   ]);
 }
 
-/** The number, the category and anything still owed, as a row shows them under the name. */
-export function customerDetails(
-  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'owed'>,
-  categories: readonly PriceCategoryRow[],
-): string {
-  return joinFactsWhole(detailFacts(row, categories));
-}
-
 function detailFacts(
   row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'owed'>,
   categories: readonly PriceCategoryRow[],

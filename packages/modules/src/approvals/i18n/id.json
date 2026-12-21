@@ -55,7 +55,6 @@
     "withdrawn": "Ditarik oleh peminta"
   },
   "step": {
-    "title": "Permintaan persetujuan",
     "askedBy": "Diminta {name} · {time}",
     "reason": "Alasan",
     "question": "Setujui permintaan ini?",

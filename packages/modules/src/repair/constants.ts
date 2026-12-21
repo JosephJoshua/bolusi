@@ -339,7 +339,6 @@ export const HANDOVER_PHOTO_SLOTS = ['handover', 'signature'] as const;
 
 /** The photo of a released phone, as the owner let it go. */
 export const RELEASE_PHOTO_SLOT = 'released';
-export type HandoverPhotoSlot = (typeof HANDOVER_PHOTO_SLOTS)[number];
 
 /** The largest rupiah amount one price line may carry, either way. */
 export const MAX_LINE_AMOUNT = 1_000_000_000_000;
@@ -359,7 +358,6 @@ export const CHECKLIST_STATES = ['ok', 'issue', 'not_checked'] as const;
 
 /** A handover line is a check from the owner's list, or an accessory left at intake. */
 export const HANDOVER_CHECK_KINDS = ['check', 'accessory'] as const;
-export type HandoverCheckKind = (typeof HANDOVER_CHECK_KINDS)[number];
 export type ChecklistState = (typeof CHECKLIST_STATES)[number];
 
 /** Conflict keys: two devices changing a ticket's outcome or location without seeing each other. */

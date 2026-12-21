@@ -577,7 +577,6 @@ export type ListPartsInput = z.input<typeof listItemsInput>;
 export const countItemsInput = itemsNarrowing.refine(lowNeedsNow.check, {
   message: lowNeedsNow.message,
 });
-export type CountItemsInput = z.input<typeof countItemsInput>;
 
 type ItemQuery = ReturnType<typeof partsWithStock>;
 
@@ -952,7 +951,6 @@ export const countBelowZeroQuery = {
 // ── getItem ────────────────────────────────────────────────────────────────────────────────────
 
 export const getItemInput = z.object({ itemId: z.string().min(1) }).strict();
-export type GetPartInput = z.input<typeof getItemInput>;
 
 export async function getItemHandler(
   input: z.output<typeof getItemInput>,
@@ -1165,7 +1163,6 @@ export const itemReordersInput = z
     now: z.number().int().nonnegative(),
   })
   .strict();
-export type ItemReordersInput = z.input<typeof itemReordersInput>;
 export type { ReorderRow };
 
 /** Each part's reorder numbers in this store (reorder.ts), in the order asked. */
@@ -1202,7 +1199,6 @@ export const slowPartsInput = z
     now: z.number().int().nonnegative(),
   })
   .strict();
-export type SlowPartsInput = z.input<typeof slowPartsInput>;
 export type { SlowItem };
 
 /** Which of the parts asked for sit still on this store's shelf (slow-items.ts), in that order. */
@@ -1237,7 +1233,6 @@ export const slowPartsQuery = {
 // ── reorderSources ────────────────────────────────────────────────────────────────────────────
 
 export const reorderSourcesInput = z.object({ now: z.number().int().nonnegative() }).strict();
-export type ReorderSourcesInput = z.input<typeof reorderSourcesInput>;
 export type { ReorderSourcesView, SourceArrival };
 
 /** This store's "Pesan tiap" and each source's arrival days, as the reorder form changes them. */
@@ -1336,7 +1331,6 @@ export const MOVEMENTS_BY_ID_MAX = 50;
 export const movementsByIdInput = z
   .object({ ids: z.array(z.string().min(1)).min(1).max(MOVEMENTS_BY_ID_MAX) })
   .strict();
-export type MovementsByIdInput = z.input<typeof movementsByIdInput>;
 
 export interface NamedMovementRow extends MovementRow {
   readonly itemName: string;
@@ -1388,7 +1382,6 @@ export const movementsByIdQuery = {
 export const partsForUseInput = z
   .object({ useKind: z.enum(PART_USE_KINDS), useId: z.string().min(1) })
   .strict();
-export type PartsForUseInput = z.input<typeof partsForUseInput>;
 
 /** The parts one use (a servisan) has drawn on, and its takes and put-backs. */
 export async function partsForUseHandler(
@@ -1448,7 +1441,6 @@ export const takenFieldValuesInput = z
     useId: z.string().min(1).optional(),
   })
   .strict();
-export type TakenFieldValuesInput = z.input<typeof takenFieldValuesInput>;
 
 export interface TakenFieldValueRow {
   readonly useId: string;
@@ -1556,7 +1548,6 @@ export const itemsFittingInput = z
     limit: z.number().int().min(1).max(50).default(20),
   })
   .strict();
-export type PartsFittingInput = z.input<typeof itemsFittingInput>;
 
 /**
  * The spareparts on the list that fit one phone model, for the take step to offer first: a servisan for
@@ -1600,7 +1591,6 @@ export const itemsFittingQuery = {
 export const listCategoriesInput = z
   .object({ includeArchived: z.boolean().default(false) })
   .strict();
-export type ListCategoriesInput = z.input<typeof listCategoriesInput>;
 
 /** The business's categories by name. A short list: a shop has tens, not thousands. */
 export async function listCategoriesHandler(
@@ -1628,7 +1618,6 @@ export const listCategoriesQuery = {
 export const facetValuesInput = z
   .object({ categoryId: z.string().min(1).nullable().default(null) })
   .strict();
-export type FacetValuesInput = z.input<typeof facetValuesInput>;
 
 export interface FacetValueRow {
   /** 'tag', or a field's id. */
@@ -1679,7 +1668,6 @@ export const facetValuesQuery = {
 // ── findByCode ─────────────────────────────────────────────────────────────────────────────────
 
 export const findByCodeInput = z.object({ code: z.string().trim().min(1).max(120) }).strict();
-export type FindByCodeInput = z.input<typeof findByCodeInput>;
 
 /**
  * The items a scanned barcode or QR code names. Deliberately exact (ignoring case and spaces): a
@@ -1861,7 +1849,6 @@ export interface ItemCostRow {
 }
 
 export const itemCostInput = z.object({ itemId: z.string().min(1) }).strict();
-export type ItemCostInput = z.input<typeof itemCostInput>;
 
 function costScope(qctx: Qctx) {
   return { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };

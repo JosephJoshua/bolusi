@@ -92,7 +92,6 @@ export const supplierConsignmentInput = z
       .default('lastPayment'),
   })
   .strict();
-export type SupplierConsignmentInput = z.input<typeof supplierConsignmentInput>;
 
 async function lastPaidAt(qctx: Qctx, supplierId: string): Promise<number | null> {
   const row = await qctx.db

@@ -1,19 +1,10 @@
 {
-  "status": {
-    "pending": "Not synced yet",
-    "uploading": "Sending photo…",
-    "uploaded": "Photo synced",
-    "failed": "Sending failed. Tap to try again.",
-    "waitingForConnection": "Waiting for connection"
-  },
   "action": {
     "takePhoto": "Take photo",
     "retake": "Retake",
-    "usePhoto": "Use this photo",
-    "retryUpload": "Send again"
+    "usePhoto": "Use this photo"
   },
   "permission": {
-    "camera": "Allow the app to use the camera to take photos.",
     "cameraDeniedTitle": "Camera is not allowed",
     "cameraDeniedBody": "Open your phone Settings, find this app, then turn on the Camera permission.",
     "videoDeniedTitle": "Camera or microphone not allowed",
@@ -26,9 +17,6 @@
   "capture": {
     "refusedTitle": "Storage full",
     "refusedBody": "Photos can’t be taken because storage is nearly full. Free up some space, then try again."
-  },
-  "upload": {
-    "persistentFailure": "{count, plural, one {# photo hasn’t reached the server.} other {# photos haven’t reached the server.}}"
   },
   "scan": {
     "title": "Scan code",

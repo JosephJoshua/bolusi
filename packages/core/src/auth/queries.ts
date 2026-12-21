@@ -21,10 +21,6 @@ import type { QueryContext, QueryPage } from '../query/qctx.js';
 import { AUTH_PERMISSION } from './operations.js';
 import type { AuthDatabase } from './schema.js';
 
-/** Sort options (04 §6). The id tiebreaker is implicit — see `cursor.ts`. Newest-first by default:
- *  an audit reader wants the most recent denials, and a total order needs the id tiebreak. */
-export type DenialSort = 'timestampMs.desc' | 'timestampMs.asc';
-
 /**
  * `listPermissionDenials` input (04 §6). `limit`'s `.max(100)` is the SCHEMA's job: an over-large
  * limit is `VALIDATION_FAILED` at execute step 1 and the handler never runs, so a caller cannot ask

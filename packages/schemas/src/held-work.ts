@@ -94,4 +94,3 @@ export const zUnsyncedDevicesResponse = z.object({
     z.object({ deviceId: zUuid, name: z.string().nullable(), lastContactAt: zMsEpoch.nullable() }),
   ),
 });
-export type UnsyncedDevicesResponse = z.infer<typeof zUnsyncedDevicesResponse>;
