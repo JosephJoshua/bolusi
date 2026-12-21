@@ -1837,5 +1837,13 @@
     "mineCount": "{count} HP",
     "noWork": "Belum ada servisan untuk Anda",
     "noWorkHint": "Servisan baru akan muncul di sini."
+  },
+  "practice": {
+    "title": "Latihan",
+    "hint": "Belajar di toko latihan",
+    "safe": "Bukan toko asli",
+    "leave": "Keluar",
+    "notSent": "Pesan tidak dikirim",
+    "notPrinted": "Tidak dicetak"
   }
 }

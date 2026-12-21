@@ -235,6 +235,8 @@ import {
   type RepairRuntime,
   StartScreen,
   type StartJob,
+  type PracticeStart,
+  openLink,
 } from '@bolusi/modules/repair/screens';
 import {
   OwnPay,
@@ -282,6 +284,15 @@ import { formatRelative, t, type Locale } from '@bolusi/i18n';
  * Services and state supplied by bootstrap; tests can supply the same interface.
  */
 export interface AppProps {
+  /** Opens Latihan from Mulai; absent while practising. */
+  readonly onPractice?: ((start: PracticeStart) => void) | undefined;
+  /**
+   * This is the practice: its strip stays over every screen, and nothing about the person, this
+   * phone or its settings is offered, because those are real.
+   */
+  readonly practice?:
+    | { readonly bar: (topInset: number) => React.JSX.Element; readonly onLeave: () => void }
+    | undefined;
   readonly device: DeviceStatus;
   readonly users: readonly SwitcherUser[] | null;
   readonly usersError: string | null;
@@ -1126,7 +1137,15 @@ export default function App(props: AppProps): React.JSX.Element {
   }, [inEnrollment, readHeldPhone]);
 
   // Hardware back IS the header back (§8.1) — one function, so they cannot drift.
-  useHardwareBack(goBack);
+  // While practising, back with nowhere left to go leaves the practice, not the app.
+  const leavePractice = props.practice?.onLeave;
+  const goBackOrLeave = useCallback((): boolean => {
+    if (goBack()) return true;
+    if (leavePractice === undefined) return false;
+    leavePractice();
+    return true;
+  }, [goBack, leavePractice]);
+  useHardwareBack(goBackOrLeave);
 
   // Step 1 (§4.2): log in. On success, advance to the confirm step carrying the tenant/store choices;
   // auto-select the store when there is exactly one (nothing to disambiguate). On failure, bucket it
@@ -1569,6 +1588,15 @@ export default function App(props: AppProps): React.JSX.Element {
     },
     [selectTab],
   );
+  const { onPractice, repair: practisedFrom } = props;
+  const openPractice =
+    onPractice === undefined || practisedFrom === undefined
+      ? undefined
+      : (): void =>
+          onPractice({
+            tasks: sectionsOf(placesShown, 'start'),
+            hasPermission: practisedFrom.hasPermission,
+          });
   const openStartJob = useCallback(
     (job: StartJob): void => {
       switch (job) {
@@ -2044,18 +2072,19 @@ export default function App(props: AppProps): React.JSX.Element {
 
   // The chrome for a capture or signature surface: the sync chip goes to Sync Status the way every
   // other screen's does; the avatar slot stays empty so the identity cannot switch mid-capture.
-  const modalSyncChip = (
-    <SyncChip
-      state={chip}
-      pendingCount={props.sync.pendingOperationCount}
-      progressPercent={setupPercent}
-      accessibilityLabels={syncChipAccessibilityLabels({
-        pendingCount: props.sync.pendingOperationCount,
-        firstSyncPercent: setupPercent,
-      })}
-      onPress={openSyncStatus}
-    />
-  );
+  const modalSyncChip =
+    props.practice !== undefined ? null : (
+      <SyncChip
+        state={chip}
+        pendingCount={props.sync.pendingOperationCount}
+        progressPercent={setupPercent}
+        accessibilityLabels={syncChipAccessibilityLabels({
+          pendingCount: props.sync.pendingOperationCount,
+          firstSyncPercent: setupPercent,
+        })}
+        onPress={openSyncStatus}
+      />
+    );
 
   /*
    * THE CAPTURE OR SIGNATURE SURFACE COVERS THE SCREEN, BUT ONLY INSIDE THE SHELL ZONE.
@@ -2166,7 +2195,11 @@ export default function App(props: AppProps): React.JSX.Element {
     ) : null;
 
   return (
-    <View testID="bolusi-app-shell" style={shellStyle}>
+    <View
+      testID="bolusi-app-shell"
+      style={props.practice === undefined ? shellStyle : [shellStyle, styles.underBar]}
+    >
+      {props.practice?.bar(topInset(safeArea))}
       {/* Dark icons: the app is light-only (app.config.ts), even when the phone is in dark mode. */}
       <StatusBar style="dark" />
       <View
@@ -2376,16 +2409,17 @@ export default function App(props: AppProps): React.JSX.Element {
                       ) : null;
                     if (syncStatus !== null && syncReturn !== 'home') return syncStatus;
                     // The chip on a settings page or the parts list: tapping it leaves through the page's guard.
-                    const routeSyncChip = (
-                      <SyncChip
-                        state={chip}
-                        pendingCount={props.sync.pendingOperationCount}
-                        accessibilityLabels={syncChipAccessibilityLabels({
-                          pendingCount: props.sync.pendingOperationCount,
-                        })}
-                        onPress={() => leaveHome(() => setRoute('syncStatus'))}
-                      />
-                    );
+                    const routeSyncChip =
+                      props.practice !== undefined ? null : (
+                        <SyncChip
+                          state={chip}
+                          pendingCount={props.sync.pendingOperationCount}
+                          accessibilityLabels={syncChipAccessibilityLabels({
+                            pendingCount: props.sync.pendingOperationCount,
+                          })}
+                          onPress={() => leaveHome(() => setRoute('syncStatus'))}
+                        />
+                      );
                     if (shellZone.route === 'settings' && currentUser !== null) {
                       return (
                         <SettingsScreen
@@ -2932,7 +2966,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
                                     );
                                     if (url === null) return false;
-                                    return Linking.openURL(url).then(
+                                    return openLink(url).then(
                                       () => true,
                                       () => false,
                                     );
@@ -3106,25 +3140,28 @@ export default function App(props: AppProps): React.JSX.Element {
                         return <View testID="shell-home" style={FILL} />;
                       }
                       // The header chrome every home surface shares (§8.1).
-                      const homeSyncChip = (
-                        <SyncChip
-                          state={chip}
-                          pendingCount={props.sync.pendingOperationCount}
-                          progressPercent={setupPercent}
-                          accessibilityLabels={syncChipAccessibilityLabels({
-                            relative:
-                              props.sync.state.lastSuccessfulSyncAt === null
-                                ? t('core.status.empty')
-                                : formatRelative(props.now - props.sync.state.lastSuccessfulSyncAt),
-                            pendingCount: props.sync.pendingOperationCount,
-                            firstSyncPercent: setupPercent,
-                          })}
-                          // No leave guard: Sync Status keeps the surface mounted, so nothing is lost.
-                          onPress={openSyncStatus}
-                        />
-                      );
+                      const homeSyncChip =
+                        props.practice !== undefined ? null : (
+                          <SyncChip
+                            state={chip}
+                            pendingCount={props.sync.pendingOperationCount}
+                            progressPercent={setupPercent}
+                            accessibilityLabels={syncChipAccessibilityLabels({
+                              relative:
+                                props.sync.state.lastSuccessfulSyncAt === null
+                                  ? t('core.status.empty')
+                                  : formatRelative(
+                                      props.now - props.sync.state.lastSuccessfulSyncAt,
+                                    ),
+                              pendingCount: props.sync.pendingOperationCount,
+                              firstSyncPercent: setupPercent,
+                            })}
+                            // No leave guard: Sync Status keeps the surface mounted, so nothing is lost.
+                            onPress={openSyncStatus}
+                          />
+                        );
                       const homeAvatar =
-                        currentUser === null ? (
+                        currentUser === null || props.practice !== undefined ? (
                           <View testID="notes-no-avatar" />
                         ) : (
                           // THE HEADER CHROME (§8.1): the avatar, which opens the account menu: switch user
@@ -3286,6 +3323,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                             onJob={openStartJob}
                                             onOpenTicket={openStartTicket}
                                             onMine={() => openStartList('mine')}
+                                            onPractice={openPractice}
                                           />
                                         </ShellTabsProvider>
                                       </View>
@@ -3851,6 +3889,8 @@ const styles = StyleSheet.create({
    */
   // Painted, so the bands under the status and navigation bars match the screens.
   shell: { flex: 1, backgroundColor: color.surface },
+  /** The practice strip above takes the status bar's room itself. */
+  underBar: { paddingTop: 0 },
   zone: { flex: 1 },
   /** The header-right group's own spacing rule (§1.4 `touch.gap`) — adjacent targets never touch. */
   // The menu's rows run edge to edge, like every list.

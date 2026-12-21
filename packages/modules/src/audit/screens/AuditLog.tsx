@@ -3,6 +3,7 @@
  * from the server as the signed-in owner. A line opens its whole story in a sheet: what was refused
  * and why, what a staff change held before, and the device, time and place it was made on.
  */
+import { openLink } from '../../screen-kit/screens/open-link.js';
 import { formatDayTime, formatMoney, formatTime, joinFactsWhole, t } from '@bolusi/i18n';
 import type { AuditEntry } from '@bolusi/schemas';
 import {
@@ -28,7 +29,7 @@ import {
   type IconName,
 } from '@bolusi/ui';
 import { useState, type ReactNode } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { DAY_PRESETS, presetRange, type DayPreset } from '../../screen-kit/days.js';
 import {
@@ -436,7 +437,7 @@ function AuditSheet({
           {location === null ? null : (
             <TextButton
               label={t('auth.audit.detail.openMap')}
-              onPress={() => void Linking.openURL(mapLink(location))}
+              onPress={() => void openLink(mapLink(location))}
               testID={`${testID}.map`}
             />
           )}

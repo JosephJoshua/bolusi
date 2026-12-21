@@ -5,6 +5,7 @@ import { Button, Card, Chip, PageHeader, Section, StatePanel } from '@bolusi/ui-
 import {
   CircleCheck,
   Clock,
+  GraduationCap,
   Hand,
   ListChecks,
   ShoppingBag,
@@ -56,6 +57,8 @@ export interface StartPageProps {
   readonly onOpenTicket: (ticketId: string) => void;
   /** Everything in the technician's hands. */
   readonly onMine: () => void;
+  /** Opens Latihan; absent while practising. */
+  readonly onPractice?: (() => void) | undefined;
 }
 
 const TEST_ID = 'repair.desk.start';
@@ -68,6 +71,7 @@ export function StartPage({
   onJob,
   onOpenTicket,
   onMine,
+  onPractice,
 }: StartPageProps): React.JSX.Element {
   const works = tasks.includes('work');
   const jobs = tasks.filter((task): task is StartJob => task !== 'work');
@@ -84,7 +88,20 @@ export function StartPage({
   }, [receives, onJob]);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
-      <PageHeader title={startGreeting(name)} />
+      <PageHeader
+        title={startGreeting(name)}
+        actions={
+          onPractice === undefined ? undefined : (
+            <Button
+              label={tn('repair.practice.title')}
+              icon={GraduationCap}
+              variant="secondary"
+              onClick={onPractice}
+              data-testid={`${TEST_ID}.practice`}
+            />
+          )
+        }
+      />
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-2">
         <div className="flex max-w-6xl flex-col gap-6">
           {works ? <Work now={now} onOpenTicket={onOpenTicket} onMine={onMine} /> : null}

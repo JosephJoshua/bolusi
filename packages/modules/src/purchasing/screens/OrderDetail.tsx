@@ -3,6 +3,7 @@
  * delivery. A draft is finished and placed from here; a placed order is received and sent to the
  * supplier on WhatsApp; either can be cancelled. What arrived stays in stock whatever happens next.
  */
+import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { t } from '@bolusi/i18n';
 import {
   AppShell,
@@ -24,7 +25,7 @@ import {
   Rows,
 } from '@bolusi/ui';
 import { useState } from 'react';
-import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { useDoneNote, useJustReplaced } from '../../screen-kit/index.js';
 import {
@@ -162,8 +163,7 @@ export function OrderDetail({
       storeName,
       Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
     );
-    const opened =
-      url === null ? Share.share({ message: orderMessage(row, storeName) }) : Linking.openURL(url);
+    const opened = url === null ? shareText(orderMessage(row, storeName)) : openLink(url);
     // Sent or not (no WhatsApp here), receiving leads after this press; the order's own "Kirim ke
     // supplier" stays for another try.
     setSendNext(false);

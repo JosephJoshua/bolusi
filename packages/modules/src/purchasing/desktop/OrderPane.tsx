@@ -1,6 +1,7 @@
 // One order beside the orders list: the supplier, each part with how many came, and every delivery.
 // A draft is finished and placed from here; a placed order is received and sent to the supplier;
 // either can be cancelled. Live like the phone's: a sync redraws it.
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { t } from '@bolusi/i18n';
 import {
   Banner,
@@ -121,7 +122,7 @@ export function OrderPane({
   const send = (row: OrderDetailRow): void => {
     const url = orderMessageUrl(row, storeName);
     if (url !== null) {
-      window.open(url, '_blank', 'noopener');
+      openLink(url);
       return;
     }
     navigator.clipboard.writeText(orderMessage(row, storeName)).then(

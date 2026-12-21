@@ -188,6 +188,8 @@ export const ICON_GLYPHS = Object.freeze({
   takeWork: 'hand-back-right-outline',
   /** Semua servisan saya: what is in the technician's hands. */
   myList: 'format-list-checks',
+  /** Latihan: trying the jobs in a made-up store. */
+  practice: 'school-outline',
   /** Tutup kas: counting the drawer. */
   closeKas: 'cash-register',
   /** Laporan: which report is open. */

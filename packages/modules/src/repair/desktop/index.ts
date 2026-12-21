@@ -9,6 +9,8 @@ export {
   type RepairBoardPageProps,
 } from './Board.js';
 export { StartPage, type StartPageProps } from './Start.js';
+export { PracticeBar } from './PracticeBar.js';
+export type { PracticeStart } from '../practice.js';
 export type { StartJob } from '../start.js';
 export { PhoneCheckPage, type PhoneCheckPageProps } from './PhoneCheck.js';
 export { AttentionPage, type AttentionPageProps } from './Attention.js';
@@ -20,6 +22,7 @@ export { PricesPage, type PricesPageProps } from './PricesPage.js';
 export { PrintSettings } from './PrintSettings.js';
 export { deskPapers, PAPER_KEY, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 export { MoneyField } from './parts.js';
+export { openLink } from '../../screen-kit/desktop/open-link.js';
 export { saveAsDownload } from '../../screen-kit/desktop/save-file.js';
 export { deskDocumentPrinter } from '../document-printer.js';
 export {

@@ -1594,8 +1594,10 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
   Every other place stays as it was. Whoever decides (owners, Manajer) still opens on Beranda.
 - Their own half-done intake, handover or cart comes before Mulai after the app was closed.
 - **Latihan** guides a person through each job on the real screens one step at a time, then lets
-  them try freely. It runs in a made-up store kept apart on the device with no server
-  connection, so practice never reaches real stock, money, customers or reports. Every
+  them try freely. It runs in a made-up store that lives only in memory: no database, key or
+  connection, new each time, with the places the person's own role has. WhatsApp and printing are
+  held back too, and the strip on top says so. A lock ends it. So practice never reaches real
+  stock, money, customers or reports. Every
   instruction can be played aloud, from recordings in the app, so it works offline.
 - Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
   Karyawan who finished which job; that mark is the only thing practice saves.

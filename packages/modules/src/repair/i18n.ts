@@ -1539,6 +1539,12 @@ export const REPAIR_KEYS = [
   'repair.start.mineCount',
   'repair.start.noWork',
   'repair.start.noWorkHint',
+  'repair.practice.title',
+  'repair.practice.hint',
+  'repair.practice.safe',
+  'repair.practice.leave',
+  'repair.practice.notSent',
+  'repair.practice.notPrinted',
   'repair.attention.claimSoon.title',
   'repair.attention.unanswered.title',
 ] as const;

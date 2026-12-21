@@ -73,6 +73,8 @@ import {
   CUSTOMER_RECORD_KIND,
   customerCardHit,
   customerSearchSources,
+  openLink,
+  type PracticeStart,
   repairSearchSources,
   ticketCardHit,
 } from '@bolusi/modules/repair/desktop';
@@ -404,6 +406,13 @@ interface CounterProps {
    */
   readonly pushOpened?: { readonly place: PushPlace; readonly nonce: number } | null | undefined;
   readonly onPushOpened?: (() => void) | undefined;
+  /** Opens Latihan from Mulai; absent while practising. */
+  readonly onPractice?: ((start: PracticeStart) => void) | undefined;
+  /**
+   * The strip over every page while practising. With it the PC offers only the jobs: nothing about
+   * the person, this PC or its settings, which are real.
+   */
+  readonly practiceBar?: ReactNode;
 }
 
 const NOTHING = (): void => undefined;
@@ -416,9 +425,20 @@ const TABLE_STORE: TableViewStore = {
   write: (key, value) => window.localStorage.setItem(`bolusi.${key}`, value),
 };
 
+function forgottenTableStore(): TableViewStore {
+  const kept = new Map<string, string>();
+  return {
+    read: (key) => kept.get(key) ?? null,
+    write: (key, value) => void kept.set(key, value),
+  };
+}
+
 export function Counter(props: CounterProps): React.JSX.Element {
+  const practising = props.practiceBar !== undefined;
+  // A practice remembers its tables no longer than itself.
+  const [store] = useState(() => (practising ? forgottenTableStore() : TABLE_STORE));
   return (
-    <TableViewProvider personId={props.person.userId} store={TABLE_STORE}>
+    <TableViewProvider personId={props.person.userId} store={store}>
       <CounterPages {...props} />
     </TableViewProvider>
   );
@@ -454,11 +474,14 @@ function CounterPages({
   chatFiles,
   chatAnnounces,
   chatOversees,
+  onPractice,
+  practiceBar,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
   // (the core offers no other action on a visit). Its own devices sell, take servisan and keep the
   // drawer; this PC's settings and drafts stay its own.
   const visiting = stores?.visiting != null;
+  const practising = practiceBar !== undefined;
   const storeSwitch = useStoreSwitch(stores ?? NO_STORE_VISITS, NOTHING);
   // A Beranda card of another store asked for its Kas: the visit's pages start there, once.
   const landsOnKas = visiting && visitLanding === 'kas';
@@ -1194,32 +1217,37 @@ function CounterPages({
       collapsed={collapsed}
       pageKey={page.kind}
       titleBar={
-        <TitleBar
-          storeName={storeName}
-          storeControl={switchesStore ? <StoreMenu stores={storeSwitch} /> : undefined}
-          leading={
-            <SidebarToggle
-              collapsed={collapsed}
-              onToggle={toggleSidebar}
-              labels={{ collapse: t('core.nav.collapse'), expand: t('core.nav.expand') }}
-              tooltipSide="bottom"
-              tone="inverse"
-            />
-          }
-        >
-          <UpdateNotice />
-          {page.kind === 'setup' ? null : (
-            <PrinterReminder
-              recheck={page.kind}
-              onChoose={() => go({ kind: 'settings', section: 'computer' })}
-            />
-          )}
-          {page.kind === 'setup' ? null : (
-            <EverywhereControl sources={searchSources} onOpen={openHit} />
-          )}
-          {sync}
-          <PersonMenu person={person} header={menuHeader} items={personMenu} />
-        </TitleBar>
+        <>
+          <TitleBar
+            storeName={storeName}
+            storeControl={switchesStore ? <StoreMenu stores={storeSwitch} /> : undefined}
+            leading={
+              <SidebarToggle
+                collapsed={collapsed}
+                onToggle={toggleSidebar}
+                labels={{ collapse: t('core.nav.collapse'), expand: t('core.nav.expand') }}
+                tooltipSide="bottom"
+                tone="inverse"
+              />
+            }
+          >
+            <UpdateNotice />
+            {page.kind === 'setup' || practising ? null : (
+              <PrinterReminder
+                recheck={page.kind}
+                onChoose={() => go({ kind: 'settings', section: 'computer' })}
+              />
+            )}
+            {page.kind === 'setup' ? null : (
+              <EverywhereControl sources={searchSources} onOpen={openHit} />
+            )}
+            {sync}
+            {practising ? null : (
+              <PersonMenu person={person} header={menuHeader} items={personMenu} />
+            )}
+          </TitleBar>
+          {practiceBar}
+        </>
       }
       sidebar={
         <Sidebar
@@ -1462,7 +1490,7 @@ function CounterPages({
                 ]
               : []),
             // Settings are this PC's store's: back there first.
-            ...(visiting
+            ...(visiting || practising
               ? []
               : [
                   {
@@ -1552,7 +1580,7 @@ function CounterPages({
             'repair.message': async (draft) => {
               const url = await customerNoteUrl(repair, draft.ticketId, draft.note);
               if (url === null) return false;
-              window.open(url, '_blank', 'noopener');
+              openLink(url);
               return true;
             },
           }}
@@ -1566,6 +1594,15 @@ function CounterPages({
           onJob={openStartJob}
           onOpenTicket={openTicket}
           onMine={() => openBoardOn('mine')}
+          onPractice={
+            onPractice === undefined
+              ? undefined
+              : () =>
+                  onPractice({
+                    tasks: sectionsOf(placesShown, 'start'),
+                    hasPermission: repair.hasPermission,
+                  })
+          }
         />
       ) : page.kind === 'beranda' && overview !== undefined ? (
         <BerandaPage

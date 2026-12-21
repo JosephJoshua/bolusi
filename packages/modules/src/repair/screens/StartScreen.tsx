@@ -70,6 +70,8 @@ export interface StartScreenProps {
   readonly onOpenTicket: (ticketId: string) => void;
   /** Everything in the technician's hands. */
   readonly onMine: () => void;
+  /** Opens Latihan; absent while practising. */
+  readonly onPractice?: (() => void) | undefined;
 }
 
 const TEST_ID = 'repair.start';
@@ -94,6 +96,7 @@ function StartPage({
   onJob,
   onOpenTicket,
   onMine,
+  onPractice,
 }: Omit<StartScreenProps, 'runtime' | 'money'>): React.JSX.Element {
   const works = tasks.includes('work');
   const jobs = tasks.filter((task): task is StartJob => task !== 'work');
@@ -134,6 +137,18 @@ function StartPage({
       <View style={styles.page}>
         {works ? <Work now={now} onOpenTicket={onOpenTicket} onMine={onMine} /> : null}
         {tiles.length === 0 ? null : <Tiles>{tiles}</Tiles>}
+        {onPractice === undefined ? null : (
+          <Tiles>
+            <Tile
+              icon="practice"
+              label={tn('repair.practice.title')}
+              hint={tn('repair.practice.hint')}
+              practice
+              onPress={onPractice}
+              testID={`${TEST_ID}.practice`}
+            />
+          </Tiles>
+        )}
       </View>
     </AppShell>
   );
@@ -329,6 +344,7 @@ function Tile({
   device,
   hint,
   lead = false,
+  practice = false,
   busy = false,
   onPress,
   children,
@@ -340,6 +356,8 @@ function Tile({
   readonly device?: string | undefined;
   readonly hint?: string | undefined;
   readonly lead?: boolean | undefined;
+  /** Latihan, in the colour of the strip it opens: not one of the jobs. */
+  readonly practice?: boolean | undefined;
   readonly busy?: boolean | undefined;
   readonly onPress: () => void;
   /** How it stands, as a chip under the words. */
@@ -366,8 +384,14 @@ function Tile({
             },
       ]}
     >
-      <View style={[styles.picture, lead ? styles.pictureLead : null]}>
-        <Icon name={icon} size={size.iconTile} color={color.primary} />
+      <View
+        style={[
+          styles.picture,
+          lead ? styles.pictureLead : null,
+          practice ? styles.picturePractice : null,
+        ]}
+      >
+        <Icon name={icon} size={size.iconTile} color={practice ? color.warning : color.primary} />
       </View>
       <View style={styles.words}>
         <Text style={[styles.label, lead ? styles.onLead : null]}>{label}</Text>
@@ -410,6 +434,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: color.infoBg,
   },
+  picturePractice: { backgroundColor: color.warningBg },
   pictureLead: { backgroundColor: color.onPrimary },
   words: { flex: 1 },
   label: { ...type.heading, color: color.text },

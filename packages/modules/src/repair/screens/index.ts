@@ -2,6 +2,8 @@
 // with its action steps, the intake wizard, the handover and the owner's settings, over a `RepairRuntime` the app binds.
 export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
 export { StartScreen, type StartScreenProps } from './StartScreen.js';
+export { PracticeBar } from './PracticeBar.js';
+export type { PracticeStart } from '../practice.js';
 export type { StartJob } from '../start.js';
 export { AssignManyStep } from './TicketSteps.js';
 export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
@@ -58,6 +60,7 @@ export type { HeldWorkPort } from '../held-work.js';
 export type { WaitingBrowsersPort } from '../waiting-browsers.js';
 export { answersInPlace } from '../approval-copy.js';
 export { EverywhereSearch } from '../../screen-kit/screens/Everywhere.js';
+export { openLink } from '../../screen-kit/screens/open-link.js';
 export { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 export {
   CUSTOMER_RECORD_KIND,

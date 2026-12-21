@@ -1837,5 +1837,13 @@
     "mineCount": "{count} phones",
     "noWork": "No repairs for you yet",
     "noWorkHint": "New repairs will show up here."
+  },
+  "practice": {
+    "title": "Practice",
+    "hint": "Learn in a practice store",
+    "safe": "Not the real store",
+    "leave": "Leave",
+    "notSent": "No message sent",
+    "notPrinted": "Nothing printed"
   }
 }

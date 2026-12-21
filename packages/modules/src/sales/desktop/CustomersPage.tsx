@@ -2,6 +2,7 @@
 // seen first, searched by name or number; a customer opens beside it with their servisan, what
 // they bought, and the price category and bon limit they buy at, which an owner or Manajer changes
 // there. The rules are the phone's (customer-page.tsx).
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import {
   formatDay,
   formatDayInText,
@@ -232,7 +233,7 @@ export function CustomersPage({
             onClick={(event) => {
               event.stopPropagation();
               void followUps.send(row.original, (url) => {
-                window.open(url, '_blank', 'noopener');
+                openLink(url);
                 return Promise.resolve();
               });
             }}
@@ -721,9 +722,7 @@ function CustomerPane({
                             label={tsales('sales.customerList.sendBill')}
                             variant="text"
                             edge="end"
-                            onClick={() =>
-                              window.open(whatsAppUrl(bill.number, bill.text), '_blank', 'noopener')
-                            }
+                            onClick={() => openLink(whatsAppUrl(bill.number, bill.text))}
                             data-testid={`${pane}.sendBill`}
                           />
                         )
@@ -1028,9 +1027,7 @@ function OrderLinkFact({
               <Button
                 variant="text"
                 label={tsales('sales.orderLink.send')}
-                onClick={() =>
-                  window.open(whatsAppUrl(message.number!, message.text), '_blank', 'noopener')
-                }
+                onClick={() => openLink(whatsAppUrl(message.number!, message.text))}
                 data-testid={`${id}.send`}
               />
             )}

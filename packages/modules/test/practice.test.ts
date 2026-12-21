@@ -1,0 +1,87 @@
+// Latihan's made-up store (src/repair/practice.tsx) and the way out of the app it closes
+// (src/shared/outside.ts).
+import { afterEach, describe, expect, test, vi } from 'vitest';
+
+import { MONEY_PERMISSION } from '../src/money/constants.js';
+import { PAY_PERMISSION } from '../src/pay/constants.js';
+import { REPAIR_PERMISSION } from '../src/repair/constants.js';
+import { practiceRuntime } from '../src/repair/practice.js';
+import { heldInPractice, holdOutside } from '../src/shared/outside.js';
+
+const NOW = Date.UTC(2026, 11, 22, 3);
+const everything = (): boolean => true;
+
+let release: (() => void) | undefined;
+afterEach(() => release?.());
+
+describe('the practice store', () => {
+  test('is as new every time: nothing done in one practice is in the next', async () => {
+    const count = async (runtime: ReturnType<typeof practiceRuntime>): Promise<number> =>
+      (await runtime.query('listTickets', { filter: {}, sort: 'createdAt.desc', limit: 200 })).rows
+        .length;
+    const start = { tasks: ['work'] as const, hasPermission: everything };
+    const first = practiceRuntime(start, NOW);
+    const seeded = await count(first);
+    const open = (
+      await first.query('listTickets', {
+        filter: { status: 'queued' },
+        sort: 'queue.asc',
+        limit: 1,
+      })
+    ).rows[0]!;
+    await first.run('claimTicket', { ticketId: open.id });
+    const read = async (runtime: ReturnType<typeof practiceRuntime>) =>
+      (await runtime.query('getTicket', { ticketId: open.id })).rows[0]!.technicianId;
+    expect(await read(first)).toBe('u-budi');
+    const next = practiceRuntime(start, NOW);
+    expect(await read(next)).toBeNull();
+    expect(await count(next)).toBe(seeded);
+  });
+
+  test('offers only what the person may do for real, and nothing about the person', () => {
+    const cashier = practiceRuntime(
+      {
+        tasks: ['receive', 'handover', 'sell'],
+        hasPermission: (permission) => permission !== MONEY_PERMISSION.countCash,
+      },
+      NOW,
+    );
+    expect(cashier.hasPermission(REPAIR_PERMISSION.intake)).toBe(true);
+    expect(cashier.hasPermission(MONEY_PERMISSION.countCash)).toBe(false);
+    expect(cashier.hasPermission(PAY_PERMISSION.own)).toBe(false);
+    expect(cashier.hasPermission(PAY_PERMISSION.clock)).toBe(false);
+  });
+
+  test('someone who works the counter and the bench practises both', () => {
+    const both = practiceRuntime({ tasks: ['receive', 'work'], hasPermission: everything }, NOW);
+    expect(both.hasPermission(REPAIR_PERMISSION.intake)).toBe(true);
+    expect(both.hasPermission(REPAIR_PERMISSION.work)).toBe(true);
+  });
+
+  test('prints nothing and says so', async () => {
+    const heard = vi.fn();
+    release = holdOutside(heard);
+    const { printing } = practiceRuntime({ tasks: ['receive'], hasPermission: everything }, NOW);
+    await printing!.output({} as never, {} as never);
+    expect(heard).toHaveBeenCalledWith('print');
+  });
+});
+
+describe('what would leave the app', () => {
+  test('is held while practising and let through before and after', () => {
+    expect(heldInPractice('message')).toBe(false);
+    const heard = vi.fn();
+    const leave = holdOutside(heard);
+    expect(heldInPractice('message')).toBe(true);
+    expect(heard).toHaveBeenCalledWith('message');
+    leave();
+    expect(heldInPractice('message')).toBe(false);
+  });
+
+  test('a practice opened after another is not ended by the first one leaving', () => {
+    const first = holdOutside(() => undefined);
+    release = holdOutside(() => undefined);
+    first();
+    expect(heldInPractice('message')).toBe(true);
+  });
+});
