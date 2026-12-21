@@ -273,6 +273,14 @@ export function newPaymentLine(
   };
 }
 
+/**
+ * The highest number any kept line's `line<n>` key holds: new lines are keyed past it, whichever
+ * lines were removed before they were kept, so no two lines share a key.
+ */
+export function lastLineNumber(lines: readonly Pick<PaymentLine, 'key'>[]): number {
+  return Math.max(0, ...lines.map((line) => Number(/^line(\d+)$/.exec(line.key)?.[1] ?? 0)));
+}
+
 /** Whether the store still offers a method picked earlier: the drawer always. */
 export function methodOffered(
   account: string,
