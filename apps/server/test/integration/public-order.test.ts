@@ -389,6 +389,36 @@ test('an order is recorded for the reseller, signed by the system device, and th
   expect(((await next.json()) as { number: string }).number).toMatch(/-0002$/);
 });
 
+test('an order sent again after its answer was lost is still one order', async () => {
+  const shop = await openShop(5113);
+  const { server, dispatched } = app(await seedSystem(shop.world, 5113));
+  const order = {
+    lines: [{ itemId: shop.lcd, qty: 2 }],
+    delivery: 'pickup',
+    note: null,
+    total: 800_000,
+    key: 'a1'.repeat(16),
+  };
+
+  const first = (await (await post(server, `${shop.code}/orders`, order)).json()) as {
+    number: string;
+  };
+  const told = dispatched.length;
+  const res = await post(server, `${shop.code}/orders`, order);
+
+  expect(res.status).toBe(200);
+  const again = (await res.json()) as { page: unknown; number: string };
+  expect(again.number).toBe(first.number);
+  expect(zPublicOrderPage.parse(again.page).quotes.filter((one) => one.fromLink)).toHaveLength(1);
+  expect(dispatched).toHaveLength(told);
+  // Another order takes another key, and another number.
+  const other = await post(server, `${shop.code}/orders`, {
+    ...order,
+    key: 'b2'.repeat(16),
+  });
+  expect(((await other.json()) as { number: string }).number).toMatch(/-0002$/);
+});
+
 test('an order is refused when goods ran out, were never offered or the price moved', async () => {
   const shop = await openShop(5104);
   const { server } = app(await seedSystem(shop.world, 5104));
