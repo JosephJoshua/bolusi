@@ -534,57 +534,63 @@ function CustomerPane({
             />
           ) : (
             <>
-              <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
-                <div className="min-w-0 flex-1">
-                  <h2 className="break-words text-title font-bold text-text">{row.name}</h2>
-                  {row.phone === null ? null : (
-                    <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
-                  )}
-                  {/* Money they owe is taken below; otherwise the likeliest next step is selling,
-                      at the end of the line that says how long they have been a customer. */}
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                    <p className="text-small text-text-muted">
-                      {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
-                    </p>
-                    {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
-                      <Button
-                        variant="primary"
-                        className="ml-auto"
-                        label={tsales('sales.customerList.sell')}
-                        onClick={() =>
-                          onSell({
-                            id: row.id,
-                            name: row.name,
-                            phone: row.phone,
-                            categoryId: row.categoryId,
-                          })
-                        }
-                        data-testid={`${pane}.sell`}
-                      />
-                    ) : null}
+              <header className="border-b border-border px-6 pb-4 pt-4">
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="break-words text-title font-bold text-text">{row.name}</h2>
+                    {row.phone === null ? null : (
+                      <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
+                    )}
                   </div>
-                </div>
-                {edit.canEdit ? (
-                  <Button
-                    variant="text"
-                    label={tsales('sales.customerList.change')}
-                    aria-label={tsales('sales.customerList.edit')}
-                    onClick={() => {
-                      edit.start(row);
-                      say(null);
-                      setTask('edit');
-                    }}
-                    data-testid={`${pane}.edit`}
+                  {edit.canEdit ? (
+                    <Button
+                      variant="text"
+                      label={tsales('sales.customerList.change')}
+                      aria-label={tsales('sales.customerList.edit')}
+                      onClick={() => {
+                        edit.start(row);
+                        say(null);
+                        setTask('edit');
+                      }}
+                      data-testid={`${pane}.edit`}
+                    />
+                  ) : null}
+                  <HistoryButton
+                    record={{ id: row.id, name: row.name }}
+                    testId={`${pane}.history`}
                   />
-                ) : null}
-                <HistoryButton record={{ id: row.id, name: row.name }} testId={`${pane}.history`} />
-                <IconButton
-                  icon={X}
-                  label={t('core.action.close')}
-                  onClick={onClose}
-                  className="-mr-2"
-                  data-testid={`${pane}.close`}
-                />
+                  <IconButton
+                    icon={X}
+                    label={t('core.action.close')}
+                    onClick={onClose}
+                    className="-mr-2"
+                    data-testid={`${pane}.close`}
+                  />
+                </div>
+                {/* Money they owe is taken below; otherwise the likeliest next step is selling, at
+                    the end of the line that says how long they have been a customer, across the
+                    pane's whole width so it lines up with the pane's right edge. */}
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <p className="text-small text-text-muted">
+                    {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
+                  </p>
+                  {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
+                    <Button
+                      variant="primary"
+                      className="ml-auto"
+                      label={tsales('sales.customerList.sell')}
+                      onClick={() =>
+                        onSell({
+                          id: row.id,
+                          name: row.name,
+                          phone: row.phone,
+                          categoryId: row.categoryId,
+                        })
+                      }
+                      data-testid={`${pane}.sell`}
+                    />
+                  ) : null}
+                </div>
               </header>
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <div className="flex flex-col gap-8 px-6 pb-10 pt-4">

@@ -64,7 +64,7 @@ export function ReturnSaleDialog({
           />
           {held ? null : (
             <Button
-              label={returnActionLabel(sale, false)}
+              label={returnActionLabel(sale)}
               variant="primary"
               disabled={!sale.ready}
               busy={sale.runner.busy}

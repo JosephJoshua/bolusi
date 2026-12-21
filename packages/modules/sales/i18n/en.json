@@ -555,7 +555,6 @@
     "confirmBon": "Bon goes down by {amount}.",
     "confirm": "Return items",
     "keep": "Check again",
-    "actionMoney": "Return and give back {amount}",
     "titleWaiting": "Return awaiting approval",
     "willGive": "To be given back"
   },
