@@ -230,7 +230,11 @@ async function payPeopleHandler(
       tax: taxOn
         ? await taxContextAt(qctx.db, scopeOf(qctx), userId, at, month, method)
         : NO_TAX_CONTEXT,
-      lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, earned, sold),
+      lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, {
+        earned,
+        sold,
+        kasbon: seesKasbon,
+      }),
     });
   }
   return {

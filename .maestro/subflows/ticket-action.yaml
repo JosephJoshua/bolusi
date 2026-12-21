@@ -1,0 +1,17 @@
+# A servisan's next move by its action key (env ACTION): the bottom button when it is the lead,
+# otherwise from "Lainnya".
+appId: com.bolusi.app
+---
+- extendedWaitUntil:
+    visible:
+      id: 'repair.ticket.(action.*|more.open)'
+    timeout: 20000
+- runFlow:
+    when:
+      notVisible:
+        id: 'repair.ticket.action.${ACTION}'
+    commands:
+      - tapOn:
+          id: 'repair.ticket.more.open'
+- tapOn:
+    id: 'repair.ticket.action.${ACTION}'

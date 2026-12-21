@@ -26,6 +26,7 @@ import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.j
 import { ti } from '../i18n.js';
 import { stockText } from '../labels.js';
 import { usePriceCheck, type CheckedProduct } from '../price-check.js';
+import { ConsignedMark } from './ConsignedMark.js';
 
 export interface PriceCheckProps {
   readonly chrome: ScreenChrome;
@@ -165,6 +166,7 @@ const PriceRow = memo(function PriceRow({
           <ValueText lines={3} style={styles.name}>
             {product.name}
           </ValueText>
+          {product.consigned ? <ConsignedMark testID={`${testID}.consigned`} /> : null}
         </View>
         {main === null ? null : (
           <View style={styles.main} testID={`${testID}.price.marked`}>

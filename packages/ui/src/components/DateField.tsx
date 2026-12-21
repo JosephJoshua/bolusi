@@ -1,0 +1,287 @@
+/**
+ * DateField: a date chosen on a calendar, never typed. The field shows the day as people say it
+ * ("Kemarin", "14 Des"); a tap opens the month under it, in the page's own flow (no sheet over the
+ * screen, §3.10), and a tap on a day chooses it and closes the month again. Days outside `min`–`max`
+ * show but cannot be chosen, and the arrows stop at the months that have none.
+ *
+ * The month, its weeks and the bounds are the PC's too (calendar.ts), on the store's clock. The words
+ * come in as props; screens use the modules' `DayField`, which fills them.
+ *
+ * LARGE FONT: seven equal columns share the width; a day number is at most two digits, so it fits a
+ * column at any text scale the app supports. A row is as tall as its text needs, never less than a
+ * touch target.
+ */
+import {
+  calendarWeeks,
+  monthAllowed,
+  monthOf,
+  monthTitle,
+  shiftMonth,
+  weekdayNames,
+  type CalendarMonth,
+} from '@bolusi/i18n';
+import { useState } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
+
+import { useEntrance } from '../motion.js';
+import { Text } from '../text.js';
+import { border, color, radius, space, touch, type } from '../tokens.js';
+import { Icon } from './Icon.js';
+
+export interface DateFieldLabels {
+  /** Shown while no day is chosen: "Pilih tanggal". */
+  readonly choose: string;
+  readonly previous: string;
+  readonly next: string;
+}
+
+export interface DateFieldProps {
+  /** Already-localized. Always shown above the field. */
+  readonly label: string;
+  /** The chosen day's start on the store's clock, or null while none is chosen. */
+  readonly value: number | null;
+  readonly onChange: (day: number) => void;
+  /** The earliest and latest days that may be chosen (any instant in them). */
+  readonly min?: number | null | undefined;
+  readonly max?: number | null | undefined;
+  /** "Now", for today's ring: the screen's clock. */
+  readonly now: number;
+  /** How a day reads on its own ("Kemarin", "14 Des"). */
+  readonly say: (at: number) => string;
+  /** Already-localized. */
+  readonly labels: DateFieldLabels;
+  /** Already-localized. Present ⇒ danger outline and the message under the field. */
+  readonly errorMessage?: string | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly testID?: string | undefined;
+}
+
+const styles = StyleSheet.create({
+  label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+  field: {
+    minHeight: touch.primary,
+    borderRadius: radius.sm,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  fieldOpen: { borderColor: color.primary },
+  fieldError: { borderColor: color.danger },
+  value: { ...type.body, color: color.text, flex: 1 },
+  placeholder: { ...type.body, color: color.textMuted, flex: 1 },
+  month: {
+    marginTop: space.sm,
+    borderRadius: radius.sm,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+    padding: space.sm,
+  },
+  head: { flexDirection: 'row', alignItems: 'center' },
+  arrow: {
+    minWidth: touch.min,
+    minHeight: touch.min,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+  },
+  title: { ...type.bodyBold, color: color.text, flex: 1, textAlign: 'center' },
+  week: { flexDirection: 'row' },
+  weekday: {
+    ...type.caption,
+    color: color.textMuted,
+    flex: 1,
+    textAlign: 'center',
+    paddingVertical: space.xs,
+  },
+  cell: { flex: 1, padding: 2 },
+  day: {
+    minHeight: touch.min,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayToday: { borderWidth: 2, borderColor: color.primary },
+  daySelected: { backgroundColor: color.primary },
+  dayPressed: { backgroundColor: color.surfaceAlt },
+  dayText: { ...type.body, color: color.text, textAlign: 'center' },
+  dayTextSelected: { ...type.bodyBold, color: color.onPrimary },
+  dayTextDisabled: { color: color.textDisabled },
+  errorRow: { flexDirection: 'row', alignItems: 'center', marginTop: space.xs },
+  errorText: { ...type.bodySm, color: color.danger, marginLeft: space.xs, flex: 1 },
+});
+
+export function DateField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  now,
+  say,
+  labels,
+  errorMessage,
+  disabled = false,
+  testID = 'ui.dateField',
+}: DateFieldProps): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const shown = value === null ? null : say(value);
+  return (
+    <View testID={testID}>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${shown ?? labels.choose}`}
+        accessibilityState={{ expanded: open, disabled }}
+        disabled={disabled}
+        onPress={() => setOpen((was) => !was)}
+        style={[
+          styles.field,
+          open ? styles.fieldOpen : null,
+          errorMessage === undefined ? null : styles.fieldError,
+        ]}
+        testID={`${testID}.field`}
+      >
+        <Icon name="calendar" size={22} color={disabled ? color.textDisabled : color.textMuted} />
+        <Text style={shown === null ? styles.placeholder : styles.value} testID={`${testID}.value`}>
+          {shown ?? labels.choose}
+        </Text>
+        <Icon name={open ? 'collapse' : 'expand'} size={22} color={color.textMuted} />
+      </Pressable>
+      {open ? (
+        <Month
+          value={value}
+          min={min}
+          max={max}
+          now={now}
+          say={say}
+          labels={labels}
+          onChoose={(day) => {
+            onChange(day);
+            setOpen(false);
+          }}
+          testID={`${testID}.month`}
+        />
+      ) : null}
+      {errorMessage === undefined ? null : (
+        <View style={styles.errorRow}>
+          <Icon name="error" size={18} color={color.danger} />
+          <Text style={styles.errorText} testID={`${testID}.error`}>
+            {errorMessage}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Month({
+  value,
+  min,
+  max,
+  now,
+  say,
+  labels,
+  onChoose,
+  testID,
+}: {
+  readonly value: number | null;
+  readonly min: number | null | undefined;
+  readonly max: number | null | undefined;
+  readonly now: number;
+  readonly say: (at: number) => string;
+  readonly labels: DateFieldLabels;
+  readonly onChoose: (day: number) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const bounds = { min, max };
+  // Opens on the chosen day's month, else this month, else the nearest month that has a day.
+  const [month, setMonth] = useState<CalendarMonth>(() => {
+    const start = monthOf(value ?? now);
+    if (monthAllowed(start, bounds)) return start;
+    return monthOf(max != null && (value ?? now) > max ? max : (min ?? now));
+  });
+  const entrance = useEntrance({ from: 'above' });
+  const before = shiftMonth(month, -1);
+  const after = shiftMonth(month, 1);
+  const canBefore = monthAllowed(before, bounds);
+  const canAfter = monthAllowed(after, bounds);
+  return (
+    <Animated.View style={[styles.month, entrance]} testID={testID}>
+      <View style={styles.head}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={labels.previous}
+          accessibilityState={{ disabled: !canBefore }}
+          disabled={!canBefore}
+          onPress={() => setMonth(before)}
+          style={({ pressed }) => [styles.arrow, pressed ? styles.dayPressed : null]}
+          testID={`${testID}.previous`}
+        >
+          <Icon name="previous" size={28} color={canBefore ? color.text : color.textDisabled} />
+        </Pressable>
+        <Text style={styles.title} accessibilityRole="header" testID={`${testID}.title`}>
+          {monthTitle(month)}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={labels.next}
+          accessibilityState={{ disabled: !canAfter }}
+          disabled={!canAfter}
+          onPress={() => setMonth(after)}
+          style={({ pressed }) => [styles.arrow, pressed ? styles.dayPressed : null]}
+          testID={`${testID}.next`}
+        >
+          <Icon name="next" size={28} color={canAfter ? color.text : color.textDisabled} />
+        </Pressable>
+      </View>
+      <View style={styles.week}>
+        {weekdayNames().map((name) => (
+          <Text key={name} style={styles.weekday}>
+            {name}
+          </Text>
+        ))}
+      </View>
+      {calendarWeeks(month, { value, min, max, now }).map((week, row) => (
+        <View key={row} style={styles.week}>
+          {week.map((cell, column) =>
+            cell === null ? (
+              <View key={`empty-${String(column)}`} style={styles.cell} />
+            ) : (
+              <View key={cell.at} style={styles.cell}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={say(cell.at)}
+                  accessibilityState={{ selected: cell.selected, disabled: cell.disabled }}
+                  disabled={cell.disabled}
+                  onPress={() => onChoose(cell.at)}
+                  style={({ pressed }) => [
+                    styles.day,
+                    cell.today ? styles.dayToday : null,
+                    cell.selected ? styles.daySelected : pressed ? styles.dayPressed : null,
+                  ]}
+                  testID={`${testID}.day.${String(cell.day)}`}
+                >
+                  <Text
+                    style={[
+                      styles.dayText,
+                      cell.selected ? styles.dayTextSelected : null,
+                      cell.disabled ? styles.dayTextDisabled : null,
+                    ]}
+                  >
+                    {String(cell.day)}
+                  </Text>
+                </Pressable>
+              </View>
+            ),
+          )}
+        </View>
+      ))}
+    </Animated.View>
+  );
+}

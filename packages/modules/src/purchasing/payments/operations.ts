@@ -28,7 +28,7 @@ export const zPaymentSource = z.union([
   z.literal(OWNER_FUNDS),
 ]);
 
-export const supplierPaidPayload = z
+export const supplierPaidPayloadV2 = z
   .object({
     supplierId: zUuidV7,
     /** The bill it pays; null when paid ahead of any bill (it is then the supplier's credit). */
@@ -39,6 +39,14 @@ export const supplierPaidPayload = z
     note: zOptionalPayloadText(MAX_PURCHASING_NOTE),
   })
   .strict();
+
+/** v3 says whether it was paid through "Bayar titip jual": such money names no bill. */
+export const supplierPaidPayload = supplierPaidPayloadV2
+  .extend({ consignment: z.boolean() })
+  .strict()
+  .refine((payment) => !payment.consignment || payment.billId === null, {
+    message: 'money for Titip jual names no bill',
+  });
 
 export const supplierPaymentVoidedPayload = z
   .object({ reason: z.string().trim().min(1).max(MAX_PURCHASING_NOTE) })
@@ -51,10 +59,11 @@ export const PAYMENT_OPERATIONS: Readonly<
 > = {
   [PURCHASING_OP.supplierPaid]: {
     // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
-    schemaVersion: 2,
+    // v3: says whether it pays Titip jual.
+    schemaVersion: 3,
     unit: entityUnit('close'),
     payload: supplierPaidPayload,
-    payloadByVersion: { 1: supplierPaidPayload },
+    payloadByVersion: { 1: supplierPaidPayloadV2, 2: supplierPaidPayloadV2 },
     minPushVersion: 2,
     reversal: 'Cancelled by purchasing.supplier_payment_voided.',
     apply: supplierPaidApplier,

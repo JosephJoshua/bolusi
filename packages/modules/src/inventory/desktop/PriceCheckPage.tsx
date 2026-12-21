@@ -11,6 +11,7 @@ import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop
 import { ti } from '../i18n.js';
 import { stockText } from '../labels.js';
 import { usePriceCheck, type CheckedProduct } from '../price-check.js';
+import { ConsignedMark } from './ConsignedMark.js';
 
 const testId = 'inventory.desk.priceCheck';
 
@@ -158,6 +159,7 @@ function PriceRow({
             {[product.code, product.fits].filter((s) => s !== null && s !== '').join(' · ')}
           </div>
         )}
+        {product.consigned ? <ConsignedMark testId={`${row}.consigned`} /> : null}
       </td>
       <td className="px-3 py-2 text-right">
         {product.onHand === null ? (

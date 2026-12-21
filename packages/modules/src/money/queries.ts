@@ -45,6 +45,7 @@ import {
   documentBalance,
   drawerOpenTo,
   drawerRoles,
+  paymentVoidLock,
   savedCategories,
   settledCountsThrough,
   settledDeposits,
@@ -219,10 +220,11 @@ export interface MoneyEntryRow {
   /** Saved from a form Tanya AI filled; history marks it. */
   readonly aiDrafted: boolean;
   /**
-   * Why this standing cash move can no longer be cancelled, as its rule judges it
-   * (`cashMoveLock`); null for one that can and for every other record.
+   * Why this standing cash move or payment can no longer be cancelled, as its rule judges it
+   * (`cashMoveLock`, `paymentVoidLock`); null for one that can and for every other record.
    */
-  readonly voidLock: 'depositSettled' | 'laterCountSettled' | null;
+  readonly voidLock:
+    'depositSettled' | 'laterCountSettled' | 'paymentRefunded' | 'depositSpent' | null;
 }
 
 export interface DocumentMoney {
@@ -316,6 +318,99 @@ async function cashMoveLocks(
   return new Map(moves.map((move) => [move.id, cashMoveLock(move, through, deposits)]));
 }
 
+/** For each standing payment on a document among `rows`, why it can no longer be cancelled. */
+async function paymentLocks(
+  qctx: Qctx,
+  rows: readonly Record<string, unknown>[],
+): Promise<ReadonlyMap<string, MoneyEntryRow['voidLock']>> {
+  const payments = rows
+    .filter(
+      (row) =>
+        row['kind'] === 'payment_received' && row['voidedBy'] == null && row['documentId'] != null,
+    )
+    .map((row) => ({
+      id: row['id'] as string,
+      amount: Number(row['amount']),
+      account: (row['account'] as string | null) ?? CASH_ACCOUNT,
+      documentKind: row['documentKind'] as string,
+      documentId: row['documentId'] as string,
+    }));
+  if (payments.length === 0) return new Map();
+  const store = storeOf(qctx);
+  const ids = [...new Set(payments.map((payment) => payment.documentId))];
+  const sums = await qctx.db
+    .selectFrom('moneyEntries')
+    .select([
+      'documentKind',
+      'documentId',
+      'account',
+      'kind',
+      sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'),
+    ])
+    .where('storeId', '=', store)
+    .where('documentId', 'in', ids)
+    .where((eb) =>
+      eb.or([
+        eb('kind', '=', 'refund_paid'),
+        eb.and([eb('kind', '=', 'payment_received'), eb('voidedBy', 'is', null)]),
+      ]),
+    )
+    .groupBy(['documentKind', 'documentId', 'account', 'kind'])
+    .execute();
+  const depositIds = [
+    ...new Set(
+      payments
+        .filter((payment) => payment.documentKind === DEPOSIT_DOCUMENT_KIND)
+        .map((payment) => payment.documentId),
+    ),
+  ];
+  const deposits =
+    depositIds.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('moneyLines')
+          .select([
+            'documentId',
+            sql<string | number>`COALESCE(SUM(debit - credit), 0)`.as('balance'),
+          ])
+          .where('storeId', '=', store)
+          .where('account', '=', SYSTEM_ACCOUNT.receivable)
+          .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
+          .where('documentId', 'in', depositIds)
+          .groupBy('documentId')
+          .execute();
+  const left = new Map(deposits.map((row) => [row.documentId, -Number(row.balance)]));
+  const total = (
+    payment: (typeof payments)[number],
+    kind: 'refund_paid' | 'payment_received',
+    through: boolean,
+  ): number =>
+    sums
+      .filter(
+        (row) =>
+          row.documentKind === payment.documentKind &&
+          row.documentId === payment.documentId &&
+          row.kind === kind &&
+          (!through || row.account === payment.account),
+      )
+      .reduce((sum, row) => sum + Number(row.total), 0);
+  return new Map(
+    payments.map((payment) => [
+      payment.id,
+      paymentVoidLock(payment.amount, {
+        refunded: total(payment, 'refund_paid', false),
+        paidIn: total(payment, 'payment_received', false),
+        refundedThrough: total(payment, 'refund_paid', true),
+        paidInThrough: total(payment, 'payment_received', true),
+        depositLeft:
+          payment.documentKind === DEPOSIT_DOCUMENT_KIND
+            ? (left.get(payment.documentId) ?? 0)
+            : null,
+      }),
+    ]),
+  );
+}
+
 /** The records as the screens read them, each with the name of whoever recorded it. */
 async function entryRows(
   qctx: Qctx,
@@ -336,7 +431,11 @@ async function entryRows(
     rows.map((row) => row.id),
   );
   const records = rows as unknown as readonly Record<string, unknown>[];
-  const locks = await cashMoveLocks(qctx, records);
+  const [moves, payments] = await Promise.all([
+    cashMoveLocks(qctx, records),
+    paymentLocks(qctx, records),
+  ]);
+  const locks = new Map([...moves, ...payments]);
   return records.map((row) => entryRow(row, names, drafted, locks));
 }
 

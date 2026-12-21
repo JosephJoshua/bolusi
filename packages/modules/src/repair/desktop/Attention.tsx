@@ -10,6 +10,7 @@ import { t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
+  Chip,
   ConfirmDialog,
   Fact,
   FactGrid,
@@ -25,16 +26,17 @@ import {
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { useDataArriving } from '@bolusi/ui/arrival';
-import { ClipboardCheck, X } from 'lucide-react';
+import { Check, ClipboardCheck, Clock, TriangleAlert, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
+import { useApprovalAnswers } from '../../approvals/decide.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
-import { refusedMessage, useTick } from '../../screen-kit/index.js';
+import { refusedMessage, useDoneNote, useTick } from '../../screen-kit/index.js';
 import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
@@ -43,12 +45,14 @@ import {
   attentionCount,
   attentionEmpty,
   attentionGroups,
+  comparePhotos,
   flaggedPhotoCopy,
   attentionTime,
   describeAttentionRequest,
   readAttention,
   unbrokenParts,
   useMarkAllCountsChecked,
+  useChangeRusakCause,
   useMarkCountChecked,
   type AttentionCount,
   type AttentionItem,
@@ -57,6 +61,8 @@ import {
   type AttentionSection,
   type FlaggedRow,
 } from '../attention.js';
+import type { RusakCause } from '../../inventory/constants.js';
+import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { useHeldWork, type HeldWorkPort } from '../held-work.js';
 import { useWaitingBrowsers, type WaitingBrowsersPort } from '../waiting-browsers.js';
@@ -101,6 +107,11 @@ export interface AttentionPageProps {
    * photo is taken and it is saved; absent where Kas does not open from here.
    */
   readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
+  /**
+   * Belanja's Retur list, where "Siap diklaim" sits, or one return opened there; absent where
+   * Belanja does not open.
+   */
+  readonly onOpenReturns?: ((returnId?: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
@@ -131,6 +142,7 @@ export function AttentionPage({
   onOpenTicket,
   onOpenCustomer,
   onRecordCost,
+  onOpenReturns,
   onOpenSyncStatus,
   onStartClaim,
   onOpenPart,
@@ -182,10 +194,34 @@ export function AttentionPage({
     () => ({
       on: sectionItems?.some((item) => item.line.on !== null) ?? false,
       note: sectionItems?.some((item) => item.line.note !== null) ?? false,
+      meta: sectionItems?.some((item) => item.line.meta !== '') ?? false,
     }),
     [sectionItems],
   );
-  const columns = useMemo(() => attentionColumns(hiddenColumns, filled), [hiddenColumns, filled]);
+  // A request this person may answer is approved or rejected on its row, with no note; the row
+  // still opens it in full. One beyond their limit only opens, to say why.
+  const done = useDoneNote();
+  const inline = useApprovalAnswers(runtime.approvals, (notice) => {
+    done.say(notice);
+    setOpen(null);
+    reload();
+  });
+  const answersHere = (item: AttentionItem): boolean =>
+    item.section === 'requests' && inline.answerable(item.request.request);
+  const answerCell =
+    sectionItems?.some(answersHere) === true
+      ? (item: AttentionItem): ReactNode =>
+          !answersHere(item) || item.section !== 'requests' ? null : (
+            <RowAnswer
+              what={item.line.what}
+              busy={inline.answering === item.request.request.id}
+              disabled={inline.runner.busy}
+              onAnswer={(approve) => inline.answer(item.request.request, approve)}
+              testId={`${TEST_ID}.answer.${item.id}`}
+            />
+          )
+      : null;
+  const columns = attentionColumns(hiddenColumns, filled, answerCell);
   const synonyms = useShopSynonyms();
   const [view, setView] = useTableView('repair.attention.items', () =>
     tableView<typeof NO_KINDS>(NO_KINDS),
@@ -235,6 +271,7 @@ export function AttentionPage({
     setOpen(null);
     reload();
   });
+  const rusakCause = useChangeRusakCause(reload);
   const checkAll = useMarkAllCountsChecked(() => {
     setTicked(new Set());
     reload();
@@ -401,6 +438,10 @@ export function AttentionPage({
                         errorCode={check.runner.errorCode}
                         onDismiss={check.runner.clearError}
                       />
+                      <ActionError
+                        errorCode={inline.runner.errorCode}
+                        onDismiss={inline.runner.clearError}
+                      />
                       {checkAll.bulk.refused.length === 0 ? null : (
                         <Banner
                           tone="danger"
@@ -482,6 +523,9 @@ export function AttentionPage({
                             setDeciding(item.request);
                           // A customer's bon is followed up on their page.
                           else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
+                          // A claim is sent from Belanja's "Siap diklaim"; a return is chased there.
+                          else if (item.section === 'claimSoon') onOpenReturns?.();
+                          else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
                           // Another store's servisan is worked on its own devices.
                           else if (!(visiting && item.section === 'wrongGrades')) setOpen(item);
                         }}
@@ -535,6 +579,14 @@ export function AttentionPage({
                   key={shownOpen.id}
                   row={shownOpen.flagged}
                   busy={check.runner.busy}
+                  cause={
+                    shownOpen.flagged.rusak?.mayChange === true
+                      ? {
+                          value: rusakCause.causeOf(shownOpen.flagged),
+                          onChange: (cause) => rusakCause.change(shownOpen.flagged, cause),
+                        }
+                      : null
+                  }
                   onCheck={() => void check.mark(shownOpen.flagged)}
                   onOpenOrder={
                     onOpenOrder === undefined || shownOpen.flagged.orderId === undefined
@@ -727,6 +779,7 @@ function RecurringPane({
 function FlaggedPane({
   row,
   busy,
+  cause,
   onCheck,
   onOpenOrder,
   onOpenTicket,
@@ -734,6 +787,11 @@ function FlaggedPane({
 }: {
   readonly row: FlaggedRow;
   readonly busy: boolean;
+  /** A move into Rusak an owner has open: why it broke, changed by picking the other. */
+  readonly cause: {
+    readonly value: RusakCause | null;
+    readonly onChange: (cause: RusakCause) => void;
+  } | null;
   readonly onCheck: () => void;
   /** Opens the supplier order a delivery came on, to send the extra back; null when none. */
   readonly onOpenOrder: (() => void) | null;
@@ -778,7 +836,9 @@ function FlaggedPane({
             {line.on === null ? null : (
               <p className="break-words text-body text-text-muted">{line.on}</p>
             )}
-            {line.note === null ? null : (
+            {line.note === null ? null : line.noteChip !== undefined ? (
+              <NoteChip label={line.note} tone={line.noteChip} />
+            ) : (
               <p
                 className={
                   line.noteWarns === true
@@ -791,6 +851,9 @@ function FlaggedPane({
             )}
           </div>
         )}
+        {row.compare === undefined ? null : (
+          <ComparePhotos compare={row.compare} record={row.label} testId={`${testId}.compare`} />
+        )}
         {row.photo === null ? null : (
           <FlaggedPhoto
             photo={row.photo}
@@ -798,6 +861,13 @@ function FlaggedPane({
             record={row.label}
             detail={line.on ?? line.meta}
             testId={`${testId}.photo`}
+          />
+        )}
+        {cause === null ? null : (
+          <RusakCausePicker
+            value={cause.value}
+            onChange={cause.onChange}
+            testId={`${testId}.cause`}
           />
         )}
         <FactGrid>
@@ -892,6 +962,72 @@ function FlaggedPhoto({
 }
 
 /**
+ * A pair of servisan photos side by side (the phone as it was left, then as it was handed back),
+ * so the owner's eye goes from one to the other; pressing either opens the viewer on it, with the
+ * other one step away.
+ */
+function ComparePhotos({
+  compare,
+  record,
+  testId,
+}: {
+  readonly compare: NonNullable<FlaggedRow['compare']>;
+  /** The servisan they are photos of, which the viewer names under them. */
+  readonly record: string;
+  readonly testId: string;
+}): React.JSX.Element {
+  const sides = comparePhotos(compare);
+  const before = usePhotoState(compare.before);
+  const after = usePhotoState(compare.after);
+  const states = { before, after };
+  const [open, setOpen] = useState<number | null>(null);
+  const shown = sides.filter((side) => side.photo !== null);
+  return (
+    <div className="grid grid-cols-2 gap-3" data-testid={testId}>
+      {sides.map((side) => (
+        <figure key={side.key} className="flex min-w-0 flex-col gap-1">
+          <figcaption className="text-small text-text-muted">{side.label}</figcaption>
+          {side.photo === null ? (
+            <div className="flex h-[280px] items-center justify-center rounded-sm border border-border bg-surface-alt text-small text-text-muted">
+              {tn('repair.attention.handoverPhoto.missing')}
+            </div>
+          ) : (
+            <button
+              type="button"
+              aria-label={`${tn('repair.photo.open')}: ${side.label}`}
+              onClick={() => setOpen(shown.indexOf(side))}
+              data-testid={`${testId}.${side.key}`}
+              className="h-[280px] w-full cursor-zoom-in overflow-hidden rounded-sm border border-border bg-surface-alt"
+            >
+              <PhotoFace state={states[side.key]} labels={photoLabels()} alt={side.label} whole />
+            </button>
+          )}
+        </figure>
+      ))}
+      <PhotoViewer
+        photos={shown.map((side) => ({
+          key: side.photo!.mediaId,
+          caption: side.label,
+          group: record,
+          state: states[side.key],
+        }))}
+        index={open}
+        onIndexChange={setOpen}
+        onClose={() => setOpen(null)}
+        labels={{
+          ...photoLabels(),
+          close: t('core.action.close'),
+          previous: tn('repair.desk.photoPrevious'),
+          next: tn('repair.desk.photoNext'),
+          download: tn('repair.desk.photoDownload'),
+          position: (index) => shown[index]?.label ?? '',
+        }}
+      />
+    </div>
+  );
+}
+
+/**
  * What happened, bold: warning-coloured for what went wrong, struck for a voided record. What it is
  * on, why, and who and when follow under it only while their own columns are out of sight.
  */
@@ -922,9 +1058,13 @@ function WhatCell({
       {!withOn || line.on === null ? null : (
         <OverflowText text={line.on} className="text-small text-text-muted" />
       )}
-      {!withNote || line.note === null ? null : (
+      {!withNote || line.note === null ? null : line.noteChip !== undefined ? (
+        <NoteChip label={line.note} tone={line.noteChip} />
+      ) : (
+        // Why it is asked, read before answering on the row: two lines, not one.
         <OverflowText
           text={line.note}
+          lines={2}
           className={
             line.noteWarns === true
               ? 'text-small font-semibold text-warning'
@@ -946,6 +1086,21 @@ function itemTicketNumber(item: AttentionItem): string {
   return '';
 }
 
+/** A deadline as its chip: a clock while it is close, the warning sign once it has passed. */
+function NoteChip({
+  label,
+  tone,
+}: {
+  label: string;
+  tone: 'warning' | 'danger';
+}): React.JSX.Element {
+  return (
+    <span className="flex">
+      <Chip label={label} icon={tone === 'danger' ? TriangleAlert : Clock} tone={tone} />
+    </span>
+  );
+}
+
 /**
  * The same columns in every section: what, what it is on, why, who and when, then the value. Beside
  * an open pane who and when goes first (the pane says it), then why, then what it is on; `hidden`
@@ -953,7 +1108,8 @@ function itemTicketNumber(item: AttentionItem): string {
  */
 function attentionColumns(
   hidden: readonly string[],
-  filled: { readonly on: boolean; readonly note: boolean },
+  filled: { readonly on: boolean; readonly note: boolean; readonly meta: boolean },
+  answer: ((item: AttentionItem) => ReactNode) | null,
 ): ColumnDef<AttentionItem, unknown>[] {
   const columns: ColumnDef<AttentionItem, unknown>[] = [
     {
@@ -991,7 +1147,9 @@ function attentionColumns(
       enableSorting: false,
       meta: { track: 'minmax(220px, 3fr)', fold: 2 },
       cell: ({ row: { original: item } }) =>
-        item.line.note === null ? null : (
+        item.line.note === null ? null : item.line.noteChip !== undefined ? (
+          <NoteChip label={item.line.note} tone={item.line.noteChip} />
+        ) : (
           <OverflowText
             text={item.line.note}
             lines={2}
@@ -1022,9 +1180,24 @@ function attentionColumns(
           <span className="tabular text-body font-semibold text-text">{item.line.value}</span>
         ),
     },
+    ...(answer === null
+      ? []
+      : [
+          {
+            id: 'answer',
+            header: tn('repair.attention.col.answer'),
+            enableSorting: false,
+            enableHiding: false,
+            meta: { track: '216px', align: 'end' },
+            cell: ({ row: { original: item } }) => answer(item),
+          } satisfies ColumnDef<AttentionItem, unknown>,
+        ]),
   ];
   return columns.filter(
-    (column) => (column.id !== 'on' || filled.on) && (column.id !== 'note' || filled.note),
+    (column) =>
+      (column.id !== 'on' || filled.on) &&
+      (column.id !== 'note' || filled.note) &&
+      (column.id !== 'meta' || filled.meta),
   );
 }
 
@@ -1048,4 +1221,50 @@ function attentionRowHeight(items: readonly AttentionItem[], hidden: readonly st
       items.some(({ line }) => (column === 'meta' ? line.meta !== '' : line[column] !== null)),
   ).length;
   return (wraps ? 76 : 60) + 18 * under;
+}
+
+/**
+ * A request answered on its row: Tolak beside Setujui, each naming the row to a screen reader. Both
+ * are outlined, since a list of rows would otherwise show many filled buttons at once; the red cross
+ * and green tick tell them apart at a glance.
+ * A click here answers; it does not also open the row.
+ */
+function RowAnswer({
+  what,
+  busy,
+  disabled,
+  onAnswer,
+  testId,
+}: {
+  readonly what: string;
+  readonly busy: boolean;
+  readonly disabled: boolean;
+  readonly onAnswer: (approve: boolean) => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <span className="flex justify-end gap-2" onClick={(event) => event.stopPropagation()}>
+      <Button
+        label={ta('approvals.action.reject')}
+        size="sm"
+        icon={X}
+        aria-label={`${ta('approvals.action.reject')}: ${what}`}
+        className="[&>svg]:text-danger"
+        disabled={disabled}
+        onClick={() => onAnswer(false)}
+        data-testid={`${testId}.reject`}
+      />
+      <Button
+        label={ta('approvals.action.approve')}
+        size="sm"
+        icon={Check}
+        aria-label={`${ta('approvals.action.approve')}: ${what}`}
+        className="[&>svg]:text-success"
+        busy={busy}
+        disabled={disabled}
+        onClick={() => onAnswer(true)}
+        data-testid={`${testId}.approve`}
+      />
+    </span>
+  );
 }

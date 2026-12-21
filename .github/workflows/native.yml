@@ -48,6 +48,8 @@ jobs:
           api-level: 36
           arch: x86_64
           profile: pixel_6
+          # The default 2 GB left the emulator's adb dropping offline between flows.
+          ram-size: 4096M
           script: bash scripts/emulator-gates.sh
       - name: Upload Maestro artifacts
         if: always()
@@ -61,7 +63,8 @@ jobs:
   ios-simulator:
     runs-on: macos-latest
     env:
-      EXPO_PUBLIC_API_URL: 'http://localhost:3000'
+      # The lane binds 127.0.0.1 only; `localhost` tries ::1 first and is refused there.
+      EXPO_PUBLIC_API_URL: 'http://127.0.0.1:3000'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,6 +74,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - run: pnpm install --frozen-lockfile
       - name: build workspace packages (Metro resolves @bolusi/* through dist/)
         run: npx tsc -b
@@ -79,7 +86,9 @@ jobs:
       - name: pod install
         working-directory: apps/mobile/ios
         run: pod install
-      - name: xcodebuild — unsigned iOS Simulator build (Release)
+      # Signed to run locally (identity "-"), not unsigned: an unsigned app carries no entitlements,
+      # so the Keychain refuses it (-34018) and the app never gets past its splash.
+      - name: xcodebuild — locally signed iOS Simulator build (Release)
         working-directory: apps/mobile/ios
         run: |
           set -eu
@@ -93,7 +102,7 @@ jobs:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/ios-build" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" \
             build
       - name: Verify application identity and permission copy
         run: |
@@ -116,6 +125,16 @@ jobs:
             | head -1)
           test -n "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
+          # Password AutoFill sits over a secure field and stops typed text after the first
+          # character (Maestro known issue); the enrollment password is such a field.
+          DATA="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE/data"
+          for PLIST in \
+            "$DATA/Library/UserConfigurationProfiles/EffectiveUserSettings.plist" \
+            "$DATA/Containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/UserSettings.plist"; do
+            plutil -replace restrictedBool.allowPasswordAutoFill.value -bool NO "$PLIST"
+          done
+          xcrun simctl shutdown "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" "$APP"
           xcrun simctl launch "$DEVICE" com.bolusi.app
           sleep 8
@@ -126,3 +145,17 @@ jobs:
             find "$HOME/Library/Logs/DiagnosticReports" -name 'Bolusi*' -exec head -150 {} \; || true
             exit 1
           fi
+      - name: Install Maestro CLI
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Maestro native E2E on the Simulator against the lane server
+        run: node scripts/harness-lane-e2e.mjs
+      - name: Upload Maestro artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-ios-e2e
+          path: maestro-artifacts/
+          if-no-files-found: warn
+          retention-days: 7

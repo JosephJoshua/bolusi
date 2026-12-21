@@ -326,7 +326,8 @@ test('someone without a PIN cannot ask: their browser could never be opened', as
     key: b.key,
     body: b.body,
   });
-  expect(asked.status).toBe(422);
+  expect(asked.status).toBe(409);
+  expect(((await asked.json()) as { error: { code: string } }).error.code).toBe('PIN_NOT_SET');
 });
 
 test('taking the sign-in away ends its browsers and its sign-in', async () => {

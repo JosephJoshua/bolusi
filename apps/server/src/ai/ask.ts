@@ -53,6 +53,8 @@ const MEASURE_TEXT: Readonly<Record<AiMeasure, string>> = {
     "number of repair jobs late: unfinished in the shop longer than the store's late limit (not those waiting for a part)",
   'inventory.low':
     "number of spare parts running low: usable stock below the store's minimum (the owner's number, else about a week of use)",
+  'inventory.slow':
+    'number of slow items (barang tidak bergerak): parts still on the shelf with nothing taken, sold, received or sent for 90 days',
   'money.profit':
     'rupiah of profit (laba rugi): repairs charged less discounts, other income, less parts used at average buy price, store costs, pay and commission when paid, stock written off at counts and cash short; negative is a loss',
   'inventory.unpriced':

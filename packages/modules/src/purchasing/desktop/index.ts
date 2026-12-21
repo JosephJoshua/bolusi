@@ -9,4 +9,11 @@ export { PURCHASING_PERMISSION, opensPurchasing } from '../constants.js';
 export type { OrderFilter } from '../queries.js';
 export type { BelanjaTab } from '../bills/bill-form.js';
 export { OrdersPage, type OrdersPageProps } from './OrdersPage.js';
-export { ORDER_RECORD_KIND, SUPPLIER_RECORD_KIND, purchasingSearchSources } from '../everywhere.js';
+export {
+  BILL_RECORD_KIND,
+  ORDER_RECORD_KIND,
+  SUPPLIER_RECORD_KIND,
+  billCardHit,
+  billCardSources,
+  purchasingSearchSources,
+} from '../everywhere.js';

@@ -699,7 +699,7 @@ export function voidAbilities(
 
 /**
  * Whether this person may still cancel this record, or ask an owner to: a payment, or money put in
- * or taken out of the drawer by hand, not cancelled yet and not settled since (`voidLock`).
+ * or taken out of the drawer by hand, not cancelled yet and not locked by its rule (`voidLock`).
  */
 export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
   if (entry.voidedAt !== null || entry.voidLock !== null) return false;

@@ -437,7 +437,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       id: newId('rq'),
       asker: DEMO_STORE_ID,
       asked: DEMO_OTHER_STORES[1].id,
-      // The screens running low here are asked for too: Hampir habis says so.
+      // The screens running low here are asked for too: Perlu dipesan says so.
       lines: [
         { itemId: connector, qty: 5 },
         { itemId: charger, qty: 2 },

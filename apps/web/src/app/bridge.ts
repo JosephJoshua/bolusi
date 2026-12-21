@@ -66,7 +66,16 @@ function connect(): void {
   });
 }
 
+/** Keeps this build's files in the browser (sw.js), so the app opens again without internet. */
+function keepAppFiles(): void {
+  if (!window.isSecureContext || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker
+    .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+    .catch(() => undefined);
+}
+
 export function installWebBridge(): void {
+  keepAppFiles();
   const push: BrowserPushBridge | undefined = browserPush();
   const bridge: Pick<DesktopBridge, 'core' | 'browserPush'> = {
     core: { connect },

@@ -174,6 +174,12 @@ export function AttentionHome({
             ? undefined
             : (cost) => onOpen({ place: 'kas', cost })
         }
+        onOpenReturns={
+          visiting
+            ? undefined
+            : (returnId) =>
+                onOpen({ place: 'items', open: { section: 'orders', orders: 'returns', returnId } })
+        }
         onOpenSyncStatus={onOpenSyncStatus}
         heldWork={heldWork}
         browsers={visiting ? undefined : browsers}

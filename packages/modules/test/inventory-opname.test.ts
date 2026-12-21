@@ -156,8 +156,16 @@ describe('stock opname', () => {
     const h = await harness(8110);
     const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 5);
     const glass = await addItem(h, 'Tempered glass A14', 3);
-    await h.runInventory('moveToRusak', { itemId: lcd, qty: 2, note: 'Pecah' }, h.storeOwnerId);
-    await h.runInventory('moveToRusak', { itemId: glass, qty: 1, note: 'Retak' }, h.storeOwnerId);
+    await h.runInventory(
+      'moveToRusak',
+      { itemId: lcd, qty: 2, note: 'Pecah', cause: 'store' },
+      h.storeOwnerId,
+    );
+    await h.runInventory(
+      'moveToRusak',
+      { itemId: glass, qty: 1, note: 'Retak', cause: 'store' },
+      h.storeOwnerId,
+    );
     const { opnameId } = await start(h);
     h.advance(1_000);
     // The LCD's shelf and its Rusak box in one save; the glass only on the shelf.
@@ -221,7 +229,11 @@ describe('stock opname', () => {
   test('"Anggap 0" clears Rusak pieces nobody counted', async () => {
     const h = await harness(8111);
     const lcd = await addItem(h, 'LCD Samsung A14', 4);
-    await h.runInventory('moveToRusak', { itemId: lcd, qty: 1, note: 'Pecah' }, h.storeOwnerId);
+    await h.runInventory(
+      'moveToRusak',
+      { itemId: lcd, qty: 1, note: 'Pecah', cause: 'store' },
+      h.storeOwnerId,
+    );
     const { opnameId } = await start(h);
     h.advance(1_000);
     await count(h, opnameId, [{ itemId: lcd, counted: 3 }], h.storeOwnerId);

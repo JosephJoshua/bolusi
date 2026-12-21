@@ -54,14 +54,15 @@ function androidImportance(muted: boolean): Notifications.AndroidImportance {
  * in the app to hardcode by accident (the lint rule does not read Android's settings screen).
  */
 export async function createNotificationChannels(muted: PushMuteState): Promise<readonly string[]> {
-  const created: string[] = [];
-  for (const category of MUTABLE_PUSH_CATEGORIES) {
-    const id = channelId(category);
-    await Notifications.setNotificationChannelAsync(id, {
-      name: t(categoryNameKey(category) as 'push.device.title'),
-      importance: androidImportance(muted[category]),
-    });
-    created.push(id);
-  }
-  return created;
+  // All at once: boot waits for one round, however many categories there are.
+  return Promise.all(
+    MUTABLE_PUSH_CATEGORIES.map(async (category) => {
+      const id = channelId(category);
+      await Notifications.setNotificationChannelAsync(id, {
+        name: t(categoryNameKey(category) as 'push.device.title'),
+        importance: androidImportance(muted[category]),
+      });
+      return id;
+    }),
+  );
 }

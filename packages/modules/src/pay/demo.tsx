@@ -39,6 +39,7 @@ import type {
   PayTerms,
   RepaymentRow,
 } from './queries.js';
+import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { monthOf } from './queries.js';
 import { PAY_REFUSALS } from './rules.js';
 import type { PayPerson, PayPort } from './runtime.js';
@@ -68,6 +69,12 @@ export interface DemoPayOptions {
 }
 
 const DAY = 86_400_000;
+
+/** The demo refuses a cancel as the server would (machine.ts). */
+function demoCancel<K extends PayCancel>(kind: K, facts: PayCancelFacts[K]): void {
+  const reason = payCancelRefusal(kind, facts);
+  if (reason !== null) throw PAY_REFUSALS.refuse(reason, { code: 'INVALID_TRANSITION' });
+}
 
 /** Budi's cash repayment that came after his kasbon was written off, which Perlu dicek flags. */
 export const DEMO_OVERPAID_REPAYMENT_ID = 'kr-over';
@@ -739,9 +746,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       require(PAY_PERMISSION.manage);
       const row = advances.find((r) => r.id === input['id']);
       if (row === undefined) throw PAY_REFUSALS.refuse('advanceNotFound');
-      if (kasbon(row.userId).balance < row.amount) {
-        throw PAY_REFUSALS.refuse('advanceSettled', { code: 'VALIDATION_FAILED' });
-      }
+      demoCancel('advance', { ...row, balance: kasbon(row.userId).balance });
       row.voidedAt = clock();
       row.voidReason = String(input['reason']);
       return done(null);
@@ -750,6 +755,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       require(PAY_PERMISSION.advances);
       const row = repayments.find((r) => r.id === input['id']);
       if (row === undefined) throw PAY_REFUSALS.refuse('repaymentNotFound');
+      demoCancel('repayment', row);
       row.voidedAt = clock();
       row.voidReason = String(input['reason']);
       return done(null);
@@ -808,6 +814,15 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       require(PAY_PERMISSION.manage);
       const row = payouts.find((r) => r.id === input['payoutId']);
       if (row === undefined) throw PAY_REFUSALS.refuse('payoutNotFound');
+      demoCancel('payout', {
+        ...row,
+        newerStanding: payouts.some(
+          (other) =>
+            other.userId === row.userId &&
+            other.voidedAt === null &&
+            other.createdAt > row.createdAt,
+        ),
+      });
       const at = clock();
       row.voidedAt = at;
       row.voidReason = String(input['reason']);

@@ -447,6 +447,8 @@ export const moveCashInput = z
     receipt: zMediaRef.nullable().default(null),
     /** The month of a monthly cost ("Biaya rutin") this store cost pays; costs only. */
     recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
+    /** The supplier return whose shipping this store cost pays (purchasing records it beside). */
+    shippingOfReturn: zUuidV7.nullable().default(null),
   })
   .strict();
 export type MoveCashInput = z.input<typeof moveCashInput>;
@@ -492,6 +494,7 @@ export async function moveCashHandler(
       ...(input.drawer === CASH_ACCOUNT ? {} : { drawer: input.drawer }),
       category: hasCategory(kind) ? input.category : null,
       receipt: kind === 'expense' ? input.receipt : null,
+      shippingOfReturn: kind === 'expense' ? input.shippingOfReturn : null,
     },
     input.entryId,
   );

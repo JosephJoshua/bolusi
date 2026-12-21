@@ -1010,7 +1010,8 @@ test("parts run low below the store's minimum: the owner's number, else a week o
         updatedAt: String(NOV30),
       })
       .execute();
-  // LCD: 9 used in 30 days suggests 3 (a week's worth, rounded up); 1 left runs low.
+  // LCD: 9 used over its 40 days on the shelf; with 14 days to arrive and 3 safe, order at 4, so
+  // the 1 left is to order.
   await move(lcd, 'received', 10, NOV30 - 40 * DAY);
   await move(lcd, 'taken', -8, NOV30 - 5 * DAY);
   await move(lcd, 'taken', -1, NOV30 - DAY);
@@ -1018,12 +1019,12 @@ test("parts run low below the store's minimum: the owner's number, else a week o
   await move(battery, 'received', 6, NOV30 - 3 * DAY);
   await minimum(battery, 10);
   await minimum(glass, 2);
-  // Plug: used, but the owner switched its minimum off. Fan: used long ago only, no minimum.
+  // Plug: used, but the owner said never to order it. Fan: used only before the last 60 days.
   await move(plug, 'received', 3, NOV30 - 40 * DAY);
   await move(plug, 'taken', -3, NOV30 - 3 * DAY);
   await minimum(plug, 0);
-  await move(fan, 'received', 2, NOV30 - 60 * DAY);
-  await move(fan, 'taken', -2, NOV30 - 45 * DAY);
+  await move(fan, 'received', 2, NOV30 - 80 * DAY);
+  await move(fan, 'taken', -2, NOV30 - 70 * DAY);
   const low = await measure(device.token, manager, {
     measure: 'inventory.low',
     from: '2026-11-30',
@@ -1101,6 +1102,79 @@ test('a low part reads its stock from the latest count, and parts sold count as 
   });
   expect(low.status).toBe(200);
   expect(low.body.rows.map((row) => row.label)).toStrictEqual(['Case Vivo Y21']);
+});
+
+test('slow items are parts on the shelf that nothing happened to for 90 days', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const DAY = 24 * HOUR;
+  h.clock.set(NOV30 + 2 * DAY);
+  const part_ = (name: string) => part(p.tenantId, manager, name);
+  const idle = await part_('Casing Nokia 105');
+  const counted = await part_('Speaker Oppo A3s');
+  const soldOut = await part_('LCD Vivo Y12');
+  const restocked = await part_('Baterai Xiaomi 9A');
+  const moving = await part_('Tempered glass A15');
+  const fresh = await part_('Konektor cas Tipe C');
+  let n = 0;
+  const move = (itemId: string, kind: string, qty: number, at: number, counted_?: number) =>
+    h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind,
+        qty,
+        at: String(at),
+        userId: manager,
+        place: 'stock',
+        counted: counted_ ?? null,
+      })
+      .execute();
+  // On the shelf since exactly 90 days and a day before the end of 30 Nov, never touched.
+  await move(idle, 'received', 4, NOV30 + DAY - 91 * DAY);
+  // A count last week does not wake a part nobody took.
+  await move(counted, 'received', 3, NOV30 - 120 * DAY);
+  await move(counted, 'counted', -1, NOV30 - 7 * DAY, 2);
+  // Sold out long ago: nothing is on the shelf.
+  await move(soldOut, 'received', 2, NOV30 - 200 * DAY);
+  await move(soldOut, 'taken', -2, NOV30 - 150 * DAY);
+  // Unused for months, but more came in last month.
+  await move(restocked, 'received', 2, NOV30 - 200 * DAY);
+  await move(restocked, 'received', 5, NOV30 - 30 * DAY);
+  await move(moving, 'received', 10, NOV30 - 200 * DAY);
+  await move(moving, 'sold', -1, NOV30 - 10 * DAY);
+  await move(fresh, 'received', 6, NOV30 - 20 * DAY);
+
+  const slow = await measure(device.token, manager, {
+    measure: 'inventory.slow',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'item',
+  });
+  expect(slow.status).toBe(200);
+  expect(slow.body).toMatchObject({ total: 2, snapshot: true });
+  expect(slow.body.rows.map((row) => row.label)).toStrictEqual([
+    'Casing Nokia 105',
+    'Speaker Oppo A3s',
+  ]);
+  // The day before, the casing had 89 days on the shelf: only the speaker was slow.
+  const before = await measure(device.token, manager, {
+    measure: 'inventory.slow',
+    from: '2026-11-29',
+    to: '2026-11-29',
+    by: 'item',
+  });
+  expect(before.body.rows.map((row) => row.label)).toStrictEqual(['Speaker Oppo A3s']);
+
+  // The evening summary says it on the day there are more of them, and not the day after.
+  const slowOn = async (day: string) =>
+    (await summary(device.token, manager, day)).body.stores
+      .find((store) => store.id === storeA)!
+      .checks.find((check) => check.measure === 'inventory.slow');
+  expect(await slowOn('2026-11-30')).toStrictEqual({ measure: 'inventory.slow', value: 2 });
+  expect(await slowOn('2026-12-01')).toStrictEqual({ measure: 'inventory.slow', value: 0 });
 });
 
 test('supplier bills add up by supplier for the owner only, a part narrowing them to its lines', async () => {
@@ -1576,6 +1650,7 @@ test('the evening summary sets each store day beside its usual day and says what
   expect(sorong.checks).toStrictEqual([
     { measure: 'repair.late', value: 0 },
     { measure: 'inventory.low', value: 0 },
+    { measure: 'inventory.slow', value: 0 },
   ]);
   // Sentani has no history: its figures are shown with no usual day, nothing flagged.
   const sentani = owner.body.stores.find((store) => store.id !== storeA)!;
