@@ -62,6 +62,7 @@ import {
   lateBefore,
   OVERDUE_KEY,
   overdue,
+  bookedHour,
   customerWaits,
   uncollectedBefore,
   boardReminderStep,
@@ -928,6 +929,7 @@ function boardColumns({
                   : null;
         // The Siap column folded away, the days ready ride beside the status, as they read there.
         const folded = table.getColumn('received')?.getIsVisible() === false;
+        const bookedFor = bookedHour(row);
         // A row is two lines high: the status, then the one line that matters most.
         const second =
           warning !== null ? (
@@ -945,6 +947,10 @@ function boardColumns({
             >
               <UserRound size={14} aria-hidden />
               {tn('repair.board.waiting')}
+            </span>
+          ) : bookedFor !== null ? (
+            <span className="text-small text-text-muted" data-testid="repair.desk.board.booked">
+              {tn('repair.booking.queue', { time: formatTime(bookedFor) })}
             </span>
           ) : due !== null ? (
             <span className="text-small text-text-muted" data-testid="repair.desk.board.due">

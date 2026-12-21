@@ -21,7 +21,7 @@ import {
   type,
   Text,
 } from '@bolusi/ui';
-import { Children, useState, type ReactNode } from 'react';
+import { Children, useId, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { QueryState } from '../live.js';
@@ -155,6 +155,7 @@ export function FlowScreen({
   primaryDisabled,
   primaryHint,
   primaryVariant,
+  bottomAction,
   secondary,
   question,
   busy,
@@ -186,6 +187,8 @@ export function FlowScreen({
   /** Said above a disabled primary, so the user knows what it is waiting for. */
   readonly primaryHint?: string | undefined;
   readonly primaryVariant?: 'primary' | 'destructive' | undefined;
+  /** A record's bar (`BottomActions`), in place of the primary. */
+  readonly bottomAction?: ReactNode;
   /** The other answer to `question`, drawn beside the primary. */
   readonly secondary?:
     | {
@@ -220,8 +223,10 @@ export function FlowScreen({
   readonly testID: string;
   readonly children: ReactNode;
 }): React.JSX.Element {
-  // A step is a screen of its own: opening it drops the toast the record behind it showed.
-  useToastScope(`step:${testID}`, { over: true });
+  // A step is a screen of its own: opening it drops the toast the record behind it showed, and the
+  // same step opened on another record is another screen.
+  const opened = useId();
+  useToastScope(`step:${testID}:${opened}`, { over: true });
   const staleNow = busy || stale === undefined ? null : stale;
   return (
     <AppShell
@@ -266,6 +271,8 @@ export function FlowScreen({
       bottomAction={
         staleNow !== null ? (
           <Button label={staleNow.backLabel} onPress={onBack} testID={`${testID}.staleBack`} />
+        ) : bottomAction !== undefined ? (
+          bottomAction
         ) : primaryLabel === undefined || onPrimary === undefined ? undefined : (
           <View>
             {/* One line over the answers: what still blocks the primary, else the question. */}
