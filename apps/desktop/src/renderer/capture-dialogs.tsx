@@ -35,22 +35,23 @@ import {
   type HandoffResult,
 } from './phone-handoff.js';
 
-type Pending = (
-  | {
-      readonly kind: 'photo';
-      readonly resolve: (photo: PcPhoto | null) => void;
-    }
+/** What a capture asks for, with the step that stores what was taken and ends it. */
+type Asked = (
+  | { readonly kind: 'photo'; readonly store: (photo: PcPhoto) => Promise<() => void> }
   | {
       readonly kind: 'signature';
-      readonly resolve: (signature: DrawnSignature | null) => void;
+      readonly store: (signature: DrawnSignature) => Promise<() => void>;
     }
   | {
       readonly kind: 'video';
       readonly request: PcVideoRequest;
-      readonly resolve: (video: PcVideo | null) => void;
+      readonly store: (video: PcVideo) => Promise<() => void>;
     }
-) & {
-  readonly title: string;
+) & { readonly title: string };
+
+type Pending = Asked & {
+  readonly backOut: () => void;
+  readonly fail: (error: unknown) => void;
   /** This PC's webcam or pad, or the paired phone. */
   readonly via: 'pc' | 'phone';
 };
@@ -106,17 +107,30 @@ export function createCaptureDialogs(
     return () => listeners.delete(listener);
   };
 
-  /** Ends the open capture with `value`, and closes its dialog. */
-  const settle = (value: PcPhoto | DrawnSignature | PcVideo | null): void => {
-    const current = pending;
-    if (current === null) return;
+  /** Closes the open capture's dialog, and ends the capture with `done`. */
+  const settle = (done: () => void): void => {
     pending = null;
     pendingSince = null;
     phone?.withdraw();
-    (current.resolve as (value: PcPhoto | DrawnSignature | PcVideo | null) => void)(value);
+    done();
     emit();
   };
-  const close = (): void => settle(null);
+  const close = (): void => {
+    if (pending !== null) settle(pending.backOut);
+  };
+  /**
+   * Stores what `current` took, its dialog still open, then closes it: a page freed earlier would
+   * take presses (the save, the signature after the photo) that the form is not ready for.
+   */
+  const keep = async (current: Pending, store: () => Promise<() => void>): Promise<void> => {
+    let done: () => void;
+    try {
+      done = await store();
+    } catch (error) {
+      done = () => current.fail(error);
+    }
+    if (pending === current) settle(done);
+  };
 
   /** The clip being watched: one at a time, closed by the person. */
   let playing: {
@@ -169,15 +183,20 @@ export function createCaptureDialogs(
         : { kind: current.kind, title: current.title };
     void phone.take(ask).then((result: HandoffResult | null) => {
       if (pending !== current || result === null) return;
-      if (result.kind === 'signature') settle(result.signature);
-      else if (result.kind === 'photo') settle({ bytes: result.bytes, mime: 'image/jpeg' });
-      else settle({ bytes: result.bytes, mime: result.mime, durationMs: null });
+      if (result.kind === 'signature' && current.kind === 'signature')
+        void keep(current, () => current.store(result.signature));
+      else if (result.kind === 'photo' && current.kind === 'photo')
+        void keep(current, () => current.store({ bytes: result.bytes, mime: 'image/jpeg' }));
+      else if (result.kind === 'video' && current.kind === 'video')
+        void keep(current, () =>
+          current.store({ bytes: result.bytes, mime: result.mime, durationMs: null }),
+        );
     });
   };
 
   const start = (next: Pending): void => {
     // One capture at a time: a second ask while one is open cancels the first.
-    settle(null);
+    close();
     pending = next;
     pendingSince = Date.now();
     emit();
@@ -201,24 +220,49 @@ export function createCaptureDialogs(
     return (kind === 'signature' ? hasTouch() : webcam) ? 'pc' : 'phone';
   };
 
+  /** Opens one capture; `asked` gets what turns a stored result into the capture's end. */
+  const ask = async <T,>(asked: (stored: (value: T) => () => void) => Asked): Promise<T | null> => {
+    let ends: { resolve: (value: T | null) => void; reject: (error: unknown) => void };
+    const result = new Promise<T | null>((resolve, reject) => {
+      ends = { resolve, reject };
+    });
+    const next = asked((value) => () => ends.resolve(value));
+    const via = await startVia(next.kind);
+    start({
+      ...next,
+      via,
+      backOut: () => ends.resolve(null),
+      fail: (error) => ends.reject(error),
+    });
+    return result;
+  };
+
   const keepPhoto = async (blob: Blob): Promise<void> => {
     const current = pending;
     if (current?.kind !== 'photo') return;
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    if (pending === current) settle({ bytes, mime: 'image/jpeg' });
+    await keep(current, async () =>
+      current.store({ bytes: new Uint8Array(await blob.arrayBuffer()), mime: 'image/jpeg' }),
+    );
   };
   const keepPicture = (photo: PcPhoto | null): void => {
-    if (pending?.kind === 'photo' && photo !== null) settle(photo);
+    const current = pending;
+    if (current?.kind === 'photo' && photo !== null) void keep(current, () => current.store(photo));
   };
   const keepVideo = async (clip: RecordedClip): Promise<void> => {
     const current = pending;
     if (current?.kind !== 'video') return;
-    const bytes = new Uint8Array(await clip.blob.arrayBuffer());
-    if (pending === current) settle({ bytes, mime: clip.mime, durationMs: clip.durationMs });
+    await keep(current, async () =>
+      current.store({
+        bytes: new Uint8Array(await clip.blob.arrayBuffer()),
+        mime: clip.mime,
+        durationMs: clip.durationMs,
+      }),
+    );
   };
-  const keepSignature = (signature: DrawnSignature): Promise<void> => {
-    if (pending?.kind === 'signature') settle(signature);
-    return Promise.resolve();
+  const keepSignature = async (signature: DrawnSignature): Promise<void> => {
+    const current = pending;
+    if (current?.kind !== 'signature') return;
+    await keep(current, () => current.store(signature));
   };
 
   const usePhone = (): React.JSX.Element | null =>
@@ -374,24 +418,25 @@ export function createCaptureDialogs(
 
   return {
     capture: {
-      photo: async (request) => {
-        const via = await startVia('photo');
-        return new Promise((resolve) =>
-          start({ kind: 'photo', title: request?.title ?? '', via, resolve }),
-        );
-      },
-      signature: async (request) => {
-        const via = await startVia('signature');
-        return new Promise((resolve) =>
-          start({ kind: 'signature', title: request?.title ?? '', via, resolve }),
-        );
-      },
-      video: async (request) => {
-        const via = await startVia('video');
-        return new Promise((resolve) =>
-          start({ kind: 'video', title: request.title, request, via, resolve }),
-        );
-      },
+      photo: (request, store) =>
+        ask((stored) => ({
+          kind: 'photo',
+          title: request?.title ?? '',
+          store: async (photo) => stored(await store(photo)),
+        })),
+      signature: (request, store) =>
+        ask((stored) => ({
+          kind: 'signature',
+          title: request?.title ?? '',
+          store: async (signature) => stored(await store(signature)),
+        })),
+      video: (request, store) =>
+        ask((stored) => ({
+          kind: 'video',
+          title: request.title,
+          request,
+          store: async (video) => stored(await store(video)),
+        })),
       play: (request, load) =>
         new Promise((resolve) => {
           closePlayer();

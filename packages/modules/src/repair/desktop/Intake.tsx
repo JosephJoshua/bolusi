@@ -167,8 +167,7 @@ export function IntakePage({
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   // "Simpan servisan" does not spin under the camera or the video player.
-  const saveRef = useRef<() => void>(() => undefined);
-  const media = useCapture(runner, () => saveRef.current());
+  const media = useCapture(runner);
   const { draft, setDraft, photosExpired, videoExpired } = useIntakeDraft(
     restoredDraft,
     (ticketId) => {
@@ -250,30 +249,31 @@ export function IntakePage({
     }
     openTicket(draft, options, accounts);
   };
+  const saveRef = useRef(save);
   saveRef.current = save;
-  const submit = media.submit;
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       // Not under a dialog (the discard question): its own buttons answer it.
       if (document.querySelector('[role="dialog"], [role="alertdialog"]') !== null) return;
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
-        submit();
+        saveRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [submit]);
+  }, []);
 
   const takePhoto = (angle: IntakeOption): void => {
-    void media.capture(
-      () => runtime.capturePhoto({ title: optionLabel('photoAngles', angle) }),
-      (captured) =>
+    void media
+      .capture(() => runtime.capturePhoto({ title: optionLabel('photoAngles', angle) }))
+      .then((captured) => {
+        if (captured === undefined || captured === null) return;
         setDraft((current) => ({
           ...current,
           photos: { ...current.photos, [angle.id]: captured.mediaRef },
-        })),
-    );
+        }));
+      });
   };
 
   const video = useOwnershipVideo();
@@ -283,9 +283,10 @@ export function IntakePage({
       ? undefined
       : (): void => {
           const record = video.record!;
-          void media.capture(record, (captured) =>
-            setDraft((current) => ({ ...current, ownershipVideo: captured.videoRef })),
-          );
+          void media.capture(record).then((captured) => {
+            if (captured === undefined || captured === null) return;
+            setDraft((current) => ({ ...current, ownershipVideo: captured.videoRef }));
+          });
         };
   const playVideo =
     video.play === undefined
@@ -473,7 +474,7 @@ export function IntakePage({
               problemsBy={problemsBy}
               showProblems={showProblems}
               onJump={focusProblem}
-              onSave={submit}
+              onSave={save}
               busy={media.busy}
               error={<ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />}
             />

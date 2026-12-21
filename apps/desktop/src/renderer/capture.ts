@@ -53,11 +53,21 @@ export function playableVideo(
   return { kind: 'ready', url: URL.createObjectURL(clip) };
 }
 
-/** The window's capture devices. Each resolves null when the person backs out. */
+/**
+ * The window's capture devices. Each hands what was taken to `store` and resolves with what that
+ * gives; its dialog closes only then, so nothing on the page under it is pressed while the form
+ * still lacks it. Null when the person backs out; a failed `store` rejects.
+ */
 export interface PcCapture {
-  photo(request?: CaptureRequest): Promise<PcPhoto | null>;
-  signature(request?: CaptureRequest): Promise<PcSignature | null>;
-  video(request: PcVideoRequest): Promise<PcVideo | null>;
+  photo<T>(
+    request: CaptureRequest | undefined,
+    store: (photo: PcPhoto) => Promise<T>,
+  ): Promise<T | null>;
+  signature<T>(
+    request: CaptureRequest | undefined,
+    store: (signature: PcSignature) => Promise<T>,
+  ): Promise<T | null>;
+  video<T>(request: PcVideoRequest, store: (video: PcVideo) => Promise<T>): Promise<T | null>;
   /** Plays a stored clip; `load` is asked again on retry. Resolves when the player is closed. */
   play(request: CaptureRequest, load: () => Promise<PcVideoSource>): Promise<void>;
   /** Backs out of whatever capture or clip is open, as if the person closed it. */
