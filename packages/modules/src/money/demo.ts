@@ -124,6 +124,8 @@ export interface DemoMoneyLedger {
     readonly to: MoneyDocument;
     readonly taken: number;
     readonly moved: number;
+    /** When the new sale was rung up, which its payment is part of. */
+    readonly at: number;
   }): void;
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
@@ -674,7 +676,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         ...(at === undefined ? {} : { createdAt: at }),
       });
     },
-    recordExchange: ({ from, to, taken, moved }) => {
+    recordExchange: ({ from, to, taken, moved, at }) => {
       const on = (doc: MoneyDocument) => ({
         documentKind: doc.kind,
         documentId: doc.id,
@@ -684,7 +686,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       if (moved === 0) return;
       const account = SYSTEM_ACCOUNT.exchangedSale;
       add({ kind: 'refund_paid', account, amount: moved, ...on(from) });
-      add({ kind: 'payment_received', account, amount: moved, ...on(to) });
+      add({ kind: 'payment_received', account, amount: moved, ...on(to), createdAt: at });
     },
     query: (name, input) => {
       switch (name) {

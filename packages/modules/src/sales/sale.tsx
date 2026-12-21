@@ -118,6 +118,8 @@ export interface SaleDone {
   readonly exchange: {
     readonly saleNumber: string;
     readonly amount: number;
+    /** Paid beside it; bon apart. */
+    readonly paid: number;
     /** Cash given back now, and what waits for an owner to give back from Kas. */
     readonly cashBack: number;
     readonly waits: number;
@@ -131,6 +133,8 @@ export interface CartExchange {
   readonly pays: number;
   /** What the cart falls short of their worth: money back to the customer, 0 when it does not. */
   readonly left: number;
+  /** What the customer pays for the rest of the cart, rounding in it; null while prices load. */
+  readonly due: number | null;
   /** `left` is more than this person may give back, so the cart cannot be saved yet. */
   readonly blocked: boolean;
   /** Lets go of the exchange: an ordinary cart again. */
@@ -491,7 +495,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const paidByQr = qrMoney.status === 'ready' ? (qrMoney.data?.paid ?? 0) : 0;
   // Goods brought back pay first, up to what the cart comes to.
   const swapped = Math.min(exchange?.credit ?? 0, Math.max(0, (total ?? 0) - paidByQr));
-  const swapLeft = exchange === null || total === null ? 0 : exchange.credit - swapped;
+  const swapLeft =
+    exchange === null || total === null || cart.length === 0 ? 0 : exchange.credit - swapped;
   const refunds = money.hasPermission(MONEY_PERMISSION.refund);
   const swapBlocked =
     swapLeft > 0 &&
@@ -892,6 +897,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
                 : {
                     saleNumber: exchange.saleNumber,
                     amount: exchange.credit,
+                    paid: result.total - swapped - bonNow.applied,
                     cashBack: result.cashBack,
                     waits: Math.max(0, swapLeft - result.cashBack),
                   },
@@ -1025,6 +1031,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             draft: exchange,
             pays: swapped,
             left: swapLeft,
+            due: total === null ? null : due + rounding,
             blocked: swapBlocked,
             detach: () => setExchange(null),
           },
@@ -1065,12 +1072,13 @@ export function paidUpByQr(
  * read where the button is pressed, never scrolled away above it.
  */
 export function checkoutLine(sale: Sale): string | undefined {
+  const swap = sale.exchange;
   // The change to hand back, once it is all paid: said over the save so it is never below the fold.
   // With what it comes to, so the counter checks both as the money is handed back.
   if (sale.ready && sale.payment.entry.change > 0 && sale.total !== null) {
     return joinFactsWhole([
-      tsales('sales.checkout.dueLine', {
-        amount: formatMoney(sale.total + sale.rounding - (sale.exchange?.pays ?? 0)),
+      tsales(swap === null ? 'sales.checkout.dueLine' : 'sales.checkout.dueNowLine', {
+        amount: formatMoney(sale.total + sale.rounding - (swap?.pays ?? 0)),
       }),
       tsales('sales.checkout.changeLine', { amount: formatMoney(sale.payment.entry.change) }),
     ]);
@@ -1078,7 +1086,8 @@ export function checkoutLine(sale: Sale): string | undefined {
   if (sale.total === null) return undefined;
   // Paid in full by QR already: the total stands in the cart and the hint says it is paid.
   if (sale.ready && sale.payment.paidByQr === sale.total) return undefined;
-  const swap = sale.exchange;
+  // Nothing to say of money until something replaces the goods brought back.
+  if (swap !== null && sale.lines.length === 0) return undefined;
   if (swap !== null && swap.left > 0) {
     return swap.blocked
       ? undefined
@@ -1110,6 +1119,7 @@ function readyHintKey(sale: Pick<Sale, 'payment' | 'bon' | 'exchange'>): SalesKe
     else intoKas += payment.amount;
   }
   const onBon = sale.bon.status === 'ok';
+  if (intoKas > 0 && !onBon && sale.exchange !== null) return 'sales.exchange.paidHint';
   if (intoKas > 0) return onBon ? 'sales.hint.readyBon' : 'sales.hint.ready';
   if (fromDeposit > 0) return onBon ? 'sales.hint.readyDepositBon' : 'sales.hint.readyDeposit';
   if (onBon && (sale.exchange?.pays ?? 0) > 0) return 'sales.exchange.restBon';

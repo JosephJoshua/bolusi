@@ -51,6 +51,7 @@ function dayRow(sale: SaleRow): DaySaleRow {
     itemNames: sale.lines.map((line) => line.name),
     cancelled: sale.cancelled !== null,
     returned: sale.returnedAmount,
+    exchanged: sale.returns.length > 0 && sale.returns.every((row) => row.exchange !== null),
   };
 }
 

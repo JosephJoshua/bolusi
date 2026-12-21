@@ -5,7 +5,7 @@
  */
 import type { Page } from '@playwright/test';
 
-import { expect, shoot as check, test } from './qa';
+import { expect, sheetUp, shoot as check, test } from './qa';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const fill = (page: Page, testID: string, text: string) =>
@@ -62,9 +62,14 @@ test('a Kasir swaps a sold piece for a dearer one and takes only the difference'
   await tap(page, 'sales.history.sale.exchange.primary');
 
   // Jual opens for what replaces it, and says so while the cart is empty.
-  await expect(page.getByTestId('sales.sell.exchange').first()).toContainText('Pilih barang');
+  await expect(page.getByTestId('sales.sell.exchange').first()).toContainText('Tukar dari');
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText(
+    'Pilih barang pengganti',
+  );
   await shoot(page, 'pick');
   await add(page, 'tempered a14');
+  // The bar asks for the difference, never the full price.
+  await expect(page.getByTestId('sales.sell.cart.total').first()).toHaveText('Rp\u00a030.000');
   await shoot(page, 'picked');
   await tap(page, 'sales.sell.cart.pay');
   await expect(page.getByTestId('sales.sell.checkout.exchangePays').first()).toContainText('Rp');
@@ -96,6 +101,13 @@ test('a Kasir swaps a sold piece for a dearer one and takes only the difference'
   await expect(page.getByTestId('sales.history.sale.exchangeOpen')).toHaveCount(0);
   await page.getByTestId('sales.history.sale.returns').first().scrollIntoViewIfNeeded();
   await shoot(page, 'old-sale');
+  await tap(page, 'sales.history.sale.exchangeTo');
+  await expect(page.getByTestId('sales.history.sale.exchangedFrom').first()).toBeVisible();
+  await tap(page, 'sales.history.sale.back');
+  await expect(
+    page.getByTestId(/^sales\.history\.row\.[^.]+$/).filter({ hasText: 'Ditukar' }),
+  ).toHaveCount(1);
+  await shoot(page, 'list');
 });
 
 test('a Kasir cannot save a cheaper swap, and may drop it', async ({ page }) => {
@@ -107,7 +119,14 @@ test('a Kasir cannot save a cheaper swap, and may drop it', async ({ page }) => 
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toBeDisabled();
   await expect(page.getByText(/Barang baru lebih murah/).first()).toBeVisible();
   await shoot(page, 'cheaper-counter');
-  await tap(page, 'sales.sell.checkout.exchangeDetach');
+  await page
+    .getByTestId('sales.sell.checkout.exchange')
+    .first()
+    .getByText('Batalkan', { exact: true })
+    .click();
+  await sheetUp(page, 'sales.sell.checkout.exchangeDrop');
+  await shoot(page, 'drop');
+  await tap(page, 'sales.sell.checkout.exchangeDrop.confirm');
   await expect(page.getByTestId('sales.sell.checkout.exchange')).toHaveCount(0);
   await expect(page.getByTestId('sales.sell.checkout.exchangePays')).toHaveCount(0);
 });
@@ -118,7 +137,7 @@ test('an owner swaps for a cheaper piece and gives the rest back in cash', async
   await tap(page, 'sales.history.sale.exchange.primary');
   await add(page, 'charger robot');
   await tap(page, 'sales.sell.cart.pay');
-  await expect(page.getByText(/dikembalikan ke pelanggan/).first()).toBeVisible();
+  await expect(page.getByText(/Kembalikan Rp/).first()).toBeVisible();
   await shoot(page, 'cheaper-owner');
   await tap(page, 'sales.sell.checkout.primary');
   await expect(page.getByTestId('sales.sell.done.change').first()).toContainText(

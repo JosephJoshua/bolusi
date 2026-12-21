@@ -1196,6 +1196,8 @@ export interface DaySaleRow {
   readonly cancelled: boolean;
   /** What its returns took off, whenever they were: the day's takings count the rest. */
   readonly returned: number;
+  /** All of `returned` came back for other goods ("Tukar barang"), none for money. */
+  readonly exchanged: boolean;
 }
 
 /** More than a store sells in a day; a longer day is cut and says so through `nextCursor`. */
@@ -1277,12 +1279,20 @@ async function saleRows(
     ),
     qctx.db
       .selectFrom('salesReturns')
-      .select((eb) => ['saleId', eb.fn.sum<number | string>('amount').as('amount')])
+      .select((eb) => [
+        'saleId',
+        eb.fn.sum<number | string>('amount').as('amount'),
+        eb.fn.count<number | string>('id').as('all'),
+        eb.fn.count<number | string>('exchangeSaleId').as('exchanged'),
+      ])
       .where('tenantId', '=', qctx.tenantId)
       .where('saleId', 'in', ids)
       .groupBy('saleId')
       .execute(),
   ]);
+  const exchanged = new Set(
+    returns.filter((row) => Number(row.all) === Number(row.exchanged)).map((row) => row.saleId),
+  );
   const returnedOf = new Map(returns.map((row) => [row.saleId, Number(row.amount)]));
   const itemNames = new Map<string, string[]>();
   for (const line of lines) {
@@ -1302,6 +1312,7 @@ async function saleRows(
     itemNames: itemNames.get(sale.id) ?? [],
     cancelled: sale.cancelledAt !== null,
     returned: returnedOf.get(sale.id) ?? 0,
+    exchanged: exchanged.has(sale.id),
   }));
 }
 

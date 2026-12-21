@@ -9,6 +9,7 @@ import type { ExchangeDraft } from './cart-draft.js';
 import { SALES_PERMISSION } from './constants.js';
 import { tsales } from './i18n.js';
 import { saleAllows, saleStage } from './machine.js';
+import type { CartExchange } from './sale.js';
 import type { SaleCustomerRow, SaleRef } from './queries.js';
 import { returnSplit } from './returns.js';
 import { useSalesRuntime } from './runtime.js';
@@ -90,17 +91,27 @@ export function exchangeHint(form: Pick<PiecesForm, 'lines' | 'reason'>): string
   return tsales(!picked && reasoned ? 'sales.exchange.pickHint' : 'sales.exchange.reasonHint');
 }
 
-/** The cart's banner while it replaces goods: whose sale, and what they are worth. */
-export function exchangeLine(exchange: ExchangeDraft, empty: boolean): string {
-  const said =
-    exchange.credit > 0 || exchange.offBon === 0
-      ? tsales('sales.exchange.cart', {
-          number: keepCodeWhole(exchange.saleNumber),
-          amount: formatMoney(exchange.credit),
-        })
-      : tsales('sales.exchange.cartBon', {
-          number: keepCodeWhole(exchange.saleNumber),
-          amount: formatMoney(exchange.offBon),
-        });
-  return empty ? `${said} ${tsales('sales.exchange.cartPick')}` : said;
+/**
+ * The cart's banner while it replaces goods: whose sale and what they are worth, or why it cannot be
+ * saved yet.
+ */
+export function exchangeLine(exchange: CartExchange): {
+  readonly message: string;
+  readonly tone: 'info' | 'warning';
+} {
+  const { draft } = exchange;
+  if (exchange.blocked) {
+    return {
+      message: tsales('sales.exchange.cheaperWhat', { amount: formatMoney(exchange.left) }),
+      tone: 'warning',
+    };
+  }
+  const onBon = draft.credit === 0 && draft.offBon > 0;
+  return {
+    message: tsales(onBon ? 'sales.exchange.cartBon' : 'sales.exchange.cart', {
+      number: keepCodeWhole(draft.saleNumber),
+      amount: formatMoney(onBon ? draft.offBon : draft.credit),
+    }),
+    tone: 'info',
+  };
 }

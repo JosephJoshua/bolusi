@@ -3256,7 +3256,13 @@ export function demoRepairRuntime(
             id: sale.saleId,
             label: sale.saleNumber,
           });
-          ledger.recordExchange({ from: document(from), to: document(to), taken, moved });
+          ledger.recordExchange({
+            from: document(from),
+            to: document(to),
+            taken,
+            moved,
+            at: HARNESS_NOW,
+          });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
         depositLeft: (customerId) => ledger.depositLeft(customerId),

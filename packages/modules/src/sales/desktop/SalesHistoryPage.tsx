@@ -770,10 +770,12 @@ function SalePane({
                   data-testid={`${pane}.refund.${String(index)}`}
                 >
                   <span className="text-body text-text">
-                    {tsales('sales.history.detail.refunded', {
-                      date: formatDayInText(refund.at),
-                      method: refund.method,
-                    })}
+                    {refund.moved
+                      ? tsales('sales.exchange.moved')
+                      : tsales('sales.history.detail.refunded', {
+                          date: formatDayInText(refund.at),
+                          method: refund.method,
+                        })}
                   </span>
                   <span className="tabular text-body text-text">{formatMoney(-refund.amount)}</span>
                 </li>

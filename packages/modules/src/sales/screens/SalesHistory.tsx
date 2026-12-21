@@ -12,6 +12,7 @@ import {
   t,
 } from '@bolusi/i18n';
 import {
+  bleedMargins,
   AmountRow,
   AppShell,
   Banner,
@@ -261,6 +262,9 @@ export function SalesHistorySurface({
     </AppShell>
   );
 }
+
+/** The actions' rows reach the page's edges; their text lines up with the rest. */
+const ACTION_BLEED = { left: space.lg, right: space.lg };
 
 export type SaleStep = 'cancel' | 'return' | 'exchange' | 'claim' | 'pay';
 
@@ -586,10 +590,14 @@ export function SaleDetailStep({
               {receipt.refunds.map((refund, index) => (
                 <AmountRow
                   key={`refund-${String(index)}`}
-                  label={tsales('sales.history.detail.refunded', {
-                    date: formatDayInText(refund.at),
-                    method: refund.method,
-                  })}
+                  label={
+                    refund.moved
+                      ? tsales('sales.exchange.moved')
+                      : tsales('sales.history.detail.refunded', {
+                          date: formatDayInText(refund.at),
+                          method: refund.method,
+                        })
+                  }
                   value={-refund.amount}
                   signed
                   testID={`${testID}.refund.${String(index)}`}
@@ -600,10 +608,11 @@ export function SaleDetailStep({
           <SaleReturns returns={giveBackGoods.done} onOpenSale={onOpenSale} testID={testID} />
           <SaleClaims claims={claim.done} testID={testID} />
           {/* Apart from the receipt and its money, as a transfer's cancel is. */}
-          <View style={styles.saleActions}>
+          <Rows style={[styles.saleActions, bleedMargins(ACTION_BLEED)]}>
             {claim.available && !asked ? (
-              <TextButton
-                label={tsales('sales.claim.action')}
+              <ListRow
+                bleed={ACTION_BLEED}
+                primaryText={tsales('sales.claim.action')}
                 onPress={() => onOver('claim')}
                 testID={`${testID}.claimOpen`}
               />
@@ -611,28 +620,31 @@ export function SaleDetailStep({
             {/* While a cancel or a return is asked, nothing else is taken back from the sale: the
                 answer comes first, so two approvals never pay out or move the same pieces twice. */}
             {exchange.available && !asked && onExchange !== undefined ? (
-              <TextButton
-                label={tsales('sales.exchange.action')}
+              <ListRow
+                bleed={ACTION_BLEED}
+                primaryText={tsales('sales.exchange.action')}
                 onPress={() => onOver('exchange')}
                 testID={`${testID}.exchangeOpen`}
               />
             ) : null}
             {giveBackGoods.status === 'unavailable' || asked ? null : (
-              <TextButton
-                label={tsales('sales.return.action')}
+              <ListRow
+                bleed={ACTION_BLEED}
+                primaryText={tsales('sales.return.action')}
                 onPress={() => onOver('return')}
                 testID={`${testID}.returnOpen`}
               />
             )}
             {cancel.status === 'unavailable' || cancel.status === 'cancelled' || asked ? null : (
-              <TextButton
-                label={tsales('sales.cancel.action')}
-                tone="danger"
+              <ListRow
+                bleed={ACTION_BLEED}
+                primaryText={tsales('sales.cancel.action')}
+                danger
                 onPress={() => onOver('cancel')}
                 testID={`${testID}.cancelOpen`}
               />
             )}
-          </View>
+          </Rows>
         </>
       )}
     </FlowScreen>
@@ -1029,20 +1041,26 @@ function SaleReturns({
                   name: line.name,
                 }),
               ),
-              ...(row.exchange === null
-                ? []
-                : [
-                    tsales('sales.exchange.to', { number: keepCodeWhole(row.exchange.saleNumber) }),
-                  ]),
             ].join('\n')}
             value={-row.amount}
             signed
-            // An exchange opens the sale of the goods taken instead.
-            onPress={row.exchange === null ? undefined : () => onOpenSale(row.exchange!.saleId)}
             testID={`${testID}.return.${String(index)}`}
           />
         ))}
       </Rows>
+      {/* An exchange opens the sale of the goods taken instead. */}
+      {returns.map(({ id, exchange }) =>
+        exchange === null ? null : (
+          <View key={id} style={styles.link}>
+            <TextButton
+              label={tsales('sales.exchange.to', { number: keepCodeWhole(exchange.saleNumber) })}
+              onPress={() => onOpenSale(exchange.saleId)}
+              edge="start"
+              testID={`${testID}.exchangeTo`}
+            />
+          </View>
+        ),
+      )}
     </Section>
   );
 }
@@ -1308,13 +1326,8 @@ const styles = StyleSheet.create({
   reason: { marginTop: space.md, marginBottom: space.sm },
   cause: { marginTop: space.sm, marginBottom: space.md },
   banner: { marginBottom: space.md },
-  saleActions: {
-    marginTop: space['2xl'],
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    columnGap: space.lg,
-  },
+  saleActions: { marginTop: space['2xl'] },
+  link: { alignItems: 'flex-start' },
   returnLines: { marginTop: space.md },
   askedLine: { ...type.body, color: color.text, paddingVertical: space.sm },
   // Rows run edge to edge, their text in line with the screen's.
