@@ -36,6 +36,7 @@ import { paketsSaving } from '../paket.js';
 import {
   QUOTE_FILTERS,
   quoteFilterLabel,
+  quoteBuyerLines,
   quoteFlag,
   quoteRowDetail,
   quoteStatusLabel,
@@ -57,6 +58,8 @@ export interface QuotesSurfaceProps {
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   /** "Jadikan penjualan": the quote taken into Jual. Absent where this person does not sell. */
   readonly onSell?: ((quote: QuoteDetail) => void) | undefined;
+  /** A quote to open, once per nonce (a tapped notification of a link order). */
+  readonly open?: { readonly nonce: number; readonly quoteId: string } | null | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -68,11 +71,18 @@ export function QuotesSurface({
   documentPrinter = null,
   onRegisterStep,
   onSell,
+  open = null,
   testID = 'sales.quotes',
 }: QuotesSurfaceProps): React.JSX.Element {
   const quotes = useQuotes(now);
   const [opened, setOpened] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [openNonce, setOpenNonce] = useState<number | null>(null);
+  if (open !== null && open.nonce !== openNonce) {
+    setOpenNonce(open.nonce);
+    setCancelling(false);
+    setOpened(open.quoteId);
+  }
 
   useEffect(() => {
     onRegisterStep?.(
@@ -257,6 +267,7 @@ function QuoteDetailStep({
                         date: formatDayInText(quote.writtenAt),
                       }),
                   ...(quote.status === 'cancelled' ? [] : [quoteStateLine(quote)]),
+                  ...quoteBuyerLines(quote),
                 ].join('\n')}
               </Text>
               {quote.status === 'cancelled' ? (

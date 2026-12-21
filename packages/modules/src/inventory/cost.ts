@@ -494,7 +494,29 @@ export function foldCost(
   // While the item is Titip jual, what a piece costs now is its payout.
   const now = terms.length === 0 ? null : termsAt(Number.MAX_SAFE_INTEGER);
   if (now !== null) average = now.payout;
-  return { average, value, unpriced, at, moved, worth, counts, repriced, consigned, owed };
+  // A product with a zero (a part at Rp 0, none on hand) can come out as -0, which reads "-Rp 0".
+  return {
+    average: average === null ? null : plain(average),
+    value: plain(value),
+    unpriced,
+    at: plainValues(at),
+    moved: plainValues(moved),
+    worth: plainValues(worth),
+    counts: plainValues(counts),
+    repriced: plainValues(repriced),
+    consigned,
+    owed,
+  };
+}
+
+/** `n`, with -0 as 0. */
+function plain(n: number): number {
+  return n === 0 ? 0 : n;
+}
+
+function plainValues<T extends number | null>(map: Map<string, T>): Map<string, T> {
+  for (const [key, n] of map) if (n === 0) map.set(key, 0 as T);
+  return map;
 }
 
 /** What a movement changed the store's pieces by, over every place. */

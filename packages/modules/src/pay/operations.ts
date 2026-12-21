@@ -238,6 +238,16 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     permission: P.manage,
     read: P.read,
     entityType: PAY_EMPLOYEE_ENTITY,
+    audit: {
+      fields: [
+        { field: 'salary', after: 'salary', before: { previous: [PAY_OP.termsSet] } },
+        {
+          field: 'commissionPercent',
+          after: 'commissionPercent',
+          before: { previous: [PAY_OP.termsSet] },
+        },
+      ],
+    },
   },
   [PAY_OP.storeCommissionSet]: {
     schemaVersion: 1,

@@ -1,13 +1,19 @@
 // Every registered op type states who may write it (the server checks it on push). A type with no
 // permission is one nothing authorizes, so it must be one only the runtime or the server writes:
-// the sanctioned runtime emissions, and the server's own conflict record.
+// the sanctioned runtime emissions, the server's own conflict record, and what a customer does on
+// their order link (an order, agreeing to a quote), which the server writes for them.
 import { describe, expect, test } from 'vitest';
 
 import { isSanctionedRuntimeEmission, PLATFORM_OP, registerModules } from '@bolusi/core';
 
 import { ALL_MODULES } from '../src/index.js';
+import { SALES_OP } from '../src/sales/constants.js';
 
-const SERVER_WRITTEN = new Set<string>([PLATFORM_OP.conflictDetected]);
+const SERVER_WRITTEN = new Set<string>([
+  PLATFORM_OP.conflictDetected,
+  SALES_OP.quoteOrdered,
+  SALES_OP.quoteAgreed,
+]);
 
 describe('op type authorization declarations', () => {
   const registry = registerModules(ALL_MODULES);

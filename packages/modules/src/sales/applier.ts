@@ -3,6 +3,8 @@
 // history still names it. A customer's category and bon limit are history, one row per change keyed
 // by the op, and so is every sell price set, so a sale is judged at the prices of its own time.
 // Appliers stay total: the rules refuse what must not be recorded.
+import type { Insertable } from 'kysely';
+
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
 
 import { canonicalJson } from '../shared/canonical-json.js';
@@ -21,6 +23,7 @@ import {
   SALES_PAKET_ENTITY,
   SALES_OPENING_BON_ENTITY,
   SALES_QUOTE_ENTITY,
+  SALES_ORDER_LINK_ENTITY,
 } from './constants.js';
 import type {
   PriceCategoriesSetPayload,
@@ -37,9 +40,11 @@ import type {
   OpeningBonRecordedPayload,
   QuoteCancelledPayload,
   QuoteWrittenPayload,
+  QuoteOrderedPayload,
+  OrderLinkSetPayload,
 } from './operations.js';
 import { orderWordKey } from './order-words.js';
-import type { SalesDatabase } from './schema.js';
+import type { SalesDatabase, SalesQuotesTable } from './schema.js';
 
 type Applier = ProjectionApplier<SalesDatabase>;
 
@@ -907,24 +912,90 @@ export const salesQuoteLinesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
-/**
- * A quote written, or written again under its number: its lines are replaced whole. Who first wrote
- * it and when stay; what it holds and until when follow the latest writing.
- */
+export const salesOrderLinksTable: ProjectionTableManifest = {
+  columns: {
+    customer_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    code: 'text',
+    nonce: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['customer_id', 'store_id'],
+  entityType: SALES_ORDER_LINK_ENTITY,
+  entityIdColumn: 'customer_id',
+  projectionVersion: 1,
+};
+
+/** A quote written: its head and its lines in order. */
 export const quoteWrittenApplier: Applier = async (db, op) => {
   const payload = payloadOf<QuoteWrittenPayload>(op);
+  await putQuote(db, op, {
+    head: {
+      quoteNumber: payload.quoteNumber,
+      customerId: payload.customerId,
+      categoryId: payload.categoryId,
+      total: payload.total,
+      discount: payload.discount?.amount ?? 0,
+      discountReason: payload.discount?.reason ?? null,
+      paketsJson: canonicalJson(payload.pakets),
+      validUntil: payload.validUntil,
+      note: payload.note,
+      origin: 'store',
+      delivery: null,
+    },
+    lines: payload.lines,
+  });
+};
+
+/** A reseller's order from their link: a quote with nothing off, how they get it, and their note. */
+export const quoteOrderedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<QuoteOrderedPayload>(op);
+  await putQuote(db, op, {
+    head: {
+      quoteNumber: payload.quoteNumber,
+      customerId: payload.customerId,
+      categoryId: payload.categoryId,
+      total: payload.total,
+      discount: 0,
+      discountReason: null,
+      paketsJson: canonicalJson([]),
+      validUntil: payload.validUntil,
+      note: payload.note,
+      origin: 'link',
+      delivery: payload.delivery,
+    },
+    lines: payload.lines,
+  });
+};
+
+/** A quote's head and its lines in order, as its op wrote them. */
+async function putQuote(
+  db: Parameters<Applier>[0],
+  op: Parameters<Applier>[1],
+  quote: {
+    readonly head: Omit<
+      Insertable<SalesQuotesTable>,
+      | 'id'
+      | 'tenantId'
+      | 'storeId'
+      | 'writtenBy'
+      | 'writtenAt'
+      | 'agreedAt'
+      | 'cancelledBy'
+      | 'cancelledAt'
+      | 'cancelReason'
+    >;
+    readonly lines: readonly {
+      readonly itemId: string;
+      readonly name: string;
+      readonly qty: number;
+      readonly unitPrice: number;
+    }[];
+  },
+): Promise<void> {
   const storeId = storeOf(op);
-  const row = {
-    quoteNumber: payload.quoteNumber,
-    customerId: payload.customerId,
-    categoryId: payload.categoryId,
-    total: payload.total,
-    discount: payload.discount?.amount ?? 0,
-    discountReason: payload.discount?.reason ?? null,
-    paketsJson: canonicalJson(payload.pakets),
-    validUntil: payload.validUntil,
-    note: payload.note,
-  };
   const existing = await db
     .selectFrom('salesQuotes')
     .select('id')
@@ -938,9 +1009,7 @@ export const quoteWrittenApplier: Applier = async (db, op) => {
         id: op.entityId,
         tenantId: op.tenantId,
         storeId,
-        ...row,
-        origin: 'store',
-        delivery: null,
+        ...quote.head,
         writtenBy: op.userId,
         writtenAt: op.timestamp,
         agreedAt: null,
@@ -950,9 +1019,10 @@ export const quoteWrittenApplier: Applier = async (db, op) => {
       })
       .execute();
   } else {
+    // Applied again: what later ops recorded on it (agreed, withdrawn) stays.
     await db
       .updateTable('salesQuotes')
-      .set(row)
+      .set(quote.head)
       .where('id', '=', op.entityId)
       .where('tenantId', '=', op.tenantId)
       .execute();
@@ -965,7 +1035,7 @@ export const quoteWrittenApplier: Applier = async (db, op) => {
   await db
     .insertInto('salesQuoteLines')
     .values(
-      payload.lines.map((line, position) => ({
+      quote.lines.map((line, position) => ({
         quoteId: op.entityId,
         tenantId: op.tenantId,
         storeId,
@@ -976,6 +1046,40 @@ export const quoteWrittenApplier: Applier = async (db, op) => {
         unitPrice: line.unitPrice,
       })),
     )
+    .execute();
+}
+
+/** "Setuju" from the buyer's link. */
+export const quoteAgreedApplier: Applier = async (db, op) => {
+  await db
+    .updateTable('salesQuotes')
+    .set({ agreedAt: op.timestamp })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+/** "Link pesanan" made, replaced or turned off: the customer's one link in this store. */
+export const orderLinkSetApplier: Applier = async (db, op) => {
+  const { nonce, code } = payloadOf<OrderLinkSetPayload>(op);
+  const storeId = storeOf(op);
+  await db
+    .deleteFrom('salesOrderLinks')
+    .where('customerId', '=', op.entityId)
+    .where('storeId', '=', storeId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+  await db
+    .insertInto('salesOrderLinks')
+    .values({
+      customerId: op.entityId,
+      tenantId: op.tenantId,
+      storeId,
+      code,
+      nonce,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
     .execute();
 };
 

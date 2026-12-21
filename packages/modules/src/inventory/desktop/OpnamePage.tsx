@@ -285,7 +285,7 @@ function PastOpnames({
             onStart === null ? undefined : (
               <Button
                 label={ti('inventory.opname.list.start')}
-                variant="primary"
+                variant="secondary"
                 icon={Play}
                 onClick={onStart}
               />

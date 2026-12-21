@@ -1,10 +1,12 @@
 /**
- * TeamHome — Tim on the phone, opened from the account menu: Absensi, Gaji and Karyawan as one
- * place's sections, as the PC's sidebar shows them. Absensi and Gaji keep their own steps and publish
+ * TeamHome — Tim on the phone, opened from the account menu: Absensi, Gaji, Karyawan and Riwayat
+ * perubahan as one place's sections, as the PC's sidebar shows them. Absensi and Gaji keep their own steps and publish
  * their back to the shell while one is open; Karyawan lists the colleagues' pages (Karyawan, PIN
  * karyawan, Jabatan, Batas wewenang), each opening on its own and coming back here.
  */
 import { t } from '@bolusi/i18n';
+import { type AuditReader } from '@bolusi/modules/audit';
+import { AuditLogScreen } from '@bolusi/modules/audit/screens';
 import {
   AttendanceSurface,
   PayRuntimeProvider,
@@ -31,6 +33,8 @@ export interface TeamHomeProps {
   /** Absensi's and Gaji's runtime; null where the build has no pay. */
   readonly pay: PayRuntime | null;
   readonly staff: StaffPages;
+  /** Reads Riwayat perubahan live from the server; there only where the section shows. */
+  readonly audit?: AuditReader | undefined;
   readonly now: () => number;
   readonly syncChip: ReactNode;
   readonly onBack: () => void;
@@ -43,6 +47,7 @@ export function TeamHome({
   sections: shown,
   pay,
   staff,
+  audit,
   now,
   syncChip,
   onBack,
@@ -62,6 +67,11 @@ export function TeamHome({
     setAttendanceBack(() => back);
   }, []);
   const [payStep, setPayStep] = useState<PlaceStep | null>(null);
+  // Riwayat perubahan's filter step, closed by back.
+  const [auditFilterClose, setAuditFilterClose] = useState<(() => void) | null>(null);
+  const registerAuditFilter = useCallback((close: (() => void) | null) => {
+    setAuditFilterClose(() => close);
+  }, []);
   const payGuard = useRef<DiscardGuard | null>(null);
   const registerPayGuard = useCallback((guard: DiscardGuard | null) => {
     payGuard.current = guard;
@@ -97,14 +107,25 @@ export function TeamHome({
       });
       return () => onRegisterSurfaceNav?.(null);
     }
+    if (section === 'audit' && auditFilterClose !== null) {
+      onRegisterSurfaceNav?.({
+        handleBack: () => {
+          auditFilterClose();
+          return true;
+        },
+        requestLeave: (proceed) => proceed(),
+      });
+      return () => onRegisterSurfaceNav?.(null);
+    }
     onRegisterSurfaceNav?.(null);
     return undefined;
-  }, [onRegisterSurfaceNav, section, attendanceBack, payStep]);
+  }, [onRegisterSurfaceNav, section, attendanceBack, payStep, auditFilterClose]);
 
   const label: Readonly<Record<Section, string>> = {
     attendance: tpay('pay.attendance.title'),
     pay: tpay('pay.place.title'),
     staff: t('auth.staff.title'),
+    audit: t('auth.audit.title'),
   };
   const sections =
     shown.length > 1 ? (
@@ -166,6 +187,15 @@ export function TeamHome({
           staff={staff}
           syncChip={syncChip}
           onBack={onBack}
+        />
+      ) : null}
+      {section === 'audit' && audit !== undefined ? (
+        <AuditLogScreen
+          chrome={chrome}
+          place={placeAt('audit')}
+          read={audit}
+          now={now}
+          onFilterStep={registerAuditFilter}
         />
       ) : null}
     </>

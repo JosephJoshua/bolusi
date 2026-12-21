@@ -13,7 +13,7 @@ import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
-  orderOverStockNote,
+  orderNote,
   orderFillStatus,
   orderSaidText,
   useOrderItemSearch,
@@ -33,7 +33,7 @@ export function OrderFillDialog({
 }): React.JSX.Element {
   const [changing, setChanging] = useState<string | null>(null);
   const status = orderFillStatus(fill);
-  const overNote = orderOverStockNote(fill);
+  const note = orderNote(fill);
   const canRead =
     fill.text.trim() !== '' && fill.textStage !== 'reading' && fill.textStage !== 'read';
   // Until something is read, "Baca pesan" leads; a screenshot reads itself once picked.
@@ -51,12 +51,9 @@ export function OrderFillDialog({
             <span className="mr-auto text-small text-text-muted">
               {tsales('sales.order.start')}
             </span>
-          ) : overNote === null ? null : (
-            <span
-              className="mr-auto text-small text-warning"
-              data-testid={`${testId}.overStockNote`}
-            >
-              {overNote}
+          ) : note === null ? null : (
+            <span className="mr-auto text-small text-warning" data-testid={`${testId}.note`}>
+              {note}
             </span>
           )}
           <Button

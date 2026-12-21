@@ -114,3 +114,75 @@ test('the owner sees the web sign-in under Karyawan', async () => {
   await expect(ownerPage.getByTestId('desktop.staff.web')).toBeVisible();
   await shot(ownerPage, 'request-6-password');
 });
+
+test('the owner’s browser knows the Manajer’s PIN and name', async () => {
+  // The password dialog and the staff dialog from the step before close first.
+  await ownerPage.keyboard.press('Escape');
+  await expect(ownerPage.getByTestId('desktop.staff.web')).toHaveCount(0);
+  await ownerPage.keyboard.press('Escape');
+  await expect(ownerPage.getByRole('dialog')).toHaveCount(0);
+  await ownerPage.getByRole('button', { name: 'PIN karyawan', exact: true }).click();
+  // This browser holds only the owner's own PIN; the others' come from the bundle's list.
+  const row = ownerPage
+    .getByTestId('desktop.settings.staffPins.list')
+    .getByRole('listitem')
+    .filter({ hasText: manager.name });
+  await expect(row.getByRole('button', { name: 'Buat PIN baru' })).toBeVisible();
+  await expect(row).not.toContainText('Belum ada PIN');
+  await shot(ownerPage, 'request-8-pins');
+  // Gaji names the person whose pane is open, though only the owner signs in here.
+  const nav = ownerPage.getByRole('navigation', { name: 'Menu utama' });
+  await nav.getByRole('button', { name: 'Gaji', exact: true }).click();
+  await ownerPage.getByText(manager.name, { exact: true }).first().click();
+  await expect(
+    ownerPage.getByTestId('pay.desk.person').getByRole('heading', { level: 2 }).first(),
+  ).toHaveText(manager.name);
+  await expect(ownerPage.getByTestId('pay.desk.person.setTerms')).toBeVisible();
+  await shot(ownerPage, 'request-9-gaji');
+});
+
+test('the owner and the Manajer chat between their browsers', async () => {
+  const nav = (target: Page) => target.getByTestId('nav.chat');
+  await nav(ownerPage).click();
+  await ownerPage.getByTestId('desktop.chat.new').click();
+  await ownerPage
+    .getByTestId('desktop.chat.people.pick')
+    .getByText(manager.name, { exact: true })
+    .click();
+  const ownerRoom = ownerPage.getByTestId('desktop.chat.room');
+  const ownerField = ownerRoom.getByRole('textbox', { name: 'Pesan' });
+  await ownerField.fill('Tolong cek stok LCD A15 sore ini.');
+  await ownerField.press('Enter');
+  await expect(ownerRoom.getByText('Tolong cek stok LCD A15 sore ini.')).toBeVisible();
+  await shot(ownerPage, 'chat-1-owner');
+
+  await nav(rinaPage).click();
+  await rinaPage
+    .getByTestId('desktop.chat.list')
+    .getByText('Pemilik', { exact: true })
+    .first()
+    .click({ timeout: 15_000 });
+  const rinaRoom = rinaPage.getByTestId('desktop.chat.room');
+  await expect(rinaRoom.getByText('Tolong cek stok LCD A15 sore ini.')).toBeVisible({
+    timeout: 30_000,
+  });
+  const rinaField = rinaRoom.getByRole('textbox', { name: 'Pesan' });
+  await rinaField.fill('Siap, tinggal tiga.');
+  await rinaField.press('Enter');
+  await shot(rinaPage, 'chat-2-manajer');
+
+  await expect(ownerRoom.getByText('Siap, tinggal tiga.')).toBeVisible({ timeout: 30_000 });
+  await shot(ownerPage, 'chat-3-owner-reply');
+});
+
+test('the owner reads Riwayat perubahan in the browser, and the Manajer’s approval is there', async () => {
+  const nav = ownerPage.getByRole('navigation', { name: 'Menu utama' });
+  await nav.getByRole('button', { name: 'Tim' }).click();
+  await ownerPage.getByTestId('nav.audit').click();
+  const table = ownerPage.getByTestId('audit.desk.table');
+  await expect(table.getByRole('row').nth(1)).toBeVisible({ timeout: 30_000 });
+  await shot(ownerPage, 'audit-1-list');
+  await table.getByRole('row').nth(1).click();
+  await expect(ownerPage.getByTestId('audit.desk.pane')).toBeVisible();
+  await shot(ownerPage, 'audit-2-pane');
+});

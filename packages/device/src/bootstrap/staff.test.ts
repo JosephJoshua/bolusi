@@ -31,6 +31,7 @@ function port(): StaffAdminPort {
     unsyncedDevices: vi.fn(() => Promise.resolve([])),
     heldWork: vi.fn(() => Promise.resolve([])),
     decideHeldWork: vi.fn(() => Promise.resolve({ accepted: 0, declined: 0, refused: [] })),
+    auditLog: vi.fn(() => Promise.resolve({ entries: [], next: null, stores: [], people: [] })),
   };
 }
 

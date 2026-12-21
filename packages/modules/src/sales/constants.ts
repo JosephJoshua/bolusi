@@ -38,6 +38,8 @@ export const SALES_OPENING_BON_ENTITY = 'sales_opening_bon' as const;
  * Id = the quote id: the cart it was written from, so a discount approved for it stays with it.
  */
 export const SALES_QUOTE_ENTITY = 'sales_quote' as const;
+/** A customer's order link in one store. Id = the customer id. */
+export const SALES_ORDER_LINK_ENTITY = 'sales_order_link' as const;
 
 /** The document kind money records name a sale by (money/documents.ts). */
 export const SALES_DOCUMENT_KIND = 'sales.sale' as const;
@@ -57,6 +59,13 @@ export const DEFAULT_QUOTE_DAYS = 7;
 export const MAX_QUOTE_DAYS = 90;
 /** A quote's note to the buyer. */
 export const MAX_QUOTE_NOTE = 500;
+/** How long a reseller's order from their link holds its prices for the store to confirm. */
+export const LINK_ORDER_DAYS = 3;
+/** The path of a reseller's order page, under the site that serves it: `/p/K7M2Q9XA4BRS`. */
+export const ORDER_PATH_PREFIX = '/p/';
+/** How a reseller gets their order: they come for it ("Ambil") or the store sends it ("Kirim"). */
+export const ORDER_DELIVERIES = ['pickup', 'delivery'] as const;
+export type OrderDelivery = (typeof ORDER_DELIVERIES)[number];
 /**
  * The kinds of store that sell over a counter: shops and a Gudang that sells to outside konter. A
  * pure warehouse has no counter, so a sale written there is refused.
@@ -86,6 +95,7 @@ export const SALES_TABLE = {
   openingBons: 'sales_opening_bons',
   quotes: 'sales_quotes',
   quoteLines: 'sales_quote_lines',
+  orderLinks: 'sales_order_links',
 } as const;
 
 /** What the server flags in Perlu dicek about sales (sync/sales-conflicts.ts). */
@@ -155,12 +165,21 @@ export const SALES_OP = {
   /** An owner cancels a bon from before Bolusi entered by mistake, while nothing is paid on it. */
   openingBonVoided: 'sales.opening_bon_voided',
   /**
-   * "Penawaran": goods priced for a named customer, the prices held until a date. Written again
-   * under the same number when it changes, while no sale came of it.
+   * "Penawaran": goods priced for a named customer, the prices held until a date. Written once: a
+   * change is the quote withdrawn and another written.
    */
   quoteWritten: 'sales.quote_issued',
   /** "Batalkan penawaran": a quote withdrawn; a sale made from it before then keeps its prices. */
   quoteCancelled: 'sales.quote_cancelled',
+  /**
+   * A reseller's order from their link, written by the server for them: their goods at their
+   * category's prices then, waiting in Pesanan for the store.
+   */
+  quoteOrdered: 'sales.quote_ordered',
+  /** "Setuju": the buyer agreed to a store's quote from their link. Written by the server. */
+  quoteAgreed: 'sales.quote_agreed',
+  /** "Link pesanan": a customer's order link made, replaced, or turned off. */
+  orderLinkSet: 'sales.order_link_set',
 } as const;
 
 export const SALES_PERMISSION = {

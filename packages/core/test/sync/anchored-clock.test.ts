@@ -74,4 +74,25 @@ describe('AnchoredClock', () => {
     clock.anchor(SERVER + 10 * 60_000 + 300);
     expect(clock.now()).toBe(SERVER + 10 * 60_000 + 300);
   });
+
+  test('a later pull a little behind never steps work back before what it followed', () => {
+    const { clock, pass } = clocks(0);
+    clock.anchor(SERVER);
+    pass(1_000);
+    const sold = clock.now();
+    // The next pull's note is 40 ms late by its travel: time holds rather than running back.
+    clock.anchor(SERVER + 1_000 - 40);
+    expect(clock.now()).toBe(sold);
+    pass(10);
+    expect(clock.now()).toBe(sold);
+    pass(31);
+    expect(clock.now()).toBe(sold + 1);
+  });
+
+  test('a clock found far ahead is still corrected back', () => {
+    const { clock } = clocks(HOUR);
+    expect(clock.now()).toBe(SERVER + HOUR);
+    clock.anchor(SERVER);
+    expect(clock.now()).toBe(SERVER);
+  });
 });

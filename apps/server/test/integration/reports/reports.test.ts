@@ -1003,6 +1003,30 @@ test('Stok holds each store at its moving average, counts what went missing, and
   expect(slow.rows.map((row) => [row.key, row.label, row.values])).toStrictEqual([
     [idle, 'Baterai iPhone 7', [10, 500_000, 122]],
   ]);
+  // A part restocked lately is not slow, as Barang and Tanya AI count it (slow-items.ts).
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(Date.UTC(2027, 0, 20)),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId: idle,
+      kind: 'received',
+      qty: 2,
+      place: 'stock',
+      fromPlace: null,
+      counted: null,
+      at: String(Date.UTC(2027, 0, 20)),
+      userId: p.ownerUserId,
+    })
+    .execute();
+  const restocked = await report(p.ownerUserId, {
+    report: 'stock',
+    from: '2027-01-01',
+    to: '2027-01-31',
+    storeId: storeA,
+  });
+  expect(restocked.body.tables.find((table) => table.id === 'slowItems')!.rows).toStrictEqual([]);
 
   // A Manajer sees pieces, never what they are worth.
   const theirs = await report(manager, { report: 'stock', from: '2026-11-01', to: '2026-11-30' });

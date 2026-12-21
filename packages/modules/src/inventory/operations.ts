@@ -448,6 +448,7 @@ export function inventoryOperations(
       permission: INVENTORY_PERMISSION.count,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
+      audit: { fields: [{ field: 'stockCount', after: 'counted', before: { key: 'expected' } }] },
     },
     [INVENTORY_OP.itemTaken]: {
       schemaVersion: 1,
@@ -632,6 +633,11 @@ export function inventoryOperations(
       permission: INVENTORY_PERMISSION.manageItems,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MINIMUM_ENTITY,
+      audit: {
+        fields: [
+          { field: 'minimum', after: 'minimum', before: { previous: [INVENTORY_OP.minimumSet] } },
+        ],
+      },
     },
     ...REORDER_SETTING_OPERATIONS,
     ...TRANSFER_OPERATIONS,

@@ -4,14 +4,11 @@
 // (`inventory.read`); worth and losses need the buy prices (`inventory.read_cost`).
 import type { ReportTable } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import { INVENTORY_PERMISSION, slowItems, type SlowItem } from '@bolusi/modules/inventory';
 
 import { heldPartsAt, storeProfits, type HeldPart } from '../ai/profit.js';
 import { REPORT_TOP_ITEMS } from './sales.js';
 import { DAY_MS, byStore, tableOf, type ReportScope } from './tables.js';
-
-/** A part nobody took, sold or sent for this long is slow. */
-export const SLOW_DAYS = 90;
 
 interface Held {
   pieces: number;
@@ -35,6 +32,27 @@ function heldBy(parts: readonly HeldPart[], keyOf: (part: HeldPart) => string): 
           ? null
           : one.value + part.worth;
     out.set(key, one);
+  }
+  return out;
+}
+
+/** Each store's slow items at `at`, by store. */
+async function slowByStore(
+  db: TenantDb,
+  storeIds: readonly string[],
+  at: number,
+): Promise<ReadonlyMap<string, ReadonlyMap<string, SlowItem>>> {
+  const stores = await db
+    .selectFrom('stores')
+    .select(['id', 'tenantId'])
+    .where('id', 'in', [...storeIds])
+    .execute();
+  const out = new Map<string, ReadonlyMap<string, SlowItem>>();
+  for (const store of stores) {
+    out.set(
+      store.id,
+      await slowItems({ db: db as never, tenantId: store.tenantId, storeId: store.id }, at),
+    );
   }
   return out;
 }
@@ -137,18 +155,20 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
     );
   }
 
-  // Slow: still held, and nothing taken, sold or sent for SLOW_DAYS before the end of the days.
+  // Slow: each store's slow items at the end of the days, as Barang, Tanya AI and the evening
+  // summary count them (inventory/slow-items.ts).
   const end = at(scope.now);
-  const slow = heldNow.filter(
-    (part) => part.stock > 0 && part.quietSince < end - SLOW_DAYS * DAY_MS,
-  );
-  const slowItems = heldBy(slow, (part) => part.itemId);
-  // Across stores, the part is as quiet as its busiest store.
+  const slowHere = await slowByStore(db, readIds, end);
+  const slow = heldNow.filter((part) => slowHere.get(part.storeId)?.has(part.itemId) === true);
+  const slowParts = heldBy(slow, (part) => part.itemId);
+  // Across stores, the part is as quiet as its busiest store; one only ever counted is quiet since
+  // it first came.
   const quietSince = new Map<string, number>();
   for (const part of slow) {
-    quietSince.set(part.itemId, Math.max(quietSince.get(part.itemId) ?? 0, part.quietSince));
+    const since = slowHere.get(part.storeId)?.get(part.itemId)?.lastMovedAt ?? part.quietSince;
+    quietSince.set(part.itemId, Math.max(quietSince.get(part.itemId) ?? 0, since));
   }
-  const itemIds = [...slowItems.keys()];
+  const itemIds = [...slowParts.keys()];
   const names =
     itemIds.length === 0
       ? new Map<string, string>()
@@ -164,8 +184,8 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
   const ranked = itemIds
     .sort(
       (a, b) =>
-        (slowItems.get(b)!.value ?? 0) - (slowItems.get(a)!.value ?? 0) ||
-        slowItems.get(b)!.pieces - slowItems.get(a)!.pieces ||
+        (slowParts.get(b)!.value ?? 0) - (slowParts.get(a)!.value ?? 0) ||
+        slowParts.get(b)!.pieces - slowParts.get(a)!.pieces ||
         (names.get(a) ?? '').localeCompare(names.get(b) ?? ''),
     )
     .slice(0, REPORT_TOP_ITEMS);
@@ -182,7 +202,7 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
       columns: [
         {
           column: { id: 'pieces', unit: 'count', compares: false },
-          now: new Map(ranked.map((id) => [id, slowItems.get(id)!.pieces] as const)),
+          now: new Map(ranked.map((id) => [id, slowParts.get(id)!.pieces] as const)),
         },
         ...(readsCost
           ? [
@@ -190,7 +210,7 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
                 column: { id: 'stockValue' as const, unit: 'rupiah' as const, compares: false },
                 now: new Map(
                   ranked.map(
-                    (id) => [id, costOnly.has(id) ? null : slowItems.get(id)!.value] as const,
+                    (id) => [id, costOnly.has(id) ? null : slowParts.get(id)!.value] as const,
                   ),
                 ),
               },
