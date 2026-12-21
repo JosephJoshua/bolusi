@@ -9,6 +9,7 @@ import {
   Banner,
   Button,
   CaptureTile,
+  Chip,
   ChoiceList,
   ConfirmDialog,
   Dialog,
@@ -18,7 +19,7 @@ import {
   TextField,
   ChipGrid,
 } from '@bolusi/ui-web';
-import { Check, Printer, Signature } from 'lucide-react';
+import { Check, CircleCheck, Printer, Signature } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
@@ -52,6 +53,7 @@ import {
 } from '../flows.js';
 import { ta } from '../../approvals/i18n.js';
 import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
+import type { TechnicianChoice } from '../queue.js';
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import { useCorrectDetails } from '../correct-details.js';
@@ -73,6 +75,7 @@ import {
   PRICE_KIND_KEY,
   optionLabel,
   refundLabel,
+  technicianFacts,
 } from '../labels.js';
 import { useRepairRuntime, type RepairPrinting } from '../runtime.js';
 import { PartSearchList } from '../../inventory/desktop/UsedParts.js';
@@ -1109,7 +1112,7 @@ export function CorrectDetailsDialog({
 
 // ── assign ──────────────────────────────────────────────────────────────────────────────────
 
-type TechnicianLoad = { readonly id: string; readonly name: string; readonly load: number };
+type TechnicianLoad = TechnicianChoice;
 
 /** Each technician with how many repairs they hold; a press gives them the servisan. */
 function TechnicianList({
@@ -1146,9 +1149,19 @@ function TechnicianList({
                   >
                     <Avatar userId={tech.id} name={tech.name} size={40} />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-body font-semibold text-text">{tech.name}</span>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-body font-semibold text-text">{tech.name}</span>
+                        {/* The one the counter is shown first; nothing is given out by itself. */}
+                        {tech.suggested ? (
+                          <Chip
+                            icon={CircleCheck}
+                            tone="success"
+                            label={tn('repair.assign.suggested')}
+                          />
+                        ) : null}
+                      </span>
                       <span className="block text-small text-text-muted">
-                        {tn('repair.assign.load', { count: tech.load })}
+                        {technicianFacts(tech)}
                       </span>
                     </span>
                     {current ? <Check size={20} className="text-success" aria-hidden /> : null}
@@ -1167,11 +1180,19 @@ export function AssignDialog({
   ticketId,
   stale,
   currentTechnicianId,
+  repairTypes,
+  now,
   onDone,
   onClose,
-}: StepDialogProps & { readonly currentTechnicianId: string | null }): React.JSX.Element {
+}: StepDialogProps & {
+  readonly currentTechnicianId: string | null;
+  /** The servisan's repair types, by id: who takes them is shown first. */
+  readonly repairTypes: readonly string[];
+  /** The screen's clock: who is at work today. */
+  readonly now: number;
+}): React.JSX.Element {
   const { runner, technicians, retry, assign } = useAssignTechnician(
-    { ticketId, currentTechnicianId },
+    { ticketId, currentTechnicianId, repairTypes, now },
     onDone,
   );
 
@@ -1199,14 +1220,17 @@ export function AssignDialog({
 /** The servisan ticked on the board, all to one technician. */
 export function AssignManyDialog({
   tickets,
+  now,
   onDone,
   onClose,
 }: {
   readonly tickets: readonly BulkRow[];
+  /** The screen's clock: who is at work today. */
+  readonly now: number;
   readonly onDone: (outcome: BulkOutcome) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const { bulk, technicians, retry, assign } = useAssignMany(tickets, onDone);
+  const { bulk, technicians, retry, assign } = useAssignMany(tickets, now, onDone);
   return (
     <Dialog
       open

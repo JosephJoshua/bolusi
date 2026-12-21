@@ -21,11 +21,19 @@ import {
 } from './constants.js';
 
 import { tn, type RepairKey } from './i18n.js';
-import type { DownPaymentGap, IntakeStep, StaleStep, TicketAction, TicketStatus } from './flows.js';
+import {
+  DAY_MS,
+  type DownPaymentGap,
+  type IntakeStep,
+  type StaleStep,
+  type TicketAction,
+  type TicketStatus,
+} from './flows.js';
 import type { SpecFactKey } from './device-specs.js';
 import type { ScreenLockKind } from './screen-lock.js';
 import type { TicketRefund } from './queries.js';
 import type { ReminderDraftProblem, ReminderStep, ReminderSummary } from './reminders.js';
+import type { TechnicianChoice, TechnicianWork } from './queue.js';
 import {
   READY_UNKNOWN,
   gradeChoices,
@@ -475,7 +483,9 @@ export function historyEntry(event: TicketEventRow): {
     title:
       event.kind === REPAIR_OP.quoteChanged && event.detail['waitsForCustomer'] === true
         ? tn('repair.price.waitingEvent')
-        : translateOpType(event.kind),
+        : event.kind === REPAIR_OP.customerWaitingSet
+          ? tn(event.detail['waiting'] === true ? 'repair.history.waiting' : 'repair.history.left')
+          : translateOpType(event.kind),
     // A price the customer agreed to or declined on their status page is theirs, not the server's.
     meta: [
       paperDateTime(event.at),
@@ -590,4 +600,40 @@ export function reminderStepLine(step: ReminderStep): string {
     tn('repair.board.remindWaited', { days: step.waited }),
     reminderNthLine(step),
   ]);
+}
+
+/**
+ * What the assign picker says under a technician: what they hold, and why they are not first
+ * (another repair is theirs, or they have not clocked in today).
+ */
+/**
+ * One technician's line in "Per teknisi": "3 servisan aktif · 1 terlambat · 1 ditunggu · paling lama
+ * 4 hari", or "Tidak ada servisan".
+ */
+export function technicianWorkFacts(
+  work: Pick<TechnicianWork, 'open' | 'late' | 'waiting' | 'oldestSince'>,
+  now: number,
+): string {
+  if (work.open === 0) return tn('repair.team.free');
+  const days = work.oldestSince === null ? 0 : Math.floor((now - work.oldestSince) / DAY_MS);
+  return [
+    tn('repair.assign.load', { count: work.open }),
+    work.late === 0 ? null : tn('repair.team.late', { count: work.late }),
+    work.waiting === 0 ? null : tn('repair.team.waiting', { count: work.waiting }),
+    days === 0 ? null : tn('repair.team.oldest', { days }),
+  ]
+    .filter((part) => part !== null)
+    .join(' · ');
+}
+
+export function technicianFacts(
+  choice: Pick<TechnicianChoice, 'load' | 'skilled' | 'present'>,
+): string {
+  return [
+    tn('repair.assign.load', { count: choice.load }),
+    choice.skilled ? null : tn('repair.assign.notSkilled'),
+    choice.present === false ? tn('repair.assign.away') : null,
+  ]
+    .filter((part) => part !== null)
+    .join(' · ');
 }

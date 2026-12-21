@@ -44,6 +44,8 @@
     "storeLateDaysChanged": "Late-work limit changed",
     "deviceLost": "Phone lost",
     "ticketReopened": "Servisan reopened",
+    "storeSkillsChanged": "Technician skills changed",
+    "customerWaitingSet": "Customer waiting changed",
     "warrantyReminded": "Told the warranty ends",
     "checkInAsked": "Asked how the phone is"
   },
@@ -85,7 +87,10 @@
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
-    "load": "{count} active repairs"
+    "load": "{count}\u00a0active repairs",
+    "suggested": "Suggested",
+    "notSkilled": "Not their repair",
+    "away": "Not clocked in"
   },
   "board": {
     "emptyHint": "Repairs you take in or work on appear here.",
@@ -139,7 +144,8 @@
     "readyDaysAgo": "{days} days ago",
     "remindNth1": "First reminder",
     "remindNth2": "Second reminder",
-    "remindNth3": "Third reminder"
+    "remindNth3": "Third reminder",
+    "waiting": "Waited on in store"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -286,7 +292,11 @@
       "photos": "Photos",
       "price": "Price and ready date",
       "review": "Check and save"
-    }
+    },
+    "waiting": "Customer waits in the store",
+    "waitingHint": "Worked on first",
+    "technicianLater": "Choose later",
+    "suggested": "Suggested: {name} · {facts}"
   },
   "peripheral": {
     "box": "Box",
@@ -425,7 +435,12 @@
     "title": "Repair",
     "unassigned": "Not assigned",
     "reminded": "Reminded {count}x, last on {date} by {name}",
-    "remindedNoName": "Reminded {count}x, last on {date}"
+    "remindedNoName": "Reminded {count}x, last on {date}",
+    "customer": "Customer",
+    "waits": "Waits in the store",
+    "comesBack": "Comes back later",
+    "markWaits": "Mark the customer as waiting",
+    "markLeft": "Mark the customer as coming back later"
   },
   "work": {
     "afterHint": "At least one, once the phone is fixed.",
@@ -456,7 +471,9 @@
     "cancelFeeChanged": "Cancellation bill changed.",
     "waitForParts": "Marked as waiting for parts.",
     "assigned": "Technician assigned.",
-    "partGradesChecked": "Marked as checked."
+    "partGradesChecked": "Marked as checked.",
+    "waiting": "Customer waits in the store",
+    "notWaiting": "Customer comes back later"
   },
   "passcode": {
     "show": "Show",
@@ -1147,7 +1164,9 @@
     "noFee": "Cancellation bill: no charge",
     "settlement": "Settled: {text}",
     "reopenedTo": "Back to: {status}",
-    "byCustomer": "Customer, on the status page"
+    "byCustomer": "Customer, on the status page",
+    "waiting": "Customer waits in the store",
+    "left": "Customer no longer waits"
   },
   "cancelFee": {
     "title": "Cancellation bill",
@@ -1752,6 +1771,33 @@
     "newCustomers": "{count} new customers",
     "noCash": "No money goes into or out of the drawer.",
     "savedAs": "Entered for {name}, who has this number in Bolusi."
+  },
+  "queue": {
+    "taken": "{number} is now yours",
+    "takeNext": "Take the next repair"
+  },
+  "skills": {
+    "all": "Every repair",
+    "none": "No repair picked",
+    "title": "Technician skills",
+    "summary": "Which repairs each technician does",
+    "help": "When a phone comes in, Bolusi suggests a technician who does that repair. Technicians may still take any other job. Every repair also covers repair types added later.",
+    "save": "Save",
+    "saved": "Technician skills saved.",
+    "pickOne": "Pick at least one repair for {name}.",
+    "noTechnicians": "This store has no technicians yet.",
+    "noTypes": "No repair types yet. Add them in Repair choices.",
+    "types": "Repairs they do"
+  },
+  "team": {
+    "title": "By technician",
+    "late": "{count} late",
+    "waiting": "{count} waited on",
+    "oldest": "oldest {days}\u00a0days",
+    "free": "No repairs in hand",
+    "unassigned": "No technician yet",
+    "empty": "This store has no technicians yet.",
+    "showList": "Show in the list"
   },
   "followUp": {
     "title": "To contact",

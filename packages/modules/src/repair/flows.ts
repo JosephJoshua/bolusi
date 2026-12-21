@@ -55,7 +55,7 @@ import {
   type IntakeOptionLists,
 } from './intake-options.js';
 import { belowList } from './listed-quote.js';
-import { stepAllowed } from './machine.js';
+import { standingOf, stepAllowed } from './machine.js';
 import { SCREEN_LOCK_KINDS, decodeScreenLock, encodeScreenLock } from './screen-lock.js';
 import type {
   ListTicketsInput,
@@ -215,7 +215,7 @@ export function assignsInBulk(can: RepairAbilities, view: BoardView, searching: 
 
 /**
  * The cancelled view lists the latest cancel first, phones not collected the longest waiting
- * first; every queue lists the newest ticket first.
+ * first, the work queues in the order work is done; every other list the newest ticket first.
  */
 export function boardSort(view: BoardView): ListTicketsInput['sort'] {
   if (view === 'cancelled') return 'cancelledAt.desc';
@@ -224,11 +224,14 @@ export function boardSort(view: BoardView): ListTicketsInput['sort'] {
   if (view === 'late') return 'createdAt.asc';
   // In the order they sit on the shelves.
   if (view === 'inStore' || view === 'missing') return 'number.asc';
+  // A technician's work and the work nobody took yet, in the order it should be done (queue.ts).
+  if (view === 'mine' || view === 'unassigned') return 'queue.asc';
   return 'createdAt.desc';
 }
 
 const IN_PROGRESS = IN_PROGRESS_OUTCOMES;
-const DAY_MS = 86_400_000;
+/** One day, for counting whole days since a time. */
+export const DAY_MS = 86_400_000;
 /** How often an open screen re-reads which phones are not collected, as days pass with no change. */
 export const UNCOLLECTED_REFRESH_MS = 3_600_000;
 
@@ -317,6 +320,28 @@ export function lateDays(
   if (!(LATE_OUTCOMES as readonly RepairOutcome[]).includes(ticket.outcome)) return null;
   if (ticket.createdAt >= lateBefore(days, now)) return null;
   return Math.floor((now - ticket.createdAt) / DAY_MS);
+}
+
+/**
+ * Whether a row says the customer waits in the store: only while the phone is still being worked on,
+ * since a finished one is simply handed over.
+ */
+export function customerWaits(
+  ticket: Pick<TicketSummaryRow, 'waiting' | 'outcome' | 'location'>,
+): boolean {
+  return ticket.waiting && stepAllowed('waiting', standingOf(ticket));
+}
+
+/**
+ * What a servisan's page says about the customer waiting: while the phone is being worked on, the
+ * counter sees and changes it; others see it only when the customer waits. Null when not shown.
+ */
+export function waitingFact(
+  ticket: Pick<TicketSummaryRow, 'waiting' | 'outcome' | 'location'>,
+  canChange: boolean,
+): { readonly waiting: boolean; readonly canChange: boolean } | null {
+  if (!stepAllowed('waiting', standingOf(ticket)) || (!ticket.waiting && !canChange)) return null;
+  return { waiting: ticket.waiting, canChange };
 }
 
 /** What a servisan row warns about time: work gone late, or a finished phone nobody collected. */
@@ -484,6 +509,8 @@ export interface RepairAbilities {
   readonly release: boolean;
   /** Take a cancel back (Buka lagi): an owner, who cancels without a limit. */
   readonly reopenCancelled: boolean;
+  /** Choose which repairs each technician takes (owners and Manajer). */
+  readonly setSkills: boolean;
 }
 
 /**
@@ -513,6 +540,7 @@ export function repairAbilities(
     warrantyException: hasPermission(P.warrantyException),
     release: hasPermission(P.releaseDevice),
     reopenCancelled: hasPermission(P.cancel) && limitOf(P.cancel) === null,
+    setSkills: hasPermission(P.setSkills),
   };
 }
 
@@ -528,6 +556,7 @@ export function repairSettingsAccess(
   readonly cancelFees: boolean;
   readonly uncollected: boolean;
   readonly printSettings: boolean;
+  readonly skills: boolean;
 } {
   return {
     intakeOptions:
@@ -535,6 +564,7 @@ export function repairSettingsAccess(
     cancelFees: places.servisan && abilities.setCancelFees,
     uncollected: places.servisan && abilities.setUncollectedDays,
     printSettings: places.servisan && abilities.setPrintSettings,
+    skills: places.servisan && abilities.setSkills,
   };
 }
 
@@ -1621,6 +1651,10 @@ const zIntakeDraft = z.strictObject({
    * it; the servisan is recorded under whoever saves it (Joseph, 2026-10-31).
    */
   startedBy: z.strictObject({ userId: z.string(), name: z.string() }).nullable().default(null),
+  /** The customer waits in the store for the phone; a draft saved before the queue had none. */
+  waiting: z.boolean().default(false),
+  /** The technician the counter gives the work to; null leaves it to be taken. */
+  technicianId: z.string().nullable().default(null),
 });
 
 export type IntakeDraft = z.infer<typeof zIntakeDraft>;
@@ -1713,6 +1747,8 @@ export function emptyIntakeDraft(): IntakeDraft {
     ready: '',
     claimOf: null,
     startedBy: null,
+    waiting: false,
+    technicianId: null,
   };
 }
 
@@ -2105,5 +2141,7 @@ export function toOpenTicketInput(
     downPayment,
     downPaymentAccount: method.account,
     downPaymentReference: method.reference,
+    waiting: draft.waiting,
+    technicianId: draft.technicianId,
   };
 }

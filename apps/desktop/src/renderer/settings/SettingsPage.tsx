@@ -23,6 +23,7 @@ import {
   repairAbilities,
   repairSettingsAccess,
   salesRuntimeOf,
+  SkillsSettings,
   SlipSettings,
   UncollectedSettings,
   tn,
@@ -92,6 +93,7 @@ type SettingsPageKey =
   | 'stores'
   | 'fees'
   | 'uncollected'
+  | 'skills'
   | 'slip'
   | 'paymentMethods'
   | 'moneyCategories'
@@ -218,6 +220,9 @@ export function SettingsPage({
             : []),
           ...(repair.uncollected
             ? [{ value: 'uncollected' as const, label: tn('repair.uncollected.title') }]
+            : []),
+          ...(repair.skills
+            ? [{ value: 'skills' as const, label: tn('repair.skills.title') }]
             : []),
           ...(repair.printSettings
             ? [{ value: 'slip' as const, label: tn('repair.printSettings.title') }]
@@ -470,6 +475,8 @@ function Page({
       return <CancelFeesSettings onDirtyChange={onDirtyChange} />;
     case 'uncollected':
       return <UncollectedSettings onDirtyChange={onDirtyChange} />;
+    case 'skills':
+      return <SkillsSettings onDirtyChange={onDirtyChange} />;
     case 'slip':
       return <SlipSettings onDirtyChange={onDirtyChange} />;
     case 'paymentMethods':
