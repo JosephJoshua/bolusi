@@ -68,3 +68,10 @@ export function containsUnstorableText(value: unknown): boolean {
   }
   return false;
 }
+
+/** `text` without what Postgres cannot store (`containsUnstorableText`); the rest stays as it was. */
+export function storableText(text: string): string {
+  if (!isUnstorableString(text)) return text;
+  // By code point: a surrogate without its pair is one of its own.
+  return [...text].filter((point) => !isUnstorableString(point)).join('');
+}

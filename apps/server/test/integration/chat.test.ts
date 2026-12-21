@@ -24,6 +24,7 @@ import {
   type ChatSyncResponse,
 } from '@bolusi/schemas';
 
+import { syncChat } from '../../src/chat/service.js';
 import { FakePushPort } from '../../src/push/port.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import {
@@ -325,6 +326,13 @@ test('an edit keeps the earlier text, only its author edits, and only for a whil
   const later = { ...budi, headers: await asPerson(h, budi.token, budi.userId) };
   const late = await sync(later, [{ type: 'message.edit', messageId, body: 'Harga 999' }]);
   expect(statuses(late)).toEqual(['editWindowClosed']);
+
+  // Rewritten in time on a phone with no connection, it stands when it arrives.
+  const writtenAt = h.clock.now() - CHAT_EDIT_WINDOW_MS;
+  const waited = await sync(later, [
+    { type: 'message.edit', messageId, body: 'Harga 300', writtenAt },
+  ]);
+  expect(statuses(waited)).toEqual(['ok']);
 });
 
 test('a deleted message leaves its mark and its text stays on the server', async () => {
@@ -1630,4 +1638,141 @@ test('a search finds every message the person may read: with a slip, by what it 
     body: JSON.stringify({ text: '  ' }),
   });
   expect(empty.status).toBe(422);
+});
+
+/** An owner's own changes to their staff, from a browser session. */
+async function staffChange(
+  p: Awaited<ReturnType<typeof setup>>['p'],
+  path: string,
+  body?: Record<string, unknown>,
+): Promise<void> {
+  const token = await seedControlSession(h, { tenantId: p.tenantId, userId: p.ownerUserId });
+  const res = await h.app.request(`http://srv.test/v1/users/${path}`, {
+    method: body === undefined ? 'POST' : 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  expect(res.status).toBe(200);
+}
+
+test('someone moved to a store gets its chat with nothing unread, and its people hear who came', async () => {
+  const { p, storeA, storeB, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  await sync(budi, [send(room, 'satu')]);
+  await sync(ani, [send(room, 'dua')]);
+  await sync(budi, [{ type: 'read', conversationId: room, throughSeq: 1_000 }]);
+  const theirs = await sync(citra);
+  const colleague = await sync(budi);
+
+  await staffChange(p, citra.userId, { storeIds: [storeA, storeB] });
+
+  // The device that already holds a cursor is sent the store's chat it may newly read.
+  const moved = await sync(citra, [], { cursor: theirs.cursor });
+  const mine = moved.conversations.find((one) => one.id === room);
+  expect(mine).toMatchObject({ unread: 0 });
+  // What was read by everyone stays read: someone new holds back nobody's ticks.
+  const seen = mine?.members.find((member) => member.userId === citra.userId)?.readSeq ?? 0;
+  expect(seen).toBe(mine?.lastSeq);
+  const told = await sync(budi, [], { cursor: colleague.cursor });
+  expect(told.conversations.find((one) => one.id === room)?.members.map((m) => m.userId)).toContain(
+    citra.userId,
+  );
+
+  // The next message is new to them, and tells them on their phone.
+  await sync(budi, [send(room, 'tiga')]);
+  const after = await sync(citra, [], { cursor: moved.cursor });
+  expect(after.conversations.find((one) => one.id === room)?.unread).toBe(1);
+});
+
+test('someone added to a group starts there from now', async () => {
+  const { budi, ani, citra } = await setup();
+  const group = id();
+  await sync(budi, [
+    { type: 'group.create', conversationId: group, title: 'Kunci', memberIds: [ani.userId] },
+    send(group, 'satu'),
+    { type: 'members.add', conversationId: group, userIds: [citra.userId] },
+  ]);
+  const first = await sync(citra);
+  expect(first.conversations.find((one) => one.id === group)?.unread).toBe(0);
+  await sync(budi, [send(group, 'dua')]);
+  const next = await sync(citra, [], { cursor: first.cursor });
+  expect(next.conversations.find((one) => one.id === group)?.unread).toBe(1);
+});
+
+test('a deactivated admin hands the group on, and leaves its list of people', async () => {
+  const { p, budi, ani, citra } = await setup();
+  const group = id();
+  await sync(budi, [
+    {
+      type: 'group.create',
+      conversationId: group,
+      title: 'Kunci',
+      memberIds: [ani.userId, citra.userId],
+    },
+  ]);
+  const held = await sync(ani);
+  await staffChange(p, `${budi.userId}/deactivate`);
+  const told = (await sync(ani, [], { cursor: held.cursor })).conversations.find(
+    (one) => one.id === group,
+  );
+  expect(told?.members.map((member) => member.userId).sort()).toEqual(
+    [ani.userId, citra.userId].sort(),
+  );
+  expect(told?.members.filter((member) => member.admin)).toHaveLength(1);
+});
+
+test('a change that commits while a call is being answered comes with the next call', async () => {
+  const { p, storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  await sync(budi, [send(room, 'satu')]);
+  const held = await sync(ani);
+  const actor = { tenantId: p.tenantId, userId: ani.userId, deviceId: null };
+  const request = { cursor: held.cursor, changes: [], want: [] };
+
+  // Budi's message commits just before Ani's call reads how far the chat has come.
+  const answer = await h.idb.forTenant(p.tenantId, (db) => {
+    const between = new Proxy(db, {
+      get(target, key) {
+        const value: unknown = Reflect.get(target, key, target);
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => {
+          if (key !== 'selectFrom' || args[0] !== 'chatFeeds') {
+            return Reflect.apply(value, target, args) as unknown;
+          }
+          const head = target
+            .selectFrom('chatFeeds')
+            .select('seq')
+            .where('tenantId', '=', p.tenantId);
+          const late = {
+            select: () => late,
+            where: () => late,
+            executeTakeFirst: async () => {
+              await sync(budi, [send(room, 'dua')]);
+              return head.executeTakeFirst();
+            },
+          };
+          return late;
+        };
+      },
+    });
+    return syncChat(between, actor, request, h.clock.now());
+  });
+  const next = await sync(ani, [], { cursor: answer.cursor });
+  const unread = [...answer.conversations, ...next.conversations]
+    .filter((one) => one.id === room)
+    .map((one) => one.unread);
+  expect(unread.at(-1)).toBe(2);
+});
+
+test('text the database cannot hold refuses its own change, never the ones after it', async () => {
+  const { storeA, budi } = await setup();
+  const room = storeConversationId(storeA);
+  const group = id();
+  const res = await sync(budi, [
+    send(room, 'a\u0000b'),
+    { type: 'group.create', conversationId: group, title: 'Kunci', memberIds: [] },
+    { type: 'group.rename', conversationId: group, title: 'Kunci \ud83d' },
+    send(room, 'sesudahnya'),
+  ]);
+  expect(statuses(res)).toEqual(['notAllowed', 'ok', 'notAllowed', 'ok']);
 });

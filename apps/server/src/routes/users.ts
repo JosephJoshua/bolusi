@@ -19,6 +19,7 @@ import {
 } from '../auth/approval-pins.js';
 import { endPersonSessionsOf, usableOnDevice } from '../auth/person-sessions.js';
 import { requireDevice } from '../auth/principal.js';
+import { chatStaffChanged } from '../chat/service.js';
 import { verifyPassword } from '../crypto/index.js';
 import {
   countActiveTenantAdmins,
@@ -329,6 +330,13 @@ export function createUsersRouter(deps: ServerDeps) {
                 .values({ userId: newUserId, storeId, tenantId })
                 .execute();
             }
+            await chatStaffChanged(db, {
+              tenantId,
+              userId: newUserId,
+              joined: body.storeIds,
+              alsoAt: [],
+              account: false,
+            });
             await writeRoleGrants(db, tenantId, newUserId, roles, body.storeIds);
             if (body.pinVerifier !== null) {
               await writeVerifier(db, tenantId, newUserId, body.pinVerifier);
@@ -433,6 +441,13 @@ export function createUsersRouter(deps: ServerDeps) {
                   .values({ userId: targetUserId, storeId, tenantId })
                   .execute();
               }
+              await chatStaffChanged(db, {
+                tenantId,
+                userId: targetUserId,
+                joined: body.storeIds.filter((s) => !currentStores.includes(s)),
+                alsoAt: currentStores.filter((s) => !body.storeIds?.includes(s)),
+                account: false,
+              });
               if (roles === null) {
                 await moveStoreGrants(db, tenantId, targetUserId, currentStores, body.storeIds);
               }
@@ -555,6 +570,13 @@ export function createUsersRouter(deps: ServerDeps) {
               .set({ status: 'deactivated' })
               .where('id', '=', targetUserId)
               .execute();
+            await chatStaffChanged(db, {
+              tenantId,
+              userId: targetUserId,
+              joined: [],
+              alsoAt: await targetStoreIds(db, targetUserId),
+              account: true,
+            });
             await appendAudit(db, tenantId, {
               actorUserId: acting.userId,
               action: 'user.deactivated',
@@ -690,6 +712,13 @@ export function createUsersRouter(deps: ServerDeps) {
               .set({ status: 'active' })
               .where('id', '=', targetUserId)
               .execute();
+            await chatStaffChanged(db, {
+              tenantId,
+              userId: targetUserId,
+              joined: [],
+              alsoAt: await targetStoreIds(db, targetUserId),
+              account: true,
+            });
             await appendAudit(db, tenantId, {
               actorUserId: acting.userId,
               action: 'user.reactivated',

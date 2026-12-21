@@ -15,6 +15,7 @@ import {
   chatMessageStep,
   chatTaskStage,
   chatTaskStep,
+  containsUnstorableText,
   CHAT_TASK_DONE_KEPT_MS,
   CHAT_TASK_TEXT_MAX,
   type ChatTask,
@@ -267,11 +268,13 @@ async function presentIn(
   }
   let members = db
     .selectFrom('chatMembers')
-    .select('userId')
-    .where('conversationId', '=', conversation.id)
-    .where('leftAt', 'is', null);
-  if (among !== undefined) members = members.where('userId', 'in', among);
-  return (await members.orderBy('userId').execute()).map((row) => row.userId);
+    .innerJoin('users', 'users.id', 'chatMembers.userId')
+    .select('chatMembers.userId as userId')
+    .where('chatMembers.conversationId', '=', conversation.id)
+    .where('chatMembers.leftAt', 'is', null)
+    .where('users.status', '=', 'active');
+  if (among !== undefined) members = members.where('chatMembers.userId', 'in', among);
+  return (await members.orderBy('chatMembers.userId').execute()).map((row) => row.userId);
 }
 
 /**
@@ -524,6 +527,108 @@ async function joinMembers(
         .doUpdateSet({ leftAt: null, joinedAt: String(now), admin: false }),
     )
     .execute();
+  await startReading(db, actor.tenantId, conversationId, userIds);
+}
+
+/**
+ * Someone new to a conversation has nothing unread in it yet: what was written before they came
+ * is there to scroll to, counts as no new message and holds back nobody's read ticks.
+ */
+async function startReading(
+  db: TenantDb,
+  tenantId: string,
+  conversationId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  const conversation = await db
+    .selectFrom('chatConversations')
+    .select('lastSeq')
+    .where('id', '=', conversationId)
+    .executeTakeFirst();
+  if (conversation === undefined || conversation.lastSeq === '0') return;
+  await db
+    .insertInto('chatReads')
+    .values(
+      userIds.map((userId) => ({
+        conversationId,
+        userId,
+        tenantId,
+        readSeq: conversation.lastSeq,
+      })),
+    )
+    .onConflict((oc) =>
+      oc
+        .columns(['conversationId', 'userId'])
+        .doUpdateSet({ readSeq: sql`greatest(chat_reads.read_seq, excluded.read_seq)` }),
+    )
+    .execute();
+}
+
+/** The longest-standing of `members` runs the group when none of them does. */
+async function handOver(
+  db: TenantDb,
+  conversationId: string,
+  members: readonly { readonly userId: string; readonly admin: boolean }[],
+): Promise<boolean> {
+  const active = await activePeople(
+    db,
+    members.map((member) => member.userId),
+  );
+  const present = members.filter((member) => active.has(member.userId));
+  const heir = present[0];
+  if (heir === undefined || present.some((member) => member.admin)) return false;
+  await db
+    .updateTable('chatMembers')
+    .set({ admin: true })
+    .where('conversationId', '=', conversationId)
+    .where('userId', '=', heir.userId)
+    .execute();
+  return true;
+}
+
+/**
+ * Someone's stores or account changed (routes/users.ts): the conversations whose people that
+ * changes are told, so every device lists who is in them now and one that may newly read a
+ * store's conversation is sent it. A store they came to starts for them from now, and a group
+ * whose admin was deactivated passes to its longest-standing member.
+ */
+export async function chatStaffChanged(
+  db: TenantDb,
+  change: {
+    readonly tenantId: string;
+    readonly userId: string;
+    /** The stores they newly work at. */
+    readonly joined: readonly string[];
+    /** The other stores whose people this changes. */
+    readonly alsoAt: readonly string[];
+    /** Their account was opened or closed, which changes every conversation they are in. */
+    readonly account: boolean;
+  },
+): Promise<void> {
+  for (const storeId of change.joined) {
+    await startReading(db, change.tenantId, storeConversationId(storeId), [change.userId]);
+  }
+  const changed = [...change.joined, ...change.alsoAt].map(storeConversationId);
+  if (change.account) {
+    const groups = await db
+      .selectFrom('chatMembers as m')
+      .innerJoin('chatConversations as c', 'c.id', 'm.conversationId')
+      .select('c.id')
+      .where('m.userId', '=', change.userId)
+      .where('m.leftAt', 'is', null)
+      .where('c.kind', '=', 'group')
+      .execute();
+    for (const { id } of groups) {
+      await handOver(db, id, await membersOf(db, id));
+      changed.push(id);
+    }
+  }
+  if (changed.length === 0) return;
+  await db
+    .updateTable('chatConversations')
+    .set({ changeSeq: String(await nextSeq(db, change.tenantId)) })
+    .where('id', 'in', changed)
+    .execute();
 }
 
 /** A message a sync call newly added (not one it had already taken), or newly made a task. */
@@ -541,6 +646,8 @@ async function applyChange(
   change: ChatChange,
   onSent?: (sent: ChatSent) => void,
 ): Promise<void> {
+  // Refused on its own: failing the whole call would hold back all the device sends after it.
+  if (containsUnstorableText(change)) throw new Refused('notAllowed');
   switch (change.type) {
     case 'direct.open': {
       if (change.peerId === actor.userId) throw new Refused('notAllowed');
@@ -655,16 +762,7 @@ async function applyChange(
         .execute();
       // A group always has someone who can manage it: the longest-standing member takes over.
       const rest = members.filter((member) => member.userId !== change.userId);
-      const heir = rest[0];
-      if (heir !== undefined && !rest.some((member) => member.admin)) {
-        await db
-          .updateTable('chatMembers')
-          .set({ admin: true })
-          .where('conversationId', '=', conversation.id)
-          .where('userId', '=', heir.userId)
-          .execute();
-        await touch(db, actor, conversation.id);
-      }
+      if (await handOver(db, conversation.id, rest)) await touch(db, actor, conversation.id);
       return;
     }
     case 'message.send': {
@@ -780,7 +878,10 @@ async function applyChange(
       const refusal = chatMessageStep(stage, change.type === 'message.edit' ? 'edit' : 'delete', {
         mine,
         edited: message.editedAt !== null,
-        age: now - Number(message.receivedAt),
+        // Rewritten in time and sent once the phone had a connection again, it still stands.
+        age:
+          Math.min(now, (change.type === 'message.edit' ? change.writtenAt : undefined) ?? now) -
+          Number(message.receivedAt),
         voice: voice !== undefined,
       });
       if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
@@ -1622,13 +1723,17 @@ async function wireConversations(
   const ids = rows.map((row) => row.id);
   const storeIds = rows.flatMap((row) => (row.storeId === null ? [] : [row.storeId]));
   const [members, staff, reads, unread, mutes, named] = await Promise.all([
+    // A one-to-one chat keeps both its people, who name it; a group lists who can still read it.
     db
-      .selectFrom('chatMembers')
-      .select(['conversationId', 'userId', 'admin'])
-      .where('conversationId', 'in', ids)
-      .where('leftAt', 'is', null)
-      .orderBy('joinedAt')
-      .orderBy('userId')
+      .selectFrom('chatMembers as m')
+      .innerJoin('chatConversations as c', 'c.id', 'm.conversationId')
+      .innerJoin('users as u', 'u.id', 'm.userId')
+      .select(['m.conversationId', 'm.userId', 'm.admin'])
+      .where('m.conversationId', 'in', ids)
+      .where('m.leftAt', 'is', null)
+      .where((eb) => eb.or([eb('c.kind', '=', 'direct'), eb('u.status', '=', 'active')]))
+      .orderBy('m.joinedAt')
+      .orderBy('m.userId')
       .execute(),
     storeIds.length === 0
       ? []
@@ -1760,8 +1865,10 @@ export async function syncChat(
     }
   }
 
-  const visible = await visibleConversations(db, actor, now);
+  // The head first: what commits between these reads is then past the answered cursor, so the next
+  // call brings it. Read after, the cursor would step over a change these rows do not show.
   const head = await headSeq(db, actor.tenantId);
+  const visible = await visibleConversations(db, actor, now);
   const ids = [...visible.keys()];
   const wanted = request.want.filter((id) => visible.has(id));
 
