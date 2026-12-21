@@ -499,6 +499,8 @@ function ticket(spec: {
   grades?: Readonly<Record<string, string>>;
   /** What its handover gives back through each method. */
   refunds?: TicketDetailRow['refunds'];
+  /** The customer waits in the store for it. */
+  waiting?: boolean;
 }): TicketDetailRow {
   const createdAt = HARNESS_NOW - spec.hoursAgo * HOUR;
   return {
@@ -535,6 +537,7 @@ function ticket(spec: {
     missingSince: null,
     reminders: 0,
     remindedAt: null,
+    waiting: spec.waiting ?? false,
     // Every seeded ticket past "received" has had work started on it.
     workStarted: spec.outcome !== 'received' && (spec.extraPhotos ?? []).length > 0,
     devicePasscode: null,
@@ -718,6 +721,8 @@ function seedTickets(): TicketDetailRow[] {
         lines: [line('part', 'LCD A14 original', 650_000), line('labour', 'Pasang LCD', 100_000)],
         repairTypes: ['screen'],
         hoursAgo: 2,
+        // The customer waits in the store: first in the technicians' queue.
+        waiting: true,
       }),
       ticket({
         id: 't-2',
@@ -1256,6 +1261,12 @@ export function demoRepairRuntime(
   let cancelFees = { beforeWork: 0, afterWork: 50_000 };
   let uncollectedLimit = DEFAULT_UNCOLLECTED_DAYS;
   let lateLimit = DEFAULT_LATE_DAYS;
+  // Yosua does only the board-level work: "Keahlian teknisi" and the picker show it.
+  let skills: readonly { userId: string; repairTypes: readonly string[] }[] = [
+    { userId: 'u-yosua', repairTypes: ['noPower', 'waterDamage'] },
+  ];
+  // When each servisan's customer started waiting in the store, for the queue's order.
+  const waitingSince = new Map<string, number>();
   let lastCheck: PhoneCheckRow | null = null;
   let checks = 0;
   // A review link is set, so the demo shows the review ask too.
@@ -1487,6 +1498,16 @@ export function demoRepairRuntime(
     );
   };
   const compareBy = (sort: string) => {
+    // The work queue, as the device orders it (queries.ts `queueOrder`).
+    if (sort === 'queue.asc') {
+      const waited = (t: TicketDetailRow) =>
+        t.waiting ? (waitingSince.get(t.id) ?? t.createdAt) : Number.MAX_SAFE_INTEGER;
+      return (a: TicketDetailRow, b: TicketDetailRow): number =>
+        waited(a) - waited(b) ||
+        (a.estimatedReadyAt ?? Number.MAX_SAFE_INTEGER) -
+          (b.estimatedReadyAt ?? Number.MAX_SAFE_INTEGER) ||
+        a.createdAt - b.createdAt;
+    }
     const [key, direction] = sort.split('.');
     const value = (t: TicketDetailRow): number | string =>
       key === 'number'
@@ -1596,6 +1617,7 @@ export function demoRepairRuntime(
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
     lateDays: () => page([{ days: lateLimit }]),
+    technicianSkills: () => page(skills),
     ...prices.queries,
     // A year of the demo shop's servisan for whichever phone is at the counter.
     intakeHints: (input) =>
@@ -1792,6 +1814,16 @@ export function demoRepairRuntime(
         ],
       });
       tickets = [created, ...tickets];
+      if (input['waiting'] === true) {
+        waitingSince.set(id, HARNESS_NOW);
+        tickets = tickets.map((t) => (t.id === id ? { ...t, waiting: true } : t));
+      }
+      const technicianId = (input['technicianId'] ?? null) as string | null;
+      if (technicianId !== null) {
+        tickets = tickets.map((t) =>
+          t.id === id ? { ...t, technicianId, technicianName: NAMES.get(technicianId) ?? null } : t,
+        );
+      }
       // As the real intake: a DP comes into Kas through the method the counter picked.
       if (created.downPayment !== null) {
         ledger.recordPayment({
@@ -1987,6 +2019,21 @@ export function demoRepairRuntime(
       lateLimit = Number(input['days']);
       notify();
       return { days: lateLimit };
+    },
+    setTechnicianSkills: (input) => {
+      skills = input['technicians'] as typeof skills;
+      notify();
+      return { technicians: skills.length };
+    },
+    setCustomerWaiting: (input) => {
+      const ticketId = String(input['ticketId']);
+      const waiting = input['waiting'] === true;
+      demoStep('waiting', find(ticketId));
+      if (find(ticketId).waiting === waiting)
+        throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
+      if (waiting) waitingSince.set(ticketId, HARNESS_NOW);
+      else waitingSince.delete(ticketId);
+      return update(ticketId, 'repair.customer_waiting_set', { waiting }, { waiting });
     },
     setUncollectedDays: (input) => {
       uncollectedLimit = Number(input['days']);

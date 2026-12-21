@@ -1251,6 +1251,14 @@ export interface RepairStoreReminders {
   updatedBy: string;
 }
 
+export interface RepairStoreSkills {
+  skillsJson: string;
+  storeId: string | null;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface RepairStoreUncollected {
   days: number;
   storeId: string | null;
@@ -1321,6 +1329,14 @@ export interface RepairTickets {
   tenantId: string;
   ticketNumber: string;
   updatedAt: number;
+}
+
+export interface RepairTicketWaiting {
+  setBy: string;
+  since: number;
+  storeId: string;
+  tenantId: string;
+  ticketId: string | null;
 }
 
 export interface RolesDirectory {
@@ -1769,10 +1785,12 @@ export interface DB {
   repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
   repairStoreReminders: RepairStoreReminders;
+  repairStoreSkills: RepairStoreSkills;
   repairStoreUncollected: RepairStoreUncollected;
   repairTicketEvents: RepairTicketEvents;
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
+  repairTicketWaiting: RepairTicketWaiting;
   rolesDirectory: RolesDirectory;
   salesCashRounding: SalesCashRounding;
   salesCategoryBonLimits: SalesCategoryBonLimits;

@@ -85,6 +85,23 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
       });
   };
 
+  /** The customer waits in the store, or has left: said with Batalkan, which says it back. */
+  const setWaiting = (waiting: boolean): void => {
+    setDone(null);
+    void runner
+      .run(() => runtime.run('setCustomerWaiting', { ticketId, waiting }))
+      .then((result) => {
+        if (result === undefined) return;
+        say(
+          tn(waiting ? 'repair.done.waiting' : 'repair.done.notWaiting'),
+          async () => {
+            await runtime.run('setCustomerWaiting', { ticketId, waiting: !waiting });
+          },
+          [ticketId],
+        );
+      });
+  };
+
   return {
     runtime,
     can,
@@ -98,6 +115,7 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
     changed,
     runInPlace,
     markFound,
+    setWaiting,
   };
 }
 

@@ -56,7 +56,14 @@ describe('places', () => {
       cancelFees: false,
       uncollected: false,
       printSettings: false,
+      skills: false,
     });
+    expect(
+      repairSettingsAccess(
+        repairAbilities(holding(REPAIR_PERMISSION.setSkills).hasPermission),
+        placesAt('store'),
+      ).skills,
+    ).toBe(true);
   });
 
   test('a Gudang offers no servisan, its settings or, when pure, a drawer', () => {
@@ -69,6 +76,7 @@ describe('places', () => {
       cancelFees: false,
       uncollected: false,
       printSettings: false,
+      skills: false,
     });
   });
 });

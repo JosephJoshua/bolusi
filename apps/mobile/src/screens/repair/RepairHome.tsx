@@ -337,6 +337,7 @@ export function RepairHome({
       <AssignManyStep
         chrome={chrome}
         tickets={view.tickets}
+        now={now()}
         onDone={(outcome) => {
           // What the server refused stays ticked, said on the board, to look at or try again.
           ticked.set(new Set(outcome.refused.map((row) => row.id)));

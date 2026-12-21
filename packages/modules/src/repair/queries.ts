@@ -122,6 +122,8 @@ export interface TicketSummaryRow {
   readonly reminders: number;
   /** The latest of those; null when none. */
   readonly remindedAt: number | null;
+  /** The customer waits in the store for it (`Ditunggu di toko`): such work goes first in the queue. */
+  readonly waiting: boolean;
 }
 
 export interface QuoteLineRow {
@@ -291,6 +293,11 @@ function summaryQuery(qctx: Qctx) {
         .as('reminders'),
       lastPickupReminder(eb).as('remindedAt'),
       eb
+        .selectFrom('repairTicketWaiting as w')
+        .select('w.since')
+        .whereRef('w.ticketId', '=', 't.id')
+        .as('waitingSince'),
+      eb
         .selectFrom('repairQuoteLines as l')
         .select(eb.fn.countAll<number>().as('n'))
         .whereRef('l.ticketId', '=', 't.id')
@@ -373,6 +380,7 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
       row.missingSince === null || row.missingSince === undefined ? null : Number(row.missingSince),
     reminders: Number(row.reminders ?? 0),
     remindedAt: row.remindedAt === null ? null : Number(row.remindedAt),
+    waiting: row.waitingSince !== null && row.waitingSince !== undefined,
   };
 }
 
@@ -458,12 +466,19 @@ const CURSOR_SORTS = [
   'number.asc',
 ] as const;
 const COLUMN_SORTS = [
+  // The work queue (`queueOrder`): a customer waiting in the store first, then the earliest promise.
+  'queue.asc',
   'number.desc',
   'total.asc',
   'total.desc',
   'readyBy.asc',
   'readyBy.desc',
 ] as const;
+
+/** Whether a sort pages by offset (a column sort) rather than by cursor. */
+export function pagesByOffset(sort: ListTicketsInput['sort']): boolean {
+  return !(CURSOR_SORTS as readonly string[]).includes(sort);
+}
 
 export const listTicketsInput = z
   .object({
@@ -612,6 +627,25 @@ const SORT_COLUMN = {
   readyAt: sql.ref('t.readyAt'),
 } as const;
 
+/**
+ * The order technicians take work in: servisan whose customer waits in the store first, longest
+ * waiting first; then the earliest promised finish; servisan with no promise last, oldest first.
+ */
+function queueOrder(query: ReturnType<typeof filteredSummaries>) {
+  return query
+    .orderBy(
+      (eb) =>
+        eb
+          .selectFrom('repairTicketWaiting as w')
+          .select('w.since')
+          .whereRef('w.ticketId', '=', 't.id'),
+      (ob) => ob.asc().nullsLast(),
+    )
+    .orderBy('t.estimatedReadyAt', (ob) => ob.asc().nullsLast())
+    .orderBy('t.createdAt', 'asc')
+    .orderBy('t.id', 'asc');
+}
+
 export async function listTicketsHandler(
   input: ListTicketsInput,
   qctx: Qctx,
@@ -621,6 +655,13 @@ export async function listTicketsHandler(
   const byReady = input.sort === 'readyAt.asc';
   const query = filteredSummaries(qctx, filter, byCancel);
 
+  if (input.sort === 'queue.asc') {
+    const rows = await queueOrder(query)
+      .limit(input.limit)
+      .offset(input.offset ?? 0)
+      .execute();
+    return { rows: await toSummaries(qctx, rows), nextCursor: null };
+  }
   if (!(CURSOR_SORTS as readonly string[]).includes(input.sort) || input.offset !== undefined) {
     const [key, direction] = input.sort.split('.') as [string, 'asc' | 'desc'];
     const column =
@@ -1443,6 +1484,42 @@ export const lateDaysQuery = {
   permission: REPAIR_PERMISSION.read,
   input: lateDaysInput,
   handler: lateDaysHandler,
+} as const;
+
+// ── technicianSkills (which repairs each technician takes) ───────────────────────────────────
+
+export const technicianSkillsInput = z.object({}).strict();
+
+/** One technician's repair types, by their ids on the owner's list. */
+export interface TechnicianSkillsRow {
+  readonly userId: string;
+  readonly repairTypes: readonly string[];
+}
+
+/**
+ * The technicians this store has narrowed to some repair types. Anyone not listed takes every
+ * repair, so a store that never set it lists nobody.
+ */
+export async function technicianSkillsHandler(
+  _input: z.infer<typeof technicianSkillsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<TechnicianSkillsRow>> {
+  const row = await qctx.db
+    .selectFrom('repairStoreSkills')
+    .select('skillsJson')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .executeTakeFirst();
+  const rows =
+    row === undefined ? [] : (JSON.parse(row.skillsJson) as readonly TechnicianSkillsRow[]);
+  return { rows: [...rows], nextCursor: null };
+}
+
+export const technicianSkillsQuery = {
+  name: 'technicianSkills',
+  permission: REPAIR_PERMISSION.read,
+  input: technicianSkillsInput,
+  handler: technicianSkillsHandler,
 } as const;
 
 // ── lastPhoneCheck (the latest walk along the shelves) ───────────────────────────────────────

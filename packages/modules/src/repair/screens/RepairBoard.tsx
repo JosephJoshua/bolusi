@@ -9,6 +9,7 @@ import {
   Amount,
   AppShell,
   Banner,
+  BottomActions,
   BulkBar,
   Button,
   Chip,
@@ -34,7 +35,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import type { TicketSummaryRow } from '../queries.js';
+import { pagesByOffset, type TicketSummaryRow } from '../queries.js';
 import {
   refusedMessage,
   statusesFor,
@@ -66,6 +67,7 @@ import {
   lateBefore,
   OVERDUE_KEY,
   overdue,
+  customerWaits,
   uncollectedBefore,
   boardReminderStep,
   type Overdue,
@@ -78,6 +80,7 @@ import { reminderStepLine, statusLabel } from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
+import { TechnicianWorkSheet } from './TechnicianWorkSheet.js';
 import {
   TickMark,
   tickPressProps,
@@ -86,6 +89,7 @@ import {
   type RowTick,
 } from '../../screen-kit/screens/ticking.js';
 import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
+import { useNextTicket } from '../queue-hooks.js';
 import { ticketSheet } from '../sheets.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import { listDownload, readEveryPage } from '../../screen-kit/sheet.js';
@@ -181,6 +185,8 @@ export function RepairBoard({
 }: RepairBoardProps): React.JSX.Element {
   const runtime = useRepairRuntime();
   const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
+  const next = useNextTicket(onOpenTicket);
+  const [teamOpen, setTeamOpen] = useState(false);
   // A kept view this user may not see (a colleague took the phone over) is not offered.
   const kept =
     heldView !== null && heldView !== undefined && boardViews(can, true).includes(heldView)
@@ -228,6 +234,9 @@ export function RepairBoard({
         ];
       } else {
         // Every page the user has scrolled to, re-read on each refresh so the live board stays whole.
+        // The work queues page by place in the queue, every other list by cursor.
+        const sort = boardSort(view);
+        const byOffset = pagesByOffset(sort);
         let cursor: string | null = null;
         for (let n = 0; n < pages; n += 1) {
           const page: {
@@ -235,12 +244,12 @@ export function RepairBoard({
             readonly nextCursor: string | null;
           } = await rt.query('listTickets', {
             filter: boardFilter(view, rt.userId, uncollectedBefore(uncollectedLimit, readAt), due),
-            sort: boardSort(view),
+            sort,
             limit: PAGE,
-            ...(cursor === null ? {} : { cursor }),
+            ...(byOffset ? { offset: n * PAGE } : cursor === null ? {} : { cursor }),
           });
           rows = [...rows, ...page.rows];
-          cursor = page.nextCursor;
+          cursor = byOffset ? (page.rows.length === PAGE ? 'more' : null) : page.nextCursor;
           if (cursor === null) break;
         }
         hasMore = cursor !== null;
@@ -473,6 +482,19 @@ export function RepairBoard({
     ],
   );
 
+  // "Ambil servisan berikutnya": a technician's own next job, on their work lists (or always, for someone who
+  // only repairs). Hidden when nothing waiting is theirs to take.
+  const takeNext =
+    next.next === null || (can.intake && view !== 'mine' && view !== 'unassigned') ? null : (
+      <Button
+        label={tn('repair.queue.takeNext')}
+        variant={can.intake || selectedTicketId !== null ? 'secondary' : 'primary'}
+        onPress={next.take}
+        busy={next.runner.busy}
+        testID={`${testID}.takeNext`}
+      />
+    );
+
   return (
     <AppShell
       title={tn('repair.board.title')}
@@ -493,21 +515,40 @@ export function RepairBoard({
               testID={`${testID}.bulk.assign`}
             />
           </BulkBar>
-        ) : can.intake ? (
-          <Button
-            label={tn(
-              waitingDraft === 'claim'
-                ? 'repair.action.resumeClaim'
-                : waitingDraft === 'intake'
-                  ? 'repair.action.resumeIntake'
-                  : 'repair.action.newIntake',
-            )}
-            // One primary on screen: with a ticket open beside the board, its next step leads.
-            variant={selectedTicketId === null ? 'primary' : 'secondary'}
-            onPress={onNewIntake}
-            testID={`${testID}.newIntake`}
+        ) : (
+          <BottomActions
+            primary={
+              can.intake ? (
+                <Button
+                  label={tn(
+                    waitingDraft === 'claim'
+                      ? 'repair.action.resumeClaim'
+                      : waitingDraft === 'intake'
+                        ? 'repair.action.resumeIntake'
+                        : 'repair.action.newIntake',
+                  )}
+                  // One primary on screen: with a ticket open beside the board, its next step leads.
+                  variant={selectedTicketId === null ? 'primary' : 'secondary'}
+                  onPress={onNewIntake}
+                  testID={`${testID}.newIntake`}
+                />
+              ) : (
+                takeNext
+              )
+            }
+            more={can.intake ? takeNext : undefined}
           />
-        ) : undefined
+        )
+      }
+      overlay={
+        teamOpen ? (
+          <TechnicianWorkSheet
+            now={now()}
+            onOpenTicket={onOpenTicket}
+            onClose={() => setTeamOpen(false)}
+            testID={`${testID}.teamSheet`}
+          />
+        ) : null
       }
       testID={testID}
     >
@@ -518,7 +559,18 @@ export function RepairBoard({
           clearLabel={tn('repair.board.clearSearch')}
           value={text}
           onChangeText={setText}
-          actions={[]}
+          actions={
+            can.assign
+              ? [
+                  {
+                    icon: 'staff',
+                    label: tn('repair.team.title'),
+                    onPress: () => setTeamOpen(true),
+                    testID: `${testID}.team`,
+                  },
+                ]
+              : []
+          }
           download={download}
           narrowed={searching}
           testID={testID}
@@ -715,6 +767,7 @@ const TicketRow = memo(function TicketRow({
     reason ?? '',
     feeChanged ? tn('repair.board.feeChanged') : '',
     row.cancelledAt !== null && showCancel ? formatDayTime(row.cancelledAt) : '',
+    customerWaits(row) ? tn('repair.board.waiting') : '',
     row.pendingProposals > 0 ? tn('repair.board.priceChangeWaiting') : '',
     approvalWaiting ? tn('repair.board.approvalWaiting') : '',
     missing ? tn('repair.board.missing') : '',
@@ -809,6 +862,15 @@ const TicketRow = memo(function TicketRow({
           {ticketStatus(row) === viewStatus ? null : (
             <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
           )}
+          {/* The customer waits in the store: this goes first. */}
+          {customerWaits(row) ? (
+            <Chip
+              label={tn('repair.board.waiting')}
+              icon="customer"
+              tone="warning"
+              testID={`${testID}.waiting`}
+            />
+          ) : null}
           {feeChanged ? (
             <Chip
               label={tn('repair.board.feeChanged')}
