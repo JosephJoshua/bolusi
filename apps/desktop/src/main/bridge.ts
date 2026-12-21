@@ -144,6 +144,7 @@ export const CORE_PORT_MESSAGE = 'bolusi:core-port';
 
 /**
  * `live`: a port to the core is attached; `demo`: run the seeded demo; `unavailable`: the core is
- * down; `otherTab`: the web app is already open in another tab, which holds the browser's data.
+ * down; `otherTab`: the web app is already open in another tab, which holds the browser's data;
+ * `noStorage`: the browser keeps no private storage for the web app (old, or a private window).
  */
-export type CorePortMode = 'live' | 'demo' | 'unavailable' | 'otherTab';
+export type CorePortMode = 'live' | 'demo' | 'unavailable' | 'otherTab' | 'noStorage';

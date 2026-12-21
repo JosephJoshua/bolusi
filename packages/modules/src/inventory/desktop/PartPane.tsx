@@ -16,7 +16,7 @@ import {
   StatePanel,
   Timeline,
 } from '@bolusi/ui-web';
-import { Archive, SearchX, TriangleAlert, X } from 'lucide-react';
+import { Archive, Handshake, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { ActionError, HistoryButton, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -28,20 +28,24 @@ import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import {
+  ConsignmentDialog,
   CountDialog,
-  MinimumDialog,
+  ReorderDialog,
   ItemPackDialog,
   OpeningCostDialog,
   PartDialog,
   RusakDialog,
 } from './dialogs.js';
-import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
+import { reorderChip, reorderLines, useItemReorder } from '../reorder-view.js';
+import { SupplierWarrantyDialog, SupplierWarrantyRow } from './SupplierWarranty.js';
 import { packLine } from '../item-pack-form.js';
+import { useItemConsignment } from '../consignment-form.js';
 import { optionValue } from '../product-options.js';
 import { PartCostSection } from './PartCost.js';
 import { ProductOptionsSection } from './ProductOptions.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import { ItemPricesSection } from '../../sales/desktop/ItemPrices.js';
+import { useSetsItemWarranty } from '../../purchasing/claims/item-warranty.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
 import { useAverageCost } from '../average-cost.js';
 import { useLabelsHere } from '../label-form.js';
@@ -68,11 +72,13 @@ type Task =
   | 'addOption'
   | 'count'
   | 'archive'
-  | 'minimum'
+  | 'reorder'
   | 'pack'
+  | 'consignment'
   | 'opening'
   | 'labels'
   | { readonly ask: StockAsk }
+  | { readonly warranty: number | null }
   | RusakMove;
 
 export function PartPane({
@@ -91,12 +97,13 @@ export function PartPane({
   const labels = useLabelsHere();
   // Sell prices where the app wires selling too, for people who may see them.
   const sales = useOptionalSalesRuntime();
+  const setsWarranty = useSetsItemWarranty();
   const seesPrices = sales?.hasPermission(SALES_PERMISSION.read) ?? false;
   const cost = useAverageCost(itemId);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTask] = useState<Task>('none');
-  const minimumQuery = useItemMinimum(itemId);
-  const minimum = minimumQuery.status === 'ready' ? minimumQuery.data : null;
+  const reorderQuery = useItemReorder(itemId);
+  const reorder = reorderQuery.status === 'ready' ? reorderQuery.data : null;
   const { note: done, say: setDone } = useDoneNote();
   const archive = useArchiveItem((archived) =>
     setDone(ti(archived ? 'inventory.done.archived' : 'inventory.done.restored')),
@@ -112,6 +119,10 @@ export function PartPane({
     `desk.part:${itemId}:${String(reloadNonce)}`,
   );
   const part = query.status === 'ready' ? query.data : undefined;
+  const consignment = useItemConsignment(
+    part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
+    reloadNonce,
+  );
   const shown = done ?? notice;
 
   const setArchived = (row: ItemDetailRow, archived: boolean): void => {
@@ -168,7 +179,7 @@ export function PartPane({
 
   function renderHeader(row: ItemDetailRow): React.JSX.Element {
     const below = row.onHand < 0;
-    const low = minimum !== null && !row.archived && runsLow(row, minimum);
+    const low = reorder !== null && !row.archived && reorder.needed;
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">
@@ -231,7 +242,7 @@ export function PartPane({
                   ) : low ? (
                     <span data-testid="inventory.desk.part.low">
                       <Chip
-                        label={lowLabel(row, minimum) ?? ''}
+                        label={reorder === null ? '' : (reorderChip(row, reorder) ?? '')}
                         icon={TriangleAlert}
                         tone="warning"
                       />
@@ -272,51 +283,104 @@ export function PartPane({
         {row.service ? null : (
           // What the stock is held to and bought in, each with its own change at the edge.
           <div className="flex flex-col gap-2">
-            {minimum === null ? null : (
+            {reorder === null ? null : (
               <div
                 className="flex items-start justify-between gap-3"
-                data-testid="inventory.desk.part.minimum"
+                data-testid="inventory.desk.part.reorder"
               >
                 {/* Its Ubah ends on the pane's right edge, as every pane action does. */}
                 <div className="min-w-0">
-                  <p className="tabular text-body text-text">{minimumLines(minimum).value}</p>
-                  <p className="text-small text-text-muted">{minimumLines(minimum).source}</p>
+                  <p className="tabular text-body text-text">
+                    {reorderLines(reorder, row.pack).value}
+                  </p>
+                  {reorderLines(reorder, row.pack).facts.map((fact) => (
+                    <p key={fact} className="text-small text-text-muted">
+                      {fact}
+                    </p>
+                  ))}
                 </div>
                 {canManage && !row.archived ? (
                   <Button
-                    label={ti('inventory.minimum.edit')}
+                    label={ti('inventory.reorder.edit')}
                     variant="text"
                     onClick={() => {
                       say(null);
-                      setTask('minimum');
+                      setTask('reorder');
                     }}
                     disabled={runner.busy}
-                    data-testid="inventory.desk.part.minimum.edit"
+                    data-testid="inventory.desk.part.reorder.edit"
                   />
                 ) : null}
               </div>
             )}
-            <div
-              className="flex items-start justify-between gap-3"
-              data-testid="inventory.desk.part.pack"
-            >
-              <div className="min-w-0">
-                <p className="text-body text-text">{packLine(row.pack)}</p>
-                <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
+            {/* A supplier's goods are never bought, so they have no buying unit. */}
+            {row.consignedBy !== null ? null : (
+              <div
+                className="flex items-start justify-between gap-3"
+                data-testid="inventory.desk.part.pack"
+              >
+                <div className="min-w-0">
+                  <p className="text-body text-text">{packLine(row.pack)}</p>
+                  <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
+                </div>
+                {canManage && !row.archived ? (
+                  <Button
+                    label={ti('inventory.pack.edit')}
+                    variant="text"
+                    onClick={() => {
+                      say(null);
+                      setTask('pack');
+                    }}
+                    disabled={runner.busy}
+                    data-testid="inventory.desk.part.pack.edit"
+                  />
+                ) : null}
               </div>
-              {canManage && !row.archived ? (
-                <Button
-                  label={ti('inventory.pack.edit')}
-                  variant="text"
-                  onClick={() => {
-                    say(null);
-                    setTask('pack');
-                  }}
-                  disabled={runner.busy}
-                  data-testid="inventory.desk.part.pack.edit"
-                />
-              ) : null}
-            </div>
+            )}
+            {setsWarranty ? (
+              <SupplierWarrantyRow
+                itemId={row.id}
+                editable={!row.archived}
+                onEdit={(days) => {
+                  say(null);
+                  setTask({ warranty: days });
+                }}
+              />
+            ) : null}
+            {row.consignedBy === null && !(consignment.canSet && !row.archived) ? null : (
+              <div
+                className="flex items-start justify-between gap-3"
+                data-testid="inventory.desk.part.consignment"
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-body text-text">
+                    {row.consignedBy === null ? null : (
+                      <Handshake aria-hidden className="size-4 shrink-0 text-info" />
+                    )}
+                    <span className="min-w-0">{consignment.title}</span>
+                  </p>
+                  {consignment.detail === null ? null : (
+                    <p className="tabular text-small text-text-muted">{consignment.detail}</p>
+                  )}
+                </div>
+                {consignment.canSet && !row.archived ? (
+                  <Button
+                    label={ti(
+                      row.consignedBy === null
+                        ? 'inventory.consignment.set'
+                        : 'inventory.consignment.edit',
+                    )}
+                    variant="text"
+                    onClick={() => {
+                      say(null);
+                      setTask('consignment');
+                    }}
+                    disabled={runner.busy}
+                    data-testid="inventory.desk.part.consignment.edit"
+                  />
+                ) : null}
+              </div>
+            )}
           </div>
         )}
       </header>
@@ -474,6 +538,20 @@ export function PartPane({
   }
 
   function renderTask(row: ItemDetailRow): React.JSX.Element | null {
+    if (typeof task === 'object' && 'warranty' in task) {
+      return (
+        <SupplierWarrantyDialog
+          itemId={row.id}
+          name={row.name}
+          days={task.warranty}
+          onClose={() => setTask('none')}
+          onDone={() => {
+            setTask('none');
+            setDone(ti('inventory.supplierWarranty.saved'));
+          }}
+        />
+      );
+    }
     if (typeof task === 'object') {
       return (
         <SendDialog
@@ -525,15 +603,30 @@ export function PartPane({
             }}
           />
         );
-      case 'minimum':
-        return minimum === null ? null : (
-          <MinimumDialog
+      case 'consignment':
+        return (
+          <ConsignmentDialog
             part={row}
-            minimum={minimum}
+            consignment={consignment}
+            onClose={() => setTask('none')}
+            onDone={(removed) => {
+              setTask('none');
+              setReloadNonce((n) => n + 1);
+              setDone(
+                ti(removed ? 'inventory.consignment.removed' : 'inventory.consignment.saved'),
+              );
+            }}
+          />
+        );
+      case 'reorder':
+        return reorder === null ? null : (
+          <ReorderDialog
+            part={row}
+            row={reorder}
             onClose={() => setTask('none')}
             onDone={() => {
               setTask('none');
-              setDone(ti('inventory.minimum.saved'));
+              setDone(ti('inventory.reorder.saved'));
             }}
           />
         );

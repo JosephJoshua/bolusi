@@ -517,6 +517,7 @@ export function RepairBoardPage({
       />
       <FilterToggle
         label={tn('repair.board.priceChangeWaiting')}
+        shortLabel={tn('repair.board.priceChangeShort')}
         icon={TriangleAlert}
         pressed={facets.priceWaiting}
         onChange={(priceWaiting) => setFacets({ priceWaiting })}

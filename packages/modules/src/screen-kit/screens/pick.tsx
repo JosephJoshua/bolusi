@@ -38,6 +38,8 @@ export interface PickFieldProps {
   readonly onOpen: () => void;
   /** What the row says before anything is picked ("Pilih supplier"). */
   readonly placeholder: string;
+  /** Always the one field that opens the step, where the form's next field must stay in view. */
+  readonly oneRow?: boolean | undefined;
   readonly testID: string;
 }
 
@@ -48,9 +50,10 @@ export function PickField({
   onChange,
   onOpen,
   placeholder,
+  oneRow = false,
   testID,
 }: PickFieldProps): React.JSX.Element {
-  if (!picksInStep(options.length)) {
+  if (!oneRow && !picksInStep(options.length)) {
     return (
       <Rows style={styles.bleed}>
         {options.map((option) => (

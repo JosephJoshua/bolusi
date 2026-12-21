@@ -3,7 +3,8 @@
 // PC (owner and Kasir) and a technician's phone that drop off the network at random, running a
 // seeded random walk of the commands the screens run (sales in cash, by transfer, on bon and from
 // a deposit; returns and cancels with their money back; servisan from intake to handover or
-// cancel; restock with and without a nota; supplier returns; store costs, owner's draws and their
+// cancel; restock with and without a nota; supplier returns; a supplier's Titip jual counted in,
+// sold, lost, taken back, repriced and paid; store costs, owner's draws and their
 // voids; bank deposits found or missing on the statement; blind drawer counts that come out short
 // or over; kasbon, pay), and a Gudang on its own PC that sends the store parts at harga kirim, has
 // them counted in, short or whole, settles what never came, and is paid. Whatever the walk, the
@@ -15,11 +16,15 @@
 // - Neraca moves by exactly Laba rugi plus what the owner put in and took out (and the stock the
 //   owner counted onto the shelves at the start), so no rupiah appears or vanishes between them,
 //   for the business as one and for the store and the Gudang each on its own;
-// - Arus kas ends at the money Neraca holds.
+// - Arus kas ends at the money Neraca holds;
+// - what the store owes its Titip jual supplier is each piece gone at the harga setor of its day,
+//   less what was paid, and Neraca owes exactly that beside the bills.
 //
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
 import { appendFileSync } from 'node:fs';
+import { HARNESS_XENDIT_KEY } from '@bolusi/harness';
 import { abilitiesOf, permissionsFor } from '@bolusi/modules';
+import { costedItems } from '@bolusi/modules/inventory';
 import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -36,6 +41,7 @@ import {
   signIn,
   switchTo,
   until,
+  uuidv7,
   waitForPeople,
   type Device,
   type Row,
@@ -45,6 +51,7 @@ import {
 // phone; production's per-device caps would put them in a minute's backoff. The books are what
 // this checks, not the caps (those have their own tests).
 const rig = new JourneyRig({
+  qris: true,
   deviceRateLimits: {
     perRoutePerMinute: 6_000,
     realtimePerMinute: 600,
@@ -95,10 +102,13 @@ interface ReportTable {
 interface Item {
   readonly id: string;
   readonly name: string;
-  readonly price: number;
+  /** The Umum price now: the owner may raise it while a penawaran holds the old one. */
+  price: number;
   readonly cost: number;
   /** Sold at the counter, or taken into a servisan. */
   readonly use: 'sale' | 'part';
+  /** A supplier's Titip jual: no cost of the store's, owed at its harga setor once gone. */
+  readonly titip?: true;
 }
 
 interface Sale {
@@ -226,6 +236,14 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     name: 'BRI Wamena',
   })) as { accountId: string };
   const bank = `account:${bankId}`;
+  // QRIS through Xendit: the customer pays the QR, and the money lands in this account.
+  const { accountId: qrisId } = (await ownerAt('money')('saveAccount', {
+    kind: 'qris',
+    name: 'QRIS Toko',
+  })) as { accountId: string };
+  const qrisAccount = `account:${qrisId}`;
+  await settle(counter);
+  await counter.call('money.qris.connect', owner, qrisId, HARNESS_XENDIT_KEY);
   const customers: string[] = [];
   for (const [name, phone] of [
     ['Yakobus Mandowen', '0813-4455-6677'],
@@ -242,6 +260,48 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     phone: null,
     note: null,
   })) as { supplierId: string };
+  // Titip jual: another supplier leaves goods the store pays for only once they are gone.
+  const { supplierId: titipSupplierId } = (await ownerAt('purchasing')('addSupplier', {
+    name: 'Cahaya Cell',
+    phone: null,
+    note: null,
+  })) as { supplierId: string };
+  /** The harga setor of each Titip jual item now. */
+  const payout = new Map<string, number>();
+  for (const spec of [
+    { name: 'Kabel data Type-C', price: 30_000, payout: 18_000, on: 12 },
+    { name: 'Earphone Robot RE10', price: 60_000, payout: 40_000, on: 8 },
+  ]) {
+    const { itemId } = (await ownerAt('inventory')('addItem', {
+      name: spec.name,
+      code: null,
+      categoryId: null,
+      fits: [],
+    })) as { itemId: string };
+    await ownerAt('inventory')('setConsignment', {
+      itemId,
+      terms: { supplierId: titipSupplierId, payout: spec.payout },
+    });
+    await ownerAt('sales')('setPrices', {
+      itemId,
+      prices: [{ categoryId: umum['id'], price: spec.price }],
+    });
+    await ownerAt('purchasing')('receiveConsignment', {
+      supplierId: titipSupplierId,
+      note: null,
+      lines: [{ itemId, qty: spec.on }],
+    });
+    items.push({
+      id: itemId,
+      name: spec.name,
+      price: spec.price,
+      cost: 0,
+      use: 'sale',
+      titip: true,
+    });
+    stock.set(itemId, spec.on);
+    payout.set(itemId, spec.payout);
+  }
   await ownerAt('pay')('setTerms', {
     userId: technician,
     salary: 1_500_000,
@@ -311,6 +371,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   // ── The walk's own account of what should be where ─────────────────────────────────────────
   let cash = 0;
   let inBank = 0;
+  let inQris = 0;
   const deposits = new Map<string, number>();
   const sales: Sale[] = [];
   const tickets: Ticket[] = [];
@@ -320,6 +381,45 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   /** Damaged pieces set aside, per part, and parts out with the supplier on a return. */
   const rusak = new Map<string, number>();
   const returns: { id: string; itemId: string; open: number }[] = [];
+  /** Every Titip jual piece gone so far at the harga setor of its day, and what was paid of it. */
+  let titipTotal = 0;
+  let titipPaid = 0;
+  /** The harga setor each sale's Titip jual pieces were owed at: what comes back comes off at it. */
+  const owedAt = new Map<string, number>();
+  /**
+   * `pieces` of an item left the business (or came back, below zero): owed if it is Titip jual.
+   * A sale's pieces are owed at that day's harga setor, and come back at it.
+   */
+  const gone = (itemId: string, pieces: number, saleId?: string) => {
+    const key = `${saleId ?? ''}:${itemId}`;
+    const at = saleId !== undefined && pieces < 0 ? owedAt.get(key) : payout.get(itemId);
+    if (saleId !== undefined && pieces > 0) owedAt.set(key, payout.get(itemId) ?? 0);
+    titipTotal += pieces * (at ?? 0);
+  };
+  /** Titip jual pieces counts found missing and no count found again, latest last. */
+  const missing = new Map<string, { payout: number; pieces: number }[]>();
+  /**
+   * A count that finds fewer owes the missing pieces at today's harga setor; one that finds more
+   * only takes off what earlier counts put on, latest first, and never goes below nothing.
+   */
+  const countedGone = (itemId: string, pieces: number) => {
+    const lots = missing.get(itemId) ?? [];
+    missing.set(itemId, lots);
+    if (pieces > 0) {
+      lots.push({ payout: payout.get(itemId) ?? 0, pieces });
+      titipTotal += pieces * (payout.get(itemId) ?? 0);
+      return;
+    }
+    let found = -pieces;
+    while (found > 0 && lots.length > 0) {
+      const lot = lots.at(-1)!;
+      const taken = Math.min(found, lot.pieces);
+      titipTotal -= taken * lot.payout;
+      lot.pieces -= taken;
+      found -= taken;
+      if (lot.pieces === 0) lots.pop();
+    }
+  };
   let kasbon = 0;
   /** Kiriman from the Gudang, and the pieces on each not counted in, back or written off yet. */
   const kirimans: { id: string; itemId: string; open: number }[] = [];
@@ -462,6 +562,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     (await read(counter, 'money', 'documentMoney', document))[0]!;
   const credit = (account: string, amount: number) => {
     if (account === 'cash') cash += amount;
+    else if (account === qrisAccount) inQris += amount;
     else inBank += amount;
   };
   const photos = async (device: Device) => {
@@ -567,6 +668,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   /** The nota comes: the owner records the bill of a delivery counted in before. */
   async function recordBill(index: number): Promise<void> {
     const delivery = unbilled[index]!;
+    const value = delivery.qty * delivery.unit;
+    const charges = rnd.chance(0.3) ? rnd.pick([5_000, 12_500, 15_000]) : 0;
+    const discount = rnd.chance(0.4) ? rnd.int(1, Math.max(1, Math.floor(value / 10))) : 0;
     await asOwner();
     const { billId } = (await ownerAt('purchasing')('recordBill', {
       supplierId,
@@ -574,16 +678,23 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       supplierRef: `SJ-${String(bills.length + 1)}`,
       billedOn: storeDayBounds(Date.now()).start,
       dueOn: null,
+      // Some notas add ongkir, some take a discount off the whole nota: both spread over the parts.
+      charges,
+      discount,
       lines: [{ itemId: delivery.itemId, qty: delivery.qty, unitPrice: delivery.unit }],
     })) as { billId: string };
-    bills.push({ id: billId, owed: delivery.qty * delivery.unit });
+    const total = delivery.qty * delivery.unit + charges - discount;
+    bills.push({ id: billId, owed: total });
     unbilled.splice(index, 1);
-    note(`  bill ${String(delivery.qty * delivery.unit)}`);
+    note(`  bill ${String(total)} (ongkir ${String(charges)}, discount ${String(discount)})`);
   }
 
   type Step = { readonly name: string; readonly weight: number; run(): Promise<boolean> };
   const saleItems = items.filter((item) => item.use === 'sale');
   const partItems = items.filter((item) => item.use === 'part');
+  /** The store's own goods, which it orders and is billed for; and a supplier's Titip jual. */
+  const ownItems = items.filter((item) => item.titip !== true);
+  const titipItems = items.filter((item) => item.titip === true);
 
   const steps: Step[] = [
     {
@@ -628,7 +739,10 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           ...(bon > 0 ? { bon } : {}),
         })) as { saleId: string; saleNumber: string; total: number };
         if (sold.total !== total) surprises.push(`sale total ${sold.total} != ${total}`);
-        for (const [id, qty] of lines) stock.set(id, stock.get(id)! - qty);
+        for (const [id, qty] of lines) {
+          stock.set(id, stock.get(id)! - qty);
+          gone(id, qty, sold.saleId);
+        }
         if (how === 'deposit') deposits.set(customerId!, deposits.get(customerId!)! - paid);
         else credit(account, paid);
         sales.push({
@@ -693,8 +807,94 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
     },
     {
-      name: 'return part of a sale',
+      // Penawaran: the owner quotes a customer, maybe with a discount; the price list may move
+      // after; the customer buys at the quote, or it is withdrawn.
+      name: 'sell from a penawaran',
       weight: 3,
+      async run() {
+        const lines = new Map<string, number>();
+        for (let n = rnd.int(1, 2); n > 0; n -= 1) {
+          const item = rnd.pick(saleItems);
+          if ((stock.get(item.id) ?? 0) - (lines.get(item.id) ?? 0) < 1) continue;
+          lines.set(item.id, (lines.get(item.id) ?? 0) + 1);
+        }
+        if (lines.size === 0) return false;
+        const customerId = rnd.pick(customers);
+        const gross = [...lines].reduce(
+          (sum, [id, qty]) => sum + qty * items.find((item) => item.id === id)!.price,
+          0,
+        );
+        const discount = rnd.chance(0.5)
+          ? { amount: rnd.int(1, Math.floor(gross / 10)), reason: 'Pelanggan grosir' }
+          : null;
+        const quoteLines = [...lines].map(([itemId, qty]) => ({ itemId, qty }));
+        await asOwner();
+        const quoteId = uuidv7();
+        const quote = (await ownerAt('sales')('writeQuote', {
+          quoteId,
+          customerId,
+          lines: quoteLines,
+          discount,
+          pakets: [],
+          validUntil: Date.now() + 7 * 86_400_000,
+          note: null,
+        })) as { quoteId: string; quoteNumber: string; total: number };
+        const quoted = gross - (discount?.amount ?? 0);
+        if (quote.total !== quoted) surprises.push(`quote total ${quote.total} != ${quoted}`);
+        note(
+          `  ${quote.quoteNumber} ${String(quote.total)}${discount ? ' less ' + String(discount.amount) : ''}`,
+        );
+        // The list moves after the quote: the quote keeps its price.
+        if (rnd.chance(0.4)) {
+          const item = items.find((one) => one.id === quoteLines[0]!.itemId)!;
+          item.price += 5_000;
+          await ownerAt('sales')('setPrices', {
+            itemId: item.id,
+            prices: [{ categoryId: umum['id'], price: item.price }],
+          });
+          note(`  ${item.name} now ${String(item.price)}`);
+        }
+        if (rnd.chance(0.25)) {
+          await ownerAt('sales')('cancelQuote', { quoteId, reason: 'Pelanggan batal' });
+          note('  withdrawn');
+          return true;
+        }
+        await settle(counter);
+        await asCashier();
+        const sold = (await kasir('sales')('recordSale', {
+          customerId,
+          lines: quoteLines,
+          quoteId,
+          discount,
+          payments: [{ account: 'cash', amount: quote.total, tendered: quote.total }],
+        })) as { saleId: string; saleNumber: string; total: number };
+        if (sold.total !== quote.total) {
+          surprises.push(`sale from ${quote.quoteNumber} ${sold.total} != ${quote.total}`);
+        }
+        for (const [id, qty] of lines) {
+          stock.set(id, stock.get(id)! - qty);
+          gone(id, qty, sold.saleId);
+        }
+        credit('cash', quote.total);
+        sales.push({
+          id: sold.saleId,
+          number: sold.saleNumber,
+          account: 'cash',
+          lines: quoteLines,
+          back: new Map(),
+          cancelled: false,
+          counted: false,
+          customerId,
+          bon: 0,
+          paidBack: [],
+        });
+        note(`  ${sold.saleNumber} at the quote, cash`);
+        return true;
+      },
+    },
+    {
+      name: 'return part of a sale',
+      weight: 4,
       async run() {
         const open = sales.filter(
           (sale) =>
@@ -708,11 +908,12 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         await ownerAt('sales')('returnSale', {
           saleId: sale.id,
           reason: 'Tidak cocok',
-          lines: [{ itemId: line.itemId, qty: 1, damaged }],
+          lines: [{ itemId: line.itemId, qty: 1, damaged, cause: damaged ? 'store' : null }],
         });
         sale.back.set(line.itemId, (sale.back.get(line.itemId) ?? 0) + 1);
         if (!damaged) stock.set(line.itemId, stock.get(line.itemId)! + 1);
         else rusak.set(line.itemId, (rusak.get(line.itemId) ?? 0) + 1);
+        gone(line.itemId, -1, sale.id);
         note(`  ${sale.number} 1 back${damaged ? ' damaged' : ''}`);
         await giveBack(sale);
         return true;
@@ -720,7 +921,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     },
     {
       name: 'cancel a sale',
-      weight: 1,
+      weight: 2,
       async run() {
         const open = sales.filter(
           (sale) => !sale.cancelled && !sale.counted && sale.back.size === 0,
@@ -730,7 +931,10 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         await asOwner();
         await ownerAt('sales')('cancelSale', { saleId: sale.id, reason: 'Salah input' });
         sale.cancelled = true;
-        for (const line of sale.lines) stock.set(line.itemId, stock.get(line.itemId)! + line.qty);
+        for (const line of sale.lines) {
+          stock.set(line.itemId, stock.get(line.itemId)! + line.qty);
+          gone(line.itemId, -line.qty, sale.id);
+        }
         note(`  ${sale.number} cancelled`);
         await giveBack(sale);
         return true;
@@ -896,7 +1100,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       name: 'restock',
       weight: 2,
       async run() {
-        const item = rnd.pick(items);
+        const item = rnd.pick(ownItems);
         const qty = rnd.int(2, 6);
         const unit = item.cost + rnd.int(-2, 3) * 1_000;
         await asOwner();
@@ -946,6 +1150,82 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         bill.owed -= amount;
         credit(source, -amount);
         note(`  paid ${amount} from ${source === 'cash' ? 'cash' : 'bank'}`);
+        return true;
+      },
+    },
+    {
+      name: 'receive Titip jual',
+      weight: 2,
+      async run() {
+        const item = rnd.pick(titipItems);
+        const qty = rnd.int(1, 5);
+        // Whoever counts deliveries in: the owner or the Kasir.
+        if (rnd.chance(0.5)) await asOwner();
+        else await asCashier();
+        await act(counter, 'purchasing')('receiveConsignment', {
+          supplierId: titipSupplierId,
+          note: null,
+          lines: [{ itemId: item.id, qty }],
+        });
+        stock.set(item.id, stock.get(item.id)! + qty);
+        note(`  ${item.name} +${String(qty)} titip jual`);
+        return true;
+      },
+    },
+    {
+      name: 'Titip jual taken back',
+      weight: 1,
+      async run() {
+        const held = titipItems.filter((item) => stock.get(item.id)! > 0);
+        if (held.length === 0) return false;
+        const item = rnd.pick(held);
+        const qty = rnd.int(1, Math.min(2, stock.get(item.id)!));
+        await asOwner();
+        await ownerAt('purchasing')('takeBackConsignment', {
+          supplierId: titipSupplierId,
+          note: 'Tidak laku',
+          lines: [{ itemId: item.id, qty, place: 'stock' }],
+        });
+        stock.set(item.id, stock.get(item.id)! - qty);
+        note(`  ${item.name} -${String(qty)} taken back`);
+        return true;
+      },
+    },
+    {
+      name: 'new harga setor',
+      weight: 1,
+      async run() {
+        const item = rnd.pick(titipItems);
+        const next = payout.get(item.id)! + rnd.pick([-2_000, 1_000, 3_000]);
+        await asOwner();
+        await ownerAt('inventory')('setConsignment', {
+          itemId: item.id,
+          terms: { supplierId: titipSupplierId, payout: next },
+        });
+        payout.set(item.id, next);
+        note(`  ${item.name} harga setor ${String(next)}`);
+        return true;
+      },
+    },
+    {
+      name: 'pay Titip jual',
+      weight: 2,
+      async run() {
+        const owed = titipTotal - titipPaid;
+        if (owed <= 0) return false;
+        await asOwner();
+        const amount = rnd.chance(0.6) ? owed : Math.ceil(owed / 2);
+        const source = rnd.chance(0.5) && cash >= amount ? 'cash' : bank;
+        await ownerAt('purchasing')('paySupplier', {
+          supplierId: titipSupplierId,
+          billId: null,
+          amount,
+          source,
+          consignment: true,
+        });
+        titipPaid += amount;
+        credit(source, -amount);
+        note(`  titip jual paid ${String(amount)} from ${source === 'cash' ? 'cash' : 'bank'}`);
         return true;
       },
     },
@@ -1115,6 +1395,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           note: counted < stock.get(item.id)! ? 'Hilang di rak' : null,
         });
         note(`  ${item.name} counted ${String(counted)} (book ${String(stock.get(item.id))})`);
+        countedGone(item.id, stock.get(item.id)! - counted);
         stock.set(item.id, counted);
         return true;
       },
@@ -1127,6 +1408,17 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         if (held.length === 0) return false;
         const [itemId] = rnd.pick(held);
         await asOwner();
+        // A Titip jual piece goes back to its own supplier, with nothing owed either way.
+        if (payout.has(itemId)) {
+          await ownerAt('purchasing')('takeBackConsignment', {
+            supplierId: titipSupplierId,
+            note: 'Rusak',
+            lines: [{ itemId, qty: 1, place: 'rusak' }],
+          });
+          rusak.set(itemId, rusak.get(itemId)! - 1);
+          note(`  1 damaged ${items.find((one) => one.id === itemId)!.name} taken back`);
+          return true;
+        }
         const { returnId } = (await ownerAt('purchasing')('sendReturn', {
           supplierId,
           orderId: null,
@@ -1548,6 +1840,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         if (decision === 'accept') {
           for (const one of made) {
             stock.set(one.itemId, stock.get(one.itemId)! - one.qty);
+            gone(one.itemId, one.qty, one.sale.id);
             cash += one.price;
             sales.push(one.sale);
           }
@@ -1555,6 +1848,130 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         await counter.call('session.lock');
         counterAs = 'nobody';
         note(`  ${String(made.length)} sold offline, role changed by ${how}, ${decision}`);
+        return true;
+      },
+    },
+    {
+      name: 'sell by QRIS',
+      weight: 3,
+      async run() {
+        const lines = new Map<string, number>();
+        for (let n = rnd.int(1, 3); n > 0; n -= 1) {
+          const item = rnd.pick(saleItems);
+          if ((stock.get(item.id) ?? 0) - (lines.get(item.id) ?? 0) < 1) continue;
+          lines.set(item.id, (lines.get(item.id) ?? 0) + 1);
+        }
+        if (lines.size === 0) return false;
+        const cart = [...lines].map(([itemId, qty]) => ({ itemId, qty }));
+        await asCashier();
+        // A QR is made by the server: the counter is online for it.
+        if (!counterOnline) {
+          await counter.setOnline(true);
+          counterOnline = true;
+        }
+        await settle(counter);
+        const checkoutId = uuidv7();
+        const opened = (await kasir('sales')('openCheckout', {
+          checkoutId,
+          customerId: null,
+          lines: cart,
+          discount: null,
+          pakets: [],
+        })) as { saleNumber: string; total: number };
+        await settle(counter);
+        const charge = await counter.call<{ id: string; status: string }>(
+          'money.qris.createCharge',
+          cashier,
+          {
+            id: uuidv7(),
+            accountId: qrisId,
+            document: { kind: 'sales.sale', id: checkoutId, label: opened.saleNumber },
+            amount: opened.total,
+          },
+        );
+        // The customer pays the QR (Xendit's test mode, which only an owner may ask for: from
+        // their phone); the counter sees it paid and its payment syncs in.
+        await openApproval(ownerPhone);
+        await ownerPhone.call('money.qris.simulate', owner, charge.id);
+        await until(
+          async () =>
+            (await counter.call<{ status: string }>('money.qris.charge', cashier, charge.id))
+              .status,
+          (status) => status === 'paid',
+          'the QR to be paid',
+        );
+        await until(
+          async () => {
+            await settle(counter);
+            return Number((await moneyOf({ kind: 'sales.sale', id: checkoutId }))?.['paid'] ?? 0);
+          },
+          (paid) => paid === opened.total,
+          "the QR's payment to reach the counter",
+        );
+        const sold = (await kasir('sales')('recordSale', {
+          customerId: null,
+          lines: cart,
+          checkoutId,
+          payments: [],
+        })) as { saleId: string; saleNumber: string; total: number };
+        if (sold.total !== opened.total) {
+          surprises.push(`QRIS sale total ${String(sold.total)} != ${String(opened.total)}`);
+        }
+        for (const [id, qty] of lines) {
+          stock.set(id, stock.get(id)! - qty);
+          gone(id, qty, sold.saleId);
+        }
+        inQris += opened.total;
+        sales.push({
+          id: sold.saleId,
+          number: sold.saleNumber,
+          account: qrisAccount,
+          lines: cart,
+          back: new Map(),
+          cancelled: false,
+          counted: false,
+          customerId: null,
+          bon: 0,
+          paidBack: [],
+        });
+        note(`  ${sold.saleNumber} ${String(opened.total)} by QRIS`);
+        return true;
+      },
+    },
+    {
+      name: 'busy hour',
+      weight: 1,
+      async run() {
+        // A rush at the counter: many small cash sales back to back, online or not.
+        await asCashier();
+        let rung = 0;
+        for (let n = rnd.int(10, 30); n > 0; n -= 1) {
+          const item = rnd.pick(saleItems);
+          if ((stock.get(item.id) ?? 0) < 1) continue;
+          const sold = (await kasir('sales')('recordSale', {
+            customerId: null,
+            lines: [{ itemId: item.id, qty: 1 }],
+            payments: [{ account: 'cash', amount: item.price, tendered: item.price }],
+          })) as { saleId: string; saleNumber: string };
+          stock.set(item.id, stock.get(item.id)! - 1);
+          gone(item.id, 1, sold.saleId);
+          cash += item.price;
+          sales.push({
+            id: sold.saleId,
+            number: sold.saleNumber,
+            account: 'cash',
+            lines: [{ itemId: item.id, qty: 1 }],
+            back: new Map(),
+            cancelled: false,
+            counted: false,
+            customerId: null,
+            bon: 0,
+            paidBack: [],
+          });
+          rung += 1;
+        }
+        if (rung === 0) return false;
+        note(`  ${String(rung)} quick sales${counterOnline ? '' : ' offline'}`);
         return true;
       },
     },
@@ -1576,12 +1993,27 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     },
   ];
 
+  /** A device left alone past the store's idle time locks; its person signs in again, as at a shop. */
+  async function signBackIn(): Promise<void> {
+    const people: [Device, string, string][] = [
+      [depot, owner, lane.pin],
+      [ownerPhone, owner, lane.pin],
+      [bench, technician, TECH_PIN],
+    ];
+    if (counterAs === 'owner') people.push([counter, owner, lane.pin]);
+    if (counterAs === 'cashier') people.push([counter, cashier, CASHIER_PIN]);
+    for (const [device, userId, pin] of people) {
+      if ((await device.state()).session?.active === undefined) await signIn(device, userId, pin);
+    }
+  }
+
   const total = steps.reduce((sum, step) => sum + step.weight, 0);
   for (let n = 0; n < STEPS; n += 1) {
     let roll = rnd.next() * total;
     const step = steps.find((one) => (roll -= one.weight) < 0) ?? steps[0]!;
     note(`${String(n)}. ${step.name}`);
     try {
+      await signBackIn();
       if (!(await step.run())) log.pop();
     } catch (error) {
       surprises.push(`step ${String(n)} ${step.name}: ${String(error)}`);
@@ -1673,15 +2105,20 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     WHERE tenant_id = ${lane.tenantId} GROUP BY entry_id HAVING sum(debit - credit) <> 0
   `.execute(db);
   expect(unbalanced.rows, why).toEqual([]);
-  const held = await sql<{ cash: string | null; bank: string | null }>`
+  const held = await sql<{ cash: string | null; bank: string | null; qris: string | null }>`
     SELECT sum(debit - credit) FILTER (WHERE account = 'cash')::text AS cash,
-           sum(debit - credit) FILTER (WHERE account = ${bank})::text AS bank
+           sum(debit - credit) FILTER (WHERE account = ${bank})::text AS bank,
+           sum(debit - credit) FILTER (WHERE account = ${qrisAccount})::text AS qris
     FROM ${lines} l WHERE tenant_id = ${lane.tenantId}
   `.execute(db);
   expect(
-    { cash: Number(held.rows[0]!.cash ?? 0), bank: Number(held.rows[0]!.bank ?? 0) },
+    {
+      cash: Number(held.rows[0]!.cash ?? 0),
+      bank: Number(held.rows[0]!.bank ?? 0),
+      qris: Number(held.rows[0]!.qris ?? 0),
+    },
     why,
-  ).toEqual({ cash, bank: inBank });
+  ).toEqual({ cash, bank: inBank, qris: inQris });
   // As the stock reads it: the latest count of each store's shelf, then every movement after it.
   const shelfOf = async (storeId: string) =>
     Object.fromEntries(
@@ -1790,8 +2227,12 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const toGudang = flows['flow.gudang'] ?? 0;
   const ownerFlows = (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0) + toGudang;
   const breakdown = JSON.stringify({ profit: rowsOf(profit), assets, debts, flows }, null, 1);
-  expect(
+  // Neraca moves by exactly Laba rugi and the owner's money: for the business as one, and for the
+  // store and the Gudang each on its own. All three are read before any is judged, so a gap shows
+  // where it sits.
+  const books: { who: string; equity: number; fromProfit: number; breakdown: string }[] = [
     {
+      who: 'all',
       equity,
       fromProfit:
         netProfit +
@@ -1800,9 +2241,72 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         openingStock +
         gudangOpening +
         openingBooks,
+      breakdown,
     },
-    `${why}\n${breakdown}`,
-  ).toEqual({ equity, fromProfit: equity });
+  ];
+  // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
+  // by its harga kirim margins and losses, less what it was paid (the owner's).
+  for (const [who, storeId, opening, fromOwner] of [
+    ['store', lane.storeId, openingStock + openingBooks, null],
+    ['gudang', gudangId, gudangOpening, toGudang],
+  ] as const) {
+    const own = await report('balance', storeId);
+    const ownEquity = own.find((table) => table.id === 'equity')!.total!.cells[0]!.value;
+    const ownProfitTable = (await report('profit', storeId)).find((table) => table.id === 'profit');
+    const ownProfit = ownProfitTable?.total?.cells[0]?.value ?? 0;
+    const ownFlows = rowsOf((await report('cashflow', storeId))[0]);
+    const moved =
+      fromOwner ??
+      (ownFlows['flow.ownerIn'] ?? 0) +
+        (ownFlows['flow.ownerOut'] ?? 0) +
+        (ownFlows['flow.started'] ?? 0);
+    books.push({
+      who,
+      equity: ownEquity,
+      fromProfit: ownProfit + moved + opening,
+      breakdown: JSON.stringify(
+        {
+          assets: rowsOf(own.find((table) => table.id === 'assets')),
+          debts: rowsOf(own.find((table) => table.id === 'debts')),
+          profit: rowsOf(ownProfitTable),
+          ownFlows,
+        },
+        null,
+        1,
+      ),
+    });
+  }
+  if (trace !== undefined) {
+    // Each book's breakdown and every part's cost fold, to diff two lengths of one walk.
+    appendFileSync(
+      trace,
+      `${books.map((b) => `${b.who} ${b.equity} ${b.fromProfit}: ${b.breakdown}`).join('\n')}\n`,
+    );
+    const names = await sql<{ id: string; name: string }>`
+      SELECT id, name FROM inventory_items WHERE tenant_id = ${lane.tenantId}`.execute(db);
+    const itemIds = names.rows.map((row) => row.id);
+    for (const storeId of [lane.storeId, gudangId]) {
+      const folds = await costedItems(db as never, { tenantId: lane.tenantId, storeId }, itemIds);
+      for (const [itemId, { rows, fold }] of folds) {
+        const name = names.rows.find((row) => row.id === itemId)?.name;
+        const lines = [...rows]
+          .sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1))
+          .map(
+            (m) =>
+              `   ${m.kind} ${m.qty} ${m.place} ${m.useKind} cost=${m.unitCost} moved=${fold.moved.get(m.id)} repriced=${fold.repriced.get(m.id) ?? 0} worth=${fold.worth.get(m.id)}`,
+          );
+        appendFileSync(
+          trace,
+          `ITEM ${storeId === gudangId ? 'Gudang' : 'Toko'} ${name} worth=${fold.value} average=${fold.average}\n${lines.join('\n')}\n`,
+        );
+      }
+    }
+  }
+  const off = books.filter((book) => book.equity !== book.fromProfit);
+  expect(
+    off.map(({ who, equity: at, fromProfit }) => ({ who, equity: at, fromProfit })),
+    `${why}\n${books.map((book) => `${book.who}: ${book.breakdown}`).join('\n')}`,
+  ).toEqual([]);
   // As one business, the store and its Gudang owe each other nothing.
   expect({ owed: assets['asset.gudang'] ?? 0, owes: debts['debt.gudang'] ?? 0 }, breakdown).toEqual(
     {
@@ -1810,39 +2314,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       owes: 0,
     },
   );
-  // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
-  // by its harga kirim margins and losses, less what it was paid (the owner's).
-  for (const [storeId, opening, fromOwner] of [
-    [lane.storeId, openingStock + openingBooks, null],
-    [gudangId, gudangOpening, toGudang],
-  ] as const) {
-    const own = await report('balance', storeId);
-    const ownEquity = own.find((table) => table.id === 'equity')!.total!.cells[0]!.value;
-    const ownProfit =
-      (await report('profit', storeId)).find((table) => table.id === 'profit')?.total?.cells[0]
-        ?.value ?? 0;
-    const ownFlows = rowsOf((await report('cashflow', storeId))[0]);
-    const moved =
-      fromOwner ??
-      (ownFlows['flow.ownerIn'] ?? 0) +
-        (ownFlows['flow.ownerOut'] ?? 0) +
-        (ownFlows['flow.started'] ?? 0);
-    const ownBreakdown = JSON.stringify(
-      { storeId, assets: rowsOf(own.find((table) => table.id === 'assets')), ownProfit, ownFlows },
-      null,
-      1,
-    );
-    expect(
-      { equity: ownEquity, fromProfit: ownProfit + moved + opening },
-      `${why}\n${ownBreakdown}`,
-    ).toEqual({
-      equity: ownEquity,
-      fromProfit: ownEquity,
-    });
-  }
   // Arus kas ends at the money Neraca holds, and that is the drawer and the bank.
   expect(flowTable.total?.cells[0]?.value, breakdown).toBe(assets['asset.money']);
-  expect(assets['asset.money'], breakdown).toBe(cash + inBank);
+  expect(assets['asset.money'], breakdown).toBe(cash + inBank + inQris);
   // What customers still owe on bon, and what they left with the store.
   let bonLeft = 0;
   for (const sale of sales) {
@@ -1854,6 +2328,32 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   }
   expect(assets['asset.receivable'] ?? 0, breakdown).toBe(bonLeft);
   const supplierBook = (await read(counter, 'purchasing', 'supplierCredit', { supplierId }))[0]!;
-  expect(debts['debt.suppliers'] ?? 0, breakdown).toBe(supplierBook['owed']);
+  // Titip jual: every piece gone at the harga setor of its day, less what was paid; never an
+  // asset of the store's, and owed in Neraca beside the bills (paid ahead, it is the supplier's
+  // to give back).
+  const titip = (
+    await read(counter, 'purchasing', 'supplierConsignment', {
+      supplierId: titipSupplierId,
+      since: 'start',
+    })
+  )[0] as unknown as {
+    items: { itemId: string; onHand: number; rusak: number }[];
+    money: { total: number; paid: number; owed: number; ahead: number };
+  };
+  expect({ total: titip.money.total, paid: titip.money.paid }, why).toEqual({
+    total: titipTotal,
+    paid: titipPaid,
+  });
+  expect(Object.fromEntries(titip.items.map((one) => [one.itemId, one.onHand])), why).toEqual(
+    Object.fromEntries(titipItems.map((item) => [item.id, stock.get(item.id)])),
+  );
+  // Titip jual stands beside the bills: paid ahead, it waits for the next pieces to go.
+  expect({ owed: titip.money.owed, ahead: titip.money.ahead }, why).toEqual({
+    owed: Math.max(0, titipTotal - titipPaid),
+    ahead: Math.max(0, titipPaid - titipTotal),
+  });
+  expect(debts['debt.suppliers'] ?? 0, breakdown).toBe(
+    Number(supplierBook['owed']) + titip.money.owed,
+  );
   expect(assets['asset.advances'] ?? 0, breakdown).toBe(kasbon);
 }, 900_000);

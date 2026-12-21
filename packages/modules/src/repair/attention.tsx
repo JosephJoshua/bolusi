@@ -5,6 +5,8 @@
 // collected, stock below zero, orders partly in, transfers the sending owner must settle, a stock
 // opname waiting on this approver). Every part is read only for whoever may act on it, so nobody is
 // shown a number they cannot act on.
+import { useState } from 'react';
+
 import { normalizeText } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 import { storeDayBounds } from '@bolusi/schemas';
@@ -29,7 +31,9 @@ import type { ApprovalDescription } from '../approvals/copy.js';
 import { dayStart as storeDayStart, differenceToSettle, drawerSourceLine } from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
+import { ti } from '../inventory/i18n.js';
+import { rusakCauseLabel } from '../inventory/labels.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
@@ -55,17 +59,23 @@ import { waitsOnApprover } from '../inventory/opname/view.js';
 import { transferLate } from '../inventory/transfers/tracking-forms.js';
 import type { TakenFieldValueRow } from '../inventory/queries.js';
 import { opensPurchasing } from '../purchasing/constants.js';
+import { readClaimReminders, type ClaimReminders } from '../purchasing/claims/attention.js';
+import { claimChip, type ClaimGroup } from '../purchasing/claims/claim-list.js';
+import type { ReturnRow } from '../purchasing/returns/queries.js';
+import { tp } from '../purchasing/i18n.js';
 import type { OrderRow } from '../purchasing/queries.js';
 import {
   APPROVALS_VIEW_MAX,
   boardFilter,
   flagsMissing,
   flagsUncollected,
+  photoThumbnailRef,
   repairAbilities,
   uncollectedBefore,
 } from './flows.js';
 import {
   readAccessoryRemovals,
+  readHandoverPhotoFlags,
   readBelowList,
   readCancelFeesLow,
   readNoRepairType,
@@ -73,6 +83,7 @@ import {
   type AccessoryRemoval,
   type BelowListTicket,
   type CancelFeeLow,
+  type HandoverPhotoFlag,
   type NoRepairTypeTicket,
   type PartAfterCancel,
 } from './below-list-flags.js';
@@ -93,6 +104,7 @@ import {
   useDoneNote,
   type ActionRunner,
   type BulkRunner,
+  type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
 import { useRepairRuntime, type RepairRuntime } from './runtime.js';
@@ -238,6 +250,11 @@ export interface Attention {
   readonly bon: readonly BonCustomer[] | null;
   /** Drawers whose last count is off and not settled yet, for whoever settles a difference. */
   readonly kasDifference: number | null;
+  /**
+   * Claim deadlines about to pass and returns a supplier has not answered; null for whoever does
+   * not buy parts. States like `bon`: each leaves once sent or settled.
+   */
+  readonly claims: ClaimReminders | null;
   /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
   readonly flagged: readonly FlaggedGroup[];
   /** Price rows whose part now costs too much for the owner's margin; null for whoever does not check them. */
@@ -263,6 +280,7 @@ export const FLAGGED_KINDS = [
   'cancelFee',
   'partAfterCancel',
   'accessory',
+  'handoverPhoto',
   'order',
   'billPrice',
   'clock',
@@ -288,6 +306,8 @@ export interface AttentionLine {
   readonly note: string | null;
   /** The note is what went wrong (a cost above its nota), so it reads in warning colour. */
   readonly noteWarns?: true | undefined;
+  /** The note is a deadline drawn as a chip with its icon: close in `warning`, passed in `danger`. */
+  readonly noteChip?: 'warning' | 'danger' | undefined;
   /** Who and when, muted: "Siti Rahayu · 20 menit lalu". */
   readonly meta: string;
   /** `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record. */
@@ -324,12 +344,23 @@ export interface FlaggedRow {
    * is none.
    */
   readonly photo: MediaRef | null;
+  /**
+   * Two photos to hold against each other, in place of `photo`: the phone as it was left and as
+   * it was handed back (the server's handover photo check). Either is null when it is gone.
+   */
+  readonly compare?:
+    { readonly before: ThumbnailRef | null; readonly after: ThumbnailRef | null } | undefined;
   /** What the photo is of, which names it on screen; `nota` where absent. */
   readonly photoOf?: 'nota' | 'part' | 'person' | undefined;
   /** The supplier order a delivery came on, which the opened record offers to open. */
   readonly orderId?: string | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
+  /**
+   * A move into Rusak: why the parts broke as recorded (null on a move made before causes were
+   * asked), and whether this person may say otherwise (an owner).
+   */
+  readonly rusak?: { readonly cause: RusakCause | null; readonly mayChange: boolean } | undefined;
 }
 
 export interface FlaggedGroup {
@@ -544,9 +575,15 @@ function stockRow({ conflictId, movement }: LoweredCount, readAt: number): Flagg
  * set aside from stock), what was wrong with it, then who and when. Its photo, when there is one,
  * is in the opened record.
  */
-function rusakRow({ conflictId, movement }: IntoRusak, readAt: number): FlaggedRow {
+function rusakRow(
+  { conflictId, movement }: IntoRusak,
+  readAt: number,
+  mayChange: boolean,
+): FlaggedRow {
   const fromUse = movement.kind === 'put_back' && movement.useLabel !== null;
+  const cause = movement.rusakCause;
   return {
+    rusak: { cause, mayChange },
     conflictId,
     entityId: movement.id,
     label: movement.itemName,
@@ -556,9 +593,12 @@ function rusakRow({ conflictId, movement }: IntoRusak, readAt: number): FlaggedR
     line: {
       what: movement.itemName,
       value: tn('repair.attention.intoRusak.value', { count: movement.qty }),
-      on: fromUse
-        ? tn('repair.attention.intoRusak.putBack', { use: movement.useLabel ?? '' })
-        : tn('repair.attention.intoRusak.setAside'),
+      on: [
+        fromUse
+          ? tn('repair.attention.intoRusak.putBack', { use: movement.useLabel ?? '' })
+          : tn('repair.attention.intoRusak.setAside'),
+        rusakCauseLabel(cause),
+      ].join(' · '),
       // What was wrong with it is what the owner checks, so it reads in text colour.
       note: movement.note,
       meta: metaLine(movement.userName, movement.at, readAt),
@@ -571,6 +611,18 @@ function rusakRow({ conflictId, movement }: IntoRusak, readAt: number): FlaggedR
         : [{ label: tn('repair.attention.fact.by'), value: movement.userName }]),
     ],
   };
+}
+
+/** A flagged record's pair of photos, each with its name: the phone as left, then as handed back. */
+export function comparePhotos(compare: NonNullable<FlaggedRow['compare']>): readonly {
+  readonly key: 'before' | 'after';
+  readonly label: string;
+  readonly photo: ThumbnailRef | null;
+}[] {
+  return [
+    { key: 'before', label: tn('repair.attention.handoverPhoto.before'), photo: compare.before },
+    { key: 'after', label: tn('repair.attention.handoverPhoto.after'), photo: compare.after },
+  ];
 }
 
 /** How a flagged record's photo is named: its label, and the hint over the tile that opens it. */
@@ -760,6 +812,44 @@ function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
     },
     facts: [
       { label: tn('repair.attention.fact.removedAt'), value: factDateTime(at) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
+/**
+ * A handover whose photo does not look like the intake photo: what the look saw, the servisan,
+ * then who handed it back and when. The opened record shows the two photos side by side.
+ */
+function handoverPhotoRow(flag: HandoverPhotoFlag, readAt: number): FlaggedRow {
+  const { conflictId, ticket, saw, before, after, by, at } = flag;
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    compare: {
+      before: before === null ? null : photoThumbnailRef(before),
+      after: after === null ? null : photoThumbnailRef(after),
+    },
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at,
+    ticketId: ticket.id,
+    line: {
+      what: tn(
+        saw === 'otherPhone'
+          ? 'repair.attention.handoverPhoto.otherPhone'
+          : 'repair.attention.handoverPhoto.newDamage',
+      ),
+      value: null,
+      on: ticketLine(ticket),
+      note: tn('repair.attention.handoverPhoto.note'),
+      meta: metaLine(by, at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.handoverPhoto.returnedAt'), value: factDateTime(at) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
   };
@@ -1138,6 +1228,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     cancelFee,
     partAfterCancel,
     accessory,
+    handoverPhoto,
     order,
     billPrice,
     clock,
@@ -1157,6 +1248,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCancelFeesLow(rt, rt.conflicts),
     readPartsAfterCancel(rt, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
+    readHandoverPhotoFlags(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readOverDeliveries(rt.purchasing, rt.conflicts)
       : null,
@@ -1183,7 +1275,18 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
-    { kind: 'rusak', rows: byTime((rusak ?? []).map((move) => rusakRow(move, now))) },
+    {
+      kind: 'rusak',
+      rows: byTime(
+        (rusak ?? []).map((move) =>
+          rusakRow(
+            move,
+            now,
+            rt.inventory?.hasPermission(INVENTORY_PERMISSION.restoreRusak) === true,
+          ),
+        ),
+      ),
+    },
     { kind: 'price', rows: byTime((price ?? []).map((ticket) => priceRow(ticket, now))) },
     {
       kind: 'noRepairType',
@@ -1200,6 +1303,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'accessory',
       rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
+    },
+    {
+      kind: 'handoverPhoto',
+      rows: byTime((handoverPhoto ?? []).map((flag) => handoverPhotoRow(flag, now))),
     },
     { kind: 'order', rows: byTime((order ?? []).map((delivery) => orderRow(delivery, now))) },
     {
@@ -1362,6 +1469,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     lostCarts,
     bon,
     kasDifference,
+    claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
     margins,
   };
@@ -1546,6 +1654,8 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
     (attention.margins ?? []).length === 0 &&
     (attention.wrongGrades ?? []).length === 0 &&
     (attention.bon ?? []).length === 0 &&
+    (attention.claims?.claims ?? []).length === 0 &&
+    (attention.claims?.unanswered ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
   );
 }
@@ -1572,6 +1682,50 @@ export function useMarkCountChecked(onDone: () => void): {
     onDone();
   };
   return { runner, mark };
+}
+
+/**
+ * An owner's word on why parts in Rusak broke, from the opened "Masuk Rusak" record: saved at once
+ * when another cause is picked, and shown as picked while the list reads again. Whether it may be
+ * changed is the op's rule, on the device and the server.
+ */
+export function useChangeRusakCause(onDone: () => void): {
+  readonly runner: ActionRunner;
+  /** The cause to show for a row: the one just picked, or the recorded one. */
+  readonly causeOf: (row: FlaggedRow) => RusakCause | null;
+  readonly change: (row: FlaggedRow, cause: RusakCause) => void;
+} {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const { say } = useDoneNote();
+  const [picked, setPicked] = useState<ReadonlyMap<string, RusakCause>>(new Map());
+  const shown = (row: FlaggedRow): RusakCause | null =>
+    picked.get(row.entityId) ?? row.rusak?.cause ?? null;
+  const change = (row: FlaggedRow, cause: RusakCause): void => {
+    const inventory = runtime.inventory;
+    const before = shown(row);
+    if (inventory === undefined || cause === before) return;
+    const record = (to: RusakCause) =>
+      inventory.run('changeRusakCause', { movementId: row.entityId, cause: to });
+    void runner
+      .run(() => record(cause))
+      .then((done) => {
+        if (done === undefined) return;
+        setPicked((was) => new Map(was).set(row.entityId, cause));
+        // Batalkan records the cause it had; a move that never had one cannot go back to none.
+        const undo =
+          before === null
+            ? undefined
+            : async (): Promise<void> => {
+                await record(before);
+                setPicked((was) => new Map(was).set(row.entityId, before));
+                onDone();
+              };
+        say(ti('inventory.rusak.causeChanged'), undo, [row.entityId]);
+        onDone();
+      });
+  };
+  return { runner, causeOf: shown, change };
 }
 
 /**
@@ -1627,6 +1781,8 @@ export const ATTENTION_SECTIONS = [
   'requests',
   'wrongGrades',
   'bon',
+  'claimSoon',
+  'unanswered',
   'paidAfterCancel',
   'cash',
   'countRedone',
@@ -1639,6 +1795,7 @@ export const ATTENTION_SECTIONS = [
   'partAfterCancel',
   'margins',
   'accessory',
+  'handoverPhoto',
   'order',
   'billPrice',
   'clock',
@@ -1657,6 +1814,8 @@ export const ATTENTION_SECTION_COPY: Readonly<
   requests: { title: 'repair.attention.requests', id: 'request' },
   wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
   bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
+  claimSoon: { title: 'repair.attention.claimSoon.title', id: 'claimSoon' },
+  unanswered: { title: 'repair.attention.unanswered.title', id: 'unanswered' },
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
@@ -1668,6 +1827,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   cancelFee: { title: 'repair.attention.cancelFeeLow.title', id: 'cancelFeeLow' },
   partAfterCancel: { title: 'repair.attention.partAfterCancel.title', id: 'partAfterCancel' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
+  handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
@@ -1713,6 +1873,18 @@ export type AttentionItem =
       readonly id: string;
       readonly line: AttentionLine;
       readonly margin: MarginFlag;
+    }
+  | {
+      readonly section: 'claimSoon';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly claim: ClaimGroup;
+    }
+  | {
+      readonly section: 'unanswered';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly waiting: ReturnRow;
     };
 
 export interface AttentionGroup {
@@ -1801,6 +1973,36 @@ function bonLine(bon: BonCustomer, readAt: number): AttentionLine {
   };
 }
 
+/**
+ * A supplier's claim running out: the supplier and how many pieces, the parts, then the soonest
+ * deadline as its chip, red once it has passed. Nobody did anything, so there is no who and when.
+ */
+function claimLine(group: ClaimGroup, readAt: number): AttentionLine {
+  const chip = claimChip(group.lots[0]!, readAt);
+  return {
+    what: group.supplierName ?? tp('purchasing.claim.unknownSupplier'),
+    value: tp('purchasing.attention.claimSoon.value', { count: group.pieces }),
+    on: [...new Set(group.lots.map((lot) => lot.itemName))].join(' · '),
+    note: chip?.label ?? null,
+    noteChip: chip?.tone === 'danger' ? 'danger' : 'warning',
+    meta: '',
+    tone: 'text',
+  };
+}
+
+/** A return still at its supplier: who has it and how many pieces, its number, and how long ago. */
+function unansweredLine(row: ReturnRow, readAt: number): AttentionLine {
+  return {
+    what: row.supplierName,
+    value: tp('purchasing.attention.unanswered.value', { count: row.open }),
+    on: row.returnNumber,
+    note: tp('purchasing.attention.unanswered.sent', { days: daysBefore(row.sentAt, readAt) }),
+    noteWarns: true,
+    meta: '',
+    tone: 'text',
+  };
+}
+
 export function marginLine({ row, title, phones }: MarginFlag): AttentionLine {
   return {
     what: title,
@@ -1849,6 +2051,24 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         id: margin.row.id,
         line: marginLine(margin),
         margin,
+      })),
+    },
+    {
+      section: 'claimSoon',
+      items: (attention.claims?.claims ?? []).map((claim) => ({
+        section: 'claimSoon' as const,
+        id: claim.key,
+        line: claimLine(claim, readAt),
+        claim,
+      })),
+    },
+    {
+      section: 'unanswered',
+      items: (attention.claims?.unanswered ?? []).map((waiting) => ({
+        section: 'unanswered' as const,
+        id: waiting.id,
+        line: unansweredLine(waiting, readAt),
+        waiting,
       })),
     },
     ...attention.flagged.map((group) => ({

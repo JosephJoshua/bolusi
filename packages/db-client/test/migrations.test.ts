@@ -14,9 +14,13 @@ const SPEC_TABLES = [
   'approval_requests',
   'auth_permission_denials',
   'auth_sessions',
+  'chat_cache',
+  'chat_cache_conversations',
   'conflicts',
   'device_registry',
+  'inventory_arrival_days',
   'inventory_categories',
+  'inventory_consignment_terms',
   'inventory_costs',
   'inventory_item_facets',
   'inventory_item_fits',
@@ -24,11 +28,14 @@ const SPEC_TABLES = [
   'inventory_markup_history',
   'inventory_markups',
   'inventory_minimums',
+  'inventory_movement_owners',
   'inventory_movements',
   'inventory_opname_counts',
   'inventory_opname_recounts',
   'inventory_opname_sheets',
   'inventory_opnames',
+  'inventory_order_every',
+  'inventory_reorder_sources',
   'inventory_stock_requests',
   'inventory_transfer_arrival_lines',
   'inventory_transfer_arrivals',
@@ -54,6 +61,7 @@ const SPEC_TABLES = [
   'pay_attendance',
   'pay_bpjs_settings',
   'pay_bpjs_terms',
+  'pay_leaves',
   'pay_payouts',
   'pay_repayments',
   'pay_store_attendance',
@@ -69,8 +77,11 @@ const SPEC_TABLES = [
   'projection_watermarks',
   'purchasing_bill_lines',
   'purchasing_bills',
+  'purchasing_consignment_move_lines',
+  'purchasing_consignment_moves',
   'purchasing_credits',
   'purchasing_gudang_payments',
+  'purchasing_item_warranties',
   'purchasing_nota_photos',
   'purchasing_order_lines',
   'purchasing_orders',
@@ -81,6 +92,8 @@ const SPEC_TABLES = [
   'purchasing_return_lines',
   'purchasing_return_settlement_lines',
   'purchasing_return_settlements',
+  'purchasing_return_shipping',
+  'purchasing_return_tracking',
   'purchasing_returns',
   'purchasing_supplier_words',
   'purchasing_suppliers',
@@ -141,12 +154,14 @@ const SPEC_INDEXES = [
   'idx_approval_requests_store_status',
   'idx_approval_requests_target',
   'idx_conflicts_surfaced',
+  'idx_inventory_consignment_terms_item',
   'idx_inventory_costs_item',
   'idx_inventory_item_facets_value',
   'idx_inventory_item_fits_model',
   'idx_inventory_items_category',
   'idx_inventory_items_product',
   'idx_inventory_markup_history_category',
+  'idx_inventory_movement_owners_item',
   'idx_inventory_movements_part',
   'idx_inventory_movements_use',
   'idx_inventory_opname_counts_opname',
@@ -186,6 +201,7 @@ const SPEC_INDEXES = [
   'idx_pay_attendance_store',
   'idx_pay_bpjs_settings_tenant',
   'idx_pay_bpjs_terms_user',
+  'idx_pay_leaves_store',
   'idx_pay_payouts_user',
   'idx_pay_repayments_user',
   'idx_pay_store_attendance_store',
@@ -196,6 +212,7 @@ const SPEC_INDEXES = [
   'idx_pay_terms_user',
   'idx_purchasing_bills_order',
   'idx_purchasing_bills_store',
+  'idx_purchasing_consignment_moves_supplier',
   'idx_purchasing_credits_store',
   'idx_purchasing_gudang_payments_store',
   'idx_purchasing_nota_photos_order',
@@ -208,6 +225,7 @@ const SPEC_INDEXES = [
   'idx_purchasing_receipts_order',
   'idx_purchasing_refunds_supplier',
   'idx_purchasing_return_settlements_return',
+  'idx_purchasing_return_shipping_return',
   'idx_purchasing_returns_store',
   'idx_repair_phone_check_items_ticket',
   'idx_repair_phone_checks_store',
@@ -328,6 +346,7 @@ describe('runClientMigrations against a fresh database', () => {
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
+      103, 104, 105, 106, 107, 108, 109, 110,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -429,6 +448,14 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 100, name: 'cash_count_expected_seen', applied_at: 1_700_000_000_000 },
       { version: 101, name: 'sales_quotes', applied_at: 1_700_000_000_000 },
       { version: 102, name: 'year_read_indexes', applied_at: 1_700_000_000_000 },
+      { version: 103, name: 'bill_discount', applied_at: 1_700_000_000_000 },
+      { version: 104, name: 'pay_leaves', applied_at: 1_700_000_000_000 },
+      { version: 105, name: 'chat_cache', applied_at: 1_700_000_000_000 },
+      { version: 106, name: 'supplier_claims', applied_at: 1_700_000_000_000 },
+      { version: 107, name: 'inventory_reorder', applied_at: 1_700_000_000_000 },
+      { version: 108, name: 'media_audio', applied_at: 1_700_000_000_000 },
+      { version: 109, name: 'titip_jual', applied_at: 1_700_000_000_000 },
+      { version: 110, name: 'media_document', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -443,11 +470,12 @@ describe('runner is idempotent', () => {
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
+      103, 104, 105, 106, 107, 108, 109, 110,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 95 }]);
+    expect(rows.rows).toEqual([{ c: 103 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);
@@ -703,4 +731,67 @@ describe('CHECK constraints are live', () => {
       await expect(driver.execute(sql, [badValue])).rejects.toMatchObject({ code: 'constraint' });
     });
   }
+});
+
+describe('migration 108 lets a media item be a voice note', () => {
+  test('a device that upgrades keeps its queued photos, and may then hold audio', async () => {
+    await runClientMigrations(driver, {
+      migrations: CLIENT_MIGRATIONS.filter((m) => m.version <= 107),
+    });
+    const insert = (id: string, type: string): Promise<unknown> =>
+      driver.execute(
+        `INSERT INTO media_items (id, tenant_id, captured_by_user_id, device_id, type, mime_type,
+           byte_size, sha256, captured_at, upload_attempts)
+         VALUES (?, 't', 'u', 'd', ?, 'image/jpeg', 10, 'h', 5, 2)`,
+        [id, type],
+      );
+    await insert('photo-1', 'image');
+    await expect(insert('note-1', 'audio')).rejects.toThrow();
+
+    await runClientMigrations(driver);
+    const kept = await driver.execute(
+      `SELECT id, type, upload_status, upload_attempts FROM media_items`,
+    );
+    expect(kept.rows).toEqual([
+      { id: 'photo-1', type: 'image', upload_status: 'pending', upload_attempts: 2 },
+    ]);
+    await insert('note-1', 'audio');
+    await expect(insert('bad-1', 'film')).rejects.toThrow();
+    // The queue's index came back with the table.
+    const index = await driver.execute(
+      `SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_media_items_queue'`,
+    );
+    expect(index.rows).toHaveLength(1);
+  });
+});
+
+describe('migration 110 lets a media item be a document', () => {
+  test('a device that upgrades keeps its queued voice notes, and may then hold a PDF', async () => {
+    await runClientMigrations(driver, {
+      migrations: CLIENT_MIGRATIONS.filter((m) => m.version <= 109),
+    });
+    const insert = (id: string, type: string): Promise<unknown> =>
+      driver.execute(
+        `INSERT INTO media_items (id, tenant_id, captured_by_user_id, device_id, type, mime_type,
+           byte_size, sha256, captured_at, upload_attempts)
+         VALUES (?, 't', 'u', 'd', ?, 'audio/mp4', 10, 'h', 5, 1)`,
+        [id, type],
+      );
+    await insert('note-1', 'audio');
+    await expect(insert('pdf-1', 'document')).rejects.toThrow();
+
+    await runClientMigrations(driver);
+    const kept = await driver.execute(
+      `SELECT id, type, upload_status, upload_attempts FROM media_items`,
+    );
+    expect(kept.rows).toEqual([
+      { id: 'note-1', type: 'audio', upload_status: 'pending', upload_attempts: 1 },
+    ]);
+    await insert('pdf-1', 'document');
+    await expect(insert('bad-1', 'film')).rejects.toThrow();
+    const index = await driver.execute(
+      `SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_media_items_queue'`,
+    );
+    expect(index.rows).toHaveLength(1);
+  });
 });

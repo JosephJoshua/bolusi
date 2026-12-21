@@ -37,6 +37,42 @@ export interface InventoryItemsTable {
   packName: string | null;
   /** How many pieces one pack holds (2 or more); null with no pack. */
   packSize: number | null;
+  /**
+   * Titip jual: the supplier (`purchasing_suppliers.id`) whose goods this item is, paid only as
+   * pieces are gone; null for the business's own. What a piece pays them is a cost, kept apart in
+   * `inventory_consignment_terms`.
+   */
+  consignmentSupplierId: string | null;
+}
+
+/**
+ * One change of an item's Titip jual terms, in force from `setAt` (consignment.ts): the supplier
+ * and what a piece pays them, or both null once the item is the business's own again. Read only
+ * with `inventory.read_cost`.
+ */
+export interface InventoryConsignmentTermsTable {
+  /** The op's id. */
+  id: string;
+  tenantId: string;
+  itemId: string;
+  supplierId: string | null;
+  /** Whole rupiah per piece. */
+  payout: number | null;
+  setBy: string;
+  setAt: number;
+}
+
+/**
+ * Whose goods one movement was when the server judged it (consignment.ts `stockOwnedFollowUp`): a
+ * Titip jual supplier, or null for the business's own. A movement with no row is the business's
+ * own, or one the server has not judged yet.
+ */
+export interface InventoryMovementOwnersTable {
+  movementId: string;
+  tenantId: string;
+  storeId: string;
+  itemId: string;
+  supplierId: string | null;
 }
 
 export interface InventoryMovementsTable {
@@ -62,6 +98,8 @@ export interface InventoryMovementsTable {
   note: string | null;
   /** A damaged part's photo, as a `MediaRef` in JSON (a put-back into Rusak); null otherwise. */
   photoJson: string | null;
+  /** Why the parts went into Rusak (`RusakCause`); null for any other movement, or one never asked. */
+  rusakCause: string | null;
   userId: string;
   at: number;
 }
@@ -288,12 +326,49 @@ export interface InventoryOpnameCountsTable {
   at: number;
 }
 
-/** The owner's minimum stock of one part in one store. Parts without a row use the suggested one. */
+/**
+ * The owner's "Pesan saat sisa" for one part in one store (reorder.ts): below it the part is
+ * ordered; 0 means it is not ordered again. Parts without a row use the worked-out number.
+ */
 export interface InventoryMinimumsTable {
   storeId: string;
   itemId: string;
   tenantId: string;
   minimum: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** The owner's arrival days for one supply source to one store, over the learned ones (reorder.ts). */
+export interface InventoryArrivalDaysTable {
+  storeId: string;
+  /** `ReorderSourceKind`. */
+  sourceKind: string;
+  /** The supplier's or the sending store's id. */
+  sourceId: string;
+  tenantId: string;
+  days: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** A store's "Pesan tiap": how many days one order should last. Without a row, the default. */
+export interface InventoryOrderEveryTable {
+  storeId: string;
+  tenantId: string;
+  days: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** Where one part is restocked from in one store, pinned by the owner over the last source. */
+export interface InventoryReorderSourcesTable {
+  storeId: string;
+  itemId: string;
+  tenantId: string;
+  /** `ReorderSourceKind`. */
+  sourceKind: string;
+  sourceId: string;
   updatedBy: string;
   updatedAt: number;
 }
@@ -376,6 +451,9 @@ export interface InventoryDatabase {
   inventoryOpnameSheets: InventoryOpnameSheetsTable;
   inventoryOpnameCounts: InventoryOpnameCountsTable;
   inventoryMinimums: InventoryMinimumsTable;
+  inventoryArrivalDays: InventoryArrivalDaysTable;
+  inventoryOrderEvery: InventoryOrderEveryTable;
+  inventoryReorderSources: InventoryReorderSourcesTable;
   inventoryMarkups: InventoryMarkupsTable;
   inventoryMarkupHistory: InventoryMarkupHistoryTable;
   inventoryTransferPrices: InventoryTransferPricesTable;
@@ -393,4 +471,6 @@ export interface InventoryDatabase {
   inventoryItems: InventoryItemsTable;
   inventoryMovements: InventoryMovementsTable;
   inventoryItemFits: InventoryItemFitsTable;
+  inventoryConsignmentTerms: InventoryConsignmentTermsTable;
+  inventoryMovementOwners: InventoryMovementOwnersTable;
 }

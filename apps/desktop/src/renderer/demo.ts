@@ -167,7 +167,7 @@ export function demoRuntimeFor(
       if (video === null) return null;
       const videoRef = await demoRef(video.bytes, video.mime, 'video' as const);
       clips.set(videoRef.mediaId, new Blob([video.bytes], { type: video.mime }));
-      return { videoRef };
+      return { videoRef, durationMs: video.durationMs };
     },
     // A clip recorded here plays; the seeded ones have none to show.
     playVideo: (ref, request) =>

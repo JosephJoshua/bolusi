@@ -39,6 +39,7 @@ import type {
   PayTerms,
   RepaymentRow,
 } from './queries.js';
+import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { monthOf } from './queries.js';
 import { PAY_REFUSALS } from './rules.js';
 import type { PayPerson, PayPort } from './runtime.js';
@@ -68,6 +69,12 @@ export interface DemoPayOptions {
 }
 
 const DAY = 86_400_000;
+
+/** The demo refuses a cancel as the server would (machine.ts). */
+function demoCancel<K extends PayCancel>(kind: K, facts: PayCancelFacts[K]): void {
+  const reason = payCancelRefusal(kind, facts);
+  if (reason !== null) throw PAY_REFUSALS.refuse(reason, { code: 'INVALID_TRANSITION' });
+}
 
 /** Budi's cash repayment that came after his kasbon was written off, which Perlu dicek flags. */
 export const DEMO_OVERPAID_REPAYMENT_ID = 'kr-over';
@@ -156,6 +163,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 40 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     // A technician who left last week, still owing part of a kasbon.
     {
@@ -169,6 +177,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 20 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     // Budi's kasbon: written off as he was about to leave, then he paid part of it back at the
     // counter, offline, before it heard of the write-off. The store owes him that back.
@@ -183,6 +192,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 30 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   const repayments: Mutable<RepaymentRow & { userId: string }>[] = [
@@ -197,6 +207,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 3 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     {
       id: DEMO_OVERPAID_REPAYMENT_ID,
@@ -209,6 +220,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 2 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     {
       id: 'kr-1',
@@ -221,6 +233,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 28 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   // The calendar month before now's: 28 days back is still this month on its last days.
@@ -246,6 +259,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 28 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
     {
       id: 'po-2',
@@ -266,6 +280,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       createdAt: now - 28 * DAY,
       voidedAt: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   const adjustments: (AdjustmentRow & { userId: string })[] = [];
@@ -660,6 +675,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt: clock(),
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return done({ advanceId: id });
     },
@@ -682,6 +698,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt: clock(),
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return done({ advanceId: id });
     },
@@ -703,6 +720,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt: clock(),
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return done({ repaymentId: id });
     },
@@ -720,6 +738,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt: clock(),
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return done(null);
     },
@@ -727,9 +746,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       require(PAY_PERMISSION.manage);
       const row = advances.find((r) => r.id === input['id']);
       if (row === undefined) throw PAY_REFUSALS.refuse('advanceNotFound');
-      if (kasbon(row.userId).balance < row.amount) {
-        throw PAY_REFUSALS.refuse('advanceSettled', { code: 'VALIDATION_FAILED' });
-      }
+      demoCancel('advance', { ...row, balance: kasbon(row.userId).balance });
       row.voidedAt = clock();
       row.voidReason = String(input['reason']);
       return done(null);
@@ -738,6 +755,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       require(PAY_PERMISSION.advances);
       const row = repayments.find((r) => r.id === input['id']);
       if (row === undefined) throw PAY_REFUSALS.refuse('repaymentNotFound');
+      demoCancel('repayment', row);
       row.voidedAt = clock();
       row.voidReason = String(input['reason']);
       return done(null);
@@ -773,6 +791,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         createdAt,
         voidedAt: null,
         voidReason: null,
+        drawerSettled: false,
       });
       if (figures.deduction > 0) {
         repayments.push({
@@ -786,6 +805,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           createdAt,
           voidedAt: null,
           voidReason: null,
+          drawerSettled: false,
         });
       }
       return done({ payoutId, ...figures });
@@ -794,6 +814,15 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       require(PAY_PERMISSION.manage);
       const row = payouts.find((r) => r.id === input['payoutId']);
       if (row === undefined) throw PAY_REFUSALS.refuse('payoutNotFound');
+      demoCancel('payout', {
+        ...row,
+        newerStanding: payouts.some(
+          (other) =>
+            other.userId === row.userId &&
+            other.voidedAt === null &&
+            other.createdAt > row.createdAt,
+        ),
+      });
       const at = clock();
       row.voidedAt = at;
       row.voidReason = String(input['reason']);

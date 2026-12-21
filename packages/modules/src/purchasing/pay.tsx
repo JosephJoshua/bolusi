@@ -75,6 +75,27 @@ export function useGudangPayForm(
 }
 
 /**
+ * Paying a supplier what is owed for Titip jual: a payment that says so and names no bill, the
+ * only money that pays Titip jual (payments/balances.ts).
+ */
+export function useConsignmentPayForm(
+  owed: { readonly supplierId: string; readonly owed: number },
+  onDone: () => void,
+): PayForm {
+  const runtime = usePurchasingRuntime();
+  return usePaymentForm(
+    { balance: Math.max(0, owed.owed) },
+    (draft, bank) =>
+      runtime.run('paySupplier', {
+        ...payInput(draft, { id: '', supplierId: owed.supplierId }, bank),
+        billId: null,
+        consignment: true,
+      }),
+    onDone,
+  );
+}
+
+/**
  * The payment form for what is owed (`balance`): how much, from where, and a bank transfer's
  * reference. `submit` runs the command that records it.
  */

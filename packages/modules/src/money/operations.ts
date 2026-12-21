@@ -6,7 +6,7 @@
 import { z } from 'zod';
 
 import { entityUnit, type OperationConcerns, type OperationDeclaration } from '@bolusi/core';
-import { zMediaRef, zMoneyIdr, zUuid } from '@bolusi/schemas';
+import { zMediaRef, zMoneyIdr, zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import {
   accountSavedApplier,
@@ -184,9 +184,30 @@ const cashMovedV2Fields = {
 export const cashMovedPayloadV2 = z.object(cashMovedV2Fields).strict();
 
 /** v3: the photo of a store cost's receipt (or of what was bought); null for every other kind. */
+const cashMovedV3Fields = { ...cashMovedV2Fields, receipt: zMediaRef.nullable() };
+export const cashMovedPayloadV3 = z.object(cashMovedV3Fields).strict();
+
+/**
+ * v4: a store cost that paid a supplier return's shipping names that return, and then stands only
+ * beside the return's own record of it (`shippingReturnOf`); null for every other cash move.
+ */
 export const cashMovedPayload = z
-  .object({ ...cashMovedV2Fields, receipt: zMediaRef.nullable() })
-  .strict();
+  .object({ ...cashMovedV3Fields, shippingOfReturn: zUuidV7.nullable() })
+  .strict()
+  .refine((payload) => payload.shippingOfReturn === null || payload.kind === 'expense', {
+    message: "only a store cost pays a return's shipping",
+    path: ['shippingOfReturn'],
+  });
+
+/**
+ * The unit of a store cost that pays a return's shipping: the return it names, shared with
+ * purchasing's record of the shipping, so neither is accepted without the other (core
+ * op-units.ts). Every other cash move names none and stays outside any unit.
+ */
+export function shippingReturnOf(op: { readonly payload: unknown }): string | null {
+  const named = (op.payload as { readonly shippingOfReturn?: unknown } | null)?.shippingOfReturn;
+  return typeof named === 'string' ? named : null;
+}
 
 /** The whole of one of the business's category lists, replacing the previous one. */
 export const categoriesChangedPayload = z
@@ -594,9 +615,11 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashMoved]: {
       ...entry,
-      schemaVersion: 3,
+      schemaVersion: 4,
       payload: cashMovedPayload,
-      payloadByVersion: { 1: cashMovedPayloadV1, 2: cashMovedPayloadV2 },
+      payloadByVersion: { 1: cashMovedPayloadV1, 2: cashMovedPayloadV2, 3: cashMovedPayloadV3 },
+      // A cost that pays a return's shipping stands only beside the return's record of it.
+      unit: { key: shippingReturnOf, role: 'part' },
       // A store cost without its receipt photo is never accepted again, from any app version.
       minPushVersion: 3,
       reversal: NOT_REVERSIBLE,

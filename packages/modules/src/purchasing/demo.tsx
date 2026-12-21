@@ -10,10 +10,12 @@ import { storeDayBounds } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
-import { DEMO_WAITED_PART, type DemoInventoryRuntime } from '../inventory/demo.js';
+import { DEMO_CONSIGNOR, DEMO_WAITED_PART, type DemoInventoryRuntime } from '../inventory/demo.js';
 import type { ItemPack } from '../inventory/item-pack.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
-import { allocate } from './payments/balances.js';
+import { allocate, consignmentBalance } from './payments/balances.js';
+import { demoClaims } from './claims/demo.js';
+import type { ConsignmentVisitRow, SupplierConsignmentRow } from './consignment/queries.js';
 import { demoReturns } from './returns/demo.js';
 import { sourceKindOf, type PaymentRow, type PaymentSourceRow } from './payments/queries.js';
 import type {
@@ -87,6 +89,7 @@ interface DemoBill {
   billedOn: number;
   dueOn: number | null;
   charges: number;
+  discount: number;
   note: string | null;
   status: BillStatus;
   createdAt: number;
@@ -103,6 +106,8 @@ interface DemoPayment {
   source: string;
   reference: string | null;
   note: string | null;
+  /** Paid through "Bayar titip jual". */
+  consignment: boolean;
   createdAt: number;
   voidedAt: number | null;
   voidReason: string | null;
@@ -142,6 +147,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       phone: '0812 4455 6677',
       note: null,
       archived: false,
+      warrantyDays: 7,
     },
     {
       id: 'sup-2',
@@ -149,14 +155,23 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       phone: '0821 9988 1122',
       note: 'Kirim lewat kapal, 3 hari',
       archived: false,
+      warrantyDays: 14,
     },
-    { id: 'sup-3', name: 'Toko Abadi', phone: null, note: null, archived: false },
+    {
+      id: 'sup-3',
+      name: 'Toko Abadi',
+      phone: null,
+      note: null,
+      archived: false,
+      warrantyDays: null,
+    },
     {
       id: 'sup-4',
       name: 'Cahaya Cell Sorong',
       phone: '0852 4411 2233',
       note: null,
       archived: false,
+      warrantyDays: 30,
     },
     {
       id: 'sup-5',
@@ -164,14 +179,23 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       phone: '0811 4200 7788',
       note: null,
       archived: false,
+      warrantyDays: null,
     },
-    { id: 'sup-6', name: 'Sinar Ponsel Manokwari', phone: null, note: null, archived: false },
+    {
+      id: 'sup-6',
+      name: 'Sinar Ponsel Manokwari',
+      phone: null,
+      note: null,
+      archived: false,
+      warrantyDays: null,
+    },
     {
       id: 'sup-7',
       name: 'Jaya Abadi Aksesoris',
       phone: '0813 4400 5566',
       note: null,
       archived: false,
+      warrantyDays: null,
     },
   ];
   const orders: DemoOrder[] = [];
@@ -234,6 +258,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       voidedAt: null,
       voidedByName: null,
       voidReason: null,
+      drawerSettled: false,
     },
   ];
   const gudangAccount = (): GudangAccountDetailRow => {
@@ -272,6 +297,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     supplierName: (supplierId) => suppliers.find((s) => s.id === supplierId)?.name ?? '',
     billNumber: (billId) => bills.find((b) => b.id === billId)?.billNumber ?? null,
     itemName,
+  });
+
+  const claims = demoClaims({
+    clock: () => clock(),
+    newId: (prefix) => newId(prefix),
+    userName: () => actor().name,
+    supplier: (supplierId) => suppliers.find((s) => s.id === supplierId) ?? null,
+    returnSupplier: (returnId) => returns.supplierOf(returnId),
   });
 
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
@@ -349,17 +382,48 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   const named = async (lines: readonly Line[]) =>
     Promise.all(lines.map(async (line) => ({ ...line, name: await itemName(line.itemId) })));
 
+  // Titip jual: what each supplier's pieces that are gone come to, as balances.ts reads it.
+  const consignmentTotal = (supplierId: string): number =>
+    inventory.demoConsignment.entries(supplierId).reduce((sum, entry) => sum + entry.amount, 0);
+  /** Money paid through "Bayar titip jual": it pays Titip jual and no bill (balances.ts). */
+  const consignmentPaid = (supplierId: string): number =>
+    payments
+      .filter((p) => p.consignment && p.supplierId === supplierId && p.voidedAt === null)
+      .reduce((sum, p) => sum + p.amount, 0);
   const balances = () =>
     allocate(
       bills
         .filter((b) => b.status === 'open')
-        .map((b) => ({ ...b, total: billTotal(b.lines, b.charges) })),
+        .map((b) => ({ ...b, total: billTotal(b.lines, b.charges - b.discount) })),
       [
-        ...payments.filter((p) => p.voidedAt === null),
+        ...payments.filter((p) => p.voidedAt === null && !p.consignment),
         ...returns.creditParts(),
         ...refunds.map((r) => ({ supplierId: r.supplierId, billId: null, amount: -r.amount })),
       ],
     );
+  /** The visits so far, newest first: the seeded delivery, then what the preview records. */
+  const visits: (ConsignmentVisitRow & {
+    supplierId: string;
+    lines: { itemId: string; qty: number }[];
+  })[] = [
+    {
+      id: 'demo-titip-1',
+      supplierId: DEMO_CONSIGNOR,
+      direction: 'in',
+      at: now - 12 * DAY,
+      userName: 'Siti Rahayu',
+      note: null,
+      pieces: 36,
+      lines: [
+        { itemId: 'item-demo-titip-kabel', qty: 20 },
+        { itemId: 'item-demo-titip-earphone', qty: 10 },
+        { itemId: 'item-demo-titip-powerbank', qty: 6 },
+      ],
+    },
+  ];
+  inventory.demoConsignment.nameSuppliers(() =>
+    suppliers.map((s) => ({ id: s.id, name: s.name, archived: s.archived })),
+  );
   const paymentRow = (payment: DemoPayment): PaymentRow => ({
     ...payment,
     sourceKind: payment.source === DEMO_DRAWER.source ? 'cash' : sourceKindOf(payment.source),
@@ -374,9 +438,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,
+    drawerSettled: false,
   });
   const billRow = (bill: DemoBill): BillRow => {
-    const total = billTotal(bill.lines, bill.charges);
+    const total = billTotal(bill.lines, bill.charges - bill.discount);
     const paid = bill.status === 'open' ? (balances().paid.get(bill.id) ?? 0) : 0;
     return {
       ...billFields0(bill),
@@ -409,6 +474,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return {
       ...billRow(bill),
       charges: bill.charges,
+      discount: bill.discount,
       note: bill.note,
       createdBy: actor().userId,
       createdByName: actor().name,
@@ -461,6 +527,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: Number(input['billedOn']),
       dueOn,
       charges: Number(input['charges'] ?? 0),
+      discount: Number(input['discount'] ?? 0),
       note: (input['note'] as string | null | undefined) ?? null,
       lines: await Promise.all(
         (
@@ -478,8 +545,24 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       ),
     };
   };
+  // Pages photographed before any order ("Isi dari foto nota"), each as the demo's AI read it.
+  const looseNota = new Map<string, ReadNotaRes>();
+  /** A nota for goods bought on the spot: parts of Barang in the supplier's shorthand, a few a page. */
+  const readLooseNota = async (mediaId: string): Promise<ReadNotaRes> => {
+    const kept = looseNota.get(mediaId);
+    if (kept !== undefined) return kept;
+    const parts = (await inventory.query('listItems', { limit: 50, stockOnly: true })).rows;
+    const page = demoLooseNota(
+      parts.map((part) => part.name),
+      looseNota.size,
+    );
+    looseNota.set(mediaId, page);
+    return page;
+  };
   /** The page a nota photo is: its place among the order's photos since its last delivery. */
   const notaPageOf = (mediaId: string): ReadNotaRes | null => {
+    const loose = looseNota.get(mediaId);
+    if (loose !== undefined) return loose;
     const photo = notaPhotos.find((one) => one.mediaId === mediaId);
     if (photo === undefined) return null;
     const order = find(photo.orderId);
@@ -542,43 +625,67 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return id;
   };
 
+  // Perlu dipesan reads these orders as restock-supplies.ts reads them on a device.
+  inventory.setDemoReorderSupplies(() =>
+    orders
+      .filter((order) => order.status !== 'cancelled')
+      .map((order) => {
+        const supplier = suppliers.find((one) => one.id === order.supplierId);
+        const draft = order.status === 'draft';
+        const firstIn = receipts
+          .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+          .map((receipt) => receipt.at)
+          .sort((a, b) => a - b)[0];
+        return {
+          source: { kind: 'supplier' as const, id: order.supplierId },
+          name: supplier?.name ?? null,
+          retired: supplier?.archived ?? true,
+          asked: !draft,
+          askedAt: order.orderedAt ?? order.createdAt,
+          arrivedAt: draft ? null : (firstIn ?? null),
+          lines: linesOf(order).map((line) => ({
+            itemId: line.itemId,
+            coming: draft ? 0 : Math.max(0, line.qty - line.received),
+            drafted: draft ? line.qty : 0,
+          })),
+        };
+      }),
+  );
+
   /** The receipt the demo's repriced delivery came on, once seeded. */
   let repricedReceipt: string | null = null;
+  const recordVisit = (direction: 'in' | 'out', input: Input): { moveId: string } => {
+    const supplierId = String(input['supplierId']);
+    const supplier = suppliers.find((s) => s.id === supplierId);
+    const lines = input['lines'] as { itemId: string; qty: number; place?: 'stock' | 'rusak' }[];
+    const theirs = new Set(inventory.demoConsignment.itemsOf(supplierId).map((i) => i.itemId));
+    if (supplier === undefined || lines.some((line) => !theirs.has(line.itemId))) {
+      throw PURCHASING_REFUSALS.refuse('notConsignedHere', { code: 'VALIDATION_FAILED' });
+    }
+    const id = newId('titip');
+    for (const line of lines) {
+      inventory.demoConsignment.move(
+        direction,
+        { itemId: line.itemId, qty: line.qty, place: line.place ?? 'stock' },
+        { id, label: supplier.name },
+      );
+    }
+    const note = typeof input['note'] === 'string' ? input['note'].trim() : '';
+    visits.unshift({
+      id,
+      supplierId,
+      direction,
+      at: clock(),
+      userName: actor().name,
+      note: note === '' ? null : note,
+      pieces: lines.reduce((sum, line) => sum + line.qty, 0),
+      lines: lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+    });
+    return { moveId: id };
+  };
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
     ...returns.queries,
-    // As restock.ts reads it: the supplier last ordered from, and what is still coming.
-    restockParts: (input) => {
-      const itemIds = input['itemIds'] as string[];
-      const live = orders.filter((order) => order.status !== 'cancelled');
-      return Promise.resolve({
-        rows: itemIds.map((itemId) => {
-          const coming = live
-            .flatMap(linesOf)
-            .filter((line) => line.itemId === itemId)
-            .reduce((sum, line) => sum + Math.max(0, line.qty - line.received), 0);
-          const last = live
-            .filter(
-              (order) =>
-                order.status === 'ordered' &&
-                order.orderedAt !== null &&
-                order.lines.some((line) => line.itemId === itemId),
-            )
-            .map((order) => ({
-              order,
-              supplier: suppliers.find((one) => one.id === order.supplierId),
-            }))
-            .filter(({ supplier }) => supplier !== undefined && !supplier.archived)
-            .sort((a, b) => (b.order.orderedAt ?? 0) - (a.order.orderedAt ?? 0))[0];
-          return {
-            itemId,
-            supplierId: last?.supplier?.id ?? null,
-            supplierName: last?.supplier?.name ?? null,
-            coming,
-          };
-        }),
-        nextCursor: null,
-      });
-    },
+    ...claims.queries,
     gudangAccounts: () => {
       const { gudangId, received, paid, owed, unpriced } = gudangAccount();
       return Promise.resolve({
@@ -587,6 +694,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       });
     },
     gudangAccount: () => Promise.resolve({ rows: [gudangAccount()], nextCursor: null }),
+    supplierWords: (input) => {
+      const words = supplierWords.get(String(input['supplierId'])) ?? new Map<string, string>();
+      return Promise.resolve({
+        rows: (input['words'] as string[]).flatMap((word) => {
+          const itemId = words.get(word);
+          return itemId === undefined ? [] : [{ word, itemId }];
+        }),
+        nextCursor: null,
+      });
+    },
     listSuppliers: (input) =>
       Promise.resolve({
         rows: suppliers
@@ -644,11 +761,68 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         ] satisfies PaymentSourceRow[],
         nextCursor: null,
       }),
+    supplierConsignment: (input) => {
+      const supplierId = String(input['supplierId']);
+      const who = actor().permissions;
+      const readsMoney =
+        who.includes(INVENTORY_PERMISSION.readCost) && who.includes(PURCHASING_PERMISSION.bills);
+      const paidAt = payments
+        .filter((p) => p.consignment && p.supplierId === supplierId && p.voidedAt === null)
+        .reduce<number | null>((last, p) => Math.max(last ?? 0, p.createdAt), null);
+      const lastPaidAt = readsMoney ? paidAt : null;
+      const asked =
+        (input['since'] as number | 'lastPayment' | 'start' | undefined) ?? 'lastPayment';
+      const since = asked === 'lastPayment' ? lastPaidAt : asked === 'start' ? null : asked;
+      const from = since ?? Number.NEGATIVE_INFINITY;
+      const entries = inventory.demoConsignment.entries(supplierId);
+      const own = visits.filter((v) => v.supplierId === supplierId);
+      const moved = (itemId: string, direction: 'in' | 'out'): number =>
+        own
+          .filter((v) => v.direction === direction && v.at >= from)
+          .flatMap((v) => v.lines)
+          .filter((line) => line.itemId === itemId)
+          .reduce((sum, line) => sum + line.qty, 0);
+      const balance = consignmentBalance(consignmentTotal(supplierId), consignmentPaid(supplierId));
+      const period = entries.filter((e) => e.at >= from).reduce((sum, e) => sum + e.amount, 0);
+      const page: SupplierConsignmentRow = {
+        items: inventory.demoConsignment.itemsOf(supplierId).map((item) => {
+          const gone = entries.filter((e) => e.itemId === item.itemId && e.at >= from);
+          return {
+            itemId: item.itemId,
+            name: item.name,
+            onHand: item.onHand,
+            rusak: item.rusak,
+            received: moved(item.itemId, 'in'),
+            takenBack: moved(item.itemId, 'out'),
+            gone: readsMoney ? gone.reduce((sum, e) => sum + e.pieces, 0) : null,
+            amount: readsMoney ? gone.reduce((sum, e) => sum + e.amount, 0) : null,
+            payout: readsMoney ? item.payout : null,
+          };
+        }),
+        visits: own.slice(0, 10).map((visit) => ({
+          id: visit.id,
+          direction: visit.direction,
+          at: visit.at,
+          userName: visit.userName,
+          note: visit.note,
+          pieces: visit.pieces,
+        })),
+        since,
+        lastPaidAt,
+        money: readsMoney
+          ? { ...balance, period, carried: balance.total - balance.paid - period }
+          : null,
+      };
+      return Promise.resolve({ rows: [page], nextCursor: null });
+    },
     supplierCredit: (input) => {
       const all = balances();
       const owed = bills
         .filter((b) => b.status === 'open' && b.supplierId === input['supplierId'])
-        .reduce((sum, b) => sum + billTotal(b.lines, b.charges) - (all.paid.get(b.id) ?? 0), 0);
+        .reduce(
+          (sum, b) => sum + billTotal(b.lines, b.charges - b.discount) - (all.paid.get(b.id) ?? 0),
+          0,
+        );
       return Promise.resolve({
         rows: [{ credit: all.credit.get(String(input['supplierId'])) ?? 0, owed }],
         nextCursor: null,
@@ -743,6 +917,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   const commands: Record<string, (input: Input, from?: CommandFrom) => Promise<unknown>> = {
     ...returns.commands,
+    ...claims.commands,
+    // A return sent from Rusak uses up what was ready to claim.
+    sendReturn: async (input) => {
+      const sent = await returns.commands.sendReturn(input);
+      claims.consume(input['lines'] as { itemId: string; qty: number; place?: string }[]);
+      return sent;
+    },
     addSupplier: (input) => {
       const name = String(input['name']).trim();
       if (suppliers.some((s) => !s.archived && s.name.toLowerCase() === name.toLowerCase())) {
@@ -755,6 +936,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         phone: (input['phone'] as string | null) ?? null,
         note: (input['note'] as string | null) ?? null,
         archived: false,
+        warrantyDays: null,
       });
       return Promise.resolve({ supplierId: id });
     },
@@ -785,6 +967,17 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         aiDrafted: from !== undefined,
       };
       orders.push(order);
+      for (const photo of (input['notaPhotos'] ?? []) as { mediaId: string }[]) {
+        notaPhotos.push({ mediaId: photo.mediaId, orderId: id, addedAt: clock() });
+      }
+      const kept = supplierWords.get(order.supplierId) ?? new Map<string, string>();
+      for (const { itemId, text } of (input['notaWords'] ?? []) as {
+        itemId: string;
+        text: string;
+      }[]) {
+        if (order.lines.some((line) => line.itemId === itemId)) kept.set(notaWord(text), itemId);
+      }
+      supplierWords.set(order.supplierId, kept);
       return { orderId: id, orderNumber: order.orderNumber };
     },
     editOrder: async (input) => {
@@ -832,6 +1025,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         billedOn: Number(input['billedOn']),
         dueOn: (input['dueOn'] as number | null | undefined) ?? null,
         charges: Number(input['amount']),
+        discount: 0,
         note: note === '' ? null : note,
         status: 'open',
         createdAt: clock(),
@@ -849,6 +1043,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       Object.assign(bill, fields);
       return { billId: bill.id };
     },
+    receiveConsignment: (input) => Promise.resolve(recordVisit('in', input)),
+    takeBackConsignment: (input) => Promise.resolve(recordVisit('out', input)),
     paySupplier: (input) => {
       const billId = (input['billId'] as string | null | undefined) ?? null;
       if (billId !== null) findBill(billId);
@@ -862,6 +1058,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         source: String(input['source']),
         reference: reference === '' ? null : reference,
         note: note === '' ? null : note,
+        consignment: input['consignment'] === true,
         createdAt: clock(),
         voidedAt: null,
         voidReason: null,
@@ -886,6 +1083,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         voidedAt: null,
         voidedByName: null,
         voidReason: null,
+        drawerSettled: false,
       });
       return Promise.resolve({ paymentId: gudangPayments[gudangPayments.length - 1]!.id });
     },
@@ -982,10 +1180,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   // Seeds: a delivery half in, one placed this morning, a draft, and one done last week.
   const seeded = (async () => {
-    // The part a waiting servisan named stays off these orders, so Belanja offers to order it.
-    const parts = (await inventory.query('listItems', { limit: 50, stockOnly: true })).rows.filter(
-      (row) => row.id !== DEMO_WAITED_PART,
-    );
+    // The part a waiting servisan named stays off these orders, so Belanja offers to order it;
+    // a supplier's Titip jual is never ordered.
+    const parts = (
+      await inventory.query('listItems', { limit: 50, stockOnly: true, owner: 'own' })
+    ).rows.filter((row) => row.id !== DEMO_WAITED_PART);
     const pick = (i: number) => parts[i % Math.max(1, parts.length)]!;
     if (parts.length === 0) return;
     const make = async (
@@ -1100,6 +1299,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: day(5),
       dueOn: day(5) + 3 * DAY,
       charges: 45_000,
+      discount: 0,
       note: null,
       lines: priced(done, [185_000, 65_000]),
     });
@@ -1110,6 +1310,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: day(2),
       dueOn: day(2) + 14 * DAY,
       charges: 0,
+      discount: 0,
       note: 'Nota datang duluan',
       lines: priced(half, [350_000, 120_000, 25_000]),
     });
@@ -1120,6 +1321,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       billedOn: day(1),
       dueOn: null,
       charges: 0,
+      discount: 0,
       note: null,
       lines: [{ itemId: pick(2).id, name: pick(2).name, qty: 10, unitPrice: 15_000, pack: null }],
     });
@@ -1131,6 +1333,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         billedOn: day(5),
         dueOn: null,
         charges: 0,
+        discount: 0,
         note: null,
         lines: priced(done, [185_000, 65_000]),
       },
@@ -1148,6 +1351,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         source,
         reference: source === DEMO_BANK.source ? 'TRF 2611 0912' : null,
         note: null,
+        consignment: false,
         createdAt: day(daysAgo) + 14 * 3_600_000,
         voidedAt: null,
         voidReason: null,
@@ -1164,6 +1368,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       source: 'cash',
       reference: null,
       note: null,
+      consignment: false,
       createdAt: day(6) + 11 * 3_600_000,
       voidedAt: null,
       voidReason: null,
@@ -1178,8 +1383,58 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       0,
     );
     // Returns: one the supplier refused last week, one still partly with the supplier.
-    await returns.seed(parts, ['sup-1', 'sup-2'], (days) => day(days) + 10 * 3_600_000);
-    // Running low for "Pesan dari Hampir habis": two last bought from Mitra Ponsel Jayapura, and one never
+    const waiting = await returns.seed(
+      parts,
+      ['sup-1', 'sup-2'],
+      (days) => day(days) + 10 * 3_600_000,
+    );
+    // Ready to claim: one whose warranty ends tomorrow and one with time left from the same
+    // supplier, one past its warranty, and one no delivery names a supplier for. The return sent
+    // over two weeks ago went by courier, its shipping paid from the drawer.
+    const lot = (
+      i: number,
+      qty: number,
+      supplierId: string | null,
+      delivered: number | null,
+      into: number,
+      source: { kind: 'repair_ticket'; id: string; label: string } | null,
+      note: string | null,
+    ) => ({
+      itemId: pick(i).id,
+      itemName: pick(i).name,
+      qty,
+      at: day(into) + 14 * 3_600_000,
+      supplierId,
+      deliveredAt: delivered === null ? null : day(delivered) + 9 * 3_600_000,
+      source,
+      note,
+    });
+    claims.seed(
+      [
+        lot(
+          0,
+          1,
+          'sup-1',
+          6,
+          1,
+          { kind: 'repair_ticket', id: 't-1', label: 'K7Q-0012' },
+          'Layar bergaris sejak dipasang',
+        ),
+        lot(2, 2, 'sup-1', 3, 0, null, 'Tidak menyala saat dites'),
+        lot(1, 1, 'sup-2', 16, 2, null, 'Sentuhan tidak berfungsi'),
+        lot(5, 1, null, null, 1, null, 'Konektor longgar'),
+      ],
+      waiting === null
+        ? { returnId: '', courier: null, resi: null, photo: null, paid: null }
+        : {
+            returnId: waiting,
+            courier: 'JNE',
+            resi: 'JP4471029385',
+            photo: null,
+            paid: { entryId: newId('cash'), amount: 38_000 },
+          },
+    );
+    // Running low for "Buat pesanan dari Perlu dipesan": two last bought from Mitra Ponsel Jayapura, and one never
     // ordered. A minimum above the shelf makes each low.
     for (const [i, above] of [
       [4, 6],
@@ -1233,8 +1488,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     gudangs: () => Promise.resolve([gudang]),
     capturePhoto: options.capturePhoto,
     readNota: async (mediaId: string): Promise<NotaReadOutcome> => {
-      const page = notaPageOf(mediaId);
-      return page === null ? { kind: 'notYet' } : { kind: 'read', result: page };
+      // A photo on no order yet is a nota for goods bought on the spot.
+      return { kind: 'read', result: notaPageOf(mediaId) ?? (await readLooseNota(mediaId)) };
     },
     loadPhoto: async (ref: ThumbnailRef) => {
       const page = notaPageOf(ref.mediaId);
@@ -1268,14 +1523,7 @@ const DEMO_NOTA_DISCOUNT_RP = 50_000;
  * as that part.
  */
 function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
-  const short = (name: string): string =>
-    name
-      .toLowerCase()
-      .replace('baterai', 'batre')
-      .replace('iphone', 'ip')
-      .replace('incell', 'inc')
-      .replace('kamera', 'kam')
-      .replace('original', 'ori');
+  const short = demoShorthand;
   const read = lines
     .filter((line) => stillToCome(line) > 0)
     .map((line, index) => {
@@ -1313,6 +1561,56 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
     });
   }
   return pages;
+}
+
+/** A part's name as a supplier jots it on a nota. */
+const demoShorthand = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace('baterai', 'batre')
+    .replace('iphone', 'ip')
+    .replace('incell', 'inc')
+    .replace('kamera', 'kam')
+    .replace('original', 'ori');
+
+/** Parts a page of a nota for goods bought on the spot lists. */
+const DEMO_LOOSE_PARTS = 3;
+
+/**
+ * Page `at` of a nota no order was typed for: the next few parts of Barang in the supplier's
+ * shorthand, and on the first page a line smudged and one that is no part of Barang yet.
+ */
+function demoLooseNota(names: readonly string[], at: number): ReadNotaRes {
+  const parts = names.slice(at * DEMO_LOOSE_PARTS, (at + 1) * DEMO_LOOSE_PARTS);
+  const lines = [
+    ...parts.map((name, index) => {
+      const qty = index + 2;
+      const unitRp = 85_000 * (index + 1);
+      return {
+        text: demoShorthand(name),
+        qty,
+        unitRp,
+        lineRp: qty * unitRp,
+        sure: !(at === 0 && index === 1),
+      };
+    }),
+    ...(at === 0
+      ? [{ text: 'kabel data type c 1m', qty: 10, unitRp: 8_000, lineRp: 80_000, sure: true }]
+      : []),
+  ].map((line, index) => ({ ...line, top: DEMO_LINE_Y + index * DEMO_LINE_STEP - 5 }));
+  return {
+    reading: {
+      supplier: at === 0 ? 'Sumber Jaya Sparepart' : null,
+      number: at === 0 ? 'SJ-0207' : null,
+      date: null,
+      lines,
+      totalRp: lines.reduce((sum, line) => sum + line.lineRp, 0),
+      discountRp: null,
+      shippingRp: null,
+    },
+    lineChecks: lines.map(() => true),
+    totalCheck: true,
+  };
 }
 
 /** A demo nota page drawn as the paper would look, so the screens have a page to show. */

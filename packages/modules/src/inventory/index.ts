@@ -18,7 +18,18 @@ export type {
   StockSourceTargets,
 } from './stock-source.js';
 export { stockCostedOp, stockReceivedOp } from './commands.js';
-export { foldCost, heldBefore, shareOf, type CostFold, type CostMovement } from './cost.js';
+export {
+  foldCost,
+  heldBefore,
+  OWN_ITEM,
+  shareOf,
+  sliceOf,
+  type ConsignmentTerm,
+  type CostFold,
+  type CostMovement,
+} from './cost.js';
+export { consignmentEntries, consignmentOwed, type ConsignmentEntry } from './consignment-owed.js';
+export type { ConsignorTarget, SetConsignmentInput } from './consignment.js';
 export { shopBarcode } from './barcode-label.js';
 export { costedItems, type CostedMovement } from './use-costs.js';
 export {
@@ -75,3 +86,22 @@ export type {
   SendTransferInput,
   SettleTransferInput,
 } from './transfers/commands.js';
+export * from './reorder.js';
+export {
+  reorderPlan,
+  type PartSource,
+  type ReorderPlanOptions,
+  type ReorderRow,
+  type ReorderScope,
+} from './reorder-plan.js';
+export { SLOW_DAYS, slowItems, type SlowItem, type SlowScope } from './slow-items.js';
+export {
+  REORDER_SOURCE_KINDS,
+  sourceKey,
+  transferSupplies,
+  type ReorderSource,
+  type ReorderSourceKind,
+  type ReorderSupply,
+  type ReorderSupplyInput,
+  type ReorderSupplySource,
+} from './reorder-supplies.js';

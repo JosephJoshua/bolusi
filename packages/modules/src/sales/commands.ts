@@ -4,7 +4,12 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 import { zMsEpoch, zUuid, zUuidV7 } from '@bolusi/schemas';
 
-import { INVENTORY_MOVEMENT_ENTITY, INVENTORY_OP } from '../inventory/constants.js';
+import {
+  INVENTORY_MOVEMENT_ENTITY,
+  INVENTORY_OP,
+  RUSAK_CAUSES,
+  type RusakCause,
+} from '../inventory/constants.js';
 import { chargeOp, paymentOp, reduceChargeOp, zPaymentInput } from '../money/commands.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { documentMoneyQuery } from '../money/queries.js';
@@ -77,6 +82,7 @@ import {
 } from './paket.js';
 import { returnAmount } from './returns.js';
 import { checkoutCartOf } from './applier.js';
+import { saleAllows, saleStage } from './machine.js';
 
 export const setPriceCategoriesInput = z
   .object({
@@ -741,7 +747,10 @@ export async function cancelSaleHandler(
   requireStore(ctx, 'saleId');
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
-  if (sale.cancelled !== null) throw invalid('saleId', 'already cancelled');
+  if (
+    !saleAllows(saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }), 'cancel')
+  )
+    throw invalid('saleId', 'not a standing sale');
   // Everything already came back by returns: nothing is left to cancel.
   if (sale.lines.every((line) => line.returned >= line.qty)) {
     throw invalid('saleId', 'all returned');
@@ -781,6 +790,8 @@ function takeBackOp(
     readonly qty: number;
     readonly service: boolean;
     readonly damaged?: boolean;
+    /** Why damaged pieces broke; stock asks it of every piece that lands in Rusak. */
+    readonly cause?: RusakCause | null;
   },
 ) {
   return line.service
@@ -798,7 +809,9 @@ function takeBackOp(
           itemId: line.itemId,
           qty: line.qty,
           sink,
-          ...(line.damaged === true ? { damaged: true } : {}),
+          ...(line.damaged === true
+            ? { damaged: true, ...(line.cause == null ? {} : { cause: line.cause }) }
+            : {}),
         },
       });
 }
@@ -814,8 +827,14 @@ export const returnSaleInput = z
             itemId: zUuid,
             qty: z.number().int().min(1).max(MAX_SALE_QTY),
             damaged: z.boolean(),
+            /** Why damaged pieces broke; asked with `damaged`, left out otherwise. */
+            cause: z.enum(RUSAK_CAUSES).nullable().default(null),
           })
-          .strict(),
+          .strict()
+          .refine((line) => !line.damaged || line.cause !== null, {
+            message: 'damaged pieces say why they broke',
+            path: ['cause'],
+          }),
       )
       .min(1)
       .max(MAX_SALE_LINES),
@@ -836,7 +855,10 @@ export async function returnSaleHandler(
   requireStore(ctx, 'saleId');
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
-  if (sale.cancelled !== null) throw invalid('saleId', 'cancelled');
+  if (
+    !saleAllows(saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }), 'return')
+  )
+    throw invalid('saleId', 'not a standing sale');
   const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
   for (const line of input.lines) {
     const sold = sale.lines.find((one) => one.itemId === line.itemId);
@@ -856,7 +878,13 @@ export async function returnSaleHandler(
         type: SALES_OP.saleReturned,
         entityType: SALES_RETURN_ENTITY,
         entityId: returnId,
-        payload: { saleId: sale.id, reason: input.reason, lines: input.lines, amount },
+        payload: {
+          saleId: sale.id,
+          reason: input.reason,
+          // The cause is stock's to keep, on the piece's move into Rusak.
+          lines: input.lines.map(({ itemId, qty, damaged }) => ({ itemId, qty, damaged })),
+          amount,
+        },
       }),
       // Between the return and its pieces, so the return's unit finds its share off.
       ...(amount > 0 ? [reduceChargeOp(ctx, document, amount, input.reason)] : []),
@@ -924,6 +952,8 @@ export const claimWarrantyInput = z
     itemId: zUuid,
     qty: z.number().int().min(1).max(MAX_SALE_QTY),
     reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
+    /** Why the faulty pieces broke: they land in Rusak, where stock asks it. */
+    cause: z.enum(RUSAK_CAUSES),
   })
   .strict();
 export type ClaimWarrantyInput = z.input<typeof claimWarrantyInput>;
@@ -953,13 +983,18 @@ export async function claimWarrantyHandler(
         type: SALES_OP.warrantyClaimed,
         entityType: SALES_WARRANTY_CLAIM_ENTITY,
         entityId: claimId,
-        payload: input,
+        payload: {
+          saleId: input.saleId,
+          itemId: input.itemId,
+          qty: input.qty,
+          reason: input.reason,
+        },
       }),
       ctx.op({
         type: INVENTORY_OP.itemWarrantySwapped,
         entityType: INVENTORY_MOVEMENT_ENTITY,
         entityId: ctx.newId(),
-        payload: { itemId: input.itemId, qty: input.qty, sink },
+        payload: { itemId: input.itemId, qty: input.qty, sink, cause: input.cause },
       }),
     ],
     result: { claimId },

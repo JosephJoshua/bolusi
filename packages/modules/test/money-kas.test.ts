@@ -11,6 +11,7 @@ import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
 import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
 import { turnedDownLines } from '../src/money/void-ask.js';
 import { reduceStartDigits, refundLimitText } from '../src/money/refund.js';
+import { paymentVoidLock } from '../src/money/rules.js';
 import {
   drawerSourceLine,
   factsLine,
@@ -93,6 +94,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     checkedByName: null,
     checkedAt: null,
     aiDrafted: false,
+    voidLock: null,
     checkedCount: null,
     drawer: null,
     firstCounted: null,
@@ -693,9 +695,28 @@ describe('history', () => {
     expect(voidable(entry({ kind: 'cash_counted' }), owner)).toBe(false);
     const move = entry({ kind: 'cash_moved', subKind: 'float' });
     expect(voidable(move, owner)).toBe(true);
+    // Not once a later count of its drawer was settled: the rule refuses it (cashMoveLock).
+    expect(voidable({ ...move, voidLock: 'laterCountSettled' }, owner)).toBe(false);
     // A manager may cancel a payment within limits, but settling the drawer is the owner's.
     expect(voidable(move, { payments: true, askPayments: true, cashMoves: false })).toBe(false);
     expect(voidKind(move).command).toBe('voidCashMove');
+    // A payment whose money went back, or a deposit already spent, stays (paymentVoidLock).
+    expect(
+      voidable({ ...entry({ kind: 'payment_received' }), voidLock: 'depositSpent' }, owner),
+    ).toBe(false);
+  });
+
+  test('a payment stays once its money went back or its deposit was spent', () => {
+    const none = { refunded: 0, paidIn: 100, refundedThrough: 0, paidInThrough: 100 };
+    expect(paymentVoidLock(60, { ...none, depositLeft: null })).toBeNull();
+    expect(paymentVoidLock(60, { ...none, refunded: 50, depositLeft: null })).toBe(
+      'paymentRefunded',
+    );
+    expect(
+      paymentVoidLock(60, { ...none, refundedThrough: 30, paidInThrough: 60, depositLeft: null }),
+    ).toBe('paymentRefunded');
+    expect(paymentVoidLock(60, { ...none, depositLeft: 60 })).toBeNull();
+    expect(paymentVoidLock(60, { ...none, depositLeft: 59 })).toBe('depositSpent');
   });
 
   test('a void limit of 0 cancels no payment, the same as not holding it', () => {

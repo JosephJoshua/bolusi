@@ -28,6 +28,7 @@ import {
 } from '../take-part.js';
 import { discardCopy } from './dialogs.js';
 import { QtyField } from './fields.js';
+import { RusakCausePicker } from './RusakCausePicker.js';
 
 export interface UsedPartsSectionProps {
   readonly use: PartUse;
@@ -321,17 +322,19 @@ function PutBackDialog({
   readonly onDone: () => void;
 }): React.JSX.Element {
   const back = usePutBack(use, part, onDone);
-  const { qty, setQty, condition, setCondition, message, putBack, runner } = back;
+  const { qty, setQty, condition, setCondition, putBack, runner } = back;
   const rusak = condition === 'rusak';
   return (
     <TaskDialog
       title={ti('inventory.use.putBackTitle')}
-      description={message}
+      // The part alone: the choice below says where it goes, and a short window keeps its room.
+      description={part.name}
       runner={runner}
-      dirty={rusak && (back.note.trim() !== '' || back.photo !== null)}
+      dirty={rusak && (back.note.trim() !== '' || back.photo !== null || back.cause !== null)}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={ti('inventory.use.putBackAction')}
+      // Named in full: beside "Kembali" a bare "Kembalikan" reads as the same button.
+      submitLabel={ti('inventory.use.putBackTitle')}
       onSubmit={putBack}
       submitDisabled={back.missing !== null}
       hint={back.missing}
@@ -349,6 +352,11 @@ function PutBackDialog({
       />
       {rusak ? (
         <>
+          <RusakCausePicker
+            value={back.cause}
+            onChange={back.setCause}
+            testId="inventory.desk.putBack.cause"
+          />
           <TextArea
             label={ti('inventory.use.rusakNote')}
             placeholder={ti('inventory.use.rusakNotePlaceholder')}

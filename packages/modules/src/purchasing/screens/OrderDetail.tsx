@@ -57,7 +57,7 @@ import { wholeParts } from '../payments/pay-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
 import { OrderCosts } from './OrderCosts.js';
-import { MAX_PURCHASING_NOTE, opensBills } from '../constants.js';
+import { MAX_PURCHASING_NOTE, opensBills, sendsReturns } from '../constants.js';
 import { OrderBills } from './OrderBills.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 
@@ -204,7 +204,7 @@ export function OrderDetail({
           <Banner
             variant="warning"
             message={tp('purchasing.order.overHint')}
-            {...(runtime.hasPermission(INVENTORY_PERMISSION.returnParts)
+            {...(sendsReturns(runtime)
               ? {
                   actionLabel: tp('purchasing.order.returnOver'),
                   onAction: () => onReturnOver(order),

@@ -2,6 +2,8 @@
 // never from here.
 export { applyTheme, chromeColor, desktopType, themeVariables } from './theme.js';
 export { Avatar } from './components/Avatar.js';
+// A person's own colour, the same on every device: their avatar, their name over a chat line.
+export { identityColor } from '@bolusi/ui/tokens';
 export { Progress, RecordNumber } from './components/Record.js';
 export { RankChart } from './components/RankChart.js';
 export { TrendChart, type TrendChartProps } from './components/TrendChart.js';
@@ -40,6 +42,7 @@ export {
 export { Chip, ToggleChip, type ChipTone } from './components/Chip.js';
 export { ChipGrid, type ChipGridOption } from './components/ChipGrid.js';
 export { ChoiceList, type ChoiceOption } from './components/ChoiceList.js';
+export { IconChoice, type IconChoiceOption } from './components/IconChoice.js';
 export { ConfirmDialog } from './components/ConfirmDialog.js';
 export {
   DataTable,
@@ -58,6 +61,13 @@ export {
   type GridRow,
 } from './components/EditableGrid.js';
 export { parseClipboardTable, rowFilled, toClipboardTable } from './components/grid-model.js';
+export {
+  DateField,
+  MonthGrid,
+  type DateFieldLabels,
+  type MonthGridLabels,
+  type SayDay,
+} from './components/DateField.js';
 export {
   FieldFrame,
   SecretField,
@@ -82,6 +92,8 @@ export {
   type FilterOption,
 } from './components/Filters.js';
 export { ChatComposer, type ChatComposerProps } from './components/ChatComposer.js';
+export { VoiceBar, type VoiceBarProps } from './components/VoiceBar.js';
+export { createDomVoiceDeck, type DomVoiceDeck } from './components/voice-deck.js';
 export { IconButton, type IconButtonProps } from './components/IconButton.js';
 export { Kbd } from './components/Kbd.js';
 export { Card, Fact, FactGrid, Section } from './components/Layout.js';

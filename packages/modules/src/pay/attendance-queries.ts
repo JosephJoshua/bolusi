@@ -6,13 +6,15 @@
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
-import { storeDayBounds, zMediaRef, zUuid, type MediaRef } from '@bolusi/schemas';
+import { storeDayBounds, storeDayOf, zMediaRef, zUuid, type MediaRef } from '@bolusi/schemas';
 
 import { userNames } from '../shared/user-names.js';
 import {
   LATE_GRACE_MINUTES,
+  LEAVE_KINDS,
   clockDistance,
   type AttendanceKind,
+  type LeaveKind,
   type ClockPlace,
   type Spot,
 } from './attendance.js';
@@ -91,6 +93,18 @@ export interface StartTimeSet {
   readonly graceMinutes: number;
 }
 
+/** Someone's leave, standing: its kind, first and last store day, and why. */
+export interface LeaveRow {
+  readonly id: string;
+  readonly userId: string;
+  readonly kind: LeaveKind;
+  readonly fromDay: string;
+  readonly toDay: string;
+  readonly note: string | null;
+  readonly createdBy: string;
+  readonly createdAt: number;
+}
+
 export interface AttendanceRead {
   readonly setting: AttendanceSetting;
   /**
@@ -100,6 +114,16 @@ export interface AttendanceRead {
   readonly starts: readonly StartTimeSet[];
   /** Oldest first. */
   readonly clocks: readonly ClockRow[];
+  /**
+   * Leave standing on any day read, by first day; empty where it is not read (today's screen, a
+   * flagged clock).
+   */
+  readonly leaves: readonly LeaveRow[];
+  /**
+   * When each person first clocked at this store, up to the end of what is read: a day before it is
+   * no missing day of theirs. Empty where leave is not read.
+   */
+  readonly firstClocks: readonly { readonly userId: string; readonly at: number }[];
 }
 
 function photoOf(json: string): MediaRef | null {
@@ -127,9 +151,53 @@ async function startsOf(qctx: Qctx): Promise<StartTimeSet[]> {
   }));
 }
 
+/** Leave standing on any store day from `from` until `to`. */
+async function leavesOf(qctx: Qctx, from: number, to: number): Promise<LeaveRow[]> {
+  const rows = await qctx.db
+    .selectFrom('payLeaves')
+    .select(['id', 'userId', 'kind', 'fromDay', 'toDay', 'note', 'createdBy', 'createdAt'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('voidedAt', 'is', null)
+    .where('fromDay', '<=', storeDayOf(to - 1))
+    .where('toDay', '>=', storeDayOf(from))
+    .orderBy('fromDay')
+    .orderBy('createdAt')
+    .limit(ATTENDANCE_MAX)
+    .execute();
+  return rows
+    .filter((row) => (LEAVE_KINDS as readonly string[]).includes(row.kind))
+    .map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      kind: row.kind as LeaveKind,
+      fromDay: row.fromDay,
+      toDay: row.toDay,
+      note: row.note,
+      createdBy: row.createdBy,
+      createdAt: Number(row.createdAt),
+    }));
+}
+
+async function firstClocksOf(
+  qctx: Qctx,
+  until: number,
+): Promise<{ readonly userId: string; readonly at: number }[]> {
+  const rows = await qctx.db
+    .selectFrom('payAttendance')
+    .select((eb) => ['userId', eb.fn.min('at').as('at')])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('at', '<', until)
+    .groupBy('userId')
+    .execute();
+  return rows.map((row) => ({ userId: row.userId, at: Number(row.at) }));
+}
+
 async function attendanceHandler(
   input: { readonly from: number; readonly to: number } | { readonly ids: readonly string[] },
   qctx: Qctx,
+  withLeave = false,
 ): Promise<QueryPage<AttendanceRead>> {
   const setting = await settingOf(qctx);
   const starts = await startsOf(qctx);
@@ -140,7 +208,10 @@ async function attendanceHandler(
     .where('storeId', '=', qctx.storeId ?? '');
   if ('ids' in input) {
     if (input.ids.length === 0) {
-      return { rows: [{ setting, starts, clocks: [] }], nextCursor: null };
+      return {
+        rows: [{ setting, starts, clocks: [], leaves: [], firstClocks: [] }],
+        nextCursor: null,
+      };
     }
     query = query.where('id', 'in', [...input.ids]);
   } else {
@@ -170,7 +241,9 @@ async function attendanceHandler(
       distance: clockDistance(place, setting.spot),
     };
   });
-  return { rows: [{ setting, starts, clocks }], nextCursor: null };
+  const leaves = withLeave && !('ids' in input) ? await leavesOf(qctx, input.from, input.to) : [];
+  const firstClocks = withLeave && !('ids' in input) ? await firstClocksOf(qctx, input.to) : [];
+  return { rows: [{ setting, starts, clocks, leaves, firstClocks }], nextCursor: null };
 }
 
 /** The store day `at` falls on, for the clock screen: everyone at the store reads who is in. */
@@ -184,12 +257,15 @@ export const attendanceTodayQuery = {
   },
 } as const;
 
-/** A month's clocks for Gaji's late list: the owners', as everyone's pay is. */
+/** A month's clocks and leave for Absensi: whoever keeps it. */
 export const attendanceQuery = {
   name: 'attendance',
   permission: PAY_PERMISSION.attendance,
   input: attendanceInput,
-  handler: attendanceHandler,
+  handler: (
+    input: { readonly from: number; readonly to: number },
+    qctx: Qctx,
+  ): Promise<QueryPage<AttendanceRead>> => attendanceHandler(input, qctx, true),
 } as const;
 
 /** Clocks by id, for the ones the server flagged in Perlu dicek. */

@@ -1,7 +1,7 @@
 // What a part costs this store, on the counter PC, for people who may see buy prices: the average
 // cost per piece and what the latest deliveries cost. Read apart from the part (`itemCost`), as on
 // the phone, so on a PC holding no costs only this section says it needs internet.
-import { formatDay, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { Button, Section } from '@bolusi/ui-web';
 import { useState } from 'react';
 
@@ -56,7 +56,9 @@ function CostBody({ cost }: { readonly cost: ItemCostRow }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <p className="text-small text-text-muted">{ti('inventory.cost.average')}</p>
+        <p className="text-small text-text-muted">
+          {ti(cost.consignment === null ? 'inventory.cost.average' : 'inventory.cost.payout')}
+        </p>
         <p
           className={
             cost.average === null
@@ -69,6 +71,14 @@ function CostBody({ cost }: { readonly cost: ItemCostRow }): React.JSX.Element {
             ? ti('inventory.cost.noAverage')
             : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
         </p>
+        {cost.consignment === null ? null : (
+          <p
+            className="tabular text-small text-text-muted"
+            data-testid="inventory.desk.part.cost.payoutSince"
+          >
+            {ti('inventory.cost.payoutSince', { date: formatDayInText(cost.consignment.since) })}
+          </p>
+        )}
         {cost.unpriced === 0 ? null : (
           <p className="text-small text-warning" data-testid="inventory.desk.part.cost.unpriced">
             {ti('inventory.cost.unpriced', { count: cost.unpriced })}

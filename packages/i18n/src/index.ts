@@ -54,3 +54,16 @@ export {
   formatRelative,
   formatTime,
 } from './formatters.js';
+
+export type { CalendarDay, CalendarMonth, DayBounds } from './calendar.js';
+export {
+  calendarWeeks,
+  dayAllowed,
+  dayStart,
+  monthAllowed,
+  monthOf,
+  monthTitle,
+  shiftMonth,
+  stepDay,
+  weekdayNames,
+} from './calendar.js';

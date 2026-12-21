@@ -875,19 +875,19 @@ describe('tracking', () => {
     );
   });
 
-  test('parts on their way count against Hampir habis at the store they go to', async () => {
+  test('parts on their way count against Perlu dipesan at the store they go to', async () => {
     const { a, b, sync, lcd, transferId } = await sent(7392);
+    const now = b.now();
     const low = async () =>
-      (
-        await b.queryInventory('listItems', { filter: 'low', usedSince: 0 }, b.storeOwnerId)
-      ).rows.map((row) => row.id);
+      (await b.queryInventory('listItems', { filter: 'low', now }, b.storeOwnerId)).rows.map(
+        (row) => row.id,
+      );
     await b.runInventory('setMinimum', { itemId: lcd, minimum: 3 }, b.storeOwnerId);
     // Five on their way: not low, though none is in yet.
     expect(await low()).not.toContain(lcd);
     expect(
-      (await b.queryInventory('itemMinimum', { itemId: lcd, usedSince: 0 }, b.storeOwnerId))
-        .rows[0],
-    ).toMatchObject({ minimum: 3, onTheWay: 5 });
+      (await b.queryInventory('itemReorders', { itemIds: [lcd], now }, b.storeOwnerId)).rows[0],
+    ).toMatchObject({ orderAt: 3, coming: 5, needed: false });
     // Taken back: nothing is coming, and the part runs low.
     await a.runInventory('cancelTransfer', { transferId }, a.storeOwnerId);
     await sync(a, b);

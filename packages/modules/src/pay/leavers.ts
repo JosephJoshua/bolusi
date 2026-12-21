@@ -15,6 +15,17 @@ import {
 /** How long someone who left stays on the Gaji list with nothing owed either way. */
 export const LEFT_RECENTLY_MS = 60 * 86_400_000;
 
+/** What a caller already has, and whether kasbon is read at all. */
+export interface PayRecordReads {
+  readonly earned?: readonly EarnedServisan[];
+  readonly sold?: readonly EarnedSale[];
+  /**
+   * Kasbon given or repaid counts; false for someone who sees Gaji but not kasbon (a bookkeeper's
+   * jabatan), whose device never holds it.
+   */
+  readonly kasbon?: boolean;
+}
+
 /**
  * When `userId` last had anything to do with pay at this store up to `until`: terms set for them,
  * kasbon given or repaid, a payout, a change by hand, or a servisan or sale that earned them
@@ -26,8 +37,7 @@ export async function lastPayRecord(
   scope: PayScope,
   userId: string,
   until: number,
-  earned?: readonly EarnedServisan[],
-  sold?: readonly EarnedSale[],
+  { earned, sold, kasbon = true }: PayRecordReads = {},
 ): Promise<number | null> {
   const times: number[] = [];
   const terms = await db
@@ -38,22 +48,26 @@ export async function lastPayRecord(
     .where('userId', '=', userId)
     .where('setAt', '<=', until)
     .executeTakeFirst();
-  const advances = await db
-    .selectFrom('payAdvances')
-    .select((eb) => eb.fn.max('createdAt').as('at'))
-    .where('tenantId', '=', scope.tenantId)
-    .where('storeId', '=', scope.storeId)
-    .where('userId', '=', userId)
-    .where('createdAt', '<=', until)
-    .executeTakeFirst();
-  const repayments = await db
-    .selectFrom('payRepayments')
-    .select((eb) => eb.fn.max('createdAt').as('at'))
-    .where('tenantId', '=', scope.tenantId)
-    .where('storeId', '=', scope.storeId)
-    .where('userId', '=', userId)
-    .where('createdAt', '<=', until)
-    .executeTakeFirst();
+  const advances = !kasbon
+    ? undefined
+    : await db
+        .selectFrom('payAdvances')
+        .select((eb) => eb.fn.max('createdAt').as('at'))
+        .where('tenantId', '=', scope.tenantId)
+        .where('storeId', '=', scope.storeId)
+        .where('userId', '=', userId)
+        .where('createdAt', '<=', until)
+        .executeTakeFirst();
+  const repayments = !kasbon
+    ? undefined
+    : await db
+        .selectFrom('payRepayments')
+        .select((eb) => eb.fn.max('createdAt').as('at'))
+        .where('tenantId', '=', scope.tenantId)
+        .where('storeId', '=', scope.storeId)
+        .where('userId', '=', userId)
+        .where('createdAt', '<=', until)
+        .executeTakeFirst();
   const payouts = await db
     .selectFrom('payPayouts')
     .select((eb) => eb.fn.max('createdAt').as('at'))

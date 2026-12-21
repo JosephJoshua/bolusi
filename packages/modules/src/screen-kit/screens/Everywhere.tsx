@@ -15,12 +15,16 @@ export function EverywhereSearch({
   sources,
   onOpen,
   onBack,
+  words,
   testID = 'everywhere',
 }: {
   readonly chrome: ScreenChrome;
   readonly sources: readonly SearchSource[];
   readonly onOpen: (hit: SearchHit) => void;
   readonly onBack: () => void;
+  /** Other words for a search that picks a record instead of opening it (a card in the chat). */
+  readonly words?:
+    { readonly title: string; readonly placeholder: string; readonly hint: string } | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const [text, setText] = useState('');
@@ -28,7 +32,7 @@ export function EverywhereSearch({
   return (
     <FlowScreen
       chrome={chrome}
-      title={t('core.everywhere.title')}
+      title={words?.title ?? t('core.everywhere.title')}
       onBack={onBack}
       busy={false}
       errorCode={null}
@@ -38,14 +42,14 @@ export function EverywhereSearch({
       <SearchField
         value={text}
         onChangeText={setText}
-        placeholder={t('core.everywhere.placeholder')}
-        accessibilityLabel={t('core.everywhere.title')}
+        placeholder={words?.placeholder ?? t('core.everywhere.placeholder')}
+        accessibilityLabel={words?.title ?? t('core.everywhere.title')}
         clearLabel={t('core.action.clearSearch')}
         autoFocus
         testID={`${testID}.field`}
       />
       {found.status === 'idle' ? (
-        <Text style={styles.muted}>{t('core.everywhere.hint')}</Text>
+        <Text style={styles.muted}>{words?.hint ?? t('core.everywhere.hint')}</Text>
       ) : found.status === 'searching' ? (
         <View style={styles.wait}>
           <ActivityIndicator color={color.primary} />

@@ -64,12 +64,15 @@ Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
   promise of time.
 - **Diagnosis hints** at intake, for technicians and Kasir too: what past servisan
   of the same model and complaint turned out to be, and their usual price. Both are
-  counted from the business's own servisan; a model only writes the words.
+  counted from the store's own servisan on the device; as built no model is called
+  (see "Diagnosis hints" below).
 - **Handwritten price lists** are read from a photo into the price list, reviewed
   line by line like a nota.
 - **KTP** is read on the device, on an unpaid bon and Titipan. The PC, which has no
   text reader, may use the free Gemini key.
-- **Slow items** are a counted measure in Tanya AI and the evening summary. They and
+- **Slow items** are a counted measure in Tanya AI and the evening summary: parts on
+  the shelf that nothing was taken from, sold, received or sent for 90 days; a count
+  alone does not wake a part (`inventory/slow-items.ts`, one definition for Barang and AI). They and
   any reorder advice read the reorder numbers Barang and Belanja already count.
 - Old paper servisan books are not read in.
 
@@ -84,12 +87,65 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 | Nota, count sheet, price list pages | Rp 50 to 150 a page | Rp 15.000  |
 | Drafted messages                    | Rp 1 to 10          | Rp 30.000  |
 | Handover photo check                | Rp 6 a servisan     | Rp 180.000 |
-| Diagnosis hint                      | Rp 1,4 a servisan   | Rp 42.000  |
+| Diagnosis hint                      | Rp 0 (counted)      | Rp 0       |
 | Status page explanation             | Rp 1 a servisan     | Rp 30.000  |
 
-About Rp 510.000 a month, Rp 51.000 a store. The three per-servisan features must
-stay at these sizes (small photos, the cheap text model), or the total passes the
+About Rp 470.000 a month, Rp 47.000 a store. The per-servisan features must stay at
+these sizes (small photos, the cheap text model), or the total passes the
 Rp 1.000.000 ceiling.
+
+## Status page explanation
+
+The customer's status page shows the technician's note in plain words under
+"Penjelasan dari teknisi" (`ai/status-text.ts`). The note is the latest one for where the
+servisan stands: what is awaited ("Menunggu sparepart", with the part named) or what
+was done ("Selesai diperbaiki", kept after pickup). It is written when a customer
+first opens the page, on the `writing` feature charged to the servisan's store, and
+kept per servisan in `repair_status_texts` with a hash of the note, so a note is
+paid for once and a changed note is written again. The page waits 1,5 seconds for a
+first writing and is served without one after that; the next visit has it.
+
+The model sees the phone, the repair types, the part and the note with long numbers
+taken out, never the customer. Its answer is checked on the server: anything that
+names money, a time, or a promise is thrown away and the page shows no explanation.
+With no key or a spent limit nothing is kept, so a later visit tries again. The
+staff's own words never reach the page.
+
+## Diagnosis hints
+
+The intake's condition step shows "Servisan serupa di toko ini" once the phone and
+the complaint are typed (`repair/intake-hints.ts`, query `intakeHints`): the repairs
+this store's repaired servisan of the same phone with a like complaint ended with,
+the most common first, each with how many had it and the usual price. A press picks
+that repair. It is counted on the device from the store's own servisan of the past
+year, so it works with no connection, costs nothing and no model words it; everyone
+who reads servisan sees it.
+
+A complaint is like another by the search's own fuzzy match with the shop's words
+("matot" finds "mati total"); the phone is the same by its catalog keys ("A14" is
+"Galaxy A14"). Fewer than 3 like servisan, or a repair only one of them had, show
+nothing. The usual price is the middle of what was charged when that repair was the
+servisan's only one, the lower middle on an even count. Warranty claims are not
+counted and a claim's intake shows no hint.
+
+## Handover photo check
+
+The handover's proof photo is compared with the servisan's intake photo (the front
+one first) in one look, kept by the handover photo (`ai_reads` kind `handoverCheck`),
+so it is paid once however often it is asked. The model answers two things only:
+the same phone or not, and new damage yes, no or unsure. Only a clear answer raises
+anything: unsure counts as fine, another phone outranks new damage, and a servisan
+with no intake photo is not looked at.
+
+- **At the counter** (`POST /v1/ai/check/handover-photo`, hook
+  `useHandoverPhotoWarning`): as soon as the photo is taken, a warning under it says
+  what looks different and to check with the customer. It needs the handover
+  permission, not the AI scan switch; the store pays. It never blocks the handover,
+  and with no connection it says nothing.
+- **For owners** (`ai/handover-photo-check.ts`): once the handover and its photo have
+  reached the server, the same look (free if the counter already asked) flags the
+  servisan in Perlu dicek under "Foto serah terima berbeda", with both photos side by
+  side. Handovers older than 14 days are not looked at.
 
 ## Reading paper
 
@@ -103,7 +159,9 @@ store's items happens on the device. A photo is read once: the reading is kept i
 
 A discount taken off the whole nota and an ongkir added to it are read too, so the
 lines less the one plus the other must make the total; the review says them beside
-the total ("Diskon nota", "Ongkir"), because no part's price carries them. A page
+the total ("Diskon nota", "Ongkir"), because no part's price carries them until the
+order's bill is recorded: the bill form opens with both filled from the reading,
+and the bill spreads them over what each part cost. A page
 whose first reading leaves anything to look at (a line read unclearly, sums that are
 off, lines that do not make the total) is read once more by the stronger model
 (`scanReread`), told which lines were doubted, and the reading with fewer doubts is
@@ -136,6 +194,30 @@ for the part (`purchasing.supplier_words_kept`, table `purchasing_supplier_words
 a later receipt that takes the same words as another part moves them. A nota line
 written so is that part outright on the next nota. A line the person puts on a part
 is kept the same way.
+
+Goods bought on the spot come with a nota and no order (agreed 2026-12-16). On
+Pesanan baru, "Isi dari foto nota" opens the camera, reads the pages before any
+order exists (the server reads a photo this device just took) and matches every
+line to a part of all of Barang (`purchasing/nota-order.ts`): the supplier's kept
+words first, then the parts list's search, each part taken once. Lines with no
+part come first, to pick or leave out; the supplier the nota names is filled in
+when the list clearly has it. The order is then placed with its pages and the
+lines matched by hand in one command (`draftOrder` with `notaPhotos` and
+`notaWords`; a nota never rides a draft) and Terima barang opens on the same
+pages, already read, where counts and prices are checked as on any order.
+
+`POST /v1/ai/read/price-list` reads a photo of the shop's own repair price list,
+handwritten or printed (agreed 2026-12-16), under the same switch and kept the same
+way. The model copies each price with the repair, phones and part quality written
+for it, expands shop shorthand ("450", "1,2jt") and marks lines it could not read
+clearly; the server marks a price no shop writes (under Rp 1.000 or not a multiple
+of 100). On the device (`repair/price-read.ts`) the written repair and quality
+become the business's own names by the search's match with the shop's words ("LCD"
+is "Ganti layar"), and a written phone becomes the catalog's only when one model
+alone fits it. Nothing is saved by the reading: on the PC the lines land as new
+rows of the price sheet ("Lainnya", "Isi dari foto"), on the phone they are listed
+beside "Tambah harga" and the complete ones saved together. A line in doubt comes
+without its price and says what was read, so its price is typed from the paper.
 
 `POST /v1/ai/read/count-sheet` reads a photo of a filled opname count sheet the same
 way, under the same switch and kept the same way. The model copies each printed row
@@ -190,7 +272,7 @@ later run.
 Every figure the assistant states, and every saved chart, comes from a named measure in
 `apps/server/src/ai/catalog.ts`, never from SQL a model wrote: servisan masuk, diambil, batal and
 still in the shop and late; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
-stock on hand and parts running low from Barang; cash in the drawers from Kas; supplier bills, what is still owed
+stock on hand, parts running low and slow items from Barang; cash in the drawers from Kas; supplier bills, what is still owed
 on them and what of it is overdue from Belanja. `POST /v1/ai/measure` runs one over
 store days (WIT), broken down by what that measure takes: store, day, technician, phone brand
 (servisan), Kas category (biaya, uang masuk), drawer (cash), part (sparepart, stock) or supplier
@@ -243,7 +325,7 @@ the period before in words ("Rp 380.000 lebih sedikit dari Senin lalu": the same
 week, last week or last month up to the same day), and a week or month is drawn day by day with
 the period before in grey. A card the person may not read in the stores shown is left out,
 never shown as 0. When the cards cover only the device's own store, each one offers the list it
-counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Hampir habis
+counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Perlu dipesan
 when parts run low) or Tagihan supplier. Another store's lists are not on the device, so its cards
 offer none. The saved charts follow under "Grafik tersimpan".
 
@@ -356,7 +438,9 @@ built in three layers; the first two are counted, never guessed:
 
 1. **Fixed checks** we already know: cheating rules from Perlu dicek, and, in the
    summary's `checks`, servisan past the store's late days (`repair.late`) and
-   parts under their minimum (`inventory.low`).
+   parts to order, as Perlu dipesan counts them (`inventory.low`), and slow items
+   (`inventory.slow`) on a day that ends with more of them than the day before, so the
+   same slow parts are not repeated every evening.
 2. **Outliers** (`GET /v1/ai/summary`, `ai/summary.ts`, 2026-12-05): received,
    handed back, cancelled, payments, refunds and store costs per store, each beside
    the store's usual day. The usual day comes from the store's own open days among

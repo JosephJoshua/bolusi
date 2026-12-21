@@ -1,0 +1,107 @@
+# A sale at Jual on a business with nothing in Barang yet: the owner searches for the item, adds it to
+# Barang from Jual, prices it at Rp 45.000, and the customer pays it in cash. 06 counts that
+# cash in Kas.
+appId: com.bolusi.app
+tags:
+  - live
+  - sales
+---
+- runFlow: subflows/unlock.yaml
+- tapOn:
+    id: 'shell-tabs.sell'
+- assertVisible:
+    id: 'sales.sell'
+- tapOn:
+    id: 'sales.sell.search.field'
+- inputText: 'Holder HP motor'
+# Not in Barang: whoever may add items is offered to add it here, once the typing settles.
+# The iOS keyboard covers the offer and has no standard dismiss; its search key closes it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- hideKeyboard:
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'sales.sell.addNew.cta'
+    timeout: 20000
+# A tap that lands while the keyboard is still closing only closes it, so tap until Barang opens.
+- repeat:
+    times: 3
+    while:
+      notVisible:
+        id: 'sales.sell.newItem'
+    commands:
+      - tapOn:
+          id: 'sales.sell.addNew.cta'
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: 'sales.sell.newItem'
+          timeout: 5000
+          optional: true
+- assertVisible:
+    id: 'sales.sell.newItem'
+- takeScreenshot:
+    path: sale-01-new-item
+- tapOn:
+    id: 'sales.sell.newItem.primary'
+# Its price comes next; the first price field is the Umum price.
+- tapOn:
+    id: 'sales.priceStep\..*\.field'
+- inputText: '45000'
+- takeScreenshot:
+    path: sale-02-price
+- tapOn:
+    id: 'sales.priceStep.primary'
+# A price is the owner's decision: the approval PIN confirms it (made here on a new business).
+- extendedWaitUntil:
+    visible:
+      id: 'approval-ask-screen'
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: 'approval-ask-screen'
+    commands:
+      - runFlow: subflows/approval-pin.yaml
+# Back at Jual with the item in the cart.
+- assertVisible:
+    id: 'sales.sell.cart.pay'
+- takeScreenshot:
+    path: sale-03-cart
+- tapOn:
+    id: 'sales.sell.cart.pay'
+- assertVisible:
+    id: 'sales.sell.checkout.total'
+- assertVisible:
+    text: 'Rp.?45\.000'
+- runFlow:
+    when:
+      visible:
+        id: 'sales.sell.checkout.pay.line0.method.cash'
+    commands:
+      - tapOn:
+          id: 'sales.sell.checkout.pay.line0.method.cash'
+- takeScreenshot:
+    path: sale-04-checkout
+- tapOn:
+    id: 'sales.sell.checkout.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'sales.sell.done.change'
+    timeout: 20000
+- takeScreenshot:
+    path: sale-05-done
+- tapOn:
+    id: 'sales.sell.done.primary'
+# The sale is in today's Riwayat.
+- tapOn:
+    id: 'sell.sections.history'
+- assertVisible:
+    id: 'sales.history.row\.[^.]+'
+- takeScreenshot:
+    path: sale-06-history

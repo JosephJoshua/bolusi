@@ -5,7 +5,15 @@ import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import { chunks } from '../shared/chunks.js';
 import type { MovementKind, StockPlace } from './constants.js';
-import { costOnUse, foldCost, type CostFold, type CostMovement } from './cost.js';
+import { consignmentTermsOf } from './consignment.js';
+import {
+  costOnUse,
+  foldCost,
+  OWN_ITEM,
+  type ConsignmentTerm,
+  type CostFold,
+  type CostMovement,
+} from './cost.js';
 import type { InventoryDatabase } from './schema.js';
 
 export interface CostScope {
@@ -19,14 +27,26 @@ export interface CostedMovement extends CostMovement {
   readonly useId: string | null;
 }
 
-/** Each part's movements in this store with the prices typed for its receipts, and their fold. */
+export interface CostedItem {
+  rows: CostedMovement[];
+  fold: CostFold;
+  /** The item's Titip jual terms the fold ran with: a refold of `rows` passes them again. */
+  terms: readonly ConsignmentTerm[];
+}
+
+/**
+ * Each part's movements in this store with the prices typed for its receipts, and their fold: at
+ * the moving average for the business's own goods, at the payout for Titip jual (cost.ts).
+ */
 export async function costedItems(
   db: ReadonlyProjectionDb<InventoryDatabase>,
   scope: CostScope,
   itemIds: readonly string[],
-): Promise<Map<string, { rows: CostedMovement[]; fold: CostFold }>> {
+): Promise<Map<string, CostedItem>> {
   const byItem = new Map<string, CostedMovement[]>();
   const prices = new Map<string, { unitCost: number; totalCost: number | null }>();
+  /** Whose goods the server judged each movement to be; none for one it has not judged. */
+  const owners = new Map<string, string | null>();
   for (const ids of chunks([...new Set(itemIds)])) {
     const costs = await db
       .selectFrom('inventoryCosts')
@@ -60,6 +80,14 @@ export async function costedItems(
       .where('storeId', '=', scope.storeId)
       .where('itemId', 'in', ids)
       .execute();
+    const owned = await db
+      .selectFrom('inventoryMovementOwners')
+      .select(['movementId', 'supplierId'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('itemId', 'in', ids)
+      .execute();
+    for (const row of owned) owners.set(row.movementId, row.supplierId);
     for (const row of movements) {
       const list = byItem.get(row.itemId) ?? [];
       list.push({
@@ -78,14 +106,17 @@ export async function costedItems(
       byItem.set(row.itemId, list);
     }
   }
-  const out = new Map<string, { rows: CostedMovement[]; fold: CostFold }>();
+  const termsOf = await consignmentTermsOf(db, scope.tenantId, itemIds);
+  const out = new Map<string, CostedItem>();
   for (const itemId of new Set(itemIds)) {
     const rows = (byItem.get(itemId) ?? []).map((row) => ({
       ...row,
       unitCost: prices.get(row.id)?.unitCost ?? null,
       totalCost: prices.get(row.id)?.totalCost ?? null,
+      ...(owners.has(row.id) ? { consignedBy: owners.get(row.id) ?? null } : {}),
     }));
-    out.set(itemId, { rows, fold: foldCost(rows) });
+    const terms = termsOf.get(itemId) ?? OWN_ITEM;
+    out.set(itemId, { rows, fold: foldCost(rows, terms), terms });
   }
   return out;
 }

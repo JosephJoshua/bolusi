@@ -4,7 +4,7 @@
 import { DomainError } from '@bolusi/core';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
-import { DEMO_SERVICES } from '../inventory/demo-services.js';
+import { DEMO_ACCESSORY_PRICES, DEMO_SERVICES } from '../inventory/demo-services.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import {
   DAY_MS,
@@ -28,6 +28,7 @@ import {
 } from './queries.js';
 import { quoteStatus, type QuoteDetail, type QuoteRow } from './quotes.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
+import { saleAllows, saleStage } from './machine.js';
 
 type Input = Readonly<Record<string, unknown>>;
 
@@ -296,6 +297,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     // A service has one price for everyone.
     if (service !== undefined) {
       list.set(key(itemId, deps.tenantId), service);
+      return;
+    }
+    // Accessories a supplier leaves on Titip jual sell for a little over their harga setor.
+    const accessory = DEMO_ACCESSORY_PRICES[itemId];
+    if (accessory !== undefined) {
+      list.set(key(itemId, deps.tenantId), accessory);
+      list.set(key(itemId, 'c-reseller'), Math.round((accessory * 0.9) / 1_000) * 1_000);
       return;
     }
     const umum = 150_000 + (hash % 30) * 10_000;
@@ -1043,7 +1051,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
       if (name === 'cancelSale') {
         const sale = recorded.get(String(input['saleId']));
-        if (sale === undefined || sale.cancelled !== null) {
+        if (
+          sale === undefined ||
+          !saleAllows(
+            saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+            'cancel',
+          )
+        ) {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
         deps.cancel?.({
@@ -1110,7 +1124,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const line = sale?.lines.find((one) => one.itemId === itemId);
         if (
           sale === undefined ||
-          sale.cancelled !== null ||
+          !saleAllows(
+            saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+            'claimWarranty',
+          ) ||
           line === undefined ||
           qty > line.qty - line.returned ||
           warrantyOf(itemId) === 0 ||
@@ -1145,7 +1162,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           qty: number;
           damaged: boolean;
         }[];
-        if (sale === undefined || sale.cancelled !== null) {
+        if (
+          sale === undefined ||
+          !saleAllows(
+            saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+            'return',
+          )
+        ) {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
         const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));

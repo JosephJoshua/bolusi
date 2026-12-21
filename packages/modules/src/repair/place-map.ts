@@ -37,6 +37,8 @@ export interface PlaceSections {
    * perubahan (who changed what and when).
    */
   readonly team: 'attendance' | 'pay' | 'staff' | 'audit';
+  /** Chat: the person's conversations with colleagues. */
+  readonly chat: 'chat';
 }
 
 export type PlaceKey = keyof PlaceSections;
@@ -63,6 +65,8 @@ export interface PlaceMapInput {
   readonly managesStaff?: boolean | undefined;
   /** The server's change log can be read from this device (a server is set to ask). */
   readonly readsAudit?: boolean | undefined;
+  /** The device can reach the staff chat as this person. A visit keeps it: it is the person's own. */
+  readonly chat?: boolean | undefined;
 }
 
 /** The places this person sees, in order, each with the sections they see in it. */
@@ -73,6 +77,7 @@ export function placeMap({
   overview,
   managesStaff = false,
   readsAudit = false,
+  chat = false,
 }: PlaceMapInput): readonly Place[] {
   const places = placesAt(storeKind);
   const { inventory, purchasing, pay, sales } = runtime;
@@ -144,6 +149,7 @@ export function placeMap({
           : []),
       ],
     },
+    { key: 'chat', sections: chat ? ['chat'] : [] },
   ];
   return all.filter((place) =>
     place.key === 'attention' ? decides && !beranda : place.sections.length > 0,

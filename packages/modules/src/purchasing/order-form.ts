@@ -1,6 +1,7 @@
 // What the order and receive forms hold, on the phone and the PC alike: the same lines, the same
 // checks before saving, the same input to the commands. Platform-free and pure.
 import { formatDayInText, formatDayTime, formatPhone } from '@bolusi/i18n';
+import type { MediaRef } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../inventory/constants.js';
 import type { PickOption } from '../screen-kit/pick-options.js';
@@ -44,7 +45,18 @@ export interface OrderDraft {
   readonly lines: readonly DraftLine[];
   /** The Tanya AI answer that drafted it, so the order carries the AI mark; absent otherwise. */
   readonly aiTurnId?: string | null;
+  /**
+   * The pages of the supplier's nota it was read from ("Isi dari foto nota"): kept on the order as
+   * it is placed, and Terima barang opens on them. Absent otherwise.
+   */
+  readonly notaPhotos?: readonly MediaRef[];
+  /** The nota lines the person matched to a part by hand, kept as the supplier's words for it. */
+  readonly notaWords?: readonly { readonly itemId: string; readonly text: string }[];
 }
+
+/** Whether the order was read from a nota: it is placed and received in one go, never kept a draft. */
+export const fromNota = (draft: Pick<OrderDraft, 'notaPhotos'>): boolean =>
+  (draft.notaPhotos?.length ?? 0) > 0;
 
 /** When an order was made or placed, and that Tanya AI drafted it when it did; one part each. */
 export function orderDates(

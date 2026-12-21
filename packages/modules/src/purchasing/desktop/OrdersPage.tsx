@@ -3,7 +3,13 @@
 // (or bill, on Tagihan, return, on Retur, or supplier, on Supplier) is F2. Each table
 // searches by supplier and number, filters by supplier and date, sorts from its headers and pages
 // in the shared frame.
-import { notHere, useDoneNote, useToast, useToastScope } from '../../screen-kit/index.js';
+import {
+  notHere,
+  useDoneNote,
+  useToast,
+  useToastScope,
+  type RecordOpener,
+} from '../../screen-kit/index.js';
 import { RestockDialog } from './RestockDialog.js';
 import { formatDay, t } from '@bolusi/i18n';
 import {
@@ -36,8 +42,7 @@ import {
   type ColumnSort,
   type TableView,
 } from '../../screen-kit/table-view.js';
-import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
-import { buysParts, opensBills } from '../constants.js';
+import { buysParts, opensBills, sendsReturns as maySendReturns } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { EMPTY_ORDER, STAGE_CHIP, type OrderDraft } from '../order-form.js';
 import {
@@ -76,6 +81,8 @@ import {
 } from './supplier.js';
 import { SupplierDialog } from './dialogs.js';
 import { OrderPane } from './OrderPane.js';
+import { ClaimsPanel } from './claims.js';
+import type { ReturnDraft } from '../returns/return-form.js';
 import { ReturnDialog, ReturnPane, returnColumns } from './returns.js';
 import { STAGE_ICON } from './stage.js';
 
@@ -125,8 +132,14 @@ export interface OrdersPageProps {
   readonly newOrder?: OrderDraft | undefined;
   /** A return to a supplier to open beside Retur (an item's stock history). */
   readonly openReturnId?: string | undefined;
+  /** A supplier's bill to open beside Tagihan (a card in the chat). */
+  readonly openBillId?: string | undefined;
   /** A supplier to open on their page, over the Supplier tab (from the search across places). */
   readonly openSupplierId?: string | undefined;
+  /** "Pesan semua" on Barang's Perlu dipesan: the restock dialog opens over the orders. */
+  readonly restock?: boolean | undefined;
+  /** What a claimable part's source opens (the repair or the sale it came back from). */
+  readonly openRecord?: RecordOpener | undefined;
 }
 
 export function OrdersPage({
@@ -137,6 +150,9 @@ export function OrdersPage({
   newOrder,
   openSupplierId,
   openReturnId,
+  openBillId,
+  restock = false,
+  openRecord: openClaimRecord,
 }: OrdersPageProps): React.JSX.Element {
   const [ordersView, setOrdersView] = useTableView(
     'purchasing.orders',
@@ -159,21 +175,29 @@ export function OrdersPage({
     { sortable: ['name', 'phone'] },
   );
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(openOrderId ?? openReturnId ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    openOrderId ?? openReturnId ?? openBillId ?? null,
+  );
   useToastScope(selectedId);
   const [task, setTask] = useState<
     'none' | 'new' | 'newBill' | 'newReturn' | 'newSupplier' | 'restock'
-  >(newOrder !== undefined ? 'new' : 'none');
-  const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
+  >(newOrder !== undefined ? 'new' : restock ? 'restock' : 'none');
+  const [billFilter, setBillFilter] = useState<BillListFilter>(
+    openBillId === undefined ? 'unpaid' : 'all',
+  );
   // The order the form starts from: Tanya AI's, or one to a supplier picked on their page.
   const [orderStart, setOrderStart] = useState<OrderDraft | undefined>(newOrder);
+  // The return the form starts from: a supplier's claimable parts, already filled in.
+  const [returnStart, setReturnStart] = useState<ReturnDraft | undefined>(undefined);
+  // The order just read from a nota, which opens on Terima barang.
+  const [receivingId, setReceivingId] = useState<string | null>(null);
   // The day the list was read on: overdue counts from its start.
   const today = dayStart(Date.now());
   const runtime = usePurchasingRuntime();
   const readsBills = opensBills(runtime);
   const bills = readsBills && filter === 'bills';
   const returns = filter === 'returns';
-  const sendsReturns = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
+  const sendsReturns = maySendReturns(runtime);
   // Someone who only counts deliveries in (a Kasir) neither orders nor keeps the suppliers.
   const buys = buysParts(runtime);
   const keepsSuppliers = buys && filter === 'suppliers';
@@ -507,34 +531,46 @@ export function OrdersPage({
                 label={tp('purchasing.supplier.listTitle')}
               />
             ) : returns ? (
-              <TableFrame
-                key="returns"
-                view={returnsView}
-                onViewChange={setReturnsView}
-                rows={loadedReturns?.rows ?? []}
-                total={loadedReturns?.total ?? null}
-                stale={stale}
-                loading={returnQuery.status === 'loading'}
-                columns={columnsOfReturns}
-                lockedColumns={['supplier']}
-                getRowId={(row) => row.id}
-                filters={facetFilters}
-                filtered={facetCount(returnsView.facets) > 0}
-                download={listDownload(returnSheet(tp('purchasing.view.returns')), () =>
-                  readEveryPage(async (w) => (await readReturns(runtime, w)).rows),
-                )}
-                onResetFilters={() =>
-                  setReturnsView(changeView(returnsView, { facets: NO_FACETS }))
-                }
-                selectedId={selectedId}
-                onSelect={(row) => open(row.id)}
-                onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
-                bodyRef={tableRef}
-                empty={empty}
-                problem={problem}
-                label={tp('purchasing.view.returns')}
-                testId={`${testId}.returns`}
-              />
+              <>
+                {buys ? (
+                  <ClaimsPanel
+                    key={reloadNonce}
+                    openRecord={openClaimRecord}
+                    onMakeReturn={(draft) => {
+                      setReturnStart(draft);
+                      setTask('newReturn');
+                    }}
+                  />
+                ) : null}
+                <TableFrame
+                  key="returns"
+                  view={returnsView}
+                  onViewChange={setReturnsView}
+                  rows={loadedReturns?.rows ?? []}
+                  total={loadedReturns?.total ?? null}
+                  stale={stale}
+                  loading={returnQuery.status === 'loading'}
+                  columns={columnsOfReturns}
+                  lockedColumns={['supplier']}
+                  getRowId={(row) => row.id}
+                  filters={facetFilters}
+                  filtered={facetCount(returnsView.facets) > 0}
+                  download={listDownload(returnSheet(tp('purchasing.view.returns')), () =>
+                    readEveryPage(async (w) => (await readReturns(runtime, w)).rows),
+                  )}
+                  onResetFilters={() =>
+                    setReturnsView(changeView(returnsView, { facets: NO_FACETS }))
+                  }
+                  selectedId={selectedId}
+                  onSelect={(row) => open(row.id)}
+                  onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
+                  bodyRef={tableRef}
+                  empty={empty}
+                  problem={problem}
+                  label={tp('purchasing.view.returns')}
+                  testId={`${testId}.returns`}
+                />
+              </>
             ) : bills ? (
               <>
                 <GudangLines
@@ -682,6 +718,7 @@ export function OrdersPage({
                   }}
                   notice={notice}
                   onClearNotice={() => setNotice(null)}
+                  receiving={receivingId === selectedId}
                 />
               )}
             </div>
@@ -695,13 +732,16 @@ export function OrdersPage({
             setOrderStart(undefined);
             setTask('none');
           }}
-          onDone={(orderId, placed) => {
+          onDone={(orderId, placed, receive) => {
             setOrderStart(undefined);
             setTask('none');
             // A new order is a running one: show it there, open beside the list.
             onFilterChange('open');
             setSelectedId(orderId);
-            setNotice(placed ? 'purchasing.done.placed' : 'purchasing.done.drafted');
+            setReceivingId(receive ? orderId : null);
+            setNotice(
+              receive ? null : placed ? 'purchasing.done.placed' : 'purchasing.done.drafted',
+            );
           }}
         />
       ) : task === 'newBill' ? (
@@ -716,9 +756,15 @@ export function OrdersPage({
         />
       ) : task === 'newReturn' ? (
         <ReturnDialog
-          onClose={() => setTask('none')}
-          onDone={(returnId) => {
+          initial={returnStart}
+          onClose={() => {
+            setReturnStart(undefined);
             setTask('none');
+          }}
+          onDone={(returnId) => {
+            setReturnStart(undefined);
+            setTask('none');
+            setReloadNonce((n) => n + 1);
             setSelectedId(returnId);
             setNotice('purchasing.return.done.sent');
           }}

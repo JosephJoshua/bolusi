@@ -6,11 +6,17 @@
 // it (sealed, hashed, queued) as it is. Nothing transcodes a clip.
 import { isCaptureRefused, type ClockPort, type IdSource, type LocationPort } from '@bolusi/core';
 import {
+  AUDIO_MAX_SIZE_BYTES,
+  DOCUMENT_MAX_SIZE_BYTES,
   MEDIA_EXTENSION,
   VIDEO_MAX_SIZE_BYTES,
+  type AudioMime,
+  type DocumentMime,
+  type DocumentRef,
   type MediaRef,
   type VideoMime,
   type VideoRef,
+  type VoiceRef,
 } from '@bolusi/schemas';
 
 import type { CaptureOutcome } from './capture.js';
@@ -58,33 +64,36 @@ export interface RecordedVideo {
   readonly mime: VideoMime;
 }
 
-export async function importVideo<DB>(
-  deps: ImportDeps<DB>,
-  recorded: RecordedVideo,
-): Promise<
+type RecordingOutcome<R> =
   | Exclude<CaptureOutcome, { kind: 'captured' }>
   | { kind: 'refused_too_large'; sizeBytes: number }
-  | { kind: 'imported'; ref: VideoRef }
-> {
-  // A clip not kept is the customer on camera, unencrypted: it goes at once, whatever the reason.
+  | { kind: 'imported'; ref: R };
+
+async function importRecording<DB, R extends VideoRef | VoiceRef | DocumentRef>(
+  deps: ImportDeps<DB>,
+  recorded: { readonly uri: string; readonly mime: R['mime'] },
+  type: R['type'],
+  maxSizeBytes: number,
+): Promise<RecordingOutcome<R>> {
+  // A recording not kept is a person on camera or on tape, unencrypted: it goes at once.
   const drop = (): Promise<void> => deps.files.deleteFile(recorded.uri).catch(() => undefined);
   const freeBytes = deps.freeSpaceBytes();
   if (isCaptureRefused(freeBytes)) {
     await drop();
     return { kind: 'refused_low_storage', freeBytes };
   }
-  // A camera that ignored the bitrate asked for: the server would refuse it for good.
+  // A recorder that ignored the bitrate asked for: the server would refuse it for good.
   const sizeBytes = await deps.files.sizeOf(recorded.uri);
-  if (sizeBytes > VIDEO_MAX_SIZE_BYTES) {
+  if (sizeBytes > maxSizeBytes) {
     await drop();
     return { kind: 'refused_too_large', sizeBytes };
   }
   try {
-    const { ref } = await finalizeMediaCapture<DB, VideoRef>(deps, {
+    const { ref } = await finalizeMediaCapture<DB, R>(deps, {
       sourceUri: recorded.uri,
       mediaId: deps.newId(),
       extension: MEDIA_EXTENSION[recorded.mime],
-      type: 'video',
+      type,
       mime: recorded.mime,
       capturedAt: deps.clock.now(),
       location: deps.location.getBestFix(),
@@ -94,4 +103,37 @@ export async function importVideo<DB>(
     await drop();
     throw error;
   }
+}
+
+export function importVideo<DB>(
+  deps: ImportDeps<DB>,
+  recorded: RecordedVideo,
+): Promise<RecordingOutcome<VideoRef>> {
+  return importRecording<DB, VideoRef>(deps, recorded, 'video', VIDEO_MAX_SIZE_BYTES);
+}
+
+/** A recorded voice note, still in the app cache (or the PC's capture scratch). */
+export interface RecordedAudio {
+  readonly uri: string;
+  readonly mime: AudioMime;
+}
+
+export function importAudio<DB>(
+  deps: ImportDeps<DB>,
+  recorded: RecordedAudio,
+): Promise<RecordingOutcome<VoiceRef>> {
+  return importRecording<DB, VoiceRef>(deps, recorded, 'audio', AUDIO_MAX_SIZE_BYTES);
+}
+
+/** A document a person chose, copied to the app cache (or the PC's capture scratch). */
+export interface PickedDocument {
+  readonly uri: string;
+  readonly mime: DocumentMime;
+}
+
+export function importDocument<DB>(
+  deps: ImportDeps<DB>,
+  picked: PickedDocument,
+): Promise<RecordingOutcome<DocumentRef>> {
+  return importRecording<DB, DocumentRef>(deps, picked, 'document', DOCUMENT_MAX_SIZE_BYTES);
 }

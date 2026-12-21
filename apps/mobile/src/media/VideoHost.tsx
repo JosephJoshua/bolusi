@@ -177,7 +177,8 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
     const identity = actingIdentity();
     const recorder = recorderRef.current;
     if (media === null || identity === null || recorder === null) return;
-    setState({ kind: 'recording', startedAt: Date.now() });
+    const startedAt = Date.now();
+    setState({ kind: 'recording', startedAt });
     void recorder
       .record(maxMs)
       .then(async (recorded) => {
@@ -185,6 +186,7 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
           deps.platform?.discard(recorded.uri);
           return;
         }
+        const durationMs = Math.max(1, Date.now() - startedAt);
         setState({ kind: 'saving' });
         const outcome = await media.importVideo(identity, recorded);
         if (!isOpen()) return;
@@ -202,7 +204,7 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
           setState({ kind: 'failed', code: 'STORAGE_ERROR' });
           return;
         }
-        setReview({ uri: shown.uri, video: { videoRef: outcome.ref } });
+        setReview({ uri: shown.uri, video: { videoRef: outcome.ref, durationMs } });
         setState({ kind: 'review', uri: shown.uri });
       })
       .catch((error: unknown) => {
