@@ -50,7 +50,6 @@
     "checkInAsked": "Ditanya kabar HP"
   },
   "action": {
-    "applyPrice": "Gunakan harga baru",
     "assign": "Pilih teknisi",
     "cancel": "Batalkan servisan",
     "changePrice": "Ubah harga",
@@ -87,7 +86,7 @@
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
-    "load": "{count}\u00a0servisan aktif",
+    "load": "{count} servisan aktif",
     "suggested": "Disarankan",
     "notSkilled": "Bukan keahliannya",
     "away": "Belum absen"
@@ -904,8 +903,6 @@
     "summary": "Kapan servisan terlambat, pelanggan dikabari, dan dimintai ulasan",
     "intro": "HP yang selesai atau dibatalkan tetapi belum diambil akan ditandai setelah jumlah hari ini.",
     "days": "Tandai belum diambil setelah (hari)",
-    "save": "Simpan",
-    "saved": "Batas hari disimpan.",
     "hint": "Isi 1 sampai 365 hari."
   },
   "message": {
@@ -1260,8 +1257,6 @@
       "recordedAt": "Dicatat",
       "arrivedAt": "Disinkronkan",
       "by": "Oleh",
-      "expected": "Seharusnya",
-      "counted": "Dihitung",
       "countedAt": "Waktu hitung",
       "notaTotal": "Total nota",
       "notaDate": "Tanggal nota",
@@ -1580,7 +1575,6 @@
       "saved": "Batas persen untung disimpan.",
       "detail": "Untung {margin}%, batas {minimum}%",
       "part": "{part} · beli {cost}",
-      "now": "Harga sekarang {amount}",
       "use": "Gunakan {amount}",
       "keep": "Biarkan harga",
       "applied": "Harga diubah ke {amount}.",
@@ -1703,7 +1697,6 @@
       "settled": "Lunas",
       "cancelled": "Dibatalkan"
     },
-    "left": "Sisa {amount}",
     "fact": {
       "nota": "Nota {ref}",
       "due": "Jatuh tempo {date}",
@@ -1713,7 +1706,6 @@
     "cancelBody": "Catatan ini tidak lagi dihitung di Kas, Belanja, atau Gaji, dan dapat dicatat lagi melalui impor.",
     "cancelReason": "Alasan",
     "cancelled": "Catatan dibatalkan.",
-    "cannotCancel": "Sudah ada yang dibayar atau terpakai, jadi catatan ini tidak dapat dibatalkan.",
     "import": "Impor dari Excel",
     "pickBody": "Pilih file .xlsx atau .csv dengan kolom seperti pada contoh, satu baris untuk tiap utang, bon, titipan, atau kasbon.",
     "pick": "Pilih file",
@@ -1762,7 +1754,6 @@
       "installment": "Cicilan",
       "note": "Catatan"
     },
-    "importAgain": "Impor file lain",
     "cancelReasonMissing": "Tulis alasan terlebih dahulu.",
     "discard": {
       "title": "Buang alasan?",
@@ -1783,7 +1774,6 @@
   },
   "skills": {
     "all": "Semua servis",
-    "none": "Belum ada servis dipilih",
     "title": "Keahlian teknisi",
     "summary": "Servis yang dikerjakan tiap teknisi",
     "help": "Saat servisan diterima, Bolusi menyarankan teknisi yang mengerjakan servis itu. Teknisi tetap boleh mengambil servisan lain. Semua servis juga mencakup jenis servis yang ditambahkan nanti.",
@@ -1798,15 +1788,13 @@
     "title": "Per teknisi",
     "late": "{count} terlambat",
     "waiting": "{count} ditunggu",
-    "oldest": "paling lama {days}\u00a0hari",
+    "oldest": "paling lama {days} hari",
     "free": "Tidak ada servisan",
     "unassigned": "Belum ada teknisi",
     "empty": "Belum ada teknisi di toko ini.",
     "showList": "Lihat di daftar"
   },
   "followUp": {
-    "title": "Perlu dihubungi",
-    "empty": "Tidak ada pelanggan yang perlu dihubungi hari ini.",
     "send": "Kirim pesan",
     "warrantyEndsToday": "Garansi berakhir hari ini",
     "warrantyEndsTomorrow": "Garansi berakhir besok",

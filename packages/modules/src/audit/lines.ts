@@ -28,7 +28,6 @@ export const AUDIT_AREAS = [
   'notes',
   'platform',
 ] as const;
-export type AuditArea = (typeof AUDIT_AREAS)[number];
 
 /** What "Tampilkan" offers: changes (taken in, and to staff and settings), refusals, sign-ins. */
 export const AUDIT_SHOWS = ['changes', 'refused', 'access'] as const;

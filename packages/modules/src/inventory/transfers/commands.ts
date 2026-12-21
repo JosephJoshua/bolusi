@@ -88,7 +88,6 @@ export const sendTransferInput = z
     requestId: z.string().min(1).optional(),
   })
   .strict();
-export type SendTransferInput = z.input<typeof sendTransferInput>;
 
 /** Send parts to another store: they leave this store's stock at once and travel until received. */
 export async function sendTransferHandler(
@@ -157,7 +156,6 @@ export const receiveTransferInput = z
     note: zOptionalText(MAX_TRANSFER_NOTE),
   })
   .strict();
-export type ReceiveTransferInput = z.input<typeof receiveTransferInput>;
 
 /** Record what arrived here from another store, and add it to this store's stock. */
 export async function receiveTransferHandler(
@@ -211,7 +209,6 @@ export const voidTransferArrivalInput = z
     reason: z.string().trim().min(1).max(MAX_TRANSFER_NOTE),
   })
   .strict();
-export type VoidTransferArrivalInput = z.input<typeof voidTransferArrivalInput>;
 
 /**
  * Void an arrival recorded by mistake (owners of the receiving store): its parts leave this store's
@@ -258,7 +255,6 @@ export async function voidTransferArrivalHandler(
 export const cancelTransferInput = z
   .object({ transferId: z.string().min(1), reason: zOptionalText(MAX_TRANSFER_NOTE) })
   .strict();
-export type CancelTransferInput = z.input<typeof cancelTransferInput>;
 
 /** Take a transfer back before anything arrived: every part returns to this store's stock. */
 export async function cancelTransferHandler(
@@ -312,7 +308,6 @@ export const settleTransferInput = z
       .max(MAX_TRANSFER_LINES * SETTLE_CHOICES.length),
   })
   .strict();
-export type SettleTransferInput = z.input<typeof settleTransferInput>;
 
 /**
  * Close what a sent transfer is missing (back on this store's shelf, or written off with a reason),
@@ -403,7 +398,6 @@ export const trackTransferInput = z
     expectedOn: zTrackingDay.nullable().default(null),
   })
   .strict();
-export type TrackTransferInput = z.input<typeof trackTransferInput>;
 
 /** Note how a Kiriman sent from here travels: what is left empty is not noted. */
 export async function trackTransferHandler(

@@ -21,7 +21,6 @@ export const zPushTokenRegisterBody = z.strictObject({
   expoPushToken: z.string().regex(EXPO_PUSH_TOKEN_RE),
   deviceId: zUuid,
 });
-export type PushTokenRegisterBody = z.infer<typeof zPushTokenRegisterBody>;
 
 /** `200` response (api/04-push §2): the device id and the server-stamped `updated_at` (ms epoch). */
 export interface PushTokenRegisterResponse {
@@ -46,7 +45,6 @@ export const zWebPushSubscriptionBody = z.strictObject({
   p256dh: z.string().regex(/^[A-Za-z0-9_-]{86,88}$/),
   auth: z.string().regex(/^[A-Za-z0-9_-]{22,24}$/),
 });
-export type WebPushSubscriptionBody = z.infer<typeof zWebPushSubscriptionBody>;
 
 /** `GET /v1/push/web-key`: the server's VAPID public key, or null with Web Push off. */
 export interface WebPushKeyResponse {

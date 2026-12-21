@@ -31,7 +31,6 @@ export const payGudangInput = z
     note: zOptionalText(MAX_PURCHASING_NOTE),
   })
   .strict();
-export type PayGudangInput = z.input<typeof payGudangInput>;
 
 /** Pay a Gudang. From a drawer, no more than its book says is in it, as for a supplier. */
 export async function payGudangHandler(
@@ -85,7 +84,6 @@ export const voidGudangPaymentInput = z
     reason: z.string().trim().min(1).max(MAX_PURCHASING_NOTE),
   })
   .strict();
-export type VoidGudangPaymentInput = z.input<typeof voidGudangPaymentInput>;
 
 export async function voidGudangPaymentHandler(
   input: z.output<typeof voidGudangPaymentInput>,

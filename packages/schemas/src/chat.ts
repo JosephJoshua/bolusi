@@ -329,7 +329,6 @@ export const zChatMember = z.object({
   /** The newest message this person has seen (0: none). */
   readSeq: z.number().int(),
 });
-export type ChatMember = z.infer<typeof zChatMember>;
 
 export const zChatConversation = z.object({
   id: zUuid,
@@ -540,7 +539,6 @@ export const zChatPerson = z.object({
 export type ChatPerson = z.infer<typeof zChatPerson>;
 
 export const zChatStoreName = z.object({ id: zUuid, name: z.string() });
-export type ChatStoreName = z.infer<typeof zChatStoreName>;
 
 export const zChatPeopleResponse = z.object({
   people: z.array(zChatPerson),

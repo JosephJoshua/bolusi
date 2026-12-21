@@ -50,7 +50,6 @@
     "checkInAsked": "Asked how the phone is"
   },
   "action": {
-    "applyPrice": "Apply price change",
     "assign": "Assign technician",
     "cancel": "Cancel repair",
     "changePrice": "Change price",
@@ -87,7 +86,7 @@
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
-    "load": "{count}\u00a0active repairs",
+    "load": "{count} active repairs",
     "suggested": "Suggested",
     "notSkilled": "Not their repair",
     "away": "Not clocked in"
@@ -904,8 +903,6 @@
     "summary": "When work is late, customers are reminded and asked for a review",
     "intro": "A repaired or cancelled phone still in the store is flagged after this many days.",
     "days": "Flag as not collected after (days)",
-    "save": "Save",
-    "saved": "Limit saved.",
     "hint": "Enter 1 to 365 days."
   },
   "message": {
@@ -1260,8 +1257,6 @@
       "recordedAt": "Recorded",
       "arrivedAt": "Synced",
       "by": "By",
-      "expected": "Expected",
-      "counted": "Counted",
       "countedAt": "Counted at",
       "notaTotal": "Nota total",
       "notaDate": "Nota date",
@@ -1580,7 +1575,6 @@
       "saved": "Minimum margin saved.",
       "detail": "Margin {margin}%, minimum {minimum}%",
       "part": "{part} · cost {cost}",
-      "now": "Price now {amount}",
       "use": "Use {amount}",
       "keep": "Keep price",
       "applied": "Price changed to {amount}.",
@@ -1703,7 +1697,6 @@
       "settled": "Settled",
       "cancelled": "Cancelled"
     },
-    "left": "{amount} left",
     "fact": {
       "nota": "Nota {ref}",
       "due": "Due {date}",
@@ -1713,7 +1706,6 @@
     "cancelBody": "This entry no longer counts in Kas, Belanja or Gaji, and can be entered again by import.",
     "cancelReason": "Reason",
     "cancelled": "Entry cancelled.",
-    "cannotCancel": "Some of it is already paid or used, so this entry cannot be cancelled.",
     "import": "Import from Excel",
     "pickBody": "Pick an .xlsx or .csv file with the columns of the example, one row for each debt, bon, deposit or kasbon.",
     "pick": "Pick a file",
@@ -1762,7 +1754,6 @@
       "installment": "Cicilan",
       "note": "Catatan"
     },
-    "importAgain": "Import another file",
     "cancelReasonMissing": "Write the reason first.",
     "discard": {
       "title": "Discard the reason?",
@@ -1783,7 +1774,6 @@
   },
   "skills": {
     "all": "Every repair",
-    "none": "No repair picked",
     "title": "Technician skills",
     "summary": "Which repairs each technician does",
     "help": "When a phone comes in, Bolusi suggests a technician who does that repair. Technicians may still take any other job. Every repair also covers repair types added later.",
@@ -1798,15 +1788,13 @@
     "title": "By technician",
     "late": "{count} late",
     "waiting": "{count} waited on",
-    "oldest": "oldest {days}\u00a0days",
+    "oldest": "oldest {days} days",
     "free": "No repairs in hand",
     "unassigned": "No technician yet",
     "empty": "This store has no technicians yet.",
     "showList": "Show in the list"
   },
   "followUp": {
-    "title": "To contact",
-    "empty": "No customers to contact today.",
     "send": "Send message",
     "warrantyEndsToday": "Warranty ends today",
     "warrantyEndsTomorrow": "Warranty ends tomorrow",

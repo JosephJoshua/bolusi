@@ -484,7 +484,6 @@ export const storeSkillsChangedPayload = z
       }),
   })
   .strict();
-export type StoreSkillsChangedPayload = z.infer<typeof storeSkillsChangedPayload>;
 
 /** Whether the customer waits in the store for the phone. */
 export const customerWaitingSetPayload = z.object({ waiting: z.boolean() }).strict();

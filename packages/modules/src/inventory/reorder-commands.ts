@@ -29,7 +29,6 @@ export const setArrivalDaysInput = z
     days: z.number().int().min(1).max(MAX_ARRIVAL_DAYS).nullable(),
   })
   .strict();
-export type SetArrivalDaysInput = z.input<typeof setArrivalDaysInput>;
 
 /** How many days a supply from `source` takes to reach this store; null learns it again. */
 export function setArrivalDaysHandler(
@@ -53,7 +52,6 @@ export function setArrivalDaysHandler(
 export const setOrderEveryInput = z
   .object({ days: z.number().int().min(1).max(MAX_ORDER_EVERY_DAYS).nullable() })
   .strict();
-export type SetOrderEveryInput = z.input<typeof setOrderEveryInput>;
 
 /** This store's "Pesan tiap"; null goes back to the default. */
 export function setOrderEveryHandler(
@@ -77,7 +75,6 @@ export function setOrderEveryHandler(
 export const setReorderSourceInput = z
   .object({ itemId: z.string().min(1), source: zSource.nullable() })
   .strict();
-export type SetReorderSourceInput = z.input<typeof setReorderSourceInput>;
 
 /** Where this store restocks a part from; null goes back to where it last came from. */
 export function setReorderSourceHandler(

@@ -87,7 +87,6 @@ export const BARCODE_OPERATIONS: Readonly<Record<string, OperationDeclaration<In
 export const assignBarcodesInput = z
   .object({ itemIds: z.array(z.string().min(1)).min(1).max(MAX_LABEL_PARTS) })
   .strict();
-export type AssignBarcodesInput = z.input<typeof assignBarcodesInput>;
 
 /** Gives the shop's code to each of these parts that has no barcode; the rest are left as they are. */
 export async function assignBarcodesHandler(

@@ -350,7 +350,6 @@ export type OrderLinkSetPayload = z.infer<typeof orderLinkSetPayload>;
 export const saleCancelledPayload = z
   .object({ reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON) })
   .strict();
-export type SaleCancelledPayload = z.infer<typeof saleCancelledPayload>;
 
 /**
  * "Retur barang": pieces of one sale brought back, each item once, damaged ones to Rusak, and
