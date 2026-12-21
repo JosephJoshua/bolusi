@@ -7,12 +7,10 @@
     "upToDate": "Other devices in the store can now see your changes.",
     "syncing": "You can keep working as usual.",
     "pending": "{count, plural, one {# change not synced yet} other {# changes not synced yet}}",
-    "pendingMedia": "{count, plural, one {# photo or video not synced yet} other {# photos and videos not synced yet}}",
     "photosPending": "Changes are synced. Photos and videos will follow.",
     "heldForOwner": "Your other changes are synced.",
     "attentionReassurance": "See the list below.",
     "offline": "Changes are saved on this phone and synced once you’re connected.",
-    "reconnected": "Back online",
     "lastSynced": "Last connected {relative}",
     "titleSynced": "Everything is synced",
     "titlePending": "Some changes aren’t synced yet",
@@ -52,8 +50,7 @@
     "body": "Some changes from another device failed checks and are hidden. Tell the store owner."
   },
   "action": {
-    "syncNow": "Sync now",
-    "pullToRefresh": "Pull to refresh"
+    "syncNow": "Sync now"
   },
   "firstSync": {
     "title": "Setting up store data",

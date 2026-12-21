@@ -25,7 +25,7 @@ import type { ProjectionApplier, ProjectionTableManifest } from '@bolusi/core';
 import type { ProjectionOperation } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 
-import { NOTE_ENTITY, NOTES_TABLE } from './constants.js';
+import { NOTE_ENTITY } from './constants.js';
 import type { NotesDatabase } from './schema.js';
 
 /** `notes.note_created` v1 payload (01 §9). */
@@ -229,6 +229,3 @@ export const noteArchivedApplier: ProjectionApplier<NotesDatabase> = async (db, 
     .where('storeId', '=', noteStoreId(op))
     .execute();
 };
-
-/** Re-exported for the manifest's table map keyed by table name. */
-export const NOTES_TABLE_NAME = NOTES_TABLE;

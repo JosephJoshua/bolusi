@@ -14,18 +14,6 @@ import type { ProjectionApplier, ProjectionTableManifest } from '../../projectio
 import { AUTH_ENTITY } from '../operations.js';
 import type { AuthDatabase, AuthSessionsTable } from '../schema.js';
 
-/**
- * `auth.user_switched` payload (api/02-auth §6.2).
- *
- * Present-and-null, never absent (05 §3's absent-vs-null rule): the FIRST switch on a device has no
- * previous session, and both fields are `null` — the keys are still there, so an old op is never
- * ambiguous about whether "no previous session" was recorded or the field predates the schema.
- */
-export interface UserSwitchedPayload {
-  readonly previousSessionId: string | null;
-  readonly previousUserId: string | null;
-}
-
 /** `auth.session_ended` payload (api/02-auth §6.2). */
 export interface SessionEndedPayload {
   readonly reason: 'switch' | 'idle_lock' | 'manual_lock';

@@ -60,7 +60,6 @@ export {
   type ListNotesInput,
   type GetNoteInput,
   type NoteRow,
-  type NoteSort,
 } from './queries.js';
 
 export {

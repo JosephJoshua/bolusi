@@ -57,18 +57,6 @@ export function readSetOf(
   return readPermissionsOf(registry).filter((read) => held.has(read));
 }
 
-/** The op types a device with this read set receives: every type it may read, plus the unscoped. */
-export function typesReadableWith(
-  registry: ReadScopeRegistry,
-  readSet: Iterable<string>,
-): readonly string[] {
-  const reads = new Set(readSet);
-  return registry.types().filter((type) => {
-    const read = registry.readPermissionFor(type);
-    return read === null || (read !== undefined && reads.has(read));
-  });
-}
-
 /** The op types read with exactly these permissions: what a grown read set catches up on, or a shrunk one drops. */
 export function typesReadWith(
   registry: ReadScopeRegistry,

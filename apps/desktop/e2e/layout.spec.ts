@@ -669,6 +669,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Penjualan' }).click();
     await page.getByTestId('desktop.reports.table.categories').waitFor();
     await check(`reports-sales-${size}`);
+    // The same sales by who bought, who sold and at what hour, further down.
+    await page.getByTestId('desktop.reports.table.hours').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('desktop.reports.table.hours')).toContainText('08.00');
+    await check(`reports-sales-hours-${size}`);
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);

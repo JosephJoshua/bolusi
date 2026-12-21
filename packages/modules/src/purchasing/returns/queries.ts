@@ -123,7 +123,6 @@ function toRow(raw: RawReturn): ReturnRow {
 // ── listReturns ────────────────────────────────────────────────────────────────────────────────
 
 export const RETURN_FILTERS = ['open', 'all'] as const;
-export type ReturnFilter = (typeof RETURN_FILTERS)[number];
 
 /** The columns a returns table sorts by. */
 export const RETURN_COLUMNS = ['supplier', 'return', 'open'] as const;
@@ -141,7 +140,6 @@ export const listReturnsInput = z
     limit: z.number().int().min(1).max(500).default(100),
   })
   .strict();
-export type ListReturnsInput = z.input<typeof listReturnsInput>;
 
 /** How a returns table searches and sorts: by supplier and reason, its own and the order's numbers. */
 export const RETURN_TABLE = {
@@ -183,7 +181,6 @@ export const listReturnsQuery = {
 // ── getReturn ──────────────────────────────────────────────────────────────────────────────────
 
 export const getReturnInput = z.object({ returnId: z.string().min(1) }).strict();
-export type GetReturnInput = z.input<typeof getReturnInput>;
 
 export async function getReturnHandler(
   input: z.output<typeof getReturnInput>,

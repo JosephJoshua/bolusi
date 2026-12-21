@@ -24,7 +24,6 @@ export const setMarkupInput = z
     percent: z.number().int().min(0).max(MAX_MARKUP_PERCENT).nullable(),
   })
   .strict();
-export type SetMarkupInput = z.input<typeof setMarkupInput>;
 
 /** This Gudang's markup on a category, whole percent; null takes it off (harga kirim = average). */
 export function setMarkupHandler(
@@ -52,7 +51,6 @@ export const priceTransferLineInput = z
     unitPrice: z.number().int().min(0).max(MAX_UNIT_COST).nullable(),
   })
   .strict();
-export type PriceTransferLineInput = z.input<typeof priceTransferLineInput>;
 
 /** An owner's harga kirim for one part on a Kiriman not yet arrived; null goes back to the markup's. */
 export function priceTransferLineHandler(

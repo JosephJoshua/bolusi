@@ -61,18 +61,6 @@ export interface PushRouteRequest {
 }
 
 /**
- * Resolve an untrusted push payload to a REACHABLE shell route, or `null` when it does not map to one
- * (an unknown route key, a missing id, or a `sync` data-only wake — all handled by `resolvePushRoute`).
- * Total and defensive: a killed-app payload is untrusted input (routes.ts header).
- *
- * `null` MUST navigate nowhere — that is the positive control that keeps "always navigates" from
- * passing.
- */
-export function resolvePushShellRoute(data: unknown): ShellRoute | null {
-  return resolvePushRequest(data)?.route ?? null;
-}
-
-/**
  * The navigation one tapped notification asks for, or `null`. The evening summary opens Tanya AI on
  * its store day, an approval request opens Perlu dicek on it, a part that came in opens its
  * servisan, a device alert opens Perangkat; a conflict lands on Sync Status.

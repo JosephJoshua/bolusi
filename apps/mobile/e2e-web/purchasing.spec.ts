@@ -30,6 +30,36 @@ async function openBuying(page: Page): Promise<void> {
 const rowWith = (page: Page, text: string) =>
   page.locator('[data-testid^="purchasing.orders.row."]').filter({ hasText: text }).first();
 
+test('the search row opens at its own height, so nothing under it moves as a finger lands', async ({
+  page,
+}) => {
+  // Every height the row is ever laid out at, the first frame's included.
+  await page.addInitScript(() => {
+    const heights: number[] = [];
+    Object.assign(window, { searchRowHeights: heights });
+    const sizes = new ResizeObserver((entries) => {
+      for (const entry of entries)
+        if (entry.contentRect.height > 0) heights.push(Math.round(entry.contentRect.height));
+    });
+    const seen = new Set<Element>();
+    new MutationObserver(() => {
+      document.querySelectorAll('[data-testid="purchasing.orders.tools"]').forEach((row) => {
+        if (seen.has(row)) return;
+        seen.add(row);
+        sizes.observe(row);
+      });
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await openBuying(page);
+  await expect(rowWith(page, 'Diterima sebagian')).toBeVisible();
+  const heights = () =>
+    page.evaluate(
+      () => (window as unknown as { searchRowHeights: readonly number[] }).searchRowHeights,
+    );
+  await expect.poll(async () => (await heights()).length).toBeGreaterThan(0);
+  expect(new Set(await heights()).size, `heights ${(await heights()).join(', ')}`).toBe(1);
+});
+
 test('an owner orders a part from a supplier and places it', async ({ page }) => {
   await openBuying(page);
   await expect(rowWith(page, 'Diterima sebagian')).toBeVisible();

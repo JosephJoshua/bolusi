@@ -1395,7 +1395,7 @@ Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, al
 server from what the stores already record, never kept on a device.
 
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
-  and kategori; Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, returns, Kas
+  and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, returns, Kas
   differences, stock corrections per person); Stok (value, slow movers, losses); Uang (payment method
   mix, Bayar nanti still owed and supplier debt by age). Any period beside the one before; every
   figure opens its records; owners download Excel. A Manajer sees only their stores and no costs.

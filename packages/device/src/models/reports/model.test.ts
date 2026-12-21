@@ -150,6 +150,45 @@ test('a repair type built into the app is named by it; a part with no price leav
   expect(reportModel(sales).tables[0]!.note).toBeNull();
 });
 
+test('Per jam names each hour and says which was busiest, the first of equals', () => {
+  const range = { from: '2026-11-01', to: '2026-11-30' } as const;
+  const sales = demoReport('sales', range, null, '2026-11-30');
+  const hours = (values: readonly (readonly [string, number])[]) =>
+    reportModel({
+      ...sales,
+      tables: [
+        {
+          ...sales.tables.find((table) => table.id === 'hours')!,
+          rows: values.map(([key, count]) => ({
+            key,
+            label: '',
+            values: [count, count * 10_000],
+            before: [0, 0],
+          })),
+        },
+      ],
+    }).tables[0]!;
+  const table = hours([
+    ['09', 3],
+    ['10', 7],
+    ['23', 7],
+  ]);
+  expect(table.rows.map((row) => row.label)).toStrictEqual([
+    '09.00\u2060–\u206010.00',
+    '10.00\u2060–\u206011.00',
+    '23.00\u2060–\u206000.00',
+  ]);
+  expect(table.note).toBe('Paling ramai pukul 10.00\u2060–\u206011.00.');
+  // One hour, or only goods brought back, has no busiest.
+  expect(hours([['09', 3]]).note).toBeNull();
+  expect(
+    hours([
+      ['09', 0],
+      ['10', 0],
+    ]).note,
+  ).toBeNull();
+});
+
 test('a row opens each list once, those with something first; records read when and where', () => {
   const range = { from: '2026-11-01', to: '2026-11-30' } as const;
   const sales = reportModel(demoReport('sales', range, null, '2026-11-30'));
@@ -397,6 +436,11 @@ test('the demo reports agree with each other as the server’s do, and each figu
     expect(figure('sales', 'items', 'income')).toBe(line('sales'));
     expect(figure('sales', 'items', 'cost')).toBe(-line('goods'));
     expect(figure('sales', 'categories', 'income')).toBe(line('sales'));
+    for (const table of ['customers', 'cashiers', 'hours']) {
+      expect(figure('sales', table, 'income')).toBe(line('sales'));
+      expect(figure('sales', table, 'sales')).toBe(figure('sales', 'customers', 'sales'));
+    }
+    expect(figure('sales', 'cashiers', 'cost')).toBe(-line('goods'));
     expect(figure('repairs', 'technicians', 'income')).toBe(line('revenue'));
     expect(figure('repairs', 'technicians', 'cost')).toBe(-line('parts'));
     expect(figure('repairs', 'technicians', 'returned')).toBe(

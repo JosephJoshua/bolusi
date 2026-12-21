@@ -340,7 +340,6 @@ export const listSuppliersInput = z
     includeArchived: z.boolean().default(false),
   })
   .strict();
-export type ListSuppliersInput = z.input<typeof listSuppliersInput>;
 
 /** A supplier `text` names: part of their name, or digits of their number. */
 export function supplierMatches(
@@ -416,7 +415,6 @@ export const listOrdersInput = z
     ...tableInputShape(ORDER_COLUMNS),
   })
   .strict();
-export type ListOrdersInput = z.input<typeof listOrdersInput>;
 
 /**
  * This store's orders, newest first. Open ones are drafts and orders with parts still to come; an
@@ -486,7 +484,6 @@ export const listOrdersQuery = {
 // ── getOrder ───────────────────────────────────────────────────────────────────────────────────
 
 export const getOrderInput = z.object({ orderId: z.string().min(1) }).strict();
-export type GetOrderInput = z.input<typeof getOrderInput>;
 
 export async function getOrderHandler(
   input: z.output<typeof getOrderInput>,
@@ -612,7 +609,6 @@ export const getOrderQuery = {
 // ── orderCosts ─────────────────────────────────────────────────────────────────────────────────
 
 export const orderCostsInput = z.object({ orderId: z.string().min(1) }).strict();
-export type OrderCostsInput = z.input<typeof orderCostsInput>;
 
 /** What each part of each delivery on an order cost a piece, newest delivery first. */
 export async function orderCostsHandler(

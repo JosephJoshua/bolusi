@@ -89,7 +89,6 @@ export {
   readPermissionsOf,
   readSetChange,
   readSetOf,
-  typesReadableWith,
   typesReadWith,
   type ReadScopeRegistry,
   storeRecordTypes,

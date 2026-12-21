@@ -49,7 +49,7 @@ async function besideARolledBackCommand(write: () => Promise<void>): Promise<voi
     started = resolve;
   });
   let writing: Promise<void> = Promise.resolve();
-  // Through the driver, as the op store appends a command's ops: not behind Kysely's own lock.
+  // Through the driver, as the op store appends a command's ops: a Kysely statement does not wait for it.
   const command = connection.transaction(async () => {
     started();
     // Let the write run as far as it can while this transaction is open.

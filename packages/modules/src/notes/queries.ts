@@ -27,9 +27,6 @@ import {
 import { NOTE_ENTITY, NOTES_PERMISSION } from './constants.js';
 import type { NotesDatabase } from './schema.js';
 
-/** Sort options (04 §6). The `id` tiebreaker is implicit — see the cursor construction below. */
-export type NoteSort = 'createdAt.desc' | 'createdAt.asc';
-
 /**
  * `listNotes` input (04 §6).
  *

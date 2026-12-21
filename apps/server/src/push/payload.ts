@@ -37,7 +37,6 @@ export const PUSH_CATEGORIES = [
   'reorder',
   'chat',
 ] as const;
-export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 
 /**
  * `data` blocks per category (api/04-push §4). `sync` is data-only: `{ category }` and nothing else
