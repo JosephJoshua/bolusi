@@ -21,8 +21,6 @@ const { refuse } = INVENTORY_REFUSALS;
 /** A pack holds at least two pieces; a lorry-load is not a pack. */
 export const MAX_PACK_SIZE = 10_000;
 export const MAX_PACK_NAME = 20;
-/** The names stores use, offered first; any other may be typed. */
-export const PACK_NAMES = ['Dus', 'Pak', 'Box', 'Lusin', 'Kodi'] as const;
 
 export const zPackSize = z.number().int().min(2).max(MAX_PACK_SIZE);
 
@@ -79,7 +77,6 @@ export const ITEM_PACK_OPERATIONS: Readonly<
 export const setItemPackInput = z
   .object({ itemId: z.string().min(1), pack: zItemPack.nullable() })
   .strict();
-export type SetItemPackInput = z.input<typeof setItemPackInput>;
 
 export function setItemPackHandler(
   input: z.output<typeof setItemPackInput>,

@@ -136,7 +136,6 @@ export const currentOpnameQuery = {
 export const OPNAMES_PAGE = 30;
 
 export const listOpnamesInput = z.object({ cursor: z.string().nullable().default(null) }).strict();
-export type ListOpnamesInput = z.input<typeof listOpnamesInput>;
 
 /** This store's opnames, newest first. */
 export async function listOpnamesHandler(
@@ -241,7 +240,6 @@ export interface OpnameSheet {
 }
 
 export const opnameSheetInput = z.object({ opnameId: z.string().min(1) }).strict();
-export type OpnameSheetInput = z.input<typeof opnameSheetInput>;
 
 /** What to count and what has been counted, never what the store should have. */
 export async function opnameSheetHandler(
@@ -457,7 +455,6 @@ export interface OpnameReview {
 export const opnameReviewInput = z
   .object({ opnameId: z.string().min(1), missingAsZero: z.boolean().default(false) })
   .strict();
-export type OpnameReviewInput = z.input<typeof opnameReviewInput>;
 
 export async function opnameReviewHandler(
   input: z.output<typeof opnameReviewInput>,

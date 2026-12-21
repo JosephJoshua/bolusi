@@ -77,12 +77,6 @@ export const PAPER_PRESETS: Readonly<Record<Exclude<PaperPresetId, 'custom'>, Pa
   },
 };
 
-/**
- * What a store prints on until it picks something else: the pilot's carbonless dot-matrix forms,
- * the short landscape kind, where a slip fits one form.
- */
-export const DEFAULT_PAPER: PaperSettings = PAPER_PRESETS.continuous_half;
-
 /** Wider than tall: the layout puts secondary sections in a column beside the body. */
 export function isLandscape(paper: PaperSettings): boolean {
   return paper.widthMm > paper.heightMm;

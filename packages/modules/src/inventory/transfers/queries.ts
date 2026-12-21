@@ -151,7 +151,6 @@ export const listTransfersInput = z
     limit: z.number().int().min(1).max(500).default(200),
   })
   .strict();
-export type ListTransfersInput = z.input<typeof listTransfersInput>;
 
 const OPEN_STAGES: readonly TransferStage[] = ['sent', 'partial', 'over'];
 
@@ -217,7 +216,6 @@ export const listTransfersQuery = {
 // ── getTransfer ────────────────────────────────────────────────────────────────────────────────
 
 export const getTransferInput = z.object({ transferId: z.string().min(1) }).strict();
-export type GetTransferInput = z.input<typeof getTransferInput>;
 
 /** One transfer this store sent or was sent, with its arrivals and settlements, newest first. */
 export async function getTransferHandler(

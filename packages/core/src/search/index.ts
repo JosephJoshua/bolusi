@@ -45,5 +45,4 @@ export {
   SHOP_WORD_LIMITS,
   shopWordsSchema,
   synonymsWith,
-  type ShopWords,
 } from './shop-words.js';

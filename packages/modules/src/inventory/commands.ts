@@ -161,7 +161,6 @@ function nothingChanged(field: string): DomainError {
 // ── the parts list ───────────────────────────────────────────────────────────────────────────
 
 export const addItemInput = zPartDetails;
-export type AddPartInput = z.input<typeof addItemInput>;
 
 export async function addItemHandler(
   input: z.output<typeof addItemInput>,
@@ -193,7 +192,6 @@ export const addItemsInput = z
       .max(MAX_ITEMS_PER_ADD),
   })
   .strict();
-export type AddItemsInput = z.input<typeof addItemsInput>;
 
 /**
  * Add a run of items at once, as the PC's table does, each with how many are on the shelf. All or
@@ -260,7 +258,6 @@ export const addOptionsInput = zPartDetails
       .max(MAX_ITEMS_PER_ADD),
   })
   .strict();
-export type AddOptionsInput = z.input<typeof addOptionsInput>;
 
 /**
  * Add a product's options at once: one item per value of the category's stocked field, sharing a
@@ -328,7 +325,6 @@ export async function addOptionsHandler(
 export const editItemInput = zPartDetails
   .extend({ itemId: z.string().min(1), archived: z.boolean() })
   .strict();
-export type EditPartInput = z.input<typeof editItemInput>;
 
 function sameValues(a: FieldValues, b: FieldValues): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -378,7 +374,6 @@ const categoryInput = zCategoryShape.extend({ isPart: z.boolean() }).strict();
 export const addCategoryInput = categoryInput
   .extend({ service: z.boolean().default(false) })
   .strict();
-export type AddCategoryInput = z.input<typeof addCategoryInput>;
 
 export function addCategoryHandler(
   input: z.output<typeof addCategoryInput>,
@@ -402,7 +397,6 @@ export function addCategoryHandler(
 export const editCategoryInput = categoryInput
   .extend({ categoryId: z.string().min(1), archived: z.boolean() })
   .strict();
-export type EditCategoryInput = z.input<typeof editCategoryInput>;
 
 /**
  * Change a category. Its items named by its format are renamed to match, in the same save, so the
@@ -478,7 +472,6 @@ export const countStockInput = z
     note: zOptionalText(MAX_NOTE),
   })
   .strict();
-export type CountStockInput = z.input<typeof countStockInput>;
 
 /**
  * Record what was counted on the shelf, one movement per part. Each carries what this device
@@ -529,7 +522,6 @@ export const setMinimumInput = z
     minimum: z.number().int().min(0).max(MAX_MINIMUM).nullable(),
   })
   .strict();
-export type SetMinimumInput = z.input<typeof setMinimumInput>;
 
 /**
  * Set this store's minimum stock of a part, below which it runs low; null goes back to the
@@ -575,7 +567,6 @@ export const usePartInput = z
       .strict(),
   })
   .strict();
-export type UsePartInput = z.input<typeof usePartInput>;
 
 /**
  * A put-back says whether the part came back damaged: it then goes to Rusak, not stock, with what
@@ -594,7 +585,6 @@ export const putBackPartInput = usePartInput
     message: 'a damaged part says why it broke',
     path: ['cause'],
   });
-export type PutBackPartInput = z.input<typeof putBackPartInput>;
 
 function useOp(
   ctx: CommandContext,
@@ -666,16 +656,13 @@ export const moveRusakInput = z
     note: z.string().trim().min(1).max(MAX_NOTE),
   })
   .strict();
-export type MoveRusakInput = z.input<typeof moveRusakInput>;
 
 /** Setting parts aside also says whose fault the damage is. */
 export const moveToRusakInput = moveRusakInput.extend({ cause: z.enum(RUSAK_CAUSES) }).strict();
-export type MoveToRusakInput = z.input<typeof moveToRusakInput>;
 
 export const changeRusakCauseInput = z
   .object({ movementId: z.string().min(1), cause: z.enum(RUSAK_CAUSES) })
   .strict();
-export type ChangeRusakCauseInput = z.input<typeof changeRusakCauseInput>;
 
 /** An owner's word on why a move into Rusak broke (rules.ts `rusakCauseChangedRule`). */
 export function changeRusakCauseHandler(
@@ -843,7 +830,6 @@ export const setOpeningCostInput = z
     unitCost: z.number().int().min(0).max(MAX_UNIT_COST),
   })
   .strict();
-export type SetOpeningCostInput = z.input<typeof setOpeningCostInput>;
 
 /**
  * Modal awal: what counted stock with no cost yet cost a piece, set on the part's first count
@@ -880,7 +866,6 @@ export const priceStockInput = z
     unitCost: z.number().int().min(0).max(MAX_UNIT_COST),
   })
   .strict();
-export type PriceStockInput = z.input<typeof priceStockInput>;
 
 /** Fill in, or fix, what a piece of stock that arrived cost to buy. */
 export async function priceStockHandler(

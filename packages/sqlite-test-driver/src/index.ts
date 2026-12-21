@@ -77,10 +77,22 @@ function runStatement(statement: Statement, params: readonly DbValue[]): DbQuery
  * creation (the opener) — this is the shared body every opener returns.
  */
 export function createDriver(db: BetterSqlite3Database): DbDriver {
+  // The same few hundred texts run over and over, and compiling one costs more than running it.
+  // Forgotten after any statement that is not a plain read or write, which may change the schema.
+  const compiled = new Map<string, Statement>();
+  const run = (sql: string, params: readonly DbValue[] | undefined): DbQueryResult => {
+    let statement = compiled.get(sql);
+    if (statement === undefined) {
+      statement = db.prepare(sql);
+      if (/^\s*(?:select|insert|update|delete|with)\b/i.test(sql)) compiled.set(sql, statement);
+      else if (!/^\s*(?:begin|commit|rollback)\b/i.test(sql)) compiled.clear();
+    }
+    return runStatement(statement, params ?? []);
+  };
   const driver: DbDriver = {
     execute(sql: string, params?: readonly DbValue[]): Promise<DbQueryResult> {
       try {
-        return Promise.resolve(runStatement(db.prepare(sql), params ?? []));
+        return Promise.resolve(run(sql, params));
       } catch (error) {
         return Promise.reject(toDbError(error));
       }
@@ -90,7 +102,7 @@ export function createDriver(db: BetterSqlite3Database): DbDriver {
         let rowsAffected = 0;
         db.transaction(() => {
           for (const [sql, params] of commands) {
-            rowsAffected += runStatement(db.prepare(sql), params ?? []).rowsAffected;
+            rowsAffected += run(sql, params).rowsAffected;
           }
         })();
         return Promise.resolve({ rowsAffected });

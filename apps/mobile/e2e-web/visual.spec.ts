@@ -830,6 +830,20 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await page.getByTestId('reports-records.close').click();
   await expect(page.getByTestId('reports-records')).toHaveCount(0);
 
+  // The same sales by who bought, who sold and at what hour; a customer's line opens their sales.
+  await page.getByTestId('reports-table-customers').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('reports-table-customers-none')).toContainText('Umum, tanpa nama');
+  await check(page, 'screens', 'reports-sales-customers');
+  await page.getByTestId('reports-table-cashiers-t1').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-sales-cashiers');
+  await page.getByTestId('reports-table-hours-20').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('reports-table-hours-08')).toContainText('08.00');
+  await check(page, 'screens', 'reports-sales-hours');
+  await page.getByTestId('reports-table-customers-b1').click();
+  await expect(page.getByTestId('reports-records')).toContainText('J-4410');
+  await page.getByTestId('reports-records.close').click();
+  await expect(page.getByTestId('reports-records')).toHaveCount(0);
+
   // Kontrol karyawan: each person on one line, only what they did.
   await page.getByTestId('beranda-sections').getByText('Karyawan').click();
   await page.getByTestId('reports-table-staff-t1').scrollIntoViewIfNeeded();

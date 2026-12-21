@@ -57,7 +57,6 @@ export type PushRequest = z.infer<typeof zPushRequest>;
 
 export const PUSH_RESULT_STATUSES = ['accepted', 'duplicate', 'rejected'] as const;
 export const zPushResultStatus = z.enum(PUSH_RESULT_STATUSES);
-export type PushResultStatus = z.infer<typeof zPushResultStatus>;
 
 /**
  * Per-op push result (api/01 §3). `code` stays an open string: the client marks
@@ -187,11 +186,9 @@ export type SetApprovalPinRequest = z.infer<typeof zSetApprovalPinRequest>;
 export const zClearApprovalPinRequest = z.strictObject({
   pin: z.string().regex(/^[0-9]{6}$/),
 });
-export type ClearApprovalPinRequest = z.infer<typeof zClearApprovalPinRequest>;
 
 export const DEVICE_KINDS = ['member', 'system'] as const;
 export const zDeviceKind = z.enum(DEVICE_KINDS);
-export type DeviceKind = z.infer<typeof zDeviceKind>;
 
 /** Device.status machine values (03-state-machines §5): terminal `revoked`, no un-revoke. */
 export const DEVICE_STATUSES = ['active', 'revoked'] as const;

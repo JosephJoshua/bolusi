@@ -564,11 +564,6 @@ export async function storeProfits(
   return profits;
 }
 
-/** A store's profit: the sum of its lines. */
-export function profitTotal(profit: StoreProfit): number {
-  return PROFIT_LINES.reduce((sum, line) => sum + profit.lines[line], 0);
-}
-
 /** One stock movement with what it cost the store at its moving average then. */
 export interface CostedMovement {
   readonly storeId: string;
@@ -639,19 +634,6 @@ export interface HeldPart {
   readonly quietSince: number;
 }
 
-/**
- * Every part the stores held just before `beforeMs`, each at the moving average it stood at then:
- * what Laba rugi would count it at if it were used. Parts held at nothing are left out.
- */
-export async function heldParts(
-  db: TenantDb,
-  storeIds: readonly string[],
-  beforeMs: number,
-  options: HeldOptions = {},
-): Promise<HeldPart[]> {
-  return (await heldPartsAt(db, storeIds, [beforeMs], options))[0]!;
-}
-
 /** `heldParts` at several moments, each part's history read and folded once for all of them. */
 export async function heldPartsAt(
   db: TenantDb,
@@ -699,22 +681,6 @@ function quietSince(rows: readonly { at: number; kind: string }[], beforeMs: num
       left = row.at;
   }
   return left ?? first;
-}
-
-/**
- * What the stores owed suppliers just before `beforeMs` for parts already counted in whose bill was
- * not recorded yet: each delivery's pieces past what the order's standing bills billed by then, at
- * what they cost (their typed price, or the average they came in at). Bills pay
- * an order's earliest deliveries first. Neraca holds it as Utang, so goods bought on credit never
- * read as the owner's until the nota comes.
- */
-export async function unbilledDeliveries(
-  db: TenantDb,
-  storeIds: readonly string[],
-  beforeMs: number,
-  options: HeldOptions = {},
-): Promise<number> {
-  return (await unbilledDeliveriesAt(db, storeIds, [beforeMs], options))[0]!;
 }
 
 /** `unbilledDeliveries` at several moments, from the folds and one read of the receipts and bills. */

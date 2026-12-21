@@ -143,7 +143,6 @@
     "costs": "Harga beli",
     "costLine": "{qty} × {price}",
     "costLineAverage": "{qty} barang, rata-rata {price}",
-    "costMissing": "Belum diisi",
     "costTotal": "Total harga beli yang datang",
     "costUnpriced": "{count} barang belum ada harga beli",
     "returnOver": "Retur kelebihan",
@@ -680,8 +679,7 @@
       "deadline": "Batas klaim",
       "into": "Masuk Rusak",
       "by": "Oleh",
-      "source": "Asal",
-      "note": "Catatan"
+      "source": "Asal"
     },
     "noDeadline": "Tidak ada batas",
     "photo": "Foto barang",
@@ -718,8 +716,7 @@
     "kasReason": "Ongkir retur {number}",
     "paidFrom": "Dibayar dari laci",
     "aboveLimit": "Di atas batas laci hari ini. Catat ongkir ini di Kas.",
-    "mainDrawer": "Laci utama",
-    "resiPhotoOpen": "Lihat foto resi"
+    "mainDrawer": "Laci utama"
   },
   "attention": {
     "claimSoon": {
@@ -749,7 +746,6 @@
     "leaveOut": "Jangan masukkan baris ini",
     "apply": "Isi {count} barang ke pesanan",
     "applyNone": "Belum ada barang untuk diisi",
-    "takeFirst": "Foto nota terlebih dahulu.",
     "kept": "Foto nota: {count} halaman",
     "place": "Pesan dan terima barang",
     "skipped": "{count} baris nota tidak ikut dipesan.",

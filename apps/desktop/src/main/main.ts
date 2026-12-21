@@ -193,12 +193,18 @@ void app.whenReady().then(() => {
     trusted,
     windows: pages,
   });
-  quitAfter(core);
+  // The core closes its database and a setting picked just now reaches its file, whether the app is
+  // quitting or restarting into an update.
+  const stop = async (): Promise<void> => {
+    await core.stop();
+    await deviceSettings.settled();
+  };
+  quitAfter(stop);
   registerUpdates({
     trusted,
     windows: pages,
     printing: () => printing.busy(),
-    stopCore: () => core.stop(),
+    stopCore: stop,
   });
   createWindow();
 });

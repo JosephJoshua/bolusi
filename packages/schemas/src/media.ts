@@ -20,7 +20,6 @@ import { zMsEpoch, zSha256Hex, zUuid, zUuidV7 } from './primitives.js';
  */
 export const MEDIA_REF_TYPES = ['image', 'signature'] as const;
 export const zMediaRefType = z.enum(MEDIA_REF_TYPES);
-export type MediaRefType = z.infer<typeof zMediaRefType>;
 
 /** v0 mime allowlist (06 §3.2; api/03-media §3.1 enforces the same set server-side). */
 export const MEDIA_REF_MIMES = ['image/jpeg', 'image/png'] as const;
@@ -190,7 +189,6 @@ export function isDocumentMime(mime: string): mime is DocumentMime {
 
 /** The one media item type each mime may be stored as, and the size cap that goes with it. */
 export const MEDIA_ITEM_TYPES = ['image', 'signature', 'video', 'audio', 'document'] as const;
-export type MediaItemType = (typeof MEDIA_ITEM_TYPES)[number];
 
 /**
  * What a renderer hands the media client to resolve one attachment (06 §6).

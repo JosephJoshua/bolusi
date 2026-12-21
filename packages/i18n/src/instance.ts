@@ -92,8 +92,3 @@ export function getLocale(): Locale {
 export function setLocale(locale: Locale): void {
   void getI18nInstance().changeLanguage(locale);
 }
-
-/** Test seam — production has exactly one instance per process. */
-export function resetI18nForTest(): void {
-  instance = undefined;
-}
