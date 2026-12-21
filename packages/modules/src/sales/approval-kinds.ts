@@ -52,7 +52,6 @@ export const saleDiscountRequestInput = z
     message: 'the discount is the whole sale',
     path: ['discount'],
   });
-export type SaleDiscountRequestInput = z.input<typeof saleDiscountRequestInput>;
 
 /** Whether the sale asked about is rung up already: then there is nothing left to approve. */
 async function saleRecorded(db: Kysely<never>, scope: ApprovalScope, saleId: string) {

@@ -7,11 +7,7 @@
     "back": "Kembali",
     "close": "Tutup",
     "edit": "Ubah",
-    "add": "Tambah",
     "search": "Cari",
-    "ok": "Oke",
-    "yes": "Ya",
-    "no": "Tidak",
     "undo": "Batalkan",
     "clearSearch": "Hapus pencarian",
     "change": "Ganti",
@@ -22,7 +18,6 @@
     "loadFailed": "Halaman ini belum dapat dimuat.",
     "loading": "Memuat…",
     "empty": "Belum ada data",
-    "saved": "Tersimpan",
     "noMatches": "Tidak ada yang cocok. Coba kata lain.",
     "supportDetails": "Lihat detail untuk laporan"
   },
@@ -335,7 +330,6 @@
     "choose": "Pilih tanggal",
     "previous": "Bulan sebelumnya",
     "next": "Bulan berikutnya",
-    "today": "Hari ini",
     "pickEnd": "Pilih tanggal akhir"
   }
 }

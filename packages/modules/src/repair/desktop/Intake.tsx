@@ -141,8 +141,8 @@ export interface IntakePageProps {
   readonly now: () => number;
   readonly restoredDraft?: IntakeDraft | null | undefined;
   /**
-   * `restoredDraft` is a new warranty claim filled in from its servisan, not something the person
-   * typed: it is kept, and leaving asks, only once they change something.
+   * `restoredDraft` was filled in from a servisan (a new warranty claim) or a booking, not typed by
+   * the person: it is kept, and leaving asks, only once they change something.
    */
   readonly prefilled?: boolean | undefined;
   /** The colleague who started this intake, when it was not the person carrying on with it. */
@@ -350,6 +350,11 @@ export function IntakePage({
         <div className="@container min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto grid max-w-[1180px] grid-cols-1 gap-8 px-6 pb-12 pt-2 @3xl:grid-cols-[minmax(0,1fr)_248px] @5xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="@container flex min-w-0 flex-col gap-6">
+              {draft.bookingId === null ? null : (
+                <div data-testid="repair.desk.intake.booking">
+                  <Banner tone="info" message={tn('repair.booking.fromBooking')} />
+                </div>
+              )}
               {draft.claimOf === null ? null : (
                 <div className="flex flex-col gap-2" data-testid="repair.desk.intake.claim">
                   <Banner
@@ -704,14 +709,17 @@ export function DeviceFields({
   modelError,
   imeiError,
   lockError,
+  brief = false,
 }: {
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
   readonly options: IntakeOptionLists;
   readonly brandError: string | undefined;
   readonly modelError: string | undefined;
-  readonly imeiError: string | undefined;
-  readonly lockError: string | undefined;
+  readonly imeiError?: string | undefined;
+  readonly lockError?: string | undefined;
+  /** A booking: which phone it is, without what only the phone in hand can tell. */
+  readonly brief?: boolean | undefined;
 }): React.JSX.Element {
   const device = draft.device;
   const set = (patch: Partial<IntakeDraft['device']>): void =>
@@ -790,53 +798,57 @@ export function DeviceFields({
           {tn('repair.warrantyClaim.sameDevice')}
         </p>
       ) : null}
-      <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <TextField
-            label={tn('repair.device.colorField')}
-            value={device.color}
-            onChange={(event) => set({ color: event.target.value })}
-            autoComplete="off"
-            data-testid="repair.desk.intake.color"
+      {brief ? null : (
+        <>
+          <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <TextField
+                label={tn('repair.device.colorField')}
+                value={device.color}
+                onChange={(event) => set({ color: event.target.value })}
+                autoComplete="off"
+                data-testid="repair.desk.intake.color"
+              />
+              {colours.length === 0 ? null : (
+                <ChipGrid
+                  label={tn('repair.device.colorField')}
+                  options={colours.map((colour) => ({ value: colour, label: colour }))}
+                  isSelected={(colour) => device.color === colour}
+                  onToggle={(colour) => set({ color: device.color === colour ? '' : colour })}
+                  skipTab
+                />
+              )}
+            </div>
+            {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
+            {fixedImei === '' ? (
+              <TextField
+                label={tn('repair.device.imeiField')}
+                value={device.imei}
+                onChange={(event) => set({ imei: imeiInput(event.target.value) })}
+                inputMode="numeric"
+                error={imeiError}
+                autoComplete="off"
+                inputClassName="tabular"
+                data-testid="repair.desk.intake.imei"
+              />
+            ) : (
+              <dl>
+                <Fact
+                  label={tn('repair.device.imei')}
+                  value={<span className="tabular">{fixedImei}</span>}
+                  testId="repair.desk.intake.imei"
+                />
+              </dl>
+            )}
+          </div>
+          <ScreenLockFields
+            kind={device.lockKind}
+            value={device.passcode}
+            onChange={(lockKind, passcode) => set({ lockKind, passcode })}
+            error={lockError}
           />
-          {colours.length === 0 ? null : (
-            <ChipGrid
-              label={tn('repair.device.colorField')}
-              options={colours.map((colour) => ({ value: colour, label: colour }))}
-              isSelected={(colour) => device.color === colour}
-              onToggle={(colour) => set({ color: device.color === colour ? '' : colour })}
-              skipTab
-            />
-          )}
-        </div>
-        {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
-        {fixedImei === '' ? (
-          <TextField
-            label={tn('repair.device.imeiField')}
-            value={device.imei}
-            onChange={(event) => set({ imei: imeiInput(event.target.value) })}
-            inputMode="numeric"
-            error={imeiError}
-            autoComplete="off"
-            inputClassName="tabular"
-            data-testid="repair.desk.intake.imei"
-          />
-        ) : (
-          <dl>
-            <Fact
-              label={tn('repair.device.imei')}
-              value={<span className="tabular">{fixedImei}</span>}
-              testId="repair.desk.intake.imei"
-            />
-          </dl>
-        )}
-      </div>
-      <ScreenLockFields
-        kind={device.lockKind}
-        value={device.passcode}
-        onChange={(lockKind, passcode) => set({ lockKind, passcode })}
-        error={lockError}
-      />
+        </>
+      )}
     </div>
   );
 }
@@ -1065,20 +1077,23 @@ function ScreenLockFields({
 
 // ── condition ───────────────────────────────────────────────────────────────────────────────
 
-function ConditionFields({
+export function ConditionFields({
   draft,
   update,
   options,
   complaintError,
   gradeError,
   hints,
+  brief = false,
 }: {
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
   readonly options: IntakeOptionLists;
   readonly complaintError: string | undefined;
-  readonly gradeError: string | undefined;
+  readonly gradeError?: string | undefined;
   readonly hints: IntakeHintsView | null;
+  /** A booking: what is wrong and the repairs asked for, before anyone checks the phone. */
+  readonly brief?: boolean | undefined;
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6">
@@ -1151,7 +1166,7 @@ function ConditionFields({
           />
         </div>
       )}
-      {options.checks.length === 0 ? null : (
+      {brief || options.checks.length === 0 ? null : (
         <div>
           <div className="mb-2 flex items-center justify-between gap-4">
             <p className="text-small font-semibold text-text">{tn('repair.condition.checks')}</p>
@@ -1194,14 +1209,18 @@ function ConditionFields({
           </div>
         </div>
       )}
-      <AccessoryChips draft={draft} update={update} accessories={options.accessories} />
-      <TextArea
-        label={tn('repair.condition.notes')}
-        value={draft.intakeNotes}
-        onChange={(event) => update({ intakeNotes: event.target.value })}
-        rows={2}
-        data-testid="repair.desk.intake.notes"
-      />
+      {brief ? null : (
+        <>
+          <AccessoryChips draft={draft} update={update} accessories={options.accessories} />
+          <TextArea
+            label={tn('repair.condition.notes')}
+            value={draft.intakeNotes}
+            onChange={(event) => update({ intakeNotes: event.target.value })}
+            rows={2}
+            data-testid="repair.desk.intake.notes"
+          />
+        </>
+      )}
     </div>
   );
 }

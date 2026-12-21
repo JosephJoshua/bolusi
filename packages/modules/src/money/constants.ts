@@ -128,7 +128,6 @@ export const MONEY_OP = {
   /** That entry cancelled, as a mistake. */
   bookVoided: 'money.book_voided',
 } as const;
-export type MoneyOpType = (typeof MONEY_OP)[keyof typeof MONEY_OP];
 
 /**
  * The conflict the server records when a change to a drawer reaches it after a count of that drawer

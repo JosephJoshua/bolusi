@@ -951,7 +951,7 @@ function CartPane({
                     </div>
                     {lineHint === undefined ? null : (
                       <p
-                        className="mt-1 text-small text-warning-text"
+                        className="mt-1 text-small text-warning"
                         data-testid={`${pane}.line.${line.itemId}.hint`}
                       >
                         {lineHint}

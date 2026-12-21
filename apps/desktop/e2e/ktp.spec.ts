@@ -98,7 +98,7 @@ for (const [width, height] of [
     await check(`bon-${size}`);
     await page.getByTestId('sales.desk.sell.cart.bon.ktp').click();
     await shootKtp();
-    await expect(page.getByTestId('sales.desk.ktp.otherName')).toBeVisible();
+    await expect(page.getByTestId('sales.desk.ktp.note')).toContainText('berbeda');
     await check(`bon-read-${size}`);
     await page.getByTestId('sales.desk.ktp.submit').click();
     await expect(page.getByTestId('sales.desk.ktp')).toHaveCount(0);

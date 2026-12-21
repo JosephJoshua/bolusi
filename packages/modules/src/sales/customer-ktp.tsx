@@ -70,12 +70,13 @@ export interface KtpForm {
   readonly setName: (name: string) => void;
   /** The photo is being read; the fields wait for it. */
   readonly reading: boolean;
-  /** What the reading came to and what to do now; null before there is a photo. */
+  /**
+   * What the reading came to and what to do now, or that the KTP looks like someone else's, which
+   * may still be saved; null before there is a photo.
+   */
   readonly note: { readonly text: string; readonly warning: boolean } | null;
   /** Under the NIK once all its digits are in and no KTP carries that number. */
   readonly nikProblem: string | null;
-  /** Under the name when it looks like someone else's KTP; it may still be saved. */
-  readonly nameWarning: string | null;
   /** Why it cannot be saved yet, under the button. */
   readonly hint: string | null;
   readonly dirty: boolean;
@@ -182,15 +183,13 @@ export function useKtpForm(
     note:
       reading === 'none'
         ? null
-        : {
-            text: tsales(READING_NOTE[reading]),
-            warning: reading === 'partly' || reading === 'unread' || reading === 'offline',
-          },
+        : !busy && customerName !== null && isOtherName(typedName, customerName)
+          ? { text: tsales('sales.ktp.otherName'), warning: true }
+          : {
+              text: tsales(READING_NOTE[reading]),
+              warning: reading === 'partly' || reading === 'unread' || reading === 'offline',
+            },
     nikProblem: nik.length === NIK_LENGTH && !isNik(nik) ? tsales('sales.refusal.wrongNik') : null,
-    nameWarning:
-      customerName !== null && isOtherName(typedName, customerName)
-        ? tsales('sales.ktp.otherName')
-        : null,
     hint,
     dirty: photo !== null,
     take,

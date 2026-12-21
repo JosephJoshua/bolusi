@@ -26,7 +26,7 @@ export {
   type QueryState,
 } from './runtime.js';
 
-export { registerNotesCatalog, tn, type NotesKey, type NotesCatalogTree } from './i18n.js';
+export { registerNotesCatalog, tn, type NotesKey } from './i18n.js';
 
 export { statusesFor, rejectedCount, bodyPreview } from './model.js';
 

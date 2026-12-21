@@ -20,6 +20,7 @@ import {
   checkKeyGrammar,
   checkModuleCatalogCoverage,
   checkParity,
+  checkUnusedLabels,
 } from '../scripts/gates.mjs';
 import { loadModuleCatalogs, loadReservedCatalogs } from '../scripts/catalog.mjs';
 
@@ -329,20 +330,37 @@ describe('extraction gate (07-i18n §7.3)', () => {
   const sources = [source('auth', 'id', { pin: { title: 'Masukkan PIN' } })];
 
   it('fails on a t() key that is absent from the `id` catalog', () => {
-    const { errors } = checkExtraction(['auth.pin.nonexistent'], sources);
+    const errors = checkExtraction(['auth.pin.nonexistent'], sources);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('auth.pin.nonexistent');
   });
 
-  it('warns — never fails — on an unused catalog key', () => {
-    const { errors, warnings } = checkExtraction([], sources);
-    expect(errors).toEqual([]);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain('auth.pin.title');
+  it('is silent when every used key exists', () => {
+    expect(checkExtraction(['auth.pin.title'], sources)).toEqual([]);
+  });
+});
+
+describe('unused labels', () => {
+  const pay = source('pay', 'id', {
+    month: { m01: 'Januari' },
+    board: { empty: 'Belum ada gaji' },
+    refusal: { self: 'Bukan untuk diri sendiri' },
   });
 
-  it('is silent when every used key exists', () => {
-    expect(checkExtraction(['auth.pin.title'], sources)).toEqual({ errors: [], warnings: [] });
+  it('fails on a label no source names, and leaves the ones a code names to their own test', () => {
+    const errors = checkUnusedLabels("tpay('pay.board.emptyBody')", [pay]);
+    expect(errors).toHaveLength(2);
+    expect(errors.join()).toContain("'pay.month.m01'");
+    expect(errors.join()).toContain("'pay.board.empty'");
+  });
+
+  it('counts a whole key and the fixed start of a template', () => {
+    const code = "const key = 'pay.board.empty'; tpay(`pay.month.m${month}` as PayKey)";
+    expect(checkUnusedLabels(code, [pay])).toEqual([]);
+  });
+
+  it('ignores a template that names only the module', () => {
+    expect(checkUnusedLabels('`pay.${rest}`', [pay])).toHaveLength(2);
   });
 });
 

@@ -14,7 +14,7 @@ import {
 import { chargeOp, paymentOp, reduceChargeOp, zPaymentInput } from '../money/commands.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { documentMoneyQuery } from '../money/queries.js';
-import { zPhone } from '../repair/commands.js';
+import { zPhone } from '../repair/phone-input.js';
 import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
 import { sameCustomer } from '../repair/contact.js';
 import { canonicalJson } from '../shared/canonical-json.js';
@@ -114,7 +114,6 @@ export const setPriceCategoriesInput = z
       .max(MAX_PRICE_CATEGORIES - 1),
   })
   .strict();
-export type SetPriceCategoriesInput = z.input<typeof setPriceCategoriesInput>;
 
 /** Save the whole category list. A category left out is archived. */
 export function setPriceCategoriesHandler(
@@ -152,7 +151,6 @@ function requireStore(ctx: CommandContext, field: string): void {
 export const setCustomerCategoryInput = z
   .object({ customerId: zUuid, categoryId: zUuid.nullable() })
   .strict();
-export type SetCustomerCategoryInput = z.input<typeof setCustomerCategoryInput>;
 
 /** Put a customer in a category, or back at Umum (null). */
 export function setCustomerCategoryHandler(
@@ -174,7 +172,6 @@ export function setCustomerCategoryHandler(
 }
 
 export const setOrderLinkInput = z.object({ customerId: zUuid, on: z.boolean() }).strict();
-export type SetOrderLinkInput = z.input<typeof setOrderLinkInput>;
 
 /**
  * "Link pesanan": a new link for the customer (`on`), whose code replaces any before it, or their
@@ -211,7 +208,6 @@ export function setOrderLinkHandler(
 export const setCustomerBonLimitInput = z
   .object({ customerId: zUuid, bonLimit: zBonLimit.nullable() })
   .strict();
-export type SetCustomerBonLimitInput = z.input<typeof setCustomerBonLimitInput>;
 
 /** Give a customer their own bon limit, or their category's again (null). */
 export function setCustomerBonLimitHandler(
@@ -271,7 +267,6 @@ export function openingBonDocument(bonId: string) {
 export const recordOpeningBonInput = openingBonRecordedPayload
   .extend({ bonId: zUuidV7.optional() })
   .strict();
-export type RecordOpeningBonInput = z.input<typeof recordOpeningBonInput>;
 
 /**
  * "Mulai menggunakan Bolusi": what a customer owed on bon before the store started, charged to the
@@ -303,7 +298,6 @@ export function recordOpeningBonHandler(
 }
 
 export const voidOpeningBonInput = openingBonVoidedPayload.extend({ bonId: zUuid }).strict();
-export type VoidOpeningBonInput = z.input<typeof voidOpeningBonInput>;
 
 /** An owner cancels a bon from before Bolusi entered by mistake, while all of it is still owed. */
 export async function voidOpeningBonHandler(
@@ -331,7 +325,6 @@ export async function voidOpeningBonHandler(
 }
 
 export const setPricesInput = z.object({ itemId: zUuid }).extend(pricesSetPayload.shape).strict();
-export type SetPricesInput = z.input<typeof setPricesInput>;
 
 /** Set one item's prices on the business's list; a null clears that category's. */
 export function setPricesHandler(
@@ -352,7 +345,6 @@ export function setPricesHandler(
 }
 
 export const setStorePricesInput = storePricesSetPayload;
-export type SetStorePricesInput = z.input<typeof setStorePricesInput>;
 
 /** Set what this store charges apart from the list; a null follows the list again. */
 export function setStorePricesHandler(
@@ -415,7 +407,6 @@ export const recordSaleInput = z
     quoteId: zUuid.nullable().default(null),
   })
   .strict();
-export type RecordSaleInput = z.input<typeof recordSaleInput>;
 
 function invalid(field: string, issue: string): DomainError {
   return new DomainError('VALIDATION_FAILED', { field, issue }, issue);
@@ -556,7 +547,6 @@ export const openCheckoutInput = z
     quoteId: zUuid.nullable().default(null),
   })
   .strict();
-export type OpenCheckoutInput = z.input<typeof openCheckoutInput>;
 
 /**
  * Open the cart for a QR payment at its total now, so the server takes a QR for it; again, under
@@ -702,7 +692,6 @@ export const writeQuoteInput = z
     note: z.string().trim().max(MAX_QUOTE_NOTE).nullable().default(null),
   })
   .strict();
-export type WriteQuoteInput = z.input<typeof writeQuoteInput>;
 
 /**
  * "Simpan penawaran": the cart priced for its named customer as a sale would be, kept as a quote
@@ -743,7 +732,6 @@ export const cancelQuoteInput = z
   .object({ quoteId: zUuid })
   .extend(quoteCancelledPayload.shape)
   .strict();
-export type CancelQuoteInput = z.input<typeof cancelQuoteInput>;
 
 /** "Batalkan penawaran": the quote withdrawn, with why. */
 export function cancelQuoteHandler(
@@ -766,7 +754,6 @@ export function cancelQuoteHandler(
 export const addSaleCustomerInput = z
   .object({ name: z.string().trim().min(1).max(200), phone: zPhone.default(null) })
   .strict();
-export type AddSaleCustomerInput = z.input<typeof addSaleCustomerInput>;
 
 /**
  * A new customer added at the till, into the list Servisan shares. The same name and number
@@ -803,7 +790,6 @@ export const cancelSaleInput = z
     reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
   })
   .strict();
-export type CancelSaleInput = z.input<typeof cancelSaleInput>;
 
 /**
  * "Batalkan penjualan": the whole sale taken back. Its pieces return to stock and its charge comes
@@ -910,7 +896,6 @@ export const returnSaleInput = z
       .max(MAX_SALE_LINES),
   })
   .strict();
-export type ReturnSaleInput = z.input<typeof returnSaleInput>;
 
 /**
  * "Retur barang": some of a sale's pieces brought back. Each goes back to stock, or to Rusak when
@@ -974,7 +959,6 @@ export const setWarrantiesInput = z
       .max(200),
   })
   .strict();
-export type SetWarrantiesInput = z.input<typeof setWarrantiesInput>;
 
 /** "Garansi": the categories whose days changed, one op each. */
 export function setWarrantiesHandler(
@@ -995,7 +979,6 @@ export function setWarrantiesHandler(
 }
 
 export const setCashRoundingInput = z.object({ step: cashRoundingSetPayload.shape.step }).strict();
-export type SetCashRoundingInput = z.input<typeof setCashRoundingInput>;
 
 /** "Pembulatan tunai": this store's step from now on. */
 export function setCashRoundingHandler(
@@ -1026,7 +1009,6 @@ export const claimWarrantyInput = z
     cause: z.enum(RUSAK_CAUSES),
   })
   .strict();
-export type ClaimWarrantyInput = z.input<typeof claimWarrantyInput>;
 
 /**
  * "Klaim garansi": faulty pieces of a sale swapped for the same item. The new pieces leave stock and
@@ -1080,7 +1062,6 @@ export const learnOrderWordsInput = z
       .max(MAX_SALE_LINES),
   })
   .strict();
-export type LearnOrderWordsInput = z.input<typeof learnOrderWordsInput>;
 
 /**
  * "Isi dari pesan": the buyer's words that a person matched to an item by hand, kept so the same

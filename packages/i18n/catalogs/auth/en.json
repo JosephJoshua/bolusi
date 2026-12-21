@@ -241,7 +241,6 @@
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "unrecognised": {
-      "title": "This computer needs to be registered again",
       "body": "The server no longer recognises this computer. Every change stays safe here until an owner registers it again.",
       "action": "Register this computer again"
     },
@@ -424,7 +423,6 @@
     "created": "{role} created.",
     "save": "Save",
     "saved": "{role} saved.",
-    "presetName": "A built-in role keeps its name.",
     "limited": "Use limits",
     "limitedHint": "Discounts, refunds and pay later only up to each store owner’s limits.",
     "delete": "Delete role",
@@ -641,8 +639,7 @@
       "denied": "Only the store owner can block devices.",
       "deniedDecide": "Only the store owner can approve browsers.",
       "rateLimited": "Too many devices blocked in one hour. Try again later.",
-      "unexpected": "That didn’t work. Try again in a moment.",
-      "needsApprovalPin": "Not approved. This change needs your approval PIN."
+      "unexpected": "That didn’t work. Try again in a moment."
     }
   },
   "approval": {
@@ -704,15 +701,6 @@
       "doneNotApproved": "The decision was not approved yet. Try it again with the new approval PIN.",
       "showPassword": "Show password",
       "hidePassword": "Hide password"
-    },
-    "clear": {
-      "action": "Remove approval PIN",
-      "title": "Remove {name}’s approval PIN?",
-      "body": "{name} must make a new approval PIN before approving again.",
-      "prompt": "Enter your approval PIN",
-      "done": "{name}’s approval PIN is removed",
-      "wrong": "Your approval PIN is wrong.",
-      "notSet": "Make your own approval PIN first, under Account."
     }
   },
   "aiLimits": {
@@ -725,7 +713,6 @@
     "stores": "By store",
     "features": "By feature",
     "people": "By person",
-    "ownHint": "No limit of its own; the business limit applies.",
     "level": {
       "cheaper": "Using cheaper models",
       "stopped": "Stopped, limit used up"
@@ -778,14 +765,11 @@
   },
   "assistant": {
     "title": "Ask AI",
-    "intro": "Ask about your business figures, for example:",
     "field": "Question",
     "placeholder": "Type your question",
-    "ask": "Ask",
     "send": "Send question",
     "asking": "Counting…",
     "figures": "Where the figures come from",
-    "total": "Total",
     "noStores": "No stores yet",
     "noAnswer": "No answer for this question yet.",
     "measure": {
@@ -848,7 +832,6 @@
     "stop": "Stop",
     "stopped": "Answer stopped.",
     "followUp": "Follow-up questions",
-    "placeholderFollowUp": "Ask a follow-up",
     "helpful": "Helpful answer",
     "notHelpful": "Unhelpful answer",
     "rated": "Thank you.",
@@ -870,7 +853,6 @@
     "welcome": "Ask about your business figures",
     "voice": {
       "speak": "Ask by voice",
-      "speakShort": "Speak",
       "listening": "Listening… {time}",
       "writing": "Writing down the question…",
       "done": "Done",
@@ -901,7 +883,6 @@
         "unmatched": "Not in this order, not in the parts list yet: {parts}",
         "open": "Open in Belanja"
       },
-      "label": "Draft, not saved yet",
       "message": {
         "title": "Message to the customer · not sent yet",
         "servisan": "Repair {number} · {device}",
@@ -1180,7 +1161,10 @@
       "month": "Month",
       "omzet": "Turnover",
       "taxable": "Taxable",
-      "pph": "PPh final"
+      "pph": "PPh final",
+      "customer": "Customer",
+      "hour": "Hour",
+      "sales": "Sales"
     },
     "table": {
       "trial": "Trial balance",
@@ -1203,7 +1187,10 @@
       "equity": "Owner’s share",
       "cashflow": "Money in and out",
       "records": "Records",
-      "tax": "PPh final by month"
+      "tax": "PPh final by month",
+      "customers": "By customer",
+      "cashiers": "By cashier",
+      "hours": "By hour"
     },
     "row": {
       "total": "Total",
@@ -1312,7 +1299,9 @@
         "lost": "Lost in transfer",
         "found": "Found again",
         "credit": "Supplier credit"
-      }
+      },
+      "otherCustomers": "Other customers",
+      "noCustomer": "Walk-in, no name"
     },
     "empty": "There are no figures you can see in this report yet.",
     "emptyTable": "None.",
@@ -1321,7 +1310,6 @@
       "denied": "You cannot open Reports.",
       "unavailable": "The report cannot be opened yet. Try again."
     },
-    "noFigure": "Not visible to you",
     "detail": "Details",
     "recordsCount": "{count} records",
     "recordsCut": "Only the latest {count} records are shown.",
@@ -1381,7 +1369,8 @@
         "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
         "omzet": "Turnover is repair income, goods sold and other income from every store."
       }
-    }
+    },
+    "busiest": "Busiest at {hour}."
   },
   "web": {
     "push": {
@@ -1465,15 +1454,12 @@
     },
     "detail": {
       "title": "Change details",
-      "made": "Made",
       "received": "Synced",
       "device": "Device",
       "place": "Location",
       "openMap": "Open map",
-      "by": "By",
       "store": "Store",
       "note": "Note",
-      "refusedWhy": "Why it was refused",
       "before": "Before",
       "after": "After",
       "recorded": "Recorded",
@@ -1484,7 +1470,6 @@
       "part": "{name} · {qty} pcs",
       "late": "Reached the server {duration} after it was made.",
       "clockOff": "This device’s clock did not match the server, so the time made may be wrong.",
-      "record": "This record’s history",
       "amount": "Amount",
       "changed": "{field}: {before} → {after}",
       "qty": "{qty} pcs",
@@ -1775,7 +1760,6 @@
       "name": "Voice note",
       "record": "Record a voice note",
       "recording": "Recording",
-      "send": "Send voice note",
       "cancel": "Discard",
       "play": "Play voice note",
       "pause": "Pause",
@@ -1787,7 +1771,6 @@
       "notKept": "The recording could not be saved. Try again.",
       "unavailable": "Voice note not here yet",
       "mismatch": "Voice note is damaged",
-      "close": "Close",
       "seconds": "{count} sec",
       "minutes": "{count} min",
       "minutesSeconds": "{minutes} min {seconds} sec"
@@ -1869,7 +1852,6 @@
       "in3": "In 3 days",
       "in7": "In a week",
       "change": "Change task",
-      "save": "Save",
       "done": "Done",
       "markDone": "Mark as done",
       "reopen": "Not done yet",
@@ -1883,8 +1865,7 @@
       "none": "No tasks yet",
       "noneHint": "Open a message’s menu, then choose “Jadikan tugas”.",
       "open": "Open message",
-      "count": "{count} tasks for you",
-      "list": "Task list"
+      "count": "{count} tasks for you"
     }
   }
 }

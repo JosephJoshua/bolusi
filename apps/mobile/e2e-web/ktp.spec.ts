@@ -91,7 +91,7 @@ test('a bon at the checkout offers "Baca KTP" and keeps the cart', async ({ page
   await shoot(page, 'bon');
   await tap(page, 'sales.sell.checkout.bon.ktp');
   // The demo's KTP is Yohanis's: said, never stopping the save.
-  await expect(page.getByTestId('sales.sell.ktp.otherName').first()).toBeVisible();
+  await expect(page.getByTestId('sales.sell.ktp.note').first()).toContainText('berbeda');
   await shoot(page, 'bon-read');
   await tap(page, 'sales.sell.ktp.primary');
   await expect(page.getByTestId('sales.sell.checkout.bon.ktp.state').first()).toContainText(

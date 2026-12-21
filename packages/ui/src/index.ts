@@ -26,7 +26,6 @@ export {
   touch,
   type,
 } from './tokens.js';
-export type { ContrastPair } from './tokens.js';
 
 // ---- Motion (native driver, reduce-motion aware) ----------------------------------------------
 export {

@@ -175,8 +175,10 @@ export function ListSearchBar({
   const [shortWidth, setShortWidth] = useState(0);
   const field = barWidth - actions.length * (touch.min + space.sm);
   const fits = (width: number) => width > 0 && field >= width + FIELD_CHROME;
+  // Until the row is measured the field says "Cari", which is always one line: a longer text that
+  // wrapped for a moment pushed the list down and back up, under a finger already on its way.
   const shown =
-    barWidth === 0 || hintWidth === 0 || actions.length === 0 || fits(hintWidth)
+    actions.length === 0 || (barWidth > 0 && fits(hintWidth))
       ? placeholder
       : shortPlaceholder !== undefined && fits(shortWidth)
         ? shortPlaceholder

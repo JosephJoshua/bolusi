@@ -62,7 +62,6 @@ export const conflictNotaFacts = z
       .nullable(),
   })
   .strict();
-export type ConflictNotaFacts = z.infer<typeof conflictNotaFacts>;
 
 /** `platform.conflict_detected` v3: v2 and, for a nota check, what the nota says. */
 export const conflictDetectedPayloadV3 = conflictDetectedPayloadV2

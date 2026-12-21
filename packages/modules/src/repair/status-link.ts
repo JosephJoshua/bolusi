@@ -6,7 +6,6 @@
 // servisan has synced. How a code is made and checked: shared/link-code.ts.
 import {
   displayLinkCode,
-  LINK_CODE_LENGTH,
   LINK_CODE_PATTERN,
   LINK_NONCE_BYTES,
   LINK_NONCE_PATTERN,
@@ -15,8 +14,6 @@ import {
   linkUrl,
   normalizeLinkCode,
 } from '../shared/link-code.js';
-
-export const STATUS_CODE_LENGTH = LINK_CODE_LENGTH;
 
 /** A code as stored and as the link carries it. */
 export const STATUS_CODE_PATTERN = LINK_CODE_PATTERN;

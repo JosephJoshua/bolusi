@@ -138,7 +138,7 @@ export function KtpDialog({
               role="status"
               className={
                 form.note.warning
-                  ? 'text-small font-semibold text-warning-text'
+                  ? 'text-small font-semibold text-warning'
                   : 'text-small text-text-muted'
               }
               data-testid={`${testId}.note`}
@@ -160,15 +160,6 @@ export function KtpDialog({
             onChange={(event) => form.setName(event.target.value)}
             data-testid={`${testId}.name`}
           />
-          {form.nameWarning === null ? null : (
-            <p
-              role="status"
-              className="text-small font-semibold text-warning-text"
-              data-testid={`${testId}.otherName`}
-            >
-              {form.nameWarning}
-            </p>
-          )}
           <p className="text-small text-text-muted">{tsales('sales.ktp.private')}</p>
         </div>
       </div>

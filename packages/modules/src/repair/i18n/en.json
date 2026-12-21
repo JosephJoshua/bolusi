@@ -47,10 +47,14 @@
     "storeSkillsChanged": "Technician skills changed",
     "customerWaitingSet": "Customer waiting changed",
     "warrantyReminded": "Told the warranty ends",
-    "checkInAsked": "Asked how the phone is"
+    "checkInAsked": "Asked how the phone is",
+    "bookingMade": "Booking made",
+    "bookingChanged": "Booking changed",
+    "bookingCancelled": "Booking cancelled",
+    "bookingReminded": "Customer reminded of a booking",
+    "bookingArrived": "Customer came for a booking"
   },
   "action": {
-    "applyPrice": "Apply price change",
     "assign": "Assign technician",
     "cancel": "Cancel repair",
     "changePrice": "Change price",
@@ -87,7 +91,7 @@
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
-    "load": "{count}\u00a0active repairs",
+    "load": "{count} active repairs",
     "suggested": "Suggested",
     "notSkilled": "Not their repair",
     "away": "Not clocked in"
@@ -892,7 +896,12 @@
     "lost": "This phone is already marked lost.",
     "closedDownPayment": "This servisan is closed. Give the customer money back through Kas.",
     "claimNoFollowUp": "A warranty claim is not followed up.",
-    "followUpAlreadySent": "The customer was already contacted about this."
+    "followUpAlreadySent": "The customer was already contacted about this.",
+    "bookingNotFound": "This booking is not at this store.",
+    "bookingPast": "That hour has passed. Pick another.",
+    "bookingTooFar": "A booking can be at most 90 days ahead.",
+    "bookingCancelled": "This booking was cancelled. Make a new one.",
+    "bookingArrived": "The customer came and the phone was taken in."
   },
   "paper": {
     "title": "Slip paper",
@@ -904,8 +913,6 @@
     "summary": "When work is late, customers are reminded and asked for a review",
     "intro": "A repaired or cancelled phone still in the store is flagged after this many days.",
     "days": "Flag as not collected after (days)",
-    "save": "Save",
-    "saved": "Limit saved.",
     "hint": "Enter 1 to 365 days."
   },
   "message": {
@@ -1259,8 +1266,6 @@
       "recordedAt": "Recorded",
       "arrivedAt": "Synced",
       "by": "By",
-      "expected": "Expected",
-      "counted": "Counted",
       "countedAt": "Counted at",
       "notaTotal": "Nota total",
       "notaDate": "Nota date",
@@ -1578,7 +1583,6 @@
       "saved": "Minimum margin saved.",
       "detail": "Margin {margin}%, minimum {minimum}%",
       "part": "{part} · cost {cost}",
-      "now": "Price now {amount}",
       "use": "Use {amount}",
       "keep": "Keep price",
       "applied": "Price changed to {amount}.",
@@ -1701,7 +1705,6 @@
       "settled": "Settled",
       "cancelled": "Cancelled"
     },
-    "left": "{amount} left",
     "fact": {
       "nota": "Nota {ref}",
       "due": "Due {date}",
@@ -1711,7 +1714,6 @@
     "cancelBody": "This entry no longer counts in Kas, Belanja or Gaji, and can be entered again by import.",
     "cancelReason": "Reason",
     "cancelled": "Entry cancelled.",
-    "cannotCancel": "Some of it is already paid or used, so this entry cannot be cancelled.",
     "import": "Import from Excel",
     "pickBody": "Pick an .xlsx or .csv file with the columns of the example, one row for each debt, bon, deposit or kasbon.",
     "pick": "Pick a file",
@@ -1760,7 +1762,6 @@
       "installment": "Cicilan",
       "note": "Catatan"
     },
-    "importAgain": "Import another file",
     "cancelReasonMissing": "Write the reason first.",
     "discard": {
       "title": "Discard the reason?",
@@ -1781,7 +1782,6 @@
   },
   "skills": {
     "all": "Every repair",
-    "none": "No repair picked",
     "title": "Technician skills",
     "summary": "Which repairs each technician does",
     "help": "When a phone comes in, Bolusi suggests a technician who does that repair. Technicians may still take any other job. Every repair also covers repair types added later.",
@@ -1796,15 +1796,13 @@
     "title": "By technician",
     "late": "{count} late",
     "waiting": "{count} waited on",
-    "oldest": "oldest {days}\u00a0days",
+    "oldest": "oldest {days} days",
     "free": "No repairs in hand",
     "unassigned": "No technician yet",
     "empty": "This store has no technicians yet.",
     "showList": "Show in the list"
   },
   "followUp": {
-    "title": "To contact",
-    "empty": "No customers to contact today.",
     "send": "Send message",
     "warrantyEndsToday": "Warranty ends today",
     "warrantyEndsTomorrow": "Warranty ends tomorrow",
@@ -1816,5 +1814,90 @@
     "checkIn": "Hello {name}, it has been {months} months since your {device} was repaired.",
     "checkInAt": "Hello {name}, it has been {months} months since your {device} was repaired at {store}.",
     "checkInAsk": "How is the phone doing? If anything is wrong, we are happy to help."
+  },
+  "booking": {
+    "section": "Bookings",
+    "title": "Repair bookings",
+    "new": "New booking",
+    "edit": "Change booking",
+    "rebook": "Book again",
+    "filter": {
+      "upcoming": "Coming",
+      "missed": "Did not come",
+      "done": "History"
+    },
+    "search": "Search name or phone",
+    "none": "No bookings yet",
+    "noneHint": "Write down customers who will come, so their phone is taken in quickly.",
+    "noneIn": {
+      "upcoming": "No bookings coming up",
+      "missed": "Nobody has missed a booking",
+      "done": "No history in the last 30 days"
+    },
+    "noMatches": "No booking found",
+    "today": "{count} bookings today",
+    "nextToday": "Next at {time}: {name}",
+    "came": "Came",
+    "wasCancelled": "Cancelled",
+    "missed": "Did not come",
+    "reminded": "Reminded",
+    "contacted": "Contacted",
+    "arrive": "Take phone in",
+    "remind": "Remind",
+    "remindLong": "Remind on WhatsApp",
+    "contact": "Contact",
+    "contactLong": "Contact on WhatsApp",
+    "cancel": "Cancel booking",
+    "cancelTitle": "Cancel {name}’s booking?",
+    "cancelMessage": "The booking for {time} is cancelled. Tell the customer on WhatsApp.",
+    "cancelled": "{name}’s booking was cancelled.",
+    "saved": "{name} is booked: {time}.",
+    "when": "When they come",
+    "otherDay": "Another day",
+    "date": "Date",
+    "hour": "Hour",
+    "hourBooked": "{count} people",
+    "pickHour": "Pick the hour they come.",
+    "who": "Customer",
+    "what": "Phone and problem",
+    "save": "Save booking",
+    "device": "Phone",
+    "repairs": "Repairs",
+    "problem": "Problem",
+    "madeBy": "Made by {name}, {time}",
+    "remindedBy": "Reminded by {name}, {time}",
+    "openTicket": "Open repair {number}",
+    "col": {
+      "time": "Time",
+      "customer": "Customer",
+      "device": "Phone",
+      "work": "Repair",
+      "status": "Status"
+    },
+    "whatsAppFailed": "WhatsApp did not open. Install WhatsApp on this phone first.",
+    "fromBooking": "From the customer’s booking. Check the details, then go on.",
+    "queue": "Booked {time}",
+    "discardTitle": "Discard this booking?",
+    "discardMessage": "What you entered will be lost.",
+    "discard": "Discard",
+    "keep": "Keep editing",
+    "message": {
+      "remind": "Hello {name}, a reminder of your repair booking for the {device} on {day} at {time}.",
+      "remindAt": "Hello {name}, a reminder of your repair booking for the {device} at {store} on {day} at {time}.",
+      "changeAsk": "To change the day or time, reply to this message.",
+      "missed": "Hello {name}, we expected you on {day} at {time} for the repair of your {device}.",
+      "missedAt": "Hello {name}, we expected you at {store} on {day} at {time} for the repair of your {device}.",
+      "rebookAsk": "If you still want the repair, reply with a day and time that suits you."
+    },
+    "noPhone": "No number",
+    "cancelledBy": "Cancelled by {name}, {time}",
+    "replaceTitle": "Take in this booking’s phone?",
+    "replaceConfirm": "Take it in",
+    "dayTime": "{day} at {time}",
+    "late": "Not here yet",
+    "lateToday": "Not here yet, {time}: {name}",
+    "remindAgain": "Remind again on WhatsApp",
+    "contactAgain": "Contact again on WhatsApp",
+    "pickDay": "Pick the day they come."
   }
 }

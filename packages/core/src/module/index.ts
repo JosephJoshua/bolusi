@@ -10,7 +10,6 @@ export {
   ModuleDefinitionError,
   type AnyCommandDeclaration,
   type AnyQueryDeclaration,
-  type CommandDeclaration,
   // 01 §8.1's conflict declaration (extends 04 §3) — the server's Rule-1 detection reads it, so it
   // must cross the package boundary as a type.
   type ConflictDeclaration,
@@ -28,7 +27,6 @@ export {
   // the SERVER's push-time schema step (05 §8) is its caller — one implementation, not a per-app
   // re-derivation of which schema validates which version (CLAUDE.md §2.8).
   payloadSchemaFor,
-  type QueryDeclaration,
 } from './define-module.js';
 
 export { checkOpType, type OpTypeRejection } from './op-type.js';

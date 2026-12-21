@@ -25,7 +25,7 @@ import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { useEntrance } from '../motion.js';
 import { Text } from '../text.js';
-import { border, color, radius, space, touch, type } from '../tokens.js';
+import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
 
 export interface DateFieldLabels {
@@ -53,6 +53,8 @@ export interface DateFieldProps {
   /** Already-localized. Present ⇒ danger outline and the message under the field. */
   readonly errorMessage?: string | undefined;
   readonly disabled?: boolean | undefined;
+  /** Shows the month at once, for a field that appears because the person asked for another day. */
+  readonly startOpen?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -127,9 +129,10 @@ export function DateField({
   labels,
   errorMessage,
   disabled = false,
+  startOpen = false,
   testID = 'ui.dateField',
 }: DateFieldProps): React.JSX.Element {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const shown = value === null ? null : say(value);
   return (
     <View testID={testID}>
@@ -170,7 +173,7 @@ export function DateField({
       ) : null}
       {errorMessage === undefined ? null : (
         <View style={styles.errorRow}>
-          <Icon name="error" size={18} color={color.danger} />
+          <Icon name="warning" size={size.iconChip} color={color.danger} />
           <Text style={styles.errorText} testID={`${testID}.error`}>
             {errorMessage}
           </Text>

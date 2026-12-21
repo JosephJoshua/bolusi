@@ -39,7 +39,6 @@ export const paySupplierInput = z
   .refine((input) => !input.consignment || input.billId === null, {
     message: 'money for Titip jual names no bill',
   });
-export type PaySupplierInput = z.input<typeof paySupplierInput>;
 
 /**
  * Pay a supplier. From a drawer, nobody who sees the drawer pays out more than its book says is
@@ -101,7 +100,6 @@ export const voidSupplierPaymentInput = z
     reason: z.string().trim().min(1).max(MAX_PURCHASING_NOTE),
   })
   .strict();
-export type VoidSupplierPaymentInput = z.input<typeof voidSupplierPaymentInput>;
 
 export async function voidSupplierPaymentHandler(
   input: z.output<typeof voidSupplierPaymentInput>,

@@ -200,11 +200,6 @@ export function KtpStep({
           autoCapitalize="characters"
           testID={`${testID}.name`}
         />
-        {form.nameWarning === null ? null : (
-          <Text style={styles.warning} testID={`${testID}.otherName`}>
-            {form.nameWarning}
-          </Text>
-        )}
         <Text style={styles.note} testID={`${testID}.private`}>
           {tsales('sales.ktp.private')}
         </Text>

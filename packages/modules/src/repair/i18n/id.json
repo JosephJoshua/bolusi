@@ -47,10 +47,14 @@
     "storeSkillsChanged": "Keahlian teknisi diubah",
     "customerWaitingSet": "Pelanggan menunggu diubah",
     "warrantyReminded": "Dikabari garansi berakhir",
-    "checkInAsked": "Ditanya kabar HP"
+    "checkInAsked": "Ditanya kabar HP",
+    "bookingMade": "Janji servis dicatat",
+    "bookingChanged": "Janji servis diubah",
+    "bookingCancelled": "Janji servis dibatalkan",
+    "bookingReminded": "Pelanggan diingatkan tentang janji",
+    "bookingArrived": "Pelanggan datang sesuai janji"
   },
   "action": {
-    "applyPrice": "Gunakan harga baru",
     "assign": "Pilih teknisi",
     "cancel": "Batalkan servisan",
     "changePrice": "Ubah harga",
@@ -87,7 +91,7 @@
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
-    "load": "{count}\u00a0servisan aktif",
+    "load": "{count} servisan aktif",
     "suggested": "Disarankan",
     "notSkilled": "Bukan keahliannya",
     "away": "Belum absen"
@@ -892,7 +896,12 @@
     "lost": "HP ini sudah ditandai hilang.",
     "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan melalui Kas.",
     "claimNoFollowUp": "Klaim garansi tidak perlu dihubungi lagi.",
-    "followUpAlreadySent": "Pelanggan sudah dihubungi untuk ini."
+    "followUpAlreadySent": "Pelanggan sudah dihubungi untuk ini.",
+    "bookingNotFound": "Janji ini tidak ada di toko ini.",
+    "bookingPast": "Jam itu sudah lewat. Pilih jam lain.",
+    "bookingTooFar": "Janji paling jauh 90 hari dari hari ini.",
+    "bookingCancelled": "Janji ini sudah dibatalkan. Buat janji baru.",
+    "bookingArrived": "Pelanggan sudah datang dan HP sudah diterima."
   },
   "paper": {
     "title": "Kertas nota",
@@ -904,8 +913,6 @@
     "summary": "Kapan servisan terlambat, pelanggan dikabari, dan dimintai ulasan",
     "intro": "HP yang selesai atau dibatalkan tetapi belum diambil akan ditandai setelah jumlah hari ini.",
     "days": "Tandai belum diambil setelah (hari)",
-    "save": "Simpan",
-    "saved": "Batas hari disimpan.",
     "hint": "Isi 1 sampai 365 hari."
   },
   "message": {
@@ -1259,8 +1266,6 @@
       "recordedAt": "Dicatat",
       "arrivedAt": "Disinkronkan",
       "by": "Oleh",
-      "expected": "Seharusnya",
-      "counted": "Dihitung",
       "countedAt": "Waktu hitung",
       "notaTotal": "Total nota",
       "notaDate": "Tanggal nota",
@@ -1578,7 +1583,6 @@
       "saved": "Batas persen untung disimpan.",
       "detail": "Untung {margin}%, batas {minimum}%",
       "part": "{part} · beli {cost}",
-      "now": "Harga sekarang {amount}",
       "use": "Gunakan {amount}",
       "keep": "Biarkan harga",
       "applied": "Harga diubah ke {amount}.",
@@ -1701,7 +1705,6 @@
       "settled": "Lunas",
       "cancelled": "Dibatalkan"
     },
-    "left": "Sisa {amount}",
     "fact": {
       "nota": "Nota {ref}",
       "due": "Jatuh tempo {date}",
@@ -1711,7 +1714,6 @@
     "cancelBody": "Catatan ini tidak lagi dihitung di Kas, Belanja, atau Gaji, dan dapat dicatat lagi melalui impor.",
     "cancelReason": "Alasan",
     "cancelled": "Catatan dibatalkan.",
-    "cannotCancel": "Sudah ada yang dibayar atau terpakai, jadi catatan ini tidak dapat dibatalkan.",
     "import": "Impor dari Excel",
     "pickBody": "Pilih file .xlsx atau .csv dengan kolom seperti pada contoh, satu baris untuk tiap utang, bon, titipan, atau kasbon.",
     "pick": "Pilih file",
@@ -1760,7 +1762,6 @@
       "installment": "Cicilan",
       "note": "Catatan"
     },
-    "importAgain": "Impor file lain",
     "cancelReasonMissing": "Tulis alasan terlebih dahulu.",
     "discard": {
       "title": "Buang alasan?",
@@ -1781,7 +1782,6 @@
   },
   "skills": {
     "all": "Semua servis",
-    "none": "Belum ada servis dipilih",
     "title": "Keahlian teknisi",
     "summary": "Servis yang dikerjakan tiap teknisi",
     "help": "Saat servisan diterima, Bolusi menyarankan teknisi yang mengerjakan servis itu. Teknisi tetap boleh mengambil servisan lain. Semua servis juga mencakup jenis servis yang ditambahkan nanti.",
@@ -1796,15 +1796,13 @@
     "title": "Per teknisi",
     "late": "{count} terlambat",
     "waiting": "{count} ditunggu",
-    "oldest": "paling lama {days}\u00a0hari",
+    "oldest": "paling lama {days} hari",
     "free": "Tidak ada servisan",
     "unassigned": "Belum ada teknisi",
     "empty": "Belum ada teknisi di toko ini.",
     "showList": "Lihat di daftar"
   },
   "followUp": {
-    "title": "Perlu dihubungi",
-    "empty": "Tidak ada pelanggan yang perlu dihubungi hari ini.",
     "send": "Kirim pesan",
     "warrantyEndsToday": "Garansi berakhir hari ini",
     "warrantyEndsTomorrow": "Garansi berakhir besok",
@@ -1816,5 +1814,90 @@
     "checkIn": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki.",
     "checkInAt": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki di {store}.",
     "checkInAsk": "Bagaimana kondisi HP Anda sekarang? Jika ada keluhan, kami siap membantu."
+  },
+  "booking": {
+    "section": "Janji",
+    "title": "Janji servis",
+    "new": "Janji baru",
+    "edit": "Ubah janji",
+    "rebook": "Jadwalkan ulang",
+    "filter": {
+      "upcoming": "Akan datang",
+      "missed": "Tidak datang",
+      "done": "Riwayat"
+    },
+    "search": "Cari nama atau HP",
+    "none": "Belum ada janji",
+    "noneHint": "Catat pelanggan yang akan datang, agar HP-nya cepat diterima.",
+    "noneIn": {
+      "upcoming": "Tidak ada janji yang akan datang",
+      "missed": "Belum ada pelanggan yang tidak datang",
+      "done": "Belum ada riwayat 30 hari terakhir"
+    },
+    "noMatches": "Janji tidak ditemukan",
+    "today": "{count} janji hari ini",
+    "nextToday": "Berikutnya jam {time}: {name}",
+    "came": "Sudah datang",
+    "wasCancelled": "Dibatalkan",
+    "missed": "Tidak datang",
+    "reminded": "Sudah diingatkan",
+    "contacted": "Sudah dihubungi",
+    "arrive": "Terima HP",
+    "remind": "Ingatkan",
+    "remindLong": "Ingatkan lewat WhatsApp",
+    "contact": "Hubungi",
+    "contactLong": "Hubungi lewat WhatsApp",
+    "cancel": "Batalkan janji",
+    "cancelTitle": "Batalkan janji {name}?",
+    "cancelMessage": "Janji {time} dibatalkan. Kabari pelanggan lewat WhatsApp.",
+    "cancelled": "Janji {name} dibatalkan.",
+    "saved": "Janji {name} dicatat: {time}.",
+    "when": "Kapan datang",
+    "otherDay": "Hari lain",
+    "date": "Tanggal",
+    "hour": "Jam",
+    "hourBooked": "{count} orang",
+    "pickHour": "Pilih jam datang.",
+    "who": "Pelanggan",
+    "what": "HP dan keluhan",
+    "save": "Simpan janji",
+    "device": "HP",
+    "repairs": "Jenis servisan",
+    "problem": "Keluhan",
+    "madeBy": "Dicatat {name}, {time}",
+    "remindedBy": "Diingatkan {name}, {time}",
+    "openTicket": "Buka servisan {number}",
+    "col": {
+      "time": "Waktu",
+      "customer": "Pelanggan",
+      "device": "HP",
+      "work": "Servisan",
+      "status": "Status"
+    },
+    "whatsAppFailed": "WhatsApp tidak terbuka. Pasang WhatsApp di HP ini terlebih dahulu.",
+    "fromBooking": "Dari janji pelanggan. Periksa datanya, lalu lanjutkan.",
+    "queue": "Janji {time}",
+    "discardTitle": "Buang janji ini?",
+    "discardMessage": "Data yang sudah diisi akan hilang.",
+    "discard": "Buang",
+    "keep": "Lanjutkan mengisi",
+    "message": {
+      "remind": "Halo {name}, kami mengingatkan janji servis HP {device} pada {day} jam {time}.",
+      "remindAt": "Halo {name}, kami mengingatkan janji servis HP {device} di {store} pada {day} jam {time}.",
+      "changeAsk": "Jika ingin mengganti hari atau jam, balas pesan ini.",
+      "missed": "Halo {name}, kami menunggu Anda pada {day} jam {time} untuk servis HP {device}.",
+      "missedAt": "Halo {name}, kami menunggu Anda di {store} pada {day} jam {time} untuk servis HP {device}.",
+      "rebookAsk": "Jika masih ingin servis, balas dengan hari dan jam yang cocok."
+    },
+    "noPhone": "Tidak ada nomor",
+    "cancelledBy": "Dibatalkan {name}, {time}",
+    "replaceTitle": "Terima HP dari janji ini?",
+    "replaceConfirm": "Terima HP",
+    "dayTime": "{day} jam {time}",
+    "late": "Belum datang",
+    "lateToday": "Belum datang, jam {time}: {name}",
+    "remindAgain": "Ingatkan lagi lewat WhatsApp",
+    "contactAgain": "Hubungi lagi lewat WhatsApp",
+    "pickDay": "Pilih tanggal datang."
   }
 }

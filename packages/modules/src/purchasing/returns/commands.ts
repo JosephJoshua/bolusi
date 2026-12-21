@@ -67,7 +67,6 @@ export const sendReturnInput = z
       .max(MAX_ORDER_LINES),
   })
   .strict();
-export type SendReturnInput = z.input<typeof sendReturnInput>;
 
 /**
  * Send parts back to a supplier: they leave the store's stock (or Rusak) at once and wait with the
@@ -154,7 +153,6 @@ export const settleReturnInput = z
       .default(null),
   })
   .strict();
-export type SettleReturnInput = z.input<typeof settleReturnInput>;
 
 async function loadReturn(ctx: CommandContext, returnId: string): Promise<ReturnDetailRow> {
   const found = (await ctx.query(getReturnQuery, { returnId })).rows[0];
@@ -244,7 +242,6 @@ export async function settleReturnHandler(
 export const voidSupplierCreditInput = z
   .object({ creditId: z.string().min(1), reason: z.string().trim().min(1).max(MAX_RETURN_REASON) })
   .strict();
-export type VoidSupplierCreditInput = z.input<typeof voidSupplierCreditInput>;
 
 /**
  * Void a credit note entered wrong (Rp 3.500.000 for 350.000), with why: the settlement it closed

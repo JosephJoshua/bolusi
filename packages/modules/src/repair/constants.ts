@@ -32,6 +32,8 @@ export const REPAIR_STORE_REMINDERS_ENTITY = 'repair_store_reminders' as const;
 export const REPAIR_STORE_LATE_ENTITY = 'repair_store_late' as const;
 /** Which repairs each of one store's technicians takes: one entity per store, keyed by the store id. */
 export const REPAIR_STORE_SKILLS_ENTITY = 'repair_store_skills' as const;
+/** A customer coming with a phone at an agreed date and hour (`Janji servis`). */
+export const REPAIR_BOOKING_ENTITY = 'repair_booking' as const;
 
 export const REPAIR_TABLE = {
   customers: 'repair_customers',
@@ -55,6 +57,7 @@ export const REPAIR_TABLE = {
   storeLate: 'repair_store_late',
   storeSkills: 'repair_store_skills',
   waiting: 'repair_ticket_waiting',
+  bookings: 'repair_bookings',
 } as const;
 
 export const REPAIR_OP = {
@@ -142,6 +145,15 @@ export const REPAIR_OP = {
   storeSkillsChanged: 'repair.store_skills_changed',
   /** The customer waits in the store for the phone, or no longer does: such work goes first. */
   customerWaitingSet: 'repair.customer_waiting_set',
+  /** The counter books a customer in for a date and hour. */
+  bookingMade: 'repair.booking_made',
+  /** Its details or its time changed; a missed one is booked again this way. */
+  bookingChanged: 'repair.booking_changed',
+  bookingCancelled: 'repair.booking_cancelled',
+  /** Someone opened WhatsApp to remind the customer of it. */
+  bookingReminded: 'repair.booking_reminded',
+  /** The customer came, and the phone was taken in as the servisan it names. */
+  bookingArrived: 'repair.booking_arrived',
 } as const;
 
 /** How long after a slip it may still be taken back; the toast offers it for less. */
@@ -339,7 +351,6 @@ export const HANDOVER_PHOTO_SLOTS = ['handover', 'signature'] as const;
 
 /** The photo of a released phone, as the owner let it go. */
 export const RELEASE_PHOTO_SLOT = 'released';
-export type HandoverPhotoSlot = (typeof HANDOVER_PHOTO_SLOTS)[number];
 
 /** The largest rupiah amount one price line may carry, either way. */
 export const MAX_LINE_AMOUNT = 1_000_000_000_000;
@@ -359,7 +370,6 @@ export const CHECKLIST_STATES = ['ok', 'issue', 'not_checked'] as const;
 
 /** A handover line is a check from the owner's list, or an accessory left at intake. */
 export const HANDOVER_CHECK_KINDS = ['check', 'accessory'] as const;
-export type HandoverCheckKind = (typeof HANDOVER_CHECK_KINDS)[number];
 export type ChecklistState = (typeof CHECKLIST_STATES)[number];
 
 /** Conflict keys: two devices changing a ticket's outcome or location without seeing each other. */

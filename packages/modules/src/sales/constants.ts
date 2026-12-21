@@ -58,8 +58,6 @@ export const WARRANTY_SINK_KIND = 'warranty' as const;
 export const SALE_NUMBER_PREFIX = 'J-' as const;
 /** What comes before the device code in a quote's number: `P-K7Q-0003`. */
 export const QUOTE_NUMBER_PREFIX = 'P-' as const;
-/** How long a quote's prices hold unless its writer picks otherwise. */
-export const DEFAULT_QUOTE_DAYS = 7;
 /** The longest a quote's prices may hold. */
 export const MAX_QUOTE_DAYS = 90;
 /** A quote's note to the buyer. */

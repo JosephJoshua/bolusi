@@ -1,9 +1,9 @@
-// Client migration 114: the KTP kept for a customer, read by owners only, and the mark that tells the
+// Client migration 115: the KTP kept for a customer, read by owners only, and the mark that tells the
 // counter there is one. Mirrors server migration 0168.
 import type { ClientMigration } from './types.js';
 
 export const salesCustomerKtpsMigration: ClientMigration = {
-  version: 114,
+  version: 115,
   name: 'sales_customer_ktps',
   statements: [
     `CREATE TABLE sales_customer_ktps (
