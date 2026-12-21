@@ -218,7 +218,7 @@ export function TransfersPage({
         sends ? (
           <Button
             label={ti('inventory.transfer.list.new')}
-            variant="primary"
+            variant="secondary"
             icon={Send}
             onClick={() => setSending(true)}
           />

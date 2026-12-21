@@ -137,6 +137,7 @@ export function session(over: Partial<SessionView> = {}): SessionView {
     active: null,
     users: [OWNER, TECH],
     usersError: null,
+    names: {},
     pinRows: {},
     locked: false,
     lockReason: null,

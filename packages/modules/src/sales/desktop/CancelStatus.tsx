@@ -21,6 +21,7 @@ function AskStatus({
   readonly note: string | null;
   readonly copy: {
     readonly waiting: string;
+    readonly answerFirst: string;
     readonly rejected: (note: string) => string;
     readonly rejectedNoNote: string;
   };
@@ -51,6 +52,13 @@ function AskStatus({
       </div>
     );
   }
+  if (status === 'answerFirst') {
+    return (
+      <div data-testid={testId}>
+        <Banner tone="warning" icon={Clock} message={copy.answerFirst} />
+      </div>
+    );
+  }
   if (status !== 'rejected') return null;
   return (
     <div data-testid={testId}>
@@ -74,6 +82,7 @@ export function CancelStatus({
         note={cancel.note}
         copy={{
           waiting: tsales('sales.cancel.waiting'),
+          answerFirst: tsales('sales.cancel.answerFirst'),
           rejected: (note) => tsales('sales.cancel.rejected', { note }),
           rejectedNoNote: tsales('sales.cancel.rejectedNoNote'),
         }}
@@ -126,6 +135,7 @@ export function ReturnStatus({
         note={sale.note}
         copy={{
           waiting: tsales('sales.return.waiting'),
+          answerFirst: tsales('sales.return.answerFirst'),
           rejected: (note) => tsales('sales.return.rejected', { note }),
           rejectedNoNote: tsales('sales.return.rejectedNoNote'),
         }}

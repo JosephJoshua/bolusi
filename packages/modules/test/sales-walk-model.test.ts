@@ -12,7 +12,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { MONEY_PERMISSION } from '../src/money/constants.js';
 import type { DocumentMoney, DrawerRow } from '../src/money/queries.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
-import { standingAsk } from '../src/approvals/standing.js';
+import { answerableAsk, standingAsk } from '../src/approvals/standing.js';
 import {
   priceCategoriesBasisOf,
   type PriceCategoryRow,
@@ -345,7 +345,13 @@ describe('sales walks', () => {
             who.holds && who.limit !== null && sale.cancelled === null
               ? await countedFor(userId, SALES_APPROVAL_KIND.cancel, { saleId, reason: '-' })
               : undefined;
-          const status = saleCancelStatus(sale, who, request, weighed);
+          const status = saleCancelStatus(
+            sale,
+            who,
+            request,
+            weighed,
+            answerableAsk(rows, SALES_APPROVAL_KIND.cancel, limitFor(userId)) !== null,
+          );
           const input = { saleId, reason: 'Batal beli' };
           const left = sale.lines.map((line) => ({
             itemId: line.itemId,
@@ -402,6 +408,7 @@ describe('sales walks', () => {
           weighed,
           { ...who, late: false },
           request?.status === 'approved' ? null : request,
+          answerableAsk(rows, SALES_APPROVAL_KIND.return, limitFor(userId)) !== null,
         );
         const input = { saleId, reason: 'Tidak cocok', lines };
         const fits =

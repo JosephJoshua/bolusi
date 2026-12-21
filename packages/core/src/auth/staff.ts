@@ -265,7 +265,11 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
 }
 
 /** On a personal device, the people of this store who have a PIN; empty on a shared one. */
-async function readPinHolders<DB>(db: Kysely<DB>): Promise<ReadonlySet<string>> {
+/**
+ * Who has a PIN, as the bundle of a personal device says (it carries only its own person's
+ * verifier). Empty on a shared device, where the verifiers themselves say it.
+ */
+export async function readPinHolders<DB>(db: Kysely<DB>): Promise<ReadonlySet<string>> {
   const json = await readMeta(db, PIN_HOLDERS_META_KEY);
   if (json === null) return new Set();
   try {
