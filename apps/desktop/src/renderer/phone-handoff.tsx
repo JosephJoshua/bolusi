@@ -89,6 +89,7 @@ export function pageLabels(): HandoffPageLabels {
     clear: t('core.signature.clear'),
     send: t('core.handoff.page.send'),
     sending: t('core.handoff.page.sending'),
+    preparing: t('core.handoff.page.preparing'),
     sent: t('core.handoff.page.sent'),
     waiting: t('core.handoff.page.waiting'),
     rotate: t('core.handoff.page.rotate'),

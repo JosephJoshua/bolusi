@@ -233,6 +233,7 @@
       "photoHint": "Take a photo, then send it to the computer.",
       "send": "Send to computer",
       "sending": "Sending…",
+      "preparing": "Preparing the photo…",
       "sent": "Sent.",
       "failed": "Not sent. Check the phone is online, then try again.",
       "expired": "This code has expired. Scan a new one from the computer.",
