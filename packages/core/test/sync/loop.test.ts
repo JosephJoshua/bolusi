@@ -954,6 +954,15 @@ describe('bundle refresh throttle (busy devices stay under the 120-per-hour serv
     expect(harness.bundleRefreshes()).toBe(2);
   });
 
+  it('a manual trigger during a refresh gets a refresh of its own: a PIN just set goes out now', async () => {
+    const loop = await harness.makeLoop({ deviceId: device.id });
+    harness.duringBundle(() => loop.requestSync('manual'));
+    loop.requestSync('manual');
+    await loop.settle();
+    expect(harness.bundleRefreshes()).toBe(2);
+    expect(loop.state).toBe('idle');
+  });
+
   it('a failed refresh is retried on the next cycle rather than waiting out the interval', async () => {
     const loop = await harness.makeLoop({ deviceId: device.id });
     loop.requestSync('periodic');
