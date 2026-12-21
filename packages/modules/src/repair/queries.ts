@@ -124,6 +124,8 @@ export interface TicketSummaryRow {
   readonly remindedAt: number | null;
   /** The customer waits in the store for it (`Ditunggu di toko`): such work goes first in the queue. */
   readonly waiting: boolean;
+  /** The hour its customer had booked; null for one who came without a booking. */
+  readonly bookedAt: number | null;
 }
 
 export interface QuoteLineRow {
@@ -297,6 +299,7 @@ function summaryQuery(qctx: Qctx) {
         .select('w.since')
         .whereRef('w.ticketId', '=', 't.id')
         .as('waitingSince'),
+      bookedSlot(eb).as('bookedAt'),
       eb
         .selectFrom('repairQuoteLines as l')
         .select(eb.fn.countAll<number>().as('n'))
@@ -336,6 +339,14 @@ function lastPickupReminder(eb: ExpressionBuilder<SummaryFrom, 't' | 'c'>) {
     .whereRef('r.ticketId', '=', 't.id')
     .where('r.kind', '=', REPAIR_OP.pickupReminded)
     .whereRef('r.at', '>=', 't.readyAt');
+}
+
+/** The hour the customer of servisan row `t` had booked. */
+function bookedSlot(eb: ExpressionBuilder<SummaryFrom, 't' | 'c'>) {
+  return eb
+    .selectFrom('repairBookings as b')
+    .select((sub) => sub.fn.min('b.slotAt').as('slotAt'))
+    .whereRef('b.ticketId', '=', 't.id');
 }
 
 type SummaryFrom = RepairDatabase & {
@@ -381,6 +392,7 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
     reminders: Number(row.reminders ?? 0),
     remindedAt: row.remindedAt === null ? null : Number(row.remindedAt),
     waiting: row.waitingSince !== null && row.waitingSince !== undefined,
+    bookedAt: row.bookedAt === null || row.bookedAt === undefined ? null : Number(row.bookedAt),
   };
 }
 
@@ -629,7 +641,8 @@ const SORT_COLUMN = {
 
 /**
  * The order technicians take work in: servisan whose customer waits in the store first, longest
- * waiting first; then the earliest promised finish; servisan with no promise last, oldest first.
+ * waiting first; then those who booked, by the hour they booked; then the earliest promised finish;
+ * servisan with no promise last, oldest first.
  */
 function queueOrder(query: ReturnType<typeof filteredSummaries>) {
   return query
@@ -639,6 +652,10 @@ function queueOrder(query: ReturnType<typeof filteredSummaries>) {
           .selectFrom('repairTicketWaiting as w')
           .select('w.since')
           .whereRef('w.ticketId', '=', 't.id'),
+      (ob) => ob.asc().nullsLast(),
+    )
+    .orderBy(
+      (eb) => bookedSlot(eb),
       (ob) => ob.asc().nullsLast(),
     )
     .orderBy('t.estimatedReadyAt', (ob) => ob.asc().nullsLast())
