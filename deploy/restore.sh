@@ -122,10 +122,11 @@ fetch "$key"
 if [ "$mode" = latest ]; then
   write_pgbackrest_conf
   has_history || die "the bucket holds no history; restore the nightly archive: restore.sh $key"
-  systemctl stop postgresql
+  # The cluster's own unit: postgresql.service returns before it has stopped.
+  systemctl stop postgresql@16-main
   # Over the new host's empty database, up to the last change the bucket has.
   pgbackrest_run --delta restore
-  systemctl start postgresql
+  systemctl start postgresql@16-main
   wait_replayed
   upto=$(psql_value "SELECT to_char(to_timestamp(max(received_at) / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') FROM operations")
   restored="every change up to $upto UTC"
