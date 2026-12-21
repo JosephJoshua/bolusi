@@ -28,7 +28,7 @@ import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
-  orderOverStockNote,
+  orderNote,
   orderFillStatus,
   orderSaidText,
   useOrderItemSearch,
@@ -86,7 +86,7 @@ export function OrderFillStep({
         fill.lines.length === 0 && fill.text.trim() === '' ? tsales('sales.order.start') : undefined
       }
       // Lines that go in past stock, said over the button so none goes in unseen.
-      question={orderOverStockNote(fill) ?? undefined}
+      question={orderNote(fill) ?? undefined}
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
@@ -211,13 +211,6 @@ function OrderLineRow({
           <ValueText lines={3} style={styles.details}>
             {orderSaidText(line)}
           </ValueText>
-          {line.pick === null ? null : overStock({ qty: line.qty, onHand: line.pick.onHand }) ? (
-            <Text style={styles.overStock} testID={`${testID}.overStock`}>
-              {tsales('sales.order.overStock', { stock: pickStock(line.pick.onHand) })}
-            </Text>
-          ) : (
-            <Text style={styles.details}>{pickStock(line.pick.onHand)}</Text>
-          )}
           {learned ? (
             <Text style={styles.learned} testID={`${testID}.learned`}>
               {tsales('sales.order.learned')}
@@ -233,16 +226,26 @@ function OrderLineRow({
         />
       </View>
       {line.pick === null ? null : (
-        <QuantityStepper
-          label={tsales('sales.order.qtyOf', { said: line.said })}
-          labelShown={false}
-          value={line.qty}
-          onChange={(qty) => fill.setQty(line.key, qty)}
-          min={1}
-          decreaseLabel={ti('inventory.stepper.decrease')}
-          increaseLabel={ti('inventory.stepper.increase')}
-          testID={`${testID}.qty`}
-        />
+        // Stock and how many on one row: the count sits by the number it is checked against.
+        <View style={styles.qtyRow}>
+          {overStock({ qty: line.qty, onHand: line.pick.onHand }) ? (
+            <Text style={[styles.overStock, styles.stock]} testID={`${testID}.overStock`}>
+              {tsales('sales.order.overStock', { stock: pickStock(line.pick.onHand) })}
+            </Text>
+          ) : (
+            <Text style={[styles.details, styles.stock]}>{pickStock(line.pick.onHand)}</Text>
+          )}
+          <QuantityStepper
+            label={tsales('sales.order.qtyOf', { said: line.said })}
+            labelShown={false}
+            value={line.qty}
+            onChange={(qty) => fill.setQty(line.key, qty)}
+            min={1}
+            decreaseLabel={ti('inventory.stepper.decrease')}
+            increaseLabel={ti('inventory.stepper.increase')}
+            testID={`${testID}.qty`}
+          />
+        </View>
       )}
     </View>
   );
@@ -348,6 +351,8 @@ const styles = StyleSheet.create({
   line: { paddingVertical: space.md, gap: space.sm },
   saidRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   names: { flex: 1, gap: space.xs },
+  qtyRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  stock: { flex: 1 },
   lineName: { ...type.body, color: color.text, fontWeight: '600' },
   lineMissing: { ...type.body, color: color.warning, fontWeight: '600' },
   details: { ...type.bodySm, color: color.textMuted },

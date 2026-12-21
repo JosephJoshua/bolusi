@@ -3,6 +3,7 @@
 // (order-match.ts), the person checks the lines, and they go in the cart together. Each app only
 // draws it.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { joinFactsWhole } from '@bolusi/i18n';
 import type { ReadOrderRes } from '@bolusi/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -318,12 +319,9 @@ export function orderSaidText(line: OrderFillLine): string {
  * The button that fills the cart, with how many pieces go in once there are some, and how many of
  * the buyer's lines stay out (nothing found or left out), so none is dropped unseen.
  */
-export function orderApplyLabel(fill: Pick<OrderFill, 'pieces' | 'lines' | 'ready'>): string {
-  const skipped = fill.lines.length - fill.ready;
+export function orderApplyLabel(fill: Pick<OrderFill, 'pieces'>): string {
   if (fill.pieces === 0) return tsales('sales.order.applyNone');
-  return skipped > 0
-    ? tsales('sales.order.applySkip', { count: fill.pieces, skipped })
-    : tsales('sales.order.apply', { count: fill.pieces });
+  return tsales('sales.order.apply', { count: fill.pieces });
 }
 
 /** How a line ranks for a look: nothing picked first, then more than stock, then the rest. */
@@ -343,10 +341,18 @@ export function attentionFirst(lines: readonly OrderFillLine[]): readonly OrderF
     .map(({ line }) => line);
 }
 
-/** "2 baris melebihi stok.": said over the button, so a short line is not filled in unseen. */
-export function orderOverStockNote(fill: Pick<OrderFill, 'lines'>): string | null {
+/**
+ * Said over the button, so a line left out or filled past stock is never applied unseen:
+ * "1 baris dilewati · 2 baris melebihi stok, tetap dimasukkan."
+ */
+export function orderNote(fill: Pick<OrderFill, 'lines' | 'ready'>): string | null {
+  const skipped = fill.lines.length - fill.ready;
   const over = fill.lines.filter(
     (line) => line.pick !== null && overStock({ qty: line.qty, onHand: line.pick.onHand }),
   ).length;
-  return over === 0 ? null : tsales('sales.order.overStockNote', { count: over });
+  const parts = [
+    skipped > 0 ? tsales('sales.order.skipNote', { count: skipped }) : null,
+    over > 0 ? tsales('sales.order.overStockNote', { count: over }) : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length === 0 ? null : `${joinFactsWhole(parts, 24)}.`;
 }
