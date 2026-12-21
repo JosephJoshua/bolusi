@@ -243,7 +243,11 @@ export function dayKey(at: number): string {
   return formatDay(at);
 }
 
-/** Who did it, and from where: the device, or the owner's account on the server. */
+/**
+ * Where it was made: the device; or, done straight on the server, the person's account (a sign-in in
+ * a browser, a change to staff), or Bolusi itself when nobody did it.
+ */
 export function madeOn(entry: AuditEntry): string {
-  return entry.deviceId === null ? t('auth.audit.detail.server') : (entry.deviceName ?? '–');
+  if (entry.deviceId !== null) return entry.deviceName ?? '–';
+  return t(entry.userId === null ? 'auth.audit.detail.automatic' : 'auth.audit.detail.server');
 }

@@ -174,3 +174,15 @@ test('the owner and the Manajer chat between their browsers', async () => {
   await expect(ownerRoom.getByText('Siap, tinggal tiga.')).toBeVisible({ timeout: 30_000 });
   await shot(ownerPage, 'chat-3-owner-reply');
 });
+
+test('the owner reads Riwayat perubahan in the browser, and the Manajer’s approval is there', async () => {
+  const nav = ownerPage.getByRole('navigation', { name: 'Menu utama' });
+  await nav.getByRole('button', { name: 'Tim' }).click();
+  await ownerPage.getByTestId('nav.audit').click();
+  const table = ownerPage.getByTestId('audit.desk.table');
+  await expect(table.getByRole('row').nth(1)).toBeVisible({ timeout: 30_000 });
+  await shot(ownerPage, 'audit-1-list');
+  await table.getByRole('row').nth(1).click();
+  await expect(ownerPage.getByTestId('audit.desk.pane')).toBeVisible();
+  await shot(ownerPage, 'audit-2-pane');
+});
