@@ -8,6 +8,7 @@ import { initI18n } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS, type SignedOperation } from '@bolusi/schemas';
 
 import { PAY_OP, PAY_PERMISSION } from '../src/pay/index.js';
+import { leaveRecordedPayload } from '../src/pay/operations.js';
 import {
   DEMO_FAR_CLOCK_ID,
   DEMO_TIME_OFF_CLOCK_ID,
@@ -307,6 +308,20 @@ describe('late and far', () => {
 });
 
 describe('leave', () => {
+  test('a first day that is no date is refused, never an error the server would answer to its whole batch', () => {
+    const payload = (fromDay: string) => ({
+      userId: '01920000-0000-7000-8000-000000000001',
+      kind: 'sakit',
+      fromDay,
+      days: 1,
+      note: null,
+    });
+    expect(leaveRecordedPayload.safeParse(payload('2026-12-10')).success).toBe(true);
+    for (const day of ['besok', '2026-13-45', '2026-02-31']) {
+      expect(leaveRecordedPayload.safeParse(payload(day)).success).toBe(false);
+    }
+  });
+
   test('whoever keeps Absensi records leave for staff, never their own; it is read with the month and taken away', async () => {
     const h = await harness(9605);
     const leave = {

@@ -206,12 +206,6 @@ export const LEAVE_MAX_DAYS = 31;
 
 export const zLeaveDays = z.number().int().min(1).max(LEAVE_MAX_DAYS);
 
-/** A store day as `2026-12-16`, store time: leave is kept by day, never by moment. */
-export const zStoreDay = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine((day) => new Date(`${day}T00:00:00Z`).toISOString().startsWith(day), 'not a date');
-
 const DAY_MS = 86_400_000;
 
 /** The store day `days` after `day` (`2026-12-31` + 1 is `2027-01-01`). */
