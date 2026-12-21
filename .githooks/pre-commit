@@ -2,6 +2,11 @@
 set -e
 
 pnpm exec lint-staged
+PATH="$PATH:$HOME/.local/bin"
+# Claude Code cloud containers start without gitleaks.
+if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
+  scripts/install-gitleaks.sh
+fi
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "Install gitleaks before committing (see docs/development.md)." >&2
   exit 1

@@ -1,17 +1,11 @@
-# V1 scope — complete repair journey first
+# Product scope: what the owner agreed
 
-Business decisions carried forward from the owner’s October 13–17 discussions.
-See [product direction](product-direction.md) for the full vision and milestone
-sequence and [earlier discussions](product-reference/README.md) for the PRDs.
-References to old numbered specs and tasks are historical; recover those from
-Git at `06b063b` only when needed. This file preserves scope, not the retired
-specification/task workflow. Current implementation limits: `architecture.md`.
+One section per feature, each dated. Where two sections differ, the later date wins, so
+an early section can describe a slice that has since grown. "Decision" holds the October
+notes everything started from. Read the sections you touch, not the whole file.
 
-**Status:** Product direction decided by the owner on 2026-10-13, with follow-ups
-through October 17. These decisions are the current starting point, and the owner
-may revise them. Before implementing a new scope, discuss the relevant unresolved
-choices and challenge assumptions; record any changed agreement. The old PRDs are
-inputs to revalidate, not executable specifications.
+Before implementing a new scope, discuss the choices that are still open, then record the
+agreement here. What the code does today is in `architecture.md` and the code itself.
 
 ## Slice 1 agreement — digital repair ticket (2026-10-25)
 
@@ -1683,30 +1677,7 @@ and applies these rules; a deleted message's task leaves the lists.
 
 ## Open product choices
 
-Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on
-carbonless forms, a 60 s 720p ownership video at intake. Still open (2026-11-25):
-
-- **Rest of parts and purchasing:** supplier bills and payments, transfers
-  between stores and supplier returns follow part costs. The October 14-17 notes
-  in "Decision" are the starting point; confirm the boundary before building.
-- **Security leftovers:** remote wipe when a device is blocked, clearing media
-  uploads that never finished.
-- **Going live:** server hosting and domain, Windows installer signing, phone
-  release accounts (Play, Apple) and a pilot store on real phones.
-
-Changing the roadmap does not establish physical-device performance; see
-[architecture](architecture.md) for current limits. Resolve relevant open choices
-and record a concise agreement as each repair slice is selected. The former
-phase/task workflow is retired.
-
-## Deferred and excluded scope
-
-Agent mode is deferred to V2; e-Faktur/PPN remain separate later scope decisions
-(payroll extras are agreed above). Attendance, wholesale delivery, continuous GPS, full
-reporting, and desktop also remain later scope discussions.
-Their ideas and milestone context are retained in [product direction](product-direction.md).
-
-Vouchers/store credit/loyalty points, voice input, delivery of repaired
-phones, facial recognition/behavioral analysis and custom BI/query builders remain
-explicitly excluded unless the owner revisits them. They are not simply queued
-for the next release. Android/iOS parity remains part of the direction.
+- **Going live:** server hosting, Windows installer signing, phone release accounts
+  (Play, Apple) and a pilot store on real phones.
+- Later ideas, undecided areas and exclusions are in
+  [product direction](product-direction.md).
