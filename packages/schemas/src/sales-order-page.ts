@@ -4,6 +4,8 @@
 // many), and their own penawaran. No costs, no staff names, no other customer.
 import { z } from 'zod';
 
+import { zRequestKey } from './primitives.js';
+
 const zMs = z.number().int().nonnegative();
 const zIdr = z.number().int();
 
@@ -81,6 +83,7 @@ export const zPublicOrderRequest = z
     note: z.string().trim().max(MAX_ORDER_NOTE).nullable(),
     /** The total the page showed: refused when the prices changed since, so nobody is surprised. */
     total: zIdr,
+    key: zRequestKey.optional(),
   })
   .strict();
 export type PublicOrderRequest = z.infer<typeof zPublicOrderRequest>;

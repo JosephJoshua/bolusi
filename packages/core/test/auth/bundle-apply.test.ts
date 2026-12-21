@@ -15,6 +15,8 @@ import { noblePort } from '@bolusi/test-support';
 import {
   applyBundle,
   buildPinVerifier,
+  enqueuePendingVerifier,
+  hasPendingVerifier,
   readStores,
   readStoreKind,
   STORE_ID_META_KEY,
@@ -304,6 +306,26 @@ describe('applyBundle — §5.3 merge & §5.2 minimization', () => {
     });
     await applyBundle(k, bundle([mkUser('u-owner', bundleNewer)]));
     expect((await readVerifier(k, 'u-owner'))?.asOf).toEqual(bundleNewer.asOf);
+  });
+
+  it('a PIN change made here stops waiting once the server has a PIN at least as new', async () => {
+    const k = await open();
+    const made = await verifier('222222', { timestamp: 5000, deviceId: REAL_DEVICE, seq: 7 });
+    await writeVerifier(k, 'u-owner', made);
+    await enqueuePendingVerifier(k, {
+      userId: 'u-owner',
+      actorUserId: 'u-owner',
+      verifierRef: 'ref-1',
+      verifier: made,
+    });
+    const older = await verifier('111111', { timestamp: 1000, deviceId: NIL, seq: 0 });
+    await applyBundle(k, bundle([mkUser('u-owner', older)]));
+    expect(await hasPendingVerifier(k, 'u-owner')).toBe(true);
+
+    // An owner reset it from another device meanwhile: this one would never be taken any more.
+    const reset = await verifier('333333', { timestamp: 9000, deviceId: NIL, seq: 0 });
+    await applyBundle(k, bundle([mkUser('u-owner', reset)]));
+    expect(await hasPendingVerifier(k, 'u-owner')).toBe(false);
   });
 
   it('a deactivated user (pinVerifier null) loses their verifier row', async () => {

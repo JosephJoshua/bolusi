@@ -65,6 +65,35 @@ test('LAST_ADMIN_PROTECTED: deactivating the sole active tenant admin → 409, t
   expect(((await second.json()) as { status: string }).status).toBe('deactivated');
 });
 
+test('LAST_ADMIN_PROTECTED: two main owners deactivating each other at once leave one', async () => {
+  const { tenantId, ownerId } = await tenant();
+  const other = await seedUser(h, {
+    tenantId,
+    name: 'Second',
+    storeIds: [],
+    roleKeys: ['main_owner'],
+  });
+  const deactivate = async (actor: string, target: string) => {
+    const control = await seedControlSession(h, { tenantId, userId: actor });
+    return () =>
+      h.app.request(`http://srv.test/v1/users/${target}/deactivate`, {
+        method: 'POST',
+        headers: bearer(control),
+      });
+  };
+  const requests = [await deactivate(ownerId, other), await deactivate(other, ownerId)];
+
+  await Promise.all(requests.map((send) => send()));
+
+  const active = await h.idb.db
+    .selectFrom('users')
+    .select('id')
+    .where('id', 'in', [ownerId, other])
+    .where('status', '=', 'active')
+    .execute();
+  expect(active).toHaveLength(1);
+});
+
 test('create: password requires loginIdentifier (422); globally-unique login collision (409); scope must cover storeIds (403) (I-9: loginIdentifier is globally unique across tenants, enforced server-side at creation)', async () => {
   const { tenantId, s1, ownerId } = await tenant();
   const control = await seedControlSession(h, { tenantId, userId: ownerId });
@@ -136,6 +165,40 @@ test('create: password requires loginIdentifier (422); globally-unique login col
     }),
   });
   expect(outOfScope.status).toBe(403);
+});
+
+test('create: asked again after its answer was lost, it is still one person', async () => {
+  const { tenantId, s1, ownerId } = await tenant();
+  const control = await seedControlSession(h, { tenantId, userId: ownerId });
+  const create = async (key: string) => {
+    const res = await h.app.request('http://srv.test/v1/users', {
+      method: 'POST',
+      headers: bearer(control),
+      body: JSON.stringify({
+        name: 'Rina',
+        loginIdentifier: null,
+        password: null,
+        storeIds: [s1],
+        roleIds: [await roleIdOf(h, tenantId, 'staff')],
+        pinVerifier: null,
+        key,
+      }),
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { userId: string }).userId;
+  };
+
+  const first = await create(uuidv7(1));
+  expect(await create(uuidv7(2))).not.toBe(first);
+  const key = uuidv7(3);
+  expect(await create(key)).toBe(await create(key));
+  const people = await h.idb.db
+    .selectFrom('users')
+    .select('id')
+    .where('tenantId', '=', tenantId)
+    .where('name', '=', 'Rina')
+    .execute();
+  expect(people).toHaveLength(3);
 });
 
 test('pin-verifier: out-of-bounds params → 422; stale asOf → applied:false; newer asOf → applied:true + etag flips', async () => {

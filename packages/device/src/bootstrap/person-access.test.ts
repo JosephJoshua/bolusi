@@ -180,6 +180,7 @@ function harness(
     failPull: (code: string | null) => (pullFails = code),
     serverGrants: (reads: readonly string[]) => (serverReads = reads),
     pinChangeQueued: (queued: boolean) => (pinPending = queued),
+    sendPins: () => transport.sendPendingPins(),
     pinsStuck: (stuck: boolean) => (pinsStuck = stuck),
     pinsSent: () => pinsSent,
     advance: (ms: number) => (now += ms),
@@ -740,7 +741,7 @@ describe('proving the signed-in person to the server on an online call', () => {
     h.serverKnowsPin('135790');
     await h.access.begin(staff);
     await h.access.sync();
-    h.access.pinChanged('staff-1', '975310');
+    await h.access.pinChanged('staff-1', '135790', '975310');
     // Before the change reaches the server, the old PIN still proves them (the change's own upload).
     expect(await h.access.sessionFor('staff-1')).toBe('bps_1');
 
@@ -757,9 +758,9 @@ describe('proving the signed-in person to the server on an online call', () => {
 
   test('a PIN change for someone else, or nobody signed in, is ignored', async () => {
     const h = harness();
-    h.access.pinChanged('staff-1', '975310');
+    await h.access.pinChanged('staff-1', '135790', '975310');
     await h.access.begin(staff);
-    h.access.pinChanged('owner-1', '000000');
+    await h.access.pinChanged('owner-1', '246810', '000000');
     h.serverGrants([]);
     await h.access.sync();
     await h.access.sessionFor('staff-1');
@@ -794,6 +795,64 @@ describe('a lock right after a PIN change here', () => {
     await h.access.end();
     expect(h.pinsSent()).toBe(0);
     expect(h.ended).toEqual(['bps_1']);
+  });
+});
+
+describe('a PIN changed while the shop is offline', () => {
+  test('goes up after days offline and a restart, proven by the PIN it replaced', async () => {
+    const secret = memorySecretItem();
+    const before = harness([REPAIR], secret);
+    before.goOffline();
+    await before.access.begin(owner);
+    await before.access.sync();
+    before.pinChangeQueued(true);
+    await before.access.pinChanged('owner-1', '246810', '975310');
+    await before.access.pinChanged('owner-1', '975310', '864209');
+    await before.access.end();
+
+    // Restarted days later, still offline; someone else is at the PC when the connection is back.
+    const after = harness([REPAIR], secret);
+    await after.access.restore();
+    after.pinChangeQueued(true);
+    const cashier = { userId: 'cashier-1', pin: '135790', mayRead: holding(REPAIR) };
+    after.serverKnowsPin('135790');
+    await after.access.begin(cashier);
+    expect(await after.access.sessionFor('cashier-1')).not.toBeNull();
+    after.serverKnowsPin('246810');
+    const proofs: (string | null)[] = [];
+    after.onSendPins(async () => {
+      // Two changes wait: the second is proven by the session the first one opened.
+      proofs.push(await after.access.pinProof('owner-1'), await after.access.pinProof('owner-1'));
+      after.serverKnowsPin('864209');
+    });
+    // Proven while a colleague is signed in, not only once the person is back.
+    await after.sendPins();
+    await after.access.begin({ ...owner, pin: '864209' });
+    await after.access.sync();
+
+    await settle();
+    expect(proofs).toHaveLength(2);
+    expect(proofs[0]).not.toBeNull();
+    expect(proofs[1]).toBe(proofs[0]);
+    expect(after.access.status()).toBe('open');
+    expect(after.ended).toContain(proofs[0]);
+    expect(await secret.get()).toBeNull();
+  });
+
+  test('an old PIN the server no longer knows is tried once and forgotten', async () => {
+    const h = harness();
+    h.goOffline();
+    await h.access.begin(owner);
+    await h.access.sync();
+    h.pinChangeQueued(true);
+    await h.access.pinChanged('owner-1', '246810', '975310');
+    await h.access.end();
+    h.goOnline();
+    h.serverKnowsPin('111222');
+    const asked = h.opens.length;
+    expect(await h.access.pinProof('owner-1')).toBeNull();
+    expect(await h.access.pinProof('owner-1')).toBeNull();
+    expect(h.opens).toHaveLength(asked + 1);
   });
 });
 
