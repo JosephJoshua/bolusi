@@ -100,6 +100,12 @@ async function phoneOpening(
 }
 
 /** A JPEG as a phone camera would hand the page, made in the phone's own window. */
+/**
+ * How long the phone page may take to read and shrink a photo (a 2400x1800 JPEG): about a second
+ * on an idle machine, past the default 5 s on a loaded CI runner.
+ */
+const PHOTO_READY_MS = 20_000;
+
 async function jpegOn(phone: Page): Promise<Buffer> {
   const bytes = await phone.evaluate(async () => {
     const canvas = document.createElement('canvas');
@@ -239,7 +245,8 @@ test('a PC without a webcam takes every intake photo on one paired phone, throug
       mimeType: 'image/jpeg',
       buffer: jpeg,
     });
-    await expect(phone.locator('#preview')).toBeVisible();
+    // The page reads and shrinks the photo first, which takes seconds on a busy machine.
+    await expect(phone.locator('#preview')).toBeVisible({ timeout: PHOTO_READY_MS });
     const title = await phone.locator('#photo-title').textContent();
     await phone.locator('#photo-send').click();
     await expect(tiles.nth(n).locator('img')).toBeVisible();
@@ -266,6 +273,7 @@ async function photoOnPhone(): Promise<void> {
   await phone
     .locator('#file')
     .setInputFiles({ name: 'shot.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect(phone.locator('#preview')).toBeVisible({ timeout: PHOTO_READY_MS });
   await phone.locator('#photo-send').click();
   await expect(pc.getByTestId('desktop.handoff')).toBeHidden();
 }

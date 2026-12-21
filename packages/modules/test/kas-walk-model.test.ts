@@ -70,6 +70,11 @@ test('Kas while the store works offline: the books end at exactly the cash there
     const amount = (most: number) => 10_000 * (1 + Math.floor(prng() * (most / 10_000)));
     const store = await walkStore(seed * 10, open, EXPECTED_REFUSALS);
     const { owner, counter, server, push, pull, syncAll, tick, refused } = store;
+    // The owner's phone reads what came in as a sync does, sending its own changes first.
+    const sync = async (h: typeof owner) => {
+      await push(h);
+      await pull(h);
+    };
 
     // The shop: a second drawer, a bank account, the main drawer's limit, one thing to sell.
     await owner.money(
@@ -196,7 +201,7 @@ test('Kas while the store works offline: the books end at exactly the cash there
       } else if (roll < 0.4) {
         // The owner answers what reached their phone.
         if (prng() < 0.6) await push(counter);
-        await pull(owner);
+        await sync(owner);
         const waiting = (await asks(owner, owner.storeOwnerId)).filter(
           (row) => row.status === 'waiting' && row.kind === MONEY_APPROVAL_KIND.cashOut,
         );
@@ -298,7 +303,7 @@ test('Kas while the store works offline: the books end at exactly the cash there
         path.push(`owner moves ${want / 1000}k to the second drawer`);
       } else if (roll < 0.67) {
         // Cocokkan mutasi on the owner's phone.
-        await pull(owner);
+        await sync(owner);
         const checks = (await owner.moneyQuery('paymentChecks', {}, owner.storeOwnerId)).rows as {
           id: string;
         }[];
@@ -337,7 +342,7 @@ test('Kas while the store works offline: the books end at exactly the cash there
         );
       } else if (roll < 0.82) {
         // The owner settles the latest count their phone has of a drawer, by the difference it shows.
-        await pull(owner);
+        await sync(owner);
         const drawer = pick(drawers);
         if (!(await settle(owner, drawer))) continue;
         path.push(`owner settles ${drawer === CASH_ACCOUNT ? 'main' : 'second'}`);

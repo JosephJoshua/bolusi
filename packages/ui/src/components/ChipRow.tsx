@@ -65,11 +65,15 @@ const styles = StyleSheet.create({
   fadeEnd: { right: 0 },
 });
 
-/** Lets a chip ask to be in sight when the row first lays it out (the picked view). */
-const RevealContext = createContext<((x: number, width: number) => void) | null>(null);
+/**
+ * Lets a chip ask to be in sight: when the row lays it out (the picked view), and with `picked`
+ * when it has just been picked, which wins over where the person left the row.
+ */
+type Reveal = (x: number, width: number, picked?: boolean) => void;
+const RevealContext = createContext<Reveal | null>(null);
 
 /** For a chip inside a ChipRow: call with its layout to have the row scroll it into sight. */
-export function useRevealInRow(): ((x: number, width: number) => void) | null {
+export function useRevealInRow(): Reveal | null {
   return useContext(RevealContext);
 }
 
@@ -135,6 +139,11 @@ export function ChipRow({
   // The chip last asked to be in sight, shown again when the row's content grows after it asked
   // (a scroll to it before the row had its full width stops short, under the fade).
   const wanted = useRef<{ x: number; width: number } | null>(null);
+  // The person moved the row themselves (a swipe, a wheel, a browser bringing a chip into view):
+  // a layout or a growth no longer moves it under them, only a newly picked chip does.
+  const moved = useRef(false);
+  // Where the row's own last jump went, to tell its scroll report from the person's.
+  const jumped = useRef<number | null>(null);
   const [more, setMore] = useState({ start: false, end: false });
 
   const update = useCallback(() => {
@@ -145,7 +154,9 @@ export function ChipRow({
   }, []);
 
   const scrollToShow = useCallback(
-    (x: number, itemWidth: number) => {
+    (x: number, itemWidth: number, picked = false) => {
+      if (picked) moved.current = false;
+      else if (moved.current) return;
       wanted.current = { x, width: itemWidth };
       if (width.current === 0) {
         pending.current = { x, width: itemWidth };
@@ -159,6 +170,7 @@ export function ChipRow({
       const shownFrom = left > 1 ? left + FADE : left;
       if (x >= shownFrom && x + itemWidth + FADE <= right) return;
       const to = Math.max(0, x < shownFrom ? x - FADE : x + itemWidth + FADE - width.current);
+      jumped.current = to;
       scroller.current?.scrollTo({ x: to, animated: false });
       // A jump made here may not report a scroll (react-native-web), so the start fade would stay
       // off over a chip cut at the left edge: take the new offset now.
@@ -189,7 +201,21 @@ export function ChipRow({
   );
   const onScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      offset.current = event.nativeEvent.contentOffset.x;
+      const x = event.nativeEvent.contentOffset.x;
+      // A jump past the content's end stops at the end it has.
+      const landed =
+        jumped.current === null
+          ? null
+          : Math.min(jumped.current, Math.max(0, content.current - width.current));
+      const own =
+        jumped.current !== null &&
+        (Math.abs(x - jumped.current) <= 1 || (landed !== null && Math.abs(x - landed) <= 1));
+      jumped.current = null;
+      if (!own && Math.abs(x - offset.current) > 1) {
+        moved.current = true;
+        wanted.current = null;
+      }
+      offset.current = x;
       update();
     },
     [update],
@@ -211,6 +237,7 @@ export function ChipRow({
         onScroll={onScroll}
         // Once the person swipes, the row stays where they leave it.
         onScrollBeginDrag={() => {
+          moved.current = true;
           wanted.current = null;
         }}
         scrollEventThrottle={32}
