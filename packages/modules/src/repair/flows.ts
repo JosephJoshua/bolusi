@@ -1,6 +1,7 @@
 // Pure decisions behind the repair screens on every client (phone today, desktop next): which
 // tickets a board view shows, what a user may do next on a ticket, and how an intake draft becomes
 // an `openTicket` input. Platform-free so each client reuses them and each rule is tested directly.
+import { formatPhone } from '@bolusi/i18n';
 import type { MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
 import { storeClock, storeDayBounds, storeTime, zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
@@ -1049,7 +1050,7 @@ export function bookingIntakeDraft(
     customer: {
       kind: 'new',
       name: booking.customerName,
-      phone: booking.customerPhone === null ? '' : phoneText(booking.customerPhone),
+      phone: booking.customerPhone === null ? '' : phoneText(formatPhone(booking.customerPhone)),
     },
     device: { ...empty.device, brand: booking.deviceBrand, model: booking.deviceModel },
     complaint: booking.problem,

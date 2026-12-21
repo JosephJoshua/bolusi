@@ -61,7 +61,7 @@ describe('placeMap', () => {
     expect(mapOf('owner')).toEqual({
       beranda: ['attention', 'summary', 'reports'],
       sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
-      repair: ['board', 'prices'],
+      repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers', 'opname'],
       team: ['attendance', 'pay', 'staff', 'audit'],
@@ -79,14 +79,17 @@ describe('placeMap', () => {
   test('a Kasir works the counter: Jual, Servisan, the drawer and Barang, nothing to decide', () => {
     expect(mapOf('cashier')).toEqual({
       sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
-      repair: ['board', 'prices'],
+      repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers'],
     });
   });
 
   test('a Teknisi has Servisan and the stock alone', () => {
-    expect(mapOf('technician')).toEqual({ repair: ['board', 'prices'], items: ['stock'] });
+    expect(mapOf('technician')).toEqual({
+      repair: ['board', 'bookings', 'prices'],
+      items: ['stock'],
+    });
   });
 
   test('a Manajer decides and reads Beranda besides the counter work', () => {

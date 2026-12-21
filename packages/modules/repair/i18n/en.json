@@ -1835,7 +1835,7 @@
       "missed": "Did not come",
       "done": "History"
     },
-    "search": "Search name, phone number or model",
+    "search": "Search name or phone",
     "none": "No bookings yet",
     "noneHint": "Write down customers who will come, so their phone is taken in quickly.",
     "noneIn": {

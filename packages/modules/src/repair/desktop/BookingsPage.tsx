@@ -33,7 +33,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
@@ -50,6 +50,7 @@ import {
   bookingLog,
   bookingStepLabel,
   bookingTime,
+  bookingTimeInText,
   useBookingForm,
   useBookingView,
   useBookings,
@@ -197,7 +198,8 @@ export function BookingsPage({
               <Button
                 label={tn('repair.booking.new')}
                 icon={CalendarPlus}
-                variant="primary"
+                // One filled button on screen: with a booking open, its own next step leads.
+                variant={selected === null ? 'primary' : 'secondary'}
                 onClick={() => setForm({ booking: null })}
                 data-testid={`${testId}.new`}
               />
@@ -349,12 +351,21 @@ function BookingPane({
       data-testid={pane}
     >
       <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
-        <h2
-          className="min-w-0 flex-1 text-title font-semibold text-text"
-          data-testid={`${pane}.when`}
-        >
-          {booking === null ? tn('repair.booking.title') : bookingTime(booking.at, now())}
-        </h2>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-title font-semibold text-text" data-testid={`${pane}.when`}>
+            {booking === null ? tn('repair.booking.title') : bookingTime(booking.at, now())}
+          </h2>
+          {booking === null ? null : (
+            <>
+              <p className="text-body font-semibold text-text">{booking.customerName}</p>
+              <p className="tabular text-body text-text-muted">
+                {booking.customerPhone === null
+                  ? tn('repair.booking.noPhone')
+                  : formatPhone(booking.customerPhone)}
+              </p>
+            </>
+          )}
+        </div>
         {can.change ? (
           <Menu
             trigger={
@@ -440,16 +451,6 @@ function BookingPane({
                 ) : null}
               </div>
               <FactGrid>
-                <Fact label={tn('repair.booking.who')} value={row.customerName} wide />
-                <Fact
-                  label={tn('repair.booking.phone')}
-                  value={
-                    row.customerPhone === null
-                      ? tn('repair.booking.noPhone')
-                      : formatPhone(row.customerPhone)
-                  }
-                  wide
-                />
                 <Fact label={tn('repair.booking.device')} value={row.device} wide />
                 {row.repairTypes.length === 0 ? null : (
                   <Fact label={tn('repair.booking.repairs')} value={row.work} wide />
@@ -464,7 +465,9 @@ function BookingPane({
               <ConfirmDialog
                 open={cancelling}
                 title={tn('repair.booking.cancelTitle', { name: row.customerName })}
-                message={tn('repair.booking.cancelMessage', { time: bookingTime(row.at, now()) })}
+                message={tn('repair.booking.cancelMessage', {
+                  time: bookingTimeInText(row.at, now()),
+                })}
                 confirmLabel={tn('repair.booking.cancel')}
                 cancelLabel={t('core.action.back')}
                 closeLabel={t('core.action.close')}
@@ -508,6 +511,17 @@ function BookingFormDialog({
     () => ({ draft: form.draft, update: form.update, options: form.options }),
     [form.draft, form.update, form.options],
   );
+  // Refused: the first field to fix is brought into sight with the cursor in it.
+  const body = useRef<HTMLDivElement>(null);
+  const { refused } = form;
+  useEffect(() => {
+    if (refused === null) return;
+    const part = body.current?.querySelector(`[data-part="${refused.part}"]`);
+    part?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    part
+      ?.querySelector<HTMLElement>('[aria-invalid="true"], [role="radiogroup"] button')
+      ?.focus({ preventScroll: true });
+  }, [refused]);
   const leave = (): void => (form.dirty ? setLeaving(true) : onClose());
   return (
     <Dialog
@@ -542,8 +556,8 @@ function BookingFormDialog({
       }
       testId={id}
     >
-      <div className="@container flex flex-col gap-6">
-        <section className="flex flex-col gap-3">
+      <div ref={body} className="@container flex flex-col gap-6">
+        <section className="flex flex-col gap-3" data-part="time">
           <h3 className="text-heading font-semibold text-text">{tn('repair.booking.when')}</h3>
           <div className="flex flex-wrap items-end gap-3">
             <Segmented
@@ -576,7 +590,7 @@ function BookingFormDialog({
             <Banner tone="danger" message={tn('repair.booking.pickHour')} />
           ) : null}
         </section>
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col gap-3" data-part="customer">
           <h3 className="text-heading font-semibold text-text">{tn('repair.booking.who')}</h3>
           <CustomerFields
             draft={fields.draft}
@@ -587,13 +601,17 @@ function BookingFormDialog({
         </section>
         <section className="flex flex-col gap-4">
           <h3 className="text-heading font-semibold text-text">{tn('repair.booking.what')}</h3>
-          <DeviceFields
-            {...fields}
-            brief
-            brandError={error('deviceBrand')}
-            modelError={error('deviceModel')}
-          />
-          <ConditionFields {...fields} brief complaintError={error('complaint')} hints={null} />
+          <div data-part="device">
+            <DeviceFields
+              {...fields}
+              brief
+              brandError={error('deviceBrand')}
+              modelError={error('deviceModel')}
+            />
+          </div>
+          <div data-part="condition">
+            <ConditionFields {...fields} brief complaintError={error('complaint')} hints={null} />
+          </div>
         </section>
       </div>
       <ConfirmDialog

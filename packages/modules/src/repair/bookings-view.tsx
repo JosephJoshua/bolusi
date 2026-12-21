@@ -1,7 +1,7 @@
 // "Janji" on Servisan, shared by the phone and the PC: the store's bookings by day, today's first,
 // those whose customer did not come, and what became of the rest; one opened, reminded by WhatsApp,
 // taken in, booked again or cancelled; and the form that makes or changes one. Screens only draw it.
-import { formatDay, formatDayTime, formatTime } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatDayTimeInText, formatTime } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 import { useCallback, useMemo, useState } from 'react';
 
@@ -128,6 +128,12 @@ export function bookingDayLabel(at: number, now: number): string {
 /** "Besok 10.00": the hour a booking is for. */
 export function bookingTime(at: number, now: number): string {
   return `${bookingDayLabel(at, now)} ${formatTime(at)}`;
+}
+
+/** `bookingTime` inside a sentence: "besok 10.00", "Sel, 22 Des 10.00". */
+export function bookingTimeInText(at: number, now: number): string {
+  const label = bookingDayLabel(at, now);
+  return `${label === formatDay(at, now) ? formatDayInText(at, now) : label} ${formatTime(at)}`;
 }
 
 /** Rows in the order given, under a heading for each day. */
@@ -354,6 +360,9 @@ export interface BookingHour {
 /** The day of a new booking, as quick picks; any other day is picked on the calendar. */
 export type BookingDayPick = 'today' | 'tomorrow' | 'other';
 
+/** The form's parts, top to bottom. */
+export type BookingFormPart = 'time' | 'customer' | 'device' | 'condition';
+
 export interface BookingForm {
   /** Who comes and with what: the intake's own fields, so its screens draw them. */
   readonly draft: IntakeDraft;
@@ -373,6 +382,8 @@ export interface BookingForm {
   /** Problems to show on their fields, once saving was tried. */
   readonly problem: (problem: IntakeProblem) => boolean;
   readonly timeMissing: boolean;
+  /** Where the first thing to fix is, new each time saving was refused, to bring it into sight. */
+  readonly refused: { readonly part: BookingFormPart } | null;
   /** Something typed or picked would be lost. */
   readonly dirty: boolean;
   readonly save: () => void;
@@ -409,7 +420,8 @@ export function useBookingForm(
   const pickOf = (one: number): BookingDayPick =>
     one === today ? 'today' : one === today + DAY_MS ? 'tomorrow' : 'other';
   const [dayPick, setDayPick] = useState<BookingDayPick>(() => pickOf(start.day));
-  const [tried, setTried] = useState(false);
+  const [refused, setRefused] = useState<BookingForm['refused']>(null);
+  const tried = refused !== null;
 
   const taken = useRepairQuery(
     async (rt) =>
@@ -432,13 +444,14 @@ export function useBookingForm(
     const kept = same !== null && (bookingHours(to, openedAt).includes(same) || same === start.at);
     setAt(kept ? same : null);
   };
-  const problems = (['customer', 'device', 'condition'] as const).flatMap((step) =>
-    stepProblems(draft, step, options),
-  );
+  const incomplete = (['customer', 'device', 'condition'] as const)
+    .map((part) => ({ part, problems: stepProblems(draft, part, options) }))
+    .filter((step) => step.problems.length > 0);
+  const problems = incomplete.flatMap((step) => step.problems);
   const save = (): void => {
     if (loading) return;
-    if (problems.length > 0 || at === null) {
-      setTried(true);
+    if (at === null || incomplete.length > 0) {
+      setRefused({ part: at === null ? 'time' : incomplete[0]!.part });
       return;
     }
     const { customer, device } = draft;
@@ -465,7 +478,7 @@ export function useBookingForm(
         say(
           tn('repair.booking.saved', {
             name: details.customerName,
-            time: bookingTime(at, now()),
+            time: bookingTimeInText(at, now()),
           }),
         );
         onSaved(saved.bookingId);
@@ -504,6 +517,7 @@ export function useBookingForm(
     setAt,
     problem: (problem) => tried && problems.includes(problem),
     timeMissing: tried && at === null,
+    refused,
     dirty: draft !== start.draft || at !== start.at || day !== start.day,
     save,
     runner,
@@ -551,7 +565,7 @@ export function bookingLog(row: BookingRow, now: number): string[] {
   ): string[] =>
     at === null
       ? []
-      : [tn(`repair.booking.${key}`, { name: name ?? '-', time: formatDayTime(at, now) })];
+      : [tn(`repair.booking.${key}`, { name: name ?? '-', time: formatDayTimeInText(at, now) })];
   return [
     ...line('madeBy', row.madeByName, row.madeAt),
     ...line('remindedBy', row.remindedByName, row.remindedAt),

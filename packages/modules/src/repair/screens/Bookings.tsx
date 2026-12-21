@@ -14,8 +14,8 @@ import {
   FactGrid,
   Icon,
   List,
+  RevealWhen,
   RowDivider,
-  STACK_AMOUNT_SCALE,
   SegmentedControl,
   Text,
   TextButton,
@@ -53,11 +53,13 @@ import {
   bookingLog,
   bookingStepLabel,
   bookingTime,
+  bookingTimeInText,
   useBookingForm,
   useBookingView,
   useBookings,
   useBookingsToday,
   type BookingDay,
+  type BookingFormPart,
   type BookingHour,
   type ListedBooking,
 } from '../bookings-view.js';
@@ -343,10 +345,9 @@ function BookingRowView({
   readonly onOpen: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const { textScale } = useViewport();
-  // At a large font the button goes under the words instead of squeezing them.
-  const stacked = textScale >= STACK_AMOUNT_SCALE;
-  const flag = bookingFlag(row);
+  // Under "Tidak datang" every row did not come: only what was done about it is said.
+  const stands = bookingFlag(row);
+  const flag = stands?.icon === 'warning' ? null : stands;
   const button =
     !acts || row.next === null ? null : (
       <Button
@@ -371,7 +372,11 @@ function BookingRowView({
     >
       <Text style={styles.time}>{formatTime(row.at)}</Text>
       <View style={styles.rowBody}>
-        <Text style={styles.name}>{row.customerName}</Text>
+        {/* The button beside the name only, so the phone and the work keep the row's width. */}
+        <View style={styles.nameLine}>
+          <Text style={styles.name}>{row.customerName}</Text>
+          {button}
+        </View>
         <Text style={styles.device}>{keepNumbersWhole(row.device)}</Text>
         <Text style={styles.work}>{row.work}</Text>
         {flag === null ? null : (
@@ -379,9 +384,7 @@ function BookingRowView({
             <Chip label={flag.text} icon={flag.icon} tone={flag.tone} />
           </View>
         )}
-        {stacked && button !== null ? <View style={styles.under}>{button}</View> : null}
       </View>
-      {stacked ? null : button}
     </Pressable>
   );
 }
@@ -435,7 +438,9 @@ function BookingDetailStep({
         cancelling && booking !== null ? (
           <ConfirmSheet
             title={tn('repair.booking.cancelTitle', { name: booking.customerName })}
-            message={tn('repair.booking.cancelMessage', { time: bookingTime(booking.at, now()) })}
+            message={tn('repair.booking.cancelMessage', {
+              time: bookingTimeInText(booking.at, now()),
+            })}
             confirmLabel={tn('repair.booking.cancel')}
             cancelLabel={t('core.action.back')}
             onConfirm={() => {
@@ -571,6 +576,8 @@ function BookingFormStep({
   });
   const error = (problem: IntakeProblem): string | undefined =>
     form.problem(problem) ? tn(INTAKE_PROBLEM_KEY[problem]) : undefined;
+  /** Brings a part into sight when saving was refused over it. */
+  const revealAt = (part: BookingFormPart) => (form.refused?.part === part ? form.refused : null);
   const fields = { draft: form.draft, update: form.update, options: form.options };
   return (
     <FlowScreen
@@ -591,62 +598,70 @@ function BookingFormStep({
       overlay={discard.overlay}
       testID={testID}
     >
-      <Section title={tn('repair.booking.when')} first>
-        <SegmentedControl
-          options={form.dayPicks}
-          value={form.dayPick}
-          onChange={form.pickDay}
-          testID={`${testID}.day`}
-        />
-        {form.dayPick === 'other' ? (
-          <View style={repairStyles.gap}>
-            <DayField
-              label={tn('repair.booking.date')}
-              value={form.day}
-              onChange={form.setDay}
-              now={now()}
-              min={now()}
-              max={form.lastDay}
-              testID={`${testID}.date`}
-            />
-          </View>
-        ) : null}
-        <HourGrid
-          hours={form.hours}
-          value={form.at}
-          onChange={form.setAt}
-          testID={`${testID}.hour`}
-        />
-        {form.timeMissing ? (
-          <Text style={styles.problem} testID={`${testID}.problem.time`}>
-            {tn('repair.booking.pickHour')}
-          </Text>
-        ) : null}
-      </Section>
+      <RevealWhen token={revealAt('time')}>
+        <Section title={tn('repair.booking.when')} first>
+          <SegmentedControl
+            options={form.dayPicks}
+            value={form.dayPick}
+            onChange={form.pickDay}
+            testID={`${testID}.day`}
+          />
+          {form.dayPick === 'other' ? (
+            <View style={repairStyles.gap}>
+              <DayField
+                label={tn('repair.booking.date')}
+                value={form.day}
+                onChange={form.setDay}
+                now={now()}
+                min={now()}
+                max={form.lastDay}
+                testID={`${testID}.date`}
+              />
+            </View>
+          ) : null}
+          <HourGrid
+            hours={form.hours}
+            value={form.at}
+            onChange={form.setAt}
+            testID={`${testID}.hour`}
+          />
+          {form.timeMissing ? (
+            <Text style={styles.problem} testID={`${testID}.problem.time`}>
+              {tn('repair.booking.pickHour')}
+            </Text>
+          ) : null}
+        </Section>
+      </RevealWhen>
       <Section title={tn('repair.booking.who')}>
-        <CustomerStep
-          {...fields}
-          nameError={error('customerName')}
-          phoneError={error('customerPhone')}
-          testID={`${testID}.customer`}
-        />
+        <RevealWhen token={revealAt('customer')}>
+          <CustomerStep
+            {...fields}
+            nameError={error('customerName')}
+            phoneError={error('customerPhone')}
+            testID={`${testID}.customer`}
+          />
+        </RevealWhen>
       </Section>
       <Section title={tn('repair.booking.what')}>
-        <DeviceStep
-          {...fields}
-          brief
-          brandError={error('deviceBrand')}
-          modelError={error('deviceModel')}
-          testID={`${testID}.device`}
-        />
-        <View style={repairStyles.gap}>
-          <ConditionStep
+        <RevealWhen token={revealAt('device')}>
+          <DeviceStep
             {...fields}
             brief
-            complaintError={error('complaint')}
-            hints={null}
-            testID={`${testID}.condition`}
+            brandError={error('deviceBrand')}
+            modelError={error('deviceModel')}
+            testID={`${testID}.device`}
           />
+        </RevealWhen>
+        <View style={repairStyles.gap}>
+          <RevealWhen token={revealAt('condition')}>
+            <ConditionStep
+              {...fields}
+              brief
+              complaintError={error('complaint')}
+              hints={null}
+              testID={`${testID}.condition`}
+            />
+          </RevealWhen>
         </View>
       </Section>
     </FlowScreen>
@@ -769,11 +784,11 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: color.surfaceAlt },
   time: { ...type.bodyBold, ...numeric, color: color.info },
   rowBody: { flex: 1 },
-  name: { ...type.bodyBold, color: color.text },
+  nameLine: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.md },
+  name: { ...type.bodyBold, color: color.text, flex: 1 },
   device: { ...type.bodySm, color: color.text },
   work: { ...type.bodySm, color: color.textMuted },
   flag: { flexDirection: 'row', marginTop: space.sm },
-  under: { flexDirection: 'row', marginTop: space.sm },
   problem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
   when: { ...type.title, color: color.text },
   facts: { marginTop: space.lg },

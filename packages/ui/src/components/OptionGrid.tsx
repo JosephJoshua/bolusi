@@ -195,7 +195,12 @@ export function OptionGrid<V extends string>({
   const measured = measuredAt.fontScale === fontScale ? measuredAt.widths : {};
   const labels = options.map((option) => option.label);
   const ready = width > 0 && labels.every((label) => measured[label] !== undefined);
-  const widestLabel = Math.max(...labels.map((label) => measured[label] ?? 0));
+  // A label's own width, with its count's beside it.
+  const widestLabel = Math.max(
+    ...options.map(
+      ({ label, count }) => (measured[label] ?? 0) + (count === undefined ? 0 : COUNT_EXTRA),
+    ),
+  );
   // For answers, each word's width, scaled from its label by its share of the characters (a little
   // over, as words differ in width): a set that would stack can keep sharing a row with its labels
   // on two lines ("Tanggal / lain") when they break into two.
@@ -209,18 +214,17 @@ export function OptionGrid<V extends string>({
           };
         })
       : null;
-  const counts = options.some((option) => option.count !== undefined) ? COUNT_EXTRA : 0;
   const roomy = ready
-    ? pickColumns(width, widestLabel, labelWords, CELL_EXTRA[role] + counts, options.length)
+    ? pickColumns(width, widestLabel, labelWords, CELL_EXTRA[role], options.length)
     : 0;
   // A radio set that would stack tries once more with the least side room before giving each its row.
   const tight =
     roomy === 1 &&
     role === 'radio' &&
     options.length > 1 &&
-    pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA + counts, options.length) > 1;
+    pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length) > 1;
   const columns = tight
-    ? pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA + counts, options.length)
+    ? pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length)
     : roomy;
   const pad = tight ? TIGHT_PAD : PAD;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
