@@ -24,15 +24,19 @@ import {
   type AiCall,
   type AiMessage,
   type AiProviders,
+  type AiTool,
+  type AiToolCall,
 } from './providers.js';
 
 export interface AiRequest<T> {
   readonly system: string;
   readonly messages: readonly AiMessage[];
   readonly jsonSchema?: Record<string, unknown>;
+  /** What the model may ask to look up; its calls come to `parse`, and the caller runs them. */
+  readonly tools?: { readonly list: readonly AiTool[]; readonly closed?: boolean };
   readonly maxOutputTokens: number;
   /** Turn the reply into what the caller needs, or throw saying why it cannot be used. */
-  readonly parse: (text: string) => T;
+  readonly parse: (text: string, calls: readonly AiToolCall[]) => T;
 }
 
 export interface AiResult<T> {
@@ -96,13 +100,13 @@ export interface AiGateway {
 const IMAGE_TOKENS = 2_000;
 const AUDIO_TOKENS_PER_KB = 32;
 function estimateInputTokens(
-  system: string,
+  request: Pick<AiRequest<unknown>, 'system' | 'jsonSchema' | 'tools'>,
   messages: readonly AiMessage[],
-  schema?: object,
 ): { readonly input: number; readonly audio: number } {
   let chars =
-    system.length +
-    (schema === undefined ? 0 : schemaInstruction(schema as Record<string, unknown>).length);
+    request.system.length +
+    (request.jsonSchema === undefined ? 0 : schemaInstruction(request.jsonSchema).length) +
+    (request.tools === undefined ? 0 : JSON.stringify(request.tools.list).length);
   let images = 0;
   let audio = 0;
   for (const message of messages) {
@@ -110,7 +114,8 @@ function estimateInputTokens(
       if (part.kind === 'text') chars += part.text.length;
       else if (part.kind === 'audio') {
         audio += Math.ceil(((part.base64.length * 3) / 4 / 1000) * AUDIO_TOKENS_PER_KB);
-      } else images += 1;
+      } else if (part.kind === 'image') images += 1;
+      else chars += JSON.stringify(part).length;
     }
   }
   return { input: Math.ceil(chars / 3) + images * IMAGE_TOKENS + audio, audio };
@@ -175,12 +180,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
         // A free key's quota runs out on its own, so it has its own breaker.
         const breaker = account === 'free' ? `${model.id}:free` : model.id;
         let messages = request.messages;
-        if (
-          estimateInputTokens(request.system, messages, request.jsonSchema).input >
-          model.maxInputTokens
-        ) {
-          continue;
-        }
+        if (estimateInputTokens(request, messages).input > model.maxInputTokens) continue;
         if (!breakers.allow(breaker)) continue;
 
         let verdict: 'proved' | 'failed' | 'unproved' = 'unproved';
@@ -192,11 +192,13 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
               system: request.system,
               messages,
               maxOutputTokens: request.maxOutputTokens,
+              thinking: route.thinking ?? 'least',
               ...(request.jsonSchema === undefined ? {} : { jsonSchema: request.jsonSchema }),
+              ...(request.tools === undefined ? {} : { tools: request.tools }),
             };
             const id = deps.newId();
             const at = deps.now();
-            const estimate = estimateInputTokens(request.system, messages, request.jsonSchema);
+            const estimate = estimateInputTokens(request, messages);
             const worst = billed(
               account,
               costMilliRp(
@@ -224,19 +226,34 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
             );
 
             let text: string;
+            let calls: readonly AiToolCall[];
             let tokens: AiTokens;
             let written = '';
-            const timeout = AbortSignal.timeout(route.timeoutMs);
-            const signal = stopped === undefined ? timeout : AbortSignal.any([timeout, stopped]);
+            // A streamed call that stays silent is given up on sooner than one still writing.
+            const silent = new AbortController();
+            const silence =
+              onText === undefined || route.firstWordMs === undefined
+                ? undefined
+                : setTimeout(() => {
+                    silent.abort(new Error('no word in time'));
+                  }, route.firstWordMs);
+            const signal = AbortSignal.any([
+              AbortSignal.timeout(route.timeoutMs),
+              silent.signal,
+              ...(stopped === undefined ? [] : [stopped]),
+            ]);
             try {
               const reply =
                 onText !== undefined && provider.stream !== undefined
                   ? await provider.stream(model, call, signal, (soFar) => {
+                      clearTimeout(silence);
+                      if (soFar === written) return;
                       written = soFar;
                       onText(soFar);
                     })
                   : await provider.complete(model, call, signal);
               text = reply.text;
+              calls = reply.calls;
               tokens = reply.tokens;
             } catch (error) {
               // A call cut off by a stop or a timeout, or one that already wrote, reached the
@@ -273,6 +290,8 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
               const down = !(error instanceof AiProviderError) || error.retryable;
               if (down) verdict = 'failed';
               break;
+            } finally {
+              clearTimeout(silence);
             }
 
             const list = costMilliRp(model, tokens, deps.rpPerUsd, at);
@@ -280,7 +299,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
             spent += cost;
             let value: T;
             try {
-              value = request.parse(text);
+              value = request.parse(text, calls);
             } catch (error) {
               const failure = `${model.id}: unusable reply: ${(error as Error).message}`;
               lastError = failure;
@@ -294,17 +313,28 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
                   now: deps.now(),
                 }),
               );
+              const why = `That reply cannot be used: ${(error as Error).message}. Answer again, following the rules exactly.`;
               messages = [
                 ...request.messages,
-                { role: 'model', parts: [{ kind: 'text', text }] },
+                {
+                  role: 'model',
+                  parts: [
+                    ...(text === '' ? [] : [{ kind: 'text' as const, text }]),
+                    ...calls.map((one) => ({ kind: 'toolCall' as const, ...one })),
+                  ],
+                },
                 {
                   role: 'user',
-                  parts: [
-                    {
-                      kind: 'text',
-                      text: `That reply cannot be used: ${(error as Error).message}. Answer again, following the rules exactly.`,
-                    },
-                  ],
+                  // Every call the model made must be answered, also one that was not run.
+                  parts:
+                    calls.length === 0
+                      ? [{ kind: 'text', text: why }]
+                      : calls.map(({ id: callId, name }) => ({
+                          kind: 'toolResult' as const,
+                          id: callId,
+                          name,
+                          result: { error: why },
+                        })),
                 },
               ];
               continue;
