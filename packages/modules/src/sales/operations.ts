@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import { entityUnit, type OperationDeclaration, type OperationUnit } from '@bolusi/core';
-import { zMsEpoch, zUuid, zUuidV7 } from '@bolusi/schemas';
+import { zMediaRef, zMsEpoch, zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import { MONEY_PERMISSION } from '../money/constants.js';
 
@@ -28,10 +28,13 @@ import {
   quoteOrderedApplier,
   quoteAgreedApplier,
   orderLinkSetApplier,
+  customerKtpMarkedApplier,
+  customerKtpRecordedApplier,
   priceCategoriesSetApplier,
   pricesSetApplier,
   storePricesSetApplier,
 } from './applier.js';
+import { MAX_KTP_NAME } from './ktp.js';
 import {
   MAX_DISCOUNT_REASON,
   MAX_SALE_LINE_NAME,
@@ -47,6 +50,7 @@ import {
   MAX_PRICES_PER_SAVE,
   MAX_SELL_PRICE,
   SALES_CUSTOMER_ENTITY,
+  SALES_CUSTOMER_KTP_ENTITY,
   SALES_OP,
   SALES_PERMISSION,
   SALES_PRICE_CATEGORIES_ENTITY,
@@ -95,6 +99,8 @@ import {
   quoteOrderedRule,
   quoteAgreedRule,
   orderLinkSetRule,
+  customerKtpMarkedRule,
+  customerKtpRecordedRule,
 } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 import { paketDeclaration, zSalePakets } from './paket.js';
@@ -150,6 +156,17 @@ export const openingBonVoidedPayload = z
 
 /** Null gives the customer their category's limit again. */
 export const customerBonLimitSetPayload = z.object({ bonLimit: zBonLimit.nullable() }).strict();
+
+export const customerKtpRecordedPayload = z
+  .object({
+    nik: z.string().regex(/^\d{16}$/),
+    name: z.string().trim().min(1).max(MAX_KTP_NAME),
+    photo: zMediaRef,
+  })
+  .strict();
+export type CustomerKtpRecordedPayload = z.infer<typeof customerKtpRecordedPayload>;
+
+export const customerKtpMarkedPayload = z.object({}).strict();
 
 export const zSellPrice = z.number().int().min(1).max(MAX_SELL_PRICE);
 
@@ -509,6 +526,27 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
         },
       ],
     },
+  },
+  [SALES_OP.customerKtpRecorded]: {
+    schemaVersion: 1,
+    payload: customerKtpRecordedPayload,
+    reversal: 'Superseded by the next sales.customer_ktp_recorded.',
+    apply: customerKtpRecordedApplier,
+    rule: customerKtpRecordedRule,
+    // Whoever sells on bon or takes a Titipan keeps it; only owners read it back.
+    permission: P.sell,
+    read: P.readKtp,
+    entityType: SALES_CUSTOMER_KTP_ENTITY,
+  },
+  [SALES_OP.customerKtpMarked]: {
+    schemaVersion: 1,
+    payload: customerKtpMarkedPayload,
+    reversal: 'Superseded by the next sales.customer_ktp_marked.',
+    apply: customerKtpMarkedApplier,
+    rule: customerKtpMarkedRule,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_CUSTOMER_ENTITY,
   },
   [SALES_OP.openingBonRecorded]: {
     schemaVersion: 1,

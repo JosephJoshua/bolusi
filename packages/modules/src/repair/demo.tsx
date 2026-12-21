@@ -3325,6 +3325,11 @@ export function demoRepairRuntime(
       priceListPages.set(mediaId, page);
       return Promise.resolve({ kind: 'read' as const, result: page });
     },
+    readKtp: () =>
+      Promise.resolve({
+        kind: 'read' as const,
+        result: { nik: '9271011203900001', name: 'YOHANIS CONTOH' },
+      }),
     // One phone waiting for pickup looks damaged in its handover photo, so the warning shows.
     checkHandoverPhoto: (ticketId: string) =>
       Promise.resolve(ticketId === 't-11' ? ('newDamage' as const) : ('fine' as const)),

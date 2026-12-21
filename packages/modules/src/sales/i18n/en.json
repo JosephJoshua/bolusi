@@ -22,7 +22,9 @@
     "quoteCancelled": "Quotation cancelled",
     "quoteOrdered": "Order from the link",
     "quoteAgreed": "Quotation agreed by the customer",
-    "orderLinkSet": "Order link changed"
+    "orderLinkSet": "Order link changed",
+    "customerKtpRecorded": "Customer KTP kept",
+    "customerKtpMarked": "Customer KTP on file"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -84,7 +86,9 @@
     "orderLinkOff": "This customer’s order link is turned off.",
     "wrongLinkCode": "This link code is not for this customer in this store.",
     "quoteNotAgreeable": "This quotation is no longer waiting for the customer.",
-    "quoteClosed": "This quotation was already sold or is past its last day."
+    "quoteClosed": "This quotation was already sold or is past its last day.",
+    "wrongNik": "This NIK is not right. Compare the 16 digits with the KTP.",
+    "ktpNotKept": "This customer’s KTP is not kept yet. Take the KTP photo again."
   },
   "category": {
     "umum": "Umum"
@@ -916,5 +920,39 @@
     "turnedOff": "Order link turned off.",
     "copy": "Copy link",
     "copied": "Link copied."
+  },
+  "ktp": {
+    "label": "KTP",
+    "title": "Customer’s KTP",
+    "none": "None yet",
+    "notYet": "No KTP for this customer yet.",
+    "kept": "Kept {date}",
+    "keptBy": "Kept by {name}, {date}",
+    "read": "Read KTP",
+    "replace": "Replace KTP",
+    "see": "Open KTP",
+    "photo": "KTP photo",
+    "takePhoto": "Take photo",
+    "takeAgain": "Retake",
+    "reading": "Reading the KTP…",
+    "check": "Compare the NIK and name with the KTP.",
+    "partly": "Part of it was not read. Fill it in from the KTP.",
+    "unread": "The KTP was not read. Fill it in from the KTP, or retake the photo.",
+    "offline": "No internet. Fill in the NIK and name from the KTP.",
+    "type": "Fill in the NIK and name from the KTP.",
+    "nik": "NIK",
+    "name": "Name on the KTP",
+    "save": "Save KTP",
+    "saved": "KTP saved.",
+    "private": "Only owners can open this KTP.",
+    "needPhoto": "Take the KTP photo first.",
+    "needNik": "Enter the 16-digit NIK.",
+    "fixNik": "Correct the NIK first.",
+    "otherName": "The name on the KTP differs from this customer’s name.",
+    "optional": "KTP: none yet (optional)",
+    "needName": "Enter the name on the KTP.",
+    "discard": "This KTP is not saved yet.",
+    "photoUnavailable": "The photo cannot be opened yet",
+    "photoMismatch": "The photo does not match its record"
   }
 }

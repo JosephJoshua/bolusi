@@ -112,6 +112,8 @@ export interface MediaClientDeps {
   readonly appState: AppStatePort;
   readonly netInfo: NetInfoPort;
   readonly freeSpaceBytes: () => number;
+  /** The op types whose photos leave this device once uploaded (`PruningDeps.heldOpTypes`). */
+  readonly heldOpTypes: () => readonly string[];
   readonly moveToDocuments: (
     cacheUri: string,
     mediaId: string,
@@ -267,6 +269,7 @@ class MediaClientImpl implements MediaClient {
       files: deps.files,
       clock: deps.clock,
       freeSpaceBytes: deps.freeSpaceBytes,
+      heldOpTypes: deps.heldOpTypes,
       listRemoteCache: deps.listRemoteCache,
       evictRemoteCache: (id) => {
         deps.evictCached(id);

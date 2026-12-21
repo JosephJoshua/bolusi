@@ -27,6 +27,7 @@
  * pauses the preview, so that note does not apply here, and merging the two sentences would have
  * been a fabricated platform rule sitting next to a real one.
  */
+import type { PrintedLinesReader } from '@bolusi/device/media/ktp-reader';
 import { requireOptionalNativeModule } from 'expo';
 import { Camera, CameraView } from 'expo-camera';
 import { File } from 'expo-file-system';
@@ -161,6 +162,10 @@ interface TextReaderModule {
  * reads codes only and offers no "Baca tulisan".
  */
 const textReader = requireOptionalNativeModule<TextReaderModule>('TextReader');
+
+/** The printed lines of a picture on this phone; null in a build without the reader. */
+export const readPrintedLines: PrintedLinesReader | null =
+  textReader === null ? null : (uri) => textReader.readLines(uri);
 
 /**
  * The scanner's viewfinder. Once the camera can take a still it publishes a text reader: one

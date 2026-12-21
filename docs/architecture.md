@@ -175,6 +175,8 @@ fails a build, a boot or a test rather than waiting for review:
   (`apps/server/src/media/reads.ts`). Citing another device's media id opens nothing. A
   download only the person's extra allowed comes back `X-Media-Read: person`, and the
   device shows it from memory, never its media cache (`device media/remote-cache.ts`).
+  A photo of a change the device may not hold, such as a customer's KTP, is deleted from
+  it right after upload (`device media/pruning.ts`).
 - Someone who may read more than the device holds (an owner on the counter PC) gets
   the rest only while signed in: the server checks their PIN (`POST
 /v1/sync/person-session`, a `bps_` token bound to device and person), and their

@@ -1423,6 +1423,27 @@ export interface SalesCustomerCategories {
   tenantId: string;
 }
 
+export interface SalesCustomerKtpMarks {
+  customerId: string;
+  id: string | null;
+  markedAt: number;
+  markedBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesCustomerKtps {
+  customerId: string;
+  id: string | null;
+  name: string;
+  nik: string;
+  photoJson: string;
+  recordedAt: number;
+  recordedBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesOpeningBons {
   amount: number;
   customerId: string;
@@ -1824,6 +1845,8 @@ export interface DB {
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
+  salesCustomerKtpMarks: SalesCustomerKtpMarks;
+  salesCustomerKtps: SalesCustomerKtps;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;

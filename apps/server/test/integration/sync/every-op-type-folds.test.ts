@@ -1296,6 +1296,18 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: customer,
       payload: { bonLimit: 1_000_000 },
     },
+    {
+      type: 'sales.customer_ktp_recorded',
+      entityType: 'sales_customer_ktp',
+      entityId: customer,
+      payload: { nik: '9271011203900001', name: 'YOHANIS CONTOH', photo: photo(41) },
+    },
+    {
+      type: 'sales.customer_ktp_marked',
+      entityType: 'sales_customer',
+      entityId: customer,
+      payload: {},
+    },
     opened(ticket, formatTicketNumber(world.deviceId, 1), id(0x200), [screen]),
     onTicket('repair.down_payment_received', { amount: 100_000 }),
     onTicket('repair.down_payment_corrected', { amount: 150_000, reason: 'Salah ketik' }),

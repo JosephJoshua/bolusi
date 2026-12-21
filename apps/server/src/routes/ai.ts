@@ -8,6 +8,7 @@
 // nothing.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
@@ -32,6 +33,8 @@ import {
   type ConversationsRes,
   TurnFeedbackReq,
   FindingVerdictReq,
+  ReadKtpReq,
+  ReadKtpRes,
   TranscribeReq,
   type TranscribeRes,
   MeasureReq,
@@ -93,6 +96,7 @@ import { orderRequest } from '../ai/order-read.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
 import { judgeFinding, visibleFindings } from '../ai/look.js';
 import { daySummary, summaryAnswer, summaryTitle } from '../ai/summary.js';
+import { ktpRequest } from '../ai/ktp.js';
 import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
@@ -548,6 +552,30 @@ export function createAiRouter(deps: ServerDeps) {
             res: ReadPriceListRes,
           }),
         ),
+      )
+      // A KTP read for a device with no text reader; whoever may keep one for a customer may ask.
+      .post('/read/ktp', zJson(ReadKtpReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const tenantId = tenantIdFromContext(c);
+          const storeId = requireDevice(c).storeId;
+          if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+          const photo = c.req.valid('json');
+          const userId = await withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, deps.now());
+            await requirePermission(db, {
+              actor: acting,
+              storeId,
+              permissionId: SALES_PERMISSION.sell,
+            });
+            return acting.userId;
+          });
+          const reading = await assistantCall(
+            { tenantId, storeId, userId },
+            ktpRequest(photo),
+            'scan',
+          );
+          return c.json(ReadKtpRes.parse(reading), 200);
+        }),
       )
       // The counter's warning before a phone leaves (ai/handover-photo-check.ts): the handover
       // photo just taken here, held against the servisan's intake photo. Whoever may hand a phone

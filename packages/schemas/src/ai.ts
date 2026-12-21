@@ -347,6 +347,36 @@ export type OrderReading = z.infer<typeof OrderReading>;
 export const ReadOrderRes = z.object({ reading: OrderReading });
 export type ReadOrderRes = z.infer<typeof ReadOrderRes>;
 
+// ============ POST /v1/ai/read/ktp ============
+/** The largest KTP picture, in bytes: legible at about 1000 px, and under the request cap in base64. */
+export const KTP_IMAGE_MAX_BYTES = 180_000;
+
+/**
+ * POST /v1/ai/read/ktp: the NIK and name on a KTP, for a device that cannot read text itself. The
+ * picture travels in the request and nothing of it is kept.
+ */
+export const ReadKtpReq = z
+  .object({
+    mimeType: z.literal('image/jpeg'),
+    image: z
+      .string()
+      .min(1)
+      .max(Math.ceil(KTP_IMAGE_MAX_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  })
+  .strict();
+export type ReadKtpReq = z.infer<typeof ReadKtpReq>;
+
+/** Null for a part the picture does not show clearly. */
+export const ReadKtpRes = z.object({
+  nik: z
+    .string()
+    .regex(/^\d{16}$/)
+    .nullable(),
+  name: z.string().min(1).max(100).nullable(),
+});
+export type ReadKtpRes = z.infer<typeof ReadKtpRes>;
+
 // ============ POST /v1/ai/measure ============
 /**
  * The business catalog the assistant and saved charts ask (docs/ai.md): a named measure over a

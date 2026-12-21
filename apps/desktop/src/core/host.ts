@@ -78,7 +78,9 @@ import {
   createFetchPriceListReader,
   createFetchStockElsewhere,
   createFetchReceiptReader,
+  createFetchKtpReader,
   createFetchOrderReader,
+  type KtpImage,
   createFetchNotaReader,
   type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
@@ -450,6 +452,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const orderReaderFor = createFetchOrderReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const ktpReaderFor = createFetchKtpReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -1100,6 +1108,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     if (media !== null || booted.deviceId === null) return;
     const client = createMediaClient({
       db: booted.db,
+      heldOpTypes: () => booted.deviceReads.heldTypes(),
       transport: createFetchMediaTransport({
         baseUrl: deps.apiBaseUrl,
         deviceToken: loadDeviceToken,
@@ -1860,6 +1869,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const read = salesFor(userId).readOrder;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(order);
     },
+    // "Baca KTP": the picture the window shrank, read by the server's AI, as the person.
+    'sales.readKtp': (userId: string, picture: KtpImage) =>
+      ktpReaderFor(repairFor(userId).userId)(picture),
     'sales.run': (userId: string, name: string, input: unknown, from?: unknown) =>
       untyped(salesFor(userId).run)(
         knownName(salesModule.commands, name),
