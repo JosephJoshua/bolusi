@@ -11,7 +11,7 @@ import {
   type QueryState,
 } from '../screen-kit/index.js';
 
-import { INVENTORY_PERMISSION } from './constants.js';
+import { INVENTORY_PERMISSION, type RusakCause } from './constants.js';
 import { ti } from './i18n.js';
 import type { PartUse } from './part-use.js';
 import type { ItemRow, PartsForUseRow, UseCostRow, UsedPartRow } from './queries.js';
@@ -254,7 +254,10 @@ export function usePutBack(
   readonly photo: MediaRef | null;
   /** Opens the camera for a damaged part's photo; null where this device has none. */
   readonly takePhoto: (() => void) | null;
-  /** A damaged part with neither note nor photo yet: what stops the save, said under it. */
+  /** Why a damaged part broke: the supplier's fault or the store's; null until picked. */
+  readonly cause: RusakCause | null;
+  readonly setCause: (cause: RusakCause) => void;
+  /** A damaged part with no cause, or neither note nor photo, yet: what stops the save, said under it. */
   readonly missing: string | null;
   readonly putBack: () => void;
   readonly runner: ActionRunner;
@@ -265,10 +268,16 @@ export function usePutBack(
   const [condition, setCondition] = useState<PutBackCondition>('good');
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<MediaRef | null>(null);
+  const [cause, setCause] = useState<RusakCause | null>(null);
   const rusak = condition === 'rusak';
   const camera = runtime.capturePhoto;
-  const missing =
-    rusak && note.trim() === '' && photo === null ? ti('inventory.use.rusakProofHint') : null;
+  const missing = !rusak
+    ? null
+    : cause === null
+      ? ti('inventory.rusak.causeHint')
+      : note.trim() === '' && photo === null
+        ? ti('inventory.use.rusakProofHint')
+        : null;
   return {
     qty,
     setQty,
@@ -290,6 +299,8 @@ export function usePutBack(
                 if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
               });
           },
+    cause,
+    setCause,
     missing,
     putBack: () => {
       if (missing !== null) return;
@@ -300,7 +311,7 @@ export function usePutBack(
             qty,
             use,
             rusak,
-            ...(rusak ? { note: note.trim() === '' ? null : note.trim(), photo } : {}),
+            ...(rusak ? { note: note.trim() === '' ? null : note.trim(), photo, cause } : {}),
           }),
         )
         .then((result) => {

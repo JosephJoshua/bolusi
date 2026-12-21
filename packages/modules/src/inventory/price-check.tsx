@@ -49,6 +49,8 @@ export interface CheckedProduct {
   readonly options: readonly CheckedOption[] | null;
   /** The lone item's stock, or every option's together; null for Jasa, which keeps none. */
   readonly onHand: number | null;
+  /** A supplier's Titip jual, marked on its row. */
+  readonly consigned: boolean;
   /** Null until the prices are read, or for someone who may not see them. */
   readonly prices: readonly CheckedPrice[] | null;
 }
@@ -133,6 +135,7 @@ export function usePriceCheck(
             fits: row.fits,
             options: null,
             onHand: row.service ? null : row.onHand,
+            consigned: row.consignedBy !== null,
           });
           continue;
         }
@@ -152,6 +155,7 @@ export function usePriceCheck(
             ownPrice: null,
           })),
           onHand: siblings.reduce((sum, option) => sum + option.onHand, 0),
+          consigned: row.consignedBy !== null,
         });
       }
       const priced = products.flatMap((product) =>

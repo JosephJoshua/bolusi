@@ -56,6 +56,9 @@ export type InventoryName = keyof typeof componentInventory | keyof typeof shell
  * so even the dev-only Gallery takes its copy as props. The Gallery's host resolves each of these
  * from the label catalog; the coverage test passes obvious placeholders.
  */
+/** A fixed "now" for the date states, so the gallery's screenshots never change by day. */
+const GALLERY_NOW = Date.UTC(2026, 11, 17, 3);
+
 export interface GalleryLabels {
   readonly action: string;
   readonly cancel: string;
@@ -469,6 +472,48 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     { id: 'default', render: () => <componentInventory.CountBadge count={12} /> },
     { id: 'selected', render: () => <componentInventory.CountBadge count={3} selected /> },
   ],
+  DateField: [
+    {
+      id: 'empty',
+      render: (l) => (
+        <componentInventory.DateField
+          label={l.fieldLabel}
+          value={null}
+          onChange={() => undefined}
+          now={GALLERY_NOW}
+          say={() => l.primaryText}
+          labels={{ choose: l.fieldPlaceholder, previous: l.back, next: l.action }}
+        />
+      ),
+    },
+    {
+      id: 'chosen',
+      render: (l) => (
+        <componentInventory.DateField
+          label={l.fieldLabel}
+          value={GALLERY_NOW - 86_400_000}
+          onChange={() => undefined}
+          now={GALLERY_NOW}
+          say={() => l.primaryText}
+          labels={{ choose: l.fieldPlaceholder, previous: l.back, next: l.action }}
+        />
+      ),
+    },
+    {
+      id: 'error',
+      render: (l) => (
+        <componentInventory.DateField
+          label={l.fieldLabel}
+          value={null}
+          onChange={() => undefined}
+          now={GALLERY_NOW}
+          say={() => l.primaryText}
+          labels={{ choose: l.fieldPlaceholder, previous: l.back, next: l.action }}
+          errorMessage={l.fieldError}
+        />
+      ),
+    },
+  ],
   SegmentedControl: [
     {
       id: 'first-selected',
@@ -705,6 +750,28 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
         <componentInventory.StepHeader step={4} total={4} progressLabel={l.hint} title={l.title} />
       ),
     },
+  ],
+
+  IconChoice: [
+    ...([null, 'supplier'] as const).map((value) => ({
+      id: value === null ? 'unanswered' : 'picked',
+      render: (l: GalleryLabels) => (
+        <componentInventory.IconChoice
+          label={l.primaryText}
+          options={[
+            {
+              value: 'supplier',
+              icon: 'supplierFault',
+              label: l.primaryText,
+              hint: l.secondaryText,
+            },
+            { value: 'store', icon: 'storeFault', label: l.action, hint: l.secondaryText },
+          ]}
+          value={value}
+          onChange={noop}
+        />
+      ),
+    })),
   ],
 
   PhotoSlot: [
@@ -999,6 +1066,35 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
           canSend={false}
           send={l.action}
           stop={{ label: l.action, onPress: noop }}
+        />
+      ),
+    },
+  ],
+  VoicePanel: [
+    {
+      id: 'recording',
+      render: (l) => (
+        <componentInventory.VoicePanel
+          recording
+          level={0.5}
+          state="recording"
+          title={l.title}
+          hint={l.hint}
+          cancel={{ label: l.cancel, onPress: noop }}
+          done={{ label: l.action, onPress: noop }}
+        />
+      ),
+    },
+    {
+      id: 'working',
+      render: (l) => (
+        <componentInventory.VoicePanel
+          recording={false}
+          level={0}
+          state="writing"
+          title={l.title}
+          cancel={{ label: l.cancel, onPress: noop }}
+          done={{ label: l.action, onPress: noop }}
         />
       ),
     },

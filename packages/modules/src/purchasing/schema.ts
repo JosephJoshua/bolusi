@@ -15,6 +15,8 @@ export interface PurchasingSuppliersTable {
   createdAt: number;
   updatedBy: string;
   updatedAt: number;
+  /** "Garansi supplier": days it answers for what it delivers; null when it gives none. */
+  warrantyDays: number | null;
 }
 
 export interface PurchasingOrdersTable {
@@ -151,6 +153,8 @@ export interface PurchasingPaymentsTable {
   /** A bank transfer's reference, as typed. */
   reference: string | null;
   note: string | null;
+  /** 1 when paid through "Bayar titip jual": it pays Titip jual and no bill. */
+  consignment: number;
   createdBy: string;
   createdAt: number;
   voidedBy: string | null;
@@ -294,7 +298,71 @@ export interface PurchasingGudangPaymentsTable {
   voidReason: string | null;
 }
 
+/** A part's own supplier warranty days, tenant-wide; they win over its supplier's. */
+export interface PurchasingItemWarrantiesTable {
+  itemId: string;
+  tenantId: string;
+  /** Null once put back to the supplier's days. */
+  days: number | null;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** How a return travels to its supplier, as last noted. */
+export interface PurchasingReturnTrackingTable {
+  returnId: string;
+  tenantId: string;
+  storeId: string;
+  courier: string | null;
+  resi: string | null;
+  /** The resi's photo, as a `MediaRef` in JSON; null when none was taken. */
+  photoJson: string | null;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** A return's shipping cost paid from a drawer. Its id is the Kas record's (a store cost). */
+export interface PurchasingReturnShippingTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  returnId: string;
+  /** Whole rupiah. */
+  amount: number;
+  /** The drawer it was paid from (`cash` or `account:<id>`). */
+  drawer: string;
+  paidBy: string;
+  paidAt: number;
+}
+
+/** One Titip jual visit: a supplier leaving pieces at the store, or taking unsold ones back. */
+export interface PurchasingConsignmentMovesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  supplierId: string;
+  /** `in`: left at the store. `out`: taken back by the supplier. */
+  direction: string;
+  /** How it reads in an item's stock history: the supplier's name then. */
+  label: string;
+  note: string | null;
+  userId: string;
+  at: number;
+}
+
+export interface PurchasingConsignmentMoveLinesTable {
+  moveId: string;
+  position: number;
+  tenantId: string;
+  itemId: string;
+  qty: number;
+  /** Where the pieces went to or left from: `stock`, or `rusak` for damaged ones taken back. */
+  place: string;
+}
+
 export interface PurchasingDatabase {
+  purchasingConsignmentMoves: PurchasingConsignmentMovesTable;
+  purchasingConsignmentMoveLines: PurchasingConsignmentMoveLinesTable;
   purchasingSuppliers: PurchasingSuppliersTable;
   purchasingOrders: PurchasingOrdersTable;
   purchasingOrderLines: PurchasingOrderLinesTable;
@@ -312,4 +380,7 @@ export interface PurchasingDatabase {
   purchasingNotaPhotos: PurchasingNotaPhotosTable;
   purchasingSupplierWords: PurchasingSupplierWordsTable;
   purchasingGudangPayments: PurchasingGudangPaymentsTable;
+  purchasingItemWarranties: PurchasingItemWarrantiesTable;
+  purchasingReturnTracking: PurchasingReturnTrackingTable;
+  purchasingReturnShipping: PurchasingReturnShippingTable;
 }

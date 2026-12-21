@@ -19,6 +19,15 @@ describe('pushPlace', () => {
       kind: 'servisan',
       ticketId: 't1',
     });
+    expect(pushPlace({ route: 'reorder', params: { storeId: 's1' } })).toEqual({
+      kind: 'reorder',
+      storeId: 's1',
+    });
+    expect(pushPlace({ route: 'chat', params: { conversationId: 'c1' } })).toEqual({
+      kind: 'chat',
+      conversationId: 'c1',
+    });
+    expect(pushPlace({ route: 'chat', params: {} })).toBeNull();
   });
 
   it('opens nothing for a notification it cannot place', () => {

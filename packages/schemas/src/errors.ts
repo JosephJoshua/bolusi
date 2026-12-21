@@ -45,6 +45,8 @@ export const HTTP_ERROR_CODES = [
   'QRIS_CHARGE_OPEN',
   'CHANGE_REFUSED',
   'PERSON_SESSION_INVALID',
+  // A browser of one's own is asked for by someone with no sign-in PIN yet: it could never be opened.
+  'PIN_NOT_SET',
   // Approval PINs (server auth/approval-pins.ts): the person has none yet, so set one first.
   'APPROVAL_PIN_NOT_SET',
   // An approval PIN easy to guess, or the same as the person's sign-in PIN.

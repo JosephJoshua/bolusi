@@ -17,6 +17,7 @@ import { costedItems } from '../../inventory/use-costs.js';
 import type { ReturnOutcome } from '../constants.js';
 import { PURCHASING_REFUSALS } from '../rules.js';
 import type { PurchasingDatabase } from '../schema.js';
+import { requireMaySendReturn } from './rules.js';
 import { loadReturnState } from './state.js';
 
 const { refuse } = PURCHASING_REFUSALS;
@@ -37,6 +38,8 @@ function placeOf(check: StockSourceCheck): string {
 export const supplierReturnSink: StockSourceTarget = {
   async check(input) {
     const { op, sourceId, itemId, qty } = input;
+    // Stock's own op declares only that its author reads stock: who may send is decided here.
+    await requireMaySendReturn(op, input.holdsPermission);
     const db = input.db as Kysely<PurchasingDatabase>;
     const head = await db
       .selectFrom('purchasingReturns as r')

@@ -57,6 +57,10 @@ export interface PriceListProps {
   readonly onAddPrice: () => void;
   /** Opens "Belum ada harga", for whoever changes the list. */
   readonly onGaps?: (() => void) | undefined;
+  /** Opens "Isi dari foto", where this person on this device may fill the list from a photo. */
+  readonly onRead?: (() => void) | undefined;
+  /** Prices read from a photo and not saved yet, said on the way back to them. */
+  readonly readWaiting?: number | undefined;
   /** Opens the owner's minimum margin; shown only to whoever sets it. */
   readonly onMargin?: (() => void) | undefined;
   /** Changes every price the list shows now at once (whoever may change the list). */
@@ -80,6 +84,8 @@ export function PriceList({
   onOpenPrice,
   onAddPrice,
   onGaps,
+  onRead,
+  readWaiting = 0,
   onMargin,
   onAdjust,
   initialFilter,
@@ -185,6 +191,10 @@ export function PriceList({
     [types, grades, can.store, repairType, opens, open, testID],
   );
 
+  const showsMargin = onMargin !== undefined && setsMargin && margin !== undefined;
+  const showsAdjust =
+    onAdjust !== undefined && (can.edit || can.store) && (loaded?.rows.length ?? 0) > 0;
+
   const pick = (id: string | null): void => {
     setPages(1);
     setRepairType(id);
@@ -225,6 +235,17 @@ export function PriceList({
           />
         </View>
       )}
+      {onRead === undefined || readWaiting === 0 ? null : (
+        <View style={styles.gaps}>
+          <Banner
+            variant="info"
+            message={tn('repair.prices.read.waitingBanner', { count: readWaiting })}
+            actionLabel={tn('repair.prices.gaps.view')}
+            onAction={onRead}
+            testID={`${testID}.readWaiting`}
+          />
+        </View>
+      )}
       <View style={styles.search}>
         <SearchField
           placeholder={tn('repair.prices.searchHint')}
@@ -255,10 +276,9 @@ export function PriceList({
           />
         </View>
       )}
-      {(onAdjust === undefined || !(can.edit || can.store) || (loaded?.rows.length ?? 0) === 0) &&
-      (onMargin === undefined || !setsMargin || margin === undefined) ? null : (
+      {!showsMargin && !showsAdjust && onRead === undefined ? null : (
         <View style={styles.adjust}>
-          {onMargin === undefined || !setsMargin || margin === undefined ? null : (
+          {!showsMargin ? null : (
             // The owner's minimum margin, beside the other change to every price.
             <TextButton
               label={
@@ -271,9 +291,15 @@ export function PriceList({
             />
           )}
           <View style={styles.adjustEnd}>
-            {onAdjust === undefined ||
-            !(can.edit || can.store) ||
-            (loaded?.rows.length ?? 0) === 0 ? null : (
+            {onRead === undefined ? null : (
+              <TextButton
+                label={tn('repair.prices.read.action')}
+                icon="camera"
+                onPress={onRead}
+                testID={`${testID}.read`}
+              />
+            )}
+            {!showsAdjust ? null : (
               <TextButton
                 label={tn('repair.prices.adjust.action')}
                 onPress={() => onAdjust({ text: searchText, repairType })}
@@ -395,7 +421,7 @@ const styles = StyleSheet.create({
     marginBottom: space.xs,
     marginHorizontal: -space.sm,
   },
-  adjustEnd: { flexGrow: 1, alignItems: 'flex-end' },
+  adjustEnd: { flexGrow: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end' },
   row: {
     minHeight: touch.rowMin,
     gap: space.xs,

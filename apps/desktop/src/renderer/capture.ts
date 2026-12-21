@@ -29,6 +29,8 @@ export interface PcSignature {
 export interface PcVideo {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly mime: VideoMime;
+  /** How long it runs; null for a clip a phone recorded through the handoff. */
+  readonly durationMs: number | null;
 }
 
 export interface PcVideoRequest extends CaptureRequest {
@@ -144,6 +146,25 @@ export function pickPhotoFile(): Promise<PcPhoto | null> {
         file
           .arrayBuffer()
           .then((buffer) => resolve({ bytes: new Uint8Array(buffer), mime: file.type }), reject);
+    });
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+  });
+}
+
+/** A PDF chosen from this PC's files, with the name it has there; null when the picker is closed. */
+export function pickPdfFile(): Promise<{ bytes: Uint8Array; name: string } | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/pdf';
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (file === undefined) resolve(null);
+      else
+        file
+          .arrayBuffer()
+          .then((buffer) => resolve({ bytes: new Uint8Array(buffer), name: file.name }), reject);
     });
     input.addEventListener('cancel', () => resolve(null));
     input.click();

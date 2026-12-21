@@ -4,7 +4,7 @@
 import { DomainError } from '@bolusi/core';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
-import { DEMO_SERVICES } from '../inventory/demo-services.js';
+import { DEMO_ACCESSORY_PRICES, DEMO_SERVICES } from '../inventory/demo-services.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import {
   DAY_MS,
@@ -297,6 +297,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     // A service has one price for everyone.
     if (service !== undefined) {
       list.set(key(itemId, deps.tenantId), service);
+      return;
+    }
+    // Accessories a supplier leaves on Titip jual sell for a little over their harga setor.
+    const accessory = DEMO_ACCESSORY_PRICES[itemId];
+    if (accessory !== undefined) {
+      list.set(key(itemId, deps.tenantId), accessory);
+      list.set(key(itemId, 'c-reseller'), Math.round((accessory * 0.9) / 1_000) * 1_000);
       return;
     }
     const umum = 150_000 + (hash % 30) * 10_000;

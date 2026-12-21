@@ -63,6 +63,8 @@ export type SignatureCapture = (request: CaptureRequest) => Promise<CapturedMedi
 /** A recorded clip: its signed ref, like a photo's. */
 export interface CapturedVideo {
   readonly videoRef: VideoRef;
+  /** How long it runs, as the recorder timed it; null where the recorder did not say. */
+  readonly durationMs: number | null;
 }
 
 /** Open the in-app video recorder, for at most `maxMs`. `null` is only ever a cancel. */

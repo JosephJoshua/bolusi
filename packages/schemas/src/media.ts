@@ -83,13 +83,58 @@ export type VideoMime = z.infer<typeof zVideoMime>;
 export const zVideoRef = zMediaRef.extend({ mime: zVideoMime, type: z.literal('video') });
 export type VideoRef = z.infer<typeof zVideoRef>;
 
+/**
+ * A voice note in the staff chat (docs/product-scope.md "Internal chat"). Phones record AAC in an
+ * MP4 file; a PC or a browser records Opus in WebM. Nothing transcodes it, and every phone and PC
+ * plays both. Never part of a signed `mediaRef`: a voice note rides a chat message, not an op.
+ */
+export const AUDIO_MIMES = ['audio/mp4', 'audio/webm'] as const;
+export const zAudioMime = z.enum(AUDIO_MIMES);
+export type AudioMime = z.infer<typeof zAudioMime>;
+
+/** A kept voice note. Its own ref, outside `zAnyMediaRef`: no op may carry one. */
+export const zVoiceRef = zMediaRef.extend({ mime: zAudioMime, type: z.literal('audio') });
+export type VoiceRef = z.infer<typeof zVoiceRef>;
+
+/** How long one voice note may run. */
+export const VOICE_NOTE_MAX_SECONDS = 300;
+
+/**
+ * A voice note's cap: five minutes of speech at the recorders' bitrate is well under 2 MB, so this
+ * leaves room for a recorder that ignored the bitrate without letting a device park a song.
+ */
+export const AUDIO_MAX_SIZE_BYTES = 8 * 1024 * 1024;
+
+/**
+ * A document sent in the staff chat (docs/product-scope.md "Internal chat"): a PDF, kept and
+ * uploaded as it is. Never part of a signed `mediaRef`: it rides a chat message, not an op.
+ */
+export const DOCUMENT_MIMES = ['application/pdf'] as const;
+export const zDocumentMime = z.enum(DOCUMENT_MIMES);
+export type DocumentMime = z.infer<typeof zDocumentMime>;
+
+/** A kept document. Its own ref, outside `zAnyMediaRef`: no op may carry one. */
+export const zDocumentRef = zMediaRef.extend({ mime: zDocumentMime, type: z.literal('document') });
+export type DocumentRef = z.infer<typeof zDocumentRef>;
+
+/** A document's cap: a scanned nota or a price list of many pages, not an archive. */
+export const DOCUMENT_MAX_SIZE_BYTES = 16 * 1024 * 1024;
+
 /** Every mime a media item may have: what the pipeline stores and uploads, and the server accepts. */
-export const MEDIA_MIMES = [...MEDIA_REF_MIMES, ...VIDEO_MIMES] as const;
+export const MEDIA_MIMES = [
+  ...MEDIA_REF_MIMES,
+  ...VIDEO_MIMES,
+  ...AUDIO_MIMES,
+  ...DOCUMENT_MIMES,
+] as const;
 export type MediaMime = (typeof MEDIA_MIMES)[number];
 
 /** Any signed media fragment: a photo or signature `mediaRef`, or a video clip. */
 export const zAnyMediaRef = z.union([zMediaRef, zVideoRef]);
 export type AnyMediaRef = z.infer<typeof zAnyMediaRef>;
+
+/** Anything the media pipeline keeps and uploads: what an op may carry, a voice note or a document. */
+export type KeptMediaRef = AnyMediaRef | VoiceRef | DocumentRef;
 
 /** The file extension a media item is kept under, by mime. */
 export const MEDIA_EXTENSION: Readonly<Record<MediaMime, string>> = {
@@ -97,6 +142,9 @@ export const MEDIA_EXTENSION: Readonly<Record<MediaMime, string>> = {
   'image/png': 'png',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
+  'audio/mp4': 'm4a',
+  'audio/webm': 'weba',
+  'application/pdf': 'pdf',
 };
 
 /**
@@ -132,6 +180,18 @@ export function isVideoMime(mime: string): mime is VideoMime {
   return (VIDEO_MIMES as readonly string[]).includes(mime);
 }
 
+export function isAudioMime(mime: string): mime is AudioMime {
+  return (AUDIO_MIMES as readonly string[]).includes(mime);
+}
+
+export function isDocumentMime(mime: string): mime is DocumentMime {
+  return (DOCUMENT_MIMES as readonly string[]).includes(mime);
+}
+
+/** The one media item type each mime may be stored as, and the size cap that goes with it. */
+export const MEDIA_ITEM_TYPES = ['image', 'signature', 'video', 'audio', 'document'] as const;
+export type MediaItemType = (typeof MEDIA_ITEM_TYPES)[number];
+
 /**
  * What a renderer hands the media client to resolve one attachment (06 §6).
  *
@@ -156,6 +216,10 @@ export type ThumbnailRef =
       readonly kind: 'signed';
       readonly mediaId: string;
       readonly sha256: string;
-      readonly mime: MediaRefMime;
+      /**
+       * A picture, or a voice note or a document the same checked download fetches for its player
+       * or for the app that opens it.
+       */
+      readonly mime: MediaRefMime | AudioMime | DocumentMime;
     }
   | { readonly kind: 'legacy'; readonly mediaId: string };

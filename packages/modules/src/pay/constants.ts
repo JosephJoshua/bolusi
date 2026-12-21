@@ -27,6 +27,8 @@ export const PAY_ADJUSTMENT_ENTITY = 'pay_adjustment' as const;
 export const PAY_ATTENDANCE_ENTITY = 'pay_attendance' as const;
 /** A store's attendance setting: its start time and its spot. Id = store id. */
 export const PAY_STORE_ATTENDANCE_ENTITY = 'pay_store_attendance' as const;
+/** Days someone is away with leave ("Cuti", "Izin", "Sakit", "Libur"), so they are not missing. */
+export const PAY_LEAVE_ENTITY = 'pay_leave' as const;
 
 export const PAY_TABLE = {
   terms: 'pay_terms',
@@ -42,6 +44,7 @@ export const PAY_TABLE = {
   adjustments: 'pay_adjustments',
   attendance: 'pay_attendance',
   storeAttendance: 'pay_store_attendance',
+  leaves: 'pay_leaves',
 } as const;
 
 export const PAY_OP = {
@@ -74,6 +77,10 @@ export const PAY_OP = {
   clocked: 'pay.attendance_clocked',
   /** An owner sets the store's start time and its spot, which clocking is compared to. */
   attendanceSet: 'pay.attendance_set',
+  /** Someone with Absensi records a person's leave: its kind, first day and how many days. */
+  leaveRecorded: 'pay.leave_recorded',
+  /** Leave recorded by mistake, taken away: those days count as missing again where nobody came. */
+  leaveVoided: 'pay.leave_voided',
 } as const;
 
 /**

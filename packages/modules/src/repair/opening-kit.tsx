@@ -12,6 +12,7 @@ import { MONEY_PERMISSION } from '../money/constants.js';
 import type { BillRow } from '../purchasing/bills/queries.js';
 import type { SupplierRow } from '../purchasing/queries.js';
 import type { OpeningKasbonRow } from '../pay/queries.js';
+import { payCancelAllowed } from '../pay/machine.js';
 import type { OpeningCustomerRow, SaleCustomerRow } from '../sales/queries.js';
 import {
   useActionRunner,
@@ -153,7 +154,8 @@ function entriesOf(data: OpeningData): Readonly<Record<OpeningKind, OpeningEntry
       // A person's kasbon is one balance: this entry reads what of it is still owed, at most itself.
       left: Math.max(0, Math.min(row.balance, row.amount)),
       state: cancelled ? 'cancelled' : row.balance <= 0 ? 'settled' : 'owed',
-      canCancel: !cancelled && row.balance >= row.amount,
+      // On the opening-balance account, never a drawer: no count can settle it.
+      canCancel: payCancelAllowed('advance', { ...row, drawerSettled: false }),
     });
   }
   // What still stands first, then what was settled, then what was cancelled.

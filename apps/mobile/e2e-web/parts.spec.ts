@@ -62,7 +62,7 @@ test('counting a part three times records each, says a match as a match, and kee
   await shoot('part-history');
 });
 
-test('a part used fast runs low below its suggested minimum, and the owner changes it', async ({
+test("a part used fast is to order: what to order, how long it lasts, and the owner's number", async ({
   page,
 }) => {
   const shoot = (name: string) => check(page, 'parts', name);
@@ -74,8 +74,15 @@ test('a part used fast runs low below its suggested minimum, and the owner chang
   await page.getByTestId('inventory.filterStep.stock.low').click();
   await shoot('filter-low');
   await page.getByTestId('inventory.filterStep.primary').click();
-  // Fourteen iPhone 11 screens this month suggest four, and none is left.
-  await expect(page.getByText(/^LCD .*iPhone 11/).first()).toBeVisible();
+  // iPhone 11 screens used fast in the last weeks and none left: to order, and it says how many.
+  const lcd = page
+    .locator('[data-testid^="inventory.list.row."]')
+    .filter({ hasText: /^LCD .*iPhone 11/ })
+    .first();
+  await expect(lcd).toBeVisible();
+  await expect(lcd.locator('[data-testid$=".fact"]')).toHaveText(/^Pesan\s\d+\W+Stok\W+habis$/u);
+  // Ordering is the step to take here.
+  await expect(page.getByTestId('inventory.list.orderLow').first()).toHaveText('Pesan semua');
   // A part this store already asked another store for says so, so nobody asks twice.
   await expect(page.getByText(/\d+ sudah diminta/).first()).toBeVisible();
   await page
@@ -83,35 +90,101 @@ test('a part used fast runs low below its suggested minimum, and the owner chang
     .first()
     .scrollIntoViewIfNeeded();
   await shoot('low-list');
-  await page
-    .getByText(/^LCD .*iPhone 11/)
-    .first()
-    .click();
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Minimum 4');
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText(/\d+ terpakai/);
-  await expect(page.getByTestId('inventory.part.low')).toBeVisible();
+  await lcd.click();
+  const reorder = page.getByTestId('inventory.part.reorder');
+  await expect(reorder).toContainText(/^Pesan \d+/);
+  await expect(reorder).toContainText(/Terpakai\W+\d+\W+dalam\W+60\W+hari/u);
+  await expect(page.getByTestId('inventory.part.low')).toContainText('Stok habis');
   await shoot('part-low');
 
-  await page.getByTestId('inventory.part.minimum.edit').click();
-  // This store keeps none of these on the shelf: no minimum, so it is not running low.
-  const field = page.getByTestId('inventory.part.minimumSheet.value.field');
-  await expect(field).toHaveValue('4');
+  // "Jangan dipesan lagi": the part leaves Perlu dipesan.
+  await page.getByTestId('inventory.part.reorder.edit').click();
   await page.waitForTimeout(400);
-  await shoot('minimum-sheet');
-  await field.fill('0');
-  await page.getByTestId('inventory.part.minimumSheet.save').click();
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Tidak dipantau');
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Diubah dari saran (4)');
+  await shoot('reorder-sheet');
+  await page.getByTestId('inventory.part.reorderSheet.never').click();
+  await page.getByTestId('inventory.part.reorderSheet.save').click();
+  await expect(reorder).toContainText('Tidak dipesan lagi');
   await expect(page.getByTestId('inventory.part.low')).toHaveCount(0);
-  await shoot('part-minimum-set');
+  await shoot('part-never');
 
-  // Back on the suggestion.
-  await page.getByTestId('inventory.part.minimum.edit').click();
-  await expect(page.getByTestId('inventory.part.minimumSheet.suggested')).toBeVisible();
+  // Back on Bolusi's number.
+  await page.getByTestId('inventory.part.reorder.edit').click();
+  await expect(page.getByTestId('inventory.part.reorderSheet.worked')).toBeVisible();
   await page.waitForTimeout(400);
-  await shoot('minimum-sheet-set');
-  await page.getByTestId('inventory.part.minimumSheet.suggested').click();
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Minimum 4');
+  await shoot('reorder-sheet-set');
+  await page.getByTestId('inventory.part.reorderSheet.worked').click();
+  await expect(reorder).toContainText(/^Pesan \d+/);
+
+  // Ordered from Toko Jayapura from now on, which takes 21 days; the store orders every 30 days.
+  await expect(page.getByText('Pemesanan disimpan.')).toHaveCount(0, { timeout: 10_000 });
+  await page.getByTestId('inventory.part.reorder.edit').click();
+  const sheet = 'inventory.part.reorderSheet';
+  // Stores and suppliers are more than a handful: the pick is searched by name.
+  await page.getByTestId(`${sheet}.source.open`).click();
+  await page.getByTestId(`${sheet}.sourcePick.search`).locator('input').fill('Jayapura');
+  await shoot('reorder-source-pick');
+  await page.getByTestId(`${sheet}.sourcePick.store:store-jayapura`).click();
+  await page.getByTestId(`${sheet}.arrival.field`).fill('21');
+  await page.getByTestId(`${sheet}.every.field`).fill('30');
+  await page.waitForTimeout(400);
+  await shoot('reorder-sheet-source');
+  await page.getByTestId(`${sheet}.save`).click();
+  await expect(reorder).toContainText(/Dari\W+Toko\W+Jayapura,\W+sampai\W+21\W+hari/u);
+});
+
+test('parts sitting still are no longer ordered in one step, and come back from Tidak dipesan lagi', async ({
+  page,
+}) => {
+  const shoot = (name: string) => check(page, 'parts', name);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page.getByTestId('items.sections.stock').first().click();
+  await page.getByTestId('inventory.list.filter').first().click();
+  await page.getByTestId('inventory.filterStep.stock.slow').click();
+  await page.getByTestId('inventory.filterStep.primary').click();
+  const rows = page.getByTestId(/^inventory\.list\.row\.[^.]+$/).filter({ visible: true });
+  // Never moved first, then the ones that last moved long ago, each saying how long.
+  await expect(rows.first().locator('[data-testid$=".fact"]')).toHaveText('Belum pernah keluar');
+  const since = rows.filter({ hasText: /Tidak\Wkeluar\Wsejak/u });
+  await expect(since.first()).toBeVisible();
+  await since.first().scrollIntoViewIfNeeded();
+  await shoot('slow-list');
+
+  // Tick two, then "Jangan dipesan lagi" for both.
+  const first = (await since.nth(0).boundingBox())!;
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await since.nth(1).click();
+  const bar = page.getByTestId('inventory.list.many');
+  await expect(bar).toContainText('2 dipilih');
+  await shoot('slow-ticked');
+  const ids = await Promise.all([0, 1].map((n) => since.nth(n).getAttribute('data-testid')));
+  await page.getByTestId('inventory.list.many.never').click();
+  const toast = page.getByTestId('toast').filter({ visible: true });
+  await expect(toast).toContainText('2 barang tidak dipesan lagi.');
+  await expect(rows.filter({ hasText: 'Tidak dipesan lagi' })).toHaveCount(2);
+  await shoot('slow-never');
+
+  // On Tidak dipesan lagi, "Pesan lagi" puts one back.
+  await page.getByTestId('inventory.list.filter').first().click();
+  await page.getByTestId('inventory.filterStep.stock.notOrdered').click();
+  await page.getByTestId('inventory.filterStep.primary').click();
+  await expect(rows).toHaveCount(2);
+  expect(await rows.evaluateAll((all) => all.map((row) => row.dataset['testid']))).toEqual(
+    expect.arrayContaining(ids),
+  );
+  await shoot('not-ordered-list');
+  const one = (await rows.nth(0).boundingBox())!;
+  await page.mouse.move(one.x + one.width / 2, one.y + one.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.getByTestId('inventory.list.many.again').click();
+  await expect(toast.last()).toContainText('1 barang kembali masuk hitungan Perlu dipesan.');
+  await expect(rows).toHaveCount(1);
 });
 
 test('an owner gives counted stock with no buy price its opening cost', async ({ page }) => {

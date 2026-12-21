@@ -1,0 +1,334 @@
+/**
+ * "Isi dari foto nota" on the phone: the nota's pages are photographed, the server's AI reads them,
+ * and each line shows the part it was matched to. A line is changed or left out with a tap; the
+ * parts fill the order together. The rules live in `useNotaOrderFill`.
+ */
+import { t } from '@bolusi/i18n';
+import {
+  color,
+  Icon,
+  ListRow,
+  Rows,
+  SearchField,
+  size,
+  space,
+  Text,
+  TextButton,
+  type,
+  ValueText,
+} from '@bolusi/ui';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+
+import { useSettledValue } from '../../screen-kit/index.js';
+import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import { tp } from '../i18n.js';
+import {
+  notaOrderApplyLabel,
+  notaOrderLineMissing,
+  notaOrderLineName,
+  notaOrderLineSaid,
+  notaOrderLineWhy,
+  notaOrderSkippedNote,
+  notaOrderStatus,
+  useNotaOrderFill,
+  useNotaPartSearch,
+  type NotaOrderResult,
+} from '../nota-order-fill.js';
+import type { NotaOrderItem, NotaOrderLine } from '../nota-order.js';
+
+export function NotaOrderStep({
+  chrome,
+  supplierId,
+  onDone,
+  onCancel,
+  testID = 'purchasing.notaOrder',
+}: {
+  readonly chrome: ScreenChrome;
+  /** The order's supplier, when it already has one. */
+  readonly supplierId: string | null;
+  /** The checked lines and the pages, for the order being written. */
+  readonly onDone: (nota: NotaOrderResult) => void;
+  readonly onCancel: () => void;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const fill = useNotaOrderFill(supplierId);
+  const [picking, setPicking] = useState<NotaOrderLine | null>(null);
+  // The step is for a photo: the camera opens at once, and the screen waits behind it.
+  const opened = useRef(false);
+  const { take } = fill;
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    take();
+  }, [take]);
+  if (picking !== null) {
+    return (
+      <PickPartForLine
+        chrome={chrome}
+        line={picking}
+        onPick={(item) => {
+          fill.choose(picking.key, item);
+          setPicking(null);
+        }}
+        onBack={() => setPicking(null)}
+        testID={`${testID}.pick`}
+      />
+    );
+  }
+  const status = notaOrderStatus(fill);
+  const none = fill.pages.length === 0;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tp('purchasing.notaOrder.title')}
+      onBack={onCancel}
+      // Until a page is taken, taking it is the step.
+      primaryLabel={none ? tp('purchasing.notaOrder.take') : notaOrderApplyLabel(fill)}
+      onPrimary={none ? fill.take : () => onDone(fill.result())}
+      primaryDisabled={none ? !fill.canTake : fill.ready === 0 || fill.busy}
+      // Lines that stay out, said over the button so none is dropped unseen.
+      question={none ? undefined : (notaOrderSkippedNote(fill) ?? undefined)}
+      busy={fill.runner.busy}
+      errorCode={fill.runner.errorCode}
+      onClearError={fill.runner.clearError}
+      testID={testID}
+    >
+      {none ? (
+        <Text style={styles.intro} testID={`${testID}.start`}>
+          {tp('purchasing.notaOrder.start')}
+        </Text>
+      ) : (
+        <View testID={`${testID}.pages`}>
+          <View style={styles.pages}>
+            {fill.pages.map((page, i) => (
+              <View
+                key={page.mediaId}
+                style={styles.page}
+                testID={`${testID}.page.${String(i + 1)}`}
+              >
+                {page.stage === 'reading' ? (
+                  <ActivityIndicator size="small" color={color.primary} />
+                ) : (
+                  <Icon name="photos" size={18} color={color.textMuted} />
+                )}
+                <Text style={styles.pageText}>
+                  {tp('purchasing.notaOrder.page', { number: i + 1 })}
+                </Text>
+                <TextButton
+                  label={tp('purchasing.form.remove')}
+                  accessibilityLabel={tp('purchasing.notaOrder.removePage', { number: i + 1 })}
+                  onPress={() => fill.remove(page.mediaId)}
+                  edge="end"
+                  testID={`${testID}.page.${String(i + 1)}.remove`}
+                />
+              </View>
+            ))}
+          </View>
+          {fill.canTake ? (
+            <View style={styles.actions}>
+              <TextButton
+                label={tp('purchasing.receive.nota.add')}
+                icon="camera"
+                edge="start"
+                onPress={fill.take}
+                testID={`${testID}.add`}
+              />
+            </View>
+          ) : null}
+          {status.text === null ? null : (
+            <View style={styles.status}>
+              <Text
+                style={status.problem ? styles.problem : styles.muted}
+                testID={`${testID}.status`}
+              >
+                {status.text}
+              </Text>
+              {status.again === null ? null : (
+                <TextButton
+                  label={tp('purchasing.receive.nota.again')}
+                  onPress={status.again}
+                  edge="end"
+                  testID={`${testID}.again`}
+                />
+              )}
+            </View>
+          )}
+        </View>
+      )}
+      {fill.lines.length === 0 ? null : (
+        <Section title={tp('purchasing.notaOrder.lines')} testID={`${testID}.lines`}>
+          {fill.supplier === null ? null : (
+            <Text style={styles.supplier} testID={`${testID}.supplier`}>
+              {tp('purchasing.notaOrder.supplier', { name: fill.supplier.name })}
+            </Text>
+          )}
+          <Rows>
+            {fill.lines.map((line) => (
+              <NotaLineRow
+                key={line.key}
+                line={line}
+                onChange={() => setPicking(line)}
+                testID={`${testID}.line.${line.key}`}
+              />
+            ))}
+          </Rows>
+        </Section>
+      )}
+    </FlowScreen>
+  );
+}
+
+/** One nota line: the part it is ordered as, the nota's own words, how many, and a way to change it. */
+function NotaLineRow({
+  line,
+  onChange,
+  testID,
+}: {
+  readonly line: NotaOrderLine;
+  readonly onChange: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const why = notaOrderLineMissing(line) ?? notaOrderLineWhy(line);
+  return (
+    <View style={styles.line} testID={testID}>
+      <View style={styles.saidRow}>
+        <View style={styles.names}>
+          <ValueText lines={3} style={styles.lineName} testID={`${testID}.name`}>
+            {notaOrderLineName(line)}
+          </ValueText>
+          {line.item === null ? null : (
+            <ValueText lines={3} style={styles.details}>
+              {notaOrderLineSaid(line)}
+            </ValueText>
+          )}
+          {why === null ? null : (
+            <View style={styles.whyRow}>
+              <Icon name="warning" size={size.iconInline} color={color.warning} />
+              <Text style={styles.why} testID={`${testID}.why`}>
+                {why}
+              </Text>
+            </View>
+          )}
+        </View>
+        <TextButton
+          label={tp(
+            line.item === null ? 'purchasing.notaOrder.pick' : 'purchasing.notaOrder.change',
+          )}
+          accessibilityLabel={tp('purchasing.notaOrder.pickFor', { text: line.text })}
+          onPress={onChange}
+          edge="end"
+          testID={`${testID}.change`}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** The part a nota line is: the parts list searched from the nota's words, or none. */
+function PickPartForLine({
+  chrome,
+  line,
+  onPick,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly line: NotaOrderLine;
+  readonly onPick: (item: NotaOrderItem | null) => void;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const search = useNotaPartSearch();
+  const [text, setText] = useState(line.text);
+  const settled = useSettledValue(text.trim());
+  const [found, setFound] = useState<readonly NotaOrderItem[]>(line.choices);
+  useEffect(() => {
+    let live = true;
+    void search(settled).then(
+      (rows) => {
+        if (live) setFound(rows);
+      },
+      () => {
+        if (live) setFound([]);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [search, settled]);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tp('purchasing.notaOrder.pick')}
+      onBack={onBack}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <Text style={styles.details}>
+        {tp('purchasing.receive.nota.lineOnNota', { text: line.text })}
+      </Text>
+      <View style={styles.search}>
+        <SearchField
+          placeholder={tp('purchasing.form.addPart')}
+          accessibilityLabel={t('core.action.search')}
+          clearLabel={t('core.action.clearSearch')}
+          value={text}
+          onChangeText={setText}
+          testID={`${testID}.search`}
+        />
+      </View>
+      <Rows style={styles.bleed}>
+        {found.map((item) => (
+          <ListRow
+            key={item.id}
+            primaryText={item.name}
+            selected={line.item?.id === item.id}
+            onPress={() => onPick(item)}
+            testID={`${testID}.item.${item.id}`}
+          />
+        ))}
+        {found.length === 0 ? <Text style={styles.muted}>{t('core.status.noMatches')}</Text> : null}
+        {line.item === null ? null : (
+          <ListRow
+            primaryText={tp('purchasing.notaOrder.leaveOut')}
+            selected={false}
+            onPress={() => onPick(null)}
+            testID={`${testID}.leaveOut`}
+          />
+        )}
+      </Rows>
+    </FlowScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  // Choice rows reach through the gutter, so their text sits on the column's edge.
+  bleed: { marginHorizontal: -space.lg },
+  intro: { ...type.body, color: color.textMuted },
+  pages: { gap: space.xs },
+  page: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  pageText: { ...type.body, color: color.text, flex: 1 },
+  actions: { flexDirection: 'row', marginTop: space.sm },
+  status: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    marginTop: space.md,
+  },
+  problem: { ...type.bodySm, color: color.warning, flexShrink: 1 },
+  muted: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
+  supplier: { ...type.bodySm, color: color.textMuted, marginBottom: space.xs },
+  line: { paddingVertical: space.md, gap: space.sm },
+  saidRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  names: { flex: 1, gap: space.xs },
+  lineName: { ...type.body, color: color.text, fontWeight: '600' },
+  details: { ...type.bodySm, color: color.textMuted },
+  whyRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  why: { ...type.bodySm, color: color.warning, flexShrink: 1 },
+  search: { marginVertical: space.md },
+});

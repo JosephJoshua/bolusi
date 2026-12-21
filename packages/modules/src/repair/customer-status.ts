@@ -86,8 +86,61 @@ export function customerAnswersPrice(
   );
 }
 
+/**
+ * What a plain-words explanation for the customer is written from (docs/ai.md, "Status page
+ * explanation"): the technician's latest note for where the servisan stands. Server only, never
+ * sent to the page as it is.
+ */
+export interface StatusNoteSource {
+  readonly step: 'waiting_for_parts' | 'repaired';
+  /** Brand and model. */
+  readonly device: string;
+  /** The repair types as recorded: the owner's own label, else the built-in id. */
+  readonly repairs: readonly string[];
+  readonly note: string;
+  /** The part awaited, by the name it showed; null for none named. */
+  readonly part: string | null;
+}
+
+/** The event whose note says why the servisan stands at `step`. */
+const NOTE_EVENT = {
+  waiting_for_parts: REPAIR_OP.workPaused,
+  repaired: REPAIR_OP.markedRepaired,
+} as const;
+
+/** The note to explain: the latest one of the step the servisan stands at, when it says anything. */
+export function statusNoteSource(
+  status: Pick<PublicRepairStatus, 'status' | 'device' | 'repairTypes'>,
+  events: readonly { readonly kind: string; readonly detailJson: string }[],
+): StatusNoteSource | null {
+  // A phone gone home repaired keeps what was done to it.
+  const step =
+    status.status === 'returned' && events.some((e) => e.kind === REPAIR_OP.markedRepaired)
+      ? 'repaired'
+      : status.status;
+  if (step !== 'waiting_for_parts' && step !== 'repaired') return null;
+  const event = events.filter((one) => one.kind === NOTE_EVENT[step]).at(-1);
+  if (event === undefined) return null;
+  const detail = JSON.parse(event.detailJson) as { note?: unknown; part?: { name?: unknown } };
+  const note = typeof detail.note === 'string' ? detail.note.trim() : '';
+  const part = typeof detail.part?.name === 'string' ? detail.part.name.trim() : '';
+  if (note === '' && part === '') return null;
+  return {
+    step,
+    device: status.device,
+    repairs: status.repairTypes.map((type) => type.label ?? type.item),
+    note,
+    part: part === '' ? null : part,
+  };
+}
+
 export type CustomerStatusRead =
-  | { readonly kind: 'found'; readonly status: PublicRepairStatus }
+  | {
+      readonly kind: 'found';
+      readonly status: PublicRepairStatus;
+      /** The note an explanation may be written from; null when there is none to explain. */
+      readonly note: StatusNoteSource | null;
+    }
   | { readonly kind: 'ended' }
   | { readonly kind: 'missing' };
 
@@ -228,7 +281,7 @@ export async function readCustomerStatus(
     returnedAt,
     updatedAt: num(ticket.updatedAt),
   };
-  return { kind: 'found', status };
+  return { kind: 'found', status, note: statusNoteSource(status, events) };
 }
 
 /** What the server signs for a customer's answer to a waiting price change, or why it cannot. */

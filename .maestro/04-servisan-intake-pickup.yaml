@@ -1,0 +1,222 @@
+# A servisan from intake to pickup, as the owner runs it at the counter: take the phone in (customer,
+# phone, complaint, the intake photos, price), start the work with a before photo, mark it repaired
+# with an after photo, then hand it over for Rp 150.000 cash with a photo and the customer's
+# signature. 06 counts that cash in Kas.
+#
+# Every photo goes through the real in-app camera (subflows/take-photo.yaml).
+appId: com.bolusi.app
+tags:
+  - live
+  - repair
+---
+- runFlow: subflows/unlock.yaml
+- tapOn:
+    id: 'shell-tabs.repair'
+- assertVisible:
+    id: 'repair.board'
+- tapOn:
+    id: 'repair.board.newIntake'
+- assertVisible:
+    id: 'repair.intake.customer.name'
+- tapOn:
+    id: 'repair.intake.customer.name.field'
+- inputText: 'Ester Mandowen'
+- tapOn:
+    id: 'repair.intake.primary'
+# The phone: brand and model typed, no screen lock (the default).
+- assertVisible:
+    id: 'repair.intake.device.brand'
+- tapOn:
+    id: 'repair.intake.device.brand.field'
+- inputText: 'Samsung'
+- tapOn:
+    id: 'repair.intake.device.model.field'
+- inputText: 'Galaxy A15'
+- takeScreenshot:
+    path: servisan-01-device
+- tapOn:
+    id: 'repair.intake.primary'
+- assertVisible:
+    id: 'repair.intake.condition.complaint'
+- tapOn:
+    id: 'repair.intake.condition.complaint.field'
+- inputText: 'Layar retak'
+- runFlow:
+    when:
+      visible:
+        id: 'repair.intake.condition.restOk'
+    commands:
+      - tapOn:
+          id: 'repair.intake.condition.restOk'
+- tapOn:
+    id: 'repair.intake.primary'
+# The photos: the primary action takes the next missing shot, until every angle has one and it moves
+# on to the price.
+- assertVisible:
+    id: 'repair.intake.photos.grid'
+- repeat:
+    times: 12
+    while:
+      notVisible:
+        id: 'repair.intake.price.description.0'
+    commands:
+      - tapOn:
+          id: 'repair.intake.primary'
+      - runFlow:
+          when:
+            visible:
+              id: 'capture-screen'
+          file: subflows/take-photo.yaml
+          env:
+            OPEN: 'repair.intake.primary'
+- assertVisible:
+    id: 'repair.intake.price.description.0'
+- tapOn:
+    id: 'repair.intake.price.description.0.field'
+- inputText: 'Ganti LCD'
+- tapOn:
+    id: 'repair.intake.price.amount.0.field'
+- inputText: '150000'
+- takeScreenshot:
+    path: servisan-02-price
+- tapOn:
+    id: 'repair.intake.primary'
+- scrollUntilVisible:
+    element:
+      id: 'repair.intake.review.total'
+    direction: DOWN
+- assertVisible:
+    id: 'repair.intake.review.total'
+    text: '.*150\.000.*'
+- takeScreenshot:
+    path: servisan-03-review
+- tapOn:
+    id: 'repair.intake.primary'
+# Saved: the customer's slip comes first; printing is skipped here.
+- extendedWaitUntil:
+    visible:
+      id: 'repair.print'
+    timeout: 20000
+- tapOn:
+    id: 'repair.print.back'
+- assertVisible:
+    id: 'repair.ticket'
+- takeScreenshot:
+    path: servisan-04-ticket
+# Start the work: one before photo is required.
+- runFlow:
+    file: subflows/ticket-action.yaml
+    env:
+      ACTION: start
+- assertVisible:
+    id: 'repair.work.before'
+- tapOn:
+    id: 'repair.work.before.take.press'
+- runFlow:
+    file: subflows/take-photo.yaml
+    env:
+      OPEN: 'repair.work.before.take.press'
+- tapOn:
+    id: 'repair.work.before.primary'
+# Repaired: one after photo.
+- runFlow:
+    file: subflows/ticket-action.yaml
+    env:
+      ACTION: markRepaired
+- assertVisible:
+    id: 'repair.work.after'
+- tapOn:
+    id: 'repair.work.after.take.press'
+- runFlow:
+    file: subflows/take-photo.yaml
+    env:
+      OPEN: 'repair.work.after.take.press'
+- tapOn:
+    id: 'repair.work.after.primary'
+# Pickup: the whole Rp 150.000 in cash (the amount comes filled in), a photo of the phone going home,
+# the customer's signature, and the checks gone through with the customer.
+- runFlow:
+    file: subflows/ticket-action.yaml
+    env:
+      ACTION: handover
+- assertVisible:
+    id: 'repair.handover'
+# Cash is the only way to pay on a new business, so no method is offered to pick.
+- runFlow:
+    when:
+      visible:
+        id: 'repair.handover.pay.line0.method.cash'
+    commands:
+      - tapOn:
+          id: 'repair.handover.pay.line0.method.cash'
+- scrollUntilVisible:
+    element:
+      id: 'repair.handover.photo.press'
+    direction: DOWN
+- tapOn:
+    id: 'repair.handover.photo.press'
+- runFlow:
+    file: subflows/take-photo.yaml
+    env:
+      OPEN: 'repair.handover.photo.press'
+- scrollUntilVisible:
+    element:
+      id: 'repair.handover.signature.press'
+    direction: DOWN
+- tapOn:
+    id: 'repair.handover.signature.press'
+- assertVisible:
+    id: 'signature-pad'
+- swipe:
+    start: 25%, 50%
+    end: 75%, 55%
+    duration: 800
+- swipe:
+    start: 30%, 58%
+    end: 70%, 45%
+    duration: 800
+- tapOn:
+    id: 'signature-save'
+- assertVisible:
+    id: 'repair.handover.signature.done'
+# Go through the checks with the customer, ticking each, until nothing holds the handover back
+# (the hint under the button goes).
+- evalScript: ${output.check = 0}
+- repeat:
+    times: 8
+    while:
+      visible:
+        id: 'repair.handover.primaryHint'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'repair.handover.check\.[^.]+\.[^.]+'
+            index: ${output.check}
+          direction: UP
+      - tapOn:
+          id: 'repair.handover.check\.[^.]+\.[^.]+'
+          index: ${output.check}
+      - evalScript: ${output.check = output.check + 1}
+- takeScreenshot:
+    path: servisan-05-handover
+- tapOn:
+    id: 'repair.handover.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'repair.print'
+    timeout: 20000
+- tapOn:
+    id: 'repair.print.back'
+# Gone home: the history ends with the pickup and the checks ticked at handover.
+- assertVisible:
+    id: 'repair.ticket'
+- scrollUntilVisible:
+    element:
+      id: 'repair.ticket.timeline'
+    direction: DOWN
+- assertVisible:
+    text: 'HP diambil pelanggan'
+- assertVisible:
+    text: 'Diperiksa:.*'
+- takeScreenshot:
+    path: servisan-06-picked-up

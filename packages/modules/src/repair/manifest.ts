@@ -117,6 +117,7 @@ import {
   setStorePricesHandler,
   setStorePricesInput,
 } from './prices.commands.js';
+import { intakeHintsQuery } from './intake-hints.queries.js';
 import { priceGapsQuery } from './price-gaps.queries.js';
 import {
   priceMarginQuery,
@@ -562,6 +563,7 @@ export const repairModuleManifest = {
     priceList: priceListQuery,
     pricesForModels: pricesForModelsQuery,
     priceGaps: priceGapsQuery,
+    intakeHints: intakeHintsQuery,
     priceMargin: priceMarginQuery,
     priceMargins: priceMarginsQuery,
     pricePart: pricePartQuery,

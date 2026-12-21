@@ -34,6 +34,9 @@ export interface ChatComposerProps {
   readonly stop?: { readonly label: string; readonly onPress: () => void } | undefined;
   /** Set when the device can listen: shown while the field is empty. */
   readonly speak?: { readonly label: string; readonly onPress: () => void } | undefined;
+  /** Set when something can be sent with the text (a photo): a button at the start of the field. */
+  readonly attach?:
+    { readonly icon: IconName; readonly label: string; readonly onPress: () => void } | undefined;
   readonly testID?: string;
 }
 
@@ -48,6 +51,7 @@ export function ChatComposer({
   send,
   stop,
   speak,
+  attach,
   testID = 'ui.chatComposer',
 }: ChatComposerProps): React.JSX.Element {
   const [focused, setFocused] = useState(false);
@@ -106,6 +110,18 @@ export function ChatComposer({
         },
       ]}
     >
+      {attach === undefined ? null : (
+        <Pressable
+          testID={`${testID}.attach`}
+          accessibilityRole="button"
+          accessibilityLabel={attach.label}
+          onPress={attach.onPress}
+          hitSlop={(touch.min - BUTTON) / 2}
+          style={({ pressed }) => [styles.button, pressed ? styles.pressed : null]}
+        >
+          <Icon name={attach.icon} size={size.iconInline} color={color.text} />
+        </Pressable>
+      )}
       <RNTextInput
         testID={`${testID}.field`}
         accessibilityLabel={accessibilityLabel}

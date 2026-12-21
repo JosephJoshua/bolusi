@@ -399,3 +399,60 @@ test('a part bought in packs is ordered in packs, and the order says so', async 
   await expect(page.getByText('3 Pak (30 pcs)').first()).toBeVisible();
   await shoot(page, '21-order-placed-packs');
 });
+
+test('a nota for goods bought on the spot fills a new order and goes straight on to Terima barang', async ({
+  page,
+}) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.new');
+  await tap(page, 'purchasing.form.fromNota');
+  // The camera opens at once; the demo's hands back a page.
+
+  // The demo reads the page at once: three parts of Barang in the supplier's shorthand, one of
+  // them smudged, and a line that is no part of Barang yet.
+  const lines = page.locator('[data-testid^="purchasing.notaOrder.line."][data-testid$=".name"]');
+  await expect(lines).toHaveCount(4);
+  await expect(page.getByTestId('purchasing.notaOrder.supplier').first()).toContainText(
+    'Sumber Jaya Sparepart',
+  );
+  // The line that is no part of Barang yet leads, to pick or leave out.
+  await expect(lines.first()).toHaveText('kabel data type c 1m');
+  const whys = page.locator('[data-testid^="purchasing.notaOrder.line."][data-testid$=".why"]');
+  await expect(whys).toHaveText(['Barang belum dipilih', 'Kurang jelas di foto']);
+  await expect(page.getByText('1 baris nota tidak ikut dipesan.')).toBeVisible();
+  await shoot(page, '10-nota-order-lines');
+
+  // The line with no part: the parts list searched from the nota's own words.
+  await page
+    .locator('[data-testid^="purchasing.notaOrder.line."][data-testid$=".change"]')
+    .first()
+    .click();
+  await page
+    .getByTestId('purchasing.notaOrder.pick.search')
+    .locator('input')
+    .first()
+    .fill('charger');
+  await expect(
+    page.locator('[data-testid^="purchasing.notaOrder.pick.item."]').first(),
+  ).toBeVisible();
+  await shoot(page, '11-nota-order-pick');
+  await page.locator('[data-testid^="purchasing.notaOrder.pick.item."]').first().click();
+  await expect(lines.first()).not.toHaveText('kabel data type c 1m');
+
+  await page.getByText('Isi 4 barang ke pesanan', { exact: true }).last().click();
+  // The order form, filled: the supplier the nota names, its parts, and the page kept with it.
+  await expect(page.locator('[data-testid^="purchasing.form.line."]')).not.toHaveCount(0);
+  await expect(page.getByTestId('purchasing.form.notaKept').first()).toContainText(
+    'Foto nota: 1 halaman',
+  );
+  await expect(page.getByTestId('purchasing.form.saveDraft')).toHaveCount(0);
+  await shoot(page, '12-nota-order-form');
+  await page.getByText('Pesan dan terima barang', { exact: true }).last().click();
+
+  // Terima barang opens on the same page, read once: counts and prices are checked there.
+  const filter = page.getByTestId('purchasing.receive.nota.filter').first();
+  await expect(filter).toContainText('Semua (4)');
+  // Only the smudged line is left to look at: the one matched by hand is already its part.
+  await expect(filter).toContainText('Perlu dicek (1)');
+  await shoot(page, '13-nota-order-receive');
+});

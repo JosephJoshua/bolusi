@@ -110,6 +110,7 @@ const app = createApp({
   ...(config.webPush === undefined ? {} : { webPushPublicKey: config.webPush.publicKey }),
   summaryPush: true,
   approvalPushSweep: true,
+  runoutPush: true,
   ...(config.webDir === undefined ? {} : { webDir: resolve(config.webDir) }),
   ...(config.copyDir === undefined ? {} : { copyDir: resolve(config.copyDir) }),
   systemKeyStore,

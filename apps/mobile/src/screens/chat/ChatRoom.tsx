@@ -1,0 +1,1792 @@
+/**
+ * One conversation (product-scope.md, "Internal chat"): its lines oldest to newest with the
+ * newest at the bottom, the field to write in, and what a pressed message offers. A message
+ * written with no connection shows at once with a clock and goes out by itself later.
+ */
+import type { ChatController } from '@bolusi/device/bootstrap/chat';
+import {
+  faceOf,
+  lineActions,
+  memberRows,
+  lineReacts,
+  reactionCounts,
+  namesOf,
+  personFace,
+  type ChatLineAction,
+} from '@bolusi/device/models/chat/rules';
+import { chatNaming } from '@bolusi/device/models/chat/mentions';
+import type { ChatState } from '@bolusi/device/models/chat/state';
+import { conversationsOf } from '@bolusi/device/models/chat/view';
+import {
+  actionLabel,
+  conversationEntries,
+  retryLabel,
+  conversationSubtitle,
+  announcementReaders,
+  conversationTitle,
+  mentionPeople,
+  voiceLength,
+  type ChatEntry,
+} from '@bolusi/device/models/chat/words';
+import {
+  taskActionLabel,
+  taskActions,
+  taskDueChoice,
+  type ChatTaskAction,
+} from '@bolusi/device/models/chat/tasks';
+import { formatDayTime, t } from '@bolusi/i18n';
+import {
+  useStaffChatRoom,
+  useStaffChatTask,
+  type StaffChatPhotoSource,
+  type StaffChatCards,
+  type StaffChatFiles,
+  type StaffChatPhotos,
+  type StaffChatVideos,
+  type StaffChatTarget,
+  type ThumbnailLoader,
+  useVoiceLevel,
+} from '@bolusi/modules/screen-kit';
+import { EverywhereSearch } from '@bolusi/modules/repair/screens';
+import {
+  CHAT_BODY_MAX,
+  CHAT_REACTIONS,
+  type ChatCardKind,
+  type ChatPhoto as ChatPhotoItem,
+} from '@bolusi/schemas';
+import {
+  ActionChip,
+  Avatar,
+  Button,
+  touch,
+  border,
+  AppShell,
+  Banner,
+  ChatComposer,
+  ConfirmSheet,
+  Icon,
+  ListRow,
+  SegmentedControl,
+  PhotoViewer,
+  Sheet,
+  Text,
+  ValueText,
+  TextButton,
+  VoicePanel,
+  color,
+  identityColor,
+  radius,
+  size,
+  space,
+  type,
+  type IconName,
+} from '@bolusi/ui';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { ChatFaceView, TickIcon } from './parts.js';
+import { ChatPhoto, ChatPhotoGrid } from './photos.js';
+import { ChatCardRow } from './card.js';
+import { SwipeToReply } from './swipe.js';
+import { ChatFileRow, ChatStagedFile } from './file.js';
+import { ChatVideoRow } from './video.js';
+import { ChatVoice, type ChatVoices } from './voice.js';
+
+type MessageEntry = Extract<ChatEntry, { kind: 'message' }>;
+
+export interface ChatRoomProps {
+  readonly controller: ChatController;
+  readonly state: ChatState;
+  readonly conversationId: string;
+  /** A message found by a search: brought into view, loading older messages until it is held. */
+  readonly find?: string | undefined;
+  readonly now: number;
+  readonly offline: boolean;
+  readonly onBack: () => void;
+  /** Opens who is in it; absent one to one. */
+  readonly onInfo: () => void;
+  /** Opens the search of this conversation. */
+  readonly onSearch: () => void;
+  /** The person may send announcements (the server decides in the end). */
+  readonly canAnnounce?: boolean | undefined;
+  /** Puts text on the device's clipboard; absent where the device cannot. */
+  readonly copyText?: ((text: string) => void) | undefined;
+  /** The camera, the gallery and the photos themselves; absent where the device has none. */
+  readonly photos?: StaffChatPhotos | undefined;
+  /** The microphone, the player and the voice notes themselves; absent where the device has none. */
+  readonly voices?: ChatVoices | undefined;
+  /** The video recorder and player; absent where the device has none. */
+  readonly videos?: StaffChatVideos | undefined;
+  /** The file chooser for a PDF and what opens one; absent where the device has none. */
+  readonly files?: StaffChatFiles | undefined;
+  /** Records sent as cards: where one is found, how it reads here and what opens it. */
+  readonly cards?: StaffChatCards | undefined;
+}
+
+const useNoRecorder = (): undefined => undefined;
+
+const VOICE_PROBLEM = {
+  micDenied: 'auth.chat.voice.micDenied',
+  noMic: 'auth.chat.voice.noMic',
+  tooShort: 'auth.chat.voice.tooShort',
+  tooLong: 'auth.chat.voice.tooLong',
+} as const;
+
+const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: IconName; label: () => string }> = {
+  camera: { icon: 'camera', label: () => t('auth.chat.photo.camera') },
+  file: { icon: 'photos', label: () => t('auth.chat.photo.gallery') },
+  video: { icon: 'video', label: () => t('auth.chat.video.record') },
+  pdf: { icon: 'document', label: () => t('auth.chat.file.pick') },
+  card: { icon: 'list', label: () => t('auth.chat.card.pick') },
+};
+
+const TASK_ICON: Record<ChatTaskAction, IconName> = {
+  done: 'success',
+  reopen: 'todo',
+  make: 'task',
+  change: 'edit',
+  remove: 'discard',
+};
+
+const ACTION_ICON: Record<ChatLineAction, IconName> = {
+  reply: 'reply',
+  copy: 'copy',
+  edit: 'edit',
+  history: 'history',
+  delete: 'discard',
+  retry: 'send',
+  discard: 'discard',
+};
+
+type Versions =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'failed' }
+  | {
+      readonly kind: 'ready';
+      readonly versions: readonly { readonly body: string; readonly replacedAt: number }[];
+    };
+
+export function ChatRoom({
+  controller,
+  state,
+  conversationId,
+  find,
+  now,
+  offline,
+  onBack,
+  onInfo,
+  onSearch,
+  copyText,
+  canAnnounce = false,
+  photos,
+  voices,
+  videos,
+  files,
+  cards,
+}: ChatRoomProps): React.JSX.Element {
+  // The microphone lives as long as this conversation is open, and no longer.
+  const recorder = (voices?.useRecorder ?? useNoRecorder)();
+  const roomVoices = useMemo(
+    () => (voices === undefined ? undefined : { recorder, keep: voices.keep }),
+    [recorder, voices],
+  );
+  const names = useMemo(() => namesOf(state), [state]);
+  const conversation = conversationsOf(state).get(conversationId);
+  const entries = useMemo(
+    () => [...conversationEntries(state, conversationId, names, now)].reverse(),
+    [state, conversationId, names, now],
+  );
+  const list = useRef<FlatList<ChatEntry>>(null);
+  const naming = useMemo(
+    () =>
+      conversation === undefined
+        ? undefined
+        : chatNaming(mentionPeople(conversation, state.userId, names)),
+    [conversation, names, state.userId],
+  );
+  const room = useStaffChatRoom({
+    actions: controller,
+    conversationId,
+    unread: state.conversations.get(conversationId)?.unread ?? 0,
+    onSent: useCallback(() => {
+      list.current?.scrollToOffset({ offset: 0, animated: true });
+      // Again once a photo's bubble has its height, so the newest line ends up whole on show.
+      setTimeout(() => list.current?.scrollToOffset({ offset: 0, animated: false }), 250);
+    }, []),
+    capture: photos?.capture,
+    pick: photos?.pick,
+    recordVideo: videos?.record,
+    pickFile: files?.pick,
+    canCard: cards !== undefined && cards.sources.length > 0,
+    voices: roomVoices,
+    naming,
+    canAnnounce: canAnnounce && conversation !== undefined && conversation.kind !== 'direct',
+  });
+  const voiceLevel = useVoiceLevel(room.voice);
+  const voiceTrouble =
+    room.voice.state.kind === 'problem'
+      ? t(VOICE_PROBLEM[room.voice.state.problem])
+      : room.voice.state.kind === 'failed'
+        ? t('auth.chat.voice.notKept')
+        : null;
+  const [choosingSource, setChoosingSource] = useState(false);
+  const [viewing, setViewing] = useState<{
+    readonly photos: readonly ChatPhotoItem[];
+    readonly index: number;
+    /** Whose message they are from. */
+    readonly from: string;
+  } | null>(null);
+  const loadPhoto = photos?.load;
+  const [picked, setPicked] = useState<MessageEntry | null>(null);
+  /** The message whose reactions are listed by who gave them. */
+  const [reacted, setReacted] = useState<MessageEntry | null>(null);
+  // The announcement whose readers are listed.
+  const [readersOf, setReadersOf] = useState<MessageEntry | null>(null);
+  const ack = useCallback((entry: MessageEntry) => controller.ack(entry.line.id), [controller]);
+  const [deleting, setDeleting] = useState<MessageEntry | null>(null);
+  const [discarding, setDiscarding] = useState<MessageEntry | null>(null);
+  const [versions, setVersions] = useState<Versions | null>(null);
+
+  const title =
+    conversation === undefined ? '' : conversationTitle(conversation, state.userId, names);
+  const subtitle = conversation === undefined ? null : conversationSubtitle(conversation);
+  const hasOlder = state.loaded.get(conversationId)?.hasOlder ?? false;
+  const waiting = state.outbox.filter(
+    ({ change, refused }) =>
+      refused === null &&
+      change.type === 'message.send' &&
+      change.conversationId === conversationId,
+  ).length;
+
+  const targetOf = (entry: MessageEntry): StaffChatTarget => ({
+    messageId: entry.line.id,
+    author: entry.line.mine ? t('auth.chat.you') : (names.person(entry.line.authorId) ?? '…'),
+    text: entry.said,
+  });
+
+  const run = (action: ChatLineAction, entry: MessageEntry): void => {
+    setPicked(null);
+    switch (action) {
+      case 'reply':
+        room.reply(targetOf(entry));
+        return;
+      case 'copy':
+        copyText?.(entry.line.body);
+        return;
+      case 'edit':
+        room.edit({ ...targetOf(entry), text: entry.line.body });
+        return;
+      case 'delete':
+        setDeleting(entry);
+        return;
+      case 'history':
+        setVersions({ kind: 'loading' });
+        void controller.versions(entry.line.id).then((answer) => {
+          setVersions((was) =>
+            was === null
+              ? null
+              : answer.ok
+                ? { kind: 'ready', versions: answer.value.versions }
+                : { kind: 'failed' },
+          );
+        });
+        return;
+      case 'retry':
+        if (entry.line.changeId !== null) controller.retry(entry.line.changeId);
+        return;
+      case 'discard':
+        setDiscarding(entry);
+        return;
+    }
+  };
+
+  const nowRef = useRef(now);
+  nowRef.current = now;
+  const taskForm = useStaffChatTask({
+    setTask: controller.setTask,
+    now: useCallback(() => nowRef.current, []),
+  });
+  const [untasking, setUntasking] = useState<MessageEntry | null>(null);
+  const runTask = (action: ChatTaskAction, entry: MessageEntry): void => {
+    setPicked(null);
+    switch (action) {
+      case 'done':
+        controller.doneTask(entry.line.id, true);
+        return;
+      case 'reopen':
+        controller.doneTask(entry.line.id, false);
+        return;
+      case 'make':
+      case 'change':
+        taskForm.open({ messageId: entry.line.id, task: entry.line.task });
+        return;
+      case 'remove':
+        setUntasking(entry);
+        return;
+    }
+  };
+  const finishTask = useCallback(
+    (entry: MessageEntry) => controller.doneTask(entry.line.id, true),
+    [controller],
+  );
+
+  const runRef = useRef(run);
+  runRef.current = run;
+  const act = useCallback(
+    (action: ChatLineAction, entry: MessageEntry) => runRef.current(action, entry),
+    [],
+  );
+  const openPhoto = useCallback(
+    (entry: MessageEntry, index: number) =>
+      setViewing({
+        photos: entry.line.media,
+        index,
+        from: entry.line.mine ? t('auth.chat.you') : (names.person(entry.line.authorId) ?? '…'),
+      }),
+    [names],
+  );
+  // A pressed quote brings the answered message into view and marks it for a moment.
+  const [found, setFound] = useState<string | null>(null);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const jump = useCallback((messageId: string) => {
+    const index = entriesRef.current.findIndex(
+      (entry) => entry.kind === 'message' && entry.line.id === messageId,
+    );
+    if (index < 0) return;
+    list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    setFound(messageId);
+  }, []);
+  useEffect(() => {
+    if (found === null) return undefined;
+    const timer = setTimeout(() => setFound(null), FOUND_MS);
+    return () => clearTimeout(timer);
+  }, [found]);
+  // A message found by a search may be older than anything held: the older pages are fetched one
+  // after another until it is here, then it is shown as a pressed quote's message is.
+  const [seeking, setSeeking] = useState(find ?? null);
+  const loadOlder = room.loadOlder;
+  useEffect(() => {
+    if (seeking === null) return;
+    if (entries.some((entry) => entry.kind === 'message' && entry.line.id === seeking)) {
+      setSeeking(null);
+      // After the rows are laid out, so the list knows where the message is.
+      setTimeout(() => jump(seeking), 50);
+    } else if (!hasOlder || room.older === 'offline' || room.older === 'failed') {
+      setSeeking(null);
+    } else if (room.older === 'idle') {
+      loadOlder();
+    }
+  }, [seeking, entries, hasOlder, room.older, loadOlder, jump]);
+  // Scrolled up from the newest line: a button brings the person back down.
+  const [away, setAway] = useState(false);
+  const renderEntry = useCallback(
+    ({ item, index }: { readonly item: ChatEntry; readonly index: number }) => (
+      <Entry
+        entry={item}
+        apart={apartFrom(item, entriesRef.current[index + 1])}
+        onPick={setPicked}
+        onReactions={setReacted}
+        onAck={ack}
+        onReaders={setReadersOf}
+        onTaskDone={finishTask}
+        me={state.userId}
+        onAct={act}
+        onJump={jump}
+        found={item.kind === 'message' && item.line.id === found}
+        loadPhoto={loadPhoto}
+        onOpenPhoto={openPhoto}
+        voices={voices}
+        videos={videos}
+        files={files}
+        cards={cards}
+      />
+    ),
+    [act, ack, finishTask, jump, found, loadPhoto, openPhoto, voices, videos, files, cards],
+  );
+  // The list follows the message as confirmations arrive while it is open.
+  const liveLine = (entry: MessageEntry): MessageEntry['line'] => {
+    const now = entries.find((one) => one.kind === 'message' && one.line.id === entry.line.id);
+    return now !== undefined && now.kind === 'message' ? now.line : entry.line;
+  };
+  const addLabel = t(
+    room.photoSources.includes('pdf') || room.photoSources.includes('card')
+      ? 'auth.chat.file.add'
+      : room.photoSources.includes('video')
+        ? 'auth.chat.video.add'
+        : 'auth.chat.photo.add',
+  );
+  // Offered beside what can be added, until it is chosen.
+  const offersAnnounce =
+    canAnnounce &&
+    conversation !== undefined &&
+    conversation.kind !== 'direct' &&
+    room.editing === null &&
+    !room.announcing;
+  const addPhoto = (): void => {
+    const [only, ...others] = room.photoSources;
+    if (only === undefined) return;
+    if (others.length === 0 && !offersAnnounce) room.addPhoto(only);
+    else setChoosingSource(true);
+  };
+
+  const pickedActions =
+    picked === null
+      ? []
+      : lineActions(picked.line, now).filter(
+          (action) => action !== 'copy' || copyText !== undefined,
+        );
+  const target = room.editing ?? room.replying;
+
+  // Choosing a record to send takes the whole screen, as the search does everywhere else.
+  if (room.pickingCard && cards !== undefined) {
+    return (
+      <EverywhereSearch
+        chrome={{ syncChip: null, avatar: <View /> }}
+        sources={cards.sources}
+        onOpen={room.stageCard}
+        onBack={room.closeCardPicker}
+        words={{
+          title: t('auth.chat.card.pick'),
+          placeholder: t('auth.chat.card.search'),
+          hint: t('auth.chat.card.hint'),
+        }}
+        testID="chat-card-search"
+      />
+    );
+  }
+
+  return (
+    <AppShell
+      title={title}
+      titleVariant="detail"
+      onBack={onBack}
+      backLabel={t('core.action.back')}
+      syncChip={null}
+      avatar={
+        <View style={styles.headerAction}>
+          <ActionChip
+            icon="search"
+            label={t('auth.chat.find.inChat')}
+            labelShown={false}
+            onPress={onSearch}
+            testID="chat-search-in"
+          />
+          {conversation === undefined || conversation.kind === 'direct' ? (
+            <View testID="chat-no-info" />
+          ) : (
+            <ActionChip
+              icon="staff"
+              label={t('auth.chat.group.info')}
+              labelShown={false}
+              onPress={onInfo}
+              testID="chat-info"
+            />
+          )}
+        </View>
+      }
+      banner={
+        waiting > 0 && offline ? (
+          <Banner
+            variant="warning"
+            message={t('auth.chat.waitingNote', { count: waiting })}
+            testID="chat-waiting"
+          />
+        ) : undefined
+      }
+      bottomAction={
+        <View style={styles.composer}>
+          {target === null ? null : (
+            <View style={styles.target} testID="chat-target">
+              <View style={styles.targetBar} />
+              <View style={styles.targetWords}>
+                <Text style={styles.targetTitle}>
+                  {room.editing !== null
+                    ? t('auth.chat.editing')
+                    : t('auth.chat.replyingTo', { name: target.author })}
+                </Text>
+                <ValueText lines={1} style={styles.targetText}>
+                  {target.text}
+                </ValueText>
+              </View>
+              <ActionChip
+                icon="close"
+                label={t('auth.chat.stopReply')}
+                labelShown={false}
+                onPress={room.cancel}
+                testID="chat-target-close"
+              />
+            </View>
+          )}
+          {room.photos.length === 0 || loadPhoto === undefined ? null : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.staged}
+              keyboardShouldPersistTaps="handled"
+              testID="chat-staged"
+            >
+              {room.photos.map((photo) => (
+                <View key={photo.mediaId} style={styles.stagedTile}>
+                  <ChatPhoto
+                    photo={photo}
+                    load={loadPhoto}
+                    testID={`chat-staged-${photo.mediaId}`}
+                  />
+                  <View style={styles.stagedRemove}>
+                    <ActionChip
+                      icon="close"
+                      label={t('auth.chat.photo.remove')}
+                      labelShown={false}
+                      onPress={() => room.removePhoto(photo.mediaId)}
+                      testID={`chat-staged-remove-${photo.mediaId}`}
+                    />
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+          {room.video === null ? null : (
+            <View style={styles.stagedVideo} testID="chat-staged">
+              <ChatVideoRow video={room.video} testID="chat-staged-video" />
+              <ActionChip
+                icon="close"
+                label={t('auth.chat.video.remove')}
+                labelShown={false}
+                onPress={() => room.removePhoto(room.video?.mediaId ?? '')}
+                testID="chat-staged-remove-video"
+              />
+            </View>
+          )}
+          {room.file === null ? null : (
+            <View style={styles.stagedVideo} testID="chat-staged">
+              <ChatStagedFile file={room.file} testID="chat-staged-file" />
+              <ActionChip
+                icon="close"
+                label={t('auth.chat.file.remove')}
+                labelShown={false}
+                onPress={() => room.removePhoto(room.file?.mediaId ?? '')}
+                testID="chat-staged-remove-file"
+              />
+            </View>
+          )}
+          {room.card === null ? null : (
+            <View style={styles.stagedVideo} testID="chat-staged">
+              <ChatCardRow
+                card={{
+                  kind: room.card.kind as ChatCardKind,
+                  id: room.card.id,
+                  title: room.card.title,
+                  storeId: null,
+                }}
+                staged
+                testID="chat-staged-card"
+              />
+              <ActionChip
+                icon="close"
+                label={t('auth.chat.card.remove')}
+                labelShown={false}
+                onPress={room.removeCard}
+                testID="chat-staged-remove-card"
+              />
+            </View>
+          )}
+          {room.announcing ? (
+            <View style={styles.announcing} testID="chat-announcing">
+              <Icon name="announcement" size={size.iconInline} color={color.primary} />
+              <Text style={styles.announcingText}>{t('auth.chat.announce.staged')}</Text>
+              <ActionChip
+                icon="close"
+                label={t('auth.chat.announce.remove')}
+                labelShown={false}
+                onPress={() => room.announce(false)}
+                testID="chat-announce-remove"
+              />
+            </View>
+          ) : null}
+          {room.fileTrouble === null ? null : (
+            <Text style={styles.photoFailed} testID="chat-file-trouble">
+              {t(
+                room.fileTrouble === 'tooLarge'
+                  ? 'auth.chat.file.tooLarge'
+                  : 'auth.chat.file.notKept',
+              )}
+            </Text>
+          )}
+          {room.photoFailed ? (
+            <Text style={styles.photoFailed} testID="chat-photo-failed">
+              {t(
+                videos?.record === undefined ? 'auth.chat.photo.failed' : 'auth.chat.video.failed',
+              )}
+            </Text>
+          ) : null}
+          {voiceTrouble === null ? null : (
+            <Text style={styles.photoFailed} testID="chat-voice-trouble">
+              {voiceTrouble}
+            </Text>
+          )}
+          {room.naming.length === 0 ? null : (
+            <View
+              style={styles.naming}
+              accessibilityLabel={t('auth.chat.mention.list')}
+              testID="chat-naming"
+            >
+              {room.naming.map((person, at) => (
+                <Pressable
+                  key={person.userId}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('auth.chat.mention.pick', { name: person.name })}
+                  onPress={() => room.name(person)}
+                  style={({ pressed }) => [
+                    styles.namingRow,
+                    at > 0 ? styles.namingNext : null,
+                    pressed ? styles.namingPressed : null,
+                  ]}
+                  testID={`chat-name-${person.userId}`}
+                >
+                  <ChatFaceView face={personFace(person.userId, person.name)} />
+                  <ValueText lines={1} style={styles.namingName}>
+                    {person.name}
+                  </ValueText>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {room.voice.busy ? (
+            <VoicePanel
+              recording={room.voice.state.kind === 'recording'}
+              level={voiceLevel}
+              state={room.voice.state.kind}
+              title={
+                room.voice.state.kind === 'recording'
+                  ? `${t('auth.chat.voice.recording')} ${voiceLength(room.voice.state.seconds * 1000)}`
+                  : room.voice.state.kind === 'writing'
+                    ? t('auth.chat.voice.keeping')
+                    : t('auth.chat.voice.record')
+              }
+              cancel={{ label: t('auth.chat.voice.cancel'), onPress: room.voice.cancel }}
+              done={{ label: t('auth.chat.composer.send'), onPress: room.voice.finish }}
+              testID="chat-voice"
+            />
+          ) : (
+            <ChatComposer
+              speak={
+                room.canRecord
+                  ? {
+                      label: t('auth.chat.voice.record'),
+                      onPress: () => {
+                        room.voice.dismiss();
+                        room.voice.start();
+                      },
+                    }
+                  : undefined
+              }
+              attach={
+                loadPhoto === undefined || room.photoSources.length === 0
+                  ? undefined
+                  : {
+                      icon:
+                        room.photoSources.includes('pdf') || room.photoSources.includes('card')
+                          ? 'attachment'
+                          : 'camera',
+                      label: addLabel,
+                      onPress: addPhoto,
+                    }
+              }
+              value={room.text}
+              onChangeText={room.setText}
+              placeholder={t(
+                room.photos.length > 0 ||
+                  room.video !== null ||
+                  room.file !== null ||
+                  room.card !== null
+                  ? 'auth.chat.composer.caption'
+                  : 'auth.chat.composer.placeholder',
+              )}
+              accessibilityLabel={t('auth.chat.composer.field')}
+              maxLength={CHAT_BODY_MAX}
+              onSend={room.submit}
+              canSend={room.canSend}
+              send={t('auth.chat.composer.send')}
+              testID="chat-composer"
+            />
+          )}
+        </View>
+      }
+      overlay={
+        viewing !== null && loadPhoto !== undefined ? (
+          <PhotoViewer
+            photos={viewing.photos.map((photo) => ({ key: photo.mediaId, label: viewing.from }))}
+            initialIndex={viewing.index}
+            renderImage={(index) => {
+              const photo = viewing.photos[index];
+              return photo === undefined ? null : (
+                <ChatPhoto photo={photo} load={loadPhoto} full testID={`chat-viewer-${index}`} />
+              );
+            }}
+            onClose={() => setViewing(null)}
+            labels={{
+              close: t('core.action.close'),
+              share: t('core.action.close'),
+              position: (index, total) => t('auth.chat.photo.position', { index, total }),
+              shareFailed: '',
+            }}
+            testID="chat-viewer"
+          />
+        ) : choosingSource ? (
+          <Sheet
+            title={addLabel}
+            closeLabel={t('core.action.close')}
+            onClose={() => setChoosingSource(false)}
+            testID="chat-photo-sources"
+          >
+            <View style={styles.actions}>
+              {room.photoSources.map((source) => (
+                <ListRow
+                  key={source}
+                  primaryText={PHOTO_SOURCE[source].label()}
+                  leading={
+                    <Icon
+                      name={PHOTO_SOURCE[source].icon}
+                      size={size.iconInline}
+                      color={color.text}
+                    />
+                  }
+                  onPress={() => {
+                    setChoosingSource(false);
+                    room.addPhoto(source);
+                  }}
+                  testID={`chat-photo-source-${source}`}
+                />
+              ))}
+              {offersAnnounce ? (
+                <ListRow
+                  primaryText={t('auth.chat.announce.send')}
+                  secondaryText={t('auth.chat.announce.sendHint')}
+                  leading={<Icon name="announcement" size={size.iconInline} color={color.text} />}
+                  onPress={() => {
+                    setChoosingSource(false);
+                    room.announce(true);
+                  }}
+                  testID="chat-announce"
+                />
+              ) : null}
+            </View>
+          </Sheet>
+        ) : deleting !== null ? (
+          <ConfirmSheet
+            title={t('auth.chat.delete.title')}
+            message={t('auth.chat.delete.body')}
+            confirmLabel={t('auth.chat.delete.confirm')}
+            tone="destructive"
+            onConfirm={() => {
+              controller.remove(deleting.line.id);
+              setDeleting(null);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setDeleting(null)}
+            testID="chat-delete"
+          />
+        ) : untasking !== null ? (
+          <ConfirmSheet
+            title={t('auth.chat.task.removeTitle')}
+            message={t('auth.chat.task.removeBody')}
+            confirmLabel={t('auth.chat.task.remove')}
+            tone="destructive"
+            onConfirm={() => {
+              controller.removeTask(untasking.line.id);
+              setUntasking(null);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setUntasking(null)}
+            testID="chat-task-remove"
+          />
+        ) : taskForm.target !== null && conversation !== undefined ? (
+          <Sheet
+            title={t(
+              taskForm.target.task === null ? 'auth.chat.task.make' : 'auth.chat.task.change',
+            )}
+            closeLabel={t('core.action.close')}
+            onClose={taskForm.close}
+            testID="chat-task-form"
+            footer={
+              <Button
+                label={t(
+                  taskForm.target.task === null ? 'auth.chat.task.make' : 'core.action.save',
+                )}
+                disabled={!taskForm.canSave}
+                onPress={taskForm.save}
+                testID="chat-task-save"
+              />
+            }
+          >
+            <Text style={styles.taskAsk} accessibilityRole="header">
+              {t('auth.chat.task.whose')}
+            </Text>
+            <View style={styles.taskForm}>
+              {memberRows(state, conversation).map((person) => (
+                <ListRow
+                  key={person.userId}
+                  primaryText={person.me ? `${person.name} (${t('auth.chat.you')})` : person.name}
+                  leading={<Avatar userId={person.userId} initials={person.initials} size="row" />}
+                  selected={taskForm.assigneeId === person.userId}
+                  onPress={() => taskForm.setAssignee(person.userId)}
+                  testID={`chat-task-for-${person.userId}`}
+                />
+              ))}
+            </View>
+            <Text style={[styles.taskAsk, styles.taskAskNext]} accessibilityRole="header">
+              {t('auth.chat.task.when')}
+            </Text>
+            <SegmentedControl
+              options={taskForm.dues.map((choice) => ({
+                value: choice.key,
+                label: taskDueChoice(choice, now),
+              }))}
+              value={taskForm.due}
+              onChange={taskForm.setDue}
+              testID="chat-task-due"
+            />
+          </Sheet>
+        ) : discarding !== null ? (
+          <ConfirmSheet
+            title={t('auth.chat.discardAsk.title')}
+            message={t('auth.chat.discardAsk.body')}
+            confirmLabel={t('auth.chat.discard')}
+            tone="destructive"
+            onConfirm={() => {
+              if (discarding.line.changeId !== null) controller.discard(discarding.line.changeId);
+              setDiscarding(null);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setDiscarding(null)}
+            testID="chat-discard"
+          />
+        ) : versions !== null ? (
+          <Sheet
+            title={t('auth.chat.versions.title')}
+            closeLabel={t('core.action.close')}
+            onClose={() => setVersions(null)}
+            testID="chat-versions"
+          >
+            {versions.kind === 'loading' ? (
+              <ActivityIndicator color={color.primary} />
+            ) : versions.kind === 'failed' ? (
+              <Text style={styles.sheetNote}>{t('auth.chat.versions.failed')}</Text>
+            ) : (
+              <View style={styles.versions}>
+                {versions.versions.map((version, index) => (
+                  <View key={index} style={styles.version}>
+                    <Text style={styles.versionText}>{version.body}</Text>
+                    <Text style={styles.meta}>{formatDayTime(version.replacedAt)}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </Sheet>
+        ) : readersOf !== null ? (
+          <Sheet
+            title={t('auth.chat.announce.who')}
+            subtitle={readersOf.said.replace(/\s+/g, ' ').slice(0, 80)}
+            closeLabel={t('core.action.close')}
+            onClose={() => setReadersOf(null)}
+            testID="chat-readers-sheet"
+          >
+            <ReadersList readers={announcementReaders(state, liveLine(readersOf), names)} />
+          </Sheet>
+        ) : reacted !== null ? (
+          <Sheet
+            title={t('auth.chat.reaction.who')}
+            subtitle={reacted.said.replace(/\s+/g, ' ').slice(0, 80)}
+            closeLabel={t('core.action.close')}
+            onClose={() => setReacted(null)}
+            testID="chat-reacted"
+          >
+            <View style={styles.actions}>
+              {reacted.line.reactions.map((reaction) => {
+                const own = reaction.userId === state.userId;
+                return (
+                  <ListRow
+                    key={reaction.userId}
+                    primaryText={own ? t('auth.chat.you') : (names.person(reaction.userId) ?? '…')}
+                    leading={<Text style={styles.reactEmoji}>{reaction.emoji}</Text>}
+                    trailing={
+                      own ? (
+                        <TextButton
+                          label={t('auth.chat.reaction.yours')}
+                          icon="close"
+                          onPress={() => {
+                            controller.react(reacted.line.id, null);
+                            setReacted(null);
+                          }}
+                          testID="chat-reacted-own"
+                        />
+                      ) : undefined
+                    }
+                    testID="chat-reacted-row"
+                  />
+                );
+              })}
+            </View>
+          </Sheet>
+        ) : picked !== null ? (
+          <Sheet
+            title={
+              picked.line.mine ? t('auth.chat.you') : (names.person(picked.line.authorId) ?? '…')
+            }
+            subtitle={picked.said.replace(/\s+/g, ' ').slice(0, 80)}
+            closeLabel={t('core.action.close')}
+            onClose={() => setPicked(null)}
+            testID="chat-actions"
+          >
+            {lineReacts(picked.line) ? (
+              <View
+                style={styles.reactPick}
+                accessibilityLabel={t('auth.chat.reaction.pick')}
+                testID="chat-react"
+              >
+                {CHAT_REACTIONS.map((emoji) => {
+                  const own = picked.line.reactions.some(
+                    (reaction) => reaction.userId === state.userId && reaction.emoji === emoji,
+                  );
+                  return (
+                    <Pressable
+                      key={emoji}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: own }}
+                      accessibilityLabel={t(
+                        own ? 'auth.chat.reaction.takeBack' : 'auth.chat.reaction.give',
+                        { emoji },
+                      )}
+                      onPress={() => {
+                        controller.react(picked.line.id, own ? null : emoji);
+                        setPicked(null);
+                      }}
+                      style={({ pressed }) => [
+                        styles.reactOne,
+                        own ? styles.reactionOwn : null,
+                        pressed ? styles.pressed : null,
+                      ]}
+                      testID={`chat-react-${CHAT_REACTIONS.indexOf(emoji)}`}
+                    >
+                      <Text style={styles.reactEmoji}>{emoji}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+            <View style={styles.actions}>
+              {pickedActions.map((action) => (
+                <ListRow
+                  key={action}
+                  primaryText={actionLabel(action, picked.line)}
+                  leading={
+                    <Icon
+                      name={ACTION_ICON[action]}
+                      size={size.iconInline}
+                      color={
+                        action === 'delete' || action === 'discard' ? color.danger : color.text
+                      }
+                    />
+                  }
+                  danger={action === 'delete' || action === 'discard'}
+                  onPress={() => run(action, picked)}
+                  testID={`chat-action-${action}`}
+                />
+              ))}
+              {taskActions(picked.line, state.userId).map((action) => (
+                <ListRow
+                  key={action}
+                  primaryText={taskActionLabel(action)}
+                  leading={
+                    <Icon
+                      name={TASK_ICON[action]}
+                      size={size.iconInline}
+                      color={action === 'remove' ? color.danger : color.text}
+                    />
+                  }
+                  danger={action === 'remove'}
+                  onPress={() => runTask(action, picked)}
+                  testID={`chat-task-${action}`}
+                />
+              ))}
+            </View>
+          </Sheet>
+        ) : undefined
+      }
+      testID="chat-room"
+    >
+      <View style={styles.bleed}>
+        <FlatList
+          ref={list}
+          data={entries}
+          inverted
+          renderItem={renderEntry}
+          keyExtractor={entryKey}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.lines}
+          onScroll={(event) => setAway(event.nativeEvent.contentOffset.y > AWAY_AT)}
+          scrollEventThrottle={64}
+          // Reaching the top brings the older messages, as scrolling up does in any chat.
+          onEndReached={() => {
+            if (hasOlder && room.older === 'idle') room.loadOlder();
+          }}
+          onEndReachedThreshold={0.2}
+          // A row not measured yet: go near it, then to it once it is drawn.
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+            setTimeout(
+              () => list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }),
+              100,
+            );
+          }}
+          // The list is drawn upside down, so its footer is the top of the conversation.
+          ListFooterComponent={
+            <View style={styles.top}>
+              {hasOlder ? (
+                room.older === 'loading' ? (
+                  <ActivityIndicator color={color.primary} />
+                ) : (
+                  <TextButton
+                    label={t('auth.chat.older')}
+                    icon="history"
+                    onPress={room.loadOlder}
+                    testID="chat-older"
+                  />
+                )
+              ) : (
+                <>
+                  {conversation === undefined ? null : (
+                    <ChatFaceView face={faceOf(conversation, state.userId, title)} />
+                  )}
+                  {subtitle === null ? null : <Text style={styles.topNote}>{subtitle}</Text>}
+                  {entries.length === 0 ? (
+                    <Text style={styles.topNote}>{t('auth.chat.empty.none')}</Text>
+                  ) : null}
+                </>
+              )}
+              {room.older === 'offline' || room.older === 'failed' ? (
+                <Text style={styles.topNote}>{t('auth.chat.needsInternet')}</Text>
+              ) : null}
+            </View>
+          }
+          testID="chat-lines"
+        />
+        {away ? (
+          <View style={styles.newest} pointerEvents="box-none">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('auth.chat.newest')}
+              onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+              hitSlop={space.xs}
+              style={({ pressed }) => [styles.newestButton, pressed ? styles.pressed : null]}
+              testID="chat-newest"
+            >
+              <Icon name="expand" size={size.iconInline + space.xs} color={color.primary} />
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+    </AppShell>
+  );
+}
+
+const entryKey = (entry: ChatEntry): string => entry.key;
+
+/** A message under one from someone else stands a little apart from it. */
+function apartFrom(entry: ChatEntry, older: ChatEntry | undefined): boolean {
+  return (
+    entry.kind === 'message' &&
+    older?.kind === 'message' &&
+    older.line.authorId !== entry.line.authorId
+  );
+}
+
+/** How long a message found from its quote stays marked. */
+const FOUND_MS = 1600;
+/** How far up from the newest line the list is before the way back down is offered. */
+const AWAY_AT = 160;
+
+/** Who confirmed an announcement and who has not yet, each under its own heading. */
+function ReadersList({
+  readers,
+}: {
+  readonly readers: { readonly read: readonly string[]; readonly waiting: readonly string[] };
+}): React.JSX.Element {
+  const group = (title: string, people: readonly string[], testID: string, read: boolean) => (
+    <View style={styles.readersGroup} testID={testID}>
+      <View style={styles.readersHead}>
+        <Icon
+          name={read ? 'success' : 'pending'}
+          size={size.iconChip}
+          color={read ? color.success : color.textMuted}
+        />
+        <Text style={styles.readersTitle} accessibilityRole="header">
+          {`${title} (${String(people.length)})`}
+        </Text>
+      </View>
+      {people.length === 0 ? (
+        <Text style={[styles.readersName, styles.readersNone]}>
+          {t('auth.chat.announce.nobody')}
+        </Text>
+      ) : (
+        people.map((name, at) => (
+          <Text key={`${String(at)}:${name}`} style={styles.readersName}>
+            {name}
+          </Text>
+        ))
+      )}
+    </View>
+  );
+  return (
+    <View style={styles.readersList}>
+      {group(t('auth.chat.announce.waiting'), readers.waiting, 'chat-readers-waiting', false)}
+      {group(t('auth.chat.announce.read'), readers.read, 'chat-readers-read', true)}
+    </View>
+  );
+}
+
+/** A photo waiting to be sent, over the field: large enough to tell which photo it is. */
+const STAGED = 72;
+
+export const Entry = memo(function Entry({
+  entry,
+  readOnly = false,
+  removed = null,
+  onPick,
+  onReactions,
+  onAck,
+  onReaders,
+  onTaskDone,
+  me,
+  onAct,
+  onJump,
+  found,
+  apart,
+  loadPhoto,
+  onOpenPhoto,
+  voices,
+  videos,
+  files,
+  cards,
+}: {
+  readonly entry: ChatEntry;
+  /** Only read, as an owner looking over a conversation does: nothing on it is pressed. */
+  readonly readOnly?: boolean;
+  /** "Dihapus hari ini 12.39" on a deleted message an owner reads as it was written. */
+  readonly removed?: string | null;
+  readonly onPick: (entry: MessageEntry) => void;
+  /** Lists who reacted to the message. */
+  readonly onReactions: (entry: MessageEntry) => void;
+  /** "Sudah dibaca" on an announcement. */
+  readonly onAck: (entry: MessageEntry) => void;
+  /** Lists who confirmed the person's own announcement. */
+  readonly onReaders: (entry: MessageEntry) => void;
+  /** "Selesai" on the message's task. */
+  readonly onTaskDone: (entry: MessageEntry) => void;
+  readonly me: string;
+  readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
+  /** Brings the message a quote answers into view. */
+  readonly onJump: (messageId: string) => void;
+  /** Just found from its quote: marked for a moment. */
+  readonly found: boolean;
+  /** The message above is someone else's. */
+  readonly apart: boolean;
+  readonly loadPhoto: ThumbnailLoader | undefined;
+  readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
+  readonly voices: ChatVoices | undefined;
+  readonly videos: StaffChatVideos | undefined;
+  readonly files: StaffChatFiles | undefined;
+  readonly cards: StaffChatCards | undefined;
+}): React.JSX.Element {
+  if (entry.kind === 'day') {
+    return (
+      <View style={styles.day} testID="chat-day">
+        <Text style={styles.dayText}>{entry.text}</Text>
+      </View>
+    );
+  }
+  if (entry.kind === 'note') {
+    return (
+      <Text style={styles.note} testID="chat-note">
+        {entry.text}
+      </Text>
+    );
+  }
+  const { line } = entry;
+  const [foot, setFoot] = useState(0);
+  const open = line.deleted || readOnly ? undefined : () => onPick(entry);
+  const counts = reactionCounts(line, me);
+  const playVideo = videos?.play;
+  const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
+  // Photos with no text: the time stands on its own row under them.
+  const wordless = entry.text === '';
+  const drawsVoice = line.voice !== null && voices !== undefined;
+  // The writer's count of readers is the bubble's last row: the time then keeps its own row above.
+  const counted =
+    entry.announcement !== null && entry.announcement.readers !== null && line.seq !== null;
+  const footNode = (
+    <View
+      style={
+        drawsVoice
+          ? styles.footVoice
+          : wordless
+            ? styles.footRow
+            : counted
+              ? styles.footOwn
+              : styles.foot
+      }
+      onLayout={(event) => setFoot(Math.ceil(event.nativeEvent.layout.width))}
+    >
+      {line.edited && !line.deleted ? (
+        <Text style={styles.meta}>{t('auth.chat.edited')}</Text>
+      ) : null}
+      {wordless && line.tick === 'waiting' && entry.tickLabel !== null ? (
+        <Text style={styles.meta}>{entry.tickLabel}</Text>
+      ) : null}
+      <Text style={styles.meta}>{entry.time}</Text>
+      {line.tick === null || entry.tickLabel === null || line.deleted ? null : (
+        <TickIcon tick={line.tick} label={entry.tickLabel} />
+      )}
+    </View>
+  );
+  const answers = !readOnly && !line.deleted && lineActions(line, Date.now()).includes('reply');
+  const quoted = line.quote;
+  return (
+    <SwipeToReply onReply={answers ? () => onAct('reply', entry) : undefined}>
+      <View style={apart ? styles.apart : null}>
+        <View style={[styles.message, line.mine ? styles.mine : styles.theirs]}>
+          <Pressable
+            accessibilityRole={open === undefined ? 'text' : 'button'}
+            accessibilityLabel={[entry.author, entry.said, entry.time, entry.tickLabel]
+              .filter((part) => part !== null)
+              .join(', ')}
+            onPress={open}
+            onLongPress={open}
+            style={({ pressed }) => [
+              styles.bubble,
+              hasPhotos ? styles.bubblePhotos : null,
+              line.mine ? styles.bubbleMine : styles.bubbleTheirs,
+              found ? styles.bubbleFound : null,
+              entry.announcement === null ? null : styles.bubbleAnnounce,
+              removed === null ? null : styles.bubbleRemoved,
+              pressed && open !== undefined ? styles.pressed : null,
+            ]}
+            testID={`chat-message-${line.id}`}
+          >
+            {entry.author === null ? null : (
+              <Text
+                style={[
+                  styles.author,
+                  hasPhotos ? styles.authorPhotos : null,
+                  { color: identityColor(line.authorId) },
+                ]}
+              >
+                {entry.author}
+              </Text>
+            )}
+            {removed === null ? null : (
+              <View
+                style={[styles.announceHead, hasPhotos ? styles.authorPhotos : null]}
+                testID="chat-removed"
+              >
+                <Icon name="discard" size={size.iconChip} color={color.danger} />
+                <Text style={styles.removedLabel}>{removed}</Text>
+              </View>
+            )}
+            {entry.announcement === null ? null : (
+              <View style={[styles.announceHead, hasPhotos ? styles.authorPhotos : null]}>
+                <Icon name="announcement" size={size.iconChip} color={color.primary} />
+                <Text style={styles.announceLabel}>{t('auth.chat.announce.label')}</Text>
+              </View>
+            )}
+            {entry.quote === null || quoted === null ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${t('auth.chat.quoteOpen')}: ${entry.quote.author}, ${entry.quote.text}`}
+                onPress={() => onJump(quoted.id)}
+                onLongPress={open}
+                style={({ pressed }) => [
+                  styles.quote,
+                  { borderLeftColor: identityColor(quoted.authorId) },
+                  pressed ? styles.pressed : null,
+                ]}
+                testID={`chat-quote-${line.id}`}
+              >
+                <Text style={[styles.quoteAuthor, { color: identityColor(quoted.authorId) }]}>
+                  {entry.quote.author}
+                </Text>
+                <ValueText lines={2} style={styles.quoteText}>
+                  {entry.quote.text}
+                </ValueText>
+              </Pressable>
+            )}
+            {line.card === null ? null : (
+              <ChatCardRow
+                card={line.card}
+                cards={cards}
+                place={entry.cardPlace}
+                onLongPress={open}
+                testID={`chat-card-${line.id}`}
+              />
+            )}
+            {line.file === null ? null : files === undefined ? (
+              <Text style={styles.meta}>{entry.said}</Text>
+            ) : (
+              <ChatFileRow
+                file={line.file}
+                open={files.open}
+                onLongPress={open}
+                testID={`chat-file-${line.id}`}
+              />
+            )}
+            {line.video === null ? null : playVideo === undefined ? (
+              <Text style={styles.meta}>{entry.said}</Text>
+            ) : (
+              <ChatVideoRow
+                video={line.video}
+                onPress={() => {
+                  if (line.video !== null) playVideo(line.video, entry.said);
+                }}
+                onLongPress={open}
+                testID={`chat-video-${line.id}`}
+              />
+            )}
+            {line.media.length > 0 && loadPhoto !== undefined ? (
+              <ChatPhotoGrid
+                photos={line.media}
+                load={loadPhoto}
+                onOpen={(index) => onOpenPhoto(entry, index)}
+                onLongPress={open}
+                testID={`chat-photos-${line.id}`}
+              />
+            ) : line.media.length > 0 ? (
+              <Text style={styles.meta}>{entry.said}</Text>
+            ) : null}
+            {line.voice === null ? null : voices === undefined ? (
+              <Text style={styles.meta}>{entry.said}</Text>
+            ) : (
+              <ChatVoice
+                voice={line.voice}
+                voices={voices}
+                onLongPress={open}
+                testID={`chat-voice-${line.id}`}
+              />
+            )}
+            {wordless ? null : (
+              <Text
+                style={[
+                  styles.text,
+                  line.deleted ? styles.deleted : null,
+                  hasPhotos ? styles.authorPhotos : null,
+                ]}
+              >
+                {line.deleted ? (
+                  <>
+                    <Icon name="ban" size={size.iconChip} color={color.textMuted} />{' '}
+                  </>
+                ) : null}
+                {entry.parts.map((part, at) =>
+                  part.mention ? (
+                    <Text key={at} style={[styles.mention, part.me ? styles.mentionMe : null]}>
+                      {part.text}
+                    </Text>
+                  ) : (
+                    part.text
+                  ),
+                )}
+                {/* Room on the last line for the time, so a short message stays one line tall. */}
+                {counted ? null : <View style={{ width: foot + space.sm, height: 1 }} />}
+              </Text>
+            )}
+            {footNode}
+            {counted && entry.announcement !== null ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${entry.announcement.readers}, ${t('auth.chat.announce.who')}`}
+                onPress={() => onReaders(entry)}
+                style={[styles.readers, hasPhotos ? styles.authorPhotos : null]}
+                testID="chat-readers"
+              >
+                <Text style={styles.readersText}>{entry.announcement.readers}</Text>
+                <Icon name="chevron" size={size.iconChip} color={color.primary} />
+              </Pressable>
+            ) : null}
+          </Pressable>
+        </View>
+        {entry.task === null ? null : (
+          <View style={[styles.task, line.mine ? styles.taskMine : null]} testID="chat-task">
+            <Icon
+              name={entry.task.done ? 'success' : 'task'}
+              size={size.iconInline}
+              color={entry.task.done ? color.success : color.textMuted}
+            />
+            <View style={styles.taskWords}>
+              <Text style={styles.taskTitle}>{entry.task.title}</Text>
+              {entry.task.done ? (
+                <Text style={styles.taskNote}>{t('auth.chat.task.done')}</Text>
+              ) : entry.task.due === null ? null : (
+                <Text style={[styles.taskNote, entry.task.late ? styles.taskLate : null]}>
+                  {entry.task.due}
+                </Text>
+              )}
+            </View>
+            {entry.task.finishes ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('auth.chat.task.markDone')}
+                onPress={() => onTaskDone(entry)}
+                style={styles.ackTarget}
+                testID="chat-task-done"
+              >
+                {({ pressed }) => (
+                  <View style={[styles.ack, pressed ? styles.ackPressed : null]}>
+                    <Text style={styles.ackText}>{t('auth.chat.task.markDone')}</Text>
+                  </View>
+                )}
+              </Pressable>
+            ) : null}
+          </View>
+        )}
+        {entry.announcement === null ? null : entry.announcement.canAck ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('auth.chat.announce.ack')}
+            onPress={() => onAck(entry)}
+            style={styles.ackTarget}
+            testID="chat-ack"
+          >
+            {({ pressed }) => (
+              <View style={[styles.ack, pressed ? styles.ackPressed : null]}>
+                <Text style={styles.ackText}>{t('auth.chat.announce.ack')}</Text>
+              </View>
+            )}
+          </Pressable>
+        ) : entry.announcement.acked ? (
+          <View style={styles.acked} testID="chat-acked">
+            <Icon name="success" size={size.iconChip} color={color.success} />
+            <Text style={styles.ackedText}>{t('auth.chat.announce.acked')}</Text>
+          </View>
+        ) : null}
+        {counts.length === 0 ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={[
+              t('auth.chat.reaction.who'),
+              ...counts.map((one) =>
+                t('auth.chat.reaction.count', { emoji: one.emoji, count: one.count }),
+              ),
+            ].join(', ')}
+            disabled={readOnly}
+            onPress={() => onReactions(entry)}
+            style={[styles.reactions, line.mine ? styles.reactionsMine : null]}
+            testID="chat-reactions"
+          >
+            {counts.map((one) => (
+              <View key={one.emoji} style={[styles.reaction, one.mine ? styles.reactionOwn : null]}>
+                <Text style={[styles.reactionText, one.mine ? styles.reactionTextOwn : null]}>
+                  {one.count > 1 ? `${one.emoji} ${one.count}` : one.emoji}
+                </Text>
+              </View>
+            ))}
+          </Pressable>
+        )}
+        {line.tick === 'refused' ? (
+          <View style={styles.refusedBlock} testID="chat-refused">
+            <Text style={styles.refusedTitle}>{t('auth.chat.tick.refused')}</Text>
+            {entry.refusal === null ? null : <Text style={styles.refused}>{entry.refusal}</Text>}
+            <View style={styles.refusedActions}>
+              <TextButton
+                label={t('auth.chat.discard')}
+                icon="discard"
+                tone="danger"
+                onPress={() => onAct('discard', entry)}
+                testID="chat-refused-discard"
+              />
+              <TextButton
+                label={retryLabel(entry.line)}
+                icon="retry"
+                onPress={() => onAct('retry', entry)}
+                testID="chat-refused-retry"
+              />
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </SwipeToReply>
+  );
+});
+
+const styles = StyleSheet.create({
+  lines: { paddingVertical: space.sm, paddingHorizontal: space.lg, gap: space.xs },
+  top: { alignItems: 'center', gap: space.sm, paddingVertical: space.lg },
+  topNote: { ...type.caption, color: color.textMuted, textAlign: 'center' },
+  day: {
+    alignSelf: 'center',
+    marginVertical: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.full,
+    backgroundColor: color.surfaceAlt,
+  },
+  dayText: { ...type.caption, color: color.textMuted, fontWeight: '600' },
+  note: {
+    ...type.caption,
+    color: color.textMuted,
+    textAlign: 'center',
+    marginVertical: space.xs,
+  },
+  message: { maxWidth: '86%', gap: space.xs / 2 },
+  mine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
+  theirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
+  bubble: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.md,
+    gap: space.xs / 2,
+  },
+  // Photos reach nearer the bubble's edge than words do.
+  bubblePhotos: { paddingHorizontal: space.xs, paddingTop: space.xs, paddingBottom: space.xs },
+  bubbleAnnounce: { borderLeftWidth: 3, borderLeftColor: color.primary },
+  // A deleted message as its owner reads it: the whole bubble says so, not a note beside it.
+  bubbleRemoved: {
+    backgroundColor: color.dangerBg,
+    borderLeftWidth: 3,
+    borderLeftColor: color.danger,
+  },
+  removedLabel: { flexShrink: 1, ...type.caption, fontWeight: '700', color: color.danger },
+  bubbleMine: { backgroundColor: color.infoBg, borderBottomRightRadius: radius.xs },
+  bubbleTheirs: { backgroundColor: color.surfaceAlt, borderBottomLeftRadius: radius.xs },
+  // Found from its quote: ringed for a moment, so the eye lands on it.
+  bubbleFound: {
+    outlineWidth: border.focus,
+    outlineColor: color.primary,
+    outlineStyle: 'solid',
+    outlineOffset: -border.focus,
+  },
+  pressed: { opacity: 0.7 },
+  newest: { position: 'absolute', right: space.lg, bottom: space.md },
+  newestButton: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radius.full,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  apart: { marginTop: space.sm },
+  // The list reaches the screen's edges, so a swiped message slides under the edge and the lines
+  // scroll up to the bars; the room the shell leaves around a page is given back inside the list.
+  bleed: { flex: 1, margin: -space.lg },
+  author: { ...type.caption, fontWeight: '600' },
+  // Lined up with a text bubble's words, which sit further in than photos do.
+  authorPhotos: { paddingHorizontal: space.md - space.xs },
+  quote: {
+    borderLeftWidth: 3,
+    borderRadius: radius.xs,
+    paddingLeft: space.sm,
+    paddingRight: space.sm,
+    paddingVertical: space.xs,
+    marginBottom: space.xs,
+    backgroundColor: color.surface,
+  },
+  quoteAuthor: { ...type.caption, fontWeight: '600' },
+  quoteText: { ...type.caption, color: color.textMuted },
+  text: { ...type.body, color: color.text },
+  deleted: { ...type.bodySm, fontStyle: 'italic', color: color.textMuted },
+  foot: {
+    position: 'absolute',
+    right: space.md,
+    bottom: space.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  footOwn: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  footVoice: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  footRow: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    paddingHorizontal: space.md - space.xs,
+  },
+  meta: { ...type.caption, color: color.textMuted },
+  staged: { gap: space.sm, paddingTop: space.sm, paddingRight: space.sm },
+  stagedVideo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingTop: space.sm,
+  },
+  stagedTile: { width: STAGED, height: STAGED },
+  stagedRemove: { position: 'absolute', top: -space.sm, right: -space.sm },
+  photoFailed: { ...type.caption, color: color.danger },
+  mention: { color: color.primary, fontWeight: '600' },
+  announceHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  announceLabel: { ...type.caption, fontWeight: '600', color: color.primary },
+  // As tall as a finger needs; the pill inside stays small.
+  ackTarget: {
+    minHeight: touch.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: space.xs,
+  },
+  ack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    minHeight: 36,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: color.primary,
+    backgroundColor: color.surface,
+  },
+  task: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: space.sm,
+    maxWidth: '100%',
+    marginTop: space.xs,
+  },
+  taskMine: { alignSelf: 'flex-end' },
+  taskWords: { flexShrink: 1 },
+  taskTitle: { ...type.caption, fontWeight: '600', color: color.text },
+  taskNote: { ...type.caption, color: color.textMuted },
+  taskLate: { color: color.danger, fontWeight: '600' },
+  // Many people scroll; the days and the button under them always show.
+  taskForm: { marginHorizontal: -space.lg },
+  // At large font the days below take more rows: fewer people show at once.
+  taskAsk: { ...type.caption, fontWeight: '600', color: color.textMuted },
+  taskAskNext: { paddingTop: space.md, paddingBottom: space.sm },
+  ackPressed: { backgroundColor: color.infoBg },
+  ackText: { ...type.caption, fontWeight: '600', color: color.primary },
+  acked: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    alignSelf: 'flex-start',
+    marginTop: space.xs,
+  },
+  ackedText: { ...type.caption, color: color.textMuted },
+  // The writer's own count, the last row of the bubble: as tall as a finger needs.
+  readers: {
+    minHeight: touch.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: space.xs,
+    marginBottom: -space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
+  readersText: { ...type.caption, fontWeight: '600', color: color.primary, flex: 1 },
+  announcing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  announcingText: { ...type.bodySm, fontWeight: '600', color: color.primary, flex: 1 },
+  readersList: { paddingTop: space.sm },
+  readersHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  readersGroup: { gap: space.xs, paddingBottom: space.md },
+  readersTitle: { ...type.caption, fontWeight: '600', color: color.textMuted },
+  readersNone: { color: color.textMuted },
+  readersName: { ...type.body, color: color.text, paddingVertical: space.xs },
+  mentionMe: { backgroundColor: color.infoBg },
+  naming: {
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    borderRadius: radius.md,
+    backgroundColor: color.surface,
+    overflow: 'hidden',
+  },
+  namingRow: {
+    minHeight: touch.rowMin,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+  },
+  namingNext: { borderTopWidth: border.hairline, borderTopColor: color.border },
+  namingPressed: { backgroundColor: color.surfaceAlt },
+  namingName: { ...type.body, color: color.text, flex: 1 },
+  refusedBlock: { alignSelf: 'flex-end', alignItems: 'flex-end', marginTop: space.xs / 2 },
+  refusedTitle: { ...type.caption, fontWeight: '600', color: color.danger, textAlign: 'right' },
+  refused: { ...type.caption, color: color.danger, textAlign: 'right' },
+  refusedActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: space.xs,
+    // The buttons' own side room, taken back so their words end where the bubble does.
+    marginRight: -space.sm,
+  },
+  headerAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingRight: space.sm,
+  },
+  composer: { gap: space.sm },
+  target: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  targetBar: {
+    width: 3,
+    alignSelf: 'stretch',
+    borderRadius: radius.full,
+    backgroundColor: color.primary,
+  },
+  targetWords: { flex: 1 },
+  targetTitle: { ...type.caption, fontWeight: '600', color: color.primary },
+  targetText: { ...type.bodySm, color: color.textMuted },
+  actions: { marginHorizontal: -space.lg },
+  reactPick: { flexDirection: 'row', justifyContent: 'space-between', paddingBottom: space.sm },
+  reactOne: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: color.surfaceAlt,
+    borderWidth: 2,
+    borderColor: color.surfaceAlt,
+  },
+  reactEmoji: { ...type.title },
+  // Under the bubble, on its side and from its edge.
+  reactions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.xs,
+    alignItems: 'flex-start',
+    marginTop: space.xs,
+    alignSelf: 'flex-start',
+    // The whole row is one thing to press: as tall and wide as a finger needs.
+    minHeight: touch.min,
+    minWidth: touch.min,
+  },
+  reactionsMine: { alignSelf: 'flex-end' },
+  reaction: {
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs / 2,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  },
+  reactionOwn: { borderColor: color.primary, backgroundColor: color.infoBg },
+  reactionText: { ...type.bodySm, color: color.text },
+  // The person's own is also said by weight, not by colour alone.
+  reactionTextOwn: { fontWeight: '700', color: color.primary },
+  sheetNote: { ...type.body, color: color.textMuted },
+  versions: { gap: space.md },
+  version: { gap: space.xs / 2 },
+  versionText: { ...type.body, color: color.text },
+});

@@ -13,7 +13,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
+import { expectCleanLayout, settleAnimations } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { openPlace } from './sidebar.js';
@@ -35,7 +35,7 @@ test.afterEach(async () => {
 });
 
 async function check(name: string): Promise<void> {
-  await page.waitForTimeout(250);
+  await page.evaluate(settleAnimations, 2000);
   await shoot(page, { path: path.join(ARTIFACTS, `${name}.png`) });
   await expectCleanLayout(
     page,
@@ -96,7 +96,9 @@ for (const [width, height] of [
     await check(`pane-${size}`);
     await page.getByTestId('sales.desk.customers.pane.deposit.take').click();
     await page.getByTestId('sales.desk.deposit.pay.line0.methods.cash').click();
-    await page.getByTestId('sales.desk.deposit.pay.line0.amount').fill('200000');
+    // Nothing is due, so after Tunai the cursor waits in the amount, not in the money handed over.
+    await expect(page.getByTestId('sales.desk.deposit.pay.line0.amount')).toBeFocused();
+    await page.keyboard.type('200000');
     await check(`take-${size}`);
     await page.getByRole('button', { name: 'Simpan titipan Rp 200.000' }).click();
     await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);

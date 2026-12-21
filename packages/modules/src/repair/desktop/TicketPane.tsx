@@ -501,7 +501,8 @@ export function TicketPane({
             {more.length === 0 ? null : (
               <Menu
                 trigger={
-                  <IconButton
+                  <Button
+                    size="sm"
                     icon={Ellipsis}
                     label={tn('repair.action.more')}
                     disabled={runner.busy}
@@ -1409,17 +1410,16 @@ function Passcode({ value }: { readonly value: string }): React.JSX.Element {
       }
       testId="repair.desk.ticket.passcode"
       action={
-        <Tooltip label={tn(shown ? 'repair.passcode.hide' : 'repair.passcode.show')}>
-          <button
-            type="button"
-            aria-label={tn(shown ? 'repair.passcode.hide' : 'repair.passcode.show')}
-            aria-pressed={shown}
-            onClick={() => setShown((current) => !current)}
-            className="flex size-7 cursor-pointer items-center justify-center self-start rounded-xs text-text-muted hover:bg-surface-alt hover:text-text"
-          >
-            {shown ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
-          </button>
-        </Tooltip>
+        // Said in words: an eye alone does not say "show the code" to every reader.
+        <Button
+          variant="text"
+          size="sm"
+          icon={shown ? EyeOff : Eye}
+          label={tn(shown ? 'repair.passcode.hide' : 'repair.passcode.show')}
+          aria-pressed={shown}
+          onClick={() => setShown((current) => !current)}
+          className="self-start"
+        />
       }
     />
   );

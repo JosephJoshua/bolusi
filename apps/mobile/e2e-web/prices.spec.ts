@@ -291,13 +291,13 @@ test('the owner prices a repair the list did not have, from what it was charged'
 
 test('the owner sets the minimum margin on the price list', async ({ page }) => {
   await openPrices(page, 'owner');
-  await expect(page.getByTestId('repair.prices.margin')).toContainText('Margin minimum 30%');
+  await expect(page.getByTestId('repair.prices.margin')).toContainText('Batas persen untung 30%');
   await tap(page, 'repair.prices.margin');
   await expect(page.getByTestId('repair.prices.margin.percent.field')).toHaveValue('30');
   await shoot(page, 'margin');
   await page.getByTestId('repair.prices.margin.percent.field').fill('25');
   await tap(page, 'repair.prices.margin.primary');
-  await expect(page.getByTestId('repair.prices.margin')).toContainText('Margin minimum 25%');
+  await expect(page.getByTestId('repair.prices.margin')).toContainText('Batas persen untung 25%');
   await shoot(page, 'margin-set');
 });
 
@@ -327,4 +327,49 @@ test('the owner looks over the part each price watches and names the right one',
   // Back on the margin form, which keeps the minimum as it was.
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await expect(page.getByTestId('repair.prices.margin.percent.field')).toHaveValue('30');
+});
+
+test('the owner fills the list from a photo of the shop’s own price list', async ({ page }) => {
+  await openPrices(page, 'owner');
+  await shoot(page, 'read-entry');
+  await tap(page, 'repair.prices.read');
+  // The demo's camera hands a photo over at once; its lines are listed, what waits first.
+  const lines = page.locator('[data-testid^="repair.prices.read.line."][data-testid$=".phones"]');
+  await expect(lines).toHaveCount(6);
+  await expect(page.getByTestId('repair.prices.read.primary')).toContainText('Simpan 4 harga');
+  await expect(page.getByTestId('repair.prices.read.question')).toContainText(
+    '2 harga lain belum lengkap.',
+  );
+  await shoot(page, 'read-lines');
+  // A line read in doubt comes without its price and says what was read.
+  const first = page.locator('[data-testid^="repair.prices.read.line."]').first();
+  await expect(first).toContainText('Belum jelas: tipe HP, harga');
+  await first.locator('[data-testid$=".open"]').click();
+  await expect(page.getByTestId('repair.priceForm.readNote')).toContainText(
+    'Di kertas: LCD · ip 13 · ori · 1,2jt',
+  );
+  await expect(page.getByTestId('repair.priceForm.readNote')).toContainText(
+    'Kurang jelas di foto, terbaca 1.200.000',
+  );
+  await shoot(page, 'read-form');
+  await fill(page, 'repair.priceForm.models.search', 'iPhone 13');
+  await page.locator('[data-testid^="repair.priceForm.models.option."]').first().click();
+  await fill(page, 'repair.priceForm.amount', '1200000');
+  await tap(page, 'repair.priceForm.primary');
+  // Back on what was read, the completed line gone.
+  await expect(lines).toHaveCount(5);
+  await tap(page, 'repair.prices.read.primary');
+  await expect(toast(page)).toContainText('4 harga disimpan.');
+  // One line still waits: the list says so on the way back.
+  await expect(lines).toHaveCount(1);
+  // Nothing is left to save: the button opens the line that waits.
+  await expect(page.getByTestId('repair.prices.read.primary')).toContainText('Lengkapi harga');
+  await shoot(page, 'read-left');
+  await page.getByTestId('repair.prices.read.back').first().click();
+  await expect(page.getByTestId('repair.prices.readWaiting')).toContainText(
+    '1 harga dari foto belum disimpan.',
+  );
+  await fill(page, 'repair.prices.search', 'a55');
+  await expect(rowsOf(page).first()).toContainText('Galaxy A55');
+  await shoot(page, 'read-saved');
 });
