@@ -151,13 +151,13 @@ export function registerCore(config: CoreProcessConfig): CoreProcess {
   };
 }
 
-/** Quit only after the core has closed its database. */
-export function quitAfter(core: CoreProcess): void {
+/** Quit only once `stop` is done: what the app still has to put on disk comes first. */
+export function quitAfter(stop: () => Promise<void>): void {
   let closed = false;
   app.on('before-quit', (event) => {
     if (closed) return;
     event.preventDefault();
-    void core.stop().then(() => {
+    void stop().then(() => {
       closed = true;
       app.quit();
     });
