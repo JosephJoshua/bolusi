@@ -1389,6 +1389,12 @@ Agreed with the owner on 2026-12-16.
   a booking still open at store close is "Tidak datang" and can be booked again. No DP; a
   booking may raise a Permintaan for a missing part and shows when it arrived. Hours run
   08.00 to 21.00, up to 90 days ahead, and a day closes at 22.00 store time.
+- **"Link janji":** one page per store, shared as a link or a QR code by anyone who takes phones
+  in; an owner or Manajer turns it on, replaces it or turns it off. It shows the store's name,
+  address and number, never how busy an hour is, and offers the next 14 days. Requests come first
+  under "Perlu dijawab" and tell the staff by notification: "Setujui", "Usulkan jam lain" or
+  "Tolak", each opening WhatsApp with the answer written. After another time is proposed, staff
+  tap "Pelanggan setuju" once the customer agrees. One number has at most 3 requests waiting.
 
 ## Laporan and Pembukuan (2026-12-09)
 

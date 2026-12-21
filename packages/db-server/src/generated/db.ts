@@ -1548,10 +1548,21 @@ export interface RefusedOperations {
   userId: string;
 }
 
+export interface RepairBookingLinks {
+  code: string | null;
+  nonce: string | null;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface RepairBookings {
   arrivedAt: Int8 | null;
   cancelledAt: Int8 | null;
   cancelledBy: string | null;
+  confirmedAt: Int8 | null;
+  confirmedBy: string | null;
   customerName: string;
   customerPhone: string | null;
   deviceBrand: string;
@@ -1560,9 +1571,13 @@ export interface RepairBookings {
   madeAt: Int8;
   madeBy: string;
   problem: string;
+  proposedAt: Int8 | null;
+  proposedBy: string | null;
   remindedAt: Int8 | null;
   remindedBy: string | null;
   repairTypesJson: string;
+  requestedAt: Int8 | null;
+  requestedSlotAt: Int8 | null;
   slotAt: Int8;
   storeId: string;
   tenantId: string;
@@ -2375,6 +2390,7 @@ export interface DB {
   qrisCharges: QrisCharges;
   qrisConnections: QrisConnections;
   refusedOperations: RefusedOperations;
+  repairBookingLinks: RepairBookingLinks;
   repairBookings: RepairBookings;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;

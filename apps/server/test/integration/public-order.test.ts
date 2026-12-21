@@ -71,6 +71,7 @@ const directory: AuthDirectory = {
   findUnpaidQrisCharges: () => Promise.resolve([]),
   findEveningTenants: () => Promise.resolve([]),
   findStatusLink: () => Promise.resolve(undefined),
+  findBookingLink: () => Promise.resolve(undefined),
   async findOrderLink(code) {
     const { rows } = await sql<{
       tenantId: string;

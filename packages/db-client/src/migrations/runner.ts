@@ -107,6 +107,7 @@ import { salesOrderLinksMigration } from './111-sales-order-links.js';
 import { repairQueueMigration } from './112-repair-queue.js';
 import { moneyRecurringCostsMigration } from './113-money-recurring-costs.js';
 import { repairBookingsMigration } from './114-repair-bookings.js';
+import { repairBookingRequestsMigration } from './115-repair-booking-requests.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -218,6 +219,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   repairQueueMigration,
   moneyRecurringCostsMigration,
   repairBookingsMigration,
+  repairBookingRequestsMigration,
 ];
 
 export interface RunMigrationsOptions {

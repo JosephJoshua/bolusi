@@ -1926,6 +1926,34 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       () => '/v1/public/order/000000000000/quotes/00000000-0000-7000-8000-000000000000/agree',
     ),
   },
+  // ── store booking page ────────────────────────────────────────────────────────────────────────
+  'GET /v1/public/booking/:code': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: the code names one store, and only its name, address and phone come back (apps/server public-booking.test.ts)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason: 'bearer-exempt by design: customers have no account, and the store shares the page',
+    },
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/public/booking/000000000000'),
+  },
+  'POST /v1/public/booking/:code/requests': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: a request is recorded only in the store the code names, and nothing already recorded comes back (apps/server public-booking.test.ts)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: anyone with the page may ask, and the store answers each request',
+    },
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/public/booking/000000000000/requests'),
+  },
   'GET /v1/public/health': {
     crossTenant: {
       kind: 'absent',

@@ -72,6 +72,7 @@ import {
 import {
   BookingsPage,
   CUSTOMER_RECORD_KIND,
+  bookingsCount,
   useBookingsToday,
   customerCardHit,
   customerSearchSources,
@@ -589,8 +590,8 @@ function CounterPages({
     else setIntakeAsked(draft);
   };
   const fromBooking = intakeAsked !== null && intakeAsked.bookingId !== null;
-  // Customers who booked for today and are still to come.
-  const bookingsToday = useBookingsToday(Date.now);
+  // Customers who asked for a booking, and those who booked for today and are still to come.
+  const bookingsWaiting = bookingsCount(useBookingsToday(Date.now));
   // The queue and search the person was on are still there when they come back from an intake.
   const [filters, setFilters] = useTableView<BoardFilters>(
     'repair.board',
@@ -1319,14 +1320,9 @@ function CounterPages({
                         icon: CalendarClock,
                         active: page.kind === 'bookings',
                         onSelect: () => go({ kind: 'bookings' }),
-                        ...(bookingsToday.count === 0
+                        ...(bookingsWaiting === null
                           ? {}
-                          : {
-                              count: bookingsToday.count,
-                              countLabel: tn('repair.booking.today', {
-                                count: bookingsToday.count,
-                              }),
-                            }),
+                          : { count: bookingsWaiting.count, countLabel: bookingsWaiting.label }),
                       },
                       {
                         key: 'prices',

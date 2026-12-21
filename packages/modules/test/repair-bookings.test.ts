@@ -4,19 +4,24 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
-import { storeDayBounds } from '@bolusi/schemas';
+import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import {
   bookingAllows,
   bookingHours,
   bookingStatus,
+  bookingStepRefusal,
   closingOf,
   isBookingHour,
+  pageHours,
   slotRefusal,
 } from '../src/repair/booking-machine.js';
 import type { BookingRow } from '../src/repair/bookings.queries.js';
 
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+/** A booking nobody did anything about since the counter made it. */
+const NOTHING = { cancelledAt: null, arrivedAt: null, requestedAt: null, confirmedAt: null };
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -90,15 +95,15 @@ describe('when a booking can be', () => {
 
   test('a customer not in by closing did not come; one who came came, cancelled or not', () => {
     const at = today + 10 * HOUR;
-    const facts = { at, cancelledAt: null, arrivedAt: null };
+    const facts = { at, ...NOTHING };
     expect(bookingStatus(facts, now)).toBe('booked');
     expect(bookingStatus(facts, closingOf(at) - 1)).toBe('booked');
     expect(bookingStatus(facts, closingOf(at))).toBe('missed');
     expect(bookingStatus({ ...facts, cancelledAt: now }, now)).toBe('cancelled');
     expect(bookingStatus({ ...facts, cancelledAt: now, arrivedAt: now }, now)).toBe('arrived');
-    expect(bookingAllows('arrive', { cancelledAt: now, arrivedAt: null })).toBe(true);
-    expect(bookingAllows('change', { cancelledAt: now, arrivedAt: null })).toBe(false);
-    expect(bookingAllows('arrive', { cancelledAt: null, arrivedAt: now })).toBe(false);
+    expect(bookingAllows('arrive', { ...NOTHING, cancelledAt: now })).toBe(true);
+    expect(bookingAllows('change', { ...NOTHING, cancelledAt: now })).toBe(false);
+    expect(bookingAllows('arrive', { ...NOTHING, arrivedAt: now })).toBe(false);
   });
 });
 
@@ -201,5 +206,144 @@ describe('the customer comes', () => {
       second,
       promised,
     ]);
+  });
+});
+
+describe('what a customer asked for on the store page', () => {
+  const now = Date.UTC(2026, 11, 14, 5, 20);
+  const today = storeDayBounds(now).start;
+
+  test('waits for an answer, however long ago its hour was, until the store agrees', () => {
+    const asked = { ...NOTHING, at: today + 10 * HOUR, requestedAt: now - DAY };
+    expect(bookingStatus(asked, now)).toBe('requested');
+    expect(bookingStatus(asked, now + 30 * DAY)).toBe('requested');
+    expect(bookingStatus({ ...asked, confirmedAt: now }, now)).toBe('booked');
+    expect(bookingStepRefusal('change', asked)).toBe('bookingUnanswered');
+    expect(bookingStepRefusal('remind', asked)).toBe('bookingUnanswered');
+    for (const step of ['confirm', 'propose', 'cancel', 'arrive'] as const) {
+      expect(bookingStepRefusal(step, asked)).toBeNull();
+    }
+    // Agreed to, or made at the counter: nothing is left to answer.
+    expect(bookingStepRefusal('confirm', { ...asked, confirmedAt: now })).toBe('bookingAgreed');
+    expect(bookingStepRefusal('propose', NOTHING)).toBe('bookingAgreed');
+    expect(bookingStepRefusal('confirm', { ...asked, cancelledAt: now })).toBe('bookingCancelled');
+  });
+
+  test('the page offers only hours still to begin, in its first 14 days', () => {
+    expect(pageHours(now, now)[0]).toBe(today + 15 * HOUR);
+    expect(pageHours(today + 13 * DAY, now)).toHaveLength(14);
+    expect(pageHours(today + 14 * DAY, now)).toEqual([]);
+    expect(pageHours(today - DAY, now)).toEqual([]);
+  });
+
+  async function made(h: RepairHarness, at: number): Promise<SignedOperation> {
+    const id = await book(h, at);
+    return (await h.ownOps()).find((op) => op.entityId === id)!;
+  }
+
+  /** The op the server writes for the customer, folded here as a pull would. */
+  async function ask(h: RepairHarness, at: number): Promise<string> {
+    const op = await made(h, at);
+    const asked = {
+      ...op,
+      id: '0191e000-0000-7000-8000-0000000000e1',
+      type: 'repair.booking_requested',
+      entityId: '0191e000-0000-7000-8000-0000000000e2',
+    } as SignedOperation;
+    await h.run('setBookingLink', { on: true }, h.ownerId);
+    await expectRefused(h.checkRule(asked), 'written only by the server');
+    await h.checkRule(asked, undefined, { bySystem: true });
+    await h.engine.applyPulledOp(asked);
+    return asked.entityId;
+  }
+
+  test('only the server records one, and only while the page is on', async () => {
+    const h = await harness(21);
+    const op = await made(h, tenOn(h, 1));
+    const asked = {
+      ...op,
+      type: 'repair.booking_requested',
+      entityId: '0191e000-0000-7000-8000-0000000000e2',
+    } as SignedOperation;
+    const judge = () => h.checkRule(asked, undefined, { bySystem: true });
+    await expectRefused(judge(), 'no booking page on');
+    await h.run('setBookingLink', { on: true }, h.ownerId);
+    await judge();
+    await h.run('setBookingLink', { on: false }, h.ownerId);
+    await expectRefused(judge(), 'no booking page on');
+  });
+
+  test('is agreed to, and is a booking like any other from then on', async () => {
+    const h = await harness(22);
+    const id = await ask(h, tenOn(h, 1));
+    await expectRefused(
+      h.run('changeBooking', { bookingId: id, ...details(tenOn(h, 2)) }, h.cashierId),
+      'bookingUnanswered',
+    );
+    await h.run('confirmBooking', { bookingId: id, at: tenOn(h, 1) }, h.cashierId);
+    const row = await booking(h, id);
+    expect(bookingStatus(row, h.now())).toBe('booked');
+    expect(row).toMatchObject({ customerName: 'Yohana Wenda', at: tenOn(h, 1) });
+    await expectRefused(
+      h.run('confirmBooking', { bookingId: id, at: tenOn(h, 1) }, h.cashierId),
+      'bookingAgreed',
+    );
+    await h.run('changeBooking', { bookingId: id, ...details(tenOn(h, 2)) }, h.cashierId);
+    expect((await booking(h, id)).at).toBe(tenOn(h, 2));
+  });
+
+  test('another time is proposed, still ahead, and agreed to once the customer says yes', async () => {
+    const h = await harness(23);
+    const id = await ask(h, tenOn(h, 1));
+    await expectRefused(
+      h.run('proposeBookingTime', { bookingId: id, at: tenOn(h, -1) }, h.cashierId),
+      'bookingPast',
+    );
+    await h.run('proposeBookingTime', { bookingId: id, at: tenOn(h, 3) }, h.cashierId);
+    const proposed = await booking(h, id);
+    expect(proposed.at).toBe(tenOn(h, 3));
+    expect(proposed.proposedAt).not.toBeNull();
+    expect(bookingStatus(proposed, h.now())).toBe('requested');
+    await h.run('confirmBooking', { bookingId: id, at: tenOn(h, 3) }, h.cashierId);
+    expect(bookingStatus(await booking(h, id), h.now())).toBe('booked');
+  });
+
+  test('stays in the list after its day until answered; declined, it leaves', async () => {
+    const h = await harness(24);
+    const id = await ask(h, tenOn(h, 1));
+    const listed = async () =>
+      (await h.query('listBookings', { from: tenOn(h, 30) }, h.cashierId)).rows.map(
+        (row: BookingRow) => row.id,
+      );
+    expect(await listed()).toEqual([id]);
+    await h.run('cancelBooking', { bookingId: id }, h.cashierId);
+    expect(await listed()).toEqual([]);
+  });
+
+  test('the page is run by who runs the reminders, with a code of its own store only', async () => {
+    const h = await harness(25);
+    const link = async () => (await h.query('bookingLink', {}, h.cashierId)).rows[0]?.code ?? null;
+    await expect(h.run('setBookingLink', { on: true }, h.cashierId)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+    await h.run('setBookingLink', { on: true }, h.ownerId);
+    const first = await link();
+    expect(first).toMatch(/^[0-9A-Z]{12}$/);
+    await h.run('setBookingLink', { on: true }, h.ownerId);
+    expect(await link()).not.toBe(first);
+    const op = (await h.ownOps())
+      .filter((o) => o.type === 'repair.booking_link_set')
+      .sort((x, y) => x.seq - y.seq)
+      .at(-1)!;
+    await h.checkRule(op);
+    await expectRefused(
+      h.checkRule({
+        ...op,
+        payload: { ...(op.payload as object), code: 'AAAAAAAAAAAA' },
+      } as SignedOperation),
+      'not the code of this nonce here',
+    );
+    await h.run('setBookingLink', { on: false }, h.ownerId);
+    expect(await link()).toBeNull();
   });
 });

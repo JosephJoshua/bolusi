@@ -106,6 +106,20 @@ export function orderLinkQuery(code: string) {
   `;
 }
 
+/** Raw booking-link row: the store whose booking page a code opens. */
+export interface BookingLinkRow {
+  readonly tenantId: string;
+  readonly storeId: string;
+}
+
+/** Resolve a booking page's code to its store. Cross-tenant, definer-gated. */
+export function bookingLinkQuery(code: string) {
+  return sql<BookingLinkRow>`
+    SELECT tenant_id AS "tenantId", store_id AS "storeId"
+      FROM public_find_booking_link(${code})
+  `;
+}
+
 /** Raw unpaid-QR row: a QRIS charge the server should still check with Xendit. */
 export interface UnpaidQrisChargeRow {
   readonly tenantId: string;

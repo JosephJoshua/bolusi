@@ -9,7 +9,7 @@ export {
   type RepairBoardPageProps,
 } from './Board.js';
 export { BookingsPage, type BookingsPageProps } from './BookingsPage.js';
-export { useBookingsToday } from '../bookings-view.js';
+export { bookingsCount, useBookingsToday } from '../bookings-view.js';
 export { PhoneCheckPage, type PhoneCheckPageProps } from './PhoneCheck.js';
 export { AttentionPage, type AttentionPageProps } from './Attention.js';
 export type { HeldWorkPort } from '../held-work.js';

@@ -1,5 +1,6 @@
-// The WhatsApp messages about a booking ("Janji servis"): the reminder before the day, and the ask to
-// come another time after a customer did not come. The app writes the message and opens WhatsApp; the
+// The WhatsApp messages about a booking ("Janji servis"): the answer to a customer who asked for one
+// on the store's page, the reminder before the day, and the ask to come another time after a customer
+// did not come. The app writes the message and opens WhatsApp; the
 // counter checks it and presses send. Platform-free.
 import { formatTime, t } from '@bolusi/i18n';
 import { storeClock } from '@bolusi/schemas';
@@ -24,31 +25,96 @@ export function bookingDevice(booking: Pick<BookingRow, 'deviceBrand' | 'deviceM
     .join(' ');
 }
 
+/**
+ * What a customer typed, safe in a message the store sends: WhatsApp would make a link of
+ * "toko.example/x", and anyone may write to anyone's number on the store's page.
+ */
+function plain(text: string): string {
+  return text
+    .replace(/:\/\//g, ' ')
+    .replace(/\.(?=\p{L})/gu, '. ')
+    .trim();
+}
+
+/** The words every message about a booking takes. */
+function words(booking: BookingRow, storeName: string | null) {
+  return {
+    // "Yohana", not "Yohana Wenda": the first name is how the counter greets them.
+    name: plain(booking.customerName).split(/\s+/)[0] ?? '',
+    device: plain(bookingDevice(booking)),
+    store: storeName ?? '',
+    ...when(booking.at),
+  };
+}
+
+function when(at: number): { readonly day: string; readonly time: string } {
+  return { day: `${weekdayName(at)}, ${paperDate(at)}`, time: formatTime(at) };
+}
+
 /** The message, in the app's language like the slips; `storeName` null leaves it out. */
 export function bookingMessage(booking: BookingRow, storeName: string | null, now: number): string {
   const missed = bookingStatus(booking, now) === 'missed';
-  const values = {
-    // "Yohana", not "Yohana Wenda": the first name is how the counter greets them.
-    name: booking.customerName.trim().split(/\s+/)[0] ?? '',
-    device: bookingDevice(booking),
-    store: storeName ?? '',
-    day: `${weekdayName(booking.at)}, ${paperDate(booking.at)}`,
-    time: formatTime(booking.at),
-  };
-  const opening = missed
-    ? tn(
-        storeName === null ? 'repair.booking.message.missed' : 'repair.booking.message.missedAt',
-        values,
-      )
-    : tn(
-        storeName === null ? 'repair.booking.message.remind' : 'repair.booking.message.remindAt',
-        values,
-      );
+  const kind = missed ? 'missed' : 'remind';
   return [
-    opening,
+    tn(
+      `repair.booking.message.${storeName === null ? kind : (`${kind}At` as const)}`,
+      words(booking, storeName),
+    ),
     tn(missed ? 'repair.booking.message.rebookAsk' : 'repair.booking.message.changeAsk'),
     tn('repair.message.thanks'),
   ].join('\n');
+}
+
+/** What the store answers a customer who asked for a booking on its page. */
+export type BookingAnswer =
+  { readonly kind: 'agreed' | 'declined' } | { readonly kind: 'proposed'; readonly at: number };
+
+/** The last answer given to a customer's request, to send again if they never got it. */
+export function lastAnswer(booking: BookingRow): BookingAnswer | null {
+  if (booking.requestedAt === null || booking.arrivedAt !== null) return null;
+  if (booking.confirmedAt !== null) {
+    return booking.cancelledAt === null && booking.remindedAt === null ? { kind: 'agreed' } : null;
+  }
+  if (booking.cancelledAt !== null) return { kind: 'declined' };
+  return booking.proposedAt === null ? null : { kind: 'proposed', at: booking.at };
+}
+
+/** The answer's message. The hour turned down is the one they asked for, whatever came since. */
+export function bookingAnswerMessage(
+  booking: BookingRow,
+  answer: BookingAnswer,
+  storeName: string | null,
+): string {
+  const values = {
+    ...words(booking, storeName),
+    ...when(answer.kind === 'agreed' ? booking.at : (booking.requestedSlotAt ?? booking.at)),
+  };
+  return [
+    tn(storeName === null ? 'repair.booking.message.hello' : 'repair.booking.message.helloFrom', {
+      ...values,
+    }),
+    tn(`repair.booking.message.${answer.kind}`, values),
+    ...(answer.kind === 'proposed'
+      ? [
+          tn('repair.booking.message.proposedAsk', when(answer.at)),
+          tn('repair.booking.message.replyAsk'),
+        ]
+      : answer.kind === 'agreed'
+        ? [tn('repair.booking.message.changeAsk')]
+        : []),
+    tn('repair.message.thanks'),
+  ].join('\n');
+}
+
+/** `bookingAnswerMessage` as a WhatsApp link; null when the number cannot take one. */
+export function bookingAnswerUrl(
+  booking: BookingRow,
+  answer: BookingAnswer,
+  storeName: string | null,
+  link: (number: string, text: string) => string = whatsAppUrl,
+): string | null {
+  const number = whatsAppNumber(booking.customerPhone);
+  return number === null ? null : link(number, bookingAnswerMessage(booking, answer, storeName));
 }
 
 /** The WhatsApp link with the message written, or null when the number cannot take one. */

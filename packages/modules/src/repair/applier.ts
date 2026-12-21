@@ -41,6 +41,7 @@ import {
   REPAIR_STORE_LATE_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_BOOKING_ENTITY,
+  REPAIR_BOOKING_LINK_ENTITY,
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
@@ -331,10 +332,31 @@ export const repairBookingsTable: ProjectionTableManifest = {
     cancelled_at: 'integer',
     ticket_id: 'text',
     arrived_at: 'integer',
+    requested_at: 'integer',
+    requested_slot_at: 'integer',
+    proposed_by: 'text',
+    proposed_at: 'integer',
+    confirmed_by: 'text',
+    confirmed_at: 'integer',
   },
   primaryKey: ['id'],
   entityType: REPAIR_BOOKING_ENTITY,
   entityIdColumn: 'id',
+  projectionVersion: 2,
+};
+
+export const repairBookingLinksTable: ProjectionTableManifest = {
+  columns: {
+    store_id: 'text',
+    tenant_id: 'text',
+    code: 'text',
+    nonce: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['store_id'],
+  entityType: REPAIR_BOOKING_LINK_ENTITY,
+  entityIdColumn: 'store_id',
   projectionVersion: 1,
 };
 
@@ -2115,20 +2137,21 @@ function bookingColumns(details: BookingDetails) {
 async function foldedBooking(db: Db, op: ProjectionOperation) {
   return db
     .selectFrom('repairBookings')
-    .select(['slotAt'])
+    .select(['slotAt', 'customerName', 'confirmedAt'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', storeIdOf(op))
     .executeTakeFirst();
 }
 
-/** The hour of a booking nobody has told the details of yet: its change came first (`onBooking`). */
+/** The hour of a booking nobody has told the time of yet: a later step came first (`onBooking`). */
 const NO_SLOT = 0;
 
 async function insertBooking(
   db: Db,
   op: ProjectionOperation,
   details: ReturnType<typeof bookingColumns>,
+  more: Partial<RepairDatabase['repairBookings']> = {},
 ): Promise<void> {
   await db
     .insertInto('repairBookings')
@@ -2145,6 +2168,13 @@ async function insertBooking(
       cancelledAt: null,
       ticketId: null,
       arrivedAt: null,
+      requestedAt: null,
+      requestedSlotAt: null,
+      proposedBy: null,
+      proposedAt: null,
+      confirmedBy: null,
+      confirmedAt: null,
+      ...more,
     })
     .execute();
 }
@@ -2175,15 +2205,64 @@ async function onBooking(
     .execute();
 }
 
-export const bookingMadeApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
-  const details = bookingColumns(payloadOf<BookingDetails>(op));
+/** The first telling of a booking, under any later step already folded: that one's say stands. */
+async function tellBooking(
+  db: Db,
+  op: ProjectionOperation,
+  more: Partial<RepairDatabase['repairBookings']> = {},
+): Promise<void> {
+  const { slotAt, ...who } = bookingColumns(payloadOf<BookingDetails>(op));
   const folded = await foldedBooking(db, op);
-  if (folded === undefined) return insertBooking(db, op, details);
+  if (folded === undefined) return insertBooking(db, op, { slotAt, ...who }, more);
   await onBooking(db, op, {
-    ...(Number(folded.slotAt) === NO_SLOT ? details : {}),
+    ...(folded.customerName === '' ? who : {}),
+    ...(Number(folded.slotAt) === NO_SLOT ? { slotAt } : {}),
     madeBy: op.userId,
     madeAt: op.timestamp,
+    ...more,
   });
+}
+
+export const bookingMadeApplier: ProjectionApplier<RepairDatabase> = (db, op) =>
+  tellBooking(db, op);
+
+export const bookingRequestedApplier: ProjectionApplier<RepairDatabase> = (db, op) =>
+  tellBooking(db, op, {
+    requestedAt: op.timestamp,
+    requestedSlotAt: payloadOf<BookingDetails>(op).at,
+  });
+
+/** Once a colleague agreed to a time with the customer, asking about another does not move it. */
+export const bookingProposedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const agreed = ((await foldedBooking(db, op))?.confirmedAt ?? null) !== null;
+  await onBooking(db, op, {
+    ...(agreed ? {} : { slotAt: payloadOf<{ at: number }>(op).at }),
+    proposedBy: op.userId,
+    proposedAt: op.timestamp,
+  });
+};
+
+export const bookingConfirmedApplier: ProjectionApplier<RepairDatabase> = (db, op) =>
+  onBooking(db, op, {
+    slotAt: payloadOf<{ at: number }>(op).at,
+    confirmedBy: op.userId,
+    confirmedAt: op.timestamp,
+  });
+
+/** The store's booking page made, given a new address, or turned off. */
+export const bookingLinkSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const storeId = storeIdOf(op);
+  if (op.entityId !== storeId) return;
+  const values = {
+    ...payloadOf<{ nonce: string | null; code: string | null }>(op),
+    setBy: op.userId,
+    setAt: op.timestamp,
+  };
+  await db
+    .insertInto('repairBookingLinks')
+    .values({ storeId, tenantId: op.tenantId, ...values })
+    .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
+    .execute();
 };
 
 /** New details; a new time has not been reminded of yet. */

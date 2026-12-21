@@ -372,6 +372,25 @@ export interface RepairBookingsTable {
   /** The servisan it became when the customer came. */
   ticketId: string | null;
   arrivedAt: number | null;
+  /** When the customer asked for it on the store's page; null for one the counter made. */
+  requestedAt: number | null;
+  /** The hour they asked for, whatever was proposed since. */
+  requestedSlotAt: number | null;
+  /** The store's latest ask to come at another time, which `slotAt` then holds. */
+  proposedBy: string | null;
+  proposedAt: number | null;
+  confirmedBy: string | null;
+  confirmedAt: number | null;
+}
+
+/** The web page where a store's customers ask for a booking; no code while it is off. */
+export interface RepairBookingLinksTable {
+  storeId: string;
+  tenantId: string;
+  code: string | null;
+  nonce: string | null;
+  setBy: string;
+  setAt: number;
 }
 
 export interface RepairDatabase {
@@ -398,4 +417,5 @@ export interface RepairDatabase {
   repairStoreSkills: RepairStoreSkillsTable;
   repairTicketWaiting: RepairTicketWaitingTable;
   repairBookings: RepairBookingsTable;
+  repairBookingLinks: RepairBookingLinksTable;
 }

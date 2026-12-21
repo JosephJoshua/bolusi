@@ -1,14 +1,19 @@
-// The counter's bookings ("Janji servis"): make one, change it, cancel it, and remember that the
-// customer was reminded. The customer coming is recorded by the intake itself (commands.ts
+// The counter's bookings ("Janji servis"): make one, change it, cancel it, answer one a customer
+// asked for on the store's page, and remember that the customer was reminded. The customer coming is recorded by the intake itself (commands.ts
 // `openTicket`). Whether each may be recorded is its rule's (rules.ts, booking-machine.ts).
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { getBookingQuery, type BookingRow } from './bookings.queries.js';
-import { REPAIR_BOOKING_ENTITY, REPAIR_OP } from './constants.js';
+import { BOOKING_NONCE_BYTES, bookingCodeFor, bookingNonceFrom } from './booking-link.js';
+import { REPAIR_BOOKING_ENTITY, REPAIR_BOOKING_LINK_ENTITY, REPAIR_OP } from './constants.js';
 import { zPhone } from './phone-input.js';
-import { bookingDetailsPayload, type BookingDetailsPayload } from './operations.js';
+import {
+  bookingDetailsPayload,
+  bookingTimePayload,
+  type BookingDetailsPayload,
+} from './operations.js';
 
 type Result = Promise<CommandHandlerResult<{ bookingId: string }>>;
 
@@ -92,4 +97,54 @@ export async function recordBookingReminderHandler(
   ctx: CommandContext,
 ): Result {
   return { ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingReminded)], result: { bookingId } };
+}
+
+export const answerBookingInput = bookingTimePayload.extend({ bookingId: z.string().min(1) });
+export type AnswerBookingInput = z.input<typeof answerBookingInput>;
+
+/** "Setujui": the customer comes at `at`, the time they asked for or one agreed with them since. */
+export async function confirmBookingHandler(
+  { bookingId, at }: z.output<typeof answerBookingInput>,
+  ctx: CommandContext,
+): Result {
+  return {
+    ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingConfirmed, { at })],
+    result: { bookingId },
+  };
+}
+
+/** "Usulkan jam lain": the customer is asked on WhatsApp whether `at` suits them. */
+export async function proposeBookingTimeHandler(
+  { bookingId, at }: z.output<typeof answerBookingInput>,
+  ctx: CommandContext,
+): Result {
+  return {
+    ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingProposed, { at })],
+    result: { bookingId },
+  };
+}
+
+export const setBookingLinkInput = z.object({ on: z.boolean() }).strict();
+export type SetBookingLinkInput = z.input<typeof setBookingLinkInput>;
+
+/** The store's booking page: a new address, which ends any before it (`on`), or turned off. */
+export async function setBookingLinkHandler(
+  { on }: z.output<typeof setBookingLinkInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ code: string | null }>> {
+  const storeId = ctx.storeId ?? '';
+  const nonce = on ? bookingNonceFrom(ctx.randomBytes(BOOKING_NONCE_BYTES)) : null;
+  const code =
+    nonce === null ? null : bookingCodeFor({ tenantId: ctx.tenantId, storeId }, nonce, ctx.sha256);
+  return {
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.bookingLinkSet,
+        entityType: REPAIR_BOOKING_LINK_ENTITY,
+        entityId: storeId,
+        payload: { nonce, code },
+      }),
+    ],
+    result: { code },
+  };
 }

@@ -16,6 +16,7 @@ import {
   repairStoreSkillsTable,
   repairTicketWaitingTable,
   repairBookingsTable,
+  repairBookingLinksTable,
   repairStoreUncollectedTable,
   repairPhoneCheckItemsTable,
   repairPhoneChecksTable,
@@ -104,14 +105,19 @@ import {
 } from './commands.js';
 import {
   bookingStepInput,
+  answerBookingInput,
   cancelBookingHandler,
+  confirmBookingHandler,
+  proposeBookingTimeHandler,
+  setBookingLinkHandler,
+  setBookingLinkInput,
   changeBookingHandler,
   changeBookingInput,
   makeBookingHandler,
   makeBookingInput,
   recordBookingReminderHandler,
 } from './bookings.commands.js';
-import { getBookingQuery, listBookingsQuery } from './bookings.queries.js';
+import { bookingLinkQuery, getBookingQuery, listBookingsQuery } from './bookings.queries.js';
 import { REPAIR_MODULE_ID, REPAIR_PERMISSION, REPAIR_TABLE } from './constants.js';
 import { findDeviceModelQuery, searchDeviceModelsQuery } from './device-models.js';
 import {
@@ -196,6 +202,7 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.storeSkills]: repairStoreSkillsTable,
       [REPAIR_TABLE.waiting]: repairTicketWaitingTable,
       [REPAIR_TABLE.bookings]: repairBookingsTable,
+      [REPAIR_TABLE.bookingLinks]: repairBookingLinksTable,
     },
   },
 
@@ -573,6 +580,21 @@ export const repairModuleManifest = {
       input: bookingStepInput,
       handler: recordBookingReminderHandler,
     },
+    confirmBooking: {
+      permission: REPAIR_PERMISSION.intake,
+      input: answerBookingInput,
+      handler: confirmBookingHandler,
+    },
+    proposeBookingTime: {
+      permission: REPAIR_PERMISSION.intake,
+      input: answerBookingInput,
+      handler: proposeBookingTimeHandler,
+    },
+    setBookingLink: {
+      permission: REPAIR_PERMISSION.setUncollectedDays,
+      input: setBookingLinkInput,
+      handler: setBookingLinkHandler,
+    },
   },
 
   queries: {
@@ -608,6 +630,7 @@ export const repairModuleManifest = {
     technicianSkills: technicianSkillsQuery,
     listBookings: listBookingsQuery,
     getBooking: getBookingQuery,
+    bookingLink: bookingLinkQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;
 

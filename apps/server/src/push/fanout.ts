@@ -32,9 +32,10 @@ import {
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { approvalKinds } from '@bolusi/modules';
 import { APPROVAL_ENTITY, APPROVAL_OP, decisionNeeds } from '@bolusi/modules/approvals';
-import { ticketsAwaitingParts } from '@bolusi/modules/repair';
+import { REPAIR_PERMISSION, ticketsAwaitingParts } from '@bolusi/modules/repair';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
+import type { Locale } from '@bolusi/i18n';
 import type { Kysely } from 'kysely';
 
 import type { AuthDirectory } from '../auth/directory.js';
@@ -54,6 +55,7 @@ import {
   composeConflict,
   composeDevice,
   composeDeviceRequest,
+  composeBooking,
   composeOrder,
   composePart,
   composePrice,
@@ -62,6 +64,7 @@ import {
   composeSync,
   resolveLocale,
   type ComposedPush,
+  type PushCategory,
   type OutgoingPush,
 } from './payload.js';
 import type { PushPort } from './port.js';
@@ -745,12 +748,45 @@ export async function sendPriceAnswered(
   }
 }
 
+/** Tell everyone who may do `permissionId` in a store, on the devices they use there. */
+async function tellHolders(
+  deps: PushDeliveryDeps,
+  params: {
+    readonly tenantId: string;
+    readonly storeId: string;
+    readonly permissionId: string;
+    readonly category: PushCategory;
+  },
+  compose: (locale: Locale) => ComposedPush,
+): Promise<void> {
+  const { tenantId, storeId, permissionId, category } = params;
+  try {
+    const messages = await deps.forTenant(tenantId, async (db) => {
+      const holders: Recipient[] = [];
+      for (const person of await currentPeople(db, deps.now(), storeId)) {
+        const { userId } = person;
+        if (await hasPermission(db, { userId, tenantId, storeId, permissionId })) {
+          holders.push(person);
+        }
+      }
+      return outgoing(holders, (r) => compose(resolveLocale(localeRow(r))));
+    });
+    await dispatch(deps, tenantId, category, messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category,
+      tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 /**
  * `order` (Joseph 2026-12-16): a reseller ordered from their link, or agreed to the store's
- * penawaran. Told to whoever sells in that store, on the devices of the store they are the current
- * person of.
+ * penawaran. Told to whoever sells in that store.
  */
-export async function sendLinkOrder(
+export function sendLinkOrder(
   deps: PushDeliveryDeps,
   params: {
     tenantId: string;
@@ -759,73 +795,44 @@ export async function sendLinkOrder(
     kind: 'ordered' | 'agreed';
   },
 ): Promise<void> {
-  try {
-    const messages = await deps.forTenant(params.tenantId, async (db) => {
-      const sellers: Recipient[] = [];
-      for (const person of await currentPeople(db, deps.now(), params.storeId)) {
-        if (
-          await hasPermission(db, {
-            userId: person.userId,
-            tenantId: params.tenantId,
-            storeId: params.storeId,
-            permissionId: SALES_PERMISSION.sell,
-          })
-        ) {
-          sellers.push(person);
-        }
-      }
-      return outgoing(sellers, (r) =>
-        composeOrder(params.quoteId, params.kind, resolveLocale(localeRow(r))),
-      );
-    });
-    await dispatch(deps, params.tenantId, 'order', messages);
-  } catch (err) {
-    deps.logger?.({
-      kind: 'dispatch_failed',
-      category: 'order',
-      tenantId: params.tenantId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+  const { tenantId, storeId, quoteId, kind } = params;
+  return tellHolders(
+    deps,
+    { tenantId, storeId, permissionId: SALES_PERMISSION.sell, category: 'order' },
+    (locale) => composeOrder(quoteId, kind, locale),
+  );
+}
+
+/**
+ * `booking`: a customer asked for a booking on the store's page. Told to whoever takes phones in
+ * there, who answers it in Janji servis.
+ */
+export function sendBookingRequested(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; storeId: string; bookingId: string },
+): Promise<void> {
+  const { tenantId, storeId, bookingId } = params;
+  return tellHolders(
+    deps,
+    { tenantId, storeId, permissionId: REPAIR_PERMISSION.intake, category: 'booking' },
+    (locale) => composeBooking(bookingId, locale),
+  );
 }
 
 /**
  * `reorder` (smart reordering): parts of a store will run out before a new order could arrive. Told
- * to whoever buys for that store (Belanja sparepart), on the devices they use there.
+ * to whoever buys for that store (Belanja sparepart).
  */
-export async function sendReorderNeeded(
+export function sendReorderNeeded(
   deps: PushDeliveryDeps,
   params: { tenantId: string; storeId: string },
 ): Promise<void> {
-  try {
-    const messages = await deps.forTenant(params.tenantId, async (db) => {
-      const out: OutgoingPush[] = [];
-      for (const person of await currentPeople(db, deps.now(), params.storeId)) {
-        const buys = await hasPermission(db, {
-          userId: person.userId,
-          tenantId: params.tenantId,
-          storeId: params.storeId,
-          permissionId: PURCHASING_PERMISSION.buy,
-        });
-        if (buys) {
-          out.push(
-            ...outgoing([person], (r) =>
-              composeReorder(params.storeId, resolveLocale(localeRow(r))),
-            ),
-          );
-        }
-      }
-      return out;
-    });
-    await dispatch(deps, params.tenantId, 'reorder', messages);
-  } catch (err) {
-    deps.logger?.({
-      kind: 'dispatch_failed',
-      category: 'reorder',
-      tenantId: params.tenantId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+  const { tenantId, storeId } = params;
+  return tellHolders(
+    deps,
+    { tenantId, storeId, permissionId: PURCHASING_PERMISSION.buy, category: 'reorder' },
+    (locale) => composeReorder(storeId, locale),
+  );
 }
 
 /**

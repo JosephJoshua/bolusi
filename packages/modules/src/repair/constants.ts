@@ -34,6 +34,8 @@ export const REPAIR_STORE_LATE_ENTITY = 'repair_store_late' as const;
 export const REPAIR_STORE_SKILLS_ENTITY = 'repair_store_skills' as const;
 /** A customer coming with a phone at an agreed date and hour (`Janji servis`). */
 export const REPAIR_BOOKING_ENTITY = 'repair_booking' as const;
+/** The web page where one store's customers ask for a booking: one entity per store, keyed by the store id. */
+export const REPAIR_BOOKING_LINK_ENTITY = 'repair_booking_link' as const;
 
 export const REPAIR_TABLE = {
   customers: 'repair_customers',
@@ -58,6 +60,7 @@ export const REPAIR_TABLE = {
   storeSkills: 'repair_store_skills',
   waiting: 'repair_ticket_waiting',
   bookings: 'repair_bookings',
+  bookingLinks: 'repair_booking_links',
 } as const;
 
 export const REPAIR_OP = {
@@ -154,6 +157,14 @@ export const REPAIR_OP = {
   bookingReminded: 'repair.booking_reminded',
   /** The customer came, and the phone was taken in as the servisan it names. */
   bookingArrived: 'repair.booking_arrived',
+  /** A customer asked for a booking on the store's page: the server records it for them. */
+  bookingRequested: 'repair.booking_requested',
+  /** The store asked that customer to come at another time, and waits for their answer. */
+  bookingProposed: 'repair.booking_proposed',
+  /** The time is agreed with that customer: the request is a booking from here on. */
+  bookingConfirmed: 'repair.booking_confirmed',
+  /** The store's booking page made, given a new address, or turned off. */
+  bookingLinkSet: 'repair.booking_link_set',
 } as const;
 
 /** How long after a slip it may still be taken back; the toast offers it for less. */

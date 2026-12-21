@@ -847,6 +847,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
+  // A customer's ask for a booking opens Janji servis on it, once per tap.
+  const [askedBooking, setAskedBooking] = useState<{ readonly bookingId: string } | null>(null);
   // A link order's notification opens Pesanan on it, once per tap.
   const [orderQuote, setOrderQuote] = useState<{ readonly quoteId: string } | null>(null);
   // A run-out notification opens Barang on Perlu dipesan, once per tap.
@@ -872,6 +874,8 @@ export default function App(props: AppProps): React.JSX.Element {
       );
       const ticketId = pushRoute.ticketId;
       setPartTicket(ticketId === undefined ? null : { ticketId });
+      const bookingId = pushRoute.bookingId;
+      setAskedBooking(bookingId === undefined ? null : { bookingId });
       const quoteId = pushRoute.quoteId;
       setOrderQuote(quoteId === undefined ? null : { quoteId });
       const reorderStoreId = pushRoute.reorderStoreId;
@@ -1505,6 +1509,18 @@ export default function App(props: AppProps): React.JSX.Element {
     });
     selectTab('repair');
   }, [partTicket, homeTabs, selectTab]);
+  // A tapped booking notification shows Servisan, opened on it in Janji servis.
+  useEffect(() => {
+    if (askedBooking === null) return;
+    setAskedBooking(null);
+    if (!homeTabs.includes('repair')) return;
+    askNonce.current += 1;
+    setRepairOpen({
+      nonce: askNonce.current,
+      target: { kind: 'booking', bookingId: askedBooking.bookingId },
+    });
+    selectTab('repair');
+  }, [askedBooking, homeTabs, selectTab]);
   // A tapped link-order notification shows Jual, opened on the order in Pesanan.
   const [quoteOpen, setQuoteOpen] = useState<{
     readonly nonce: number;
@@ -2357,14 +2373,18 @@ export default function App(props: AppProps): React.JSX.Element {
                                       // customer answered a price change.
                                       props.repair !== undefined &&
                                       repairAbilities(props.repair.hasPermission).work
-                                    : category === 'order'
-                                      ? // Told to whoever sells, who takes the order up in Pesanan.
-                                        salesRuntime !== null &&
-                                        salesRuntime.hasPermission(SALES_PERMISSION.sell)
-                                      : category !== 'summary' ||
-                                        (props.assistant !== undefined &&
-                                          props.repair !== undefined &&
-                                          landsOnBeranda(props.repair)),
+                                    : category === 'booking'
+                                      ? // Told to whoever takes phones in, who answers it in Janji servis.
+                                        props.repair !== undefined &&
+                                        repairAbilities(props.repair.hasPermission).intake
+                                      : category === 'order'
+                                        ? // Told to whoever sells, who takes the order up in Pesanan.
+                                          salesRuntime !== null &&
+                                          salesRuntime.hasPermission(SALES_PERMISSION.sell)
+                                        : category !== 'summary' ||
+                                          (props.assistant !== undefined &&
+                                            props.repair !== undefined &&
+                                            landsOnBeranda(props.repair)),
                           )}
                           device={props.deviceInfo}
                           currentUser={currentUser}
