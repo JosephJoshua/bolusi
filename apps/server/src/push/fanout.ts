@@ -64,7 +64,7 @@ import {
   composeSync,
   resolveLocale,
   type ComposedPush,
-  type PushCategory,
+  type PUSH_CATEGORIES,
   type OutgoingPush,
 } from './payload.js';
 import type { PushPort } from './port.js';
@@ -755,7 +755,7 @@ async function tellHolders(
     readonly tenantId: string;
     readonly storeId: string;
     readonly permissionId: string;
-    readonly category: PushCategory;
+    readonly category: (typeof PUSH_CATEGORIES)[number];
   },
   compose: (locale: Locale) => ComposedPush,
 ): Promise<void> {
