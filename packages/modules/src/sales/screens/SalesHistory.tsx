@@ -608,6 +608,8 @@ function CancelSaleStep({
 }): React.JSX.Element {
   const own = cancel.status === 'own';
   const waiting = cancel.status === 'waiting';
+  // Another's ask is this person's to answer first: nothing to press here meanwhile.
+  const held = waiting || cancel.status === 'answerFirst';
   const empty = cancel.reason.trim() === '';
   return (
     <FlowScreen
@@ -617,10 +619,10 @@ function CancelSaleStep({
       // The step is the confirm: one red press, as with a servisan's cancel. While an owner or
       // Manajer is asked, nothing more is pressed here.
       primaryLabel={
-        waiting ? undefined : own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')
+        held ? undefined : own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')
       }
       primaryVariant={own ? 'destructive' : 'primary'}
-      onPrimary={waiting ? undefined : () => cancel.run(onBack)}
+      onPrimary={held ? undefined : () => cancel.run(onBack)}
       primaryDisabled={empty}
       primaryHint={tsales('sales.cancel.reasonHint')}
       busy={cancel.runner.busy || cancel.withdraw.runner.busy}
@@ -666,13 +668,15 @@ function ReturnSaleStep({
   readonly testID: string;
 }): React.JSX.Element {
   const waiting = sale.status === 'waiting';
+  // Another's ask is this person's to answer first: the pieces can be picked, not asked for.
+  const held = waiting || sale.status === 'answerFirst';
   return (
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.return.title')}
       onBack={onBack}
-      primaryLabel={waiting ? undefined : returnActionLabel(sale)}
-      onPrimary={waiting ? undefined : () => sale.run(onBack)}
+      primaryLabel={held ? undefined : returnActionLabel(sale)}
+      onPrimary={held ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
       // Names only what is still missing: with a reason written, the pieces.
       primaryHint={returnHint(sale)}
@@ -1030,6 +1034,7 @@ function AskStatus({
   readonly note: string | null;
   readonly copy: {
     readonly waiting: string;
+    readonly answerFirst: string;
     readonly rejected: (note: string) => string;
     readonly rejectedNoNote: string;
   };
@@ -1061,6 +1066,13 @@ function AskStatus({
       </View>
     );
   }
+  if (status === 'answerFirst') {
+    return (
+      <View style={styles.banner}>
+        <Banner variant="warning" icon="clock" message={copy.answerFirst} testID={testID} />
+      </View>
+    );
+  }
   if (status !== 'rejected') return null;
   return (
     <View style={styles.banner}>
@@ -1086,6 +1098,7 @@ function CancelStatus({
       note={cancel.note}
       copy={{
         waiting: tsales('sales.cancel.waiting'),
+        answerFirst: tsales('sales.cancel.answerFirst'),
         rejected: (note) => tsales('sales.cancel.rejected', { note }),
         rejectedNoNote: tsales('sales.cancel.rejectedNoNote'),
       }}
@@ -1108,6 +1121,7 @@ function ReturnStatus({
       note={sale.note}
       copy={{
         waiting: tsales('sales.return.waiting'),
+        answerFirst: tsales('sales.return.answerFirst'),
         rejected: (note) => tsales('sales.return.rejected', { note }),
         rejectedNoNote: tsales('sales.return.rejectedNoNote'),
       }}

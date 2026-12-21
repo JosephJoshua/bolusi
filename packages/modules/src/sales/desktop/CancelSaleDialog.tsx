@@ -22,6 +22,8 @@ export function CancelSaleDialog({
 }): React.JSX.Element {
   const own = cancel.status === 'own';
   const waiting = cancel.status === 'waiting';
+  // Another's ask is this person's to answer first: no step to press meanwhile.
+  const held = waiting || cancel.status === 'answerFirst';
   // A dialog over the sale is a step of its own: the sale's note goes when it opens.
   useToastScope(`dialog:${testId}`, { over: true });
   return (
@@ -45,7 +47,7 @@ export function CancelSaleDialog({
           />
           {/* The dialog is the confirm: one red press, as with a servisan's cancel. While an
               owner or Manajer is asked, nothing more is pressed here. */}
-          {waiting ? null : (
+          {held ? null : (
             <Button
               label={own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')}
               variant={own ? 'danger' : 'primary'}
