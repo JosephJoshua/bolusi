@@ -1,7 +1,7 @@
 // Riwayat penjualan, shared by the phone and the PC: the store's sales one store day at a time,
 // newest first, searched by number, customer, item, seller or amount, and downloaded as a sheet.
 import { formatDay, formatMoney, joinFactsWhole } from '@bolusi/i18n';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { dayStart } from '../money/kas.js';
 import { shiftDay } from '../money/day-records.js';
@@ -41,8 +41,8 @@ export interface SalesDay {
   readonly summary: string | null;
   /** What an empty day says: today may still sell, a past day is done. */
   readonly emptyTitle: string;
-  /** "Unduh Excel" of the rows the search lets through; null until the day is read. */
-  readonly download: (rows: () => readonly DaySaleRow[]) => ListDownload | null;
+  /** "Unduh Excel" of the listed rows, named for the day or for every day; null until read. */
+  readonly download: (rows: () => readonly DaySaleRow[], allDays: boolean) => ListDownload | null;
   readonly retry: () => void;
 }
 
@@ -115,20 +115,17 @@ export function useSalesDay(
           })
         : null,
     emptyTitle: tsales(isToday ? 'sales.history.noneToday' : 'sales.history.noneDay'),
-    download: (rows) =>
+    download: (rows, allDays) =>
       query.status === 'ready'
-        ? listDownload(salesSheet(`${tsales('sales.history.title')} · ${paperDate(day)}`), () =>
-            Promise.resolve(rows()),
+        ? listDownload(
+            salesSheet(
+              `${tsales('sales.history.title')} · ${allDays ? tsales('sales.history.allDays') : paperDate(day)}`,
+            ),
+            () => Promise.resolve(rows()),
           )
         : null,
     retry: () => setNonce((n) => n + 1),
   };
-}
-
-/** The phone's search over a day: the whole day, best match first while a search is typed. */
-export function useSearchedSales(all: readonly DaySaleRow[], text: string): readonly DaySaleRow[] {
-  const synonyms = useShopSynonyms();
-  return viewRows(all, everyRow(tableView({}, { text })), SALE_ROWS, synonyms).rows;
 }
 
 export interface SaleFlag {
@@ -190,19 +187,52 @@ export function saleWhoLine(sale: {
   );
 }
 
-const SALE_NUMBER = /^J-[A-Z0-9-]+$/i;
+/** A single letter says nothing yet: the day stays until there are two. */
+const SEARCH_FROM = 2;
+
+export interface SalesSearch {
+  /** Something is typed: the list holds every day's sales that fit, not the day's. */
+  readonly on: boolean;
+  /** Newest first: the day's sales, or what the search found. */
+  readonly rows: readonly DaySaleRow[];
+  /** More fit than one search lists. */
+  readonly more: boolean;
+  /** The answer to what is typed now is still being read. */
+  readonly busy: boolean;
+}
 
 /**
- * A receipt number typed in the search that is not among the day's sales, looked up on every day:
- * how a customer with no name on the sale is found for a warranty or a return. Null otherwise.
+ * Riwayat's search: the store's sales on any day by item, buyer, receipt number or total, so a
+ * customer who comes back without a receipt is found without stepping through the days. The day
+ * shown is searched by its cashiers too.
  */
-export function useSaleByNumber(text: string, all: readonly DaySaleRow[]): DaySaleRow | null {
-  const wanted = text.trim().toUpperCase();
-  const looks = SALE_NUMBER.test(wanted) && !all.some((row) => row.saleNumber === wanted);
-  const query = useSalesQuery(
-    async (rt) =>
-      looks ? ((await rt.query('saleByNumber', { saleNumber: wanted })).rows[0] ?? null) : null,
-    `saleByNumber:${looks ? wanted : ''}`,
+export function useSalesSearch(day: SalesDay, text: string): SalesSearch {
+  const synonyms = useShopSynonyms();
+  const wanted = text.trim();
+  const on = wanted.length >= SEARCH_FROM;
+  // Until the next answer the last one stays, so the list does not blink at every letter; `of`
+  // says which words it answers.
+  const query = useSalesQuery<DaySales & { readonly of: string }>(
+    async (rt) => {
+      if (!on) return { rows: [], more: false, of: '' };
+      const page = await rt.query('findSales', { text: wanted });
+      return { rows: page.rows, more: page.nextCursor !== null, of: wanted };
+    },
+    `findSales:${on ? wanted : ''}`,
   );
-  return !looks || query.status !== 'ready' ? null : query.data;
+  const found = query.status === 'ready' ? query.data : null;
+  return useMemo(() => {
+    if (!on) return { on, rows: day.all, more: false, busy: false };
+    const here = viewRows(
+      day.all,
+      everyRow(tableView({}, { text: wanted })),
+      SALE_ROWS,
+      synonyms,
+    ).rows;
+    const listed = new Set(here.map((row) => row.id));
+    const rows = [...here, ...(found?.rows ?? []).filter((row) => !listed.has(row.id))].sort(
+      (a, b) => b.soldAt - a.soldAt || b.id.localeCompare(a.id),
+    );
+    return { on, rows, more: found?.more ?? false, busy: found?.of !== wanted };
+  }, [on, wanted, day.all, found, synonyms]);
 }

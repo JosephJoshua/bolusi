@@ -89,6 +89,7 @@
   "stage": {
     "draft": "Draft",
     "ordered": "Ordered",
+    "overdue": "Not here after {count} days",
     "partial": "Partly received",
     "received": "Received",
     "over": "Received extra",

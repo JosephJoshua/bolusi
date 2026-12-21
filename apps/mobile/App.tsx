@@ -233,6 +233,7 @@ import {
   whatsAppAppUrl,
   whatsAppUrl,
   type RepairRuntime,
+  useRequestsWaiting,
 } from '@bolusi/modules/repair/screens';
 import {
   OwnPay,
@@ -1258,6 +1259,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const canManagePakets = salesRuntime !== null && managesPakets(salesRuntime);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan: the count on Jual.
   const ordersWaiting = useOrdersWaiting(salesRuntime, props.clock ?? systemClock.now);
+  // Approvals waiting for this person: the count on Perlu dicek, or on Beranda, which opens on it.
+  const requestsWaiting = useRequestsWaiting(props.repair ?? null);
   const currentUser = useMemo(() => {
     if (props.session === null) return null;
     const found = (props.users ?? []).find((user) => user.id === props.session?.userId);
@@ -3135,7 +3138,11 @@ export default function App(props: AppProps): React.JSX.Element {
                           tabsShow && barTabs.length > 1 ? (
                             <TabBar
                               tabs={barTabs.map((key) =>
-                                homeTabItem(key, showsDrawer, unreadChats, ordersWaiting),
+                                homeTabItem(key, showsDrawer, {
+                                  unreadChats,
+                                  ordersWaiting,
+                                  requestsWaiting,
+                                }),
                               )}
                               selected={tab === 'attention' && attentionInBeranda ? 'beranda' : tab}
                               onSelect={selectBarTab}
@@ -3604,9 +3611,23 @@ type HomeTab = Exclude<PlaceKey, 'team'>;
 function homeTabItem(
   key: HomeTab,
   showsDrawer: boolean,
-  unreadChats: number,
-  ordersWaiting: number,
+  {
+    unreadChats,
+    ordersWaiting,
+    requestsWaiting,
+  }: {
+    readonly unreadChats: number;
+    readonly ordersWaiting: number;
+    readonly requestsWaiting: number;
+  },
 ): TabBarTab<HomeTab> {
+  const requests =
+    requestsWaiting > 0
+      ? {
+          count: requestsWaiting,
+          countLabel: tn('repair.attention.requestsWaiting', { count: requestsWaiting }),
+        }
+      : {};
   switch (key) {
     case 'chat':
       return {
@@ -3617,9 +3638,9 @@ function homeTabItem(
         ...(unreadChats > 0 ? { countLabel: t('auth.chat.unread', { count: unreadChats }) } : {}),
       };
     case 'beranda':
-      return { key, label: t('auth.charts.title'), icon: 'beranda' };
+      return { key, label: t('auth.charts.title'), icon: 'beranda', ...requests };
     case 'attention':
-      return { key, label: tn('repair.attention.title'), icon: 'attention' };
+      return { key, label: tn('repair.attention.title'), icon: 'attention', ...requests };
     case 'sell':
       return {
         key,

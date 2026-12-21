@@ -11,6 +11,7 @@ import { storeDayBounds } from '@bolusi/schemas';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import { DEMO_CONSIGNOR, DEMO_WAITED_PART, type DemoInventoryRuntime } from '../inventory/demo.js';
+import { arrivalDays, daysOverdue, type ArrivalDays } from '../inventory/reorder.js';
 import type { ItemPack } from '../inventory/item-pack.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
 import { allocate, consignmentBalance } from './payments/balances.js';
@@ -319,20 +320,39 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         .filter((got) => got.itemId === line.itemId)
         .reduce((sum, got) => sum + got.qty, 0),
     }));
+  /** How long the supplier's past orders took to arrive, as queries.ts learns it. */
+  const arrivalOf = (supplierId: string): ArrivalDays =>
+    arrivalDays(
+      orders.flatMap((order) => {
+        const first = receipts
+          .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+          .map((receipt) => receipt.at)
+          .sort((a, b) => a - b)[0];
+        return order.supplierId !== supplierId || first === undefined
+          ? []
+          : [{ askedAt: order.orderedAt ?? order.createdAt, arrivedAt: first }];
+      }),
+      null,
+    );
   const row = (order: DemoOrder): OrderRow => {
     const lines = linesOf(order);
+    const stage = orderStage(order.status, lines);
     return {
       id: order.id,
       orderNumber: order.orderNumber,
       supplierId: order.supplierId,
       supplierName: suppliers.find((s) => s.id === order.supplierId)?.name ?? '',
       status: order.status,
-      stage: orderStage(order.status, lines),
+      stage,
       lineCount: lines.length,
       orderedQty: lines.reduce((sum, line) => sum + line.qty, 0),
       receivedQty: lines.reduce((sum, line) => sum + line.received, 0),
       createdAt: order.createdAt,
       orderedAt: order.orderedAt,
+      overdueDays:
+        stage === 'ordered' && order.orderedAt !== null
+          ? daysOverdue(order.orderedAt, arrivalOf(order.supplierId), clock())
+          : null,
     };
   };
   const detail = (order: DemoOrder): OrderDetailRow => ({
@@ -1245,6 +1265,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       null,
     );
     await make('sup-1', [[5, 2]], 'ordered', 0);
+    // Longer ago than this supplier takes, and still nothing.
+    await make('sup-2', [[5, 1]], 'ordered', 12);
     // Two of a part on the shelf ordered, both in, then one more the supplier sent after.
     const stocked = Math.max(
       0,

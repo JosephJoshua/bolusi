@@ -485,14 +485,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('sales.desk.history.sale.cancelStatus.withdraw')).toBeVisible();
     await check(`jual-cancel-waiting-sale-${size}`, ['stranded-action']);
     await page.getByTestId('sales.desk.history.sale.close').click();
-    // Today's sale by its number from yesterday: the found sale alone in the table, with its amount.
+    // Today's sale by its number from yesterday: the search looks through every day.
     // The number column (J-<device code>-<counter>) runs into the items column's first word.
     const number =
       /J-[A-Z0-9]+-\d+(?=[A-Z][a-z])/.exec((await sold.textContent()) ?? '')?.[0] ?? '';
     expect(number).not.toBe('');
     await page.getByTestId('sales.desk.history.previous').click();
     await page.getByTestId('sales.desk.history.search').fill(number);
-    await expect(page.getByTestId('sales.desk.history.byNumber')).toContainText(number);
+    await expect(page.getByTestId('sales.desk.history.allDays')).toBeVisible();
     // Found in the same table, alone, its row opening the sale beside it.
     await expect(page.getByTestId('sales.desk.history.table')).toContainText(number);
     await expect(page.getByTestId('sales.desk.history.table')).toContainText('Rp');

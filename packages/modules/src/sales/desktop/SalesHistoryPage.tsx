@@ -50,8 +50,8 @@ import {
   SALE_ROWS,
   saleFlag,
   saleWhoLine,
-  useSaleByNumber,
   useSalesDay,
+  useSalesSearch,
   type SaleFlag,
 } from '../history.js';
 import { dayStart } from '../../money/kas.js';
@@ -123,10 +123,13 @@ export function SalesHistoryPage({
     setView(changeView(view, {}));
     setChosen(next);
   });
-  const elsewhere = useSaleByNumber(view.text, history.all);
+  const search = useSalesSearch(history, view.text);
+  // A search has already picked its rows; the table only sorts and pages them.
+  const searching = search.on;
+  const listed = useMemo(() => (searching ? { ...view, text: '' } : view), [searching, view]);
   const shown = useMemo(
-    () => viewRows(history.all, view, SALE_ROWS, synonyms),
-    [history.all, view, synonyms],
+    () => viewRows(search.rows, listed, SALE_ROWS, synonyms),
+    [search.rows, listed, synonyms],
   );
   const loaded = history.query.status === 'ready' ? history.query.data : null;
   const owed = history.owed;
@@ -137,9 +140,12 @@ export function SalesHistoryPage({
         id: 'time',
         accessorFn: (row) => row.soldAt,
         header: tsales('sales.history.col.time'),
-        meta: { track: '72px' },
+        // A search lists other days too, each named.
+        meta: { track: searching ? '132px' : '72px' },
         cell: ({ row: { original } }) => (
-          <span className="tabular text-body text-text-muted">{formatTime(original.soldAt)}</span>
+          <span className="tabular text-body text-text-muted">
+            {searching ? formatDayTime(original.soldAt, now()) : formatTime(original.soldAt)}
+          </span>
         ),
       },
       {
@@ -219,7 +225,7 @@ export function SalesHistoryPage({
         },
       },
     ],
-    [owed],
+    [owed, searching, now],
   );
 
   return (
@@ -237,35 +243,34 @@ export function SalesHistoryPage({
             testId={`${testId}.search`}
           />
         </PageHeader>
-        {loaded?.more === true ? (
+        {searching && search.more ? (
+          <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.more`}>
+            {tsales('sales.history.foundMore', { count: search.rows.length })}
+          </p>
+        ) : !searching && loaded?.more === true ? (
           <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.more`}>
             {tsales('sales.history.more')}
           </p>
         ) : null}
-        {/* A sale found by its number from another day stands alone in the table. */}
         <TableFrame
           view={view}
           onViewChange={setView}
-          rows={elsewhere === null ? shown.rows : [elsewhere]}
-          total={elsewhere !== null ? 1 : loaded === null ? null : shown.total}
-          loading={history.query.status === 'loading'}
+          rows={shown.rows}
+          total={loaded === null ? null : shown.total}
+          loading={history.query.status === 'loading' || (search.busy && shown.total === 0)}
           // With a sale open beside it, the pane names its number, customer and cashier.
           columns={
             selected === null ? columns : columns.filter((column) => BRIEF.has(column.id ?? ''))
           }
           lockedColumns={['items', 'total']}
           lead={
-            elsewhere !== null ? (
-              // A receipt number from another day: the table holds that sale alone, and says which
-              // day it is from in place of the day's stepper.
+            searching ? (
+              // A search looks through every day, so the day's stepper gives way.
               <span
-                className="text-body font-semibold text-text"
-                data-testid={`${testId}.byNumber`}
+                className="whitespace-nowrap text-body font-semibold text-text"
+                data-testid={`${testId}.allDays`}
               >
-                {tsales('sales.history.foundOn', {
-                  number: elsewhere.saleNumber,
-                  date: formatDayInText(elsewhere.soldAt),
-                })}
+                {tsales('sales.history.allDays')}
               </span>
             ) : (
               // Wraps rather than clips: with a sale open at 1024 the summary drops to its own line.
@@ -317,7 +322,8 @@ export function SalesHistoryPage({
           getRowId={(row) => row.id}
           filtered={false}
           download={history.download(
-            () => viewRows(history.all, everyRow(view), SALE_ROWS, synonyms).rows,
+            () => viewRows(search.rows, everyRow(listed), SALE_ROWS, synonyms).rows,
+            searching,
           )}
           onResetFilters={() => undefined}
           selectedId={selected}
@@ -327,7 +333,7 @@ export function SalesHistoryPage({
           empty={
             <StatePanel
               icon={history.isToday ? Inbox : ReceiptText}
-              title={history.emptyTitle}
+              title={searching ? tsales('sales.history.noMatches') : history.emptyTitle}
               testId={`${testId}.empty`}
             />
           }

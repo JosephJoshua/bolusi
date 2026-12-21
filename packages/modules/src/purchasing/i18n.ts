@@ -59,6 +59,7 @@ export const PURCHASING_KEYS = [
   'purchasing.opType.openingBillRecorded',
   'purchasing.stage.draft',
   'purchasing.stage.ordered',
+  'purchasing.stage.overdue',
   'purchasing.stage.partial',
   'purchasing.stage.received',
   'purchasing.stage.over',

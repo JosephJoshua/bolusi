@@ -65,6 +65,7 @@ async function main(): Promise<void> {
     'sales.lostCarts': { paidBefore: now },
     'sales.daySales': { from: now - DAY_MS, to: now },
     'sales.daySales:month': month,
+    'sales.findSales': { text: 'charger samsung' },
     'sales.saleCustomers': { text: 'yohanis' },
   };
   const context = {

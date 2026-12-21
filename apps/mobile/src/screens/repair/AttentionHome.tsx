@@ -38,6 +38,7 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   missing: { place: 'repair', open: { kind: 'board', view: 'missing' } },
   uncollected: { place: 'repair', open: { kind: 'board', view: 'uncollected' } },
   belowZero: { place: 'items', open: { section: 'stock', stock: 'belowZero' } },
+  ordersOverdue: { place: 'items', open: { section: 'orders', orders: 'open' } },
   partlyReceived: { place: 'items', open: { section: 'orders', orders: 'open' } },
   transfersOver: { place: 'items', open: { section: 'transfers' } },
   transfersLate: { place: 'items', open: { section: 'transfers' } },

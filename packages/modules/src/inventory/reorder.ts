@@ -83,6 +83,15 @@ export function arrivalDays(past: readonly PastSupply[], set: number | null): Ar
   };
 }
 
+/**
+ * How many whole days a supply asked for at `askedAt` has been waited for, once that is longer than
+ * the source needs with its safety days; null while it may still be on time.
+ */
+export function daysOverdue(askedAt: number, arrival: ArrivalDays, now: number): number | null {
+  const waited = Math.floor((now - askedAt) / DAY_MS);
+  return waited > arrival.days + arrival.safetyDays ? waited : null;
+}
+
 /** One change to a part's stock, in the order it happened, as stock is counted. */
 export interface StockChange {
   readonly at: number;

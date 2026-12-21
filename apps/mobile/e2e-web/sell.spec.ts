@@ -874,16 +874,17 @@ test('the counter swaps a faulty tempered glass under warranty, and finds a past
   );
   await shoot(page, 'claimed');
 
-  // Yesterday has no sales; its receipt number still opens it from the search.
+  // Yesterday has no sales; the search still finds today’s by its receipt number.
   await tap(page, 'sales.history.sale.back');
   await tap(page, 'sales.history.previous');
   await fill(page, 'sales.history.search', 'j-demo-1');
-  await expect(page.getByTestId('sales.history.byNumber').first()).toContainText('J-DEMO-1');
-  // Listed like the day's sales, with its amount; the other day's stepper is gone.
-  await expect(page.getByTestId('sales.history.byNumber').first()).toContainText('Rp');
+  const foundSale = page.locator('[data-testid^="sales.history.row."]', { hasText: 'J-DEMO-1' });
+  // Listed like the day's sales, with its amount; the day's stepper gives way.
+  await expect(foundSale.first()).toContainText('Rp');
+  await expect(page.getByTestId('sales.history.allDays').first()).toBeVisible();
   await expect(page.getByTestId('sales.history.previous')).toHaveCount(0);
   await shoot(page, 'by-number');
-  await tap(page, 'sales.history.byNumber');
+  await foundSale.last().click();
   await expect(page.getByTestId('sales.history.sale.claims').first()).toBeVisible();
 });
 
