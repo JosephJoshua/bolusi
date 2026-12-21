@@ -2453,6 +2453,17 @@ export default function App(props: AppProps): React.JSX.Element {
                                       },
                                     ]
                                   : []),
+                                ...(repairSettings.skills
+                                  ? [
+                                      {
+                                        icon: 'staff' as const,
+                                        title: tn('repair.skills.title'),
+                                        summary: tn('repair.skills.summary'),
+                                        onOpen: () => setRoute('technicianSkills'),
+                                        testID: 'settings-technician-skills',
+                                      },
+                                    ]
+                                  : []),
                                 ...(repairSettings.printSettings
                                   ? [
                                       {
@@ -2615,6 +2626,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       (shellZone.route === 'intakeOptions' ||
                         shellZone.route === 'cancelFees' ||
                         shellZone.route === 'uncollectedDays' ||
+                        shellZone.route === 'technicianSkills' ||
                         shellZone.route === 'printSettings' ||
                         shellZone.route === 'printPaper' ||
                         shellZone.route === 'receiptPrinter' ||
@@ -3682,6 +3694,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'intakeOptions',
   'cancelFees',
   'uncollectedDays',
+  'technicianSkills',
   'staff',
   'staffPins',
   'limits',

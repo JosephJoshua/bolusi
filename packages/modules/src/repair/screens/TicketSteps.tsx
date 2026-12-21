@@ -16,6 +16,7 @@ import {
   SegmentedControl,
   size,
   space,
+  Chip,
   Text,
   TextButton,
   TextInput,
@@ -51,7 +52,7 @@ import { useRepairTypesPick } from '../repair-types-pick.js';
 import { GradePicker } from './GradePicker.js';
 import { useDecideProposal, usePriceChange } from '../price-change.js';
 import { tn } from '../i18n.js';
-import { PRICE_KIND_KEY, optionLabel } from '../labels.js';
+import { PRICE_KIND_KEY, optionLabel, technicianFacts } from '../labels.js';
 import {
   acceptsRupiahText,
   capturedThumbnailRef,
@@ -1056,15 +1057,21 @@ export function AssignStep({
   ticketId,
   stale,
   currentTechnicianId,
+  repairTypes,
+  now,
   onDone,
   onCancel,
   testID = 'repair.assign',
 }: StepProps & {
   readonly currentTechnicianId: string | null;
+  /** The servisan's repair types, by id: who takes them is shown first. */
+  readonly repairTypes: readonly string[];
+  /** The screen's clock: who is at work today. */
+  readonly now: number;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const { runner, technicians, retry, assign } = useAssignTechnician(
-    { ticketId, currentTechnicianId },
+    { ticketId, currentTechnicianId, repairTypes, now },
     onDone,
   );
 
@@ -1095,17 +1102,20 @@ export function AssignStep({
 export function AssignManyStep({
   chrome,
   tickets,
+  now,
   onDone,
   onCancel,
   testID = 'repair.assignMany',
 }: {
   readonly chrome: RepairChrome;
   readonly tickets: readonly BulkRow[];
+  /** The screen's clock: who is at work today. */
+  readonly now: number;
   readonly onDone: (outcome: BulkOutcome) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { bulk, technicians, retry, assign } = useAssignMany(tickets, onDone);
+  const { bulk, technicians, retry, assign } = useAssignMany(tickets, now, onDone);
   return (
     <FlowScreen
       chrome={chrome}
@@ -1158,7 +1168,18 @@ function TechnicianRows({
               <ListRow
                 key={tech.id}
                 primaryText={tech.name}
-                secondaryText={tn('repair.assign.load', { count: tech.load })}
+                secondaryText={technicianFacts(tech)}
+                // The one the counter is shown first; nothing is given out by itself.
+                secondaryAside={
+                  tech.suggested ? (
+                    <Chip
+                      icon="success"
+                      tone="success"
+                      label={tn('repair.assign.suggested')}
+                      testID={`${testID}.suggested`}
+                    />
+                  ) : null
+                }
                 trailing={
                   tech.id === currentTechnicianId ? (
                     <Icon name="check" size={size.iconInline} color={color.success} />

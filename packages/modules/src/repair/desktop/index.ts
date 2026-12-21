@@ -35,6 +35,7 @@ export {
   IntakeListSettings,
   SlipSettings,
   UncollectedSettings,
+  SkillsSettings,
   type RepairSettingsProps,
 } from './Settings.js';
 export { landsOnBeranda, opensAttention, repairAbilities, repairSettingsAccess } from '../flows.js';

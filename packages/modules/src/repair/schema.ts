@@ -327,6 +327,26 @@ export interface PhoneModelsTable {
   revision: number;
 }
 
+/** Which repair types each technician of one store takes; a technician not named takes every one. */
+export interface RepairStoreSkillsTable {
+  storeId: string;
+  tenantId: string;
+  /** JSON array of `{ userId, repairTypes }`, repair types by their ids on the owner's list. */
+  skillsJson: string;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** A servisan whose customer waits in the store for it: such work goes first in the queue. */
+export interface RepairTicketWaitingTable {
+  ticketId: string;
+  tenantId: string;
+  storeId: string;
+  /** When the counter said the customer waits. */
+  since: number;
+  setBy: string;
+}
+
 export interface RepairDatabase {
   phoneModels: PhoneModelsTable;
   repairCustomers: RepairCustomersTable;
@@ -348,4 +368,6 @@ export interface RepairDatabase {
   repairPhoneCheckItems: RepairPhoneCheckItemsTable;
   repairStoreReminders: RepairStoreRemindersTable;
   repairStoreLate: RepairStoreLateTable;
+  repairStoreSkills: RepairStoreSkillsTable;
+  repairTicketWaiting: RepairTicketWaitingTable;
 }
