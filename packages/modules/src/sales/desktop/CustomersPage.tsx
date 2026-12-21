@@ -301,7 +301,8 @@ export function CustomersPage({
         id: 'deposit',
         header: tsales('sales.customerList.col.deposit'),
         enableSorting: true,
-        meta: { track: '136px', align: 'end' },
+        // Folds last: beside an open customer the list keeps what is owed and when they last came.
+        meta: { track: '136px', align: 'end', fold: 4 },
         cell: ({ row }) =>
           row.original.deposit === 0 ? null : (
             <span className="tabular">{formatMoney(row.original.deposit)}</span>

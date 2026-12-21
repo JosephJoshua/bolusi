@@ -8,7 +8,7 @@ import { initI18n } from '@bolusi/i18n';
 import enCatalog from '../sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../sales/i18n/id.json' with { type: 'json' };
 
-import { attentionFirst, orderOverStockNote } from '../src/sales/order-fill.js';
+import { attentionFirst, orderNote } from '../src/sales/order-fill.js';
 import { matchOrder, wordsToLearn, type OrderFillLine } from '../src/sales/order-match.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import { learnedItems, orderWordKey } from '../src/sales/order-words.js';
@@ -254,12 +254,21 @@ describe('the lines of a read order, for the review', () => {
     ]);
   });
 
-  test('the lines past stock are counted over the button; Jasa and unpicked lines never are', () => {
-    expect(orderOverStockNote({ lines: [line('glass', 2, 12), line('jasa', 9, null)] })).toBeNull();
+  test('lines left out and lines past stock are said over the button; Jasa never is', () => {
+    const plain = (text: string | null): string | null => text?.replace(/\u00a0/g, ' ') ?? null;
     expect(
-      orderOverStockNote({
-        lines: [line('blue', 3, 2), line('minus', 1, -1), line('cable', 2, null, false)],
-      }),
-    ).toBe('2 baris melebihi stok, tetap dimasukkan.');
+      orderNote({ lines: [line('glass', 2, 12), line('jasa', 9, null)], ready: 2 }),
+    ).toBeNull();
+    expect(
+      plain(orderNote({ lines: [line('glass', 2, 12), line('cable', 2, null, false)], ready: 1 })),
+    ).toBe('1 baris dilewati.');
+    expect(
+      plain(
+        orderNote({
+          lines: [line('blue', 3, 2), line('minus', 1, -1), line('cable', 2, null, false)],
+          ready: 2,
+        }),
+      ),
+    ).toBe('1 baris dilewati · 2 baris melebihi stok, tetap dimasukkan.');
   });
 });
