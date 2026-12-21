@@ -81,7 +81,8 @@ notifications.
 sudo /srv/bolusi/app/deploy/deploy.sh <tag, branch or commit>
 ```
 
-It builds the server and the customer page, backs up, migrates, installs the units and the
+It switches to that commit's own copy of the script, builds the server and the web pages
+(`deploy/build.sh`, which CI also runs in a clean checkout), backs up, migrates, installs the units and the
 Caddyfile from that checkout, restarts the server and waits for `/v1/public/health`. Migrations run
 as the database superuser over the local socket. The server itself connects as `bolusi_app`,
 under row-level security. Migrations only go forward: undo a bad one by restoring the backup the
@@ -109,5 +110,6 @@ To move to a new host, or recover from a lost one:
 With `ALERT_URL` set, everything the server logs as an error is also posted there. That covers
 failed requests, failed QRIS or summary sweeps, and crashes. Each kind of error is sent at most
 once per 10 minutes, with a count of the repeats (`apps/server/src/alerts.ts`). Failed systemd
-units post their last log lines through `deploy/unit-failed.sh`. For outages that stop the whole
+units post their last log lines through `deploy/unit-failed.sh`; a server that keeps crashing posts
+once, when systemd stops restarting it. For outages that stop the whole
 machine, add a free external uptime check on `https://api.bolusi.id/v1/public/health`.
