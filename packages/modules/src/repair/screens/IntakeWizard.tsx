@@ -9,6 +9,7 @@ import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { useIntakeHints } from '../intake-hints-view.js';
 import { useListedQuote } from '../intake-prices.js';
 import {
+  Banner,
   ConfirmSheet,
   Fact,
   StepHeader,
@@ -346,9 +347,13 @@ export function IntakeWizard({
             </Text>
           ) : null}
           {draft.bookingId !== null && step === 'customer' ? (
-            <Text style={[repairStyles.muted, styles.check]} testID={`${testID}.booking`}>
-              {tn('repair.booking.fromBooking')}
-            </Text>
+            <View style={styles.check}>
+              <Banner
+                variant="info"
+                message={tn('repair.booking.fromBooking')}
+                testID={`${testID}.booking`}
+              />
+            </View>
           ) : null}
           {draft.claimOf !== null && (step === 'customer' || step === 'review') ? (
             // Said where the intake starts and again before it opens, not on every step.

@@ -77,6 +77,8 @@ export interface ListedBooking extends BookingRow {
   readonly work: string;
   /** The one step its row offers: the customer is due today, or a message is. Null for none. */
   readonly next: 'arrive' | 'remind' | null;
+  /** Their hour passed today and they have not come yet. */
+  readonly late: boolean;
 }
 
 export function listedBooking(booking: BookingRow, now: number): ListedBooking {
@@ -90,6 +92,7 @@ export function listedBooking(booking: BookingRow, now: number): ListedBooking {
         ? booking.problem
         : booking.repairTypes.map((type) => repairTypeLabel({ ...type, grade: null })).join(', '),
     next: nextStep(booking, status, now),
+    late: status === 'booked' && now >= booking.at + HOUR_MS,
   };
 }
 
@@ -113,27 +116,30 @@ function nextStep(booking: BookingRow, status: BookingStatus, now: number): List
 /** The bookings of one day, as the list groups them. */
 export interface BookingDay {
   readonly key: string;
-  /** "Hari ini", "Besok", "Sel, 22 Des". */
+  /** "Hari ini", "Besok", "Selasa, 22 Des". */
   readonly title: string;
   readonly rows: readonly ListedBooking[];
 }
 
-/** "Hari ini", "Besok", "Kemarin", or with its weekday: "Sel, 22 Des". */
+/** "Hari ini", "Besok", "Kemarin", or with its weekday: "Selasa, 22 Des". */
 export function bookingDayLabel(at: number, now: number): string {
   const days = (storeDayBounds(at).start - storeDayBounds(now).start) / DAY_MS;
   const day = formatDay(at, now);
   return Math.abs(days) <= 1 ? day : `${weekdayName(at)}, ${day}`;
 }
 
-/** "Besok 10.00": the hour a booking is for. */
+/** "Besok jam 10.00": the hour a booking is for. */
 export function bookingTime(at: number, now: number): string {
-  return `${bookingDayLabel(at, now)} ${formatTime(at)}`;
+  return tn('repair.booking.dayTime', { day: bookingDayLabel(at, now), time: formatTime(at) });
 }
 
-/** `bookingTime` inside a sentence: "besok 10.00", "Sel, 22 Des 10.00". */
+/** `bookingTime` inside a sentence: "besok jam 10.00", "Selasa, 22 Des jam 10.00". */
 export function bookingTimeInText(at: number, now: number): string {
   const label = bookingDayLabel(at, now);
-  return `${label === formatDay(at, now) ? formatDayInText(at, now) : label} ${formatTime(at)}`;
+  return tn('repair.booking.dayTime', {
+    day: label === formatDay(at, now) ? formatDayInText(at, now) : label,
+    time: formatTime(at),
+  });
 }
 
 /** Rows in the order given, under a heading for each day. */
@@ -285,12 +291,66 @@ export function useBookingsToday(now: () => number): BookingsToday {
   return query.status === 'ready' ? query.data : { count: 0, next: null };
 }
 
+/** What may be done with an opened booking, besides cancelling it. */
+export type BookingMove = 'arrive' | 'remind' | 'rebook' | 'change' | 'ticket';
+
+export interface BookingMoves {
+  /** The move in the bar; `next` when it is due, not only the likeliest of the others. */
+  readonly lead: { readonly move: BookingMove; readonly next: boolean } | null;
+  /** Under "Lainnya". */
+  readonly others: readonly BookingMove[];
+}
+
+/**
+ * The step its row offers leads, so the list and the page never name two. One who did not come and
+ * was written to is booked again; any other booking has no step due, and is likeliest to be changed.
+ */
+export function bookingMoves(
+  booking: ListedBooking,
+  may: { readonly arrive: boolean; readonly change: boolean; readonly remind: boolean },
+): BookingMoves {
+  const missed = booking.status === 'missed';
+  const moves: BookingMove[] = [
+    ...(booking.ticketId === null ? [] : ['ticket' as const]),
+    ...(may.change ? [missed ? ('rebook' as const) : ('change' as const)] : []),
+    ...(may.arrive ? ['arrive' as const] : []),
+    ...(may.remind ? ['remind' as const] : []),
+  ];
+  const due = booking.next ?? (missed ? 'rebook' : null);
+  const next = due !== null && moves.includes(due);
+  const lead = next ? due : (moves[0] ?? null);
+  return {
+    lead: lead === null ? null : { move: lead, next },
+    others: moves.filter((move) => move !== lead),
+  };
+}
+
+export function bookingMoveLabel(move: BookingMove, booking: ListedBooking): string {
+  switch (move) {
+    case 'arrive':
+      return tn('repair.booking.arrive');
+    case 'rebook':
+      return tn('repair.booking.rebook');
+    case 'change':
+      return tn('repair.booking.edit');
+    case 'ticket':
+      return tn('repair.booking.openTicket', { number: booking.ticketNumber ?? '' });
+    case 'remind': {
+      const missed = booking.status === 'missed';
+      const again = booking.remindedAt !== null && (!missed || booking.remindedAt >= booking.at);
+      if (missed) return tn(again ? 'repair.booking.contactAgain' : 'repair.booking.contactLong');
+      return tn(again ? 'repair.booking.remindAgain' : 'repair.booking.remindLong');
+    }
+  }
+}
+
 export interface BookingView {
   readonly query: QueryState<ListedBooking>;
   readonly retry: () => void;
   readonly booking: ListedBooking | null;
-  /** What this person may do with it as it stands. */
-  readonly can: { readonly arrive: boolean; readonly change: boolean; readonly remind: boolean };
+  /** What this person may do with it as it stands: its next step, then the others. */
+  readonly moves: BookingMoves;
+  readonly canCancel: boolean;
   readonly remind: SendReminder;
   /** "Batalkan janji"; true once done. */
   readonly cancel: () => Promise<boolean>;
@@ -299,7 +359,12 @@ export interface BookingView {
   readonly runner: ActionRunner;
 }
 
-export function useBookingView(bookingId: string, now: () => number): BookingView {
+/** `canArrive`: phones are taken in here, not on a visit to another store. */
+export function useBookingView(
+  bookingId: string,
+  now: () => number,
+  canArrive = true,
+): BookingView {
   const runtime = useRepairRuntime();
   const { say } = useDoneNote();
   const { remind, runner } = useBookingReminder(now);
@@ -318,11 +383,15 @@ export function useBookingView(bookingId: string, now: () => number): BookingVie
     query,
     retry: () => setNonce((n) => n + 1),
     booking,
-    can: {
-      arrive: allows('arrive'),
-      change: allows('change'),
-      remind: allows('remind') && whatsAppNumber(booking?.customerPhone ?? null) !== null,
-    },
+    moves:
+      booking === null
+        ? { lead: null, others: [] }
+        : bookingMoves(booking, {
+            arrive: canArrive && allows('arrive'),
+            change: allows('change'),
+            remind: allows('remind') && whatsAppNumber(booking.customerPhone) !== null,
+          }),
+    canCancel: allows('change'),
     remind,
     cancel: async () => {
       if (booking === null) return false;
@@ -362,6 +431,7 @@ export type BookingDayPick = 'today' | 'tomorrow' | 'other';
 
 /** The form's parts, top to bottom. */
 export type BookingFormPart = 'time' | 'customer' | 'device' | 'condition';
+const FORM_PARTS: readonly BookingFormPart[] = ['time', 'customer', 'device', 'condition'];
 
 export interface BookingForm {
   /** Who comes and with what: the intake's own fields, so its screens draw them. */
@@ -373,15 +443,19 @@ export interface BookingForm {
   readonly dayPicks: readonly { readonly value: BookingDayPick; readonly label: string }[];
   readonly dayPick: BookingDayPick;
   readonly pickDay: (pick: BookingDayPick) => void;
-  readonly day: number;
+  /** Null after "Hari lain" until its day is picked, so no day is booked that nobody chose. */
+  readonly day: number | null;
   readonly setDay: (day: number) => void;
   readonly lastDay: number;
   readonly hours: readonly BookingHour[];
   readonly at: number | null;
   readonly setAt: (at: number) => void;
-  /** Problems to show on their fields, once saving was tried. */
+  /** Problems to show on their fields, once their part was checked. */
   readonly problem: (problem: IntakeProblem) => boolean;
-  readonly timeMissing: boolean;
+  /** What to say when the day or the hour is still to pick. */
+  readonly timeProblem: string | undefined;
+  /** Shows what `parts` still miss and brings the first into sight; true when nothing is. */
+  readonly check: (parts: readonly BookingFormPart[]) => boolean;
   /** Where the first thing to fix is, new each time saving was refused, to bring it into sight. */
   readonly refused: { readonly part: BookingFormPart } | null;
   /** Something typed or picked would be lost. */
@@ -415,23 +489,25 @@ export function useBookingForm(
     at: moves ? null : booking.at,
   }));
   const [draft, setDraft] = useState(start.draft);
-  const [day, setDayStart] = useState(start.day);
+  const [day, setDayStart] = useState<number | null>(start.day);
   const [at, setAt] = useState<number | null>(start.at);
   const pickOf = (one: number): BookingDayPick =>
     one === today ? 'today' : one === today + DAY_MS ? 'tomorrow' : 'other';
   const [dayPick, setDayPick] = useState<BookingDayPick>(() => pickOf(start.day));
   const [refused, setRefused] = useState<BookingForm['refused']>(null);
-  const tried = refused !== null;
+  const [checked, setChecked] = useState<readonly BookingFormPart[]>([]);
 
   const taken = useRepairQuery(
     async (rt) =>
-      (await rt.query('listBookings', { from: day })).rows
-        .filter((row) => row.id !== booking?.id && row.cancelledAt === null)
-        .map((row) => row.at),
+      day === null
+        ? []
+        : (await rt.query('listBookings', { from: day })).rows
+            .filter((row) => row.id !== booking?.id && row.cancelledAt === null)
+            .map((row) => row.at),
     `bookedHours:${String(day)}`,
   );
   const booked = taken.status === 'ready' ? taken.data : [];
-  const free = bookingHours(day, openedAt);
+  const free = day === null ? [] : bookingHours(day, openedAt);
   // A booking being changed keeps its own hour on offer even once it began.
   const own = !moves && storeDayBounds(booking.at).start === day ? booking.at : null;
   const starts = own === null || free.includes(own) ? free : [own, ...free];
@@ -444,16 +520,20 @@ export function useBookingForm(
     const kept = same !== null && (bookingHours(to, openedAt).includes(same) || same === start.at);
     setAt(kept ? same : null);
   };
-  const incomplete = (['customer', 'device', 'condition'] as const)
-    .map((part) => ({ part, problems: stepProblems(draft, part, options) }))
-    .filter((step) => step.problems.length > 0);
-  const problems = incomplete.flatMap((step) => step.problems);
+  const missing = (part: BookingFormPart): boolean =>
+    part === 'time' ? at === null : stepProblems(draft, part, options).length > 0;
+  const problems = checked.flatMap((part) =>
+    part === 'time' ? [] : stepProblems(draft, part, options),
+  );
+  const check = (parts: readonly BookingFormPart[]): boolean => {
+    const first = parts.find(missing);
+    if (first === undefined) return true;
+    setChecked((before) => [...before, ...parts]);
+    setRefused({ part: first });
+    return false;
+  };
   const save = (): void => {
-    if (loading) return;
-    if (at === null || incomplete.length > 0) {
-      setRefused({ part: at === null ? 'time' : incomplete[0]!.part });
-      return;
-    }
+    if (loading || !check(FORM_PARTS) || at === null) return;
     const { customer, device } = draft;
     const names = new Map([
       ...options.repairTypes.map((type) => [type.id, type.label] as const),
@@ -500,7 +580,10 @@ export function useBookingForm(
     pickDay: (pick) => {
       setDayPick(pick);
       if (pick !== 'other') setDay(pick === 'today' ? today : today + DAY_MS);
-      else if (day < today + 2 * DAY_MS) setDay(today + 2 * DAY_MS);
+      else if (dayPick !== 'other') {
+        setDayStart(null);
+        setAt(null);
+      }
     },
     day,
     setDay: (next) => {
@@ -515,8 +598,12 @@ export function useBookingForm(
     })),
     at,
     setAt,
-    problem: (problem) => tried && problems.includes(problem),
-    timeMissing: tried && at === null,
+    problem: (problem) => problems.includes(problem),
+    timeProblem:
+      checked.includes('time') && at === null
+        ? tn(day === null ? 'repair.booking.pickDay' : 'repair.booking.pickHour')
+        : undefined,
+    check,
     refused,
     dirty: draft !== start.draft || at !== start.at || day !== start.day,
     save,
@@ -532,7 +619,7 @@ export interface BookingFlag {
 }
 
 export function bookingFlag(
-  row: Pick<ListedBooking, 'status' | 'remindedAt' | 'at'>,
+  row: Pick<ListedBooking, 'status' | 'remindedAt' | 'at' | 'late'>,
 ): BookingFlag | null {
   switch (row.status) {
     case 'arrived':
@@ -544,6 +631,7 @@ export function bookingFlag(
         ? { text: tn('repair.booking.contacted'), tone: 'neutral', icon: 'check' }
         : { text: tn('repair.booking.missed'), tone: 'warning', icon: 'warning' };
     case 'booked':
+      if (row.late) return { text: tn('repair.booking.late'), tone: 'warning', icon: 'warning' };
       return row.remindedAt === null
         ? null
         : { text: tn('repair.booking.reminded'), tone: 'success', icon: 'check' };
@@ -552,7 +640,7 @@ export function bookingFlag(
 
 /** The one step a row offers: take them in, remind them, or ask them to come another time. */
 export function bookingStepLabel(row: Pick<ListedBooking, 'next' | 'status'>): string {
-  if (row.next === 'arrive') return tn('repair.booking.arriveShort');
+  if (row.next === 'arrive') return tn('repair.booking.arrive');
   return tn(row.status === 'missed' ? 'repair.booking.contact' : 'repair.booking.remind');
 }
 

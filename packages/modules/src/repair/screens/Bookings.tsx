@@ -17,8 +17,11 @@ import {
   RevealWhen,
   RowDivider,
   SegmentedControl,
+  StepHeader,
   Text,
   TextButton,
+  StepTransition,
+  useStepDirection,
   border,
   color,
   numeric,
@@ -40,6 +43,7 @@ import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
   ActionErrorBanner,
   FlowScreen,
+  MoreSheet,
   QueryView,
   Section,
   type PlaceHeader,
@@ -50,7 +54,9 @@ import {
   BOOKING_FILTERS,
   bookingFilterLabel,
   bookingFlag,
+  bookingDayLabel,
   bookingLog,
+  bookingMoveLabel,
   bookingStepLabel,
   bookingTime,
   bookingTimeInText,
@@ -61,6 +67,7 @@ import {
   type BookingDay,
   type BookingFormPart,
   type BookingHour,
+  type BookingMove,
   type ListedBooking,
 } from '../bookings-view.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
@@ -71,14 +78,14 @@ import { repairStyles } from './parts.js';
 type Step =
   | { readonly kind: 'list' }
   | { readonly kind: 'booking'; readonly bookingId: string }
-  /** `null` makes a new one; saving a change goes back to the booking it was opened from. */
+  /** `null` makes a new one; saving opens the booking, new or changed. */
   | { readonly kind: 'form'; readonly booking: ListedBooking | null };
 
 export interface BookingsSurfaceProps {
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
   readonly now: () => number;
-  /** "Pelanggan datang": the intake filled in from the booking. */
+  /** "Terima HP": the intake filled in from the booking. */
   readonly onArrive: (draft: IntakeDraft) => void;
   /** The servisan a booking became. */
   readonly onOpenTicket: (ticketId: string) => void;
@@ -102,6 +109,10 @@ export function BookingsSurface({
 }: BookingsSurfaceProps): React.JSX.Element {
   const [step, setStep] = useState<Step>({ kind: 'list' });
   const guardRef = useRef<DiscardGuard | null>(null);
+  const formBackRef = useRef<(() => boolean) | null>(null);
+  const registerFormBack = useCallback((back: (() => boolean) | null): void => {
+    formBackRef.current = back;
+  }, []);
   const registerGuard = useCallback(
     (guard: DiscardGuard | null): void => {
       guardRef.current = guard;
@@ -123,6 +134,7 @@ export function BookingsSurface({
     }
     onRegisterPlaceStep?.({
       back: () => {
+        if (formBackRef.current?.() === true) return;
         const guard = guardRef.current;
         if (guard === null) stepBack();
         else guard(stepBack);
@@ -139,10 +151,9 @@ export function BookingsSurface({
         chrome={chrome}
         booking={step.booking}
         now={now}
-        onSaved={(bookingId) =>
-          setStep(step.booking === null ? { kind: 'list' } : { kind: 'booking', bookingId })
-        }
+        onSaved={(bookingId) => setStep({ kind: 'booking', bookingId })}
         onBack={stepBack}
+        onRegisterStepBack={registerFormBack}
         onRegisterDiscardGuard={registerGuard}
         testID={`${testID}.form`}
       />
@@ -347,7 +358,7 @@ function BookingRowView({
 }): React.JSX.Element {
   // Under "Tidak datang" every row did not come: only what was done about it is said.
   const stands = bookingFlag(row);
-  const flag = stands?.icon === 'warning' ? null : stands;
+  const flag = row.status === 'missed' && stands?.icon === 'warning' ? null : stands;
   const button =
     !acts || row.next === null ? null : (
       <Button
@@ -375,7 +386,7 @@ function BookingRowView({
         {/* The button beside the name only, so the phone and the work keep the row's width. */}
         <View style={styles.nameLine}>
           <Text style={styles.name}>{row.customerName}</Text>
-          {button}
+          {button === null ? null : <View style={styles.rowButton}>{button}</View>}
         </View>
         <Text style={styles.device}>{keepNumbersWhole(row.device)}</Text>
         <Text style={styles.work}>{row.work}</Text>
@@ -406,31 +417,61 @@ function BookingDetailStep({
   readonly testID: string;
 }): React.JSX.Element {
   const view = useBookingView(bookingId, now);
-  const { booking, can } = view;
+  const { booking, moves } = view;
   const [cancelling, setCancelling] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const flag = booking === null ? null : bookingFlag(booking);
-  const missed = booking?.status === 'missed';
-  const arrive = (): void => {
-    const draft = view.intake();
-    if (draft !== null) onArrive(draft);
+  const perform = (move: BookingMove, row: ListedBooking): void => {
+    switch (move) {
+      case 'arrive': {
+        const draft = view.intake();
+        if (draft !== null) onArrive(draft);
+        return;
+      }
+      case 'rebook':
+      case 'change':
+        onChange(row);
+        return;
+      case 'ticket':
+        if (row.ticketId !== null) onOpenTicket(row.ticketId);
+        return;
+      case 'remind':
+        setFailed(false);
+        void view.remind(row, openLink, messageLink).then((opened) => setFailed(!opened));
+    }
   };
-  // One who did not come is booked again first; should they walk in after all, that is offered too.
-  const primary =
-    booking === null
-      ? null
-      : missed && can.change
-        ? { label: tn('repair.booking.rebook'), onPress: () => onChange(booking) }
-        : can.arrive
-          ? { label: tn('repair.booking.arrive'), onPress: arrive }
-          : null;
   return (
     <FlowScreen
       chrome={chrome}
       title={tn('repair.booking.title')}
       onBack={onBack}
-      primaryLabel={primary?.label}
-      onPrimary={primary?.onPress}
+      bottomAction={
+        booking === null || moves.lead === null ? undefined : (
+          <BottomActions
+            primary={
+              <Button
+                label={bookingMoveLabel(moves.lead.move, booking)}
+                variant={moves.lead.next ? 'primary' : 'secondary'}
+                disabled={view.runner.busy}
+                onPress={() => perform(moves.lead!.move, booking)}
+                testID={`${testID}.${moves.lead.move}`}
+              />
+            }
+            more={
+              moves.others.length === 0 && !view.canCancel ? undefined : (
+                <Button
+                  label={tn('repair.action.more')}
+                  variant="secondary"
+                  disabled={view.runner.busy}
+                  onPress={() => setMoreOpen(true)}
+                  testID={`${testID}.more.open`}
+                />
+              )
+            }
+          />
+        )
+      }
       busy={view.runner.busy}
       errorCode={view.runner.errorCode}
       onClearError={view.runner.clearError}
@@ -452,6 +493,29 @@ function BookingDetailStep({
             onCancel={() => setCancelling(false)}
             testID={`${testID}.cancelConfirm`}
           />
+        ) : moreOpen && booking !== null ? (
+          <MoreSheet
+            title={tn('repair.action.more')}
+            moves={[
+              ...moves.others.map((move) => ({
+                key: move,
+                label: bookingMoveLabel(move, booking),
+                onPress: () => perform(move, booking),
+              })),
+              ...(view.canCancel
+                ? [
+                    {
+                      key: 'cancel',
+                      label: tn('repair.booking.cancel'),
+                      danger: true,
+                      onPress: () => setCancelling(true),
+                    },
+                  ]
+                : []),
+            ]}
+            onClose={() => setMoreOpen(false)}
+            testID={`${testID}.more`}
+          />
         ) : null
       }
       testID={testID}
@@ -462,6 +526,12 @@ function BookingDetailStep({
             <Text style={styles.when} testID={`${testID}.when`}>
               {bookingTime(row.at, now())}
             </Text>
+            <Text style={styles.who}>{row.customerName}</Text>
+            <Text style={styles.phone}>
+              {row.customerPhone === null
+                ? tn('repair.booking.noPhone')
+                : keepNumbersWhole(formatPhone(row.customerPhone))}
+            </Text>
             {flag === null ? null : (
               <View style={styles.flag}>
                 <Chip label={flag.text} icon={flag.icon} tone={flag.tone} />
@@ -469,65 +539,16 @@ function BookingDetailStep({
             )}
             <View style={styles.facts}>
               <FactGrid>
-                <Fact label={tn('repair.booking.who')} value={row.customerName} />
-                <Fact
-                  label={tn('repair.booking.phone')}
-                  value={
-                    row.customerPhone === null
-                      ? tn('repair.booking.noPhone')
-                      : keepNumbersWhole(formatPhone(row.customerPhone))
-                  }
-                />
                 <Fact label={tn('repair.booking.device')} value={row.device} wide />
+                <Fact label={tn('repair.booking.problem')} value={row.problem} wide />
                 {row.repairTypes.length === 0 ? null : (
                   <Fact label={tn('repair.booking.repairs')} value={row.work} wide />
                 )}
-                <Fact label={tn('repair.booking.problem')} value={row.problem} wide />
               </FactGrid>
             </View>
             {failed ? <WhatsAppFailed testID={`${testID}.whatsAppFailed`} /> : null}
-            <View style={styles.actions}>
-              {can.remind ? (
-                <Button
-                  label={tn(missed ? 'repair.booking.contactLong' : 'repair.booking.remindLong')}
-                  variant="secondary"
-                  disabled={view.runner.busy}
-                  onPress={() => {
-                    setFailed(false);
-                    void view
-                      .remind(row, openLink, messageLink)
-                      .then((opened) => setFailed(!opened));
-                  }}
-                  testID={`${testID}.remind`}
-                />
-              ) : null}
-              {missed && can.arrive ? (
-                <Button
-                  label={tn('repair.booking.arrive')}
-                  variant="secondary"
-                  onPress={arrive}
-                  testID={`${testID}.arrive`}
-                />
-              ) : null}
-              {!missed && can.change ? (
-                <Button
-                  label={tn('repair.booking.edit')}
-                  variant="secondary"
-                  onPress={() => onChange(row)}
-                  testID={`${testID}.change`}
-                />
-              ) : null}
-              {row.ticketId !== null && row.ticketNumber !== null ? (
-                <Button
-                  label={tn('repair.booking.openTicket', { number: row.ticketNumber })}
-                  variant="secondary"
-                  onPress={() => onOpenTicket(row.ticketId!)}
-                  testID={`${testID}.ticket`}
-                />
-              ) : null}
-            </View>
             <Text style={styles.log}>{bookingLog(row, now()).join('\n')}</Text>
-            {can.change ? (
+            {view.canCancel ? (
               <View style={styles.cancel}>
                 <TextButton
                   label={tn('repair.booking.cancel')}
@@ -544,6 +565,16 @@ function BookingDetailStep({
   );
 }
 
+/** "Janji baru", one question at a time like intake; a booking being changed is one page instead. */
+const FORM_STEPS: readonly {
+  readonly title: 'when' | 'who' | 'what';
+  readonly parts: readonly BookingFormPart[];
+}[] = [
+  { title: 'when', parts: ['time'] },
+  { title: 'who', parts: ['customer'] },
+  { title: 'what', parts: ['device', 'condition'] },
+];
+
 /** "Janji baru" and "Ubah janji": when they come, who they are, and which phone with what problem. */
 function BookingFormStep({
   chrome,
@@ -551,6 +582,7 @@ function BookingFormStep({
   now,
   onSaved,
   onBack,
+  onRegisterStepBack,
   onRegisterDiscardGuard,
   testID,
 }: {
@@ -559,10 +591,17 @@ function BookingFormStep({
   readonly now: () => number;
   readonly onSaved: (bookingId: string) => void;
   readonly onBack: () => void;
+  /** The phone's back button goes a step back; false at the first, where it leaves. */
+  readonly onRegisterStepBack: (back: (() => boolean) | null) => void;
   readonly onRegisterDiscardGuard: (guard: DiscardGuard | null) => void;
   readonly testID: string;
 }): React.JSX.Element {
   const form = useBookingForm(booking, now, onSaved);
+  const [stepIndex, setStepIndex] = useState(0);
+  const stepFrom = useStepDirection(stepIndex);
+  const whole = booking !== null;
+  const step = FORM_STEPS[stepIndex]!;
+  const last = whole || stepIndex === FORM_STEPS.length - 1;
   const discard = useDiscardConfirm({
     dirty: form.dirty,
     copy: {
@@ -574,75 +613,68 @@ function BookingFormStep({
     onRegisterDiscardGuard,
     testID,
   });
+  const stepBack = (): boolean => {
+    if (stepIndex === 0) return false;
+    setStepIndex(stepIndex - 1);
+    return true;
+  };
+  useEffect(() => {
+    onRegisterStepBack(stepBack);
+    return () => onRegisterStepBack(null);
+  });
   const error = (problem: IntakeProblem): string | undefined =>
     form.problem(problem) ? tn(INTAKE_PROBLEM_KEY[problem]) : undefined;
-  /** Brings a part into sight when saving was refused over it. */
+  /** Brings a part into sight when going on was refused over it. */
   const revealAt = (part: BookingFormPart) => (form.refused?.part === part ? form.refused : null);
   const fields = { draft: form.draft, update: form.update, options: form.options };
-  return (
-    <FlowScreen
-      chrome={chrome}
-      title={tn(
-        booking === null
-          ? 'repair.booking.new'
-          : booking.status === 'missed'
-            ? 'repair.booking.rebook'
-            : 'repair.booking.edit',
-      )}
-      onBack={() => discard.requestLeave(onBack)}
-      primaryLabel={tn('repair.booking.save')}
-      onPrimary={form.save}
-      busy={form.runner.busy}
-      errorCode={form.runner.errorCode}
-      onClearError={form.runner.clearError}
-      overlay={discard.overlay}
-      testID={testID}
-    >
+  const parts = {
+    when: (
       <RevealWhen token={revealAt('time')}>
-        <Section title={tn('repair.booking.when')} first>
-          <SegmentedControl
-            options={form.dayPicks}
-            value={form.dayPick}
-            onChange={form.pickDay}
-            testID={`${testID}.day`}
-          />
-          {form.dayPick === 'other' ? (
-            <View style={repairStyles.gap}>
-              <DayField
-                label={tn('repair.booking.date')}
-                value={form.day}
-                onChange={form.setDay}
-                now={now()}
-                min={now()}
-                max={form.lastDay}
-                testID={`${testID}.date`}
-              />
-            </View>
-          ) : null}
+        <SegmentedControl
+          options={form.dayPicks}
+          value={form.dayPick}
+          onChange={form.pickDay}
+          testID={`${testID}.day`}
+        />
+        {form.dayPick === 'other' ? (
+          <View style={repairStyles.gap}>
+            <DayField
+              label={tn('repair.booking.date')}
+              value={form.day}
+              onChange={form.setDay}
+              now={now()}
+              min={now()}
+              max={form.lastDay}
+              say={(at) => bookingDayLabel(at, now())}
+              startOpen={form.day === null}
+              errorMessage={form.day === null ? form.timeProblem : undefined}
+              testID={`${testID}.date`}
+            />
+          </View>
+        ) : null}
+        {form.day === null ? null : (
           <HourGrid
             hours={form.hours}
             value={form.at}
             onChange={form.setAt}
+            error={form.timeProblem}
             testID={`${testID}.hour`}
           />
-          {form.timeMissing ? (
-            <Text style={styles.problem} testID={`${testID}.problem.time`}>
-              {tn('repair.booking.pickHour')}
-            </Text>
-          ) : null}
-        </Section>
+        )}
       </RevealWhen>
-      <Section title={tn('repair.booking.who')}>
-        <RevealWhen token={revealAt('customer')}>
-          <CustomerStep
-            {...fields}
-            nameError={error('customerName')}
-            phoneError={error('customerPhone')}
-            testID={`${testID}.customer`}
-          />
-        </RevealWhen>
-      </Section>
-      <Section title={tn('repair.booking.what')}>
+    ),
+    who: (
+      <RevealWhen token={revealAt('customer')}>
+        <CustomerStep
+          {...fields}
+          nameError={error('customerName')}
+          phoneError={error('customerPhone')}
+          testID={`${testID}.customer`}
+        />
+      </RevealWhen>
+    ),
+    what: (
+      <>
         <RevealWhen token={revealAt('device')}>
           <DeviceStep
             {...fields}
@@ -663,8 +695,76 @@ function BookingFormStep({
             />
           </RevealWhen>
         </View>
-      </Section>
+      </>
+    ),
+  };
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn(
+        booking === null
+          ? 'repair.booking.new'
+          : booking.status === 'missed'
+            ? 'repair.booking.rebook'
+            : 'repair.booking.edit',
+      )}
+      onBack={() => {
+        if (!stepBack()) discard.requestLeave(onBack);
+      }}
+      primaryLabel={tn(last ? 'repair.booking.save' : 'repair.action.next')}
+      onPrimary={() => {
+        if (last) form.save();
+        else if (form.check(step.parts)) setStepIndex(stepIndex + 1);
+      }}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      overlay={discard.overlay}
+      scrollKey={stepIndex}
+      testID={testID}
+    >
+      {whole ? (
+        FORM_STEPS.map(({ title }, index) => (
+          <Section key={title} title={tn(`repair.booking.${title}`)} first={index === 0}>
+            {parts[title]}
+          </Section>
+        ))
+      ) : (
+        <>
+          <StepHeader
+            step={stepIndex + 1}
+            total={FORM_STEPS.length}
+            progressLabel={tn('repair.intake.progress', {
+              step: stepIndex + 1,
+              total: FORM_STEPS.length,
+            })}
+            title={tn(`repair.booking.${step.title}`)}
+            testID={`${testID}.header`}
+          />
+          <StepTransition from={stepFrom}>
+            <View style={styles.stepBody} testID={`${testID}.step.${step.title}`}>
+              {parts[step.title]}
+            </View>
+          </StepTransition>
+        </>
+      )}
     </FlowScreen>
+  );
+}
+
+/** What a field that is not a text box still needs, as text boxes say theirs. */
+function FieldError({
+  text,
+  testID,
+}: {
+  readonly text: string | undefined;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  return text === undefined ? null : (
+    <View style={styles.errorRow} testID={testID}>
+      <Icon name="warning" size={size.iconChip} color={color.danger} />
+      <Text style={styles.errorText}>{text}</Text>
+    </View>
   );
 }
 
@@ -673,9 +773,11 @@ function HourGrid({
   hours,
   value,
   onChange,
+  error,
   testID,
 }: {
   readonly hours: readonly BookingHour[];
+  readonly error: string | undefined;
   readonly value: number | null;
   readonly onChange: (at: number) => void;
   readonly testID: string;
@@ -686,10 +788,16 @@ function HourGrid({
     2,
     Math.floor((width + touch.gap) / (HOUR_CELL * textScale + touch.gap)),
   );
+  // One height for every hour, whether or not someone already comes then.
+  const twoLines = hours.some((hour) => hour.booked > 0);
+  const minHeight = twoLines
+    ? (type.bodySm.lineHeight + type.caption.lineHeight) * textScale + 2 * space.sm
+    : touch.min;
   const cell = width === 0 ? 0 : Math.floor((width - (columns - 1) * touch.gap) / columns);
   return (
     <View style={repairStyles.gap}>
       <Text style={styles.label}>{tn('repair.booking.hour')}</Text>
+      <FieldError text={error} testID={`${testID}.error`} />
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={tn('repair.booking.hour')}
@@ -712,7 +820,11 @@ function HourGrid({
                     .filter((part) => part !== null)
                     .join(', ')}
                   onPress={() => onChange(hour.at)}
-                  style={[styles.hour, { width: cell }, picked ? styles.hourPicked : null]}
+                  style={[
+                    styles.hour,
+                    { width: cell, minHeight },
+                    picked ? styles.hourPicked : null,
+                  ]}
                   testID={`${testID}.${hour.label}`}
                 >
                   <Text style={[styles.hourLabel, picked ? styles.pickedText : null]}>
@@ -748,22 +860,25 @@ export function BookingsTodayStrip({
       testID={testID}
     >
       <Icon name="calendar" size={size.iconInline} color={color.info} />
-      <Text style={styles.stripText}>
+      <View style={styles.stripBody}>
         <Text style={styles.stripCount}>{tn('repair.booking.today', { count: today.count })}</Text>
-        {` · ${tn('repair.booking.nextToday', {
-          time: formatTime(today.next.at),
-          name: today.next.customerName,
-        })}`}
-      </Text>
+        <Text style={styles.stripText}>
+          {tn(today.next.late ? 'repair.booking.lateToday' : 'repair.booking.nextToday', {
+            time: formatTime(today.next.at),
+            name: today.next.customerName,
+          })}
+        </Text>
+      </View>
       <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
     </Pressable>
   );
 }
 
-/** The least width of an hour's cell at the normal font: "10.00" over "2 janji". */
+/** The least width of an hour's cell at the normal font: "10.00" over "2 orang". */
 const HOUR_CELL = 72;
 
 const styles = StyleSheet.create({
+  stepBody: { marginTop: space.lg },
   tools: { marginBottom: space.xs, gap: space.sm },
   day: {
     ...type.bodySm,
@@ -786,13 +901,16 @@ const styles = StyleSheet.create({
   rowBody: { flex: 1 },
   nameLine: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.md },
   name: { ...type.bodyBold, color: color.text, flex: 1 },
+  // Up into the row's padding, so the phone stays close under the name.
+  rowButton: { marginTop: -space.sm },
   device: { ...type.bodySm, color: color.text },
   work: { ...type.bodySm, color: color.textMuted },
   flag: { flexDirection: 'row', marginTop: space.sm },
   problem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
   when: { ...type.title, color: color.text },
+  who: { ...type.bodyBold, color: color.text, marginTop: space.xs },
+  phone: { ...type.body, ...numeric, color: color.textMuted },
   facts: { marginTop: space.lg },
-  actions: { marginTop: space.xl, gap: space.md },
   log: { ...type.caption, color: color.textMuted, marginTop: space.xl },
   cancel: {
     marginTop: space.lg,
@@ -803,7 +921,6 @@ const styles = StyleSheet.create({
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   hours: { flexDirection: 'row', flexWrap: 'wrap', gap: touch.gap },
   hour: {
-    minHeight: touch.min,
     paddingVertical: space.xs,
     alignItems: 'center',
     justifyContent: 'center',
@@ -812,10 +929,14 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     backgroundColor: color.surface,
   },
-  hourPicked: { borderColor: color.primary, backgroundColor: color.infoBg },
+  hourPicked: {
+    borderWidth: border.focus,
+    borderColor: color.primary,
+    backgroundColor: color.infoBg,
+  },
   hourLabel: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
   pickedText: { color: color.info },
-  hourBooked: { ...type.caption, color: color.warning },
+  hourBooked: { ...type.caption, color: color.textMuted },
   strip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -827,6 +948,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     backgroundColor: color.infoBg,
   },
-  stripText: { ...type.bodySm, color: color.text, flex: 1 },
-  stripCount: { fontWeight: '600' },
+  stripBody: { flex: 1 },
+  stripText: { ...type.bodySm, color: color.text },
+  stripCount: { ...type.bodySm, fontWeight: '600', color: color.text },
+  errorRow: { flexDirection: 'row', alignItems: 'center', marginBottom: space.sm },
+  errorText: { ...type.bodySm, color: color.danger, marginLeft: space.xs, flex: 1 },
 });

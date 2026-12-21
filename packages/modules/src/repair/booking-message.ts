@@ -1,7 +1,7 @@
 // The WhatsApp messages about a booking ("Janji servis"): the reminder before the day, and the ask to
 // come another time after a customer did not come. The app writes the message and opens WhatsApp; the
 // counter checks it and presses send. Platform-free.
-import { formatTime, weekdayNames } from '@bolusi/i18n';
+import { formatTime, t } from '@bolusi/i18n';
 import { storeClock } from '@bolusi/schemas';
 
 import { paperDate } from '../screen-kit/paper-dates.js';
@@ -10,9 +10,11 @@ import { bookingStatus } from './booking-machine.js';
 import type { BookingRow } from './bookings.queries.js';
 import { tn } from './i18n.js';
 
-/** "Sel": the weekday of `at` on the store's clock. */
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/** "Selasa": the weekday of `at` on the store's clock. */
 export function weekdayName(at: number): string {
-  return weekdayNames()[(storeClock(at).weekday + 6) % 7]!;
+  return t(`auth.overview.weekday.${WEEKDAYS[storeClock(at).weekday] ?? 'sun'}`);
 }
 
 /** "Samsung Galaxy A14". */

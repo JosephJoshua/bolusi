@@ -28,7 +28,7 @@ const fill = (page: Page, testID: string, text: string) =>
 
 test('the board says who comes today, and the list has every day', async ({ page }) => {
   await expect(page.getByTestId('repair.board.today')).toContainText('2 janji hari ini');
-  await expect(page.getByTestId('repair.board.today')).toContainText('14.00, Yohana Wenda');
+  await expect(page.getByTestId('repair.board.today')).toContainText('jam 14.00: Yohana Wenda');
   await shoot(page, 'board-today');
 
   await tap(page, 'repair.board.today');
@@ -55,16 +55,23 @@ test('a booking is made: the hour, who comes, and which phone', async ({ page })
   await tap(page, 'repair.bookings.new');
   await shoot(page, 'form-empty');
   await tap(page, 'repair.bookings.form.primary');
-  await expect(page.getByTestId('repair.bookings.form.problem.time')).toBeVisible();
-  await shoot(page, 'form-problems', true);
+  await expect(page.getByTestId('repair.bookings.form.hour.error')).toBeVisible();
+  await shoot(page, 'form-problems');
 
   await tap(page, 'repair.bookings.form.day.tomorrow');
   // Two customers already come at 10.00 tomorrow.
-  await expect(page.getByTestId('repair.bookings.form.hour.10.00')).toContainText('2 janji');
+  await expect(page.getByTestId('repair.bookings.form.hour.10.00')).toContainText('2 orang');
   await tap(page, 'repair.bookings.form.hour.11.00');
   await shoot(page, 'form-hours');
+  await tap(page, 'repair.bookings.form.primary');
+  await expect(page.getByTestId('repair.bookings.form.step.who')).toBeVisible();
   await fill(page, 'repair.bookings.form.customer.name', 'Naomi Tabuni');
   await fill(page, 'repair.bookings.form.customer.phone', '081344229900');
+  await shoot(page, 'form-customer');
+  await tap(page, 'repair.bookings.form.primary');
+  // Refused until the phone and the problem are known.
+  await tap(page, 'repair.bookings.form.primary');
+  await shoot(page, 'form-phone-problems');
   await fill(page, 'repair.bookings.form.device.model', 'Redmi 9');
   await fill(page, 'repair.bookings.form.device.brand', 'Xiaomi');
   await fill(page, 'repair.bookings.form.condition.complaint', 'Layar gelap');
@@ -72,15 +79,28 @@ test('a booking is made: the hour, who comes, and which phone', async ({ page })
   await shoot(page, 'form-filled');
   await tap(page, 'repair.bookings.form.primary');
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText('Naomi Tabuni');
-  await expect(page.getByTestId('repair.bookings')).toContainText('Naomi Tabuni');
+  // It opens as saved, and is among the days ahead.
+  await expect(page.getByTestId('repair.bookings.booking.when')).toContainText('Besok jam 11.00');
   await shoot(page, 'saved');
+  await tap(page, 'repair.bookings.booking.back');
+  await expect(page.getByTestId('repair.bookings')).toContainText('Naomi Tabuni');
 });
 
 test('a half-filled booking asks before it is left', async ({ page }) => {
   await tap(page, 'repair.sections.bookings');
   await tap(page, 'repair.bookings.new');
   await tap(page, 'repair.bookings.form.day.other');
+  // No day is taken for them: the month is open and no hour is offered yet.
+  await expect(page.getByTestId('repair.bookings.form.hour')).toHaveCount(0);
+  await tap(page, 'repair.bookings.form.primary');
   await shoot(page, 'form-other-day');
+  await tap(page, 'repair.bookings.form.date.month.day.24');
+  await tap(page, 'repair.bookings.form.hour.10.00');
+  await shoot(page, 'form-other-day-picked');
+  // Back goes to the step before, and only leaves from the first.
+  await tap(page, 'repair.bookings.form.primary');
+  await tap(page, 'repair.bookings.form.back');
+  await expect(page.getByTestId('repair.bookings.form.step.when')).toBeVisible();
   await tap(page, 'repair.bookings.form.back');
   await expect(page.getByTestId('repair.bookings.form.discard')).toBeVisible();
   await shoot(page, 'form-discard');
@@ -94,7 +114,10 @@ test('one opened is changed, one who did not come is booked again, one is cancel
   await tap(page, 'repair.sections.bookings');
   await tap(page, 'repair.bookings.row.b-1');
   await shoot(page, 'booking');
-  await tap(page, 'repair.bookings.booking.change');
+  await tap(page, 'repair.bookings.booking.more.open');
+  await shoot(page, 'booking-more');
+  await tap(page, 'repair.bookings.booking.more.change');
+  await shoot(page, 'change');
   await tap(page, 'repair.bookings.form.hour.15.00');
   await tap(page, 'repair.bookings.form.primary');
   await expect(page.getByTestId('repair.bookings.booking.when')).toContainText('15.00');
@@ -109,12 +132,16 @@ test('one opened is changed, one who did not come is booked again, one is cancel
 
   await tap(page, 'repair.bookings.filter.missed');
   await tap(page, 'repair.bookings.row.b-6');
+  // The note about the booking cancelled before does not follow onto this one.
+  await expect(page.getByTestId('toast').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByTestId('repair.bookings.booking.remind')).toContainText('Hubungi');
   await shoot(page, 'booking-missed');
-  await tap(page, 'repair.bookings.booking.primary');
+  await tap(page, 'repair.bookings.booking.more.open');
+  await tap(page, 'repair.bookings.booking.more.rebook');
   await tap(page, 'repair.bookings.form.day.tomorrow');
   await tap(page, 'repair.bookings.form.hour.09.00');
   await tap(page, 'repair.bookings.form.primary');
-  await expect(page.getByTestId('repair.bookings.booking.when')).toContainText('Besok 09.00');
+  await expect(page.getByTestId('repair.bookings.booking.when')).toContainText('Besok jam 09.00');
 });
 
 test('a customer who comes is taken in from their booking', async ({ page }) => {

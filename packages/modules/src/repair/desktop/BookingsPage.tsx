@@ -4,7 +4,6 @@
 // phone in one dialog. The rules live in `bookings-view`; this only draws them.
 import { formatPhone, formatTime, t } from '@bolusi/i18n';
 import {
-  Banner,
   Button,
   Chip,
   type ColumnDef,
@@ -31,6 +30,7 @@ import {
   MessageCircle,
   Pencil,
   TriangleAlert,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -48,6 +48,7 @@ import {
   bookingFilterLabel,
   bookingFlag,
   bookingLog,
+  bookingMoveLabel,
   bookingStepLabel,
   bookingTime,
   bookingTimeInText,
@@ -57,6 +58,7 @@ import {
   type BookingFilter,
   type BookingFlag,
   type BookingHour,
+  type BookingMove,
   type ListedBooking,
 } from '../bookings-view.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
@@ -71,7 +73,7 @@ const BRIEF = new Set(['time', 'customer', 'act']);
 export interface BookingsPageProps {
   readonly trail: readonly Crumb[];
   readonly now: () => number;
-  /** "Pelanggan datang": the intake filled in from the booking. Absent on a store visit. */
+  /** "Terima HP": the intake filled in from the booking. Absent on a store visit. */
   readonly onArrive?: ((draft: IntakeDraft) => void) | undefined;
   /** The servisan a booking became. */
   readonly onOpenTicket: (ticketId: string) => void;
@@ -213,7 +215,7 @@ export function BookingsPage({
             label={t('core.action.search')}
             clearLabel={t('core.table.clearSearch')}
             shortcut="/"
-            className="w-full max-w-[360px]"
+            className={selected === null ? 'w-full max-w-[360px]' : 'w-full max-w-[240px]'}
             testId={`${testId}.search`}
           />
         </PageHeader>
@@ -299,9 +301,9 @@ export function BookingsPage({
           now={now}
           onSaved={(bookingId) => {
             setForm(null);
-            // A missed one booked again moved to the days ahead.
-            if (form.booking?.status === 'missed') bookings.setFilter('upcoming');
-            if (form.booking !== null) setSelected(bookingId);
+            // A new one, and a missed one booked again, are among the days ahead.
+            if (form.booking?.status !== 'booked') bookings.setFilter('upcoming');
+            setSelected(bookingId);
           }}
           onClose={() => setForm(null)}
         />
@@ -309,6 +311,14 @@ export function BookingsPage({
     </div>
   );
 }
+
+const MOVE_ICON = {
+  arrive: LogIn,
+  remind: MessageCircle,
+  rebook: CalendarPlus,
+  change: Pencil,
+  ticket: Wrench,
+} as const;
 
 const FLAG_ICON = { check: Check, close: X, warning: TriangleAlert } as const;
 
@@ -334,15 +344,27 @@ function BookingPane({
   readonly onChange: (booking: ListedBooking) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const view = useBookingView(bookingId, now);
-  const { booking, can } = view;
+  const view = useBookingView(bookingId, now, onArrive !== undefined);
+  const { booking, moves } = view;
   const [cancelling, setCancelling] = useState(false);
   const pane = `${testId}.booking`;
-  const missed = booking?.status === 'missed';
-  const arrives = can.arrive && onArrive !== undefined;
-  const arrive = (): void => {
-    const draft = view.intake();
-    if (draft !== null) onArrive?.(draft);
+  const perform = (move: BookingMove, row: ListedBooking): void => {
+    switch (move) {
+      case 'arrive': {
+        const draft = view.intake();
+        if (draft !== null) onArrive?.(draft);
+        return;
+      }
+      case 'rebook':
+      case 'change':
+        onChange(row);
+        return;
+      case 'ticket':
+        if (row.ticketId !== null) onOpenTicket(row.ticketId);
+        return;
+      case 'remind':
+        void view.remind(row, openLink);
+    }
   };
   const flag = booking === null ? null : bookingFlag(booking);
   return (
@@ -366,26 +388,39 @@ function BookingPane({
             </>
           )}
         </div>
-        {can.change ? (
+        {booking === null || (moves.others.length === 0 && !view.canCancel) ? null : (
           <Menu
             trigger={
               <Button
                 size="sm"
                 icon={Ellipsis}
-                label={tn('repair.booking.actions')}
+                label={tn('repair.action.more')}
+                disabled={view.runner.busy}
                 data-testid={`${pane}.more`}
               />
             }
             items={[
-              {
-                key: 'cancel',
-                label: tn('repair.booking.cancel'),
-                tone: 'danger',
-                onSelect: () => setCancelling(true),
-              },
+              ...moves.others.map((move) => ({
+                key: move,
+                label: bookingMoveLabel(move, booking),
+                icon: MOVE_ICON[move],
+                onSelect: () => perform(move, booking),
+              })),
+              ...(view.canCancel
+                ? [
+                    {
+                      key: 'cancel',
+                      label: tn('repair.booking.cancel'),
+                      icon: X,
+                      tone: 'danger' as const,
+                      separated: moves.others.length > 0,
+                      onSelect: () => setCancelling(true),
+                    },
+                  ]
+                : []),
             ]}
           />
-        ) : null}
+        )}
         <IconButton
           icon={X}
           label={t('core.action.close')}
@@ -403,59 +438,22 @@ function BookingPane({
                   <Flag flag={flag} />
                 </div>
               )}
-              <div className="flex flex-col gap-2">
-                {missed && can.change ? (
-                  <Button
-                    label={tn('repair.booking.rebook')}
-                    icon={CalendarPlus}
-                    variant="primary"
-                    onClick={() => onChange(row)}
-                    data-testid={`${pane}.rebook`}
-                  />
-                ) : null}
-                {arrives ? (
-                  <Button
-                    label={tn('repair.booking.arrive')}
-                    icon={LogIn}
-                    variant={missed ? 'secondary' : 'primary'}
-                    onClick={arrive}
-                    data-testid={`${pane}.arrive`}
-                  />
-                ) : null}
-                {can.remind ? (
-                  <Button
-                    label={tn(missed ? 'repair.booking.contactLong' : 'repair.booking.remindLong')}
-                    icon={MessageCircle}
-                    variant="secondary"
-                    disabled={view.runner.busy}
-                    onClick={() => void view.remind(row, openLink)}
-                    data-testid={`${pane}.remind`}
-                  />
-                ) : null}
-                {!missed && can.change ? (
-                  <Button
-                    label={tn('repair.booking.edit')}
-                    icon={Pencil}
-                    variant="secondary"
-                    onClick={() => onChange(row)}
-                    data-testid={`${pane}.change`}
-                  />
-                ) : null}
-                {row.ticketId !== null && row.ticketNumber !== null ? (
-                  <Button
-                    label={tn('repair.booking.openTicket', { number: row.ticketNumber })}
-                    variant="secondary"
-                    onClick={() => onOpenTicket(row.ticketId!)}
-                    data-testid={`${pane}.ticket`}
-                  />
-                ) : null}
-              </div>
+              {moves.lead === null ? null : (
+                <Button
+                  label={bookingMoveLabel(moves.lead.move, row)}
+                  icon={MOVE_ICON[moves.lead.move]}
+                  variant={moves.lead.next ? 'primary' : 'secondary'}
+                  disabled={view.runner.busy}
+                  onClick={() => perform(moves.lead!.move, row)}
+                  data-testid={`${pane}.${moves.lead.move}`}
+                />
+              )}
               <FactGrid>
                 <Fact label={tn('repair.booking.device')} value={row.device} wide />
+                <Fact label={tn('repair.booking.problem')} value={row.problem} wide />
                 {row.repairTypes.length === 0 ? null : (
                   <Fact label={tn('repair.booking.repairs')} value={row.work} wide />
                 )}
-                <Fact label={tn('repair.booking.problem')} value={row.problem} wide />
               </FactGrid>
               <ul className="flex flex-col text-small text-text-muted" data-testid={`${pane}.log`}>
                 {bookingLog(row, now()).map((line) => (
@@ -575,20 +573,23 @@ function BookingFormDialog({
                 now={now()}
                 min={now()}
                 max={form.lastDay}
+                say={(at) => bookingDayLabel(at, now())}
+                startOpen={form.day === null}
+                error={form.day === null ? form.timeProblem : undefined}
                 className="w-56"
                 testId={`${id}.date`}
               />
             ) : null}
           </div>
-          <HourGrid
-            hours={form.hours}
-            value={form.at}
-            onChange={form.setAt}
-            testId={`${id}.hour`}
-          />
-          {form.timeMissing ? (
-            <Banner tone="danger" message={tn('repair.booking.pickHour')} />
-          ) : null}
+          {form.day === null ? null : (
+            <HourGrid
+              hours={form.hours}
+              value={form.at}
+              onChange={form.setAt}
+              error={form.timeProblem}
+              testId={`${id}.hour`}
+            />
+          )}
         </section>
         <section className="flex flex-col gap-3" data-part="customer">
           <h3 className="text-heading font-semibold text-text">{tn('repair.booking.who')}</h3>
@@ -635,8 +636,10 @@ function HourGrid({
   hours,
   value,
   onChange,
+  error,
   testId: id,
 }: {
+  readonly error: string | undefined;
   readonly hours: readonly BookingHour[];
   readonly value: number | null;
   readonly onChange: (at: number) => void;
@@ -644,8 +647,13 @@ function HourGrid({
 }): React.JSX.Element {
   return (
     <div role="radiogroup" aria-label={tn('repair.booking.hour')} data-testid={id}>
-      <p className="mb-2 text-small font-semibold text-text">{tn('repair.booking.hour')}</p>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
+      <p className="text-small font-semibold text-text">{tn('repair.booking.hour')}</p>
+      {error === undefined ? null : (
+        <p role="alert" className="text-small text-danger">
+          {error}
+        </p>
+      )}
+      <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
         {hours.map((hour) => (
           <button
             key={hour.at}
@@ -662,7 +670,7 @@ function HourGrid({
           >
             <span className="tabular text-body font-semibold">{hour.label}</span>
             {hour.booked === 0 ? null : (
-              <span className="text-small text-warning">
+              <span className="text-small text-text-muted">
                 {tn('repair.booking.hourBooked', { count: hour.booked })}
               </span>
             )}

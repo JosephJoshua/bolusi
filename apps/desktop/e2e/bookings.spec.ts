@@ -83,7 +83,7 @@ for (const [width, height] of [
     await check(`${size}-list`);
 
     await page.getByText('Yohana Wenda').first().click();
-    await expect(page.getByTestId(`${id}.booking.when`)).toHaveText('Hari ini 14.00');
+    await expect(page.getByTestId(`${id}.booking.when`)).toHaveText('Hari ini jam 14.00');
     await check(`${size}-booking`);
     await tap(`${id}.booking.close`);
 
@@ -92,8 +92,12 @@ for (const [width, height] of [
     await tap(`${id}.form.primary`);
     await expect(page.getByTestId(`${id}.form`)).toContainText('Pilih jam datang.');
     await check(`${size}-form-problems`);
+    // Another day: the month opens with none taken, and hours show once one is picked.
+    await page.getByTestId(`${id}.form`).getByText('Hari lain', { exact: true }).click();
+    await expect(page.getByTestId(`${id}.form.hour`)).toHaveCount(0);
+    await check(`${size}-form-other-day`);
     await page.getByTestId(`${id}.form`).getByText('Besok', { exact: true }).click();
-    await expect(page.getByTestId(`${id}.form.hour.10.00`)).toContainText('2 janji');
+    await expect(page.getByTestId(`${id}.form.hour.10.00`)).toContainText('2 orang');
     await tap(`${id}.form.hour.11.00`);
     await check(`${size}-form-hours`);
     await page.getByTestId('repair.desk.intake.name').fill('Naomi Tabuni');
@@ -104,18 +108,21 @@ for (const [width, height] of [
     await check(`${size}-form-filled`);
     await tap(`${id}.form.primary`);
     await expect(page.getByTestId(`${id}.form`)).toHaveCount(0);
-    await expect(page.getByTestId(id)).toContainText('Naomi Tabuni');
+    await expect(page.getByTestId(`${id}.booking.when`)).toHaveText('Besok jam 11.00');
+    await expect(page.getByTestId(`${id}.booking`)).toContainText('Naomi Tabuni');
     await check(`${size}-saved`);
 
     // One who did not come is booked again for tomorrow.
     await tap(`${id}.filter.missed`);
     await page.getByText('Bernadus Yikwa').first().click();
     await check(`${size}-missed`);
-    await tap(`${id}.booking.rebook`);
+    await tap(`${id}.booking.more`);
+    await check(`${size}-missed-more`);
+    await page.getByRole('menuitem', { name: 'Jadwalkan ulang' }).click();
     await page.getByTestId(`${id}.form`).getByText('Besok', { exact: true }).click();
     await tap(`${id}.form.hour.09.00`);
     await tap(`${id}.form.primary`);
-    await expect(page.getByTestId(`${id}.booking.when`)).toHaveText('Besok 09.00');
+    await expect(page.getByTestId(`${id}.booking.when`)).toHaveText('Besok jam 09.00');
 
     // The customer comes: the intake is filled in from the booking.
     await tap(`${id}.booking.close`);

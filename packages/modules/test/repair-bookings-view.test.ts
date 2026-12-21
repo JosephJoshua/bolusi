@@ -11,6 +11,8 @@ import type { BookingRow } from '../src/repair/bookings.queries.js';
 import {
   bookingDays,
   bookingFlag,
+  bookingMoves,
+  bookingMoveLabel,
   bookingTimeInText,
   listedBooking,
 } from '../src/repair/bookings-view.js';
@@ -85,10 +87,56 @@ describe('the step a row offers', () => {
   });
 });
 
+describe('the moves an opened booking offers', () => {
+  const all = { arrive: true, change: true, remind: true };
+  const moves = (more: Partial<BookingRow>, may = all) => {
+    const row = listedBooking(booking(more), NOON);
+    const { lead, others } = bookingMoves(row, may);
+    return { lead: lead?.move ?? null, next: lead?.next ?? false, others };
+  };
+
+  test('lead with the step its row offers', () => {
+    expect(moves({})).toEqual({ lead: 'arrive', next: true, others: ['change', 'remind'] });
+    expect(moves({ at: NOON + DAY })).toMatchObject({ lead: 'remind', next: true });
+    expect(moves({ at: NOON - DAY })).toEqual({
+      lead: 'remind',
+      next: true,
+      others: ['rebook', 'arrive'],
+    });
+    expect(moves({ at: NOON - DAY, remindedAt: NOON })).toMatchObject({
+      lead: 'rebook',
+      next: true,
+    });
+  });
+
+  test('with no step due, the likeliest other move, not as the next step', () => {
+    expect(moves({ at: NOON + 5 * DAY })).toMatchObject({ lead: 'change', next: false });
+    const none = { arrive: false, change: false, remind: false };
+    expect(moves({ arrivedAt: NOON, ticketId: 't-1', ticketNumber: '1' }, none)).toEqual({
+      lead: 'ticket',
+      next: false,
+      others: [],
+    });
+    expect(moves({}, none)).toEqual({ lead: null, next: false, others: [] });
+  });
+
+  test('a message sent before is offered as another one', () => {
+    const label = (more: Partial<BookingRow>) =>
+      bookingMoveLabel('remind', listedBooking(booking(more), NOON));
+    expect(label({})).toBe('Ingatkan lewat WhatsApp');
+    expect(label({ remindedAt: NOON })).toBe('Ingatkan lagi lewat WhatsApp');
+    expect(label({ at: NOON - DAY, remindedAt: NOON - 2 * DAY })).toBe('Hubungi lewat WhatsApp');
+    expect(label({ at: NOON - DAY, remindedAt: NOON })).toBe('Hubungi lagi lewat WhatsApp');
+  });
+});
+
 test('how a booking stands: a reminder before a missed hour is not "Sudah dihubungi"', () => {
   const text = (more: Partial<BookingRow>) => bookingFlag(listedBooking(booking(more), NOON))?.text;
   expect(text({})).toBeUndefined();
   expect(text({ remindedAt: NOON })).toBe('Sudah diingatkan');
+  // Their hour passed and they are not here: said until they come or the day ends.
+  expect(text({ at: NOON - HOUR, remindedAt: NOON - DAY })).toBe('Belum datang');
+  expect(text({ at: NOON - HOUR / 2 })).toBeUndefined();
   expect(text({ at: NOON - DAY, remindedAt: NOON - 2 * DAY })).toBe('Tidak datang');
   expect(text({ at: NOON - DAY, remindedAt: NOON })).toBe('Sudah dihubungi');
   expect(text({ arrivedAt: NOON, cancelledAt: NOON })).toBe('Sudah datang');
@@ -101,17 +149,17 @@ test('rows group under their day, said as people say it', () => {
   expect(bookingDays(rows, NOON).map((day) => [plain(day.title), day.rows.length])).toEqual([
     ['Hari ini', 2],
     ['Besok', 1],
-    ['Jum, 24 Jul', 1],
+    ['Jumat, 24 Jul', 1],
   ]);
-  expect(plain(bookingTimeInText(NOON + DAY, NOON))).toBe('besok 12.00');
-  expect(plain(bookingTimeInText(NOON + 3 * DAY, NOON))).toBe('Jum, 24 Jul 12.00');
+  expect(plain(bookingTimeInText(NOON + DAY, NOON))).toBe('besok jam 12.00');
+  expect(plain(bookingTimeInText(NOON + 3 * DAY, NOON))).toBe('Jumat, 24 Jul jam 12.00');
 });
 
 describe('the WhatsApp message', () => {
   test('before the day it reminds, with the store, the day and the hour', () => {
     const text = bookingMessage(booking({ at: NOON + DAY }), 'Toko Sorong', NOON);
     expect(text).toContain('Halo Yohana,');
-    expect(text).toContain('di Toko Sorong pada Rab, 22');
+    expect(text).toContain('di Toko Sorong pada Rabu, 22');
     expect(text).toContain('jam 12.00');
     expect(text).toContain('Samsung Galaxy A14');
   });
