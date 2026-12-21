@@ -8,6 +8,8 @@ export {
   type BoardFilters,
   type RepairBoardPageProps,
 } from './Board.js';
+export { StartPage, type StartPageProps } from './Start.js';
+export type { StartJob } from '../start.js';
 export { PhoneCheckPage, type PhoneCheckPageProps } from './PhoneCheck.js';
 export { AttentionPage, type AttentionPageProps } from './Attention.js';
 export type { HeldWorkPort } from '../held-work.js';
@@ -61,7 +63,7 @@ export {
 export { customerNoteUrl } from '../customer-reminder.js';
 export { registerRepairCatalog } from '../i18n.js';
 export { tn } from '../i18n.js';
-export type { IntakeDraft } from '../flows.js';
+export type { BoardView, IntakeDraft } from '../flows.js';
 export { EverywhereDialog } from '../../screen-kit/desktop/everywhere.js';
 export { overlayOpen } from '../../screen-kit/desktop/index.js';
 export {

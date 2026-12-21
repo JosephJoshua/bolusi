@@ -233,6 +233,8 @@ import {
   whatsAppAppUrl,
   whatsAppUrl,
   type RepairRuntime,
+  StartScreen,
+  type StartJob,
 } from '@bolusi/modules/repair/screens';
 import {
   OwnPay,
@@ -250,7 +252,7 @@ import {
   managesCategories,
   managesPaymentMethods,
   recordsCosts,
-  type CostPrefill,
+  type KasOpenTarget,
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
@@ -1422,18 +1424,20 @@ export default function App(props: AppProps): React.JSX.Element {
     // Once per tapped request: the store it is opening is shown when it lands.
   }, [approvalOpen]);
   // A tab taken away (a grant changed) or another person's pick falls back to where their day
-  // starts: Perlu dicek for whoever decides (inside Beranda where it shows), Beranda for other
+  // starts: Mulai for whoever works the counter or the bench, Perlu dicek for whoever decides (inside Beranda where it shows), Beranda for other
   // owners, else the first place where work waits (Servisan, or Barang at a Gudang).
-  const startTab: HomeTab = attentionInBeranda
-    ? 'attention'
-    : showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
-      ? 'beranda'
-      : (homeTabs.find(
-          (one) => one === 'attention' || one === (showsRepair ? 'repair' : 'items'),
-        ) ??
-        homeTabs.find((one) => one !== 'beranda') ??
-        homeTabs[0] ??
-        'repair');
+  const startTab: HomeTab = homeTabs.includes('start')
+    ? 'start'
+    : attentionInBeranda
+      ? 'attention'
+      : showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
+        ? 'beranda'
+        : (homeTabs.find(
+            (one) => one === 'attention' || one === (showsRepair ? 'repair' : 'items'),
+          ) ??
+          homeTabs.find((one) => one !== 'beranda') ??
+          homeTabs[0] ??
+          'repair');
   const tab: HomeTab =
     currentUser !== null && homeTab.userId === currentUser.id && homeTabs.includes(homeTab.tab)
       ? homeTab.tab
@@ -1443,6 +1447,18 @@ export default function App(props: AppProps): React.JSX.Element {
       setHomeTab({ userId: currentUser?.id ?? '', tab: next, returnTo }),
     [currentUser],
   );
+  // Someone who comes back to their own half-done intake or handover (the app was closed) lands on it,
+  // not on Mulai; a colleague's waits behind Terima HP.
+  if (
+    startTab === 'start' &&
+    currentUser !== null &&
+    homeTab.userId !== currentUser.id &&
+    homeTabs.includes('repair') &&
+    restoredRepairDraft !== null &&
+    (restoredRepairDraft.kind === 'handover' || intakeStartedBy === null)
+  ) {
+    setHomeTab({ userId: currentUser.id, tab: 'repair', returnTo: null });
+  }
   // Beranda's tab comes back to the section it was left on, Perlu dicek included.
   const [berandaOnAttention, setBerandaOnAttention] = useState(true);
   useEffect(() => {
@@ -1484,7 +1500,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const askNonce = useRef(0);
   const [repairOpen, setRepairOpen] = useState<PlaceOpen<RepairOpenTarget> | null>(null);
   const [itemsOpen, setItemsOpen] = useState<PlaceOpen<ItemsOpenTarget> | null>(null);
-  const [kasOpen, setKasOpen] = useState<PlaceOpen<CostPrefill> | null>(null);
+  const [kasOpen, setKasOpen] = useState<PlaceOpen<KasOpenTarget> | null>(null);
   useEffect(() => {
     if (kasOpen !== null) setKasOpen(null);
   }, [kasOpen]);
@@ -1536,6 +1552,46 @@ export default function App(props: AppProps): React.JSX.Element {
     selectTab('chat');
   }, [chatTap, homeTabs, selectTab]);
   /** A customer's servisan, from their page in Jual: Servisan opens it, back returning to Jual. */
+  // A job on Mulai opens its place on that job, and back returns here.
+  const openStartTicket = useCallback(
+    (ticketId: string): void => {
+      askNonce.current += 1;
+      setRepairOpen({ nonce: askNonce.current, target: { kind: 'ticket', ticketId } });
+      selectTab('repair', 'start');
+    },
+    [selectTab],
+  );
+  const openStartList = useCallback(
+    (view: 'pickup' | 'mine'): void => {
+      askNonce.current += 1;
+      setRepairOpen({ nonce: askNonce.current, target: { kind: 'board', view } });
+      selectTab('repair', 'start');
+    },
+    [selectTab],
+  );
+  const openStartJob = useCallback(
+    (job: StartJob): void => {
+      switch (job) {
+        case 'receive':
+          askNonce.current += 1;
+          setRepairOpen({ nonce: askNonce.current, target: { kind: 'intake' } });
+          selectTab('repair', 'start');
+          return;
+        case 'handover':
+          openStartList('pickup');
+          return;
+        case 'sell':
+          selectTab('sell', 'start');
+          return;
+        case 'closeKas':
+          askNonce.current += 1;
+          setKasOpen({ nonce: askNonce.current, target: { kind: 'count' } });
+          selectTab('kas', 'start');
+          return;
+      }
+    },
+    [selectTab, openStartList],
+  );
   const openTicketFromSell = useCallback(
     (ticketId: string): void => {
       if (!homeTabs.includes('repair')) return;
@@ -1802,7 +1858,7 @@ export default function App(props: AppProps): React.JSX.Element {
     const placeNav = (): SurfaceNav | null =>
       shown === 'repair'
         ? repairNavRef.current
-        : shown === 'attention' || shown === 'beranda'
+        : shown === 'start' || shown === 'attention' || shown === 'beranda'
           ? null
           : placeNavRef.current[shown];
     // The first place at its own top level: back leaves the app, as on any home screen.
@@ -1976,7 +2032,7 @@ export default function App(props: AppProps): React.JSX.Element {
   // Out of a servisan Perlu dicek opened: back to Perlu dicek, if that is where the person came from.
   const returnToRef = useRef<HomeTab | null>(null);
   returnToRef.current = homeTab.returnTo;
-  const returnFromRepair = useCallback((): void => {
+  const returnToOpener = useCallback((): void => {
     if (returnToRef.current !== null) selectTabRef.current(returnToRef.current);
   }, []);
 
@@ -2827,10 +2883,13 @@ export default function App(props: AppProps): React.JSX.Element {
                                     setKasOpen({
                                       nonce: askNonce.current,
                                       target: {
-                                        amountRp: draft.amountRp,
-                                        reason: draft.reason,
-                                        categoryId: draft.categoryId,
-                                        aiTurnId: from?.aiTurnId ?? null,
+                                        kind: 'move',
+                                        prefill: {
+                                          amountRp: draft.amountRp,
+                                          reason: draft.reason,
+                                          categoryId: draft.categoryId,
+                                          aiTurnId: from?.aiTurnId ?? null,
+                                        },
                                       },
                                     });
                                     setRoute('home');
@@ -3129,7 +3188,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             syncChip={homeSyncChip}
                             avatar={placeAvatar}
                             open={repairOpen}
-                            onReturn={returnFromRepair}
+                            onReturn={returnToOpener}
                             onOpenPart={homeTabs.includes('items') ? openPart : undefined}
                           />
                         );
@@ -3148,7 +3207,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         // look at the drawer. Barang stays mounted once opened, so its filter and a
                         // half-written order survive too. Kas holds nothing worth keeping.
                         const tabsShow =
-                          tab === 'attention' || tab === 'beranda'
+                          tab === 'start' || tab === 'attention' || tab === 'beranda'
                             ? true
                             : tab === 'repair'
                               ? repairTabs
@@ -3209,6 +3268,28 @@ export default function App(props: AppProps): React.JSX.Element {
                                     key={shownStoreId ?? 'home'}
                                     rail={tabsAsRail ? tabs : null}
                                   >
+                                    {tab === 'start' &&
+                                    props.repair !== undefined &&
+                                    moneyRuntime !== null &&
+                                    currentUser !== null ? (
+                                      <View style={FILL}>
+                                        <ShellTabsProvider tabs={bottomTabs('start')}>
+                                          <StartScreen
+                                            runtime={props.repair}
+                                            money={moneyRuntime}
+                                            tasks={sectionsOf(placesShown, 'start')}
+                                            name={currentUser.name}
+                                            now={props.clock ?? systemClock.now}
+                                            syncChip={homeSyncChip}
+                                            avatar={placeAvatar}
+                                            intakeWaiting={restoredRepairDraft?.kind === 'intake'}
+                                            onJob={openStartJob}
+                                            onOpenTicket={openStartTicket}
+                                            onMine={() => openStartList('mine')}
+                                          />
+                                        </ShellTabsProvider>
+                                      </View>
+                                    ) : null}
                                     {tab === 'beranda' &&
                                     props.overview !== undefined &&
                                     berandaSection !== 'summary' ? (
@@ -3336,6 +3417,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                             banner={visitBanner}
                                             onRegisterSurfaceNav={registerKasNav}
                                             open={kasOpen}
+                                            onReturn={returnToOpener}
                                             openDocument={kasDocuments}
                                             onOpenBooks={
                                               canKeepBooks && !visiting
@@ -3644,6 +3726,8 @@ function homeTabItem(
         count: unreadChats,
         ...(unreadChats > 0 ? { countLabel: t('auth.chat.unread', { count: unreadChats }) } : {}),
       };
+    case 'start':
+      return { key, label: tn('repair.start.title'), icon: 'start' };
     case 'beranda':
       return { key, label: t('auth.charts.title'), icon: 'beranda' };
     case 'attention':

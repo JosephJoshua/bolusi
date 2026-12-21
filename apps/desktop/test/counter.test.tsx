@@ -144,6 +144,7 @@ async function captureHandover(): Promise<void> {
 describe('counter app over demo data', () => {
   it('lists the store and finds a servisan by a misspelled name', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     fireEvent.change(byTestId('repair.desk.board.search'), { target: { value: 'yohanes' } });
     await waitFor(() =>
@@ -156,6 +157,7 @@ describe('counter app over demo data', () => {
 
   it('goes from the search straight to the first result with Enter or the down arrow', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     const search = byTestId('repair.desk.board.search');
     fireEvent.change(search, { target: { value: 'yohanes' } });
@@ -173,6 +175,7 @@ describe('counter app over demo data', () => {
 
   it('keeps one filled button: "Servisan baru" steps back while a servisan is open', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     expect(byTestId('repair.desk.board.newIntake').className).toContain('bg-primary');
     await openTicket('Yohanis Wenda');
@@ -181,6 +184,7 @@ describe('counter app over demo data', () => {
 
   it('keeps the queue the counter was on after a trip to the intake page', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     fireEvent.click(byTestId('repair.desk.board.views.pickup'));
     await waitFor(() =>
@@ -196,6 +200,7 @@ describe('counter app over demo data', () => {
   // The whole intake on one page, end to end: slow when the full suite shares the machine.
   it('takes in a phone on one page and opens its servisan beside the board', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     fireEvent.keyDown(window, { key: 'F2' });
     await screen.findByTestId('repair.desk.intake');
@@ -300,6 +305,7 @@ describe('counter app over demo data', () => {
 
   it('keeps a warranty claim being taken in, as any intake, across another section and a switch away', async () => {
     renderApp();
+    await onBoard();
     fireEvent.change(await screen.findByTestId('repair.desk.board.search'), {
       target: { value: 'K7Q-0005' },
     });
@@ -335,6 +341,7 @@ describe('counter app over demo data', () => {
 
   it('asks before a warranty claim takes the place of an unsaved intake', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     fireEvent.keyDown(window, { key: 'F2' });
     fireEvent.change(await screen.findByTestId('repair.desk.intake.complaint'), {
@@ -372,6 +379,7 @@ describe('counter app over demo data', () => {
 
   it('says on the board that an unsaved intake or claim waits behind Servisan baru', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     expect(byTestId('repair.desk.board.newIntake').textContent).toContain('Servisan baru');
     fireEvent.keyDown(window, { key: 'F2' });
@@ -407,6 +415,7 @@ describe('counter app over demo data', () => {
 
   it('keeps a warranty claim only once something is typed in it', async () => {
     renderApp();
+    await onBoard();
     fireEvent.change(await screen.findByTestId('repair.desk.board.search'), {
       target: { value: 'K7Q-0005' },
     });
@@ -424,6 +433,7 @@ describe('counter app over demo data', () => {
 
   it('reopens a claim already started on the same servisan without asking', async () => {
     renderApp();
+    await onBoard();
     fireEvent.change(await screen.findByTestId('repair.desk.board.search'), {
       target: { value: 'K7Q-0005' },
     });
@@ -464,6 +474,7 @@ describe('counter app over demo data', () => {
 
   it("opens an owner on Perlu dicek, Beranda's first section, which opens the request on its answer", async () => {
     renderApp();
+    await onBoard();
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
     // Ringkasan sits beside it under Beranda.
@@ -511,6 +522,7 @@ describe('counter app over demo data', () => {
 
   it('lets an owner take back a handover recorded on the wrong servisan', async () => {
     renderApp();
+    await onBoard();
     await showView('returned');
     await openTicket('Yulianus Wenda');
     // The counter cannot; the owner can, and a reason is required.
@@ -555,6 +567,7 @@ describe('counter app over demo data', () => {
 
   it('gives several ticked servisan to one technician, each its own change', async () => {
     renderApp();
+    await onBoard();
     await showView('unassigned');
     const table = await screen.findByTestId('repair.desk.board.table');
     await waitFor(() => expect(within(table).getAllByRole('checkbox').length).toBeGreaterThan(2));
@@ -584,6 +597,7 @@ describe('counter app over demo data', () => {
 
   it('shows a manager their discount limit, and asks an owner for more', async () => {
     renderApp();
+    await onBoard();
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Maria Kogoya' }));
     await openTicket('Benny Kambu');
@@ -613,6 +627,7 @@ describe('counter app over demo data', () => {
 
   it('shows a manager how far below the store fee they may cancel', async () => {
     renderApp();
+    await onBoard();
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Maria Kogoya' }));
     await openTicket('Benny Kambu');
@@ -627,6 +642,7 @@ describe('counter app over demo data', () => {
 
   it('starts a warranty claim on the phone of its servisan, without asking for another', async () => {
     renderApp();
+    await onBoard();
     await showView('returned');
     await openTicket('Yakob Tabuni');
     fireEvent.click(byTestId('repair.desk.ticket.action.warrantyClaim'));
@@ -666,6 +682,7 @@ describe('counter app over demo data', () => {
 
   it('suggests catalog models as the model is typed and fills in the brand', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     fireEvent.keyDown(window, { key: 'F2' });
     const model = await screen.findByTestId('repair.desk.intake.model');
@@ -685,6 +702,7 @@ describe('counter app over demo data', () => {
 
   it('keeps a typed model on Enter when the suggestions are other models', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     fireEvent.keyDown(window, { key: 'F2' });
     const model = await screen.findByTestId('repair.desk.intake.model');
@@ -763,6 +781,7 @@ describe('counter app over demo data', () => {
 
   it('tells a manager a DP change goes to an owner as soon as the amount is typed', async () => {
     renderApp();
+    await onBoard();
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Maria Kogoya' }));
     await showView('pickup');
@@ -783,6 +802,7 @@ describe('counter app over demo data', () => {
 
   it('says what goes back, and through what, when a cancelled servisan’s DP was above its fee', async () => {
     renderApp();
+    await onBoard();
     await showView('pickup');
     await openTicket('Daniel Tabuni');
     fireEvent.click(byTestId('repair.desk.ticket.action.handover'));
@@ -798,6 +818,7 @@ describe('counter app over demo data', () => {
 
   it('hands a phone back only once the rest is paid, with the change shown', async () => {
     renderApp();
+    await onBoard();
     await showView('pickup');
     await openTicket('Ester Mandowen');
     fireEvent.click(byTestId('repair.desk.ticket.action.handover'));
@@ -862,6 +883,7 @@ describe('counter app over demo data', () => {
 
   it('takes the rest by QRIS: the same QR again after closing, then paid and handed back', async () => {
     renderApp();
+    await onBoard();
     // Test mode's "pay it" is for someone who manages the method.
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
@@ -901,6 +923,7 @@ describe('counter app over demo data', () => {
 
   it('hands a phone back with something not ticked only with a note saying why', async () => {
     renderApp();
+    await onBoard();
     await showView('pickup');
     await openTicket('Ester Mandowen');
     fireEvent.click(byTestId('repair.desk.ticket.action.handover'));
@@ -940,6 +963,7 @@ describe('counter app over demo data', () => {
 
   it('splits a payment, and an EDC line needs its approval code', async () => {
     renderApp();
+    await onBoard();
     await showView('pickup');
     await openTicket('Ester Mandowen');
     fireEvent.click(byTestId('repair.desk.ticket.action.handover'));
@@ -965,6 +989,7 @@ describe('counter app over demo data', () => {
 
   it('lets only an owner hand a phone over unpaid, with a reason', async () => {
     renderApp();
+    await onBoard();
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
     await showView('pickup');
@@ -999,6 +1024,7 @@ describe('counter app over demo data', () => {
       }
     });
     renderApp();
+    await onBoard();
     await showView('pickup');
     await openTicket('Ester Mandowen');
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
@@ -1035,6 +1061,7 @@ describe('counter app over demo data', () => {
       }
     });
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     fireEvent.click(byTestId('nav.settings'));
     fireEvent.click(await screen.findByTestId('desktop.settings.nav.computer'));
@@ -1062,6 +1089,7 @@ describe('counter app over demo data', () => {
   it('collapses the sidebar to icons and remembers it on this PC', async () => {
     window.innerWidth = 1440;
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     const shell = byTestId('desktop.shell');
     expect(shell.getAttribute('data-sidebar')).toBe('expanded');
@@ -1081,15 +1109,18 @@ describe('counter app over demo data', () => {
     // A narrow screen starts collapsed, unless the person chose otherwise here.
     window.innerWidth = 1024;
     renderApp();
+    await onBoard();
     expect(byTestId('desktop.shell').getAttribute('data-sidebar')).toBe('expanded');
     cleanup();
     window.localStorage.clear();
     renderApp();
+    await onBoard();
     expect(byTestId('desktop.shell').getAttribute('data-sidebar')).toBe('collapsed');
   });
 
   it('filters, sorts and pages the queue, and keeps the choice across an intake', async () => {
     renderApp();
+    await onBoard();
     await screen.findByText('Yohanis Wenda');
     const range = (): string =>
       byTestId('repair.desk.board.table.pagination.range').textContent ?? '';

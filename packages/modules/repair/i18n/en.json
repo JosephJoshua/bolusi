@@ -87,7 +87,7 @@
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
-    "load": "{count}\u00a0active repairs",
+    "load": "{count} active repairs",
     "suggested": "Suggested",
     "notSkilled": "Not their repair",
     "away": "Not clocked in"
@@ -1796,7 +1796,7 @@
     "title": "By technician",
     "late": "{count} late",
     "waiting": "{count} waited on",
-    "oldest": "oldest {days}\u00a0days",
+    "oldest": "oldest {days} days",
     "free": "No repairs in hand",
     "unassigned": "No technician yet",
     "empty": "This store has no technicians yet.",
@@ -1816,5 +1816,26 @@
     "checkIn": "Hello {name}, it has been {months} months since your {device} was repaired.",
     "checkInAt": "Hello {name}, it has been {months} months since your {device} was repaired at {store}.",
     "checkInAsk": "How is the phone doing? If anything is wrong, we are happy to help."
+  },
+  "start": {
+    "title": "Start",
+    "greeting": "Hello, {name}",
+    "receive": "Receive a phone",
+    "receiveHint": "A customer brings a phone",
+    "receiveWaiting": "One is not finished",
+    "handover": "Hand over a phone",
+    "handoverHint": "A customer collects their phone",
+    "ready": "{count} ready",
+    "sell": "Sell items",
+    "sellHint": "Cases and chargers",
+    "closeKas": "Close the cash drawer",
+    "closeKasHint": "Count the drawer",
+    "counted": "Done at {time}",
+    "workNow": "Work on this now",
+    "openTicket": "Open repair",
+    "mine": "All my repairs",
+    "mineCount": "{count} phones",
+    "noWork": "No repairs for you yet",
+    "noWorkHint": "New repairs will show up here."
   }
 }

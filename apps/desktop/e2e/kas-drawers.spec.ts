@@ -16,6 +16,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 import { shoot } from './shoot.js';
+import { toBoard } from './sidebar.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'kas-drawers');
@@ -63,10 +64,10 @@ for (const [width, height] of [
     page = await app.firstWindow();
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     await page.evaluate(() => window.localStorage.clear());
     await page.reload();
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
     const nav = async (name: string): Promise<void> => {
       await page.getByRole('navigation').getByRole('button', { name, exact: true }).first().click();

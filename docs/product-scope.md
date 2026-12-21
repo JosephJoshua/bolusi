@@ -1583,6 +1583,23 @@ Agreed with the owner on 2026-12-16:
   internet. Owners can download it as Excel. There is no typed search: a record is found with its
   own search, then opened from there.
 
+## New staff: Mulai and Latihan (2026-12-22)
+
+Agreed with the owner: someone with no primary schooling can do the job unaided.
+
+- **Mulai** is where every Kasir's and Teknisi's day starts, new or not: the few jobs they do,
+  as large buttons in shop words. A Kasir has Terima HP, Serahkan HP, Jual barang and Tutup
+  kas; a Teknisi has the servisan to repair now (a customer waiting in the shop first, never one
+  that waits for a part) and Ambil servisan. A made role gets the jobs its permissions allow.
+  Every other place stays as it was. Whoever decides (owners, Manajer) still opens on Beranda.
+- Their own half-done intake, handover or cart comes before Mulai after the app was closed.
+- **Latihan** guides a person through each job on the real screens one step at a time, then lets
+  them try freely. It runs in a made-up store kept apart on the device with no server
+  connection, so practice never reaches real stock, money, customers or reports. Every
+  instruction can be played aloud, from recordings in the app, so it works offline.
+- Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
+  Karyawan who finished which job; that mark is the only thing practice saves.
+
 ## Internal chat (2026-12-16)
 
 Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.

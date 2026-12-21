@@ -46,6 +46,7 @@ import {
   keptIntakeDraft,
   placeMap,
   placesAt,
+  sectionsOf,
   shows,
   REPAIR_DOCUMENT_KIND,
   startedByOther,
@@ -96,7 +97,7 @@ import {
   type StaffChatVideos,
   type StaffChatVoices,
 } from '@bolusi/modules/screen-kit';
-import type { CostPrefill } from '@bolusi/modules/money';
+import type { KasOpenTarget } from '@bolusi/modules/money';
 import {
   OrdersPage,
   PurchasingRuntimeProvider,
@@ -106,6 +107,9 @@ import {
 import { buysParts, linesInPieces, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
+  StartPage,
+  type BoardView,
+  type StartJob,
   IntakePage,
   PricesPage,
   PhoneCheckPage,
@@ -151,6 +155,7 @@ import {
   Settings,
   ShoppingBag,
   History,
+  House,
   ShoppingCart,
   Tags,
   Users,
@@ -198,6 +203,7 @@ import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstr
  * phones check) or this PC (settings, setup), or read the whole business (Beranda, Tanya AI).
  */
 const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
+  'start',
   'intake',
   'check',
   'sell',
@@ -211,13 +217,16 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
 ]);
 
 type Page =
+  // Mulai: the few jobs of whoever works the counter or the bench.
+  | { readonly kind: 'start' }
   | { readonly kind: 'attention' }
   | { readonly kind: 'chat'; readonly conversationId?: string | undefined }
   | { readonly kind: 'board' }
   // Checking the phones in the store, from the board's Di toko view.
   | { readonly kind: 'check' }
   // A warranty claim's intake starts from a draft made from the servisan it claims on.
-  | { readonly kind: 'intake'; readonly claim?: IntakeDraft }
+  // `returns`: started from Mulai, which leaving it goes back to.
+  | { readonly kind: 'intake'; readonly claim?: IntakeDraft; readonly returns?: true }
   | { readonly kind: 'parts' }
   | { readonly kind: 'priceCheck' }
   // Selling over the counter: the items, the cart and the payment.
@@ -254,8 +263,8 @@ type Page =
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | {
       readonly kind: 'kas';
-      /** Uang keluar filled in by a Tanya AI draft, to check and save. */
-      readonly open?: PlaceOpen<CostPrefill> | undefined;
+      /** Tutup kas from Mulai, or Uang keluar filled in by a Tanya AI draft, to check and save. */
+      readonly open?: PlaceOpen<KasOpenTarget> | undefined;
     }
   | { readonly kind: 'pay' }
   | { readonly kind: 'attendance' }
@@ -538,17 +547,20 @@ function CounterPages({
     : showsParts
       ? { kind: 'parts' }
       : { kind: 'settings' };
+  const showsStart = shows(placesShown, 'start');
   // Whoever decides starts on Perlu dicek (Beranda's first section), as on the phone; other owners
-  // on Beranda; everyone else where work waits.
+  // on Beranda; whoever works the counter or the bench on Mulai; everyone else where work waits.
   const home: Page = visiting
     ? { kind: showsAttention && !landsOnKas ? 'attention' : 'kas' }
-    : attentionInBeranda
-      ? { kind: 'attention' }
-      : overview !== undefined && landsOnBeranda(repair)
-        ? { kind: 'beranda' }
-        : showsAttention
-          ? { kind: 'attention' }
-          : firstPlace;
+    : showsStart
+      ? { kind: 'start' }
+      : attentionInBeranda
+        ? { kind: 'attention' }
+        : overview !== undefined && landsOnBeranda(repair)
+          ? { kind: 'beranda' }
+          : showsAttention
+            ? { kind: 'attention' }
+            : firstPlace;
   // The intake belongs to the PC; it names who started it the first time it is kept.
   const { userId: personId, name: personName } = person;
   const keepDraft = useCallback(
@@ -795,13 +807,17 @@ function CounterPages({
     onSetupDone?.();
     setPage(ownDraft && showsRepair ? { kind: 'intake' } : home);
   };
+  /** The board on one of its queues. */
+  const openBoardOn = (view: BoardView): void => {
+    setFilters(onQueue(filters, view));
+    go({ kind: 'board' });
+  };
   // A count on Perlu dicek opens the page where it is worked off, narrowed to it.
   const openFromAttention = (list: AttentionCount): void => {
     switch (list) {
       case 'missing':
       case 'uncollected':
-        setFilters(onQueue(filters, list));
-        go({ kind: 'board' });
+        openBoardOn(list);
         return;
       case 'belowZero':
         setPartsList(
@@ -854,8 +870,7 @@ function CounterPages({
         return;
       case 'board':
       case 'late':
-        setFilters(onQueue(filters, place === 'late' ? 'late' : 'inStore'));
-        go({ kind: 'board' });
+        openBoardOn(place === 'late' ? 'late' : 'inStore');
         return;
       case 'parts':
       case 'low':
@@ -937,6 +952,23 @@ function CounterPages({
   const openTicket = (ticketId: string): void => {
     setSelectedTicketId(ticketId);
     go({ kind: 'board' });
+  };
+  // A job on Mulai opens its place on that job.
+  const openStartJob = (job: StartJob): void => {
+    switch (job) {
+      case 'receive':
+        go({ kind: 'intake', returns: true });
+        return;
+      case 'handover':
+        openBoardOn('pickup');
+        return;
+      case 'sell':
+        go({ kind: 'sell' });
+        return;
+      case 'closeKas':
+        go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'count' } } });
+        return;
+    }
   };
   // A clicked notification opens its place. One about another store's request opens that store
   // (a visit lands on its Perlu dicek); anything else of this store's is opened at home, so a visit
@@ -1195,6 +1227,18 @@ function CounterPages({
           collapsed={collapsed}
           onToggle={toggleSidebar}
           nav={[
+            // Mulai: the few jobs of whoever works the counter or the bench.
+            ...(showsStart
+              ? [
+                  {
+                    key: 'start',
+                    label: tn('repair.start.title'),
+                    icon: House,
+                    active: page.kind === 'start',
+                    onSelect: () => go({ kind: 'start' }),
+                  },
+                ]
+              : []),
             ...(overview !== undefined
               ? [
                   {
@@ -1284,6 +1328,7 @@ function CounterPages({
                           page.kind === 'board' ||
                           page.kind === 'check' ||
                           page.kind === 'intake' ||
+                          (page.kind === 'start' && !showsStart) ||
                           (page.kind === 'attention' && !showsAttention) ||
                           (page.kind === 'kas' && !showsKas) ||
                           (page.kind === 'pay' && !showsPay) ||
@@ -1475,10 +1520,13 @@ function CounterPages({
                       open: {
                         nonce: Date.now(),
                         target: {
-                          amountRp: draft.amountRp,
-                          reason: draft.reason,
-                          categoryId: draft.categoryId,
-                          aiTurnId: from?.aiTurnId ?? null,
+                          kind: 'move',
+                          prefill: {
+                            amountRp: draft.amountRp,
+                            reason: draft.reason,
+                            categoryId: draft.categoryId,
+                            aiTurnId: from?.aiTurnId ?? null,
+                          },
                         },
                       },
                     }),
@@ -1508,6 +1556,16 @@ function CounterPages({
               return true;
             },
           }}
+        />
+      ) : page.kind === 'start' && showsStart ? (
+        <StartPage
+          tasks={sectionsOf(placesShown, 'start')}
+          name={person.name}
+          now={Date.now}
+          intakeWaiting={restoredDraft !== null}
+          onJob={openStartJob}
+          onOpenTicket={openTicket}
+          onMine={() => openBoardOn('mine')}
         />
       ) : page.kind === 'beranda' && overview !== undefined ? (
         <BerandaPage
@@ -1768,7 +1826,7 @@ function CounterPages({
             setOpenedTicketId(ticketId);
             setPage({ kind: 'board' });
           }}
-          onCancel={() => setPage({ kind: 'board' })}
+          onCancel={() => setPage(page.returns === true ? home : { kind: 'board' })}
         />
       ) : !showsRepair ? (
         // At a Gudang, a page this person may not open shows their first place instead.

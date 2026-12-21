@@ -12,7 +12,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { openPlace } from './sidebar.js';
+import { openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 // A fresh profile for this file, so a setting saved by an earlier run (the sidebar left expanded)
@@ -44,12 +44,12 @@ async function launch(flags: readonly string[] = FLAGS): Promise<void> {
   // Electron shows no dialog for an unload the page holds back (the close guard); Playwright still
   // reports one, and answering it itself fails. Taking it over leaves the page's question alone.
   page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
-  await page.getByTestId('repair.desk.board').waitFor();
+  await toBoard(page);
   // The installed app ignores BOLUSI_DESKTOP_DATA_DIR, so its page settings (the sidebar) are wiped
   // here too: every test starts from the layout a fresh install shows.
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
-  await page.getByTestId('repair.desk.board').waitFor();
+  await toBoard(page);
 }
 
 test.beforeEach(() => launch());
@@ -284,7 +284,7 @@ for (const [width, height, sidebar] of [
     await page.setViewportSize({ width, height });
     await page.evaluate((state) => localStorage.setItem('bolusi.sidebar', state), sidebar);
     await page.reload();
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     await expect(page.getByTestId('desktop.shell')).toHaveAttribute('data-sidebar', sidebar);
     await page.keyboard.press('F2');
     await expect(page.getByTestId('repair.desk.intake')).toBeVisible();
@@ -872,7 +872,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
     .getByRole('button', { name: 'Servisan', exact: true })
     .first()
     .click();
-  await page.getByTestId('repair.desk.board').waitFor();
+  await toBoard(page);
   await page.keyboard.press('F2');
   await page.getByTestId('repair.desk.intake').waitFor();
   await input('repair.desk.intake.name').fill('Ester Mandowen');

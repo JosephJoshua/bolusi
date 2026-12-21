@@ -218,6 +218,10 @@ The app is organised by the job a person does, not by table (agreed with the own
 (`packages/modules/src/repair/place-map.ts`) says which places and sections exist and
 who sees them; both apps draw from it:
 
+- **Mulai**: where a Kasir and a Teknisi open. Each job they do is one large button (picture,
+  name, what it is for) that opens its place on that job and comes back here. The first job is
+  the filled one; a Teknisi's servisan to repair now leads instead. New jobs go here only when
+  a Kasir or Teknisi does them every day.
 - **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek lists each
   request waiting on the person, opening straight on its answer, and counts of what else
   waits, each opening the list where it is worked off. Requests have no queue on the board.

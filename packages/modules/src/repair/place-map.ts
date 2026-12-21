@@ -10,17 +10,21 @@ import {
   opensPriceCheck,
   opensTransfers,
 } from '../inventory/constants.js';
+import { MONEY_PERMISSION } from '../money/constants.js';
 import { opensKas } from '../money/kas.js';
 import { opensAttendance, opensPay } from '../pay/access.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import { opensSale, opensSalesRecords } from '../sales/sale-access.js';
 import { opensAttention } from './flows.js';
 import { placesAt } from './places.js';
+import { startTasks, type StartTask } from './start.js';
 
 type Permissions = { hasPermission(permissionId: string): boolean };
 
 /** Each place's sections, in the order they show. */
 export interface PlaceSections {
+  /** Mulai: the few jobs of whoever works the counter or the bench, where their day starts. */
+  readonly start: StartTask;
   /** Beranda: Perlu dicek for whoever answers requests, the cards, and Laporan. */
   readonly beranda: 'attention' | 'summary' | 'reports';
   readonly attention: never;
@@ -96,7 +100,20 @@ export function placeMap({
   // Beranda is for whoever reads the business's figures; a visit reads the other store only. Its
   // first section is Perlu dicek, so the day starts on what waits for a decision.
   const beranda = overview && !visiting;
+  // Whoever decides starts on what waits for them; everyone who works the store starts on their jobs.
+  const starts = !visiting && !decides && !beranda;
   const all: Place[] = [
+    {
+      key: 'start',
+      sections: starts
+        ? startTasks({
+            hasPermission: (id) => runtime.hasPermission(id),
+            servisan: places.servisan,
+            sells,
+            countsDrawer: places.counter && runtime.money.hasPermission(MONEY_PERMISSION.countCash),
+          })
+        : [],
+    },
     {
       key: 'beranda',
       sections: beranda ? [...(decides ? (['attention'] as const) : []), 'summary', 'reports'] : [],

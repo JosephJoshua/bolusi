@@ -87,7 +87,7 @@
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
-    "load": "{count}\u00a0servisan aktif",
+    "load": "{count} servisan aktif",
     "suggested": "Disarankan",
     "notSkilled": "Bukan keahliannya",
     "away": "Belum absen"
@@ -1796,7 +1796,7 @@
     "title": "Per teknisi",
     "late": "{count} terlambat",
     "waiting": "{count} ditunggu",
-    "oldest": "paling lama {days}\u00a0hari",
+    "oldest": "paling lama {days} hari",
     "free": "Tidak ada servisan",
     "unassigned": "Belum ada teknisi",
     "empty": "Belum ada teknisi di toko ini.",
@@ -1816,5 +1816,26 @@
     "checkIn": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki.",
     "checkInAt": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki di {store}.",
     "checkInAsk": "Bagaimana kondisi HP Anda sekarang? Jika ada keluhan, kami siap membantu."
+  },
+  "start": {
+    "title": "Mulai",
+    "greeting": "Halo, {name}",
+    "receive": "Terima HP",
+    "receiveHint": "Pelanggan membawa HP",
+    "receiveWaiting": "Ada yang belum selesai",
+    "handover": "Serahkan HP",
+    "handoverHint": "Pelanggan mengambil HP",
+    "ready": "{count} HP siap",
+    "sell": "Jual barang",
+    "sellHint": "Casing dan charger",
+    "closeKas": "Tutup kas",
+    "closeKasHint": "Hitung uang di laci",
+    "counted": "Sudah, pukul {time}",
+    "workNow": "Kerjakan sekarang",
+    "openTicket": "Buka servisan",
+    "mine": "Semua servisan saya",
+    "mineCount": "{count} HP",
+    "noWork": "Belum ada servisan untuk Anda",
+    "noWorkHint": "Servisan baru akan muncul di sini."
   }
 }

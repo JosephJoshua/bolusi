@@ -248,6 +248,10 @@ export const size = Object.freeze({
   stepperValue: 96,
   /** §3.8 EmptyState / ErrorState / UnauthorizedState centred glyph. */
   iconState: 48,
+  /** The picture on a Mulai job, in its `touch.primary` square. */
+  iconTile: 32,
+  /** A Mulai job: a name, a line and a chip. */
+  startTile: 120,
   /** §3.4 ListRow leading slot (icon/avatar). */
   avatarRow: 40,
   /**

@@ -45,7 +45,12 @@ import type { SurfaceNav } from '../../navigation/surface.js';
 type RepairView =
   | { readonly kind: 'board' }
   /** A warranty claim's intake starts from a draft made from the servisan it claims on. */
-  | { readonly kind: 'intake'; readonly draft?: IntakeDraft }
+  | {
+      readonly kind: 'intake';
+      readonly draft?: IntakeDraft;
+      /** As on an open servisan below. */
+      readonly returns?: true;
+    }
   /**
    * `print`: just opened or handed over, so it opens on the customer's slip. `justOpened`: the
    * intake that made it just finished, so its number is stamped in.
@@ -70,7 +75,9 @@ type RepairView =
 export type RepairOpenTarget =
   | { readonly kind: 'request'; readonly ticketId: string; readonly requestId: string }
   | { readonly kind: 'ticket'; readonly ticketId: string }
-  | { readonly kind: 'board'; readonly view: BoardView };
+  | { readonly kind: 'board'; readonly view: BoardView }
+  /** Terima HP, carrying on with an intake that waits on this device. */
+  | { readonly kind: 'intake' };
 
 export interface RepairHomeProps {
   readonly runtime: RepairRuntime;
@@ -174,10 +181,18 @@ export function RepairHome({
   }, []);
 
   // An ask from another place. A half-done step here asks before it is replaced.
-  usePlaceOpen(open, (target) =>
+  usePlaceOpen(open, (target) => {
+    // Terima HP while an intake is already open here: it is simply shown again.
+    if (target.kind === 'intake' && view.kind === 'intake') {
+      setSection('board');
+      setView({ ...view, returns: true });
+      return;
+    }
     runLeave(() => {
       setSection('board');
-      if (target.kind === 'board') {
+      if (target.kind === 'intake') {
+        setView({ kind: 'intake', returns: true });
+      } else if (target.kind === 'board') {
         setBoardView(target.view);
         setView({ kind: 'board' });
       } else {
@@ -188,11 +203,11 @@ export function RepairHome({
           returns: true,
         });
       }
-    }),
-  );
+    });
+  });
   const returnRef = useRef(onReturn);
   returnRef.current = onReturn;
-  /** Leaves the open servisan: to the place that opened it, or to the board. */
+  /** Leaves the open servisan or intake: to the place that opened it, or to the board. */
   const closeTicket = useCallback((returns: boolean): void => {
     setView({ kind: 'board' });
     if (returns) returnRef.current?.();
@@ -237,7 +252,7 @@ export function RepairHome({
     const backTo: () => void =
       view.kind === 'handover'
         ? () => setView({ kind: 'ticket', ticketId: view.ticketId })
-        : () => closeTicket(view.kind === 'ticket' && view.returns === true);
+        : () => closeTicket('returns' in view && view.returns === true);
     onRegisterSurfaceNav?.({
       handleBack: () => {
         if (stepBackRef.current?.() === true) return true;
@@ -406,9 +421,15 @@ export function RepairHome({
             onRegisterDiscardGuard={registerDiscardGuard}
             onRegisterStepBack={registerStepBack}
             onOpened={(ticketId) =>
-              setView({ kind: 'ticket', ticketId, print: true, justOpened: true })
+              setView({
+                kind: 'ticket',
+                ticketId,
+                print: true,
+                justOpened: true,
+                ...(view.returns === true ? { returns: true } : {}),
+              })
             }
-            onCancel={() => setView({ kind: 'board' })}
+            onCancel={() => closeTicket(view.returns === true)}
           />
         ) : null}
       </ListDetail>

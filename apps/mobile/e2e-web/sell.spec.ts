@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import path from 'node:path';
 
 import { expect, sheetUp, shoot as check, test } from './qa';
+import { toServisan } from './shell.js';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const fill = (page: Page, testID: string, text: string) =>
@@ -17,6 +18,7 @@ const ARTIFACTS = path.join(__dirname, 'artifacts', 'receipts');
 test('a Kasir sells a tempered glass and a case colour for cash', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   await expect(page.getByTestId('sales.sell.items').first()).toBeVisible();
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
@@ -124,6 +126,7 @@ test('a Jasa sells beside the goods with no stock, and Barang shows it as Jasa',
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   await fill(page, 'sales.sell.search', 'pasang tempered');
   const service = page.getByTestId('sales.sell.row.item-jasa-pasang-tg').first();
@@ -195,6 +198,7 @@ test('a sale paid by QRIS opens on the server first and is saved once the QR is 
 test('a cart is held while the next customer is served, then carried on with', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
   await rows.first().click();
@@ -237,6 +241,7 @@ test('a held cart, its customer picked from the list, is still there after switc
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   await page
     .getByTestId(/^sales\.sell\.row\.[^.]+$/)
@@ -269,6 +274,7 @@ test('the counter asks for a discount it may not give, and waits for the approva
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
   await rows.first().click();
@@ -346,6 +352,7 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
   await rows.first().click();
@@ -421,6 +428,7 @@ test('a customer whose bon is past due gets no new bon until it is paid, paid fr
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   await page
     .getByTestId(/^sales\.sell\.row\.[^.]+$/)
@@ -513,6 +521,7 @@ test('an owner cancels a sale from Riwayat, its cash is given back, and the day 
 test('the counter asks to cancel a sale and waits for the approval', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
   await rows.first().click();
@@ -608,6 +617,7 @@ test('a counter asks for a return, sees what it asked while it waits, and takes 
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   await page
     .getByTestId(/^sales\.sell\.row\.[^.]+$/)
@@ -819,6 +829,7 @@ test('the counter picks this phone’s Bluetooth receipt printer and prints a sa
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
   await tap(page, 'settings-receipt-printer');
@@ -842,6 +853,7 @@ test('the counter swaps a faulty tempered glass under warranty, and finds a past
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   await fill(page, 'sales.sell.search', 'tempered a14');
   const glass = page.getByTestId(/^sales\.sell\.row\.[^.]+$/).first();
@@ -945,6 +957,7 @@ test('a cart another phone lost after its QR was paid is saved here as its sale'
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   await expect(page.getByTestId('sales.sell.paidOpen').first()).toBeVisible();
   await tap(page, 'sales.sell.paidOpen.action');
@@ -1009,6 +1022,7 @@ test('an owner adds an item Barang does not have yet from Jual, prices it, and i
 test('the counter scans a barcode and its item goes in the cart', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   // The demo camera reads the Redmi battery's barcode.
   await tap(page, 'sales.sell.scan');

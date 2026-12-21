@@ -22,7 +22,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
 import { pointerAway } from './pointer.js';
-import { openPlace } from './sidebar.js';
+import { openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
@@ -80,11 +80,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     page = await app.firstWindow();
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     // The installed app ignores BOLUSI_DESKTOP_DATA_DIR: wipe its page settings (the sidebar) too.
     await page.evaluate(() => window.localStorage.clear());
     await page.reload();
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
 
     await check(`board-${size}`);
@@ -752,7 +752,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-tax-last-year-${size}`);
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
     await page.getByTestId('nav.repair').click();
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     await check(`board-owner-${size}`);
     await page.getByTestId('nav.parts').click();
     await page.getByTestId('inventory.desk.table').waitFor();
@@ -887,7 +887,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     );
     await check(`perlu-dicek-visit-${size}`);
     await page.getByTestId('nav.repair').click();
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     await expect(page.getByTestId('repair.desk.board.newIntake')).toHaveCount(0);
     await check(`servisan-visit-${size}`);
     await page.getByTestId('nav.parts').first().click();
@@ -2141,14 +2141,14 @@ for (const [width, height] of [
     page = await app.firstWindow();
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     // A busy store: the counter's store cost above the limit waits for an owner too.
     await page.evaluate(() => {
       window.localStorage.clear();
       window.localStorage.setItem('bolusi.demo.attention', 'busy=1');
     });
     await page.reload();
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
     // A section of a folded place shows once the place is open.
     const nav = async (section: string, place?: string) => {
@@ -2373,7 +2373,7 @@ for (const [width, height] of [
     page = await app.firstWindow();
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();

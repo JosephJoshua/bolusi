@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { toBoard } from './sidebar.js';
 
 const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
 
@@ -28,14 +29,14 @@ async function launch() {
   );
   const page = await app.firstWindow();
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.getByTestId('repair.desk.board').waitFor();
+  await toBoard(page);
   return page;
 }
 
 test('a cash sale is made with the keyboard alone', async () => {
   const page = await launch();
-  // Alt+1 opens the first place, Jual, with the cursor in its search.
-  await page.keyboard.press('Alt+1');
+  // Alt+1 is Mulai; Alt+2 opens the next place, Jual, with the cursor in its search.
+  await page.keyboard.press('Alt+2');
   await expect(page.getByTestId('sales.desk.sell.search')).toBeFocused();
   await page.keyboard.type('tempered');
   const first = page.getByTestId('sales.desk.sell.row.item-36.add');
