@@ -157,11 +157,11 @@ export function saleFlag(row: DaySaleRow, owed: number): SaleFlag | null {
 
 /** A row's second line: when, who bought, and what. */
 export function saleRowDetail(row: DaySaleRow, time: string): string {
-  return [
+  return joinFactsWhole([
     time,
     row.customerName ?? tsales('sales.customers.anyone'),
     tsales('sales.history.pieces', { count: row.pieces }),
-  ].join(' · ');
+  ]);
 }
 
 /** What a sale was, short: its first item, and how many more. */

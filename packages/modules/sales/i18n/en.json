@@ -467,6 +467,7 @@
     "openSale": "Open the sale",
     "actions": "More",
     "allDays": "All days",
+    "allDaysFound": "All days · {count} sales",
     "foundMore": "Only the newest {count} sales are shown. Type more to narrow it down."
   },
   "discount": {

@@ -14,6 +14,7 @@ import {
   ListRow,
   QuantityStepper,
   Rows,
+  size,
   space,
   SwitchRow,
   Text,
@@ -169,9 +170,13 @@ export function SalesHistorySurface({
       </View>
       {/* A search looks through every day, so the day's stepper gives way. */}
       {search.on ? (
-        <Text style={styles.allDays} testID={`${testID}.allDays`}>
-          {tsales('sales.history.allDays')}
-        </Text>
+        <View style={styles.allDaysRow}>
+          <Text style={styles.allDays} testID={`${testID}.allDays`}>
+            {rows.length === 0 || search.more
+              ? tsales('sales.history.allDays')
+              : tsales('sales.history.allDaysFound', { count: rows.length })}
+          </Text>
+        </View>
       ) : (
         <DayStepper
           label={history.dayLabel}
@@ -1189,7 +1194,9 @@ const styles = StyleSheet.create({
   },
   cancelledTitle: { ...type.body, color: color.onDangerBg, fontWeight: '600' },
   cancelledReason: { ...type.bodySm, color: color.onDangerBg },
-  allDays: { ...type.bodySm, fontWeight: '600', color: color.text, marginBottom: space.sm },
+  // As tall as the day's stepper it stands in for, so the list keeps its place.
+  allDaysRow: { minHeight: size.control, justifyContent: 'center' },
+  allDays: { ...type.body, fontWeight: '600', color: color.text },
   summary: { ...type.bodySm, color: color.textMuted, textAlign: 'center', marginBottom: space.sm },
 });
 

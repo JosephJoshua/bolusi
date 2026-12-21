@@ -462,6 +462,7 @@ export const SALES_KEYS = [
   'sales.history.title',
   'sales.history.actions',
   'sales.history.allDays',
+  'sales.history.allDaysFound',
   'sales.history.foundMore',
   'sales.history.today',
   'sales.history.previousDay',

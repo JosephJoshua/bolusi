@@ -190,7 +190,8 @@ export function SalesHistoryPage({
         id: 'seller',
         header: tsales('sales.history.col.seller'),
         enableSorting: false,
-        meta: { track: 'minmax(120px, 1fr)' },
+        // Goes first where the table has no room for every column.
+        meta: { track: 'minmax(120px, 1fr)', fold: 1 },
         cell: ({ row: { original } }) => (
           <span className="text-body text-text-muted">{original.sellerName ?? '–'}</span>
         ),

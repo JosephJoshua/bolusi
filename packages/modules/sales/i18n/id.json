@@ -467,6 +467,7 @@
     "openSale": "Buka penjualan",
     "actions": "Lainnya",
     "allDays": "Semua hari",
+    "allDaysFound": "Semua hari · {count} penjualan",
     "foundMore": "Hanya {count} penjualan terbaru yang tampil. Ketik lebih lengkap untuk mempersempit."
   },
   "discount": {
