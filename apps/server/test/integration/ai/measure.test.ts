@@ -39,7 +39,7 @@ beforeEach(async () => {
       calls.push(request as AiRequest<unknown>);
       if (feature === 'voice') {
         return {
-          value: request.parse('{"text":"  Berapa servisan   masuk hari ini? "}') as never,
+          value: request.parse('{"text":"  Berapa servisan   masuk hari ini? "}', []) as never,
           model: 'gemini-3.1-flash-lite',
           costMilliRp: 300,
         };
@@ -51,7 +51,11 @@ beforeEach(async () => {
         options?.onText?.('Jawa');
         options?.onText?.('Jawaban.\n--');
         options?.onText?.(reply);
-        return { value: request.parse(reply) as never, model: 'qwen3.7-plus', costMilliRp: 500 };
+        return {
+          value: request.parse(reply, []) as never,
+          model: 'qwen3.7-plus',
+          costMilliRp: 500,
+        };
       }
       return { value: plan as never, model: 'qwen3.7-plus', costMilliRp: 500 };
     },
@@ -2742,7 +2746,11 @@ test('the nightly look keeps findings that cite what was counted, shown only to 
               ],
             }
           : findings;
-      return { value: request.parse(JSON.stringify(value)), model: 'qwen3.7-plus', costMilliRp: 0 };
+      return {
+        value: request.parse(JSON.stringify(value), []),
+        model: 'qwen3.7-plus',
+        costMilliRp: 0,
+      };
     },
   };
   const deps = {
