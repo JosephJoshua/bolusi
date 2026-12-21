@@ -472,6 +472,9 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
     devDependencies:
+      '@bolusi/device':
+        specifier: workspace:*
+        version: link:../../packages/device
       '@bolusi/eslint-config':
         specifier: workspace:*
         version: link:../../tooling/eslint

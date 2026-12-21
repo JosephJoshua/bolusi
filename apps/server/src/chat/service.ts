@@ -87,6 +87,25 @@ async function nextSeq(db: TenantDb, tenantId: string): Promise<number> {
   return Number(row.seq);
 }
 
+/**
+ * Take the tenant's chat counter for the whole transaction, before it reads or writes anything a
+ * change is judged by: writers go one after the other, so none waits on rows another one holds
+ * while holding rows of its own, and what a change checked still stands when it writes.
+ */
+async function lockFeed(db: TenantDb, tenantId: string): Promise<void> {
+  await db
+    .insertInto('chatFeeds')
+    .values({ tenantId, seq: '0' })
+    .onConflict((oc) => oc.doNothing())
+    .execute();
+  await db
+    .selectFrom('chatFeeds')
+    .select('seq')
+    .where('tenantId', '=', tenantId)
+    .forUpdate()
+    .execute();
+}
+
 async function headSeq(db: TenantDb, tenantId: string): Promise<number> {
   const row = await db
     .selectFrom('chatFeeds')
@@ -605,6 +624,7 @@ export async function chatStaffChanged(
     readonly account: boolean;
   },
 ): Promise<void> {
+  await lockFeed(db, change.tenantId);
   for (const storeId of change.joined) {
     await startReading(db, change.tenantId, storeConversationId(storeId), [change.userId]);
   }
@@ -1829,6 +1849,7 @@ export async function syncChat(
   /** Told of each message this call newly added, for what follows the commit. */
   onSent?: (sent: ChatSent) => void,
 ): Promise<ChatSyncResponse> {
+  if (request.changes.length > 0) await lockFeed(db, actor.tenantId);
   // Someone deactivated reads and writes nothing, whatever their device still holds.
   if (!(await activePeople(db, [actor.userId])).has(actor.userId)) {
     return {
