@@ -6,7 +6,7 @@
 // for a month's pay and its installment, whose ledger side follows them.
 import { z } from 'zod';
 
-import { zMediaRef } from '@bolusi/schemas';
+import { zMediaRef, zStoreDay } from '@bolusi/schemas';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
@@ -58,7 +58,6 @@ import {
   zLeaveKind,
   zSpot,
   zStartMinutes,
-  zStoreDay,
 } from './attendance.js';
 import { repaymentAccountOf } from './payout.js';
 import { PAY_REFUSALS } from './rules.js';

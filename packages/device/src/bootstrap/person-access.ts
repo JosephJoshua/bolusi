@@ -54,8 +54,9 @@ export interface PersonAccessDeps {
     visitStoreId: string | null,
   ) => Promise<PersonStoreLike>;
   /**
-   * One item of the platform's secret storage (where the device token lives) holding the decision
-   * sessions whose decisions may not have reached the server yet, so a restart does not strand them.
+   * One item of the platform's secret storage (where the device token lives) holding the proofs of
+   * work that may not have reached the server yet, so a restart does not strand it: decision
+   * sessions, and the PIN someone changed here, which the server still knows them by.
    */
   readonly heldDecisions: SecretItemPort;
 }
@@ -147,8 +148,9 @@ export interface PersonAccess {
   sessionFor(userId: string): Promise<string | null>;
   /**
    * What the upload of a PIN made here sends as proof of who made it. As `sessionFor`, except that a
-   * PIN the server does not have yet proves nobody: null, and the server takes a first PIN by its
-   * own rule (server routes/users.ts `firstPinActor`).
+   * PIN the server does not have yet proves nobody: the PIN it replaced does, if there was one. Null
+   * without either; the server then takes a first PIN by its own rule (server routes/users.ts
+   * `firstPinActor`).
    */
   pinProof(userId: string): Promise<string | null>;
   /**
@@ -156,8 +158,11 @@ export interface PersonAccess {
    * read of their extra that is not a pull (a photo of an owner's record): never opens one.
    */
   readingSession(): string | null;
-  /** The signed-in person changed their own PIN here: sessions opened from now on can use it. */
-  pinChanged(userId: string, newPin: string): void;
+  /**
+   * The signed-in person changed their own PIN here: sessions opened from now on can use it. The old
+   * one is kept, sealed, until the change reaches the server, which it proves (`pinProof`).
+   */
+  pinChanged(userId: string, oldPin: string, newPin: string): Promise<void>;
   /**
    * The decision sessions a push of these authors' changes carries: every one opened here whose
    * decisions may not have reached the server yet, expired or not. The server judges each decision
@@ -241,21 +246,32 @@ interface HeldDecision {
   readonly until: number;
 }
 
-function parseHeld(raw: string | null): HeldDecision[] {
-  if (raw === null || raw === '') return [];
+/**
+ * The PIN someone had before they changed it here. The server checks them by it until the change
+ * arrives, and only a check by it proves the change is theirs, however long the shop was offline.
+ */
+interface HeldPin {
+  readonly userId: string;
+  readonly oldPin: string;
+}
+
+const isHeldDecision = (entry: Partial<HeldDecision>): entry is HeldDecision =>
+  typeof entry.userId === 'string' &&
+  typeof entry.token === 'string' &&
+  typeof entry.until === 'number';
+
+const isHeldPin = (entry: Partial<HeldPin>): entry is HeldPin =>
+  typeof entry.userId === 'string' && typeof entry.oldPin === 'string';
+
+function parseHeld(raw: string | null): { decisions: HeldDecision[]; pins: HeldPin[] } {
   try {
-    const value: unknown = JSON.parse(raw);
-    if (!Array.isArray(value)) return [];
-    return value.filter(
-      (entry): entry is HeldDecision =>
-        typeof entry === 'object' &&
-        entry !== null &&
-        typeof (entry as HeldDecision).userId === 'string' &&
-        typeof (entry as HeldDecision).token === 'string' &&
-        typeof (entry as HeldDecision).until === 'number',
+    const value: unknown = JSON.parse(raw ?? '[]');
+    const entries = (Array.isArray(value) ? value : []).filter(
+      (entry): entry is object => typeof entry === 'object' && entry !== null,
     );
+    return { decisions: entries.filter(isHeldDecision), pins: entries.filter(isHeldPin) };
   } catch {
-    return [];
+    return { decisions: [], pins: [] };
   }
 }
 
@@ -289,13 +305,16 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
    * offline strands a refund already given; dropped once its person has nothing left to send.
    */
   let held: HeldDecision[] = [];
+  /** Beside them, the PINs changed here since the server last heard ({@link HeldPin}). */
+  let heldPins: HeldPin[] = [];
   let saving: Promise<void> = Promise.resolve();
   const saveHeld = (): Promise<void> => {
-    const value = held.length === 0 ? null : JSON.stringify(held);
+    const entries = [...held, ...heldPins];
+    const value = entries.length === 0 ? null : JSON.stringify(entries);
     saving = saving
       .then(() => (value === null ? deps.heldDecisions.delete() : deps.heldDecisions.set(value)))
       .catch((error: unknown) => {
-        consoleDiagnostics.warn('keeping decision sessions failed', {
+        consoleDiagnostics.warn('keeping proofs of unsent work failed', {
           error: error instanceof Error ? error.message : String(error),
         });
       });
@@ -314,6 +333,38 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     held = held.filter((entry) => !done.includes(entry));
     await saveHeld();
     for (const entry of done) void transport?.end(entry.token).catch(() => undefined);
+  };
+  const forgetPin = async (userId: string): Promise<void> => {
+    if (!heldPins.some((entry) => entry.userId === userId)) return;
+    heldPins = heldPins.filter((entry) => entry.userId !== userId);
+    await saveHeld();
+  };
+  const settleHeldPins = async (): Promise<void> => {
+    for (const { userId } of [...heldPins]) {
+      if (!(await pinPending(userId).catch(() => true))) await forgetPin(userId);
+    }
+  };
+  /** A session opened by the PIN they had before their change here, which it proves; null if none. */
+  const oldPinSession = async (userId: string): Promise<string | null> => {
+    const entry = heldPins.find((one) => one.userId === userId);
+    const port = transport;
+    if (entry === undefined || port === null) return null;
+    try {
+      const opened = await port.open({ userId, pin: entry.oldPin });
+      leaving.push({
+        userId,
+        token: opened.token,
+        since: deps.clock.now(),
+        expiresAt: opened.expiresAt,
+      });
+      return opened.token;
+    } catch (error) {
+      // The server knows them by another PIN by now: this one proves nothing any more.
+      if (error instanceof SyncTransportError && error.code === 'AUTH_INVALID_CREDENTIALS') {
+        await forgetPin(userId);
+      }
+      return null;
+    }
   };
   const finishLeaving = (entry: Leaving): void => {
     const at = leaving.indexOf(entry);
@@ -617,7 +668,8 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
   const sessionAtHand = (userId: string): string | null => {
     const target = person;
     const left = leaving.find((entry) => entry.userId === userId && live(entry.expiresAt));
-    if (left !== undefined && (target === null || target.token === null)) return left.token;
+    const signedIn = target?.userId === userId && target.token !== null;
+    if (left !== undefined && !signedIn) return left.token;
     // A decision session proves the person too, and their decisions: an owner's online change
     // made while it is open needs no second approval PIN (server auth/acting-user.ts).
     const decision = target?.userId === userId ? target.decision : null;
@@ -690,13 +742,16 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
 
     async pushed() {
       await settleLeaving();
+      await settleHeldPins();
       await settleHeld();
     },
 
     async restore() {
       const kept = parseHeld(await deps.heldDecisions.get());
       const known = new Set(held.map((entry) => entry.token));
-      held = [...kept.filter((entry) => !known.has(entry.token)), ...held];
+      held = [...kept.decisions.filter((entry) => !known.has(entry.token)), ...held];
+      const changed = new Set(heldPins.map((entry) => entry.userId));
+      heldPins = [...kept.pins.filter((entry) => !changed.has(entry.userId)), ...heldPins];
     },
 
     canProve(userId) {
@@ -751,6 +806,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
           } while (again);
         } finally {
           running = null;
+          void settleHeldPins();
         }
       })();
       return running;
@@ -944,11 +1000,19 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       if (known !== null) return known;
       const target = person;
       const port = transport;
-      if (target === null || target.userId !== userId || port === null) return null;
-      return (await typedPinUnsent(target)) ? null : signInSession(target, port);
+      if (target?.userId === userId && port !== null && !(await typedPinUnsent(target))) {
+        const token = await signInSession(target, port);
+        if (token !== null) return token;
+      }
+      return oldPinSession(userId);
     },
 
-    pinChanged(userId, newPin) {
+    async pinChanged(userId, oldPin, newPin) {
+      // The first of several changes: the server knows none of the PINs in between.
+      if (!heldPins.some((entry) => entry.userId === userId)) {
+        heldPins.push({ userId, oldPin });
+        await saveHeld();
+      }
       if (person === null || person.userId !== userId) return;
       if (person.pin === null) {
         // Already checked: the next check is a sign-in, with whatever PIN they type.

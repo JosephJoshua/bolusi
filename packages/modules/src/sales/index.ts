@@ -32,6 +32,7 @@ export {
   ORDER_NONCE_BYTES,
 } from './order-link.js';
 export {
+  linkOrderNumber,
   linkOrderWrite,
   quoteOfLink,
   readOrderPage,

@@ -764,6 +764,18 @@ describe('what the store owes for Titip jual', () => {
     expect(await owed(h, supplierId)).toBe(0);
   });
 
+  test("a piece set aside as the supplier's fault is not offered as a supplier return", async () => {
+    const h = await harness(135);
+    const { itemId } = await shop(h, 10);
+    await h.runInventory(
+      'moveToRusak',
+      { itemId, qty: 2, note: 'Cacat', cause: 'supplier' },
+      h.storeOwnerId,
+    );
+    // It goes back with "Ambil kembali"; a return would be refused.
+    expect((await h.purchasingQuery('claimable', {}, h.ownerId)).rows).toEqual([]);
+  });
+
   const pay = (
     h: RepairHarness,
     supplierId: string,

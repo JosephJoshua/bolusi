@@ -896,3 +896,76 @@ test('a voice note stands as its own line: named in the list, with nothing to co
   chat.remove(line.id);
   expect(timelineOf(chat.state(), ROOM)[0]).toMatchObject({ deleted: true, voice: null });
 });
+
+test('a sync asked for before the kept chats are read misses no message written meanwhile', async () => {
+  const s = server();
+  s.say('satu');
+  const kept = memory();
+  await device(s, kept).start();
+
+  // The app opens again after new messages; the last sync's time asks for a sync at once.
+  s.say('dua');
+  s.say('tiga');
+  const slow: ChatCache = {
+    load: async (userId) => {
+      await new Promise((done) => setTimeout(done, 20));
+      return kept.load(userId);
+    },
+    save: (state) => kept.save(state),
+  };
+  const answer = s.transport.sync;
+  const slower: ChatTransport = {
+    ...s.transport,
+    sync: async (request) => {
+      const told = await answer(request);
+      await new Promise((done) => setTimeout(done, 40));
+      return told;
+    },
+  };
+  const chat = createChatController({
+    userId: ME,
+    transport: slower,
+    cache: slow,
+    now: () => 1_000,
+    newId: () => ROOM,
+  });
+  await Promise.all([chat.start(), chat.sync()]);
+  expect(bodies(chat)).toEqual(['satu', 'dua', 'tiga']);
+});
+
+test('what waited from an earlier run is sent, also when the person writes before it is read', async () => {
+  const s = server();
+  s.setOnline(false);
+  const kept = memory();
+  const before = device(s, kept);
+  await before.start();
+  before.send(ROOM, 'kemarin');
+  await before.sync();
+
+  const later = createChatController({
+    userId: ME,
+    transport: s.transport,
+    cache: kept,
+    now: () => 2_000,
+    newId: (
+      (n) => () =>
+        `018f0000-0000-7000-a000-${String((n += 1)).padStart(12, '0')}`
+    )(0),
+  });
+  const started = later.start();
+  later.send(ROOM, 'sekarang');
+  await started;
+  s.setOnline(true);
+  await later.sync();
+  expect(s.bodies()).toEqual(['kemarin', 'sekarang']);
+});
+
+test('text the server cannot store is dropped from what is written, and the rest is sent', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  chat.send(ROOM, 'halo\u0000 semua \ud83d');
+  chat.send(ROOM, 'baik 👍');
+  await chat.sync();
+  expect(s.bodies()).toEqual(['halo semua ', 'baik 👍']);
+});

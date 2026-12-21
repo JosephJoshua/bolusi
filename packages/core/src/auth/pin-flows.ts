@@ -245,6 +245,11 @@ export async function hasPendingVerifier<DB>(db: Kysely<DB>, userId: string): Pr
   return rows.rows.length > 0;
 }
 
+/** Drop what waits for `userId`: the server has a PIN for them at least as new. */
+export async function deletePendingVerifiers<DB>(db: Kysely<DB>, userId: string): Promise<void> {
+  await sql`DELETE FROM pending_pin_verifiers WHERE user_id = ${userId}`.execute(db);
+}
+
 /** POST every pending verifier. Terminal on any HTTP answer; a thrown transport error keeps the row. */
 export async function drainPendingVerifiers<DB>(
   db: Kysely<DB>,

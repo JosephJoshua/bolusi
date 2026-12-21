@@ -37,12 +37,17 @@ export interface StaffTransportConfig {
    * none; the server then takes nobody it cannot prove (it still takes a personal phone's person).
    */
   readonly personSession?: (actingUserId: string) => Promise<string | null>;
+  /** A fresh random id, naming one request to add someone (@bolusi/schemas `zRequestKey`). */
+  readonly newId: () => string;
   /** Injected for tests; defaults to the global. */
   readonly fetchImpl?: typeof fetch;
 }
 
 export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminPort {
   const doFetch = config.fetchImpl ?? fetch;
+  // The person last asked for, until the server answers that they were added: asked for again
+  // unchanged, it is the same request, so a lost answer never adds them twice.
+  let adding: { readonly person: string; readonly key: string } | null = null;
 
   const call = async (
     actingUserId: string,
@@ -141,6 +146,8 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     },
 
     async create({ actingUserId, storeId, name, roleIds }) {
+      const person = JSON.stringify([actingUserId, storeId, name, roleIds]);
+      if (adding?.person !== person) adding = { person, key: config.newId() };
       const json = (await call(actingUserId, 'POST', '/v1/users', {
         name,
         // Staff sign in with a PIN on store devices only (decision 4): no login, no password.
@@ -150,8 +157,10 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
         roleIds,
         // The PIN is made afterwards, by the person, through "PIN karyawan" (decision 3).
         pinVerifier: null,
+        key: adding.key,
       })) as { readonly userId?: unknown } | null;
       if (typeof json?.userId !== 'string') throw new StaffAdminError('unexpected');
+      adding = null;
       return { userId: json.userId };
     },
 
