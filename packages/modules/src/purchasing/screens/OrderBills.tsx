@@ -9,7 +9,7 @@ import { StyleSheet } from 'react-native';
 import { QueryView, Section } from '../../screen-kit/screens/views.js';
 import { tp } from '../i18n.js';
 import { dueText, notaText } from '../bills/bill-form.js';
-import { wholeParts } from '../payments/pay-form.js';
+import { wholeParts } from '../../shared/whole-parts.js';
 import type { OrderDetailRow } from '../queries.js';
 import { usePurchasingQuery } from '../runtime.js';
 

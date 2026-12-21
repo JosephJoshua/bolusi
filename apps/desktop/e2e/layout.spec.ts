@@ -1241,6 +1241,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await pointerAway(page);
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-paid-part-${size}`);
+    // Its end: the payments, who recorded it and the final move.
+    await page.getByTestId('purchasing.desk.bill.void').scrollIntoViewIfNeeded();
+    await check(`bill-paid-part-end-${size}`);
     await page.getByTestId('purchasing.desk.bill.pay').click();
     await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
     await page.getByTestId('purchasing.desk.pay').getByText('BCA Toko').click();

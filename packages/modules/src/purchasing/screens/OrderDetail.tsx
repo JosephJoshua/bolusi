@@ -52,7 +52,7 @@ import {
   type OrderMove,
   orderedQtyText,
 } from '../order-form.js';
-import { wholeParts } from '../payments/pay-form.js';
+import { wholeParts } from '../../shared/whole-parts.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
 import { OrderCosts } from './OrderCosts.js';
