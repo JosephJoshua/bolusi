@@ -5,7 +5,7 @@
 // what was paid waits to be given back: cash from the drawer here, the rest by an owner from Kas.
 import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { standingAsk } from '../approvals/standing.js';
+import { answerableAsk, standingAsk } from '../approvals/standing.js';
 import { useState } from 'react';
 
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
@@ -29,7 +29,9 @@ import { saleAllows, saleStage } from './machine.js';
  * Where taking a sale back stands for this person: not theirs to do or ask; theirs to do; to ask;
  * asked and waiting; turned down; or done.
  */
-export type SaleCancelStatus = 'unavailable' | 'own' | 'ask' | 'waiting' | 'rejected' | 'cancelled';
+/** `answerFirst`: it would be asked, but another's ask for it waits for this person's answer. */
+export type SaleCancelStatus =
+  'unavailable' | 'own' | 'ask' | 'waiting' | 'rejected' | 'cancelled' | 'answerFirst';
 
 /** What a cancelled sale still owes the customer back, by where it was paid. */
 export interface SaleGiveBack {
@@ -80,6 +82,8 @@ export function saleCancelStatus(
    * back on the sale (approvalBasis `counted`); absent, only what it gives back.
    */
   counted?: number,
+  /** Another's cancel ask waits that this person may answer (approvals/standing.ts). */
+  answerable = false,
 ): SaleCancelStatus {
   const stage = saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null });
   if (stage === 'cancelled') return 'cancelled';
@@ -93,6 +97,7 @@ export function saleCancelStatus(
   }
   if (!own.holds && !own.sells) return 'unavailable';
   if (request?.status === 'waiting') return 'waiting';
+  if (answerable) return 'answerFirst';
   if (request?.status === 'rejected') return 'rejected';
   return 'ask';
 }
@@ -151,11 +156,8 @@ export function useSaleCancel(saleId: string): SaleCancel {
         : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
     `saleCancelAsks:${saleId}`,
   );
-  const request = standingAsk(
-    requests.status === 'ready' ? requests.data : [],
-    SALES_APPROVAL_KIND.cancel,
-    money.limitOf,
-  );
+  const asks = requests.status === 'ready' ? requests.data : [];
+  const request = standingAsk(asks, SALES_APPROVAL_KIND.cancel, money.limitOf);
   const cancelled = sale?.cancelled ?? null;
   // Money waits to be given back once the sale is cancelled or anything on it came back.
   const takenBack = cancelled !== null || (sale?.returns.length ?? 0) > 0;
@@ -196,6 +198,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
           { holds, limit, sells },
           request,
           weighed.status === 'ready' ? weighed.data : undefined,
+          answerableAsk(asks, SALES_APPROVAL_KIND.cancel, money.limitOf) !== null,
         );
   const giveBack = owed.status === 'ready' ? owed.data : null;
   const back = useMoneyBack(saleId, `cancel:${String(sale?.returns.length ?? 0)}`);
