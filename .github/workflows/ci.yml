@@ -156,8 +156,9 @@ jobs:
           - --project=layout-1024x520
           - --project=layout-1366x768
           - --project=layout-1920x1080
-          - --project=rest --shard=1/2
-          - --project=rest --shard=2/2
+          - --project=rest --shard=1/3
+          - --project=rest --shard=2/3
+          - --project=rest --shard=3/3
     steps:
       - uses: actions/checkout@v4
         with:
@@ -173,11 +174,14 @@ jobs:
           Add-Printer -Name 'Bolusi Test' -DriverName 'Generic / Text Only' -PortName $out
           "BOLUSI_TEST_PRINTER=Bolusi Test" >> $env:GITHUB_ENV
           "BOLUSI_TEST_PRINT_FILE=$out" >> $env:GITHUB_ENV
-      - run: pnpm --filter @bolusi/desktop exec vitest run test/raw-print.windows.test.ts
+      - if: matrix.part == '--project=layout-1920x1080'
+        run: pnpm --filter @bolusi/desktop exec vitest run test/raw-print.windows.test.ts
       # As released, except Playwright needs the inspect switch (`--inspect=0`) to drive the app.
       - run: pnpm --filter @bolusi/desktop run build
-      # Only the installer that is kept is compressed; the others install the same files.
-      - run: pnpm --filter @bolusi/desktop exec electron-builder --win --publish never '--config.electronFuses.enableNodeCliInspectArguments=true' ${{ matrix.part != '--project=layout-1024x520' && '--config.compression=store' || '' }}
+      # Lightly compressed: a release squeezes the same files harder, which takes a minute more.
+      - run: pnpm --filter @bolusi/desktop exec electron-builder --win --publish never '--config.electronFuses.enableNodeCliInspectArguments=true'
+        env:
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
       - name: Install it silently, as an update would
         shell: pwsh
         run: |
