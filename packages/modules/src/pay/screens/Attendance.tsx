@@ -41,6 +41,7 @@ import {
   type ActionRunner,
   type DiscardGuard,
 } from '../../screen-kit/index.js';
+import { DayField } from '../../screen-kit/screens/day-field.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
@@ -888,12 +889,11 @@ function LeaveStep({
         />
         {form.from === 'other' ? (
           <View style={styles.field}>
-            <TextInput
+            <DayField
               label={tpay('pay.leave.dateField')}
-              value={form.fromText}
-              onChangeText={form.setFromText}
-              keyboardType="numbers-and-punctuation"
-              maxLength={10}
+              value={form.fromOther}
+              onChange={form.setFromOther}
+              now={Date.now()}
               testID={`${testID}.date`}
             />
           </View>

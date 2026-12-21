@@ -373,6 +373,10 @@ export const REPAIR_CONFLICT_KEY = {
   claimArrivedLate: 'repair_ticket.claim_arrived_late',
   /** Not two devices: a part taken offline for a servisan another device had cancelled meanwhile. */
   partAfterCancel: 'repair_ticket.part_after_cancel',
+  /** Not two devices: the server's look at the handover photo saw another phone than intake's. */
+  handoverOtherPhone: 'repair_ticket.handover_other_phone',
+  /** Not two devices: the handover photo shows damage the intake photo does not. */
+  handoverNewDamage: 'repair_ticket.handover_new_damage',
 } as const;
 
 /** The servisan decisions an owner may hand out through an approval request (approval-kinds.ts). */

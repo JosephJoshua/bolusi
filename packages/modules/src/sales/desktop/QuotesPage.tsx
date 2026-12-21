@@ -7,17 +7,17 @@ import {
   Banner,
   Button,
   Chip,
+  type ColumnDef,
+  type Crumb,
   Dialog,
   IconButton,
   Menu,
+  type MenuItem,
   PageHeader,
   SearchField,
   Segmented,
   StatePanel,
   TextField,
-  type ColumnDef,
-  type Crumb,
-  type MenuItem,
 } from '@bolusi/ui-web';
 import { Ban, Clock, Ellipsis, FileText, Printer, Send, ShoppingBag, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -325,7 +325,8 @@ function QuotePane({
         {more.length === 0 ? null : (
           <Menu
             trigger={
-              <IconButton
+              <Button
+                size="sm"
                 icon={Ellipsis}
                 label={tsales('sales.history.actions')}
                 data-testid={`${pane}.more`}

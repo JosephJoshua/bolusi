@@ -74,6 +74,7 @@ import {
   createFetchCharts,
   createFetchConversations,
   createFetchCountSheetReader,
+  createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
   createFetchStockElsewhere,
   createFetchReceiptReader,
@@ -109,13 +110,19 @@ import {
   type SyncStatusReads,
 } from '@bolusi/device/bootstrap/sync-status-reads';
 import type { AppStatePort, NetInfoPort } from '@bolusi/device/bootstrap/triggers';
-import { createMediaClient, type MediaClient } from '@bolusi/device/media/client';
+import {
+  createMediaClient,
+  type DocumentKeeping,
+  type KeptVoice,
+  type MediaClient,
+  type VoiceClipBytes,
+} from '@bolusi/device/media/client';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
 import { createPhonePhotoLoader } from '@bolusi/device/media/phone-photos';
 import type { SignatureStroke, PadSize } from '@bolusi/device/media/signature-png';
 import type { DeviceInfo } from '@bolusi/device/models/settings/model';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
-import { systemClock } from '@bolusi/device/ports/clock';
+import { systemClock, workClock } from '@bolusi/device/ports/clock';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import {
   SecretDbKeyStore,
@@ -150,6 +157,7 @@ import {
   isVideoMime,
   type AiFindingVerdict,
   type ChartSpec,
+  type ChatSearchAsk,
   type ChatSyncRequest,
   type MonthCloseReq,
   type OverviewPeriod,
@@ -232,6 +240,8 @@ export interface CoreHost {
   onState(listener: (state: CoreState) => void): () => void;
   /** Sync now (the PC woke up, or someone asked). */
   requestSync(): void;
+  /** Resolves once the sync running now, and the one it chains for a request made meanwhile, ends. */
+  syncSettled(): Promise<void>;
   /**
    * Fires when a repair read may have changed (the live-query signal), naming the record when the
    * change came from another device so the window can let it glow.
@@ -307,6 +317,8 @@ function parseAskedBrowser(raw: string | null): AskedBrowser | null {
 export function createCoreHost(deps: CoreHostDeps): CoreHost {
   initCoreI18n();
   const clock = deps.clock ?? systemClock;
+  // The runtime stamps work with the server's time carried forward (ports/clock.ts).
+  const workTime = deps.clock ?? workClock;
   const timer = deps.timer ?? systemTimer;
   const { platform } = deps;
   const crypto = platform.crypto;
@@ -410,6 +422,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const priceListReaderFor = createFetchPriceListReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const handoverPhotoCheckFor = createFetchHandoverPhotoCheck({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -736,6 +754,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       stockElsewhere: stockElsewhereFor,
       readReceipt: receiptReaderFor,
       readPriceList: priceListReaderFor,
+      checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
       ...(visitStoreId === undefined ? {} : { visitStoreId }),
@@ -1201,7 +1220,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         enrollTransport: enrollOrAsk,
         keystore,
         crypto,
-        clock,
+        clock: workTime,
         idSource: newId,
         location: NO_LOCATION,
         platform: platform.kind,
@@ -1605,7 +1624,35 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'chat.history': (userId: string, conversationId: string, before: number, limit: number) =>
       chatFor(userId).history(conversationId, before, limit),
     'chat.versions': (userId: string, messageId: string) => chatFor(userId).versions(messageId),
+    'chat.search': (userId: string, request: ChatSearchAsk) => chatFor(userId).search(request),
     'chat.people': (userId: string) => chatFor(userId).people(),
+    'chat.oversee': (userId: string) => chatFor(userId).oversee(),
+    'chat.overseeHistory': (
+      userId: string,
+      conversationId: string,
+      before: number,
+      limit: number,
+    ) => chatFor(userId).overseeHistory(conversationId, before, limit),
+    // A message's photos are uploaded once the message names them, like a change's.
+    'chat.holdMedia': async (
+      userId: string,
+      messageId: string,
+      media: readonly Pick<MediaRef, 'mediaId' | 'sha256'>[],
+    ): Promise<void> => {
+      const { client } = captureFor(userId);
+      for (const item of media) await client.attach(item, { id: messageId, userId });
+      client.notifyAttached();
+    },
+    // A voice note is kept like any capture: sealed on this PC and queued once a message names it.
+    'chat.keepVoice': (userId: string, clip: VoiceClipBytes): Promise<KeptVoice | null> => {
+      const { identity, client } = captureFor(userId);
+      return client.keepVoice(identity, clip);
+    },
+    // A chosen PDF is kept the same way; the window learns why when it is not.
+    'chat.keepDocument': (userId: string, file: VoiceClipBytes): Promise<DocumentKeeping> => {
+      const { identity, client } = captureFor(userId);
+      return client.keepDocument(identity, file);
+    },
     'chat.load': async (userId: string): Promise<ChatKept> => {
       const kept = await chatCacheFor(userId).load(userId);
       return {
@@ -1889,6 +1936,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const read = repairFor(userId).readPriceList;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
     },
+    // A handover photo held against the intake photo by the server's AI, as the person.
+    'repair.checkHandoverPhoto': (userId: string, ticketId: string, mediaId: string) => {
+      const check = repairFor(userId).checkHandoverPhoto;
+      return check === undefined ? Promise.resolve(null) : check(ticketId, mediaId);
+    },
     'repair.loadThumbnail': (userId: string, ref: ThumbnailRef) =>
       repairFor(userId).loadThumbnail(ref),
     'repair.loadModelPhoto': (
@@ -1965,6 +2017,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     handlers,
     start,
     requestSync: () => handlers['sync.requestManual'](),
+    syncSettled: async () => {
+      await sync?.settle();
+    },
     stop,
     state: () => current,
     onState(listener) {

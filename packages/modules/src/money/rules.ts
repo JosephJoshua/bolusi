@@ -1307,6 +1307,32 @@ export async function payoutEntryMatches(
   );
 }
 
+/**
+ * Whether a store cost stands in Kas under `op.entityId`: a cash-out of kind `expense` by the op's
+ * author, for exactly `amount` out of `drawer`, not cancelled. A record of another module that says
+ * a cost was paid (a return's shipping) requires it, as payouts require theirs.
+ */
+export async function storeCostStands(
+  db: Db,
+  op: SignedOperation,
+  expected: { readonly amount: number; readonly drawer: string },
+): Promise<boolean> {
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select(['kind', 'subKind', 'amount', 'drawer', 'createdBy', 'voidedBy'])
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  return (
+    entry?.kind === 'cash_moved' &&
+    entry.subKind === 'expense' &&
+    entry.voidedBy === null &&
+    entry.createdBy === op.userId &&
+    (entry.drawer ?? CASH_ACCOUNT) === expected.drawer &&
+    Number(entry.amount) === expected.amount
+  );
+}
+
 export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPayoutSources) {
   async function requireDocument(db: Db, op: SignedOperation, document: MoneyDocument) {
     const source = sources[document.kind];

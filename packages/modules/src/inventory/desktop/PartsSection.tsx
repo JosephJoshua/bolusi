@@ -18,6 +18,7 @@ export interface PartsSectionProps {
   /** A part to open, such as one Beranda asks a price for; each new request opens it again. */
   readonly openPart?: PartsPageProps['openPart'];
   readonly openRecord?: PartsPageProps['openRecord'];
+  readonly onOrderLow?: PartsPageProps['onOrderLow'];
 }
 
 type View = 'list' | 'categories' | 'bulk' | 'olsera';
@@ -29,6 +30,7 @@ export function PartsSection({
   onRegisterLeaveGuard,
   openPart,
   openRecord,
+  onOrderLow,
 }: PartsSectionProps): React.JSX.Element {
   const [view, setView] = useState<View>('list');
   useEffect(() => {
@@ -53,6 +55,7 @@ export function PartsSection({
           onImportOlsera={() => setView('olsera')}
           openPart={openPart}
           openRecord={openRecord}
+          onOrderLow={onOrderLow}
         />
       );
   }

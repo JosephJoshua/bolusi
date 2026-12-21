@@ -265,6 +265,7 @@ export function createCoreRepairRuntime(deps: {
     ticketSyncStatuses: (ticketIds) => call('repair.ticketSyncStatuses', ticketIds),
     technicians: () => call('repair.technicians'),
     readPriceList: (mediaId) => call('repair.readPriceList', mediaId),
+    checkHandoverPhoto: (ticketId, mediaId) => call('repair.checkHandoverPhoto', ticketId, mediaId),
     loadThumbnail: (ref) => call('repair.loadThumbnail', ref),
     loadModelPhoto: (photo) => call('repair.loadModelPhoto', photo),
     statusSite: deps.statusSite,
@@ -289,7 +290,7 @@ export function createCoreRepairRuntime(deps: {
       if (video === null) return null;
       const outcome = await call<CoreVideoOutcome>('media.importVideo', video);
       if (outcome.kind !== 'captured') throw new CaptureRefused(outcome.kind);
-      return { videoRef: outcome.videoRef };
+      return { videoRef: outcome.videoRef, durationMs: video.durationMs };
     },
     videoKept: (ref) => call<boolean>('media.hasLocal', ref.mediaId),
     playVideo: (ref, request) =>

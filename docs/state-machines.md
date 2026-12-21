@@ -175,7 +175,17 @@ step stay with whoever buys.
 - **Into Rusak:** a put-back as Rusak needs a note or a photo
   (`rusakNeedsProof`). The server flags every move into Rusak
   (`inventory.into_rusak`) for Perlu dicek until an owner marks it checked; its
-  author cannot.
+  author cannot. Every move into Rusak also says why (`rusakCause`: `supplier`
+  or `store`), and the server refuses one without it; only an owner changes it
+  afterwards (`inventory.rusak_cause_changed`). Moves recorded before causes
+  were asked, and opname corrections, carry none.
+- **Claimable:** nothing is stored. `claimableLots` (`purchasing/claims/claimable.ts`)
+  works it out on read: Rusak pieces with cause `supplier`, less what later
+  returns took (oldest first) and what an owner brought back. The deadline is the
+  part's last delivery before the move plus the part's own warranty days, else
+  the supplier's; no days means no deadline. "Siap diklaim" and Perlu dicek read
+  this one answer. Perlu dicek reminds from 2 days before a deadline until 3 days
+  after it, and of a return still open 14 days after it was sent.
 - **A delivery and its stock:** `purchasing.order_received` and each part's
   `inventory.stock_received` are one unit, and the server refuses it unless every
   line of the delivery is in stock (`inStockUnit`, `notInStock`). A Kiriman
@@ -209,6 +219,14 @@ step stay with whoever buys.
   supplier's credit (`aboveCredit`) by the judging side's own balances.
 - **Return:** parts leave at once; each part is settled `replaced`, `refused` or
   `credited` (credit needs the bills permission) until nothing is still out.
+  Sending needs "Belanja sparepart" or the returns permission
+  (`requireMaySendReturn`); settling stays with returns. Courier, resi and a resi
+  photo are noted when sent or later (`purchasing.return_tracked`, latest wins).
+  Shipping is a store cost in Kas, category transport, linked to the return by
+  `purchasing.return_shipping_paid`. The cost names its return
+  (`money.cash_moved` v4 `shippingOfReturn`) and the two are one unit: the
+  server takes both or neither. One cost links to one return once, and a cost
+  cancelled in Kas drops off the return.
 
 ## Transfers between stores
 

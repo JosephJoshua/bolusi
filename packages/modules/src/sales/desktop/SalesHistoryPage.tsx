@@ -5,15 +5,15 @@ import { formatDayInText, formatDayTime, formatMoney, formatTime, t } from '@bol
 import {
   Button,
   Chip,
+  type ColumnDef,
+  type Crumb,
   IconButton,
   Menu,
+  type MenuItem,
   OverflowText,
   PageHeader,
   SearchField,
   StatePanel,
-  type ColumnDef,
-  type Crumb,
-  type MenuItem,
 } from '@bolusi/ui-web';
 import {
   Ban,
@@ -496,7 +496,8 @@ function SalePane({
         {more.length === 0 ? null : (
           <Menu
             trigger={
-              <IconButton
+              <Button
+                size="sm"
                 icon={Ellipsis}
                 label={tsales('sales.history.actions')}
                 data-testid={`${pane}.more`}

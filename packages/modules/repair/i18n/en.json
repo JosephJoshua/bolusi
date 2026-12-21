@@ -92,6 +92,7 @@
     "noMatches": "No repair matches that search.",
     "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
+    "priceChangeShort": "Price check",
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",
     "title": "Repairs",
@@ -204,7 +205,12 @@
     "restOk": "Mark the rest OK",
     "notesLabel": "Notes",
     "repairTypes": "Repair type",
-    "grade": "Grade for {name}"
+    "grade": "Grade for {name}",
+    "hints": {
+      "basis": "From {total} repairs of {phone} with a similar complaint at this store",
+      "share": "{count} repairs",
+      "shareUsual": "{share} · usually {amount}"
+    }
   },
   "customer": {
     "change": "Choose another customer",
@@ -260,7 +266,11 @@
     "payLaterRejectedNote": "Rejected by {name}: {note}",
     "title": "Phone pickup",
     "freeReason": "Reason",
-    "free": "Free handover"
+    "free": "Free handover",
+    "photoWarning": {
+      "otherPhone": "The phone in this photo looks different from the photo taken when it was left. Make sure it is this customer’s phone before handing it over.",
+      "newDamage": "This photo seems to show new damage. Check the phone with the customer before handing it over."
+    }
   },
   "intake": {
     "discard": "Discard intake",
@@ -1061,7 +1071,8 @@
       "placeholder": "For example: K7M2Q9XA4BRS",
       "submit": "Check",
       "invalid": "The code is 12 letters and numbers. Please check it."
-    }
+    },
+    "explanation": "From the technician"
   },
   "video": {
     "title": "Ownership video",
@@ -1206,7 +1217,8 @@
       "on": "On",
       "note": "Details",
       "meta": "Who and when",
-      "value": "Amount"
+      "value": "Amount",
+      "answer": "Answer"
     },
     "searchHint": "Search ticket, customer or requester",
     "searchHintGudang": "Search requests or who asked",
@@ -1366,6 +1378,22 @@
       "late": "{days} days past due",
       "dueToday": "Due today",
       "overLimit": "Above the bon limit of {limit}"
+    },
+    "handoverPhoto": {
+      "title": "Handover photo differs",
+      "otherPhone": "The phone in the handover photo looks different",
+      "newDamage": "The handover photo seems to show new damage",
+      "note": "Compare the two photos.",
+      "returnedAt": "Handed over",
+      "before": "When left",
+      "after": "When handed over",
+      "missing": "No photo"
+    },
+    "claimSoon": {
+      "title": "Supplier warranty claims"
+    },
+    "unanswered": {
+      "title": "Returns not answered"
     }
   },
   "bulk": {
@@ -1520,7 +1548,7 @@
     "margin": {
       "title": "Minimum margin",
       "label": "Margin limit (%)",
-      "hint": "When a part costs more and a price’s margin falls under this limit, the price goes to Perlu dicek.",
+      "hint": "If a part’s buy price rises until the profit falls under this limit, that repair price shows in Perlu dicek.",
       "invalid": "Enter 1 to 90, or leave it empty.",
       "off": "Leave empty to turn off",
       "value": "{percent}%",

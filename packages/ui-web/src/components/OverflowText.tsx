@@ -2,15 +2,18 @@
 // and the whole text in a tooltip, offered only when something was actually cut off.
 import * as RadixTooltip from '@radix-ui/react-tooltip';
 import { clsx } from 'clsx';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 export function OverflowText({
   text,
   lines = 1,
   className,
   testId,
+  children,
 }: {
   readonly text: string;
+  /** The same text drawn with parts of it marked; `text` stays what the tooltip reads. */
+  readonly children?: ReactNode;
   /** Two lets a longer value (a reason, a servisan with its customer) wrap once before it is cut. */
   readonly lines?: 1 | 2 | undefined;
   readonly className?: string | undefined;
@@ -37,7 +40,7 @@ export function OverflowText({
           data-ellipsis="value"
           className={clsx(lines === 1 ? 'block truncate' : 'line-clamp-2 break-words', className)}
         >
-          {text}
+          {children ?? text}
         </span>
       </RadixTooltip.Trigger>
       <RadixTooltip.Portal>

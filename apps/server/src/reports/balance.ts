@@ -128,7 +128,8 @@ export async function standingAt(
       ['asset.returns', await partsOutOnReturns(db, ids, at, { combined })],
       // Sent to another store and not counted in there yet.
       ['asset.transit', await partsInTransit(db, ids, at, { combined })],
-      // Paid to suppliers ahead of their bills, and credit notes not used yet: theirs to deliver.
+      // Paid to suppliers ahead of their bills or of Titip jual pieces going, and credit notes not
+      // used yet: theirs to deliver.
       ['asset.suppliers', await supplierCreditAt(db, ids, at)],
       // Equipment at what it cost, less what it has worn down so far.
       ['asset.equipment', (ledger.get(SYSTEM_ACCOUNT.equipment) ?? 0) - worn],

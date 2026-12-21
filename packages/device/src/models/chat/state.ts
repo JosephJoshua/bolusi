@@ -8,6 +8,8 @@
 import {
   CHAT_CHANGES_MAX,
   CHAT_OPENING_PAGE,
+  CHAT_RECENT_SEARCHES_MAX,
+  CHAT_SEARCH_TEXT_MAX,
   CHAT_WANT_MAX,
   type ChatChange,
   type ChatConversation,
@@ -18,6 +20,7 @@ import {
   type ChatRefusal,
   type ChatSyncRequest,
   type ChatSyncResponse,
+  type ChatTaskEntry,
 } from '@bolusi/schemas';
 
 /** Something the person did, waiting for the server, or refused by it. */
@@ -48,6 +51,10 @@ export interface ChatState {
   readonly people: ReadonlyMap<string, ChatPerson>;
   /** Each store's name by id. */
   readonly stores: ReadonlyMap<string, string>;
+  /** What the person last searched their chats for, newest first. */
+  readonly searches: readonly string[];
+  /** The person's tasks as the server last listed them: theirs to do and the ones they asked. */
+  readonly tasks: readonly ChatTaskEntry[];
 }
 
 export function emptyChatState(userId: string): ChatState {
@@ -60,7 +67,32 @@ export function emptyChatState(userId: string): ChatState {
     outbox: [],
     people: new Map(),
     stores: new Map(),
+    searches: [],
+    tasks: [],
   };
+}
+
+/**
+ * The person opened a find of these words: they go first among the recent searches, once however
+ * they were spelled, in place of a shorter search they begin with, and the oldest falls off the end.
+ */
+export function withSearch(state: ChatState, text: string): ChatState {
+  const typed = text.trim().replace(/\s+/g, ' ').slice(0, CHAT_SEARCH_TEXT_MAX);
+  if (typed === '') return state;
+  const same = typed.toLowerCase();
+  if (state.searches[0] === typed) return state;
+  return {
+    ...state,
+    // A shorter search these words carry on from ("masih", then "masih dua") goes too.
+    searches: [typed, ...state.searches.filter((was) => !same.startsWith(was.toLowerCase()))].slice(
+      0,
+      CHAT_RECENT_SEARCHES_MAX,
+    ),
+  };
+}
+
+export function withoutSearches(state: ChatState): ChatState {
+  return state.searches.length === 0 ? state : { ...state, searches: [] };
 }
 
 /** The server listed the people and stores afresh. */
@@ -83,7 +115,30 @@ export function missesPeople(state: ChatState): boolean {
 
 /** The person did something: it waits in the outbox until the server answers. */
 export function withChange(state: ChatState, change: ChatChange): ChatState {
-  return { ...state, outbox: [...state.outbox, { change, refused: null }] };
+  // "Sudah dibaca" is said once: a second press while the first still waits adds nothing.
+  if (
+    change.type === 'message.ack' &&
+    state.outbox.some(
+      (item) => item.change.type === 'message.ack' && item.change.messageId === change.messageId,
+    )
+  ) {
+    return state;
+  }
+  // A reaction replaces the person's earlier one to the same message that still waits, and a
+  // choice to mute their earlier one for the same conversation: only the last one counts.
+  const outbox =
+    change.type === 'message.react'
+      ? state.outbox.filter(
+          (item) =>
+            item.change.type !== 'message.react' || item.change.messageId !== change.messageId,
+        )
+      : change.type === 'mute'
+        ? state.outbox.filter(
+            (item) =>
+              item.change.type !== 'mute' || item.change.conversationId !== change.conversationId,
+          )
+        : state.outbox;
+  return { ...state, outbox: [...outbox, { change, refused: null }] };
 }
 
 /** The person has seen a refused change (or gives up on it): it leaves the outbox. */
@@ -152,7 +207,17 @@ export function withSyncResponse(
   for (const item of state.outbox) {
     const answer = sent.has(item.change.changeId) ? result.get(item.change.changeId) : undefined;
     if (answer === undefined) outbox.push(item);
-    else if (answer.status === 'refused') {
+    // A refused reaction or step on a task (the message was deleted meanwhile) or mute (the
+    // person left the conversation) needs nobody's attention: it goes.
+    else if (
+      answer.status === 'refused' &&
+      item.change.type !== 'message.react' &&
+      item.change.type !== 'message.ack' &&
+      item.change.type !== 'task.set' &&
+      item.change.type !== 'task.done' &&
+      item.change.type !== 'task.remove' &&
+      item.change.type !== 'mute'
+    ) {
       outbox.push({ change: item.change, refused: answer.reason ?? 'notAllowed' });
     }
   }
@@ -193,7 +258,15 @@ export function withSyncResponse(
     if (mark === undefined) continue;
     messages.set(id, merged(messages.get(id) ?? [], list, mark.from));
   }
-  return { ...state, cursor: response.cursor, conversations, messages, loaded, outbox };
+  return {
+    ...state,
+    cursor: response.cursor,
+    conversations,
+    messages,
+    loaded,
+    outbox,
+    tasks: response.tasks,
+  };
 }
 
 /** An older page of a conversation arrived. */

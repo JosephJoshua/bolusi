@@ -93,7 +93,7 @@ import {
   createAssistantControls,
   createOverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
-import type { ChatController } from '@bolusi/device/bootstrap/chat';
+import type { ChatController, ChatControllerDeps } from '@bolusi/device/bootstrap/chat';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createStaffControls } from '@bolusi/device/bootstrap/staff';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
@@ -136,8 +136,14 @@ import {
   type SignatureCapture,
   type VideoCapture,
   type VideoPlayback,
+  type VoiceClip,
+  type VoiceDeck,
   type VoiceRecorder,
+  voicePlaybackOf,
+  type StaffChatPickedFile,
 } from '@bolusi/modules/screen-kit';
+import type { ChatDocumentPlatform } from '../media/native-documents.js';
+import { CHAT_FILE_NAME_MAX } from '@bolusi/schemas';
 
 /** How often the sync line's age is read again without anything else moving. */
 const SYNC_AGE_REFRESH_MS = 30_000;
@@ -335,7 +341,13 @@ export interface RootProps {
    * on disk. Absent on a build with no server.
    */
   readonly createChat?:
-    ((app: Bootstrapped, userId: string, keepConversations: boolean) => ChatController) | undefined;
+    | ((
+        app: Bootstrapped,
+        userId: string,
+        keepConversations: boolean,
+        holdMedia: NonNullable<ChatControllerDeps['holdMedia']>,
+      ) => ChatController)
+    | undefined;
   /** "Tanya AI" on the server, as the signed-in person. */
   readonly assistant?: AssistantPort | undefined;
   /** Beranda's saved charts on the server, as the signed-in person. */
@@ -358,6 +370,10 @@ export interface RootProps {
   readonly videoPlatform?: VideoPlatform | undefined;
   /** The microphone for questions asked out loud (`expo-audio`). `undefined` ⇒ no microphone. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
+  /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
+  readonly voiceDeck?: VoiceDeck | undefined;
+  /** Chat: the phone's file picker for a PDF and its "open with" sheet; absent on the web. */
+  readonly chatDocuments?: ChatDocumentPlatform | undefined;
   /**
    * The notification permission (Android 13+ POST_NOTIFICATIONS), bound over `expo-notifications` at
    * index.ts. `undefined` ⇒ never asked (tests, web). See `push/permission.ts` for when it asks.
@@ -405,6 +421,8 @@ export function Root({
   scanPlatform,
   videoPlatform,
   useVoiceRecorder,
+  voiceDeck,
+  chatDocuments,
   notificationPermission,
   hideSplash,
   checkForUpdate,
@@ -910,7 +928,14 @@ export function Root({
     () =>
       app === null || createChat === undefined || !unlocked || sessionUserId === null
         ? undefined
-        : createChat(app, sessionUserId, personalDevice === true),
+        : createChat(app, sessionUserId, personalDevice === true, (messageId, sent) => {
+            // The upload queue sends only what something names: here, the message.
+            const client = mediaRef.current;
+            if (client === null) return;
+            void Promise.all(
+              sent.map((item) => client.attach(item, { id: messageId, userId: sessionUserId })),
+            ).then(() => client.notifyAttached());
+          }),
     [app, createChat, unlocked, sessionUserId, personalDevice],
   );
   useEffect(() => {
@@ -1055,6 +1080,51 @@ export function Root({
     identity: notes?.identity ?? null,
   });
   const videoAvailable = videoPlatformFixed !== null;
+
+  // Voice notes in chat: recorded by the same microphone as a spoken question, kept by the media
+  // client under the signed-in person, and played by the phone's one player.
+  const voiceIdentity = notes?.identity ?? null;
+  const chatVoices = useMemo(
+    () =>
+      voiceDeck === undefined || media === null || voiceIdentity === null
+        ? undefined
+        : {
+            keep: (clip: VoiceClip) => media.keepVoice(voiceIdentity, clip),
+            usePlayback: voicePlaybackOf(voiceDeck),
+          },
+    [media, voiceDeck, voiceIdentity],
+  );
+
+  // A PDF in chat: chosen with the phone's file picker, kept by the media client under the
+  // signed-in person, and handed to the app that opens it.
+  const chatFiles = useMemo(
+    () =>
+      chatDocuments === undefined || media === null || voiceIdentity === null
+        ? undefined
+        : {
+            pick: async (): Promise<StaffChatPickedFile> => {
+              const picked = await chatDocuments.pick();
+              if (picked === null) return null;
+              const kept = await media.keepPickedDocument(voiceIdentity, {
+                uri: picked.uri,
+                mime: 'application/pdf',
+              });
+              if (kept === 'tooLarge' || kept === 'notKept') return kept;
+              return {
+                kind: 'file',
+                ...kept,
+                name: picked.name.trim().slice(0, CHAT_FILE_NAME_MAX) || 'PDF',
+              };
+            },
+            hand: chatDocuments.hand,
+          },
+    [chatDocuments, media, voiceIdentity],
+  );
+  // Short videos in chat: the recorder and player the servisan ownership video uses.
+  const chatVideos = useMemo(
+    () => (videoAvailable ? { record: video.recordVideo, play: video.playVideo } : undefined),
+    [video.playVideo, video.recordVideo, videoAvailable],
+  );
 
   /**
    * THE IDLE TICK (task 133; api/02-auth §6.4) — the production caller `SessionManager.checkIdle()`
@@ -1580,6 +1650,9 @@ export function Root({
         }
         overview={overview}
         chat={chat}
+        chatVoices={chatVoices}
+        chatVideos={chatVideos}
+        chatFiles={chatFiles}
         useVoiceRecorder={useVoiceRecorder}
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={

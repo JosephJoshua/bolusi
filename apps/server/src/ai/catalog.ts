@@ -12,13 +12,14 @@ import {
   type MeasureReq,
   type MeasureRes,
   STORE_UTC_OFFSET_MS,
+  StoreKindSchema,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import {
   INVENTORY_PERMISSION,
-  MINIMUM_COVER_DAYS,
-  MINIMUM_USE_DAYS,
-  onTheWay,
+  reorderPlan,
+  slowItems,
+  transferSupplies,
 } from '@bolusi/modules/inventory';
 import {
   CASH_ACCOUNT,
@@ -35,9 +36,15 @@ import {
 // The business's language is Indonesian: a built-in category is named as Kas names it there.
 import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { PAY_PERMISSION } from '@bolusi/modules/pay';
-import { PURCHASING_PERMISSION, allocate, type BillToPay } from '@bolusi/modules/purchasing';
+import {
+  PURCHASING_PERMISSION,
+  allocate,
+  consignmentBalance,
+  type BillToPay,
+} from '@bolusi/modules/purchasing';
+import { consignmentOwed } from '@bolusi/modules/inventory';
 import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
-import { ALL_MODULES } from '@bolusi/modules';
+import { ALL_MODULES, REORDER_SUPPLIES } from '@bolusi/modules';
 import type { StoreKind } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
@@ -367,86 +374,72 @@ async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
   return [...sums].filter(([, value]) => value !== 0).map(([key, value]) => ({ key, value }));
 }
 
+/** The parts whose name holds the asked words, or null when no part was asked for. */
+async function partsNamed(db: TenantDb, part: string | undefined): Promise<Set<string> | null> {
+  if (part === undefined) return null;
+  const found = await sql<{ id: string }>`SELECT n.id FROM inventory_items n WHERE ${wordsIn(
+    sql.ref('n.name'),
+    part,
+  )}`.execute(db);
+  return new Set(found.rows.map((row) => row.id));
+}
+
 /**
- * Parts running low at the end of the last day, or now when that is today: usable stock below the
- * store's minimum, the owner's number else a week of the last 30 days' use, as Barang's "Hampir
- * habis" view reads it. A part with no minimum never runs low; an archived part or Jasa is not
- * counted. Stock is the latest count plus what moved after it (inventory queries `stockByPart`), and
- * read now, what is on its way on a Kiriman counts as in, as Barang shows it; Barang keeps no past
- * Kiriman, so an earlier day is read without them.
+ * Parts to order at the end of the last day, or now when that is today: what Barang's "Perlu
+ * dipesan" lists, worked out the same way (inventory/reorder-plan.ts) from each store's use and
+ * supplies as they stood then. An archived part is not counted.
  */
 async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
   const at = Math.min(args.beforeMs, args.now);
-  const since = at - MINIMUM_USE_DAYS * DAY_MS;
-  const stores = sql.join(args.storeIds.map((id) => sql`${id}::uuid`));
-  const key = keyOf(args.by, {
-    store: sql.ref('p.store_id'),
-    at: sql`NULL`,
-    item: sql.ref('p.item_id'),
-  });
-  const part =
-    args.filter.part === undefined
-      ? sql<boolean>`TRUE`
-      : namedIn(sql.ref('p.item_id'), 'inventory_items', args.filter.part);
-  const { rows } = await sql<{
-    key: string;
-    tenant: string;
-    store: string;
-    item: string;
-    stock: string;
-    minimum: string;
-  }>`
-    WITH marked AS (
-      SELECT m.store_id, m.item_id, m.kind, m.place, m.from_place, m.qty, m.counted, m.at,
-        COUNT(CASE WHEN m.kind = 'counted' AND m.place = 'stock' THEN 1 END) OVER (
-          PARTITION BY m.store_id, m.item_id ORDER BY m.at, m.id
-          ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS later
-      FROM inventory_movements m
-      WHERE m.store_id IN (${stores}) AND m.at < ${at}::bigint
-    ), moved AS (
-      SELECT store_id, item_id,
-        COALESCE(MAX(CASE WHEN later = 0 AND kind = 'counted' AND place = 'stock'
-          THEN counted END), 0)
-        + COALESCE(SUM(CASE WHEN later = 0 AND kind <> 'counted'
-          THEN (CASE WHEN place = 'stock' THEN qty ELSE 0 END)
-            - (CASE WHEN from_place = 'stock' THEN qty ELSE 0 END)
-          ELSE 0 END), 0) AS on_hand,
-        -SUM(CASE WHEN kind IN ('taken', 'put_back', 'sold') AND place = 'stock'
-          AND at >= ${since}::bigint THEN qty ELSE 0 END) AS used
-      FROM marked
-      GROUP BY store_id, item_id
-    ), set_minimums AS (
-      SELECT n.store_id, n.item_id, n.minimum FROM inventory_minimums n
-      WHERE n.store_id IN (${stores})
-    ), p AS (
-      SELECT COALESCE(s.store_id, n.store_id) AS store_id,
-        COALESCE(s.item_id, n.item_id) AS item_id,
-        COALESCE(s.on_hand, 0) AS on_hand,
-        COALESCE(n.minimum, CASE WHEN COALESCE(s.used, 0) > 0
-          THEN (s.used * ${MINIMUM_COVER_DAYS}::bigint + ${MINIMUM_USE_DAYS - 1}::bigint)
-            / ${MINIMUM_USE_DAYS}::bigint
-          ELSE 0 END) AS minimum
-      FROM moved s FULL JOIN set_minimums n ON n.store_id = s.store_id AND n.item_id = s.item_id
-    )
-    SELECT ${key} AS key, i.tenant_id AS tenant, p.store_id AS store, p.item_id AS item,
-      p.on_hand AS stock, p.minimum AS minimum
-    FROM p JOIN inventory_items i ON i.id = p.item_id
-    WHERE i.archived = 0 AND p.minimum > 0 AND p.on_hand < p.minimum AND ${part}
-      AND COALESCE((SELECT c.service FROM inventory_categories c WHERE c.id = i.category_id), 0) = 0`.execute(
-    db,
-  );
-  const coming = new Map<string, ReadonlyMap<string, number>>();
-  if (at === args.now) {
-    for (const row of rows) {
-      if (coming.has(row.store)) continue;
-      const qctx = { db, tenantId: row.tenant, storeId: row.store };
-      coming.set(row.store, await onTheWay(qctx as never));
+  const stores = await db
+    .selectFrom('stores')
+    .select(['id', 'tenantId', 'kind'])
+    .where('id', 'in', [...args.storeIds])
+    .execute();
+  const named = await partsNamed(db, args.filter.part);
+  const counts = new Map<string, number>();
+  for (const store of stores) {
+    const plan = await reorderPlan(
+      {
+        db: db as never,
+        tenantId: store.tenantId,
+        storeId: store.id,
+        storeKind: StoreKindSchema.catch('store').parse(store.kind),
+      },
+      { now: at, asOf: at, supplies: [transferSupplies, ...REORDER_SUPPLIES] },
+    );
+    for (const row of plan.values()) {
+      if (!row.needed || (named !== null && !named.has(row.itemId))) continue;
+      const key = args.by === 'store' ? store.id : args.by === 'item' ? row.itemId : '';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
+  return [...counts].map(([key, value]) => ({ key, value }));
+}
+
+/**
+ * Slow items at the end of the last day, or now when that is today: parts on the shelf that
+ * nothing happened to for 90 days, as inventory/slow-items.ts counts them in each store.
+ */
+async function slowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const at = Math.min(args.beforeMs, args.now);
+  const stores = await db
+    .selectFrom('stores')
+    .select(['id', 'tenantId'])
+    .where('id', 'in', [...args.storeIds])
+    .execute();
+  const named = await partsNamed(db, args.filter.part);
   const counts = new Map<string, number>();
-  for (const row of rows) {
-    const stock = Number(row.stock) + (coming.get(row.store)?.get(row.item) ?? 0);
-    if (stock < Number(row.minimum)) counts.set(row.key, (counts.get(row.key) ?? 0) + 1);
+  for (const store of stores) {
+    const slow = await slowItems(
+      { db: db as never, tenantId: store.tenantId, storeId: store.id },
+      at,
+    );
+    for (const itemId of slow.keys()) {
+      if (named !== null && !named.has(itemId)) continue;
+      const key = args.by === 'store' ? store.id : args.by === 'item' ? itemId : '';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
   }
   return [...counts].map(([key, value]) => ({ key, value }));
 }
@@ -638,7 +631,9 @@ async function supplierBooksAt(
       .where('storeId', 'in', [...storeIds])
       .where('createdAt', '<', String(beforeMs))
       .where(supplier);
-    if (table === 'purchasingPayments') query = query.where('voidedAt', 'is', null);
+    if (table === 'purchasingPayments') {
+      query = query.where('voidedAt', 'is', null).where('consignment', '=', 0);
+    }
     // A credit note voided by then no longer lowers what was owed.
     else {
       query = query.where((eb) =>
@@ -647,10 +642,46 @@ async function supplierBooksAt(
     }
     return query.groupBy(['storeId', 'supplierId', 'billId']).execute();
   };
+  // Money paid for Titip jual pays no bill: it is taken off what Titip jual owes below.
+  const titipPaid = await db
+    .selectFrom('purchasingPayments')
+    .select(['storeId', 'supplierId', sql<string>`COALESCE(SUM(amount), 0)`.as('amount')])
+    .where('storeId', 'in', [...storeIds])
+    .where('createdAt', '<', String(beforeMs))
+    .where('voidedAt', 'is', null)
+    .where('consignment', '=', 1)
+    .where(supplier)
+    .groupBy(['storeId', 'supplierId'])
+    .execute();
   const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];
+  const tenant = await db
+    .selectFrom('stores')
+    .select('tenantId')
+    .where('id', '=', storeIds[0]!)
+    .executeTakeFirst();
+  const named =
+    supplierWords === undefined
+      ? null
+      : (
+          await db
+            .selectFrom('purchasingSuppliers')
+            .select('id')
+            .where(wordsIn(sql.ref('name'), supplierWords))
+            .execute()
+        ).map((row) => row.id);
   const standing: StandingBill[] = [];
   let credit = 0;
   for (const storeId of storeIds) {
+    // Titip jual: what the pieces gone by then come to, less the money paid for it, stands beside
+    // the bills (modules purchasing payments/balances.ts), at the cost Laba rugi counted them.
+    const titipOwed =
+      tenant === undefined
+        ? new Map<string, number>()
+        : await consignmentOwed(
+            db as never,
+            { tenantId: tenant.tenantId, storeId },
+            { supplierIds: named, beforeMs },
+          );
     const bills: (BillToPay & { readonly storeId: string })[] = billRows
       .filter((row) => row.storeId === storeId)
       .map((row) => ({
@@ -672,6 +703,31 @@ async function supplierBooksAt(
           amount: Number(row.amount),
         })),
     );
+    const titipPaidHere = titipPaid.filter((row) => row.storeId === storeId);
+    const titipSuppliers = new Set([
+      ...titipOwed.keys(),
+      ...titipPaidHere.map((row) => row.supplierId),
+    ]);
+    for (const supplierId of titipSuppliers) {
+      const paidFor = titipPaidHere
+        .filter((row) => row.supplierId === supplierId)
+        .reduce((sum, row) => sum + Number(row.amount), 0);
+      const { owed, ahead } = consignmentBalance(titipOwed.get(supplierId) ?? 0, paidFor);
+      // Paid beyond what the pieces gone come to (a paid piece came back): the supplier's to
+      // make good with the next pieces that go, so the store holds it as it holds bill credit.
+      credit += ahead;
+      if (owed <= 0) continue;
+      standing.push({
+        id: `consignment:${supplierId}`,
+        billNumber: 'Titip jual',
+        storeId,
+        supplierId,
+        // Titip jual has no nota day: it stands as owed at the moment read.
+        billedOn: Math.min(beforeMs - 1, Date.now()),
+        dueOn: null,
+        owed,
+      });
+    }
     for (const amount of left.values()) credit += amount;
     for (const bill of bills) {
       const owed = bill.total - (settled.get(bill.id) ?? 0);
@@ -1061,7 +1117,7 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     filters: ['supplier', 'part'],
     run: bought,
   },
-  // Parts below their minimum stock at the end of the last day, as Barang's "Hampir habis" view.
+  // Parts to order at the end of the last day, as Barang's "Perlu dipesan" view.
   'inventory.low': {
     unit: 'count',
     permission: INVENTORY_PERMISSION.read,
@@ -1069,6 +1125,15 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     filters: ['part'],
     snapshot: true,
     run: lowParts,
+  },
+  // Parts on the shelf that nothing happened to for 90 days, at the end of the last day.
+  'inventory.slow': {
+    unit: 'count',
+    permission: INVENTORY_PERMISSION.read,
+    breakdowns: STOCK_BREAKDOWNS,
+    filters: ['part'],
+    snapshot: true,
+    run: slowParts,
   },
   // Servisan still unfinished in the shop past their store's late limit (Pengaturan › Batas waktu).
   'repair.late': {

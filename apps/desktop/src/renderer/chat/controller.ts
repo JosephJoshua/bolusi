@@ -11,8 +11,11 @@ import type { ChatAnswer, ChatTransport } from '@bolusi/device/bootstrap/chat-tr
 import { packChatState, unpackChatState, type ChatKept } from '@bolusi/device/models/chat/pack';
 import type {
   ChatHistoryResponse,
+  ChatOverseeResponse,
+  ChatOverseenHistoryResponse,
   ChatPeopleResponse,
   ChatSyncResponse,
+  ChatSearchResponse,
   ChatVersionsResponse,
 } from '@bolusi/schemas';
 
@@ -53,8 +56,24 @@ export function createWindowChat(client: Client, userId: string): ChatController
           messageId,
         ),
       ),
+    search: (request) =>
+      answered(
+        client.call<ChatAnswer<ChatSearchResponse> | undefined>('chat.search', userId, request),
+      ),
     people: () =>
       answered(client.call<ChatAnswer<ChatPeopleResponse> | undefined>('chat.people', userId)),
+    oversee: () =>
+      answered(client.call<ChatAnswer<ChatOverseeResponse> | undefined>('chat.oversee', userId)),
+    overseeHistory: (conversationId, before, limit) =>
+      answered(
+        client.call<ChatAnswer<ChatOverseenHistoryResponse> | undefined>(
+          'chat.overseeHistory',
+          userId,
+          conversationId,
+          before,
+          limit,
+        ),
+      ),
   };
   let keepsConversations = false;
   const cache: ChatCache = {
@@ -78,6 +97,17 @@ export function createWindowChat(client: Client, userId: string): ChatController
     userId,
     transport,
     cache,
+    // A core that cannot hold them leaves the photos unsent; the message still goes.
+    holdMedia: (messageId, media) => {
+      void client
+        .call<void>(
+          'chat.holdMedia',
+          userId,
+          messageId,
+          media.map(({ mediaId, sha256 }) => ({ mediaId, sha256 })),
+        )
+        .catch(() => undefined);
+    },
     now: () => Date.now(),
     newId: createUuidV7Generator({
       now: () => Date.now(),

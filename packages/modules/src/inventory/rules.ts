@@ -25,8 +25,10 @@ import {
   INVENTORY_OP,
   INVENTORY_PERMISSION,
   placeQty,
+  INTO_RUSAK_KINDS,
   type RecordedWithStockSourceKind,
   RESTOCK_SOURCE_KINDS,
+  STOCK_OWNERSHIP,
   type StockPlace,
   type StockSinkKind,
   type StockSourceKind,
@@ -45,6 +47,7 @@ import type {
 import { systemStockCost } from './system-cost.js';
 import { costOfPieces } from './cost.js';
 import { STOCK_SINKS, TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
+import { ownershipRefusal, type OwnershipMove } from './ownership-machine.js';
 
 type Rule = OpRule<InventoryDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -99,7 +102,7 @@ async function isServiceCategory(db: Db, tenantId: string, categoryId: string | 
 }
 
 /** An item stock moves for: on the list, and not Jasa, which is sold with no stock. */
-async function requireStocked(db: Db, op: SignedOperation, itemId: string) {
+export async function requireStocked(db: Db, op: SignedOperation, itemId: string) {
   const part = await requirePart(db, op, itemId);
   if (await isServiceCategory(db, op.tenantId, part.categoryId)) {
     throw refuse('serviceNoStock', {
@@ -108,6 +111,31 @@ async function requireStocked(db: Db, op: SignedOperation, itemId: string) {
     });
   }
   return part;
+}
+
+/**
+ * Bought goods and Titip jual never mix (constants.ts `STOCK_OWNERSHIP`): what a source brings in
+ * or a sink takes out is an item of its kind, the business's `own` or a supplier's `consigned`.
+ */
+export async function requireOwnership(
+  db: Db,
+  op: SignedOperation,
+  itemId: string,
+  step: Exclude<OwnershipMove['step'], 'setPayout' | 'switch'> | null,
+): Promise<void> {
+  if (step === null) return;
+  const item = await db
+    .selectFrom('inventoryItems')
+    .select('consignmentSupplierId')
+    .where('id', '=', itemId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  const refusal = ownershipRefusal(item?.consignmentSupplierId ?? null, { step });
+  if (refusal === null) return;
+  throw refuse(refusal, {
+    code: 'VALIDATION_FAILED',
+    details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
+  });
 }
 
 /** Movement ids are fresh per op; a second op reusing one is a replay or a forgery. */
@@ -527,6 +555,7 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
     await requireFreshMovement(ctx.db, op);
     const payload = payloadOf<ReceivedPayload>(op);
     await requireStocked(ctx.db, op, payload.itemId);
+    await requireOwnership(ctx.db, op, payload.itemId, STOCK_OWNERSHIP[payload.source.kind]);
     // Only parts a supplier refused go back to Rusak; that source checks it is where they left.
     if (payload.place === 'rusak' && payload.source.kind !== 'return_refused') {
       throw refuse('wrongSource', {
@@ -601,6 +630,8 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
         details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
       });
     }
+    // Titip jual has no buy price: a piece costs its payout once it is gone.
+    await requireOwnership(ctx.db, op, payload.itemId, 'buy');
     // What all its pieces cost, when given, is what its price a piece rounds from, and only when that
     // price times the pieces is not it.
     const totalCost = payload.totalCost ?? null;
@@ -715,6 +746,7 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
  */
 export const openingCostSetRule: Rule = async (op, { db }) => {
   const payload = payloadOf<{ readonly itemId: string }>(op);
+  await requireOwnership(db, op, payload.itemId, 'buy');
   const movement = await db
     .selectFrom('inventoryMovements')
     .select(['kind', 'itemId', 'counted', 'place'])
@@ -1205,6 +1237,7 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
       };
     }>(op);
     await requireStocked(ctx.db, op, payload.itemId);
+    await requireOwnership(ctx.db, op, payload.itemId, STOCK_OWNERSHIP[payload.sink.kind]);
     const { label } = await sinks[payload.sink.kind].check({
       op,
       sourceId: payload.sink.id,
@@ -1238,6 +1271,129 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
       await requireInRusak(ctx.db, op, { ...payload, at: op.timestamp, id: op.entityId });
     }
   };
+}
+
+/**
+ * Only a move into Rusak of this store has a cause to change: parts set aside, put back damaged or
+ * come back faulty from a sale. Parts a supplier refused, or a count of Rusak, have none.
+ */
+export const rusakCauseChangedRule: Rule = async (op, { db }) => {
+  const movement = await db
+    .selectFrom('inventoryMovements')
+    .select(['kind', 'place', 'qty'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (
+    movement === undefined ||
+    movement.place !== 'rusak' ||
+    Number(movement.qty) <= 0 ||
+    !(INTO_RUSAK_KINDS as readonly string[]).includes(movement.kind)
+  ) {
+    throw refuse('notIntoRusak', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
+    });
+  }
+};
+
+/**
+ * Titip jual pieces go back to their supplier only as the visit says (the module that keeps it,
+ * purchasing, checks the record): this item, from this place, in this quantity, by the same person,
+ * once. Never more than the place held then: nothing is owed for a piece taken back, so one that
+ * is not there cannot leave this way.
+ */
+export function stockTakenBackRule(sinks: Pick<StockSinkTargets, 'consignment_return'>): Rule {
+  return async (op, ctx) => {
+    await requireFreshMovement(ctx.db, op);
+    const payload = payloadOf<{
+      readonly itemId: string;
+      readonly qty: number;
+      readonly place: StockPlace;
+      readonly sink: {
+        readonly kind: 'consignment_return';
+        readonly id: string;
+        readonly label: string;
+      };
+    }>(op);
+    await requireStocked(ctx.db, op, payload.itemId);
+    await requireOwnership(ctx.db, op, payload.itemId, STOCK_OWNERSHIP[payload.sink.kind]);
+    const { label } = await sinks[payload.sink.kind].check({
+      op,
+      sourceId: payload.sink.id,
+      itemId: payload.itemId,
+      qty: payload.qty,
+      db: ctx.db,
+      holdsPermission: (userId, permissionId, options) =>
+        ctx.holdsPermission(userId, permissionId, options),
+    });
+    if (label !== payload.sink.label) {
+      throw refuse('wrongSource', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.label', issue: `expected ${label}` },
+      });
+    }
+    const already = await ctx.db
+      .selectFrom('inventoryMovements')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('useId', '=', payload.sink.id)
+      .where('itemId', '=', payload.itemId)
+      .where('place', '=', payload.place)
+      .where('kind', '=', 'sent')
+      .executeTakeFirst();
+    if (already !== undefined) {
+      throw refuse('alreadyRecorded', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.id', issue: 'already taken back' },
+      });
+    }
+    await requireHeld(ctx.db, op, payload.place, { ...payload, at: op.timestamp, id: op.entityId });
+  };
+}
+
+/**
+ * A record that takes parts out of stock stands only with every one of its lines gone: a `sent`
+ * movement filed under it (`sink`) for each part and place, in the line's quantity. Its unit's
+ * close asks this once the whole unit was folded, as `requireInStock` does for what comes in.
+ */
+export async function requireOutOfStock(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
+  sink: { readonly kind: OutsideStockSinkKind; readonly id: string },
+  lines: readonly { readonly itemId: string; readonly qty: number; readonly place: StockPlace }[],
+): Promise<void> {
+  const left = await db
+    .selectFrom('inventoryMovements')
+    .select(['itemId', 'qty', 'place'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('useKind', '=', sink.kind)
+    .where('useId', '=', sink.id)
+    .where('kind', '=', 'sent')
+    .execute();
+  const gone = new Map<string, number>();
+  for (const row of left) {
+    const key = `${row.itemId}:${row.place}`;
+    gone.set(key, (gone.get(key) ?? 0) - Number(row.qty));
+  }
+  const listed = new Map<string, number>();
+  for (const line of lines) {
+    const key = `${line.itemId}:${line.place}`;
+    listed.set(key, (listed.get(key) ?? 0) + line.qty);
+  }
+  for (const key of new Set([...listed.keys(), ...gone.keys()])) {
+    if ((gone.get(key) ?? 0) !== (listed.get(key) ?? 0)) {
+      throw refuse('notInStock', {
+        code: 'VALIDATION_FAILED',
+        details: {
+          field: 'lines',
+          issue: `${key}: ${String(gone.get(key) ?? 0)} of ${String(listed.get(key) ?? 0)} out of stock`,
+        },
+      });
+    }
+  }
 }
 
 /**

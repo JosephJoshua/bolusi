@@ -7,6 +7,8 @@ import { useState } from 'react';
 
 import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
 
+import type { RusakCause } from '../inventory/constants.js';
+
 import { MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
 import { tsales } from './i18n.js';
 import type { SaleClaimRow, SaleRow } from './queries.js';
@@ -37,6 +39,9 @@ export interface WarrantyClaim {
   readonly setQty: (qty: number) => void;
   readonly reason: string;
   readonly setReason: (reason: string) => void;
+  /** Why the faulty piece broke: it lands in Rusak, and only a supplier's fault is claimed back. */
+  readonly cause: RusakCause | null;
+  readonly setCause: (cause: RusakCause) => void;
   readonly ready: boolean;
   readonly runner: ActionRunner;
   readonly run: (onDone?: () => void) => void;
@@ -79,6 +84,7 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
   const [picked, setPicked] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [reason, setReason] = useState('');
+  const [cause, setCause] = useState<RusakCause | null>(null);
   const read = useSalesQuery(
     async (rt) => (await rt.query('sale', { saleId })).rows[0] ?? null,
     `saleToClaim:${saleId}`,
@@ -96,7 +102,7 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
     sales.hasPermission(SALES_PERMISSION.sell);
   const chosen = open.find((line) => line.itemId === picked) ?? open[0] ?? null;
   const pieces = chosen === null ? 0 : Math.min(Math.max(1, qty), chosen.held);
-  const ready = chosen !== null && pieces > 0 && reason.trim() !== '';
+  const ready = chosen !== null && pieces > 0 && reason.trim() !== '' && cause !== null;
   const { say } = useDoneNote();
   return {
     available,
@@ -110,19 +116,23 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
     setQty: (next) => setQty(Math.max(1, Math.floor(next))),
     reason,
     setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
+    cause,
+    setCause,
     ready,
     runner,
     done: sale?.claims ?? [],
     run: (onDone) => {
-      if (sale === null || chosen === null || !ready) return;
+      if (sale === null || chosen === null || !ready || cause === null) return;
       void runner.run(async () => {
         await sales.run('claimWarranty', {
           saleId: sale.id,
           itemId: chosen.itemId,
           qty: pieces,
           reason: reason.trim(),
+          cause,
         });
         setReason('');
+        setCause(null);
         setQty(1);
         onDone?.();
         say(tsales('sales.claim.done'), undefined, [sale.id]);

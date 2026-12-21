@@ -83,6 +83,7 @@ async function arrivals(qctx: Qctx, gudangIds: readonly string[]) {
         .on('m.useKind', '=', 'transfer_arrival'),
     )
     .leftJoin('inventoryCosts as c', 'c.movementId', 'm.id')
+    .innerJoin('inventoryItems as i', 'i.id', 'm.itemId')
     .select((eb) => [
       'a.id as arrivalId',
       'a.transferId',
@@ -94,7 +95,15 @@ async function arrivals(qctx: Qctx, gudangIds: readonly string[]) {
         .as('amount'),
       eb.fn
         .sum<number | string>(
-          eb.case().when('c.movementId', 'is', null).then(eb.ref('m.qty')).else(0).end(),
+          // Titip jual comes in with no price and none is waited for: it is its supplier's.
+          eb
+            .case()
+            .when(
+              eb.and([eb('c.movementId', 'is', null), eb('i.consignmentSupplierId', 'is', null)]),
+            )
+            .then(eb.ref('m.qty'))
+            .else(0)
+            .end(),
         )
         .as('unpriced'),
     ])

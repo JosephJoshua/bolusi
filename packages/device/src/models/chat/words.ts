@@ -1,10 +1,12 @@
 // The words of the chat screens (product-scope.md, "Internal chat"), said once for the phone and
 // the PC: what a conversation is called, what its newest line reads in the list, how a line the
 // app wrote itself reads, and how a moment is told (a time today, "Kemarin", else the date).
-import { formatDate, formatTime, t } from '@bolusi/i18n';
+import { formatDate, formatNumber, formatTime, t } from '@bolusi/i18n';
 import {
   storeDayBounds,
   storeDayOf,
+  type ChatCard,
+  type ChatCardKind,
   type ChatConversation,
   type ChatEvent,
   type ChatRefusal,
@@ -12,8 +14,13 @@ import {
 
 import { aiDayName } from '../ai-limits/model.js';
 
-import type { ChatLineAction } from './rules.js';
+import { mentionParts, type ChatBodyPart, type ChatMentionPerson } from './mentions.js';
+import { lineAcks, type ChatLineAction } from './rules.js';
 import type { ChatState } from './state.js';
+import { taskMark, type ChatTaskMark } from './tasks.js';
+import { drawnText } from './text.js';
+
+export { drawnText };
 import { inboxOf, timelineOf, type ChatLine, type ChatTick } from './view.js';
 
 /** The names the words are made of, from the device's own directory. */
@@ -47,7 +54,7 @@ export function conversationTitle(
 export function conversationSubtitle(conversation: ChatConversation): string | null {
   if (conversation.kind === 'direct') return null;
   const count = t('auth.chat.members', { count: conversation.members.length });
-  return conversation.kind === 'store' ? `${t('auth.chat.storeKind')} · ${count}` : count;
+  return conversation.kind === 'store' ? `${t('auth.chat.storeKind')} ·\u00a0${count}` : count;
 }
 
 /** A line the app wrote itself: "Budi menambahkan Ani, Citra". */
@@ -111,19 +118,65 @@ export function refusalText(reason: ChatRefusal): string {
   return t(`auth.chat.refused.${reason}`);
 }
 
-/**
- * A message's text as drawn: a code ("SRV-0412") and an amount ("Rp 50.000") stay on one line
- * where the text wraps. Copying and changing a message use what was typed.
- */
-export function drawnText(body: string): string {
-  return body
-    .replace(/(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])/g, '\u2011')
-    .replace(/\bRp (?=\d)/g, 'Rp\u00A0');
+/** "Foto" or "3 foto": what stands for a message's photos where they are not drawn. */
+export function photoWords(count: number): string {
+  return count === 1 ? t('auth.chat.photo.one') : t('auth.chat.photo.many', { count });
+}
+
+/** "7 detik", "1 menit 25 detik": how long a voice note runs, said in words. */
+export function voiceLength(durationMs: number): string {
+  const seconds = Math.max(1, Math.round(durationMs / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return t('auth.chat.voice.seconds', { count: rest });
+  if (rest === 0) return t('auth.chat.voice.minutes', { count: minutes });
+  return t('auth.chat.voice.minutesSeconds', { minutes, seconds: rest });
+}
+
+/** What a card's record is, in a word: "Servisan", "Barang". */
+export function cardKindName(kind: ChatCardKind): string {
+  return t(CARD_KIND_NAME[kind]);
+}
+
+const CARD_KIND_NAME = {
+  'repair.ticket': 'auth.chat.card.ticket',
+  'inventory.item': 'auth.chat.card.item',
+  'repair.customer': 'auth.chat.card.customer',
+  'sales.sale': 'auth.chat.card.sale',
+  'purchasing.bill': 'auth.chat.card.bill',
+  'inventory.transfer': 'auth.chat.card.transfer',
+} as const satisfies Record<ChatCardKind, string>;
+
+/** What a message says in one line: its text, or what it carries named when it has no text. */
+export function saidOf(
+  body: string,
+  photos: number,
+  voice: boolean,
+  video: boolean,
+  file: string | null,
+  card: ChatCard | null,
+): string {
+  if (voice) return t('auth.chat.voice.name');
+  const text = body.replace(/\s+/g, ' ').trim();
+  if (text !== '') return text;
+  if (video) return t('auth.chat.video.name');
+  if (file !== null) return file;
+  if (card !== null) return `${cardKindName(card.kind)} ${card.title}`.trim();
+  return photos > 0 ? photoWords(photos) : text;
 }
 
 function lineText(line: ChatLine, me: string, names: ChatNames): string {
   if (line.event !== null) return eventText(line.event, line.authorId, me, names);
-  return line.deleted ? t('auth.chat.deleted') : line.body.replace(/\s+/g, ' ').trim();
+  return line.deleted
+    ? t('auth.chat.deleted')
+    : saidOf(
+        line.body,
+        line.media.length,
+        line.voice !== null,
+        line.video !== null,
+        line.file?.name ?? null,
+        line.card,
+      );
 }
 
 /** One row of the list of conversations, in words. */
@@ -140,6 +193,10 @@ export interface ChatInboxEntry {
   /** "14.30", "Kemarin", "12/12/2026"; empty for a conversation nobody wrote in yet. */
   readonly time: string;
   readonly unread: number;
+  /** The person muted it. */
+  readonly muted: boolean;
+  /** An unseen message here names the person. */
+  readonly mentioned: boolean;
 }
 
 export function inboxEntries(
@@ -147,7 +204,7 @@ export function inboxEntries(
   names: ChatNames,
   now: number,
 ): readonly ChatInboxEntry[] {
-  return inboxOf(state).map(({ conversation, last, unread }) => {
+  return inboxOf(state).map(({ conversation, last, unread, mentioned }) => {
     let preview = '';
     if (last !== null) {
       const text = lineText(last, state.userId, names);
@@ -172,6 +229,8 @@ export function inboxEntries(
       tick: last?.tick ?? null,
       time: last === null ? '' : listTime(last.sentAt, now),
       unread,
+      muted: conversation.muted,
+      mentioned: mentioned > 0,
     };
   });
 }
@@ -186,16 +245,55 @@ export type ChatEntry =
       readonly line: ChatLine;
       /** The writer's name over the bubble: in a group or store chat, on the first of a run. */
       readonly author: string | null;
-      /** "Pesan dihapus" or the text. */
+      /** "Pesan dihapus" or the text; empty for photos sent with no text. */
       readonly text: string;
+      /**
+       * Set for an announcement: whether the reader can still confirm it or has, and for its
+       * writer how many of the others have.
+       */
+      readonly announcement: ChatAnnouncement | null;
+      /** The task the message was made into, in words; null for none. */
+      readonly task: ChatTaskMark | null;
+      /** `text` cut at the people it names ("@Ani Wijayanti"), for the screen to mark them. */
+      readonly parts: readonly ChatBodyPart[];
+      /** The message in one line for a reader or a bar over the field: the text, else "Foto". */
+      readonly said: string;
       /** The message this one answers: whose, and what it said. */
       readonly quote: { readonly author: string; readonly text: string } | null;
+      /** The store a carried servisan is kept at, for a reader who cannot read more of it. */
+      readonly cardPlace: string | null;
       readonly time: string;
       /** The tick's meaning in words, read aloud and shown beside a waiting or refused one. */
       readonly tickLabel: string | null;
       /** Why the server did not take it, in words. */
       readonly refusal: string | null;
     };
+
+export interface ChatAnnouncement {
+  /** The reader can press "Sudah dibaca" now. */
+  readonly canAck: boolean;
+  /** The reader has (their own waiting press included). Always false on one's own. */
+  readonly acked: boolean;
+  /** "3 dari 5 sudah membaca", for the writer; null for a reader. */
+  readonly readers: string | null;
+}
+
+/** Who has and has not confirmed an announcement, by name, for its writer's list. */
+export function announcementReaders(
+  state: ChatState,
+  line: ChatLine,
+  names: ChatNames,
+): { readonly read: readonly string[]; readonly waiting: readonly string[] } {
+  const members = state.conversations.get(line.conversationId)?.members ?? [];
+  const others = members.filter((member) => member.userId !== line.authorId);
+  const nameOfMember = (userId: string): string => nameOf(names, state.userId, userId);
+  return {
+    read: line.acks.map(nameOfMember),
+    waiting: others
+      .filter((member) => !line.acks.includes(member.userId))
+      .map((member) => nameOfMember(member.userId)),
+  };
+}
 
 export function conversationEntries(
   state: ChatState,
@@ -233,12 +331,74 @@ export function conversationEntries(
           ? (names.person(line.authorId) ?? '…')
           : null,
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
+      task: line.task === null ? null : taskMark(line.task, state.userId, names.person, now),
+      announcement:
+        !line.announcement || line.deleted
+          ? null
+          : {
+              canAck: lineAcks(line, state.userId),
+              acked: !line.mine && line.acks.includes(state.userId),
+              readers: line.mine
+                ? t('auth.chat.announce.readers', {
+                    read: line.acks.length,
+                    total: Math.max(
+                      line.acks.length,
+                      (conversation?.members ?? []).filter(
+                        (member) => member.userId !== line.authorId,
+                      ).length,
+                    ),
+                  })
+                : null,
+            },
+      parts: line.deleted
+        ? [{ text: t('auth.chat.deleted'), mention: false }]
+        : mentionParts(
+            drawnText(line.body),
+            line.mentions.flatMap((userId) => names.person(userId) ?? []),
+          ).map((part) =>
+            part.mention
+              ? {
+                  // A name stays whole on one line.
+                  text: part.text.replace(/ /g, '\u00a0'),
+                  mention: true,
+                  me:
+                    line.mentions.includes(state.userId) &&
+                    part.text.slice(1).toLocaleLowerCase('id') ===
+                      (names.person(state.userId) ?? '').trim().toLocaleLowerCase('id'),
+                }
+              : part,
+          ),
+      said: line.deleted
+        ? t('auth.chat.deleted')
+        : drawnText(
+            saidOf(
+              line.body,
+              line.media.length,
+              line.voice !== null,
+              line.video !== null,
+              line.file?.name ?? null,
+              line.card,
+            ),
+          ),
+      cardPlace:
+        line.card === null || line.card.storeId === null ? null : names.store(line.card.storeId),
       quote:
         line.quote === null
           ? null
           : {
               author: nameOf(names, state.userId, line.quote.authorId),
-              text: line.quote.deleted ? t('auth.chat.deleted') : drawnText(line.quote.body),
+              text: line.quote.deleted
+                ? t('auth.chat.deleted')
+                : drawnText(
+                    saidOf(
+                      line.quote.body,
+                      line.quote.photos,
+                      line.quote.voice,
+                      line.quote.video,
+                      line.quote.file,
+                      line.quote.card,
+                    ),
+                  ),
             },
       time: formatTime(line.sentAt),
       tickLabel: line.tick === null ? null : tickLabel(line.tick),
@@ -247,4 +407,26 @@ export function conversationEntries(
     previous = line;
   }
   return entries;
+}
+
+/** "350 KB", "2,4 MB": how big a sent document is, in the unit a person knows from their phone. */
+export function fileSize(sizeBytes: number): string {
+  const kb = sizeBytes / 1024;
+  if (kb < 1000) return `${String(Math.max(1, Math.round(kb)))} KB`;
+  return `${formatNumber(Math.round((kb / 1024) * 10) / 10)} MB`;
+}
+
+/** The people who can be named in a conversation: everyone in it but the person, where it is not one to one. */
+export function mentionPeople(
+  conversation: ChatConversation,
+  me: string,
+  names: ChatNames,
+): readonly ChatMentionPerson[] {
+  if (conversation.kind === 'direct') return [];
+  const people: ChatMentionPerson[] = [];
+  for (const member of conversation.members) {
+    const name = member.userId === me ? null : names.person(member.userId);
+    if (name !== null && name.trim() !== '') people.push({ userId: member.userId, name });
+  }
+  return people;
 }

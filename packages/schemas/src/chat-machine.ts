@@ -33,6 +33,8 @@ export function chatMessageStage(facts: ChatMessageFacts): ChatMessageStage {
 /** Everything a person can do with a message, in the order a menu lists it. */
 export const CHAT_MESSAGE_STEPS = [
   'retry',
+  'ack',
+  'react',
   'reply',
   'copy',
   'edit',
@@ -49,6 +51,10 @@ export interface ChatMessageStepContext {
   readonly edited: boolean;
   /** How long ago it was sent, in ms. */
   readonly age: number;
+  /** It is a voice note: said, not written, so it has no text to copy or to change. */
+  readonly voice: boolean;
+  /** It is an announcement, which its readers confirm. */
+  readonly announcement?: boolean | undefined;
 }
 
 /**
@@ -60,12 +66,22 @@ export function chatMessageStep(
   step: ChatMessageStep,
   context: ChatMessageStepContext,
 ): ChatRefusal | 'impossible' | null {
+  if (context.voice && (step === 'copy' || step === 'edit' || step === 'history')) {
+    return 'impossible';
+  }
+  // Only a reader confirms, and only an announcement.
+  if (step === 'ack' && (context.mine || context.announcement !== true)) return 'impossible';
   switch (stage) {
     case 'note':
       return 'impossible';
     case 'deleted':
       if (!context.mine && (step === 'edit' || step === 'delete')) return 'notAllowed';
-      return step === 'edit' || step === 'reply' || step === 'history' || step === 'delete'
+      return step === 'edit' ||
+        step === 'ack' ||
+        step === 'react' ||
+        step === 'reply' ||
+        step === 'history' ||
+        step === 'delete'
         ? 'deleted'
         : 'impossible';
     case 'waiting':
@@ -74,6 +90,8 @@ export function chatMessageStep(
       return step === 'retry' || step === 'copy' || step === 'discard' ? null : 'impossible';
     case 'sent':
       switch (step) {
+        case 'ack':
+        case 'react':
         case 'reply':
         case 'copy':
           return null;
@@ -97,6 +115,59 @@ export function chatMessageSteps(
   context: ChatMessageStepContext,
 ): readonly ChatMessageStep[] {
   return CHAT_MESSAGE_STEPS.filter((step) => chatMessageStep(stage, step, context) === null);
+}
+
+// A task made from a message. Anyone in the conversation makes one; whoever asked changes or
+// removes it; whoever asked or whose it is says it is done, or takes that back.
+//
+//   none ──set──▶ open ──done──▶ done
+//     ▲             │ ▲            │
+//     └──remove─────┘ └──reopen────┘        (remove also from done)
+
+export const CHAT_TASK_STAGES = ['none', 'open', 'done'] as const;
+export type ChatTaskStage = (typeof CHAT_TASK_STAGES)[number];
+
+export function chatTaskStage(task: { readonly doneAt: number | null } | null): ChatTaskStage {
+  if (task === null) return 'none';
+  return task.doneAt === null ? 'open' : 'done';
+}
+
+export const CHAT_TASK_STEPS = ['set', 'done', 'reopen', 'remove'] as const;
+export type ChatTaskStep = (typeof CHAT_TASK_STEPS)[number];
+
+export interface ChatTaskStepContext {
+  /** The person taking the step asked for the task. */
+  readonly creator: boolean;
+  /** The task is theirs to do. */
+  readonly assignee: boolean;
+}
+
+/** Why the step cannot be taken from this stage, or null when it can. */
+export function chatTaskStep(
+  stage: ChatTaskStage,
+  step: ChatTaskStep,
+  context: ChatTaskStepContext,
+): ChatRefusal | 'impossible' | null {
+  switch (stage) {
+    case 'none':
+      return step === 'set' ? null : 'impossible';
+    case 'open':
+      if (step === 'reopen') return 'impossible';
+      if (step === 'done') return context.creator || context.assignee ? null : 'notAllowed';
+      return context.creator ? null : 'notAllowed';
+    case 'done':
+      if (step === 'done' || step === 'set') return 'impossible';
+      if (step === 'reopen') return context.creator || context.assignee ? null : 'notAllowed';
+      return context.creator ? null : 'notAllowed';
+  }
+}
+
+/** The steps a person can take with a message's task now. */
+export function chatTaskSteps(
+  stage: ChatTaskStage,
+  context: ChatTaskStepContext,
+): readonly ChatTaskStep[] {
+  return CHAT_TASK_STEPS.filter((step) => chatTaskStep(stage, step, context) === null);
 }
 
 // A person's place in a conversation, and what it lets them do to the conversation itself. A store
