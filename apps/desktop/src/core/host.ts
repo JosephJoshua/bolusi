@@ -380,7 +380,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   const uploadPinVerifier = createFetchPinVerifierUpload({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
-    personSession,
+    pinProof: (userId) => app?.person.pinProof(userId) ?? Promise.resolve(null),
   });
   const staffAdmin = createFetchStaffAdmin({
     baseUrl: deps.apiBaseUrl,

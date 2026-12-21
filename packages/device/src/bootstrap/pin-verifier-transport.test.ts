@@ -152,7 +152,7 @@ describe('proving the acting person', () => {
     const upload = createFetchPinVerifierUpload({
       baseUrl: 'https://api.example.com',
       deviceToken: () => Promise.resolve('bdt_secret'),
-      personSession: (userId) => {
+      pinProof: (userId) => {
         asked.push(userId);
         return Promise.resolve(userId === 'owner-a' ? 'bps_owner' : null);
       },

@@ -655,7 +655,7 @@ export function createSyncClientForApp(
   const uploadPin = createFetchPinVerifierUpload({
     ...deviceLeg,
     // Who changed a PIN is taken only on their server-checked session (person-access.ts).
-    personSession: (userId) => app.person.sessionFor(userId),
+    pinProof: (userId) => app.person.pinProof(userId),
   });
   app.person.bindTransport({
     ...createFetchPersonTransport(deviceLeg),
