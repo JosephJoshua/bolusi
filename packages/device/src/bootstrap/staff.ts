@@ -90,8 +90,7 @@ export interface StaffControlsDeps {
   /** The signed-in owner and this device's store; null with no session. */
   readonly context: () => { readonly actingUserId: string; readonly storeId: string } | null;
   /**
-   * Pull the server's directory into this phone (a sync cycle, whose bundle refresh rewrites the
-   * mirrors). Never rejects in a way that undoes the change: the server already has it.
+   * Pull the server's directory into this device (the sync client's `refreshDirectory`). Never rejects in a way that undoes the change: the server already has it.
    */
   readonly refreshDirectory: () => Promise<void>;
 }

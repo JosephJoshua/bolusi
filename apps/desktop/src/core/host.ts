@@ -840,9 +840,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       loadStores: () => current.listStores(),
       context: () => current.staffContext(),
       refreshDirectory: async () => {
-        if (sync === null) return;
-        sync.requestManual();
-        await sync.settle();
+        await sync?.refreshDirectory();
       },
     });
   }
