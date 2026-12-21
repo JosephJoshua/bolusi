@@ -19,10 +19,10 @@ export interface PinVerifierTransportConfig {
   readonly deviceToken: () => Promise<string | null>;
   /**
    * The signed-in person's session, which the server opened after checking their PIN (device
-   * person-access.ts `sessionFor`): a shared device must send it to act as them. Null when there is
+   * person-access.ts `pinProof`): a shared device must send it to act as them. Null when there is
    * none; the server then takes nobody it cannot prove (it still takes a personal phone's person).
    */
-  readonly personSession?: (actingUserId: string) => Promise<string | null>;
+  readonly pinProof?: (actingUserId: string) => Promise<string | null>;
   /** Injected for tests; defaults to the global. */
   readonly fetchImpl?: typeof fetch;
 }
@@ -40,7 +40,7 @@ export function createFetchPinVerifierUpload(
       actingUserId: string,
     ): Promise<PinVerifierUploadResult> {
       const token = await config.deviceToken();
-      const proof = (await config.personSession?.(actingUserId)) ?? null;
+      const proof = (await config.pinProof?.(actingUserId)) ?? null;
       if (token === null) {
         // Fail closed: §5.4 requires the device bearer, and an anonymous POST earns a 401. Throwing
         // keeps the item queued (the token appears on next enroll/refresh) rather than dropping it.

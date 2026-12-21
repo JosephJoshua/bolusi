@@ -1632,10 +1632,7 @@ export function Root({
                 loadStores: () => session.listStores(),
                 context: () => session.staffContext(),
                 refreshDirectory: async () => {
-                  const client = syncRef.current;
-                  if (client === null) return;
-                  client.requestManual();
-                  await client.settle();
+                  await syncRef.current?.refreshDirectory();
                 },
               })
         }

@@ -146,6 +146,12 @@ export interface PersonAccess {
    */
   sessionFor(userId: string): Promise<string | null>;
   /**
+   * What the upload of a PIN made here sends as proof of who made it. As `sessionFor`, except that a
+   * PIN the server does not have yet proves nobody: null, and the server takes a first PIN by its
+   * own rule (server routes/users.ts `firstPinActor`).
+   */
+  pinProof(userId: string): Promise<string | null>;
+  /**
    * The signed-in person's open session while they read more here than the device holds, for a
    * read of their extra that is not a pull (a photo of an owner's record): never opens one.
    */
@@ -201,6 +207,8 @@ interface Person {
   tokenExpiresAt: number;
   /** A session being opened for an online call (`sessionFor`), which later calls wait for. */
   opening: Promise<string | null> | null;
+  /** The upload of the PIN they signed in with, made here, which their online calls wait for. */
+  sendingPin: Promise<void> | null;
   /** The decision session their approval PIN opened, and until when it proves them here. */
   decision: { readonly token: string; readonly until: number } | null;
   store: PersonStoreLike | null;
@@ -433,7 +441,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         await port.sendPendingPins();
         if (await pinPending(target.userId)) return;
       }
-      // Sending it may itself have opened the session (`sessionFor` proves the upload).
+      // Sending it may itself have opened the session (`pinProof` proves the upload).
       if (person !== target || target.pin === null || target.token !== null) return;
       const opened = await openSession(target, port, target.pin);
       target.pin = null;
@@ -538,6 +546,25 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     }
   };
 
+  /** Whether the PIN they typed was made here and has not reached the server (it knows no other). */
+  const typedPinUnsent = async (target: Person): Promise<boolean> =>
+    target.nextPin === null && target.token === null && (await pinPending(target.userId));
+
+  /**
+   * Send the PIN they signed in with before the server is asked to check it. Asked first, it says
+   * wrong, and a few wrong ones lock the person out: a new owner's first minutes in the app.
+   * False when it could not be sent.
+   */
+  const typedPinSent = async (target: Person, port: PersonTransportPort): Promise<boolean> => {
+    if (!(await typedPinUnsent(target))) return true;
+    target.sendingPin ??= port
+      .sendPendingPins()
+      .catch(() => undefined)
+      .finally(() => (target.sendingPin = null));
+    await target.sendingPin;
+    return person === target && !(await typedPinUnsent(target));
+  };
+
   /**
    * The person's sign-in session, opened with the PIN in memory when there is none or it expired.
    * A store's pull reads through this one (`target.token`), never through a decision session.
@@ -586,6 +613,17 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     return opened.token;
   };
 
+  /** A session that proves `userId` with nothing to open: just left with work unsent, or deciding. */
+  const sessionAtHand = (userId: string): string | null => {
+    const target = person;
+    const left = leaving.find((entry) => entry.userId === userId && live(entry.expiresAt));
+    if (left !== undefined && (target === null || target.token === null)) return left.token;
+    // A decision session proves the person too, and their decisions: an owner's online change
+    // made while it is open needs no second approval PIN (server auth/acting-user.ts).
+    const decision = target?.userId === userId ? target.decision : null;
+    return decision !== null && decision.until > deps.clock.now() ? decision.token : null;
+  };
+
   const access: PersonAccess = {
     bindTransport(port) {
       transport = port;
@@ -605,6 +643,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         token: null,
         tokenExpiresAt: 0,
         opening: null,
+        sendingPin: null,
         decision: null,
         store: null,
         complete: false,
@@ -891,17 +930,22 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     },
 
     async sessionFor(userId) {
+      const known = sessionAtHand(userId);
+      if (known !== null) return known;
       const target = person;
       const port = transport;
-      const left = leaving.find((entry) => entry.userId === userId && live(entry.expiresAt));
-      if (left !== undefined && (target === null || target.token === null)) return left.token;
       if (target === null || target.userId !== userId || port === null) return null;
-      // A decision session proves the person too, and their decisions: an owner's online change
-      // made while it is open needs no second approval PIN (server auth/acting-user.ts).
-      if (target.decision !== null && target.decision.until > deps.clock.now()) {
-        return target.decision.token;
-      }
+      if (!(await typedPinSent(target, port))) return null;
       return signInSession(target, port);
+    },
+
+    async pinProof(userId) {
+      const known = sessionAtHand(userId);
+      if (known !== null) return known;
+      const target = person;
+      const port = transport;
+      if (target === null || target.userId !== userId || port === null) return null;
+      return (await typedPinUnsent(target)) ? null : signInSession(target, port);
     },
 
     pinChanged(userId, newPin) {

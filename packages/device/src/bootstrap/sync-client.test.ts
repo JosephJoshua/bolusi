@@ -71,6 +71,8 @@ class FakeTransport {
   readonly pulls: PullRequest[] = [];
   pushRejects = false;
   pullRejects = false;
+  /** A pull that never answers, as over a connection that died without saying so. */
+  pullHangs = false;
   /** Pages served in order before the drained steady state. */
   readonly pullPages: PullResponse[] = [];
   push(request: PushRequest): Promise<PushResponse> {
@@ -84,6 +86,7 @@ class FakeTransport {
   }
   pull(request: PullRequest): Promise<PullResponse> {
     this.pulls.push(request);
+    if (this.pullHangs) return new Promise(() => undefined);
     if (this.pullRejects) {
       return Promise.reject(
         new SyncTransportError('server down', { code: 'INTERNAL', status: 503 }),
@@ -305,6 +308,18 @@ describe('the sync client constructs, starts, and drives a REAL cycle (task 89 a
     expect(transport.pulls.length).toBeGreaterThan(0);
     expect(bundleCalls()).toBeGreaterThan(0);
     expect(client.state()).toBe('idle'); // drained back to idle (03 §10)
+    client.stop();
+  });
+
+  test('a directory refresh does not wait for the cycle it starts', async () => {
+    const { client, bundleCalls, transport } = await build({ online: true });
+    await client.start();
+    await client.settle();
+    const before = bundleCalls();
+    // The rest of the sync hangs, as a long push over a weak connection does.
+    transport.pullHangs = true;
+    await client.refreshDirectory();
+    expect(bundleCalls()).toBe(before + 1);
     client.stop();
   });
 
