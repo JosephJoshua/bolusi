@@ -47,24 +47,53 @@ export function useActionRunner(): ActionRunner {
  * A camera, signature pad or player opened through the step's runner: one thing at a time, and a
  * failure shows where the step's failures do, but `busy` stays false so the step's own button does
  * not spin under the camera as if it were saving.
+ *
+ * The camera closes a moment before its photo is stored. A press on the step's button in that
+ * moment is kept: the button spins, and `submit` runs once the photo is in the form.
  */
-export function useCapture(runner: ActionRunner): {
+export function useCapture(
+  runner: ActionRunner,
+  submit?: () => void,
+): {
   readonly busy: boolean;
-  readonly capture: <T>(take: () => Promise<T>) => Promise<T | undefined>;
+  /** `keep` puts what was taken in the form, before a kept press runs; not called for nothing. */
+  readonly capture: <T>(
+    take: () => Promise<T>,
+    keep?: (taken: NonNullable<T>) => void,
+  ) => Promise<T | undefined>;
+  /** What the step's button calls, in place of the `submit` given. */
+  readonly submit: () => void;
 } {
   const [capturing, setCapturing] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const latest = useRef(submit);
+  latest.current = submit;
+  useEffect(() => {
+    if (!pressed || capturing) return;
+    setPressed(false);
+    latest.current?.();
+  }, [pressed, capturing]);
+  const press = useCallback(() => {
+    if (capturing) setPressed(true);
+    else latest.current?.();
+  }, [capturing]);
   const capture = useCallback(
-    async <T,>(take: () => Promise<T>): Promise<T | undefined> => {
+    async <T,>(
+      take: () => Promise<T>,
+      keep?: (taken: NonNullable<T>) => void,
+    ): Promise<T | undefined> => {
       setCapturing(true);
       try {
-        return await runner.run(take);
+        const taken = await runner.run(take);
+        if (taken !== undefined && taken !== null) keep?.(taken);
+        return taken;
       } finally {
         setCapturing(false);
       }
     },
     [runner],
   );
-  return { busy: runner.busy && !capturing, capture };
+  return { busy: pressed || (runner.busy && !capturing), capture, submit: press };
 }
 
 /**

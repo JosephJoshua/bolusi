@@ -225,18 +225,17 @@ export function WorkPhotosDialog({
   const leave = useLeaveGuard(stale === null && dirty, onClose);
   const testId = `repair.desk.work.${stage}`;
 
-  const media = useCapture(runner);
+  const media = useCapture(runner, submit);
   const take = (index: number): void => {
-    void media
-      .capture(() => runtime.capturePhoto({ title: tn(copy.shot, { n: index + 1 }) }))
-      .then((captured) => {
-        if (captured === undefined || captured === null) return;
+    void media.capture(
+      () => runtime.capturePhoto({ title: tn(copy.shot, { n: index + 1 }) }),
+      (captured) =>
         setPhotos((current) =>
           index < current.length
             ? current.map((photo, i) => (i === index ? captured.mediaRef : photo))
             : [...current, captured.mediaRef],
-        );
-      });
+        ),
+    );
   };
 
   return (
@@ -258,7 +257,7 @@ export function WorkPhotosDialog({
             <Button
               label={tn(copy.submit)}
               variant="primary"
-              onClick={submit}
+              onClick={media.submit}
               busy={media.busy}
               disabled={photos.length === 0 || stale !== null}
               data-testid={`${testId}.submit`}
@@ -1610,17 +1609,14 @@ export function HandoverDialog({
   const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
   const signatureState = usePhotoState(signature === null ? null : capturedThumbnailRef(signature));
 
-  const media = useCapture(runner);
+  const complete = handover.ready;
+  const media = useCapture(runner, handover.submit);
   const capture = (
     take: () => Promise<{ readonly mediaRef: MediaRef } | null>,
     keep: (ref: MediaRef) => void,
   ): void => {
-    void media.capture(take).then((captured) => {
-      if (captured !== undefined && captured !== null) keep(captured.mediaRef);
-    });
+    void media.capture(take, (captured) => keep(captured.mediaRef));
   };
-  const complete = handover.ready;
-  const submit = handover.submit;
 
   return (
     <>
@@ -1645,7 +1641,7 @@ export function HandoverDialog({
             <Button
               label={tn('repair.action.handover')}
               variant="primary"
-              onClick={submit}
+              onClick={media.submit}
               busy={media.busy}
               disabled={!complete || stale !== null}
               data-testid="repair.desk.handover.submit"
