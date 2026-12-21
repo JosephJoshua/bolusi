@@ -58,13 +58,14 @@ import {
   managesWarranties,
   managesCashRounding,
   managesPakets,
+  useOrdersWaiting,
   parseSalesDraft,
   receiptPrinter,
   SALES_MODULE_ID,
   tsales,
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/screens';
-import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
+import { cartsLeft, SALES_DOCUMENT_KIND, SALES_PERMISSION } from '@bolusi/modules/sales';
 import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/screens';
 import { SellHome } from './src/screens/sales/SellHome.js';
 import { EverywhereButton } from './src/screens/search/EverywhereButton.js';
@@ -846,6 +847,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
+  // A link order's notification opens Pesanan on it, once per tap.
+  const [orderQuote, setOrderQuote] = useState<{ readonly quoteId: string } | null>(null);
   // A run-out notification opens Barang on Perlu dipesan, once per tap.
   const [reorderTap, setReorderTap] = useState<{ readonly storeId: string } | null>(null);
   // A chat notification opens Chat on its conversation, once per tap.
@@ -869,6 +872,8 @@ export default function App(props: AppProps): React.JSX.Element {
       );
       const ticketId = pushRoute.ticketId;
       setPartTicket(ticketId === undefined ? null : { ticketId });
+      const quoteId = pushRoute.quoteId;
+      setOrderQuote(quoteId === undefined ? null : { quoteId });
       const reorderStoreId = pushRoute.reorderStoreId;
       setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
       const conversationId = pushRoute.chatConversationId;
@@ -1251,6 +1256,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const canManageWarranties = salesRuntime !== null && managesWarranties(salesRuntime);
   const canManageCashRounding = salesRuntime !== null && managesCashRounding(salesRuntime);
   const canManagePakets = salesRuntime !== null && managesPakets(salesRuntime);
+  // Orders from customers' links and quotes they agreed to, waiting in Pesanan: the count on Jual.
+  const ordersWaiting = useOrdersWaiting(salesRuntime, props.clock ?? systemClock.now);
   const currentUser = useMemo(() => {
     if (props.session === null) return null;
     const found = (props.users ?? []).find((user) => user.id === props.session?.userId);
@@ -1498,6 +1505,19 @@ export default function App(props: AppProps): React.JSX.Element {
     });
     selectTab('repair');
   }, [partTicket, homeTabs, selectTab]);
+  // A tapped link-order notification shows Jual, opened on the order in Pesanan.
+  const [quoteOpen, setQuoteOpen] = useState<{
+    readonly nonce: number;
+    readonly quoteId: string;
+  } | null>(null);
+  useEffect(() => {
+    if (orderQuote === null) return;
+    setOrderQuote(null);
+    if (!homeTabs.includes('sell')) return;
+    askNonce.current += 1;
+    setQuoteOpen({ nonce: askNonce.current, quoteId: orderQuote.quoteId });
+    selectTab('sell');
+  }, [orderQuote, homeTabs, selectTab]);
   // A tapped run-out notification shows Barang on Perlu dipesan, where the parts to order are.
   useEffect(() => {
     if (reorderTap === null) return;
@@ -2333,10 +2353,14 @@ export default function App(props: AppProps): React.JSX.Element {
                                       // customer answered a price change.
                                       props.repair !== undefined &&
                                       repairAbilities(props.repair.hasPermission).work
-                                    : category !== 'summary' ||
-                                      (props.assistant !== undefined &&
-                                        props.repair !== undefined &&
-                                        landsOnBeranda(props.repair)),
+                                    : category === 'order'
+                                      ? // Told to whoever sells, who takes the order up in Pesanan.
+                                        salesRuntime !== null &&
+                                        salesRuntime.hasPermission(SALES_PERMISSION.sell)
+                                      : category !== 'summary' ||
+                                        (props.assistant !== undefined &&
+                                          props.repair !== undefined &&
+                                          landsOnBeranda(props.repair)),
                           )}
                           device={props.deviceInfo}
                           currentUser={currentUser}
@@ -3111,7 +3135,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           tabsShow && barTabs.length > 1 ? (
                             <TabBar
                               tabs={barTabs.map((key) =>
-                                homeTabItem(key, showsDrawer, unreadChats),
+                                homeTabItem(key, showsDrawer, unreadChats, ordersWaiting),
                               )}
                               selected={tab === 'attention' && attentionInBeranda ? 'beranda' : tab}
                               onSelect={selectBarTab}
@@ -3249,6 +3273,8 @@ export default function App(props: AppProps): React.JSX.Element {
                                             onOpenTicket={openTicketFromSell}
                                             openSale={saleOpen}
                                             openCustomer={customerOpen}
+                                            openQuote={quoteOpen}
+                                            ordersWaiting={ordersWaiting}
                                             syncChip={homeSyncChip}
                                             avatar={placeAvatar}
                                             onOpenSyncStatus={openSyncStatus}
@@ -3575,7 +3601,12 @@ type HomeTab = Exclude<PlaceKey, 'team'>;
 
 /** A place's tab: its name, read at render so it follows the language, and its icon. */
 /** The home tabs; Kas without the drawer is Gaji alone, as on the PC. */
-function homeTabItem(key: HomeTab, showsDrawer: boolean, unreadChats: number): TabBarTab<HomeTab> {
+function homeTabItem(
+  key: HomeTab,
+  showsDrawer: boolean,
+  unreadChats: number,
+  ordersWaiting: number,
+): TabBarTab<HomeTab> {
   switch (key) {
     case 'chat':
       return {
@@ -3590,7 +3621,15 @@ function homeTabItem(key: HomeTab, showsDrawer: boolean, unreadChats: number): T
     case 'attention':
       return { key, label: tn('repair.attention.title'), icon: 'attention' };
     case 'sell':
-      return { key, label: tsales('sales.sell.title'), icon: 'sell' };
+      return {
+        key,
+        label: tsales('sales.sell.title'),
+        icon: 'sell',
+        count: ordersWaiting,
+        ...(ordersWaiting > 0
+          ? { countLabel: tsales('sales.sell.ordersWaiting', { count: ordersWaiting }) }
+          : {}),
+      };
     case 'repair':
       return { key, label: tn('repair.board.title'), icon: 'repair' };
     case 'kas':

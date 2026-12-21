@@ -19,6 +19,7 @@ import {
   AmountRow,
   Button,
   AppShell,
+  ConfirmSheet,
   Fact,
   FactGrid,
   InlineAction,
@@ -95,12 +96,14 @@ import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js'
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
 import { depositAccess } from '../customer-deposit.js';
+import { sendByWhatsApp } from './ReceiptActions.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps, type FollowUpsView } from '../../repair/follow-ups-view.js';
 import { tn } from '../../repair/i18n.js';
 import { tsales } from '../i18n.js';
+import { useOrderLinkForm, type OrderLinkForm } from '../order-link-form.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 
 export interface CustomersSurfaceProps {
@@ -652,12 +655,38 @@ function CustomerPage({
   const owed = useCustomerOwed(customerId, found?.name ?? '');
   const owedRows = owed.status === 'ready' ? owed.data : NO_OWED;
   const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const link = useOrderLinkForm(found);
+  const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
   return (
     <FlowScreen
       chrome={chrome}
       account
       title={title}
       onBack={onBack}
+      overlay={
+        linkAsk === null ? undefined : (
+          <ConfirmSheet
+            title={tsales(
+              linkAsk === 'replace' ? 'sales.orderLink.replaceTitle' : 'sales.orderLink.offTitle',
+            )}
+            message={tsales(
+              linkAsk === 'replace' ? 'sales.orderLink.replaceHint' : 'sales.orderLink.offHint',
+            )}
+            confirmLabel={tsales(
+              linkAsk === 'replace' ? 'sales.orderLink.replace' : 'sales.orderLink.off',
+            )}
+            onConfirm={() => {
+              const ask = linkAsk;
+              setLinkAsk(null);
+              if (ask === 'replace') link.make();
+              else link.turnOff();
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setLinkAsk(null)}
+            testID={`${testID}.link.confirm`}
+          />
+        )
+      }
       // Money they owe is taken first; otherwise the likeliest next step is selling to them.
       primaryLabel={
         canTake && owedRows.length > 0
@@ -679,9 +708,9 @@ function CustomerPage({
                 })
             : undefined
       }
-      busy={false}
-      errorCode={null}
-      onClearError={() => undefined}
+      busy={link.runner.busy}
+      errorCode={link.runner.errorCode}
+      onClearError={link.runner.clearError}
       testID={testID}
     >
       <QueryView
@@ -707,6 +736,8 @@ function CustomerPage({
               onDepositBack={onDepositBack}
               onOpenTicket={onOpenTicket}
               onOpenSale={onOpenSale}
+              link={link}
+              onLinkAsk={setLinkAsk}
               now={now}
               testID={testID}
             />
@@ -730,6 +761,8 @@ function CustomerBody({
   onDepositBack,
   onOpenTicket,
   onOpenSale,
+  link,
+  onLinkAsk,
   now: clock,
   testID,
 }: {
@@ -746,6 +779,8 @@ function CustomerBody({
   readonly onDepositBack: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
+  readonly link: OrderLinkForm;
+  readonly onLinkAsk: (ask: 'replace' | 'off') => void;
   readonly now: () => number;
   readonly testID: string;
 }): React.JSX.Element {
@@ -851,6 +886,7 @@ function CustomerBody({
             ) : null}
           </Fact>
         ) : null}
+        <OrderLinkFact link={link} onAsk={onLinkAsk} testID={`${testID}.link`} />
       </FactGrid>
       {owedRows.length === 0 ? null : (
         <Section
@@ -939,6 +975,80 @@ function CustomerBody({
       ) : null}
       <HistoryRow record={{ id: row.id, name: row.name }} testID={`${testID}.history`} />
     </View>
+  );
+}
+
+/**
+ * "Link pesanan": whether they can order from their own phone, sending it to them, and for owner
+ * or Manajer making, replacing or turning it off. Hidden from someone who could only see "none".
+ */
+function OrderLinkFact({
+  link,
+  onAsk,
+  testID,
+}: {
+  readonly link: OrderLinkForm;
+  readonly onAsk: (ask: 'replace' | 'off') => void;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const [sendFailed, setSendFailed] = useState(false);
+  if (link.state !== 'on' && !link.canManage) return null;
+  const message = link.message;
+  const send = (): void => {
+    if (message === null) return;
+    setSendFailed(false);
+    sendByWhatsApp(message).catch(() => setSendFailed(true));
+  };
+  return (
+    <Fact
+      label={tsales('sales.orderLink.title')}
+      value={tsales(
+        link.state === 'on'
+          ? 'sales.orderLink.on'
+          : link.state === 'off'
+            ? 'sales.orderLink.none'
+            : 'sales.orderLink.needsPhone',
+      )}
+      action={
+        link.state === 'off' ? (
+          <TextButton
+            label={tsales('sales.orderLink.make')}
+            onPress={() => link.make()}
+            testID={`${testID}.make`}
+          />
+        ) : link.state === 'on' && message !== null ? (
+          <TextButton
+            label={tsales('sales.orderLink.send')}
+            onPress={send}
+            testID={`${testID}.send`}
+          />
+        ) : undefined
+      }
+      wide
+      testID={testID}
+    >
+      {link.state === 'on' && link.canManage ? (
+        <View style={styles.linkActions}>
+          <TextButton
+            label={tsales('sales.orderLink.replace')}
+            onPress={() => onAsk('replace')}
+            edge="start"
+            testID={`${testID}.replace`}
+          />
+          <TextButton
+            label={tsales('sales.orderLink.off')}
+            onPress={() => onAsk('off')}
+            tone="danger"
+            testID={`${testID}.off`}
+          />
+        </View>
+      ) : null}
+      {sendFailed ? (
+        <Text style={styles.billProblem} testID={`${testID}.sendFailed`}>
+          {tsales('sales.receipt.sendFailed')}
+        </Text>
+      ) : null}
+    </Fact>
   );
 }
 
@@ -1168,5 +1278,6 @@ const styles = StyleSheet.create({
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
   warning: { ...type.caption, color: color.warning, marginTop: space.xs },
   depositActions: { flexDirection: 'row', marginTop: space.xs },
+  linkActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, marginTop: space.xs },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

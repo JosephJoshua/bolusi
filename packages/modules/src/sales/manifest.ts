@@ -25,6 +25,7 @@ import {
   salesOrderWordsTable,
   salesQuotesTable,
   salesQuoteLinesTable,
+  salesOrderLinksTable,
 } from './applier.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
@@ -53,6 +54,8 @@ import {
   voidOpeningBonInput,
   setCustomerCategoryHandler,
   setCustomerCategoryInput,
+  setOrderLinkHandler,
+  setOrderLinkInput,
   setPriceCategoriesHandler,
   setPriceCategoriesInput,
   setPricesHandler,
@@ -193,6 +196,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.openingBons]: salesOpeningBonsTable,
       [SALES_TABLE.quotes]: salesQuotesTable,
       [SALES_TABLE.quoteLines]: salesQuoteLinesTable,
+      [SALES_TABLE.orderLinks]: salesOrderLinksTable,
     },
   },
 
@@ -214,6 +218,11 @@ export const salesModuleManifest = {
       permission: P.setCustomerCategory,
       input: setCustomerCategoryInput,
       handler: setCustomerCategoryHandler,
+    },
+    setOrderLink: {
+      permission: P.setCustomerCategory,
+      input: setOrderLinkInput,
+      handler: setOrderLinkHandler,
     },
     setCustomerBonLimit: {
       permission: P.setBonLimit,

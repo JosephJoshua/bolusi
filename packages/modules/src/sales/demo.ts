@@ -455,6 +455,67 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     deps.paidCart?.(lostCart);
   }
 
+  // "Link pesanan": the longest-standing reseller with a number has a link, and ordered from it
+  // this morning: glass and chargers, to be sent, waiting in Pesanan for the counter. Seeded on the
+  // first read, once the preview's customers are all there.
+  const orderLinks = new Map<string, string>();
+  let linkSeeded = false;
+  const seedLinkOrder = (): void => {
+    if (linkSeeded) return;
+    linkSeeded = true;
+    const customers = deps.customers?.() ?? [];
+    // One whose name no other customer shares, so searching Pelanggan by it finds them.
+    const named = (name: string) => customers.filter((row) => row.name === name).length;
+    const linkReseller = customers
+      .filter(
+        (row) =>
+          (row.phone ?? '') !== '' && categoryOf(row.id) === 'c-reseller' && named(row.name) === 1,
+      )
+      .sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (linkReseller !== undefined) {
+      orderLinks.set(linkReseller.id, 'K7M2Q9XA4BRS');
+      const ordered = ['Tempered glass 9D', 'Charger Xiaomi']
+        .map((prefix) => deps.itemNamed?.(prefix) ?? null)
+        .filter((item) => item !== null)
+        .map((item, n) => ({
+          itemId: item.id,
+          name: item.name,
+          qty: n === 0 ? 10 : 2,
+          unitPrice:
+            pricesOf(item.id).find((price) => price.categoryId === 'c-reseller')?.price ??
+            pricesOf(item.id).find((price) => price.categoryId === deps.tenantId)?.price ??
+            0,
+        }));
+      if (ordered.length > 0) {
+        quoteCount += 1;
+        quotes.set('q-demo-link', {
+          id: 'q-demo-link',
+          quoteNumber: `P-DEMO-${String(quoteCount).padStart(4, '0')}`,
+          customerId: linkReseller.id,
+          customerName: linkReseller.name,
+          customerPhone: linkReseller.phone,
+          origin: 'link',
+          total: ordered.reduce((sum, line) => sum + line.qty * line.unitPrice, 0),
+          validUntil: bonNow + 3 * DAY_MS,
+          writtenAt: bonNow - 40 * 60_000,
+          writtenByName: null,
+          agreedAt: null,
+          cancelledAt: null,
+          saleId: null,
+          saleNumber: null,
+          categoryId: 'c-reseller',
+          discount: 0,
+          discountReason: null,
+          pakets: [],
+          note: 'Tolong dikirim sore ini ya, ke konter depan pasar.',
+          delivery: 'delivery',
+          cancelReason: null,
+          lines: ordered,
+        });
+      }
+    }
+  };
+
   // "Paket": a new phone's glass and case together, Rp 10.000 under the two at Umum.
   const pakets = new Map<string, PaketRow>();
   ((): void => {
@@ -505,6 +566,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       });
     },
     query: (name, input) => {
+      seedLinkOrder();
       if (name === 'priceCategories')
         return Promise.resolve({ rows: categories, nextCursor: null });
       if (name === 'quotes') {
@@ -774,6 +836,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                     createdAt: row.createdAt,
                     updatedBy: null,
                     updatedAt: null,
+                    orderCode: orderLinks.get(row.id) ?? null,
                   },
                 ],
           nextCursor: null,
@@ -874,6 +937,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       return Promise.resolve({ rows: [], nextCursor: null });
     },
     run: (name, input) => {
+      seedLinkOrder();
       if (name === 'recordOpeningBon') {
         const customerId = String(input['customerId']);
         if (openingBons.some((bon) => bon.customerId === customerId && bon.voidedAt === null)) {
@@ -919,6 +983,22 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         categorySet.set(input['customerId'] as string, categoryId ?? deps.tenantId);
         deps.notify();
         return Promise.resolve(null);
+      }
+      if (name === 'setOrderLink') {
+        if (!deps.hasPermission(SALES_PERMISSION.setCustomerCategory)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const customerId = input['customerId'] as string;
+        let code: string | null = null;
+        if (input['on'] === true) {
+          const letters = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+          code = Array.from({ length: 12 }, () => letters[Math.floor(Math.random() * 32)]).join('');
+          orderLinks.set(customerId, code);
+        } else {
+          orderLinks.delete(customerId);
+        }
+        deps.notify();
+        return Promise.resolve({ code });
       }
       if (name === 'setCustomerBonLimit') {
         if (!deps.hasPermission(SALES_PERMISSION.setBonLimit)) {

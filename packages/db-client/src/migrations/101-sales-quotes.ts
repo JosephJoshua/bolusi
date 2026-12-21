@@ -1,5 +1,5 @@
 // Client migration 101 — "Penawaran": goods priced for a named customer before they buy, and the
-// quote a sale was made from (`sales`). Mirrors server migration 0136.
+// quote a sale was made from (`sales`). Mirrors server migration 0137.
 import type { ClientMigration } from './types.js';
 
 export const salesQuotesMigration: ClientMigration = {

@@ -1206,7 +1206,14 @@ checked by the server, and the whole sale works offline.
   A penawaran never changes (a new price means withdrawing it and writing another), is sold
   once, and holds no stock. Past its day, withdrawn or already sold, the cart is at the list
   again. Discounts below the customer's prices follow the discount rules, checked on the
-  server. Reseller order links (Joseph yes 2026-12-16) also land in Pesanan.
+  server.
+- **Link pesanan (Joseph 2026-12-16):** owner or Manajer give a named customer with a phone one
+  standing link (`/p/<code>`, from Pelanggan), replaced or turned off there; anyone who sells
+  sends it by WhatsApp. The page lists the store's goods at that customer's prices as
+  Tersedia/Habis (no stock numbers, no reservation) and their open penawaran, which they may
+  "Setuju". An order picks Ambil or Kirim with a note and lands in Pesanan as a penawaran held
+  3 days; the counter adds Ongkir when selling it. Orders and agreeing are written by the server
+  alone; sellers get a push, and Jual counts new link orders and agreed penawaran.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

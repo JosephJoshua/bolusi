@@ -96,6 +96,7 @@ const source = {
         notifyApproval: 'Permintaan dari karyawan',
         notifyPart: 'Sparepart yang ditunggu',
         notifyPrice: 'Jawaban harga dari pelanggan',
+        notifyOrder: 'Pesanan dari link pelanggan',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -1819,7 +1820,8 @@ const source = {
           recorded: 'Tercatat',
           counted: 'Dihitung',
           difference: 'Selisih',
-          server: 'Melalui akun pemilik',
+          server: 'Melalui akun, tanpa perangkat',
+          automatic: 'Otomatis oleh Bolusi',
           part: '{name} · {qty} pcs',
           late: 'Sampai di server {duration} setelah dibuat.',
           clockOff:
@@ -2448,6 +2450,12 @@ const source = {
         title: 'Pelanggan menjawab perubahan harga',
         body: 'Pelanggan sudah menjawab perubahan harga servisan. Ketuk untuk melihat.',
       },
+      order: {
+        title: 'Pesanan baru dari link',
+        body: 'Ada pelanggan yang memesan dari link pesanan. Ketuk untuk melihat.',
+        agreedTitle: 'Pelanggan setuju penawaran',
+        agreedBody: 'Pelanggan sudah menyetujui penawaran. Ketuk untuk melihat.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -2579,6 +2587,7 @@ export const resources = {
           notifyApproval: 'Requests from staff',
           notifyPart: 'Parts you wait for',
           notifyPrice: 'Customer price answers',
+          notifyOrder: 'Orders from customer links',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -4294,7 +4303,8 @@ export const resources = {
             recorded: 'Recorded',
             counted: 'Counted',
             difference: 'Difference',
-            server: 'Through the owner’s account',
+            server: 'Through an account, no device',
+            automatic: 'Done by Bolusi itself',
             part: '{name} · {qty} pcs',
             late: 'Reached the server {duration} after it was made.',
             clockOff:
@@ -4925,6 +4935,12 @@ export const resources = {
         price: {
           title: 'Customer answered a price change',
           body: 'A customer answered a price change on a servisan. Tap to view.',
+        },
+        order: {
+          title: 'New order from a link',
+          body: 'A customer ordered from their order link. Tap to view.',
+          agreedTitle: 'Customer agreed to a quotation',
+          agreedBody: 'A customer agreed to a quotation. Tap to view.',
         },
         permission: {
           title: 'Turn on notifications?',

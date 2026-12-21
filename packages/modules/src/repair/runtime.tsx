@@ -629,6 +629,7 @@ export function salesRuntimeOf(repair: RepairRuntime): SalesRuntime | null {
     subscribe: repair.subscribe,
     pickPhoto: repair.pickPhoto,
     loadThumbnail: repair.loadThumbnail,
+    site: repair.statusSite,
   };
 }
 

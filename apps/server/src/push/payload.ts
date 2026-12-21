@@ -33,6 +33,7 @@ export const PUSH_CATEGORIES = [
   'approval',
   'part',
   'price',
+  'order',
   'reorder',
   'chat',
 ] as const;
@@ -79,6 +80,16 @@ export type PricePushData = {
   readonly category: 'price';
   readonly route: 'servisan';
   readonly params: { readonly ticketId: string };
+};
+
+/**
+ * A reseller ordered from their link, or agreed to the store's penawaran: opens it in Pesanan. Its
+ * id, never what was ordered.
+ */
+export type OrderPushData = {
+  readonly category: 'order';
+  readonly route: 'quotes';
+  readonly params: { readonly quoteId: string };
 };
 
 /**
@@ -147,6 +158,12 @@ export type ComposedPush =
       readonly channelId: 'bolusi.price';
     }
   | {
+      readonly data: OrderPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.order';
+    }
+  | {
       readonly data: ReorderPushData;
       readonly title: string;
       readonly body: string;
@@ -212,6 +229,12 @@ const zPriceData = z.strictObject({
   params: z.strictObject({ ticketId: z.uuid() }),
 });
 
+const zOrderData = z.strictObject({
+  category: z.literal('order'),
+  route: z.literal('quotes'),
+  params: z.strictObject({ quoteId: z.uuid() }),
+});
+
 const zReorderData = z.strictObject({
   category: z.literal('reorder'),
   route: z.literal('reorder'),
@@ -267,6 +290,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.price'),
+  }),
+  z.strictObject({
+    __kind: z.literal('order'),
+    data: zOrderData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.order'),
   }),
   z.strictObject({
     __kind: z.literal('reorder'),
@@ -405,6 +435,23 @@ export function composePrice(ticketId: string, locale: Locale): ComposedPush {
     title: pushString(locale, 'push.price.title'),
     body: pushString(locale, 'push.price.body'),
     channelId: pushChannelId('price'),
+  };
+}
+
+/**
+ * `order` — visible; a reseller ordered from their link (`ordered`) or agreed to the store's
+ * penawaran (`agreed`), deep link to it in Pesanan.
+ */
+export function composeOrder(
+  quoteId: string,
+  kind: 'ordered' | 'agreed',
+  locale: Locale,
+): ComposedPush {
+  return {
+    data: { category: 'order', route: 'quotes', params: { quoteId } },
+    title: pushString(locale, kind === 'ordered' ? 'push.order.title' : 'push.order.agreedTitle'),
+    body: pushString(locale, kind === 'ordered' ? 'push.order.body' : 'push.order.agreedBody'),
+    channelId: pushChannelId('order'),
   };
 }
 

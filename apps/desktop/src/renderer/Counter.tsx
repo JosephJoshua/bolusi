@@ -22,6 +22,7 @@ import {
   CustomersPage,
   QuotesPage,
   receiptPrinter,
+  useOrdersWaiting,
   SalePage,
   SalesHistoryPage,
   SalesRuntimeProvider,
@@ -589,6 +590,8 @@ function CounterPages({
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
   // Parts, for whoever may read the list; their filter is still there when they come back.
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
+  // Orders from customers' links and quotes they agreed to, waiting in Pesanan.
+  const ordersWaiting = useOrdersWaiting(sales, Date.now);
   // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const saleReceipts = useMemo(() => receiptPrinter(repair), [repair]);
@@ -699,6 +702,12 @@ function CounterPages({
             icon: FileText,
             active: page.kind === 'quotes',
             onSelect: () => go({ kind: 'quotes' }),
+            ...(ordersWaiting > 0
+              ? {
+                  count: ordersWaiting,
+                  countLabel: tsales('sales.sell.ordersWaiting', { count: ordersWaiting }),
+                }
+              : {}),
           },
         ]
       : []),
