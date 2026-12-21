@@ -27,6 +27,7 @@
     "react-dom": ">=19"
   },
   "dependencies": {
+    "@bolusi/i18n": "workspace:*",
     "@bolusi/schemas": "workspace:*",
     "@bolusi/ui": "workspace:*",
     "@radix-ui/react-dialog": "1.2.0",

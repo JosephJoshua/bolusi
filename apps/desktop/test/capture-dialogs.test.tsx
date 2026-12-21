@@ -202,6 +202,8 @@ describe('video recorder', () => {
       expect(video.value).toEqual({
         bytes: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]),
         mime: 'video/mp4',
+        // Timed from the press on record to the stop.
+        durationMs: expect.any(Number),
       }),
     );
     expect(screen.queryByTestId('desktop.video')).toBeNull();
@@ -472,7 +474,9 @@ describe('phone handoff', () => {
     );
     const clip = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]);
     act(() => handoff.emit({ id: 'h5', type: 'video', seq: 1, bytes: clip, mime: 'video/webm' }));
-    await waitFor(() => expect(video.value).toEqual({ bytes: clip, mime: 'video/webm' }));
+    await waitFor(() =>
+      expect(video.value).toEqual({ bytes: clip, mime: 'video/webm', durationMs: null }),
+    );
     expect(screen.queryByTestId('desktop.handoff')).toBeNull();
   });
 

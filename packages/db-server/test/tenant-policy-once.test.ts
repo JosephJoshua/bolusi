@@ -1,10 +1,10 @@
 // Tenant policies read the request's tenant once per query: the setting sits in a sub-select, which
-// Postgres plans as one value, not a call and a cast for each row a report scans (migration 0141).
+// Postgres plans as one value, not a call and a cast for each row a report scans (migration 0161).
 // A new table gets the form from `enableTenantRls`; this sweep refuses any policy that does not.
 import { sql, type Kysely } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { down, up } from '../migrations/0141_tenant_policy_once.js';
+import { down, up } from '../migrations/0161_tenant_policy_once.js';
 import { createTestDb, type TestDb } from './helpers/test-db.js';
 
 let testDb: TestDb;

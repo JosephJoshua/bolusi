@@ -21,6 +21,25 @@
 // rounded half up. A receipt with no price yet adds stock at the average, and says so: the
 // average is then not complete. A receipt an owner voided, and the movement that took its parts
 // back out, move stock only: the average is as if it never came.
+//
+// Titip jual (consignment.ts, owner decision 2026-12-16): while an item is a supplier's, its pieces
+// are never the store's worth. They cost the store nothing until they are gone.
+//
+// - Whose goods a movement was is what the server recorded when it judged it (`consignedBy`,
+//   consignment.ts `stockOwnedFollowUp`), never what a phone's clock says. Only a movement the
+//   server has not judged yet reads by the terms in force at its time, on the device that made it.
+// - A piece sold, used on a servisan or missing at a count is owed at that supplier's payout in
+//   force then (time only picks the payout; before their first, their first).
+// - A piece that comes back (a cancelled sale, a return, a put-back) takes off what the piece it
+//   reverses put on: the same supplier and payout, in the order the pieces left on that sale or
+//   servisan. A new payout or a new supplier since changes nothing it takes off, and a piece that
+//   never put anything on takes nothing off.
+// - A count that finds more only cancels what earlier counts of the item put on, latest first, and
+//   never below nothing: extra pieces come in with "Terima barang titip jual", not as credit.
+//
+// Those amounts (`owed`) are what the store owes each supplier (consignment-owed.ts) and, summed in
+// `moved`, what Laba rugi counts, so the two never drift. Receipts, the supplier taking pieces back
+// and moves inside the business move pieces only.
 import {
   placeQty,
   RESTOCK_SOURCE_KINDS,
@@ -52,6 +71,97 @@ export interface CostMovement {
   readonly useKind: string | null;
   /** The source's or use's id: a voided receipt's reversal names the receipt it takes back out. */
   readonly useId: string | null;
+  /**
+   * Whose goods it was when the server judged it: that Titip jual supplier, or null for the
+   * business's own. Undefined until the server has said (a movement this device has not sent yet):
+   * it then reads by the terms in force at its time.
+   */
+  readonly consignedBy?: string | null;
+}
+
+/**
+ * One change of an item's Titip jual terms, in force from `at`: the supplier whose goods it is and
+ * what a piece pays them, or both null once it is the business's own again.
+ */
+export interface ConsignmentTerm {
+  readonly id: string;
+  readonly at: number;
+  readonly supplierId: string | null;
+  readonly payout: number | null;
+}
+
+/** No terms: an item that was never Titip jual. */
+export const OWN_ITEM: readonly ConsignmentTerm[] = [];
+
+/** The order stock moves in (and terms take effect): when it happened, then by id. */
+export function byTime(
+  a: { readonly at: number; readonly id: string },
+  b: { readonly at: number; readonly id: string },
+): number {
+  return a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at;
+}
+
+function inTimeOrder(movements: readonly CostMovement[]): boolean {
+  for (let i = 1; i < movements.length; i += 1) {
+    if (byTime(movements[i - 1]!, movements[i]!) > 0) return false;
+  }
+  return true;
+}
+
+/**
+ * The terms in force at each moment: `at(ms)` is the Titip jual supplier and payout then, or null
+ * while the item was the business's own.
+ */
+export function termsInForce(
+  terms: readonly ConsignmentTerm[],
+): (at: number) => { readonly supplierId: string; readonly payout: number } | null {
+  const ordered = [...terms].sort(byTime);
+  return (at) => {
+    let current: ConsignmentTerm | null = null;
+    for (const term of ordered) {
+      if (term.at > at) break;
+      current = term;
+    }
+    return current === null || current.supplierId === null || current.payout === null
+      ? null
+      : { supplierId: current.supplierId, payout: current.payout };
+  };
+}
+
+/**
+ * What a piece pays `supplierId` at each moment: their latest payout set by then, or their first
+ * when none was (a movement whose phone clock runs behind still owes). Null when the terms name no
+ * payout of theirs.
+ */
+export function payoutsOf(
+  terms: readonly ConsignmentTerm[],
+): (supplierId: string, at: number) => number | null {
+  const ordered = [...terms].sort(byTime);
+  return (supplierId, at) => {
+    let first: number | null = null;
+    let current: number | null = null;
+    for (const term of ordered) {
+      if (term.supplierId !== supplierId || term.payout === null) continue;
+      first ??= term.payout;
+      if (term.at <= at) current = term.payout;
+    }
+    return current ?? first;
+  };
+}
+
+/** Pieces a movement put on what a supplier is owed (above zero) or took off it (below). */
+export interface OwedPart {
+  readonly supplierId: string;
+  readonly pieces: number;
+  readonly amount: number;
+}
+
+/** Pieces that left on one sale or servisan, or went missing at a count, and what they put on. */
+interface OwedLot {
+  /** Null for the business's own pieces: they hold their place in the order, and owe nothing. */
+  readonly supplierId: string | null;
+  readonly payout: number;
+  pieces: number;
 }
 
 function restocks(movement: CostMovement): boolean {
@@ -84,8 +194,21 @@ export interface CostFold {
    * Priced receipts that came in with the stock at or below zero, by id: what the pieces that had
    * left below zero cost at this price, less what they left at (negative when they cost more). Those
    * pieces were counted at the average when they left; the receipt finally says what they cost.
+   * Also frozen sends (a Kiriman, a supplier return) whose pieces took more or less of the stock's
+   * worth than their frozen cost: the difference, while `moved` holds the frozen worth they carry.
    */
   readonly repriced: ReadonlyMap<string, number>;
+  /**
+   * The movements made while the item was Titip jual, by id, each with the supplier whose goods it
+   * was then. Their `moved` is what the store came to owe (below zero) or no longer owes (above),
+   * never the stock's worth.
+   */
+  readonly consigned: ReadonlyMap<string, string>;
+  /**
+   * What each movement put on or took off what a supplier is owed, by id. A piece coming back
+   * names the supplier it left under, who may no longer be the item's.
+   */
+  readonly owed: ReadonlyMap<string, readonly OwedPart[]>;
 }
 
 /** total ÷ pieces in whole rupiah, half up, in integers. */
@@ -131,23 +254,15 @@ function receiptCost(movement: CostMovement): number {
   return movement.totalCost ?? movement.qty * (movement.unitCost ?? 0);
 }
 
-/** The order stock moves in: when it happened on the phone, then by id. */
-export function byStockOrder(
-  a: Pick<CostMovement, 'at' | 'id'>,
-  b: Pick<CostMovement, 'at' | 'id'>,
-): number {
-  return a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at;
-}
-
-function inStockOrder(movements: readonly CostMovement[]): boolean {
-  for (let i = 1; i < movements.length; i += 1) {
-    if (byStockOrder(movements[i - 1]!, movements[i]!) > 0) return false;
-  }
-  return true;
-}
-
-export function foldCost(movements: readonly CostMovement[]): CostFold {
-  const ordered = inStockOrder(movements) ? movements : [...movements].sort(byStockOrder);
+export function foldCost(
+  movements: readonly CostMovement[],
+  /** The item's Titip jual terms (`OWN_ITEM` for one that never was). */
+  terms: readonly ConsignmentTerm[],
+): CostFold {
+  // Already in order (as `costedItems` reads them) needs no sorted copy.
+  const ordered = inTimeOrder(movements) ? movements : [...movements].sort(byTime);
+  const termsAt = termsInForce(terms);
+  const consigned = new Map<string, string>();
   // On hand per place: a count sets its own place; the average weighs what the store holds in all.
   const held = new Map<StockPlace, number>(STOCK_PLACES.map((place) => [place, 0]));
   const total = () => [...held.values()].reduce((sum, qty) => sum + qty, 0);
@@ -181,8 +296,110 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
     if (change !== null) value += change;
     moved.set(movement.id, change);
   };
-  for (const movement of ordered) {
-    const onHand = total();
+  const owed = new Map<string, readonly OwedPart[]>();
+  const payoutOf = payoutsOf(terms);
+  /** Pieces still out on each sale or servisan, in the order they left. */
+  const out = new Map<string, OwedLot[]>();
+  /** Pieces counts found missing and no count has found again, in the order they went. */
+  const missing: OwedLot[] = [];
+  const useKey = (movement: CostMovement) =>
+    movement.useId === null ? null : `${movement.useKind ?? ''}:${movement.useId}`;
+  /**
+   * Takes `pieces` off `lots` (from the front, or the back when `latestFirst`) and returns what the
+   * supplier's ones among them had put on, as amounts to take off.
+   */
+  const takeOff = (lots: OwedLot[], pieces: number, latestFirst = false): OwedPart[] => {
+    const parts: OwedPart[] = [];
+    let left = pieces;
+    while (left > 0 && lots.length > 0) {
+      const lot = latestFirst ? lots.at(-1)! : lots[0]!;
+      const taken = Math.min(left, lot.pieces);
+      lot.pieces -= taken;
+      left -= taken;
+      if (lot.pieces === 0) {
+        if (latestFirst) lots.pop();
+        else lots.shift();
+      }
+      if (lot.supplierId !== null) {
+        parts.push({ supplierId: lot.supplierId, pieces: -taken, amount: -taken * lot.payout });
+      }
+    }
+    return parts;
+  };
+  const piecesOf = (parts: readonly OwedPart[]) =>
+    parts.reduce((sum, part) => sum + part.pieces, 0);
+  const amountOf = (parts: readonly OwedPart[]) =>
+    parts.reduce((sum, part) => sum + part.amount, 0);
+  for (const original of ordered) {
+    let movement = original;
+    let onHand = total();
+    const judged = movement.consignedBy;
+    const supplierId =
+      judged !== undefined
+        ? judged
+        : terms.length === 0
+          ? null
+          : (termsAt(movement.at)?.supplierId ?? null);
+    const key = owedKind(movement.kind) ? useKey(movement) : null;
+    // Pieces coming back on a sale or servisan: what the pieces that left on it had put on.
+    const back =
+      key !== null && movement.kind !== 'counted' && placeQtyAll(movement) > 0
+        ? takeOff(out.get(key) ?? [], placeQtyAll(movement))
+        : [];
+    if (supplierId !== null) {
+      // A supplier's goods: pieces come and go with no worth of the store's.
+      const payout = payoutOf(supplierId, movement.at);
+      let parts: readonly OwedPart[] = back;
+      if (movement.kind === 'counted') {
+        const before = held.get(movement.place)!;
+        const after = movement.counted ?? before + movement.qty;
+        held.set(movement.place, after);
+        counts.set(movement.id, after - before);
+        const change = after - before;
+        if (change < 0 && payout !== null) {
+          missing.push({ supplierId, payout, pieces: -change });
+          parts = [{ supplierId, pieces: -change, amount: -change * payout }];
+        } else if (change > 0) {
+          parts = takeOff(missing, change, true);
+        }
+      } else {
+        move(movement);
+        const change = owedKind(movement.kind) ? total() - onHand : 0;
+        if (change < 0 && payout !== null) {
+          if (key !== null) {
+            out.set(key, [...(out.get(key) ?? []), { supplierId, payout, pieces: -change }]);
+          }
+          parts = [{ supplierId, pieces: -change, amount: -change * payout }];
+        }
+      }
+      consigned.set(movement.id, supplierId);
+      if (parts.length > 0) owed.set(movement.id, parts);
+      moved.set(movement.id, payout === null && parts.length === 0 ? null : 0 - amountOf(parts));
+      at.set(movement.id, payout);
+      worth.set(movement.id, value);
+      continue;
+    }
+    if (back.length > 0) {
+      // The business's own item now, but these pieces left as a supplier's: they take off what
+      // they put on and come back with no worth; any others on the movement follow the average.
+      const pieces = -piecesOf(back);
+      move({ ...movement, qty: pieces });
+      owed.set(movement.id, back);
+      if (pieces === movement.qty) {
+        moved.set(movement.id, 0 - amountOf(back));
+        at.set(movement.id, average);
+        worth.set(movement.id, value);
+        continue;
+      }
+      movement = { ...movement, qty: movement.qty - pieces };
+      onHand = total();
+    } else if (key !== null && movement.kind !== 'counted' && placeQtyAll(movement) < 0) {
+      // Own pieces leaving on a sale or servisan keep their place in its order.
+      out.set(key, [
+        ...(out.get(key) ?? []),
+        { supplierId: null, payout: 0, pieces: -placeQtyAll(movement) },
+      ]);
+    }
     switch (movement.kind) {
       case 'counted': {
         const before = held.get(movement.place)!;
@@ -204,16 +421,17 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
         // (system-cost.ts): what the receiving store took it in at, or what refused and replaced
         // parts come back at. A movement that synced late, or a price learned late, before it moves
         // neither side. The last pieces out take what is left; the worth never goes below 0.
+        // What they take past (or short of) their frozen worth is a price difference, counted
+        // (`repriced`): the pieces carry only their frozen worth to the other store or supplier.
         // Unfrozen, it leaves at the average.
         move(movement);
         const after = total();
         if (movement.unitCost !== null && average !== null) {
-          const change =
-            after <= 0
-              ? -value + after * average
-              : Math.max((after - onHand) * movement.unitCost, -value);
+          const frozen = (after - onHand) * movement.unitCost;
+          const change = after <= 0 ? -value + after * average : Math.max(frozen, -value);
           value += change;
-          moved.set(movement.id, change);
+          moved.set(movement.id, frozen);
+          if (change !== frozen) repriced.set(movement.id, change - frozen);
           if (after > 0) average = roundedAverage(value, after);
         } else {
           shift(movement, after - onHand, onHand);
@@ -269,10 +487,44 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
         throw new Error(`no cost rule for movement kind ${String(unhandled)}`);
       }
     }
+    if (back.length > 0) moved.set(movement.id, (moved.get(movement.id) ?? 0) - amountOf(back));
     at.set(movement.id, average);
     worth.set(movement.id, value);
   }
-  return { average, value, unpriced, at, moved, worth, counts, repriced };
+  // While the item is Titip jual, what a piece costs now is its payout.
+  const now = terms.length === 0 ? null : termsAt(Number.MAX_SAFE_INTEGER);
+  if (now !== null) average = now.payout;
+  return { average, value, unpriced, at, moved, worth, counts, repriced, consigned, owed };
+}
+
+/** What a movement changed the store's pieces by, over every place. */
+function placeQtyAll(movement: CostMovement): number {
+  return STOCK_PLACES.reduce((sum, place) => sum + placeQty(movement, place), 0);
+}
+
+/**
+ * The movement kinds by which Titip jual pieces are gone for good or come back, so the store owes
+ * their supplier (or no longer does): a take for a servisan and its put-back, a sale and its
+ * cancel or return. A count is handled apart. Receipts, sends and moves owe nothing: the pieces
+ * are still the supplier's, here, at another store or back with them.
+ */
+function owedKind(kind: MovementKind): boolean {
+  switch (kind) {
+    case 'taken':
+    case 'put_back':
+    case 'sold':
+      return true;
+    case 'counted':
+    case 'received':
+    case 'sent':
+    case 'moved':
+    case 'reversed':
+      return false;
+    default: {
+      const unhandled: never = kind;
+      throw new Error(`no Titip jual rule for movement kind ${String(unhandled)}`);
+    }
+  }
 }
 
 /**
@@ -282,7 +534,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
  */
 export function heldBefore(
   movements: readonly CostMovement[],
-  fold: Pick<CostFold, 'at' | 'worth'>,
+  fold: Pick<CostFold, 'at' | 'worth' | 'consigned'>,
   beforeMs: number,
 ): {
   readonly held: ReadonlyMap<StockPlace, number>;
@@ -291,8 +543,7 @@ export function heldBefore(
   /** What the usable pieces (not Rusak) were worth: all of it when none are in Rusak. */
   readonly usable: number | null;
 } {
-  // Already in stock order (as `costedItems` reads them) needs no sorted copy.
-  const ordered = inStockOrder(movements) ? movements : [...movements].sort(byStockOrder);
+  const ordered = inTimeOrder(movements) ? movements : [...movements].sort(byTime);
   const held = new Map<StockPlace, number>(STOCK_PLACES.map((place) => [place, 0]));
   let last: CostMovement | undefined;
   for (const movement of ordered) {
@@ -309,14 +560,17 @@ export function heldBefore(
   const value = last === undefined ? 0 : (fold.worth.get(last.id) ?? 0);
   const stock = held.get('stock')!;
   const all = stock + held.get('rusak')!;
+  // Titip jual pieces are the supplier's: held, but worth nothing of the store's.
   const usable =
-    average === null
-      ? null
-      : stock > 0 && all >= stock
-        ? stock === all
-          ? value
-          : shareOf(value, stock, all)
-        : stock * average;
+    last !== undefined && fold.consigned.has(last.id)
+      ? 0
+      : average === null
+        ? null
+        : stock > 0 && all >= stock
+          ? stock === all
+            ? value
+            : shareOf(value, stock, all)
+          : stock * average;
   return { held, average, value, usable };
 }
 

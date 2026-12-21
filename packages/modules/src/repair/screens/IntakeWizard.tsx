@@ -6,6 +6,7 @@
  */
 
 import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
+import { useIntakeHints } from '../intake-hints-view.js';
 import { useListedQuote } from '../intake-prices.js';
 import {
   ConfirmSheet,
@@ -127,6 +128,7 @@ export function IntakeWizard({
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
   const quote = useListedQuote(draft, setDraft, options);
+  const hints = useIntakeHints(draft, options, now);
   const problems = stepProblems(draft, step, options, accounts, quote.floor);
   // The line under the list says why; the button says what to do about it.
   const mayDiscount = usePriceKinds().includes('discount');
@@ -416,6 +418,7 @@ export function IntakeWizard({
             options={options}
             complaintError={problemText('complaint')}
             gradeError={problemText('grade')}
+            hints={hints}
             testID={`${testID}.condition`}
           />
         );

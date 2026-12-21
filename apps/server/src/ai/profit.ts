@@ -12,6 +12,8 @@
 // - Parts lost on their way to another store (an owner's settlement), at the sender's average when
 //   they left; found again, they come back.
 // - Parts returned to a supplier for credit: the credit less what they cost the store.
+// - Titip jual (inventory cost.ts): a supplier's pieces cost their payout once they are gone, and
+//   are never the stores' own worth; what was counted is what the stores owe (catalog.ts).
 // - Parts another store received from this one: what the receiver paid (a Gudang's harga kirim)
 //   less this store's average when they left. Between stores at average cost it is nothing.
 import {
@@ -204,12 +206,12 @@ async function atSenderCost(
   );
   for (const row of mine) {
     const items = folds.get(row.storeId)!;
-    const { rows } = items.get(row.itemId)!;
+    const { rows, terms } = items.get(row.itemId)!;
     if (!rows.some((one) => prices.has(one.id) && one.unitCost !== prices.get(one.id))) continue;
     const repriced = rows.map((one) =>
       prices.has(one.id) ? { ...one, unitCost: prices.get(one.id)! } : one,
     );
-    items.set(row.itemId, { rows: repriced, fold: foldCost(repriced) });
+    items.set(row.itemId, { rows: repriced, fold: foldCost(repriced, terms), terms });
   }
 }
 
@@ -539,6 +541,8 @@ export async function storeProfits(
   // them took in did.
   for (const row of arrived) {
     if (combined && storeIds.includes(row.receiverId)) continue;
+    // Titip jual sent on is still its supplier's: the sender earned nothing on it.
+    if (folds.get(row.senderId)?.get(row.itemId)?.fold.consigned.has(row.sentId) === true) continue;
     const average = averageAt(folds, row.senderId, row.itemId, row.sentId);
     const qty = Number(row.qty);
     if (average === null || row.unitCost === null) unpriced(row.senderId, row.itemId, qty);

@@ -188,7 +188,7 @@ describe('the PC over the offline core', () => {
     // Sending cannot help, so registering again is the one action offered.
     expect(screen.queryByTestId('desktop.sync.now')).toBeNull();
     expect(screen.getByTestId('desktop.sync.dialog').textContent).toContain(
-      'Server tidak lagi mengenali komputer ini',
+      'Bolusi tidak lagi mengenali komputer ini',
     );
     fireEvent.click(screen.getByTestId('desktop.sync.reenrol'));
     expect(await screen.findByTestId('enrol.credentials')).toBeTruthy();

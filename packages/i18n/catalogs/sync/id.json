@@ -58,7 +58,7 @@
   "firstSync": {
     "title": "Menyiapkan data toko",
     "progress": "Riwayat sampai {date} · {percent}%",
-    "preparing": "Langkah 1 dari 2 · Server sedang menyusun data",
+    "preparing": "Langkah 1 dari 2 · Data sedang disiapkan",
     "installing": "Langkah 2 dari 2 · Mengunduh dan memasang di HP ini",
     "banner": "Menyiapkan data toko ({percent}%). Anda tetap dapat bekerja.",
     "chip": "Menyiapkan data toko {percent}%",

@@ -22,6 +22,7 @@ export function PartSearch({
   onPick,
   withRusak = false,
   onAddNew,
+  owner = null,
   testId,
 }: {
   /** Parts already picked, marked so a second click reads as "one more". */
@@ -33,6 +34,11 @@ export function PartSearch({
   readonly withRusak?: boolean | undefined;
   /** Offers to add what was searched for as a new item, for whoever may add one. */
   readonly onAddNew?: ((name: string) => void) | undefined;
+  /**
+   * Whose goods to offer: 'own' for what the business buys (orders, bills, returns), a supplier's
+   * id for that supplier's Titip jual. Absent: every item.
+   */
+  readonly owner?: string | null | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   const inventory = useInventoryRuntime();
@@ -50,10 +56,11 @@ export function PartSearch({
               text: searchText,
               filter: 'active',
               stockOnly: true,
+              owner,
               limit: PICK_LIMIT,
             })
           ).rows,
-    `desk.pick:${searchText}:${String(reloadNonce)}`,
+    `desk.pick:${searchText}:${owner ?? ''}:${String(reloadNonce)}`,
   );
   const pick = (item: ItemRow): void => {
     onPick(item);

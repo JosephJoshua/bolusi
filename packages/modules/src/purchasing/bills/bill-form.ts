@@ -1,7 +1,7 @@
 // What the bill form holds, on the phone and the PC alike: the same lines and prices, the same
 // payment terms, the same checks before saving and the same input to the commands. Pure.
 import { formatDay, formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { storeClock, storeDayBounds, storeTime } from '@bolusi/schemas';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
 import {
@@ -15,7 +15,6 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderDetailRow, OrderFilter, ReceiptCostRow } from '../queries.js';
 import type { ItemPack } from '../../inventory/item-pack.js';
 import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from './queries.js';
-import { paperDate } from '../../screen-kit/paper-dates.js';
 
 /**
  * Belanja's lists: the running orders, the done ones, the bills (for whoever reads them), returns
@@ -44,7 +43,7 @@ export const draftPieces = (line: Pick<BillDraftLine, 'qty' | 'pack' | 'inPacks'
 export const BILL_TERMS = [0, 14, 30] as const;
 export type BillTerm = (typeof BILL_TERMS)[number] | 'other';
 
-/** The nota's date: today, yesterday, or one typed as dd/mm/yyyy. */
+/** The nota's date: today, yesterday, or one picked on the calendar. */
 export type BilledDay = 'today' | 'yesterday' | 'other';
 
 export interface BillDraft {
@@ -54,8 +53,8 @@ export interface BillDraft {
   readonly orderNumber: string | null;
   readonly supplierRef: string;
   readonly billedDay: BilledDay;
-  /** The typed date when `billedDay` is `other`. */
-  readonly billedText: string;
+  /** The day picked when `billedDay` is `other` (its start), null until one is. */
+  readonly billedOther: number | null;
   readonly term: BillTerm;
   /** Days typed when `term` is `other`. */
   readonly termDays: string;
@@ -72,7 +71,7 @@ export const EMPTY_BILL: BillDraft = {
   orderNumber: null,
   supplierRef: '',
   billedDay: 'today',
-  billedText: '',
+  billedOther: null,
   term: 0,
   termDays: '',
   charges: '',
@@ -93,18 +92,7 @@ function addDays(day: number, days: number): number {
   return storeDayBounds(day).start + days * DAY_MS;
 }
 
-/** "20/11/2026" as typed, to the start of that day; null when it is not a real date. */
-export function parseDay(text: string): number | null {
-  const match = /^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\s*$/.exec(text);
-  if (match === null) return null;
-  const [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const at = storeTime(year, month, day);
-  const clock = storeClock(at);
-  if (clock.year !== year || clock.month !== month || clock.day !== day) return null;
-  return year < 2020 || year > 2099 ? null : at;
-}
-
-/** The nota's date the draft says, or null while a typed one is not a date. */
+/** The nota's date the draft says, or null while none is picked. */
 export function billedOnOf(draft: BillDraft, now: number): number | null {
   switch (draft.billedDay) {
     case 'today':
@@ -112,7 +100,7 @@ export function billedOnOf(draft: BillDraft, now: number): number | null {
     case 'yesterday':
       return addDays(startOfDay(now), -1);
     case 'other':
-      return parseDay(draft.billedText);
+      return draft.billedOther;
   }
 }
 
@@ -213,7 +201,7 @@ export function billDraftOf(bill: BillDetailRow, now: number): BillDraft {
     orderNumber: bill.orderNumber,
     supplierRef: bill.supplierRef ?? '',
     billedDay,
-    billedText: billedDay === 'other' ? paperDate(bill.billedOn) : '',
+    billedOther: billedDay === 'other' ? bill.billedOn : null,
     term,
     termDays: term === 'other' ? String(days) : '',
     charges: bill.charges === 0 ? '' : groupedRupiah(String(bill.charges)),

@@ -134,6 +134,17 @@ test('the counter takes a repair in and lands on the new ticket', async ({ page 
   await shoot(page, 'device-pattern');
   await tap(page, 'repair.intake.primary');
   await fill(page, 'repair.intake.condition.complaint', 'Mati total');
+  // What the store's past servisan of this phone with a like complaint turned out to be: a press
+  // picks that repair, another takes it back.
+  await expect(page.getByTestId('repair.intake.condition.hint.noPower')).toContainText(
+    '6 servisan · biasanya Rp 150.000',
+  );
+  await tap(page, 'repair.intake.condition.hint.noPower');
+  const hintBox = page.getByTestId('repair.intake.condition.hint.noPower.box');
+  await expect(hintBox).not.toBeEmpty();
+  await shoot(page, 'intake-hints');
+  await tap(page, 'repair.intake.condition.hint.noPower');
+  await expect(hintBox).toBeEmpty();
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
   // The primary action walks round the phone, one missing shot per tap.
@@ -310,6 +321,22 @@ test('the picked queue is still picked after opening a servisan and coming back'
   await page.getByLabel('Kembali').first().click();
   await expect(page.getByTestId('repair.board.row.t-4')).toBeVisible();
   await expect(page.getByTestId('repair.board.row.t-1')).toHaveCount(0);
+});
+
+test('a handover photo that shows new damage warns the counter before the phone leaves', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-11');
+  await tap(page, 'repair.ticket.action.handover');
+  await expect(page.getByTestId('repair.handover.photoWarning')).toHaveCount(0);
+  await tap(page, 'repair.handover.photo.press');
+  await expect(page.getByTestId('repair.handover.photoWarning')).toContainText(
+    'tampak menunjukkan kerusakan baru',
+  );
+  await page.getByTestId('repair.handover.photoWarning').scrollIntoViewIfNeeded();
+  await shoot(page, 'handover-photo-warning');
 });
 
 test('handover takes the rest of the bill, then the photo and the signature', async ({ page }) => {

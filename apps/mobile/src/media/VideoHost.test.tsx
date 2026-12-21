@@ -159,7 +159,7 @@ describe('recording the ownership video', () => {
 
     fire(mounted!.get('video-use'), 'onPress');
     await settle();
-    expect(result).toEqual({ videoRef: CLIP });
+    expect(result).toEqual({ videoRef: CLIP, durationMs: expect.any(Number) });
     expect(mounted!.query('video-screen')).toBeNull();
   });
 

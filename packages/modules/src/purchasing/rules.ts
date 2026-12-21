@@ -25,6 +25,7 @@ import {
   type OrderStatus,
 } from './constants.js';
 import { orderActions } from './order-form.js';
+import { ownershipRefusal } from '../inventory/ownership-machine.js';
 import { orderStage } from './queries.js';
 import type { PurchasingDatabase } from './schema.js';
 
@@ -77,14 +78,22 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'returnOtherSupplier',
     'notOnReturn',
     'moreThanOut',
+    'returnSettled',
     'creditNotAllowed',
     'creditMissing',
     'creditNotFound',
     'creditVoided',
     'creditRefunded',
     'settlementNotCredit',
+    // Sending a return and noting how it travels (returns/rules.ts, claims/operations.ts).
+    'returnSendNotAllowed',
+    'returnShippingPaid',
     // Paying a Gudang (gudang/rules.ts).
     'notAGudang',
+    // Titip jual (consignment/operations.ts).
+    'consignmentMismatch',
+    'consignedItem',
+    'notConsignedHere',
   ] as const,
   // A draft names a part archived since it was written. The order itself stays valid.
   ['partArchived'] as const,
@@ -143,6 +152,31 @@ export async function requireItems(
   }
 }
 
+/**
+ * Every part on the lines is the business's own to buy: a supplier's Titip jual is never ordered
+ * or billed, it is left at the store and paid as it sells (consignment/).
+ */
+export async function requireOwnGoods(
+  db: Db,
+  op: SignedOperation,
+  itemIds: readonly string[],
+): Promise<void> {
+  if (itemIds.length === 0) return;
+  const items = await (db as unknown as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryItems')
+    .select(['id', 'consignmentSupplierId'])
+    .where('tenantId', '=', op.tenantId)
+    .where('id', 'in', itemIds)
+    .execute();
+  for (const item of items) {
+    if (ownershipRefusal(item.consignmentSupplierId, { step: 'buy' }) === null) continue;
+    throw refuse('consignedItem', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: 'inventory_item', entityId: item.id },
+    });
+  }
+}
+
 /** The order, in the op's store. */
 export async function requireOrder(db: Db, op: SignedOperation, orderId: string) {
   const order = await db
@@ -180,11 +214,9 @@ interface OrderDetails {
 async function requireDetails(db: Db, op: SignedOperation): Promise<void> {
   const payload = payloadOf<OrderDetails>(op);
   await requireSupplier(db, op, payload.supplierId);
-  await requireItems(
-    db,
-    op,
-    payload.lines.map((line) => line.itemId),
-  );
+  const itemIds = payload.lines.map((line) => line.itemId);
+  await requireItems(db, op, itemIds);
+  await requireOwnGoods(db, op, itemIds);
 }
 
 export const supplierAddedRule: Rule = async (op, { db }) => {

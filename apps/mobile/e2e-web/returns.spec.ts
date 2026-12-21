@@ -19,6 +19,13 @@ const tap = (page: Page, testID: string) => page.getByTestId(testID).first().cli
 const returnWith = (page: Page, text: string | RegExp) =>
   page.locator('[data-testid^="purchasing.orders.return."]').filter({ hasText: text }).first();
 
+/** Opens a return: "Siap diklaim" sits above the list, so a row is first brought clear of the dock. */
+async function openReturn(page: Page, text: string | RegExp): Promise<void> {
+  const row = returnWith(page, text);
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await row.click();
+}
+
 async function openReturns(page: Page): Promise<void> {
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
@@ -33,7 +40,7 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
   await expect(returnWith(page, 'Selesai')).toBeVisible();
   await shoot(page, '01-list');
 
-  await returnWith(page, 'Di supplier').click();
+  await openReturn(page, 'Di supplier');
   await expect(page.getByTestId('purchasing.return.history')).toContainText('Diganti');
   await expect(page.getByTestId('purchasing.return.lines')).toContainText('masih di supplier');
   await shoot(page, '02-return');
@@ -80,7 +87,7 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
 
 test('a refused return says what came back', async ({ page }) => {
   await openReturns(page);
-  await returnWith(page, 'Selesai').click();
+  await openReturn(page, 'Selesai');
   await expect(page.getByTestId('purchasing.return.history')).toContainText('Ditolak');
   await expect(page.getByTestId('purchasing.return.settle')).toHaveCount(0);
   await shoot(page, '06-refused');

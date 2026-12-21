@@ -4,7 +4,8 @@ import { Keyboard, Text } from 'react-native';
 import { expect, test } from 'vitest';
 
 import { AppShell } from '../src/shell/AppShell.js';
-import { ShellTabsProvider } from '../src/shell/shell-tabs.js';
+import { Sheet } from '../src/components/Sheet.js';
+import { ShellTabsProvider, ShellToastProvider } from '../src/shell/shell-tabs.js';
 import { windowLayout } from './doubles/react-native.js';
 import { render } from './render.js';
 
@@ -89,4 +90,33 @@ test('a screen you can go back from gets the detail title unless it says otherwi
       </AppShell>,
     ).styleOf('ui.appShell.title')['fontSize'] as number;
   expect(titleSize(() => undefined)).toBeLessThan(titleSize(undefined));
+});
+
+// Regression: a note about a step taken in a sheet (an owner's cause change in Perlu dicek, with
+// Batalkan) sat in the dock under the sheet, where nobody could read or press it.
+test('an open sheet shows the toast above its own action; the dock shows it otherwise', () => {
+  const shell = (open: boolean) => (
+    <ShellToastProvider toast={<Text testID="note">n</Text>}>
+      <AppShell
+        title="t"
+        syncChip={null}
+        avatar={null}
+        overlay={
+          open ? (
+            <Sheet title="s" closeLabel="x" onClose={() => undefined} testID="sheet">
+              <Text>b</Text>
+            </Sheet>
+          ) : null
+        }
+      >
+        <Text>b</Text>
+      </AppShell>
+    </ShellToastProvider>
+  );
+  const r = render(shell(true));
+  expect(r.all('note')).toHaveLength(1);
+  expect(isInside(r.get('note') as never, 'sheet.toast')).toBe(true);
+  r.rerender(shell(false));
+  expect(r.all('note')).toHaveLength(1);
+  expect(isInside(r.get('note') as never, 'ui.appShell.toast')).toBe(true);
 });

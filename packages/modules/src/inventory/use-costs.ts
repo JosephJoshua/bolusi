@@ -5,7 +5,16 @@ import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import { CHUNK, chunks } from '../shared/chunks.js';
 import type { MovementKind, StockPlace } from './constants.js';
-import { byStockOrder, costOnUse, foldCost, type CostFold, type CostMovement } from './cost.js';
+import { consignmentTermsOf } from './consignment.js';
+import {
+  byTime,
+  costOnUse,
+  foldCost,
+  OWN_ITEM,
+  type ConsignmentTerm,
+  type CostFold,
+  type CostMovement,
+} from './cost.js';
 import type { InventoryDatabase } from './schema.js';
 
 export interface CostScope {
@@ -19,19 +28,29 @@ export interface CostedMovement extends CostMovement {
   readonly useId: string | null;
 }
 
+export interface CostedItem {
+  rows: CostedMovement[];
+  fold: CostFold;
+  /** The item's Titip jual terms the fold ran with: a refold of `rows` passes them again. */
+  terms: readonly ConsignmentTerm[];
+}
+
 /** Past this many parts asked, the store's movements are read in one pass and the rest skipped. */
 const WHOLE_STORE_PAST = 4 * CHUNK;
 
 /**
- * Each part's movements in this store with the prices typed for its receipts, and their fold;
+ * Each part's movements in this store with the prices typed for its receipts, and their fold: at
+ * the moving average for the business's own goods, at the payout for Titip jual (cost.ts).
  * `'all'` reads every part the store ever moved, in one pass (a report over the whole store).
  */
 export async function costedItems(
   db: ReadonlyProjectionDb<InventoryDatabase>,
   scope: CostScope,
   itemIds: readonly string[] | 'all',
-): Promise<Map<string, { rows: CostedMovement[]; fold: CostFold }>> {
+): Promise<Map<string, CostedItem>> {
   const byItem = new Map<string, CostedMovement[]>();
+  /** Whose goods the server judged each movement to be; none for one it has not judged. */
+  const owners = new Map<string, string | null>();
   const wanted = itemIds === 'all' ? null : new Set(itemIds);
   // Most of a store's parts (a report over months) read in one pass, as for all of them.
   const slices = wanted === null || wanted.size > WHOLE_STORE_PAST ? [null] : chunks([...wanted]);
@@ -58,6 +77,13 @@ export async function costedItems(
       .where('m.tenantId', '=', scope.tenantId)
       .where('m.storeId', '=', scope.storeId);
     if (ids !== null) movements = movements.where('m.itemId', 'in', ids);
+    let owned = db
+      .selectFrom('inventoryMovementOwners')
+      .select(['movementId', 'supplierId'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId);
+    if (ids !== null) owned = owned.where('itemId', 'in', ids);
+    for (const row of await owned.execute()) owners.set(row.movementId, row.supplierId);
     for (const row of await movements.execute()) {
       if (wanted !== null && !wanted.has(row.itemId)) continue;
       const list = byItem.get(row.itemId) ?? [];
@@ -74,15 +100,19 @@ export async function costedItems(
         label: row.useLabel,
         useKind: row.useKind,
         useId: row.useId,
+        ...(owners.has(row.id) ? { consignedBy: owners.get(row.id) ?? null } : {}),
       });
       byItem.set(row.itemId, list);
     }
   }
-  const out = new Map<string, { rows: CostedMovement[]; fold: CostFold }>();
-  for (const itemId of wanted ?? byItem.keys()) {
-    // In stock order once, so the fold and every later read of a moment need not sort again.
-    const rows = (byItem.get(itemId) ?? []).sort(byStockOrder);
-    out.set(itemId, { rows, fold: foldCost(rows) });
+  const items = wanted === null ? [...byItem.keys()] : [...wanted];
+  const termsOf = await consignmentTermsOf(db, scope.tenantId, items);
+  const out = new Map<string, CostedItem>();
+  for (const itemId of items) {
+    // In time order once, so the fold and every later read of a moment need not sort again.
+    const rows = (byItem.get(itemId) ?? []).sort(byTime);
+    const terms = termsOf.get(itemId) ?? OWN_ITEM;
+    out.set(itemId, { rows, fold: foldCost(rows, terms), terms });
   }
   return out;
 }

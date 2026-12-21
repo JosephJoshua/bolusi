@@ -1,5 +1,5 @@
 // Permintaan barang on the phone and the PC (requests.ts): how a request reads, what the person
-// looking may do with it, the ask form filled from Hampir habis, and the send that answers one. The
+// looking may do with it, the ask form filled from Perlu dipesan, and the send that answers one. The
 // screens only draw them.
 import { formatDayInText, joinFactsWhole } from '@bolusi/i18n';
 import { useEffect, useState } from 'react';
@@ -10,9 +10,12 @@ import {
   type ActionRunner,
   type QueryState,
 } from '../../screen-kit/index.js';
-import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES, minimumUsedSince } from '../constants.js';
+import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES } from '../constants.js';
 import { ti } from '../i18n.js';
 import type { ItemRow } from '../queries.js';
+import { roundToPack } from '../reorder.js';
+import type { PartSource } from '../reorder-plan.js';
+import { reordersOf } from '../reorder-view.js';
 import { overStockHint } from '../take-part.js';
 import { useInventoryQuery, useInventoryRuntime, type InventoryRuntime } from '../runtime.js';
 import { storeName, unaskedLine, type SendDraft, type SendLine, type StoreChoice } from './form.js';
@@ -357,9 +360,9 @@ export function useAskStock(onDone: (requestId: string) => void): {
 }
 
 /**
- * "Isi dari Hampir habis": every part below this store's minimum joins the draft at what brings it
- * back to the minimum, counting what is already on its way. Parts already on the draft keep their
- * number; a toast says how many it added.
+ * "Isi dari Perlu dipesan": every part to order that this store gets from the store asked (or from
+ * nowhere yet) joins the draft at what Perlu dipesan says, counting what is already on its way.
+ * Parts already on the draft keep their number; a toast says how many it added.
  */
 export function useFillFromLow(): {
   readonly busy: boolean;
@@ -397,39 +400,53 @@ export async function requestedParts(
   );
 }
 
-/** Beside a part on Hampir habis: "2 sudah diminta". */
+/** Beside a part on Perlu dipesan: "2 sudah diminta". */
 export function requestedFact(qty: number): string {
   return ti('inventory.list.requested', { count: qty });
 }
 
+/** A part to get in, and where it is restocked from (null: nowhere yet). */
+export interface LowStockLine extends SendLine {
+  readonly source: PartSource | null;
+  /** Already on its way, asked for, or on a draft. */
+  readonly coming: number;
+}
+
 /**
- * What this store should get in, but the parts in `skip`: first the parts its servisan wait for
- * (enough for each waiting servisan and the minimum after them), then every part below its
- * minimum, each less what is already on its way from another store and what this store asked for
- * and still waits on. Shared by "Minta barang" and Belanja's "Pesan dari Hampir habis".
+ * What this store should get in, but the parts in `skip` and those `from` leaves out: first the
+ * parts its servisan wait for (enough for each waiting servisan, and up to what lasts until the next
+ * order after them), then every part Perlu dipesan lists, at what it says to order. Each counts what
+ * is already on its way, asked for, or on a draft. Shared by "Minta barang" and Belanja.
  */
 export async function lowStockLines(
   runtime: Pick<InventoryRuntime, 'query' | 'now'>,
   skip: ReadonlySet<string> = new Set(),
   room: number = MAX_TRANSFER_LINES,
-): Promise<readonly SendLine[]> {
-  const usedSince = minimumUsedSince(runtime.now?.() ?? Date.now());
-  const minimumOf = async (itemId: string) =>
-    (await runtime.query('itemMinimum', { itemId, usedSince })).rows[0];
-  const lines: SendLine[] = [];
+  from: (source: PartSource | null) => boolean = () => true,
+): Promise<readonly LowStockLine[]> {
+  const now = runtime.now?.() ?? Date.now();
+  const lines: LowStockLine[] = [];
   const taken = new Set(skip);
-  const requested = await requestedParts(runtime);
-  const waited = (await runtime.query('waitedItems', {})).rows;
+  const waited = (await runtime.query('waitedItems', {})).rows.filter(
+    (item) => !taken.has(item.id),
+  );
+  const waitedReorders = await reordersOf(
+    runtime,
+    waited.map((item) => item.id),
+    now,
+  );
   for (const item of waited) {
-    if (lines.length >= room || taken.has(item.id)) continue;
+    const row = waitedReorders.get(item.id);
+    if (lines.length >= room || row === undefined || !from(row.source)) continue;
     taken.add(item.id);
-    const minimum = (await minimumOf(item.id))?.minimum ?? 0;
-    const short =
+    const short = roundToPack(
       item.tickets.length +
-      minimum -
-      Math.max(0, item.onHand) -
-      item.onTheWay -
-      (requested.get(item.id) ?? 0);
+        (row.set === 0 ? 0 : row.upTo) -
+        Math.max(0, item.onHand) -
+        row.coming -
+        row.drafted,
+      row.packSize,
+    );
     if (short > 0) {
       lines.push({
         itemId: item.id,
@@ -437,29 +454,49 @@ export async function lowStockLines(
         onHand: item.onHand,
         qty: short,
         waiting: item.tickets.map((ticket) => ticket.ticketNumber),
+        source: row.source,
+        coming: row.coming + row.drafted,
       });
     }
   }
-  const low = (
-    await runtime.query('listItems', { filter: 'low', usedSince, limit: 200 })
-  ).rows.filter((item: ItemRow) => !taken.has(item.id));
-  for (const item of low.slice(0, Math.max(0, room - lines.length))) {
-    const minimum = await minimumOf(item.id);
-    if (minimum === undefined) continue;
-    const short =
-      minimum.minimum - Math.max(0, item.onHand) - minimum.onTheWay - (requested.get(item.id) ?? 0);
-    if (short > 0)
-      lines.push({ itemId: item.id, name: item.name, onHand: item.onHand, qty: short });
+  const low = (await runtime.query('listItems', { filter: 'low', now, limit: 200 })).rows.filter(
+    (item: ItemRow) => !taken.has(item.id),
+  );
+  const lowReorders = await reordersOf(
+    runtime,
+    low.map((item) => item.id),
+    now,
+  );
+  for (const item of low) {
+    if (lines.length >= room) break;
+    const row = lowReorders.get(item.id);
+    if (row === undefined || row.qty <= 0 || !from(row.source)) continue;
+    lines.push({
+      itemId: item.id,
+      name: item.name,
+      onHand: item.onHand,
+      qty: row.qty,
+      source: row.source,
+      coming: row.coming + row.drafted,
+    });
   }
   return lines;
 }
 
-function lowLines(runtime: InventoryRuntime, draft: SendDraft): Promise<readonly SendLine[]> {
-  return lowStockLines(
+async function lowLines(runtime: InventoryRuntime, draft: SendDraft): Promise<readonly SendLine[]> {
+  const lines = await lowStockLines(
     runtime,
     new Set(draft.lines.map((line) => line.itemId)),
     MAX_TRANSFER_LINES - draft.lines.length,
+    (source) => source === null || (source.kind === 'store' && source.id === draft.toStoreId),
   );
+  return lines.map((line) => ({
+    itemId: line.itemId,
+    name: line.name,
+    onHand: line.onHand,
+    qty: line.qty,
+    ...(line.waiting === undefined ? {} : { waiting: line.waiting }),
+  }));
 }
 
 /** Declining a request asked of this store, with why. */

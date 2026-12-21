@@ -65,6 +65,8 @@ import {
   creditWho,
 } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { ReturnShippingBlock } from './claims.js';
+import { returnAllows, returnStage } from '../returns/machine.js';
 import { STAGE_ICON } from './stage.js';
 
 /** The credit choice that lowers no bill: held as the supplier's credit. */
@@ -118,7 +120,7 @@ export function returnColumns(): ColumnDef<ReturnRow, unknown>[] {
     },
     {
       id: 'stage',
-      accessorFn: (row) => row.open > 0,
+      accessorFn: (row) => returnStage(row) === 'out',
       header: tp('purchasing.desk.col.stage'),
       meta: { track: 'minmax(150px, auto)' },
       enableSorting: false,
@@ -219,7 +221,7 @@ export function ReturnPane({
                       tone={returnChip(row).tone}
                     />
                   </span>
-                  {settles && row.open > 0 ? (
+                  {settles && returnAllows(returnStage(row), 'settle') ? (
                     <Button
                       label={tp('purchasing.return.settleAction')}
                       variant="primary"
@@ -245,6 +247,12 @@ export function ReturnPane({
                   <p className="text-body text-text">
                     {tp('purchasing.return.reasonLine', { reason: row.reason })}
                   </p>
+                  <ReturnShippingBlock
+                    row={row}
+                    nonce={reloadNonce}
+                    onSay={say}
+                    onChanged={() => setReloadNonce((n) => n + 1)}
+                  />
                   <Section title={tp('purchasing.return.lines')} testId={`${testId}.lines`}>
                     <ul className="flex flex-col">
                       {row.lines.map((line) => (
@@ -458,6 +466,7 @@ export function ReturnDialog({ onClose, onDone, initial }: ReturnDialogProps): R
           {tp('purchasing.return.form.parts')}
         </p>
         <PartSearch
+          owner="own"
           label={tp('purchasing.return.form.addPart')}
           picked={new Set(draft.lines.map((line) => line.itemId))}
           onPick={(item) => setDraft(addReturnLine(draft, item))}

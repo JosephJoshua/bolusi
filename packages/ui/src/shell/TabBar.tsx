@@ -13,6 +13,7 @@ import { useState, type ReactNode } from 'react';
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
+import { CountBadge } from '../components/CountBadge.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
 import { ViewportProvider, useViewport } from '../viewport.js';
@@ -22,6 +23,10 @@ export interface TabBarTab<K extends string> {
   /** Already-localized. */
   readonly label: string;
   readonly icon: IconName;
+  /** What waits in this place (unread messages): a count on its icon; none at 0. */
+  readonly count?: number | undefined;
+  /** The count in words, read aloud after the label ("3 pesan belum dibaca"). */
+  readonly countLabel?: string | undefined;
 }
 
 export interface TabBarProps<K extends string> {
@@ -164,6 +169,8 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   pressed: { backgroundColor: color.surfaceAlt },
+  // Over the icon's top right corner, out of the flow, so a count moves no tab.
+  count: { position: 'absolute', top: -space.sm, left: space.md },
   label: { ...type.caption, color: color.textMuted, textAlign: 'center' },
   labelSelected: { color: color.primary, fontWeight: '700' },
 });
@@ -232,7 +239,9 @@ export function TabBar<K extends string>({
               key={tab.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: chosen }}
-              accessibilityLabel={tab.label}
+              accessibilityLabel={
+                tab.countLabel === undefined ? tab.label : `${tab.label}, ${tab.countLabel}`
+              }
               onPress={() => onSelect(tab.key)}
               style={({ pressed }) => [
                 styles.tab,
@@ -242,7 +251,14 @@ export function TabBar<K extends string>({
               ]}
               testID={`${testID}.${tab.key}`}
             >
-              <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
+              <View>
+                <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
+                {tab.count === undefined || tab.count <= 0 ? null : (
+                  <View style={styles.count}>
+                    <CountBadge count={tab.count} unseen testID={`${testID}.${tab.key}.count`} />
+                  </View>
+                )}
+              </View>
               <Text
                 style={[styles.label, chosen && styles.labelSelected]}
                 maxFontSizeMultiplier={maxScale}
