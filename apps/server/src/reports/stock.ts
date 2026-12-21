@@ -6,7 +6,7 @@ import type { ReportTable } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION, slowItems, type SlowItem } from '@bolusi/modules/inventory';
 
-import { heldParts, storeProfits, type HeldPart } from '../ai/profit.js';
+import { heldPartsAt, storeProfits, type HeldPart } from '../ai/profit.js';
 import { REPORT_TOP_ITEMS } from './sales.js';
 import { DAY_MS, byStore, tableOf, type ReportScope } from './tables.js';
 
@@ -65,8 +65,10 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
   if (readIds.length === 0) return [];
   const costIds = readIds.filter((id) => costSet.has(id));
   const at = (period: { beforeMs: number }) => Math.min(period.beforeMs, scope.nowMs);
-  const heldNow = await heldParts(db, readIds, at(scope.now));
-  const heldBefore = await heldParts(db, readIds, at(scope.before));
+  const [heldNow, heldBefore] = (await heldPartsAt(db, readIds, [
+    at(scope.now),
+    at(scope.before),
+  ])) as [HeldPart[], HeldPart[]];
   const storesNow = heldBy(heldNow, (part) => part.storeId);
   const storesBefore = heldBy(heldBefore, (part) => part.storeId);
   const cell = (
@@ -85,9 +87,11 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
   // Every store with its buy prices read, as one business: the total counts parts one sent another
   // at the sender's cost, as Neraca and Laba rugi do, while each row keeps its store's own cost.
   const whole = scope.storeIds.length > 1 && costIds.length === scope.storeIds.length;
-  const wholeValue = async (period: typeof scope.now) =>
-    heldBy(await heldParts(db, costIds, at(period), { combined: true }), () => '').get('')?.value ??
-    0;
+  const wholeValues = whole
+    ? (await heldPartsAt(db, costIds, [at(scope.now), at(scope.before)], { combined: true })).map(
+        (held) => heldBy(held, () => '').get('')?.value ?? 0,
+      )
+    : [];
   const wholeLoss = async (period: typeof scope.now) => {
     let loss = 0;
     for (const profit of (await storeProfits(db, costIds, period, { combined: true })).values()) {
@@ -112,9 +116,7 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
           column: { id: 'stockValue', unit: 'rupiah', compares: true },
           now: cell(storesNow, (held) => held.value, costIds),
           before: cell(storesBefore, (held) => held.value, costIds),
-          ...(whole
-            ? { total: await wholeValue(scope.now), totalBefore: await wholeValue(scope.before) }
-            : {}),
+          ...(whole ? { total: wholeValues[0]!, totalBefore: wholeValues[1]! } : {}),
         },
         {
           column: { id: 'rusakPieces', unit: 'count', compares: true },
