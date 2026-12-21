@@ -199,7 +199,7 @@ function Option({
   const box = useRef<{ x: number; width: number } | null>(null);
   useEffect(() => {
     if (selected && reveal !== null && box.current !== null)
-      reveal(box.current.x, box.current.width);
+      reveal(box.current.x, box.current.width, true);
   }, [selected, reveal]);
   const onLayout =
     reveal === null

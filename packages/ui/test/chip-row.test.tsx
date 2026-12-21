@@ -99,9 +99,50 @@ describe('SegmentedControl in a scrolling row', () => {
     // The content was still narrower than the jump, so the row stopped short of the pill.
     fire(r.get('views'), 'onContentSizeChange', 800, 36);
     expect(scrollXCalls).toEqual([{ x: to }, { x: to }]);
+    // The row reporting where its own jump stopped is not the person moving it.
+    fire(r.get('views'), 'onScroll', scrolled(to));
+    fire(r.get('views'), 'onContentSizeChange', 820, 36);
+    expect(scrollXCalls).toEqual([{ x: to }, { x: to }]);
     // Once it is in sight, a later growth moves nothing.
     fire(r.get('views'), 'onContentSizeChange', 840, 36);
     expect(scrollXCalls).toEqual([{ x: to }, { x: to }]);
+  });
+
+  // Regression: the phone's Belanja filters at large font. The row was scrolled to Retur (a wheel,
+  // a trackpad, or a browser bringing it into view) when the row's content grew by a pixel, and
+  // the row jumped back to Berjalan under the finger, so the tap on Retur landed on nothing.
+  test('a row moved by the person stays where they left it when its content grows', () => {
+    scrollXCalls.length = 0;
+    const r = render(views('active'));
+    fire(r.get('views'), 'onLayout', layout(360));
+    fire(r.get('views.active'), 'onLayout', {
+      nativeEvent: { layout: { x: 16, y: 0, width: 80, height: 36 } },
+    });
+    fire(r.get('views'), 'onContentSizeChange', 800, 36);
+    scrollXCalls.length = 0;
+    fire(r.get('views'), 'onScroll', scrolled(440));
+    fire(r.get('views'), 'onContentSizeChange', 801, 36);
+    fire(r.get('views.active'), 'onLayout', {
+      nativeEvent: { layout: { x: 16, y: 0, width: 81, height: 36 } },
+    });
+    expect(scrollXCalls).toEqual([]);
+  });
+
+  test('a view picked after the row was moved is still brought into sight', () => {
+    scrollXCalls.length = 0;
+    const r = render(views('active'));
+    fire(r.get('views'), 'onLayout', layout(360));
+    fire(r.get('views.active'), 'onLayout', {
+      nativeEvent: { layout: { x: 16, y: 0, width: 80, height: 36 } },
+    });
+    fire(r.get('views.approvals'), 'onLayout', {
+      nativeEvent: { layout: { x: 520, y: 0, width: 160, height: 36 } },
+    });
+    fire(r.get('views'), 'onContentSizeChange', 800, 36);
+    fire(r.get('views'), 'onScroll', scrolled(100));
+    scrollXCalls.length = 0;
+    r.rerender(views('approvals'));
+    expect(scrollXCalls).toEqual([{ x: 520 + 160 + space['3xl'] - 360 }]);
   });
 
   test('a picked view already in sight stays put', () => {
