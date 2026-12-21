@@ -3250,6 +3250,14 @@ export function demoRepairRuntime(
             reason: 'Penjualan dibatalkan',
           });
         },
+        exchange: ({ from, to, taken, moved }) => {
+          const document = (sale: { saleId: string; saleNumber: string }) => ({
+            kind: SALES_DOCUMENT_KIND,
+            id: sale.saleId,
+            label: sale.saleNumber,
+          });
+          ledger.recordExchange({ from: document(from), to: document(to), taken, moved });
+        },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
         depositLeft: (customerId) => ledger.depositLeft(customerId),
         openedDeposits: () => ledger.openedDeposits(),

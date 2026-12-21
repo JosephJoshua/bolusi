@@ -42,6 +42,11 @@ export const MONEY_OP = {
   chargeRecorded: 'money.charge_recorded',
   /** An owner lowers what a customer owes: a write-off or a refund beyond what was overpaid. */
   chargeReduced: 'money.charge_reduced',
+  /**
+   * What pieces swapped for other goods ("Tukar barang") took off the sale they came from. A
+   * seller's own to record, since no money leaves: its value only moves to the new sale.
+   */
+  chargeExchanged: 'money.charge_exchanged',
   paymentReceived: 'money.payment_received',
   /** An owner cancels a payment recorded by mistake. */
   paymentVoided: 'money.payment_voided',
@@ -282,6 +287,12 @@ export const SYSTEM_ACCOUNT = {
    * document and the sale's on `receivable`; nothing posts to an account of this name.
    */
   customerDeposits: 'customer_deposits',
+  /**
+   * "Tukar barang": the value of pieces brought back, moved from the sale they came from (a refund
+   * through this) to the sale of the goods taken instead (a payment through this). Both stand in
+   * one command, so the account comes back to nothing and no drawer or bank is touched.
+   */
+  exchangedSale: 'exchanged_sale',
   /** What owners took off customers' bills after they were charged (contra revenue). */
   revenueAdjustment: 'revenue_adjustment',
   cashOverShort: 'cash_over_short',
@@ -456,6 +467,12 @@ export const HANDOVER_REFUND_REASON = 'handover_refund';
  * settled and leaves Cocokkan mutasi; a kasbon cancelled later opens it again.
  */
 export const DEPOSIT_SETTLING_KINDS = ['kasbon_granted', 'deposit_loss_recorded'] as const;
+
+/** Ways a payment or refund goes that move no money in or out of the store. */
+export const NO_MONEY_ACCOUNTS: readonly string[] = [
+  SYSTEM_ACCOUNT.customerDeposits,
+  SYSTEM_ACCOUNT.exchangedSale,
+];
 
 /** What an entry is, on its row: the op type without the module prefix. */
 export const ENTRY_KINDS = [

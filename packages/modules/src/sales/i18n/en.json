@@ -22,7 +22,8 @@
     "quoteCancelled": "Quotation cancelled",
     "quoteOrdered": "Order from the link",
     "quoteAgreed": "Quotation agreed by the customer",
-    "orderLinkSet": "Order link changed"
+    "orderLinkSet": "Order link changed",
+    "saleExchanged": "Goods exchanged"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",

@@ -1,0 +1,294 @@
+// "Tukar barang" through the real runtime (product-scope.md, "POS: selling goods"): pieces brought
+// back and other goods sold for them in one step. What the pieces were worth pays the new sale, no
+// money leaves the store, and whatever they were worth beyond it is a refund like any other.
+import { sql } from 'kysely';
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { DomainError, refusalKeyOf } from '@bolusi/core';
+import type { SignedOperation } from '@bolusi/schemas';
+
+import { priceCategoriesBasisOf, type PriceCategoryRow } from '../src/sales/index.js';
+import type { SaleRow } from '../src/sales/queries.js';
+import { saleExchangeWhole } from '../src/sales/rules.js';
+import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+const SWAP = 'exchanged_sale';
+const DAY = 24 * 60 * 60 * 1000;
+
+let h: RepairHarness;
+afterEach(async () => {
+  // The books balance, and an exchange's value never stays between its two sales.
+  const { rows } = await sql<{ net: number; astray: number }>`
+    SELECT SUM(debit) - SUM(credit) AS net,
+      COALESCE(SUM(CASE WHEN account = ${SWAP} THEN debit - credit ELSE 0 END), 0) AS astray
+    FROM money_lines
+  `.execute(h.db);
+  await h.close();
+  expect(Number(rows[0]!.net)).toBe(0);
+  expect(Number(rows[0]!.astray)).toBe(0);
+});
+
+async function expectRefused(p: Promise<unknown>, refusal: string): Promise<void> {
+  const err = await p.then(
+    () => new Error(`expected ${refusal}, but the call resolved`),
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(DomainError);
+  expect(refusalKeyOf(err)).toBe(refusal);
+}
+
+interface Shop {
+  readonly softcase: string;
+  readonly charger: string;
+  readonly cable: string;
+}
+
+/** A softcase (Rp 35.000), a charger (Rp 120.000) and a cable (Rp 20.000), five of each. */
+async function shop(): Promise<Shop> {
+  const basis = priceCategoriesBasisOf(
+    (await h.salesQuery('priceCategories', {}, h.ownerId)).rows as unknown as PriceCategoryRow[],
+  );
+  await h.sales(
+    'setPriceCategories',
+    { basis, umum: { name: 'Umum', bonLimit: 1_000_000 }, others: [] },
+    h.ownerId,
+  );
+  const add = async (name: string, price: number) => {
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name, code: null, fits: [] },
+      h.storeOwnerId,
+    )) as { itemId: string };
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 5 }] }, h.storeOwnerId);
+    await h.sales('setPrices', { itemId, prices: [{ categoryId: h.tenantId, price }] }, h.ownerId);
+    return itemId;
+  };
+  return {
+    softcase: await add('Softcase iPhone 13', 35_000),
+    charger: await add('Charger Samsung 25W', 120_000),
+    cable: await add('Kabel USB-C', 20_000),
+  };
+}
+
+interface Sold {
+  readonly saleId: string;
+  readonly saleNumber: string;
+  readonly total: number;
+}
+
+const cash = (amount: number) => ({ account: 'cash', amount });
+
+const sell = async (input: Record<string, unknown>): Promise<Sold> =>
+  (await h.sales('recordSale', { customerId: null, ...input }, h.cashierId)) as Sold;
+
+const back = (saleId: string, itemId: string, extra: Record<string, unknown> = {}) => ({
+  saleId,
+  reason: 'Salah tipe HP',
+  lines: [{ itemId, qty: 1, damaged: false, ...extra }],
+});
+
+const swap = async (
+  from: Record<string, unknown>,
+  sale: Record<string, unknown>,
+  by = h.cashierId,
+) =>
+  (await h.sales(
+    'exchangeSale',
+    { back: from, sale: { customerId: null, ...sale } },
+    by,
+  )) as Sold & {
+    left: number;
+  };
+
+const saleRow = async (saleId: string): Promise<SaleRow> =>
+  (await h.salesQuery('sale', { saleId }, h.cashierId)).rows[0] as unknown as SaleRow;
+
+const money = async (saleId: string) =>
+  (await h.moneyQuery('documentMoney', { kind: 'sales.sale', id: saleId }, h.storeOwnerId))
+    .rows[0] as { balance: number; charged: number; reduced: number };
+
+const onHand = async (itemId: string): Promise<number> =>
+  (
+    (await h.queryInventory('getItem', { itemId }, h.cashierId)).rows[0] as unknown as {
+      onHand: number;
+    }
+  ).onHand;
+
+/** What the drawer should hold. */
+const drawer = async (): Promise<number> =>
+  Number(
+    (
+      await sql<{ net: number }>`
+        SELECT COALESCE(SUM(debit - credit), 0) AS net FROM money_lines WHERE account = 'cash'
+      `.execute(h.db)
+    ).rows[0]!.net,
+  );
+
+const ops = async (type: string): Promise<SignedOperation[]> =>
+  (await h.ownOps()).filter((op) => op.type === type);
+
+const withPayload = (op: SignedOperation, patch: Record<string, unknown>): SignedOperation =>
+  ({
+    ...op,
+    id: h.photo(1).mediaId,
+    payload: { ...(op.payload as object), ...patch },
+  }) as SignedOperation;
+
+describe('Tukar barang', () => {
+  test('a cashier swaps a piece for dearer goods: only the difference is paid', async () => {
+    h = await openRepairHarness(7401);
+    const s = await shop();
+    const old = await sell({ lines: [{ itemId: s.softcase, qty: 1 }], payments: [cash(35_000)] });
+    const sale = await swap(back(old.saleId, s.softcase), {
+      lines: [{ itemId: s.charger, qty: 1 }],
+      payments: [cash(85_000)],
+    });
+    expect(sale).toMatchObject({ total: 120_000, left: 0 });
+    expect(await onHand(s.softcase)).toBe(5);
+    expect(await onHand(s.charger)).toBe(4);
+    expect(await drawer()).toBe(120_000);
+    // Neither sale owes or is owed anything, and each names the other.
+    expect((await money(old.saleId)).balance).toBe(0);
+    expect((await money(sale.saleId)).balance).toBe(0);
+    expect(await saleRow(old.saleId)).toMatchObject({
+      returnedAmount: 35_000,
+      returns: [{ exchange: { saleId: sale.saleId, saleNumber: sale.saleNumber } }],
+      exchangedFrom: null,
+    });
+    expect((await saleRow(sale.saleId)).exchangedFrom).toEqual({
+      saleId: old.saleId,
+      saleNumber: old.saleNumber,
+    });
+    // The new sale is one like any other: cancelled, its pieces go back and its money waits.
+    const [exchanged] = await ops('sales.sale_exchanged');
+    await expect(saleExchangeWhole(exchanged!, h.db)).resolves.toBeUndefined();
+    await h.sales('cancelSale', { saleId: sale.saleId, reason: 'Batal' }, h.storeOwnerId);
+    expect((await money(sale.saleId)).balance).toBe(-120_000);
+  });
+
+  test('goods of the same worth need no payment, and a damaged piece goes to Rusak', async () => {
+    h = await openRepairHarness(7402);
+    const s = await shop();
+    const old = await sell({ lines: [{ itemId: s.softcase, qty: 2 }], payments: [cash(70_000)] });
+    await swap(back(old.saleId, s.softcase, { damaged: true, cause: 'supplier' }), {
+      lines: [{ itemId: s.softcase, qty: 1 }],
+      payments: [],
+    });
+    expect(await onHand(s.softcase)).toBe(2);
+    expect(await drawer()).toBe(70_000);
+    const [moved] = await ops('inventory.item_exchanged');
+    expect(moved!.payload).toMatchObject({ damaged: true, cause: 'supplier' });
+  });
+
+  test('what is still owed on bon comes down first; only what was paid pays the new goods', async () => {
+    h = await openRepairHarness(7403);
+    const s = await shop();
+    const { customerId } = (await h.sales(
+      'addSaleCustomer',
+      { name: 'Yohana', phone: '081234567890' },
+      h.cashierId,
+    )) as { customerId: string };
+    const old = await sell({
+      customerId,
+      lines: [{ itemId: s.charger, qty: 1 }],
+      payments: [cash(50_000)],
+      bon: 70_000,
+    });
+    const sale = await swap(back(old.saleId, s.charger), {
+      customerId,
+      lines: [{ itemId: s.charger, qty: 1 }],
+      payments: [cash(70_000)],
+    });
+    expect((await money(old.saleId)).balance).toBe(0);
+    expect((await money(sale.saleId)).balance).toBe(0);
+    expect(await drawer()).toBe(120_000);
+  });
+
+  test('cheaper goods leave the rest for whoever may refund, never for the counter', async () => {
+    h = await openRepairHarness(7404);
+    const s = await shop();
+    const old = await sell({ lines: [{ itemId: s.softcase, qty: 1 }], payments: [cash(35_000)] });
+    const sale = await swap(back(old.saleId, s.softcase), {
+      lines: [{ itemId: s.cable, qty: 1 }],
+      payments: [],
+    });
+    expect(sale.left).toBe(15_000);
+    expect((await money(sale.saleId)).balance).toBe(0);
+    expect((await money(old.saleId)).balance).toBe(-15_000);
+    const refund = {
+      document: { kind: 'sales.sale', id: old.saleId, label: old.saleNumber },
+      account: 'cash',
+      amount: 15_000,
+      reason: 'Selisih tukar',
+      reference: null,
+    };
+    // Else a seller could take a piece back "to swap" and hand its price out of the drawer.
+    await expectRefused(h.money('refund', refund, h.cashierId), 'money.refusal.refundAboveCredit');
+    await h.money('refund', refund, h.storeOwnerId);
+    expect((await money(old.saleId)).balance).toBe(0);
+    expect(await drawer()).toBe(20_000);
+  });
+
+  test('only within the return days, only pieces still out, and only with goods that exist', async () => {
+    h = await openRepairHarness(7405);
+    const s = await shop();
+    const old = await sell({ lines: [{ itemId: s.softcase, qty: 1 }], payments: [cash(35_000)] });
+    const same = { lines: [{ itemId: s.softcase, qty: 1 }], payments: [] };
+    await expect(
+      swap({ ...back(old.saleId, s.softcase, { qty: 2 }) }, same),
+    ).rejects.toBeInstanceOf(DomainError);
+    // Paying less than the difference takes nothing back.
+    await expect(
+      swap(back(old.saleId, s.softcase), {
+        lines: [{ itemId: s.charger, qty: 1 }],
+        payments: [cash(10_000)],
+      }),
+    ).rejects.toBeInstanceOf(DomainError);
+    expect((await saleRow(old.saleId)).returns).toEqual([]);
+    h.advance(8 * DAY);
+    await expectRefused(swap(back(old.saleId, s.softcase), same), 'sales.refusal.pastReturnDays');
+    await swap(back(old.saleId, s.softcase), same, h.storeOwnerId);
+    // Once swapped, the piece cannot come back again.
+    await expect(swap(back(old.saleId, s.softcase), same, h.storeOwnerId)).rejects.toBeInstanceOf(
+      DomainError,
+    );
+  });
+
+  test('a forged exchange moves no value it did not bring back', async () => {
+    h = await openRepairHarness(7406);
+    const s = await shop();
+    const old = await sell({ lines: [{ itemId: s.softcase, qty: 1 }], payments: [cash(35_000)] });
+    const other = await sell({ lines: [{ itemId: s.charger, qty: 1 }], payments: [cash(120_000)] });
+    const sale = await swap(back(old.saleId, s.softcase), {
+      lines: [{ itemId: s.softcase, qty: 1 }],
+      payments: [],
+    });
+    const swapped = (entries: SignedOperation[]) =>
+      entries.find((op) => (op.payload as { account?: string }).account === SWAP)!;
+    const refund = swapped(await ops('money.refund_paid'));
+    const payment = swapped(await ops('money.payment_received'));
+    const [reduced] = await ops('money.charge_exchanged');
+    const refused = 'money.refusal.notExchanged';
+    const fresh = (op: SignedOperation, patch: Record<string, unknown>) =>
+      h.checkRule({ ...withPayload(op, patch), entityId: h.photo(9).mediaId } as SignedOperation);
+    const otherDocument = { kind: 'sales.sale', id: other.saleId, label: other.saleNumber };
+    // Again, from or for a sale nothing was swapped on, or out of a drawer.
+    await expectRefused(fresh(refund, {}), refused);
+    await expectRefused(fresh(refund, { document: otherDocument }), refused);
+    await expectRefused(fresh(refund, { account: 'cash' }), refused);
+    await expectRefused(fresh(payment, {}), refused);
+    await expectRefused(fresh(payment, { document: otherDocument }), refused);
+    await expectRefused(fresh(reduced!, {}), refused);
+    await expectRefused(fresh(reduced!, { document: otherDocument }), refused);
+    // Its payment is undone only with its sale.
+    await expectRefused(
+      h.money('voidPayment', { entryId: payment.entityId, reason: 'Salah' }, h.storeOwnerId),
+      'money.refusal.paidByExchange',
+    );
+    // And the unit falls when any of its value went astray.
+    const [exchanged] = await ops('sales.sale_exchanged');
+    await h.db.deleteFrom('moneyEntries').where('id', '=', payment.entityId).execute();
+    await expectRefused(saleExchangeWhole(exchanged!, h.db), 'sales.refusal.notPaid');
+    expect(sale.total).toBe(35_000);
+  });
+});

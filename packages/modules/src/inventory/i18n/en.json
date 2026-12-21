@@ -48,7 +48,8 @@
     "itemConsigned": "Titip jual set",
     "consignmentPriced": "Payout set",
     "stockTakenBack": "Titip jual goods taken back",
-    "stockOwned": "Goods owner recorded"
+    "stockOwned": "Goods owner recorded",
+    "itemExchanged": "Goods back in an exchange"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",

@@ -30,6 +30,7 @@ import {
   MONEY_ENTRY_ENTITY,
   MONEY_OWNER_ENTRY_ENTITY,
   MONEY_PERMISSION,
+  NO_MONEY_ACCOUNTS,
   SYSTEM_ACCOUNT,
   drawerAccountId,
   hasCategory,
@@ -128,6 +129,9 @@ export const MONEY_REFUSALS = defineRefusals(
     'aboveDeposit',
     'depositSpent',
     'depositOpenedTwice',
+    // Goods swapped ("Tukar barang").
+    'notExchanged',
+    'paidByExchange',
     // A store's monthly costs ("Biaya rutin", recurring.ts).
     'recurringNotFound',
     'recurringEntryMismatch',
@@ -1241,6 +1245,8 @@ export interface PaymentVoidFacts {
   readonly paidInThrough: number;
   /** What is left of the deposit when the payment put money into one; null otherwise. */
   readonly depositLeft: number | null;
+  /** Paid with the value of goods brought back ("Tukar barang"). */
+  readonly byExchange: boolean;
 }
 
 /**
@@ -1252,7 +1258,10 @@ export interface PaymentVoidFacts {
 export function paymentVoidLock(
   amount: number,
   facts: PaymentVoidFacts,
-): 'paymentRefunded' | 'depositSpent' | null {
+): 'paymentRefunded' | 'depositSpent' | 'paidByExchange' | null {
+  // The goods it stands for came back to the other sale: only the new sale's own cancel or return
+  // undoes it.
+  if (facts.byExchange) return 'paidByExchange';
   if (
     facts.refunded > facts.paidIn - amount ||
     facts.refundedThrough > facts.paidInThrough - amount
@@ -1261,6 +1270,33 @@ export function paymentVoidLock(
   }
   if (facts.depositLeft !== null && facts.depositLeft < amount) return 'depositSpent';
   return null;
+}
+
+function notExchanged(most: number) {
+  return refuse('notExchanged', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'amount', issue: `at most ${Math.max(0, most)}` },
+  });
+}
+
+/**
+ * What an exchange's records of one kind come to: taken off the sale its pieces came from
+ * (`charge_reduced`), or moved from it to the new sale (`refund_paid`).
+ */
+export async function exchangeEntries(
+  db: Db,
+  storeId: string,
+  kind: 'charge_reduced' | 'refund_paid',
+  newSaleId: string,
+): Promise<number> {
+  const row = await db
+    .selectFrom('moneyEntries')
+    .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
+    .where('storeId', '=', storeId)
+    .where('kind', '=', kind)
+    .where('relatedEntryId', '=', newSaleId)
+    .executeTakeFirst();
+  return Number(row?.total ?? 0);
 }
 
 async function requireNoLaterSettledCount(
@@ -1425,6 +1461,88 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   };
 
   /**
+   * What an exchange takes off the sale its pieces came from: exactly what the exchange says they
+   * were worth, once. No money leaves, so no refund limit is weighed.
+   */
+  const chargeExchangedRule: Rule = async (op, { db }) => {
+    const { document, amount, exchangeTo } = payloadOf<{
+      document: MoneyDocument;
+      amount: number;
+      exchangeTo: string;
+    }>(op);
+    await requireFreshEntry(db, op);
+    const { source, lookup } = await requireDocument(db, op, document);
+    const from = await source.exchangedFrom?.(db as unknown as Kysely<never>, {
+      ...lookup,
+      documentId: exchangeTo,
+    });
+    const taken = await exchangeEntries(db, storeOf(op), 'charge_reduced', exchangeTo);
+    if (from?.documentId !== document.id || taken > 0 || amount !== from.amount) {
+      throw notExchanged(from?.documentId === document.id ? from.amount - taken : 0);
+    }
+  };
+
+  /** What a sale's exchanges took off it that has not gone to the new goods. */
+  async function exchangeWaiting(
+    db: Db,
+    op: SignedOperation,
+    document: MoneyDocument,
+    { source, lookup }: { source: MoneyDocumentSource; lookup: DocumentLookup },
+  ): Promise<number> {
+    const off = (await source.exchangedOff?.(db as unknown as Kysely<never>, lookup)) ?? 0;
+    if (off === 0) return 0;
+    const moved = await givenBackAndPaidIn(db, storeOf(op), document, SYSTEM_ACCOUNT.exchangedSale);
+    return Math.max(0, off - moved.refunded);
+  }
+
+  /**
+   * An exchange's value leaving the sale its pieces came from: to the sale that exchange names, up
+   * to what the exchange took off and the customer had paid of it (a bon owed is lowered first).
+   */
+  async function requireExchangeRefund(
+    db: Db,
+    op: SignedOperation,
+    document: MoneyDocument,
+    found: { source: MoneyDocumentSource; lookup: DocumentLookup },
+    refund: { readonly amount: number; readonly exchangeTo: string | undefined },
+  ): Promise<void> {
+    const from =
+      refund.exchangeTo === undefined
+        ? null
+        : await found.source.exchangedFrom?.(db as unknown as Kysely<never>, {
+            ...found.lookup,
+            documentId: refund.exchangeTo,
+          });
+    const most =
+      from?.documentId !== document.id
+        ? 0
+        : Math.min(
+            from.amount,
+            await exchangeWaiting(db, op, document, found),
+            -(await documentBalance(db, storeOf(op), document)),
+          );
+    if (refund.amount > most) throw notExchanged(most);
+  }
+
+  /**
+   * A payment with goods brought back: only for the sale their exchange names, and never more than
+   * the value that left the sale they came from for it.
+   */
+  async function requireExchangePayment(
+    db: Db,
+    op: SignedOperation,
+    document: MoneyDocument,
+    found: { source: MoneyDocumentSource; lookup: DocumentLookup },
+    amount: number,
+  ): Promise<void> {
+    const store = storeOf(op);
+    const from = await found.source.exchangedFrom?.(db as unknown as Kysely<never>, found.lookup);
+    const moved = from == null ? 0 : await exchangeEntries(db, store, 'refund_paid', document.id);
+    const paid = await givenBackAndPaidIn(db, store, document, SYSTEM_ACCOUNT.exchangedSale);
+    if (paid.paidIn + amount > moved) throw notExchanged(moved - paid.paidIn);
+  }
+
+  /**
    * What a customer had left in their deposit as the sending phone knew it: what is left now, plus
    * what other phones took out of it (spent or gave back) that this one had not pulled yet. On the
    * device itself (no sync time) only what is left counts.
@@ -1529,8 +1647,11 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'depositOf', issue: 'only a deposit payment names one' },
       });
     }
-    const kind =
-      account === SYSTEM_ACCOUNT.customerDeposits ? null : await requireAccount(db, op, account);
+    if (account === SYSTEM_ACCOUNT.exchangedSale) {
+      if (replaces !== undefined || tendered !== null) throw notExchanged(0);
+      await requireExchangePayment(db, op, document, { source, lookup }, amount);
+    }
+    const kind = NO_MONEY_ACCOUNTS.includes(account) ? null : await requireAccount(db, op, account);
     const drawer = kind !== null && isDrawerKind(kind);
     if (drawer) await requireDrawerUse(ctx, op, account);
     if (
@@ -1622,6 +1743,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
           entry.documentKind === DEPOSIT_DOCUMENT_KIND
             ? await depositLeft(db, storeOf(op), entry.documentId)
             : null,
+        byExchange: entry.account === SYSTEM_ACCOUNT.exchangedSale,
       });
       if (lock !== null) {
         throw refuse(lock, {
@@ -1760,10 +1882,11 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
    */
   const refundPaidRule: Rule = async (op, ctx) => {
     const { db, holdsPermission } = ctx;
-    const { document, account, amount } = payloadOf<{
+    const { document, account, amount, exchangeTo } = payloadOf<{
       document: MoneyDocument;
       account: string;
       amount: number;
+      exchangeTo?: string;
     }>(op);
     await requireFreshEntry(db, op);
     const { source, lookup } = await requireDocument(db, op, document);
@@ -1777,6 +1900,12 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         code: 'VALIDATION_FAILED',
         details: { field: 'account', issue: 'no deposit paid this document' },
       });
+    }
+    const waiting = await exchangeWaiting(db, op, document, { source, lookup });
+    // Its value moving on to the goods taken instead: whoever sells does it, no money leaves.
+    if (account === SYSTEM_ACCOUNT.exchangedSale || exchangeTo !== undefined) {
+      if (account !== SYSTEM_ACCOUNT.exchangedSale) throw notExchanged(0);
+      return requireExchangeRefund(db, op, document, { source, lookup }, { amount, exchangeTo });
     }
     // An account the customer paid this document through gives it back, even one since
     // deactivated or no longer shared with this store; any other is one this store may use.
@@ -1816,6 +1945,17 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
           details: {
             permissionId: MONEY_PERMISSION.refund,
             issue: 'a payment on this document waits for an owner to check it',
+          },
+        });
+      }
+      // Pieces came back to be swapped, and the new goods did not take all their value: handing
+      // money out for them instead is a refund, decided as one.
+      if (waiting > 0) {
+        return refuse('refundAboveCredit', {
+          code: 'PERMISSION_DENIED',
+          details: {
+            permissionId: MONEY_PERMISSION.refund,
+            issue: 'goods brought back to be swapped',
           },
         });
       }
@@ -2362,6 +2502,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     depositKasbonRecordedRule,
     chargeRecordedRule,
     chargeReducedRule,
+    chargeExchangedRule,
     paymentReceivedRule,
     paymentVoidedRule,
     paymentCheckedRule,

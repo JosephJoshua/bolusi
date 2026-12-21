@@ -213,6 +213,8 @@ export interface SalesReturnsTable {
   reason: string;
   returnedBy: string;
   returnedAt: number;
+  /** "Tukar barang": the sale of the goods taken instead, which their value paid; else null. */
+  exchangeSaleId: string | null;
 }
 
 /** One item of a return: how many came back and whether they went to Rusak. */

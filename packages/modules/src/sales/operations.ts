@@ -82,6 +82,8 @@ import {
   saleCancelWhole,
   saleSoldWhole,
   saleReturnWhole,
+  saleExchangedRule,
+  saleExchangeWhole,
   customerBonLimitSetRule,
   customerCategorySetRule,
   openingBonRecordedRule,
@@ -377,6 +379,10 @@ export const saleReturnedPayload = z
   .strict();
 export type SaleReturnedPayload = z.infer<typeof saleReturnedPayload>;
 
+/** As a return, naming the sale of the goods taken instead, which its unit shares. */
+export const saleExchangedPayload = saleReturnedPayload.extend({ exchangeTo: zUuidV7 }).strict();
+export type SaleExchangedPayload = z.infer<typeof saleExchangedPayload>;
+
 /** "Pembulatan tunai": the step a store rounds a cash sale to from now on. Id = the store id. */
 export const cashRoundingSetPayload = z
   .object({
@@ -462,6 +468,12 @@ export const serviceTakenBackPayload = z
 
 const saleOfReturn: OperationUnit['key'] = (op) => {
   const id = (op.payload as { readonly saleId?: unknown }).saleId;
+  return typeof id === 'string' ? id : null;
+};
+
+/** The new sale an exchange is for, whose unit holds both sides of it. */
+const newSaleOfExchange: OperationUnit['key'] = (op) => {
+  const id = (op.payload as { readonly exchangeTo?: unknown }).exchangeTo;
   return typeof id === 'string' ? id : null;
 };
 
@@ -626,6 +638,21 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     rule: saleReturnedRule,
     // Goods back means money back: an owner, or a Manajer within their refund limit.
     permission: MONEY_PERMISSION.refund,
+    read: P.read,
+    entityType: SALES_RETURN_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.saleExchanged]: {
+    schemaVersion: 1,
+    // One unit with the sale of the goods taken instead: pieces back, their value moved, the new
+    // goods sold and paid, or none of it (core op-units.ts).
+    unit: { key: newSaleOfExchange, role: 'close', whole: saleExchangeWhole },
+    payload: saleExchangedPayload,
+    reversal: 'Not reversible: the goods came back. The new sale is cancelled or returned itself.',
+    apply: saleReturnedApplier,
+    rule: saleExchangedRule,
+    // No money goes back, so whoever sells does it.
+    permission: P.sell,
     read: P.read,
     entityType: SALES_RETURN_ENTITY,
     places: SALE_PLACES,

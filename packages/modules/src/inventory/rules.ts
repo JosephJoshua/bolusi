@@ -1404,7 +1404,7 @@ export function movesIntoRusak(op: Pick<SignedOperation, 'type' | 'payload'>): b
   if (op.type === INVENTORY_OP.movedToRusak) return true;
   // A sold piece that came back faulty (a return, a warranty swap) lands in Rusak too.
   if (op.type === INVENTORY_OP.itemWarrantySwapped) return true;
-  if (op.type === INVENTORY_OP.itemSaleReversed) {
+  if (op.type === INVENTORY_OP.itemSaleReversed || op.type === INVENTORY_OP.itemExchanged) {
     return (op.payload as { readonly damaged?: boolean }).damaged === true;
   }
   return op.type === INVENTORY_OP.itemPutBack && (op.payload as RusakProof).rusak === true;

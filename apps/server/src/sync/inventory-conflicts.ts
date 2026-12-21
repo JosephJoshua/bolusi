@@ -34,6 +34,7 @@ export const INVENTORY_INTO_RUSAK: InvariantCheck = {
     INVENTORY_OP.movedToRusak,
     INVENTORY_OP.itemPutBack,
     INVENTORY_OP.itemSaleReversed,
+    INVENTORY_OP.itemExchanged,
     INVENTORY_OP.itemWarrantySwapped,
   ],
   conflictKey: INVENTORY_CONFLICT_KEY.intoRusak,

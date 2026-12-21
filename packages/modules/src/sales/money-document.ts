@@ -60,6 +60,29 @@ export const salesMoneyDocument: MoneyDocumentSource = {
     return (await saleQuery(db, lookup)) !== undefined;
   },
 
+  async exchangedOff(db, lookup) {
+    const row = await (db as unknown as Kysely<SalesDatabase>)
+      .selectFrom('salesReturns')
+      .select((eb) => eb.fn.coalesce(eb.fn.sum<number | string>('amount'), eb.lit(0)).as('off'))
+      .where('saleId', '=', lookup.documentId)
+      .where('tenantId', '=', lookup.tenantId)
+      .where('storeId', '=', lookup.storeId)
+      .where('exchangeSaleId', 'is not', null)
+      .executeTakeFirst();
+    return Number(row?.off ?? 0);
+  },
+
+  async exchangedFrom(db, lookup) {
+    const row = await (db as unknown as Kysely<SalesDatabase>)
+      .selectFrom('salesReturns')
+      .select(['saleId', 'amount'])
+      .where('exchangeSaleId', '=', lookup.documentId)
+      .where('tenantId', '=', lookup.tenantId)
+      .where('storeId', '=', lookup.storeId)
+      .executeTakeFirst();
+    return row === undefined ? null : { documentId: row.saleId, amount: Number(row.amount) };
+  },
+
   // A rung-up sale to a named customer, still standing, may be paid from their deposit; a cart
   // before it is rung up names nobody yet.
   async customer(db, lookup) {

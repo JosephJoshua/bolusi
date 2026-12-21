@@ -36,7 +36,8 @@
     "bookRecorded": "Catatan pembukuan dicatat",
     "bookVoided": "Catatan pembukuan dibatalkan",
     "recurringCostSaved": "Biaya rutin diatur",
-    "recurringCostSettled": "Biaya rutin dicatat"
+    "recurringCostSettled": "Biaya rutin dicatat",
+    "chargeExchanged": "Tagihan dikurangi (tukar barang)"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -107,7 +108,9 @@
     "recurringEntryMismatch": "Biaya toko untuk tagihan ini tidak cocok.",
     "recurringSkipOwners": "Hanya pemilik yang dapat melewati bulan ini.",
     "recurringSettled": "Bulan ini sudah dicatat atau dilewati.",
-    "recurringNotDue": "Bulan ini belum jatuh tempo, atau biayanya sudah dihentikan."
+    "recurringNotDue": "Bulan ini belum jatuh tempo, atau biayanya sudah dihentikan.",
+    "notExchanged": "Nilai tukar tidak sesuai dengan barang yang dikembalikan.",
+    "paidByExchange": "Pembayaran dari tukar barang tidak dapat dibatalkan sendiri. Batalkan penjualannya."
   },
   "method": {
     "cash": "Tunai",
@@ -118,7 +121,8 @@
     "writtenOff": "Dihapus pemilik",
     "customerDeposits": "Titipan",
     "otherAccount": "Akun lain",
-    "customerDepositsLeft": "Titipan ({amount})"
+    "customerDepositsLeft": "Titipan ({amount})",
+    "exchangedSale": "Tukar barang"
   },
   "pay": {
     "depositLeft": "Saldo titipan {amount}",

@@ -24,6 +24,7 @@ import {
   type PaketRow,
   type PriceCategoryRow,
   type DaySaleRow,
+  type SaleRef,
   type SaleRow,
 } from './queries.js';
 import { quoteStatus, quoteStepRefusal } from './machine.js';
@@ -69,6 +70,18 @@ export interface DemoSalesDeps {
    * give back.
    */
   readonly cancel?: ((sale: { id: string; saleNumber: string; total: number }) => void) | undefined;
+  /**
+   * "Tukar barang": `taken` off the sale the pieces came from, and `moved` of what was paid of it
+   * paying the new sale.
+   */
+  readonly exchange?:
+    | ((exchange: {
+        readonly from: SaleRef;
+        readonly to: SaleRef;
+        readonly taken: number;
+        readonly moved: number;
+      }) => void)
+    | undefined;
   /** An item's name, as a sale line and a customer's purchases on Pelanggan keep it. */
   readonly itemName?: ((itemId: string) => string) | undefined;
   /** Who is signed in, as the sale names its seller. */
@@ -414,6 +427,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         returns: [],
         returnedAmount: 0,
         claims: [],
+        exchangedFrom: null,
       });
       deps.openBon?.(bon);
     });
@@ -556,7 +570,74 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     }),
   });
 
-  return {
+  /** Pieces off a recorded sale, for a return or an exchange; null when it takes none. */
+  const takeBack = (
+    input: Input,
+    exchange: SaleRef | null,
+  ): { sale: SaleRow; amount: number; returnId: string } | null => {
+    const sale = recorded.get(String(input['saleId']));
+    const lines = input['lines'] as readonly { itemId: string; qty: number; damaged: boolean }[];
+    if (
+      sale === undefined ||
+      !saleAllows(
+        saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
+        'return',
+      )
+    ) {
+      return null;
+    }
+    const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
+    const amount = returnAmount(sale, before, lines, roundingStep, sale.returnedAmount);
+    const returnId = `return-${sale.id}-${String(sale.returns.length + 1)}`;
+    recorded.set(sale.id, {
+      ...sale,
+      lines: sale.lines.map((line) => ({
+        ...line,
+        returned: line.returned + (lines.find((one) => one.itemId === line.itemId)?.qty ?? 0),
+      })),
+      returns: [
+        ...sale.returns,
+        {
+          id: returnId,
+          at: (deps.now ?? Date.now)(),
+          byName: deps.sellerName?.() ?? null,
+          askedByName: null,
+          reason: String(input['reason']),
+          amount,
+          exchange,
+          lines: lines.map((line) => ({
+            ...line,
+            name: sale.lines.find((one) => one.itemId === line.itemId)?.name ?? '',
+          })),
+        },
+      ],
+      returnedAmount: sale.returnedAmount + amount,
+    });
+    return { sale, amount, returnId };
+  };
+
+  /**
+   * "Tukar barang": the new goods sold, then the old pieces back, their worth paying what the new
+   * sale's own payments and bon left.
+   */
+  const exchange = async (back: Input, sale: Input): Promise<unknown> => {
+    const sold = (await port.run('recordSale', sale)) as {
+      saleId: string;
+      saleNumber: string;
+      total: number;
+    };
+    const ref = { saleId: sold.saleId, saleNumber: sold.saleNumber };
+    const taken = takeBack(back, ref);
+    if (taken === null) throw new DomainError('VALIDATION_FAILED');
+    const from = { saleId: taken.sale.id, saleNumber: taken.sale.saleNumber };
+    recorded.set(sold.saleId, { ...recorded.get(sold.saleId)!, exchangedFrom: from });
+    const moved = Math.max(0, (deps.owedOn?.(sold.saleId) ?? 0) - Number(sale['bon'] ?? 0));
+    deps.exchange?.({ from, to: ref, taken: taken.amount, moved });
+    deps.notify();
+    return { ...sold, left: Math.max(0, -(deps.owedOn?.(from.saleId) ?? 0)) };
+  };
+
+  const port: ReturnType<typeof demoSalesPort> = {
     customerOf: (documentId) =>
       recorded.get(documentId)?.customerId ??
       openingBons.find((bon) => bon.id === documentId)?.customerId ??
@@ -1260,50 +1341,17 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         return Promise.resolve({ claimId });
       }
       if (name === 'returnSale') {
-        const sale = recorded.get(String(input['saleId']));
-        const lines = input['lines'] as readonly {
-          itemId: string;
-          qty: number;
-          damaged: boolean;
-        }[];
-        if (
-          sale === undefined ||
-          !saleAllows(
-            saleStage({ settled: sale.settled, cancelled: sale.cancelled !== null }),
-            'return',
-          )
-        ) {
-          return Promise.reject(new DomainError('VALIDATION_FAILED'));
-        }
-        const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
-        const amount = returnAmount(sale, before, lines, roundingStep, sale.returnedAmount);
-        const returnId = `return-${sale.id}-${String(sale.returns.length + 1)}`;
-        deps.cancel?.({ id: sale.id, saleNumber: sale.saleNumber, total: amount });
-        recorded.set(sale.id, {
-          ...sale,
-          lines: sale.lines.map((line) => ({
-            ...line,
-            returned: line.returned + (lines.find((one) => one.itemId === line.itemId)?.qty ?? 0),
-          })),
-          returns: [
-            ...sale.returns,
-            {
-              id: returnId,
-              at: (deps.now ?? Date.now)(),
-              byName: deps.sellerName?.() ?? null,
-              askedByName: null,
-              reason: String(input['reason']),
-              amount,
-              lines: lines.map((line) => ({
-                ...line,
-                name: sale.lines.find((one) => one.itemId === line.itemId)?.name ?? '',
-              })),
-            },
-          ],
-          returnedAmount: sale.returnedAmount + amount,
-        });
+        const back = takeBack(input, null);
+        if (back === null) return Promise.reject(new DomainError('VALIDATION_FAILED'));
+        deps.cancel?.({ id: back.sale.id, saleNumber: back.sale.saleNumber, total: back.amount });
         deps.notify();
-        return Promise.resolve({ returnId, amount });
+        return Promise.resolve({ returnId: back.returnId, amount: back.amount });
+      }
+      if (name === 'exchangeSale') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        return exchange(input['back'] as Input, input['sale'] as Input);
       }
       if (name === 'recordSale') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
@@ -1364,6 +1412,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           returns: [],
           returnedAmount: 0,
           claims: [],
+          exchangedFrom: null,
         });
         deps.sell?.(sale);
         const fromQuote =
@@ -1440,4 +1489,5 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       return Promise.resolve({ categoryIds: ids });
     },
   };
+  return port;
 }

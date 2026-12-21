@@ -213,6 +213,11 @@ export const INVENTORY_OP = {
   /** Pieces of a cancelled sale back into stock, one item per op; the sale says how many. */
   itemSaleReversed: 'inventory.item_sale_reversed',
   /**
+   * Pieces swapped for other goods ("Tukar barang") back into stock or Rusak, one item per op: as
+   * `itemSaleReversed`, but a seller's own to record.
+   */
+  itemExchanged: 'inventory.item_exchanged',
+  /**
    * A warranty swap (sales' "Klaim garansi"), one item per op: the same number of pieces out of
    * stock to the customer and their faulty ones into Rusak, which is one move from stock to Rusak.
    */

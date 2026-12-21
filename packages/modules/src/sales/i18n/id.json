@@ -22,7 +22,8 @@
     "quoteCancelled": "Penawaran dibatalkan",
     "quoteOrdered": "Pesanan dari link",
     "quoteAgreed": "Penawaran disetujui pelanggan",
-    "orderLinkSet": "Link pesanan diubah"
+    "orderLinkSet": "Link pesanan diubah",
+    "saleExchanged": "Barang ditukar"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",

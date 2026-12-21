@@ -75,6 +75,19 @@ export interface MoneyDocumentSource {
    */
   reducible?(db: Kysely<never>, lookup: DocumentLookup): Promise<boolean>;
   /**
+   * "Tukar barang", on the document goods were brought back from: what its exchanges take off it.
+   * Absent for a kind whose goods are never swapped.
+   */
+  exchangedOff?(db: Kysely<never>, lookup: DocumentLookup): Promise<number>;
+  /**
+   * "Tukar barang", on the document of the goods taken instead: the one the pieces came back from
+   * and what they were worth there; null when it is no exchange.
+   */
+  exchangedFrom?(
+    db: Kysely<never>,
+    lookup: DocumentLookup,
+  ): Promise<{ readonly documentId: string; readonly amount: number } | null>;
+  /**
    * Every document of this kind that is the same as this one, itself included: one customer saved
    * twice by two devices offline (the same number). Absent for a kind that cannot be.
    */

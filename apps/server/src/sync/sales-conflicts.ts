@@ -12,7 +12,7 @@ import type { InvariantCheck } from './conflict-detection.js';
 
 export const SALES_RETURN_ARRIVED_LATE: InvariantCheck = {
   name: 'sales:return_arrived_late',
-  appliesTo: [SALES_OP.saleReturned],
+  appliesTo: [SALES_OP.saleReturned, SALES_OP.saleExchanged],
   conflictKey: SALES_CONFLICT_KEY.returnArrivedLate,
   severity: 'significant',
   // The tenant's database holds sales' tables, which the module's check reads by their own types.

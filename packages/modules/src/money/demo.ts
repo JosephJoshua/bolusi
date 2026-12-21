@@ -118,6 +118,13 @@ export interface DemoMoneyLedger {
     readonly amount: number;
     readonly at?: number | undefined;
   }): void;
+  /** "Tukar barang": an exchange's value off one sale and into another, as the core records it. */
+  recordExchange(exchange: {
+    readonly from: MoneyDocument;
+    readonly to: MoneyDocument;
+    readonly taken: number;
+    readonly moved: number;
+  }): void;
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
   /** The QRIS account's ref, where a QR payment lands. */
@@ -666,6 +673,18 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         documentLabel: doc.label,
         ...(at === undefined ? {} : { createdAt: at }),
       });
+    },
+    recordExchange: ({ from, to, taken, moved }) => {
+      const on = (doc: MoneyDocument) => ({
+        documentKind: doc.kind,
+        documentId: doc.id,
+        documentLabel: doc.label,
+      });
+      add({ kind: 'charge_reduced', amount: taken, ...on(from) });
+      if (moved === 0) return;
+      const account = SYSTEM_ACCOUNT.exchangedSale;
+      add({ kind: 'refund_paid', account, amount: moved, ...on(from) });
+      add({ kind: 'payment_received', account, amount: moved, ...on(to) });
     },
     query: (name, input) => {
       switch (name) {
