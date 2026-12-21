@@ -23,10 +23,15 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-function port(fetchImpl: typeof fetch, token: string | null = 'bdt_secret') {
+function port(
+  fetchImpl: typeof fetch,
+  token: string | null = 'bdt_secret',
+  pinProof: () => Promise<string | null> = () => Promise.resolve(null),
+) {
   return createFetchPinVerifierUpload({
     baseUrl: 'https://api.example.com',
     deviceToken: () => Promise.resolve(token),
+    pinProof,
     fetchImpl,
   });
 }
@@ -105,13 +110,17 @@ describe('the pin-verifier wire (api/02-auth §5.4)', () => {
     // A permanent permission denial can never succeed on retry; the queue drops a RETURNED result, so
     // this must return (applied:false), not throw. Throwing would re-queue the same doomed POST forever.
     const doFetch = vi.fn(async () => jsonResponse(403, { error: { code: 'PERMISSION_DENIED' } }));
-    const result = await port(doFetch as unknown as typeof fetch).upload(
-      'user-b',
-      'ref-9',
-      VERIFIER,
-      'owner-a',
-    );
+    const result = await port(doFetch as unknown as typeof fetch, undefined, () =>
+      Promise.resolve('bps_1'),
+    ).upload('user-b', 'ref-9', VERIFIER, 'owner-a');
     expect(result).toStrictEqual({ userId: 'user-b', applied: false });
+  });
+
+  test('a 403 while nothing proves who made the change keeps it for their next sign-in here', async () => {
+    const doFetch = vi.fn(async () => jsonResponse(403, { error: { code: 'PERMISSION_DENIED' } }));
+    await expect(
+      port(doFetch as unknown as typeof fetch).upload('user-b', 'ref-9', VERIFIER, 'owner-a'),
+    ).rejects.toThrow(/sign in/);
   });
 
   test('a 404 (target not in the server directory) is TERMINAL — returned, not thrown (186b-2)', async () => {

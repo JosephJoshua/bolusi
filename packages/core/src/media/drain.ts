@@ -103,6 +103,19 @@ type Disposition =
   // record, and its bytes must not reach the server.
   | { readonly kind: 'released' };
 
+/** No answer from the server: offline, a timeout, a proxy's error page. */
+const NETWORK_ERROR_CODE = 'NETWORK';
+
+/**
+ * Failures of the connection or this device's request budget, not of the item: every other item
+ * would fail the same way now, so the pass ends and the next trigger carries on from there. Trying
+ * them all spent each one's attempts (and a request each) through an outage or a full minute's cap.
+ */
+const PASS_ENDING_CODES: ReadonlySet<string> = new Set([
+  NETWORK_ERROR_CODE,
+  MEDIA_ERROR_CODES.RATE_LIMITED,
+]);
+
 export class MediaDrainLoop<DB> {
   private running = false;
   private rerun = false;
@@ -207,11 +220,12 @@ export class MediaDrainLoop<DB> {
       // Without this line the drain would spin on a rotted file forever.
       if (!isAutoRetryable(item.lastErrorCode)) continue;
       if (!(await stillQueued(db, item.id))) continue;
-      await this.drainItem(item);
+      if (!(await this.drainItem(item))) return;
     }
   }
 
-  private async drainItem(item: MediaQueueItem): Promise<void> {
+  /** Whether the pass goes on to the next item. */
+  private async drainItem(item: MediaQueueItem): Promise<boolean> {
     const disposition = await this.attemptUpload(item);
     switch (disposition.kind) {
       case 'uploaded':
@@ -230,6 +244,7 @@ export class MediaDrainLoop<DB> {
         break;
     }
     this.options.onItemSettled?.();
+    return !(disposition.kind === 'failed' && PASS_ENDING_CODES.has(disposition.code));
   }
 
   /**
@@ -416,7 +431,7 @@ export class MediaDrainLoop<DB> {
 
     // Network/pre-response failure (api/03 §8 has no row for it; 06 §5.3 backs the whole loop off).
     if (code === null) {
-      return { kind: 'failed', code: 'NETWORK', message: error.message };
+      return { kind: 'failed', code: NETWORK_ERROR_CODE, message: error.message };
     }
     if (DRAIN_HALTING_CODES.has(code)) {
       return { kind: 'halt', code, message: error.message };
