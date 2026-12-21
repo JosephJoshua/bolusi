@@ -12,12 +12,7 @@
 import { CamelCasePlugin, Kysely, sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  createClientDialect,
-  runClientMigrations,
-  type ClientDatabase,
-  type DbDriver,
-} from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
 import { mulberry32, noblePort, randomBytes as prngBytes } from '@bolusi/test-support';
 
 import {
@@ -45,7 +40,7 @@ import {
   V0_MODULES,
   role,
 } from '../authz/_fixtures.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 import { notesModule } from '../projection/notes-fixture.js';
 import {
   makeCommandSpy,
@@ -118,8 +113,7 @@ interface Harness {
 }
 
 const open = async (seed: number, faultyApplier = false): Promise<Harness> => {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

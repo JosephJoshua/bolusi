@@ -2,36 +2,14 @@
 import {
   moduleTranslator,
   registerModuleCatalog,
+  type CatalogKey,
   type ModuleCatalogs,
   type ModuleCatalogTree,
 } from '../../screen-kit/index.js';
+import type catalog from '../i18n/id.json';
 
-// Keep the key vocabulary in one place; catalog parity is checked against both locales.
-export const NOTES_KEYS = [
-  'notes.list.title',
-  'notes.detail.title',
-  'notes.detail.meta',
-  'notes.list.empty',
-  'notes.list.emptyArchived',
-  'notes.action.new',
-  'notes.action.archive',
-  'notes.action.attachPhoto',
-  'notes.editor.titleField',
-  'notes.editor.bodyField',
-  'notes.editor.titleRequired',
-  'notes.editor.editTitle',
-  'notes.confirm.archive',
-  'notes.badge.archived',
-  'notes.filter.showArchived',
-  'notes.filter.hideArchived',
-  'notes.opType.noteCreated',
-  'notes.opType.noteBodyEdited',
-  'notes.opType.noteArchived',
-  'notes.refusal.alreadyRecorded',
-  'notes.refusal.noteNotFound',
-] as const;
-
-export type NotesKey = (typeof NOTES_KEYS)[number];
+/** Every `notes.*` label, read from the shipped catalog. */
+export type NotesKey = CatalogKey<'notes', typeof catalog>;
 
 /** A shipped catalog locale tree, as the module JSON carries it. */
 export type NotesCatalogTree = ModuleCatalogTree;

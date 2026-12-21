@@ -5,8 +5,8 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { NO_SYNONYMS } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
-import enCatalog from '../sales/i18n/en.json' with { type: 'json' };
-import idCatalog from '../sales/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { everyRow, tableView, viewRows } from '../src/screen-kit/table-view.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
 import { describeSalesApproval } from '../src/sales/approval-copy.js';

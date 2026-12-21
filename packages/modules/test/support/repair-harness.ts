@@ -3,10 +3,10 @@
 // technicians, the owners (only they cancel) and a user with no grants. Built the same way as the notes harness.
 import { CamelCasePlugin, Kysely } from 'kysely';
 
-import { createClientDialect, runClientMigrations, type ClientDatabase } from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase } from '@bolusi/db-client';
 import type { MediaRef, SignedOperation, VideoRef } from '@bolusi/schemas';
 import { mulberry32, noblePort, randomBytes as prngBytes, opRowOf } from '@bolusi/test-support';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
 import {
   AUTH_PERMISSION,
@@ -238,8 +238,7 @@ export async function openRepairHarness(
     readonly askDecision?: DecisionPrompt;
   } = {},
 ): Promise<RepairHarness> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

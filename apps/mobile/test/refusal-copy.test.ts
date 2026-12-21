@@ -10,9 +10,9 @@ import { describe, expect, test } from 'vitest';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
-/** A module's catalog: its own (`packages/modules/<id>/i18n`) or a platform one in @bolusi/i18n. */
+/** A module's catalog: its own (`packages/modules/src/<id>/i18n`) or a platform one in @bolusi/i18n. */
 function catalog(moduleId: string, locale: 'id' | 'en'): Record<string, unknown> {
-  const own = join(ROOT, 'packages/modules', moduleId, 'i18n', `${locale}.json`);
+  const own = join(ROOT, 'packages/modules/src', moduleId, 'i18n', `${locale}.json`);
   const file = existsSync(own)
     ? own
     : join(ROOT, 'packages/i18n/catalogs', moduleId, `${locale}.json`);

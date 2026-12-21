@@ -8,8 +8,8 @@ import { initI18n } from '@bolusi/i18n';
 import { DomainError } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
-import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule } from '../src/index.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { INVENTORY_OP, parseMinimum } from '../src/inventory/constants.js';

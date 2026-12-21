@@ -4,8 +4,8 @@
 import { CamelCasePlugin, Kysely } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createClientDialect, runClientMigrations, type ClientDatabase } from '@bolusi/db-client';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { createClientDialect, type ClientDatabase } from '@bolusi/db-client';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
 import {
   applyBundle,
@@ -95,8 +95,7 @@ const ROLES: DeviceBundle['rolesSnapshot'] = [
 let close: (() => Promise<void>) | null = null;
 
 async function seeded(users: BundleUser[]): Promise<Kysely<ClientDatabase>> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

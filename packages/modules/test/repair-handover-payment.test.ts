@@ -6,12 +6,12 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { formatMoney, initI18n } from '@bolusi/i18n';
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 
-import enMoney from '../money/i18n/en.json' with { type: 'json' };
-import idMoney from '../money/i18n/id.json' with { type: 'json' };
+import enMoney from '../src/money/i18n/en.json' with { type: 'json' };
+import idMoney from '../src/money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import type { DocumentMoney } from '../src/money/queries.js';
 import { refundMethods } from '../src/money/refund.js';

@@ -17,10 +17,4 @@ export type { ApprovalRow } from './queries.js';
 export { APPROVAL_REFUSALS } from './rules.js';
 export type { ApprovalsDatabase, ApprovalRequestsTable } from './schema.js';
 export type { ApprovalsPort } from './runtime.js';
-export {
-  APPROVALS_KEYS,
-  approvalKindKey,
-  registerApprovalsCatalog,
-  ta,
-  type ApprovalsKey,
-} from './i18n.js';
+export { approvalKindKey, registerApprovalsCatalog, ta, type ApprovalsKey } from './i18n.js';

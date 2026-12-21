@@ -8,6 +8,7 @@ import {
   changeLooksWrong,
   changeToCheck,
   chosenMethod,
+  lastLineNumber,
   LARGEST_NOTE,
   methodMissing,
   newPaymentLine,
@@ -27,6 +28,12 @@ const QRIS: PaymentAccountRow = {
 };
 
 const OTHER = '01920000-0000-7000-8000-0000000000a2';
+
+test('a line added to kept lines never shares a key with one of them', () => {
+  // Three lines were added and the middle two removed before the handover was kept.
+  expect(lastLineNumber([newPaymentLine('line0', 0), newPaymentLine('line3', 0)])).toBe(3);
+  expect(lastLineNumber([])).toBe(0);
+});
 
 describe('paymentEntry', () => {
   test('pays through the method picked while the store offers it', () => {

@@ -125,11 +125,17 @@ function namedIn(
   )})`;
 }
 
+/**
+ * A servisan's phone in full: people say "iPhone" for a brand the counter wrote as "Apple", and
+ * "Samsung A15" for a model.
+ */
+const PHONE = sql`(t.device_brand || ' ' || t.device_model)`;
+
 /** Every filter given, as conditions on a servisan `t`. */
 function ticketFilter(filter: AiFilters): RawBuilder<boolean>[] {
   return [
-    filter.brand === undefined ? null : wordsIn(sql.ref('t.device_brand'), filter.brand),
-    filter.model === undefined ? null : wordsIn(sql.ref('t.device_model'), filter.model),
+    filter.brand === undefined ? null : wordsIn(PHONE, filter.brand),
+    filter.model === undefined ? null : wordsIn(PHONE, filter.model),
     filter.technician === undefined
       ? null
       : namedIn(sql.ref('t.technician_id'), 'users', filter.technician),
@@ -253,25 +259,30 @@ function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKi
     // the store and has not gone out, as Kas counts it (modules money/kas.ts `moneyIn`).
     if (kind !== 'cash_moved') query = query.where(NOT_THROUGH_DEPOSITS);
     if (kind === 'cash_moved') {
-      // A cost or other income through a bank, QRIS or EDC account is the owners' own business, as
-      // Kas keeps it: where the person may not record one, only the drawers' moves count.
-      const owners = await args.readable(MONEY_PERMISSION.recordAccountMoney);
-      const drawers = db
-        .selectFrom('moneyAccounts')
-        .select(sql<string>`${PAYMENT_ACCOUNT_REF_PREFIX} || id`.as('ref'))
-        .where('kind', '=', DRAWER_KIND);
-      query = query.where((eb) =>
-        eb.or([
-          ...(owners.length > 0 ? [eb('e.storeId', 'in', [...owners])] : []),
-          eb('e.drawer', 'is', null),
-          eb('e.drawer', '=', CASH_ACCOUNT),
-          eb('e.drawer', 'in', drawers),
-        ]),
-      );
+      query = query.where(await cashMovesReadable(db, args.readable));
     }
     const rows = await query.groupBy(sql`1`).execute();
     return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
   };
+}
+
+/**
+ * Which cash moves `e` the person may read: a cost or other income through a bank, QRIS or EDC
+ * account is the owners' own business, as Kas keeps it, so where the person may not record one,
+ * only the drawers' moves count.
+ */
+export async function cashMovesReadable(
+  db: TenantDb,
+  readable: MeasureArgs['readable'],
+): Promise<RawBuilder<boolean>> {
+  const owners = await readable(MONEY_PERMISSION.recordAccountMoney);
+  const own =
+    owners.length === 0
+      ? sql``
+      : sql`e.store_id IN (${sql.join(owners.map((id) => sql`${id}::uuid`))}) OR`;
+  return sql<boolean>`(${own} e.drawer IS NULL OR e.drawer = ${CASH_ACCOUNT}
+    OR e.drawer IN (SELECT ${PAYMENT_ACCOUNT_REF_PREFIX} || a.id FROM money_accounts a
+      WHERE a.kind = ${DRAWER_KIND}))`;
 }
 
 /** Parts taken for servisan (and any other use) less those put back, counted in pieces. */
@@ -1434,7 +1445,7 @@ export async function costCategories(
   return [...labels].flatMap(([id, name]) => (id === '' ? [] : [{ id, name }]));
 }
 
-async function categoryLabels(
+export async function categoryLabels(
   db: TenantDb,
   kind: CategoryKind,
 ): Promise<ReadonlyMap<string, string>> {

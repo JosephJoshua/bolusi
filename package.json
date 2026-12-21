@@ -48,7 +48,7 @@
     "eslint": "catalog:",
     "lint-staged": "catalog:",
     "prettier": "catalog:",
-    "typescript": "catalog:",
+    "typescript": "7.1.2",
     "vitest": "catalog:",
     "tsx": "catalog:"
   },

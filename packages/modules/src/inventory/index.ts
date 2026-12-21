@@ -40,7 +40,7 @@ export {
 } from './stock-profit.js';
 export { countLowersStock, INVENTORY_REFUSALS, movesIntoRusak } from './rules.js';
 export { settlesLost } from './transfers/flags.js';
-export { itemSearchSource } from './search.js';
+export { itemDocument, itemSearchSource } from './search.js';
 export {
   COST_RECEIPTS_SHOWN,
   MOVEMENTS_SHOWN,

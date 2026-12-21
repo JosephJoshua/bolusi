@@ -30,7 +30,6 @@ import {
 import {
   createClientDialect,
   createClientOpStore,
-  runClientMigrations,
   type ClientDatabase,
   type DbDriver,
 } from '@bolusi/db-client';
@@ -43,7 +42,7 @@ import {
   type Prng,
 } from '@bolusi/test-support';
 
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 import { buildGrantAllEvaluator } from './permissions.js';
 
 const CLOCK_BASE = 1_726_100_000_000;
@@ -112,8 +111,7 @@ export async function openPinFixture(
   seed: number,
   options: { readonly pin: string },
 ): Promise<PinFixture> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],
