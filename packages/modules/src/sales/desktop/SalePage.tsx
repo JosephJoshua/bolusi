@@ -289,7 +289,7 @@ export function SalePage({
                       <col />
                       <col className="w-[72px]" />
                       <col className="w-[128px]" />
-                      <col className="w-[104px]" />
+                      <col className="w-[112px]" />
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border text-small text-text-muted">

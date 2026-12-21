@@ -429,7 +429,6 @@ export const SALES_KEYS = [
   'sales.return.confirmBon',
   'sales.return.confirm',
   'sales.return.keep',
-  'sales.return.actionMoney',
   'sales.return.byAsked',
   'sales.return.byLineUnknown',
   'sales.return.line',
