@@ -19,7 +19,6 @@ export const zPhoneCatalogQuery = z.strictObject({
     .max(PHONE_CATALOG_PAGE_LIMIT)
     .default(PHONE_CATALOG_PAGE_LIMIT),
 });
-export type PhoneCatalogQuery = z.infer<typeof zPhoneCatalogQuery>;
 
 /**
  * The specs kept from a model's GSMArena page, as GSMArena words them (English, trimmed to the

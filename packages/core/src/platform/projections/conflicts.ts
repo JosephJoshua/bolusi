@@ -35,11 +35,6 @@ export interface ConflictDetectedPayload {
   readonly deviceSyncedAt?: number | null;
 }
 
-/** `platform.conflict_acknowledged` payload (01 §6): the owner's decision note, or null. */
-export interface ConflictAcknowledgedPayload {
-  readonly note: string | null;
-}
-
 /**
  * 04 §4.4 table manifest — columns in 10-db DDL order (the oracle digests them in this order).
  *

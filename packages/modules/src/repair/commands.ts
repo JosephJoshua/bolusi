@@ -186,7 +186,6 @@ async function findSameCustomer(
 export const registerCustomerInput = z
   .object({ name: zRequiredText(200), phone: zPhone.default(null) })
   .strict();
-export type RegisterCustomerInput = z.input<typeof registerCustomerInput>;
 
 export function registerCustomerHandler(
   input: z.output<typeof registerCustomerInput>,
@@ -209,7 +208,6 @@ export function registerCustomerHandler(
 export const correctCustomerDetailsInput = z
   .object({ customerId: z.string().min(1), name: zRequiredText(200), phone: zPhone })
   .strict();
-export type CorrectCustomerDetailsInput = z.input<typeof correctCustomerDetailsInput>;
 
 export async function correctCustomerDetailsHandler(
   input: z.output<typeof correctCustomerDetailsInput>,
@@ -499,7 +497,6 @@ export const setRepairTypesInput = z
     grades: zGradePicks.default({}),
   })
   .strict();
-export type SetRepairTypesInput = z.input<typeof setRepairTypesInput>;
 
 /**
  * Change what is being repaired, once the diagnosis shows it. Types already on the servisan keep
@@ -535,7 +532,6 @@ const ticketNoteInput = z
   .strict();
 
 export const claimTicketInput = ticketIdInput;
-export type TicketIdInput = z.input<typeof ticketIdInput>;
 
 /** Take the servisan from whoever holds it as this device knows it (nobody, or them by name). */
 function claimOp(
@@ -559,7 +555,6 @@ export async function claimTicketHandler(
 export const assignTechnicianInput = z
   .object({ ticketId: z.string().min(1), technicianId: z.uuid() })
   .strict();
-export type AssignTechnicianInput = z.input<typeof assignTechnicianInput>;
 
 export async function assignTechnicianHandler(
   input: z.output<typeof assignTechnicianInput>,
@@ -581,7 +576,6 @@ const zWorkPhotos = z.array(zMediaRef).max(WORK_PHOTOS_MAX);
 export const startWorkInput = z
   .object({ ticketId: z.string().min(1), beforePhotos: zWorkPhotos.default([]) })
   .strict();
-export type StartWorkInput = z.input<typeof startWorkInput>;
 
 /** The work-photo op for `photos`, or nothing when the command brought none. */
 function workPhotosOp(
@@ -623,8 +617,6 @@ export const markWaitingForPartsInput = ticketNoteInput
       .default(null),
   })
   .strict();
-export type TicketNoteInput = z.input<typeof ticketNoteInput>;
-export type MarkWaitingForPartsInput = z.input<typeof markWaitingForPartsInput>;
 
 export async function markWaitingForPartsHandler(
   input: z.output<typeof markWaitingForPartsInput>,
@@ -649,7 +641,6 @@ export const markRepairedInput = z
     afterPhotos: zWorkPhotos.min(1),
   })
   .strict();
-export type MarkRepairedInput = z.input<typeof markRepairedInput>;
 
 /**
  * Mark the repair done, with at least one `after` photo each time (owner decision). Whoever finishes
@@ -726,7 +717,6 @@ export const cancelTicketInput = z
     fee: zFeeInput.optional(),
   })
   .strict();
-export type CancelTicketInput = z.input<typeof cancelTicketInput>;
 
 /**
  * Cancel an open ticket, owners only (the permission). A repaired phone can still be cancelled
@@ -755,7 +745,6 @@ export async function cancelTicketHandler(
 export const changeCancelFeeInput = z
   .object({ ticketId: z.string().min(1), fee: zFeeInput, reason: zRequiredText(500) })
   .strict();
-export type ChangeCancelFeeInput = z.input<typeof changeCancelFeeInput>;
 
 /**
  * An owner changes what a cancelled servisan costs (when: `cancelFeeChangedRule`). `fee` is what the
@@ -806,7 +795,6 @@ export async function changeCancelFeeHandler(
 export const setCancelFeesInput = z
   .object({ beforeWork: zFeeInput, afterWork: zFeeInput })
   .strict();
-export type SetCancelFeesInput = z.input<typeof setCancelFeesInput>;
 
 /** Set this store's two cancellation fees. Tickets already cancelled keep what they charged. */
 export async function setCancelFeesHandler(
@@ -843,7 +831,6 @@ const zCheckedIds = z.array(z.string().min(1)).max(MAX_CHECKED_PHONES);
 export const checkPhonesInput = z
   .object({ found: zCheckedIds, missing: zCheckedIds, shelf: z.boolean() })
   .strict();
-export type CheckPhonesInput = z.input<typeof checkPhonesInput>;
 
 /**
  * Record a check of the phones in the store: which servisan's phone was found on the shelf and
@@ -870,7 +857,6 @@ export function checkPhonesHandler(
 export const setUncollectedDaysInput = z
   .object({ days: z.number().int().min(MIN_UNCOLLECTED_DAYS).max(MAX_UNCOLLECTED_DAYS) })
   .strict();
-export type SetUncollectedDaysInput = z.input<typeof setUncollectedDaysInput>;
 
 /** Set after how many days this store flags a ready phone nobody collected. Flagging only. */
 export async function setUncollectedDaysHandler(
@@ -900,7 +886,6 @@ export async function setUncollectedDaysHandler(
 }
 
 export const setLateDaysInput = storeLateDaysChangedPayload;
-export type SetLateDaysInput = z.input<typeof setLateDaysInput>;
 
 /** Set after how many days this store's unfinished servisan is late. Counting only. */
 export async function setLateDaysHandler(
@@ -930,7 +915,6 @@ export async function setLateDaysHandler(
 }
 
 export const setTechnicianSkillsInput = storeSkillsChangedPayload;
-export type SetTechnicianSkillsInput = z.input<typeof setTechnicianSkillsInput>;
 
 /**
  * Set which repair types each of this store's technicians takes. A technician left out takes every
@@ -974,7 +958,6 @@ function sortedSkills(
 export const setCustomerWaitingInput = z
   .object({ ticketId: z.string().min(1), waiting: z.boolean() })
   .strict();
-export type SetCustomerWaitingInput = z.input<typeof setCustomerWaitingInput>;
 
 /** The customer waits in the store for the phone, or has left and comes back for it later. */
 export async function setCustomerWaitingHandler(
@@ -990,7 +973,6 @@ export async function setCustomerWaitingHandler(
 }
 
 export const setReminderSettingsInput = storeRemindersChangedPayload;
-export type SetReminderSettingsInput = z.input<typeof setReminderSettingsInput>;
 
 /** Set when this store reminds customers about a phone, and the review ask after pickup. */
 export async function setReminderSettingsHandler(
@@ -1032,7 +1014,6 @@ export const recordReminderInput = z
     about: z.enum(['pickup', 'review', 'warranty', 'checkIn']),
   })
   .strict();
-export type RecordReminderInput = z.input<typeof recordReminderInput>;
 
 /**
  * Log that WhatsApp was opened to remind the customer about their phone, or to ask for a review
@@ -1056,7 +1037,6 @@ const quoteChangeFields = {
 };
 
 export const proposeQuoteChangeInput = z.object(quoteChangeFields).strict();
-export type ProposeQuoteChangeInput = z.input<typeof proposeQuoteChangeInput>;
 
 /** A technician's suggested price change; it does not count until the cashier applies it. */
 export async function proposeQuoteChangeHandler(
@@ -1082,7 +1062,6 @@ export async function proposeQuoteChangeHandler(
 export const changeQuoteInput = z
   .object({ ...quoteChangeFields, customerAgreed: z.boolean() })
   .strict();
-export type ChangeQuoteInput = z.input<typeof changeQuoteInput>;
 
 export async function changeQuoteHandler(
   input: z.output<typeof changeQuoteInput>,
@@ -1127,7 +1106,6 @@ export const applyProposalInput = z
     note: zText(2000).default(''),
   })
   .strict();
-export type ApplyProposalInput = z.input<typeof applyProposalInput>;
 
 export async function applyProposalHandler(
   input: z.output<typeof applyProposalInput>,
@@ -1156,7 +1134,6 @@ export async function applyProposalHandler(
 export const declineProposalInput = z
   .object({ ticketId: z.string().min(1), lineId: z.string().min(1), note: zText(2000).default('') })
   .strict();
-export type DeclineProposalInput = z.input<typeof declineProposalInput>;
 
 export async function declineProposalHandler(
   input: z.output<typeof declineProposalInput>,
@@ -1268,7 +1245,6 @@ export async function returnDeviceHandler(
 export const undoHandoverInput = z
   .object({ ticketId: z.string().min(1), reason: zRequiredText(500) })
   .strict();
-export type UndoHandoverInput = z.input<typeof undoHandoverInput>;
 
 /**
  * An owner takes back a handover recorded by mistake (the wrong servisan, the phone still on the
@@ -1289,7 +1265,6 @@ export async function undoHandoverHandler(
 export const releaseDeviceInput = z
   .object({ ticketId: z.string().min(1), reason: zRequiredText(500), photo: zMediaRef })
   .strict();
-export type ReleaseDeviceInput = z.input<typeof releaseDeviceInput>;
 
 /**
  * Lepas HP: an owner lets go of a finished phone nobody collected, with why and a photo of it. It
@@ -1318,7 +1293,6 @@ export const markDeviceLostInput = z
     settlement: zRequiredText(500).optional(),
   })
   .strict();
-export type MarkDeviceLostInput = z.input<typeof markDeviceLostInput>;
 
 /**
  * HP hilang: an owner closes a servisan whose phone is truly gone, with why and, when settled, how
@@ -1342,7 +1316,6 @@ export async function markDeviceLostHandler(
 export const reopenCancelledInput = z
   .object({ ticketId: z.string().min(1), reason: zRequiredText(500) })
   .strict();
-export type ReopenCancelledInput = z.input<typeof reopenCancelledInput>;
 
 /** Buka lagi: an owner takes a cancel back (when: `ticketReopenedRule`). */
 export async function reopenCancelledHandler(
@@ -1514,7 +1487,6 @@ export const recordDownPaymentInput = z
     reference: zReference,
   })
   .strict();
-export type RecordDownPaymentInput = z.input<typeof recordDownPaymentInput>;
 
 /**
  * A down payment taken after intake, while the servisan is open, into the money ledger. Lowering
@@ -1652,7 +1624,6 @@ export async function correctDownPaymentHandler(
 export const recordSlipPrintedInput = z
   .object({ ticketId: z.string().min(1), slip: z.enum(SLIP_KINDS) })
   .strict();
-export type RecordSlipPrintedInput = z.input<typeof recordSlipPrintedInput>;
 
 /**
  * Log that a slip was printed or shared, so the next one says "Cetak ulang". The handover slip is
@@ -1670,7 +1641,6 @@ export async function recordSlipPrintedHandler(
 }
 
 export const markPartGradesCheckedInput = z.object({ ticketId: z.string().min(1) }).strict();
-export type MarkPartGradesCheckedInput = z.input<typeof markPartGradesCheckedInput>;
 
 /** Parts taken in another Kualitas than agreed were looked at: the servisan leaves Perlu dicek. */
 export async function markPartGradesCheckedHandler(
@@ -1789,7 +1759,6 @@ export const changeIntakeOptionsInput = z
       .max(MAX_OPTIONS),
   })
   .strict();
-export type ChangeIntakeOptionsInput = z.input<typeof changeIntakeOptionsInput>;
 
 /** Replace one franchise list (tenant-wide: every store's intake follows it after sync). */
 export async function changeIntakeOptionsHandler(
@@ -1835,7 +1804,6 @@ export const hideIntakeOptionsInput = z
     hidden: z.array(zOptionId).max(MAX_OPTIONS),
   })
   .strict();
-export type HideIntakeOptionsInput = z.input<typeof hideIntakeOptionsInput>;
 
 /** Replace the set of one list's items this store hides. */
 export async function hideIntakeOptionsHandler(

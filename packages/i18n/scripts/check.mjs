@@ -14,6 +14,7 @@ import {
   checkKeyGrammar,
   flattenSource,
   checkParity,
+  checkUnusedLabels,
 } from './gates.mjs';
 import { RESOURCES_PATH, renderResources } from './gen.mjs';
 import { REPO_ROOT, loadModuleCatalogs, loadReservedCatalogs } from './catalog.mjs';
@@ -123,6 +124,15 @@ function collectUsedKeys() {
   return { keys: [...keys], tnKeys: [...tnKeys], fileCount };
 }
 
+/** All shipping code a label can be named in: the packages that read labels, and the server. */
+function collectCode() {
+  return ['apps', 'packages']
+    .flatMap((root) => collectSourceFiles(join(REPO_ROOT, root), []))
+    .filter((file) => file !== RESOURCES_PATH)
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
+}
+
 /**
  * Ensure the bundled resources match the editable JSON catalogs.
  * @returns {string[]}
@@ -145,12 +155,12 @@ async function main() {
   // The gate's own coverage assertion — see EXTRACTION_FILE_FLOOR. Reported as an extraction error
   // so a collapsed denominator turns this gate RED rather than silently green.
   if (used.fileCount < EXTRACTION_FILE_FLOOR) {
-    extraction.errors.push(
+    extraction.push(
       `the extraction gate read only ${used.fileCount} shipping source file(s) (floor ${EXTRACTION_FILE_FLOOR}) — the scan collapsed; check SOURCE_ROOTS / SKIP_DIRS / SKIP_TEST_FILE_RE`,
     );
   }
   if (used.keys.length < EXTRACTION_KEY_FLOOR) {
-    extraction.errors.push(
+    extraction.push(
       `the extraction gate found only ${used.keys.length} t() key(s) (floor ${EXTRACTION_KEY_FLOOR}) — T_CALL_RE is matching nothing; the gate would pass vacuously`,
     );
   }
@@ -167,7 +177,8 @@ async function main() {
     { name: 'glossary (design guide §8)', errors: checkGlossary(sources) },
     { name: 'ICU restricted subset', errors: checkIcuSubset(sources) },
     { name: 'error-code coverage', errors: checkErrorCodeCoverage(sources) },
-    { name: 'extraction', errors: extraction.errors },
+    { name: 'extraction', errors: extraction },
+    { name: 'unused labels', errors: checkUnusedLabels(collectCode(), sources) },
     { name: 'bundled resources', errors: await checkGenerated() },
   ];
 
@@ -180,14 +191,6 @@ async function main() {
     failed += 1;
     console.error(`i18n:check: FAIL  ${name}`);
     for (const error of errors) console.error(`  - ${error}`);
-  }
-
-  // Unused catalog keys are a warning, never a failure (07-i18n §7.3): the catalog legitimately
-  // leads the UI here — most v0 screens have not been built yet.
-  if (extraction.warnings.length > 0) {
-    console.log(
-      `i18n:check: WARN  ${extraction.warnings.length} catalog key(s) not yet referenced by a t() call`,
-    );
   }
 
   // State the denominator, don't just assert it (testing-guide T-14): a reader of this log can

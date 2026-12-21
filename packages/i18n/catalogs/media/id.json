@@ -1,19 +1,10 @@
 {
-  "status": {
-    "pending": "Belum disinkronkan",
-    "uploading": "Mengirim foto…",
-    "uploaded": "Foto disinkronkan",
-    "failed": "Belum dapat dikirim. Ketuk untuk mencoba lagi.",
-    "waitingForConnection": "Menunggu koneksi"
-  },
   "action": {
     "takePhoto": "Ambil foto",
     "retake": "Foto ulang",
-    "usePhoto": "Gunakan foto ini",
-    "retryUpload": "Kirim ulang"
+    "usePhoto": "Gunakan foto ini"
   },
   "permission": {
-    "camera": "Izinkan aplikasi menggunakan kamera untuk mengambil foto.",
     "cameraDeniedTitle": "Kamera belum diizinkan",
     "cameraDeniedBody": "Buka Pengaturan HP, pilih aplikasi ini, lalu aktifkan izin Kamera.",
     "videoDeniedTitle": "Kamera atau mikrofon belum diizinkan",
@@ -26,9 +17,6 @@
   "capture": {
     "refusedTitle": "Penyimpanan hampir habis",
     "refusedBody": "Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi."
-  },
-  "upload": {
-    "persistentFailure": "{count} foto belum terkirim."
   },
   "scan": {
     "title": "Pindai kode",

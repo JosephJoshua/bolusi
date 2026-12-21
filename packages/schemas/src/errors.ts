@@ -95,13 +95,11 @@ export type ValidationIssue = z.infer<typeof zValidationIssue>;
 export const zValidationFailedDetails = z.strictObject({
   issues: z.array(zValidationIssue),
 });
-export type ValidationFailedDetails = z.infer<typeof zValidationFailedDetails>;
 
 /** 413 details (api/00 §5.3/§7): the exceeded cap in bytes. */
 export const zLimitBytesDetails = z.strictObject({
   limitBytes: z.number().int().min(1),
 });
-export type LimitBytesDetails = z.infer<typeof zLimitBytesDetails>;
 
 export const zBodyTooLargeDetails = zLimitBytesDetails;
 export const zDecompressedTooLargeDetails = zLimitBytesDetails;
@@ -110,10 +108,8 @@ export const zDecompressedTooLargeDetails = zLimitBytesDetails;
 export const zRateLimitedDetails = z.strictObject({
   retryAfterSeconds: z.number().int().min(0),
 });
-export type RateLimitedDetails = z.infer<typeof zRateLimitedDetails>;
 
 /** 500 details (api/00 §7): the per-request UUIDv7 echoed from X-Request-Id. */
 export const zInternalDetails = z.strictObject({
   requestId: zUuidV7,
 });
-export type InternalDetails = z.infer<typeof zInternalDetails>;

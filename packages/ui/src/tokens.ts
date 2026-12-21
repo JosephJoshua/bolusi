@@ -344,5 +344,3 @@ export const contrastPairs = Object.freeze([
     Object.freeze({ name: `onIdentity on ${hue}`, fg: color.onIdentity, bg: hue }),
   ),
 ]);
-
-export type ContrastPair = (typeof contrastPairs)[number];

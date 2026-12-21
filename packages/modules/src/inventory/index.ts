@@ -29,7 +29,7 @@ export {
   type CostMovement,
 } from './cost.js';
 export { consignmentEntries, consignmentOwed, type ConsignmentEntry } from './consignment-owed.js';
-export type { ConsignorTarget, SetConsignmentInput } from './consignment.js';
+export type { ConsignorTarget } from './consignment.js';
 export { shopBarcode } from './barcode-label.js';
 export { costedItems, type CostedMovement } from './use-costs.js';
 export {
@@ -47,45 +47,26 @@ export {
   PART_FILTERS,
   onTheWay,
   type CostReceiptRow,
-  type ItemCostInput,
   type ItemCostRow,
   type UseCostRow,
-  type GetPartInput,
   type ListPartsInput,
   type MovementRow,
-  type MovementsByIdInput,
   type NamedMovementRow,
   type ItemDetailRow,
   type PartFilter,
   type ItemRow,
-  type PartsForUseInput,
   type PartsForUseRow,
   type UsedPartRow,
 } from './queries.js';
-export type {
-  AddPartInput,
-  CountStockInput,
-  EditPartInput,
-  PriceStockInput,
-  UsePartInput,
-} from './commands.js';
 export { transferActions, transferStage, type TransferLineState } from './transfers/state.js';
 export {
   TRANSFER_FILTERS,
-  type GetTransferInput,
-  type ListTransfersInput,
   type TransferArrivalRow,
   type TransferDetailRow,
   type TransferFilter,
   type TransferRow,
   type TransferSettlementRow,
 } from './transfers/queries.js';
-export type {
-  CancelTransferInput,
-  ReceiveTransferInput,
-  SendTransferInput,
-  SettleTransferInput,
-} from './transfers/commands.js';
 export * from './reorder.js';
 export {
   reorderPlan,
