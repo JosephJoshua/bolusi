@@ -15,7 +15,6 @@ import { CamelCasePlugin, Kysely } from 'kysely';
 import {
   createClientDialect,
   createClientOpStore,
-  runClientMigrations,
   type ClientDatabase,
   type DbDriver,
 } from '@bolusi/db-client';
@@ -46,7 +45,7 @@ import {
   operationFromSignedCoreJcs,
 } from '../../src/index.js';
 import { MAIN_OWNER_IDS, STAFF_IDS, STORE_OWNER_IDS, V0_MODULES } from '../authz/_fixtures.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 import { makeFakeClock, type FakeClock } from '../oplog/_fixtures.js';
 
 export { makeFakeClock, type FakeClock };
@@ -57,8 +56,7 @@ export async function openFreshClientDb(): Promise<{
   driver: DbDriver;
   db: Kysely<ClientDatabase>;
 }> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],
@@ -217,8 +215,7 @@ export async function openAuthHarness(
   seed: number,
   options: HarnessOptions = {},
 ): Promise<AuthHarness> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

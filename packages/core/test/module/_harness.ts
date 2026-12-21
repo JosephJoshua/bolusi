@@ -11,7 +11,7 @@
 // in this suite a test of the mock.
 import { CamelCasePlugin, Kysely, sql } from 'kysely';
 
-import { createClientDialect, runClientMigrations, type ClientDatabase } from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase } from '@bolusi/db-client';
 import type { Location, SignedOperation } from '@bolusi/schemas';
 import {
   makeFixtureModuleManifest,
@@ -54,7 +54,7 @@ import {
 // loaded with `permissionIdsJson: undefined`, so every user held nothing and the whole suite failed
 // closed. Reusing the real builder is what stops a fixture from quietly disagreeing with the type.
 import { role } from '../authz/_fixtures.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
 /** The fixture module's tables live alongside the client schema in one database. */
 export type HarnessDatabase = ClientDatabase & FixtureDatabase;
@@ -184,8 +184,7 @@ export async function openModuleHarness(
   let nowMs = startMs;
   const prng = mulberry32(seed);
 
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<HarnessDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

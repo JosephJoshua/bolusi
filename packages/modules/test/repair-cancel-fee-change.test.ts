@@ -8,8 +8,8 @@ import { afterEach, beforeAll, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { amountOwed, repairAbilities, ticketActions } from '../src/repair/flows.js';
 import { paidAfterCancel } from '../src/index.js';

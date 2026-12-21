@@ -9,7 +9,7 @@ passed the visual critique below. Run the fast lanes yourself; ask for the Andro
 | ---------------------- | ------------------------------------------------------------------------------------------------------------ | ---- |
 | Phone screens, browser | `pnpm --filter @bolusi/mobile test:visual`                                                                   | ~3 m |
 | One phone spec         | `pnpm --filter @bolusi/mobile exec playwright test --config e2e-web/playwright.config.ts repair -g handover` | <1 m |
-| PC app, Electron       | `pnpm --filter @bolusi/desktop e2e` (Linux: `xvfb-run -a`)                                                   | ~2 m |
+| PC app, Electron       | `pnpm --filter @bolusi/desktop e2e` (Linux: needs Xvfb installed)                                            | ~6 m |
 | PC layout only         | `pnpm --filter @bolusi/desktop exec playwright test -c e2e/playwright.config.ts layout`                      | <1 m |
 
 Every lane builds first (`tsc -b`, then the app or web bundle), however it is started, so a run

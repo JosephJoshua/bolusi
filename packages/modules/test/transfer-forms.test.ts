@@ -1,8 +1,8 @@
 import { initI18n } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
-import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { settleCountSet, settleStart } from '../src/inventory/transfers/form.js';
 import type { TransferDetailRow } from '../src/inventory/transfers/queries.js';

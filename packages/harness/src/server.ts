@@ -10,13 +10,12 @@
 // from SERVER_MODULES, which registers notes (deps.ts), and the pokeHub/rate stores are in-memory.
 // The harness owns NO protocol logic (T-7) — it wires production `createApp`.
 import type { AddressInfo } from 'node:net';
-import { serverPglite } from './server-pglite.js';
+import { openServerDb } from './server-pglite.js';
 
 import type { ServerType } from '@hono/node-server';
-import { CamelCasePlugin, Kysely, PGliteDialect, sql } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 
 import {
-  migrateToLatest,
   readPhoneModelPhotoFrom,
   readPhoneModelsFrom,
   type DB,
@@ -212,7 +211,7 @@ export class HarnessServer {
   ) {}
 
   /**
-   * Boot the server: fresh PGlite, run the real migrations, wire `createApp`.
+   * Boot the server: a migrated PGlite of its own, wire `createApp`.
    *
    * `gzipOnProgress` is the production decompression-witness seam (deps.ts `gzipOnProgress`,
    * gzip-decompress.ts `onProgress`): CHAOS-10 passes it to read the cumulative decompressed-byte
@@ -276,12 +275,7 @@ export class HarnessServer {
       );
     }
     const productionAuth = options?.productionAuth === true;
-    const pglite = serverPglite();
-    const db = new Kysely<DB>({
-      dialect: new PGliteDialect({ pglite }),
-      plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],
-    });
-    await migrateToLatest(db);
+    const db = await openServerDb();
 
     const clock = options?.wallClock === true ? new WallClock() : new FakeClock(SERVER_CLOCK_BASE);
     const tokens = new Map<string, DevicePrincipal>();

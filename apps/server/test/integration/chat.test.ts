@@ -186,6 +186,32 @@ function get(seat: Seat, path: string) {
   });
 }
 
+test('many people changing messages of one conversation at once are all taken', async () => {
+  const { storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  const lines = await Promise.all(
+    [budi, ani, budi, ani].map(async (seat, n) => {
+      const messageId = id();
+      await sync(seat, [send(room, `baris ${String(n)}`, messageId)]);
+      return { seat, messageId };
+    }),
+  );
+  // Each call changes a message first and the conversation after, in its own order.
+  const answers = await Promise.all(
+    Array.from({ length: 12 }, (_, n) => {
+      const order = n % 2 === 0 ? lines : [...lines].reverse();
+      const seat = n % 4 < 2 ? budi : ani;
+      return sync(
+        seat,
+        order.map(({ messageId }) => ({ type: 'message.react', messageId, emoji: '👍' })),
+      );
+    }),
+  );
+  expect(answers.flatMap((answer) => answer.results).every((one) => one.status === 'ok')).toBe(
+    true,
+  );
+});
+
 test('a store has its conversation for the people who work there, and for nobody else', async () => {
   const { storeA, budi, ani, citra } = await setup();
   const room = storeConversationId(storeA);

@@ -5,7 +5,7 @@ export {
   usePurchasingRuntime,
   type PurchasingRuntime,
 } from '../runtime.js';
-export { PURCHASING_KEYS, registerPurchasingCatalog, tp } from '../i18n.js';
+export { registerPurchasingCatalog, tp } from '../i18n.js';
 export {
   BILL_RECORD_KIND,
   ORDER_RECORD_KIND,

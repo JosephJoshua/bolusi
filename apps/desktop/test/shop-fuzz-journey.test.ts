@@ -185,6 +185,16 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     fields: [],
     isPart: true,
   })) as { categoryId: string };
+  // What the counter sells carries a warranty: a faulty piece is swapped for a new one.
+  const { categoryId: soldCategory } = (await ownerAt('inventory')('addCategory', {
+    name: 'Aksesori',
+    nameFormat: 'Aksesori',
+    fields: [],
+    isPart: false,
+  })) as { categoryId: string };
+  await ownerAt('sales')('setWarranties', {
+    warranties: [{ categoryId: soldCategory, days: 7 }],
+  });
   const ITEMS: { name: string; price: number; cost: number; use: Item['use']; on: number }[] = [
     { name: 'Tempered glass A15', price: 25_000, cost: 5_000, use: 'sale', on: 30 },
     { name: 'Softcase A15', price: 40_000, cost: 15_000, use: 'sale', on: 12 },
@@ -198,7 +208,8 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     const { itemId } = (await ownerAt('inventory')('addItem', {
       name: spec.name,
       code: null,
-      categoryId: spec.name.startsWith('LCD') ? lcdCategory : null,
+      categoryId:
+        spec.use === 'sale' ? soldCategory : spec.name.startsWith('LCD') ? lcdCategory : null,
       fits: [],
     })) as { itemId: string };
     await ownerAt('inventory')('countStock', {
@@ -255,6 +266,15 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     await ownerAt('sales')('setCustomerBonLimit', { customerId, bonLimit: 2_000_000 });
     customers.push(customerId);
   }
+  // A konter that orders from its own page, by the link the owner turned on for it.
+  const { customerId: reseller } = (await ownerAt('sales')('addSaleCustomer', {
+    name: 'Konter Maju Jaya',
+    phone: '0811-2233-4455',
+  })) as { customerId: string };
+  const { code: orderCode } = (await ownerAt('sales')('setOrderLink', {
+    customerId: reseller,
+    on: true,
+  })) as { code: string };
   const { supplierId } = (await ownerAt('purchasing')('addSupplier', {
     name: 'Sumber Jaya',
     phone: null,
@@ -275,7 +295,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     const { itemId } = (await ownerAt('inventory')('addItem', {
       name: spec.name,
       code: null,
-      categoryId: null,
+      categoryId: soldCategory,
       fits: [],
     })) as { itemId: string };
     await ownerAt('inventory')('setConsignment', {
@@ -380,7 +400,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const unbilled: { orderId: string; itemId: string; qty: number; unit: number }[] = [];
   /** Damaged pieces set aside, per part, and parts out with the supplier on a return. */
   const rusak = new Map<string, number>();
-  const returns: { id: string; itemId: string; open: number }[] = [];
+  const returns: { id: string; itemId: string; open: number; shipping: string | null }[] = [];
   /** Every Titip jual piece gone so far at the harga setor of its day, and what was paid of it. */
   let titipTotal = 0;
   let titipPaid = 0;
@@ -920,6 +940,174 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
     },
     {
+      // A konter orders from its page; the store sells it what it asked, at the price it saw.
+      name: 'reseller order',
+      weight: 3,
+      async run() {
+        const lines = new Map<string, number>();
+        for (let n = rnd.int(1, 2); n > 0; n -= 1) {
+          const item = rnd.pick(saleItems);
+          const qty = rnd.int(1, 2);
+          if ((stock.get(item.id) ?? 0) - (lines.get(item.id) ?? 0) < qty) continue;
+          lines.set(item.id, (lines.get(item.id) ?? 0) + qty);
+        }
+        if (lines.size === 0) return false;
+        // The page reads the server's books: everything sold so far is there.
+        await asOwner();
+        if (!benchOnline) await bench.setOnline(true);
+        benchOnline = true;
+        await settle(bench);
+        const total = [...lines].reduce(
+          (sum, [id, qty]) => sum + qty * items.find((item) => item.id === id)!.price,
+          0,
+        );
+        const cart = [...lines].map(([itemId, qty]) => ({ itemId, qty }));
+        const order = {
+          lines: cart,
+          delivery: rnd.pick(['pickup', 'delivery']),
+          note: null,
+          total,
+          key: uuidv7(),
+        };
+        const send = async () => {
+          const answer = await fetch(`${running.url}/v1/public/order/${orderCode}/orders`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(order),
+          });
+          return { status: answer.status, body: (await answer.json()) as Row };
+        };
+        const sent = await send();
+        // One link may only order so often a minute, and a walk runs hours in that time.
+        if (sent.status === 429) return false;
+        if (sent.status !== 200) {
+          surprises.push(`order ${String(sent.status)} ${JSON.stringify(sent.body).slice(0, 300)}`);
+          return true;
+        }
+        const number = String(sent.body['number']);
+        // Its answer lost on the way, the page sends it again: still one order.
+        if (rnd.chance(0.4)) {
+          const again = await send();
+          if (again.status === 200 && again.body['number'] !== number) {
+            surprises.push(`order ${number} sent again became ${String(again.body['number'])}`);
+          }
+        }
+        const { quotes } = sent.body['page'] as { quotes: { id: string; number: string }[] };
+        const quoteId = quotes.find((one) => one.number === number)!.id;
+        await until(
+          async () => {
+            await settle(counter);
+            return (await read(counter, 'sales', 'quote', { quoteId, now: Date.now() })).length;
+          },
+          (found) => found === 1,
+          'the order to reach the counter',
+        );
+        // The list may move after the order: the order keeps its price.
+        if (rnd.chance(0.3)) {
+          const item = items.find((one) => one.id === cart[0]!.itemId)!;
+          item.price += 5_000;
+          await ownerAt('sales')('setPrices', {
+            itemId: item.id,
+            prices: [{ categoryId: umum['id'], price: item.price }],
+          });
+          note(`  ${item.name} now ${String(item.price)}`);
+        }
+        if (rnd.chance(0.2)) {
+          await ownerAt('sales')('cancelQuote', { quoteId, reason: 'Barang untuk toko' });
+          note(`  ${number} turned down`);
+          return true;
+        }
+        await settle(counter);
+        await asCashier();
+        const sold = (await kasir('sales')('recordSale', {
+          customerId: reseller,
+          lines: cart,
+          quoteId,
+          payments: [{ account: 'cash', amount: total, tendered: total }],
+        })) as { saleId: string; saleNumber: string; total: number };
+        if (sold.total !== total) {
+          surprises.push(`sale from ${number} ${String(sold.total)} != ${String(total)}`);
+        }
+        for (const [id, qty] of lines) {
+          stock.set(id, stock.get(id)! - qty);
+          gone(id, qty, sold.saleId);
+        }
+        credit('cash', total);
+        sales.push({
+          id: sold.saleId,
+          number: sold.saleNumber,
+          account: 'cash',
+          lines: cart,
+          back: new Map(),
+          cancelled: false,
+          counted: false,
+          customerId: reseller,
+          bon: 0,
+          paidBack: [],
+        });
+        note(`  ${number} sold as ${sold.saleNumber} ${String(total)}`);
+        return true;
+      },
+    },
+    {
+      // Klaim garansi: a faulty piece comes back and a new one goes out; no money moves.
+      name: 'warranty swap',
+      weight: 3,
+      async run() {
+        const open = sales.flatMap((sale) =>
+          sale.cancelled
+            ? []
+            : sale.lines
+                .filter(
+                  (line) =>
+                    line.qty > (sale.back.get(line.itemId) ?? 0) &&
+                    (stock.get(line.itemId) ?? 0) > 0,
+                )
+                .map((line) => ({ sale, itemId: line.itemId })),
+        );
+        if (open.length === 0) return false;
+        const { sale, itemId } = rnd.pick(open);
+        const cause = rnd.pick(['supplier', 'store'] as const);
+        await asOwner();
+        await ownerAt('sales')('claimWarranty', {
+          saleId: sale.id,
+          itemId,
+          qty: 1,
+          reason: 'Mati sendiri',
+          cause,
+        });
+        stock.set(itemId, stock.get(itemId)! - 1);
+        rusak.set(itemId, (rusak.get(itemId) ?? 0) + 1);
+        note(`  ${sale.number} 1 ${items.find((one) => one.id === itemId)!.name} (${cause})`);
+        return true;
+      },
+    },
+    {
+      // Ongkir of a return, paid from the drawer against its resi.
+      name: 'pay a return shipping',
+      weight: 2,
+      async run() {
+        const open = returns.filter((one) => one.shipping === null);
+        const amount = rnd.int(2, 9) * 5_000;
+        if (open.length === 0 || cash < amount) return false;
+        const back = rnd.pick(open);
+        await asOwner();
+        const { entryId } = (await ownerAt('purchasing')('noteReturnShipping', {
+          returnId: back.id,
+          courier: 'JNE',
+          resi: `JP${String((receipts += 1))}`,
+          photo: await photo(counter, receipts),
+          track: back.open > 0,
+          paid: { amount, reason: 'Ongkir retur' },
+        })) as { entryId: string };
+        back.shipping = entryId;
+        moves.push({ id: entryId, kind: 'expense', amount });
+        cash -= amount;
+        note(`  shipping ${String(amount)}`);
+        return true;
+      },
+    },
+    {
       name: 'cancel a sale',
       weight: 2,
       async run() {
@@ -1426,7 +1614,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           lines: [{ itemId, qty: 1, place: 'rusak' }],
         })) as { returnId: string };
         rusak.set(itemId, rusak.get(itemId)! - 1);
-        returns.push({ id: returnId, itemId, open: 1 });
+        returns.push({ id: returnId, itemId, open: 1, shipping: null });
         note(`  1 ${items.find((one) => one.id === itemId)!.name} sent back`);
         return true;
       },
@@ -1562,6 +1750,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         await asOwner();
         await ownerAt('money')('voidCashMove', { entryId: move.id, reason: 'Salah catat' });
         moves.splice(index, 1);
+        // Its shipping cancelled in Kas, a return may be paid for again.
+        const shipped = returns.find((one) => one.shipping === move.id);
+        if (shipped !== undefined) shipped.shipping = null;
         cash += move.kind === 'income' ? -move.amount : move.amount;
         note(`  ${move.kind} ${String(move.amount)} voided`);
         return true;
