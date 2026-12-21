@@ -3,13 +3,22 @@
 // implementation and two driver adapters beneath it (testing-guide §2.3); that is the
 // whole reason CI's better-sqlite3 run licenses a claim about the device.
 import {
-  GenericSqliteDialect,
+  BaseSqliteDialect,
+  GenericSqliteConnection,
+  GenericSqliteDriver,
   buildQueryFn,
   defaultIsQuery,
   parseBigInt,
 } from 'kysely-generic-sqlite';
 import type { IGenericSqlite } from 'kysely-generic-sqlite';
-import type { Dialect, RootOperationNode } from 'kysely';
+import { CompiledQuery, SqliteAdapter } from 'kysely';
+import type {
+  AbortableOperationOptions,
+  DatabaseConnection,
+  Dialect,
+  QueryResult,
+  RootOperationNode,
+} from 'kysely';
 
 import type { DbDriver, DbRow, DbValue } from '../driver.js';
 
@@ -71,6 +80,96 @@ function toGenericSqlite(driver: DbDriver): IGenericSqlite<DbDriver> {
   };
 }
 
+/** The `db.transaction()` that is open now, and when it ends. */
+interface OpenTransaction {
+  readonly owner: DatabaseConnection;
+  readonly ended: Promise<void>;
+  readonly end: () => void;
+}
+
+/**
+ * Kysely's SQLite adapter makes every caller take one lock, and `db.transaction()` takes it before it
+ * queues for its BEGIN (connection.ts). A `driver` transaction ahead of it in that queue then waits
+ * for the lock with its own first Kysely statement, and neither ever finishes. So Kysely takes no
+ * lock here, and `ClientSqliteDriver` holds others back only once a transaction has begun.
+ */
+class ClientSqliteAdapter extends SqliteAdapter {
+  override get supportsMultipleConnections(): boolean {
+    return true;
+  }
+}
+
+/**
+ * One caller's view of the one connection. A statement of another caller waits until the open
+ * `db.transaction()` has ended, so it neither reads that one's unfinished rows nor is undone with it.
+ */
+class ClientSqliteConnection extends GenericSqliteConnection {
+  constructor(
+    db: IGenericSqlite,
+    private readonly openTransaction: () => OpenTransaction | null,
+  ) {
+    super(db);
+  }
+
+  override async executeQuery<R>(
+    query: CompiledQuery,
+    options?: AbortableOperationOptions,
+  ): Promise<QueryResult<R>> {
+    for (;;) {
+      const open = this.openTransaction();
+      if (open === null || open.owner === this) return super.executeQuery<R>(query, options);
+      await open.ended;
+    }
+  }
+}
+
+class ClientSqliteDriver extends GenericSqliteDriver {
+  #open: OpenTransaction | null = null;
+
+  constructor(private readonly executor: IGenericSqlite) {
+    super(() => executor);
+  }
+
+  override async acquireConnection(): Promise<DatabaseConnection> {
+    return new ClientSqliteConnection(this.executor, () => this.#open);
+  }
+
+  override async beginTransaction(connection: DatabaseConnection): Promise<void> {
+    await super.beginTransaction(connection);
+    let end!: () => void;
+    const ended = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    this.#open = { owner: connection, ended, end };
+  }
+
+  /** A failed COMMIT leaves the transaction open for the rollback that follows it. */
+  override async commitTransaction(connection: DatabaseConnection): Promise<void> {
+    await super.commitTransaction(connection);
+    this.#end();
+  }
+
+  override async rollbackTransaction(connection: DatabaseConnection): Promise<void> {
+    try {
+      await super.rollbackTransaction(connection);
+    } finally {
+      this.#end();
+    }
+  }
+
+  #end(): void {
+    const open = this.#open;
+    this.#open = null;
+    open?.end();
+  }
+}
+
+class ClientSqliteDialect extends BaseSqliteDialect {
+  override createAdapter(): SqliteAdapter {
+    return new ClientSqliteAdapter();
+  }
+}
+
 /**
  * Builds the Kysely dialect for an already-open driver.
  *
@@ -81,5 +180,5 @@ function toGenericSqlite(driver: DbDriver): IGenericSqlite<DbDriver> {
  */
 export function createClientDialect(driver: DbDriver): Dialect {
   const executor = toGenericSqlite(driver);
-  return new GenericSqliteDialect(() => executor);
+  return new ClientSqliteDialect(() => new ClientSqliteDriver(executor));
 }

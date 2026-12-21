@@ -113,3 +113,36 @@ test('a Kysely transaction reports its end, before the next queued transaction b
   await driverSide;
   expect(order).toEqual(['kysely:true', 'end:false', 'driver', 'end:false']);
 });
+
+// 2026-12-22: the updated app froze on its first start. The background rebuild's `db.transaction()`
+// held Kysely's lock while it queued behind a driver transaction, whose own Kysely statement then
+// waited for that lock.
+test('a driver transaction using Kysely statements finishes with a Kysely transaction queued', async () => {
+  const driverSide = connection.transaction(async () => {
+    await yieldTurn();
+    await sql`INSERT INTO t (label) VALUES (${'driver'})`.execute(connection.db);
+  });
+  const kyselySide = connection.db.transaction().execute(async (trx) => {
+    await sql`INSERT INTO t (label) VALUES (${'kysely'})`.execute(trx);
+  });
+
+  await Promise.all([driverSide, kyselySide]);
+  expect(await labels()).toEqual(['driver', 'kysely']);
+});
+
+test('a statement beside an open Kysely transaction waits for its end and is not undone with it', async () => {
+  let beside: Promise<unknown> = Promise.resolve();
+  let seen: Promise<{ rows: { label: string }[] }> | null = null;
+  const failing = connection.db.transaction().execute(async (trx) => {
+    await sql`INSERT INTO t (label) VALUES (${'rolled back'})`.execute(trx);
+    seen = sql<{ label: string }>`SELECT label FROM t`.execute(connection.db);
+    beside = sql`INSERT INTO t (label) VALUES (${'beside'})`.execute(connection.db);
+    await yieldTurn();
+    throw new Error('applier failed');
+  });
+
+  await expect(failing).rejects.toThrow('applier failed');
+  await beside;
+  expect((await seen!).rows).toEqual([]);
+  expect(await labels()).toEqual(['beside']);
+});
