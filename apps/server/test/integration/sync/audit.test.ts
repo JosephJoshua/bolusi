@@ -115,6 +115,56 @@ describe('the owner reads the log', () => {
     expect(elsewhere.body.entries).toEqual([]);
   });
 
+  test("the business's own system user never shows, though its records sit in the log", async () => {
+    const { tenantId, owner } = await storeWithNotes(13);
+    const staff = await staffOf(tenantId);
+    const systemId = crypto.randomUUID();
+    await h.db
+      .insertInto('users')
+      .values({
+        id: systemId,
+        tenantId,
+        name: 'system',
+        isSystem: true,
+        status: 'active',
+        createdAt: 1n,
+      })
+      .execute();
+    const at = BigInt(Date.now());
+    await h.db
+      .insertInto('identityAudit')
+      .values([
+        {
+          id: crypto.randomUUID(),
+          tenantId,
+          action: 'user.created',
+          actorUserId: null,
+          entityType: 'user',
+          entityId: systemId,
+          at,
+          before: null,
+          after: null,
+        },
+        {
+          id: crypto.randomUUID(),
+          tenantId,
+          action: 'user.created',
+          actorUserId: null,
+          entityType: 'user',
+          entityId: staff,
+          at,
+          before: null,
+          after: null,
+        },
+      ])
+      .execute();
+    const log = await read(owner, { kinds: 'admin' });
+    expect(log.status).toBe(200);
+    const about = log.body.entries.map((entry) => entry.entityId);
+    expect(about).toContain(staff);
+    expect(about).not.toContain(systemId);
+  });
+
   test('a change the server refused shows as refused, with why', async () => {
     const { pc, tenantId, owner } = await storeWithNotes(9604);
     const kasir = await staffOf(tenantId);

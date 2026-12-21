@@ -1819,7 +1819,8 @@ const source = {
           recorded: 'Tercatat',
           counted: 'Dihitung',
           difference: 'Selisih',
-          server: 'Melalui akun pemilik',
+          server: 'Melalui akun, tanpa perangkat',
+          automatic: 'Otomatis oleh Bolusi',
           part: '{name} · {qty} pcs',
           late: 'Sampai di server {duration} setelah dibuat.',
           clockOff:
@@ -4294,7 +4295,8 @@ export const resources = {
             recorded: 'Recorded',
             counted: 'Counted',
             difference: 'Difference',
-            server: 'Through the owner’s account',
+            server: 'Through an account, no device',
+            automatic: 'Done by Bolusi itself',
             part: '{name} · {qty} pcs',
             late: 'Reached the server {duration} after it was made.',
             clockOff:

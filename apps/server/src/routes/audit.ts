@@ -320,6 +320,18 @@ async function adminChanges(
         ]),
       ]);
     });
+  // The tenant's own system user is plumbing set up with the business, never a person to read about.
+  qb = qb.where((eb) =>
+    eb.or([
+      eb('identityAudit.entityType', '!=', 'user'),
+      eb('identityAudit.entityId', 'is', null),
+      eb(
+        'identityAudit.entityId',
+        'not in',
+        eb.selectFrom('users').select('users.id').where('users.isSystem', '=', true),
+      ),
+    ]),
+  );
   if (!admin) qb = qb.where('identityAudit.action', 'in', ACCESS_ACTIONS);
   if (!access) qb = qb.where('identityAudit.action', 'not in', ACCESS_ACTIONS);
   if (query.userIds !== undefined) {

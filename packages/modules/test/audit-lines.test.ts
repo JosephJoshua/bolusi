@@ -67,8 +67,9 @@ describe('audit lines', () => {
     expect(auditChanges(entry)).toEqual([
       expect.objectContaining({ field: 'status', before: 'Aktif', after: 'Nonaktif' }),
     ]);
-    // Made on the server by the owner's account, not on a device.
-    expect(madeOn(entry)).toBe('Melalui akun pemilik');
+    // Made on the server through someone's account, not on a device; with nobody, by Bolusi.
+    expect(madeOn(entry)).toBe('Melalui akun, tanpa perangkat');
+    expect(madeOn({ ...entry, userId: null })).toBe('Otomatis oleh Bolusi');
   });
 
   test('an idle lock in seconds reads in minutes; money reads as rupiah', () => {
