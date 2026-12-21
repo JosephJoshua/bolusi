@@ -35,6 +35,9 @@ Open what the task needs; none of these is required reading for every task.
   authorization, operation integrity, offline recovery, money and stock directly.
 - Run the checks that cover your change. Report what ran, what failed and what you
   could not verify.
+- Match review to risk (owner, 2026-12-22). Money, stock, permissions and sync get
+  separate passes for security, logic and design; a small change gets one. Every UI
+  change gets the screenshot critique in `docs/qa.md`.
 - Other threads work in this repository at the same time. Keep to your own branch and
   leave changes you did not make.
 - Ask before a deployment, a change or deletion of production data, or anything sent to
