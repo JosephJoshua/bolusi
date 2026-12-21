@@ -30,6 +30,8 @@ export const REPAIR_PHONE_CHECK_ENTITY = 'repair_phone_check' as const;
 export const REPAIR_STORE_REMINDERS_ENTITY = 'repair_store_reminders' as const;
 /** One store's late-servisan limit; the entity id is the store id. */
 export const REPAIR_STORE_LATE_ENTITY = 'repair_store_late' as const;
+/** Which repairs each of one store's technicians takes: one entity per store, keyed by the store id. */
+export const REPAIR_STORE_SKILLS_ENTITY = 'repair_store_skills' as const;
 
 export const REPAIR_TABLE = {
   customers: 'repair_customers',
@@ -51,6 +53,8 @@ export const REPAIR_TABLE = {
   phoneCheckItems: 'repair_phone_check_items',
   storeReminders: 'repair_store_reminders',
   storeLate: 'repair_store_late',
+  storeSkills: 'repair_store_skills',
+  waiting: 'repair_ticket_waiting',
 } as const;
 
 export const REPAIR_OP = {
@@ -134,6 +138,10 @@ export const REPAIR_OP = {
   /** Someone opened WhatsApp to ask, months after the repair, how the phone is doing. */
   checkInAsked: 'repair.check_in_asked',
   storeRemindersChanged: 'repair.store_reminders_changed',
+  /** An owner or Manajer sets which repair types each technician of the store takes. */
+  storeSkillsChanged: 'repair.store_skills_changed',
+  /** The customer waits in the store for the phone, or no longer does: such work goes first. */
+  customerWaitingSet: 'repair.customer_waiting_set',
 } as const;
 
 /** How long after a slip it may still be taken back; the toast offers it for less. */
@@ -185,6 +193,8 @@ export const REPAIR_PERMISSION = {
   setStorePrices: 'repair.set_store_prices',
   /** Store-scoped: fix a customer's name or number on Pelanggan (owners and Manajer). */
   editCustomer: 'repair.edit_customer',
+  /** Store-scoped: choose which repair types each technician takes (owners and Manajer). */
+  setSkills: 'repair.set_skills',
 } as const;
 
 /** The slips a servisan prints: the intake receipt, and the handover slip (pickup or cancel). */

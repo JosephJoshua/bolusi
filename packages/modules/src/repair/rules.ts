@@ -1407,6 +1407,12 @@ export const technicianAssignedRule: Rule = async (op, { db, holdsPermission }) 
   }
 };
 
+/** The customer waits for a phone still being worked on in the store. */
+export const customerWaitingSetRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'waiting', ticket, op.type);
+};
+
 /** Before photos come with a (re)start, after photos with marking the repair done. */
 export const workPhotosAddedRule: Rule = async (op, { db }) => {
   const { stage } = payloadOf<Payload<typeof workPhotosAddedPayload>>(op);

@@ -1,6 +1,6 @@
 // The owner's repair settings on the counter PC, each a page of the PC's Settings: one intake list
-// ("Pilihan saat terima HP"), the cancellation fees, when an uncollected phone is flagged and what
-// the slips print. They run the same
+// ("Pilihan saat terima HP"), the cancellation fees, when an uncollected phone is flagged, which
+// repairs each technician does, and what the slips print. They run the same
 // commands and pure form logic as the phone screens; only the layout is the desktop's (inline rows
 // to type in, drag to reorder, one save bar). Each page tells Settings whether it holds unsaved
 // changes, so leaving it asks first.
@@ -12,6 +12,7 @@ import {
   Button,
   Card,
   Chip,
+  ChipGrid,
   ConfirmDialog,
   IconButton,
   Section,
@@ -51,6 +52,7 @@ import {
 } from '../options-editor.js';
 import { useOptionsEditor } from '../options-editor-form.js';
 import { useCancelFeesForm, usePrintSettingsForm, useRemindersForm } from '../settings-forms.js';
+import { useSkillsForm } from '../queue-hooks.js';
 import { type PrintSettingsForm } from '../print-settings-form.js';
 import type { CancelFees, PrintSettings } from '../queries.js';
 import {
@@ -809,6 +811,90 @@ function UncollectedForm({
         />
       </FormFooter>
     </div>
+  );
+}
+
+// ── Keahlian teknisi ─────────────────────────────────────────────────────────────────────────────
+
+export function SkillsSettings({ onDirtyChange }: RepairSettingsProps): React.JSX.Element {
+  const form = useSkillsForm();
+  const { runner, changed } = form;
+  useReportDirty(changed, onDirtyChange);
+  const testId = 'repair.desk.skills';
+  return (
+    <SettingsPanel
+      title={tn('repair.skills.title')}
+      lead={tn('repair.skills.help')}
+      testId={testId}
+    >
+      <QueryPanel query={form.query} onRetry={form.retry}>
+        {() => (
+          <div className="flex flex-1 flex-col gap-4">
+            {form.rows.length === 0 || form.repairTypes.length === 0 ? (
+              <Card>
+                <p className="text-body text-text-muted" data-testid={`${testId}.none`}>
+                  {tn(
+                    form.rows.length === 0
+                      ? 'repair.skills.noTechnicians'
+                      : 'repair.skills.noTypes',
+                  )}
+                </p>
+              </Card>
+            ) : (
+              <Card>
+                <ul className="divide-y divide-border">
+                  {form.rows.map((row) => (
+                    <li
+                      key={row.id}
+                      className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0"
+                      data-testid={`${testId}.row.${row.id}`}
+                    >
+                      <h3 className="text-body font-semibold text-text">{row.name}</h3>
+                      <Switch
+                        label={tn('repair.skills.all')}
+                        checked={row.repairTypes === null}
+                        onChange={(on) => form.setTakesAll(row, on)}
+                        className="max-w-md"
+                        testId={`${testId}.row.${row.id}.all`}
+                      />
+                      {row.repairTypes === null ? null : (
+                        <ChipGrid
+                          label={`${tn('repair.skills.types')}: ${row.name}`}
+                          options={form.repairTypes.map((type) => ({
+                            value: type.id,
+                            label: type.label,
+                          }))}
+                          isSelected={(type) => form.takes(row, type)}
+                          onToggle={(type) => form.toggle(row, type)}
+                          testIdOf={(type) => `${testId}.row.${row.id}.type.${type}`}
+                        />
+                      )}
+                      {form.empty?.id === row.id ? (
+                        <p className="text-small text-danger" role="alert">
+                          {tn('repair.skills.pickOne', { name: row.name })}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+            <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />
+            <FormFooter>
+              <SaveBar
+                dirty={changed && form.empty === null}
+                busy={runner.busy}
+                saved={form.notice}
+                onSave={form.save}
+                onDiscard={form.discard}
+                saveLabel={tn('repair.skills.save')}
+                testId={testId}
+              />
+            </FormFooter>
+          </div>
+        )}
+      </QueryPanel>
+    </SettingsPanel>
   );
 }
 
