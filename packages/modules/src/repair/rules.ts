@@ -20,6 +20,7 @@ import type { InventoryDatabase } from '../inventory/schema.js';
 import {
   REPAIR_APPROVAL_KIND,
   REPAIR_UNDO_GRACE_MS,
+  REPAIR_BOOKING_ENTITY,
   REPAIR_CUSTOMER_ENTITY,
   REPAIR_OP,
   REPAIR_PERMISSION,
@@ -62,7 +63,10 @@ import {
   storeUncollectedDays,
   type CancelFees,
 } from './queries.js';
+import { bookingStepRefusal, slotRefusal, type BookingStep } from './booking-machine.js';
 import type {
+  bookingArrivedPayload,
+  bookingDetailsPayload,
   cancelFeeChangedPayload,
   changeRevertedPayload,
   deviceReturnedPayload,
@@ -187,6 +191,11 @@ export const REPAIR_REFUSALS = defineRefusals(
     'notUncollected',
     'lost',
     'phoneKept',
+    'bookingNotFound',
+    'bookingPast',
+    'bookingTooFar',
+    'bookingCancelled',
+    'bookingArrived',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -698,6 +707,7 @@ const NOT_FOUND: Readonly<Record<string, RepairRefusal>> = {
   [REPAIR_CUSTOMER_ENTITY]: 'customerNotFound',
   [REPAIR_TICKET_ENTITY]: 'ticketNotFound',
   repair_quote_line: 'priceChangeNotFound',
+  [REPAIR_BOOKING_ENTITY]: 'bookingNotFound',
 };
 
 function notFound(entityType: string, entityId: string): DomainError {
@@ -781,7 +791,7 @@ async function customerExists(db: Db, op: SignedOperation, customerId: string): 
 /** Whether a record with this id already exists anywhere the judging side can see. */
 async function idTaken(
   db: Db,
-  table: 'repairCustomers' | 'repairTickets' | 'repairQuoteLines',
+  table: 'repairCustomers' | 'repairTickets' | 'repairQuoteLines' | 'repairBookings',
   id: string,
 ): Promise<boolean> {
   return (
@@ -1411,6 +1421,82 @@ export const technicianAssignedRule: Rule = async (op, { db, holdsPermission }) 
 export const customerWaitingSetRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'waiting', ticket, op.type);
+};
+
+// ── bookings (Janji servis) ─────────────────────────────────────────────────────────────────────
+
+/** A booking's time must still be ahead, or the hour running now, and not months away. */
+function requireSlot(op: SignedOperation, at: number): void {
+  const refusal = slotRefusal(at, op.timestamp);
+  if (refusal === null) return;
+  throw refuse(refusal, {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'at', issue: 'not a time a booking can be made for' },
+  });
+}
+
+async function requireBookingStep(
+  db: Db,
+  op: SignedOperation,
+  step: BookingStep,
+): Promise<{ readonly slotAt: number }> {
+  const booking = await db
+    .selectFrom('repairBookings')
+    .select(['slotAt', 'cancelledAt', 'arrivedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (booking === undefined) throw notFound(REPAIR_BOOKING_ENTITY, op.entityId);
+  const refusal = bookingStepRefusal(step, booking);
+  if (refusal !== null) {
+    throw refuse(refusal, {
+      details: {
+        machine: REPAIR_BOOKING_ENTITY,
+        from: refusal === 'bookingArrived' ? 'arrived' : 'cancelled',
+        event: op.type,
+        entityId: op.entityId,
+      },
+    });
+  }
+  return { slotAt: Number(booking.slotAt) };
+}
+
+export const bookingMadeRule: Rule = async (op, { db }) => {
+  if (await idTaken(db, 'repairBookings', op.entityId)) {
+    throw alreadyRecorded('bookingId', op.entityId);
+  }
+  requireSlot(op, payloadOf<Payload<typeof bookingDetailsPayload>>(op).at);
+};
+
+/** Its details may be put right at any time before the customer comes; a new time must be ahead. */
+export const bookingChangedRule: Rule = async (op, { db }) => {
+  const { at } = payloadOf<Payload<typeof bookingDetailsPayload>>(op);
+  const { slotAt } = await requireBookingStep(db, op, 'change');
+  if (at !== slotAt) requireSlot(op, at);
+};
+
+/** A step that says nothing but itself. */
+export function bookingStepRule(step: BookingStep): Rule {
+  return async (op, { db }) => {
+    await requireBookingStep(db, op, step);
+  };
+}
+
+/** The customer came: the booking becomes one servisan of this store, which came from no other. */
+export const bookingArrivedRule: Rule = async (op, { db }) => {
+  await requireBookingStep(db, op, 'arrive');
+  const { ticketId } = payloadOf<Payload<typeof bookingArrivedPayload>>(op);
+  if ((await findTicket(db, { ...op, entityId: ticketId })) === undefined) {
+    throw notFound(REPAIR_TICKET_ENTITY, ticketId);
+  }
+  const other = await db
+    .selectFrom('repairBookings')
+    .select('id')
+    .where('ticketId', '=', ticketId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (other !== undefined) throw alreadyRecorded('ticketId', ticketId);
 };
 
 /** Before photos come with a (re)start, after photos with marking the repair done. */

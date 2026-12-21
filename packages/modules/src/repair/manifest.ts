@@ -15,6 +15,7 @@ import {
   repairStoreLateTable,
   repairStoreSkillsTable,
   repairTicketWaitingTable,
+  repairBookingsTable,
   repairStoreUncollectedTable,
   repairPhoneCheckItemsTable,
   repairPhoneChecksTable,
@@ -101,6 +102,16 @@ import {
   startWorkHandler,
   startWorkInput,
 } from './commands.js';
+import {
+  bookingStepInput,
+  cancelBookingHandler,
+  changeBookingHandler,
+  changeBookingInput,
+  makeBookingHandler,
+  makeBookingInput,
+  recordBookingReminderHandler,
+} from './bookings.commands.js';
+import { getBookingQuery, listBookingsQuery } from './bookings.queries.js';
 import { REPAIR_MODULE_ID, REPAIR_PERMISSION, REPAIR_TABLE } from './constants.js';
 import { findDeviceModelQuery, searchDeviceModelsQuery } from './device-models.js';
 import {
@@ -184,6 +195,7 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.storeLate]: repairStoreLateTable,
       [REPAIR_TABLE.storeSkills]: repairStoreSkillsTable,
       [REPAIR_TABLE.waiting]: repairTicketWaitingTable,
+      [REPAIR_TABLE.bookings]: repairBookingsTable,
     },
   },
 
@@ -541,6 +553,26 @@ export const repairModuleManifest = {
       input: setCustomerWaitingInput,
       handler: setCustomerWaitingHandler,
     },
+    makeBooking: {
+      permission: REPAIR_PERMISSION.intake,
+      input: makeBookingInput,
+      handler: makeBookingHandler,
+    },
+    changeBooking: {
+      permission: REPAIR_PERMISSION.intake,
+      input: changeBookingInput,
+      handler: changeBookingHandler,
+    },
+    cancelBooking: {
+      permission: REPAIR_PERMISSION.intake,
+      input: bookingStepInput,
+      handler: cancelBookingHandler,
+    },
+    recordBookingReminder: {
+      permission: REPAIR_PERMISSION.intake,
+      input: bookingStepInput,
+      handler: recordBookingReminderHandler,
+    },
   },
 
   queries: {
@@ -574,6 +606,8 @@ export const repairModuleManifest = {
     listFollowUps: listFollowUpsQuery,
     lateDays: lateDaysQuery,
     technicianSkills: technicianSkillsQuery,
+    listBookings: listBookingsQuery,
+    getBooking: getBookingQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;
 

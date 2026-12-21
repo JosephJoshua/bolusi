@@ -79,6 +79,7 @@ import { normalizePhone } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
 import { stepRefusal, type TicketStepFacts, type TicketStepName } from './machine.js';
 import { catalogModelSearch } from './model-picker.js';
+import { demoBookings } from './booking-demo.js';
 import { demoPrices } from './price-demo.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
 import { priceGaps } from './price-gaps.queries.js';
@@ -538,6 +539,7 @@ function ticket(spec: {
     reminders: 0,
     remindedAt: null,
     waiting: spec.waiting ?? false,
+    bookedAt: null,
     // Every seeded ticket past "received" has had work started on it.
     workStarted: spec.outcome !== 'received' && (spec.extraPhotos ?? []).length > 0,
     devicePasscode: null,
@@ -1295,6 +1297,7 @@ export function demoRepairRuntime(
     typeOrder: () => options.lists.repairTypes.map((type) => type.id),
     gradeOrder: () => options.lists.grades.map((grade) => grade.id),
   });
+  const bookings = demoBookings({ now, notify, actorName: () => actor.name });
 
   // Recorded as the command does: the store's list now, a kept type keeps its terms.
   const recordedTypes = (
@@ -1504,6 +1507,7 @@ export function demoRepairRuntime(
         t.waiting ? (waitingSince.get(t.id) ?? t.createdAt) : Number.MAX_SAFE_INTEGER;
       return (a: TicketDetailRow, b: TicketDetailRow): number =>
         waited(a) - waited(b) ||
+        (a.bookedAt ?? Number.MAX_SAFE_INTEGER) - (b.bookedAt ?? Number.MAX_SAFE_INTEGER) ||
         (a.estimatedReadyAt ?? Number.MAX_SAFE_INTEGER) -
           (b.estimatedReadyAt ?? Number.MAX_SAFE_INTEGER) ||
         a.createdAt - b.createdAt;
@@ -1619,6 +1623,7 @@ export function demoRepairRuntime(
     lateDays: () => page([{ days: lateLimit }]),
     technicianSkills: () => page(skills),
     ...prices.queries,
+    ...bookings.queries,
     // A year of the demo shop's servisan for whichever phone is at the counter.
     intakeHints: (input) =>
       page([
@@ -1700,6 +1705,7 @@ export function demoRepairRuntime(
 
   const commands: Record<string, (input: Input) => unknown> = {
     ...prices.commands,
+    ...bookings.commands,
     // Pelanggan's fix: every servisan of theirs reads the new name and number.
     editCustomer: (input) => {
       const customerId = String(input['customerId']);
@@ -1813,7 +1819,9 @@ export function demoRepairRuntime(
           ...(video === null ? [] : [photoRow(ownershipVideoSlot(video.mediaId), video)]),
         ],
       });
-      tickets = [created, ...tickets];
+      const bookingId = (input['bookingId'] ?? null) as string | null;
+      if (bookingId !== null) bookings.arrived(bookingId, { id, number });
+      tickets = [{ ...created, bookedAt: bookings.bookedAt(id) }, ...tickets];
       if (input['waiting'] === true) {
         waitingSince.set(id, HARNESS_NOW);
         tickets = tickets.map((t) => (t.id === id ? { ...t, waiting: true } : t));

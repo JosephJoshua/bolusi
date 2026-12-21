@@ -23,7 +23,6 @@ import {
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementTitle } from '../src/inventory/labels.js';
 import type { ItemCostRow, ItemRow } from '../src/inventory/queries.js';
-import { stockProfitOfItem } from '../src/inventory/stock-profit.js';
 import type { SupplierConsignmentRow } from '../src/purchasing/consignment/queries.js';
 import { statementMessage, statementMessageUrl } from '../src/purchasing/consignment-message.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
@@ -93,17 +92,11 @@ const terms = (...list: [at: number, payout: number | null][]): ConsignmentTerm[
 function owedBy(movements: CostMovement[], itemTerms: ConsignmentTerm[]): Map<string, number> {
   const fold = foldCost(movements, itemTerms);
   const owed = new Map<string, number>();
-  stockProfitOfItem(
-    movements,
-    fold,
-    { fromMs: Number.NEGATIVE_INFINITY, beforeMs: Number.POSITIVE_INFINITY },
-    (m, line) => {
-      if (line === 'repriced') return;
-      for (const part of fold.owed.get(m.id) ?? []) {
-        owed.set(part.supplierId, (owed.get(part.supplierId) ?? 0) + part.amount);
-      }
-    },
-  );
+  for (const parts of fold.owed.values()) {
+    for (const part of parts) {
+      owed.set(part.supplierId, (owed.get(part.supplierId) ?? 0) + part.amount);
+    }
+  }
   return owed;
 }
 
