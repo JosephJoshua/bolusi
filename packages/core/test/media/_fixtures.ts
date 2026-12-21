@@ -31,7 +31,7 @@
 // =============================================================================================
 import { CamelCasePlugin, Kysely } from 'kysely';
 
-import { createClientDialect, runClientMigrations, type ClientDatabase } from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase } from '@bolusi/db-client';
 import { noblePort } from '@bolusi/test-support';
 
 import { bytesToHex, concatBytes } from '../../src/crypto/bytes.js';
@@ -46,7 +46,7 @@ import {
   type MediaTransportPort,
   type MediaWireStatus,
 } from '../../src/media/ports.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
 /** api/03-media §4 — pinned, server-dictated. The client must never assume it; the fake dictates it. */
 export const WIRE_CHUNK_SIZE = 262_144;
@@ -410,8 +410,7 @@ export interface MediaHarness {
 
 /** A REAL SQLite engine (better-sqlite3) running the REAL client migrations — not a fake DB. */
 export async function openMediaHarness(): Promise<MediaHarness> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

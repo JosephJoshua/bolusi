@@ -18,6 +18,7 @@ import Database from 'better-sqlite3';
 import type { Database as BetterSqlite3Database, Statement } from 'better-sqlite3';
 
 import {
+  runClientMigrations,
   toDbError,
   type DbBatchCommand,
   type DbBatchResult,
@@ -132,6 +133,25 @@ export function createDriver(db: BetterSqlite3Database): DbDriver {
 /** Opens a fresh in-memory better-sqlite3 driver — one independent DB per call (§2.3). */
 export function openMemoryDriver(): DbDriver {
   return createDriver(new Database(':memory:'));
+}
+
+let migrated: Promise<Buffer> | undefined;
+
+async function migratedImage(): Promise<Buffer> {
+  const db = new Database(':memory:');
+  await runClientMigrations(createDriver(db), { now: () => 1 });
+  const image = db.serialize();
+  db.close();
+  return image;
+}
+
+/**
+ * Opens a fresh in-memory driver with every client migration applied (stamped at 1). Running them
+ * takes a tenth of a second, so a test file runs them once and each database is a copy of the result.
+ */
+export async function openMigratedDriver(): Promise<DbDriver> {
+  migrated ??= migratedImage();
+  return createDriver(new Database(await migrated));
 }
 
 /**

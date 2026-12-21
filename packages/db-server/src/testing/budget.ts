@@ -37,7 +37,7 @@ export const HEADROOM = 10;
 export const MAX_CONNECTIONS = 200;
 
 /**
- * The most test files that may run concurrently against ONE container — i.e. vitest `maxWorkers`.
+ * The most test files that may run concurrently against ONE container.
  *
  * The cap is CONNECTIONS, not database count: an idle cloned database costs disk and catalog rows,
  * while a parallel file costs a pool. The budget is

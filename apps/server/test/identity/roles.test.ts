@@ -133,6 +133,23 @@ describe('making a role', () => {
     ).toBe(403);
     expect((await call(owner, 'POST', '', { name: '', copyFromRoleId: cashier })).status).toBe(422);
   });
+
+  test('two at once with one name, and two edits at once, are taken one after the other', async () => {
+    const { owner, cashier, manager } = await setup();
+    const twins = await Promise.all(
+      ['Gudang', 'gudang'].map((name) =>
+        call(owner, 'POST', '', { name, copyFromRoleId: cashier }),
+      ),
+    );
+    expect(twins.map((one) => one.status).sort()).toEqual([201, 422]);
+    const asManager = abilitiesOf((await roleRow(manager))!.permissionIds);
+    const edits = await Promise.all(
+      [asManager, new Set<string>()].map((on) =>
+        call(owner, 'PATCH', `/${cashier}`, { permissionIds: permissionsFor(on) }),
+      ),
+    );
+    expect(edits.map((one) => one.status)).toEqual([200, 200]);
+  });
 });
 
 describe('editing a role', () => {
