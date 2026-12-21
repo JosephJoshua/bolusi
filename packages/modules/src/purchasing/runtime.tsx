@@ -109,6 +109,7 @@ export const loadOrderPages = (
     (offset) =>
       rt.query('listOrders', {
         filter,
+        now: Date.now(),
         text: find.text,
         supplierIds: [...find.supplierIds],
         limit: pageSize,

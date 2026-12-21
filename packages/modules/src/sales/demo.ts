@@ -685,6 +685,21 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'findSales') {
+        const words = String(input['text']).toLowerCase().split(/\s+/).filter(Boolean);
+        const said = (row: DaySaleRow): string =>
+          [row.saleNumber, row.customerName ?? '', String(row.total), ...row.itemNames]
+            .join(' ')
+            .toLowerCase();
+        return Promise.resolve({
+          rows: [...recorded.values()]
+            .map(dayRow)
+            .filter((row) => words.every((word) => said(row).includes(word)))
+            .sort((a, b) => b.soldAt - a.soldAt)
+            .slice(0, Number(input['limit'] ?? 200)),
+          nextCursor: null,
+        });
+      }
       const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
       const nameOf = (customerId: string): string =>
         everyone().find((one) => one.id === customerId)?.name ?? '';

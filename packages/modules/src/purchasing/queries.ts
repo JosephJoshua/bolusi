@@ -18,6 +18,8 @@ import type { MediaRefMime, ThumbnailRef } from '@bolusi/schemas';
 
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { packOf, type ItemPack } from '../inventory/item-pack.js';
+import { daysOverdue, type ArrivalDays } from '../inventory/reorder.js';
+import { reorderSources } from '../inventory/reorder-plan.js';
 import { deviceCode } from '../shared/device-code.js';
 import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { userNames } from '../shared/user-names.js';
@@ -30,6 +32,7 @@ import {
   type OrderStatus,
 } from './constants.js';
 import { MAX_NOTA_WORD } from './nota-match.js';
+import { supplierOrderSupplies } from './reorder-supplies.js';
 import type { PurchasingDatabase } from './schema.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
@@ -59,6 +62,11 @@ export interface OrderRow {
   readonly receivedQty: number;
   readonly createdAt: number;
   readonly orderedAt: number | null;
+  /**
+   * Set when nothing has arrived and the supplier usually would have delivered by now: the whole
+   * days since it was ordered. Null while it may still come on time, or read without `now`.
+   */
+  readonly overdueDays: number | null;
 }
 
 export interface OrderLineRow {
@@ -315,7 +323,7 @@ const NO_LINES = totalsOf([]);
 
 type RawOrder = Awaited<ReturnType<ReturnType<typeof storeOrders>['execute']>>[number];
 
-function toOrder(row: RawOrder, totals: OrderTotals): OrderRow {
+function toOrder(row: RawOrder, totals: OrderTotals): Omit<OrderRow, 'overdueDays'> {
   const status = row.status as OrderStatus;
   return {
     id: row.id,
@@ -330,6 +338,42 @@ function toOrder(row: RawOrder, totals: OrderTotals): OrderRow {
     createdAt: Number(row.createdAt),
     orderedAt: row.orderedAt === null ? null : Number(row.orderedAt),
   };
+}
+
+/**
+ * Each order with how long it has been overdue at `now`, judged by the days its supplier takes to
+ * deliver here: the same days Perlu dipesan counts with (the owner's, else learned).
+ */
+async function withOverdue(
+  qctx: Qctx,
+  orders: readonly Omit<OrderRow, 'overdueDays'>[],
+  now: number | null,
+): Promise<OrderRow[]> {
+  const waits = orders.some((order) => order.stage === 'ordered' && order.orderedAt !== null);
+  const arrival = new Map<string, ArrivalDays>();
+  if (waits && now !== null && qctx.storeId !== null) {
+    const { sources } = await reorderSources(
+      {
+        db: qctx.db as unknown as Kysely<InventoryDatabase>,
+        tenantId: qctx.tenantId,
+        storeId: qctx.storeId,
+      },
+      { now, supplies: [supplierOrderSupplies] },
+    );
+    for (const source of sources) {
+      if (source.kind === 'supplier') arrival.set(source.id, source.arrival);
+    }
+  }
+  return orders.map((order) => {
+    const takes = arrival.get(order.supplierId);
+    return {
+      ...order,
+      overdueDays:
+        order.stage === 'ordered' && order.orderedAt !== null && now !== null && takes !== undefined
+          ? daysOverdue(order.orderedAt, takes, now)
+          : null,
+    };
+  });
 }
 
 // ── listSuppliers ──────────────────────────────────────────────────────────────────────────────
@@ -412,12 +456,14 @@ export const listOrdersInput = z
     orderedFrom: z.number().int().nullable().default(null),
     /** Ordered (or started) before this time. */
     orderedBefore: z.number().int().nullable().default(null),
+    /** The time now, to say which orders are overdue. */
+    now: z.number().int().nonnegative().nullable().default(null),
     ...tableInputShape(ORDER_COLUMNS),
   })
   .strict();
 
 /**
- * This store's orders, newest first. Open ones are drafts and orders with parts still to come; an
+ * This store's orders, overdue ones first, then newest first. Open ones are drafts and orders with parts still to come; an
  * order that received more than it asked for is done (the owner sees it flagged on the order).
  */
 export async function listOrdersHandler(
@@ -437,10 +483,19 @@ export async function listOrdersHandler(
     qctx,
     raw.map((row) => row.id),
   );
-  const orders = raw
-    .map((row) => toOrder(row, totals.get(row.id) ?? NO_LINES))
-    .filter((order) => orderKept(order, input, qctx.hasPermission(PURCHASING_PERMISSION.buy)));
-  return tablePage(orders, input, ORDER_TABLE, await shopSynonyms(qctx));
+  const orders = (
+    await withOverdue(
+      qctx,
+      raw.map((row) => toOrder(row, totals.get(row.id) ?? NO_LINES)),
+      input.now,
+    )
+  ).filter((order) => orderKept(order, input, qctx.hasPermission(PURCHASING_PERMISSION.buy)));
+  return tablePage(overdueFirst(orders), input, ORDER_TABLE, await shopSynonyms(qctx));
+}
+
+/** Overdue orders lead, the longest waited for first: they are the ones to chase. */
+export function overdueFirst(orders: readonly OrderRow[]): readonly OrderRow[] {
+  return [...orders].sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0));
 }
 
 /**
@@ -483,7 +538,12 @@ export const listOrdersQuery = {
 
 // ── getOrder ───────────────────────────────────────────────────────────────────────────────────
 
-export const getOrderInput = z.object({ orderId: z.string().min(1) }).strict();
+export const getOrderInput = z
+  .object({
+    orderId: z.string().min(1),
+    now: z.number().int().nonnegative().nullable().default(null),
+  })
+  .strict();
 
 export async function getOrderHandler(
   input: z.output<typeof getOrderInput>,
@@ -492,6 +552,7 @@ export async function getOrderHandler(
   const row = await storeOrders(qctx).where('o.id', '=', input.orderId).executeTakeFirst();
   if (row === undefined) return { rows: [], nextCursor: null };
   const lines = (await linesOf(qctx, [row.id])).get(row.id) ?? [];
+  const [order] = await withOverdue(qctx, [toOrder(row, totalsOf(lines))], input.now);
   const names = new Map(lines.map((line) => [line.itemId, line.name]));
   const receipts = await qctx.db
     .selectFrom('purchasingReceipts')
@@ -543,7 +604,7 @@ export async function getOrderHandler(
   return {
     rows: [
       {
-        ...toOrder(row, totalsOf(lines)),
+        ...order!,
         supplierPhone: row.supplierPhone,
         note: row.note,
         createdBy: row.createdBy,

@@ -437,7 +437,7 @@
     "today": "Hari ini",
     "previousDay": "Sebelumnya",
     "nextDay": "Berikutnya",
-    "search": "Cari penjualan",
+    "search": "Cari barang, pelanggan, nomor",
     "noneToday": "Belum ada penjualan hari ini.",
     "noneDay": "Tidak ada penjualan di hari itu.",
     "noMatches": "Tidak ada penjualan yang cocok.",
@@ -465,7 +465,9 @@
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}",
     "actions": "Lainnya",
-    "foundOn": "Penjualan {number} dari {date}."
+    "allDays": "Semua hari",
+    "allDaysFound": "Semua hari · {count} penjualan",
+    "foundMore": "Hanya {count} penjualan terbaru yang tampil. Ketik lebih lengkap untuk mempersempit."
   },
   "discount": {
     "open": "Beri diskon",
