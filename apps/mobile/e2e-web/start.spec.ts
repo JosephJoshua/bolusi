@@ -81,3 +81,15 @@ test('a Teknisi sees the servisan to repair now, and takes the next one', async 
   await tap(page, 'repair.start.mine');
   await expect(rows(page)).toHaveCount(2);
 });
+
+test('on a short phone the last job is scrolled to', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 520 });
+  await page.goto('/?screen=repair&state=counter');
+  const last = page.getByTestId('repair.start.closeKas');
+  await last.scrollIntoViewIfNeeded();
+  const tabs = await page.getByTestId('shell-tabs').boundingBox();
+  const tile = await last.boundingBox();
+  // Above the tabs, which stay at the bottom of the phone.
+  expect(tabs!.y + tabs!.height).toBeCloseTo(520, 0);
+  expect(tile!.y + tile!.height).toBeLessThanOrEqual(tabs!.y);
+});

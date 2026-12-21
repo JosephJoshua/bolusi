@@ -126,6 +126,7 @@ function StartPage({
     <AppShell
       title={startGreeting(name)}
       titleVariant="root"
+      scrollable
       syncChip={syncChip}
       avatar={avatar}
       testID={TEST_ID}
