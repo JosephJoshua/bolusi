@@ -43,28 +43,64 @@ export function useActionRunner(): ActionRunner {
   return { busy, errorCode, run, clearError };
 }
 
+export interface Capture {
+  readonly busy: boolean;
+  /** From the opening of the camera, pad or player until what it took is stored. */
+  readonly capturing: boolean;
+  /**
+   * Opens `take`. `keep` puts what it took into the step before the capture ends, so a press kept by
+   * `useSubmitAfterCapture` sees it; a `.then` on the result comes too late for that.
+   */
+  readonly capture: <T>(
+    take: () => Promise<T>,
+    keep?: (taken: NonNullable<T>) => void,
+  ) => Promise<T | undefined>;
+}
+
 /**
  * A camera, signature pad or player opened through the step's runner: one thing at a time, and a
  * failure shows where the step's failures do, but `busy` stays false so the step's own button does
  * not spin under the camera as if it were saving.
  */
-export function useCapture(runner: ActionRunner): {
-  readonly busy: boolean;
-  readonly capture: <T>(take: () => Promise<T>) => Promise<T | undefined>;
-} {
+export function useCapture(runner: ActionRunner): Capture {
   const [capturing, setCapturing] = useState(false);
   const capture = useCallback(
-    async <T,>(take: () => Promise<T>): Promise<T | undefined> => {
+    async <T,>(
+      take: () => Promise<T>,
+      keep?: (taken: NonNullable<T>) => void,
+    ): Promise<T | undefined> => {
       setCapturing(true);
       try {
-        return await runner.run(take);
+        const taken = await runner.run(take);
+        if (taken !== undefined && taken !== null) keep?.(taken);
+        return taken;
       } finally {
         setCapturing(false);
       }
     },
     [runner],
   );
-  return { busy: runner.busy && !capturing, capture };
+  return { busy: runner.busy && !capturing, capturing, capture };
+}
+
+/**
+ * The step's own button beside a capture. The camera closes a moment before the photo is stored,
+ * and the runner ignores a press until then: such a press is kept, and `submit` runs with the photo
+ * in as soon as it is stored. `busy` is true while a press waits.
+ */
+export function useSubmitAfterCapture(
+  { busy, capturing }: Capture,
+  submit: () => void,
+): { readonly submit: () => void; readonly busy: boolean } {
+  const [pressed, setPressed] = useState(false);
+  const latest = useRef(submit);
+  latest.current = submit;
+  useEffect(() => {
+    if (!pressed || capturing) return;
+    setPressed(false);
+    latest.current();
+  }, [pressed, capturing]);
+  return { submit: capturing ? () => setPressed(true) : submit, busy: busy || pressed };
 }
 
 /**
