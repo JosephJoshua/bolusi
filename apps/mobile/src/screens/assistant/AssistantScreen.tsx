@@ -26,6 +26,7 @@ import {
   voiceListening,
   type AssistantConversation,
   type AssistantOutcome,
+  plainAnswer,
 } from '@bolusi/device/models/assistant/model';
 import { t } from '@bolusi/i18n';
 import {
@@ -617,7 +618,7 @@ function StreamingAnswer({
   }
   return (
     <Text style={styles.answer} testID="assistant-writing">
-      {turn.written}
+      {plainAnswer(turn.written)}
       <Text style={styles.caret}>{'\u258f'}</Text>
     </Text>
   );

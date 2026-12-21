@@ -113,12 +113,13 @@ export interface AiTurns {
   followUps: Json;
   helpful: boolean | null;
   id: string;
-  queries: Json;
   question: string;
-  results: Json;
+  reads: Json | null;
+  sources: Generated<Json>;
   summary: Json | null;
   tenantId: string;
   today: string;
+  trace: Json | null;
 }
 
 export interface ApprovalPushes {
