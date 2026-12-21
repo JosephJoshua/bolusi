@@ -13,6 +13,7 @@ export { useBookingsToday } from '../bookings-view.js';
 export { PhoneCheckPage, type PhoneCheckPageProps } from './PhoneCheck.js';
 export { AttentionPage, type AttentionPageProps } from './Attention.js';
 export type { HeldWorkPort } from '../held-work.js';
+export { useRequestsWaiting } from '../attention.js';
 export type { AttentionCount } from '../attention.js';
 export { IntakePage, type IntakePageProps } from './Intake.js';
 export { TicketPane, type TicketPaneProps } from './TicketPane.js';

@@ -13,6 +13,7 @@ import {
   stillToCome,
   type OrderDetailRow,
   type OrderLineRow,
+  type OrderRow,
   type ReceiptRow,
   type SupplierRow,
 } from './queries.js';
@@ -326,6 +327,19 @@ export const STAGE_CHIP: Readonly<
   over: { tone: 'warning', icon: 'warning' },
   cancelled: { tone: 'neutral', icon: 'remove' },
 };
+
+/** An order's chip on lists and its page: its stage, or how long it has not come once overdue. */
+export function orderChip(row: Pick<OrderRow, 'stage' | 'overdueDays'>): {
+  readonly label: string;
+} & (typeof STAGE_CHIP)[OrderStage] {
+  return row.overdueDays === null
+    ? { label: tp(`purchasing.stage.${row.stage}`), ...STAGE_CHIP[row.stage] }
+    : {
+        label: tp('purchasing.stage.overdue', { count: row.overdueDays }),
+        tone: 'danger',
+        icon: 'warning',
+      };
+}
 
 /**
  * What a line's count says under it while receiving: what was ordered and has come, or, once the

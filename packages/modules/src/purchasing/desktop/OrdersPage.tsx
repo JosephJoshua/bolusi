@@ -44,7 +44,7 @@ import {
 } from '../../screen-kit/table-view.js';
 import { buysParts, opensBills, sendsReturns as maySendReturns } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { EMPTY_ORDER, STAGE_CHIP, type OrderDraft } from '../order-form.js';
+import { EMPTY_ORDER, orderChip, type OrderDraft } from '../order-form.js';
 import {
   ORDER_COLUMNS,
   ORDER_FILTERS,
@@ -218,6 +218,7 @@ export function OrdersPage({
       ...input,
       ...window,
       filter: tab,
+      now: Date.now(),
       stages: [...ordersView.facets.stages],
       orderedFrom: from,
       orderedBefore: before,
@@ -853,14 +854,10 @@ function orderColumns(): Column[] {
       meta: { track: 'minmax(170px, auto)' },
       enableSorting: false,
       cell: ({ row: { original: row } }) => {
-        const chip = STAGE_CHIP[row.stage];
+        const chip = orderChip(row);
         return (
           <span data-testid={`purchasing.desk.table.stage.${row.id}`}>
-            <Chip
-              label={tp(`purchasing.stage.${row.stage}`)}
-              icon={STAGE_ICON[chip.icon]}
-              tone={chip.tone}
-            />
+            <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
           </span>
         );
       },
