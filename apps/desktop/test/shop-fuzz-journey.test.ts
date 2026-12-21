@@ -400,7 +400,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const unbilled: { orderId: string; itemId: string; qty: number; unit: number }[] = [];
   /** Damaged pieces set aside, per part, and parts out with the supplier on a return. */
   const rusak = new Map<string, number>();
-  const returns: { id: string; itemId: string; open: number; shipping?: string }[] = [];
+  const returns: { id: string; itemId: string; open: number; shipping: string | null }[] = [];
   /** Every Titip jual piece gone so far at the harga setor of its day, and what was paid of it. */
   let titipTotal = 0;
   let titipPaid = 0;
@@ -1087,7 +1087,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       name: 'pay a return shipping',
       weight: 2,
       async run() {
-        const open = returns.filter((one) => one.shipping === undefined);
+        const open = returns.filter((one) => one.shipping === null);
         const amount = rnd.int(2, 9) * 5_000;
         if (open.length === 0 || cash < amount) return false;
         const back = rnd.pick(open);
@@ -1614,7 +1614,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           lines: [{ itemId, qty: 1, place: 'rusak' }],
         })) as { returnId: string };
         rusak.set(itemId, rusak.get(itemId)! - 1);
-        returns.push({ id: returnId, itemId, open: 1 });
+        returns.push({ id: returnId, itemId, open: 1, shipping: null });
         note(`  1 ${items.find((one) => one.id === itemId)!.name} sent back`);
         return true;
       },
@@ -1752,7 +1752,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         moves.splice(index, 1);
         // Its shipping cancelled in Kas, a return may be paid for again.
         const shipped = returns.find((one) => one.shipping === move.id);
-        if (shipped !== undefined) shipped.shipping = undefined;
+        if (shipped !== undefined) shipped.shipping = null;
         cash += move.kind === 'income' ? -move.amount : move.amount;
         note(`  ${move.kind} ${String(move.amount)} voided`);
         return true;
