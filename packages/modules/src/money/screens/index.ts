@@ -1,6 +1,6 @@
 // The `money` module's phone screens: the Kas board and its steps, the payment fields repair uses,
 // and its catalog, so op labels and refusals read in the person's language on every client.
-export { MONEY_KEYS, registerMoneyCatalog, tm, type MoneyKey } from '../i18n.js';
+export { registerMoneyCatalog, tm, type MoneyKey } from '../i18n.js';
 export {
   MoneyRuntimeProvider,
   type MoneyPort,

@@ -51,7 +51,7 @@ export function loadReservedCatalogs() {
 }
 
 /**
- * Module-owned catalogs (07-i18n §3.3): packages/modules/<id>/i18n/{id,en}.json. The collision gate
+ * Module-owned catalogs (07-i18n §3.3): packages/modules/src/<id>/i18n/{id,en}.json. The collision gate
  * must see them so a module cannot claim a reserved namespace, and the key-grammar gate lints them —
  * which is the ONLY grammar check a module namespace (e.g. `notes.*`) gets, since the reserved
  * catalogs never carry module keys. `notes/i18n` ships today; more land with their modules.
@@ -59,7 +59,7 @@ export function loadReservedCatalogs() {
  */
 export function loadModuleCatalogs() {
   const sources = [];
-  const modulesRoot = join(REPO_ROOT, 'packages', 'modules');
+  const modulesRoot = join(REPO_ROOT, 'packages', 'modules', 'src');
   if (!existsSync(modulesRoot)) return sources;
 
   for (const entry of readdirSync(modulesRoot)) {

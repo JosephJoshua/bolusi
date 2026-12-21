@@ -4,8 +4,8 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n, keepCodeWhole } from '@bolusi/i18n';
 
-import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
-import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { otherRepairs, pastRepairLine } from '../src/repair/customer-repairs.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import type { TicketSummaryRow } from '../src/repair/queries.js';

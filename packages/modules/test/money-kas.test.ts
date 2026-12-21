@@ -3,8 +3,8 @@
 import { formatDayTime, formatMoney, initI18n, joinFactsWhole } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import enCatalog from '../money/i18n/en.json' with { type: 'json' };
-import idCatalog from '../money/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/money/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { methodStores, methodSummary } from '../src/money/methods.js';
 import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
