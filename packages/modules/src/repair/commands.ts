@@ -24,6 +24,7 @@ import {
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
+  MAX_RECEIPT_NOTE,
   REPAIR_TICKET_ENTITY,
   SLIP_KINDS,
   WORK_PHOTOS_MAX,
@@ -1625,11 +1626,13 @@ export async function markPartGradesCheckedHandler(
   };
 }
 
-const zOptionalTerms = z
-  .string()
-  .max(MAX_TERMS)
-  .nullable()
-  .transform((terms) => (terms === null || terms.trim() === '' ? null : terms.trim()));
+/** Text over several lines; blank saves as none. */
+const zOptionalText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .nullable()
+    .transform((text) => (text === null || text.trim() === '' ? null : text.trim()));
 
 export const setPrintSettingsInput = z
   .object({
@@ -1644,8 +1647,10 @@ export const setPrintSettingsInput = z
     logo: zMediaRef.nullable().optional(),
     logoOnDotMatrix: z.boolean(),
     /** Empty or null prints the app's default terms. */
-    intakeTerms: zOptionalTerms,
-    handoverTerms: zOptionalTerms,
+    intakeTerms: zOptionalText(MAX_TERMS),
+    handoverTerms: zOptionalText(MAX_TERMS),
+    /** Empty or null prints the app's thanks. */
+    receiptNote: zOptionalText(MAX_RECEIPT_NOTE),
   })
   .strict();
 export type SetPrintSettingsInput = z.input<typeof setPrintSettingsInput>;
@@ -1661,7 +1666,8 @@ function samePrintSettings(
     (next.logo === undefined || (current.logo?.mediaId ?? null) === (next.logo?.mediaId ?? null)) &&
     current.logoOnDotMatrix === next.logoOnDotMatrix &&
     current.intakeTerms === next.intakeTerms &&
-    current.handoverTerms === next.handoverTerms
+    current.handoverTerms === next.handoverTerms &&
+    current.receiptNote === next.receiptNote
   );
 }
 

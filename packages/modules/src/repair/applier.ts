@@ -245,6 +245,7 @@ export const repairStorePrintSettingsTable: ProjectionTableManifest = {
     logo_on_dot_matrix: 'integer',
     intake_terms: 'text',
     handover_terms: 'text',
+    receipt_note: 'text',
     updated_by: 'text',
     updated_at: 'integer',
   },
@@ -1961,6 +1962,7 @@ export const storePrintSettingsChangedApplier: ProjectionApplier<RepairDatabase>
     logoOnDotMatrix: boolean;
     intakeTerms: string | null;
     handoverTerms: string | null;
+    receiptNote?: string | null;
   }>(op);
   const logo =
     payload.logo === undefined
@@ -1978,6 +1980,8 @@ export const storePrintSettingsChangedApplier: ProjectionApplier<RepairDatabase>
     logoOnDotMatrix: payload.logoOnDotMatrix ? 1 : 0,
     intakeTerms: payload.intakeTerms,
     handoverTerms: payload.handoverTerms,
+    // An app older than the receipt text leaves it as it is.
+    ...(payload.receiptNote === undefined ? {} : { receiptNote: payload.receiptNote }),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };

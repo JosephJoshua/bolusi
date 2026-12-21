@@ -111,7 +111,7 @@ export function SalePage({
   onOpenPrinterSettings,
   sellTo = null,
 }: SalePageProps): React.JSX.Element {
-  const sale = useSale(keeping);
+  const sale = useSale(receiptPrinter, keeping);
   useSellTo(sale, sellTo);
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);

@@ -1,0 +1,93 @@
+// The cash drawer wired to the receipt printer opens for a sale paid in cash, once, and for
+// nothing else: not another way of paying, not a reprint, not with the setting off.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
+
+const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
+
+let app: ElectronApplication;
+
+test.afterEach(async () => {
+  await app
+    .evaluate(({ app: electronApp }) => setImmediate(() => electronApp.exit(0)))
+    .catch(() => undefined);
+  await app.close().catch(() => undefined);
+});
+
+async function launch(): Promise<Page> {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
+  const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: dataDir };
+  const args = ['--no-sandbox'];
+  app = await electron.launch(
+    INSTALLED === undefined
+      ? { args: [...args, `${import.meta.dirname}/..`], env }
+      : { executablePath: INSTALLED, args, env },
+  );
+  // A receipt printer stands in: it takes every job and keeps its name.
+  await app.evaluate(({ ipcMain }) => {
+    const jobs: string[] = [];
+    (globalThis as { receiptJobs?: string[] }).receiptJobs = jobs;
+    ipcMain.removeHandler('printers:list');
+    ipcMain.handle('printers:list', () => [{ name: 'XP-Q80A', displayName: 'Xprinter XP-Q80A' }]);
+    ipcMain.removeHandler('printers:receipt');
+    ipcMain.handle('printers:receipt', (_event, _bytes, jobName: string) => {
+      jobs.push(jobName);
+      return { ok: true };
+    });
+  });
+  const page = await app.firstWindow();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('repair.desk.board').waitFor();
+  return page;
+}
+
+const jobs = (): Promise<string[]> =>
+  app.evaluate(() => (globalThis as { receiptJobs?: string[] }).receiptJobs ?? []);
+
+async function sell(page: Page, method: string): Promise<void> {
+  await page.keyboard.press('Alt+1');
+  await page.getByTestId('sales.desk.sell.search').fill('tempered');
+  await page.getByTestId('sales.desk.sell.row.item-36.add').click();
+  await page
+    .getByTestId('sales.desk.sell.cart.pay.line0.methods')
+    .getByText(method, { exact: true })
+    .click();
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
+}
+
+test('a cash sale opens the drawer once it is turned on in Settings, and nothing else does', async () => {
+  const page = await launch();
+  await sell(page, 'Tunai');
+
+  await page.getByTestId('nav.settings').click();
+  await page.getByTestId('desktop.settings.nav.computer').click();
+  const drawer = page.getByTestId('sales.desk.receiptPrinter.drawer');
+  await page.getByTestId('sales.desk.receiptPrinter').getByText('Xprinter XP-Q80A').click();
+  await expect(drawer).toHaveAttribute('aria-checked', 'false');
+  await drawer.click();
+  await expect(drawer).toHaveAttribute('aria-checked', 'true');
+  // The sale before it was turned on opened nothing.
+  expect(await jobs()).toEqual([]);
+
+  await sell(page, 'Tunai');
+  await expect.poll(jobs).toEqual(['Buka laci kas']);
+  await page.getByTestId('sales.desk.sell.cart.print').click();
+  await expect.poll(jobs).toEqual(['Buka laci kas', expect.stringMatching(/^Struk /)]);
+  await page.getByTestId('sales.desk.sell.cart.print').click();
+  await expect.poll(async () => (await jobs()).length).toBe(3);
+
+  await page.getByTestId('sales.desk.sell.cart.new').click();
+  await sell(page, 'Transfer BRI');
+  await page.waitForTimeout(300);
+  expect((await jobs()).filter((name) => name === 'Buka laci kas')).toHaveLength(1);
+});

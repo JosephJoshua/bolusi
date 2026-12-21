@@ -22,6 +22,8 @@ export interface DeviceSettings {
   readonly receiptPrinter: string | null;
   /** Its roll in millimetres. */
   readonly receiptWidth: ReceiptRoll;
+  /** A sale paid in cash opens the drawer wired to the receipt printer. */
+  readonly opensDrawer: boolean;
   /** Null: the first one Windows lists. */
   readonly camera: MediaInputChoice | null;
   readonly microphone: MediaInputChoice | null;
@@ -33,6 +35,7 @@ const EMPTY: DeviceSettings = {
   labelPrinter: null,
   receiptPrinter: null,
   receiptWidth: 80,
+  opensDrawer: false,
   camera: null,
   microphone: null,
 };
@@ -70,14 +73,23 @@ export function isPrinterName(value: unknown): value is string {
 function parse(text: string): DeviceSettings {
   const value: unknown = JSON.parse(text);
   if (typeof value !== 'object' || value === null) return EMPTY;
-  const { printer, paper, labelPrinter, receiptPrinter, receiptWidth, camera, microphone } =
-    value as Record<string, unknown>;
+  const {
+    printer,
+    paper,
+    labelPrinter,
+    receiptPrinter,
+    receiptWidth,
+    opensDrawer,
+    camera,
+    microphone,
+  } = value as Record<string, unknown>;
   return {
     printer: isPrinterName(printer) ? printer : null,
     paper: paper ?? null,
     labelPrinter: isPrinterName(labelPrinter) ? labelPrinter : null,
     receiptPrinter: isPrinterName(receiptPrinter) ? receiptPrinter : null,
     receiptWidth: isReceiptRoll(receiptWidth) ? receiptWidth : EMPTY.receiptWidth,
+    opensDrawer: opensDrawer === true,
     camera: mediaChoice(camera),
     microphone: mediaChoice(microphone),
   };

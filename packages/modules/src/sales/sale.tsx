@@ -35,6 +35,7 @@ import {
   useToast,
   type ActionRunner,
   type QueryState,
+  type ReceiptPrinter,
 } from '../screen-kit/index.js';
 
 import { MAX_HELD_CARTS, type CartDraft, type SalesDraft } from './cart-draft.js';
@@ -282,7 +283,12 @@ export interface SaleBon extends BonState {
 }
 
 /** `now` is the device's clock (the demo's own on the phone preview), for when bon falls due. */
-export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now): Sale {
+export function useSale(
+  /** Where a cash sale opens the drawer; null where this device prints no receipts. */
+  printer: ReceiptPrinter | null,
+  keeping?: SaleDraftKeeping,
+  now: () => number = Date.now,
+): Sale {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
@@ -778,6 +784,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         )
         .then((result) => {
           if (result === undefined) return;
+          // Only here, once per sale: a reprint opens nothing.
+          if (byCash) void printer?.openDrawer();
           setDone({
             saleId: result.saleId,
             saleNumber: result.saleNumber,

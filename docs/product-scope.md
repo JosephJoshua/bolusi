@@ -1225,6 +1225,11 @@ checked by the server, and the whole sale works offline.
   the store's slip printer and paper (A4 or dot-matrix): buyer, lines, total, paid, what is
   still owed and its due date (sale date + the buyer's category bon days). Built on the
   coordinator's recommendation 2026-12-10 while Joseph's answer was pending.
+- **Receipt text and drawer** (Joseph, 2026-12-22): the owner sets each store's closing text in
+  Pengaturan > Tampilan nota dan struk; it follows the 7-day return terms, which always stay, on
+  paper and in WhatsApp. "Jumlah barang" counts the pieces, without Jasa. A device can open the
+  cash drawer wired to its receipt printer (Printer struk, off at first): only as a sale paid in
+  cash is saved, never on a reprint, and with no button to open it by hand.
 - **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
   drawer's Tutup kas and always needs Manajer or owner approval; later it is a
   return. Returns refund or exchange with approval, within 7 days unless an owner

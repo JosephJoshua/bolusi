@@ -1260,6 +1260,7 @@ export interface RepairStorePrintSettings {
   logoSha256: string | null;
   name: string | null;
   phone: string;
+  receiptNote: string | null;
   storeId: string | null;
   tenantId: string;
   updatedAt: number;

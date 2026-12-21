@@ -1,7 +1,16 @@
 // The thermal printer this PC prints sale receipts on, and its roll, set once in Settings beside
 // the slip printer, with a sample receipt to check them. A pick saves at once.
 import { t } from '@bolusi/i18n';
-import { Banner, Button, Card, ChoiceList, Section, Segmented, Skeleton } from '@bolusi/ui-web';
+import {
+  Banner,
+  Button,
+  Card,
+  ChoiceList,
+  Section,
+  Segmented,
+  Skeleton,
+  Switch,
+} from '@bolusi/ui-web';
 import { Printer } from 'lucide-react';
 
 import { tn } from '../../repair/i18n.js';
@@ -61,6 +70,16 @@ export function ReceiptPrintSettings(): React.JSX.Element | null {
             testId={`${testId}.width`}
           />
         </div>
+        {settings.opensDrawer === null ? null : (
+          <Switch
+            label={tsales('sales.receipt.drawer')}
+            caption={tsales('sales.receipt.drawerHint')}
+            checked={settings.opensDrawer}
+            onChange={settings.setOpensDrawer}
+            className="pb-2"
+            testId={`${testId}.drawer`}
+          />
+        )}
         <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
           <Button
             label={tsales('sales.receipt.testPrint')}

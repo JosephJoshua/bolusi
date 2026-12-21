@@ -1239,6 +1239,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'repair.store_print_settings_changed',
       entityType: 'repair_store_print_settings',
       entityId: world.storeId,
+      schemaVersion: 2,
       payload: {
         name: 'Bolusi Cell Sorong',
         address: 'Jl. Basuki Rahmat No. 12',
@@ -1247,6 +1248,7 @@ function journey(world: ChainWorld): OpSpec[] {
         logoOnDotMatrix: false,
         intakeTerms: 'Bawa nota ini saat ambil HP.',
         handoverTerms: null,
+        receiptNote: 'Follow IG @bolusicell.',
       },
     },
     {
