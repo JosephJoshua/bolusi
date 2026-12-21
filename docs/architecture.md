@@ -130,7 +130,8 @@ behind adapters. Node tests do not establish native performance or correctness.
   push that meets a shorter chain does the same from `CHAIN_GAP`'s `lastSeq`. Refused changes are
   sent only to fill their chain positions, never judged again. For two hours after the first device
   sends to the restored server, an older change that breaks a rule waits on its device, since what
-  it builds on may still be on another one. What only the server had is gone: its own records are written anew, a QRIS payment's
+  it builds on may still be on another one; after that the oldest such change is refused first, and
+  what its device holds behind it comes in before the others are judged. What only the server had is gone: its own records are written anew, a QRIS payment's
   notice and work done in the web app's online calls are not. A shared device clears the text of an
   owner's change (least-privilege sync) an hour after sending it, and cannot send it again after that; it stops pushing and asks to be
   enrolled again, which carries the rest over. An owner's decision whose approval session the server

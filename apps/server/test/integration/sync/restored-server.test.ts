@@ -229,4 +229,31 @@ describe('a server restored from a backup', () => {
     h.clock.advance(1);
     expect(statusesOf(await push(a, [handed]))).toEqual(['RULE_VIOLATED']);
   });
+
+  test('devices stuck on one another give up the oldest change first, and lose no other', async () => {
+    await push(a, [a.builder.genesis()]);
+    await push(b, [b.builder.genesis()]);
+    const at = h.clock.now();
+    const dated = (device: SeededDevice, title: string, timestamp: number) =>
+      device.builder.append({
+        type: 'notes.note_created',
+        entityType: 'note',
+        payload: { title, body: 'b' },
+        timestamp,
+      });
+    const lost = dated(a, 'after:never', at + 1);
+    const opened = dated(a, 'opened', at + 2);
+    const claimed = dated(b, 'after:opened', at + 3);
+    h.clock.advance(10);
+    await restore(2);
+
+    h.clock.advance(RESTORED_WAIT_MAX_MS - 60_000);
+    expect(statusesOf(await push(a, [lost, opened]))).toEqual(['CHAIN_GAP', 'CHAIN_GAP']);
+    expect(statusesOf(await push(b, [claimed]))).toEqual(['CHAIN_GAP']);
+    // The wait is over and B asks first, but A is still at an older change.
+    h.clock.advance(60_000);
+    expect(statusesOf(await push(b, [claimed]))).toEqual(['CHAIN_GAP']);
+    expect(statusesOf(await push(a, [lost, opened]))).toEqual(['RULE_VIOLATED', 'accepted']);
+    expect(statusesOf(await push(b, [claimed]))).toEqual(['accepted']);
+  });
 });
