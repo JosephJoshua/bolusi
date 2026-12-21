@@ -31,7 +31,7 @@ import {
 
 import { tn } from '../i18n.js';
 import { usePriceKinds } from '../price-change.js';
-import { INTAKE_STEP_KEY, optionLabel } from '../labels.js';
+import { INTAKE_STEP_KEY, optionLabel, intakeDownPaymentError } from '../labels.js';
 import {
   INTAKE_STEPS,
   capturedThumbnailRef,
@@ -449,13 +449,7 @@ export function IntakeWizard({
             deposit={deposit}
             referenceError={problemText('downPaymentReference')}
             // Wrong as soon as it is typed, not merely unfinished, so it shows straight away.
-            downPaymentError={
-              problems.includes('downPaymentAboveTotal')
-                ? tn(INTAKE_PROBLEM_KEY.downPaymentAboveTotal)
-                : problems.includes('downPaymentDeposit')
-                  ? tn(INTAKE_PROBLEM_KEY.downPaymentDeposit)
-                  : undefined
-            }
+            downPaymentError={intakeDownPaymentError(problems, deposit)}
             testID={`${testID}.price`}
           />
         );

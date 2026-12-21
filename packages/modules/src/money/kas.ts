@@ -1173,3 +1173,12 @@ export function opensDocument(
 ): opener is DocumentOpener {
   return opensRecord(entry.documentKind, entry.documentId, opener);
 }
+
+/** The button that saves a debt's payment: money taken in, or the customer's Titipan used. */
+export function receiveLabel(paid: number, lines: readonly PaymentLine[]): string {
+  if (paid <= 0) return tm('money.receive.saveEmpty');
+  const fromDeposit = lines.every((line) => line.account === SYSTEM_ACCOUNT.customerDeposits);
+  return tm(fromDeposit ? 'money.receive.saveDeposit' : 'money.receive.save', {
+    amount: formatMoney(paid),
+  });
+}

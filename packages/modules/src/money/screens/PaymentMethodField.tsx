@@ -8,13 +8,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
-import {
-  DEPOSIT_METHOD,
-  lineKind,
-  offeredAccount,
-  type PaymentDeposit,
-  paymentMethods,
-} from '../payment-entry.js';
+import { lineKind, offeredAccount, type PaymentDeposit, paymentMethods } from '../payment-entry.js';
 import type { PaymentAccountRow } from '../queries.js';
 
 export interface PaymentMethodFieldProps {
@@ -53,7 +47,7 @@ export function PaymentMethodField({
         onChange={(picked) => onChange({ account: picked, reference: '' })}
         testID={`${testID}.method`}
       />
-      {kind === 'cash' || chosen === DEPOSIT_METHOD ? null : (
+      {kind === 'cash' || kind === 'deposit' ? null : (
         <TextInput
           label={tm(referenceRequired(kind) ? 'money.pay.approvalCode' : 'money.pay.reference')}
           value={reference}

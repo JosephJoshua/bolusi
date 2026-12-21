@@ -366,6 +366,7 @@
     "waitingEvent": "Price change waiting for the customer",
     "waitsHint": "Pick Not yet if the customer has not agreed. The total changes once they agree.",
     "downPayment": "Down payment",
+    "downPaymentDeposit": "Down payment from deposit",
     "downPaymentInput": "Down payment (if any)",
     "balance": "Left to pay",
     "refundDue": "To give back",
@@ -740,6 +741,8 @@
     "removeHint": "Enter 0 if the down payment is void.",
     "raised": "The extra {added} is recorded as {method}. The {current} DP stays as recorded.",
     "replaced": "The {current} DP is voided, then {amount} is recorded as {method}.",
+    "replacedDeposit": "The {current} DP is voided, then {amount} comes out of the deposit.",
+    "raisedDeposit": "The extra {added} comes out of the deposit. The {current} DP stays as recorded.",
     "askTitle": "Ask to change the down payment"
   },
   "printSettings": {

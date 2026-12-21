@@ -919,7 +919,7 @@ export function DownPaymentStep({
           keyboardType="number-pad"
           selectTextOnFocus
           autoFocus
-          errorMessage={form.aboveTotal ? tn('repair.problem.downPaymentAboveTotal') : undefined}
+          errorMessage={form.amountError}
           testID={`${testID}.amount`}
         />
         <Text style={repairStyles.caption} testID={`${testID}.total`}>

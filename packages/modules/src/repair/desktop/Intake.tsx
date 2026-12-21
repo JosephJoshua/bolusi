@@ -82,6 +82,7 @@ import {
   optionLabel,
   readyLabel,
   technicianFacts,
+  intakeDownPaymentError,
 } from '../labels.js';
 import { useIntakeQueue } from '../intake-queue.js';
 import {
@@ -460,9 +461,8 @@ export function IntakePage({
                     problemText('quoteLines')
                   }
                   listed={quote.listed}
-                  downPaymentError={
-                    problemText('downPaymentAboveTotal') ?? problemText('downPaymentDeposit')
-                  }
+                  // Wrong as soon as it is typed, not merely unfinished, so it shows straight away.
+                  downPaymentError={intakeDownPaymentError(problems, deposit)}
                   deposit={deposit}
                   accounts={accounts}
                   referenceError={problemText('downPaymentReference')}

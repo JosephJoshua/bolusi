@@ -4,6 +4,7 @@
 import { formatMoney } from '@bolusi/i18n';
 
 import { ta } from '../approvals/i18n.js';
+import { tm } from '../money/i18n.js';
 import { accountLabel } from '../money/kas.js';
 import {
   chosenMethod,
@@ -12,6 +13,7 @@ import {
   offeredAccount,
   type PaymentDeposit,
   referenceMissing,
+  DEPOSIT_METHOD,
 } from '../money/payment-entry.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
@@ -76,6 +78,12 @@ export function useDownPaymentForm(
     depositExceeded: depositExceeded(method.account, fromDeposit, accounts, deposit),
     referenceMissing: referenceMissing(method.account, method.reference, accounts, deposit),
   });
+  // Wrong as typed, not merely unfinished, so it is said under the amount straight away.
+  const amountError = aboveTotal
+    ? tn('repair.problem.downPaymentAboveTotal')
+    : gap === 'deposit' && deposit !== null
+      ? tm('money.pay.problem.deposit', { amount: formatMoney(deposit.left) })
+      : undefined;
   const complete = gap === null && loadedAccounts !== null;
   const cash = useRepairCashDrawer();
   const drawers = cash.drawers;
@@ -116,7 +124,7 @@ export function useDownPaymentForm(
     accounts,
     deposit,
     correcting,
-    aboveTotal,
+    amountError,
     /** What is still missing, null once it can be saved. */
     gap,
     complete,
@@ -136,6 +144,7 @@ export function useDownPaymentForm(
             current,
             amount,
             accountLabel(offeredAccount(method.account, accounts, deposit), accounts, drawers),
+            through.account === DEPOSIT_METHOD,
           ),
     limitLine:
       !correcting || ask.limit === null

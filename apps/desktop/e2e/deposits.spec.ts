@@ -187,5 +187,31 @@ for (const [width, height] of [
     );
     await page.getByTestId('desktop.reports.table.debts').scrollIntoViewIfNeeded();
     await check(`neraca-${size}`);
+
+    // ── A servisan paid from it: a debt from Kas, then the owner reads the use ─────────────────
+    await openPlace(page, 'Jual');
+    await page.getByTestId('nav.customers').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yulianus');
+    await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+    await page.getByTestId('sales.desk.customers.pane.deposit.take').click();
+    await page.getByTestId('sales.desk.deposit.pay.line0.methods.cash').click();
+    await page.getByTestId('sales.desk.deposit.pay.line0.amount').fill('500000');
+    await page.getByRole('button', { name: 'Simpan titipan Rp 500.000' }).click();
+    await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);
+    await navButton(page, 'Kas').first().click();
+    await page.getByTestId('money.desk.kas.tabs.today').click();
+    await page.getByTestId('money.desk.kas.owed.t-9.receive').click();
+    await page.getByTestId('money.desk.receive.pay.line0.methods.customer_deposits').click();
+    // Nothing is handed over: no "Uang diterima" to type.
+    await expect(page.getByTestId('money.desk.receive.pay.line0.tendered')).toHaveCount(0);
+    await check(`servisan-debt-${size}`);
+    await page.getByTestId('money.desk.receive.submit').click();
+    await expect(page.getByTestId('money.desk.receive.submit')).toHaveCount(0);
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    const uses = page.getByTestId('money.desk.positions.uses');
+    await expect(uses).toContainText('Yulianus Wenda');
+    await expect(uses).toContainText('450.000');
+    await uses.scrollIntoViewIfNeeded();
+    await check(`positions-uses-${size}`);
   });
 }

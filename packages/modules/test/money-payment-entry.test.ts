@@ -11,6 +11,7 @@ import {
   DEPOSIT_METHOD,
   depositExceeded,
   LARGEST_NOTE,
+  lineKind,
   methodMissing,
   newPaymentLine,
   NO_METHOD,
@@ -105,6 +106,8 @@ describe('the method is picked by the counter, never guessed', () => {
     expect(depositExceeded(DEPOSIT_METHOD, 150_000, [QRIS], deposit)).toBe(false);
     expect(depositExceeded(DEPOSIT_METHOD, 150_001, [QRIS], deposit)).toBe(true);
     expect(depositExceeded(CASH_ACCOUNT, 150_001, [QRIS], deposit)).toBe(false);
+    // No cash changes hands: nothing to type as received, no change to give.
+    expect(lineKind(DEPOSIT_METHOD, [QRIS])).toBe('deposit');
     // Spent meanwhile, or another customer picked: the counter picks again.
     expect(methodMissing(DEPOSIT_METHOD, [QRIS], null)).toBe(true);
     expect(methodMissing(DEPOSIT_METHOD, [QRIS], { ...deposit, left: 0 })).toBe(true);

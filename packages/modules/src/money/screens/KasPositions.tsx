@@ -179,6 +179,7 @@ export function KasPositionsBody({
                       key={use.id}
                       label={use.title}
                       detail={use.detail}
+                      detailWide
                       value={use.amount}
                       testID={`${testID}.use.${use.id}`}
                     />

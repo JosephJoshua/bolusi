@@ -260,6 +260,7 @@
     "title": "Terima pembayaran",
     "owed": "Belum lunas",
     "save": "Terima {amount}",
+    "saveDeposit": "Gunakan titipan {amount}",
     "saveEmpty": "Terima pembayaran",
     "hint": "Isi jumlah yang dibayar, maksimal sisa tagihan.",
     "waitQr": "Tunggu pelanggan membayar QR.",

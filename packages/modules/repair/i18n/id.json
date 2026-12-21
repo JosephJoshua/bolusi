@@ -366,6 +366,7 @@
     "waitingEvent": "Perubahan harga menunggu pelanggan",
     "waitsHint": "Pilih Belum jika pelanggan belum setuju. Total berubah setelah pelanggan setuju.",
     "downPayment": "DP",
+    "downPaymentDeposit": "DP dari titipan",
     "downPaymentInput": "DP (jika ada)",
     "balance": "Sisa bayar",
     "refundDue": "Kembalikan uang",
@@ -740,6 +741,8 @@
     "removeHint": "Isi 0 jika DP dibatalkan.",
     "raised": "Tambahan {added} dicatat melalui {method}. DP {current} tetap.",
     "replaced": "DP {current} dibatalkan, lalu {amount} dicatat melalui {method}.",
+    "replacedDeposit": "DP {current} dibatalkan, lalu {amount} diambil dari titipan.",
+    "raisedDeposit": "Tambahan {added} diambil dari titipan. DP {current} tetap.",
     "askTitle": "Minta ubah DP"
   },
   "printSettings": {

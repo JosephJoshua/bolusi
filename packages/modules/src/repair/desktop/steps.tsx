@@ -1954,8 +1954,8 @@ export function DownPaymentDialog({
         testId={testId}
         footer={
           <>
-            {/* Above the total is said under the amount; anything else missing is said here. */}
-            {form.gapHint === null || form.aboveTotal ? null : (
+            {/* A wrong amount is said under the amount; anything else missing is said here. */}
+            {form.gapHint === null || form.amountError !== undefined ? null : (
               <p className="mr-auto text-small text-text-muted">{form.gapHint}</p>
             )}
             <CancelButton onClick={leave.requestClose} />
@@ -1988,7 +1988,7 @@ export function DownPaymentDialog({
           <MoneyField
             label={tn(correcting ? 'repair.downPayment.newAmount' : 'repair.downPayment.amount')}
             hint={
-              form.aboveTotal
+              form.amountError !== undefined
                 ? undefined
                 : [
                     tn('repair.downPayment.ofTotal', { amount: formatMoney(total) }),
@@ -1997,7 +1997,7 @@ export function DownPaymentDialog({
                     .filter((line) => line !== null)
                     .join('. ')
             }
-            error={form.aboveTotal ? tn('repair.problem.downPaymentAboveTotal') : undefined}
+            error={form.amountError}
             value={typed}
             onChange={setTyped}
             autoFocus

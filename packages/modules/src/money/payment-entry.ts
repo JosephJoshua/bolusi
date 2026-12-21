@@ -150,7 +150,8 @@ export function rupiah(text: string): number | null {
 export function lineKind(
   account: string,
   accounts: readonly PaymentAccountRow[],
-): PaymentAccountKind | 'cash' {
+): PaymentAccountKind | 'cash' | 'deposit' {
+  if (account === DEPOSIT_METHOD) return 'deposit';
   if (account === CASH_ACCOUNT) return 'cash';
   return accounts.find((row) => `account:${row.id}` === account)?.kind ?? 'cash';
 }

@@ -7,13 +7,7 @@ import { Segmented, TextField } from '@bolusi/ui-web';
 
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
-import {
-  DEPOSIT_METHOD,
-  lineKind,
-  offeredAccount,
-  type PaymentDeposit,
-  paymentMethods,
-} from '../payment-entry.js';
+import { lineKind, offeredAccount, type PaymentDeposit, paymentMethods } from '../payment-entry.js';
 import type { PaymentAccountRow } from '../queries.js';
 
 export interface PaymentMethodFieldProps {
@@ -59,7 +53,7 @@ export function PaymentMethodField({
         onChange={(next) => onChange({ account: next, reference: '' })}
         testId={`${testId}.methods`}
       />
-      {kind === 'cash' || chosen === DEPOSIT_METHOD ? null : (
+      {kind === 'cash' || kind === 'deposit' ? null : (
         <TextField
           className={align === 'end' ? 'w-60' : undefined}
           label={tm(referenceRequired(kind) ? 'money.pay.approvalCode' : 'money.pay.reference')}

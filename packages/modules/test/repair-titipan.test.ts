@@ -11,6 +11,7 @@ import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
 import { depositDocument } from '../src/money/constants.js';
 import { customerMessage } from '../src/repair/customer-message.js';
+import { paidLabelKey } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { handoverSlip } from '../src/repair/print.js';
 import type { TicketDetailRow } from '../src/repair/queries.js';
@@ -252,6 +253,7 @@ describe('what the customer and the owner can check', () => {
     const { ticketId, customerId } = await open({ downPayment: 100_000 });
     await leave(customerId, 500_000);
     expect((await ticketOf(ticketId)).deposit).toBeNull();
+    expect(paidLabelKey(await ticketOf(ticketId))).toBe('repair.price.downPayment');
     await h.run('recordDownPayment', { ticketId, amount: 200_000, account: TITIPAN }, h.cashierId);
     await repair(ticketId);
     const ticket = await ticketOf(ticketId);
@@ -283,6 +285,7 @@ describe('what the customer and the owner can check', () => {
     const uses = async () =>
       (await h.moneyQuery('depositUses', { from: 0, to: Number.MAX_SAFE_INTEGER }, h.storeOwnerId))
         .rows as { documentId: string; amount: number; createdByName: string | null }[];
+    expect(paidLabelKey(await ticketOf(ticketId))).toBe('repair.price.downPaymentDeposit');
     expect(await uses()).toMatchObject([
       { documentId: ticketId, amount: 200_000, createdByName: 'Dewi' },
     ]);

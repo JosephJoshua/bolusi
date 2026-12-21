@@ -1187,8 +1187,13 @@ export function repairedDoneKey(
     : 'repair.done.repaired';
 }
 
-export function paidLabelKey(ticket: Pick<TicketSummaryRow, 'location'>): RepairKey {
-  return ticket.location === 'returned' ? 'repair.price.paid' : 'repair.price.downPayment';
+export function paidLabelKey(
+  ticket: Pick<TicketDetailRow, 'location' | 'downPayment' | 'deposit'>,
+): RepairKey {
+  if (ticket.location === 'returned') return 'repair.price.paid';
+  return ticket.deposit !== null && ticket.deposit.paid >= (ticket.downPayment ?? 0)
+    ? 'repair.price.downPaymentDeposit'
+    : 'repair.price.downPayment';
 }
 
 /** Why an open down payment step can no longer finish: what it would do is no longer offered. */

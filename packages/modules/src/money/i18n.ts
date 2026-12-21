@@ -369,6 +369,7 @@ export const MONEY_KEYS = [
   'money.receive.owed',
   'money.receive.several',
   'money.receive.save',
+  'money.receive.saveDeposit',
   'money.receive.saveEmpty',
   'money.receive.hint',
   'money.receive.waitQr',
