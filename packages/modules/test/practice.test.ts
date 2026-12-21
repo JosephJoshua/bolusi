@@ -24,7 +24,7 @@ describe('the practice store', () => {
     const seeded = await count(first);
     const open = (
       await first.query('listTickets', {
-        filter: { status: 'queued' },
+        filter: { outcomes: ['received'] },
         sort: 'queue.asc',
         limit: 1,
       })
