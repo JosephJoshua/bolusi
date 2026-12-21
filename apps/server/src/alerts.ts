@@ -74,14 +74,19 @@ export function alertFromLog(args: readonly unknown[]): { title: string; body: s
   return { title, body: body === '' ? title : body };
 }
 
+/** Node prints its own warnings through console.error, `(node:123) ExperimentalWarning: ...`. */
+const NODE_WARNING = /^\(node:\d+\) /;
+
 /**
  * Makes every `console.error` also send an alert, keeping the original output for the journal.
  * Production only (main.ts): every failure the server reports already goes through console.error.
+ * Node's own warnings are logged only: one comes at every start, and a restart is not an error.
  */
 export function alertOnErrorLogs(target: Pick<Console, 'error'>, alert: Alerter): void {
   const original = target.error.bind(target);
   target.error = (...args: unknown[]) => {
     original(...args);
+    if (typeof args[0] === 'string' && NODE_WARNING.test(args[0])) return;
     const { title, body } = alertFromLog(args);
     void alert(title, body);
   };
