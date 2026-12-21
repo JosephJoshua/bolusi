@@ -7,9 +7,8 @@ fixed SaaS launch deadline. The aim is to connect repairs, goods, money and peop
 so owners can understand what happened without reconstructing it from paper and
 WhatsApp.
 
-This carries forward the earlier product discussions and the owner's October
-repair-first decisions. It is a living direction, not a promise to build every
-idea. The owner explicitly wants Claude to challenge and refine each scope when
+This carries forward the earlier product discussions. It is a living direction,
+not a promise to build every idea. The owner explicitly wants Claude to challenge and refine each scope when
 it becomes the next implementation request. Existing ideas provide a starting
 point for that conversation.
 
@@ -34,39 +33,19 @@ point for that conversation.
 - Simple workflows for shop staff, with deeper financial and operational views
   available to the people who need them.
 
-## Milestones
+## Release plan
 
-| Stage                             | Intended outcome                                                                                                                                | Current standing                                                                                                                                                         |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **v0 — Foundation proof**         | Offline operation log, sync, authentication, tenant isolation, media, translations and notification infrastructure, exercised by Notes.         | Implemented foundation; see [architecture](architecture.md) for remaining limits and unverified hardware behavior. This is not a usable repair business release.         |
-| **V1 — Complete repair journey**  | Run a repair from intake through parts sourcing, work, QC, pickup, payment and warranty, with real customer, inventory and finance foundations. | Chosen first release. Detailed decisions are in [repair scope](product-scope.md); unresolved choices need discussion as slices are selected.                             |
-| **After the repair release**      | Extend into standalone retail/wholesale POS and useful owner reporting. Consider direct EDC terminal integration (previously proposed as v1.1). | Candidate next scopes; order, size and providers remain undecided. A small owner view can be scoped separately once repair data exists.                                  |
-| **v1.x — Wider store operations** | Attendance, wholesale delivery, supporting GPS services, fuller reporting and contextual internal chat.                                         | Earlier direction, with sequencing still open. Chat was the lowest priority and needs evidence that staff want it.                                                       |
-| **SaaS and desktop expansion**    | Serve other businesses through tenant onboarding and configuration; decide billing/support/suspension behavior.                                 | Longer-term ambitions after V1, without dates or a fixed order relative to other later scopes. The counter desktop client moved into V1 (Electron, 2026-10-25).          |
-| **AI features**                   | Scan paper into drafts, answer owners' questions with charts, draft actions the person confirms, and an evening summary.                        | Agreed 2026-11-28 for the build-everything-then-release plan; see [AI features](ai.md). This is a Bolusi feature, separate from using Claude Projects to develop Bolusi. |
+Decided by the owner on 2026-11-28, replacing the October repair-first staging: build
+every agreed module fully, then release them together. No feature is scoped as "for now,
+later in another module".
 
-### The current repair sequence
+| Stage             | Contents                                                                                                                            | Standing (2026-12-21)                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **First release** | Repairs, stock, purchasing, transfers and Gudang, POS, Kas, payroll and attendance, bookkeeping, reports, chat, AI, web back office | Built and being improved. Not released: hosting, store accounts and signing are still the owner's to set up |
+| **Undecided**     | Wholesale delivery and its GPS services, direct EDC terminals, pulsa and e-wallet top-ups                                           | Ideas; each needs a scope discussion first. Pulsa was deferred on 2026-12-10                                |
+| **SaaS**          | Tenant onboarding, configuration, billing and support for other businesses                                                          | Long-term ambition without a date                                                                           |
 
-Use these as practical slices, adjusting boundaries after discussion:
-
-1. Settle the choices needed for the selected slice: real shop workflow,
-   permissions, offline exceptions, evidence, hardware or provider constraints.
-2. Establish customer records, parts catalog and sourcing/stock movements, plus
-   repair payments and supplier invoices/payments/refunds with real accounting.
-3. Deliver offline intake, condition/evidence capture, diagnosis/quote and repair
-   printing. This is a usable slice, not the whole release.
-4. Connect technician assignment, ordering/transferring/using parts, repair work
-   and QC, including failure paths.
-5. Complete pickup/handover, payment reconciliation and warranty handling; verify
-   the complete journey through disconnection and later sync.
-6. Separately select reporting and retail checkout scope from actual shop needs.
-
-Supplier purchasing, partial receiving, physical returns/replacements, payables,
-recorded supplier payments/refunds, cross-store transfers, permission management,
-required ownership video, integrated QRIS and an approved device-model lookup
-source are already part of the chosen repair release. Do not silently reduce it
-to intake-only, or make standalone retail checkout a prerequisite. Resolve the
-remaining provider, hardware and business-rule choices in [repair scope](product-scope.md).
+What each module does is in [product scope](product-scope.md).
 
 ## The wider product we discussed
 
@@ -81,46 +60,24 @@ edge cases and questions. Their old priority labels are not release commitments.
 | AI assistant             | Natural-language queries, read-only default, permission-bound actions with previews and explicit confirmation, appropriate reversals, bulk work, knowledge/memory, proactive insights and cost controls. Agreed scope and budgets: [AI features](ai.md).       | [Agent mode](product-reference/PRD-004-agent-mode.md)                 |
 | Owner reporting          | Store health and comparisons; repair, inventory, financial and staff reports; drill-down to transactions; understandable stale/offline data; potential anomaly review and exports. Predefined business questions, rather than a custom BI system.              | [Reporting](product-reference/PRD-005-owner-reporting.md)             |
 | Retail and wholesale POS | Fast scan/search checkout, customer-tier and volume pricing, controlled discounts, split payments, B2B credit, receipts, voids/returns, shift reconciliation and shareable wholesale catalog ordering. Repair payment stays in the repair journey.             | [POS](product-reference/PRD-006-pos.md)                               |
-| Attendance               | Employee records, clock-in/out with photo/location, schedules/lateness, presence, corrections, leave and history. Payroll is a separate later module (see below).                                                                                              | [Attendance](product-reference/PRD-007-hr-attendance.md)              |
+| Attendance               | Employee records, clock-in/out with photo/location, schedules/lateness, presence, corrections, leave and history. Payroll is its own module.                                                                                                                   | [Attendance](product-reference/PRD-007-hr-attendance.md)              |
 | Wholesale delivery       | Runs/manifests, address capture, driver assignment/navigation, proof of delivery, cash collection, failures and end-of-run goods/cash reconciliation. Deliver wholesale goods, not repaired phones.                                                            | [Delivery](product-reference/PRD-008-delivery.md)                     |
 | Location and evidence    | Shared location/geofence services for attendance, delivery and evidence; honest accuracy and stale-location handling; delivery-run tracking, appropriate alerts and retention/privacy choices. Location is evidence to assess, not an automatic fraud verdict. | [GPS and evidence](product-reference/PRD-009-gps-antifraud.md)        |
 | Internal chat            | Conversations attached to repair/business records, organization-based groups, offline send, notifications and search; polls were an idea to validate. Employees only; assess whether a narrow record thread offers enough value over WhatsApp.                 | [Chat](product-reference/PRD-010-chat.md)                             |
 | Identity and access      | Individual attribution on shared devices, owner-configurable granular permissions, scoped roles, device enrollment/revocation, multi-store access and strict tenant isolation. V1 includes owner-facing permission administration and approval rules.          | [Auth and permissions](product-reference/PRD-011-auth-permissions.md) |
 | Platform and growth      | Durable offline actions, sync/conflict visibility, media, printing, translations, notifications and eventual onboarding. Extend existing foundations when a selected business workflow needs it.                                                               | [Platform](product-reference/PRD-012-platform-core.md)                |
 
-## Later modules the owner wants (2026-11-28)
-
-The owner expects to need these after the repair release. None is scheduled or
-scoped yet; each gets the normal grilling before implementation.
-
-- **Pulsa, data packages and e-wallet top-ups:** small, frequent sales that
-  usually run through a separate provider balance.
-- **Customer records and follow-ups:** repair history per customer, warranty
-  reminders and loyalty.
-- **Expenses and payroll:** rent, electricity and other expenses, salaries, and
-  technician commission per servisan.
-- **Bookkeeping:** profit and loss per store and tax exports. It must be
-  complete, not a cut-down "simple" version, yet usable by staff and owners
-  who know no accounting: plain language, no debit/credit jargon, guided steps
-  and sensible defaults. The accounting stays underneath, generated from
-  business actions.
-
 Buying and reselling used phones is not wanted.
 
 ## Boundaries and conditional ideas
 
-Previously excluded ideas remain excluded unless the owner explicitly revisits
-them: vouchers, store credit, voice input/messages, delivery of
-repaired phones, facial recognition/behavioral analysis and custom BI/query
-builders. Their absence is deliberate, not an invitation to fill gaps.
+These stay excluded unless the owner explicitly revisits them: vouchers, store credit,
+loyalty points, voice input/messages, delivery of repaired phones, facial
+recognition/behavioral analysis and custom BI/query builders. Their absence is
+deliberate, not an invitation to fill gaps. PPN and e-Faktur are out too: the business
+is not PKP (2026-12-10).
 
-Payroll and tax exports are wanted later (see above), not first-release
-requirements; e-Faktur/PPN detail is still undecided. Check current rules when
-they are scoped; old research figures are not current guidance. Agent mode is deferred
-to V2, not permanently rejected.
-
-Cross-store sync/store switching must be addressed when chosen workflows need
-them. Per-user notifications/preferences and profile-photo management were later
+Per-user notifications/preferences and profile-photo management were later
 ideas. Tenant onboarding, billing-related suspension and consented support access
 belong to SaaS scoping. Storage retention/snapshots and signing-key rotation need
 measured workload or concrete operational requirements. These are remembered
@@ -145,15 +102,11 @@ Summarize the resulting scope and explicitly record changes to earlier decisions
 in a short repository note or the relevant current scope document. Once the
 material choices are settled and implementation is authorized, proceed without
 repeatedly reopening them. Routine fixes and implementation details do not need
-a new discovery interview. No task IDs, mandatory phase pipeline or large spec
-set is required.
+a new discovery interview.
 
 ## Sources and precedence
 
-The broader ideas come from the original twelve PRDs at `06b063b`. Milestones and
-repair sequencing also use the owner's locally edited October product overview
-and roadmap preserved during migration; those edits were newer than that commit.
-The detailed October repair decision remains in [product scope](product-scope.md).
+The broader ideas come from the original twelve PRDs, recovered from Git at `06b063b`.
 
 For product intent, latest explicit owner decisions take precedence over current
 scope notes, which take precedence over earlier proposals. Keep the notes aligned
