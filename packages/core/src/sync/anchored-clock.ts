@@ -10,6 +10,11 @@
 // the elapsed clock agrees with it. When the two part (the clock was set, or the phone slept and its
 // elapsed clock paused), nothing says which one is right, so the note is dropped and the wall clock
 // stands, as it does before the first pull and after a restart, until the next pull notes again.
+//
+// Each note is a little late by the pull's own travel, so notes and drops step the time back by a
+// few ms to a few seconds: work stamped just after would read as before what it followed (a bon
+// paid back reads as paid at the sale). A step back up to ANCHOR_SLIP_MS holds at the last time
+// given instead; a larger one is a clock found wrong, and its correction stands.
 import type { ClockPort } from '../runtime/ports.js';
 
 /** A clock that only counts up from an arbitrary start, in ms (`performance.now()`). */
@@ -30,6 +35,7 @@ export class AnchoredClock implements ClockPort {
   readonly #wall: ClockPort;
   readonly #elapsed: ElapsedPort;
   #anchor: Anchor | null = null;
+  #last = Number.NEGATIVE_INFINITY;
 
   constructor(wall: ClockPort, elapsed: ElapsedPort) {
     this.#wall = wall;
@@ -47,7 +53,10 @@ export class AnchoredClock implements ClockPort {
   }
 
   now(): number {
-    return this.#carried() ?? this.#wall.now();
+    const now = this.#carried() ?? this.#wall.now();
+    const held = now < this.#last && this.#last - now <= ANCHOR_SLIP_MS ? this.#last : now;
+    this.#last = held;
+    return held;
   }
 
   #carried(): number | null {
