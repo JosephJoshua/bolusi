@@ -38,7 +38,11 @@ its cheaper models; at 100% it stops until the owner raises the limit.
 
 Models and prices per feature are in `apps/server/src/ai/models.ts`; a price that
 changes on a known date is listed with that date. A model that fails three times in
-a row is skipped for a minute. Providers are switched on by setting their keys
+a row is skipped for a minute. A question's call that has not started writing after six
+seconds hands over to the next model, and a reply cut off at its token limit is never
+shown as whole. Models are told to think as little as they can (thinking is billed as
+output and ate the whole reply); only the second look at a photo thinks as long as
+it likes. Providers are switched on by setting their keys
 (`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY`, `AI_DEEPSEEK_API_KEY`) with
 `AI_RP_PER_USD`; with no key, AI is off.
 
@@ -51,6 +55,16 @@ count only real spending. Each `ai_calls` row says which key paid (`account`),
 what was paid (`cost_mrp`) and the listed price (`list_mrp`). A spent free quota
 (HTTP 429) hands over to the paid key, and the free key has its own breaker. A
 free key's project must have no billing, or the provider charges it.
+
+### Measuring the answers
+
+`pnpm --filter @bolusi/server ai:eval` asks Tanya AI some thirty questions owners really ask,
+slang and typos included, through the real route and the real models over a seeded
+business (`apps/server/eval`). It prints which answers were right, the seconds to the
+first word and to the end, and the cost at list price. It needs a provider key and
+Docker, costs a few hundred rupiah, and never runs with the tests. Run it before
+and after changing a model, a prompt or a tool. `AI_EVAL_ONLY=stok` picks questions
+and `AI_EVAL_MODEL=gemini-3.5-flash-lite` tries one model.
 
 ## More features and the running cost (agreed 2026-12-16)
 

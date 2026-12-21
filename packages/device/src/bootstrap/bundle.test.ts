@@ -228,3 +228,22 @@ describe('the conditional GET /v1/devices/me/bundle (api/02-auth §5.2)', () => 
     expect(onBundleChecked).toHaveBeenCalledTimes(2);
   });
 });
+
+test('two refreshes at once land in the order they were asked', async () => {
+  // A cycle asks, then a staff change does: the first answer, slower, must not undo the second.
+  const named = (name: string) => ({
+    bundle: { ...BUNDLE, store: { ...BUNDLE.store, name } },
+    etag: name,
+    serverTime: 1,
+  });
+  let answerFirst: () => void = () => undefined;
+  const first = new Promise<Response>((resolve) => {
+    answerFirst = () => resolve(jsonResponse(200, named('Lama')));
+  });
+  const answers = [() => first, () => Promise.resolve(jsonResponse(200, named('Baru')))];
+  const port = producer((() => answers.shift()!()) as unknown as typeof fetch);
+  const both = [port.refresh(), port.refresh()];
+  answerFirst();
+  await Promise.all(both);
+  expect(await readMeta(db.db, BUNDLE_ETAG_META_KEY)).toBe('Baru');
+});

@@ -1,0 +1,213 @@
+// Asks Tanya AI real questions with the real models and checks each answer against what the seeded
+// business holds (docs/ai.md, "Measuring the answers"). Prints a line per question: right or not,
+// seconds to the first word and to the end, and what it cost.
+import { writeFileSync } from 'node:fs';
+
+import { expect, test } from 'vitest';
+
+import type { AskEvent, AskRes } from '@bolusi/schemas';
+
+import { createAiGateway } from '../src/ai/gateway.js';
+import { AI_MODELS, AI_ROUTES, type AiModelId } from '../src/ai/models.js';
+import { geminiProvider, openAiFormatProvider, type AiProviders } from '../src/ai/providers.js';
+import { uuidv7 } from '../src/uuidv7.js';
+import {
+  asPerson,
+  makeIdentityHarness,
+  type IdentityHarness,
+} from '../test/helpers/identity-app.js';
+import { QUESTIONS } from './questions.js';
+import { seedWorld } from './world.js';
+
+const RP_PER_USD = 17_000;
+/** Questions asked at the same time. */
+const AT_ONCE = 8;
+
+const env = (...names: string[]): string | undefined =>
+  names.map((name) => process.env[name]).find((value) => value !== undefined && value !== '');
+const gemini = env('AI_GEMINI_API_KEY', 'GEMINI_API_KEY');
+const deepseek = env('AI_DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY');
+const qwen = env('AI_QWEN_API_KEY');
+const providers: AiProviders = {
+  ...(gemini === undefined ? {} : { gemini: geminiProvider(gemini) }),
+  ...(deepseek === undefined
+    ? {}
+    : { deepseek: openAiFormatProvider('https://api.deepseek.com', deepseek) }),
+  ...(qwen === undefined
+    ? {}
+    : {
+        qwen: openAiFormatProvider('https://dashscope-intl.aliyuncs.com/compatible-mode/v1', qwen),
+      }),
+};
+
+/** `AI_EVAL_MODEL=gemini-3.8-flash` puts one model in front; `AI_EVAL_ONLY=stok` picks questions. */
+const only = process.env['AI_EVAL_ONLY'];
+const first = process.env['AI_EVAL_MODEL'] as AiModelId | undefined;
+if (first !== undefined) {
+  if (!(first in AI_MODELS)) throw new Error(`no such model: ${first}`);
+  (AI_ROUTES.assistant as { models: readonly AiModelId[] }).models = [first];
+}
+
+interface Asked {
+  readonly id: string;
+  readonly question: string;
+  readonly ok: boolean;
+  readonly why: string;
+  readonly firstWordS: number | null;
+  readonly totalS: number;
+  readonly res: AskRes | null;
+  readonly steps: readonly unknown[];
+}
+
+async function askOnce(
+  h: IdentityHarness,
+  token: string,
+  userId: string,
+  question: string,
+  conversationId: string | undefined,
+): Promise<{
+  res: AskRes | null;
+  firstWordS: number | null;
+  totalS: number;
+  steps: unknown[];
+  error?: string;
+}> {
+  const started = performance.now();
+  const response = await h.app.request('http://srv.test/v1/ai/ask', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    body: JSON.stringify({ question, ...(conversationId === undefined ? {} : { conversationId }) }),
+  });
+  const seconds = () => (performance.now() - started) / 1000;
+  if (response.status !== 200) {
+    return {
+      res: null,
+      firstWordS: null,
+      totalS: seconds(),
+      steps: [],
+      error: await response.text(),
+    };
+  }
+  let firstWordS: number | null = null;
+  let res: AskRes | null = null;
+  let error: string | undefined;
+  const steps: unknown[] = [];
+  let buffer = '';
+  const decoder = new TextDecoder();
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let end: number;
+    while ((end = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, end);
+      buffer = buffer.slice(end + 1);
+      if (!line.startsWith('data:')) continue;
+      const event = JSON.parse(line.slice(5)) as AskEvent;
+      if (event.type === 'text' && event.text !== '') firstWordS ??= seconds();
+      if (event.type === 'step') steps.push(event.step);
+      if (event.type === 'done') res = event.res;
+      if (event.type === 'error') error = event.error.code;
+    }
+  }
+  return { res, firstWordS, totalS: seconds(), steps, ...(error === undefined ? {} : { error }) };
+}
+
+test('Tanya AI answers the shop’s questions', async () => {
+  const h = await makeIdentityHarness({
+    deps: (clock) => {
+      const deps = {
+        providers,
+        rpPerUsd: RP_PER_USD,
+        now: () => clock.now(),
+        newId: () => uuidv7(clock.now()),
+      };
+      // The database is the harness's own, made after its deps: read when the first call is made.
+      return {
+        ai: createAiGateway({
+          ...deps,
+          forTenant: (tenantId, run) => h.idb.forTenant(tenantId, run),
+        }),
+      };
+    },
+  });
+  try {
+    const world = await seedWorld(h);
+    await h.idb.db
+      .insertInto('aiLimits')
+      .values({
+        tenantId: world.tenantId,
+        scope: 'business',
+        scopeId: world.tenantId,
+        monthlyRp: '100000000',
+        updatedBy: world.owner,
+        updatedAt: '0',
+      })
+      .execute();
+    const asked: Asked[] = [];
+    const waiting = QUESTIONS.filter((one) => only === undefined || one.id.includes(only));
+    await Promise.all(
+      Array.from({ length: AT_ONCE }, async () => {
+        for (let one = waiting.shift(); one !== undefined; one = waiting.shift()) {
+          const person = one.as === 'manager' ? world.manager : world.owner;
+          let conversationId: string | undefined;
+          let last: Awaited<ReturnType<typeof askOnce>> | undefined;
+          const turns = typeof one.ask === 'string' ? [one.ask] : one.ask;
+          for (const question of turns) {
+            last = await askOnce(h, world.token, person, question, conversationId);
+            conversationId = last.res?.conversationId;
+          }
+          const why =
+            last!.res === null
+              ? `failed: ${last!.error ?? ''}`
+              : (one.check(last!.res, world) ?? '');
+          asked.push({
+            id: one.id,
+            question: turns.join(' → '),
+            ok: why === '',
+            why,
+            firstWordS: last!.firstWordS,
+            totalS: last!.totalS,
+            res: last!.res,
+            steps: last!.steps,
+          });
+        }
+      }),
+    );
+    const calls = await h.idb.db
+      .selectFrom('aiCalls')
+      .select([
+        'model',
+        'listMrp',
+        'inputTokens',
+        'cachedTokens',
+        'outputTokens',
+        'error',
+        'latencyMs',
+      ])
+      .execute();
+    asked.sort(
+      (a, b) =>
+        QUESTIONS.findIndex((q) => q.id === a.id) - QUESTIONS.findIndex((q) => q.id === b.id),
+    );
+    const median = (values: number[]) =>
+      values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+    const rupiah = calls.reduce((sum, call) => sum + Number(call.listMrp), 0) / 1000;
+    const lines = asked.map(
+      (one) =>
+        `${one.ok ? 'ok  ' : 'MISS'} ${one.id.padEnd(22)} ${(one.firstWordS ?? 0).toFixed(1)}s ${one.totalS.toFixed(1)}s  ${one.question}\n       ${(one.res?.answer ?? '(none)').replace(/\n/g, '\n       ')}${one.ok ? '' : `\n     ! ${one.why}`}`,
+    );
+    const summary = `${String(asked.filter((one) => one.ok).length)}/${String(asked.length)} right, first word ${median(asked.flatMap((one) => (one.firstWordS === null ? [] : [one.firstWordS]))).toFixed(1)}s, whole answer ${median(asked.map((one) => one.totalS)).toFixed(1)}s (medians), Rp ${(rupiah / asked.length).toFixed(0)} a question over ${String(calls.length)} calls`;
+    console.log(`${lines.join('\n')}\n\n${summary}`);
+    writeFileSync(
+      process.env['AI_EVAL_OUT'] ?? '/tmp/ai-eval.json',
+      JSON.stringify({ summary, asked, calls }, null, 1),
+    );
+    expect(asked.length).toBeGreaterThan(0);
+  } finally {
+    await h.close();
+  }
+});

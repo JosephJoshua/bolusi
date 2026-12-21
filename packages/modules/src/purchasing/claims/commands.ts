@@ -131,6 +131,7 @@ export async function noteReturnShippingHandler(
         drawer: input.paid.drawer,
         category: input.paid.category,
         receipt: input.photo,
+        recurring: null,
         shippingOfReturn: input.returnId,
       },
       ctx,

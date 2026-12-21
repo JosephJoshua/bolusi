@@ -28,6 +28,7 @@ import {
   paymentAccountIdOf,
 } from './constants.js';
 import { zCategoryId } from './categories.js';
+import { zMonth } from './recurring.js';
 import type { MoneyDocumentSources } from './documents.js';
 import { zAccountRef, zAmount, zReason } from './operations.js';
 import { documentBalance, takenOffDocument, voidCounted } from './rules.js';
@@ -84,6 +85,8 @@ export const cashOutRequestInput = z
     account: zAccountRef.nullable().default(null),
     /** A store cost's category, as it will be recorded; null for "Lainnya". */
     category: zCategoryId.nullable().default(null),
+    /** The month of a monthly cost ("Biaya rutin") the store cost pays, recorded with it. */
+    recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
   })
   .strict();
 export type CashOutRequestInput = z.input<typeof cashOutRequestInput>;

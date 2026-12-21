@@ -250,6 +250,13 @@ silent edits, and each one names who did it and what it was before.
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
   photographed when it is recorded. Riwayat opens the photo.
+- **Biaya rutin** (owner decision 2026-12-16): an owner lists a store's monthly
+  costs (name, usual amount, due day 1 to 28, category) in Pengaturan. From the
+  due day each month waits in Perlu dicek for whoever records store costs, for
+  this month and the two before, until a "Biaya toko" is recorded for it ("Catat"
+  opens the cost form filled in; the receipt photo and the drawer limit apply as
+  usual) or an owner skips it. A cancelled cost brings its month back. Nothing is
+  ever recorded by itself.
 
 ## Printing repair slips (2026-10-26)
 

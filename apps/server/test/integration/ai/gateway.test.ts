@@ -9,7 +9,13 @@ import {
   createAiGateway,
   type AiGateway,
 } from '../../../src/ai/gateway.js';
-import { AiProviderError, type AiProvider, type AiProviders } from '../../../src/ai/providers.js';
+import { AI_ROUTES } from '../../../src/ai/models.js';
+import {
+  AiProviderError,
+  type AiCall,
+  type AiProvider,
+  type AiProviders,
+} from '../../../src/ai/providers.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
 import {
   makeIdentityHarness,
@@ -34,7 +40,11 @@ function scripted(answer: (modelId: string) => string | Error): AiProvider & { c
       calls.push(model.id);
       const out = answer(model.id);
       if (out instanceof Error) return Promise.reject(out);
-      return Promise.resolve({ text: out, tokens: { input: 1_000, cachedInput: 0, output: 100 } });
+      return Promise.resolve({
+        text: out,
+        calls: [],
+        tokens: { input: 1_000, cachedInput: 0, output: 100 },
+      });
     },
   };
 }
@@ -121,7 +131,7 @@ test('a free key answers first and costs nothing; its list price is still logged
   // A model the route already trusts for questions, on its free key, before any paid one.
   expect(result).toStrictEqual({
     value: { free: true },
-    model: 'gemini-3.8-flash',
+    model: 'gemini-3.5-flash-lite',
     costMilliRp: 0,
   });
   expect(qwen.calls).toHaveLength(0);
@@ -132,13 +142,13 @@ test('a free key answers first and costs nothing; its list price is still logged
       .where('tenantId', '=', p.tenantId)
       .execute(),
   );
-  // 1.000 in × $0.75/M + 100 out × $3.75/M = $0.001125 → Rp 18.
+  // 1.000 in × $0.30/M + 100 out × $2.50/M = $0.00055 → Rp 8,8.
   expect(rows).toStrictEqual([
     {
-      model: 'gemini-3.8-flash',
+      model: 'gemini-3.5-flash-lite',
       account: 'free',
       costMrp: '0',
-      listMrp: '18000',
+      listMrp: '8800',
       status: 'settled',
     },
   ]);
@@ -160,39 +170,39 @@ test('a spent free quota hands over to the paid key, and its own breaker stops a
 
 test('a failing model hands over to the next, and after three failures it is skipped', async () => {
   const { caller } = await setup();
-  const qwen = scripted(() => new AiProviderError('HTTP 503', true));
-  const deepseek = scripted(() => '{}');
-  const g = gateway({ qwen, deepseek });
+  const deepseek = scripted(() => new AiProviderError('HTTP 503', true));
+  const qwen = scripted(() => '{}');
+  const g = gateway({ deepseek, qwen });
   for (let i = 0; i < 3; i += 1) {
-    expect((await g.run(caller, 'assistant', ask())).model).toBe('deepseek-flash');
+    expect((await g.run(caller, 'assistant', ask())).model).toBe('qwen3.7-plus');
   }
-  expect(qwen.calls).toHaveLength(3);
+  expect(deepseek.calls).toHaveLength(3);
   await g.run(caller, 'assistant', ask());
-  expect(qwen.calls).toHaveLength(3);
+  expect(deepseek.calls).toHaveLength(3);
 });
 
 test('a bad request does not open the breaker; a provider with no key is never called', async () => {
   const { caller } = await setup();
-  const qwen = scripted(() => new AiProviderError('HTTP 400', false));
-  const deepseek = scripted(() => '{}');
-  const g = gateway({ qwen, deepseek });
+  const deepseek = scripted(() => new AiProviderError('HTTP 400', false));
+  const qwen = scripted(() => '{}');
+  const g = gateway({ deepseek, qwen });
   for (let i = 0; i < 4; i += 1) await g.run(caller, 'assistant', ask());
-  expect(qwen.calls).toHaveLength(4);
+  expect(deepseek.calls).toHaveLength(4);
 });
 
 test('an unusable reply goes back once with the reason, then the next model is tried', async () => {
   const { caller, p } = await setup();
-  const qwen = scripted(() => 'not json');
-  const deepseek = scripted(() => '{"fixed":1}');
-  const result = await gateway({ qwen, deepseek }).run(caller, 'assistant', ask());
-  expect(qwen.calls).toStrictEqual(['qwen3.7-plus', 'qwen3.7-plus']);
+  const deepseek = scripted(() => 'not json');
+  const qwen = scripted(() => '{"fixed":1}');
+  const result = await gateway({ deepseek, qwen }).run(caller, 'assistant', ask());
+  expect(deepseek.calls).toStrictEqual(['deepseek-flash', 'deepseek-flash']);
   expect(result.value).toStrictEqual({ fixed: 1 });
   // The unusable replies were billed, and the total says so.
   const rows = await calls(p.tenantId);
   // Ids taken in the same millisecond do not sort in call order, so count rather than index.
   expect(rows.map((r) => r.status)).toStrictEqual(['settled', 'settled', 'settled']);
-  expect(rows.filter((r) => r.error?.includes('qwen3.7-plus: unusable reply'))).toHaveLength(2);
-  expect(rows.filter((r) => r.error === null)).toMatchObject([{ model: 'deepseek-flash' }]);
+  expect(rows.filter((r) => r.error?.includes('deepseek-flash: unusable reply'))).toHaveLength(2);
+  expect(rows.filter((r) => r.error === null)).toMatchObject([{ model: 'qwen3.7-plus' }]);
   expect(result.costMilliRp).toBe(rows.reduce((sum, r) => sum + Number(r.costMrp), 0));
 });
 
@@ -274,7 +284,7 @@ test('calls at once cannot together pass a limit', async () => {
   const slow: AiProvider = {
     async complete() {
       await gate;
-      return { text: '{}', tokens: { input: 10, cachedInput: 0, output: 10 } };
+      return { text: '{}', calls: [], tokens: { input: 10, cachedInput: 0, output: 10 } };
     },
   };
   const g = gateway({ qwen: slow });
@@ -320,13 +330,17 @@ test('a streamed reply hands over its text; a failed model’s words are taken b
     complete: () => Promise.reject(new Error('a text reply streams')),
     stream(model, _call, _signal, onText) {
       // The first model writes a word, then breaks; the next one answers whole.
-      if (model.id === 'qwen3.7-plus') {
+      if (model.id === 'deepseek-flash') {
         onText('Minggu');
         return Promise.reject(new AiProviderError('HTTP 503', true));
       }
       onText('Ada');
       onText('Ada 3.');
-      return Promise.resolve({ text: 'Ada 3.', tokens: { input: 100, cachedInput: 0, output: 5 } });
+      return Promise.resolve({
+        text: 'Ada 3.',
+        calls: [],
+        tokens: { input: 100, cachedInput: 0, output: 5 },
+      });
     },
   };
   const result = await gateway({ qwen, deepseek: qwen }).run(
@@ -426,9 +440,75 @@ test('a call stopped before any reply is settled at its prompt', async () => {
 
 test('a refused call that wrote nothing costs nothing', async () => {
   const { caller, p } = await setup();
-  const qwen = scripted(() => new AiProviderError('HTTP 503', true));
-  const deepseek = scripted(() => 'ok');
-  await gateway({ qwen, deepseek }).run(caller, 'assistant', longAsk());
+  const deepseek = scripted(() => new AiProviderError('HTTP 503', true));
+  const qwen = scripted(() => 'ok');
+  await gateway({ deepseek, qwen }).run(caller, 'assistant', longAsk());
   const rows = await calls(p.tenantId);
   expect(rows.filter((r) => r.status === 'failed')).toMatchObject([{ costMrp: '0' }]);
+});
+
+test('a silent streamed call hands over before its whole timeout; a writing one is waited for', async () => {
+  const { caller } = await setup();
+  const tried: string[] = [];
+  const stuck: AiProvider = {
+    complete: () => Promise.reject(new Error('a text reply streams')),
+    stream(model, _call, signal, onText) {
+      tried.push(model.id);
+      if (model.id === 'deepseek-flash') {
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            reject(new AiProviderError('network: aborted', true));
+          });
+        });
+      }
+      onText('Ada 3.');
+      return Promise.resolve({
+        text: 'Ada 3.',
+        calls: [],
+        tokens: { input: 100, cachedInput: 0, output: 5 },
+      });
+    },
+  };
+  const started = Date.now();
+  const result = await gateway({ deepseek: stuck, gemini: stuck }).run(
+    caller,
+    'assistant',
+    ask((t) => t),
+    { onText: () => undefined },
+  );
+  expect(result.model).toBe('gemini-3.5-flash-lite');
+  expect(tried).toStrictEqual(['deepseek-flash', 'gemini-3.5-flash-lite']);
+  expect(Date.now() - started).toBeLessThan(AI_ROUTES.assistant.timeoutMs);
+}, 15_000);
+
+test('a tool call the caller refuses goes back answered, then the corrected one is taken', async () => {
+  const { caller } = await setup();
+  const seen: AiCall[] = [];
+  const deepseek: AiProvider = {
+    complete(_model, call) {
+      seen.push(call);
+      return Promise.resolve({
+        text: '',
+        calls: [{ id: `c${String(seen.length)}`, name: 'count', args: { n: seen.length } }],
+        tokens: { input: 100, cachedInput: 0, output: 5 },
+      });
+    },
+  };
+  const tools = { list: [{ name: 'count', description: 'd', parameters: { type: 'object' } }] };
+  const result = await gateway({ deepseek }).run(caller, 'assistant', {
+    system: 'rules',
+    messages: [{ role: 'user', parts: [{ kind: 'text', text: 'hello' }] }],
+    tools,
+    maxOutputTokens: 500,
+    parse: (_text, asked) => {
+      if ((asked[0]?.args as { n: number }).n === 1) throw new Error('n must be 2');
+      return asked;
+    },
+  });
+  expect(result.value).toMatchObject([{ id: 'c2' }]);
+  expect(seen[0]).toMatchObject({ tools, thinking: 'least' });
+  expect(seen[1]?.messages.slice(1)).toMatchObject([
+    { role: 'model', parts: [{ kind: 'toolCall', id: 'c1', name: 'count' }] },
+    { role: 'user', parts: [{ kind: 'toolResult', id: 'c1', name: 'count' }] },
+  ]);
 });
