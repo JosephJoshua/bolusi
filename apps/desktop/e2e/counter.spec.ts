@@ -12,7 +12,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { openPlace } from './sidebar.js';
+import { navButton, openPlace } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 // A fresh profile for this file, so a setting saved by an earlier run (the sidebar left expanded)
@@ -765,11 +765,7 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await openPlace(page, 'Barang');
-  await page
-    .getByRole('navigation')
-    .getByRole('button', { name: 'Stok opname', exact: true })
-    .first()
-    .click();
+  await navButton(page, 'Stok opname').first().click();
   const sheet = page.getByTestId('inventory.desk.opname.work.sheet');
   await expect(sheet).toBeVisible();
 
@@ -867,11 +863,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   // The owner, who may give a discount.
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
-  await page
-    .getByRole('navigation')
-    .getByRole('button', { name: 'Servisan', exact: true })
-    .first()
-    .click();
+  await navButton(page, 'Servisan').first().click();
   await page.getByTestId('repair.desk.board').waitFor();
   await page.keyboard.press('F2');
   await page.getByTestId('repair.desk.intake').waitFor();
