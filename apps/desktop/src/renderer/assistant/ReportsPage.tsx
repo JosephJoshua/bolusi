@@ -38,7 +38,7 @@ import {
   type TaxForm,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
-import { DayField } from '@bolusi/modules/repair/desktop';
+import { DayField } from '@bolusi/modules/screen-kit/desktop/day-field';
 import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   Banner,
@@ -837,7 +837,7 @@ function ReportTable({
 
 /** A table of many figures sits closer, so all of them fit the smallest counter screen. */
 function cellPad(table: ReportTableModel): string {
-  return table.columns.length > 7 ? 'px-2 py-2' : 'px-3 py-2';
+  return table.columns.length > 7 ? 'px-1.5 py-2' : 'px-3 py-2';
 }
 
 function Row({
@@ -863,7 +863,7 @@ function Row({
         scope="row"
         className={clsx(
           cellPad(table),
-          table.columns.length > 7 ? 'min-w-32' : 'min-w-40',
+          table.columns.length > 7 ? 'min-w-28' : 'min-w-40',
           'text-left align-top text-body',
           total ? 'font-semibold text-text' : 'font-normal text-text',
         )}
