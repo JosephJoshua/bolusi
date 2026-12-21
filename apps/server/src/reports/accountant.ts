@@ -7,7 +7,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { CASH_ACCOUNT, PROFIT_LINES, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
 import { sql } from 'kysely';
 
-import { standingAt } from './balance.js';
+import { standingsAt } from './balance.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores, summed } from './profit.js';
 import { tableOf, type ReportScope } from './tables.js';
@@ -69,7 +69,7 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
   const { ids, combined } = await profitStores(scope);
   if (ids.length === 0) return [];
   const at = Math.min(scope.now.beforeMs, scope.nowMs);
-  const standing = await standingAt(db, scope, ids, combined, scope.now);
+  const standing = (await standingsAt(db, scope, ids, combined, [scope.now]))[0]!;
   const profit = await summed(db, ids, combined, scope.now);
   const ledger = await ledgerBalances(db, ids, at);
   const lines: Line[] = [];
