@@ -223,6 +223,12 @@ fails a build, a boot or a test rather than waiting for review:
   without knowing about visits: `hasPermission` (module port) answers false for a permission
   whose every op is home-store-only (`OperationRegistry.homeStoreOnly`). A permission an op
   type reads with, or one a module `decides` (approval kinds), stays offered.
+- An op that records what already happened (cash handed over) must not be refused for a
+  record its device had not heard of: the money is gone either way. Its rule throws
+  through `refuseUnlessUnheard(ctx, refusal, because)` (core `module/op-rules.ts`),
+  naming the records that make it wrong. The server then takes the op, flags it under
+  the refusal's own key, and an owner sees why in Perlu dicek. Gaji and kasbon use it
+  (`pay/stands-flags.ts`). A right the author lacks is still refused.
 - When a type's rule judges only newer versions, set `minPushVersion` on the type. The
   server refuses a new push below it as `SCHEMA_INVALID`; stored ops still fold at every version.
   Signed ops can't be upgraded, so raise a floor only once the app that signs the newer

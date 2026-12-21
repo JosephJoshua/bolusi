@@ -1370,6 +1370,19 @@
       "note": "The excess comes off the next pay.",
       "someone": "Employee"
     },
+    "payOffline": {
+      "title": "Pay and kasbon to check",
+      "someone": "Employee",
+      "over": "{amount} over",
+      "under": "{amount} short",
+      "pay": "Pay for {month} · {amount} paid",
+      "kasbon": "Kasbon",
+      "monthPaid": "Paid twice. Get the money back, then cancel one of them in Pay.",
+      "salaryChanged": "The salary had changed to {set}. Cancel it in Pay, then pay again.",
+      "bpjsChanged": "The BPJS settings had changed. Check what was held back in Pay.",
+      "taxChanged": "The PPh 21 settings had changed. Check what was held back in Pay.",
+      "overLimit": "Kasbon now {amount}, above the Manajer limit. Check it in Pay."
+    },
     "transferLost": {
       "title": "Lost in transfer",
       "value": "{count} lost",

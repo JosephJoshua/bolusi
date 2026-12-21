@@ -12,6 +12,7 @@ import { awaitedPart } from './awaited-part.js';
 import { FOLLOW_UP_OP, followUpDue, type FollowUpRow } from './follow-ups.js';
 import { warrantyUntil } from './intake-options.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
+import { standsKey } from '../pay/stands-flags.js';
 import {
   cleanShopWords,
   DomainError,
@@ -101,12 +102,15 @@ import {
   PAY_ATTENDANCE_ENTITY,
   PAY_CONFLICT_KEY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_ADVANCE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
 } from '../pay/constants.js';
 import {
   DEMO_FAR_CLOCK_ID,
+  DEMO_OFFLINE_ADVANCE_ID,
+  DEMO_OFFLINE_PAYOUT_ID,
   DEMO_OVERPAID_PAYOUT_ID,
   DEMO_OVERPAID_REPAYMENT_ID,
   DEMO_TIME_OFF_CLOCK_ID,
@@ -2733,6 +2737,21 @@ export function demoRepairRuntime(
         detectedAt: now - 27 * 24 * 60 * 60 * 1000,
         conflictKey: PAY_CONFLICT_KEY.commissionOverpaid,
         entityType: PAY_PAYOUT_ENTITY,
+        authors: ['u-yosua'],
+      },
+      // Siti's pay went out on her old salary, and Yohan's kasbon beside one from another phone.
+      {
+        entryId: DEMO_OFFLINE_PAYOUT_ID,
+        detectedAt: now - 27 * 24 * 60 * 60 * 1000,
+        conflictKey: standsKey('salaryAboveTerms'),
+        entityType: PAY_PAYOUT_ENTITY,
+        authors: ['u-yosua'],
+      },
+      {
+        entryId: DEMO_OFFLINE_ADVANCE_ID,
+        detectedAt: now - 19 * 24 * 60 * 60 * 1000,
+        conflictKey: standsKey('overLimit'),
+        entityType: PAY_ADVANCE_ENTITY,
         authors: ['u-yosua'],
       },
       // A delivery that brought a part in over its order.

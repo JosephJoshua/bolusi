@@ -114,6 +114,8 @@ export interface OplogPipelineDeps {
     db: TenantDb,
     tenantId: string,
     accepted: readonly SignedOperation[],
+    /** By op id: the refusal an accepted op stands despite (core `refuseUnlessUnheard`). */
+    stands?: ReadonlyMap<string, string>,
   ) => Promise<DetectConflictsResult>;
   /**
    * Records the server writes itself (sync/system-writes.ts): run after the acceptance loop inside

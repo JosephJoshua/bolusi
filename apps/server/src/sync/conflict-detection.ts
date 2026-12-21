@@ -221,8 +221,9 @@ export async function detectConflicts(
   deps: ConflictDetectionDeps,
   tenantId: string,
   accepted: readonly SignedOperation[],
+  stands: ReadonlyMap<string, string> = new Map(),
 ): Promise<DetectConflictsResult> {
-  const pairs = await collectPairs(db, deps, accepted);
+  const pairs = await collectPairs(db, deps, accepted, stands);
   if (pairs.length === 0) return { ops: [], surfaced: [] };
 
   // The system identity is resolved ONCE, and only when there is something to emit: it reads the
@@ -297,6 +298,7 @@ async function collectPairs(
   db: TenantDb,
   deps: ConflictDetectionDeps,
   accepted: readonly SignedOperation[],
+  stands: ReadonlyMap<string, string>,
 ): Promise<DetectedPair[]> {
   const pairs: DetectedPair[] = [];
   const seen = new Set<string>();
@@ -342,6 +344,25 @@ async function collectPairs(
           deviceSyncedAt: null,
         });
       }
+    }
+
+    // ── An op its rule let stand, its device not having heard of what makes it wrong ────────────
+    // Before the invariant checks: one op carries one flag, and why it is wrong says more than what
+    // it broke (a month paid twice also pays its commission twice).
+    const standing = stands.get(op.id);
+    if (standing !== undefined && !(await alreadyRecorded(db, op.id, op.id))) {
+      seen.add(pairKey(op.id, op.id));
+      pairs.push({
+        opAId: op.id,
+        opBId: op.id,
+        conflictKey: standing,
+        severity: 'significant',
+        entityType: op.entityType,
+        entityId: op.entityId,
+        storeId: op.storeId,
+        authors: [op.userId],
+        deviceSyncedAt: await deviceSyncedBefore(db, op.deviceId),
+      });
     }
 
     // ── Rule 2 — registered invariant checks (bespoke) ────────────────────────────────────────

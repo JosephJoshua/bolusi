@@ -48,6 +48,7 @@ import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/rep
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
 import { readOverpaidCommission, type OverpaidCommission } from '../pay/commission-flags.js';
+import { readStandingPay, type PayoutStands, type StandingPay } from '../pay/stands-flags.js';
 import { readOverpaidKasbon, type OverpaidKasbon } from '../pay/kasbon-flags.js';
 import { monthText } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
@@ -298,6 +299,7 @@ export const FLAGGED_KINDS = [
   'clock',
   'kasbonOverpaid',
   'commissionOverpaid',
+  'payOffline',
   'transferLost',
   'arrivalVoided',
   'arrivedLate',
@@ -1041,6 +1043,77 @@ function commissionOverpaidRow(
   };
 }
 
+const PAY_OFFLINE_NOTE = {
+  monthPaid: 'repair.attention.payOffline.monthPaid',
+  salaryAboveTerms: 'repair.attention.payOffline.salaryChanged',
+  salaryBelowTermsNote: 'repair.attention.payOffline.salaryChanged',
+  bpjsNotAsSet: 'repair.attention.payOffline.bpjsChanged',
+  taxNotAsSet: 'repair.attention.payOffline.taxChanged',
+} as const satisfies Record<PayoutStands, RepairKey>;
+
+/** How far off the salary paid was, when that is what changed; else what was handed over. */
+function payOfflineValue(one: StandingPay): string {
+  if (one.kind === 'advance') return formatMoney(one.advance.amount);
+  const { paid, salary, salarySet } = one.payout;
+  const changed = one.why === 'salaryAboveTerms' || one.why === 'salaryBelowTermsNote';
+  if (!changed || salary === salarySet) return formatMoney(paid);
+  return tn(
+    salary > salarySet ? 'repair.attention.payOffline.over' : 'repair.attention.payOffline.under',
+    { amount: formatMoney(Math.abs(salary - salarySet)) },
+  );
+}
+
+/**
+ * Pay or kasbon recorded offline that another device's change made wrong: whose and how much went
+ * out; under it, why it needs an owner. A cancelled one is struck, put right already.
+ */
+function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
+  const { conflictId, detectedAt } = one;
+  const record = one.kind === 'payout' ? one.payout : one.advance;
+  const name = record.name ?? tn('repair.attention.payOffline.someone');
+  const voided = record.voidedAt !== null;
+  return {
+    conflictId,
+    entityId: record.id,
+    label: name,
+    photo: null,
+    at: record.createdAt,
+    line: {
+      what: name,
+      value: payOfflineValue(one),
+      on:
+        one.kind === 'payout'
+          ? tn('repair.attention.payOffline.pay', {
+              month: monthText(one.payout.month),
+              amount: formatMoney(one.payout.paid),
+            })
+          : tn('repair.attention.payOffline.kasbon'),
+      ...(voided
+        ? { note: null }
+        : {
+            note:
+              one.kind === 'payout'
+                ? tn(PAY_OFFLINE_NOTE[one.why], {
+                    set: formatMoney(one.payout.salarySet),
+                  })
+                : tn('repair.attention.payOffline.overLimit', {
+                    amount: formatMoney(one.advance.balance),
+                  }),
+            noteWarns: true as const,
+          }),
+      meta: metaLine(record.createdByName, record.createdAt, readAt),
+      tone: voided ? 'struck' : 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(record.createdAt) },
+      { label: tn('repair.attention.fact.arrivedAt'), value: factDateTime(detectedAt) },
+      ...(record.createdByName === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: record.createdByName }]),
+    ],
+  };
+}
+
 /**
  * Kasbon paid back beyond what was handed out: whose, and how much the store owes them now; under it
  * what to do: give it back and cancel the payment in Gaji. Who took it and when are its facts.
@@ -1246,6 +1319,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     clock,
     kasbon,
     commission,
+    payOffline,
     transfers,
     arrivedLate,
   ] = await Promise.all([
@@ -1270,6 +1344,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readFarClocks(rt.pay, rt.conflicts),
     readOverpaidKasbon(rt.pay, rt.conflicts),
     readOverpaidCommission(rt.pay, rt.conflicts, now),
+    readStandingPay(rt.pay, rt.conflicts, now),
     readFlaggedTransfers(rt.inventory, rt.conflicts),
     readArrivedLate(rt, rt.conflicts),
   ]);
@@ -1333,6 +1408,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'commissionOverpaid',
       rows: byTime((commission ?? []).map((over) => commissionOverpaidRow(over, now))),
+    },
+    {
+      kind: 'payOffline',
+      rows: byTime((payOffline ?? []).map((one) => payOfflineRow(one, now))),
     },
     {
       kind: 'transferLost',
@@ -1820,6 +1899,7 @@ export const ATTENTION_SECTIONS = [
   'clock',
   'kasbonOverpaid',
   'commissionOverpaid',
+  'payOffline',
   'transferLost',
   'arrivalVoided',
   'arrivedLate',
@@ -1857,6 +1937,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
     title: 'repair.attention.commissionOverpaid.title',
     id: 'commissionOverpaid',
   },
+  payOffline: { title: 'repair.attention.payOffline.title', id: 'payOffline' },
   transferLost: { title: 'repair.attention.transferLost.title', id: 'transferLost' },
   arrivalVoided: { title: 'repair.attention.arrivalVoided.title', id: 'arrivalVoided' },
   arrivedLate: { title: 'repair.attention.arrivedLate.title', id: 'arrivedLate' },
