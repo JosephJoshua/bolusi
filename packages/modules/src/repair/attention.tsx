@@ -9,7 +9,7 @@ import { useState } from 'react';
 
 import { normalizeText } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
-import { storeDayBounds } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, storeDayBounds } from '@bolusi/schemas';
 import {
   formatDay,
   formatMoney,
@@ -28,7 +28,12 @@ import {
 } from './approval-copy.js';
 import { repairApprovalKinds } from './approval-kinds.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
-import { dayStart as storeDayStart, differenceToSettle, drawerSourceLine } from '../money/kas.js';
+import {
+  dayStart as storeDayStart,
+  differenceToSettle,
+  drawerSourceLine,
+  recordsCosts,
+} from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
@@ -109,6 +114,8 @@ import {
   type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
+import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
+import type { RecurringDue } from '../money/recurring.js';
 import { useRepairRuntime, type RepairRuntime } from './runtime.js';
 
 /**
@@ -268,6 +275,11 @@ export interface Attention {
    * itself once paid back or within the limit, so nothing marks it checked.
    */
   readonly bon: readonly BonCustomer[] | null;
+  /**
+   * Months of the store's monthly costs ("Biaya rutin") due and not recorded yet, oldest first; null
+   * for whoever does not record store costs. A state too: each leaves once recorded or skipped.
+   */
+  readonly recurring: readonly RecurringDue[] | null;
   /** Drawers whose last count is off and not settled yet, for whoever settles a difference. */
   readonly kasDifference: number | null;
   /**
@@ -1465,6 +1477,10 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
   const bon =
     keepsTerms && sales !== undefined && sales !== null ? await readBon(sales, now) : null;
 
+  const recurring = recordsCosts(rt.money)
+    ? ((await rt.money.query('recurringDue', { at: now })).rows as readonly RecurringDue[])
+    : null;
+
   const lostCarts =
     sales?.hasPermission(SALES_PERMISSION.sell) === true
       ? (await sales.query('lostCarts', { paidBefore: now - LOST_CART_AFTER_MS })).rows.length
@@ -1492,6 +1508,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     opnameUnapplied,
     lostCarts,
     bon,
+    recurring,
     kasDifference,
     claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
@@ -1682,6 +1699,7 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
     (attention.margins ?? []).length === 0 &&
     (attention.wrongGrades ?? []).length === 0 &&
     (attention.bon ?? []).length === 0 &&
+    (attention.recurring ?? []).length === 0 &&
     (attention.claims?.claims ?? []).length === 0 &&
     (attention.claims?.unanswered ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
@@ -1809,6 +1827,7 @@ export const ATTENTION_SECTIONS = [
   'requests',
   'wrongGrades',
   'bon',
+  'recurring',
   'claimSoon',
   'unanswered',
   'paidAfterCancel',
@@ -1842,6 +1861,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   requests: { title: 'repair.attention.requests', id: 'request' },
   wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
   bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
+  recurring: { title: 'repair.attention.recurring.title', id: 'recurringCost' },
   claimSoon: { title: 'repair.attention.claimSoon.title', id: 'claimSoon' },
   unanswered: { title: 'repair.attention.unanswered.title', id: 'unanswered' },
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
@@ -1895,6 +1915,12 @@ export type AttentionItem =
       readonly id: string;
       readonly line: AttentionLine;
       readonly bon: BonCustomer;
+    }
+  | {
+      readonly section: 'recurring';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly due: RecurringDue;
     }
   | {
       readonly section: 'margins';
@@ -2002,6 +2028,30 @@ function bonLine(bon: BonCustomer, readAt: number): AttentionLine {
 }
 
 /**
+ * A month of a monthly cost still to pay: what it is and what it usually costs, then its due date,
+ * or once the month is past how many days late it is, in warning colour.
+ */
+export function recurringLine(due: RecurringDue, readAt: number): AttentionLine {
+  const copy = recurringDueCopy(due);
+  return {
+    what: copy.title,
+    value: copy.amount,
+    // The due date names its month already. A past month says how late it is, in words too.
+    on: null,
+    ...(isLate(due, readAt)
+      ? {
+          note: tn('repair.attention.bon.late', {
+            days: daysBefore(Date.parse(`${due.dueOn}T12:00:00Z`) - STORE_UTC_OFFSET_MS, readAt),
+          }),
+          noteWarns: true as const,
+        }
+      : { note: copy.since }),
+    meta: '',
+    tone: 'text',
+  };
+}
+
+/**
  * A supplier's claim running out: the supplier and how many pieces, the parts, then the soonest
  * deadline as its chip, red once it has passed. Nobody did anything, so there is no who and when.
  */
@@ -2070,6 +2120,15 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         id: bon.customerId,
         line: bonLine(bon, readAt),
         bon,
+      })),
+    },
+    {
+      section: 'recurring',
+      items: (attention.recurring ?? []).map((due) => ({
+        section: 'recurring' as const,
+        id: `${due.cost.id}.${due.month}`,
+        line: recurringLine(due, readAt),
+        due,
       })),
     },
     {

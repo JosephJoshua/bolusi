@@ -49,6 +49,7 @@ function fakeClient(over: {
     start: () => Promise.resolve(),
     startForBackgroundPass: () => Promise.resolve(),
     requestManual: () => undefined,
+    refreshDirectory: () => Promise.resolve(),
     requestBackground: () => undefined,
     pause: () => undefined,
     backgroundRegistration: () => null,

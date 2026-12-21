@@ -15,6 +15,9 @@ export const MONEY_ACCOUNT_ENTITY = 'money_account' as const;
 /** The business's lists of expense and other-income categories: one entity, the tenant itself. */
 export const MONEY_CATEGORIES_ENTITY = 'money_categories' as const;
 
+/** A cost the store pays each month ("Biaya rutin": rent, electricity). */
+export const MONEY_RECURRING_ENTITY = 'money_recurring_cost' as const;
+
 export const MONEY_TABLE = {
   accounts: 'money_accounts',
   entries: 'money_entries',
@@ -26,6 +29,8 @@ export const MONEY_TABLE = {
    */
   ownerEntries: 'money_owner_entries',
   ownerLines: 'money_owner_lines',
+  recurringCosts: 'money_recurring_costs',
+  recurringSettled: 'money_recurring_settled',
 } as const;
 
 export const MONEY_OP = {
@@ -53,6 +58,10 @@ export const MONEY_OP = {
   cashAdjusted: 'money.cash_adjusted',
   /** The business's list of one kind of category replaced (last save wins). */
   categoriesChanged: 'money.categories_changed',
+  /** An owner adds or changes a store's monthly cost ("Biaya rutin"): name, amount, day due. */
+  recurringCostSaved: 'money.recurring_cost_saved',
+  /** A month of a monthly cost done: recorded as a store cost, or skipped by an owner. */
+  recurringCostSettled: 'money.recurring_cost_settled',
   /**
    * Money paid to a supplier from the drawer, a bank account or the owner's own money. Recorded
    * only with the owner's supplier payment it pays out (purchasing), under the same id: the payment

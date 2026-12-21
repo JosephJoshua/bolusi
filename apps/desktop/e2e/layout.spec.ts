@@ -838,6 +838,23 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('Yosua Wonda');
     await check(`perlu-dicek-commission-overpaid-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // A month of a monthly cost waits: "Catat" opens Kas's store-cost form filled in.
+    await page.getByRole('tab', { name: /Biaya rutin belum dicatat/ }).click();
+    await page.getByTestId('repair.desk.attention.recurringCosts').waitFor();
+    await check(`perlu-dicek-recurring-${size}`);
+    await page
+      .locator('[data-testid^="repair.desk.attention.recurringCosts.row."]')
+      .first()
+      .click();
+    await page.getByTestId('repair.desk.attention.recurringCost.open').waitFor();
+    await check(`perlu-dicek-recurring-open-${size}`);
+    await page.getByTestId('repair.desk.attention.recurringCost.open.record').click();
+    await expect(page.getByTestId('money.desk.move.reason')).toHaveValue(/ 20\d\d$/);
+    await check(`perlu-dicek-recurring-cost-${size}`);
+    await page.keyboard.press('Escape');
+    const leaveCost = page.getByRole('button', { name: 'Keluar', exact: true });
+    if (await leaveCost.isVisible()) await leaveCost.click();
+    await expect(page.getByTestId('money.desk.move')).toBeHidden();
     // Another store opened from here (a store visit): every place to read, a banner with the way
     // back, its requests answered in their dialog, and nothing of its own counter's work.
     await page.getByTestId('desktop.stores').click();
@@ -1402,6 +1419,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`books-form-${size}`);
     await page.keyboard.press('Escape');
     await page.getByTestId('nav.settings').click();
+    // The store's monthly costs, and the form that lists one.
+    await page.getByTestId('desktop.settings.nav.moneyRecurring').click();
+    await page.getByTestId('money.desk.recurring.row.rc-1').waitFor();
+    await check(`recurring-costs-${size}`);
+    await page.getByTestId('money.desk.recurring.row.rc-1').click();
+    await expect(page.getByTestId('money.desk.recurringForm')).toBeVisible();
+    await check(`recurring-cost-form-${size}`);
+    await page.keyboard.press('Escape');
     // This PC: the slip printer, then the receipt printer and its roll.
     await page.getByTestId('desktop.settings.nav.computer').click();
     await page.getByTestId('sales.desk.receiptPrinter').scrollIntoViewIfNeeded();

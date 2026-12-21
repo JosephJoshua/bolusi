@@ -74,6 +74,15 @@ import { capturedThumbnailRef } from '../../screen-kit/index.js';
 import type { MediaRef } from '@bolusi/schemas';
 import type { IntakeDraft } from '../flows.js';
 import { useMarginAnswers } from '../price-margins.js';
+import type { CostPrefill } from '../../money/kas.js';
+import { tm } from '../../money/i18n.js';
+import {
+  keepsRecurringCosts,
+  recurringDueCopy,
+  recurringPrefill,
+  useSkipRecurringMonth,
+  type RecurringDue,
+} from '../../money/recurring-forms.js';
 import { HeldWorkPanel } from './HeldWorkPanel.js';
 import { MarginPane } from './MarginPane.js';
 import { TicketPane } from './TicketPane.js';
@@ -93,6 +102,11 @@ export interface AttentionPageProps {
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
+  /**
+   * Kas's store-cost form filled in for a month of a monthly cost ("Biaya rutin"), where the receipt
+   * photo is taken and it is saved; absent where Kas does not open from here.
+   */
+  readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   /**
    * Belanja's Retur list, where "Siap diklaim" sits, or one return opened there; absent where
    * Belanja does not open.
@@ -127,6 +141,7 @@ export function AttentionPage({
   onOpenOrder,
   onOpenTicket,
   onOpenCustomer,
+  onRecordCost,
   onOpenReturns,
   onOpenSyncStatus,
   onStartClaim,
@@ -270,6 +285,13 @@ export function AttentionPage({
     setOpen(null);
     tableRef.current?.focus();
   };
+  // A month of a monthly cost an owner is asked to skip.
+  const [skipping, setSkipping] = useState<RecurringDue | null>(null);
+  const skipper = useSkipRecurringMonth(runtime.money, () => {
+    setOpen(null);
+    reload();
+  });
+  const skips = !visiting && keepsRecurringCosts(runtime.money);
 
   const lists =
     loaded === null
@@ -586,6 +608,19 @@ export function AttentionPage({
                   }
                   onClose={close}
                 />
+              ) : shownOpen.section === 'recurring' ? (
+                <RecurringPane
+                  key={shownOpen.id}
+                  due={shownOpen.due}
+                  busy={skipper.runner.busy}
+                  onRecord={
+                    onRecordCost === undefined || visiting
+                      ? null
+                      : () => onRecordCost(recurringPrefill(shownOpen.due))
+                  }
+                  onSkip={skips ? () => setSkipping(shownOpen.due) : null}
+                  onClose={close}
+                />
               ) : shownOpen.section === 'margins' ? (
                 <MarginPane
                   key={shownOpen.id}
@@ -619,6 +654,35 @@ export function AttentionPage({
         </div>
       </div>
       <ConfirmDialog
+        open={skipping !== null}
+        title={
+          skipping === null
+            ? ''
+            : tm('money.recurring.skipTitle', {
+                name: skipping.cost.name,
+                month: recurringDueCopy(skipping).month,
+              })
+        }
+        message={
+          skipping === null
+            ? ''
+            : tm('money.recurring.skipMessage', {
+                name: skipping.cost.name,
+                month: recurringDueCopy(skipping).month,
+              })
+        }
+        confirmLabel={tm('money.recurring.skip')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        onConfirm={() => {
+          const due = skipping;
+          setSkipping(null);
+          if (due !== null) skipper.skip(due);
+        }}
+        onCancel={() => setSkipping(null)}
+        testId={`${TEST_ID}.recurringCost.skipAsk`}
+      />
+      <ConfirmDialog
         open={askingAll !== null}
         title={tn('repair.attention.countChanges.checkAllAsk', { count: askingAll?.length ?? 0 })}
         message={tn('repair.attention.countChanges.checkAllBody')}
@@ -634,6 +698,80 @@ export function AttentionPage({
         testId={`${section}.checkAllAsk`}
       />
     </div>
+  );
+}
+
+/**
+ * A month of a monthly cost open beside the table: what it usually costs, the month and its due
+ * day, with "Catat", which opens Kas's store-cost form filled in, and for an owner a quiet skip.
+ */
+function RecurringPane({
+  due,
+  busy,
+  onRecord,
+  onSkip,
+  onClose,
+}: {
+  readonly due: RecurringDue;
+  readonly busy: boolean;
+  readonly onRecord: (() => void) | null;
+  readonly onSkip: (() => void) | null;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const copy = recurringDueCopy(due);
+  const testId = `${TEST_ID}.recurringCost.open`;
+  return (
+    <section
+      aria-label={copy.title}
+      data-testid={testId}
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+    >
+      <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="break-words text-title font-bold text-text">{copy.title}</h2>
+          <p className="mt-1 text-body text-text-muted">{copy.month}</p>
+        </div>
+        <Button
+          label={t('core.action.close')}
+          icon={X}
+          variant="text"
+          onClick={onClose}
+          data-testid={`${testId}.close`}
+        />
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
+        <FactGrid>
+          <Fact label={tm('money.recurring.amount')} value={copy.amount} />
+          <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
+        </FactGrid>
+        {onRecord === null ? null : (
+          <p className="text-body text-text-muted">{tm('money.recurring.recordHint')}</p>
+        )}
+      </div>
+      {onRecord === null && onSkip === null ? null : (
+        <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-3">
+          {onSkip === null ? null : (
+            <Button
+              label={tm('money.recurring.skip')}
+              variant="text"
+              disabled={busy}
+              onClick={onSkip}
+              data-testid={`${testId}.skip`}
+            />
+          )}
+          {onRecord === null ? null : (
+            <Button
+              label={tm('money.recurring.record')}
+              variant="primary"
+              disabled={busy}
+              onClick={onRecord}
+              data-testid={`${testId}.record`}
+            />
+          )}
+        </footer>
+      )}
+    </section>
   );
 }
 

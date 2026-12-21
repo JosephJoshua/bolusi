@@ -542,6 +542,31 @@ export interface MoneyOwnerLines {
   tenantId: string;
 }
 
+export interface MoneyRecurringCosts {
+  active: number;
+  amount: number;
+  category: string | null;
+  createdAt: number;
+  dueDay: number;
+  id: string | null;
+  name: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface MoneyRecurringSettled {
+  entryId: string | null;
+  id: string | null;
+  month: string;
+  recurringId: string;
+  settledAt: number;
+  settledBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface Notes {
   archived: Generated<number>;
   body: string;
@@ -1726,6 +1751,8 @@ export interface DB {
   moneyLines: MoneyLines;
   moneyOwnerEntries: MoneyOwnerEntries;
   moneyOwnerLines: MoneyOwnerLines;
+  moneyRecurringCosts: MoneyRecurringCosts;
+  moneyRecurringSettled: MoneyRecurringSettled;
   notes: Notes;
   operations: Operations;
   payAdjustments: PayAdjustments;

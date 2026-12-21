@@ -83,9 +83,18 @@ export interface CashOutRequest {
   /** A deposit's bank account; null for any other kind. */
   readonly account: string | null;
   readonly category: string | null;
+  /** The month of a monthly cost ("Biaya rutin") it pays; null for none. */
+  readonly recurring: { readonly id: string; readonly month: string } | null;
   readonly status: ApprovalRow['status'];
   readonly decidedByName: string | null;
   readonly requestedAt: number;
+}
+
+/** The month of a monthly cost an asked store cost pays, as asked; null when none. */
+function recurringOf(value: unknown): { readonly id: string; readonly month: string } | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, month } = value as { id?: unknown; month?: unknown };
+  return typeof id === 'string' && typeof month === 'string' ? { id, month } : null;
 }
 
 function requestOf(row: ApprovalRow): CashOutRequest | null {
@@ -97,6 +106,7 @@ function requestOf(row: ApprovalRow): CashOutRequest | null {
     drawer?: unknown;
     account?: unknown;
     category?: unknown;
+    recurring?: unknown;
   };
   if (
     typeof input.entryId !== 'string' ||
@@ -116,6 +126,7 @@ function requestOf(row: ApprovalRow): CashOutRequest | null {
     drawer: typeof input.drawer === 'string' ? input.drawer : CASH_ACCOUNT,
     account: typeof input.account === 'string' ? input.account : null,
     category: typeof input.category === 'string' ? input.category : null,
+    recurring: recurringOf(input.recurring),
     status: row.status,
     decidedByName: row.decidedByName,
     requestedAt: row.requestedAt,
@@ -176,6 +187,7 @@ export function cashOutRequest(
     readonly drawer: string;
     readonly account: string | null;
     readonly category: string | null;
+    readonly recurring: { readonly id: string; readonly month: string } | null;
   },
 ) {
   return {
@@ -188,6 +200,7 @@ export function cashOutRequest(
       drawer: move.drawer,
       account: move.account,
       category: move.category,
+      ...(move.recurring === null ? {} : { recurring: move.recurring }),
     },
     reason: move.reason,
   };
@@ -222,6 +235,7 @@ export function useRecordCashOut() {
         category: request.category,
         entryId: request.entryId,
         receipt,
+        recurring: request.kind === 'expense' ? request.recurring : null,
       });
     });
   };

@@ -119,6 +119,7 @@ export const REPAIR_KEYS = [
   'repair.attention.opnameUnapplied',
   'repair.attention.lostCarts',
   'repair.attention.bon.title',
+  'repair.attention.recurring.title',
   'repair.attention.bon.late',
   'repair.attention.bon.dueToday',
   'repair.attention.bon.overLimit',

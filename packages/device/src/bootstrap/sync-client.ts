@@ -167,6 +167,12 @@ export interface SyncClient {
   /** (e) pull-to-refresh. */
   requestManual(): void;
   /**
+   * Bring the server's directory (people, roles, stores) here now, after a change to it made
+   * online, and let a cycle fetch the rest behind it: the person who made the change does not wait
+   * for everything else still to be sent and received.
+   */
+  refreshDirectory(): Promise<void>;
+  /**
    * What became of the last "Sinkronkan sekarang": still sending, or the bare error code its attempt
    * failed with (null once it got through), so the screen answers the press instead of waiting for
    * the next automatic try to say anything.
@@ -357,6 +363,11 @@ class SyncClientImpl implements SyncClient {
     this.manual = { busy: true, error: null };
     this.triggers.requestManual();
     void this.afterManual(press);
+  }
+
+  async refreshDirectory(): Promise<void> {
+    this.request('manual');
+    await this.deps.bundle.refresh();
   }
 
   manualSync(): ManualSyncStatus {
@@ -655,7 +666,7 @@ export function createSyncClientForApp(
   const uploadPin = createFetchPinVerifierUpload({
     ...deviceLeg,
     // Who changed a PIN is taken only on their server-checked session (person-access.ts).
-    personSession: (userId) => app.person.sessionFor(userId),
+    pinProof: (userId) => app.person.pinProof(userId),
   });
   app.person.bindTransport({
     ...createFetchPersonTransport(deviceLeg),
