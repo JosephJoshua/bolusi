@@ -309,7 +309,9 @@ export function CustomersPage({
         id: 'deposit',
         header: tsales('sales.customerList.col.deposit'),
         enableSorting: true,
-        meta: { track: '136px', align: 'end' },
+        // Folds last: beside an open customer the list keeps what is owed and when they last came,
+        // unless the list is narrowed to deposits, when the deposit is the point of every row.
+        meta: { track: '136px', align: 'end', ...(which === 'deposit' ? {} : { fold: 4 }) },
         cell: ({ row }) =>
           row.original.deposit === 0 ? null : (
             <span className="tabular">{formatMoney(row.original.deposit)}</span>
@@ -323,7 +325,7 @@ export function CustomersPage({
         cell: ({ row }) => <span className="tabular">{formatDay(row.original.lastAt)}</span>,
       },
     ],
-    [categories],
+    [categories, which],
   );
 
   return (

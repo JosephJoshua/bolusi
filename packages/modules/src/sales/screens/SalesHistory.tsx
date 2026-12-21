@@ -1163,10 +1163,11 @@ const styles = StyleSheet.create({
   },
   // At a large font an amount that no longer fits beside its label moves under it, to the right.
   backBy: { marginTop: space.sm, gap: space.xs },
+  backByCaption: { ...type.bodySm, color: color.textMuted },
   returnTotalRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
   returnPartLabel: { ...type.body, color: color.textMuted },
-  paketNote: { ...type.caption, color: color.textMuted },
+  paketNote: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   returnPartAmount: { ...type.body, color: color.textMuted, marginLeft: 'auto' },
   returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600', marginLeft: 'auto' },
   cancelled: {
@@ -1190,9 +1191,21 @@ function BackByList({
   readonly testID: string;
 }): React.JSX.Element | null {
   if (lines.length === 0) return null;
+  // One way back needs no amount: it is the whole sum just above.
+  const [only] = lines;
+  if (lines.length === 1 && only !== undefined) {
+    return (
+      // Right under the sum (the block's own small gap), as that sum's caption.
+      <View testID={testID}>
+        <Text style={styles.backByCaption} testID={`${testID}.${only.key}`}>
+          {tsales('sales.return.backByOne', { method: only.label })}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.backBy} testID={testID}>
-      <Text style={styles.returnPartLabel}>{tsales('sales.return.backBy')}</Text>
+      <Text style={styles.backByCaption}>{tsales('sales.return.backBy')}</Text>
       {lines.map((line) => (
         <View key={line.key} style={styles.returnTotalRow}>
           <Text style={styles.returnPartLabel}>{line.label}</Text>

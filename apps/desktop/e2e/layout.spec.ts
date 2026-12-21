@@ -956,10 +956,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // The lines to look at lead: nothing found first, then more than stock, said over the button.
     await expect(orderLines.first()).toContainText('kabel lightning');
     await expect(orderLines.nth(1)).toContainText('kurang dari pesanan');
-    await expect(page.getByTestId('sales.desk.sell.order.overStockNote')).toHaveText(
-      '1 baris melebihi stok, tetap dimasukkan.',
+    await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
+      '1 baris dilewati · 1 baris melebihi stok, tetap dimasukkan.',
     );
-    await expect(page.getByTestId('sales.desk.sell.order.apply')).toContainText('lewati 1 baris');
+    await expect(page.getByTestId('sales.desk.sell.order.apply')).not.toContainText('lewati');
     await check(`jual-order-read-${size}`);
     await orderLines
       .nth(1)
@@ -972,7 +972,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .filter({ hasText: 'Hitam' })
       .first()
       .click();
-    await expect(page.getByTestId('sales.desk.sell.order.overStockNote')).toHaveCount(0);
+    await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText('1 baris dilewati.');
     await page.getByTestId('sales.desk.sell.order.apply').click();
     await expect(page.getByTestId('sales.desk.sell.order')).toBeHidden();
     await check(`jual-order-filled-${size}`);
