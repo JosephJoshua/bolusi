@@ -1,42 +1,76 @@
-// Laporan › Penjualan: what the counter sold, part by part and by category, and what each kept
-// after its cost at the store's moving average, the same cost Laba rugi counts as goods sold.
+// Laporan › Penjualan: what the counter sold, part by part, by category, to whom, by whom and at
+// what hour, and what was kept after its cost at the store's moving average, the same cost Laba rugi counts as goods sold.
 // Money taken needs Kas (`money.read`); cost and profit need the buy prices (`inventory.read_cost`).
-import type { ReportColumn, ReportColumnId, ReportTable } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS } from '@bolusi/schemas';
+import type { ReportColumn, ReportColumnId, ReportTable, ReportTerm } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 
 import { costedMovements } from '../ai/profit.js';
-import { permille, tableOf, type Counted, type Period, type ReportScope } from './tables.js';
+import { permille, sumOf, tableOf, type Counted, type Period, type ReportScope } from './tables.js';
 
-/** The parts a table names one by one; the rest are added up as "Lainnya". */
+/** The parts or customers a table names one by one; the rest are added up as "Lainnya". */
 export const REPORT_TOP_ITEMS = 30;
+
+/** The row of the rest, past the ones named. */
+const OTHERS = 'others';
+/** The row of sales with no category, or no customer named. */
+const NONE = 'none';
 
 /** What a row of the report adds up: pieces and money taken, and the cost of the priced pieces. */
 interface Sold {
+  /** Sales made in the period, a return none. */
+  sales: number;
   pieces: number;
   revenue: number;
   /** Cost of the pieces, null once any of them has no cost yet. */
   cost: number | null;
 }
 
-async function soldBy(
+const NOTHING: Sold = { sales: 0, pieces: 0, revenue: 0, cost: 0 };
+
+/** One part of a sale, a return or its cost: what every table of the report is added up from. */
+interface SoldPart {
+  readonly itemId: string;
+  /** The sale it is filed under; null for a cost whose sale is not known. */
+  readonly sale: SaleOf | null;
+  /** The sale itself, for counting sales; null for a return or a cost. */
+  readonly saleId: string | null;
+  /** When it was sold or brought back, epoch ms. */
+  readonly at: number;
+  readonly pieces: number;
+  readonly revenue: number;
+  readonly cost: number | null;
+}
+
+/** Whose sale it is: its customer (null when none was named) and who sold it. */
+interface SaleOf {
+  readonly customerId: string | null;
+  readonly soldBy: string;
+}
+
+async function soldParts(
   db: TenantDb,
   moneyIds: readonly string[],
   costIds: readonly string[],
   period: Period,
-): Promise<Map<string, Sold>> {
-  const out = new Map<string, Sold>();
-  const at = (itemId: string): Sold => {
-    const one = out.get(itemId) ?? { pieces: 0, revenue: 0, cost: 0 };
-    out.set(itemId, one);
-    return one;
-  };
+): Promise<SoldPart[]> {
+  const out: SoldPart[] = [];
   if (moneyIds.length > 0) {
     const lines = await db
       .selectFrom('salesSaleLines as l')
       .innerJoin('salesSales as s', 's.id', 'l.saleId')
-      .select(['l.saleId', 'l.itemId', 'l.qty', 'l.unitPrice', 's.total'])
+      .select([
+        'l.saleId',
+        'l.itemId',
+        'l.qty',
+        'l.unitPrice',
+        's.total',
+        's.soldAt',
+        's.customerId',
+        's.soldBy',
+      ])
       .where('s.storeId', 'in', [...moneyIds])
       .where('s.cancelledAt', 'is', null)
       .where('s.soldAt', '>=', String(period.fromMs))
@@ -44,23 +78,22 @@ async function soldBy(
       .orderBy('l.saleId')
       .orderBy('l.position')
       .execute();
-    const sales = new Map<string, typeof lines>();
-    for (const line of lines) sales.set(line.saleId, [...(sales.get(line.saleId) ?? []), line]);
-    for (const saleLines of sales.values()) {
+    for (const saleLines of groupBy(lines, (line) => line.saleId).values()) {
       const values = saleLines.map((line) => line.qty * Number(line.unitPrice));
-      // What the sale took off its lines (discount, paket savings, cash rounding) is shared out, so
-      // each part counts what was charged for it, as Laba rugi does.
-      const off = values.reduce((sum, value) => sum + value, 0) - Number(saleLines[0]!.total);
-      const shares =
-        off >= 0
-          ? discountShares(off, values)
-          : discountShares(-off, values).map((share) => -share);
+      const charged = chargedShares(Number(saleLines[0]!.total), values);
       saleLines.forEach((line, index) => {
-        const one = at(line.itemId);
-        one.pieces += line.qty;
-        one.revenue += values[index]! - shares[index]!;
+        out.push({
+          itemId: line.itemId,
+          sale: line,
+          saleId: line.saleId,
+          at: Number(line.soldAt),
+          pieces: line.qty,
+          revenue: charged[index]!,
+          cost: 0,
+        });
       });
-    } // Pieces brought back ("Retur barang") in the period come off, at what the return gave back,
+    }
+    // Pieces brought back ("Retur barang") in the period come off, at what the return gave back,
     // as Laba rugi takes them off sales when they came back.
     const back = await db
       .selectFrom('salesReturnLines as rl')
@@ -69,7 +102,16 @@ async function soldBy(
         join.onRef('l.saleId', '=', 'rl.saleId').onRef('l.itemId', '=', 'rl.itemId'),
       )
       .innerJoin('salesSales as s', 's.id', 'rl.saleId')
-      .select(['r.id', 'r.amount', 'rl.itemId', 'rl.qty', 'l.unitPrice'])
+      .select([
+        'r.id',
+        'r.amount',
+        'r.returnedAt',
+        'rl.itemId',
+        'rl.qty',
+        'l.unitPrice',
+        's.customerId',
+        's.soldBy',
+      ])
       .where('s.storeId', 'in', [...moneyIds])
       .where('s.cancelledAt', 'is', null)
       .where('r.returnedAt', '>=', String(period.fromMs))
@@ -77,23 +119,105 @@ async function soldBy(
       .orderBy('r.id')
       .orderBy('rl.itemId')
       .execute();
-    const returns = new Map<string, typeof back>();
-    for (const line of back) returns.set(line.id, [...(returns.get(line.id) ?? []), line]);
-    for (const returnLines of returns.values()) {
+    for (const returnLines of groupBy(back, (line) => line.id).values()) {
       const values = returnLines.map((line) => line.qty * Number(line.unitPrice));
       const shares = discountShares(Number(returnLines[0]!.amount), values);
       returnLines.forEach((line, index) => {
-        const one = at(line.itemId);
-        one.pieces -= line.qty;
-        one.revenue -= shares[index]!;
+        out.push({
+          itemId: line.itemId,
+          sale: line,
+          saleId: null,
+          at: Number(line.returnedAt),
+          pieces: -line.qty,
+          revenue: -shares[index]!,
+          cost: 0,
+        });
       });
     }
   }
-  for (const moved of await costedMovements(db, costIds, period, ['sold'], null)) {
-    const one = at(moved.itemId);
-    one.cost = one.cost === null || moved.value === null ? null : one.cost - moved.value;
+  const moved = await costedMovements(db, costIds, period, ['sold'], null);
+  const saleOf = await salesOfUses(
+    db,
+    moved.flatMap((one) => (one.useId === null ? [] : [one.useId])),
+  );
+  for (const one of moved) {
+    out.push({
+      itemId: one.itemId,
+      sale: one.useId === null ? null : (saleOf.get(one.useId) ?? null),
+      saleId: null,
+      at: period.fromMs,
+      pieces: 0,
+      revenue: 0,
+      cost: one.value === null ? null : -one.value,
+    });
   }
   return out;
+}
+
+/** The sale behind each sold movement: the sale it is filed under, or its warranty claim's. */
+async function salesOfUses(
+  db: TenantDb,
+  useIds: readonly string[],
+): Promise<ReadonlyMap<string, SaleOf>> {
+  if (useIds.length === 0) return new Map();
+  const ids = [...new Set(useIds)];
+  const sales = await db
+    .selectFrom('salesSales')
+    .select(['id', 'customerId', 'soldBy'])
+    .where('id', 'in', ids)
+    .execute();
+  const claims = await db
+    .selectFrom('salesWarrantyClaims as c')
+    .innerJoin('salesSales as s', 's.id', 'c.saleId')
+    .select(['c.id', 's.customerId', 's.soldBy'])
+    .where('c.id', 'in', ids)
+    .execute();
+  return new Map([...sales, ...claims].map((one) => [one.id, one] as const));
+}
+
+export function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const group = out.get(key);
+    if (group === undefined) out.set(key, [row]);
+    else group.push(row);
+  }
+  return out;
+}
+
+/** The parts added up into rows. */
+function soldBy(parts: readonly SoldPart[], keyOf: (part: SoldPart) => string): Map<string, Sold> {
+  return new Map(
+    [...groupBy(parts, keyOf)].map(
+      ([key, group]) =>
+        [
+          key,
+          {
+            sales: new Set(group.flatMap((part) => part.saleId ?? [])).size,
+            pieces: group.reduce((sum, part) => sum + part.pieces, 0),
+            revenue: group.reduce((sum, part) => sum + part.revenue, 0),
+            cost: sumOf(group.map((part) => part.cost)),
+          },
+        ] as const,
+    ),
+  );
+}
+
+/** The hour of the store's day a sale was made or brought back in, "00" to "23". */
+export function storeHour(at: number): string {
+  return new Date(at + STORE_UTC_OFFSET_MS).toISOString().slice(11, 13);
+}
+
+/**
+ * What each line of a sale was charged: what the sale took off its lines (discount, paket savings,
+ * cash rounding) is shared out, so the parts add up to the sale's total, as Laba rugi counts it.
+ */
+export function chargedShares(total: number, values: readonly number[]): number[] {
+  const off = values.reduce((sum, value) => sum + value, 0) - total;
+  const shares =
+    off >= 0 ? discountShares(off, values) : discountShares(-off, values).map((share) => -share);
+  return values.map((value, index) => value - shares[index]!);
 }
 
 /**
@@ -117,7 +241,10 @@ export function discountShares(discount: number, values: readonly number[]): num
   return shares;
 }
 
-/** Penjualan: the parts sold most by money taken, then every category. */
+/**
+ * Penjualan: the parts sold most by money taken, every category, the customers who bought most,
+ * everyone who sold, and the hours of the day.
+ */
 export async function salesReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
   const moneySet = await scope.readable(MONEY_PERMISSION.read);
   const costSet = await scope.readable(INVENTORY_PERMISSION.readCost);
@@ -127,8 +254,10 @@ export async function salesReport(db: TenantDb, scope: ReportScope): Promise<Rep
   // Cost only beside the money it was sold for: in a store whose Kas the person cannot read, a cost
   // alone would say nothing about profit.
   const both = costIds.filter((id) => moneySet.has(id));
-  const now = await soldBy(db, moneyIds, both, scope.now);
-  const before = await soldBy(db, moneyIds, both, scope.before);
+  const partsNow = await soldParts(db, moneyIds, both, scope.now);
+  const partsBefore = await soldParts(db, moneyIds, both, scope.before);
+  const now = soldBy(partsNow, (part) => part.itemId);
+  const before = soldBy(partsBefore, (part) => part.itemId);
   const readsMoney = moneyIds.length > 0;
   const readsCost = both.length > 0;
 
@@ -171,22 +300,13 @@ export async function salesReport(db: TenantDb, scope: ReportScope): Promise<Rep
   const top = ranked.slice(0, REPORT_TOP_ITEMS);
   const rest = new Set(itemIds.filter((id) => !top.includes(id)));
 
-  /** The figures of rows built from groups of parts. */
-  const grouped = (sums: Map<string, Sold>, keyOf: (itemId: string) => string) => {
-    const out = new Map<string, Sold>();
-    for (const [itemId, sold] of sums) {
-      const key = keyOf(itemId);
-      const one = out.get(key) ?? { pieces: 0, revenue: 0, cost: 0 };
-      one.pieces += sold.pieces;
-      one.revenue += sold.revenue;
-      one.cost = one.cost === null || sold.cost === null ? null : one.cost + sold.cost;
-      out.set(key, one);
-    }
-    return out;
-  };
-  const OTHERS = 'others';
   const itemKey = (itemId: string) => (rest.has(itemId) ? OTHERS : itemId);
-  const columnsOf = (nowSums: Map<string, Sold>, beforeSums: Map<string, Sold>): Counted[] => {
+  const columnsOf = (
+    nowSums: Map<string, Sold>,
+    beforeSums: Map<string, Sold>,
+    counting: 'sold' | 'sales' = 'sold',
+  ): Counted[] => {
+    const countOf = (sold: Sold) => (counting === 'sold' ? sold.pieces : sold.sales);
     const cell = (sums: Map<string, Sold>, pick: (sold: Sold) => number | null) =>
       new Map([...sums].map(([key, sold]) => [key, pick(sold)] as const));
     const profitOf = (sold: Sold) => (sold.cost === null ? null : sold.revenue - sold.cost);
@@ -205,9 +325,9 @@ export async function salesReport(db: TenantDb, scope: ReportScope): Promise<Rep
     if (readsMoney) {
       columns.push(
         {
-          column: column('sold', 'count'),
-          now: cell(nowSums, (sold) => sold.pieces),
-          before: cell(beforeSums, (sold) => sold.pieces),
+          column: column(counting, 'count'),
+          now: cell(nowSums, countOf),
+          before: cell(beforeSums, countOf),
         },
         {
           column: column('income', 'rupiah'),
@@ -257,23 +377,20 @@ export async function salesReport(db: TenantDb, scope: ReportScope): Promise<Rep
       ? [{ key: OTHERS, label: OTHERS, term: 'others' as const }]
       : []),
   ];
-  const itemsNow = grouped(now, itemKey);
-  const itemsBefore = grouped(before, itemKey);
+  const itemsNow = soldBy(partsNow, (part) => itemKey(part.itemId));
+  const itemsBefore = soldBy(partsBefore, (part) => itemKey(part.itemId));
 
-  const categoryKey = (itemId: string) => categoryOf.get(itemId) ?? '';
-  const categoriesNow = grouped(now, categoryKey);
-  const categoriesBefore = grouped(before, categoryKey);
+  const categoryKey = (part: SoldPart) => categoryOf.get(part.itemId) || NONE;
+  const categoriesNow = soldBy(partsNow, categoryKey);
+  const categoriesBefore = soldBy(partsBefore, categoryKey);
   const categoryRows = [...categoriesNow.entries()]
     .filter(([, sold]) => sold.pieces !== 0 || sold.revenue !== 0)
     .sort(([, x], [, y]) => y.revenue - x.revenue || y.pieces - x.pieces)
     .map(([key]) =>
-      key === ''
-        ? { key: 'none', label: 'none', term: 'noCategory' as const }
+      key === NONE
+        ? { key: NONE, label: NONE, term: 'noCategory' as const }
         : { key, label: categoryNames.get(key) ?? '' },
     );
-  const renone = (sums: Map<string, Sold>) =>
-    new Map([...sums].map(([key, sold]) => [key === '' ? 'none' : key, sold] as const));
-
   return [
     tableOf({
       id: 'items',
@@ -287,7 +404,101 @@ export async function salesReport(db: TenantDb, scope: ReportScope): Promise<Rep
       label: { id: 'category', unit: 'text', compares: false },
       rows: categoryRows,
       total: categoryRows.length > 1,
-      columns: columnsOf(renone(categoriesNow), renone(categoriesBefore)),
+      columns: columnsOf(categoriesNow, categoriesBefore),
     }),
+    ...(readsMoney ? await byWhomAndWhen(db, partsNow, partsBefore, columnsOf) : []),
   ];
+}
+
+/** "Per pelanggan", "Per kasir" and "Per jam": the same sales, by who bought, who sold and when. */
+async function byWhomAndWhen(
+  db: TenantDb,
+  partsNow: readonly SoldPart[],
+  partsBefore: readonly SoldPart[],
+  columnsOf: (now: Map<string, Sold>, before: Map<string, Sold>, counting: 'sales') => Counted[],
+): Promise<ReportTable[]> {
+  const table = (
+    id: 'customers' | 'cashiers' | 'hours',
+    keyOf: (part: SoldPart) => string,
+    rows: readonly { key: string; label: string; term?: ReportTerm }[],
+    figures: readonly ReportColumnId[],
+  ): ReportTable => {
+    // A row with nothing sold in a period counts as nothing there, not as unknown.
+    const countedBy = (parts: readonly SoldPart[]) =>
+      new Map([...rows.map((row) => [row.key, NOTHING] as const), ...soldBy(parts, keyOf)]);
+    return tableOf({
+      id,
+      label: { id: LABELS[id], unit: 'text', compares: false },
+      rows,
+      total: rows.length > 1,
+      columns: columnsOf(countedBy(partsNow), countedBy(partsBefore), 'sales').filter((one) =>
+        figures.includes(one.column.id),
+      ),
+    });
+  };
+  /** The rows with a sale or a return in the period, most money taken first. */
+  const rankedBy = (keyOf: (part: SoldPart) => string) =>
+    [...soldBy(partsNow, keyOf)]
+      .filter(([, sold]) => sold.sales !== 0 || sold.revenue !== 0 || (sold.cost ?? 1) !== 0)
+      .sort(([a, x], [b, y]) => y.revenue - x.revenue || y.sales - x.sales || a.localeCompare(b))
+      .map(([key]) => key);
+
+  // Sales to no named customer are one row of their own, wherever they rank.
+  const customerOf = (part: SoldPart) => part.sale?.customerId ?? NONE;
+  const customers = rankedBy(customerOf).filter((key) => key !== NONE);
+  const named = new Set(customers.slice(0, REPORT_TOP_ITEMS));
+  const customerNames = await namesOf(db, 'repairCustomers', [...named]);
+  const customerKey = (part: SoldPart) => {
+    const key = customerOf(part);
+    return key === NONE || named.has(key) ? key : OTHERS;
+  };
+  const cashierOf = (part: SoldPart) => part.sale?.soldBy ?? NONE;
+  const cashiers = rankedBy(cashierOf).filter((key) => key !== NONE);
+  const cashierNames = await namesOf(db, 'users', cashiers);
+
+  // A quiet hour between the first sale and the last still shows, so the day reads whole.
+  const busy = partsNow
+    .filter((part) => part.revenue !== 0 || part.saleId !== null)
+    .map((part) => Number(storeHour(part.at)));
+  const first = busy.reduce((least, hour) => Math.min(least, hour), 24);
+  const last = busy.reduce((most, hour) => Math.max(most, hour), -1);
+  const hours = Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => {
+    const key = String(first + index).padStart(2, '0');
+    return { key, label: '' };
+  });
+
+  const kept = ['sales', 'income', 'cost', 'profit'] as const;
+  return [
+    table(
+      'customers',
+      customerKey,
+      rankedBy(customerKey).map((key) =>
+        key === NONE
+          ? { key, label: NONE, term: 'noCustomer' as const }
+          : key === OTHERS
+            ? { key, label: OTHERS, term: 'otherCustomers' as const }
+            : { key, label: customerNames.get(key) ?? '' },
+      ),
+      kept,
+    ),
+    table(
+      'cashiers',
+      cashierOf,
+      cashiers.map((key) => ({ key, label: cashierNames.get(key) ?? '' })),
+      kept,
+    ),
+    table('hours', (part) => storeHour(part.at), hours, ['sales', 'income']),
+  ];
+}
+
+const LABELS = { customers: 'customer', cashiers: 'person', hours: 'hour' } as const;
+
+async function namesOf(
+  db: TenantDb,
+  table: 'repairCustomers' | 'users',
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db.selectFrom(table).select(['id', 'name']).where('id', 'in', ids).execute();
+  return new Map(rows.map((row) => [row.id, row.name] as const));
 }

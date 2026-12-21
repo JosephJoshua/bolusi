@@ -4,6 +4,7 @@
 // total's lists every row's.
 import {
   REPORT_MAX_RECORDS,
+  STORE_UTC_OFFSET_MS,
   drillable,
   type ReportColumn,
   type ReportReq,
@@ -30,7 +31,7 @@ import { equipmentOf, storeProfits, type ProfitPart } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
 import { profitStores, seesPay } from './profit.js';
 import { AGES, ageOf, customersOwing } from './reports.js';
-import { discountShares } from './sales.js';
+import { chargedShares, discountShares, groupBy } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
@@ -279,7 +280,35 @@ async function kasBy(
   };
 }
 
-/** Sale lines: a part's, a category's, or all, with pieces and money taken. */
+/**
+ * Which sale lines a row of Penjualan counts, by the part's and the moment's columns: a part's, a
+ * category's, a customer's, a cashier's or an hour's; null for the total, which counts every line.
+ */
+function saleRowOf(
+  open: Open,
+): ((itemColumn: string, atColumn: string) => ReturnType<typeof sql<boolean>>) | null {
+  if (open.row === '') return null;
+  const is = (column: string) =>
+    open.row === NONE
+      ? sql<boolean>`${sql.ref(column)} IS NULL`
+      : sql<boolean>`${sql.ref(column)} = ${open.row}`;
+  return (itemColumn, atColumn) => {
+    switch (open.table) {
+      case 'items':
+        return is(itemColumn);
+      case 'customers':
+        return is('s.customer_id');
+      case 'cashiers':
+        return is('s.sold_by');
+      case 'hours':
+        return sql<boolean>`to_char(to_timestamp((${sql.ref(atColumn)} + ${STORE_UTC_OFFSET_MS}) / 1000.0) AT TIME ZONE 'UTC', 'HH24') = ${open.row}`;
+      default:
+        return is('i.category_id');
+    }
+  };
+}
+
+/** Sale lines a row of Penjualan counts, or all, with pieces and money taken. */
 async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
   const ids = await storesWith(scope, MONEY_PERMISSION.read);
   let query = db
@@ -295,26 +324,43 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
       's.soldAt as at',
       'l.name',
       'l.qty',
-      sql<string>`l.qty * l.unit_price`.as('income'),
+      's.total',
       'u.name as person',
     ])
     .where('s.storeId', 'in', ids)
     .where('s.cancelledAt', 'is', null);
   query = inPeriod(query, 's.sold_at', scope.now);
-  if (open.row !== '') {
-    if (open.table === 'items') query = query.where('l.itemId', '=', open.row);
-    else
-      query =
-        open.row === NONE
-          ? query.where('i.categoryId', 'is', null)
-          : query.where('i.categoryId', '=', open.row);
-  }
+  const row = saleRowOf(open);
+  if (row !== null) query = query.where(row('l.item_id', 's.sold_at'));
   const rows = await query
     .orderBy('s.soldAt', 'desc')
     .orderBy('l.saleId')
     .orderBy('l.position')
     .limit(LIMIT)
     .execute();
+  // Each line at what it was charged, the sale's discount shared over all its lines, as the report
+  // counts it.
+  const saleIds = [...new Set(rows.map((row) => row.saleId))];
+  const linesOfSales =
+    saleIds.length === 0
+      ? []
+      : await db
+          .selectFrom('salesSaleLines')
+          .select(['saleId', 'position', 'qty', 'unitPrice'])
+          .where('saleId', 'in', saleIds)
+          .orderBy('saleId')
+          .orderBy('position')
+          .execute();
+  const chargedOf = new Map<string, number>();
+  for (const [saleId, lines] of groupBy(linesOfSales, (line) => line.saleId)) {
+    const total = Number(rows.find((row) => row.saleId === saleId)!.total);
+    chargedShares(
+      total,
+      lines.map((line) => line.qty * Number(line.unitPrice)),
+    ).forEach((share, index) =>
+      chargedOf.set(`${saleId}:${String(lines[index]!.position)}`, share),
+    );
+  }
   // Pieces brought back in the period ("Retur barang"), as Penjualan takes them off.
   let backQuery = db
     .selectFrom('salesReturnLines as rl')
@@ -340,14 +386,7 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
     .where('s.storeId', 'in', ids)
     .where('s.cancelledAt', 'is', null);
   backQuery = inPeriod(backQuery, 'r.returned_at', scope.now);
-  if (open.row !== '') {
-    if (open.table === 'items') backQuery = backQuery.where('rl.itemId', '=', open.row);
-    else
-      backQuery =
-        open.row === NONE
-          ? backQuery.where('i.categoryId', 'is', null)
-          : backQuery.where('i.categoryId', '=', open.row);
-  }
+  if (row !== null) backQuery = backQuery.where(row('rl.item_id', 'r.returned_at'));
   const back = await backQuery.orderBy('r.id').orderBy('rl.itemId').limit(LIMIT).execute();
   // A return's amount is shared over all its lines, as the report shares it.
   const returnIds = [...new Set(back.map((row) => row.id))];
@@ -385,7 +424,7 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       what: row.name,
-      values: [Number(row.qty), Number(row.income)],
+      values: [Number(row.qty), chargedOf.get(`${row.saleId}:${String(row.position)}`) ?? 0],
     })),
     ...back.map((row) => ({
       key: `${row.id}:${row.itemId}`,
@@ -796,6 +835,10 @@ async function bills(db: TenantDb, scope: ReportScope, open: Open): Promise<List
   };
 }
 
+/** The tables with a row for none: no category, no customer named, no technician. */
+const HAS_NONE: ReadonlySet<Open['table']> = new Set(['categories', 'customers', 'technicians']);
+
+const HOUR = /^([01]\d|2[0-3])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Rows keyed by a record's id: a store, a part, a person; some have a row for none. */
@@ -803,6 +846,8 @@ const KEYED_BY_ID: ReadonlySet<Open['table']> = new Set([
   'stores',
   'items',
   'categories',
+  'customers',
+  'cashiers',
   'technicians',
   'staff',
   'suppliers',
@@ -814,8 +859,11 @@ function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
     KEYED_BY_ID.has(open.table) &&
     open.row !== '' &&
     !UUID.test(open.row) &&
-    !(open.row === NONE && (open.table === 'categories' || open.table === 'technicians'))
+    !(open.row === NONE && HAS_NONE.has(open.table))
   ) {
+    throw new ApiError('VALIDATION_FAILED');
+  }
+  if (open.table === 'hours' && open.row !== '' && !HOUR.test(open.row)) {
     throw new ApiError('VALIDATION_FAILED');
   }
   switch (open.column) {
@@ -874,7 +922,9 @@ export async function recordsOf(
   const oneStore =
     scope.storeIds.length === 1 ||
     ((open.table === 'stores' || open.table === 'stockLosses') && open.row !== '');
-  const onePerson = (open.table === 'staff' || open.table === 'technicians') && open.row !== '';
+  const onePerson =
+    (open.table === 'staff' || open.table === 'technicians' || open.table === 'cashiers') &&
+    open.row !== '';
   const oneThing = open.table === 'items' && open.row !== '';
   const rows: ReportRow[] = shown.map((found) => {
     const detail = [
