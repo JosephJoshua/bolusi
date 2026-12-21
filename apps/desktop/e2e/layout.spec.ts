@@ -1399,7 +1399,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     const table = page.getByTestId('pay.attendance.desk.table');
     await expect(table.getByText('Sakit · Demam, ada surat dokter').first()).toBeVisible();
     await check(`attendance-away-${size}`);
-    await table.getByText('Tidak masuk', { exact: true }).first().click();
+    // Maria's own row: which other days read "Tidak masuk" depends on today's date.
+    await table
+      .getByRole('row')
+      .filter({ hasText: 'Maria' })
+      .getByText('Tidak masuk', { exact: true })
+      .first()
+      .click();
     await expect(page.getByTestId('pay.attendance.desk.day.recordLeave')).toBeVisible();
     await check(`attendance-missing-day-${size}`);
     await page.getByTestId('pay.attendance.desk.day.recordLeave').click();
