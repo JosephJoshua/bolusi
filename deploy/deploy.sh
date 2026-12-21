@@ -40,12 +40,17 @@ systemctl enable --quiet bolusi-server.service bolusi-backup.timer \
 systemctl start bolusi-backup.timer bolusi-history-check.timer bolusi-restore-drill.timer
 systemctl reload-or-restart caddy
 
-# The bucket takes every change from here on. A database that is new to it (a first deploy, or one
-# restored from a nightly archive) starts a history of its own.
+# The bucket takes every change from here on. One restored from a nightly archive starts a history of
+# its own there; any other database the bucket does not know must not take the old one's place.
 if grep -q '^BACKUP_S3_BUCKET=.' "$ETC_DIR/backup.env" 2>/dev/null; then
   load_backup_env
   write_pgbackrest_conf
-  pgbackrest_run stanza-create 2>/dev/null || pgbackrest_run stanza-upgrade
+  if [ -e "$RESTORED_MARK" ]; then
+    pgbackrest_run stanza-create 2>/dev/null || pgbackrest_run stanza-upgrade
+  else
+    pgbackrest_run stanza-create ||
+      die "cannot keep this database's changes in the backup bucket. If it holds another server's backups, restore them first (restore.sh latest) or name an empty bucket"
+  fi
 fi
 
 tables=$(psql_value "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
