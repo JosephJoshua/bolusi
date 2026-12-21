@@ -691,11 +691,47 @@ describe('proving the signed-in person to the server on an online call', () => {
     const sendPins = h.access;
     await sendPins.begin(owner);
     // The pending PIN goes through the upload, which asks for the session first.
-    h.onSendPins(() => sendPins.sessionFor('owner-1'));
+    h.onSendPins(() => sendPins.pinProof('owner-1'));
     await h.access.sync();
     expect(h.opens).toHaveLength(1);
     expect(h.access.status()).toBe('open');
     expect(h.access.readHere(COSTS)).toBe(true);
+  });
+
+  test('a PIN just made here goes up before the server is asked to check it', async () => {
+    const h = harness();
+    h.serverGrants([]);
+    // The server has no PIN for them yet: any it is asked about is wrong.
+    h.serverKnowsPin('');
+    h.pinChangeQueued(true);
+    const proofs: (string | null)[] = [];
+    h.onSendPins(async () => {
+      proofs.push(await h.access.pinProof('staff-1'));
+      h.serverKnowsPin('135790');
+    });
+    await h.access.begin(staff);
+    await h.access.sync();
+
+    // Several screens ask at once, as they do when the owner opens the app the first time.
+    const asked = await Promise.all([
+      h.access.sessionFor('staff-1'),
+      h.access.sessionFor('staff-1'),
+      h.access.sessionFor('staff-1'),
+    ]);
+    expect(asked).toEqual(['bps_1', 'bps_1', 'bps_1']);
+    expect(proofs).toEqual([null]);
+    expect(h.opens).toHaveLength(1);
+  });
+
+  test('a PIN made here that cannot be sent yet is not tried at the server', async () => {
+    const h = harness();
+    h.serverGrants([]);
+    h.pinChangeQueued(true);
+    h.pinsStuck(true);
+    await h.access.begin(staff);
+    await h.access.sync();
+    expect(await h.access.sessionFor('staff-1')).toBeNull();
+    expect(h.opens).toEqual([]);
   });
 
   test('after a PIN change here, a session opens with the new PIN once the server has it', async () => {
@@ -739,7 +775,7 @@ describe('a lock right after a PIN change here', () => {
     h.pinChangeQueued(true);
     const proofs: (string | null)[] = [];
     h.onSendPins(async () => {
-      proofs.push(await h.access.sessionFor('owner-1'));
+      proofs.push(await h.access.pinProof('owner-1'));
     });
     await h.access.end();
     await new Promise((resolve) => setTimeout(resolve, 0));

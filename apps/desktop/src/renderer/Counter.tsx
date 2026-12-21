@@ -1669,6 +1669,11 @@ function CounterPages({
               ? (customerId) => go({ kind: 'customers', customerId })
               : undefined
           }
+          onRecordCost={
+            visiting || !recordsCosts(money)
+              ? undefined
+              : (target) => go({ kind: 'kas', open: { nonce: Date.now(), target } })
+          }
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startClaim}
           onOpenPart={openPartPage}

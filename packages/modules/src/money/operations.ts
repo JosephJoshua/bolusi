@@ -35,6 +35,7 @@ import {
   MONEY_ACCOUNT_ENTITY,
   MONEY_ACCOUNT_KINDS,
   MONEY_CATEGORIES_ENTITY,
+  MONEY_RECURRING_ENTITY,
   MONEY_ENTRY_ENTITY,
   MONEY_OWNER_ENTRY_ENTITY,
   MONEY_OP,
@@ -60,6 +61,14 @@ import {
   createMoneyRules,
 } from './rules.js';
 import type { MoneyDatabase } from './schema.js';
+import {
+  recurringCostSavedApplier,
+  recurringCostSavedPayload,
+  recurringCostSavedRule,
+  recurringCostSettledApplier,
+  recurringCostSettledPayload,
+  recurringCostSettledRule,
+} from './recurring.js';
 
 export const zAmount = zMoneyIdr.min(1).max(MAX_AMOUNT);
 /** A role's id, as the directory names it. */
@@ -639,6 +648,27 @@ export function createMoneyOperations(
       // One list of each kind for the whole business, on every device, whichever store edited it.
       // Two owners saving one list is settled by the later save.
       scope: 'tenant',
+    },
+    [MONEY_OP.recurringCostSaved]: {
+      schemaVersion: 1,
+      payload: recurringCostSavedPayload,
+      reversal: 'Superseded by the next money.recurring_cost_saved; stopped with active false.',
+      apply: recurringCostSavedApplier,
+      rule: recurringCostSavedRule,
+      permission: MONEY_PERMISSION.manageAccounts,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_RECURRING_ENTITY,
+    },
+    [MONEY_OP.recurringCostSettled]: {
+      schemaVersion: 1,
+      payload: recurringCostSettledPayload,
+      reversal: 'A month recorded comes back when its store cost is cancelled.',
+      apply: recurringCostSettledApplier,
+      rule: recurringCostSettledRule,
+      // Whoever records the cost settles its month with it; skipping one is an owner's (the rule).
+      permission: MONEY_PERMISSION.moveCash,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_RECURRING_ENTITY,
     },
     [MONEY_OP.cashCounted]: {
       ...entry,

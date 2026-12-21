@@ -81,45 +81,54 @@ export interface BundleRefreshConfig {
  */
 export function createFetchBundleRefresh(config: BundleRefreshConfig): BundleRefreshPort {
   const doFetch = config.fetchImpl ?? fetch;
+  // One at a time, in the order asked: a cycle's answer from before a staff change never lands on
+  // top of the one asked for after it.
+  let last: Promise<unknown> = Promise.resolve();
+
+  const refresh = async (): Promise<BundleRefreshOutcome> => {
+    const token = await config.deviceToken();
+    if (token === null) {
+      // Fail closed, exactly as the sync transport does: no anonymous bundle GET. `AUTH_TOKEN_MISSING`
+      // (not `DEVICE_REVOKED`) so the loop backs off rather than disabling on a merely-absent token.
+      throw new SyncTransportError('no device token available', {
+        code: 'AUTH_TOKEN_MISSING',
+        status: null,
+      });
+    }
+
+    const etag = await readMeta(config.db.db, BUNDLE_ETAG_META_KEY);
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (etag !== null) headers['If-None-Match'] = etag;
+
+    const body = await withDeadline(BUNDLE_REQUEST_TIMEOUT_MS, async (signal) => {
+      const response = await doFetch(`${config.baseUrl}/v1/devices/me/bundle`, {
+        method: 'GET',
+        headers,
+        signal,
+      });
+      // 304 is the steady state — a SUCCESS. Return WITHOUT touching the directory or the ETag.
+      if (response.status === 304) return null;
+      if (!response.ok) throw await toTransportError(response);
+      return (await response.json()) as BundleResponseBody;
+    });
+    if (body === null) {
+      await config.onBundleChecked?.();
+      return 'unchanged';
+    }
+    await config.db.transaction(async () => {
+      await applyBundle(config.db.db, body.bundle);
+      await writeMeta(config.db.db, BUNDLE_ETAG_META_KEY, body.etag);
+    });
+    await config.onBundleRefreshed?.();
+    await config.onBundleChecked?.();
+    return 'refreshed';
+  };
 
   return {
-    async refresh(): Promise<BundleRefreshOutcome> {
-      const token = await config.deviceToken();
-      if (token === null) {
-        // Fail closed, exactly as the sync transport does: no anonymous bundle GET. `AUTH_TOKEN_MISSING`
-        // (not `DEVICE_REVOKED`) so the loop backs off rather than disabling on a merely-absent token.
-        throw new SyncTransportError('no device token available', {
-          code: 'AUTH_TOKEN_MISSING',
-          status: null,
-        });
-      }
-
-      const etag = await readMeta(config.db.db, BUNDLE_ETAG_META_KEY);
-      const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-      if (etag !== null) headers['If-None-Match'] = etag;
-
-      const body = await withDeadline(BUNDLE_REQUEST_TIMEOUT_MS, async (signal) => {
-        const response = await doFetch(`${config.baseUrl}/v1/devices/me/bundle`, {
-          method: 'GET',
-          headers,
-          signal,
-        });
-        // 304 is the steady state — a SUCCESS. Return WITHOUT touching the directory or the ETag.
-        if (response.status === 304) return null;
-        if (!response.ok) throw await toTransportError(response);
-        return (await response.json()) as BundleResponseBody;
-      });
-      if (body === null) {
-        await config.onBundleChecked?.();
-        return 'unchanged';
-      }
-      await config.db.transaction(async () => {
-        await applyBundle(config.db.db, body.bundle);
-        await writeMeta(config.db.db, BUNDLE_ETAG_META_KEY, body.etag);
-      });
-      await config.onBundleRefreshed?.();
-      await config.onBundleChecked?.();
-      return 'refreshed';
+    refresh() {
+      const mine = last.catch(() => undefined).then(refresh);
+      last = mine;
+      return mine;
     },
   };
 }

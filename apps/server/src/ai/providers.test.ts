@@ -1,7 +1,12 @@
 import { expect, test } from 'vitest';
 
 import { AI_MODELS } from './models.js';
-import { AiProviderError, geminiProvider, openAiFormatProvider } from './providers.js';
+import {
+  AiProviderError,
+  AiReplyError,
+  geminiProvider,
+  openAiFormatProvider,
+} from './providers.js';
 
 function fakeFetch(status: number, body: unknown) {
   const sent: { url: string; init: RequestInit }[] = [];
@@ -25,6 +30,7 @@ const call = {
   ],
   jsonSchema: { type: 'object' },
   maxOutputTokens: 300,
+  thinking: 'usual' as const,
 };
 const signal = new AbortController().signal;
 
@@ -45,6 +51,7 @@ test('Gemini: JSON reply, thinking billed as output but not returned as text', a
   );
   expect(reply).toStrictEqual({
     text: '{"a":1}',
+    calls: [],
     tokens: { input: 1200, cachedInput: 800, audioInput: 0, output: 100 },
   });
   expect(sent[0]?.url).toContain('/models/gemini-3.5-flash-lite:generateContent');
@@ -119,7 +126,12 @@ function sseFetch(events: readonly unknown[]) {
   return { doFetch, sent };
 }
 
-const textCall = { system: 'rules', messages: call.messages.slice(0, 1), maxOutputTokens: 300 };
+const textCall = {
+  system: 'rules',
+  messages: call.messages.slice(0, 1),
+  maxOutputTokens: 300,
+  thinking: 'least' as const,
+};
 
 test('Gemini streams the text as it is written, with the last event’s usage', async () => {
   const { doFetch, sent } = sseFetch([
@@ -138,9 +150,10 @@ test('Gemini streams the text as it is written, with the last event’s usage', 
     (soFar) => seen.push(soFar),
   );
   expect(sent[0]!.url).toContain(':streamGenerateContent?alt=sse');
-  expect(seen).toStrictEqual(['Minggu ini ', 'Minggu ini 12 servisan.']);
+  expect(seen).toStrictEqual(['', 'Minggu ini ', 'Minggu ini 12 servisan.']);
   expect(reply).toStrictEqual({
     text: 'Minggu ini 12 servisan.',
+    calls: [],
     tokens: { input: 900, cachedInput: 0, audioInput: 0, output: 25 },
   });
 });
@@ -164,9 +177,153 @@ test('OpenAI format streams deltas until [DONE], usage from its own event', asyn
     stream: true,
     stream_options: { include_usage: true },
   });
-  expect(seen).toStrictEqual(['Ada ', 'Ada 3.']);
+  expect(seen).toStrictEqual(['', 'Ada ', 'Ada 3.', 'Ada 3.']);
   expect(reply).toStrictEqual({
     text: 'Ada 3.',
+    calls: [],
     tokens: { input: 500, cachedInput: 0, output: 4 },
   });
+});
+
+const tools = {
+  list: [{ name: 'count', description: 'Counts.', parameters: { type: 'object' } }],
+};
+/** A question, two look-ups made at once, and what came of them. */
+const toolCall = {
+  ...textCall,
+  tools,
+  messages: [
+    { role: 'user' as const, parts: [{ kind: 'text' as const, text: 'berapa?' }] },
+    {
+      role: 'model' as const,
+      parts: [
+        { kind: 'toolCall' as const, id: 'a', name: 'count', args: { by: 'day' }, signature: 'S' },
+        { kind: 'toolCall' as const, id: 'b', name: 'count', args: {} },
+      ],
+    },
+    {
+      role: 'user' as const,
+      parts: [
+        { kind: 'toolResult' as const, id: 'a', name: 'count', result: { total: 3 } },
+        { kind: 'toolResult' as const, id: 'b', name: 'count', result: { total: 4 } },
+      ],
+    },
+  ],
+};
+
+test('Gemini: calls carry their signature both ways, and thinking is turned down', async () => {
+  const { doFetch, sent } = sseFetch([
+    {
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                functionCall: { id: 'x', name: 'count', args: { by: 'store' } },
+                thoughtSignature: 'T',
+              },
+              { functionCall: { name: 'count', args: {} } },
+            ],
+          },
+          finishReason: 'STOP',
+        },
+      ],
+    },
+  ]);
+  const reply = await geminiProvider('key', doFetch).stream!(
+    AI_MODELS['gemini-3.8-flash'],
+    toolCall,
+    signal,
+    () => undefined,
+  );
+  expect(reply.calls).toStrictEqual([
+    { id: 'x', name: 'count', args: { by: 'store' }, signature: 'T' },
+    { id: 'call-1', name: 'count', args: {} },
+  ]);
+  expect(JSON.parse(String(sent[0]?.init.body))).toMatchObject({
+    contents: [
+      { role: 'user' },
+      {
+        role: 'model',
+        parts: [
+          { functionCall: { id: 'a', name: 'count', args: { by: 'day' } }, thoughtSignature: 'S' },
+          { functionCall: { id: 'b', name: 'count' } },
+        ],
+      },
+      {
+        role: 'user',
+        parts: [
+          { functionResponse: { id: 'a', name: 'count', response: { result: { total: 3 } } } },
+          { functionResponse: { id: 'b', name: 'count', response: { result: { total: 4 } } } },
+        ],
+      },
+    ],
+    tools: [
+      { functionDeclarations: [{ name: 'count', parametersJsonSchema: { type: 'object' } }] },
+    ],
+    toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
+    generationConfig: { thinkingConfig: { thinkingLevel: 'low' } },
+  });
+});
+
+test('OpenAI format: a call is put together from its pieces, each result its own message', async () => {
+  const piece = (one: object) => ({ choices: [{ delta: { tool_calls: [one] } }] });
+  const { doFetch, sent } = sseFetch([
+    piece({ index: 0, id: 'x', function: { name: 'count', arguments: '' } }),
+    piece({ index: 0, function: { arguments: '{"by":' } }),
+    piece({ index: 1, id: 'y', function: { name: 'count', arguments: '{}' } }),
+    piece({ index: 0, function: { arguments: '"day"}' } }),
+    { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+    '[DONE]',
+  ]);
+  const reply = await openAiFormatProvider('https://x.test/v1', 'key', doFetch).stream!(
+    AI_MODELS['deepseek-flash'],
+    { ...toolCall, tools: { ...tools, closed: true } },
+    signal,
+    () => undefined,
+  );
+  expect(reply).toMatchObject({
+    text: '',
+    calls: [
+      { id: 'x', name: 'count', args: { by: 'day' } },
+      { id: 'y', name: 'count', args: {} },
+    ],
+  });
+  expect(JSON.parse(String(sent[0]?.init.body))).toMatchObject({
+    messages: [
+      { role: 'system' },
+      { role: 'user' },
+      {
+        role: 'assistant',
+        tool_calls: [
+          { id: 'a', type: 'function', function: { name: 'count', arguments: '{"by":"day"}' } },
+          { id: 'b' },
+        ],
+      },
+      { role: 'tool', tool_call_id: 'a', content: '{"total":3}' },
+      { role: 'tool', tool_call_id: 'b', content: '{"total":4}' },
+    ],
+    tools: [{ type: 'function', function: { name: 'count' } }],
+    tool_choice: 'none',
+    thinking: { type: 'disabled' },
+  });
+});
+
+test('a reply cut off at the token limit is unusable, never shown as whole', async () => {
+  const cut = [
+    geminiProvider(
+      'k',
+      fakeFetch(200, {
+        candidates: [{ content: { parts: [{ text: 'Laba Anda' }] }, finishReason: 'MAX_TOKENS' }],
+      }).doFetch,
+    ).complete(AI_MODELS['gemini-3.5-flash-lite'], call, signal),
+    openAiFormatProvider(
+      'https://x.test',
+      'k',
+      fakeFetch(200, {
+        choices: [{ message: { content: 'Laba Anda' }, finish_reason: 'length' }],
+      }).doFetch,
+    ).complete(AI_MODELS['deepseek-flash'], call, signal),
+  ];
+  for (const reply of cut) await expect(reply).rejects.toBeInstanceOf(AiReplyError);
 });

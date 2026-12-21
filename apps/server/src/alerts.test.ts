@@ -57,6 +57,16 @@ describe('error alerts', () => {
     expect(sent[0]!.body).toMatch(/^\{"tenantId":"t1"\}\nError: timeout/);
   });
 
+  test("Node's own warnings are logged but send nothing", () => {
+    const logged: unknown[][] = [];
+    const target = { error: (...args: unknown[]) => logged.push(args) };
+    const alert = vi.fn(async () => undefined);
+    alertOnErrorLogs(target, alert);
+    target.error('(node:6728) ExperimentalWarning: SQLite is an experimental feature');
+    expect(logged).toHaveLength(1);
+    expect(alert).not.toHaveBeenCalled();
+  });
+
   test('a non-string first argument is titled "error"', () => {
     expect(alertFromLog([new Error('x')]).title).toBe('error');
     expect(alertFromLog(['only a message']).body).toBe('only a message');
