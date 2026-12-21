@@ -119,11 +119,11 @@ export class RealtimeController {
     return this.#stats;
   }
 
-  /** Begin connecting (WS). Idempotent; a stopped controller does not restart. */
+  /** Begin connecting (WS, or SSE where there is no WS). Idempotent; a stopped controller does not restart. */
   start(): void {
     if (this.#started || this.#stopped) return;
     this.#started = true;
-    this.#rung = 'ws';
+    this.#rung = this.#topRung();
     this.#connectPrimary();
   }
 
@@ -159,7 +159,7 @@ export class RealtimeController {
     const conn: Conn = { role, token: {}, rung, opened: false, watchdog: null };
     if (role === 'primary') this.#primaryConn = conn;
     else this.#recoveryConn = conn;
-    const factory = rung === 'ws' ? this.#deps.ws : this.#deps.sse;
+    const factory = rung === 'ws' && this.#deps.ws !== null ? this.#deps.ws : this.#deps.sse;
     const handle = factory.open({
       onOpen: () => this.#onOpen(conn),
       onMessage: (data) => this.#onMessage(conn, data),
@@ -285,8 +285,8 @@ export class RealtimeController {
   }
 
   #promoteRecovery(conn: Conn): void {
-    // WS is back while degraded — swap the recovery socket in as the primary and tear down the
-    // lower rung. All counters reset (api/00 §12.3.4).
+    // The top rung is back while degraded — swap the recovery connection in as the primary and
+    // tear down the lower rung. All counters reset (api/00 §12.3.4).
     this.#clearReconnectTimer();
     this.#closeHandle(this.#primaryHandle);
     this.#clearWatchdog(this.#primaryConn);
@@ -296,7 +296,7 @@ export class RealtimeController {
     this.#recoveryConn = null;
     this.#recoveryHandle = null;
     this.#clearWsRetryTimer();
-    this.#rung = 'ws';
+    this.#rung = conn.rung;
     this.#backoffAttempt = 0;
     this.#wsConnectFailures = 0;
     this.#sseConnectFailures = 0;
@@ -318,7 +318,7 @@ export class RealtimeController {
   #ensureDegradedRetry(): void {
     // Only while degraded (not on WS). NOT a pull cadence — it opens a connection, and a pull only
     // follows if that connection actually establishes (a backfill), never on the timer alone.
-    if (this.#stopped || this.#rung === 'ws' || this.#wsRetryTimer !== null) return;
+    if (this.#stopped || this.#rung === this.#topRung() || this.#wsRetryTimer !== null) return;
     this.#wsRetryTimer = this.#deps.timer.schedule(DEGRADED_WS_RETRY_MS, () => {
       this.#wsRetryTimer = null;
       if (this.#stopped) return;
@@ -328,8 +328,14 @@ export class RealtimeController {
   }
 
   #attemptWsRecovery(): void {
-    if (this.#stopped || this.#rung === 'ws' || this.#recoveryConn !== null) return;
-    this.#openConn('recovery', 'ws');
+    const top = this.#topRung();
+    if (this.#stopped || this.#rung === top || this.#recoveryConn !== null) return;
+    this.#openConn('recovery', top);
+  }
+
+  /** The best rung this platform has: WS, or SSE where there is no WebSocket to open. */
+  #topRung(): 'ws' | 'sse' {
+    return this.#deps.ws === null ? 'sse' : 'ws';
   }
 
   // ── frame handling ──────────────────────────────────────────────────────────────────────────

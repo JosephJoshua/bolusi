@@ -67,8 +67,11 @@ export interface RealtimeTransportConfig {
   readonly baseUrl: string;
   /** The `bdt_`-prefixed device token (api/02-auth §3/§8), read at CONNECT time — never cached here. */
   readonly loadDeviceToken: () => Promise<string | null>;
-  /** Injected for tests; defaults to the RN/global `WebSocket`. */
-  readonly webSocketImpl?: RealtimeSocketCtor;
+  /**
+   * Injected for tests; defaults to the RN/global `WebSocket`. `null` where no WebSocket can carry
+   * the device token (a browser): live updates then go over SSE only.
+   */
+  readonly webSocketImpl?: RealtimeSocketCtor | null;
   /** Injected for tests; defaults to the RN/global `fetch`. */
   readonly sseFetchImpl?: typeof fetch;
 }
@@ -277,10 +280,13 @@ function createSseFactory(config: RealtimeTransportConfig): RealtimeTransportFac
 
 /** Build the two realtime transports (WS primary + SSE fallback) over the config's URL + token reader. */
 export function createRnRealtimeTransports(config: RealtimeTransportConfig): {
-  ws: RealtimeTransportFactory;
+  ws: RealtimeTransportFactory | null;
   sse: RealtimeTransportFactory;
 } {
-  return { ws: createWsFactory(config), sse: createSseFactory(config) };
+  return {
+    ws: config.webSocketImpl === null ? null : createWsFactory(config),
+    sse: createSseFactory(config),
+  };
 }
 
 /**
@@ -303,7 +309,9 @@ export function createRealtimeController(config: RealtimeClientConfig): Realtime
     // A degraded channel must show up in the logs, not just cost latency silently.
     onRungChange: (rung) =>
       consoleDiagnostics.warn(
-        rung === 'ws' ? 'realtime recovered on WebSocket' : `realtime fell back to ${rung}`,
+        rung === 'ws' || (rung === 'sse' && transports.ws === null)
+          ? `realtime recovered on ${rung}`
+          : `realtime fell back to ${rung}`,
         { rung, ...controllerStats() },
       ),
   });

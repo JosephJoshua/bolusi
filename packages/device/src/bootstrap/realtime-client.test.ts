@@ -246,6 +246,7 @@ describe('the RN realtime adapters compose with the sync loop (task 105 acceptan
       loadDeviceToken: () => Promise.resolve(null), // no token yet
       webSocketImpl: FakeWebSocket as unknown as RealtimeSocketCtor,
     });
+    if (ws === null) throw new Error('a WebSocket was given, so a factory is made');
     let errors = 0;
     const handle = ws.open({
       onOpen: () => undefined,
