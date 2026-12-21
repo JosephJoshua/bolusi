@@ -1730,7 +1730,11 @@ function CounterPages({
           onRecordCost={
             visiting || !recordsCosts(money)
               ? undefined
-              : (target) => go({ kind: 'kas', open: { nonce: Date.now(), target } })
+              : (prefill) =>
+                  go({
+                    kind: 'kas',
+                    open: { nonce: Date.now(), target: { kind: 'move', prefill } },
+                  })
           }
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startClaim}
