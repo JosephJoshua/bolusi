@@ -598,6 +598,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       active,
       users: snapshot.users,
       usersError: snapshot.usersError,
+      names: snapshot.names,
       pinRows,
       locked: snapshot.locked,
       lockReason: snapshot.lockReason,
@@ -1602,6 +1603,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'staff.clearWebLogin': (userId: string, memberId: string) =>
       staffFor(userId).webLogin.clear(memberId),
     'heldWork.list': (userId: string) => staffFor(userId).heldWork.list(),
+    'audit.read': (userId: string, query: Parameters<StaffControls['auditLog']>[0]) =>
+      staffFor(userId).auditLog(query),
     'heldWork.decide': (
       userId: string,
       group: Parameters<StaffControls['heldWork']['decide']>[0],

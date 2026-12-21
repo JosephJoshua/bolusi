@@ -39,6 +39,7 @@ import {
   QueryPanel,
   TaskDialog,
   type DiscardCopy,
+  HistoryButton,
 } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { whatsAppUrl } from '../../shared/whatsapp.js';
@@ -574,6 +575,7 @@ function CustomerPane({
                     data-testid={`${pane}.edit`}
                   />
                 ) : null}
+                <HistoryButton record={{ id: row.id, name: row.name }} testId={`${pane}.history`} />
                 <IconButton
                   icon={X}
                   label={t('core.action.close')}

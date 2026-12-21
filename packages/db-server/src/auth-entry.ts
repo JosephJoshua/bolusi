@@ -97,7 +97,7 @@ export async function findStatusLink(code: string): Promise<StatusLinkRecord | u
   return rows.length === 1 ? rows[0] : undefined;
 }
 
-/** Where a reseller's order link points: the customer, their store and tenant (migration 0161). */
+/** Where a reseller's order link points: the customer, their store and tenant (migration 0163). */
 export interface OrderLinkRecord {
   readonly tenantId: string;
   readonly storeId: string;

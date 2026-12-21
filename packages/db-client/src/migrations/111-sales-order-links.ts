@@ -1,5 +1,5 @@
 // Client migration 111 — "Link pesanan": a customer's standing order link in one store, the code
-// a reseller orders with. Mirrors server migration 0161.
+// a reseller orders with. Mirrors server migration 0163.
 import type { ClientMigration } from './types.js';
 
 export const salesOrderLinksMigration: ClientMigration = {

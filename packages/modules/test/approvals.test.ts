@@ -20,7 +20,9 @@ import { cancelFeeRequest } from '../src/repair/cancel-fee-ask.js';
 import { cancelRoom } from '../src/repair/queries.js';
 import { tn } from '../src/repair/i18n.js';
 import { repairAbilities, ticketActions } from '../src/repair/flows.js';
-import { holdsStep, standingAsk } from '../src/approvals/standing.js';
+import { answerableAsk, holdsStep, standingAsk } from '../src/approvals/standing.js';
+import { saleCancelStatus } from '../src/sales/sale-cancel.js';
+import { saleReturnStatus } from '../src/sales/sale-return.js';
 import {
   accessoriesBack,
   intake,
@@ -1189,5 +1191,40 @@ describe('the ask a step stands on', () => {
     const waiting = row({ id: 'mine', mine: true });
     expect(standingAsk([theirs, waiting], 'sales.return', noLimit)?.id).toBe('mine');
     expect(standingAsk([theirs], 'sales.cancel', noLimit)).toBeNull();
+  });
+
+  test('another’s waiting ask this person may answer is theirs to answer before asking again', () => {
+    // The rules refuse a second ask while one waits (alreadyAsked), so the step points there.
+    const theirs = row({ id: 'theirs', canDecide: true });
+    expect(answerableAsk([theirs], 'sales.return', noLimit)?.id).toBe('theirs');
+    expect(answerableAsk([theirs], 'sales.cancel', noLimit)).toBeNull();
+    // Beyond a Manajer's limit, or not theirs to decide: it holds the step instead (standingAsk).
+    expect(answerableAsk([theirs], 'sales.return', () => 30_000)).toBeNull();
+    expect(answerableAsk([row({ canDecide: false })], 'sales.return', noLimit)).toBeNull();
+    // One's own, or one already answered, is not.
+    expect(
+      answerableAsk([row({ mine: true, canDecide: true })], 'sales.return', noLimit),
+    ).toBeNull();
+    expect(
+      answerableAsk([row({ status: 'approved', canDecide: true })], 'sales.return', noLimit),
+    ).toBeNull();
+  });
+
+  test('a step that would be asked waits on the answer, one taken at once still goes ahead', () => {
+    const sale = {
+      settled: true,
+      cancelled: null,
+      total: 100_000,
+      returnedAmount: 0,
+      lines: [{ qty: 2, returned: 0 }],
+    } as never;
+    const manajer = { holds: true, limit: 30_000, sells: true, late: false, lateAllowed: false };
+    expect(saleReturnStatus(sale, 50_000, manajer, null, true)).toBe('answerFirst');
+    expect(saleReturnStatus(sale, 20_000, manajer, null, true)).toBe('own');
+    expect(saleReturnStatus(sale, 50_000, manajer, null, false)).toBe('ask');
+    expect(saleCancelStatus(sale, manajer, null, 100_000, true)).toBe('answerFirst');
+    expect(saleCancelStatus(sale, manajer, null, 20_000, true)).toBe('own');
+    // One's own waiting ask still reads as waiting.
+    expect(saleCancelStatus(sale, manajer, { status: 'waiting' }, 100_000, true)).toBe('waiting');
   });
 });

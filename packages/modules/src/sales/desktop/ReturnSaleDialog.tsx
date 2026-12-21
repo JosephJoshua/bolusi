@@ -27,6 +27,8 @@ export function ReturnSaleDialog({
   readonly testId: string;
 }): React.JSX.Element {
   const waiting = sale.status === 'waiting';
+  // Another's ask is this person's to answer first: the pieces can be picked, not asked for.
+  const held = waiting || sale.status === 'answerFirst';
   const last = sale.totals[sale.totals.length - 1];
   const sums = sale.totals.slice(0, -1);
   // A dialog over the sale is a step of its own: the sale's note goes when it opens.
@@ -60,7 +62,7 @@ export function ReturnSaleDialog({
             onClick={onClose}
             data-testid={`${testId}.close`}
           />
-          {waiting ? null : (
+          {held ? null : (
             <Button
               label={returnActionLabel(sale, false)}
               variant="primary"

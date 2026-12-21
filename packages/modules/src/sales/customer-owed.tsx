@@ -2,7 +2,7 @@
 // open balances Kas lists, kept to this customer's servisan and sales, oldest first. "Terima
 // bayaran" on their page takes one payment over all of them (money/receive-debt.tsx). The screens
 // only draw it.
-import { formatDay, formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { useMemo } from 'react';
 
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION } from '../money/constants.js';
@@ -17,6 +17,7 @@ import {
   type RepairRuntime,
 } from '../repair/runtime.js';
 import { useLiveQuery, type QueryState } from '../screen-kit/index.js';
+import { paperDate } from '../screen-kit/paper-dates.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { DAY_MS, OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from './constants.js';
 import type { CustomerBonRow, CustomerRow } from './customers.js';
@@ -205,7 +206,8 @@ export function customerBill(
     const what = tsales(due === null ? 'sales.bill.line' : 'sales.bill.dueLine', {
       what: debtLabel(debt, false),
       amount: formatMoney(debt.balance),
-      date: due === null ? '' : formatDay(due),
+      // Read later, away from the screen: a full date, never "besok".
+      date: due === null ? '' : paperDate(due),
     });
     return `- ${what}`;
   });

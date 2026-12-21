@@ -693,9 +693,11 @@ function LiveCounter({
         : undefined,
     [canSeeOverview, client, userId],
   );
+  // The directory names everyone, the colleagues a personal browser never signs in included.
+  const names = session.names;
   const nameOf = useCallback(
-    (id: string) => users?.find((other) => other.id === id)?.name ?? null,
-    [users],
+    (id: string) => names[id] ?? users?.find((other) => other.id === id)?.name ?? null,
+    [names, users],
   );
   const [syncOpen, setSyncOpen] = useState(false);
   // A read the server refused this person's PIN for offers the lock screen, where the PIN they
@@ -963,6 +965,8 @@ function useSettingsAccess(
               decide<void>('staff.setWebLogin', memberId, login, password),
             clear: (memberId) => decide<void>('staff.clearWebLogin', memberId),
           },
+          auditLog: (query) =>
+            call<Awaited<ReturnType<StaffControls['auditLog']>>>('audit.read', query),
           heldWork: {
             list: () =>
               call<Awaited<ReturnType<StaffControls['heldWork']['list']>>>('heldWork.list'),

@@ -9,8 +9,9 @@ import { beforeAll, expect, test } from 'vitest';
 import { CLIENT_SCREEN_MODULES } from '../src/bootstrap/module-catalogs.js';
 import { bootstrapI18n } from '../src/i18n.js';
 
-// Platform screens a module package ships, whose copy lives in the always-loaded platform catalog.
-const PLATFORM_SCREENS = new Set(['search-words']);
+// Platform screens a module package ships, whose copy lives in the always-loaded platform catalog
+// (Riwayat perubahan's in auth's).
+const PLATFORM_SCREENS = new Set(['search-words', 'audit']);
 
 test('every exported module screen has exactly one catalog registration', () => {
   const pkg = JSON.parse(
