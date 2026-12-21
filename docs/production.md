@@ -105,6 +105,9 @@ To move to a new host, or recover from a lost one:
    `server.env` and the system keys.
 4. Run `deploy.sh <ref>`, then point DNS at the new host.
 
+Devices then send again what they had synced after that backup, by themselves
+([A restored server](architecture.md#invariants)). Leave them on and online for the first half hour.
+
 ## Alerts
 
 With `ALERT_URL` set, everything the server logs as an error is also posted there. That covers

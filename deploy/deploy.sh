@@ -52,6 +52,14 @@ echo "== migrating"
   runuser -u postgres -- env DATABASE_URL="postgresql://postgres@/$DB_NAME?host=/var/run/postgresql" \
     ./node_modules/.bin/kysely migrate latest)
 
+# Devices synced past the end of the backup: the server tells them what to send again
+# (docs/architecture.md "A restored server").
+if [ -e "$RESTORED_MARK" ]; then
+  echo "== marking the log as restored"
+  psql_value "SELECT record_log_restore($(date -u +%s%3N))" > /dev/null
+  rm "$RESTORED_MARK"
+fi
+
 # The server's own login (bolusi_app exists once the first migration ran): a password is set and
 # DATABASE_URL written the first time only.
 if [ -z "$(env_value DATABASE_URL "$ETC_DIR/server.env")" ]; then

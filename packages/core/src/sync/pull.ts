@@ -61,7 +61,12 @@ import {
 import { clearHeldText, isClearedOp, restoreClearedOp, type DeviceReads } from './device-reads.js';
 import type { ClockPort } from '../runtime/ports.js';
 import { readDeviceRegistry, replaceDeviceRegistry, type DeviceRegistryEntry } from './devices.js';
-import { purgePulledOps, purgeUnreadableConflicts, type PurgedRecord } from './read-purge.js';
+import {
+  purgeLostOps,
+  purgePulledOps,
+  purgeUnreadableConflicts,
+  type PurgedRecord,
+} from './read-purge.js';
 import {
   readPermissionsOf,
   readSetChange,
@@ -69,6 +74,7 @@ import {
   type ReadScopeRegistry,
 } from './read-scope.js';
 import type { SyncSurfacePort, SyncTransportPort } from './ports.js';
+import { requeueOwnChanges, type RequeueResult } from './restored.js';
 import {
   deleteQuarantinedOp,
   insertQuarantinedOp,
@@ -123,6 +129,15 @@ export interface PullPhaseDeps<DB> {
    */
   readonly shouldContinue?: () => boolean;
   /**
+   * This device's own changes, for a server restored from a backup (restored.ts): those it lost go
+   * back on the queue. `onUnsendable`: one of them cannot be sent again, so nothing after it can.
+   * Absent for a reader that writes nothing itself (the server's ready copy).
+   */
+  readonly own?: {
+    readonly deviceId: string;
+    readonly onUnsendable: () => Promise<void>;
+  };
+  /**
    * Permission-scoped sync: what to do when the server's read set for this device changes. Absent,
    * the device ignores the read set (a test or bench that pulls every op).
    */
@@ -176,6 +191,8 @@ export interface PullPhaseResult {
   readonly serverTime: number | null;
   /** False when `shouldContinue` stopped the pull before the server ran out of ops. */
   readonly drained: boolean;
+  /** Changes this device had sent went back on its queue, for a push after this pull. */
+  readonly requeued: boolean;
 }
 
 /** `lastSyncError` while the pull waits for a newer app. */
@@ -241,6 +258,7 @@ export async function runPullPhase<DB>(deps: PullPhaseDeps<DB>): Promise<PullPha
   let batches = 0;
   let refetches = 0;
   let serverTime: number | null = null;
+  let requeued = false;
 
   // One page: the normal pull from the cursor, or a catch-up on newly readable ops.
   const pullPage = async (backfill: PullBackfill | null): Promise<boolean> => {
@@ -281,6 +299,8 @@ export async function runPullPhase<DB>(deps: PullPhaseDeps<DB>): Promise<PullPha
     applied += outcome.applied;
     quarantined += outcome.quarantined;
     released += outcome.released;
+    if (outcome.requeued) requeued = true;
+    if (outcome.unsendable) await deps.own?.onUnsendable();
     serverTime = parsed.envelope.serverTime;
     batches += 1;
     reportBatch(deps, parsed, outcome.applied);
@@ -295,6 +315,7 @@ export async function runPullPhase<DB>(deps: PullPhaseDeps<DB>): Promise<PullPha
     refetches,
     serverTime,
     drained: false,
+    requeued,
   });
 
   for (;;) {
@@ -309,7 +330,16 @@ export async function runPullPhase<DB>(deps: PullPhaseDeps<DB>): Promise<PullPha
     if (deps.shouldContinue?.() === false) return stopped();
   }
 
-  return { applied, quarantined, released, batches, refetches, serverTime, drained: true };
+  return {
+    applied,
+    quarantined,
+    released,
+    batches,
+    refetches,
+    serverTime,
+    drained: true,
+    requeued,
+  };
 }
 
 /**
@@ -374,6 +404,8 @@ interface BatchOutcome {
   readonly applied: number;
   readonly quarantined: number;
   readonly released: number;
+  readonly requeued: boolean;
+  readonly unsendable: boolean;
 }
 
 /**
@@ -426,6 +458,25 @@ async function applyBatchAtomically<DB>(
     // 3. What this device may read: drop what it no longer may, plan a catch-up on what it newly
     //    may. Before the ops, so a dropped type is gone before this page's ops fold.
     const restartedCatchUp = await followReadSet(deps, parsed.envelope.readSet);
+
+    // A server restored from a backup: drop what it lost of other devices' changes, and put this
+    // device's own back on its queue. The page carries no ops; the next one starts where the
+    // backup's log ended.
+    const { restored } = parsed.envelope;
+    let own: RequeueResult = { requeued: false, unsendable: false };
+    if (restored !== undefined) {
+      await purgeLostOps(
+        {
+          db: deps.db,
+          refold: async (record) => deps.readScope?.refold(record),
+          catchUpWatermarks: async () => deps.readScope?.catchUpWatermarks(),
+        },
+        restored.kept,
+      );
+      if (deps.own !== undefined) {
+        own = await requeueOwnChanges({ ...deps, deviceId: deps.own.deviceId }, restored);
+      }
+    }
 
     // 4. The ops.
     for (const entry of parsed.ops) {
@@ -511,7 +562,22 @@ async function applyBatchAtomically<DB>(
       lastServerTimeReceivedAt: deps.clock.now(),
     };
     if (!catchUp) {
-      await writeSyncState(deps.db, { cursor: parsed.envelope.nextCursor, ...timing });
+      const cursor = parsed.envelope.nextCursor;
+      const { backfill } = await readSyncState(deps.db);
+      await writeSyncState(deps.db, {
+        cursor,
+        ...timing,
+        // A catch-up waiting its turn covers only what the restored log still holds.
+        ...(restored === undefined || backfill === null
+          ? {}
+          : {
+              backfill: {
+                ...backfill,
+                through: Math.min(backfill.through, cursor),
+                cursor: Math.min(backfill.cursor, cursor),
+              },
+            }),
+      });
     } else {
       const { backfill } = await readSyncState(deps.db);
       const next =
@@ -523,7 +589,7 @@ async function applyBatchAtomically<DB>(
       await writeSyncState(deps.db, { backfill: next, ...timing });
     }
 
-    return { applied, quarantined, released };
+    return { applied, quarantined, released, ...own };
   });
 
   // Surfacing happens AFTER the commit: a quarantine the transaction rolled back is not a fact, and

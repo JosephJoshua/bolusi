@@ -6,6 +6,8 @@ ETC_DIR=/etc/bolusi
 KEY_DIR=/var/lib/bolusi/system-keys
 DB_NAME=bolusi
 APP_USER=bolusi
+# Left by restore.sh until deploy.sh has told the restored database that it is one.
+RESTORED_MARK=/srv/bolusi/restored
 
 die() {
   echo "error: $*" >&2

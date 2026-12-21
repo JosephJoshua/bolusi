@@ -121,8 +121,20 @@ behind adapters. Node tests do not establish native performance or correctness.
   `duplicate` and still uses up its chain position. A value an earlier registration
   minted offline (a ticket number) stays valid: rules ask `carriedRegistrations`,
   which follows the transfer records. The open session ends before the bind, and
-  sync restarts under the new device as soon as the bind succeeds. Synced changes a
-  restored server lost are not re-sent.
+  sync restarts under the new device as soon as the bind succeeds.
+- **A restored server.** A backup ends before the last changes the devices synced. The deploy after
+  a restore records where (`log_restores`) and numbers new changes from a million higher, so a pull
+  cursor from the lost stretch is recognisable. Such a device is told where the backup ended and how
+  far it holds each device's chain: it drops the pulled changes the server lost, puts its own back on
+  the queue with their files, and pulls again from there (`packages/core/src/sync/restored.ts`). A
+  push that meets a shorter chain does the same from `CHAIN_GAP`'s `lastSeq`. Refused changes are
+  sent only to fill their chain positions, never judged again. For 30 minutes after the restore an
+  older change that breaks a rule waits on its device, since what it builds on may still be on
+  another one. What only the server had is gone: its own records are written anew, a QRIS payment's
+  notice and work done in the web app's online calls are not. A shared device that cleared the text
+  of an owner's change (least-privilege sync) cannot send it again; it stops pushing and asks to be
+  enrolled again, which carries the rest over. An owner's decision whose approval session the server
+  lost is refused and shows as such.
 - Every date and time a screen shows or computes is store time (WIT, UTC+9), whatever the
   device's own time zone: formatters in `@bolusi/i18n` format on the store clock, and day math
   uses `storeClock`, `storeTime`, `storeDayBounds` and `storeDayOf` from `@bolusi/schemas`.

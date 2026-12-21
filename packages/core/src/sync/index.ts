@@ -49,6 +49,7 @@ export {
   type PullReadScope,
   type PulledBatch,
 } from './pull.js';
+export { requeueOwnChanges, type RequeueDeps, type RequeueResult } from './restored.js';
 export {
   readPushBatch,
   rejectionLabelKey,

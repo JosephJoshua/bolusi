@@ -326,3 +326,24 @@ export async function clearBackoffForRetry<DB>(
   `.execute(db);
   return result.numAffectedRows === undefined ? null : Number(result.numAffectedRows);
 }
+
+/**
+ * A restored server lost changes this device had sent (sync/restored.ts): the files of changes that
+ * wait to be sent again go up again too. One the server still has answers that it does, and a file
+ * already cleaned off this device cannot be sent.
+ */
+export async function requeueMediaOfLocalOps<DB>(db: Kysely<DB>): Promise<void> {
+  await sql`
+    UPDATE media_items SET upload_status = 'pending', next_attempt_at = NULL
+    WHERE upload_status = 'uploaded' AND local_path IS NOT NULL
+      AND attached_to_operation_id IN (SELECT id FROM operations WHERE sync_status = 'local')
+  `.execute(db);
+}
+
+/** The same for files that reached the server after `since`, whatever change they belong to. */
+export async function requeueMediaAfter<DB>(db: Kysely<DB>, since: number): Promise<void> {
+  await sql`
+    UPDATE media_items SET upload_status = 'pending', next_attempt_at = NULL
+    WHERE upload_status = 'uploaded' AND local_path IS NOT NULL AND uploaded_at > ${since}
+  `.execute(db);
+}

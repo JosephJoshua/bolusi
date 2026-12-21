@@ -37,6 +37,21 @@ export const zPushRequest = z.strictObject({
    * (server oplog/steps/decision.ts). Absent or empty: no decision from this device is accepted.
    */
   personSessions: z.array(z.string().min(1).max(256)).max(16).optional(),
+  /**
+   * Ops among `ops` the server refused before it was restored from a backup, with the refusal each
+   * got. They only fill their places in the chain: judged again, a change its author has since
+   * recorded a second time could be taken in twice.
+   */
+  refused: z
+    .array(
+      z.strictObject({
+        id: zUuidV7,
+        code: z.string().min(1).max(64),
+        reason: z.string().max(512),
+      }),
+    )
+    .max(MAX_PUSH_REQUEST_OPS)
+    .optional(),
 });
 export type PushRequest = z.infer<typeof zPushRequest>;
 
@@ -55,6 +70,11 @@ export const zPushResult = z.object({
   serverSeq: z.number().int().min(1).optional(),
   code: z.string().optional(),
   reason: z.string().optional(),
+  /**
+   * With `CHAIN_GAP`: the last position the server holds of this device's chain. A device that has
+   * sent past it is talking to a server restored from a backup, and sends again from there.
+   */
+  lastSeq: z.number().int().min(0).optional(),
 });
 export type PushResult = z.infer<typeof zPushResult>;
 
@@ -217,6 +237,20 @@ export const zPullResponse = z.object({
    * device turns each from "waiting for the owner" to refused; one it already did is left alone.
    */
   heldRefused: z.array(zHeldRefusal).max(MAX_HELD_REFUSED).optional(),
+  /**
+   * The server was restored from a backup older than what this cursor had seen. `nextCursor` is
+   * where its log ended; the reader drops what it pulled that the server no longer has.
+   */
+  restored: z
+    .object({
+      /** The last position the server holds of the reading device's own chain. */
+      lastSeq: z.number().int().min(0),
+      /** Per device that wrote anything, the last position of its chain in the backup. */
+      kept: z.record(zUuid, z.number().int().min(0)),
+      /** When the backup's last change arrived: files sent after it may be missing too. */
+      lastOpAt: zMsEpoch,
+    })
+    .optional(),
 });
 export type PullResponse = z.infer<typeof zPullResponse>;
 

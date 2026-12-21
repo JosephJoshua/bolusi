@@ -45,6 +45,7 @@ import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db
 import {
   HELD_FOR_OWNER_REASON,
   MAX_PUSH_OPS,
+  zRejectionCode,
   type RejectionCode,
   type SignedOperation,
 } from '@bolusi/schemas';
@@ -147,6 +148,14 @@ export const UNIT_INCOMPLETE_REASON = 'pushed without the rest of its change';
 /** Why a unit a full batch cut short is sent again. */
 export const UNIT_SPLIT_REASON = 'the rest of this change comes in the next push';
 
+/**
+ * After a restore from a backup, every device sends again what the backup lacks, each in its own
+ * time. For this long an older op a rule refuses is left on its device, to be judged again once the
+ * change it builds on (a repair finished on another phone, before its handover here) has come in.
+ */
+export const RESTORED_WAIT_MS = 30 * 60_000;
+export const RESTORED_WAIT_REASON = 'waits for what other devices send again after a restore';
+
 /** An applier hit a unique violation on the batch's fast path; the batch is re-run op by op. */
 class ApplyUniqueViolation extends Error {
   constructor(cause: unknown) {
@@ -196,6 +205,16 @@ export function judgeHeldOps(
     kind: 'held',
     departures,
   });
+}
+
+/** When this server was last restored from a backup, if it ever was (migration 0167). */
+async function lastRestoreAt(db: TenantDb, tenantId: string): Promise<number | null> {
+  const row = await db
+    .selectFrom('logRestores')
+    .select((eb) => eb.fn.max('restoredAt').as('at'))
+    .where('tenantId', '=', tenantId)
+    .executeTakeFirst();
+  return row?.at == null ? null : Number(row.at);
 }
 
 async function judgeBatch(
@@ -336,6 +355,12 @@ async function judgeBatch(
         verdicts.refused.set(op.id, { hash: op.hash, code, reason });
       reject(op, code, reason);
     };
+    const refusals = new Map(identity.refused?.map((refusal) => [refusal.id, refusal]));
+    const restoredAt = held === null ? await lastRestoreAt(db, identity.tenantId) : null;
+    const waitsForOthers = (op: SignedOperation): boolean =>
+      restoredAt !== null &&
+      op.timestamp < restoredAt &&
+      deps.now() < restoredAt + RESTORED_WAIT_MS;
     const authors = createAuthorLookup(db, identity.tenantId);
     const proofs =
       held === null
@@ -427,13 +452,29 @@ async function judgeBatch(
         held === null ? classifyChain(op, head) : { kind: 'ok' };
       if (chain.kind === 'gap') {
         // Resend from the gap — not tamper, no anomaly, no halt (api/01 §3). Head unchanged.
-        reject(op, 'CHAIN_GAP', 'seq skips ahead of the last accepted op');
+        // The device learns where its chain ends here: past what it sent, unless this server was
+        // restored from a backup (core sync/restored.ts).
+        results.push({
+          id: op.id,
+          status: 'rejected',
+          code: 'CHAIN_GAP',
+          reason: 'seq skips ahead of the last accepted op',
+          lastSeq: head.seq,
+        });
         return;
       }
       if (chain.kind === 'broken') {
         await anomaly(op, 'CHAIN_BROKEN', chain.reason);
         reject(op, 'CHAIN_BROKEN', chain.reason);
         halted = true;
+        return;
+      }
+
+      // Refused before this server was restored from a backup: it only fills its position again.
+      const refusedBefore = held === null ? refusals.get(op.id) : undefined;
+      if (refusedBefore !== undefined) {
+        const code = zRejectionCode.safeParse(refusedBefore.code);
+        await refuse(op, code.success ? code.data : 'RULE_VIOLATED', refusedBefore.reason);
         return;
       }
 
@@ -522,6 +563,11 @@ async function judgeBatch(
         if (held === null && (await waitsBehindHeld(db, op, device, heldGroups))) {
           await refuse(op, 'RULE_VIOLATED', HELD_FOR_OWNER_REASON);
           await keep(op);
+          return;
+        }
+        // Just restored from a backup: what it builds on may still be on another device.
+        if (waitsForOthers(op)) {
+          reject(op, 'CHAIN_GAP', RESTORED_WAIT_REASON);
           return;
         }
         await refuse(op, 'RULE_VIOLATED', rules.reason);
@@ -695,14 +741,7 @@ async function judgeBatch(
       const answers = results.slice(before.results).filter((answer) => !carried.has(answer.id));
       const rejected = answers.find((answer) => answer.status === 'rejected');
       const took = answers.some((answer) => answer.status === 'accepted');
-      // A unit standing whole is still refused when its close finds a part missing (a delivery
-      // without one of its lines in stock), judged against what the unit folded.
-      const short =
-        took && rejected === undefined && unit.complete
-          ? await wholeRefusal(span.filter((op) => !carried.has(op.id)))
-          : null;
-      const failed = rejected?.status === 'rejected' ? rejected.reason : short;
-      if (took && (failed !== null || !unit.complete)) {
+      const undo = async (): Promise<void> => {
         await sql`ROLLBACK TO SAVEPOINT push_unit`.execute(db);
         // Every op the savepoint undid, carried ones too: one left marked would be answered as a
         // duplicate when judged again, so its device would drop it as synced.
@@ -717,6 +756,23 @@ async function judgeBatch(
         nextServerSeq = before.nextServerSeq;
         head = before.head;
         halted = before.halted;
+      };
+      // One of its ops waits for other devices (`waitsForOthers`), so the whole change does.
+      if (answers.some((a) => a.status === 'rejected' && a.reason === RESTORED_WAIT_REASON)) {
+        await undo();
+        await sql`RELEASE SAVEPOINT push_unit`.execute(db);
+        for (const op of span) reject(op, 'CHAIN_GAP', RESTORED_WAIT_REASON);
+        continue;
+      }
+      // A unit standing whole is still refused when its close finds a part missing (a delivery
+      // without one of its lines in stock), judged against what the unit folded.
+      const short =
+        took && rejected === undefined && unit.complete
+          ? await wholeRefusal(span.filter((op) => !carried.has(op.id)))
+          : null;
+      const failed = rejected?.status === 'rejected' ? rejected.reason : short;
+      if (took && (failed !== null || !unit.complete)) {
+        await undo();
         const why = failed !== null ? `${UNIT_REFUSED_REASON}: ${failed}` : UNIT_INCOMPLETE_REASON;
         for (const op of span) await processOp(op, carried.has(op.id) ? null : why);
       }
