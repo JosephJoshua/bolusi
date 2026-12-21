@@ -12,6 +12,7 @@ import {
   monthEnd,
   monthStart,
   wholeMonth,
+  type ReportColumnId,
   type ReportOpen,
   type ReportId,
   type ReportRes,
@@ -989,6 +990,76 @@ const HELD: Record<
   [STORES[1].id]: { pieces: [742, 781], rusak: [2, 3] },
 };
 
+/** What moved most in the demo, then ordinary parts: a store holds far more kinds than fit a screen. */
+const CARD_ITEMS: readonly string[] = [
+  'Tempered glass 9D Samsung A15',
+  'LCD Samsung A55 OLED',
+  'Baterai iPhone 11',
+  'Kabel data Type-C 1 meter Vivan',
+  ...['Samsung A15', 'Oppo A16', 'iPhone 11', 'Vivo Y21', 'Redmi Note 10', 'Oppo A58'].flatMap(
+    (phone) =>
+      [
+        'LCD',
+        'Baterai',
+        'Konektor cas',
+        'Flexible on/off',
+        'Kaca kamera',
+        'Speaker',
+        'Tutup belakang',
+        'Softcase bening',
+        'Tempered glass',
+        'Tombol volume',
+      ].map((part) => `${part} ${phone}`),
+  ),
+];
+
+/** Kartu stok: each store's, or one store's parts, every row and column adding up to the store's. */
+function stockCardTable(stores: Counted['stores'], scale: number): ReportTable {
+  const flowOf = (id: string) => {
+    const [closing] = HELD[id]!.pieces;
+    const wentOut = Math.round(HELD[id]!.pieces[1] * 0.24 * scale);
+    const recounted = -Math.round(6 * scale);
+    const cameIn = Math.round(HELD[id]!.pieces[1] * 0.2 * scale);
+    return [closing - cameIn + wentOut - recounted, cameIn, wentOut, recounted, closing];
+  };
+  const byItem = stores.length === 1;
+  const none = [null, null, null, null, null];
+  const weights = CARD_ITEMS.map((_, i) => 1 / (i + 2));
+  const rows = byItem
+    ? (() => {
+        const [opening, cameIn, wentOut, recounted] = flowOf(stores[0]!.id);
+        const even = CARD_ITEMS.map((_, i) => 3 + (i % 4));
+        const came = split(cameIn!, weights, Math.round);
+        const went = split(wentOut!, weights, Math.round);
+        const held = split(opening! - wentOut!, even, Math.round);
+        return CARD_ITEMS.map((name, i) => {
+          const found = i === 1 ? recounted! : 0;
+          const before = held[i]! + went[i]!;
+          return row(
+            `c${String(i)}`,
+            name,
+            [before, came[i]!, went[i]!, found, before + came[i]! - went[i]! + found],
+            none,
+          );
+        });
+      })()
+    : stores.map((store) => row(store.id, store.name, flowOf(store.id), none));
+  return {
+    id: 'stockCard',
+    columns: [
+      { id: byItem ? 'item' : 'store', unit: 'text', compares: false },
+      ...(['opening', 'cameIn', 'wentOut', 'recounted', 'closing'] as const).map((id) => ({
+        id,
+        unit: 'count' as const,
+        compares: false,
+      })),
+    ],
+    rows,
+    total: rows.length > 1 ? totalOf(rows) : null,
+    snapshot: false,
+  };
+}
+
 function stockTables({ stores, scale }: Counted): ReportTable[] {
   const storeRows = stores.map((store) => {
     const { at, start } = standingOf(store, scale);
@@ -1037,6 +1108,7 @@ function stockTables({ stores, scale }: Counted): ReportTable[] {
       total: lossRows.length > 1 ? totalOf(lossRows) : null,
       snapshot: false,
     },
+    stockCardTable(stores, scale),
     {
       id: 'slowItems',
       columns: [
@@ -1249,7 +1321,10 @@ export function demoRecords(
   const end = Date.parse(`${range.to < today ? range.to : today}T12:00:00+09:00`);
   const several =
     storeId === null &&
-    !((open.table === 'stores' || open.table === 'stockLosses') && open.row !== '');
+    !(
+      (open.table === 'stores' || open.table === 'stockLosses' || open.table === 'stockCard') &&
+      open.row !== ''
+    );
   // Debts name no person; a person's own list does not repeat them.
   const onePerson =
     ((open.table === 'staff' || open.table === 'technicians' || open.table === 'cashiers') &&
@@ -1395,6 +1470,36 @@ export function demoRecords(
         record(i, ['LCD Samsung A10 OLED', 'Flexible on/off Oppo A3s'][i]!, [value]),
       );
       break;
+    case 'cameIn':
+    case 'wentOut':
+    case 'recounted': {
+      columns.push({ id: open.column, unit: 'count', compares: false });
+      const kinds: Partial<Record<ReportColumnId, readonly ReportTerm[]>> = {
+        cameIn: ['record.received', 'record.transferIn', 'record.unsold'],
+        wentOut: ['record.sold', 'record.used', 'record.transferOut'],
+        recounted: ['record.count'],
+      };
+      const terms = kinds[open.column] ?? [];
+      const papers = ['PO-0231', 'KRM-0088', 'J-04410'];
+      const sales = ['J-04412', 'K-01290', 'KRM-0091'];
+      const parts = Math.min(terms.length, Math.max(1, Math.abs(cell)));
+      rows = (cell === 0 ? [] : split(cell, [5, 3, 2].slice(0, parts), Math.round)).map(
+        (value, i) =>
+          record(
+            i,
+            '',
+            [value],
+            [
+              storeId !== null && open.row !== '' ? null : CARD_ITEMS[i]!,
+              open.column === 'recounted' ? null : (open.column === 'cameIn' ? papers : sales)[i]!,
+            ]
+              .filter((part) => part !== null)
+              .join(' · ') || null,
+            terms[i],
+          ),
+      );
+      break;
+    }
     case 'stockLoss':
       columns.push({ id: 'stockLoss', unit: 'rupiah', compares: false });
       rows = split(cell, [4, 1, 2, 1]).map((value, i) =>

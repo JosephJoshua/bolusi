@@ -13,6 +13,7 @@ import {
   reportModel,
   reportMonths,
   reportPeriodKey,
+  reportPeriodLabel,
   reportPeriodOf,
   reportRange,
   reportRangeText,
@@ -288,6 +289,16 @@ test('Neraca saldo offers months and years, and a week open moves to this month'
   expect(reportPeriodFor('accountant', 'last7')).toBe('thisMonth');
   expect(reportPeriodFor('accountant', 'month:2026-10')).toBe('month:2026-10');
   expect(reportPeriodFor('profit', 'last7')).toBe('last7');
+  // Any days: every report but those kept by month or year.
+  const days = reportPeriodKey({ kind: 'days', from: '2026-11-03', to: '2026-11-10' });
+  expect(reportPeriodFor('stock', days)).toBe(days);
+  expect(reportPeriodFor('accountant', days)).toBe('thisMonth');
+  expect(reportPeriodFor('tax', days)).toBe('thisMonth');
+  expect(reportRange(reportPeriodOf(days), '2026-12-22')).toStrictEqual({
+    from: '2026-11-03',
+    to: '2026-11-10',
+  });
+  expect(reportPeriodLabel(days)).toBe(reportRangeText('2026-11-03', '2026-11-10'));
 });
 
 test('Neraca saldo sets itself beside no earlier period, so its header names none', () => {
@@ -531,4 +542,29 @@ test('the demo reports agree with each other as the server’s do, and each figu
     ['revenue', 'sales', 'otherIncome'].includes(r.key),
   ).reduce((sum, r) => sum + (r.values[0] ?? 0), 0);
   expect(tax.tables[0]!.rows.find((r) => r.key === '2026-10')!.values[0]).toBe(income);
+});
+
+test('Kartu stok reads by what is left, names it, and says when to pick a store', () => {
+  const range = { from: '2026-12-01', to: '2026-12-22' };
+  const card = (storeId: string | null) =>
+    reportModel(demoReport('stock', range, storeId, '2026-12-22')).tables.find(
+      (table) => table.id === 'stockCard',
+    )!;
+  const stores = card(null);
+  expect(stores.columns[stores.lead]!.header).toBe('Stok akhir');
+  expect(stores.leadNamed).toBe(true);
+  expect(stores.label.header).toBe('Toko');
+  expect(stores.note).toContain('Pilih satu toko');
+  const parts = card(stores.rows[0]!.key);
+  expect(parts.label.header).toBe('Barang');
+  expect(parts.note).toBe('Tidak termasuk stok rusak.');
+  // Every row, and the total, adds up; a shortfall reads with a true minus sign.
+  for (const row of [...parts.rows, parts.total!]) {
+    const [opening, cameIn, wentOut, recounted, closing] = row.cells.map((cell) => cell.value!);
+    expect(opening! + cameIn! - wentOut! + recounted!, row.label).toBe(closing);
+  }
+  expect(parts.total!.cells[3]!.text).toMatch(/^\u2212\d/);
+  expect(parts.total!.cells.map((cell) => cell.value)).toStrictEqual(
+    stores.rows[0]!.cells.map((cell) => cell.value),
+  );
 });

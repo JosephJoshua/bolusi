@@ -18,6 +18,8 @@ import {
   reportOpenOf,
   reportPeriodKey,
   reportPeriodLabel,
+  reportPeriodOf,
+  reportTakesDays,
   taxYearOf,
   taxYears,
   type ReportFigure,
@@ -30,15 +32,18 @@ import {
 import { formatTime, t } from '@bolusi/i18n';
 import {
   reportDownload,
+  useDaysForm,
   useListDownload,
   useMonthForm,
   useReport,
   useReportRecords,
+  useReportRows,
   useTaxForm,
   type MonthForm,
   type TaxForm,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
+import { DayField } from '@bolusi/modules/repair/screens';
 import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   ActionChip,
@@ -51,6 +56,7 @@ import {
   ListRow,
   LoadingState,
   Rows,
+  SearchField,
   Sheet,
   Text,
   SegmentedControl,
@@ -90,7 +96,7 @@ export function ReportsScreen({
     'thisMonth',
     reportPeriodFor,
   );
-  const [picking, setPicking] = useState<'period' | 'store' | null>(null);
+  const [picking, setPicking] = useState<'period' | 'days' | 'store' | null>(null);
   const { setReport } = report;
   useEffect(() => setReport(shownReport), [setReport, shownReport]);
   const [stores, setStores] = useState<ReportModel['stores']>([]);
@@ -111,6 +117,22 @@ export function ReportsScreen({
   const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
   const monthForm = useMonthForm(controls.month, report.reload);
   const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
+  // The last report stays while the next loads: its rows are not the new store's or days' to open.
+  const openFigure = (figure: ReportFigure) => {
+    if (report.state.kind === 'listed') records.open(figure);
+  };
+  const periodRow = (key: string) => (
+    <ListRow
+      key={key}
+      primaryText={reportPeriodLabel(key)}
+      selected={report.period === key}
+      onPress={() => {
+        setPicking(null);
+        report.setPeriod(key);
+      }}
+      testID={`reports-period-${key}`}
+    />
+  );
   return (
     <AppShell
       scrollable
@@ -146,23 +168,28 @@ export function ReportsScreen({
             testID="reports-periods"
           >
             <Rows>
-              {[
-                ...reportPeriods(report.report).map((preset) => preset as string),
-                ...months.map((month) => reportPeriodKey({ kind: 'month', month: month.month })),
-              ].map((key) => (
+              {reportPeriods(report.report).map(periodRow)}
+              {reportTakesDays(report.report) ? (
                 <ListRow
-                  key={key}
-                  primaryText={reportPeriodLabel(key)}
-                  selected={report.period === key}
-                  onPress={() => {
-                    setPicking(null);
-                    report.setPeriod(key);
-                  }}
-                  testID={`reports-period-${key}`}
+                  primaryText={t('auth.reports.period.days')}
+                  selected={reportPeriodOf(report.period).kind === 'days'}
+                  onPress={() => setPicking('days')}
+                  testID="reports-period-days"
                 />
-              ))}
+              ) : null}
+              {months.map((month) =>
+                periodRow(reportPeriodKey({ kind: 'month', month: month.month })),
+              )}
             </Rows>
           </Sheet>
+        ) : picking === 'days' ? (
+          <DaysSheet
+            onClose={() => setPicking(null)}
+            onShow={(days) => {
+              setPicking(null);
+              report.setPeriod(reportPeriodKey({ kind: 'days', ...days }));
+            }}
+          />
         ) : picking === 'store' ? (
           <Sheet
             title={t('auth.overview.storeLabel')}
@@ -278,7 +305,7 @@ export function ReportsScreen({
               <ReportTable
                 key={`${shown.report}.${table.id}`}
                 table={table}
-                onOpen={records.open}
+                onOpen={openFigure}
                 fileTitle={`${t(`auth.reports.file.${shown.report}`)} ${table.title} ${shown.range}`}
               />
             ))}
@@ -286,6 +313,58 @@ export function ReportsScreen({
         )}
       </View>
     </AppShell>
+  );
+}
+
+/** Any days for a report, picked on the calendar: the first and the last. */
+function DaysSheet({
+  onClose,
+  onShow,
+}: {
+  readonly onClose: () => void;
+  readonly onShow: (days: { readonly from: string; readonly to: string }) => void;
+}): React.JSX.Element {
+  const form = useDaysForm();
+  const [now] = useState(() => Date.now());
+  const { days } = form;
+  return (
+    <Sheet
+      title={t('auth.reports.period.days')}
+      closeLabel={t('core.action.close')}
+      onClose={onClose}
+      footer={
+        <Button
+          label={t('auth.reports.period.show')}
+          variant="primary"
+          disabled={days === null}
+          onPress={() => (days === null ? undefined : onShow(days))}
+          fill
+          testID="reports-days-show"
+        />
+      }
+      testID="reports-days"
+    >
+      <View style={styles.recordsBody}>
+        <DayField
+          label={t('auth.reports.period.from')}
+          value={form.from}
+          onChange={form.setFrom}
+          now={now}
+          max={now}
+          testID="reports-days-from"
+        />
+        <DayField
+          label={t('auth.reports.period.to')}
+          value={form.to}
+          onChange={form.setTo}
+          now={now}
+          min={form.from}
+          max={now}
+          errorMessage={form.error ?? undefined}
+          testID="reports-days-to"
+        />
+      </View>
+    </Sheet>
   );
 }
 
@@ -597,6 +676,10 @@ function ReportTable({
 }): React.JSX.Element {
   const download = useListDownload(reportDownload(table, fileTitle), false);
   const testID = `reports-table-${table.id}`;
+  const listed = useReportRows(table.rows);
+  // What a table of many rows counts is said before them, never past the last one.
+  const noteFirst = table.leadNamed && table.note !== null;
+  const searchLabel = t('auth.reports.search', { what: table.label.header.toLowerCase() });
   const rows = table.total === null ? table.rows : [...table.rows, table.total];
   // Many rows of many figures (parts, technicians) read as one line each, the total in full above.
   const long = table.columns.length > 2 && table.rows.length > LONG_TABLE;
@@ -608,6 +691,7 @@ function ReportTable({
             {table.title}
           </Text>
           {table.asOf === null ? null : <Text style={styles.compared}>{table.asOf}</Text>}
+          {noteFirst ? <Text style={styles.compared}>{table.note}</Text> : null}
         </View>
         {download === null ? null : (
           <TextButton
@@ -677,17 +761,37 @@ function ReportTable({
                       />
                     ))}
                   </Rows>
-                  {total && table.note !== null ? (
+                  {total && table.note !== null && !noteFirst ? (
                     <Text style={styles.compared}>{table.note}</Text>
                   ) : null}
                 </View>
               );
             })}
+          {listed.long ? (
+            <SearchField
+              value={listed.query}
+              onChangeText={listed.setQuery}
+              placeholder={searchLabel}
+              accessibilityLabel={searchLabel}
+              clearLabel={t('core.table.clearSearch')}
+              testID={`${testID}-search`}
+            />
+          ) : null}
+          {listed.total === 0 ? (
+            <Text style={styles.compared}>{t('core.table.noMatches')}</Text>
+          ) : null}
+          {long && table.leadNamed && listed.total > 0 ? (
+            // One heading for the figure every row ends in, as the PC's column has.
+            <View style={styles.leadHeader}>
+              <Text style={styles.compared}>{table.label.header}</Text>
+              <Text style={styles.compared}>{table.columns[table.lead]?.header}</Text>
+            </View>
+          ) : null}
           {long ? (
             <Rows>
-              {(table.total === null || table.apart
-                ? table.rows
-                : [table.total, ...table.rows]
+              {(table.total === null || table.apart || listed.searching
+                ? listed.shown
+                : [table.total, ...listed.shown]
               ).map((row) => (
                 <ShortRow
                   key={row.key || 'total'}
@@ -701,7 +805,22 @@ function ReportTable({
               ))}
             </Rows>
           ) : null}
-          {long && table.note !== null ? <Text style={styles.compared}>{table.note}</Text> : null}
+          {listed.more === null ? null : (
+            <View style={styles.more}>
+              <Text style={styles.compared}>
+                {t('auth.reports.shownOf', { shown: listed.shown.length, total: listed.total })}
+              </Text>
+              <Button
+                label={t('auth.reports.showMore')}
+                variant="secondary"
+                onPress={listed.more}
+                testID={`${testID}-more`}
+              />
+            </View>
+          )}
+          {long && table.note !== null && !noteFirst ? (
+            <Text style={styles.compared}>{table.note}</Text>
+          ) : null}
         </View>
       )}
     </View>
@@ -748,7 +867,7 @@ function ShortRow({
           ? cell.value !== 0 && cell.value !== null
           : cell.value !== 0 || cell.change !== null),
     )
-    .map(({ column, cell }) => `${column.header}\u00a0${cell.text}`)
+    .map(({ column, cell }) => `${column.header.replaceAll(' ', '\u00a0')}\u00a0${cell.text}`)
     .join('\u00a0· ');
   const detail =
     oneLine && first?.change != null
@@ -846,6 +965,8 @@ const styles = StyleSheet.create({
   monthText: { ...type.bodySm, flex: 1, color: color.text },
   monthBarTop: { alignItems: 'flex-start' },
   monthStatus: { ...type.bodySm, color: color.text },
+  leadHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
+  more: { gap: space.sm },
   monthActions: { gap: space.sm },
   monthAction: { flexShrink: 0 },
   monthStack: { flex: 1, alignItems: 'flex-start' },

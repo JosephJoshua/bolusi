@@ -23,8 +23,11 @@ import {
   NO_STOCK_PROFIT,
   shareOf,
   sliceOf,
+  stockFlow,
   stockProfitOfItem,
   type CostFold,
+  type CostedMovement as StockMovement,
+  type StockChange,
 } from '@bolusi/modules/inventory';
 import { settledBefore } from '@bolusi/modules/purchasing';
 import {
@@ -664,6 +667,30 @@ export async function heldPartsAt(
         ];
       }),
     ),
+  );
+}
+
+/** One part's usable stock in one store over a stretch of days: what was there, and each change. */
+export interface PartFlow {
+  readonly storeId: string;
+  readonly itemId: string;
+  readonly opening: number;
+  readonly changes: readonly StockChange<StockMovement>[];
+}
+
+/** Every part the stores held before the days or moved during them, from the folds `heldPartsAt` reads. */
+export async function partFlows(
+  db: TenantDb,
+  storeIds: readonly string[],
+  range: ProfitRange,
+): Promise<PartFlow[]> {
+  if (storeIds.length === 0) return [];
+  const folds = await wholeFolds(db, storeIds, {});
+  return [...folds].flatMap(([storeId, items]) =>
+    [...items].flatMap(([itemId, { rows }]) => {
+      const flow = stockFlow(rows, range.fromMs, range.beforeMs);
+      return flow.opening === 0 && flow.changes.length === 0 ? [] : [{ storeId, itemId, ...flow }];
+    }),
   );
 }
 

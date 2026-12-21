@@ -51,6 +51,7 @@ export type { WaitingBrowsersPort } from '../waiting-browsers.js';
 export { answersInPlace } from '../approval-copy.js';
 export { EverywhereSearch } from '../../screen-kit/screens/Everywhere.js';
 export { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
+export { DayField } from '../../screen-kit/screens/day-field.js';
 export {
   CUSTOMER_RECORD_KIND,
   customerCardHit,

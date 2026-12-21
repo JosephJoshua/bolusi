@@ -129,8 +129,10 @@ export {
 } from './download.js';
 export {
   reportDownload,
+  useDaysForm,
   useMonthForm,
   useReport,
+  useReportRows,
   useReportRecords,
   useTaxForm,
   type TaxForm,
@@ -139,9 +141,11 @@ export {
   type MonthCallOutcome,
   type MonthForm,
   type MonthOfReport,
+  type DaysForm,
   type RecordsState,
   type Report,
   type ReportRecords,
+  type ReportRows,
   type ReportSheetTable,
 } from './reports.js';
 export {

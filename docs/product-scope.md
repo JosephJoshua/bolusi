@@ -1396,8 +1396,9 @@ server from what the stores already record, never kept on a device.
 
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
   and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, returns, Kas
-  differences, stock corrections per person); Stok (value, slow movers, losses); Uang (payment method
-  mix, Bayar nanti still owed and supplier debt by age). Any period beside the one before; every
+  differences, stock corrections per person); Stok (value, slow movers, losses, and Kartu stok: opening, in, out, count difference and
+  closing pieces per item for one store, Joseph 2026-12-22); Uang (payment method
+  mix, Bayar nanti still owed and supplier debt by age). Any month or picked days beside the period before; every
   figure opens its records; owners download Excel. A Manajer sees only their stores and no costs.
   Reports need internet.
 - One set of books per business. Each store has its own Laba rugi; Neraca ("Harta, utang dan

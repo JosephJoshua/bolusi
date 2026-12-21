@@ -27,12 +27,19 @@ import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type SelectQueryBuilder } from 'kysely';
 
 import { NOT_THROUGH_DEPOSITS, standingBills } from '../ai/catalog.js';
-import { equipmentOf, storeProfits, type ProfitPart } from '../ai/profit.js';
+import {
+  equipmentOf,
+  partFlows,
+  storeProfits,
+  type PartFlow,
+  type ProfitPart,
+} from '../ai/profit.js';
 import { ApiError } from '../errors.js';
 import { profitStores, seesPay } from './profit.js';
 import { AGES, ageOf, customersOwing } from './reports.js';
 import { chargedShares, discountShares, groupBy } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
+import { flowColumn, flowRange, itemNames } from './stock.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
 type Open = NonNullable<ReportReq['open']>;
@@ -531,6 +538,94 @@ async function stockLosses(db: TenantDb, scope: ReportScope, open: Open): Promis
   };
 }
 
+/** What a change to the stock was, as Barang's own history names it (inventory labels.ts). */
+function changeTerm(change: PartFlow['changes'][number]): ReportTerm {
+  const { kind, useKind, place } = change.movement;
+  switch (kind) {
+    case 'counted':
+      return 'record.count';
+    case 'taken':
+      return 'record.used';
+    case 'put_back':
+      return 'record.putBack';
+    case 'moved':
+      return place === 'rusak' ? 'record.toRusak' : 'record.fromRusak';
+    case 'reversed':
+      return 'record.receiptVoided';
+    case 'sold':
+      if (useKind === 'warranty') return 'record.warranty';
+      return change.pieces > 0 ? 'record.unsold' : 'record.sold';
+    case 'received':
+      switch (useKind) {
+        case 'transfer_arrival':
+          return 'record.transferIn';
+        case 'transfer_cancel':
+        case 'transfer_settlement':
+          return 'record.transferBack';
+        case 'return_replacement':
+        case 'return_refused':
+          return 'record.returnBack';
+        default:
+          return 'record.received';
+      }
+    case 'sent':
+      if (useKind === 'supplier_return') return 'record.supplierReturn';
+      return useKind === 'consignment_return' ? 'record.consignmentOut' : 'record.transferOut';
+  }
+}
+
+/** What Kartu stok counts as in, out or corrected: each change, of one part, one store or all. */
+async function stockChanges(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  column: 'cameIn' | 'wentOut' | 'recounted',
+): Promise<Listed> {
+  const ids = await storesWith(scope, INVENTORY_PERMISSION.read);
+  const byItem = scope.storeIds.length === 1;
+  const changes = (await partFlows(db, ids, flowRange(scope)))
+    .filter((flow) => open.row === '' || open.row === (byItem ? flow.itemId : flow.storeId))
+    .flatMap((flow) =>
+      flow.changes
+        .filter((change) => flowColumn(change) === column)
+        .map((change) => ({ flow, change, movement: change.movement })),
+    )
+    .sort((a, b) => b.movement.at - a.movement.at || (a.movement.id < b.movement.id ? -1 : 1))
+    .slice(0, LIMIT);
+  const names = await itemNames(db, [...new Set(changes.map(({ flow }) => flow.itemId))]);
+  const people =
+    changes.length === 0
+      ? []
+      : await db
+          .selectFrom('inventoryMovements as m')
+          .innerJoin('users as u', 'u.id', 'm.userId')
+          .select(['m.id', 'u.name'])
+          .where(
+            'm.id',
+            'in',
+            changes.map(({ movement }) => movement.id),
+          )
+          .execute();
+  const personOf = new Map(people.map((row) => [row.id, row.name] as const));
+  // One part's list names it in its title; any other names it on each record.
+  const onePart = byItem && open.row !== '';
+  return {
+    figures: [count(column)],
+    found: changes.map(({ flow, change, movement }) => ({
+      key: movement.id,
+      at: movement.at,
+      label: '',
+      term: changeTerm(change),
+      store: scope.stores.get(flow.storeId) ?? '',
+      person: personOf.get(movement.id) ?? null,
+      what: [onePart ? '' : (names.get(flow.itemId) ?? ''), movement.label ?? '']
+        .filter((part) => part !== '')
+        .join(' · '),
+      values: [column === 'wentOut' ? -change.pieces : change.pieces],
+    })),
+  };
+}
+
 const STOCK_LINES: ReadonlySet<ProfitLine> = new Set(['parts', 'goods', 'stock', 'shipped']);
 
 /** What one line of Laba rugi counts, or every line's for the total, as the report counts it. */
@@ -852,6 +947,7 @@ const KEYED_BY_ID: ReadonlySet<Open['table']> = new Set([
   'staff',
   'suppliers',
   'stockLosses',
+  'stockCard',
 ]);
 
 function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
@@ -898,6 +994,10 @@ function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
     case 'damaged':
     case 'countedShort':
       return stockBy(db, scope, open, open.column);
+    case 'cameIn':
+    case 'wentOut':
+    case 'recounted':
+      return stockChanges(db, scope, open, open.column);
     case 'stockLoss':
       return stockLosses(db, scope, open);
     default:
@@ -921,7 +1021,8 @@ export async function recordsOf(
   // What the figure's row already names (its store, its person) is not repeated on each record.
   const oneStore =
     scope.storeIds.length === 1 ||
-    ((open.table === 'stores' || open.table === 'stockLosses') && open.row !== '');
+    ((open.table === 'stores' || open.table === 'stockLosses' || open.table === 'stockCard') &&
+      open.row !== '');
   const onePerson =
     (open.table === 'staff' || open.table === 'technicians' || open.table === 'cashiers') &&
     open.row !== '';

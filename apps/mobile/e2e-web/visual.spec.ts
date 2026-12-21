@@ -733,6 +733,49 @@ test('Pajak: off until the owner turns it on, then each month’s omzet and PPh 
   await expect(page.getByTestId('reports-range')).toContainText('Desember 2025');
 });
 
+test('Kartu stok: one store’s parts over any days, searched, and a figure’s records', async ({
+  page,
+}) => {
+  await open(page, 'reports', 'stock');
+  const card = page.getByTestId('reports-table-stockCard');
+  // Every store together says how each moved, and to pick one for its parts.
+  await expect(card).toContainText('Pilih satu toko');
+  await card.scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-stock-card-stores');
+  await page.getByTestId('reports-store').click();
+  await page.getByTestId('reports-stores').getByText('Toko Abepura').click();
+  await page.getByTestId('reports-period').click();
+  await page.getByTestId('reports-period-days').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-periods-days');
+  await page.getByTestId('reports-period-days').click();
+  await expect(page.getByTestId('reports-days-show')).toBeDisabled();
+  await page.getByTestId('reports-days-from.field').click();
+  await check(page, 'screens', 'reports-days');
+  // Last month, so both days are past on any day the test runs.
+  await page.getByTestId('reports-days-from.month.previous').click();
+  await page.getByTestId('reports-days-from.month.day.3').click();
+  await page.getByTestId('reports-days-to.field').click();
+  await page.getByTestId('reports-days-to.month.previous').click();
+  await page.getByTestId('reports-days-to.month.day.10').click();
+  await check(page, 'screens', 'reports-days-picked');
+  await page.getByTestId('reports-days-show').click();
+  await expect(page.getByTestId('reports-range')).toContainText(/^3\u2060–\u206010\u00a0/);
+  await expect(card).toContainText('20 dari 64');
+  await card.scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-stock-card');
+  await page.getByTestId('reports-table-stockCard-more').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-stock-card-more');
+  await page.getByTestId('reports-table-stockCard-more').click();
+  await expect(page.getByTestId('reports-table-stockCard-more')).toHaveCount(0);
+  await page.getByTestId('reports-table-stockCard-search').locator('input').fill('lcd samsung');
+  await expect(card).toContainText('LCD Samsung A55 OLED');
+  await expect(card).not.toContainText('Kabel data');
+  await check(page, 'screens', 'reports-stock-card-search');
+  await page.getByTestId('reports-table-stockCard-c1').click();
+  await expect(page.getByTestId('reports-records')).toContainText('Barang diterima');
+  await check(page, 'screens', 'reports-stock-card-records');
+});
+
 test('Tutup bulan: an owner closes the first open month, and opens it again with a reason', async ({
   page,
 }) => {

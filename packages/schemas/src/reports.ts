@@ -75,6 +75,12 @@ export const REPORT_COLUMNS = [
   'hour',
   /** Sales made, a cancelled one left out. */
   'sales',
+  /** Kartu stok: usable pieces before the days, in, out, corrected by counts, and left after them. */
+  'opening',
+  'cameIn',
+  'wentOut',
+  'recounted',
+  'closing',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -94,6 +100,7 @@ export const REPORT_TABLES = [
   'staff',
   'stockStores',
   'stockLosses',
+  'stockCard',
   'slowItems',
   'profit',
   'unpriced',
@@ -132,6 +139,21 @@ export const REPORT_TERMS = [
   'record.lost',
   'record.found',
   'record.credit',
+  'record.sold',
+  'record.unsold',
+  'record.warranty',
+  'record.used',
+  'record.putBack',
+  'record.received',
+  'record.receiptVoided',
+  'record.transferIn',
+  'record.transferOut',
+  'record.transferBack',
+  'record.supplierReturn',
+  'record.returnBack',
+  'record.consignmentOut',
+  'record.toRusak',
+  'record.fromRusak',
   'line.revenue',
   'line.sales',
   'line.otherIncome',
@@ -273,6 +295,7 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   owed: ['unpaid', 'records'],
   suppliers: ['owed', 'notDue', 'late30', 'late60', 'lateMore'],
   stockLosses: ['stockLoss'],
+  stockCard: ['cameIn', 'wentOut', 'recounted'],
   profit: ['amount'],
 };
 
