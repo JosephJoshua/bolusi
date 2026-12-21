@@ -340,7 +340,7 @@ function Conversation({
         : null;
   const asked = chat.turns.length;
   // The latest question and its answer take at least the whole view, so a new question scrolls to
-  // its top with "Menghitung…" under it, and the answer then reads down from there.
+  // its top with "Memeriksa…" under it, and the answer then reads down from there.
   const [viewport, setViewport] = useState(0);
   useEffect(() => {
     const element = scroller.current;

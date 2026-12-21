@@ -329,7 +329,7 @@ function Conversation({
 }): React.JSX.Element {
   const scroller = useRef<ScrollView>(null);
   // The latest question and its answer take at least the whole view, so a new question can sit at
-  // its top with "Menghitung…" under it, and the answer then reads down from there.
+  // its top with "Memeriksa…" under it, and the answer then reads down from there.
   const [viewport, setViewport] = useState(0);
   const asked = turns.length;
   const scrollTo = useRef<number | null>(null);
