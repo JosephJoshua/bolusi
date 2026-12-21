@@ -170,7 +170,6 @@ async function loadBill(ctx: CommandContext, billId: string): Promise<BillDetail
 }
 
 export const recordBillInput = zBillDetails;
-export type RecordBillInput = z.input<typeof recordBillInput>;
 
 export async function recordBillHandler(
   input: z.output<typeof recordBillInput>,
@@ -207,7 +206,6 @@ export const recordOpeningBillInput = z
     note: zOptionalText(MAX_PURCHASING_NOTE),
   })
   .strict();
-export type RecordOpeningBillInput = z.input<typeof recordOpeningBillInput>;
 
 /**
  * A nota the store still owed the supplier when it started on Bolusi: owed and paid like any bill,
@@ -246,7 +244,6 @@ export async function recordOpeningBillHandler(
 }
 
 export const editBillInput = zBillDetails.extend({ billId: z.string().min(1) }).strict();
-export type EditBillInput = z.input<typeof editBillInput>;
 
 export async function editBillHandler(
   input: z.output<typeof editBillInput>,
@@ -304,7 +301,6 @@ export const voidBillInput = z
     reason: z.string().trim().min(1).max(MAX_PURCHASING_NOTE),
   })
   .strict();
-export type VoidBillInput = z.input<typeof voidBillInput>;
 
 export async function voidBillHandler(
   input: z.output<typeof voidBillInput>,

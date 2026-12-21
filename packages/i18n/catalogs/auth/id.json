@@ -241,7 +241,6 @@
     "showPassword": "Tampilkan kata sandi",
     "hidePassword": "Sembunyikan kata sandi",
     "unrecognised": {
-      "title": "Komputer ini perlu didaftarkan ulang",
       "body": "Bolusi tidak lagi mengenali komputer ini. Semua perubahan tetap aman di sini sampai pemilik mendaftarkannya ulang.",
       "action": "Daftarkan ulang komputer ini"
     },
@@ -424,7 +423,6 @@
     "created": "{role} dibuat.",
     "save": "Simpan",
     "saved": "{role} disimpan.",
-    "presetName": "Nama jabatan bawaan tidak dapat diubah.",
     "limited": "Gunakan batas wewenang",
     "limitedHint": "Diskon, pengembalian dana, dan bayar nanti hanya sampai batas dari pemilik toko.",
     "delete": "Hapus jabatan",
@@ -641,8 +639,7 @@
       "denied": "Hanya pemilik toko yang dapat memblokir perangkat.",
       "deniedDecide": "Hanya pemilik toko yang dapat menyetujui browser.",
       "rateLimited": "Terlalu banyak perangkat diblokir dalam satu jam. Coba lagi nanti.",
-      "unexpected": "Belum berhasil. Coba lagi sebentar lagi.",
-      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
+      "unexpected": "Belum berhasil. Coba lagi sebentar lagi."
     }
   },
   "approval": {
@@ -704,15 +701,6 @@
       "doneNotApproved": "Keputusan tadi belum disetujui. Ulangi dengan PIN persetujuan baru.",
       "showPassword": "Tampilkan kata sandi",
       "hidePassword": "Sembunyikan kata sandi"
-    },
-    "clear": {
-      "action": "Hapus PIN persetujuan",
-      "title": "Hapus PIN persetujuan {name}?",
-      "body": "{name} perlu membuat PIN persetujuan baru sebelum menyetujui lagi.",
-      "prompt": "Masukkan PIN persetujuan Anda",
-      "done": "PIN persetujuan {name} sudah dihapus",
-      "wrong": "PIN persetujuan Anda salah.",
-      "notSet": "Buat PIN persetujuan Anda terlebih dahulu di Akun."
     }
   },
   "aiLimits": {
@@ -725,7 +713,6 @@
     "stores": "Per toko",
     "features": "Per fitur",
     "people": "Per orang",
-    "ownHint": "Tanpa batas sendiri, ikut batas seluruh usaha.",
     "level": {
       "cheaper": "Menggunakan model hemat",
       "stopped": "Berhenti, batas habis"
@@ -778,14 +765,11 @@
   },
   "assistant": {
     "title": "Tanya AI",
-    "intro": "Tanyakan angka usaha Anda, misalnya:",
     "field": "Pertanyaan",
     "placeholder": "Tulis pertanyaan Anda",
-    "ask": "Tanya",
     "send": "Kirim pertanyaan",
     "asking": "Menghitung…",
     "figures": "Sumber angka",
-    "total": "Total",
     "noStores": "Belum ada toko",
     "noAnswer": "Belum ada jawaban untuk pertanyaan ini.",
     "measure": {
@@ -848,7 +832,6 @@
     "stop": "Hentikan",
     "stopped": "Jawaban dihentikan.",
     "followUp": "Pertanyaan lanjutan",
-    "placeholderFollowUp": "Tanya lanjutan",
     "helpful": "Jawaban membantu",
     "notHelpful": "Jawaban kurang membantu",
     "rated": "Terima kasih.",
@@ -870,7 +853,6 @@
     "welcome": "Tanyakan angka usaha Anda",
     "voice": {
       "speak": "Tanya dengan suara",
-      "speakShort": "Bicara",
       "listening": "Mendengarkan… {time}",
       "writing": "Menuliskan pertanyaan…",
       "done": "Selesai",
@@ -901,7 +883,6 @@
         "unmatched": "Tidak ikut dipesan, belum ada di daftar barang: {parts}",
         "open": "Buka di Belanja"
       },
-      "label": "Draf, belum disimpan",
       "message": {
         "title": "Pesan ke pelanggan · belum dikirim",
         "servisan": "Servisan {number} · {device}",
@@ -1321,7 +1302,6 @@
       "denied": "Anda tidak dapat membuka Laporan.",
       "unavailable": "Laporan belum dapat dibuka. Coba lagi."
     },
-    "noFigure": "Tidak dapat Anda lihat",
     "detail": "Keterangan",
     "recordsCount": "{count} catatan",
     "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
@@ -1465,15 +1445,12 @@
     },
     "detail": {
       "title": "Rincian perubahan",
-      "made": "Dibuat",
       "received": "Disinkronkan",
       "device": "Perangkat",
       "place": "Lokasi",
       "openMap": "Buka peta",
-      "by": "Oleh",
       "store": "Toko",
       "note": "Catatan",
-      "refusedWhy": "Alasan ditolak",
       "before": "Sebelum",
       "after": "Sesudah",
       "recorded": "Tercatat",
@@ -1484,7 +1461,6 @@
       "part": "{name} · {qty} pcs",
       "late": "Sampai di server {duration} setelah dibuat.",
       "clockOff": "Jam perangkat ini tidak cocok dengan server, jadi waktu dibuat mungkin tidak tepat.",
-      "record": "Riwayat data ini",
       "amount": "Jumlah",
       "changed": "{field}: {before} → {after}",
       "qty": "{qty} pcs",
@@ -1775,7 +1751,6 @@
       "name": "Pesan suara",
       "record": "Rekam pesan suara",
       "recording": "Merekam",
-      "send": "Kirim pesan suara",
       "cancel": "Buang",
       "play": "Putar pesan suara",
       "pause": "Jeda",
@@ -1787,7 +1762,6 @@
       "notKept": "Rekaman tidak dapat disimpan. Coba lagi.",
       "unavailable": "Pesan suara belum sampai",
       "mismatch": "Pesan suara rusak",
-      "close": "Tutup",
       "seconds": "{count} detik",
       "minutes": "{count} menit",
       "minutesSeconds": "{minutes} menit {seconds} detik"
@@ -1869,7 +1843,6 @@
       "in3": "3 hari lagi",
       "in7": "Seminggu lagi",
       "change": "Ubah tugas",
-      "save": "Simpan",
       "done": "Selesai",
       "markDone": "Tandai selesai",
       "reopen": "Belum selesai",
@@ -1883,8 +1856,7 @@
       "none": "Belum ada tugas",
       "noneHint": "Buka menu sebuah pesan, lalu pilih “Jadikan tugas”.",
       "open": "Buka pesan",
-      "count": "{count} tugas untuk Anda",
-      "list": "Daftar tugas"
+      "count": "{count} tugas untuk Anda"
     }
   }
 }

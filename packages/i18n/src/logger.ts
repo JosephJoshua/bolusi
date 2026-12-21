@@ -27,10 +27,6 @@ export function setI18nLogger(next: I18nLogger | undefined): void {
   logger = next ?? NOOP_LOGGER;
 }
 
-export function getI18nLogger(): I18nLogger {
-  return logger;
-}
-
 /**
  * Keys already reported this session. §6 requires one log per key per session — a missing key on
  * a list row would otherwise log once per render and drown the diagnostics log.

@@ -76,25 +76,7 @@ export type {
   GetCustomerInput,
   PrintSettings,
 } from './queries.js';
-export type {
-  RegisterCustomerInput,
-  CorrectCustomerDetailsInput,
-  OpenTicketInput,
-  OpenTicketResult,
-  TicketIdInput,
-  TicketNoteInput,
-  AssignTechnicianInput,
-  CancelTicketInput,
-  StartWorkInput,
-  MarkRepairedInput,
-  ProposeQuoteChangeInput,
-  ChangeQuoteInput,
-  ApplyProposalInput,
-  DeclineProposalInput,
-  ReturnDeviceInput,
-  ChangeIntakeOptionsInput,
-  HideIntakeOptionsInput,
-} from './commands.js';
+export type { OpenTicketInput, OpenTicketResult, ReturnDeviceInput } from './commands.js';
 export * from './flows.js';
 export {
   arrivedPart,

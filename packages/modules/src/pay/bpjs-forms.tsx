@@ -13,20 +13,12 @@ import {
 } from './bpjs.js';
 import { payAmount, type MissingKey } from './forms.js';
 import type { BpjsSettingRow } from './queries.js';
-import { usePayQuery, usePayRuntime } from './runtime.js';
+import { usePayRuntime } from './runtime.js';
 
 /** The programmes that have a wage cap: their cap is a field of its own. */
 export const CAPPED_PROGRAMMES: readonly BpjsProgramme[] = ['kesehatan', 'jp'];
 /** The programmes the worker pays a share of; JKK and JKM are the store's alone. */
 export const WORKER_PROGRAMMES: readonly BpjsProgramme[] = ['kesehatan', 'jht', 'jp'];
-
-/** The business's BPJS now, for its form. */
-export function useBpjsSetting(now: () => number) {
-  return usePayQuery(
-    async (rt) => (await rt.query('bpjsSetting', { at: now() })).rows[0]!,
-    'bpjsSetting',
-  );
-}
 
 interface RateFields {
   readonly worker: string;

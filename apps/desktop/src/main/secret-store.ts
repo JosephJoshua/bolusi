@@ -15,7 +15,6 @@ export const SECRET_NAMES = [
   'bolusi.device_token',
   'bolusi.held_decisions',
 ] as const;
-export type SecretName = (typeof SECRET_NAMES)[number];
 
 const NAMES: ReadonlySet<string> = new Set(SECRET_NAMES);
 

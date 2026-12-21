@@ -11,7 +11,7 @@ import { z } from 'zod';
 
 import { zUuid } from '@bolusi/schemas';
 
-import { MAX_AMOUNT, MAX_DOCUMENT_LABEL, SYSTEM_ACCOUNT, paymentAccountRef } from './constants.js';
+import { MAX_AMOUNT, MAX_DOCUMENT_LABEL, SYSTEM_ACCOUNT } from './constants.js';
 import type { Posting } from './postings.js';
 
 export const BOOK_KINDS = [
@@ -95,13 +95,6 @@ export function bookAccountOf(source: string): string {
   return source;
 }
 
-/** The source a ledger account names back, for a form showing an entry. */
-export function bookSourceOf(account: string): string {
-  if (account === SYSTEM_ACCOUNT.ownerCapital) return BOOK_OWNER;
-  if (account === SYSTEM_ACCOUNT.openingBalance) return BOOK_OPENING;
-  return account;
-}
-
 /** The fields of an entry its lines depend on. */
 export interface BookEntry {
   readonly kind: BookKind;
@@ -160,6 +153,3 @@ export function wornDown(equipment: Equipment, at: number): number {
   const share = Math.min(1, (at - equipment.at) / (equipment.lifeMonths * MONTH_MS));
   return Math.round(equipment.amount * share);
 }
-
-/** The ledger ref of a bank account by its id, as a form's source. */
-export const bankSource = paymentAccountRef;

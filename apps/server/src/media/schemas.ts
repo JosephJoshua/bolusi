@@ -71,7 +71,6 @@ export const zMediaInitBody = z.strictObject({
   type: zMediaType,
   metadata: zMediaInitMetadata,
 });
-export type MediaInitBody = z.infer<typeof zMediaInitBody>;
 
 /** `:id` path param — media ids are UUIDv7 (api/03-media §3). A traversal/non-UUID `:id`
  *  (`../../etc/passwd`) fails here → 422 VALIDATION_FAILED (SEC-MEDIA-04). */

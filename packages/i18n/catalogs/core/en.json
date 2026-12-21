@@ -7,11 +7,7 @@
     "back": "Back",
     "close": "Close",
     "edit": "Edit",
-    "add": "Add",
     "search": "Search",
-    "ok": "OK",
-    "yes": "Yes",
-    "no": "No",
     "undo": "Undo",
     "clearSearch": "Clear search",
     "change": "Change",
@@ -22,7 +18,6 @@
     "loadFailed": "This page could not be loaded.",
     "loading": "Loading…",
     "empty": "Nothing here yet",
-    "saved": "Saved",
     "noMatches": "No matches. Try other words.",
     "supportDetails": "Show details for support"
   },
@@ -335,7 +330,6 @@
     "choose": "Choose a date",
     "previous": "Previous month",
     "next": "Next month",
-    "today": "Today",
     "pickEnd": "Pick the end date"
   }
 }

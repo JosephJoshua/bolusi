@@ -184,7 +184,6 @@ export const saveAccountInput = z
     cashOutLimit: zCashOutLimit,
   })
   .strict();
-export type SaveAccountInput = z.input<typeof saveAccountInput>;
 
 export function saveAccountHandler(
   input: z.output<typeof saveAccountInput>,
@@ -221,7 +220,6 @@ export const saveDrawerInput = z
     cashOutLimit: zCashOutLimit,
   })
   .strict();
-export type SaveDrawerInput = z.input<typeof saveDrawerInput>;
 
 /** Add a drawer, or rename one and set the roles that use it; the main drawer's settings too. */
 export function saveDrawerHandler(
@@ -248,7 +246,6 @@ export function saveDrawerHandler(
 export const saveCentralAccountInput = z
   .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]) })
   .strict();
-export type SaveCentralAccountInput = z.input<typeof saveCentralAccountInput>;
 
 export function saveCentralAccountHandler(
   input: z.output<typeof saveCentralAccountInput>,
@@ -290,7 +287,6 @@ export function receivePaymentsHandler(
 }
 
 export const voidPaymentInput = z.object({ entryId: zUuid, reason: zReason }).strict();
-export type VoidPaymentInput = z.input<typeof voidPaymentInput>;
 
 export function voidPaymentHandler(
   input: z.output<typeof voidPaymentInput>,
@@ -305,7 +301,6 @@ export function voidPaymentHandler(
 export const checkPaymentInput = z
   .object({ entryId: zUuid, outcome: z.enum(PAYMENT_CHECK_OUTCOMES).nullable() })
   .strict();
-export type CheckPaymentInput = z.input<typeof checkPaymentInput>;
 
 /**
  * An owner ticks a non-cash payment off against the statement, or flags it as not there; `null`
@@ -324,7 +319,6 @@ export function checkPaymentHandler(
 export const writeOffDepositInput = z
   .object({ depositId: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
   .strict();
-export type WriteOffDepositInput = z.input<typeof writeOffDepositInput>;
 
 /**
  * "Catat sebagai kerugian": an owner settles a deposit found missing from the statement as the
@@ -346,7 +340,6 @@ export function writeOffDepositHandler(
 export const openDepositInput = z
   .object({ customerId: zUuid, amount: zAmount, note: zReason.nullable().default(null) })
   .strict();
-export type OpenDepositInput = z.input<typeof openDepositInput>;
 
 /**
  * "Mulai menggunakan Bolusi": money a customer had left with the store before it started with Bolusi,
@@ -365,7 +358,6 @@ export function openDepositHandler(
 }
 
 export const voidDepositOpeningInput = voidPaymentInput;
-export type VoidDepositOpeningInput = z.input<typeof voidDepositOpeningInput>;
 
 /** An owner cancels a deposit from before Bolusi entered by mistake, while none of it was used. */
 export function voidDepositOpeningHandler(
@@ -379,7 +371,6 @@ export function voidDepositOpeningHandler(
 }
 
 export const voidCashMoveInput = voidPaymentInput;
-export type VoidCashMoveInput = z.input<typeof voidCashMoveInput>;
 
 /** An owner cancels a cash move typed wrong; the drawer reads as if it was never recorded. */
 export function voidCashMoveHandler(
@@ -468,7 +459,6 @@ export const moveCashInput = z
     shippingOfReturn: zUuidV7.nullable().default(null),
   })
   .strict();
-export type MoveCashInput = z.input<typeof moveCashInput>;
 
 /**
  * Cash out of or into the drawer, or a cost or other income through an account (an owner's).
@@ -595,7 +585,6 @@ export const saveCategoryInput = z
     active: z.boolean().default(true),
   })
   .strict();
-export type SaveCategoryInput = z.input<typeof saveCategoryInput>;
 
 /**
  * Add a category to the business's list, or rename or switch one off: the whole list is saved
@@ -638,7 +627,6 @@ export const countCashInput = z
     expectedSeen: z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT).nullable().default(null),
   })
   .strict();
-export type CountCashInput = z.input<typeof countCashInput>;
 
 export function countCashHandler(
   input: z.output<typeof countCashInput>,
@@ -664,7 +652,6 @@ export const adjustCashInput = z
     reason: zReason,
   })
   .strict();
-export type AdjustCashInput = z.input<typeof adjustCashInput>;
 
 export async function adjustCashHandler(
   input: z.output<typeof adjustCashInput>,
