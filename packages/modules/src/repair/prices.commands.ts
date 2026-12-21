@@ -40,7 +40,6 @@ export const savePricesInput = z
       .max(MAX_PRICES_PER_SAVE),
   })
   .strict();
-export type SavePricesInput = z.input<typeof savePricesInput>;
 
 /** Save rows of the price list, new or changed, all or none. */
 export async function savePricesHandler(
@@ -64,7 +63,6 @@ export async function savePricesHandler(
 export const removePricesInput = z
   .object({ priceIds: z.array(zUuidV7).min(1).max(MAX_PRICES_PER_SAVE) })
   .strict();
-export type RemovePricesInput = z.input<typeof removePricesInput>;
 
 /** Take rows off the price list. Servisan already quoted keep their prices. */
 export async function removePricesHandler(
@@ -92,7 +90,6 @@ export const setStorePricesInput = z
       .max(MAX_STORE_PRICES),
   })
   .strict();
-export type SetStorePricesInput = z.input<typeof setStorePricesInput>;
 
 /** Set what this store charges for rows of the list; null charges the list's price again. */
 export async function setStorePricesHandler(
@@ -124,7 +121,6 @@ export async function setStorePricesHandler(
 export const setPriceMarginInput = z
   .object({ percent: z.number().int().min(1).max(MAX_PRICE_MARGIN).nullable() })
   .strict();
-export type SetPriceMarginInput = z.input<typeof setPriceMarginInput>;
 
 /** Set the lowest margin the list's prices should keep; null stops the check. */
 export async function setPriceMarginHandler(
@@ -145,7 +141,6 @@ export async function setPriceMarginHandler(
 }
 
 export const keepPriceCostInput = z.object({ priceId: zUuidV7, cost: zMoneyIdr.min(1) }).strict();
-export type KeepPriceCostInput = z.input<typeof keepPriceCostInput>;
 
 /** Keep a row's price though its part now costs this much: asked again only above it. */
 export async function keepPriceCostHandler(
@@ -168,7 +163,6 @@ export async function keepPriceCostHandler(
 export const setPricePartInput = z
   .object({ priceId: zUuidV7, itemId: zUuidV7.nullable() })
   .strict();
-export type SetPricePartInput = z.input<typeof setPricePartInput>;
 
 /** Name the part a row's margin watches, or none to learn it from servisan again. */
 export async function setPricePartHandler(

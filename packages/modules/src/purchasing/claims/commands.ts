@@ -27,7 +27,6 @@ const zDays = z.number().int().min(1).max(MAX_WARRANTY_DAYS).nullable();
 export const setSupplierWarrantyInput = z
   .object({ supplierId: z.string().min(1), days: zDays })
   .strict();
-export type SetSupplierWarrantyInput = z.input<typeof setSupplierWarrantyInput>;
 
 /** "Garansi supplier": how many days a supplier answers for what it delivers, or none. */
 export function setSupplierWarrantyHandler(
@@ -48,7 +47,6 @@ export function setSupplierWarrantyHandler(
 }
 
 export const setItemWarrantyInput = z.object({ itemId: z.string().min(1), days: zDays }).strict();
-export type SetItemWarrantyInput = z.input<typeof setItemWarrantyInput>;
 
 /** A part's own days, which win over its supplier's; none puts it back to the supplier's. */
 export function setItemWarrantyHandler(
@@ -99,7 +97,6 @@ export const noteReturnShippingInput = z
     message: 'a paid shipping cost carries the photo of its resi',
     path: ['photo'],
   });
-export type NoteReturnShippingInput = z.input<typeof noteReturnShippingInput>;
 
 /**
  * Note a return's courier and resi, and pay its shipping from a drawer when asked. The cost is a

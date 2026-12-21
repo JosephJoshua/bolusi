@@ -235,7 +235,6 @@ export const listBillsInput = z
     limit: z.number().int().min(1).max(500).default(100),
   })
   .strict();
-export type ListBillsInput = z.input<typeof listBillsInput>;
 
 /** How a bills table searches and sorts: by supplier, its own and the supplier's numbers. */
 export const BILL_TABLE = {
@@ -321,7 +320,6 @@ export const listBillsQuery = {
 // ── getBill ────────────────────────────────────────────────────────────────────────────────────
 
 export const getBillInput = z.object({ billId: z.string().min(1) }).strict();
-export type GetBillInput = z.input<typeof getBillInput>;
 
 export async function getBillHandler(
   input: z.output<typeof getBillInput>,

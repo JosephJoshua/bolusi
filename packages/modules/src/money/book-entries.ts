@@ -18,7 +18,6 @@ import {
 import type { MoneyDatabase } from './schema.js';
 
 export const recordBookEntryInput = z.object({ entry: bookRecordedPayload }).strict();
-export type RecordBookEntryInput = z.input<typeof recordBookEntryInput>;
 
 /** Records one guided entry; its id comes back, so a form can show it. */
 export function recordBookEntryHandler(
@@ -42,7 +41,6 @@ export function recordBookEntryHandler(
 export const voidBookEntryInput = z
   .object({ entryId: zUuid, reason: z.string().trim().min(1).max(MAX_REASON) })
   .strict();
-export type VoidBookEntryInput = z.input<typeof voidBookEntryInput>;
 
 /** Cancels an entry recorded by mistake: it reads as if it never was. */
 export function voidBookEntryHandler(

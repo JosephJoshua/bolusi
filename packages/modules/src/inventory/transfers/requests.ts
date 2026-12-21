@@ -512,7 +512,6 @@ export const requestStockInput = z
       .max(MAX_TRANSFER_LINES),
   })
   .strict();
-export type RequestStockInput = z.input<typeof requestStockInput>;
 
 /** Ask another store for parts. */
 export async function requestStockHandler(
@@ -561,7 +560,6 @@ export async function waitingRequest(
 export const declineStockRequestInput = z
   .object({ requestId: z.string().min(1), reason: z.string().trim().min(1).max(MAX_REQUEST_NOTE) })
   .strict();
-export type DeclineStockRequestInput = z.input<typeof declineStockRequestInput>;
 
 export async function declineStockRequestHandler(
   input: z.output<typeof declineStockRequestInput>,
@@ -582,7 +580,6 @@ export async function declineStockRequestHandler(
 }
 
 export const withdrawStockRequestInput = z.object({ requestId: z.string().min(1) }).strict();
-export type WithdrawStockRequestInput = z.input<typeof withdrawStockRequestInput>;
 
 export async function withdrawStockRequestHandler(
   input: z.output<typeof withdrawStockRequestInput>,

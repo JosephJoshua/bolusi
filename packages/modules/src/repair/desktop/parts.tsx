@@ -18,7 +18,6 @@ import {
   Inbox,
   PackageCheck,
   Smartphone,
-  TriangleAlert,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -58,8 +57,6 @@ const STATUS_ICON: Readonly<Record<TicketStatus, LucideIcon>> = {
 export function StatusChip({ status }: { readonly status: TicketStatus }): React.JSX.Element {
   return <Chip label={statusLabel(status)} icon={STATUS_ICON[status]} tone={statusTone(status)} />;
 }
-
-export const WarningIcon = TriangleAlert;
 
 /** A photo resolved through the media client, in the shape the photo components take. */
 export function usePhotoState(ref: ThumbnailRef | null): PhotoState {

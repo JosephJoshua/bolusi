@@ -55,7 +55,6 @@
     "withdrawn": "Withdrawn by the person who asked"
   },
   "step": {
-    "title": "Approval request",
     "askedBy": "Asked by {name} · {time}",
     "reason": "Reason",
     "question": "Approve this request?",

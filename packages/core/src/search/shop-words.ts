@@ -41,8 +41,6 @@ export const shopWordsSchema = z
   .array(z.array(memberSchema).min(2).max(SHOP_WORD_LIMITS.members))
   .max(SHOP_WORD_LIMITS.groups);
 
-export type ShopWords = z.output<typeof shopWordsSchema>;
-
 /** Members as the search compares them, so "Batre" and "batre " are one member. */
 export const memberKey = (member: string): string => normalizeText(member).trim();
 

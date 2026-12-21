@@ -507,7 +507,6 @@ export const setConsignmentInput = z
       .nullable(),
   })
   .strict();
-export type SetConsignmentInput = z.input<typeof setConsignmentInput>;
 
 /** Make an item a supplier's Titip jual, change its payout, or make it the business's own again. */
 export function setConsignmentHandler(

@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { useWithdrawRequest } from '../approvals/decide.js';
 import { CASH_ACCOUNT, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
-import { digitsOf, rupiah } from '../money/payment-entry.js';
+import { rupiah } from '../money/payment-entry.js';
 import { accountLabel, seesExpected } from '../money/kas.js';
 import type { DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useActionRunner, type QueryState } from '../screen-kit/index.js';
@@ -57,11 +57,6 @@ export function monthLabel(month: string, t: (key: PayKey) => string): string {
 export function payAmount(digits: string): number | null {
   const amount = rupiah(digits);
   return amount === null || amount > MAX_PAY_AMOUNT ? null : amount;
-}
-
-/** Keep a keystroke when it still reads as an amount. */
-export function typedDigits(text: string): string | null {
-  return digitsOf(text);
 }
 
 /**

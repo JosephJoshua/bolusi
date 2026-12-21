@@ -438,8 +438,6 @@ export type TaxSettingsReq = z.infer<typeof TaxSettingsReq>;
 /** PPh final: 0.5% of the month's omzet; an individual's first Rp 500 juta of a year is free. */
 export const PPH_FINAL_PERMILLE = 5;
 export const PPH_FREE_OMZET = 500_000_000;
-/** The day of the month after by which a month's PPh final is paid. */
-export const PPH_DUE_DAY = 15;
 
 /** Whether the form pays PPh final in `year`. */
 export function paysFinal(settings: TaxSettings, year: number): boolean {

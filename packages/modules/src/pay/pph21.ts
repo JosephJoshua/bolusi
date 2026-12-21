@@ -93,11 +93,6 @@ export function pasal17(taxable: number): number {
   return tax;
 }
 
-/** The business's PPh 21 setting in force. */
-export interface TaxSetting {
-  readonly on: boolean;
-}
-
 /** What a year's payouts so far add up to, for the year's tax (A1). */
 export interface TaxYearSoFar {
   /** The months paid with PPh 21 counted. */
