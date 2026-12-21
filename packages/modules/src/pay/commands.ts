@@ -109,7 +109,6 @@ export const setTermsInput = z
     commissionPercent: zPercent.nullable().default(null),
   })
   .strict();
-export type SetTermsInput = z.input<typeof setTermsInput>;
 
 export function setTermsHandler(
   input: z.output<typeof setTermsInput>,
@@ -127,7 +126,6 @@ export function setTermsHandler(
 export const setStoreCommissionInput = z
   .object({ commissionPercent: zPercent.nullable() })
   .strict();
-export type SetStoreCommissionInput = z.input<typeof setStoreCommissionInput>;
 
 export function setStoreCommissionHandler(
   input: z.output<typeof setStoreCommissionInput>,
@@ -165,7 +163,6 @@ export function setStoreSalesCommissionHandler(
 // ── attendance ─────────────────────────────────────────────────────────────────────────────────
 
 export const clockInput = z.object({ kind: zAttendanceKind, photo: zMediaRef }).strict();
-export type ClockInput = z.input<typeof clockInput>;
 
 /** The signed-in person clocks in or out; the runtime stamps where the device is on the op. */
 export function clockHandler(
@@ -192,7 +189,6 @@ export const setAttendanceInput = z
     spot: zSpot.nullable(),
   })
   .strict();
-export type SetAttendanceInput = z.input<typeof setAttendanceInput>;
 
 /** The store's start time, its grace and spot, which the late list and the far check read. */
 export function setAttendanceHandler(
@@ -226,7 +222,6 @@ export const recordLeaveInput = z
     note: zOptionalText(MAX_PAY_NOTE),
   })
   .strict();
-export type RecordLeaveInput = z.input<typeof recordLeaveInput>;
 
 /** Someone's cuti, izin, sakit or libur from a day, for a number of days. */
 export function recordLeaveHandler(
@@ -253,7 +248,6 @@ export function recordLeaveHandler(
 }
 
 export const voidLeaveInput = z.object({ id: z.string().min(1) }).strict();
-export type VoidLeaveInput = z.input<typeof voidLeaveInput>;
 
 /** Leave recorded by mistake, taken away. */
 export function voidLeaveHandler(
@@ -272,7 +266,6 @@ export function voidLeaveHandler(
 // ── BPJS ─────────────────────────────────────────────────────────────────────────────────────
 
 export const setBpjsInput = z.object({ on: z.boolean(), rates: zBpjsRates }).strict();
-export type SetBpjsInput = z.input<typeof setBpjsInput>;
 
 /** BPJS on for the whole business with its rates, or off. */
 export function setBpjsHandler(
@@ -291,7 +284,6 @@ export function setBpjsHandler(
 export const setBpjsTermsInput = z
   .object({ userId: zUserId, programmes: zBpjsProgrammes, wage: zBpjsWage })
   .strict();
-export type SetBpjsTermsInput = z.input<typeof setBpjsTermsInput>;
 
 /** The BPJS programmes someone is in here, and the wage reported for them (null: their salary). */
 export function setBpjsTermsHandler(
@@ -313,7 +305,6 @@ export function setBpjsTermsHandler(
 // ── PPh 21 ───────────────────────────────────────────────────────────────────────────────────
 
 export const setTaxInput = z.object({ on: z.boolean() }).strict();
-export type SetTaxInput = z.input<typeof setTaxInput>;
 
 /** PPh 21 on for the whole business, or off. */
 export function setTaxHandler(
@@ -330,7 +321,6 @@ export function setTaxHandler(
 }
 
 export const setTaxTermsInput = z.object({ userId: zUserId, ptkp: zPtkpStatus }).strict();
-export type SetTaxTermsInput = z.input<typeof setTaxTermsInput>;
 
 /** Someone's PTKP status here. */
 export function setTaxTermsHandler(
@@ -357,7 +347,6 @@ export const giveAdvanceInput = z
     installment: zAmount,
   })
   .strict();
-export type GiveAdvanceInput = z.input<typeof giveAdvanceInput>;
 
 export async function giveAdvanceHandler(
   input: z.output<typeof giveAdvanceInput>,
@@ -395,7 +384,6 @@ export const kasbonFromDepositInput = z
     reason: zReason,
   })
   .strict();
-export type KasbonFromDepositInput = z.input<typeof kasbonFromDepositInput>;
 
 /**
  * "Jadikan kasbon": a deposit an owner found missing from the statement becomes a kasbon for
@@ -439,7 +427,6 @@ export const repayAdvanceInput = z
     note: zOptionalText(MAX_PAY_NOTE),
   })
   .strict();
-export type RepayAdvanceInput = z.input<typeof repayAdvanceInput>;
 
 /**
  * Kasbon paid back into Kas: into the drawer or a bank account, no more than this device reads as
@@ -478,7 +465,6 @@ export async function repayAdvanceHandler(
 }
 
 export const writeOffAdvanceInput = z.object({ userId: zUserId, reason: zReason }).strict();
-export type WriteOffAdvanceInput = z.input<typeof writeOffAdvanceInput>;
 
 /** An owner writes off what is left of someone's kasbon (they left and cannot pay it back). */
 export async function writeOffAdvanceHandler(
@@ -510,7 +496,6 @@ export async function writeOffAdvanceHandler(
 }
 
 export const voidInput = z.object({ id: z.string().min(1), reason: zReason }).strict();
-export type VoidInput = z.input<typeof voidInput>;
 
 export function voidAdvanceHandler(
   input: z.output<typeof voidInput>,
@@ -557,7 +542,6 @@ export const payMonthInput = z
     leaving: z.boolean().default(false),
   })
   .strict();
-export type PayMonthInput = z.input<typeof payMonthInput>;
 
 export interface PayoutFigures {
   readonly salary: number;
@@ -685,7 +669,6 @@ export const voidPayoutInput = z
     reason: zReason,
   })
   .strict();
-export type VoidPayoutInput = z.input<typeof voidPayoutInput>;
 
 /** A payout cancelled, and its installment with it, so the kasbon is owed again. */
 export function voidPayoutHandler(
@@ -725,7 +708,6 @@ export const adjustCommissionInput = z
     reason: zReason,
   })
   .strict();
-export type AdjustCommissionInput = z.input<typeof adjustCommissionInput>;
 
 export function adjustCommissionHandler(
   input: z.output<typeof adjustCommissionInput>,

@@ -40,7 +40,6 @@ export const voidPaymentRequestInput = voidPaymentInput
     document: z.object({ kind: z.string().min(1).max(40), id: zUuid }).strict(),
   })
   .strict();
-export type VoidPaymentRequestInput = z.input<typeof voidPaymentRequestInput>;
 type Input = z.output<typeof voidPaymentRequestInput>;
 
 /** The payment, while it still counts and is the document's as asked. */
@@ -67,7 +66,6 @@ export const refundRequestInput = refundInput
     methodLabel: z.string().trim().min(1).max(80),
   })
   .strict();
-export type RefundRequestInput = z.input<typeof refundRequestInput>;
 
 /**
  * Cash out for the owner or a store cost above the drawer's limit, asked before it is taken: the
@@ -89,7 +87,6 @@ export const cashOutRequestInput = z
     recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
   })
   .strict();
-export type CashOutRequestInput = z.input<typeof cashOutRequestInput>;
 
 type Db = Kysely<MoneyDatabase>;
 

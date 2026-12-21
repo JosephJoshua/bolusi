@@ -297,7 +297,6 @@ export const setPaketInput = z
     archived: z.boolean().default(false),
   })
   .strict();
-export type SetPaketInput = z.input<typeof setPaketInput>;
 
 export function setPaketHandler(
   input: z.output<typeof setPaketInput>,

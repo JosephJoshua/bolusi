@@ -93,7 +93,6 @@ export type PublicRepairStatus = z.infer<typeof zPublicRepairStatus>;
 
 /** The customer's answer to a price change on their status page (POST .../prices/:lineId). */
 export const zPublicPriceAnswer = z.object({ answer: z.enum(['agree', 'decline']) }).strict();
-export type PublicPriceAnswer = z.infer<typeof zPublicPriceAnswer>;
 
 /** A status page stays up this long after the warranty (or the pickup, without one) ends. */
 export const STATUS_PAGE_GRACE_MS = 30 * 24 * 60 * 60 * 1000;

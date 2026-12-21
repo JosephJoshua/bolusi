@@ -181,7 +181,6 @@ export const receiveSupplierRefundInput = z
     note: zOptionalText(MAX_PURCHASING_NOTE),
   })
   .strict();
-export type ReceiveSupplierRefundInput = z.input<typeof receiveSupplierRefundInput>;
 
 /** "Terima uang dari supplier": the money's side first, then the refund that requires it. */
 export async function receiveSupplierRefundHandler(

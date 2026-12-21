@@ -6,7 +6,7 @@ import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 import type { QueryState } from '../screen-kit/live.js';
 import { boardFilter, boardSort } from './flows.js';
 import { CHECK_MAX, CHECK_PAGE, checkMatches, checkResult } from './phone-check.js';
-import type { PhoneCheckRow, TicketSummaryRow } from './queries.js';
+import type { TicketSummaryRow } from './queries.js';
 import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.js';
 
 /** Every phone still in the store, by servisan number, up to what one check may name. */
@@ -25,14 +25,6 @@ export async function readPhonesInStore(rt: RepairRuntime): Promise<readonly Tic
     cursor = page.nextCursor;
   } while (cursor !== null && rows.length < CHECK_MAX);
   return rows.slice(0, CHECK_MAX);
-}
-
-/** The store's latest check; null before the first. */
-export function useLastPhoneCheck(reloadKey = 0): QueryState<PhoneCheckRow | null> {
-  return useRepairQuery(
-    async (rt) => (await rt.query('lastPhoneCheck', {})).rows[0] ?? null,
-    `lastPhoneCheck:${String(reloadKey)}`,
-  );
 }
 
 export interface PhoneCheck {

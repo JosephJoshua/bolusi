@@ -7,12 +7,10 @@
     "upToDate": "Perangkat lain di toko sudah dapat melihat perubahan Anda.",
     "syncing": "Anda tetap dapat bekerja seperti biasa.",
     "pending": "{count} perubahan belum disinkronkan",
-    "pendingMedia": "{count} foto & video belum disinkronkan",
     "photosPending": "Perubahan sudah disinkronkan. Foto & video menyusul.",
     "heldForOwner": "Perubahan lainnya sudah disinkronkan.",
     "attentionReassurance": "Periksa daftar di bawah.",
     "offline": "Perubahan disimpan di HP ini dan disinkronkan saat ada internet.",
-    "reconnected": "Terhubung kembali",
     "lastSynced": "Terakhir terhubung {relative}",
     "titleSynced": "Semua sudah disinkronkan",
     "titlePending": "Ada yang belum disinkronkan",
@@ -52,8 +50,7 @@
     "body": "Beberapa perubahan dari HP lain gagal diperiksa dan belum ditampilkan. Beri tahu pemilik toko."
   },
   "action": {
-    "syncNow": "Sinkronkan sekarang",
-    "pullToRefresh": "Tarik untuk memperbarui"
+    "syncNow": "Sinkronkan sekarang"
   },
   "firstSync": {
     "title": "Menyiapkan data toko",

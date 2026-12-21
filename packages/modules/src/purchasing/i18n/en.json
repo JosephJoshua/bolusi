@@ -143,7 +143,6 @@
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
     "costLineAverage": "{qty} pieces, {price} each on average",
-    "costMissing": "Not filled in",
     "costTotal": "Total cost of what arrived",
     "costUnpriced": "{count} items have no buy price yet",
     "returnOver": "Return the extra",
@@ -680,8 +679,7 @@
       "deadline": "Claim deadline",
       "into": "Into Rusak",
       "by": "By",
-      "source": "From",
-      "note": "Note"
+      "source": "From"
     },
     "noDeadline": "No deadline",
     "photo": "Photo of the part",
@@ -718,8 +716,7 @@
     "kasReason": "Shipping for return {number}",
     "paidFrom": "Paid from the drawer",
     "aboveLimit": "Above today’s drawer limit. Record this shipping in Kas.",
-    "mainDrawer": "Main drawer",
-    "resiPhotoOpen": "View receipt photo"
+    "mainDrawer": "Main drawer"
   },
   "attention": {
     "claimSoon": {
@@ -749,7 +746,6 @@
     "leaveOut": "Leave this line out",
     "apply": "Fill {count} items into the order",
     "applyNone": "No items to fill yet",
-    "takeFirst": "Take a photo of the nota first.",
     "kept": "Nota photo: {count} pages",
     "place": "Order and receive items",
     "skipped": "{count} nota lines are not ordered.",

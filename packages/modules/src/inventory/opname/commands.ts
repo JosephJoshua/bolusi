@@ -52,7 +52,6 @@ export const startOpnameInput = z
     note: zOptionalText(MAX_OPNAME_NOTE),
   })
   .strict();
-export type StartOpnameInput = z.input<typeof startOpnameInput>;
 
 export async function startOpnameHandler(
   input: z.output<typeof startOpnameInput>,
@@ -78,7 +77,6 @@ export async function startOpnameHandler(
 // ── print a sheet ──────────────────────────────────────────────────────────────────────────────
 
 export const printOpnameSheetInput = z.object({ opnameId: z.string().min(1) }).strict();
-export type PrintOpnameSheetInput = z.input<typeof printOpnameSheetInput>;
 
 /**
  * Record a paper count sheet. Its counts, typed in later, are judged against stock as of now, and
@@ -125,7 +123,6 @@ export const countOpnameInput = z
       .max(MAX_COUNTS_PER_SAVE),
   })
   .strict();
-export type CountOpnameInput = z.input<typeof countOpnameInput>;
 
 /** Record what was counted. A part counted again replaces its earlier count. */
 export async function countOpnameHandler(
@@ -168,7 +165,6 @@ export async function countOpnameHandler(
 // ── end counting ───────────────────────────────────────────────────────────────────────────────
 
 export const submitOpnameInput = z.object({ opnameId: z.string().min(1) }).strict();
-export type SubmitOpnameInput = z.input<typeof submitOpnameInput>;
 
 /** End the counting: the opname waits for approval. */
 export async function submitOpnameHandler(
@@ -198,7 +194,6 @@ export const askOpnameRecountInput = z
     note: zOptionalText(MAX_OPNAME_NOTE),
   })
   .strict();
-export type AskOpnameRecountInput = z.input<typeof askOpnameRecountInput>;
 
 /** Send parts back to be counted again, by someone other than who counted them. */
 export async function askOpnameRecountHandler(
@@ -236,7 +231,6 @@ export const approveOpnameInput = z
     note: zOptionalText(MAX_OPNAME_NOTE),
   })
   .strict();
-export type ApproveOpnameInput = z.input<typeof approveOpnameInput>;
 
 /** Approve: each part that differs is set to its count, as of when it was counted. */
 export async function approveOpnameHandler(
@@ -289,7 +283,6 @@ function adjustmentOps(ctx: CommandContext, opnameId: string, plan: OpnameApprov
 }
 
 export const applyOpnameInput = z.object({ opnameId: z.string().min(1) }).strict();
-export type ApplyOpnameInput = z.input<typeof applyOpnameInput>;
 
 /**
  * Make the stock changes an approved opname named that never arrived ("belum diterapkan"). The
@@ -315,7 +308,6 @@ export async function applyOpnameHandler(
 export const rejectOpnameInput = z
   .object({ opnameId: z.string().min(1), note: zOptionalText(MAX_OPNAME_NOTE) })
   .strict();
-export type RejectOpnameInput = z.input<typeof rejectOpnameInput>;
 
 /** Cancel the opname: nothing moves, and the store may start another. */
 export async function rejectOpnameHandler(

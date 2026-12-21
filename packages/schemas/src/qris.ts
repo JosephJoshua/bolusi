@@ -24,7 +24,6 @@ export const QRIS_TTL_MS = 10 * 60 * 1000;
 export const zQrisConnectBody = z
   .object({ secretKey: z.string().trim().min(20).max(200) })
   .strict();
-export type QrisConnectBody = z.infer<typeof zQrisConnectBody>;
 
 export const zQrisConnection = z.object({
   accountId: zUuid,
@@ -64,7 +63,6 @@ export type QrisChargeBody = z.infer<typeof zQrisChargeBody>;
  * `cancelledAt` still set) and is money to give back.
  */
 export const QRIS_CHARGE_STATUSES = ['waiting', 'paid', 'expired', 'cancelled'] as const;
-export type QrisChargeStatus = (typeof QRIS_CHARGE_STATUSES)[number];
 
 export const zQrisCharge = z.object({
   id: zUuid,

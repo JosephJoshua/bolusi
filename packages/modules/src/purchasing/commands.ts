@@ -58,7 +58,6 @@ const zSupplierDetails = z
   .strict();
 
 export const addSupplierInput = zSupplierDetails;
-export type AddSupplierInput = z.input<typeof addSupplierInput>;
 
 async function suppliers(ctx: CommandContext): Promise<readonly SupplierRow[]> {
   return (await ctx.query(listSuppliersQuery, { text: '', includeArchived: true })).rows;
@@ -91,7 +90,6 @@ export async function addSupplierHandler(
 export const editSupplierInput = zSupplierDetails
   .extend({ supplierId: z.string().min(1), archived: z.boolean() })
   .strict();
-export type EditSupplierInput = z.input<typeof editSupplierInput>;
 
 export async function editSupplierHandler(
   input: z.output<typeof editSupplierInput>,
@@ -297,7 +295,6 @@ export const draftOrderInput = zOrderDetails
       new Set(input.notaPhotos.map((photo) => photo.mediaId)).size === input.notaPhotos.length,
     { message: 'a page twice', path: ['notaPhotos'] },
   );
-export type DraftOrderInput = z.input<typeof draftOrderInput>;
 
 export async function draftOrderHandler(
   input: z.output<typeof draftOrderInput>,
@@ -336,7 +333,6 @@ function requireDraft(order: OrderDetailRow): void {
 export const editOrderInput = zOrderDetails
   .extend({ orderId: z.string().min(1), place: z.boolean().default(false) })
   .strict();
-export type EditOrderInput = z.input<typeof editOrderInput>;
 
 /** Change a draft, and place it when asked. A draft saved unchanged and placed is just placed. */
 export async function editOrderHandler(
@@ -374,7 +370,6 @@ export async function editOrderHandler(
 export const cancelOrderInput = z
   .object({ orderId: z.string().min(1), reason: zOptionalText(MAX_PURCHASING_NOTE) })
   .strict();
-export type CancelOrderInput = z.input<typeof cancelOrderInput>;
 
 /** Cancel an order (or drop a draft). What already arrived stays in stock; the rest is closed. */
 export async function cancelOrderHandler(
@@ -403,7 +398,6 @@ export async function cancelOrderHandler(
 export const addNotaPhotoInput = z
   .object({ orderId: z.string().min(1), photo: zMediaRef })
   .strict();
-export type AddNotaPhotoInput = z.input<typeof addNotaPhotoInput>;
 
 /**
  * Keep a photo of the supplier's nota on an order being received. Its upload rides the op, like a
@@ -446,7 +440,6 @@ export const receiveOrderInput = z
     notaWords: zNotaWords,
   })
   .strict();
-export type ReceiveOrderInput = z.input<typeof receiveOrderInput>;
 
 /**
  * Record what arrived on a placed order: the receipt, and each part into this store's stock. More
@@ -525,7 +518,6 @@ export const voidReceiptInput = z
     reason: z.string().trim().min(1).max(MAX_PURCHASING_NOTE),
   })
   .strict();
-export type VoidReceiptInput = z.input<typeof voidReceiptInput>;
 
 /**
  * Void a delivery recorded by mistake (owners): it stays on the order, marked, its parts leave this

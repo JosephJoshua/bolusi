@@ -192,19 +192,6 @@ function sameSkills(a: readonly string[] | null, b: readonly string[] | null): b
   return a.length === b.length && a.every((id) => b.includes(id));
 }
 
-/** What one technician takes, in words: "Semua servis" or the ticked types' names. */
-export function skillSummary(
-  row: Pick<SkillRow, 'repairTypes'>,
-  options: readonly { readonly id: string; readonly label: string }[],
-): string {
-  if (row.repairTypes === null) return tn('repair.skills.all');
-  if (row.repairTypes.length === 0) return tn('repair.skills.none');
-  return options
-    .filter((option) => row.repairTypes?.includes(option.id) === true)
-    .map((option) => option.label)
-    .join(', ');
-}
-
 /**
  * "Per teknisi": each technician's work in hand, busiest first, with how much is late and how long
  * the oldest has waited, so an owner sees who is behind. Late counts as the board does.
