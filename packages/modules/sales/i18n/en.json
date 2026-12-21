@@ -83,7 +83,8 @@
     "onlyByServer": "Only the server can record this.",
     "orderLinkOff": "This customer’s order link is turned off.",
     "wrongLinkCode": "This link code is not for this customer in this store.",
-    "quoteNotAgreeable": "This quotation is no longer waiting for the customer."
+    "quoteNotAgreeable": "This quotation is no longer waiting for the customer.",
+    "quoteClosed": "This quotation was already sold or is past its last day."
   },
   "category": {
     "umum": "Umum"

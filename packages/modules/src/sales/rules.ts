@@ -25,7 +25,14 @@ import type { Kysely } from 'kysely';
 import type { SignedOperation } from '@bolusi/schemas';
 import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
 
-import { saleStage, saleStepRefusal, type SaleStep } from './machine.js';
+import {
+  quoteStatus,
+  quoteStepRefusal,
+  saleStage,
+  saleStepRefusal,
+  type QuoteStatus,
+  type SaleStep,
+} from './machine.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { documentBalance, documentTotal, isDrawerAccount } from '../money/rules.js';
@@ -148,6 +155,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'orderLinkOff',
   'wrongLinkCode',
   'quoteNotAgreeable',
+  'quoteClosed',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -962,26 +970,45 @@ export const quoteAgreedRule: Rule = async (op, ctx) => {
       details: { entityType: SALES_QUOTE_ENTITY, entityId: op.entityId },
     });
   }
-  const sold = await ctx.db
-    .selectFrom('salesSales')
-    .select('id')
-    .where('tenantId', '=', op.tenantId)
-    .where('quoteId', '=', op.entityId)
-    .where('cancelledAt', 'is', null)
-    .executeTakeFirst();
-  if (
-    quote.origin !== 'store' ||
-    quote.agreedAt !== null ||
-    quote.cancelledAt !== null ||
-    Number(quote.validUntil) < op.timestamp ||
-    sold !== undefined
-  ) {
-    throw refuse('quoteNotAgreeable', {
+  const refusal = quoteStepRefusal('agree', {
+    status: await quoteStatusAt(ctx.db, op, quote),
+    origin: quote.origin === 'link' ? 'link' : 'store',
+  });
+  if (refusal !== null) {
+    throw refuse(refusal, {
       code: 'INVALID_TRANSITION',
       details: { field: 'entityId', issue: 'not waiting for the buyer' },
     });
   }
 };
+
+/** A quote's status as the server knows it when `op` was made (`quoteStatus`). */
+async function quoteStatusAt(
+  db: Db,
+  op: SignedOperation,
+  quote: {
+    readonly validUntil: number | string;
+    readonly agreedAt: number | string | null;
+    readonly cancelledAt: number | string | null;
+  },
+): Promise<QuoteStatus> {
+  const sold = await db
+    .selectFrom('salesSales')
+    .select('saleNumber')
+    .where('tenantId', '=', op.tenantId)
+    .where('quoteId', '=', op.entityId)
+    .where('cancelledAt', 'is', null)
+    .executeTakeFirst();
+  return quoteStatus(
+    {
+      validUntil: Number(quote.validUntil),
+      agreedAt: quote.agreedAt === null ? null : Number(quote.agreedAt),
+      cancelledAt: quote.cancelledAt === null ? null : Number(quote.cancelledAt),
+      saleNumber: sold?.saleNumber ?? null,
+    },
+    op.timestamp,
+  );
+}
 
 /**
  * "Link pesanan": for a customer of this store with a phone, the store can reach them about the
@@ -1006,11 +1033,11 @@ export const orderLinkSetRule: Rule = async (op, ctx) => {
   }
 };
 
-/** "Batalkan penawaran": a quote of this store, not withdrawn yet. */
+/** "Batalkan penawaran": a quote of this store still waiting for the buyer or agreed to. */
 export const quoteCancelledRule: Rule = async (op, { db }) => {
   const quote = await db
     .selectFrom('salesQuotes')
-    .select('cancelledAt')
+    .select(['origin', 'validUntil', 'agreedAt', 'cancelledAt'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -1021,10 +1048,14 @@ export const quoteCancelledRule: Rule = async (op, { db }) => {
       details: { entityType: SALES_QUOTE_ENTITY, entityId: op.entityId },
     });
   }
-  if (quote.cancelledAt !== null) {
-    throw refuse('quoteCancelled', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'entityId', issue: 'already withdrawn' },
+  const refusal = quoteStepRefusal('cancel', {
+    status: await quoteStatusAt(db, op, quote),
+    origin: quote.origin === 'link' ? 'link' : 'store',
+  });
+  if (refusal !== null) {
+    throw refuse(refusal, {
+      code: refusal === 'quoteCancelled' ? 'VALIDATION_FAILED' : 'INVALID_TRANSITION',
+      details: { field: 'entityId', issue: 'no longer open' },
     });
   }
 };
