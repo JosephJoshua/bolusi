@@ -9,8 +9,8 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
-import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
+import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule } from '../src/index.js';
 import { foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
@@ -27,8 +27,8 @@ import {
   showsReceived,
   voidableReceipts,
 } from '../src/purchasing/order-form.js';
-import purchasingEn from '../purchasing/i18n/en.json' with { type: 'json' };
-import purchasingId from '../purchasing/i18n/id.json' with { type: 'json' };
+import purchasingEn from '../src/purchasing/i18n/en.json' with { type: 'json' };
+import purchasingId from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { movementTitle } from '../src/inventory/labels.js';
 import type { ItemCostRow, MovementRow } from '../src/inventory/queries.js';
 import type { OrderDetailRow } from '../src/purchasing/queries.js';

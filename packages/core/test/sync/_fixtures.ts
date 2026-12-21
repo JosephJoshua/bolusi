@@ -13,12 +13,7 @@
 // verified anything (T-14b: every deny needs a positive control, and the control has to be real).
 import { CamelCasePlugin, Kysely, sql } from 'kysely';
 
-import {
-  createClientDialect,
-  runClientMigrations,
-  type ClientDatabase,
-  type DbDriver,
-} from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
 import type { DeviceInfo, PullResponse, PushResponse, SignedOperation } from '@bolusi/schemas';
 import { mulberry32, noblePort, type Prng } from '@bolusi/test-support';
 
@@ -34,7 +29,7 @@ import {
   type SyncSurfacing,
 } from '../../src/index.js';
 import type { PullRequest, PushRequest } from '@bolusi/schemas';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 import { notesModule } from '../projection/notes-fixture.js';
 
 /** Deterministic ms-epoch clock (testing-guide §3.3). The ONLY time source the loop sees. */
@@ -281,8 +276,7 @@ export interface SyncHarness {
  * the engine's transaction model requires ("they run inside the caller's").
  */
 export async function openSyncHarness(): Promise<SyncHarness> {
-  const driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  const driver = await openMigratedDriver();
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

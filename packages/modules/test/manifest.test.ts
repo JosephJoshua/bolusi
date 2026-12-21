@@ -15,11 +15,11 @@ import {
   registerModules,
   type AnyModuleDefinition,
 } from '@bolusi/core';
-import { createClientDialect, runClientMigrations, type DbDriver } from '@bolusi/db-client';
+import { createClientDialect, type DbDriver } from '@bolusi/db-client';
 
 import { ALL_MODULES } from '../src/index.js';
 import { notesModule, notesTable } from '../src/notes/index.js';
-import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
+import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
 /** 10-db `notes` columns in DDL order (Postgres §8 / SQLite §9.6) — the oracle's digest order. */
 const DDL_ORDER = [
@@ -50,8 +50,7 @@ afterEach(async () => {
 });
 
 async function openClientDb(): Promise<Kysely<never>> {
-  driver = openMemoryDriver();
-  await runClientMigrations(driver, { now: () => 1 });
+  driver = await openMigratedDriver();
   db = new Kysely<never>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],

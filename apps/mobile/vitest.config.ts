@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from 'vitest/config';
 
+import { loadCompiled } from '../../vitest.shared.js';
+
 // `fileURLToPath(import.meta.url)` (a STRING) rather than `fileURLToPath(new URL(…))`: this package
 // compiles under Expo's tsconfig base, whose `lib: ["DOM", …]` makes the global `URL` the DOM one,
 // which is not node's `URL`. Passing the string keeps the config typechecked instead of needing a
@@ -30,6 +32,7 @@ export default defineConfig({
   test: {
     name: 'mobile',
     environment: 'node',
+    server: loadCompiled,
     // Boots the REAL i18n instance (see the file) — @bolusi/i18n throws rather than lazily
     // initialising, and screens resolve labels through it.
     setupFiles: ['./test/setup.ts'],

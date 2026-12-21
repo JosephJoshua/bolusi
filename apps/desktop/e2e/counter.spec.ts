@@ -750,7 +750,13 @@ test('closing the window with a dialog open asks first; "Tutup" closes it', asyn
 
   await closeWindow();
   const closed = page.waitForEvent('close');
-  await page.getByTestId('desktop.closeGuard.confirm').click();
+  // The window may be gone before Playwright hears its click was done; `closed` is the check.
+  await page
+    .getByTestId('desktop.closeGuard.confirm')
+    .click()
+    .catch((error: unknown) => {
+      if (!page.isClosed()) throw error;
+    });
   await closed;
 });
 
