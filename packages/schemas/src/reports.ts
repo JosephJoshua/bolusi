@@ -71,6 +71,10 @@ export const REPORT_COLUMNS = [
   'omzet',
   'taxable',
   'pph',
+  'customer',
+  'hour',
+  /** Sales made, a cancelled one left out. */
+  'sales',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -82,6 +86,9 @@ export const REPORT_TABLES = [
   'suppliers',
   'items',
   'categories',
+  'customers',
+  'cashiers',
+  'hours',
   'technicians',
   'repairTypes',
   'staff',
@@ -112,6 +119,9 @@ export const REPORT_TERMS = [
   'age.upTo90',
   'age.over90',
   'others',
+  'otherCustomers',
+  /** Sales with no customer named. */
+  'noCustomer',
   'noTechnician',
   'noCategory',
   'record.payment',
@@ -254,6 +264,9 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   methods: ['amount'],
   items: ['sold', 'income'],
   categories: ['sold', 'income'],
+  customers: ['income'],
+  cashiers: ['income'],
+  hours: ['income'],
   technicians: ['returned', 'income', 'cancelled'],
   repairTypes: ['returned'],
   staff: ['cashDifference', 'discounts', 'voided', 'cancelled', 'damaged', 'countedShort'],
@@ -268,12 +281,21 @@ export function drillable(table: ReportTableId, column: ReportColumnId): boolean
   return REPORT_DRILLS[table]?.includes(column) === true;
 }
 
+/** The tables counted from the same sale lines (Laporan › Penjualan). */
+const SALES_TABLES: ReadonlySet<ReportTableId> = new Set([
+  'items',
+  'categories',
+  'customers',
+  'cashiers',
+  'hours',
+]);
+
 /**
  * The list a figure opens: figures counted from the same records (a part's pieces sold and money
  * taken) open the same list.
  */
 export function drillList(table: ReportTableId, column: ReportColumnId): string {
-  if (table === 'items' || table === 'categories') return 'sales';
+  if (SALES_TABLES.has(table)) return 'sales';
   return column === 'records' ? 'unpaid' : column;
 }
 

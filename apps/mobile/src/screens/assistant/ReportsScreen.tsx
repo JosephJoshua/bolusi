@@ -622,18 +622,21 @@ function ReportTable({
       {table.rows.length === 0 ? (
         <Text style={styles.compared}>{t('auth.reports.emptyTable')}</Text>
       ) : table.columns.length <= 2 ? (
-        <Rows>
-          {rows.map((row) => (
-            <ShortRow
-              key={row.key || 'total'}
-              table={table}
-              row={row}
-              total={row === table.total}
-              onOpen={onOpen}
-              testID={`${testID}-${row.key || 'total'}`}
-            />
-          ))}
-        </Rows>
+        <>
+          <Rows>
+            {rows.map((row) => (
+              <ShortRow
+                key={row.key || 'total'}
+                table={table}
+                row={row}
+                total={row === table.total}
+                onOpen={onOpen}
+                testID={`${testID}-${row.key || 'total'}`}
+              />
+            ))}
+          </Rows>
+          {table.note === null ? null : <Text style={styles.compared}>{table.note}</Text>}
+        </>
       ) : (
         <View style={styles.blocks}>
           {/* Figures that stand apart (Kontrol staf) keep their total in full, each with its name. */}
@@ -734,21 +737,19 @@ function ShortRow({
   const lead = table.lead;
   const first = row.cells[lead];
   // "Bagian 52,8%" stays on one line, never its word on one and its figure on the next.
-  // A total of shares is all of it: not repeated. A one-line total lists its other figures too.
-  const others =
-    total && !oneLine
-      ? ''
-      : table.columns
-          .map((column, index) => ({ column, cell: row.cells[index]!, index }))
-          .filter(
-            ({ cell, index }) =>
-              index !== lead &&
-              (table.apart
-                ? cell.value !== 0 && cell.value !== null
-                : cell.value !== 0 || cell.change !== null),
-          )
-          .map(({ column, cell }) => `${column.header}\u00a0${cell.text}`)
-          .join('\u00a0· ');
+  // A total of shares is all of it: not repeated.
+  const others = table.columns
+    .map((column, index) => ({ column, cell: row.cells[index]!, index }))
+    .filter(
+      ({ column, cell, index }) =>
+        index !== lead &&
+        !(total && column.id === 'share') &&
+        (table.apart
+          ? cell.value !== 0 && cell.value !== null
+          : cell.value !== 0 || cell.change !== null),
+    )
+    .map(({ column, cell }) => `${column.header}\u00a0${cell.text}`)
+    .join('\u00a0· ');
   const detail =
     oneLine && first?.change != null
       ? [first.change, others].filter((part) => part !== '').join('\u00a0· ')
