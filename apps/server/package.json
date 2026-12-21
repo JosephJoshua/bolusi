@@ -51,6 +51,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@bolusi/device": "workspace:*",
     "@bolusi/eslint-config": "workspace:*",
     "@bolusi/test-support": "workspace:*",
     "@bolusi/tsconfig": "workspace:*",
