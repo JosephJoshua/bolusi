@@ -593,7 +593,7 @@ function writer(reply: string) {
       // Charged to the servisan's store, never to a person.
       expect(caller.userId).toBeNull();
       return Promise.resolve({
-        value: request.parse(reply),
+        value: request.parse(reply, []),
         model: 'gemini-3.5-flash-lite',
         costMilliRp: 1_000,
       });
