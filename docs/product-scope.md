@@ -997,7 +997,10 @@ with BPJS and PPh 21 comes later and builds on these records.
   kept on a store device, so it needs internet.
 - **Server-enforced:** commission paid is never more than the server's own
   figure, salary never more than the set salary (less only with a note), one
-  payout per person per month, and the ledger posts each step.
+  payout per person per month, and the ledger posts each step. Pay or kasbon handed
+  over on a device that had not heard of a change elsewhere (the month paid there too,
+  a new salary, BPJS or PPh 21 setting, kasbon given that passes the limit) is kept
+  and shown to an owner in Perlu dicek, not refused (2026-12-21).
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).

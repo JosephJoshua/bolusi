@@ -373,6 +373,8 @@ async function judgeBatch(
     };
     /** The ops this batch accepted, in acceptance order — conflict detection's input (01 §8.2). */
     const accepted: SignedOperation[] = [];
+    // By op id: the refusal it stands despite, for its flag (core `refuseUnlessUnheard`).
+    const stands = new Map<string, string>();
     /** Significant conflicts, for the POST-COMMIT hook (03 §7). Collected, never fired, in here. */
     const surfaced: SurfacedConflict[] = [];
     /** Devices with an anomaly this batch, for the POST-COMMIT `device` alert (api/04-push §3). */
@@ -629,7 +631,7 @@ async function judgeBatch(
         deps.now(),
         () => (usedDecision = true),
       );
-      if (rules !== null) {
+      if (rules.refused !== null) {
         // Behind its author's work kept for the owner, it may build on that work: it waits too.
         if (held === null && (await waitsBehindHeld(db, op, device, heldGroups))) {
           await refuse(op, 'RULE_VIOLATED', HELD_FOR_OWNER_REASON);
@@ -641,7 +643,7 @@ async function judgeBatch(
           reject(op, 'CHAIN_GAP', RESTORED_WAIT_REASON);
           return;
         }
-        await refuse(op, 'RULE_VIOLATED', rules.reason);
+        await refuse(op, 'RULE_VIOLATED', rules.refused);
         return;
       }
 
@@ -735,6 +737,7 @@ async function judgeBatch(
 
       head = { seq: op.seq, hash: op.hash };
       accepted.push(op);
+      if (rules.stands !== null) stands.set(op.id, rules.stands);
       results.push({ id: op.id, status: 'accepted', serverSeq });
     };
 
@@ -879,7 +882,7 @@ async function judgeBatch(
       await storeTenantCounter(db, identity.tenantId, nextServerSeq);
     }
     if (deps.detectConflicts !== undefined && accepted.length > 0) {
-      const detection = await deps.detectConflicts(db, identity.tenantId, accepted);
+      const detection = await deps.detectConflicts(db, identity.tenantId, accepted, stands);
       for (const op of detection.ops) {
         // The detection op folds through the SAME apply step as any accepted op — 10-db §3's
         // "INSERT operations → apply the conflicts projection". `appendSystemOp` already INSERTed

@@ -1383,6 +1383,19 @@
       "note": "Kelebihannya dipotong dari gaji berikutnya.",
       "someone": "Karyawan"
     },
+    "payOffline": {
+      "title": "Gaji dan kasbon perlu dicek",
+      "someone": "Karyawan",
+      "over": "Lebih {amount}",
+      "under": "Kurang {amount}",
+      "pay": "Gaji {month} · dibayar {amount}",
+      "kasbon": "Kasbon",
+      "monthPaid": "Dibayar dua kali. Minta kembali uangnya, lalu batalkan salah satunya di Gaji.",
+      "salaryChanged": "Gaji sudah diubah menjadi {set}. Batalkan di Gaji, lalu bayar ulang.",
+      "bpjsChanged": "Pengaturan BPJS sudah diubah. Periksa potongannya di Gaji.",
+      "taxChanged": "Pengaturan PPh 21 sudah diubah. Periksa potongannya di Gaji.",
+      "overLimit": "Total kasbon {amount}, melebihi batas Manajer. Periksa di Gaji."
+    },
     "transferLost": {
       "title": "Hilang dalam Kiriman",
       "value": "{count} hilang",

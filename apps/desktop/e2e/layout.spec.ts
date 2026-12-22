@@ -889,6 +889,15 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('Yosua Wonda');
     await check(`perlu-dicek-commission-overpaid-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // Pay and kasbon recorded offline over what another device changed: whose, how much and why.
+    await page.getByRole('tab', { name: /Gaji dan kasbon perlu dicek/ }).click();
+    await page.getByTestId('repair.desk.attention.payOfflines').waitFor();
+    await check(`perlu-dicek-pay-offline-${size}`);
+    await page.locator('[data-testid^="repair.desk.attention.payOfflines.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('bayar ulang');
+    await check(`perlu-dicek-pay-offline-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
     // A month of a monthly cost waits: "Catat" opens Kas's store-cost form filled in.
     await page.getByRole('tab', { name: /Biaya rutin belum dicatat/ }).click();
     await page.getByTestId('repair.desk.attention.recurringCosts').waitFor();

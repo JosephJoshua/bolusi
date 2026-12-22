@@ -60,7 +60,7 @@ export async function bpjsTermsAt(
 }
 
 /** The salary set for someone at a store as of `at` (0 while none is set). */
-async function salaryAt(
+export async function salaryAt(
   db: Db,
   scope: { readonly tenantId: string; readonly storeId: string },
   userId: string,

@@ -23,7 +23,31 @@ import { isDecisionPermission } from './decision.js';
 import type { AuthorLookup } from './permission.js';
 import { actingStoreOf, storeKindIn } from './scope.js';
 
-export type RuleOutcome = null | { readonly reason: string };
+/** `stands`: accepted, though this refusal would hold had its device heard of everything. */
+export type RuleOutcome =
+  { readonly refused: string } | { readonly refused: null; readonly stands: string | null };
+
+/**
+ * Of `entityIds`, those another device changed that `op`'s device had not heard of: changed by an op
+ * that arrived after the device last knew the server's records, or after the op was made if sooner.
+ */
+async function changedUnheard(
+  db: TenantDb,
+  op: SignedOperation,
+  knewUntil: number | null,
+  entityIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (knewUntil === null || entityIds.length === 0) return new Set();
+  const rows = await db
+    .selectFrom('operations')
+    .select('entityId')
+    .distinct()
+    .where('entityId', 'in', [...entityIds])
+    .where('deviceId', '!=', op.deviceId)
+    .where('receivedAt', '>', String(Math.min(knewUntil, op.timestamp)))
+    .execute();
+  return new Set(rows.map((row) => row.entityId));
+}
 
 /**
  * Up to when the pushing device knew what the server held: the arrival of the first op of its store
@@ -77,13 +101,20 @@ export async function checkRules(
   };
   // The store the op is judged in: the device's, or the one a store visit writes into.
   const storeId = actingStoreOf(op, device);
+  const knewUntil = device.knewUntil ?? null;
+  let stands: string | null = null;
   try {
     await registry.checkRule(op, {
       db,
       // The server's clock, for a rule that must not take the author's clock on trust.
       receivedAt,
       // Up to when the device knew what the server held: what it may have known offline.
-      deviceSyncedAt: device.knewUntil ?? null,
+      deviceSyncedAt: knewUntil,
+      unheard: (entityIds) => changedUnheard(db, op, knewUntil, entityIds),
+      // One op carries one flag: its rule asks the gravest first.
+      stands: (refusal) => {
+        stands ??= refusal;
+      },
       // Someone the op names (an assigned technician) must work at this store and hold the
       // permission there, by the server's directory: the same test the author passed.
       holdsPermission: async (userId, permissionId, options) => {
@@ -136,9 +167,9 @@ export async function checkRules(
         );
       },
     });
-    return null;
+    return { refused: null, stands };
   } catch (error) {
-    if (error instanceof DomainError) return { reason: refusalKeyOf(error) ?? error.message };
+    if (error instanceof DomainError) return { refused: refusalKeyOf(error) ?? error.message };
     throw error;
   }
 }
