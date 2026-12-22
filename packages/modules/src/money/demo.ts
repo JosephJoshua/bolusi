@@ -34,6 +34,7 @@ import {
   demoVoidLock,
   judgeMoney,
   judgePayment,
+  judgePaymentFix,
   judgePayoutAccount,
   judgeReduction,
   type DemoBook,
@@ -127,6 +128,19 @@ export interface DemoMoneyLedger {
     readonly tendered?: number | null | undefined;
     /** Paid from this customer's deposit ("Titipan"). */
     readonly depositOf?: string | undefined;
+    /** The payment this one is recorded in place of, which is cancelled after it. */
+    readonly replaces?: string | undefined;
+  }): void;
+  /**
+   * Payments cancelled in one change with the one recorded in place of one of them (`pay`): all of
+   * it, or none when the rules refuse any part.
+   */
+  voidPayments(change: {
+    readonly documentId: string;
+    readonly ids: readonly string[];
+    readonly reason: string;
+    readonly paying?: { readonly replaces: string; readonly amount: number } | undefined;
+    readonly pay: () => void;
   }): void;
   /** What a customer has left with the store as a deposit, as `customerTerms` reads it. */
   depositLeft(customerId: string): number;
@@ -648,6 +662,19 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     return created.id;
   };
 
+  const markVoided = (id: string, reason: string): void => {
+    const at = entries.findIndex((e) => e.id === id);
+    if (at === -1) return;
+    entries[at] = {
+      ...entries[at]!,
+      voidedBy: options.actor(),
+      voidedAt: now + ids,
+      voidReason: reason,
+    };
+    ids += 1;
+    notify();
+  };
+
   // Monthly costs: rent waits this month, the internet bill from last month is late, water stopped.
   const recurring: RecurringCost[] = [
     {
@@ -836,7 +863,16 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       missingDeposit(depositId);
       add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
     },
-    recordPayment: ({ id, document: doc, account, amount, at, provider, tendered, depositOf }) => {
+    voidPayments: ({ documentId, ids: voiding, reason, paying, pay }) => {
+      judgePaymentFix(ledgerBook, documentId, {
+        voiding: entries.filter((e) => voiding.includes(e.id)),
+        ...(paying === undefined ? {} : { paying }),
+      });
+      pay();
+      for (const id of voiding) markVoided(id, reason);
+    },
+    recordPayment: (payment) => {
+      const { id, document: doc, account, amount, at, provider, tendered, depositOf } = payment;
       const spender =
         depositOf ??
         (account === SYSTEM_ACCOUNT.customerDeposits ? options.customerOf?.(doc.id) : null);
@@ -847,6 +883,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         account,
         amount,
         tendered: tendered ?? null,
+        relatedEntryId: payment.replaces ?? null,
         provider: provider ?? null,
         documentKind: doc.kind,
         documentId: doc.id,
@@ -1388,17 +1425,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'voidPayment':
         case 'voidCashMove': {
-          const at = entries.findIndex((e) => e.id === input['entryId']);
-          if (at !== -1) {
-            entries[at] = {
-              ...entries[at]!,
-              voidedBy: options.actor(),
-              voidedAt: now + ids,
-              voidReason: String(input['reason']),
-            };
-            ids += 1;
-            notify();
-          }
+          markVoided(String(input['entryId']), String(input['reason']));
           return Promise.resolve(null);
         }
         default:

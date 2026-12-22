@@ -10,7 +10,8 @@ import { defineRefusals, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { RequestedPayload } from './applier.js';
-import type { ApprovalKind, ApprovalKinds } from './kinds.js';
+import { requestStands } from './deciders.js';
+import type { ApprovalKind, ApprovalKinds, ApprovalScope } from './kinds.js';
 import type { ApprovalsDatabase } from './schema.js';
 
 type Rule = OpRule<ApprovalsDatabase>;
@@ -65,25 +66,21 @@ function inputOf(kind: ApprovalKind, input: unknown): never {
   return parsed.data;
 }
 
-/** Whether the request's target still stands as it was asked: same basis, same amount. */
-async function requireUnchanged(
+function scopeOf(op: SignedOperation): ApprovalScope {
+  return { tenantId: op.tenantId, storeId: storeOf(op) };
+}
+
+/** A request is sent against its target as it stands now: this very basis and amount. */
+async function requireAsRead(
   db: Db,
   op: SignedOperation,
   kind: ApprovalKind,
   input: never,
   asked: { readonly basis: string; readonly amount: number },
 ): Promise<void> {
-  const basis = await kind.basis(
-    asNever(db),
-    { tenantId: op.tenantId, storeId: storeOf(op) },
-    input,
-  );
+  const basis = await kind.basis(asNever(db), scopeOf(op), input);
   if (basis === null) throw refuse('targetNotFound', { code: 'ENTITY_NOT_FOUND' });
-  const amount = await kind.amount(
-    asNever(db),
-    { tenantId: op.tenantId, storeId: storeOf(op) },
-    input,
-  );
+  const amount = await kind.amount(asNever(db), scopeOf(op), input);
   if (basis !== asked.basis || amount !== asked.amount) throw refuse('changed');
 }
 
@@ -145,12 +142,9 @@ async function loadWaiting(
   return request;
 }
 
-/** Whether what a request was asked against still stands: same basis, same amount. */
-async function stillStands(db: Db, op: SignedOperation, request: WaitingRequest) {
-  const scope = { tenantId: op.tenantId, storeId: storeOf(op) };
-  const basis = await request.kind.basis(asNever(db), scope, request.input);
-  const amount = await request.kind.amount(asNever(db), scope, request.input);
-  return basis !== null && basis === request.basis && amount === request.amount;
+/** Whether what a request was asked against still stands, as its row reads it (`requestStands`). */
+function stillStands(db: Db, op: SignedOperation, request: WaitingRequest): Promise<boolean> {
+  return requestStands(asNever(db), scopeOf(op), request.kind, request.input, request);
 }
 
 /** The approver or rejecter: not the asker, and holding the decision. */
@@ -199,8 +193,8 @@ export function createApprovalRules(kinds: ApprovalKinds) {
         details: { permissionId: kind.askPermission },
       });
     }
-    await requireUnchanged(ctx.db, op, kind, input, payload);
-    const scope = { tenantId: op.tenantId, storeId: storeOf(op) };
+    await requireAsRead(ctx.db, op, kind, input, payload);
+    const scope = scopeOf(op);
     if (
       kind.open !== undefined &&
       !(await kind.open(asNever(ctx.db), scope, input, op.timestamp))
@@ -224,17 +218,13 @@ export function createApprovalRules(kinds: ApprovalKinds) {
   const approvedRule: Rule = async (op, ctx) => {
     const request = await loadWaiting(ctx.db, kinds, op);
     await requireDecider(op, ctx, request);
-    await requireUnchanged(ctx.db, op, request.kind, request.input, request);
+    if (!(await stillStands(ctx.db, op, request))) throw refuse('changed');
     // The decision's own rules hold the approver to their limit; the approval is held to it too,
     // so a request never reads approved while its decision was refused.
     const counted =
       request.kind.counted === undefined
         ? request.amount
-        : await request.kind.counted(
-            asNever(ctx.db),
-            { tenantId: op.tenantId, storeId: storeOf(op) },
-            request.input,
-          );
+        : await request.kind.counted(asNever(ctx.db), scopeOf(op), request.input);
     const limited = request.kind.limitPermission ?? request.kind.permission;
     if (!(await ctx.withinLimit(op.userId, limited, counted))) {
       throw refuse('overLimit', { code: 'PERMISSION_DENIED', details: { permissionId: limited } });

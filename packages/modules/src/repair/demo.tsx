@@ -101,6 +101,7 @@ import {
   type MessageFailure,
   type RepairOutcome,
 } from './constants.js';
+import { replacedPayment } from './commands.js';
 import { normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
@@ -2379,7 +2380,7 @@ export function demoRepairRuntime(
       });
     },
     // More keeps what was taken and takes the rest; less records the right amount in its place.
-    correctDownPayment: async (input) => {
+    correctDownPayment: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('correctDownPayment', t);
       const amount = Number(input['amount']);
@@ -2395,11 +2396,19 @@ export function demoRepairRuntime(
         throw MONEY_REFUSALS.refuse('aboveOwed', { code: 'VALIDATION_FAILED' });
       }
       if (amount < recorded) {
-        for (const { id } of live) {
-          await ledger.run('voidPayment', { entryId: id, reason: String(input['reason']) });
-        }
+        const replaces = amount > 0 ? replacedPayment(live, account)?.id : undefined;
+        ledger.voidPayments({
+          documentId: t.id,
+          ids: live.map((entry) => entry.id),
+          reason: String(input['reason']),
+          ...(replaces === undefined ? {} : { paying: { replaces, amount } }),
+          pay: () => {
+            if (amount > 0) takePayment(t, account, amount, replaces);
+          },
+        });
+      } else {
+        takePayment(t, account, taken);
       }
-      if (taken > 0) takePayment(t, account, taken);
       return update(t.id, 'repair.down_payment_corrected', {
         downPayment: amount > 0 ? amount : null,
       });
@@ -2675,7 +2684,12 @@ export function demoRepairRuntime(
     throw REPAIR_REFUSALS.refuse('notTechnician', { code: 'VALIDATION_FAILED' });
   }
 
-  function takePayment(t: TicketDetailRow, account: string, amount: number): void {
+  function takePayment(
+    t: TicketDetailRow,
+    account: string,
+    amount: number,
+    replaces?: string,
+  ): void {
     paymentsTaken += 1;
     ledger.recordPayment({
       id: `m-${t.id}-dp-${String(paymentsTaken)}`,
@@ -2683,6 +2697,7 @@ export function demoRepairRuntime(
       account,
       amount,
       at: HARNESS_NOW,
+      replaces,
     });
   }
 
@@ -2991,7 +3006,7 @@ export function demoRepairRuntime(
   /** A servisan's money as the ledger has it now: Kas and refunds change it after pickup. */
   function syncTicketMoney(documentId: string): void {
     const recorded = ledger.documentMoney(documentId);
-    if (recorded === null || recorded.charged === 0) return;
+    if (recorded === null) return;
     tickets = tickets.map((t) =>
       t.id === documentId
         ? {
@@ -3660,7 +3675,7 @@ export function demoRepairRuntime(
     [approvalsModule, runtime.approvals],
   ] as const;
   type Ask = (name: string, input: unknown) => Promise<unknown>;
-  // Kept before the ports are judged: a command reads what its person may not list themselves.
+  // Kept before the ports are judged: a command's reads are judged by the permission they need.
   const asks = modules.map(([module, port]) => ({
     id: module.id as string,
     queries: module.queries as Readonly<Record<string, { readonly permission: string }>>,
@@ -3675,6 +3690,9 @@ export function demoRepairRuntime(
     }),
     holds: demoMay,
     read: (query, input) => {
+      if (!demoMay(actor.userId, query.permission)) {
+        return Promise.reject(new DomainError('PERMISSION_DENIED', { target: query.name }));
+      }
       // The module that declares it; one only commands ask goes by whose permission it needs.
       const owner =
         asks.find(({ queries }) => queries[query.name]?.permission === query.permission) ??

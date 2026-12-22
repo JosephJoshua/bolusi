@@ -810,6 +810,30 @@ describe('Bayar nanti asked for by the counter', () => {
     await h.run('returnDevice', unpaidHandover(h, ticketId, 50_000), h.cashierId);
   });
 
+  test.each(['approved', 'taken back'])(
+    'money paid in since leaves the ask standing: %s',
+    async (then) => {
+      h = await openRepairHarness(9535);
+      const ticketId = await repaired(h);
+      const store = h;
+      const pay = () =>
+        store.run('recordDownPayment', { ticketId, amount: 100_000 }, store.cashierId);
+      const requestId = await ask(h, 'repair.payLater', { ticketId }, h.cashierId);
+      if (then === 'approved') {
+        await pay();
+        expect((await request(h, requestId, h.storeOwnerId)).status).toBe('waiting');
+        await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+        expect((await request(h, requestId, h.cashierId)).openPermit).toBe(true);
+      } else {
+        await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+        await pay();
+        expect((await request(h, requestId, h.cashierId)).openPermit).toBe(true);
+        await h.approvals('withdrawRequest', { requestId }, h.cashierId);
+        expect((await request(h, requestId, h.cashierId)).status).toBe('withdrawn');
+      }
+    },
+  );
+
   test('a permit is for the customer it was approved for', async () => {
     h = await openRepairHarness(9534);
     const ticketId = await repaired(h);

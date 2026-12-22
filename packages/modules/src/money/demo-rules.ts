@@ -480,17 +480,39 @@ export function demoVoidCounted(book: DemoBook, entry: DemoEntry): number {
   return demoTakenOff(book, { kind, id: documentId }, { voiding });
 }
 
+/** Refuses payments cancelled together, with what is recorded in place of one, as one change. */
+export function judgePaymentFix(
+  book: DemoBook,
+  documentId: string,
+  fix: {
+    readonly voiding: readonly DemoEntry[];
+    readonly paying?: { readonly replaces: string; readonly amount: number };
+  },
+): void {
+  for (const entry of fix.voiding) requireVoidable(book, entry);
+  requireWithinLimit(
+    book,
+    MONEY_PERMISSION.voidPayment,
+    demoTakenOffByVoids(book, documentId, fix),
+  );
+}
+
 function voidEntry(book: DemoBook, input: Input, kind: string, missing: Refusal): void {
   const entry = book.entries.find((e) => e.id === input['entryId'] && e.kind === kind);
   if (entry === undefined) throw refuse(missing);
-  if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
-  const lock = demoVoidLock(book, entry);
-  if (lock !== null) throw MONEY_REFUSALS.refuse(lock);
-  const touched = kind === 'cash_moved' ? cashMoveDrawers(entry) : [entry.account ?? CASH_ACCOUNT];
-  for (const drawer of touched) requireUse(book, drawer);
+  requireVoidable(book, entry);
   if (kind === 'payment_received') {
     requireWithinLimit(book, MONEY_PERMISSION.voidPayment, demoVoidCounted(book, entry));
   }
+}
+
+function requireVoidable(book: DemoBook, entry: DemoEntry): void {
+  if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+  const lock = demoVoidLock(book, entry);
+  if (lock !== null) throw MONEY_REFUSALS.refuse(lock);
+  const touched =
+    entry.kind === 'cash_moved' ? cashMoveDrawers(entry) : [entry.account ?? CASH_ACCOUNT];
+  for (const drawer of touched) requireUse(book, drawer);
 }
 
 /** Refuses a cut off a document's bill beyond what was charged, or beyond a limited role's limit. */
