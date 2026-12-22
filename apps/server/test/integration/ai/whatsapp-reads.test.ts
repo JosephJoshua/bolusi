@@ -202,7 +202,10 @@ test('customers are marks to the model and names to the person', async () => {
   await wrote(store, HIDDEN, HOUR, 'halo');
   model.script.push([['find_whatsapp', {}]], 'Dari [[P1]].');
   const { body } = await askIn(h, shop.device.token, shop.manager, 'WA terbaru?');
-  const sent = JSON.stringify(toolResults(model.calls.at(-1)!));
+  // A record's own id may hold any digits.
+  const sent = JSON.stringify(toolResults(model.calls.at(-1)!), (key, value: unknown) =>
+    key === 'id' ? undefined : value,
+  );
   for (const name of [
     'Maria',
     'Yohanis',
