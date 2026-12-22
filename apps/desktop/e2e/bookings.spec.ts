@@ -65,6 +65,15 @@ for (const [width, height] of [
         : { executablePath: INSTALLED, args, env },
     );
     page = await app.firstWindow();
+    // Stands in for the OS: a real browser started here would outlive the app and hold it open.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      (globalThis as { opened?: string[] }).opened = opened;
+      shell.openExternal = (url: string) => {
+        opened.push(url);
+        return Promise.resolve();
+      };
+    });
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
     await page.getByTestId('repair.desk.board').waitFor();
@@ -93,6 +102,13 @@ for (const [width, height] of [
     await check(`${size}-proposed`);
     await tap(`${id}.booking.confirm`);
     await expect(page.getByTestId(`${id}.booking.remind`)).toBeVisible();
+    // Both answers were written to the customer: the other time, then that it is agreed.
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []))
+      .toEqual([
+        expect.stringMatching(/^https:\/\/wa\.me\/6281355512308\?text=/),
+        expect.stringMatching(/^https:\/\/wa\.me\/6281355512308\?text=/),
+      ]);
     await tap(`${id}.booking.close`);
 
     // The page itself: anyone at the counter shows it, the owner replaces it or turns it off.
