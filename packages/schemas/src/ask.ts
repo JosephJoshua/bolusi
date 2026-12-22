@@ -11,6 +11,24 @@ import { REPORTS, ReportTable } from './reports.js';
 /** The most follow-up questions offered under one answer. */
 export const AI_FOLLOW_UPS_MAX = 3;
 
+/** The most photos one question carries. */
+export const ASK_PHOTOS_MAX = 3;
+/** The largest of them, in bytes: above what a device's own photo rule makes (06 §2.2). */
+export const ASK_PHOTO_MAX_BYTES = 500_000;
+
+/** A photo sent with a question, made small on the device, in base64. */
+export const AskPhoto = z
+  .object({
+    mimeType: z.literal('image/jpeg'),
+    image: z
+      .string()
+      .min(1)
+      .max(Math.ceil(ASK_PHOTO_MAX_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  })
+  .strict();
+export type AskPhoto = z.infer<typeof AskPhoto>;
+
 /**
  * An owner's question about the business's figures, in their own words. With `conversationId` it
  * follows on from that conversation's earlier questions ("dan bulan lalu?"); without, it starts one.
@@ -21,6 +39,7 @@ export const AskReq = z
     conversationId: z.string().uuid().optional(),
     /** Tapped rather than written: a question Tanya AI offered says nothing about the person. */
     offered: z.boolean().optional(),
+    photos: z.array(AskPhoto).min(1).max(ASK_PHOTOS_MAX).optional(),
   })
   .strict();
 export type AskReq = z.infer<typeof AskReq>;
@@ -486,6 +505,8 @@ export const ConversationTurn = z.object({
   helpful: z.boolean().nullable(),
   /** Nobody asked it: a reminder of the person's came (reminders.ts). */
   reminded: z.literal(true).optional(),
+  /** The photos sent with it, each read at `GET /v1/ai/conversations/:id/photos/:photoId`. */
+  photos: z.array(z.string().uuid()).optional(),
   /** Epoch ms. */
   askedAt: z.number().int(),
 });

@@ -10,11 +10,14 @@ import type { ThumbnailState } from '../thumbnail.js';
 export function ThumbnailView({
   state,
   full = false,
+  fromTop = false,
   testID,
 }: {
   readonly state: ThumbnailState;
   /** Fill the parent and show the whole photo uncropped (the full-screen viewer). */
   readonly full?: boolean | undefined;
+  /** Crop from the top, where paper says whose it is. */
+  readonly fromTop?: boolean | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const frame = full ? styles.full : styles.placeholder;
@@ -24,6 +27,7 @@ export function ThumbnailView({
         <Image
           source={{ uri: state.uri }}
           contentFit={full ? 'contain' : 'cover'}
+          contentPosition={fromTop ? 'top' : 'center'}
           style={full ? styles.full : styles.thumb}
           testID={`${testID}.image`}
         />

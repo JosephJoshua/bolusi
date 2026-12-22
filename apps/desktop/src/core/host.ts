@@ -162,6 +162,7 @@ import {
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
   type AiFindingVerdict,
+  type AskPhoto,
   type ChartSpec,
   type ChatSearchAsk,
   type ChatSyncRequest,
@@ -1711,6 +1712,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       conversationId?: string,
       askId?: string,
       offered = false,
+      photos: readonly AskPhoto[] = [],
     ) => {
       if (askId === undefined) return assistantFor(userId).ask(question, conversationId);
       const abort = new AbortController();
@@ -1721,6 +1723,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       try {
         return await assistantFor(userId).ask(question, conversationId, {
           offered,
+          photos,
           signal: abort.signal,
           onStep: (step) => tell({ askId, step }),
           onText: (text) => tell({ askId, text }),
@@ -1737,6 +1740,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       search: string,
       after: Parameters<AssistantControls['conversations']>[1],
     ) => assistantFor(userId).conversations(search, after),
+    'assistant.questionPhoto': (userId: string, conversationId: string, photoId: string) =>
+      assistantFor(userId).questionPhoto(conversationId, photoId),
     'assistant.openConversation': (userId: string, id: string) =>
       assistantFor(userId).openConversation(id),
     'assistant.openSummary': (userId: string, day?: string) =>

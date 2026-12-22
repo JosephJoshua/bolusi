@@ -100,7 +100,7 @@ import {
 } from './staff-demo.js';
 import { AiLimitsDemo } from './ai-limits-demo.js';
 import { AssistantDemo, BerandaDemo, ReportsDemo } from './assistant-demo.js';
-import { CHAT_DEMO_STATES, ChatDemo, createDemoShellChat } from './chat-demo.js';
+import { CHAT_DEMO_STATES, ChatDemo, createDemoShellChat, demoJpeg } from './chat-demo.js';
 import { createDemoDeviceControls, DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -536,6 +536,7 @@ function AppMode({
       onDeviceDraftChange={onDeviceDraftChange}
       notes={notes}
       repair={visit?.repair ?? repair}
+      fileBase64={demoJpeg}
       stores={stores}
       pushRoute={pushRoute}
       devices={devices}

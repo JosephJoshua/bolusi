@@ -1844,6 +1844,8 @@ Agreed with the owner on 2026-12-22:
   happens. It repeats what it understood, and one tap switches it on. Only that person is told, only
   what their role may see, and it never changes anything. News comes between 08.00 and 22.00 WIT.
   One list shows them all, and any can be switched off.
+- Photos: up to 3 go with a question. Only the person who asked sees them again, and they are
+  deleted with the conversation. A nota photographed for a store cost is kept with that cost.
 
 ## Open product choices
 

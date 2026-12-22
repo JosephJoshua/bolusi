@@ -18,6 +18,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 
 import { ASK_HISTORY_TURNS, type AskTurn } from './ask.js';
+import { photosOf } from './ask-photos.js';
 import { AskTrace } from './trace.js';
 import type { AskRead } from './tool-kit.js';
 import type { MemoryChange } from './notes.js';
@@ -150,6 +151,10 @@ export async function conversationHistory(
     .limit(ASK_HISTORY_TURNS)
     .execute();
   const isHidden = hiddenCheck(db, person, readable);
+  const photos = await photosOf(
+    db,
+    rows.map((row) => row.id),
+  );
   const turns: AskTurn[] = [];
   for (const row of rows.reverse()) {
     const reads = StoredReads.catch(null).parse(row.reads);
@@ -164,6 +169,7 @@ export async function conversationHistory(
       reads: hidden ? [] : [...(reads ?? []), ...summaryReads(summary)],
       private: trace?.private === true,
       turnId: row.id,
+      photoIds: photos.get(row.id) ?? [],
       drafts: StoredDrafts.catch([]).parse(row.drafts),
     });
   }
@@ -188,6 +194,8 @@ export interface NewTurn {
   readonly choices?: readonly AskChoice[];
   readonly drafts: readonly AiDraft[];
   readonly memory: readonly MemoryChange[];
+  /** The stored photos it came with (ask-photos.ts). */
+  readonly photoIds?: readonly string[];
   readonly today: string;
   readonly now: number;
 }
@@ -242,6 +250,14 @@ export async function keepTurn(
       createdAt: String(turn.now),
     })
     .execute();
+  if (turn.photoIds !== undefined && turn.photoIds.length > 0) {
+    await db
+      .insertInto('aiTurnPhotos')
+      .values(
+        turn.photoIds.map((id, position) => ({ tenantId: turn.tenantId, id, turnId, position })),
+      )
+      .execute();
+  }
   return { conversationId, turnId, ...(await changeMemories(db, { ...turn, turnId })) };
 }
 
@@ -345,6 +361,10 @@ export async function readConversation(
     person.userId,
     rows.map((row) => row.id),
   );
+  const photos = await photosOf(
+    db,
+    rows.map((row) => row.id),
+  );
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const sources = StoredSources.catch([]).parse(row.sources);
@@ -375,6 +395,7 @@ export async function readConversation(
       ...(summary === null || hidden ? {} : { summary }),
       helpful: row.helpful,
       ...(row.reminded ? { reminded: true } : {}),
+      ...(photos.has(row.id) ? { photos: [...photos.get(row.id)!] } : {}),
       askedAt: Number(row.createdAt),
     });
   }
@@ -382,17 +403,24 @@ export async function readConversation(
 }
 
 /** Removes one of the person's own conversations; false when not theirs. */
-export async function deleteConversation(
-  db: TenantDb,
-  userId: string,
-  id: string,
-): Promise<boolean> {
-  const removed = await db
+/** Holds the person's conversation until the transaction ends, so no question joins it meanwhile. */
+export async function holdConversation(db: TenantDb, userId: string, id: string): Promise<boolean> {
+  const held = await db
+    .selectFrom('aiConversations')
+    .select('id')
+    .where('id', '=', id)
+    .where('userId', '=', userId)
+    .forUpdate()
+    .executeTakeFirst();
+  return held !== undefined;
+}
+
+export async function deleteConversation(db: TenantDb, userId: string, id: string): Promise<void> {
+  await db
     .deleteFrom('aiConversations')
     .where('id', '=', id)
     .where('userId', '=', userId)
-    .executeTakeFirst();
-  return Number(removed.numDeletedRows) > 0;
+    .execute();
 }
 
 /** Records whether an answer helped; false when the turn is not in the person's conversation. */

@@ -511,7 +511,7 @@ test('takes an intake photo with the webcam', async () => {
   await camera.getByTestId('desktop.camera.use').click();
   await expect(camera).toBeHidden();
   // The tile now shows the photo just taken.
-  await expect(tile.locator('img')).toHaveAttribute('src', /^blob:/);
+  await expect(tile.locator('img')).toHaveAttribute('src', /^(blob:|data:image)/);
 });
 
 test('records the ownership video with the webcam and microphone, and plays it back', async () => {
@@ -563,7 +563,7 @@ test('takes the customer signature at handover, over the handover dialog', async
   await expect(page.getByTestId('repair.desk.handover')).toBeVisible();
   await expect(page.getByTestId('repair.desk.handover.signature').locator('img')).toHaveAttribute(
     'src',
-    /^blob:/,
+    /^(blob:|data:image)/,
   );
 });
 

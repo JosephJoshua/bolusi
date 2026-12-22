@@ -182,9 +182,11 @@ export function PhotoViewer({
           <Text style={styles.label} testID={`${testID}.label`}>
             {current?.label ?? ''}
           </Text>
-          <Text style={styles.position} testID={`${testID}.position`}>
-            {labels.position(index + 1, photos.length)}
-          </Text>
+          {photos.length === 1 ? null : (
+            <Text style={styles.position} testID={`${testID}.position`}>
+              {labels.position(index + 1, photos.length)}
+            </Text>
+          )}
         </View>
         {onShare === undefined ? (
           <View style={styles.barButton} />

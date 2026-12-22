@@ -2,6 +2,7 @@
 // Kas form in short (`useCashMove`, so the same checks, limits and receipt), and the draft's own id
 // is the record's id, so it is recorded once however often the conversation is opened again.
 import { formatMoney } from '@bolusi/i18n';
+import type { MediaRef } from '@bolusi/schemas';
 import { useEffect, useState } from 'react';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
@@ -20,6 +21,8 @@ export interface CostDraftInput extends DraftStanding {
   readonly amountRp: number | null;
   readonly reason: string;
   readonly categoryId: string | null;
+  /** The photo of its receipt, where it was drafted from one. */
+  readonly receipt?: MediaRef | null | undefined;
 }
 
 /** A cost as recorded or asked, which the person may have changed from the draft first. */
@@ -248,6 +251,7 @@ export function useCostDraftForm(
       categoryId: draft.categoryId,
       aiTurnId: draft.turnId,
       entryId,
+      receipt: draft.receipt ?? null,
     },
     false,
   );

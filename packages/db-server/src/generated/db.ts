@@ -161,6 +161,13 @@ export interface AiSummaryPushes {
   tenantId: string;
 }
 
+export interface AiTurnPhotos {
+  id: string;
+  position: number;
+  tenantId: string;
+  turnId: string;
+}
+
 export interface AiTurns {
   answer: string | null;
   choices: Generated<Json>;
@@ -2526,6 +2533,7 @@ export interface DB {
   aiReminders: AiReminders;
   aiReminderTold: AiReminderTold;
   aiSummaryPushes: AiSummaryPushes;
+  aiTurnPhotos: AiTurnPhotos;
   aiTurns: AiTurns;
   approvalPushes: ApprovalPushes;
   approvalRequests: ApprovalRequests;

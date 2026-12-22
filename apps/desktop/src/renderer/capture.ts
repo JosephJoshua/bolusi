@@ -11,8 +11,8 @@ import {
   type ResizeTarget,
 } from '@bolusi/device/media/compression';
 import type { PadSize, SignatureStroke } from '@bolusi/device/media/signature-png';
-import type { CaptureRequest } from '@bolusi/modules/screen-kit';
-import type { VideoMime } from '@bolusi/schemas';
+import type { CaptureRequest, ThumbnailLoader } from '@bolusi/modules/screen-kit';
+import { ASK_PHOTO_MAX_BYTES, type AskPhoto, type MediaRef, type VideoMime } from '@bolusi/schemas';
 
 /** A picture as the webcam or a file gave it; the runtime compresses it before the core keeps it. */
 export interface PcPhoto {
@@ -143,6 +143,14 @@ export async function compressPhoto(photo: PcPhoto): Promise<CompressedPhoto> {
   return { bytes: new Uint8Array(await compressed.arrayBuffer()), mime: 'image/jpeg' };
 }
 
+const JPEG_DATA = 'data:image/jpeg;base64,';
+
+export function base64Of(bytes: Uint8Array): string {
+  let text = '';
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text);
+}
+
 /** The longest edges and qualities tried, in order, until a picture is small enough to send. */
 const SMALLER = [
   [1280, 0.7],
@@ -166,12 +174,25 @@ export async function smallPicture(dataUri: string, maxBytes: number): Promise<s
       Math.max(width, height) <= edge ? null : width >= height ? { width: edge } : { height: edge };
     const made = await compressor.compress('source', target, quality);
     if (made.sizeBytes > maxBytes) continue;
-    const small = new Uint8Array(await blobs.get(made.uri)!.arrayBuffer());
-    let text = '';
-    for (const byte of small) text += String.fromCharCode(byte);
-    return btoa(text);
+    return base64Of(new Uint8Array(await blobs.get(made.uri)!.arrayBuffer()));
   }
   throw new Error('the picture does not get small enough to send');
+}
+
+/** Reads a photo as a question to Tanya AI carries it: as it is kept, or smaller where it must be. */
+export function askPhotoReader(
+  load: ThumbnailLoader,
+): (photo: MediaRef) => Promise<AskPhoto | null> {
+  return async ({ mediaId, sha256, mime }) => {
+    const file = await load({ kind: 'signed', mediaId, sha256, mime });
+    if (file.kind !== 'ready') return null;
+    const kept = file.uri.startsWith(JPEG_DATA) ? file.uri.slice(JPEG_DATA.length) : null;
+    const image =
+      kept !== null && (kept.length / 4) * 3 <= ASK_PHOTO_MAX_BYTES
+        ? kept
+        : await smallPicture(file.uri, ASK_PHOTO_MAX_BYTES);
+    return { mimeType: 'image/jpeg', image };
+  };
 }
 
 /** A picture chosen from this PC's files; null when the picker is closed. */

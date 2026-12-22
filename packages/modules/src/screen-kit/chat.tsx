@@ -2,15 +2,24 @@
 // each with what came back, the one being typed, and the person's history of earlier ones, all
 // kept on the server only. One question at a time; a stopped question, or one from a conversation
 // the person has left, never lands. Phone and PC draw this state; the rules live here once.
-import type { AskStep } from '@bolusi/schemas';
+import type { AskPhoto, AskStep } from '@bolusi/schemas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useLive, useLoaded } from './charts.js';
+import {
+  useChatPhotos,
+  type ChatPhotoParts,
+  type ChatPhotos,
+  type QuestionPhoto,
+} from './chat-photos.js';
 
 /** One question and what came back: null while it is being answered or once stopped. */
 export interface ChatTurn<O> {
   readonly key: string;
   readonly question: string;
+  readonly photos: readonly QuestionPhoto[];
+  /** Asked with a tap rather than written; one opened again no longer says. */
+  readonly offered: boolean;
   readonly outcome: O | null;
   readonly stopped: boolean;
   /** Not shown again: the person may no longer read a figure it was worded from. */
@@ -29,6 +38,8 @@ export interface ChatTurn<O> {
 export interface ChatFollow {
   /** Asked with a tap on a suggestion rather than written. */
   readonly offered: boolean;
+  /** The photos sent with it. */
+  readonly photos: readonly AskPhoto[];
   /** Aborted when the person stops: the answer stops being written on the server too. */
   readonly signal: AbortSignal;
   readonly onStep: (step: AskStep) => void;
@@ -52,7 +63,8 @@ export interface ChatOpening<O> {
 export interface ChatState<O> {
   readonly question: string;
   readonly setQuestion: (text: string) => void;
-  /** Something typed and nothing being asked. */
+  readonly photos: ChatPhotos;
+  /** Something typed, or a photo to ask about, and nothing being asked. */
   readonly canAsk: boolean;
   /** A question is being answered now. */
   readonly asking: boolean;
@@ -63,6 +75,8 @@ export interface ChatState<O> {
   readonly submit: () => void;
   /** Asks a suggested question as it is (a follow-up, an example, a choice of a question back). */
   readonly ask: (question: string) => void;
+  /** Asks a question of the conversation again as it was, with its photos. */
+  readonly again: (key: string) => void;
   /** Stops waiting for the answer being asked; it never lands. */
   readonly stop: () => void;
   /** Starts a new conversation. */
@@ -78,6 +92,8 @@ export function useChat<O>({
   keptOf,
   rate,
   maxLength,
+  photoParts,
+  photoQuestion,
 }: {
   readonly ask: (
     question: string,
@@ -87,12 +103,18 @@ export function useChat<O>({
   readonly keptOf: (outcome: O) => ChatKept | null;
   readonly rate: (conversationId: string, turnId: string, helpful: boolean) => Promise<unknown>;
   readonly maxLength: number;
+  /** The device's camera and files; absent, a question carries no photo. */
+  readonly photoParts?: ChatPhotoParts | undefined;
+  /** What is asked of a photo sent without words. */
+  readonly photoQuestion: string;
 }): ChatState<O> {
   const [question, setText] = useState('');
   const [turns, setTurns] = useState<readonly ChatTurn<O>[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const live = useLive();
+  const photos = useChatPhotos(photoParts);
+  const { clear: clearPhotos } = photos;
   // Bumped by asking, stop, reset and opening: what was started under an older one is dropped.
   const generation = useRef(0);
   const keys = useRef(0);
@@ -102,7 +124,7 @@ export function useChat<O>({
   const setQuestion = useCallback((text: string) => setText(text.slice(0, maxLength)), [maxLength]);
 
   const askNow = useCallback(
-    (text: string, offered: boolean) => {
+    (text: string, offered: boolean, sent: readonly QuestionPhoto[] = []) => {
       const trimmed = text.trim().slice(0, maxLength);
       if (asking || trimmed === '') return;
       generation.current += 1;
@@ -114,6 +136,8 @@ export function useChat<O>({
         {
           key,
           question: trimmed,
+          photos: sent,
+          offered,
           outcome: null,
           stopped: false,
           hidden: false,
@@ -134,6 +158,7 @@ export function useChat<O>({
       };
       void ask(trimmed, conversationId ?? undefined, {
         offered,
+        photos: sent.flatMap(({ own }) => (own === null ? [] : [own.sent])),
         signal: abort.signal,
         onStep: (step) => update({ step }),
         onText: (written) => update({ written }),
@@ -154,6 +179,21 @@ export function useChat<O>({
   );
 
   const askOffered = useCallback((text: string) => askNow(text, true), [askNow]);
+  const askAgain = useCallback(
+    (key: string) => {
+      const turn = turns.find((one) => one.key === key);
+      if (turn !== undefined) askNow(turn.question, turn.offered, turn.photos);
+    },
+    [askNow, turns],
+  );
+  const hasPhotos = photos.staged.length > 0;
+  const canAsk = !asking && !photos.reading && (question.trim() !== '' || hasPhotos);
+  const submit = () => {
+    if (!canAsk) return;
+    const wordless = question.trim() === '';
+    askNow(wordless ? photoQuestion : question, wordless, photos.staged);
+    clearPhotos();
+  };
 
   const stop = useCallback(() => {
     if (!asking) return;
@@ -174,7 +214,8 @@ export function useChat<O>({
     setConversationId(null);
     setAsking(false);
     setText('');
-  }, []);
+    clearPhotos();
+  }, [clearPhotos]);
 
   const opening = useCallback(() => {
     generation.current += 1;
@@ -210,12 +251,14 @@ export function useChat<O>({
   return {
     question,
     setQuestion,
-    canAsk: !asking && question.trim() !== '',
+    photos,
+    canAsk,
     asking,
     turns,
     conversationId,
-    submit: () => askNow(question, false),
+    submit,
     ask: askOffered,
+    again: askAgain,
     stop,
     reset,
     opening,

@@ -10,6 +10,7 @@ import {
 import type { ReportId } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
+import { DEMO_ASK_PHOTOS } from './chat-demo.js';
 import { AssistantScreen } from '../screens/assistant/AssistantScreen.js';
 import { BerandaScreen } from '../screens/assistant/BerandaScreen.js';
 import { BerandaSections, ReportsScreen } from '../screens/assistant/ReportsScreen.js';
@@ -36,6 +37,7 @@ export function AssistantDemo({
     <AssistantScreen
       controls={controls}
       useVoiceRecorder={useDemoVoiceRecorder}
+      photoParts={DEMO_ASK_PHOTOS}
       summaryDay={summaryDay}
       offline={offline}
       onClose={() => undefined}

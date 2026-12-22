@@ -341,3 +341,6 @@ export function eraseAppFiles(): void {
   if (!cache.exists) return;
   for (const entry of cache.list()) entry.delete();
 }
+
+/** A file of the app's in base64, to send inside a request. */
+export const fileBase64 = (uri: string): Promise<string> => new File(uri).base64();

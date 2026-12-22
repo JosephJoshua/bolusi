@@ -18,6 +18,7 @@ import {
 import { ApiError } from '../errors.js';
 
 import { answerQuestion, type Answered, type AskHooks, type AskTurn } from './ask.js';
+import type { PhotoPart } from './ask-photos.js';
 import { runTool } from './ask-tools.js';
 import { costCategories } from './catalog.js';
 import type { AiGateway } from './gateway.js';
@@ -118,6 +119,7 @@ export async function answerAs(
     readonly scope: (db: TenantDb) => Promise<AskingScope>;
     /** Nobody is there to check work, answer a question back, or have something remembered. */
     readonly unattended?: Unattended;
+    readonly photos?: readonly PhotoPart[];
   },
   follow: {
     readonly call: AskHooks['call'];
@@ -125,9 +127,15 @@ export async function answerAs(
     readonly text: (soFar: string) => void;
   },
 ): Promise<Answered> {
-  const { question, history, person, unattended } = asked;
+  const { question, history, person, unattended, photos } = asked;
   return answerQuestion(
-    { question, history, person, ...(unattended === undefined ? {} : { unattended }) },
+    {
+      question,
+      history,
+      person,
+      ...(unattended === undefined ? {} : { unattended }),
+      ...(photos === undefined ? {} : { photos }),
+    },
     {
       ...follow,
       runTools: (calls, names, notes) =>

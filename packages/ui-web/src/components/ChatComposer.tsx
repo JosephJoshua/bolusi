@@ -22,7 +22,10 @@ export interface ChatComposerProps {
   readonly send: string;
   /** Set while an answer is coming: the round button stops it. */
   readonly stop?: { readonly label: string; readonly onClick: () => void } | undefined;
-  /** Set when the device can listen: shown while the field is empty. */
+  /**
+   * Set when the device can listen: shown while the field is empty, beside the send button where
+   * something can be sent without words (a photo).
+   */
   readonly speak?: { readonly label: string; readonly onClick: () => void } | undefined;
   /** A control before the field, for what can be sent with the text (a photo). */
   readonly leading?: ReactNode;
@@ -56,6 +59,7 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
     },
     ref,
   ) {
+    const speaks = speak !== undefined && stop === undefined && value.trim() === '';
     return (
       <div
         className={clsx(
@@ -83,6 +87,19 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
           className="max-h-48 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-body text-text outline-none [field-sizing:content] placeholder:text-text-muted"
           data-testid={`${testId}.field`}
         />
+        {speaks ? (
+          <Tooltip label={speak.label}>
+            <button
+              type="button"
+              aria-label={speak.label}
+              onClick={speak.onClick}
+              className={clsx(ROUND, 'text-text hover:bg-border/60')}
+              data-testid={`${testId}.speak`}
+            >
+              <Mic size={18} aria-hidden />
+            </button>
+          </Tooltip>
+        ) : null}
         {stop !== undefined ? (
           <Tooltip label={stop.label}>
             <button
@@ -95,19 +112,7 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
               <Square size={14} fill="currentColor" aria-hidden />
             </button>
           </Tooltip>
-        ) : speak !== undefined && value.trim() === '' ? (
-          <Tooltip label={speak.label}>
-            <button
-              type="button"
-              aria-label={speak.label}
-              onClick={speak.onClick}
-              className={clsx(ROUND, 'text-text hover:bg-border/60')}
-              data-testid={`${testId}.speak`}
-            >
-              <Mic size={18} aria-hidden />
-            </button>
-          </Tooltip>
-        ) : (
+        ) : speaks && !canSend ? null : (
           <Tooltip label={send}>
             <button
               type="button"

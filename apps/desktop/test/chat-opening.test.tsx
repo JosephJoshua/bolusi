@@ -10,7 +10,9 @@ const kept = (question: string): readonly ChatTurn<Answer>[] => [
   {
     key: question,
     question,
+    photos: [],
     outcome: { text: 'jawaban lama' },
+    offered: false,
     stopped: false,
     hidden: false,
     helpful: null,
@@ -41,6 +43,7 @@ function chat() {
       keptOf: () => ({ conversationId: 'baru', turnId: 'giliran' }),
       rate: () => Promise.resolve(),
       maxLength: 500,
+      photoQuestion: 'Tolong jelaskan foto ini.',
     }),
   );
   return { hook, answers, askedIn, now: () => hook.result.current };

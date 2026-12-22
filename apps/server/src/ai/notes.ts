@@ -60,6 +60,12 @@ function saidBy(text: string, said: readonly string[]): boolean {
   return words.filter((word) => own.has(word)).length * 2 > words.length;
 }
 
+/** Words by which a person asks for something remembered to go, or says it is wrong. */
+const FORGETS =
+  /lupa|hapus|buang|hilang|batal|ingat|catat|salah|keliru|tidak lagi|udah (nggak|gak|tidak)|forget|delete|remove|remember|wrong/i;
+const NOT_ASKED_TO_FORGET =
+  'The person did not ask you to forget anything. Leave it, and do not say it is forgotten.';
+
 export class NoteBook {
   readonly changes: MemoryChange[] = [];
   /** Whether the last thing asked for was not taken: the answer must say so. */
@@ -105,7 +111,11 @@ export class NoteBook {
 
   /** Takes it to forget; or why not, for the model. */
   forget(id: string, kept: readonly Kept[]): string | null {
-    return this.#take({ kind: 'forget', id }, this.#has(id, kept) ? null : NO_SUCH);
+    const asked = !this.toldOthers || this.said.some((one) => FORGETS.test(one));
+    return this.#take(
+      { kind: 'forget', id },
+      !asked ? NOT_ASKED_TO_FORGET : this.#has(id, kept) ? null : NO_SUCH,
+    );
   }
 
   #take(change: MemoryChange, refusal: string | null): string | null {
