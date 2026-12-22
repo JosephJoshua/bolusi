@@ -6,12 +6,23 @@
 import { storeMonth } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
+import { moneyModule } from '../src/index.js';
 import type { DemoRepairRole } from '../src/repair/demo.js';
 import { intake } from './support/repair-harness.js';
-import { ending, madeUpStore, NOBODY, realStore, type TwinPort } from './support/twin-stores.js';
+import {
+  ending,
+  madeUpStore,
+  NOBODY,
+  noting,
+  realStore,
+  Told,
+  type TwinPort,
+} from './support/twin-stores.js';
 
 interface World {
   readonly money: (role: DemoRepairRole) => TwinPort;
+  readonly sales: (role: DemoRepairRole) => TwinPort;
+  readonly storeId: string;
   readonly receipt: () => unknown;
   readonly now: () => number;
   readonly bank: string;
@@ -22,6 +33,9 @@ interface World {
   readonly ticket: { readonly kind: string; readonly id: string; readonly label: string };
   readonly close: () => Promise<void>;
 }
+
+const ran = new Set<string>();
+const note = noting(ran);
 
 /** The store's accounts, made by its owner in both. */
 async function accounts(money: World['money']) {
@@ -35,7 +49,8 @@ async function accounts(money: World['money']) {
 }
 
 async function realWorld(seed: number): Promise<World> {
-  const { store, harness } = await realStore(seed);
+  const { store: made, harness } = await realStore(seed);
+  const store = { ...made, money: (role: DemoRepairRole) => note(made.money(role)) };
   const { ticketId, ticketNumber } = (await harness.run(
     'openTicket',
     intake(harness),
@@ -50,7 +65,8 @@ async function realWorld(seed: number): Promise<World> {
 }
 
 async function madeUpWorld(): Promise<World> {
-  const store = await madeUpStore();
+  const made = await madeUpStore();
+  const store = { ...made, money: (role: DemoRepairRole) => note(made.money(role)) };
   return {
     ...store,
     technicians: 'role-teknisi',
@@ -84,6 +100,65 @@ const theirs = async (w: World): Promise<void> => {
 const onTicket = async (w: World): Promise<readonly { readonly id: string }[]> =>
   (await w.money('owner').query('documentMoney', { kind: w.ticket.kind, id: w.ticket.id })).rows[0]
     .entries;
+
+const central = (w: World, over: object = {}, role: DemoRepairRole = 'owner') =>
+  w.money(role).run('saveCentralAccount', {
+    kind: 'transfer',
+    name: 'BCA pusat',
+    storeIds: [w.storeId],
+    ...over,
+  });
+const accountsNow = async (w: World) =>
+  new Told(
+    (await w.money('owner').query('paymentAccounts', {})).rows
+      .filter((row) => row.name.includes('pusat') || row.name.includes('uji'))
+      .map((row) => [row.name, row.kind, row.active, row.central]),
+  );
+/** A deposit of 50.000 by the counter that never reached the bank. */
+const missing = async (w: World, outcome: string | null = 'missing'): Promise<string> => {
+  const { entryId } = await move(w, 'counter', {
+    kind: 'deposit',
+    account: w.bank,
+    amount: 50_000,
+  });
+  if (outcome !== null) await w.money('owner').run('checkPayment', { entryId, outcome });
+  return entryId;
+};
+const writeOff = (w: World, depositId: string, over: object = {}, role: DemoRepairRole = 'owner') =>
+  w.money(role).run('writeOffDeposit', {
+    depositId,
+    amount: 50_000,
+    account: w.bank,
+    reason: 'Hilang',
+    ...over,
+  });
+const customer = async (w: World, phone: string | null = '081234567890'): Promise<string> =>
+  (await w.sales('counter').run('addSaleCustomer', { name: 'Uji Coba', phone })).customerId;
+const oldDeposit = async (
+  w: World,
+  customerId: string,
+  over: object = {},
+  role: DemoRepairRole = 'owner',
+): Promise<string> =>
+  (
+    await w
+      .money(role)
+      .run('openDeposit', { customerId, amount: 80_000, note: 'Titip lama', ...over })
+  ).entryId;
+const voidDeposit = (w: World, entryId: string, role: DemoRepairRole = 'owner') =>
+  w.money(role).run('voidDepositOpening', { entryId, reason: 'Salah catat' });
+/** What the store holds for a customer, and the old deposits written for them. */
+const depositNow = async (w: World, customerId: string) => {
+  const [terms] = (await w.sales('owner').query('customerTerms', { customerIds: [customerId] }))
+    .rows;
+  const written = (await w.sales('owner').query('openingCustomers', {})).rows.filter(
+    (row) => row.customerId === customerId,
+  );
+  return new Told([
+    terms.deposit,
+    written.map((row) => [row.kind, row.amount, row.left, row.note, row.voidedAt !== null]),
+  ]);
+};
 
 const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'cost small counter': (w) =>
@@ -240,6 +315,106 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     });
     await w.money('owner').run('checkPayment', { entryId, outcome: 'matched' });
     return w.money('owner').run('voidCashMove', { entryId, reason: 'x' });
+  },
+  'an account for more stores': async (w) => {
+    await central(w);
+    return accountsNow(w);
+  },
+  'an account for more stores by a manager': (w) => central(w, {}, 'manager'),
+  "an account for more stores by the store's owner": (w) => central(w, {}, 'storeOwner'),
+  'an account for more stores, its kind changed': async (w) => {
+    const { accountId } = await central(w);
+    return central(w, { accountId, kind: 'qris' });
+  },
+  'an account for more stores switched off': async (w) => {
+    const { accountId } = await central(w);
+    await central(w, { accountId, active: false });
+    return accountsNow(w);
+  },
+  "a store's account saved for more stores": (w) => central(w, { accountId: w.bank.slice(8) }),
+  "an account for more stores saved as one store's": async (w) => {
+    const { accountId } = await central(w);
+    return w.money('owner').run('saveAccount', { accountId, kind: 'transfer', name: 'BCA' });
+  },
+  'a missing deposit written off': async (w) => {
+    await writeOff(w, await missing(w));
+  },
+  'a missing deposit written off twice': async (w) => {
+    const depositId = await missing(w);
+    await writeOff(w, depositId);
+    return writeOff(w, depositId);
+  },
+  'a missing deposit written off for less': async (w) =>
+    writeOff(w, await missing(w), { amount: 40_000 }),
+  'a missing deposit written off from another account': async (w) =>
+    writeOff(w, await missing(w), { account: w.edc }),
+  'a missing deposit written off by a manager': async (w) =>
+    writeOff(w, await missing(w), {}, 'manager'),
+  "a missing deposit written off by the store's owner": async (w) =>
+    writeOff(w, await missing(w), {}, 'storeOwner'),
+  'a deposit not checked written off': async (w) => writeOff(w, await missing(w, null)),
+  'a deposit that arrived written off': async (w) => writeOff(w, await missing(w, 'matched')),
+  'a deposit that is not there written off': (w) => writeOff(w, NOBODY),
+  'a deposit written off, then found': async (w) => {
+    const depositId = await missing(w);
+    await writeOff(w, depositId);
+    return w.money('owner').run('checkPayment', { entryId: depositId, outcome: 'matched' });
+  },
+  'a deposit written off, then cancelled': async (w) => {
+    const depositId = await missing(w);
+    await writeOff(w, depositId);
+    return w.money('owner').run('voidCashMove', { entryId: depositId, reason: 'x' });
+  },
+  'an old Titipan': async (w) => {
+    const customerId = await customer(w);
+    await oldDeposit(w, customerId);
+    return depositNow(w, customerId);
+  },
+  'an old Titipan twice': async (w) => {
+    const customerId = await customer(w);
+    await oldDeposit(w, customerId);
+    return oldDeposit(w, customerId);
+  },
+  'an old Titipan for the same number written down twice': async (w) => {
+    await oldDeposit(w, await customer(w));
+    return oldDeposit(w, await customer(w));
+  },
+  'an old Titipan for two with no number': async (w) => {
+    await oldDeposit(w, await customer(w, null)).catch(() => undefined);
+    return oldDeposit(w, await customer(w, null));
+  },
+  'an old Titipan for a customer who is not there': (w) => oldDeposit(w, NOBODY),
+  'an old Titipan by a manager': async (w) => oldDeposit(w, await customer(w), {}, 'manager'),
+  'an old Titipan by the counter': async (w) => oldDeposit(w, await customer(w), {}, 'counter'),
+  'an old Titipan cancelled': async (w) => {
+    const customerId = await customer(w);
+    await voidDeposit(w, await oldDeposit(w, customerId));
+    return depositNow(w, customerId);
+  },
+  'an old Titipan cancelled, then written again': async (w) => {
+    const customerId = await customer(w);
+    await voidDeposit(w, await oldDeposit(w, customerId));
+    await oldDeposit(w, customerId);
+    return depositNow(w, customerId);
+  },
+  'an old Titipan cancelled twice': async (w) => {
+    const entryId = await oldDeposit(w, await customer(w));
+    await voidDeposit(w, entryId);
+    return voidDeposit(w, entryId);
+  },
+  'an old Titipan that is not there cancelled': (w) => voidDeposit(w, NOBODY),
+  'an old Titipan cancelled by a manager': async (w) =>
+    voidDeposit(w, await oldDeposit(w, await customer(w)), 'manager'),
+  'an old Titipan cancelled after some was given back': async (w) => {
+    const customerId = await customer(w);
+    const entryId = await oldDeposit(w, customerId);
+    await w.money('owner').run('refund', {
+      document: { kind: 'money.deposit', id: customerId, label: 'Titipan' },
+      account: 'cash',
+      amount: 10_000,
+      reason: 'Diminta',
+    });
+    return voidDeposit(w, entryId);
   },
   'account kind changed': (w) =>
     w.money('owner').run('saveAccount', { accountId: w.bank.slice(8), kind: 'qris', name: 'BRI' }),
@@ -416,4 +591,8 @@ const read = async (w: World) => ({ drawer: await held(w) });
 test.each(Object.entries(STEPS))('%s', async (name, step) => {
   const real = await ending(await realWorld(Object.keys(STEPS).indexOf(name) + 1), step, read);
   expect(await ending(await madeUpWorld(), step, read)).toBe(real);
+});
+
+test('every command of Kas is done in both stores', () => {
+  expect([...ran].sort()).toEqual(Object.keys(moneyModule.commands).sort());
 });

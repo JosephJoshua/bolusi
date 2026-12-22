@@ -102,6 +102,14 @@ export async function realStore(
   };
 }
 
+/** The port, noting in `ran` each command it runs. */
+export const noting =
+  (ran: Set<string>) =>
+  (port: TwinPort): TwinPort => ({
+    query: port.query,
+    run: (name, input) => (ran.add(name), port.run(name, input)),
+  });
+
 /** What a step reads back once done, for `ending` to compare: both stores must say the same. */
 export class Told {
   readonly what: string;

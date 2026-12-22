@@ -218,6 +218,7 @@ export interface DemoMoneyLedger {
   recordDepositKasbon(kasbon: {
     readonly id: string;
     readonly depositId: string;
+    readonly owedBy: string;
     readonly amount: number;
     readonly account: string;
   }): void;
@@ -736,7 +737,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         e.voidedAt === null,
     );
   /** As the rule: a live deposit flagged missing and not settled yet; an owner's alone. */
-  const missingDeposit = (depositId: string): DemoEntry => {
+  const missingDeposit = (
+    depositId: string,
+    settles: { readonly amount: number; readonly account: string },
+  ): DemoEntry => {
     const deposit = entries.find((e) => e.id === depositId);
     if (
       deposit?.kind !== 'cash_moved' ||
@@ -748,6 +752,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }
     if (depositSettled(depositId)) {
       throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
+    }
+    if (deposit.amount !== settles.amount || deposit.account !== settles.account) {
+      throw MONEY_REFUSALS.refuse('depositMismatch', { code: 'VALIDATION_FAILED' });
     }
     return deposit;
   };
@@ -859,8 +866,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     },
     stands: (id) => entries.some((e) => e.id === id && e.voidedAt === null),
     settledAfter: (id) => demoSettledAfter(ledgerBook, id),
-    recordDepositKasbon: ({ id, depositId, amount, account }) => {
-      missingDeposit(depositId);
+    recordDepositKasbon: ({ id, depositId, owedBy, amount, account }) => {
+      const { createdBy } = missingDeposit(depositId, { amount, account });
+      if (createdBy !== owedBy) {
+        throw MONEY_REFUSALS.refuse('notDepositor', { code: 'VALIDATION_FAILED' });
+      }
       add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
     },
     voidPayments: ({ documentId, ids: voiding, reason, paying, pay }) => {
@@ -1344,7 +1354,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return Promise.resolve({ accountId });
         }
         case 'writeOffDeposit': {
-          const deposit = missingDeposit(String(input['depositId']));
+          const deposit = missingDeposit(String(input['depositId']), {
+            amount: Number(input['amount']),
+            account: String(input['account']),
+          });
           const entryId = add({
             kind: 'deposit_loss_recorded',
             amount: deposit.amount,
