@@ -105,6 +105,7 @@ const source = {
         deviceId: 'ID perangkat',
         team: 'Tim toko',
         notifyReorder: 'Barang yang perlu dipesan',
+        notifyMessages: 'Batas biaya WhatsApp otomatis',
         notifyChat: 'Pesan baru di Chat',
       },
       language: { id: 'Bahasa Indonesia', en: 'English' },
@@ -2572,6 +2573,14 @@ const source = {
         title: 'Barang perlu dipesan',
         body: 'Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan.',
       },
+      messages: {
+        nearTitle: 'Batas WhatsApp otomatis hampir habis',
+        nearBody:
+          'Biaya bulan ini sudah melewati 80% dari batas. Ketuk untuk melihat atau mengubah batasnya.',
+        usedUpTitle: 'WhatsApp otomatis berhenti',
+        usedUpBody:
+          'Batas biaya bulan ini sudah habis. Pesan perlu dikirim sendiri. Ketuk untuk mengubah batasnya.',
+      },
       chat: {
         title: 'Pesan baru di Chat',
         body: 'Ada pesan baru untuk Anda. Ketuk untuk membaca.',
@@ -2702,6 +2711,7 @@ export const resources = {
           deviceId: 'Device ID',
           team: 'Store team',
           notifyReorder: 'Parts to order',
+          notifyMessages: 'Automatic WhatsApp cost limit',
           notifyChat: 'New chat messages',
         },
         language: { id: 'Bahasa Indonesia', en: 'English' },
@@ -5156,6 +5166,13 @@ export const resources = {
         reorder: {
           title: 'Parts to order',
           body: 'Some parts will run out before a new order arrives. Tap to see what to order.',
+        },
+        messages: {
+          nearTitle: 'Automatic WhatsApp is near its limit',
+          nearBody: 'This month’s cost is past 80% of the limit. Tap to see or change it.',
+          usedUpTitle: 'Automatic WhatsApp has stopped',
+          usedUpBody:
+            'This month’s limit is used up. Messages need to be sent by hand. Tap to change the limit.',
         },
         chat: {
           title: 'New message in Chat',

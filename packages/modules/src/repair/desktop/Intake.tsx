@@ -52,6 +52,7 @@ import {
   priceKinds,
   restOfChecksOk,
   toggled,
+  asksMessages,
   stepProblems,
   claimWarrantyEnded,
   gradeQuestions,
@@ -85,8 +86,10 @@ import {
   intakeDownPaymentError,
 } from '../labels.js';
 import { useIntakeQueue } from '../intake-queue.js';
+import { whatsAppNumber } from '../../shared/whatsapp.js';
 import {
   useIntakeOptionSettings,
+  useSendsMessages,
   usePaymentAccounts,
   useRepairQuery,
   useRepairRuntime,
@@ -115,6 +118,7 @@ type Section = (typeof SECTIONS)[number];
 const PROBLEM_FIELD: Readonly<Record<IntakeProblem, string>> = {
   customerName: 'repair.desk.intake.name',
   customerPhone: 'repair.desk.intake.phone',
+  messagesAgreed: 'repair.desk.intake.messages',
   deviceBrand: 'repair.desk.intake.brand',
   deviceModel: 'repair.desk.intake.model',
   deviceImei: 'repair.desk.intake.imei',
@@ -201,15 +205,16 @@ export function IntakePage({
   const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options);
   const hints = useIntakeHints(draft, options, now);
+  const sendsMessages = useSendsMessages();
   const problemsBy = useMemo(
     () =>
       Object.fromEntries(
         SECTIONS.map((section) => [
           section,
-          stepProblems(draft, section, options, accounts, quote.floor, deposit),
+          stepProblems(draft, section, options, accounts, quote.floor, deposit, sendsMessages),
         ]),
       ),
-    [draft, options, accounts, quote.floor, deposit],
+    [draft, options, accounts, quote.floor, deposit, sendsMessages],
   ) as Readonly<Record<Section, IntakeProblem[]>>;
   const problems = SECTIONS.flatMap((section) => problemsBy[section]);
   const problemText = (problem: IntakeProblem): string | undefined =>
@@ -382,6 +387,7 @@ export function IntakePage({
                   update={update}
                   nameError={problemText('customerName')}
                   phoneError={problemText('customerPhone')}
+                  messages={{ sends: sendsMessages, error: problemText('messagesAgreed') }}
                 />
               </IntakeSection>
               <IntakeSection n={2} section="device" complete={problemsBy.device.length === 0}>
@@ -564,6 +570,7 @@ export function CustomerFields({
   nameError,
   phoneError,
   currentCustomerId,
+  messages,
 }: {
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
@@ -571,6 +578,8 @@ export function CustomerFields({
   readonly phoneError: string | undefined;
   /** The customer a correction starts from, never offered as a match for itself. */
   readonly currentCustomerId?: string | undefined;
+  /** Asking about automatic WhatsApp messages; absent where it is not asked (a correction). */
+  readonly messages?: { readonly sends: boolean; readonly error: string | undefined } | undefined;
 }): React.JSX.Element {
   const customer = draft.customer;
   const searchText =
@@ -608,29 +617,41 @@ export function CustomerFields({
     }
   };
 
+  const question =
+    messages !== undefined && asksMessages(draft, messages.sends) ? (
+      <MessagesQuestion
+        agreed={draft.messagesAgreed}
+        onAnswer={(messagesAgreed) => update({ messagesAgreed })}
+        error={messages.error}
+      />
+    ) : null;
+
   if (customer.kind === 'existing') {
     return (
-      <div
-        className="flex items-center gap-4 rounded-sm bg-surface-alt px-4 py-3"
-        data-testid="repair.desk.intake.picked"
-      >
-        <UserRound size={20} className="text-text-muted" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <p className="text-body font-semibold text-text">{customer.name}</p>
-          {customer.phone === null ? null : (
-            <p className="tabular text-small text-text-muted">{formatPhone(customer.phone)}</p>
-          )}
+      <div className="flex flex-col gap-4">
+        <div
+          className="flex items-center gap-4 rounded-sm bg-surface-alt px-4 py-3"
+          data-testid="repair.desk.intake.picked"
+        >
+          <UserRound size={20} className="text-text-muted" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="text-body font-semibold text-text">{customer.name}</p>
+            {customer.phone === null ? null : (
+              <p className="tabular text-small text-text-muted">{formatPhone(customer.phone)}</p>
+            )}
+          </div>
+          <Button
+            label={tn('repair.customer.change')}
+            size="sm"
+            icon={X}
+            onClick={() => {
+              update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null });
+              focusSoon('repair.desk.intake.name');
+            }}
+            data-testid="repair.desk.intake.changeCustomer"
+          />
         </div>
-        <Button
-          label={tn('repair.customer.change')}
-          size="sm"
-          icon={X}
-          onClick={() => {
-            update({ customer: { kind: 'new', name: '', phone: '' } });
-            focusSoon('repair.desk.intake.name');
-          }}
-          data-testid="repair.desk.intake.changeCustomer"
-        />
+        {question}
       </div>
     );
   }
@@ -691,8 +712,14 @@ export function CustomerFields({
                         name: row.name,
                         phone: row.phone,
                       },
+                      // Typed for someone else, or for them: asked again of whoever it now is.
+                      messagesAgreed: null,
                     });
-                    focusSoon('repair.desk.intake.model');
+                    focusSoon(
+                      messages?.sends === true && whatsAppNumber(row.phone) !== null
+                        ? MESSAGES_FIELD
+                        : 'repair.desk.intake.model',
+                    );
                   }}
                   data-testid={`repair.desk.intake.match.${row.id}`}
                 />
@@ -701,6 +728,44 @@ export function CustomerFields({
           </ul>
         </div>
       ) : null}
+      {question}
+    </div>
+  );
+}
+
+const MESSAGES_FIELD = 'repair.desk.intake.messages';
+
+/** "Boleh kami kabari lewat WhatsApp?": the customer's Ya or Tidak, neither picked until asked. */
+function MessagesQuestion({
+  agreed,
+  onAnswer,
+  error,
+}: {
+  readonly agreed: boolean | null;
+  readonly onAnswer: (agreed: boolean) => void;
+  readonly error: string | undefined;
+}): React.JSX.Element {
+  return (
+    <div>
+      <p className="mb-2 text-small font-semibold text-text">{tn('repair.messages.question')}</p>
+      <Segmented
+        label={tn('repair.messages.question')}
+        options={[
+          { value: 'yes', label: tn('repair.messages.yes') },
+          { value: 'no', label: tn('repair.messages.no') },
+        ]}
+        value={agreed === null ? null : agreed ? 'yes' : 'no'}
+        onChange={(answer) => onAnswer(answer === 'yes')}
+        fill
+        testId={MESSAGES_FIELD}
+      />
+      {error === undefined ? (
+        <p className="mt-1 text-small text-text-muted">{tn('repair.messages.questionHint')}</p>
+      ) : (
+        <p className="mt-1 text-small text-danger" data-testid={`${MESSAGES_FIELD}.error`}>
+          {error}
+        </p>
+      )}
     </div>
   );
 }

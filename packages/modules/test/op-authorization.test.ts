@@ -2,7 +2,7 @@
 // permission is one nothing authorizes, so it must be one only the runtime or the server writes:
 // the sanctioned runtime emissions, the server's own conflict record, and what a customer does on
 // a store's pages (an order, agreeing to a quote, asking for a booking), which the server writes for
-// them.
+// them, and an automatic message of its own that failed.
 import { describe, expect, test } from 'vitest';
 
 import { isSanctionedRuntimeEmission, PLATFORM_OP, registerModules } from '@bolusi/core';
@@ -16,6 +16,7 @@ const SERVER_WRITTEN = new Set<string>([
   SALES_OP.quoteOrdered,
   SALES_OP.quoteAgreed,
   REPAIR_OP.bookingRequested,
+  REPAIR_OP.messageFailed,
 ]);
 
 describe('op type authorization declarations', () => {

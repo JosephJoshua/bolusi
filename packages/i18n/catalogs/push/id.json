@@ -47,6 +47,12 @@
     "title": "Barang perlu dipesan",
     "body": "Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan."
   },
+  "messages": {
+    "nearTitle": "Batas WhatsApp otomatis hampir habis",
+    "nearBody": "Biaya bulan ini sudah melewati 80% dari batas. Ketuk untuk melihat atau mengubah batasnya.",
+    "usedUpTitle": "WhatsApp otomatis berhenti",
+    "usedUpBody": "Batas biaya bulan ini sudah habis. Pesan perlu dikirim sendiri. Ketuk untuk mengubah batasnya."
+  },
   "chat": {
     "title": "Pesan baru di Chat",
     "body": "Ada pesan baru untuk Anda. Ketuk untuk membaca.",

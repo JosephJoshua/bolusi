@@ -467,6 +467,22 @@ describe('sign-in records stay with the device and the person they are about', (
   });
 });
 
+test('a device cannot write as the system on a servisan', async () => {
+  const { world, builder } = await setupWorld(3243);
+  await grantDefaultRole(world, world.userId, 'store_owner', world.storeId, 3243);
+  const forged = builder.append({
+    type: 'repair.price_change_asked',
+    entityType: 'repair_ticket',
+    entityId: TICKET,
+    payload: { lineIds: [testId(32431)] },
+    source: 'system',
+  });
+  expect((await push(world, [forged])).results[0]).toMatchObject({
+    status: 'rejected',
+    code: 'SCOPE_VIOLATION',
+  });
+});
+
 describe('a refused op does not stop the device syncing', () => {
   test('the ops after a refused one are accepted, in the same batch and in the next', async () => {
     const { world, builder } = await setupWorld(3210);

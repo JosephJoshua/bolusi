@@ -928,7 +928,9 @@ export default function App(props: AppProps): React.JSX.Element {
       setRoute(
         pushRoute.route === 'devices' && props.devices === undefined
           ? 'syncStatus'
-          : pushRoute.route,
+          : pushRoute.route === 'automaticMessages' && !repairSettings.messages
+            ? 'home'
+            : pushRoute.route,
       );
     }
   }, [pushRoute]);
@@ -2645,23 +2647,26 @@ export default function App(props: AppProps): React.JSX.Element {
                                   ? // Told to whoever buys for the store.
                                     props.repair?.purchasing !== undefined &&
                                     buysParts(props.repair.purchasing)
-                                  : category === 'part' || category === 'price'
-                                    ? // Told to whoever works on servisan: a part came in, or a
-                                      // customer answered a price change.
-                                      props.repair !== undefined &&
-                                      repairAbilities(props.repair.hasPermission).work
-                                    : category === 'booking'
-                                      ? // Told to whoever takes phones in, who answers it in Janji servis.
+                                  : category === 'messages'
+                                    ? // Told to whoever sets the store's WhatsApp limit.
+                                      repairSettings.messages
+                                    : category === 'part' || category === 'price'
+                                      ? // Told to whoever works on servisan: a part came in, or a
+                                        // customer answered a price change.
                                         props.repair !== undefined &&
-                                        repairAbilities(props.repair.hasPermission).intake
-                                      : category === 'order'
-                                        ? // Told to whoever sells, who takes the order up in Pesanan.
-                                          salesRuntime !== null &&
-                                          salesRuntime.hasPermission(SALES_PERMISSION.sell)
-                                        : category !== 'summary' ||
-                                          (props.assistant !== undefined &&
-                                            props.repair !== undefined &&
-                                            landsOnBeranda(props.repair)),
+                                        repairAbilities(props.repair.hasPermission).work
+                                      : category === 'booking'
+                                        ? // Told to whoever takes phones in, who answers it in Janji servis.
+                                          props.repair !== undefined &&
+                                          repairAbilities(props.repair.hasPermission).intake
+                                        : category === 'order'
+                                          ? // Told to whoever sells, who takes the order up in Pesanan.
+                                            salesRuntime !== null &&
+                                            salesRuntime.hasPermission(SALES_PERMISSION.sell)
+                                          : category !== 'summary' ||
+                                            (props.assistant !== undefined &&
+                                              props.repair !== undefined &&
+                                              landsOnBeranda(props.repair)),
                           )}
                           device={props.deviceInfo}
                           currentUser={currentUser}
@@ -2748,6 +2753,17 @@ export default function App(props: AppProps): React.JSX.Element {
                                         summary: tn('repair.uncollected.summary'),
                                         onOpen: () => setRoute('uncollectedDays'),
                                         testID: 'settings-uncollected-days',
+                                      },
+                                    ]
+                                  : []),
+                                ...(repairSettings.messages
+                                  ? [
+                                      {
+                                        icon: 'chat' as const,
+                                        title: tn('repair.messages.title'),
+                                        summary: tn('repair.messages.summary'),
+                                        onOpen: () => setRoute('automaticMessages'),
+                                        testID: 'settings-automatic-messages',
                                       },
                                     ]
                                   : []),
@@ -2935,6 +2951,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       (shellZone.route === 'intakeOptions' ||
                         shellZone.route === 'cancelFees' ||
                         shellZone.route === 'uncollectedDays' ||
+                        shellZone.route === 'automaticMessages' ||
                         shellZone.route === 'technicianSkills' ||
                         shellZone.route === 'printSettings' ||
                         shellZone.route === 'printPaper' ||
@@ -4011,6 +4028,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'intakeOptions',
   'cancelFees',
   'uncollectedDays',
+  'automaticMessages',
   'technicianSkills',
   'staff',
   'staffPins',

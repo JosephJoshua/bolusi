@@ -83,6 +83,8 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
   if (nav.screen === 'bookings') return { route: 'home', bookingId: nav.params.bookingId };
   if (nav.screen === 'quotes') return { route: 'home', quoteId: nav.params.quoteId };
   if (nav.screen === 'reorder') return { route: 'home', reorderStoreId: nav.params.storeId };
+  // Its limit is changed on "WhatsApp otomatis"; the shell shows home to someone who may not.
+  if (nav.screen === 'messages') return { route: 'automaticMessages' };
   if (nav.screen === 'chat') {
     return { route: 'home', chatConversationId: nav.params.conversationId };
   }

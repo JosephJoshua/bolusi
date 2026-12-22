@@ -85,7 +85,7 @@ import { tn } from '../i18n.js';
 import { useRepairRuntime } from '../runtime.js';
 import { ConditionStep, CustomerStep, DeviceStep } from './IntakeSteps.js';
 import { AwaitedPartPicker } from './TicketSteps.js';
-import { repairStyles } from './parts.js';
+import { FieldError, repairStyles } from './parts.js';
 
 type Step =
   | { readonly kind: 'list' }
@@ -1125,22 +1125,6 @@ function BookingLinkStep({
   );
 }
 
-/** What a field that is not a text box still needs, as text boxes say theirs. */
-function FieldError({
-  text,
-  testID,
-}: {
-  readonly text: string | undefined;
-  readonly testID: string;
-}): React.JSX.Element | null {
-  return text === undefined ? null : (
-    <View style={styles.errorRow} testID={testID}>
-      <Icon name="warning" size={size.iconChip} color={color.danger} />
-      <Text style={styles.errorText}>{text}</Text>
-    </View>
-  );
-}
-
 /** The day's hours in equal cells, each saying how many customers already come then. */
 function HourGrid({
   hours,
@@ -1343,6 +1327,4 @@ const styles = StyleSheet.create({
   stripBody: { flex: 1 },
   stripText: { ...type.bodySm, color: color.text },
   stripCount: { ...type.bodySm, fontWeight: '600', color: color.text },
-  errorRow: { flexDirection: 'row', alignItems: 'center', marginBottom: space.sm },
-  errorText: { ...type.bodySm, color: color.danger, marginLeft: space.xs, flex: 1 },
 });

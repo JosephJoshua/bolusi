@@ -55,6 +55,7 @@ import {
   createFetchNotaReader,
   createFetchOrderReader,
 } from '@bolusi/device/bootstrap/ai-transport';
+import { createFetchAutomaticStatus } from '@bolusi/device/bootstrap/whatsapp-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import type { PushResponse, PushRouterPort } from './src/push/router.js';
@@ -610,6 +611,12 @@ function createRepair(
     }),
     // And the shop's own price list, into the price list's rows.
     readPriceList: createFetchPriceListReader({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // The store's WhatsApp number and this month's cost, read live as the person.
+    automaticStatus: createFetchAutomaticStatus({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

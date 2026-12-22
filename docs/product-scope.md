@@ -380,13 +380,14 @@ Agreed with the owner after reviewing what the repair release still lacks.
 - **WhatsApp messages:** "Kabari pelanggan" on a phone ready to collect and "Tanya
   pelanggan" on a price change waiting for the customer open WhatsApp on the
   customer's number with the message written (number, what is owed, the DP). The
-  person checks it and presses send; there is no WhatsApp API. The counter PC opens
+  person checks it and presses send. The counter PC opens
   `wa.me` links outside the app and no other link.
 
 ## Reminders and a customer's past repairs (2026-11-28)
 
-Agreed with the owner. Nothing is ever sent automatically: the app writes the
-WhatsApp message and a person presses send. All of it works offline.
+Agreed with the owner. The app writes the WhatsApp message and a person presses
+send; all of it works offline. Since 2026-12-22 a store can have some of these sent
+for it ("WhatsApp that sends itself").
 
 - **Pickup reminders:** a finished or cancelled phone still in the store is due
   a reminder at 3, 14 and 30 days after it was ready (the owner can change the
@@ -1671,6 +1672,29 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
 - Every instruction can be played aloud, from recordings in the app, so it works offline.
 - Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
   Karyawan who finished which job; that mark is the only thing practice saves.
+
+## WhatsApp that sends itself (2026-12-22)
+
+Agreed with the owner as a trial in one store. The server sends; signing up with a Meta partner
+and linking a number each wait for the owner's own go-ahead, and until a number is linked the
+switch cannot be turned on.
+
+- **What is sent:** a price change right away, with the status link where the customer answers it;
+  "HP siap diambil" two hours after the phone is ready; reminders on the store's reminder days
+  (3, 14 and 30). Only while staff have not told the customer themselves and the phone is in the
+  store, and only between 08.00 and 20.00 WIT. The intake link, review asks and follow-ups stay
+  taps by staff.
+- **Consent:** intake asks "Boleh kami kabari lewat WhatsApp?", Ya or Tidak, and the slip prints
+  the answer. Without a Ya nothing is sent. A reply of "BERHENTI" ends the messages.
+- **Limit:** each store has a monthly limit, Rp 500.000 to start (about 1,400 messages at Rp 357).
+  Those who set it are told at 80%. When it is used up the messages stop until the next month and
+  staff tell customers by hand. The partner's own fee comes on top.
+- **A message that fails** never counts as told: the customer goes to "Perlu dikabari", and the
+  servisan says what to do ("Telepon" for a number without WhatsApp, otherwise the usual message).
+- **Replies** arrive in the store's own WhatsApp and will also show on the servisan. A typed
+  "setuju" never approves a price; only the status page's button does.
+- **Number:** the stores' existing numbers, linked through a Meta partner; if possible people also
+  link their own. Automatic messages always go out from the store's number.
 
 ## Internal chat (2026-12-16)
 

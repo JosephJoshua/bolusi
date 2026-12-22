@@ -83,6 +83,7 @@ import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
 import {
   DEFAULT_LATE_DAYS,
+  DEFAULT_MESSAGE_LIMIT,
   DEFAULT_UNCOLLECTED_DAYS,
   REVIEW_WINDOW_DAYS,
   RELEASE_PHOTO_SLOT,
@@ -91,6 +92,7 @@ import {
   REPAIR_PERMISSION,
   REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
+  type MessageFailure,
   type RepairOutcome,
 } from './constants.js';
 import { normalizePhone } from './contact.js';
@@ -160,6 +162,7 @@ import type {
   PhoneCheckRow,
   PrintSettings,
   QuoteLineRow,
+  StoreMessages,
   TicketDetailRow,
   TicketPhotoRow,
 } from './queries.js';
@@ -530,6 +533,8 @@ function ticket(spec: {
     reminders: 0,
     remindedAt: null,
     waiting: spec.waiting ?? false,
+    messagesAgreed: null,
+    failedMessage: null,
     bookedAt: null,
     // Every seeded ticket past "received" has had work started on it.
     workStarted: spec.outcome !== 'received' && (spec.extraPhotos ?? []).length > 0,
@@ -1102,6 +1107,11 @@ export function demoBusy(search: string): boolean {
   return new URLSearchParams(search).get('busy') === '1';
 }
 
+/** Whether a preview URL's store sends WhatsApp messages by itself (`?whatsapp=1`). */
+export function demoMessaging(search: string): boolean {
+  return new URLSearchParams(search).get('whatsapp') === '1';
+}
+
 /** Whether a preview URL opens a store before its first day (`?new=1`). */
 export function demoNewStore(search: string): boolean {
   return new URLSearchParams(search).get('new') === '1';
@@ -1245,12 +1255,20 @@ export interface DemoRepairOptions {
    * twice), which would contradict what a lesson says of the same person.
    */
   readonly settled?: boolean | undefined;
+  /** The store sends WhatsApp messages by itself, and two did not arrive. */
+  readonly messaging?: boolean | undefined;
   /**
    * Which permissions' actions the screens are offered, as the core's `offers` on a store visit;
    * every one when left out.
    */
   readonly offers?: ((permission: string) => boolean) | undefined;
 }
+
+/** The messages a store that sends them (`messaging`) could not deliver, by servisan. */
+const UNDELIVERED: ReadonlyMap<string, MessageFailure> = new Map([
+  ['t-2', 'limit'],
+  ['t-4', 'unreachable'],
+]);
 
 /** The demo runtime, plus switching who acts, so "switch user" in the preview keeps the same tickets. */
 export type DemoRepairRuntime = RepairRuntime & { actAs(role: DemoRepairRole): void };
@@ -1299,12 +1317,18 @@ export function demoRepairRuntime(
     newStore = false,
     newHere = false,
     settled = false,
+    messaging = false,
     offers = () => true,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
   let actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole] = DEMO_REPAIR_ROLES[role];
-  const seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])];
+  const seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])].map(
+    (one): TicketDetailRow =>
+      messaging && one.location === 'in_store' && one.customerPhone !== null
+        ? { ...one, messagesAgreed: true, failedMessage: UNDELIVERED.get(one.id) ?? null }
+        : one,
+  );
   /** Customers recorded twice, joined into the record kept ("Gabungkan pelanggan yang sama"). */
   const joinedInto = new Map<string, string>();
   const keptOf = (customerId: string): string => joinedInto.get(customerId) ?? customerId;
@@ -1315,6 +1339,7 @@ export function demoRepairRuntime(
   let cancelFees = { beforeWork: 0, afterWork: 50_000 };
   let uncollectedLimit = DEFAULT_UNCOLLECTED_DAYS;
   let lateLimit = DEFAULT_LATE_DAYS;
+  let storeMessages: StoreMessages = { sends: messaging, monthlyLimit: DEFAULT_MESSAGE_LIMIT };
   // Yosua does only the board-level work: "Keahlian teknisi" and the picker show it.
   let skills: readonly { userId: string; repairTypes: readonly string[] }[] = [
     { userId: 'u-yosua', repairTypes: ['noPower', 'waterDamage'] },
@@ -1525,7 +1550,8 @@ export function demoRepairRuntime(
     const missing = f['missing'] === true;
     const readyFrom = f['readyFrom'] as number | undefined;
     const pickupDue = f['pickupDue'] as
-      { days: number[]; today: number; offsetMs: number } | undefined;
+      | { days: number[]; readyFrom: number; readyBefore: number; today: number; offsetMs: number }
+      | undefined;
     const reviewDue = f['reviewDue'] as
       { days: number; today: number; offsetMs: number } | undefined;
     const askedCustomers = new Set(
@@ -1563,9 +1589,13 @@ export function demoRepairRuntime(
         (readyBefore === undefined || (t.readyAt !== null && t.readyAt < readyBefore)) &&
         (readyFrom === undefined || (t.readyAt !== null && t.readyAt >= readyFrom)) &&
         (pickupDue === undefined ||
-          (t.readyAt !== null &&
-            t.customerPhone !== null &&
-            pickupReminderDue(t.readyAt, t.remindedAt, pickupDue.days, pickupDue))) &&
+          (t.customerPhone !== null &&
+            ((t.failedMessage !== null && t.readyAt === null) ||
+              (t.readyAt !== null &&
+                t.readyAt >= pickupDue.readyFrom &&
+                t.readyAt < pickupDue.readyBefore &&
+                (t.failedMessage !== null ||
+                  pickupReminderDue(t.readyAt, t.remindedAt, pickupDue.days, pickupDue)))))) &&
         dueForReview(t) &&
         (brands === undefined || brands.includes(t.deviceBrand.trim().toLowerCase())) &&
         (!missing || t.missingSince !== null) &&
@@ -1697,6 +1727,7 @@ export function demoRepairRuntime(
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
     lateDays: () => page([{ days: lateLimit }]),
+    storeMessages: () => page([storeMessages]),
     technicianSkills: () => page(skills),
     ...prices.queries,
     ...bookings.queries,
@@ -1909,6 +1940,8 @@ export function demoRepairRuntime(
       const bookingId = (input['bookingId'] ?? null) as string | null;
       if (bookingId !== null) bookings.arrived(bookingId, { id, number });
       tickets = [{ ...created, bookedAt: bookings.bookedAt(id) }, ...tickets];
+      const messagesAgreed = (input['messagesAgreed'] ?? null) as boolean | null;
+      tickets = tickets.map((t) => (t.id === id ? { ...t, messagesAgreed } : t));
       if (input['waiting'] === true) {
         waitingSince.set(id, HARNESS_NOW);
         tickets = tickets.map((t) => (t.id === id ? { ...t, waiting: true } : t));
@@ -2094,6 +2127,7 @@ export function demoRepairRuntime(
         row.id === t.id
           ? withTotals({
               ...row,
+              failedMessage: pickup ? null : row.failedMessage,
               events: [
                 ...row.events,
                 {
@@ -2116,6 +2150,24 @@ export function demoRepairRuntime(
       lateLimit = Number(input['days']);
       notify();
       return { days: lateLimit };
+    },
+    setStoreMessages: (input) => {
+      storeMessages = input as unknown as StoreMessages;
+      notify();
+      return storeMessages;
+    },
+    setMessagesAgreed: (input) => {
+      const ticketId = String(input['ticketId']);
+      const agreed = input['agreed'] === true;
+      demoStep('agreeMessages', find(ticketId));
+      if (find(ticketId).messagesAgreed === agreed)
+        throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
+      return update(ticketId, 'repair.messages_agreed_set', { messagesAgreed: agreed }, { agreed });
+    },
+    recordPriceAsked: (input) => {
+      const ticketId = String(input['ticketId']);
+      demoStep('askPrice', find(ticketId));
+      return update(ticketId, 'repair.price_change_asked', { failedMessage: null }, {});
     },
     setTechnicianSkills: (input) => {
       skills = input['technicians'] as typeof skills;
@@ -3516,6 +3568,19 @@ export function demoRepairRuntime(
       Promise.resolve({
         kind: 'read' as const,
         result: { nik: '9271011203900001', name: 'YOHANIS CONTOH' },
+      }),
+    automaticStatus: () =>
+      Promise.resolve({
+        kind: 'read' as const,
+        res: messaging
+          ? {
+              phoneNumber: '6281148001234',
+              connected: true,
+              messages: 1174,
+              spent: 419_118,
+              nextCost: 357,
+            }
+          : { phoneNumber: null, connected: false, messages: 0, spent: 0, nextCost: 357 },
       }),
     // One phone waiting for pickup looks damaged in its handover photo, so the warning shows.
     checkHandoverPhoto: (ticketId: string) =>

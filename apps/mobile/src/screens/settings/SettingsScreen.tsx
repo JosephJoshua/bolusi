@@ -449,6 +449,7 @@ const NOTIFICATION_KEY = {
   order: 'core.settings.notifyOrder',
   booking: 'core.settings.notifyBooking',
   reorder: 'core.settings.notifyReorder',
+  messages: 'core.settings.notifyMessages',
   chat: 'core.settings.notifyChat',
 } as const satisfies Record<MutablePushCategory, string>;
 

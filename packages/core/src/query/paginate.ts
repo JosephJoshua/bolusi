@@ -11,7 +11,12 @@
 // THERE); this helper owns only the page arithmetic, which is exactly the part that was drifting
 // toward three divergent copies. A helper that took the builder would also have to take the row
 // mapper and the gating rules, i.e. it would become a fourth query runtime.
-import type { ExpressionBuilder, ExpressionWrapper, StringReference } from 'kysely';
+import type {
+  ExpressionBuilder,
+  ExpressionWrapper,
+  ReferenceExpression,
+  StringReference,
+} from 'kysely';
 import type { SqlBool } from 'kysely';
 
 import { encodeCursor, type CursorPosition } from './cursor.js';
@@ -28,7 +33,7 @@ import { encodeCursor, type CursorPosition } from './cursor.js';
 export function keysetPredicate<DB, TB extends keyof DB & string>(
   eb: ExpressionBuilder<DB, TB>,
   opts: {
-    readonly column: StringReference<DB, TB>;
+    readonly column: ReferenceExpression<DB, TB>;
     readonly idColumn: StringReference<DB, TB>;
     readonly position: CursorPosition;
     readonly descending: boolean;

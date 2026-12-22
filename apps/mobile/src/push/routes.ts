@@ -8,7 +8,7 @@
 // a request waiting for a decision (`requestId`); `servisan` → a servisan whose awaited part came
 // in (`ticketId`); `quotes` → an order from a customer's link, or a quote they agreed (`quoteId`);
 // `bookings` → a customer's ask for a booking (`bookingId`);
-// `reorder` → Perlu dipesan of a store (`storeId`); `chat` → a
+// `reorder` → Perlu dipesan of a store (`storeId`); `messages` → its WhatsApp otomatis (`storeId`); `chat` → a
 // conversation (`conversationId`). Any other `route` — including a `sync` data-only wake, which has no
 // route at all — resolves to `null` and is safely ignored (never navigate on an unknown key).
 
@@ -26,6 +26,7 @@ export type PushNavigation =
   | { readonly screen: 'bookings'; readonly params: { readonly bookingId: string } }
   | { readonly screen: 'quotes'; readonly params: { readonly quoteId: string } }
   | { readonly screen: 'reorder'; readonly params: { readonly storeId: string } }
+  | { readonly screen: 'messages'; readonly params: { readonly storeId: string } }
   | { readonly screen: 'chat'; readonly params: { readonly conversationId: string } };
 
 const STORE_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -76,6 +77,9 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
   }
   if (d['route'] === 'reorder' && typeof params['storeId'] === 'string') {
     return { screen: 'reorder', params: { storeId: params['storeId'] } };
+  }
+  if (d['route'] === 'messages' && typeof params['storeId'] === 'string') {
+    return { screen: 'messages', params: { storeId: params['storeId'] } };
   }
   if (d['route'] === 'chat' && typeof params['conversationId'] === 'string') {
     return { screen: 'chat', params: { conversationId: params['conversationId'] } };

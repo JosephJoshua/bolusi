@@ -47,7 +47,9 @@ import { createAuditRouter } from './routes/audit.js';
 import { createHeldWorkRouter } from './routes/held-work.js';
 import { createUsersRouter } from './routes/users.js';
 import { createWebLoginRouter } from './routes/web-logins.js';
+import { createWhatsAppRouter } from './routes/whatsapp.js';
 import { webSite } from './web.js';
+import { startAutomaticMessages } from './whatsapp/automatic.js';
 
 const LOGIN_PATH = '/v1/auth/login';
 /** A browser collects its approved registration with the secret it asked with (routes/auth.ts). */
@@ -93,6 +95,8 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
   if (deps.approvalPushSweep === true) startApprovalPushSweep(deps);
   // Each morning whoever buys is told of parts that will run out first (push/runout-push.ts).
   if (deps.runoutPush === true) startRunoutPush(deps);
+  // Customers who said Ya are sent what they are owed on WhatsApp (whatsapp/automatic.ts).
+  if (deps.automaticMessages === true) startAutomaticMessages(deps);
 
   // PUSH `device` ALERT ON REVOCATION (api/04-push §3; task 134). The revoke handler fires this hook
   // post-commit (routes/devices.ts → revocationHooks.fire), the SAME registry the realtime
@@ -249,6 +253,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       // Uptime checks and the deploy script: answers once the server is listening.
       .get('/v1/public/health', (c) => c.text('ok'))
       .route('/v1/money/qris', createQrisRouter(deps))
+      .route('/v1/whatsapp', createWhatsAppRouter(deps))
       .route('/v1/pay', createPayRouter(deps))
       .route('/v1/chat', createChatRouter(deps))
       // The store phone's page: no device token (the pairing key is its credential), so outside /v1.

@@ -19,6 +19,7 @@ import {
 
 import {
   DEFAULT_LATE_DAYS,
+  DEFAULT_MESSAGE_LIMIT,
   DEFAULT_UNCOLLECTED_DAYS,
   DEVICE_LOCATIONS,
   MAX_PICKUP_REMINDERS,
@@ -33,6 +34,7 @@ import {
   REPAIR_TICKET_ENTITY,
   type ChecklistState,
   type DeviceLocation,
+  type MessageFailure,
   type QuoteLineKind,
   type QuoteLineStatus,
   type RepairOutcome,
@@ -59,6 +61,7 @@ import {
 } from '../money/constants.js';
 import { depositLeft, refundSplit } from '../money/rules.js';
 import { amountOwed } from './flows.js';
+import { readyToCollect, standingOf, stepAllowed } from './machine.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import type { RepairDatabase } from './schema.js';
@@ -141,6 +144,10 @@ export interface TicketSummaryRow {
   readonly waiting: boolean;
   /** The hour its customer had booked; null for one who came without a booking. */
   readonly bookedAt: number | null;
+  /** The customer's yes or no to automatic WhatsApp messages about it; null while not asked. */
+  readonly messagesAgreed: boolean | null;
+  /** Why an automatic message did not reach them, so the counter tells them; null for none. */
+  readonly failedMessage: MessageFailure | null;
 }
 
 export interface QuoteLineRow {
@@ -325,6 +332,31 @@ function summaryQuery(qctx: Qctx) {
         .select('w.since')
         .whereRef('w.ticketId', '=', 't.id')
         .as('waitingSince'),
+      eb
+        .selectFrom('repairTicketMessages as m')
+        .select('m.agreed')
+        .whereRef('m.ticketId', '=', 't.id')
+        .as('messagesAgreed'),
+      eb
+        .selectFrom('repairTicketMessages as m')
+        .select('m.failedReason')
+        .whereRef('m.ticketId', '=', 't.id')
+        .as('failedReason'),
+      eb
+        .selectFrom('repairTicketMessages as m')
+        .select('m.failedAt')
+        .whereRef('m.ticketId', '=', 't.id')
+        .as('failedAt'),
+      eb
+        .selectFrom('repairQuoteLines as l')
+        .select('l.askFailed')
+        .whereRef('l.ticketId', '=', 't.id')
+        .where('l.status', '=', 'proposed')
+        .where('l.askFailed', 'is not', null)
+        .orderBy('l.createdAt', 'desc')
+        .orderBy('l.id', 'desc')
+        .limit(1)
+        .as('askFailed'),
       bookedSlot(eb).as('bookedAt'),
       eb
         .selectFrom('repairQuoteLines as l')
@@ -418,8 +450,28 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
     reminders: Number(row.reminders ?? 0),
     remindedAt: row.remindedAt === null ? null : Number(row.remindedAt),
     waiting: row.waitingSince !== null && row.waitingSince !== undefined,
+    messagesAgreed: row.messagesAgreed == null ? null : Number(row.messagesAgreed) === 1,
+    failedMessage: failedMessageOf(row),
     bookedAt: row.bookedAt === null || row.bookedAt === undefined ? null : Number(row.bookedAt),
   };
+}
+
+/**
+ * The automatic message that did not reach the customer, while it still matters: a price that
+ * still waits, or a phone still ready since before it failed. Mirrors the `pickupDue` filter.
+ */
+function failedMessageOf(row: RawSummary): MessageFailure | null {
+  const standing = standingOf(row);
+  const pendingProposals = Number(row.pendingProposals ?? 0);
+  if (row.askFailed != null && stepAllowed('askPrice', { ...standing, pendingProposals })) {
+    return row.askFailed as MessageFailure;
+  }
+  return row.failedReason != null &&
+    readyToCollect(standing) &&
+    row.readyAt !== null &&
+    Number(row.failedAt) >= Number(row.readyAt)
+    ? (row.failedReason as MessageFailure)
+    : null;
 }
 
 async function toSummaries(qctx: Qctx, rows: readonly RawSummary[]): Promise<TicketSummaryRow[]> {
@@ -473,11 +525,18 @@ const ticketFilter = z
     /** Ready to collect at or after this time (epoch ms): not yet flagged as not collected. */
     readyFrom: z.number().int().nonnegative().optional(),
     /**
-     * Due a pickup reminder today (`pickupReminderDue`): some of `days` after the store day it was
-     * ready has come, with no reminder since. Only customers WhatsApp can reach.
+     * Customers to tell today: due a pickup reminder (`pickupReminderDue`: some of `days` after the
+     * store day the phone was ready has come, with no reminder since), or an automatic message to
+     * them failed (`failedMessage`). Phones ready from `readyFrom` until before `readyBefore`, and
+     * open ones whose waiting price did not reach them. Only customers with a number.
      */
     pickupDue: z
-      .object({ days: z.array(zDays).min(1).max(MAX_PICKUP_REMINDERS), ...zDayClock })
+      .object({
+        days: z.array(zDays).max(MAX_PICKUP_REMINDERS),
+        readyFrom: z.number().int().nonnegative(),
+        readyBefore: z.number().int().nonnegative(),
+        ...zDayClock,
+      })
       .strict()
       .optional(),
     /**
@@ -523,7 +582,8 @@ export const listTicketsInput = z
     filter: ticketFilter.optional(),
     /**
      * `cancelledAt.desc` lists only cancelled tickets, latest cancel first (the owner's view);
-     * `readyAt.asc` the longest waiting first (phones not collected), with `filter.readyBefore`.
+     * `readyAt.asc` the longest waiting first (phones not collected), with `filter.readyBefore` or
+     * `filter.pickupDue`; one still open, whose price did not reach its customer, by its intake.
      */
     sort: z.enum([...CURSOR_SORTS, ...COLUMN_SORTS]).default('createdAt.desc'),
     cursor: z.string().optional(),
@@ -541,9 +601,13 @@ export const listTicketsInput = z
     { message: 'this sort pages by offset, not by cursor' },
   )
   // The cut-off is what leaves out tickets never finished, so the count with the same filter agrees.
-  .refine((input) => input.sort !== 'readyAt.asc' || input.filter?.readyBefore !== undefined, {
-    message: 'readyAt.asc needs filter.readyBefore',
-  });
+  .refine(
+    (input) =>
+      input.sort !== 'readyAt.asc' ||
+      input.filter?.readyBefore !== undefined ||
+      input.filter?.pickupDue !== undefined,
+    { message: 'readyAt.asc needs filter.readyBefore or filter.pickupDue' },
+  );
 
 export type ListTicketsInput = z.infer<typeof listTicketsInput>;
 export type TicketFilter = z.infer<typeof ticketFilter>;
@@ -613,12 +677,40 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
     query = query.where('c.phone', 'is not', null).where((eb) => {
       const ready = dayOf(eb.ref('t.readyAt'), pickupDue.offsetMs);
       const last = sql<number>`coalesce(${dayOf(lastPickupReminder(eb), pickupDue.offsetMs)}, -1)`;
-      return eb.or(
-        pickupDue.days.map(
-          (day) =>
-            sql<boolean>`(${ready} + ${day} <= ${pickupDue.today} and ${last} < ${ready} + ${day})`,
-        ),
-      );
+      return eb.or([
+        eb.and([
+          eb('t.location', '=', 'in_store'),
+          eb('t.outcome', 'in', ['repaired', 'cancelled']),
+          eb('t.readyAt', '>=', pickupDue.readyFrom),
+          eb('t.readyAt', '<', pickupDue.readyBefore),
+          eb.or([
+            ...pickupDue.days.map(
+              (day) =>
+                sql<boolean>`(${ready} + ${day} <= ${pickupDue.today} and ${last} < ${ready} + ${day})`,
+            ),
+            eb.exists(
+              eb
+                .selectFrom('repairTicketMessages as m')
+                .select('m.ticketId')
+                .whereRef('m.ticketId', '=', 't.id')
+                .where('m.failedReason', 'is not', null)
+                .whereRef('m.failedAt', '>=', 't.readyAt'),
+            ),
+          ]),
+        ]),
+        eb.and([
+          eb('t.location', '=', 'in_store'),
+          eb('t.outcome', '!=', 'cancelled'),
+          eb.exists(
+            eb
+              .selectFrom('repairQuoteLines as l')
+              .select('l.id')
+              .whereRef('l.ticketId', '=', 't.id')
+              .where('l.status', '=', 'proposed')
+              .where('l.askFailed', 'is not', null),
+          ),
+        ]),
+      ]);
     });
   }
   if (reviewDue !== undefined) {
@@ -653,6 +745,9 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
   }
   return query;
 }
+
+/** Since when a phone waits to be collected; one still open, by its intake. */
+const READY_SINCE = sql<number>`coalesce(${sql.ref('t.readyAt')}, ${sql.ref('t.createdAt')})`;
 
 /** The ORDER BY column behind each column sort, with the ticket id as the tie-breaker. */
 const SORT_COLUMN = {
@@ -726,12 +821,12 @@ export async function listTicketsHandler(
   const byNumber = input.sort === 'number.asc';
   const descending = input.sort !== 'createdAt.asc' && !byReady && !byNumber;
   const column = byCancel
-    ? 't.cancelledAt'
+    ? ('t.cancelledAt' as const)
     : byReady
-      ? 't.readyAt'
+      ? READY_SINCE
       : byNumber
-        ? 't.ticketNumber'
-        : 't.createdAt';
+        ? ('t.ticketNumber' as const)
+        : ('t.createdAt' as const);
   let paged = query
     .orderBy(column, descending ? 'desc' : 'asc')
     .orderBy('t.id', descending ? 'desc' : 'asc');
@@ -749,7 +844,13 @@ export async function listTicketsHandler(
     cursorValues: (last) => [
       byNumber
         ? last.ticketNumber
-        : Number(byCancel ? last.cancelledAt : byReady ? last.readyAt : last.createdAt),
+        : Number(
+            byCancel
+              ? last.cancelledAt
+              : byReady
+                ? (last.readyAt ?? last.createdAt)
+                : last.createdAt,
+          ),
       last.id,
     ],
   });
@@ -1574,6 +1675,46 @@ export const lateDaysQuery = {
   permission: REPAIR_PERMISSION.read,
   input: lateDaysInput,
   handler: lateDaysHandler,
+} as const;
+
+// ── storeMessages (automatic WhatsApp) ───────────────────────────────────────────────────────
+
+export interface StoreMessages {
+  /** Whether the store's WhatsApp sends by itself. */
+  readonly sends: boolean;
+  /** Rupiah a month. */
+  readonly monthlyLimit: number;
+}
+
+export const storeMessagesInput = z.object({}).strict();
+
+/** Whether this store sends automatic WhatsApp messages; off until it turns them on. */
+export async function storeMessagesHandler(
+  _input: z.infer<typeof storeMessagesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<StoreMessages>> {
+  const row = await qctx.db
+    .selectFrom('repairStoreMessages')
+    .select(['sends', 'monthlyLimit'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .executeTakeFirst();
+  return { rows: [toStoreMessages(row)], nextCursor: null };
+}
+
+export function toStoreMessages(
+  row: { readonly sends: number; readonly monthlyLimit: number | string } | undefined,
+): StoreMessages {
+  return row === undefined
+    ? { sends: false, monthlyLimit: DEFAULT_MESSAGE_LIMIT }
+    : { sends: Number(row.sends) === 1, monthlyLimit: Number(row.monthlyLimit) };
+}
+
+export const storeMessagesQuery = {
+  name: 'storeMessages',
+  permission: REPAIR_PERMISSION.read,
+  input: storeMessagesInput,
+  handler: storeMessagesHandler,
 } as const;
 
 // ── technicianSkills (which repairs each technician takes) ───────────────────────────────────

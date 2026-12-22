@@ -65,6 +65,10 @@ export interface TicketStepFacts {
   readonly handover: TicketStanding & { readonly pendingProposals: number };
   /** The handover slip (the customer's bill and receipt). */
   readonly handoverSlip: TicketStanding;
+  /** Ya/Tidak to automatic WhatsApp messages about it. */
+  readonly agreeMessages: TicketStanding;
+  /** Asking the customer about a waiting price. */
+  readonly askPrice: TicketStanding & { readonly pendingProposals: number };
   /** A reminder to collect. */
   readonly remindPickup: TicketStanding;
   /** Asking for a review. */
@@ -203,6 +207,12 @@ const GUARDS: {
     t.location === 'returned' || finished(t)
       ? null
       : { reason: 'notFinished', why: 'not ready to hand over' },
+  agreeMessages: inStore,
+  askPrice: (t) =>
+    open(t) ??
+    (t.pendingProposals > 0
+      ? null
+      : { reason: 'priceChangeNotFound', why: 'no price waits for the customer' }),
   remindPickup: waitingPickup,
   askReview: (t) => {
     if (t.location !== 'returned') {

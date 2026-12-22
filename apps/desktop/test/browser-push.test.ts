@@ -23,6 +23,10 @@ describe('pushPlace', () => {
       kind: 'reorder',
       storeId: 's1',
     });
+    expect(pushPlace({ route: 'messages', params: { storeId: 's1' } })).toEqual({
+      kind: 'messages',
+      storeId: 's1',
+    });
     expect(pushPlace({ route: 'chat', params: { conversationId: 'c1' } })).toEqual({
       kind: 'chat',
       conversationId: 'c1',

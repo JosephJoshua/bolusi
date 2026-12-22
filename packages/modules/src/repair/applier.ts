@@ -39,6 +39,7 @@ import {
   REPAIR_PRICE_COST_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
+  REPAIR_STORE_MESSAGES_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_BOOKING_ENTITY,
   REPAIR_BOOKING_LINK_ENTITY,
@@ -55,7 +56,8 @@ import {
 } from './constants.js';
 import { catalogKeys } from './device-models.js';
 import { recordedOption, type RecordedRepairType } from './intake-options.js';
-import type { RepairDatabase } from './schema.js';
+import type { MessageFailedPayload } from './operations.js';
+import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 type Db = Parameters<ProjectionApplier<RepairDatabase>>[0];
@@ -146,6 +148,8 @@ export const repairQuoteLinesTable: ProjectionTableManifest = {
     decided_by: 'text',
     decided_at: 'integer',
     decision_note: 'text',
+    asked_at: 'integer',
+    ask_failed: 'text',
   },
   primaryKey: ['id'],
   entityType: REPAIR_TICKET_ENTITY,
@@ -306,6 +310,36 @@ export const repairTicketWaitingTable: ProjectionTableManifest = {
     store_id: 'text',
     since: 'integer',
     set_by: 'text',
+  },
+  primaryKey: ['ticket_id'],
+  entityType: REPAIR_TICKET_ENTITY,
+  entityIdColumn: 'ticket_id',
+  projectionVersion: 1,
+};
+
+export const repairStoreMessagesTable: ProjectionTableManifest = {
+  columns: {
+    store_id: 'text',
+    tenant_id: 'text',
+    sends: 'integer',
+    monthly_limit: 'integer',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['store_id'],
+  entityType: REPAIR_STORE_MESSAGES_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const repairTicketMessagesTable: ProjectionTableManifest = {
+  columns: {
+    ticket_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    agreed: 'integer',
+    failed_reason: 'text',
+    failed_at: 'integer',
   },
   primaryKey: ['ticket_id'],
   entityType: REPAIR_TICKET_ENTITY,
@@ -2382,10 +2416,118 @@ export const storeRemindersChangedApplier: ProjectionApplier<RepairDatabase> = a
     .execute();
 };
 
+/** Marks a message the server sent by itself, so the history does not name a person for it. */
+function sentByServer(op: ProjectionOperation): { automatic?: true } {
+  return op.source === 'system' ? { automatic: true } : {};
+}
+
+/** The servisan's row of automatic messages, with `values` written on it. */
+async function writeMessages(
+  db: Db,
+  op: ProjectionOperation,
+  values: Partial<Pick<RepairTicketMessagesTable, 'agreed' | 'failedReason' | 'failedAt'>>,
+): Promise<void> {
+  await db
+    .insertInto('repairTicketMessages')
+    .values({
+      ticketId: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeIdOf(op),
+      agreed: null,
+      failedReason: null,
+      failedAt: null,
+      ...values,
+    })
+    .onConflict((oc) => oc.column('ticketId').doUpdateSet(values))
+    .execute();
+}
+
+/** The price changes among `lineIds` that are this servisan's own. */
+function askedLines(db: Db, op: ProjectionOperation, lineIds: readonly string[]) {
+  return db
+    .updateTable('repairQuoteLines')
+    .where('id', 'in', lineIds)
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op));
+}
+
+/** WhatsApp took back its word that an automatic message went out: the customer was not told. */
+async function forgetAutomatic(db: Db, op: ProjectionOperation, kind: string): Promise<void> {
+  const last = await db
+    .selectFrom('repairTicketEvents')
+    .select('id')
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .where('kind', '=', kind)
+    .where('detailJson', 'like', '%"automatic":true%')
+    .orderBy('at', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  if (last === undefined) return;
+  await db.deleteFrom('repairTicketEvents').where('id', '=', last.id).execute();
+}
+
 /**
- * A pickup reminder or a review ask: only the ticket's history records it, which is what the
- * board reads to know who is due and the servisan shows as "Dikabari".
+ * A pickup reminder, a review ask or a follow-up: only the ticket's history records it, which is
+ * what the board reads to know who is due and the servisan shows as "Dikabari".
  */
 export const customerRemindedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
-  await recordEvent(db, op, {});
+  await recordEvent(db, op, sentByServer(op));
+  if (op.type !== REPAIR_OP.pickupReminded) return;
+  await db
+    .updateTable('repairTicketMessages')
+    .set({ failedReason: null, failedAt: null })
+    .where('ticketId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+export const priceChangeAskedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  await recordEvent(db, op, sentByServer(op));
+  const { lineIds } = payloadOf<{ lineIds: string[] }>(op);
+  await askedLines(db, op, lineIds).set({ askedAt: op.timestamp, askFailed: null }).execute();
+};
+
+export const messageFailedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { about, reason, lineIds, takesBack } = payloadOf<MessageFailedPayload>(op);
+  await recordEvent(db, op, { about, failure: reason, automatic: true });
+  if (takesBack) {
+    await forgetAutomatic(
+      db,
+      op,
+      about === 'price' ? REPAIR_OP.priceChangeAsked : REPAIR_OP.pickupReminded,
+    );
+  }
+  if (about === 'price') {
+    // A change staff asked about themselves stays asked, whatever became of the message.
+    await askedLines(db, op, lineIds)
+      .$if(!takesBack, (qb) => qb.where('askedAt', 'is', null))
+      .set({ askedAt: null, askFailed: reason })
+      .execute();
+    return;
+  }
+  await writeMessages(db, op, { failedReason: reason, failedAt: op.timestamp });
+};
+
+export const messagesAgreedSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { agreed } = payloadOf<{ agreed: boolean }>(op);
+  await recordEvent(db, op, { agreed, ...answeredOnPage(op) });
+  await writeMessages(db, op, { agreed: agreed ? 1 : 0 });
+};
+
+export const storeMessagesChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const storeId = storeIdOf(op);
+  if (op.entityId !== storeId) return;
+  const { sends, monthlyLimit } = payloadOf<{ sends: boolean; monthlyLimit: number }>(op);
+  const values = {
+    sends: sends ? 1 : 0,
+    monthlyLimit,
+    updatedBy: op.userId,
+    updatedAt: op.timestamp,
+  };
+  await db
+    .insertInto('repairStoreMessages')
+    .values({ storeId, tenantId: op.tenantId, ...values })
+    .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
+    .execute();
 };

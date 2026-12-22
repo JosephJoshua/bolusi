@@ -80,6 +80,7 @@ import {
   demoRepairRuntime,
   demoRoleOf,
   demoBusy,
+  demoMessaging,
   demoNewStore,
   demoNewHere,
   demoFlaggedCash,
@@ -431,6 +432,7 @@ function AppMode({
     repairRole === undefined
       ? undefined
       : demoRepairRuntime(repairRole, {
+          messaging: demoMessaging(typeof window === 'undefined' ? '' : window.location.search),
           newStore: demoNewStore(typeof window === 'undefined' ? '' : window.location.search),
           newHere: demoNewHere(typeof window === 'undefined' ? '' : window.location.search),
           tickets: demoTicketCount(typeof window === 'undefined' ? '' : window.location.search),

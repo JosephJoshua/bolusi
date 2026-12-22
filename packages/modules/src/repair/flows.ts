@@ -59,6 +59,7 @@ import {
 } from './intake-options.js';
 import { belowList } from './listed-quote.js';
 import { standingOf, stepAllowed } from './machine.js';
+import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SCREEN_LOCK_KINDS, decodeScreenLock, encodeScreenLock } from './screen-lock.js';
 import type { BookingRow } from './bookings.queries.js';
 import type {
@@ -349,6 +350,22 @@ export function waitingFact(
 }
 
 /**
+ * What a servisan's page says about automatic WhatsApp messages: the customer's answer, or that
+ * nobody asked yet at a store that sends them. Null when not shown: the phone has left, no number
+ * takes WhatsApp, or the store sends none and nobody was asked.
+ */
+export function messagesFact(
+  ticket: Pick<TicketSummaryRow, 'messagesAgreed' | 'location' | 'outcome' | 'customerPhone'>,
+  sendsMessages: boolean,
+  canChange: boolean,
+): { readonly agreed: boolean | null; readonly canChange: boolean } | null {
+  if (!stepAllowed('agreeMessages', standingOf(ticket))) return null;
+  if (whatsAppNumber(ticket.customerPhone) === null) return null;
+  if (ticket.messagesAgreed === null && !sendsMessages) return null;
+  return { agreed: ticket.messagesAgreed, canChange };
+}
+
+/**
  * The hour the customer booked, said on a servisan still being worked on, since it decides its
  * place in the queue; null when they did not book, waits in the store (which goes before it), or
  * came on another day than booked.
@@ -404,10 +421,12 @@ export function boardReminderStep(
   due: BoardDue,
 ): ReminderStep | null {
   if (view !== 'remind' || ticket.readyAt === null) return null;
-  return reminderStep(ticket.readyAt, due.pickupDays, dayClock(due.now));
+  const step = reminderStep(ticket.readyAt, due.pickupDays, dayClock(due.now));
+  // Before the first reminder day it is listed for a message that failed, which its row says.
+  return step.nth === 0 ? null : step;
 }
 
-/** An id no servisan has: a view with nothing it could list (no reminder days set) lists nothing. */
+/** An id no servisan has: a view that does not know its settings yet lists nothing. */
 const NO_TICKET = 'none';
 
 /** The most servisan Perlu dicek lists requests for at once (`listTickets` takes up to 100 ids). */
@@ -425,16 +444,22 @@ export function boardFilter(
 ): ListTicketsInput['filter'] {
   switch (view) {
     case 'remind':
-      // Waiting to be collected, not yet flagged as not collected, and some reminder day has come.
-      return {
-        outcomes: ['repaired', 'cancelled'],
-        location: 'in_store',
-        readyFrom: readyBefore,
-        readyBefore: due?.now ?? 0,
-        ...(due === null || due.pickupDays.length === 0
-          ? { ids: [NO_TICKET] }
-          : { pickupDue: { days: [...due.pickupDays], ...dayClock(due.now) } }),
-      };
+      // Waiting to be collected, not yet flagged as not collected, and some reminder day has come;
+      // and whoever an automatic message did not reach.
+      return due === null
+        ? {
+            ids: [NO_TICKET],
+            pickupDue: { days: [], readyFrom: 0, readyBefore: 0, ...dayClock(0) },
+          }
+        : {
+            location: 'in_store',
+            pickupDue: {
+              days: [...due.pickupDays],
+              readyFrom: readyBefore,
+              readyBefore: due.now,
+              ...dayClock(due.now),
+            },
+          };
     case 'review':
       return due === null
         ? { ids: [NO_TICKET] }
@@ -575,6 +600,7 @@ export function repairSettingsAccess(
   readonly intakeOptions: boolean;
   readonly cancelFees: boolean;
   readonly uncollected: boolean;
+  readonly messages: boolean;
   readonly printSettings: boolean;
   readonly skills: boolean;
 } {
@@ -583,6 +609,7 @@ export function repairSettingsAccess(
       places.servisan && (abilities.manageIntakeOptions || abilities.hideIntakeOptions),
     cancelFees: places.servisan && abilities.setCancelFees,
     uncollected: places.servisan && abilities.setUncollectedDays,
+    messages: places.servisan && abilities.setUncollectedDays,
     printSettings: places.servisan && abilities.setPrintSettings,
     skills: places.servisan && abilities.setSkills,
   };
@@ -1725,6 +1752,8 @@ const zIntakeDraft = z.strictObject({
   startedBy: z.strictObject({ userId: z.string(), name: z.string() }).nullable().default(null),
   /** The customer waits in the store for the phone; a draft saved before the queue had none. */
   waiting: z.boolean().default(false),
+  /** Ya or Tidak to automatic WhatsApp messages; null while not asked. */
+  messagesAgreed: z.boolean().nullable().default(null),
   /** The technician the counter gives the work to; null leaves it to be taken. */
   technicianId: z.string().nullable().default(null),
   /** The booking this customer came for; null for one who came without. */
@@ -1822,6 +1851,7 @@ export function emptyIntakeDraft(): IntakeDraft {
     claimOf: null,
     startedBy: null,
     waiting: false,
+    messagesAgreed: null,
     technicianId: null,
     bookingId: null,
   };
@@ -1899,6 +1929,7 @@ export type IntakeStep = (typeof INTAKE_STEPS)[number];
 export type IntakeProblem =
   | 'customerName'
   | 'customerPhone'
+  | 'messagesAgreed'
   | 'deviceBrand'
   | 'deviceImei'
   | 'deviceModel'
@@ -1920,6 +1951,7 @@ export type IntakeProblem =
 export const INTAKE_PROBLEM_KEY: Readonly<Record<IntakeProblem, RepairKey>> = {
   customerName: 'repair.problem.customerName',
   customerPhone: 'repair.problem.customerPhone',
+  messagesAgreed: 'repair.problem.messagesAgreed',
   deviceBrand: 'repair.problem.deviceBrand',
   deviceModel: 'repair.problem.deviceModel',
   deviceImei: 'repair.problem.deviceImei',
@@ -1938,6 +1970,17 @@ export const INTAKE_PROBLEM_KEY: Readonly<Record<IntakeProblem, RepairKey>> = {
   downPaymentReference: 'repair.problem.downPaymentReference',
 };
 
+/**
+ * Whether intake asks the customer about automatic WhatsApp messages: the store sends them, and
+ * their number can take one.
+ */
+export function asksMessages(
+  draft: Pick<IntakeDraft, 'customer'>,
+  sendsMessages: boolean,
+): boolean {
+  return sendsMessages && whatsAppNumber(draft.customer.phone) !== null;
+}
+
 export function stepProblems(
   draft: IntakeDraft,
   step: IntakeStep,
@@ -1948,6 +1991,8 @@ export function stepProblems(
   floor = 0,
   /** The customer's deposit ("Titipan"), which may pay the DP. */
   deposit: PaymentDeposit | null = null,
+  /** The store's WhatsApp sends by itself, so the customer is asked first. */
+  sendsMessages = false,
 ): IntakeProblem[] {
   const problems: IntakeProblem[] = [];
   switch (step) {
@@ -1957,6 +2002,9 @@ export function stepProblems(
       }
       if (draft.customer.kind === 'new' && phoneInvalid(draft.customer.phone)) {
         problems.push('customerPhone');
+      }
+      if (asksMessages(draft, sendsMessages) && draft.messagesAgreed === null) {
+        problems.push('messagesAgreed');
       }
       break;
     case 'device':
@@ -2017,7 +2065,9 @@ export function stepProblems(
       break;
     case 'review':
       for (const earlier of INTAKE_STEPS.slice(0, -1)) {
-        problems.push(...stepProblems(draft, earlier, options, accounts, floor, deposit));
+        problems.push(
+          ...stepProblems(draft, earlier, options, accounts, floor, deposit, sendsMessages),
+        );
       }
       break;
   }
@@ -2235,6 +2285,8 @@ export function toOpenTicketInput(
     downPaymentAccount: method.account,
     downPaymentReference: method.reference,
     waiting: draft.waiting,
+    // An answer given before the number was taken out has nothing to send to.
+    messagesAgreed: asksMessages(draft, true) ? draft.messagesAgreed : null,
     technicianId: draft.technicianId,
     bookingId: draft.bookingId,
   };

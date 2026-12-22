@@ -22,6 +22,9 @@ const CHOSEN = {
   danger: 'data-[state=on]:bg-danger data-[state=on]:text-white',
 };
 
+const FILLED =
+  'h-10 whitespace-nowrap rounded-sm border border-border bg-surface font-medium text-text hover:bg-surface-alt data-[state=on]:border-primary data-[state=on]:bg-info-bg data-[state=on]:font-semibold data-[state=on]:text-primary';
+
 const ROW = 'inline-flex rounded-sm border border-border bg-surface p-0.5';
 const ITEM = 'whitespace-nowrap rounded-xs font-medium';
 
@@ -43,6 +46,7 @@ export function Segmented<T extends string>({
   label,
   size = 'md',
   keepWidth = false,
+  fill = false,
   testId,
 }: {
   readonly options: readonly SegmentedOption<T>[];
@@ -53,6 +57,8 @@ export function Segmented<T extends string>({
   readonly size?: 'sm' | 'md';
   /** In a row that scrolls sideways: keep the options on one line at full width, never stacked. */
   readonly keepWidth?: boolean | undefined;
+  /** A question of a form: equal outlined cells across its width, neither looking chosen yet. */
+  readonly fill?: boolean | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null);
@@ -88,7 +94,7 @@ export function Segmented<T extends string>({
       className={clsx(
         'relative',
         keepWidth ? 'shrink-0' : 'min-w-0',
-        stacked ? 'w-full' : 'self-start',
+        stacked || fill ? 'w-full' : 'self-start',
       )}
     >
       {/* The row at its natural width, unseen, so a narrower space can be told from a wider one. */}
@@ -126,7 +132,7 @@ export function Segmented<T extends string>({
           onValueChange={onValueChange}
           aria-label={label}
           data-testid={testId}
-          className={ROW}
+          className={fill ? 'grid auto-cols-fr grid-flow-col gap-4' : ROW}
         >
           {options.map((option) => (
             <ToggleGroup.Item
@@ -134,11 +140,16 @@ export function Segmented<T extends string>({
               value={MARK + option.value}
               data-testid={testId === undefined ? undefined : `${testId}.${option.value}`}
               className={clsx(
-                ITEM,
                 pad,
-                'cursor-pointer text-text-muted transition-colors hover:text-text',
-                size === 'sm' ? 'h-7' : 'h-8',
-                CHOSEN[option.tone ?? 'neutral'],
+                'cursor-pointer transition-colors',
+                fill
+                  ? FILLED
+                  : clsx(
+                      ITEM,
+                      'text-text-muted hover:text-text',
+                      size === 'sm' ? 'h-7' : 'h-8',
+                      CHOSEN[option.tone ?? 'neutral'],
+                    ),
               )}
             >
               {option.label}

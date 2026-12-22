@@ -59,6 +59,7 @@ import {
   composeOrder,
   composePart,
   composePrice,
+  composeMessageLimit,
   composeReorder,
   composeSummary,
   composeSync,
@@ -832,6 +833,27 @@ export function sendReorderNeeded(
     deps,
     { tenantId, storeId, permissionId: PURCHASING_PERMISSION.buy, category: 'reorder' },
     (locale) => composeReorder(storeId, locale),
+  );
+}
+
+/**
+ * `messages` (automatic WhatsApp): a store's messages used 80% of their monthly limit, or all of
+ * it, and stopped. Told to whoever sets that limit.
+ */
+export function sendMessageLimit(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; storeId: string; usedUp: boolean },
+): Promise<void> {
+  const { tenantId, storeId, usedUp } = params;
+  return tellHolders(
+    deps,
+    {
+      tenantId,
+      storeId,
+      permissionId: REPAIR_PERMISSION.setUncollectedDays,
+      category: 'messages',
+    },
+    (locale) => composeMessageLimit(storeId, usedUp, locale),
   );
 }
 

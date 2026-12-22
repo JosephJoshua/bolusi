@@ -349,7 +349,10 @@ key.
 WhatsApp messages the server sends by itself go through `apps/server/src/whatsapp`:
 a store's own connected number (never a person's), approved templates only, and at most
 once per message id. A message with no answer stays `unconfirmed` and is not sent again;
-delivery events, in any order, only move it forward. The port names no partner, and no
+delivery events, in any order, only move it forward. `automatic.ts` looks every minute for
+the messages each store owes (modules `repair/auto-messages.ts`), claims each before sending
+it, keeps to the hours and the monthly limit, and records on the servisan whether the
+customer was told. The port names no partner, and no
 partner is wired yet, so nothing is sent in production.
 
 ## Current limits

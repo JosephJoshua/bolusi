@@ -47,6 +47,12 @@
     "title": "Parts to order",
     "body": "Some parts will run out before a new order arrives. Tap to see what to order."
   },
+  "messages": {
+    "nearTitle": "Automatic WhatsApp is near its limit",
+    "nearBody": "This month’s cost is past 80% of the limit. Tap to see or change it.",
+    "usedUpTitle": "Automatic WhatsApp has stopped",
+    "usedUpBody": "This month’s limit is used up. Messages need to be sent by hand. Tap to change the limit."
+  },
   "chat": {
     "title": "New message in Chat",
     "body": "There is a new message for you. Tap to read it.",

@@ -21,6 +21,7 @@ export * from './ai.js';
 export * from './reports.js';
 export * from './ask.js';
 export * from './stock-elsewhere.js';
+export * from './whatsapp.js';
 export * from './store-day.js';
 export * from './held-work.js';
 export * from './audit.js';

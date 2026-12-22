@@ -102,6 +102,10 @@ export interface RepairQuoteLinesTable {
   decidedBy: string | null;
   decidedAt: number | null;
   decisionNote: string | null;
+  /** When the customer was asked about this change by a message; null while nobody asked. */
+  askedAt: number | null;
+  /** Why the automatic message about it did not reach them, until they are asked another way. */
+  askFailed: string | null;
 }
 
 export interface RepairTicketPhotosTable {
@@ -351,6 +355,32 @@ export interface RepairTicketWaitingTable {
   setBy: string;
 }
 
+/** A store's automatic WhatsApp: whether it sends, and its limit in rupiah a month. */
+export interface RepairStoreMessagesTable {
+  storeId: string;
+  tenantId: string;
+  /** 1 on, 0 off. */
+  sends: number;
+  monthlyLimit: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** What a servisan's customer said about automatic WhatsApp messages, and how those went. */
+export interface RepairTicketMessagesTable {
+  ticketId: string;
+  tenantId: string;
+  storeId: string;
+  /** 1 yes, 0 no; null while nobody asked. */
+  agreed: number | null;
+  /**
+   * The last message to collect the phone that did not reach them, until they are told another
+   * way. One about a price is kept on its lines (`RepairQuoteLinesTable.askFailed`).
+   */
+  failedReason: string | null;
+  failedAt: number | null;
+}
+
 /** A customer coming with a phone at an agreed date and hour (`Janji servis`). */
 export interface RepairBookingsTable {
   id: string;
@@ -423,6 +453,8 @@ export interface RepairDatabase {
   repairStoreLate: RepairStoreLateTable;
   repairStoreSkills: RepairStoreSkillsTable;
   repairTicketWaiting: RepairTicketWaitingTable;
+  repairStoreMessages: RepairStoreMessagesTable;
+  repairTicketMessages: RepairTicketMessagesTable;
   repairBookings: RepairBookingsTable;
   repairBookingLinks: RepairBookingLinksTable;
 }

@@ -300,7 +300,8 @@ type Page =
   | { readonly kind: 'audit'; readonly record?: HistoryRecord; readonly back?: Page }
   | {
       readonly kind: 'settings';
-      readonly section?: 'computer' | 'devices' | 'priceCategories' | StoreBasicSetting;
+      readonly section?:
+        'computer' | 'devices' | 'messages' | 'priceCategories' | StoreBasicSetting;
     }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
@@ -1107,7 +1108,7 @@ function CounterPages({
       return;
     }
     const here = stores?.visiting ?? stores?.home ?? null;
-    if (place.kind === 'approvals' || place.kind === 'reorder') {
+    if (place.kind === 'approvals' || place.kind === 'reorder' || place.kind === 'messages') {
       const there =
         place.storeId === null || here === null || place.storeId === here.id
           ? null
@@ -1117,6 +1118,7 @@ function CounterPages({
       onPushOpened();
       if (there !== null) storeSwitch.choose(there);
       else if (place.kind === 'reorder') openFromBeranda('low', null, null);
+      else if (place.kind === 'messages') go({ kind: 'settings', section: 'messages' });
       else if (showsAttention) go({ kind: 'attention' });
       return;
     }

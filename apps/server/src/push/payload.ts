@@ -36,6 +36,7 @@ export const PUSH_CATEGORIES = [
   'order',
   'booking',
   'reorder',
+  'messages',
   'chat',
 ] as const;
 
@@ -106,6 +107,16 @@ export type BookingPushData = {
 export type ReorderPushData = {
   readonly category: 'reorder';
   readonly route: 'reorder';
+  readonly params: { readonly storeId: string };
+};
+
+/**
+ * A store's automatic WhatsApp messages used most or all of their monthly limit: opens their
+ * settings of that store. The store's id, never an amount.
+ */
+export type MessagesPushData = {
+  readonly category: 'messages';
+  readonly route: 'messages';
   readonly params: { readonly storeId: string };
 };
 
@@ -181,6 +192,12 @@ export type ComposedPush =
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.reorder';
+    }
+  | {
+      readonly data: MessagesPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.messages';
     }
   | {
       readonly data: ChatPushData;
@@ -260,6 +277,12 @@ const zReorderData = z.strictObject({
   params: z.strictObject({ storeId: z.uuid() }),
 });
 
+const zMessagesData = z.strictObject({
+  category: z.literal('messages'),
+  route: z.literal('messages'),
+  params: z.strictObject({ storeId: z.uuid() }),
+});
+
 const zChatData = z.strictObject({
   category: z.literal('chat'),
   route: z.literal('chat'),
@@ -330,6 +353,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.reorder'),
+  }),
+  z.strictObject({
+    __kind: z.literal('messages'),
+    data: zMessagesData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.messages'),
   }),
   z.strictObject({
     __kind: z.literal('chat'),
@@ -498,6 +528,20 @@ export function composeReorder(storeId: string, locale: Locale): ComposedPush {
     title: pushString(locale, 'push.reorder.title'),
     body: pushString(locale, 'push.reorder.body'),
     channelId: pushChannelId('reorder'),
+  };
+}
+
+/** `messages` — visible; a store's automatic WhatsApp messages near or past their monthly limit. */
+export function composeMessageLimit(
+  storeId: string,
+  usedUp: boolean,
+  locale: Locale,
+): ComposedPush {
+  return {
+    data: { category: 'messages', route: 'messages', params: { storeId } },
+    title: pushString(locale, usedUp ? 'push.messages.usedUpTitle' : 'push.messages.nearTitle'),
+    body: pushString(locale, usedUp ? 'push.messages.usedUpBody' : 'push.messages.nearBody'),
+    channelId: pushChannelId('messages'),
   };
 }
 

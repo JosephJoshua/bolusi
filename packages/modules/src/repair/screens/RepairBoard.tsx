@@ -791,6 +791,7 @@ const TicketRow = memo(function TicketRow({
     row.pendingProposals > 0 ? tn('repair.board.priceChangeWaiting') : '',
     approvalWaiting ? tn('repair.board.approvalWaiting') : '',
     missing ? tn('repair.board.missing') : '',
+    row.failedMessage === null ? '' : tn('repair.messages.untold'),
     late === null ? '' : tn(OVERDUE_KEY[late.kind], { days: late.days }),
     reminded === null ? '' : tn('repair.board.reminded', { count: reminded }),
     syncKind === 'pending' ? t('sync.chip.pending') : '',
@@ -882,7 +883,15 @@ const TicketRow = memo(function TicketRow({
           {ticketStatus(row) === viewStatus ? null : (
             <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
           )}
-          {/* The customer waits in the store: this goes first. */}
+          {row.failedMessage === null ? null : (
+            <Chip
+              label={tn('repair.messages.untold')}
+              icon="warning"
+              tone="warning"
+              testID={`${testID}.messageFailed`}
+            />
+          )}
+          {/* The customer waits in the store: this goes before the rest. */}
           {customerWaits(row) ? (
             <Chip
               label={tn('repair.board.waiting')}
