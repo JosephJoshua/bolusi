@@ -273,7 +273,10 @@ test('a long list waits behind "Lihat semua"; one row more is simply shown', () 
 });
 
 test('one source left aside is offered by its name, several by how many', () => {
-  const [one, two] = answerSources([repairs('S1', [repair()]), repairs('S2', [repair()])], TODAY);
+  const [one, two] = answerSources(
+    [repairs('S1', [repair()]), repairs('S2', [repair()])],
+    TODAY,
+  ).filter((source) => source.kind !== 'screen');
   expect(otherSourcesLabel([one!])).toBe('Servisan (1)');
   expect(otherSourcesLabel([one!, two!])).toBe('Data lain (2)');
 });
