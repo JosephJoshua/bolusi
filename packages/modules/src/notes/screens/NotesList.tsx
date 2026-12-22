@@ -30,7 +30,7 @@ import { StyleSheet, View } from 'react-native';
 import { NOTES_PERMISSION } from '../constants.js';
 import type { NoteRow } from '../queries.js';
 
-import { tn } from './i18n.js';
+import { tn } from '../i18n.js';
 import { bodyPreview, statusesFor } from './model.js';
 import { useNotesRuntime, useQuery, type NoteSyncStatuses } from './runtime.js';
 

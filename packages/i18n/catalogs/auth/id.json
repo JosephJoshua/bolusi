@@ -1011,7 +1011,9 @@
       "orders": "pesanan ke supplier",
       "returns": "retur ke supplier",
       "messages": "chat",
-      "chatTasks": "tugas di Chat"
+      "chatTasks": "tugas di Chat",
+      "changes": "riwayat perubahan",
+      "customers": "pelanggan"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1052,9 +1054,12 @@
         "orders": "Pesanan ke supplier",
         "returns": "Retur ke supplier",
         "messages": "Pesan chat",
-        "chatTasks": "Tugas"
+        "chatTasks": "Tugas",
+        "changes": "Riwayat perubahan",
+        "customers": "Pelanggan"
       },
-      "done": "Selesai"
+      "done": "Selesai",
+      "lastHere": "Terakhir datang {day}"
     },
     "otherSources": "Data lain ({count})"
   },

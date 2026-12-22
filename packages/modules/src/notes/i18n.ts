@@ -4,8 +4,8 @@ import {
   registerModuleCatalog,
   type CatalogKey,
   type ModuleCatalogs,
-} from '../../screen-kit/index.js';
-import type catalog from '../i18n/id.json';
+} from '../screen-kit/i18n.js';
+import type catalog from './i18n/id.json';
 
 /** Every `notes.*` label, read from the shipped catalog. */
 export type NotesKey = CatalogKey<'notes', typeof catalog>;

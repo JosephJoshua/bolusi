@@ -4,6 +4,7 @@
 import type { AiHabitTopic, AskRes } from '@bolusi/schemas';
 
 import { PAY } from './app-records.js';
+import { CHANGES } from './changes.js';
 import { DAY, type World } from './world.js';
 
 export interface Question {
@@ -608,6 +609,37 @@ export const QUESTIONS: readonly Question[] = [
     id: 'barang-opname',
     ask: 'hasil stok opname terakhir gimana?',
     check: (r) => says(r, /kurang|hilang|selisih/, /\b(?:2|dua)\b/),
+  },
+  {
+    id: 'ubah-harga',
+    ask: 'siapa yang ngubah harga jual lcd samsung a15? dari berapa jadi berapa?',
+    check: (r) => says(r, CHANGES.priceBefore, CHANGES.priceAfter) ?? lists('changes')(r),
+  },
+  {
+    id: 'ubah-gaji',
+    ask: 'gaji siapa yang diubah belakangan ini, dari berapa?',
+    check: (r) => says(r, 'andi', CHANGES.salaryBefore),
+  },
+  {
+    id: 'ubah-ditolak',
+    ask: 'ada yang coba ngelakuin sesuatu tapi ditolak sistem?',
+    check: (r) => says(r, 'andi'),
+  },
+  {
+    id: 'ubah-manajer',
+    ask: 'siapa yang ngubah harga jual lcd samsung a15?',
+    as: 'manager',
+    check: (r) => says(r, /akses|tidak dapat|pemilik/) ?? saysNot(r, '475.000'),
+  },
+  {
+    id: 'pelanggan-sering',
+    ask: 'pelanggan yang paling sering servis di sorong kota siapa?',
+    check: lists('customers'),
+  },
+  {
+    id: 'pelanggan-lama',
+    ask: 'pelanggan mana yang udah lama banget gak dateng?',
+    check: lists('customers'),
   },
   {
     id: 'chat-cari',

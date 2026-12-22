@@ -37,7 +37,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { NoteRow } from '../queries.js';
 
-import { tn } from './i18n.js';
+import { tn } from '../i18n.js';
 import { rejectedCount } from './model.js';
 import { thumbnailRefFor } from '../media-ref.js';
 

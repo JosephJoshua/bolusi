@@ -18,6 +18,7 @@ import type { NoteBook } from './notes.js';
 import type { FoundOver } from './records.js';
 
 const DAY_MS = 86_400_000;
+const STORE_OFFSET_MS = 9 * 3_600_000;
 
 /** Who is asking, and what they may read and do. */
 export interface AskPerson {
@@ -178,6 +179,9 @@ export function listed(rows: readonly unknown[], count: number, more: object = {
 }
 
 export const at = (ms: number | null): string | null => (ms === null ? null : storeDayOf(ms));
+/** The store's day and clock: "2026-12-22 14:05". */
+export const clock = (ms: number): string =>
+  new Date(ms + STORE_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' ');
 export const looks = (kind: AskRecordKind, words?: string): AskLook => ({
   kind,
   ...(words === undefined || words.trim() === '' ? {} : { words: words.trim().slice(0, 80) }),
@@ -202,7 +206,8 @@ const HONORIFICS: ReadonlySet<string> = new Set([
   'mbak',
 ]);
 
-const wordsIn = (text: string): string[] =>
+/** The words of a text, lowercase, without a "pak" or "bu". */
+export const wordsIn = (text: string): string[] =>
   text
     .toLowerCase()
     .split(/[^\p{L}\d]+/u)

@@ -152,6 +152,8 @@ export const ASK_ENTRY_KINDS = [
   'opnames',
   'orders',
   'returns',
+  'changes',
+  'customers',
 ] as const;
 export type AskEntryKind = (typeof ASK_ENTRY_KINDS)[number];
 
@@ -278,6 +280,8 @@ export const AskSource = z.discriminatedUnion('kind', [
   records('opnames', AskEntry),
   records('orders', AskEntry),
   records('returns', AskEntry),
+  records('changes', AskEntry),
+  records('customers', AskEntry),
   records('messages', AskMessage),
   records('chatTasks', AskMessage),
 ]);

@@ -146,6 +146,9 @@ HOW TO WORK
   attendance. "kenapa stok X berkurang", "siapa ambil X" = stock_moves. barang ke toko lain =
   find_transfers. "pesanan saya sudah datang?" = find_orders, and what is still owed on it = find_bills.
   "ada yang perlu saya setujui?" = find_approvals.
+- "siapa yang ubah harga X", "siapa yang batalkan", "apa saja yang diubah Budi", "ditolak" =
+  find_changes, for owners. "nomor HP pak X", "pelanggan paling sering", "yang lama tidak datang" =
+  find_customers.
 - "siapa yang bilang", "ada yang chat soal X?", "cari chat", "apa kata Andi" = find_messages; "rangkum
   chat toko A", "apa yang saya lewatkan di chat?" = read_chat, or find_messages with unread. tugas =
   find_chat_tasks. Before you say what was agreed or how it ended, read_chat around the message found.
@@ -552,6 +555,8 @@ const NAME_FIELD: ReadonlyMap<string, string> = new Map([
   ['find_sales', 'words'],
   ['who_owes', 'words'],
   ['find_messages', 'searches'],
+  ['find_customers', 'words'],
+  ['find_changes', 'record'],
 ]);
 
 /** A search for a customer the model knows by a mark looks for the name; the model never reads it. */
