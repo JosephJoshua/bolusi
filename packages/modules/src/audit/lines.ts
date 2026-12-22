@@ -53,7 +53,7 @@ const camel = (words: string): string =>
   words.replace(/[._]([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 
 /** What was done: the op's own label, or the staff change's. */
-export function auditTitle(entry: AuditEntry): string {
+export function auditTitle(entry: Pick<AuditEntry, 'kind' | 'type'>): string {
   if (entry.kind === 'admin' || entry.kind === 'access') {
     const key = `auth.audit.action.${camel(entry.type)}`;
     if (hasKey(key)) return t(key as TranslationKey);

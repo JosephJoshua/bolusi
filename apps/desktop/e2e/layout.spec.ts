@@ -1686,11 +1686,12 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.beranda.ask').click();
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText('naik 12%');
-    // Pay, attendance and goods on their way are listed the same way.
+    // Pay, attendance, goods on their way and changes are listed the same way.
     for (const [question, name, lists] of [
       ['Gaji karyawan bulan ini?', 'pay', 1],
       ['Siapa yang terlambat absen?', 'attendance', 2],
       ['Kiriman mana yang belum sampai?', 'goods', 3],
+      ['Siapa yang mengubah harga LCD?', 'changes', 2],
       ['Apa kata chat soal LCD?', 'chat', 2],
     ] as const) {
       await listAsk.locator('textarea').or(listAsk).first().fill(question);

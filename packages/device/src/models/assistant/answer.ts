@@ -397,10 +397,26 @@ function entryNumber({ value, unit }: Pick<AskEntry['figures'][number], 'value' 
   return unit === 'change' && value > 0 ? `+${count}` : count;
 }
 
+/** The day of an entry, where its own words do not say it. */
+function entryWhen(row: AskEntry, kind: AskEntryKind, today: string, now: number): string | null {
+  if (row.at === null) return null;
+  if (kind === 'stockMoves') return dayOf(row.at, today);
+  if (kind === 'changes') return formatDayTime(row.at, now).replaceAll(' ', '\u00A0');
+  if (kind === 'customers') {
+    return t('auth.assistant.list.lastHere', { day: dayOf(row.at, today) });
+  }
+  return null;
+}
+
 /** A record the server words itself: pay, attendance, a Kiriman, a request. */
-function entryRow(row: AskEntry, kind: AskEntryKind, storeOf: StoreOf, today: string): AnswerRow {
-  // The others say in their own words what happened on which day.
-  const when = kind === 'stockMoves' && row.at !== null ? dayOf(row.at, today) : null;
+function entryRow(
+  row: AskEntry,
+  kind: AskEntryKind,
+  storeOf: StoreOf,
+  today: string,
+  now: number,
+): AnswerRow {
+  const when = entryWhen(row, kind, today, now);
   // A Kiriman names both its stores.
   const store = kind === 'transfers' ? null : storeOf(row.storeName);
   return {
@@ -408,9 +424,13 @@ function entryRow(row: AskEntry, kind: AskEntryKind, storeOf: StoreOf, today: st
     title: keepNumbersWhole(row.title),
     value: row.value === null ? null : entryNumber(row.value),
     details: [
-      facts(row.customerName, ...row.facts, when, store),
-      ...row.lines.map(countsWhole),
+      facts(row.customerName === row.title ? null : row.customerName, ...row.facts, when, store),
+      ...(kind === 'changes' ? [] : row.lines.map(countsWhole)),
     ].filter((line) => line !== ''),
+    // What it was and what it became is what a change is read for.
+    ...(kind === 'changes' && row.lines.length > 0
+      ? { words: row.lines.map(countsWhole).join('\n') }
+      : {}),
     notes:
       row.status === null
         ? []
@@ -609,7 +629,7 @@ function recordList(source: Records, today: string, now: number): AnswerList {
       case 'chatTasks':
         return source.rows.map((row) => taskRow(row, storeOf, now));
       default:
-        return source.rows.map((row) => entryRow(row, source.kind, storeOf, today));
+        return source.rows.map((row) => entryRow(row, source.kind, storeOf, today, now));
     }
   })();
   return {

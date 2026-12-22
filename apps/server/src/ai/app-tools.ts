@@ -34,13 +34,7 @@ import {
 import { orderChip, PURCHASING_PERMISSION, tp } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION, REPAIR_TICKET_ENTITY } from '@bolusi/modules/repair';
 import { SALES_SALE_ENTITY } from '@bolusi/modules/sales';
-import {
-  ASK_RECORDS_MAX,
-  storeDayOf,
-  type AskEntry,
-  type AskEntryKind,
-  type ChatCardRef,
-} from '@bolusi/schemas';
+import { storeDayOf, type ChatCardRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import {
@@ -53,11 +47,22 @@ import {
   type Staff,
 } from './app-reads.js';
 import { dayStart } from './catalog.js';
+import {
+  entries,
+  facts,
+  figure,
+  goods,
+  newestFirst,
+  pieces,
+  said,
+  storeNameOf,
+  within,
+  type EntryOf,
+  type Figure,
+} from './entry-kit.js';
 import { searchItems } from './records.js';
 import {
-  at,
   day,
-  listed,
   looks,
   over,
   says,
@@ -79,98 +84,6 @@ const MOVES_MAX = 2_000;
 const TRANSFERS_MAX = 500;
 /** The most pages of a store's counts gone through for the days asked. */
 const OPNAME_PAGES_MAX = 6;
-/** The goods named on one record, and the differences of one count. */
-const LINES_MAX = 4;
-
-type Figure = AskEntry['figures'][number];
-type Unit = Figure['unit'];
-
-const figure = (label: string, value: number, unit: Unit = 'rp'): Figure => ({
-  label,
-  value,
-  unit,
-});
-/** Those that say something: a figure of nothing is left out. */
-const said = (...figures: readonly Figure[]): Figure[] => figures.filter((one) => one.value !== 0);
-const facts = (...all: readonly (string | null | undefined)[]): string[] =>
-  all.filter((one): one is string => one !== null && one !== undefined && one.trim() !== '');
-const pieces = (count: number): string => `${formatNumber(count)} buah`;
-/** The first few goods, and how many more there are. */
-const goods = (lines: readonly string[]): string[] =>
-  lines.length <= LINES_MAX
-    ? [...lines]
-    : [
-        ...lines.slice(0, LINES_MAX - 1),
-        `${formatNumber(lines.length - LINES_MAX + 1)} barang lainnya`,
-      ];
-
-/** An entry with what most have none of left out. */
-type EntryOf = Pick<AskEntry, 'id' | 'storeId' | 'title'> & Partial<AskEntry>;
-
-const storeNameOf = ({ person }: ToolRun, id: string): string =>
-  person.stores.find((one) => one.id === id)?.name ?? '';
-
-const UNIT_KEY = { rp: 'Rp', pieces: 'pieces', change: 'change', count: 'count' } as const;
-
-/** An entry as the model reads it: the same words, a customer it knows of as a mark. */
-function entryRead({ names }: ToolRun, entry: AskEntry): object {
-  const hidden = (words: readonly string[]): string[] => words.map((one) => names.hide(one));
-  return {
-    title: entry.title,
-    store: entry.storeName,
-    ...(entry.customerName === null ? {} : { customer: names.mark(entry.customerName) }),
-    ...(entry.at === null ? {} : { day: at(entry.at) }),
-    ...(entry.value === null ? {} : { [UNIT_KEY[entry.value.unit]]: entry.value.value }),
-    ...(entry.status === null ? {} : { status: entry.status.text }),
-    ...(entry.facts.length === 0 ? {} : { facts: hidden(entry.facts) }),
-    ...(entry.lines.length === 0 ? {} : { lines: hidden(entry.lines) }),
-    ...Object.fromEntries(entry.figures.map((one) => [one.label, one.value])),
-  };
-}
-
-/** What a tool found, listed for the person and told to the model. */
-function entries(
-  on: ToolRun,
-  app: AppReads,
-  kind: AskEntryKind,
-  rows: readonly EntryOf[],
-  more: object = {},
-  whole: { readonly about?: string; readonly found?: number } = {},
-): ToolOutcome {
-  const shown = rows.slice(0, ASK_RECORDS_MAX).map((row): AskEntry => ({
-    customerName: null,
-    at: null,
-    value: null,
-    status: null,
-    facts: [],
-    lines: [],
-    figures: [],
-    record: null,
-    ...row,
-    storeName: row.storeName ?? storeNameOf(on, row.storeId),
-  }));
-  const found = whole.found ?? rows.length;
-  // Every customer is marked before any words are read, so a reason naming one says the mark.
-  for (const one of shown) if (one.customerName !== null) on.names.mark(one.customerName);
-  return {
-    result: listed(
-      shown.map((one) => entryRead(on, one)),
-      found,
-      more,
-    ),
-    source: {
-      kind,
-      rows: shown,
-      found,
-      ...(whole.about === undefined ? {} : { about: whole.about }),
-    },
-    reads: app.reads(),
-  };
-}
-
-const newestFirst = (a: EntryOf, b: EntryOf): number => (b.at ?? 0) - (a.at ?? 0);
-const within = (when: number, during: ReturnType<typeof over>): boolean =>
-  during === undefined || (when >= during.fromMs && when < during.beforeMs);
 
 // ── pay ─────────────────────────────────────────────────────────────────────────────────────
 

@@ -51,7 +51,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { tn } from './i18n.js';
+import { tn } from '../i18n.js';
 import { useCommand, useNotesRuntime, useQuery } from './runtime.js';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';

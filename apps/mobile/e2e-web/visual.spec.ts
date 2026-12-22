@@ -562,7 +562,7 @@ test('Tanya AI: records and a report are read in the answer that names them', as
   }
 });
 
-test('Tanya AI: pay, attendance, goods on their way and chats are read in the answer', async ({
+test('Tanya AI: pay, attendance, goods on their way, changes and chats are read in the answer', async ({
   page,
 }) => {
   await open(page, 'assistant', 'ready');
@@ -570,6 +570,7 @@ test('Tanya AI: pay, attendance, goods on their way and chats are read in the an
     ['Gaji karyawan bulan ini?', 'pay', 1],
     ['Siapa yang terlambat absen?', 'attendance', 2],
     ['Kiriman mana yang belum sampai?', 'goods', 3],
+    ['Siapa yang mengubah harga LCD?', 'changes', 2],
     ['Apa kata chat soal LCD?', 'chat', 2],
   ] as const) {
     await page.getByTestId('assistant-composer.field').first().fill(question);
