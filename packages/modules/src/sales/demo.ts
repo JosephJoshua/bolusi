@@ -1368,7 +1368,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           id: `cust-new-${String(added.length + 1)}`,
           name: String(input['name']),
           phone: (input['phone'] as string | null) ?? null,
-          createdAt: Date.now(),
+          createdAt: deps.now?.() ?? Date.now(),
         };
         added.push(customer);
         deps.notify();

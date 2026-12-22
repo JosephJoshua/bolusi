@@ -1592,8 +1592,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   };
 
   // Parts sent between this store and the business's others: the seeded parts by shelf position.
+  let ticks = 0;
+  /** After every movement so far and before the next, and later than its last reading. */
+  const clock = (): number => now + movements.length + (ticks += 1) / 10_000;
   const transfers = demoTransfers({
     now,
+    clock,
     actor,
     require,
     permissions: {
@@ -1680,7 +1684,6 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   });
 
   // The store's stock opnames: one open, partly counted, and last month's approved one.
-  let ticks = 0;
   const opnames = demoOpnames({
     now,
     limitOf: options.limitOf,
@@ -1702,8 +1705,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     owner: { userId: 'u-andi', name: 'Andi Pratama' },
     colleague: { userId: 'u-maria', name: 'Maria Kogoya' },
     newId,
-    // After every movement so far and before the next, and later than the clock's last reading.
-    clock: () => now + movements.length + (ticks += 1) / 10_000,
+    clock,
   });
   Object.assign(queries, opnames.queries);
   Object.assign(commands, opnames.commands);

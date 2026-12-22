@@ -4,9 +4,10 @@
  * here is done in both, by the same person: they refuse for the same reason, or both let it through
  * and the drawer, the shelf and Rusak move the same.
  */
+import { storeDayBounds } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import type { DemoRepairRole } from '../src/repair/demo.js';
+import { demoRepairRuntime, type DemoRepairRole } from '../src/repair/demo.js';
 import {
   ending,
   madeUpStore,
@@ -517,4 +518,18 @@ test('goods brought back past their days are refused, and nothing is recorded', 
     expect(await read(w)).toEqual(before);
     await w.close();
   }
+});
+
+test('a Kiriman of the made-up store is dated by its own clock, not the day it is practised', async () => {
+  const now = Date.UTC(2026, 6, 1, 3);
+  const { inventory } = demoRepairRuntime('owner', { now }) as unknown as { inventory: TwinPort };
+  const [item] = (await inventory.query('listItems', {})).rows;
+  const { transferId } = await inventory.run('sendTransfer', {
+    toStoreId: 'store-jayapura',
+    note: null,
+    lines: [{ itemId: item.id, qty: 1 }],
+  });
+  await inventory.run('trackTransfer', { transferId, expectedOn: storeDayBounds(now).start + DAY });
+  const [sent] = (await inventory.query('getTransfer', { transferId })).rows;
+  expect(sent.expectedOn).toBe(storeDayBounds(now).start + DAY);
 });

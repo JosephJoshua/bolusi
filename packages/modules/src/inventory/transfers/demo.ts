@@ -69,6 +69,8 @@ interface DemoTransfer {
 
 export interface DemoTransfersOptions {
   readonly now: number;
+  /** When a step made now happens, by the made-up store's own clock. */
+  readonly clock: () => number;
   readonly actor: () => Who;
   /** Checks the actor holds a permission, throwing as the real runtime does. */
   readonly require: (permission: string) => Who;
@@ -121,7 +123,7 @@ export const DEMO_LOST_SETTLEMENT_ID = '01920000-0000-7000-8000-00000000f1a1';
 export const DEMO_VOIDED_ARRIVAL_ID = '01920000-0000-7000-8000-00000000f1a2';
 
 export function demoTransfers(options: DemoTransfersOptions) {
-  const { now, actor, require, permissions: allow, record, item, newId } = options;
+  const { now, clock, actor, require, permissions: allow, record, item, newId } = options;
   const transfers: DemoTransfer[] = [];
   const hour = 3_600_000;
   const me = (): Who => actor();
@@ -589,7 +591,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       if (answered !== null && answered.asker !== to) {
         throw INVENTORY_REFUSALS.refuse('requestMismatch', { code: 'VALIDATION_FAILED' });
       }
-      const sent = send(to, lines, note, Date.now(), who);
+      const sent = send(to, lines, note, clock(), who);
       if (answered !== null) {
         answered.closed = {
           as: 'sent',
@@ -614,7 +616,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
         asked,
         lines,
         note: (input['note'] as string | null | undefined) ?? null,
-        at: Date.now(),
+        at: clock(),
         by: who,
         closed: null,
       };
@@ -626,13 +628,13 @@ export function demoTransfers(options: DemoTransfersOptions) {
       const r = findRequest(input['requestId'], 'in');
       const reason = String(input['reason'] ?? '').trim();
       if (reason === '') throw invalid('reason', 'empty');
-      r.closed = { as: 'declined', at: Date.now(), by: who, reason, transferId: null };
+      r.closed = { as: 'declined', at: clock(), by: who, reason, transferId: null };
       return { requestId: r.id };
     },
     withdrawStockRequest: (input) => {
       const who = require(allow.transfer);
       const r = findRequest(input['requestId'], 'out');
-      r.closed = { as: 'withdrawn', at: Date.now(), by: who, reason: null, transferId: null };
+      r.closed = { as: 'withdrawn', at: clock(), by: who, reason: null, transferId: null };
       return { requestId: r.id };
     },
     receiveTransfer: (input) => {
@@ -648,7 +650,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       }
       const arrival = {
         id: newId('ar'),
-        at: Date.now(),
+        at: clock(),
         by: who,
         note: (input['note'] as string | null | undefined) ?? null,
         lines: asked,
@@ -676,7 +678,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
         throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
       }
       arrival.voided = {
-        at: Date.now(),
+        at: clock(),
         by: who,
         reason: (input['reason'] as string | null | undefined) ?? null,
       };
@@ -710,7 +712,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
           return excessLines(current, line.qty).map((one) => ({ itemId: line.itemId, ...one }));
         },
       );
-      const settlement = { id: newId('st'), at: Date.now(), by: who, reason, lines: settled };
+      const settlement = { id: newId('st'), at: clock(), by: who, reason, lines: settled };
       t.settlements.push(settlement);
       for (const line of settled) {
         const extra = {
@@ -728,7 +730,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       const who = require(allow.transfer);
       const t = find(input['transferId']);
       if (!transferActions(states(t)).cancel) throw invalid('transferId', 'not cancellable');
-      t.cancelled = { at: Date.now(), by: who };
+      t.cancelled = { at: clock(), by: who };
       for (const line of t.lines.filter((one) => one.sent > 0)) {
         record(line.itemId, 'received', line.sent, {
           useKind: 'transfer_cancel',
