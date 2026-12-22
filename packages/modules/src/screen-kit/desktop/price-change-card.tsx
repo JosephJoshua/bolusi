@@ -26,6 +26,8 @@ export function PriceChangeCard({
           ? { label: card.saveLabel, onPress: save, icon: Check, busy: runner.busy }
           : undefined
       }
+      // Under the new prices, where the eye ends.
+      actionsAtEnd
       outcome={card.outcome}
       testId={testId}
     >
