@@ -34,6 +34,7 @@ import {
   MessageCircle,
   Pencil,
   Share2,
+  Trash2,
   TriangleAlert,
   Wrench,
   X,
@@ -44,6 +45,7 @@ import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
+import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
@@ -54,6 +56,7 @@ import {
   bookingFlag,
   bookingLog,
   bookingMoveLabel,
+  bookingPartFlag,
   bookingStepLabel,
   bookingTime,
   bookingTimeInText,
@@ -72,7 +75,9 @@ import {
 import { bookingLinkShown, useBookingLinkForm } from '../booking-link-form.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
 import { tn } from '../i18n.js';
+import { useRepairRuntime } from '../runtime.js';
 import { ConditionFields, CustomerFields, DeviceFields } from './Intake.js';
+import { AwaitedPartSearch } from './steps.js';
 
 const testId = 'repair.desk.bookings';
 const SORTABLE = ['time'] as const;
@@ -165,7 +170,12 @@ export function BookingsPage({
       header: tn('repair.booking.col.status'),
       enableSorting: false,
       meta: { track: '170px' },
-      cell: ({ row: { original } }) => <Flag flag={bookingFlag(original)} />,
+      cell: ({ row: { original } }) => (
+        <span className="flex flex-col items-start gap-1">
+          <Flag flag={bookingFlag(original)} />
+          <Flag flag={bookingPartFlag(original, 'row')} />
+        </span>
+      ),
     },
     ...(canBook && filter !== 'done'
       ? [
@@ -372,6 +382,8 @@ function BookingPane({
   const view = useBookingView(bookingId, now, onArrive !== undefined);
   const { booking, moves } = view;
   const [cancelling, setCancelling] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const { inventory } = useRepairRuntime();
   const pane = `${testId}.booking`;
   const perform = (move: BookingMove, row: ListedBooking): void => {
     switch (move) {
@@ -440,6 +452,16 @@ function BookingPane({
                 icon: MOVE_ICON[move],
                 onSelect: () => perform(move, booking),
               })),
+              ...(booking.part !== null && view.part.canSet
+                ? [
+                    {
+                      key: 'removePart',
+                      label: tn('repair.booking.part.remove'),
+                      icon: Trash2,
+                      onSelect: () => view.part.set(null),
+                    },
+                  ]
+                : []),
               ...(view.canCancel
                 ? [
                     {
@@ -501,7 +523,60 @@ function BookingPane({
                 {row.repairTypes.length === 0 ? null : (
                   <Fact label={tn('repair.booking.repairs')} value={row.work} wide />
                 )}
+                {row.part === null && !view.part.canSet ? null : (
+                  <Fact
+                    label={tn('repair.booking.part.title')}
+                    value={row.part?.name ?? tn('repair.booking.part.none')}
+                    wide
+                    action={
+                      !view.part.canSet ? null : (
+                        <Button
+                          variant="text"
+                          size="sm"
+                          className="-my-1"
+                          label={
+                            row.part === null
+                              ? tn('repair.booking.part.pick')
+                              : t('core.action.change')
+                          }
+                          onClick={() => setPicking(true)}
+                          data-testid={`${pane}.part.pick`}
+                        />
+                      )
+                    }
+                    testId={`${pane}.part`}
+                  />
+                )}
               </FactGrid>
+              {row.partStanding === null ? null : (
+                <div className="-mt-2 flex flex-col items-start gap-2">
+                  <Flag flag={bookingPartFlag(row, 'page')} />
+                  {view.part.hint === null ? null : (
+                    <p className="text-small text-text-muted">{view.part.hint}</p>
+                  )}
+                  {view.part.ask === null ? null : (
+                    <Button
+                      label={view.part.ask.label}
+                      variant="secondary"
+                      disabled={view.runner.busy}
+                      onClick={view.part.ask.run}
+                      data-testid={`${pane}.part.ask`}
+                    />
+                  )}
+                </div>
+              )}
+              {picking && inventory !== undefined ? (
+                <InventoryRuntimeProvider runtime={inventory}>
+                  <BookingPartDialog
+                    booking={row}
+                    onPick={(part) => {
+                      view.part.set(part);
+                      setPicking(false);
+                    }}
+                    onClose={() => setPicking(false)}
+                  />
+                </InventoryRuntimeProvider>
+              ) : null}
               <ul className="flex flex-col text-small text-text-muted" data-testid={`${pane}.log`}>
                 {bookingLog(row, now()).map((line) => (
                   <li key={line}>{line}</li>
@@ -540,6 +615,36 @@ function BookingPane({
         </QueryPanel>
       </div>
     </aside>
+  );
+}
+
+/** The part its repair needs, picked from the store's spareparts. */
+function BookingPartDialog({
+  booking,
+  onPick,
+  onClose,
+}: {
+  readonly booking: ListedBooking;
+  readonly onPick: (part: NonNullable<ListedBooking['part']>) => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const id = `${testId}.booking.part`;
+  useToastScope(`dialog:${id}`, { over: true });
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tn('repair.work.pickPart')}
+      closeLabel={t('core.action.close')}
+      testId={`${id}.dialog`}
+    >
+      <AwaitedPartSearch
+        device={{ brand: booking.deviceBrand, model: booking.deviceModel }}
+        pickedId={booking.part?.itemId ?? null}
+        onPick={(part) => onPick({ itemId: part.id, name: part.name })}
+        testId={`${id}.search`}
+      />
+    </Dialog>
   );
 }
 

@@ -1419,6 +1419,11 @@ Agreed with the owner on 2026-12-16.
   under "Perlu dijawab" and tell the staff by notification: "Setujui", "Usulkan jam lain" or
   "Tolak", each opening WhatsApp with the answer written. After another time is proposed, staff
   tap "Pelanggan setuju" once the customer agrees. One number has at most 3 requests waiting.
+- **The part a booking needs:** staff pick it from Barang on the booking. It then counts in
+  Belanja and Minta barang until the customer comes, cancels or does not come. The booking and
+  its row say whether it is there, on order or missing, one piece per customer: servisan in the
+  store first, then bookings by hour. A missing part restocked from another store is asked of
+  that store in one tap.
 
 ## Laporan and Pembukuan (2026-12-09)
 

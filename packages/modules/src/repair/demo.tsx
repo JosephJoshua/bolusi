@@ -39,7 +39,7 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
+import { DEMO_BOOKED_PART, DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
@@ -1310,7 +1310,12 @@ export function demoRepairRuntime(
     typeOrder: () => options.lists.repairTypes.map((type) => type.id),
     gradeOrder: () => options.lists.grades.map((grade) => grade.id),
   });
-  const bookings = demoBookings({ now, notify, actorName: () => actor.name });
+  const bookings = demoBookings({
+    now,
+    notify,
+    actorName: () => actor.name,
+    neededPart: { itemId: DEMO_BOOKED_PART, name: 'Baterai Xiaomi Redmi Note 12 Original' },
+  });
 
   // Recorded as the command does: the store's list now, a kept type keeps its terms.
   const recordedTypes = (
@@ -2513,8 +2518,8 @@ export function demoRepairRuntime(
     openingSheet: demoOpeningSheet,
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
-    waited: () =>
-      [...tickets]
+    waited: () => ({
+      tickets: [...tickets]
         .filter((t) => t.location === 'in_store')
         .sort((a, b) => a.createdAt - b.createdAt)
         .flatMap((t) => {
@@ -2523,6 +2528,8 @@ export function demoRepairRuntime(
             ? []
             : [{ ticketId: t.id, ticketNumber: t.ticketNumber, itemId: part.itemId }];
         }),
+      bookings: bookings.needingParts(),
+    }),
     checkUse: (ticketId, who) => {
       const t = find(ticketId);
       if (t.outcome === 'received') throw REPAIR_REFUSALS.refuse('partsNotInWork');

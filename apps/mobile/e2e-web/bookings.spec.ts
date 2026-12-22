@@ -216,3 +216,41 @@ test('the store page is shared, replaced and turned off', async ({ page }) => {
   await tap(page, 'repair.bookings.link.primary');
   await expect(page.getByTestId('repair.bookings.link.url')).toBeVisible();
 });
+
+test('the sparepart a booking needs is picked, and asked for from the store it comes from', async ({
+  page,
+}) => {
+  await tap(page, 'repair.sections.bookings');
+  await tap(page, 'repair.bookings.filter.upcoming');
+  await expect(page.getByTestId('repair.bookings.row.b-2')).toContainText('Sparepart belum ada');
+  await tap(page, 'repair.bookings.row.b-2');
+  await expect(page.getByTestId('repair.bookings.booking.part.standing')).toContainText(
+    'Belum ada',
+  );
+  await shoot(page, 'part-missing', true);
+  await tap(page, 'repair.bookings.booking.part.ask');
+  await expect(page.getByTestId('repair.bookings.booking.part.standing')).toContainText(
+    'Sedang ditunggu',
+  );
+  await expect(page.getByTestId('repair.bookings.booking.part.ask')).toHaveCount(0);
+  await shoot(page, 'part-asked', true);
+
+  await tap(page, 'repair.bookings.booking.part.pick');
+  await expect(page.getByTestId('repair.bookings.booking.pick')).toBeVisible();
+  await shoot(page, 'part-pick');
+  await page
+    .getByTestId('repair.bookings.booking.pick')
+    .getByText('Konektor cas Type-C universal')
+    .first()
+    .click();
+  await expect(page.getByTestId('repair.bookings.booking.part.standing')).toContainText(
+    'Sudah ada',
+  );
+  await shoot(page, 'part-here', true);
+
+  await tap(page, 'repair.bookings.booking.more.open');
+  await shoot(page, 'part-more');
+  await page.getByText('Hapus sparepart').click();
+  await expect(page.getByTestId('repair.bookings.booking.part.standing')).toHaveCount(0);
+  await expect(page.getByTestId('repair.bookings.booking.part')).toContainText('Belum dipilih');
+});

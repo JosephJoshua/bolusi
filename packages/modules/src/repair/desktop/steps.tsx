@@ -405,12 +405,14 @@ export function WaitForPartsDialog({
   );
 }
 
-/** The store's spareparts searched for the part a servisan waits for; a click picks it. */
-function AwaitedPartSearch({
+/** The store's spareparts searched for the part a servisan or a booking needs; a click picks it. */
+export function AwaitedPartSearch({
   device,
   pickedId,
   onPick,
+  testId = 'repair.desk.waitForParts.pick',
 }: {
+  readonly testId?: string;
   readonly device?: { readonly brand: string; readonly model: string } | undefined;
   readonly pickedId: string | null;
   readonly onPick: (row: ItemRow) => void;
@@ -427,7 +429,7 @@ function AwaitedPartSearch({
           if (part !== null) onPick(part);
         })
       }
-      testId="repair.desk.waitForParts.pick"
+      testId={testId}
     />
   );
 }
