@@ -1186,8 +1186,13 @@ checked by the server, and the whole sale works offline.
   or to Rusak when damaged, and its share of the total (after any discount) comes off the sale
   and waits to be given back the same way (or lowers what a bon still owes). It uses the refund
   permission and limit; the counter asks. Past 7 days only an owner takes it.
-  An exchange is a return and then a new sale. A cancel after a
-  return takes back only what is left.
+  A cancel after a return takes back only what is left.
+  "Tukar barang" (chosen 2026-12-22) swaps pieces of a sale for other goods in one step: the
+  pieces and the reason are picked in Riwayat, then Jual rings up what replaces them with their
+  worth as payment (a bon still owed on them is lowered first). The server takes the whole swap or
+  none of it. Whoever sells may do it within the 7 days, since no money leaves the drawer; Jasa is
+  never swapped. Goods worth less leave the rest on the old sale, so only an owner, or a Manajer
+  within their refund limit, saves that swap; its cash goes back in the same step.
   As built (gaps from the Olsera audit, 2026-12-10): a category is made "Kategori jasa" when
   it is created (fixed after); its items keep no stock, so they sell, cancel and return with
   no stock movement, never count in stock lists, opname, low stock or orders, and take no
@@ -1344,6 +1349,9 @@ Agreed with the owner on 2026-12-09.
   one, and everyone else sees that one is kept and when. A shop device drops the photo
   once it is uploaded. A new KTP takes the old one's place, and owners still see the
   earlier ones. The KTP's name does not change the customer's name.
+- **Tukar barang** (2026-12-22): in one step the goods brought back pay for the goods taken.
+  A Kasir may do it alone within the store's 7 days for returns when the new goods cost the
+  same or more; when money goes back it needs the owner or a Manajer.
 - **No loyalty:** no points, stamps or vouchers. Regular buyers get Reseller or Grosir
   prices instead; points would let staff put sales on their own number.
 - **Sales commission** is an optional store setting, off by default, with the

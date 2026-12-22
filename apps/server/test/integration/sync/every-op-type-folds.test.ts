@@ -2576,6 +2576,141 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0x962),
       payload: { itemId: id(0x961), qty: 1 },
     },
+    // Tukar barang: the piece sold is brought back for another at the same price. Its worth moves to
+    // the new sale and no cash does.
+    {
+      type: 'sales.sale_recorded',
+      entityType: 'sales_sale',
+      entityId: id(0x970),
+      payload: {
+        saleNumber: `J-${formatTicketNumber(world.deviceId, 4)}`,
+        customerId: customer,
+        categoryId: id(0x900),
+        lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 1, unitPrice: 400_000 }],
+        total: 400_000,
+      },
+    },
+    {
+      type: 'inventory.item_sold',
+      entityType: 'inventory_movement',
+      entityId: id(0x971),
+      payload: {
+        itemId: part,
+        qty: 1,
+        sink: { kind: 'sale', id: id(0x970), label: `J-${formatTicketNumber(world.deviceId, 4)}` },
+      },
+    },
+    money('money.charge_recorded', 0x972, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x970),
+        label: `J-${formatTicketNumber(world.deviceId, 4)}`,
+      },
+      amount: 400_000,
+      account: 'sales_revenue',
+    }),
+    money('money.payment_received', 0x973, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x970),
+        label: `J-${formatTicketNumber(world.deviceId, 4)}`,
+      },
+      account: 'cash',
+      amount: 400_000,
+      reference: null,
+      tendered: 400_000,
+    }),
+    { type: 'sales.sale_settled', entityType: 'sales_sale', entityId: id(0x970), payload: {} },
+    {
+      type: 'sales.sale_exchanged',
+      entityType: 'sales_return',
+      entityId: id(0x974),
+      payload: {
+        saleId: id(0x970),
+        reason: 'Layar bergaris',
+        lines: [{ itemId: part, qty: 1, damaged: true }],
+        amount: 400_000,
+        exchangeTo: id(0x977),
+      },
+    },
+    money('money.charge_exchanged', 0x975, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x970),
+        label: `J-${formatTicketNumber(world.deviceId, 4)}`,
+      },
+      amount: 400_000,
+      reason: 'Layar bergaris',
+      exchangeTo: id(0x977),
+    }),
+    {
+      type: 'inventory.item_exchanged',
+      entityType: 'inventory_movement',
+      entityId: id(0x976),
+      payload: {
+        itemId: part,
+        qty: 1,
+        sink: { kind: 'sale', id: id(0x970), label: `J-${formatTicketNumber(world.deviceId, 4)}` },
+        exchangeTo: id(0x977),
+        damaged: true,
+        cause: 'supplier',
+      },
+    },
+    {
+      type: 'sales.sale_recorded',
+      entityType: 'sales_sale',
+      entityId: id(0x977),
+      payload: {
+        saleNumber: `J-${formatTicketNumber(world.deviceId, 5)}`,
+        customerId: customer,
+        categoryId: id(0x900),
+        lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 1, unitPrice: 400_000 }],
+        total: 400_000,
+      },
+    },
+    {
+      type: 'inventory.item_sold',
+      entityType: 'inventory_movement',
+      entityId: id(0x978),
+      payload: {
+        itemId: part,
+        qty: 1,
+        sink: { kind: 'sale', id: id(0x977), label: `J-${formatTicketNumber(world.deviceId, 5)}` },
+      },
+    },
+    money('money.charge_recorded', 0x979, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x977),
+        label: `J-${formatTicketNumber(world.deviceId, 5)}`,
+      },
+      amount: 400_000,
+      account: 'sales_revenue',
+    }),
+    money('money.refund_paid', 0x97a, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x970),
+        label: `J-${formatTicketNumber(world.deviceId, 4)}`,
+      },
+      account: 'exchanged_sale',
+      amount: 400_000,
+      reason: 'Layar bergaris',
+      reference: null,
+      exchangeTo: id(0x977),
+    }),
+    money('money.payment_received', 0x97b, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x977),
+        label: `J-${formatTicketNumber(world.deviceId, 5)}`,
+      },
+      account: 'exchanged_sale',
+      amount: 400_000,
+      reference: null,
+      tendered: null,
+    }),
+    { type: 'sales.sale_settled', entityType: 'sales_sale', entityId: id(0x977), payload: {} },
     // Bought by the supplier in packs of 10: a nota may be written in packs.
     {
       type: 'inventory.item_pack_set',

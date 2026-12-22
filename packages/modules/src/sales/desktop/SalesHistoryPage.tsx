@@ -1,7 +1,14 @@
 // Riwayat penjualan on the counter PC: the store's sales one day at a time in the shared table
 // (search, sort, columns, paging, "Unduh Excel"). A sale picked in the table opens beside it with
 // what was sold and how it was paid, and its receipt to print again or send.
-import { formatDayInText, formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import {
+  formatDayInText,
+  formatDayTime,
+  formatMoney,
+  formatTime,
+  keepCodeWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -63,10 +70,12 @@ import type { DaySaleRow } from '../queries.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
-import { returnByLine, useSaleReturn } from '../sale-return.js';
+import { useSaleExchange, type ExchangeStart } from '../sale-exchange.js';
+import { returnByLine, returnsTitle, useSaleReturn } from '../sale-return.js';
 import { CancelSaleDialog } from './CancelSaleDialog.js';
 import { CancelStatus, ReturnStatus } from './CancelStatus.js';
 import { ReturnSaleDialog } from './ReturnSaleDialog.js';
+import { ExchangeDialog } from './ExchangeDialog.js';
 import { ClaimDialog } from './ClaimDialog.js';
 import { useWarrantyClaim } from '../warranty-claim.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
@@ -95,6 +104,8 @@ export interface SalesHistoryPageProps {
   readonly open?: { readonly saleId: string; readonly soldAt: number } | undefined;
   /** Opens a sale's buyer in Pelanggan. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
+  /** "Tukar barang": Jual picks what replaces the pieces; absent where this PC does not sell. */
+  readonly onExchange?: ((start: ExchangeStart) => void) | undefined;
 }
 
 export function SalesHistoryPage({
@@ -105,6 +116,7 @@ export function SalesHistoryPage({
   onOpenPrinterSettings,
   open,
   onOpenCustomer,
+  onExchange,
 }: SalesHistoryPageProps): React.JSX.Element {
   const [selected, setSelected] = useState<string | null>(open?.saleId ?? null);
   // A note about one sale goes once another is opened.
@@ -357,10 +369,34 @@ export function SalesHistoryPage({
           now={now}
           onOpenSettings={onOpenPrinterSettings}
           onOpenCustomer={onOpenCustomer}
+          onExchange={onExchange}
+          onOpenSale={setSelected}
           onClose={() => setSelected(null)}
         />
       )}
     </div>
+  );
+}
+
+/** Words that open the other sale of an exchange. */
+function SaleLink({
+  label,
+  onOpen,
+  testId: id,
+}: {
+  readonly label: string;
+  readonly onOpen: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="-my-0.5 cursor-pointer py-0.5 text-left text-primary underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+      data-testid={id}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -372,6 +408,8 @@ function SalePane({
   now,
   onOpenSettings,
   onOpenCustomer,
+  onExchange,
+  onOpenSale,
   onClose,
 }: {
   readonly saleId: string;
@@ -380,15 +418,19 @@ function SalePane({
   readonly now: () => number;
   readonly onOpenSettings: (() => void) | undefined;
   readonly onOpenCustomer: ((customerId: string) => void) | undefined;
+  readonly onExchange: ((start: ExchangeStart) => void) | undefined;
+  /** Opens the other sale of an exchange. */
+  readonly onOpenSale: (saleId: string) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer, documents);
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
+  const exchange = useSaleExchange(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
   // A cancel or a return waiting for its answer: no other correction of this sale meanwhile.
   const asked = cancel.status === 'waiting' || giveBackGoods.status === 'waiting';
-  const [over, setOver] = useState<'cancel' | 'return' | 'claim' | 'pay' | null>(null);
+  const [over, setOver] = useState<'cancel' | 'return' | 'exchange' | 'claim' | 'pay' | null>(null);
   const sale = receipt.sale;
   // "Terima pembayaran" for what is still owed on its bon, the pane's main step while it is.
   const takesBon =
@@ -418,6 +460,15 @@ function SalePane({
                   key: 'claim',
                   label: tsales('sales.claim.action'),
                   onSelect: () => setOver('claim'),
+                },
+              ]
+            : []),
+          ...(exchange.available && onExchange !== undefined
+            ? [
+                {
+                  key: 'exchange',
+                  label: tsales('sales.exchange.action'),
+                  onSelect: () => setOver('exchange'),
                 },
               ]
             : []),
@@ -495,6 +546,18 @@ function SalePane({
                   >
                     {sale.customerName}
                   </button>
+                </>
+              )}
+              {exchange.from === null ? null : (
+                <>
+                  <br />
+                  <SaleLink
+                    label={tsales('sales.exchange.fromSale', {
+                      number: keepCodeWhole(exchange.from.saleNumber),
+                    })}
+                    onOpen={() => onOpenSale(exchange.from!.saleId)}
+                    testId={`${pane}.exchangedFrom`}
+                  />
                 </>
               )}
             </p>
@@ -707,10 +770,12 @@ function SalePane({
                   data-testid={`${pane}.refund.${String(index)}`}
                 >
                   <span className="text-body text-text">
-                    {tsales('sales.history.detail.refunded', {
-                      date: formatDayInText(refund.at),
-                      method: refund.method,
-                    })}
+                    {refund.moved
+                      ? tsales('sales.exchange.moved')
+                      : tsales('sales.history.detail.refunded', {
+                          date: formatDayInText(refund.at),
+                          method: refund.method,
+                        })}
                   </span>
                   <span className="tabular text-body text-text">{formatMoney(-refund.amount)}</span>
                 </li>
@@ -723,7 +788,7 @@ function SalePane({
           {giveBackGoods.done.length === 0 ? null : (
             <section>
               <h3 className="pb-1 text-heading font-semibold text-text">
-                {tsales('sales.return.title')}
+                {returnsTitle(giveBackGoods.done)}
               </h3>
               <ul className="divide-y divide-border" data-testid={`${pane}.returns`}>
                 {giveBackGoods.done.map((row) => (
@@ -745,6 +810,15 @@ function SalePane({
                             )}
                           </span>
                         ))}
+                        {row.exchange === null ? null : (
+                          <SaleLink
+                            label={tsales('sales.exchange.to', {
+                              number: keepCodeWhole(row.exchange.saleNumber),
+                            })}
+                            onOpen={() => onOpenSale(row.exchange!.saleId)}
+                            testId={`${pane}.exchangeTo`}
+                          />
+                        )}
                       </div>
                     </div>
                     <span className="tabular text-body text-text">{`−${formatMoney(row.amount)}`}</span>
@@ -815,6 +889,14 @@ function SalePane({
       ) : null}
       {over === 'claim' && sale !== null && claim.available ? (
         <ClaimDialog claim={claim} onClose={() => setOver(null)} testId={`${pane}.claim`} />
+      ) : null}
+      {over === 'exchange' && sale !== null && exchange.available && onExchange !== undefined ? (
+        <ExchangeDialog
+          exchange={exchange}
+          onNext={onExchange}
+          onClose={() => setOver(null)}
+          testId={`${pane}.exchange`}
+        />
       ) : null}
       {over === 'return' && sale !== null && giveBackGoods.status !== 'unavailable' ? (
         <ReturnSaleDialog

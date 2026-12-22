@@ -47,6 +47,7 @@ import { useNewItem } from '../new-item.js';
 import { useOrderFill } from '../order-fill.js';
 import { DiscountPanel, DiscountRows } from './DiscountPanel.js';
 import { QuoteButtons } from './QuotesPage.js';
+import { exchangeLine } from '../sale-exchange.js';
 import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from '../quote-list.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
@@ -526,12 +527,16 @@ function DonePane({
   readonly pane: string;
 }): React.JSX.Element {
   const done = sale.done!;
+  // The change, or what goods worth less leave of those brought back: handed over either way.
+  const back = done.exchange?.cashBack ?? 0;
   const receipt = useSaleReceipt(done.saleId, printer, documents);
   return (
     <aside className={frame} data-testid={`${pane}.done`}>
       <div className="flex items-center gap-2 px-4 pb-3 pt-[17px]">
         <CircleCheck className="size-6 shrink-0 text-success" aria-hidden />
-        <h2 className="text-title font-semibold text-text">{tsales('sales.done.title')}</h2>
+        <h2 className="text-title font-semibold text-text">
+          {tsales(done.exchange === null ? 'sales.done.title' : 'sales.exchange.saved')}
+        </h2>
       </div>
       <div className="flex flex-1 flex-col gap-4 px-4">
         <p className="tabular text-body text-text-muted">
@@ -540,19 +545,41 @@ function DonePane({
             amount: formatMoney(done.total),
           })}
         </p>
-        {done.change > 0 ? (
+        {done.change > 0 || back > 0 ? (
           <div
             className="rounded-sm border border-border bg-surface-alt p-4"
             data-testid={`${pane}.change`}
           >
-            <div className="text-body text-text-muted">{tsales('sales.done.change')}</div>
+            <div className="text-body text-text-muted">
+              {tsales(done.change > 0 ? 'sales.done.change' : 'sales.exchange.doneBack')}
+            </div>
             <div className="tabular text-display font-semibold text-text">
-              {formatMoney(done.change)}
+              {formatMoney(done.change > 0 ? done.change : back)}
             </div>
           </div>
         ) : done.cash ? (
           <p className="text-body text-text-muted">{tsales('sales.done.exact')}</p>
         ) : null}
+        {done.exchange === null ? null : (
+          <p className="tabular text-body text-text" data-testid={`${pane}.exchange`}>
+            {done.exchange.paid > 0 ? (
+              <span className="block font-semibold">
+                {tsales('sales.exchange.paid', { amount: formatMoney(done.exchange.paid) })}
+              </span>
+            ) : null}
+            {tsales('sales.exchange.done', {
+              amount: formatMoney(done.exchange.amount),
+              number: keepCodeWhole(done.exchange.saleNumber),
+            })}
+            {done.exchange.waits === 0 ? null : (
+              <span className="block text-text-muted">
+                {tsales('sales.return.confirmLater', {
+                  amount: formatMoney(done.exchange.waits),
+                })}
+              </span>
+            )}
+          </p>
+        )}
         {done.bon > 0 ? (
           <p className="tabular text-body text-text" data-testid={`${pane}.bon`}>
             {tsales('sales.done.bon', {
@@ -728,6 +755,7 @@ function CartPane({
 }): React.JSX.Element {
   const pane = `${testId}.cart`;
   const [clearing, setClearing] = useState(false);
+  const [dropping, setDropping] = useState(false);
   const [quoting, setQuoting] = useState(false);
   const [discounting, setDiscounting] = useState(false);
   const [payingOld, setPayingOld] = useState(false);
@@ -810,6 +838,26 @@ function CartPane({
           {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
         </span>
       </button>
+      {/* "Tukar barang": whose goods this cart replaces and what they are worth. */}
+      {sale.exchange === null ? null : (
+        <div className="px-4 pt-3" data-testid={`${pane}.exchange`}>
+          <Banner
+            tone={exchangeLine(sale.exchange).tone}
+            message={exchangeLine(sale.exchange).message}
+            action={
+              sale.locked ? undefined : (
+                <Button
+                  label={tsales('sales.exchange.drop')}
+                  size="sm"
+                  variant="text"
+                  onClick={sale.lines.length === 0 ? sale.exchange.detach : () => setDropping(true)}
+                  data-testid={`${pane}.exchangeDetach`}
+                />
+              )
+            }
+          />
+        </div>
+      )}
       {/* A cart taken from a quote says whether its prices still hold, and lets go of it. */}
       {fromQuote === null ? null : (
         <div className="px-4 pt-3" data-testid={`${pane}.quote`}>
@@ -834,7 +882,7 @@ function CartPane({
         {sale.lines.length === 0 ? (
           <StatePanel
             icon={ShoppingCart}
-            title={tsales('sales.sell.cartEmpty')}
+            title={tsales(sale.exchange === null ? 'sales.sell.cartEmpty' : 'sales.exchange.pick')}
             hint={tsales('sales.sell.cartEmptyHint')}
           />
         ) : (
@@ -980,10 +1028,36 @@ function CartPane({
               <span className="text-body font-semibold text-text">
                 {tsales('sales.checkout.total')}
               </span>
-              <span className="tabular text-title font-semibold text-text">
+              <span
+                className={`tabular font-semibold text-text ${sale.exchange === null ? 'text-title' : 'text-body'}`}
+              >
                 {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
               </span>
             </div>
+            {sale.exchange === null || sale.exchange.pays === 0 ? null : (
+              <div
+                className="-mt-1 flex items-baseline justify-between pb-3 text-body"
+                data-testid={`${pane}.exchangePays`}
+              >
+                <span className="text-text-muted">{tsales('sales.exchange.line')}</span>
+                <span className="tabular text-text">{`−${formatMoney(sale.exchange.pays)}`}</span>
+              </div>
+            )}
+            {sale.exchange === null ||
+            sale.exchange.due === null ||
+            sale.exchange.due === 0 ? null : (
+              <div
+                className="flex items-baseline justify-between border-t border-border py-3"
+                data-testid={`${pane}.exchangeDue`}
+              >
+                <span className="text-body font-semibold text-text">
+                  {tsales('sales.exchange.dueNow')}
+                </span>
+                <span className="tabular text-title font-semibold text-text">
+                  {formatMoney(sale.exchange.due)}
+                </span>
+              </div>
+            )}
             {ifApproved === null ? null : (
               <p
                 className="-mt-2 pb-3 text-right text-small text-text-muted"
@@ -1013,7 +1087,7 @@ function CartPane({
                 onClose={() => setPayingOld(false)}
               />
             ) : null}
-            {sale.total !== null && sale.total > sale.bon.applied ? (
+            {sale.total !== null && sale.total > sale.bon.applied + (sale.exchange?.pays ?? 0) ? (
               <div className="pb-3">
                 <p className="mb-2 flex items-center justify-between text-small font-semibold text-text">
                   {tsales('sales.checkout.payment')}
@@ -1063,7 +1137,11 @@ function CartPane({
           />
         </Tooltip>
         {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. */}
-        {sale.customer !== null && sale.quote === null && sale.lines.length > 0 && !sale.locked ? (
+        {sale.customer !== null &&
+        sale.quote === null &&
+        sale.exchange === null &&
+        sale.lines.length > 0 &&
+        !sale.locked ? (
           <Button
             label={tsales('sales.quote.save')}
             icon={FileText}
@@ -1097,6 +1175,21 @@ function CartPane({
           testId={`${pane}.qris`}
         />
       ) : null}
+      <ConfirmDialog
+        open={dropping && sale.exchange !== null}
+        title={tsales('sales.exchange.detachTitle')}
+        message={tsales('sales.exchange.detachMessage')}
+        confirmLabel={tsales('sales.exchange.detach')}
+        cancelLabel={tsales('sales.exchange.detachKeep')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          setDropping(false);
+          sale.exchange?.detach();
+        }}
+        onCancel={() => setDropping(false)}
+        testId={`${pane}.exchangeDrop`}
+      />
       <ConfirmDialog
         open={clearing}
         title={tsales('sales.discard.saleTitle')}

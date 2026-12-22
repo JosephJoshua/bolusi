@@ -63,6 +63,8 @@ const LINE_OF_ACCOUNT = {
   [SYSTEM_ACCOUNT.openingBalance]: null,
   // Never posted to: a deposit payment's lines are on the deposit's and the sale's documents.
   [SYSTEM_ACCOUNT.customerDeposits]: null,
+  // Moves an exchange's value between two sales: comes back to nothing.
+  [SYSTEM_ACCOUNT.exchangedSale]: null,
 } as const satisfies Record<SystemAccount, ProfitLine | null>;
 
 /** The ledger accounts that are profit, each with its line. */

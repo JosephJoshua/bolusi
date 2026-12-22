@@ -48,7 +48,8 @@
     "itemConsigned": "Titip jual diatur",
     "consignmentPriced": "Harga setor diatur",
     "stockTakenBack": "Barang titip jual diambil kembali",
-    "stockOwned": "Pemilik barang dicatat"
+    "stockOwned": "Pemilik barang dicatat",
+    "itemExchanged": "Barang kembali untuk ditukar"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",

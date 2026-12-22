@@ -36,7 +36,8 @@
     "bookRecorded": "Bookkeeping entry recorded",
     "bookVoided": "Bookkeeping entry cancelled",
     "recurringCostSaved": "Monthly cost set",
-    "recurringCostSettled": "Monthly cost done"
+    "recurringCostSettled": "Monthly cost done",
+    "chargeExchanged": "Bill reduced (exchange)"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -107,7 +108,9 @@
     "recurringEntryMismatch": "The store cost does not match this monthly cost.",
     "recurringSkipOwners": "Only an owner can skip a month.",
     "recurringSettled": "This month is already recorded or skipped.",
-    "recurringNotDue": "This month is not due yet, or the cost was stopped."
+    "recurringNotDue": "This month is not due yet, or the cost was stopped.",
+    "notExchanged": "The exchange value does not match the goods brought back.",
+    "paidByExchange": "A payment made by an exchange cannot be cancelled alone. Cancel its sale."
   },
   "method": {
     "cash": "Cash",
@@ -118,7 +121,8 @@
     "writtenOff": "Written off by the owner",
     "customerDeposits": "Deposit",
     "otherAccount": "Another account",
-    "customerDepositsLeft": "Deposit ({amount})"
+    "customerDepositsLeft": "Deposit ({amount})",
+    "exchangedSale": "Exchanged goods"
   },
   "pay": {
     "depositLeft": "Deposit balance: {amount}",

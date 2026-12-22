@@ -5,6 +5,7 @@
 // sales module's id; only this file knows its shape.
 import { z } from 'zod';
 
+import { RUSAK_CAUSES } from '../inventory/constants.js';
 import { MAX_DISCOUNT_REASON, MAX_SALE_LINES, MAX_SALE_QTY } from './constants.js';
 
 /** How many carts a device may hold aside at once. */
@@ -19,6 +20,33 @@ const zCartLine = z
   })
   .strict();
 
+/** "Tukar barang": the pieces brought back from another sale, whose value pays this cart. */
+const zExchange = z
+  .object({
+    saleId: z.string().min(1).max(64),
+    saleNumber: z.string().min(1).max(30),
+    reason: z.string().min(1).max(MAX_DISCOUNT_REASON),
+    lines: z
+      .array(
+        z
+          .object({
+            itemId: z.string().min(1).max(64),
+            name: z.string().max(400),
+            qty: z.number().int().min(1).max(MAX_SALE_QTY),
+            damaged: z.boolean(),
+            cause: z.enum(RUSAK_CAUSES).nullable(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_SALE_LINES),
+    /** What the pieces pay of this cart at most. */
+    credit: z.number().int().min(0),
+    /** What they take off the bon still owed on their own sale. */
+    offBon: z.number().int().min(0),
+  })
+  .strict();
+export type ExchangeDraft = z.infer<typeof zExchange>;
 const zTakenOffLine = zCartLine
   .omit({ onHand: true })
   .extend({ unitPrice: z.number().int().nullable() })
@@ -71,6 +99,7 @@ const zCart = z
       .default(null),
     /** "Penawaran": the quote the cart was made from, whose prices it charges while it holds. */
     quoteId: z.string().min(1).max(64).nullable().default(null),
+    exchange: zExchange.nullable().default(null),
     /** Its total when it was set aside, so the list tells carts apart; null while prices load. */
     total: z.number().int().nullable().default(null),
     /** When its first item was rung up; null for a cart kept by an earlier build. */

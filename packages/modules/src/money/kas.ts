@@ -14,6 +14,7 @@ import {
   PAYOUT_DIRECTION,
   paymentAccountIdOf,
   PAYOUT_KINDS,
+  NO_MONEY_ACCOUNTS,
   SYSTEM_ACCOUNT,
   type CashMoveKind,
   type CategoryKind,
@@ -85,6 +86,7 @@ const SYSTEM_ACCOUNT_LABEL: Readonly<Record<string, MoneyKey>> = {
   [SYSTEM_ACCOUNT.salaries]: 'money.method.fromSalary',
   [SYSTEM_ACCOUNT.expense]: 'money.method.writtenOff',
   [SYSTEM_ACCOUNT.customerDeposits]: 'money.method.customerDeposits',
+  [SYSTEM_ACCOUNT.exchangedSale]: 'money.method.exchangedSale',
 };
 
 /** Whether a kasbon repayment moved no money: taken off pay, or written off by an owner. */
@@ -168,8 +170,8 @@ export function moneyIn(
   let refunded = 0;
   for (const entry of entries) {
     if (entry.account === null || !counts(entry.account)) continue;
-    // Paid from a deposit: that money came in when it was left with the store.
-    if (entry.account === SYSTEM_ACCOUNT.customerDeposits) continue;
+    // Paid from a deposit or by goods brought back: that money came in earlier.
+    if (NO_MONEY_ACCOUNTS.includes(entry.account)) continue;
     if (entry.kind === 'payment_received' && entry.voidedAt === null) {
       totals.set(entry.account, (totals.get(entry.account) ?? 0) + entry.amount);
     }

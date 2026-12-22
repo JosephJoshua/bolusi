@@ -147,7 +147,9 @@ export function saleFlag(row: DaySaleRow, owed: number): SaleFlag | null {
   }
   if (row.returned > 0) {
     return {
-      text: tsales('sales.return.badge', { amount: formatMoney(row.returned) }),
+      text: tsales(row.exchanged ? 'sales.exchange.badge' : 'sales.return.badge', {
+        amount: formatMoney(row.returned),
+      }),
       tone: 'warning',
       kind: 'returned',
     };
