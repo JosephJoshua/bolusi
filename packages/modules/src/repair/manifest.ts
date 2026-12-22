@@ -111,6 +111,8 @@ import {
   proposeBookingTimeHandler,
   setBookingLinkHandler,
   setBookingLinkInput,
+  setBookingPartHandler,
+  setBookingPartInput,
   changeBookingHandler,
   changeBookingInput,
   makeBookingHandler,
@@ -589,6 +591,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.intake,
       input: answerBookingInput,
       handler: proposeBookingTimeHandler,
+    },
+    setBookingPart: {
+      permission: REPAIR_PERMISSION.intake,
+      input: setBookingPartInput,
+      handler: setBookingPartHandler,
     },
     setBookingLink: {
       permission: REPAIR_PERMISSION.setUncollectedDays,

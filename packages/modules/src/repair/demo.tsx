@@ -39,7 +39,7 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
+import { DEMO_BOOKED_PART, DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
@@ -54,6 +54,8 @@ import {
   MONEY_PERMISSION,
 } from '../money/constants.js';
 import {
+  DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+  DEMO_CLOSED_ACCOUNT_ID,
   DEMO_COST_ENTRY_ID,
   DEMO_COST_NOTA_ID,
   demoCountConflicts,
@@ -365,6 +367,14 @@ const DEMO_ACCOUNTS = [
     name: 'Transfer BRI',
     active: true,
     central: true,
+    storeIds: [],
+  },
+  {
+    id: DEMO_CLOSED_ACCOUNT_ID,
+    kind: 'transfer',
+    name: 'Transfer BNI',
+    active: false,
+    central: false,
     storeIds: [],
   },
 ] as const;
@@ -1311,7 +1321,12 @@ export function demoRepairRuntime(
     typeOrder: () => options.lists.repairTypes.map((type) => type.id),
     gradeOrder: () => options.lists.grades.map((grade) => grade.id),
   });
-  const bookings = demoBookings({ now, notify, actorName: () => actor.name });
+  const bookings = demoBookings({
+    now,
+    notify,
+    actorName: () => actor.name,
+    neededPart: { itemId: DEMO_BOOKED_PART, name: 'Baterai Xiaomi Redmi Note 12 Original' },
+  });
 
   // Recorded as the command does: the store's list now, a kept type keeps its terms.
   const recordedTypes = (
@@ -2528,8 +2543,8 @@ export function demoRepairRuntime(
     openingSheet: demoOpeningSheet,
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
-    waited: () =>
-      [...tickets]
+    waited: () => ({
+      tickets: [...tickets]
         .filter((t) => t.location === 'in_store')
         .sort((a, b) => a.createdAt - b.createdAt)
         .flatMap((t) => {
@@ -2538,6 +2553,8 @@ export function demoRepairRuntime(
             ? []
             : [{ ticketId: t.id, ticketNumber: t.ticketNumber, itemId: part.itemId }];
         }),
+      bookings: bookings.needingParts(),
+    }),
     checkUse: (ticketId, who) => {
       const t = find(ticketId);
       if (t.outcome === 'received') throw REPAIR_REFUSALS.refuse('partsNotInWork');
@@ -2729,6 +2746,13 @@ export function demoRepairRuntime(
         entryId: DEMO_PAID_AFTER_CANCEL_ID,
         detectedAt: now - 16 * 60 * 60 * 1000,
         conflictKey: MONEY_CONFLICT_KEY.paidAfterCancel,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
+      // A transfer taken on a phone that had not heard the account was turned off.
+      {
+        entryId: DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+        detectedAt: now - 40 * 60 * 60 * 1000,
+        conflictKey: MONEY_CONFLICT_KEY.accountClosed,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
       // Today's fuel was recorded above what its nota says.

@@ -252,6 +252,17 @@ async function checkOne(
         await settle(db, cost.entryId, 'matches', deps.now());
         return null;
       }
+      // One op carries one flag: an owner already has this cost to look at.
+      const flagged = await db
+        .selectFrom('conflicts')
+        .select('id')
+        .where('opAId', '=', recorded.id)
+        .where('opBId', '=', recorded.id)
+        .executeTakeFirst();
+      if (flagged !== undefined) {
+        await settle(db, cost.entryId, 'flagged', deps.now());
+        return null;
+      }
       const identity = await loadSystemIdentity(db, tenantId, keyStore);
       const { op } = await appendSystemOp(
         db,

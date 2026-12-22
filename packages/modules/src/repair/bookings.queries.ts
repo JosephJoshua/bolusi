@@ -43,6 +43,8 @@ export interface BookingRow {
   readonly proposedByName: string | null;
   readonly confirmedAt: number | null;
   readonly confirmedByName: string | null;
+  /** The part from the store's Barang its repair needs; null when none was picked. */
+  readonly part: { readonly itemId: string; readonly name: string } | null;
   /** The servisan it became. */
   readonly ticketId: string | null;
   readonly ticketNumber: string | null;
@@ -96,6 +98,10 @@ async function toBookings(qctx: Qctx, rows: readonly RawBooking[]): Promise<Book
     proposedByName: nameOf(row.proposedBy),
     confirmedAt: time(row.confirmedAt),
     confirmedByName: nameOf(row.confirmedBy),
+    part:
+      row.partItemId === null || row.partName === null
+        ? null
+        : { itemId: row.partItemId, name: row.partName },
     ticketId: row.ticketId,
     ticketNumber: row.ticketNumber,
   }));

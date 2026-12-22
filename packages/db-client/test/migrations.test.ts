@@ -368,6 +368,7 @@ describe('runClientMigrations against a fresh database', () => {
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
+      122,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -487,7 +488,8 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 118, name: 'receipt_note', applied_at: 1_700_000_000_000 },
       { version: 119, name: 'sales_emptied_carts', applied_at: 1_700_000_000_000 },
       { version: 120, name: 'repair_booking_requests', applied_at: 1_700_000_000_000 },
-      { version: 121, name: 'sales_exchange', applied_at: 1_700_000_000_000 },
+      { version: 121, name: 'repair_booking_parts', applied_at: 1_700_000_000_000 },
+      { version: 122, name: 'sales_exchange', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -503,6 +505,7 @@ describe('runner is idempotent', () => {
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
+      122,
     ]);
     expect(second.applied).toEqual([]);
 

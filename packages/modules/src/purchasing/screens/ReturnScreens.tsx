@@ -49,7 +49,7 @@ import {
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
-import { wholeParts } from '../payments/pay-form.js';
+import { wholeParts } from '../../shared/whole-parts.js';
 import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
 import {
   OUTCOME_LABEL,

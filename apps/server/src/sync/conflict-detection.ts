@@ -106,6 +106,11 @@ export interface InvariantCheck {
    */
   readonly late?: true;
   /**
+   * Its flag also locks something until an owner looked (a refund after a cancel), so it is the one
+   * the op carries even when its rule let it stand for another reason.
+   */
+  readonly locks?: true;
+  /**
    * The record the flag is about, when that is not the op's own entity (a part taken, flagged on
    * its servisan). Asked only after `fires`.
    */
@@ -293,6 +298,18 @@ async function deviceSyncedBefore(db: TenantDb, deviceId: string): Promise<numbe
   return row?.lastSyncAt == null ? null : Number(row.lastSyncAt);
 }
 
+async function locksUntilChecked(
+  db: TenantDb,
+  checks: readonly InvariantCheck[],
+  op: SignedOperation,
+): Promise<boolean> {
+  for (const check of checks) {
+    if (check.locks !== true || !check.appliesTo.includes(op.type)) continue;
+    if (await check.fires(db, op)) return true;
+  }
+  return false;
+}
+
 /** Both rules, deduped per unordered pair (01 §8.2). */
 async function collectPairs(
   db: TenantDb,
@@ -350,7 +367,11 @@ async function collectPairs(
     // Before the invariant checks: one op carries one flag, and why it is wrong says more than what
     // it broke (a month paid twice also pays its commission twice).
     const standing = stands.get(op.id);
-    if (standing !== undefined && !(await alreadyRecorded(db, op.id, op.id))) {
+    if (
+      standing !== undefined &&
+      !(await locksUntilChecked(db, deps.invariantChecks, op)) &&
+      !(await alreadyRecorded(db, op.id, op.id))
+    ) {
       seen.add(pairKey(op.id, op.id));
       pairs.push({
         opAId: op.id,

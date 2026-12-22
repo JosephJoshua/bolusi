@@ -367,6 +367,7 @@
     "total": "Total",
     "note": "Catatan",
     "totalLine": "Total {amount}",
+    "voidReasonLine": "Alasan: {reason}",
     "noteLine": "Catatan: {note}",
     "notOrdered": "Tidak ada di pesanan",
     "notArrived": "{count} belum datang",

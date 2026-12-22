@@ -601,6 +601,20 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
 });
 
+test('Tanya AI: it speaks first, and what needs a look is asked about with a tap', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  await expect(page.getByTestId('assistant-examples')).toContainText(
+    /Selamat (pagi|siang|sore|malam)/,
+  );
+  await expect(page.getByTestId('assistant-point')).toHaveCount(3);
+  await check(page, 'screens', 'assistant-opening');
+  await page.getByTestId('assistant-point').first().click();
+  await expect(page.getByTestId('assistant-asked')).toHaveText('Servisan mana yang terlambat?');
+  await expect(page.getByTestId('assistant-answer')).toBeVisible();
+});
+
 test('Tanya AI: what it is told to remember shows under the answer and in its list, and is forgotten', async ({
   page,
 }) => {

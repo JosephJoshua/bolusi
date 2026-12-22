@@ -361,6 +361,36 @@ describe('Posisi kas: where the store’s money sits', () => {
     (await harness.moneyQuery('moneyPositions', { from, to: Date.now() + 1 }, userId))
       .rows as Position[];
 
+  test('a closed drawer stays listed while its book holds cash, and goes once it is empty', async () => {
+    const shop = await openRepairHarness(925);
+    h = shop;
+    const accessories = await accessoriesDrawer(shop);
+    const closed = { drawer: accessories, name: 'Laci aksesori', active: false };
+    await shop.money(
+      'moveCash',
+      { kind: 'float', amount: 80_000, reason: 'Modal', drawer: accessories },
+      shop.ownerId,
+    );
+    await shop.money('saveDrawer', closed, shop.ownerId);
+    const listed = async () =>
+      (await positions(shop, shop.ownerId)).find((row) => row.ref === accessories)?.balance;
+    expect(await listed()).toBe(80_000);
+    await shop.money('saveDrawer', { ...closed, active: true }, shop.ownerId);
+    await shop.money(
+      'moveCash',
+      {
+        kind: 'transfer',
+        amount: 80_000,
+        reason: 'Pindah',
+        drawer: accessories,
+        account: 'cash',
+      },
+      shop.ownerId,
+    );
+    await shop.money('saveDrawer', closed, shop.ownerId);
+    expect(await listed()).toBeUndefined();
+  });
+
   test('each drawer shows its cash now; each account only its money in and out over the period', async () => {
     h = await openRepairHarness(921);
     const accessories = await accessoriesDrawer(h);

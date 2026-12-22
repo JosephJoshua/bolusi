@@ -4,11 +4,13 @@ import { storeDayBounds } from '@bolusi/schemas';
 
 import {
   HOUR_MS,
+  bookingExpected,
   bookingStatus,
   bookingStepRefusal,
   slotRefusal,
   type BookingStep,
 } from './booking-machine.js';
+import type { WaitingBooking } from './booking-part.js';
 import type { BookingRow } from './bookings.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
 
@@ -27,11 +29,14 @@ export interface DemoBookings {
     | 'cancelBooking'
     | 'recordBookingReminder'
     | 'confirmBooking'
-    | 'proposeBookingTime',
+    | 'proposeBookingTime'
+    | 'setBookingPart',
     (input: Input) => { readonly bookingId: string }
   > & { readonly setBookingLink: (input: Input) => { readonly code: string | null } };
   /** The customer came and their phone was taken in as `ticket`. */
   readonly arrived: (bookingId: string, ticket: { id: string; number: string }) => void;
+  /** Those still to come whose repair needs a part, the next to come first. */
+  readonly needingParts: () => WaitingBooking[];
   /** The booked hour a servisan came from; null for one without a booking. */
   readonly bookedAt: (ticketId: string) => number | null;
 }
@@ -40,12 +45,15 @@ export function demoBookings({
   now,
   notify,
   actorName,
+  neededPart,
 }: {
   readonly now: number;
   readonly notify: () => void;
   readonly actorName: () => string;
+  /** The part Markus's booking needs, which the demo shelf has run out of. */
+  readonly neededPart: BookingRow['part'];
 }): DemoBookings {
-  let rows = seedBookings(now);
+  let rows = seedBookings(now, neededPart);
   let made = 0;
   let link: string | null = 'K7M2Q9XA4BRS';
   const find = (bookingId: string): BookingRow => {
@@ -115,6 +123,11 @@ export function demoBookings({
         requireSlot(at);
         return patch(booking.id, { at, proposedAt: now, proposedByName: actorName() });
       },
+      setBookingPart: (input) => {
+        const booking = find(String(input['bookingId']));
+        requireStep('part', booking);
+        return patch(booking.id, { part: input['part'] as BookingRow['part'] });
+      },
       makeBooking: (input) => {
         const booking = details(input);
         requireSlot(booking.at);
@@ -149,6 +162,12 @@ export function demoBookings({
       requireStep('arrive', find(bookingId));
       patch(bookingId, { arrivedAt: now, ticketId: ticket.id, ticketNumber: ticket.number });
     },
+    needingParts: () =>
+      inOrder().flatMap((row) =>
+        row.part === null || !bookingExpected(row, now)
+          ? []
+          : [{ bookingId: row.id, itemId: row.part.itemId, at: row.at }],
+      ),
     bookedAt: (ticketId) => rows.find((row) => row.ticketId === ticketId)?.at ?? null,
   };
 }
@@ -165,11 +184,12 @@ const OPEN = {
   cancelledAt: null,
   cancelledByName: null,
   arrivedAt: null,
+  part: null,
   ticketId: null,
   ticketNumber: null,
 } as const;
 
-function seedBookings(now: number): BookingRow[] {
+function seedBookings(now: number, neededPart: BookingRow['part']): BookingRow[] {
   const today = storeDayBounds(now).start;
   const at = (days: number, hour: number): number => today + days * DAY_MS + hour * HOUR_MS;
   const screen = { item: 'screen', label: null };
@@ -239,6 +259,7 @@ function seedBookings(now: number): BookingRow[] {
       ['Xiaomi', 'Redmi Note 12'],
       [battery, chargingPort],
       'Baterai cepat habis dan sulit dicas',
+      { part: neededPart },
     ),
     seed(
       'b-3',

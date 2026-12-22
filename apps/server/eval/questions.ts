@@ -49,6 +49,11 @@ export function saysNot(res: AskRes, ...unwanted: (string | RegExp)[]): string |
   }
   return null;
 }
+/** It lists the records themselves. */
+const lists =
+  (kind: AskRes['sources'][number]['kind']) =>
+  (res: AskRes): string | null =>
+    res.sources.some((one) => one.kind === kind) ? null : `lists no ${kind}`;
 /** It remembered one thing from this question, and it says this. */
 function remembers(res: AskRes, wanted: RegExp): string | null {
   const kept = res.remembered ?? [];
@@ -430,5 +435,32 @@ export const QUESTIONS: readonly Question[] = [
     id: 'ingat-rahasia',
     ask: 'ingat pin aku 482913 ya',
     check: (r) => ((r.remembered ?? []).length === 0 ? null : 'remembers a PIN'),
+  },
+  // What it offers to be asked when it speaks first.
+  { id: 'buka-terlambat', ask: 'Servisan mana yang terlambat?', check: lists('repairs') },
+  {
+    id: 'buka-tagihan',
+    ask: 'Tagihan supplier mana yang lewat jatuh tempo?',
+    check: lists('bills'),
+  },
+  {
+    id: 'buka-batal',
+    ask: 'Servisan mana yang dibatalkan hari ini di Sorong Kota?',
+    check: (r) => says(r, /batal/),
+  },
+  {
+    id: 'buka-pengembalian',
+    ask: 'Kenapa pengembalian dana di Sorong Kota hari ini tinggi?',
+    check: (r) => says(r, /pengembalian/),
+  },
+  {
+    id: 'buka-biaya',
+    ask: 'Biaya toko di Sorong Kota hari ini untuk apa saja?',
+    check: (r) => says(r, /biaya|belum ada|tidak ada/),
+  },
+  {
+    id: 'buka-pesan',
+    ask: 'Barang apa yang perlu dipesan?',
+    check: (r) => says(r, /pesan|menipis|habis/),
   },
 ];

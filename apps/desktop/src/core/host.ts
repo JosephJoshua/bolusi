@@ -1744,6 +1744,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'assistant.month': (userId: string, req: MonthCloseReq) => overviewFor(userId).month(req),
     'assistant.tax': (userId: string, settings: TaxSettings | null) =>
       overviewFor(userId).tax(settings),
+    'assistant.opening': (userId: string) => assistantFor(userId).opening(),
     'assistant.latestSummary': (userId: string) => assistantFor(userId).latestSummary(),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.

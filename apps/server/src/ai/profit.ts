@@ -20,7 +20,6 @@ import {
   costedItems,
   foldCost,
   heldBefore,
-  shareOf,
   stockFlow,
   type CostedMovement as StockMovement,
   type StockChange,
@@ -33,7 +32,7 @@ import {
   type StockEntryKind,
   type StockJournal,
 } from '@bolusi/modules/inventory';
-import type { ReturnOutcome } from '@bolusi/modules/purchasing';
+import { landedTotals, type LandedLine, type ReturnOutcome } from '@bolusi/modules/purchasing';
 import {
   PROFIT_ACCOUNTS,
   PROFIT_LINES,
@@ -44,6 +43,7 @@ import {
 import type { TenantDb } from '@bolusi/db-server';
 import { sql } from 'kysely';
 
+import { groupBy } from '../group-by.js';
 import { ledgerLines } from '../reports/ledger.js';
 
 export interface StoreProfit {
@@ -506,53 +506,93 @@ function quietSince(rows: readonly { at: number; kind: string }[], beforeMs: num
   return left ?? first;
 }
 
-/** `unbilledDeliveries` at several moments, from the folds and one read of the receipts and bills. */
-export async function unbilledDeliveriesAt(
+/** What a nota and its parts still wait for from each other, in rupiah. */
+export interface OpenDeliveries {
+  /** Parts counted in whose nota is not recorded yet: bought, so owed, at what they added. */
+  readonly unbilled: number;
+  /** Parts on a nota that have not been counted in: owed for already, so the stores' to receive. */
+  readonly awaited: number;
+}
+
+/**
+ * Orders' deliveries against their notas at several moments. A part counts one way or the other, by
+ * how many pieces came against how many the notas name: what the deliveries came in at past the
+ * notas, or what the notas ask past the deliveries. So the stock, the bills and these agree to the
+ * rupiah, also between two notas of one order at different prices.
+ */
+export async function openDeliveriesAt(
   db: TenantDb,
   storeIds: readonly string[],
   moments: readonly number[],
   options: HeldOptions = {},
-): Promise<number[]> {
-  if (storeIds.length === 0 || moments.length === 0) return moments.map(() => 0);
+): Promise<OpenDeliveries[]> {
+  if (storeIds.length === 0 || moments.length === 0) {
+    return moments.map(() => ({ unbilled: 0, awaited: 0 }));
+  }
   const last = Math.max(...moments);
+  const first = Math.min(...moments);
   const receipts = new Map(
     (
       await db
         .selectFrom('purchasingReceipts')
         .select(['id', 'orderId', 'voidedAt'])
         .where('storeId', 'in', [...storeIds])
-        .where((eb) => eb.or([eb('voidedAt', 'is', null), eb('voidedAt', '>=', String(last))]))
+        .where((eb) => eb.or([eb('voidedAt', 'is', null), eb('voidedAt', '>=', String(first))]))
         .execute()
     ).map((row) => [row.id, row] as const),
   );
-  if (receipts.size === 0) return moments.map(() => 0);
-  const billed = await db
+  const billLines = await db
     .selectFrom('purchasingBills as b')
     .innerJoin('purchasingBillLines as l', 'l.billId', 'b.id')
     .select([
+      'b.id',
       'b.orderId',
       'b.billedOn',
+      'b.charges',
       'l.itemId',
-      sql<string>`SUM(l.qty * l.pack_size)`.as('pieces'),
+      'l.qty',
+      'l.unitPrice',
+      'l.packSize',
     ])
     .where('b.storeId', 'in', [...storeIds])
     .where('b.status', '=', 'open')
     .where('b.billedOn', '<', String(last))
     .where('b.orderId', 'is not', null)
-    .groupBy(['b.orderId', 'b.billedOn', 'l.itemId'])
+    .orderBy('l.billId')
+    .orderBy('l.position')
     .execute();
+  const bills = new Map<
+    string,
+    { orderId: string; billedOn: number; charges: number; lines: LandedLine[] }
+  >();
+  for (const row of billLines) {
+    const bill = bills.get(row.id) ?? {
+      orderId: row.orderId!,
+      billedOn: Number(row.billedOn),
+      // The row's charges have the nota's discount in them already.
+      charges: Number(row.charges),
+      lines: [],
+    };
+    bill.lines.push({
+      itemId: row.itemId,
+      qty: Number(row.qty),
+      unitPrice: Number(row.unitPrice),
+      pack: { size: Number(row.packSize) },
+    });
+    bills.set(row.id, bill);
+  }
   // Each delivery's pieces, from the parts' own movements, at what it cost.
-  const folds = await foldsIn(db, storeIds, 'all', options.combined === true);
   const delivered: {
     orderId: string;
     itemId: string;
-    id: string;
     at: number;
     voidedAt: number | null;
     qty: number;
     worth: number | null;
   }[] = [];
-  for (const items of folds.values()) {
+  const folds =
+    receipts.size === 0 ? null : await foldsIn(db, storeIds, 'all', options.combined === true);
+  for (const items of folds?.values() ?? []) {
     for (const [itemId, { rows, fold }] of items) {
       for (const row of rows) {
         if (row.kind !== 'received' || row.useKind !== 'purchase_receipt' || row.at >= last)
@@ -563,7 +603,6 @@ export async function unbilledDeliveriesAt(
         delivered.push({
           orderId: receipt.orderId,
           itemId,
-          id: row.id,
           at: row.at,
           voidedAt: receipt.voidedAt === null ? null : Number(receipt.voidedAt),
           qty: row.qty,
@@ -574,35 +613,34 @@ export async function unbilledDeliveriesAt(
       }
     }
   }
-  // The newest deliveries first: those are the ones not billed yet.
-  delivered.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
   return moments.map((beforeMs) => {
-    // Pieces per order and part still unbilled.
-    const unbilled = new Map<string, Map<string, number>>();
-    const add = (orderId: string, itemId: string, pieces: number) => {
-      const items = unbilled.get(orderId) ?? new Map<string, number>();
-      unbilled.set(orderId, items);
-      items.set(itemId, (items.get(itemId) ?? 0) + pieces);
-    };
-    const standing = delivered.filter(
-      (row) => row.at < beforeMs && (row.voidedAt === null || row.voidedAt >= beforeMs),
+    const partKey = (orderId: string, itemId: string) => `${orderId}:${itemId}`;
+    const orderBills = groupBy(
+      [...bills.values()].filter((bill) => bill.billedOn < beforeMs),
+      (bill) => bill.orderId,
     );
-    for (const row of standing) add(row.orderId, row.itemId, row.qty);
-    for (const bill of billed) {
-      if (Number(bill.billedOn) < beforeMs) add(bill.orderId!, bill.itemId, -Number(bill.pieces));
+    const billed = new Map(
+      [...orderBills].flatMap(([orderId, of]) =>
+        [...landedTotals(of)].map(([itemId, cost]) => [partKey(orderId, itemId), cost] as const),
+      ),
+    );
+    const parts = groupBy(
+      delivered.filter(
+        (row) => row.at < beforeMs && (row.voidedAt === null || row.voidedAt >= beforeMs),
+      ),
+      (row) => partKey(row.orderId, row.itemId),
+    );
+    let unbilled = 0;
+    let awaited = 0;
+    for (const key of new Set([...billed.keys(), ...parts.keys()])) {
+      const nota = billed.get(key) ?? { cost: 0, pieces: 0 };
+      const rows = parts.get(key) ?? [];
+      const came = rows.reduce((sum, row) => sum + row.qty, 0);
+      const worth = rows.reduce((sum, row) => sum + (row.worth ?? 0), 0);
+      if (came < nota.pieces) awaited += Math.max(0, nota.cost - worth);
+      if (came > nota.pieces) unbilled += Math.max(0, worth - nota.cost);
     }
-    let owed = 0;
-    for (const row of standing) {
-      const items = unbilled.get(row.orderId)!;
-      const left = items.get(row.itemId)!;
-      if (left <= 0) continue;
-      const pieces = Math.min(left, row.qty);
-      items.set(row.itemId, left - pieces);
-      if (row.worth !== null) {
-        owed += pieces === row.qty ? row.worth : shareOf(row.worth, pieces, row.qty);
-      }
-    }
-    return owed;
+    return { unbilled, awaited };
   });
 }
 

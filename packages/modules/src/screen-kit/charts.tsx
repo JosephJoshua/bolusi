@@ -151,17 +151,38 @@ export function useLive(): { readonly current: boolean } {
   return live;
 }
 
-export type LatestSummaryState<L extends { readonly kind: 'listed' }, F extends string> =
+/** What was counted stays good this long: going back and forth on a screen does not count again. */
+const HELD_MS = 5 * 60_000;
+
+/** `load`, its answer held a few minutes while the screen is open; a failure is tried again. */
+export function useHeld<L extends { readonly kind: 'listed' }, F extends string>(
+  load: () => Promise<L | { readonly kind: F }>,
+): () => Promise<L | { readonly kind: F }> {
+  const held = useRef<{ readonly at: number; readonly outcome: L } | null>(null);
+  return useCallback(async () => {
+    const last = held.current;
+    if (last !== null && Date.now() - last.at < HELD_MS) return last.outcome;
+    const outcome = await load();
+    held.current = 'kind' in outcome && isListed(outcome) ? { at: Date.now(), outcome } : null;
+    return outcome;
+  }, [load]);
+}
+
+const isListed = <L extends { readonly kind: 'listed' }>(
+  outcome: L | { readonly kind: string },
+): outcome is L => outcome.kind === 'listed';
+
+export type LoadedState<L extends { readonly kind: 'listed' }, F extends string> =
   { readonly kind: 'loading' } | L | { readonly kind: F };
 
 /**
- * Beranda's evening summary card: the latest store day's summary, counted as Beranda opens and
- * again on `reload`.
+ * Something counted on the server as a screen opens, and again on `reload`: Beranda's evening
+ * summary, what Tanya AI says first.
  */
-export function useLatestSummary<L extends { readonly kind: 'listed' }, F extends string>(
+export function useLoaded<L extends { readonly kind: 'listed' }, F extends string>(
   load: () => Promise<L | { readonly kind: F }>,
-): { readonly state: LatestSummaryState<L, F>; readonly reload: () => void } {
-  const [state, setState] = useState<LatestSummaryState<L, F>>({ kind: 'loading' });
+): { readonly state: LoadedState<L, F>; readonly reload: () => void } {
+  const [state, setState] = useState<LoadedState<L, F>>({ kind: 'loading' });
   const live = useLive();
   const reload = useCallback(() => {
     setState({ kind: 'loading' });

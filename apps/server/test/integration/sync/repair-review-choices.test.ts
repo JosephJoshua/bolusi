@@ -489,3 +489,38 @@ test('a payment reaching the server on a cancelled servisan is flagged for the o
     expect.objectContaining({ entityId: id(0x41), severity: 'significant', opAId: late!.id }),
   ]);
 });
+
+test('a payment on a cancelled servisan keeps that flag though its account was turned off too', async () => {
+  const s = await store(7410);
+  const account = (active: boolean): OpSpec => ({
+    type: 'money.account_saved',
+    entityType: 'money_account',
+    entityId: id(0x4a),
+    payload: { kind: 'transfer', name: 'BRI toko', active },
+  });
+  await s.pushAni([account(true)]);
+  await s.pushPc(opened(s.pc));
+  await s.pushAni(worked(s.ani, null, true));
+  await s.pushAni([account(false)]);
+  await s.pushBudi([cancel(0, 0)]);
+  const [late] = await s.pushPc([
+    {
+      type: 'money.payment_received',
+      entityType: 'money_entry',
+      entityId: id(0x42),
+      timestamp: T0 + 400_000,
+      payload: {
+        document: { kind: 'repair.ticket', id: TICKET, label: 'x' },
+        account: `account:${id(0x4a)}`,
+        amount: 750_000,
+        reference: null,
+        tendered: null,
+      },
+    },
+  ]);
+  // The one that stops the counter from giving it back before an owner looked.
+  expect(await flags(MONEY_CONFLICT_KEY.paidAfterCancel)).toEqual([
+    expect.objectContaining({ entityId: id(0x42), opAId: late!.id }),
+  ]);
+  expect(await flags(MONEY_CONFLICT_KEY.accountClosed)).toEqual([]);
+});

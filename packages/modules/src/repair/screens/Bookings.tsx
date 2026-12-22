@@ -38,6 +38,7 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import type { DiscardGuard, PlaceStep } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
@@ -59,6 +60,7 @@ import {
   bookingDayLabel,
   bookingLog,
   bookingMoveLabel,
+  bookingPartFlag,
   bookingStepLabel,
   bookingTime,
   bookingTimeInText,
@@ -73,13 +75,16 @@ import {
   type BookingFormPart,
   type BookingHour,
   type BookingMove,
+  type BookingPartSteps,
   type BookingTimePick,
   type ListedBooking,
 } from '../bookings-view.js';
 import { bookingLinkShown, useBookingLinkForm } from '../booking-link-form.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
 import { tn } from '../i18n.js';
+import { useRepairRuntime } from '../runtime.js';
 import { ConditionStep, CustomerStep, DeviceStep } from './IntakeSteps.js';
+import { AwaitedPartPicker } from './TicketSteps.js';
 import { repairStyles } from './parts.js';
 
 type Step =
@@ -216,6 +221,7 @@ export function BookingsSurface({
         onChange={(booking) => setStep({ kind: 'form', booking })}
         onPropose={(booking) => setStep({ kind: 'propose', booking })}
         onBack={() => setStep({ kind: 'list' })}
+        onRegisterStepBack={registerFormBack}
         testID={`${testID}.booking`}
       />
     );
@@ -424,7 +430,10 @@ function BookingRowView({
 }): React.JSX.Element {
   // Under "Tidak datang" every row did not come: only what was done about it is said.
   const stands = bookingFlag(row);
-  const flag = row.status === 'missed' && stands?.icon === 'warning' ? null : stands;
+  const flags = [
+    row.status === 'missed' && stands?.icon === 'warning' ? null : stands,
+    bookingPartFlag(row, 'row'),
+  ].filter((flag) => flag !== null);
   const button =
     !acts || row.next === null ? null : (
       <Button
@@ -439,8 +448,14 @@ function BookingRowView({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[formatTime(row.at), row.customerName, row.device, row.work, flag?.text]
-        .filter((part) => part !== undefined && part !== '')
+      accessibilityLabel={[
+        formatTime(row.at),
+        row.customerName,
+        row.device,
+        row.work,
+        ...flags.map((one) => one.text),
+      ]
+        .filter((part) => part !== '')
         .join(', ')}
       onPress={onOpen}
       android_ripple={{ color: color.surfaceAlt }}
@@ -456,13 +471,48 @@ function BookingRowView({
         </View>
         <Text style={styles.device}>{keepNumbersWhole(row.device)}</Text>
         <Text style={styles.work}>{row.work}</Text>
-        {flag === null ? null : (
+        {flags.length === 0 ? null : (
           <View style={styles.flag}>
-            <Chip label={flag.text} icon={flag.icon} tone={flag.tone} />
+            {flags.map(({ text, icon, tone }) => (
+              <Chip key={text} label={text} icon={icon} tone={tone} />
+            ))}
           </View>
         )}
       </View>
     </Pressable>
+  );
+}
+
+/** Whether the part is there, and the one tap that asks the store it comes from for it. */
+function PartStanding({
+  row,
+  part,
+  testID,
+}: {
+  readonly row: ListedBooking;
+  readonly part: BookingPartSteps;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const flag = bookingPartFlag(row, 'page');
+  if (flag === null) return null;
+  return (
+    <>
+      <View style={styles.partFlag}>
+        <Chip label={flag.text} icon={flag.icon} tone={flag.tone} testID={`${testID}.standing`} />
+      </View>
+      {part.hint === null ? null : <Text style={styles.partHint}>{part.hint}</Text>}
+      {part.ask === null ? null : (
+        <View style={styles.partAsk}>
+          <Button
+            label={part.ask.label}
+            variant="secondary"
+            size="compact"
+            onPress={part.ask.run}
+            testID={`${testID}.ask`}
+          />
+        </View>
+      )}
+    </>
   );
 }
 
@@ -477,8 +527,10 @@ function BookingDetailStep({
   onChange,
   onPropose,
   onBack,
+  onRegisterStepBack,
   testID,
 }: Pick<BookingsSurfaceProps, 'chrome' | 'now' | 'onArrive' | 'onOpenTicket'> & {
+  readonly onRegisterStepBack: (back: (() => boolean) | null) => void;
   readonly bookingId: string;
   readonly unsent: boolean;
   readonly onChange: (booking: ListedBooking) => void;
@@ -491,6 +543,7 @@ function BookingDetailStep({
   const [cancelling, setCancelling] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [failed, setFailed] = useState(unsent);
+  const [picking, setPicking] = useState(false);
   const asked = booking?.status === 'requested';
   const cancelLabel = tn(asked ? 'repair.booking.decline' : 'repair.booking.cancel');
   const flag = booking === null ? null : bookingFlag(booking);
@@ -519,6 +572,33 @@ function BookingDetailStep({
       }
     }
   };
+  const { inventory } = useRepairRuntime();
+  // The phone's back button closes the picker first, as the form's goes a step back.
+  useEffect(() => {
+    if (!picking) return undefined;
+    onRegisterStepBack(() => {
+      setPicking(false);
+      return true;
+    });
+    return () => onRegisterStepBack(null);
+  }, [picking, onRegisterStepBack]);
+  if (picking && booking !== null && inventory !== undefined) {
+    return (
+      <InventoryRuntimeProvider runtime={inventory}>
+        <AwaitedPartPicker
+          chrome={chrome}
+          device={{ brand: booking.deviceBrand, model: booking.deviceModel }}
+          pickedId={booking.part?.itemId ?? null}
+          onPick={(part) => {
+            view.part.set({ itemId: part.id, name: part.name });
+            setPicking(false);
+          }}
+          onCancel={() => setPicking(false)}
+          testID={`${testID}.pick`}
+        />
+      </InventoryRuntimeProvider>
+    );
+  }
   return (
     <FlowScreen
       chrome={chrome}
@@ -589,6 +669,15 @@ function BookingDetailStep({
                 label: bookingMoveLabel(move, booking),
                 onPress: () => perform(move, booking),
               })),
+              ...(booking.part !== null && view.part.canSet
+                ? [
+                    {
+                      key: 'removePart',
+                      label: tn('repair.booking.part.remove'),
+                      onPress: () => view.part.set(null),
+                    },
+                  ]
+                : []),
               ...(view.canCancel
                 ? [
                     {
@@ -634,7 +723,29 @@ function BookingDetailStep({
                 {row.repairTypes.length === 0 ? null : (
                   <Fact label={tn('repair.booking.repairs')} value={row.work} wide />
                 )}
+                {row.part === null && !view.part.canSet ? null : (
+                  <Fact
+                    label={tn('repair.booking.part.title')}
+                    value={row.part?.name ?? tn('repair.booking.part.none')}
+                    wide
+                    action={
+                      !view.part.canSet ? null : (
+                        <TextButton
+                          label={
+                            row.part === null
+                              ? tn('repair.booking.part.pick')
+                              : t('core.action.change')
+                          }
+                          onPress={() => setPicking(true)}
+                          testID={`${testID}.part.pick`}
+                        />
+                      )
+                    }
+                    testID={`${testID}.part`}
+                  />
+                )}
               </FactGrid>
+              <PartStanding row={row} part={view.part} testID={`${testID}.part`} />
             </View>
             {failed ? <WhatsAppFailed testID={`${testID}.whatsAppFailed`} /> : null}
             <Text style={styles.log}>{bookingLog(row, now()).join('\n')}</Text>
@@ -1171,7 +1282,10 @@ const styles = StyleSheet.create({
   rowButton: { marginTop: -space.sm },
   device: { ...type.bodySm, color: color.text },
   work: { ...type.bodySm, color: color.textMuted },
-  flag: { flexDirection: 'row', marginTop: space.sm },
+  flag: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm },
+  partFlag: { flexDirection: 'row', marginTop: space.sm },
+  partHint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  partAsk: { marginTop: space.md, flexDirection: 'row' },
   problem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
   when: { ...type.title, color: color.text },
   hint: { ...type.body, color: color.textMuted, marginBottom: space.lg },
