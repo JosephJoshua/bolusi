@@ -21,6 +21,7 @@ import {
   AUTH_PERMISSION,
   PLATFORM_PERMISSION,
   PRACTICE_LATER,
+  platformModule,
   shopWordsSchema,
   type PaperSettings,
   type PracticeMarkRow,
@@ -38,6 +39,17 @@ import { storeDayBounds, storeDayOf } from '@bolusi/schemas';
 import { markFresh } from '@bolusi/ui/fresh';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
+import {
+  approvalsModule,
+  inventoryModule,
+  moneyModule,
+  payModule,
+  purchasingModule,
+  salesModule,
+} from '../index.js';
+import { ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
+import { judgedPort } from '../shared/demo-judge.js';
+import { repairModule } from './manifest.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import type { ApprovalRow } from '../approvals/queries.js';
@@ -208,6 +220,7 @@ export const DEMO_REPAIR_ROLES = {
     userId: 'u-andi',
     name: 'Andi Pratama',
     permissions: [
+      ...ROLE_BASE_PERMISSIONS,
       ...Object.values(P),
       ...Object.values(I),
       ...Object.values(M),
@@ -233,6 +246,7 @@ export const DEMO_REPAIR_ROLES = {
     name: 'Siti Rahayu',
     // No cancel or discount: only owners lower what a customer pays (how counter staff kept cash).
     permissions: [
+      ...ROLE_BASE_PERMISSIONS,
       P.read,
       P.intake,
       P.assign,
@@ -255,13 +269,22 @@ export const DEMO_REPAIR_ROLES = {
   technician: {
     userId: 'u-budi',
     name: 'Budi Santoso',
-    permissions: [P.read, P.work, I.read, I.useParts, PAY_PERMISSION.own, PAY_PERMISSION.clock],
+    permissions: [
+      ...ROLE_BASE_PERMISSIONS,
+      P.read,
+      P.work,
+      I.read,
+      I.useParts,
+      PAY_PERMISSION.own,
+      PAY_PERMISSION.clock,
+    ],
   },
   /** A manager: counter and repair work, plus the owners' money decisions up to a limit. */
   manager: {
     userId: 'u-maria',
     name: 'Maria Kogoya',
     permissions: [
+      ...ROLE_BASE_PERMISSIONS,
       P.read,
       P.intake,
       P.assign,
@@ -313,6 +336,7 @@ export const DEMO_REPAIR_ROLES = {
     userId: 'u-yosua',
     name: 'Yosua Wonda',
     permissions: [
+      ...ROLE_BASE_PERMISSIONS,
       P.read,
       P.intake,
       P.quoteChange,
@@ -1645,6 +1669,13 @@ export function demoRepairRuntime(
   };
 
   type Input = Record<string, unknown>;
+  const customerRow = (t: TicketDetailRow) => ({
+    id: t.customerId,
+    name: t.customerName,
+    phone: t.customerPhone,
+    createdAt: t.createdAt,
+    joined: [],
+  });
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
     listTickets: (input) => {
       const sort = String(input['sort'] ?? 'createdAt.desc');
@@ -1701,16 +1732,13 @@ export function demoRepairRuntime(
       return page(
         index
           .search(String(input['text']), Number(input['limit'] ?? 10), NO_SYNONYMS)
-          .map((hit) => {
-            const t = customers.get(hit.id)!;
-            return {
-              id: t.customerId,
-              name: t.customerName,
-              phone: t.customerPhone,
-              createdAt: t.createdAt,
-            };
-          }),
+          .map((hit) => customerRow(customers.get(hit.id)!)),
       );
+    },
+    getCustomer: (input) => {
+      const known = tickets.find((t) => t.customerId === input['customerId']);
+      if (known === undefined) return Promise.reject(new DomainError('ENTITY_NOT_FOUND'));
+      return page([customerRow(known)]);
     },
     getTicket: (input) => page([withClaims(find(String(input['ticketId'])))]),
     ticketGrades: (input) => {
@@ -3564,7 +3592,21 @@ export function demoRepairRuntime(
       return Promise.resolve('done');
     },
   };
-  return runtime as unknown as DemoRepairRuntime;
+  const holds = (id: string): boolean => actor.permissions.includes(id);
+  return judgedPort(
+    repairModule,
+    Object.assign(runtime, {
+      inventory: judgedPort(inventoryModule, runtime.inventory, holds),
+      purchasing: judgedPort(purchasingModule, runtime.purchasing, holds),
+      pay: judgedPort(payModule, runtime.pay, holds),
+      sales: judgedPort(salesModule, runtime.sales, holds),
+      money: judgedPort(moneyModule, runtime.money, holds),
+      approvals: judgedPort(approvalsModule, runtime.approvals, holds),
+      conflicts: judgedPort(platformModule, runtime.conflicts, holds),
+      searchWords: judgedPort(platformModule, runtime.searchWords, holds),
+    }),
+    holds,
+  ) as unknown as DemoRepairRuntime;
 }
 
 const BUSY_REASONS = [
