@@ -1,0 +1,473 @@
+/**
+ * What the real Kas refuses because of what is already recorded, judged over the made-up store's
+ * ledger (demo.ts), in the order the rules judge it (rules.ts). Every decision the module has as a
+ * function is that function here too. `test/demo-money-twin.test.ts` does the same steps in the
+ * made-up store and in the real module and fails where one refuses and the other does not.
+ */
+import type { RuleRefusal } from '@bolusi/core';
+
+import type { BookEntryRow } from './book-entries.js';
+import { bookAccountOf } from './books.js';
+import { categoryListProblems, type MoneyCategory } from './categories.js';
+import {
+  CASH_ACCOUNT,
+  DEFAULT_CASH_OUT_LIMIT,
+  DEPOSIT_DOCUMENT_KIND,
+  DEPOSIT_SETTLING_KINDS,
+  DRAWER_KIND,
+  hasCategory,
+  isCashOut,
+  MONEY_PERMISSION,
+  movesOut,
+  paymentAccountIdOf,
+  referenceRequired,
+  SYSTEM_ACCOUNT,
+  type CashMoveKind,
+  type CategoryKind,
+  type PaymentAccountKind,
+} from './constants.js';
+import { isOpenCheck } from './count-checks.js';
+import type { MoneyDocument } from './documents.js';
+import { dayStart, seesExpected } from './kas.js';
+import type {
+  CashCountRow,
+  CashDrawer,
+  DocumentMoney,
+  DrawerRow,
+  MoneyEntryRow,
+  PaymentAccountRow,
+} from './queries.js';
+import { recurringMonthStepRefusal, type RecurringMonthStage } from './recurring-machine.js';
+import {
+  cashMoveDrawers,
+  cashMoveLock,
+  MONEY_REFUSALS,
+  paymentVoidLock,
+  statementChecked,
+} from './rules.js';
+
+type Input = Readonly<Record<string, unknown>>;
+type Refusal = Parameters<typeof MONEY_REFUSALS.refuse>[0];
+
+/** An entry as the ledger stores it, with the record it answers when it answers one. */
+export interface DemoEntry extends MoneyEntryRow {
+  readonly relatedEntryId: string | null;
+}
+
+/** The made-up ledger as its rules read it. */
+export interface DemoBook {
+  readonly now: number;
+  readonly actor: () => string;
+  readonly holds: (permission: string) => boolean;
+  /** Whether the acting person uses this drawer (rules.ts `drawerOpenTo`). */
+  readonly uses: (drawer: DrawerRow) => boolean;
+  readonly limitOf: (permission: string) => number | null;
+  readonly entries: readonly DemoEntry[];
+  readonly books: readonly BookEntryRow[];
+  readonly accounts: readonly PaymentAccountRow[];
+  readonly drawers: readonly DrawerRow[];
+  readonly categories: Readonly<Record<CategoryKind, readonly MoneyCategory[]>>;
+  readonly drawer: (ref: string) => CashDrawer;
+  readonly documentMoney: (documentId: string) => DocumentMoney | null;
+  readonly depositLeft: (customerId: string) => number;
+  readonly owedOn: (loanId: string) => number;
+  /** What a document costs; null for one the made-up store does not have. */
+  readonly priceOf: (document: MoneyDocument) => number | null;
+  /** Where a month of a monthly cost stands; null for a cost it does not have. */
+  readonly recurringStage: (id: string, month: string) => RecurringMonthStage | null;
+  /** The most an owner approved for this cash-out, under the id it was asked with. */
+  readonly approvedCashOut: (move: {
+    readonly entryId: string;
+    readonly kind: string;
+    readonly drawer: string;
+  }) => number;
+}
+
+const CODES: Partial<Record<Refusal, string>> = {
+  cashOutNeedsApproval: 'PERMISSION_DENIED',
+  drawerNotYours: 'PERMISSION_DENIED',
+  incomeNotAllowed: 'PERMISSION_DENIED',
+  accountMoneyNotAllowed: 'PERMISSION_DENIED',
+  documentNotFound: 'ENTITY_NOT_FOUND',
+  paymentNotFound: 'ENTITY_NOT_FOUND',
+  cashMoveNotFound: 'ENTITY_NOT_FOUND',
+  countNotFound: 'ENTITY_NOT_FOUND',
+  loanNotFound: 'ENTITY_NOT_FOUND',
+  bookEntryNotFound: 'ENTITY_NOT_FOUND',
+  recurringNotFound: 'ENTITY_NOT_FOUND',
+};
+
+function refuse(reason: Refusal): RuleRefusal {
+  const code = CODES[reason] ?? 'VALIDATION_FAILED';
+  return MONEY_REFUSALS.refuse(reason, { code: code as never });
+}
+
+/** What money through `ref` is: drawer cash, a method's kind, or null for one not in use. */
+function kindOf(book: DemoBook, ref: string, closedToo = false): string | null {
+  const drawer = book.drawers.find((row) => row.ref === ref);
+  if (drawer !== undefined) return drawer.active || closedToo ? DRAWER_KIND : null;
+  const account = book.accounts.find((row) => row.id === paymentAccountIdOf(ref));
+  return account !== undefined && (account.active || closedToo) ? account.kind : null;
+}
+
+function requireDrawer(book: DemoBook, ref: string): void {
+  const kind = kindOf(book, ref);
+  if (kind === null) throw refuse('accountNotUsable');
+  if (kind !== DRAWER_KIND) throw refuse('notADrawer');
+  requireUse(book, ref);
+}
+
+/** Only who uses a drawer touches its cash; an account that is no drawer is open to all. */
+function requireUse(book: DemoBook, ref: string): void {
+  const drawer = book.drawers.find((row) => row.ref === ref);
+  if (drawer !== undefined && !book.uses(drawer)) throw refuse('drawerNotYours');
+}
+
+/** What the acting person took out of a drawer today, which the form asks by and the rule judges. */
+export function demoCashedOutToday(book: DemoBook, drawer: string): number {
+  return book.entries
+    .filter(
+      (e) =>
+        e.kind === 'cash_moved' &&
+        isCashOut(e.subKind ?? '') &&
+        e.voidedBy === null &&
+        e.createdBy === book.actor() &&
+        (e.drawer ?? CASH_ACCOUNT) === drawer &&
+        e.createdAt >= dayStart(book.now),
+    )
+    .reduce((sum, e) => sum + e.amount, 0);
+}
+
+function moveCash(book: DemoBook, input: Input): void {
+  const kind = input['kind'] as CashMoveKind;
+  const amount = Number(input['amount']);
+  const from = String(input['drawer'] ?? CASH_ACCOUNT);
+  const account = (input['account'] as string | null | undefined) ?? null;
+  const entryId = input['entryId'];
+  const drawer = book.drawers.some((row) => row.ref === from);
+  if (
+    movesOut(kind) &&
+    seesExpected(book.holds, book.limitOf) &&
+    (drawer || !hasCategory(kind)) &&
+    amount > book.drawer(from).expected
+  ) {
+    throw MONEY_REFUSALS.refuseOnDevice('moveAboveDrawer', { code: 'VALIDATION_FAILED' });
+  }
+  if (typeof entryId === 'string' && book.entries.some((e) => e.id === entryId)) {
+    throw refuse('alreadyRecorded');
+  }
+  if (hasCategory(kind) && !drawer) {
+    if (kindOf(book, from) !== 'transfer') throw refuse('accountNotUsable');
+    if (!book.holds(MONEY_PERMISSION.recordAccountMoney)) throw refuse('accountMoneyNotAllowed');
+  } else {
+    requireDrawer(book, from);
+  }
+  if (kind === 'income' && !book.holds(MONEY_PERMISSION.recordIncome)) {
+    throw refuse('incomeNotAllowed');
+  }
+  const category = (input['category'] as string | null | undefined) ?? null;
+  if (
+    category !== null &&
+    !(hasCategory(kind) && book.categories[kind].some((item) => item.id === category))
+  ) {
+    throw refuse('categoryNotUsable');
+  }
+  if (isCashOut(kind) && !book.holds(MONEY_PERMISSION.manageAccounts)) {
+    const taken = demoCashedOutToday(book, from);
+    const limit =
+      book.drawers.find((row) => row.ref === from)?.cashOutLimit ?? DEFAULT_CASH_OUT_LIMIT;
+    const approved =
+      typeof entryId === 'string' ? book.approvedCashOut({ entryId, kind, drawer: from }) : 0;
+    if (taken + amount > limit && amount > approved) throw refuse('cashOutNeedsApproval');
+  }
+  if (kind === 'expense') {
+    const receipt = (input['receipt'] as MoneyEntryRow['receipt'] | undefined) ?? null;
+    if (receipt === null) throw refuse('receiptRequired');
+    const used = book.entries.some(
+      (e) =>
+        e.subKind === 'expense' &&
+        e.voidedBy === null &&
+        e.receipt !== null &&
+        (e.receipt.mediaId === receipt.mediaId || e.receipt.sha256 === receipt.sha256),
+    );
+    if (used) throw refuse('receiptUsed');
+  }
+  if (kind === 'deposit') {
+    if (account === null || kindOf(book, account) !== 'transfer') throw refuse('accountNotUsable');
+  } else if (kind === 'transfer') {
+    if (account === null) throw refuse('notADrawer');
+    if (account === from) throw refuse('sameDrawer');
+    requireDrawer(book, account);
+  }
+  const paying = input['recurring'] as { id: string; month: string } | null | undefined;
+  if (paying != null && kind === 'expense') settleMonth(book, paying, 'record');
+}
+
+function settleMonth(
+  book: DemoBook,
+  { id, month }: { readonly id: string; readonly month: string },
+  step: 'record' | 'skip',
+): void {
+  const stage = book.recurringStage(id, month);
+  if (stage === null) throw refuse('recurringNotFound');
+  const wrong = recurringMonthStepRefusal(stage, step);
+  if (wrong !== null) throw MONEY_REFUSALS.refuse(wrong, { code: 'INVALID_TRANSITION' });
+}
+
+function countCash(book: DemoBook, input: Input): void {
+  const ref = String(input['drawer'] ?? CASH_ACCOUNT);
+  requireDrawer(book, ref);
+  const { counts, expected } = book.drawer(ref);
+  const latest: CashCountRow | undefined = counts[0];
+  const checked = (input['checkedCount'] as string | null | undefined) ?? null;
+  const first = (input['firstCounted'] as number | null | undefined) ?? null;
+  const counted = Number(input['counted']);
+  if (checked === null) {
+    if (first !== null) throw refuse('checkNotFollowed');
+    const open =
+      latest !== undefined &&
+      isOpenCheck(
+        {
+          note: latest.note,
+          countedBy: latest.countedBy,
+          firstCounted: latest.firstCounted,
+          checkedCount: latest.checkedCount,
+          difference: latest.difference,
+          seenDifference: null,
+          settled: settledCount(book, latest.id),
+          createdAt: latest.countedAt,
+        },
+        book.now,
+        { userId: book.actor(), blind: !seesExpected(book.holds, book.limitOf) },
+      );
+    if (open) throw refuse('checkSkipped');
+    return;
+  }
+  if (
+    latest === undefined ||
+    latest.id !== checked ||
+    latest.checkedCount !== null ||
+    latest.firstCounted !== null ||
+    (first ?? counted) !== latest.counted ||
+    (counted !== expected && String(input['note'] ?? '').trim() === '')
+  ) {
+    throw refuse('checkNotFollowed');
+  }
+}
+
+const settledCount = (book: DemoBook, countId: string): boolean =>
+  book.entries.some((e) => e.kind === 'cash_adjusted' && e.relatedEntryId === countId);
+
+function adjustCash(book: DemoBook, input: Input): void {
+  const count = book.entries.find((e) => e.kind === 'cash_counted' && e.id === input['countId']);
+  if (count === undefined) throw refuse('countNotFound');
+  if (settledCount(book, count.id)) throw MONEY_REFUSALS.refuse('countSettled');
+  requireUse(book, count.drawer ?? CASH_ACCOUNT);
+  const latest = book.drawer(count.drawer ?? CASH_ACCOUNT).counts[0];
+  if (latest?.id !== count.id) throw MONEY_REFUSALS.refuse('countSuperseded');
+  if (Number(input['amount']) !== latest.difference) {
+    throw MONEY_REFUSALS.refuse('differenceChanged');
+  }
+}
+
+function receivePayments(book: DemoBook, input: Input): void {
+  const document = input['document'] as MoneyDocument;
+  const price = book.priceOf(document);
+  if (price === null) throw refuse('documentNotFound');
+  const money = book.documentMoney(document.id);
+  let paid = money?.paid ?? 0;
+  for (const payment of input['payments'] as readonly {
+    readonly account: string;
+    readonly amount: number;
+    readonly reference?: string | null;
+    readonly tendered?: number | null;
+  }[]) {
+    const { account, amount } = payment;
+    const tendered = payment.tendered ?? null;
+    if (account !== SYSTEM_ACCOUNT.customerDeposits) {
+      const kind = kindOf(book, account);
+      if (kind === null) throw refuse('accountNotUsable');
+      const drawer = kind === DRAWER_KIND;
+      if (drawer) requireUse(book, account);
+      if (
+        !drawer &&
+        referenceRequired(kind as PaymentAccountKind) &&
+        (payment.reference ?? '').trim() === ''
+      ) {
+        throw refuse('referenceRequired');
+      }
+      if (tendered !== null && (!drawer || tendered < amount)) throw refuse('tenderedTooLow');
+    }
+    // A DP is no more than the price still owes; once charged, what was really paid is recorded.
+    if ((money?.charged ?? 0) === 0 && price > 0 && amount > price - paid) {
+      throw refuse('aboveOwed');
+    }
+    paid += amount;
+  }
+}
+
+/** Deposits an owner settled as a kasbon or a loss, which stand. */
+const settledDeposits = (book: DemoBook): ReadonlySet<string> =>
+  new Set(
+    book.entries
+      .filter(
+        (e) =>
+          (DEPOSIT_SETTLING_KINDS as readonly string[]).includes(e.kind) && e.voidedAt === null,
+      )
+      .flatMap((e) => (e.relatedEntryId === null ? [] : [e.relatedEntryId])),
+  );
+
+/** Why a standing payment or cash move can no longer be cancelled, as Kas lists it; else null. */
+export function demoVoidLock(book: DemoBook, entry: DemoEntry): MoneyEntryRow['voidLock'] {
+  if (entry.voidedBy !== null) return null;
+  if (entry.kind === 'cash_moved') {
+    const through = new Map<string, number>();
+    for (const drawer of cashMoveDrawers(entry)) {
+      const settled = book.drawer(drawer).counts.filter((count) => settledCount(book, count.id));
+      if (settled.length > 0) through.set(drawer, Math.max(...settled.map((c) => c.countedAt)));
+    }
+    return cashMoveLock(entry, through, settledDeposits(book));
+  }
+  if (entry.kind !== 'payment_received' || entry.documentId === null) return null;
+  const onDocument = book.entries.filter((e) => e.documentId === entry.documentId);
+  const total = (kind: string, account?: string | null): number =>
+    onDocument
+      .filter((e) => e.kind === kind && e.voidedBy === null)
+      .filter((e) => account === undefined || e.account === account)
+      .reduce((sum, e) => sum + e.amount, 0);
+  return paymentVoidLock(entry.amount, {
+    refunded: total('refund_paid'),
+    paidIn: total('payment_received'),
+    refundedThrough: total('refund_paid', entry.account),
+    paidInThrough: total('payment_received', entry.account),
+    depositLeft:
+      entry.documentKind === DEPOSIT_DOCUMENT_KIND ? book.depositLeft(entry.documentId) : null,
+    byExchange: entry.account === SYSTEM_ACCOUNT.exchangedSale,
+  });
+}
+
+function voidEntry(book: DemoBook, input: Input, kind: string, missing: Refusal): void {
+  const entry = book.entries.find((e) => e.id === input['entryId'] && e.kind === kind);
+  if (entry === undefined) throw refuse(missing);
+  if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+  const lock = demoVoidLock(book, entry);
+  if (lock !== null) throw MONEY_REFUSALS.refuse(lock);
+  const touched = kind === 'cash_moved' ? cashMoveDrawers(entry) : [entry.account ?? CASH_ACCOUNT];
+  for (const drawer of touched) requireUse(book, drawer);
+}
+
+function checkPayment(book: DemoBook, input: Input): void {
+  const entry = book.entries.find((e) => e.id === input['entryId'] && statementChecked(e));
+  if (entry === undefined) throw refuse('paymentNotFound');
+  if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+  const kind = entry.account === null ? null : kindOf(book, entry.account, true);
+  if (kind === null || kind === DRAWER_KIND || entry.provider !== null) {
+    throw MONEY_REFUSALS.refuse('notCheckable');
+  }
+  if (entry.checkedOutcome === input['outcome']) throw MONEY_REFUSALS.refuse('alreadyChecked');
+  if (settledDeposits(book).has(entry.id)) {
+    throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
+  }
+}
+
+function recordBookEntry(book: DemoBook, input: Input): void {
+  const typed = input['entry'] as Input;
+  const account = bookAccountOf(String(typed['source']));
+  if (paymentAccountIdOf(account) !== null && kindOf(book, account) !== 'transfer') {
+    throw refuse('accountNotUsable');
+  }
+  const standing = book.books.filter((row) => row.voidedAt === null);
+  if (typed['kind'] === 'loan_paid') {
+    const loanId = String(typed['loanId']);
+    if (!standing.some((row) => row.id === loanId && row.kind === 'loan_received')) {
+      throw refuse('loanNotFound');
+    }
+    if (Number(typed['amount']) > book.owedOn(loanId)) throw refuse('aboveLoan');
+  }
+  if (
+    typed['kind'] === 'opening_balance' &&
+    standing.some((row) => row.kind === 'opening_balance' && row.account === account)
+  ) {
+    throw MONEY_REFUSALS.refuse('openingRecorded', { code: 'INVALID_TRANSITION' });
+  }
+}
+
+function voidBookEntry(book: DemoBook, input: Input): void {
+  const entry = book.books.find((row) => row.id === input['entryId']);
+  if (entry === undefined) throw refuse('bookEntryNotFound');
+  if (entry.voidedAt !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+  if (
+    entry.kind === 'loan_received' &&
+    book.books.some((row) => row.loanId === entry.id && row.voidedAt === null)
+  ) {
+    throw MONEY_REFUSALS.refuse('loanHasPayments', { code: 'INVALID_TRANSITION' });
+  }
+}
+
+function saveCategory(book: DemoBook, input: Input): void {
+  const kind = input['kind'] as CategoryKind;
+  const before = book.categories[kind];
+  const id = (input['category'] as string | undefined) ?? 'c-new';
+  const item = {
+    id,
+    name: (input['name'] as string | null) ?? null,
+    active: input['active'] !== false,
+  };
+  const items = before.some((row) => row.id === id)
+    ? before.map((row) => (row.id === id ? item : row))
+    : [...before, item];
+  if (categoryListProblems(kind, items, before).length > 0) throw refuse('categoryListInvalid');
+}
+
+function saveAccount(book: DemoBook, input: Input): void {
+  const saved = book.accounts.find((row) => row.id === input['accountId']);
+  if (saved !== undefined && saved.kind !== input['kind']) throw refuse('accountKindChanged');
+}
+
+function openDeposit(book: DemoBook, input: Input): void {
+  const standing = book.entries.some(
+    (e) =>
+      e.kind === 'deposit_opened' && e.documentId === input['customerId'] && e.voidedBy === null,
+  );
+  if (standing) throw refuse('depositOpenedTwice');
+}
+
+/** Throws what the real module refuses `name` with, as the ledger stands. */
+export function judgeMoney(book: DemoBook, name: string, input: Input): void {
+  switch (name) {
+    case 'moveCash':
+      return moveCash(book, input);
+    case 'countCash':
+      return countCash(book, input);
+    case 'adjustCash':
+      return adjustCash(book, input);
+    case 'receivePayments':
+      return receivePayments(book, input);
+    case 'voidPayment':
+      return voidEntry(book, input, 'payment_received', 'paymentNotFound');
+    case 'voidCashMove':
+      return voidEntry(book, input, 'cash_moved', 'cashMoveNotFound');
+    case 'checkPayment':
+      return checkPayment(book, input);
+    case 'recordBookEntry':
+      return recordBookEntry(book, input);
+    case 'voidBookEntry':
+      return voidBookEntry(book, input);
+    case 'saveCategory':
+      return saveCategory(book, input);
+    case 'saveAccount':
+    case 'saveCentralAccount':
+      return saveAccount(book, input);
+    case 'saveDrawer':
+      if (input['drawer'] === CASH_ACCOUNT && input['active'] === false) {
+        throw refuse('mainDrawerStays');
+      }
+      return undefined;
+    case 'openDeposit':
+      return openDeposit(book, input);
+    case 'skipRecurringMonth':
+      return settleMonth(book, input as { id: string; month: string }, 'skip');
+    default:
+      return undefined;
+  }
+}
