@@ -31,7 +31,12 @@ import {
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { DAY_PRESETS, presetRange, type DayPreset } from '../../screen-kit/days.js';
+import {
+  NESTED_DAY_PRESETS,
+  widestPreset,
+  presetRange,
+  type DayPreset,
+} from '../../screen-kit/days.js';
 import {
   ListFilterStep,
   ListToolsBar,
@@ -93,9 +98,6 @@ const FLAG_ICON: Readonly<Record<AuditFlag['key'], IconName>> = {
   assistant: 'ask',
 };
 
-/** The quick day choices the phone offers; each holds the one before, so the widest picked wins. */
-const PHONE_DAYS: readonly DayPreset[] = DAY_PRESETS.filter((preset) => preset !== 'thisMonth');
-
 export function AuditLogScreen({
   chrome,
   place,
@@ -154,7 +156,7 @@ export function AuditLogScreen({
           {
             key: 'days',
             label: t('auth.audit.filter.day'),
-            options: PHONE_DAYS.map((value) => ({
+            options: NESTED_DAY_PRESETS.map((value) => ({
               value,
               label: t(`core.table.filter.${value}`),
             })),
@@ -168,8 +170,7 @@ export function AuditLogScreen({
           days: preset === null ? [] : [preset],
         }}
         onApply={(picked) => {
-          const days = picked.days ?? [];
-          const widest = [...PHONE_DAYS].reverse().find((value) => days.includes(value)) ?? null;
+          const widest = widestPreset(picked.days ?? []);
           setPreset(widest);
           setOpenedId(null);
           setFilters({

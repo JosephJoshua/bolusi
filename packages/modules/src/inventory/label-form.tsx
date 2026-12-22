@@ -1,7 +1,7 @@
 // Cetak label (barcode-label.ts): the parts to label and how many of each, with or without the
 // price, the label printer, and the print. A part with no barcode is given the shop's code first, so
 // the label scans on every device once it syncs. A store prints shelf labels with the Umum price
-// here; a Gudang labels stock without one. In a browser the same labels print on A4 sheets, from a
+// here; a Gudang labels stock without one. In a browser and on a phone the same labels print on A4 sheets, from a
 // chosen place on the first sheet so a partly used sticker sheet is not wasted. Where nothing can
 // print labels, nothing shows.
 import { formatMoney } from '@bolusi/i18n';
@@ -49,7 +49,7 @@ export function lineLayout(line: LabelLine, withPrice = false): LabelLayout | nu
   );
 }
 
-/** "Kode baru" under a part that has no barcode yet, else its code; and a missing price. */
+/** "Barcode baru" under a part that has no barcode yet, else its code; and a missing price. */
 export function labelLineCaption(line: LabelLine, withPrice = false): string {
   const code =
     line.barcode === null
@@ -78,7 +78,7 @@ export function labelBlocker(form: {
   return form.installed ? null : ti('inventory.label.pickPrinter');
 }
 
-/** Whether labels print here for this person: a label printer or a browser's A4 sheets, receiving stock. */
+/** Whether labels print here for this person: a label printer or A4 sheets, receiving stock. */
 export function useLabelsHere(): LabelPrinter | null {
   const runtime = useInventoryRuntime();
   const printer = runtime.labelPrinter;
@@ -111,7 +111,7 @@ export interface LabelForm {
   readonly shown: LabelLine | null;
   /** Whether a part will be given the shop's code as it prints. */
   readonly givesCodes: boolean;
-  /** On A4 sheets (a browser) rather than the PC's label roll. */
+  /** On A4 sheets (a browser, a phone) rather than the PC's label roll. */
   readonly onSheets: boolean;
   /** On sheets: the place the first label goes, 1 to 36, counted along the rows. */
   readonly startAt: number;
@@ -282,17 +282,18 @@ export function useLabelForm(
             price: withPrice && line.price !== null ? formatMoney(line.price) : null,
           }));
           if (printer.kind === 'sheet') {
-            await printer.print(
+            return printer.print(
               labelSheetHtml(jobs, { skip: startAt - 1, title: ti('inventory.label.jobName') }),
             );
-            return { ok: true } as const;
           }
           return printer.print(labelsTspl(jobs), ti('inventory.label.jobName'));
         })
         .then((result) => {
-          if (result === undefined) return;
-          if (!result.ok) setProblem(ti(PROBLEM_KEY[result.problem]));
-          else if (onSheets) onDone(ti('inventory.label.doneSheets'));
+          // Closed without printing: the form stays, to change something and print again.
+          if (result === undefined || result === 'cancelled') return;
+          if (result === 'stuck') setProblem(ti('inventory.label.problem.stuck'));
+          else if (result === 'opened') onDone(ti('inventory.label.doneSheets'));
+          else if (!result.ok) setProblem(ti(PROBLEM_KEY[result.problem]));
           else onDone(ti('inventory.label.done', { count: total }));
         });
     },

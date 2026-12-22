@@ -35,6 +35,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { ListDownloadLink } from '../../screen-kit/screens/list-tools.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import {
   MAX_CATEGORY_NAME,
@@ -49,6 +50,8 @@ import { FIELD_KIND_KEY, useCategoryForm, type CategorySaveOutcome } from '../ca
 import { ti, type InventoryKey } from '../i18n.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryQuery } from '../runtime.js';
+import { listDownload } from '../../screen-kit/sheet.js';
+import { categorySheet } from '../sheets.js';
 
 /** "Sparepart · 3 kolom"; an archived one sits under its own heading. */
 function categorySummary(category: CategoryRow): string {
@@ -144,6 +147,11 @@ export function CategoryList({
                   </View>
                 );
               })}
+              <ListDownloadLink
+                download={listDownload(categorySheet(), () => Promise.resolve(rows))}
+                narrowed={false}
+                testID={testID}
+              />
             </View>
           )
         }

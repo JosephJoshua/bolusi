@@ -166,8 +166,10 @@ export interface ChatPageProps {
   /** The clock, read at each draw: "Hari ini" and the 15 minutes to change a message follow it. */
   readonly now: () => number;
   readonly offline: boolean;
-  /** The conversation open as the page shows (the layout walk); none otherwise. */
+  /** The conversation open as the page shows, from its notification; none otherwise. */
   readonly initialOpen?: string | undefined;
+  /** Changes each time `initialOpen` is asked for, so it opens from another conversation too. */
+  readonly openNonce?: number | undefined;
   /** The camera, this PC's pictures and the photos themselves; absent where there are none. */
   readonly photos?: StaffChatPhotos | undefined;
   /** The microphone, the player and the voice notes themselves; absent where there are none. */
@@ -210,6 +212,7 @@ export function ChatPage({
   now,
   offline,
   initialOpen,
+  openNonce,
   photos,
   voices,
   videos,
@@ -245,6 +248,15 @@ export function ChatPage({
   const [tasksOpen, setTasksOpen] = useState(false);
   // An owner reading every conversation: it takes the page until they go back.
   const [overseeing, setOverseeing] = useState(false);
+  // Asked for while the page is open: what is being typed in that same conversation stays.
+  const [askedNonce, setAskedNonce] = useState(openNonce);
+  if (openNonce !== askedNonce) {
+    setAskedNonce(openNonce);
+    setOpenId(initialOpen ?? null);
+    setInfoOf(null);
+    setTasksOpen(false);
+    setOverseeing(false);
+  }
   const openTasks = useMemo(() => openTaskCount(state), [state]);
 
   // A conversation the person is no longer in closes under them.

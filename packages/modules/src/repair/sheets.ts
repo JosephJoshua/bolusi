@@ -1,10 +1,21 @@
 // The servisan list as an Excel sheet ("Unduh Excel"), the same from the phone and the PC.
-import type { Sheet } from '../screen-kit/sheet.js';
+import {
+  listDownload,
+  type ListDownload,
+  type Sheet,
+  type SheetColumn,
+} from '../screen-kit/sheet.js';
 import { amountOwed, ticketStatus } from './flows.js';
 import { tn } from './i18n.js';
 import { statusLabel } from './labels.js';
-import type { PriceGridLine } from './price-grid.js';
-import { priceModelsText } from './price-terms.js';
+import { gradesInOrder, priceGrid, type PriceGridLine } from './price-grid.js';
+import type { PriceRow } from './price-rows.js';
+import {
+  priceGradeHeader,
+  priceModelsText,
+  priceTypeLabel,
+  type PriceType,
+} from './price-terms.js';
 import type { TicketSummaryRow } from './queries.js';
 
 /** `part`: which part of the list it is ("Siap diambil"), in the file's name; null for all of it. */
@@ -47,30 +58,76 @@ export function ticketSheet(part: string | null): Sheet<TicketSummaryRow> {
   };
 }
 
+/** A line of the price list as a sheet: a set of phones, for one repair type. */
+type PriceSheetLine = PriceGridLine & { readonly repairType: string };
+
 /**
- * One repair type's price list ("Harga - Ganti LCD"): the phones, then a column for each grade,
- * as the table shows them.
+ * The price list ("Harga · Ganti layar"): the phones, then a column for each grade, as the PC's
+ * table shows them. The whole list (`repairType` null) names each line's repair first.
  */
-export function priceSheet(
+function priceSheet(
   title: string,
-  grades: readonly { readonly id: string | null; readonly header: string }[],
-): Sheet<PriceGridLine> {
+  rows: readonly PriceRow[],
+  repairType: string | null,
+  types: readonly PriceType[] | null,
+  grades: readonly PriceType[],
+): { readonly sheet: Sheet<PriceSheetLine>; readonly lines: readonly PriceSheetLine[] } {
+  const order = grades.map((grade) => grade.id);
+  const shown =
+    repairType === null ? [...new Set(rows.map((row) => row.repairType))] : [repairType];
+  const lines = shown.flatMap((type) =>
+    priceGrid(rows, type, order).lines.map((line) => ({ ...line, repairType: type })),
+  );
+  const used = gradesInOrder(
+    lines.flatMap((line) => [...line.prices.keys()]),
+    order,
+  );
+  return {
+    lines,
+    sheet: {
+      title,
+      columns: [
+        ...(repairType === null
+          ? ([
+              {
+                kind: 'text',
+                header: tn('repair.prices.repairType'),
+                value: (line) => priceTypeLabel(types, line.repairType),
+              },
+            ] as const satisfies readonly SheetColumn<PriceSheetLine>[])
+          : []),
+        {
+          kind: 'text',
+          header: tn('repair.prices.models'),
+          value: (line) => priceModelsText(line.models),
+        },
+        ...used.map(
+          (grade) =>
+            ({
+              kind: 'rp',
+              header: priceGradeHeader(grades, grade, used.length === 1),
+              value: (line: PriceSheetLine) => line.prices.get(grade)?.amount ?? null,
+            }) as const,
+        ),
+      ],
+    },
+  };
+}
+
+/** "Unduh Excel" of the price list, from the prices its search and repair type let through. */
+export function priceDownload(
+  read: () => Promise<readonly PriceRow[]>,
+  repairType: string | null,
+  types: readonly PriceType[] | null,
+  grades: readonly PriceType[],
+): ListDownload {
+  const list = tn('repair.prices.title');
+  const title = repairType === null ? list : `${list} · ${priceTypeLabel(types, repairType)}`;
   return {
     title,
-    columns: [
-      {
-        kind: 'text',
-        header: tn('repair.prices.models'),
-        value: (line) => priceModelsText(line.models),
-      },
-      ...grades.map(
-        (grade) =>
-          ({
-            kind: 'rp',
-            header: grade.header,
-            value: (line: PriceGridLine) => line.prices.get(grade.id)?.amount ?? null,
-          }) as const,
-      ),
-    ],
+    write: async (note) => {
+      const { sheet, lines } = priceSheet(title, await read(), repairType, types, grades);
+      return listDownload(sheet, () => Promise.resolve(lines)).write(note);
+    },
   };
 }

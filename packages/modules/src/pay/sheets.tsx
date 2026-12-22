@@ -1,17 +1,18 @@
 // Gaji as an Excel sheet ("Unduh Excel"), the same from the phone and the PC: each person's month
 // as the board shows it, and their kasbon.
 import type { Sheet, SheetColumn } from '../screen-kit/sheet.js';
-import type { PayRow } from './forms.js';
+import type { PayAbilities, PayBoard, PayRow } from './forms.js';
 import { tpay } from './i18n.js';
-import { rowFigures, takeHome } from './statement-view.js';
+import { monthText, rowFigures, takeHome } from './statement-view.js';
 
-/**
- * `title`: the board's month ("Gaji - Desember 2026"). `seesPay`: salaries are shown at all.
- * `seesKasbon`: kasbon is shown at all (a bookkeeper's jabatan may see salaries without it).
- */
-export function paySheet(title: string, seesPay: boolean, seesKasbon: boolean): Sheet<PayRow> {
+/** `can`: a jabatan may see salaries without kasbon (a bookkeeper), or kasbon without salaries. */
+export function paySheet(
+  month: PayBoard['month'],
+  can: Pick<PayAbilities, 'view' | 'kasbon'>,
+): Sheet<PayRow> {
+  const { view: seesPay, kasbon: seesKasbon } = can;
   return {
-    title,
+    title: `${tpay('pay.place.title')} · ${monthText(month)}`,
     columns: [
       { kind: 'text', header: tpay('pay.desk.col.person'), value: (row) => row.person.name },
       ...(seesPay

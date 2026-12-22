@@ -22,6 +22,8 @@ import {
   useToastScope,
 } from '../../screen-kit/index.js';
 import { useItemsBulk } from '../item-bulk.js';
+import { useLabelsHere } from '../label-form.js';
+import { LabelStep } from './LabelStep.js';
 import { MoveItemsStep } from './MoveItemsStep.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
@@ -70,6 +72,14 @@ type View =
   | { readonly kind: 'category'; readonly category?: CategoryRow | undefined }
   /** The items ticked on the list, going to one category together. */
   | { readonly kind: 'move' }
+  /** Cetak label, from the ticked items (`partId` null) or from one part's page. */
+  | {
+      readonly kind: 'labels';
+      readonly start: readonly BulkRow[];
+      readonly partId: string | null;
+      /** Finding one more part for the sheet; the labels chosen so far wait behind it. */
+      readonly picking: boolean;
+    }
   /** A product list exported from Olsera, brought in at once (reached from adding an item). */
   | { readonly kind: 'olsera' };
 
@@ -99,6 +109,8 @@ function shownPart(view: View): string | null {
   switch (view.kind) {
     case 'part':
       return view.itemId;
+    case 'labels':
+      return view.partId;
     case 'edit':
     case 'count':
     case 'rusak':
@@ -108,6 +120,11 @@ function shownPart(view: View): string | null {
     default:
       return null;
   }
+}
+
+/** Where Cetak label goes back to: the part it was opened on, else the list. */
+function labelsFrom(partId: string | null): View {
+  return partId === null ? { kind: 'list' } : { kind: 'part', itemId: partId };
 }
 
 export function PartsSurface({
@@ -125,6 +142,8 @@ export function PartsSurface({
   useToastScope(shownPart(view));
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
+  const labels = useLabelsHere();
+  const { say: sayLabels } = useDoneNote();
   const { note: categoryNotice, say: setCategoryNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
@@ -173,6 +192,10 @@ export function PartsSurface({
     },
     onArchive: (items, archived) => many.setArchived(items, archived),
     onNeverOrdered: (items, never) => many.setNeverOrdered(items, never),
+    onLabels:
+      labels === null
+        ? undefined
+        : (items) => setView({ kind: 'labels', start: items, partId: null, picking: false }),
   };
   const anyTicked = ticked.ids.size > 0;
   const clearTicks = ticked.clear;
@@ -206,6 +229,10 @@ export function PartsSurface({
         case 'move':
         case 'olsera':
           leave({ kind: 'list' });
+          return;
+        case 'labels':
+          if (view.picking) setView({ ...view, picking: false });
+          else leave(labelsFrom(view.partId));
           return;
         case 'categories':
           // Category setup is reached from the filters.
@@ -275,6 +302,17 @@ export function PartsSurface({
         onAddOption={(part) => setView({ kind: 'addOption', part })}
         openRecord={openRecord}
         onAskStock={onAskStock}
+        onLabels={
+          labels === null
+            ? undefined
+            : (part) =>
+                setView({
+                  kind: 'labels',
+                  start: [{ id: part.id, name: part.name }],
+                  partId: part.id,
+                  picking: false,
+                })
+        }
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -309,6 +347,23 @@ export function PartsSurface({
               many.cancelMove();
               setView({ kind: 'list' });
             }}
+          />
+        );
+      case 'labels':
+        return labels === null ? null : (
+          <LabelStep
+            chrome={chrome}
+            printer={labels}
+            start={view.start}
+            picking={view.picking}
+            onPicking={(picking) => setView({ ...view, picking })}
+            onDone={(message) => {
+              if (view.partId === null) clearTicks();
+              setView(labelsFrom(view.partId));
+              sayLabels(message);
+            }}
+            onCancel={() => setView(labelsFrom(view.partId))}
+            onRegisterDiscardGuard={registerGuard}
           />
         );
       case 'edit':

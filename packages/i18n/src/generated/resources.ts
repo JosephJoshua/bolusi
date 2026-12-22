@@ -2547,6 +2547,7 @@ const source = {
       approval: {
         title: 'Permintaan persetujuan baru',
         body: 'Ada permintaan yang menunggu keputusan Anda. Ketuk untuk melihat.',
+        desk: 'Ada permintaan yang menunggu keputusan Anda.',
       },
       part: {
         title: 'Sparepart sudah datang',
@@ -2559,12 +2560,15 @@ const source = {
       order: {
         title: 'Pesanan baru dari link',
         body: 'Ada pelanggan yang memesan dari link pesanan. Ketuk untuk melihat.',
+        deskTitle: 'Ada yang baru di Pesanan',
+        desk: 'Ada pesanan dari link atau penawaran yang disetujui pelanggan.',
         agreedTitle: 'Pelanggan setuju penawaran',
         agreedBody: 'Pelanggan sudah menyetujui penawaran. Ketuk untuk melihat.',
       },
       booking: {
         title: 'Pelanggan meminta janji servis',
         body: 'Ada pelanggan yang menunggu jawaban. Ketuk untuk menjawab.',
+        desk: 'Ada pelanggan yang menunggu jawaban.',
       },
       permission: {
         title: 'Aktifkan notifikasi?',
@@ -2579,6 +2583,7 @@ const source = {
       chat: {
         title: 'Pesan baru di Chat',
         body: 'Ada pesan baru untuk Anda. Ketuk untuk membaca.',
+        desk: 'Ada pesan baru untuk Anda.',
         namedTitle: 'Anda disebut di Chat',
         namedBody: 'Ada pesan yang menyebut nama Anda. Ketuk untuk membaca.',
         announcedTitle: 'Pengumuman baru di Chat',
@@ -5139,6 +5144,7 @@ export const resources = {
         approval: {
           title: 'New approval request',
           body: 'A request is waiting for your decision. Tap to view.',
+          desk: 'A request is waiting for your decision.',
         },
         part: { title: 'Part arrived', body: 'The part for your repair has arrived. Tap to view.' },
         price: {
@@ -5148,12 +5154,15 @@ export const resources = {
         order: {
           title: 'New order from a link',
           body: 'A customer ordered from their order link. Tap to view.',
+          deskTitle: 'Something new in Orders',
+          desk: 'An order came in from a link, or a customer agreed to a quote.',
           agreedTitle: 'Customer agreed to a quotation',
           agreedBody: 'A customer agreed to a quotation. Tap to view.',
         },
         booking: {
           title: 'A customer asks for a booking',
           body: 'A customer waits for an answer. Tap to answer.',
+          desk: 'A customer is waiting for an answer.',
         },
         permission: {
           title: 'Turn on notifications?',
@@ -5168,6 +5177,7 @@ export const resources = {
         chat: {
           title: 'New message in Chat',
           body: 'There is a new message for you. Tap to read it.',
+          desk: 'You have a new message.',
           namedTitle: 'You were mentioned in Chat',
           namedBody: 'A message mentions you. Tap to read it.',
           announcedTitle: 'New announcement in Chat',

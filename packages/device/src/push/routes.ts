@@ -1,18 +1,9 @@
-// Deep-link route map for push notifications (api/04-push §4). A tapped notification carries
-// `data: { category, route, params }`; this resolves the `route` + entity ids to a navigation
-// target. The screen then loads its data from local projections — the push carried NO business data
-// (api/04-push §1/§4), only the id.
-//
-// v0 route registry (api/04-push §4): `conflicts` → conflict detail (`conflictId`); `devices` →
-// device detail (`deviceId`); `summary` → the evening summary of a store day (`day`); `approvals` →
-// a request waiting for a decision (`requestId`); `servisan` → a servisan whose awaited part came
-// in (`ticketId`); `quotes` → an order from a customer's link, or a quote they agreed (`quoteId`);
-// `bookings` → a customer's ask for a booking (`bookingId`);
-// `reorder` → Perlu dipesan of a store (`storeId`); `chat` → a
-// conversation (`conversationId`). Any other `route` — including a `sync` data-only wake, which has no
-// route at all — resolves to `null` and is safely ignored (never navigate on an unknown key).
+// Where a tapped notification leads (api/04-push §4): every app resolves its
+// `data: { category, route, params }` here, then opens the target in its own shell. The payload
+// carries only ids; the place loads its data from this device. An unknown `route`, a missing id or
+// a `sync` wake (no route at all) resolves to `null`: nothing opens.
 
-/** A resolved navigation target from a push payload. */
+/** The place a notification is about. Each app switches over `screen` with no case left out. */
 export type PushNavigation =
   | { readonly screen: 'conflicts'; readonly params: { readonly conflictId: string } }
   | { readonly screen: 'devices'; readonly params: { readonly deviceId: string } }

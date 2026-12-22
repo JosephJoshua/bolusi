@@ -3,6 +3,7 @@
 // summary, a part that came in), and a click opens the place it is about. The PC app has no bridge
 // for them, so none of this shows there.
 import { Banner, Button, Section } from '@bolusi/ui-web';
+import { resolvePushRoute, type PushNavigation } from '@bolusi/device/push/routes';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { t } from '@bolusi/i18n';
@@ -179,59 +180,18 @@ export function useBrowserAlerts(
   return bridge === undefined ? undefined : { status, busy, problem, turnOn, turnOff };
 }
 
-/** Where a clicked notification takes the person, from the ids its push carries. */
-export type PushPlace =
-  | { readonly kind: 'devices' }
-  | { readonly kind: 'approvals'; readonly storeId: string | null }
-  | { readonly kind: 'summary'; readonly day: string }
-  | { readonly kind: 'servisan'; readonly ticketId: string }
-  | { readonly kind: 'reorder'; readonly storeId: string | null }
-  | { readonly kind: 'chat'; readonly conversationId: string };
-
-/** The place a push's `data` names; null for one this app has no place for. */
-export function pushPlace(data: unknown): PushPlace | null {
-  if (typeof data !== 'object' || data === null) return null;
-  const { route, params } = data as { route?: unknown; params?: unknown };
-  const of = (name: string): string | null => {
-    const value = (params as Record<string, unknown> | undefined)?.[name];
-    return typeof value === 'string' ? value : null;
-  };
-  switch (route) {
-    case 'devices':
-      return { kind: 'devices' };
-    case 'approvals':
-      return { kind: 'approvals', storeId: of('storeId') };
-    case 'summary': {
-      const day = of('day');
-      return day === null ? null : { kind: 'summary', day };
-    }
-    case 'servisan': {
-      const ticketId = of('ticketId');
-      return ticketId === null ? null : { kind: 'servisan', ticketId };
-    }
-    case 'reorder':
-      return { kind: 'reorder', storeId: of('storeId') };
-    case 'chat': {
-      const conversationId = of('conversationId');
-      return conversationId === null ? null : { kind: 'chat', conversationId };
-    }
-    default:
-      return null;
-  }
-}
-
 /**
  * The place each clicked notification opens, numbered so the same one clicked twice opens twice;
  * null until one is clicked.
  */
 export function usePushOpened(
   bridge: BrowserPushBridge | undefined = browserPushBridge(),
-): readonly [{ readonly place: PushPlace; readonly nonce: number } | null, () => void] {
-  const [opened, setOpened] = useState<{ place: PushPlace; nonce: number } | null>(null);
+): readonly [{ readonly place: PushNavigation; readonly nonce: number } | null, () => void] {
+  const [opened, setOpened] = useState<{ place: PushNavigation; nonce: number } | null>(null);
   useEffect(() => {
     if (bridge === undefined) return;
     return bridge.onOpen((data) => {
-      const place = pushPlace(data);
+      const place = resolvePushRoute(data);
       if (place !== null) setOpened((now) => ({ place, nonce: (now?.nonce ?? 0) + 1 }));
     });
   }, [bridge]);
