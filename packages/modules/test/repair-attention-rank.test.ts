@@ -18,6 +18,7 @@ import {
 import {
   attentionLists,
   rankedAttention,
+  rankedKinds,
   type AttentionListRow,
   type RankedRow,
 } from '../src/repair/attention-rank.js';
@@ -75,6 +76,14 @@ describe('one ranked list', () => {
     ).toEqual([
       ['loss', ['bon', 'kasDifference', 'lcd', 'earlier', 'later', 'missing', 'no cost']],
     ]);
+  });
+
+  test('one kind read alone keeps the order it has among all', () => {
+    const cash = group('cash', [
+      ['old', 50_000, 1],
+      ['large', 3_250_000, 9],
+    ]);
+    expect(rankedKinds([cash])[0]?.items.map((row) => row.id)).toEqual(['large', 'old']);
   });
 
   test('the rest comes last, oldest first, and an empty band is left out', () => {

@@ -138,6 +138,19 @@ function oldestFirst(a: RankedRow, b: RankedRow): number {
   return since(a) - since(b);
 }
 
+/** A band's rows in the order it shows them. */
+function inOrder<Row extends RankedRow>(band: AttentionBand, rows: readonly Row[]): readonly Row[] {
+  return [...rows].sort(band === 'loss' ? lossOrder : oldestFirst);
+}
+
+/** The kinds with their rows in the order they have among all of them. */
+export function rankedKinds(groups: readonly AttentionGroup[]): readonly AttentionGroup[] {
+  return groups.map(({ section, items }) => ({
+    section,
+    items: inOrder(SECTION_BAND[section], items),
+  }));
+}
+
 /** Every row in the one order both apps show, by band; a band with nothing in it is left out. */
 export function rankedAttention(
   groups: readonly AttentionGroup[],
@@ -146,8 +159,6 @@ export function rankedAttention(
   const rows: readonly RankedRow[] = [...groups.flatMap((group) => group.items), ...lists];
   return ATTENTION_BANDS.flatMap((band) => {
     const own = rows.filter((row) => bandOf(row) === band);
-    return own.length === 0
-      ? []
-      : [{ band, rows: own.sort(band === 'loss' ? lossOrder : oldestFirst) }];
+    return own.length === 0 ? [] : [{ band, rows: inOrder(band, own) }];
   });
 }

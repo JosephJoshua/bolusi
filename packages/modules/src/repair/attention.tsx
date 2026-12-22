@@ -2231,7 +2231,8 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         section: 'margins' as const,
         id: margin.row.id,
         line: marginLine(margin),
-        stake: Math.max(0, margin.row.suggested - margin.row.row.amount),
+        // Nothing is lost on it yet: it is what the next repair leaves.
+        stake: null,
         since: readAt,
         margin,
       })),

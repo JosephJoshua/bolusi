@@ -63,6 +63,7 @@ import {
   attentionLists,
   bandOf,
   rankedAttention,
+  rankedKinds,
   type RankedRow,
 } from '../attention-rank.js';
 import type { RusakCause } from '../../inventory/constants.js';
@@ -184,7 +185,7 @@ export function AttentionPage({
     arriving && loaded !== null && attentionEmpty(loaded, refused) && !heldShown;
   const readAt = now();
   const groups = useMemo(
-    () => (loaded === null ? [] : attentionGroups(loaded, readAt)),
+    () => (loaded === null ? [] : rankedKinds(attentionGroups(loaded, readAt))),
     [loaded, readAt],
   );
   const lists = useMemo(
@@ -253,7 +254,6 @@ export function AttentionPage({
             />
           )
       : null;
-  const columns = attentionColumns(foldedUnder, filled, answerCell, current === null);
   const synonyms = useShopSynonyms();
   const [view, setView] = useTableView('repair.attention.items', () =>
     tableView<typeof NO_KINDS>(NO_KINDS),
@@ -287,6 +287,24 @@ export function AttentionPage({
         synonyms,
       ),
     [sectionItems, view, synonyms],
+  );
+  // The groups of the ranked list, each named with its count on the first of its rows.
+  const leads = new Map<RankedRow, BandLead>();
+  if (current === null) {
+    shown.rows.forEach((row, n) => {
+      const band = bandOf(row);
+      const before = shown.rows[n - 1];
+      if (before !== undefined && bandOf(before) === band) return;
+      const title = tn(ATTENTION_BAND_TITLE[band]);
+      const count = ranked.filter((other) => bandOf(other) === band).length;
+      leads.set(row, { title, count: view.text === '' ? count : null });
+    });
+  }
+  const columns = attentionColumns(
+    foldedUnder,
+    filled,
+    answerCell,
+    current === null ? leads : null,
   );
   const kindOptions =
     current?.section === 'requests'
@@ -334,10 +352,22 @@ export function AttentionPage({
       ? `${TEST_ID}.all`
       : `${TEST_ID}.${ATTENTION_SECTION_COPY[current.section].id}s`;
 
-  // Under the list: browsers waiting on Perangkat, and on a store visit what only that store's own
-  // devices can work on. One line, so the table above keeps its height on a short window.
+  // Under the list: the step for ticked rows, else browsers waiting on Perangkat, and on
+  // a store visit what only that store's own devices can work on. One line, so the table above keeps its height on a short window.
   const waitingNav = (): React.JSX.Element | null =>
-    atStore.length === 0 && waiting.length === 0 ? null : (
+    tickedRows.length > 0 ? (
+      // Ticked flagged rows are marked together, after a yes; the step keeps one place, in sight
+      // however many kinds the tabs hold.
+      <div className="flex justify-end border-t border-border px-6 py-3">
+        <Button
+          label={tn('repair.attention.countChanges.checkTicked', { count: tickedRows.length })}
+          variant="primary"
+          disabled={check.runner.busy || checkAll.bulk.busy}
+          onClick={() => setAskingAll(tickedRows)}
+          data-testid={`${section}.checkTicked`}
+        />
+      </div>
+    ) : atStore.length === 0 && waiting.length === 0 ? null : (
       <nav
         aria-label={tn('repair.attention.elsewhere')}
         // One line beside an open pane, scrolling sideways like the table's toolbar, so it never
@@ -488,34 +518,15 @@ export function AttentionPage({
                           />
                         }
                         filters={
-                          <>
-                            {kindOptions.length < 2 ? null : (
-                              <ChoiceFacet
-                                label={tn('repair.attention.filter.kind')}
-                                options={kindOptions}
-                                selected={view.facets.kinds}
-                                onChange={(kinds) =>
-                                  setView(changeView(view, { facets: { kinds } }))
-                                }
-                                testId={`${TEST_ID}.filter.kind`}
-                              />
-                            )}
-                            {/* Ticked flagged rows are marked together, after a yes. */}
-                            {tickedRows.length === 0 ? null : (
-                              <span className="ml-4 shrink-0">
-                                <Button
-                                  label={tn('repair.attention.countChanges.checkTicked', {
-                                    count: tickedRows.length,
-                                  })}
-                                  variant="primary"
-                                  size="sm"
-                                  disabled={check.runner.busy || checkAll.bulk.busy}
-                                  onClick={() => setAskingAll(tickedRows)}
-                                  data-testid={`${section}.checkTicked`}
-                                />
-                              </span>
-                            )}
-                          </>
+                          kindOptions.length < 2 ? null : (
+                            <ChoiceFacet
+                              label={tn('repair.attention.filter.kind')}
+                              options={kindOptions}
+                              selected={view.facets.kinds}
+                              onChange={(kinds) => setView(changeView(view, { facets: { kinds } }))}
+                              testId={`${TEST_ID}.filter.kind`}
+                            />
+                          )
                         }
                         filtered={kindFiltered}
                         onResetFilters={() => setView(changeView(view, { facets: NO_KINDS }))}
@@ -1093,6 +1104,26 @@ function WhatCell({
   );
 }
 
+/** A group of the ranked list as its first row names it; no count while a search narrows it. */
+interface BandLead {
+  readonly title: string;
+  readonly count: number | null;
+}
+
+function BandTitle({ lead }: { readonly lead: BandLead | undefined }): React.JSX.Element | null {
+  if (lead === undefined) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-body font-semibold text-text">
+      {lead.title}
+      {lead.count === null ? null : (
+        <span className="tabular rounded-full bg-surface-alt px-2 text-small text-text-muted">
+          {lead.count}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** What kind of record a row is; a list says so itself. */
 function kindTitle(item: RankedRow): string {
   return item.section === 'list' ? '' : tn(ATTENTION_SECTION_COPY[item.section].title);
@@ -1129,11 +1160,11 @@ function attentionColumns(
   hidden: readonly string[],
   filled: { readonly on: boolean; readonly note: boolean; readonly meta: boolean },
   answer: ((item: RankedRow) => ReactNode) | null,
-  /** All kinds together: each row says which kind it is, under what it asks of the reader. */
-  mixed: boolean,
+  /** All kinds together: each row says which kind it is, and the first of a group names the group. */
+  leads: ReadonlyMap<RankedRow, BandLead> | null,
 ): ColumnDef<RankedRow, unknown>[] {
   const columns: ColumnDef<RankedRow, unknown>[] = [
-    ...(mixed
+    ...(leads !== null
       ? [
           {
             id: 'kind',
@@ -1142,11 +1173,13 @@ function attentionColumns(
             meta: { track: 'minmax(150px, 1.5fr)', fold: 4 },
             cell: ({ row: { original: item } }) => (
               <span className="block min-w-0">
-                <span className="block text-small font-semibold text-text-muted">
-                  {tn(ATTENTION_BAND_TITLE[bandOf(item)])}
-                </span>
+                <BandTitle lead={leads.get(item)} />
                 {item.section === 'list' ? null : (
-                  <OverflowText text={kindTitle(item)} className="text-small text-text" />
+                  <OverflowText
+                    text={kindTitle(item)}
+                    lines={2}
+                    className="text-small text-text-muted"
+                  />
                 )}
               </span>
             ),

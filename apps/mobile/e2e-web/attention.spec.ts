@@ -294,7 +294,7 @@ test('a busy store: requests lead, then losses by rupiah, then the rest', async 
     .locator('[data-testid^="attention.request."]');
   await shoot(page, 'phone-busy');
   // A band shows its first rows; the rest open under them.
-  await expect(rows.and(page.getByRole('button'))).toHaveCount(5);
+  await expect(rows.and(page.getByRole('button'))).toHaveCount(3);
   await page.getByTestId('attention.band.waiting.seeAll').click();
   await expect(rows.and(page.getByRole('button'))).toHaveCount(14);
   // A list worked off in its own place stands among the records it is worth as much as.

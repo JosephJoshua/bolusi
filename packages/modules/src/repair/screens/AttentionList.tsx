@@ -75,6 +75,8 @@ import {
   ATTENTION_BAND_TITLE,
   attentionLists,
   rankedAttention,
+  rankedKinds,
+  type AttentionBand,
   type RankedRow,
 } from '../attention-rank.js';
 import type { RusakCause } from '../../inventory/constants.js';
@@ -564,7 +566,7 @@ export function AttentionList({
               />
             );
           }
-          const groups = attentionGroups(attention, readAt);
+          const groups = rankedKinds(attentionGroups(attention, readAt));
           const lists = attentionLists(attention, refused);
           // On a store visit the owner's decisions open; the rest stay with the store's devices.
           const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.id));
@@ -650,7 +652,7 @@ export function AttentionList({
                 </Section>
               )}
               {!picks ? null : (
-                <View style={alone ? undefined : styles.kinds}>
+                <View style={[styles.kinds, alone ? null : styles.kindsUnder]}>
                   <SegmentedControl
                     options={[
                       { value: 'all', label: tn('repair.attention.all'), count: total },
@@ -672,11 +674,11 @@ export function AttentionList({
               {picked === null
                 ? bands.map(({ band, rows }, n) => {
                     const section = `${testID}.band.${band}`;
-                    const shown = expanded.has(section) ? rows : rows.slice(0, SECTION_ROWS);
+                    const shown = expanded.has(section) ? rows : rows.slice(0, BAND_ROWS[band]);
                     return (
                       <Section
                         key={band}
-                        first={n === 0 && alone && !picks}
+                        first={n === 0 && (alone || picks)}
                         title={tn(ATTENTION_BAND_TITLE[band])}
                         count={rows.length}
                         testID={section}
@@ -1168,8 +1170,11 @@ function CountRow({
   );
 }
 
-/** The rows a band shows before "Lihat semua", so the bands under a long one stay near. */
-const SECTION_ROWS = 5;
+/**
+ * The rows a band shows before "Lihat semua". Fewer of what waits on this person, so many small
+ * requests do not push the largest loss off the first screens.
+ */
+const BAND_ROWS: Readonly<Record<AttentionBand, number>> = { waiting: 3, loss: 5, other: 5 };
 
 /** Who and when ("Budi Santoso · 19/07 15.00") stay on one line up to this long. */
 const META_UNBROKEN = 32;
@@ -1233,7 +1238,8 @@ function RecurringSheet({
 
 const styles = StyleSheet.create({
   skip: { alignItems: 'center' },
-  kinds: { marginTop: space.lg },
+  kinds: { marginBottom: space.md },
+  kindsUnder: { marginTop: space.lg },
   kind: { paddingTop: space.sm },
   recurringHint: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   placeSections: { paddingTop: space.md, paddingBottom: space.md },
