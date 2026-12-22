@@ -119,8 +119,11 @@ export function allocate(bills: readonly BillToPay[], payments: readonly Payment
 export async function storeBalances(
   qctx: BalanceScope,
   supplierIds: readonly string[] | null = null,
-  /** `withoutCredit`: read as if that credit note were voided, to judge voiding it. */
-  options: { readonly withoutCredit?: string } = {},
+  /**
+   * `withoutCredit`: read as if that credit note were voided, to judge voiding it. `beforeMs`: as
+   * the books stood then, for a report.
+   */
+  options: { readonly withoutCredit?: string; readonly beforeMs?: number } = {},
 ): Promise<Balances & { readonly bills: readonly BillToPay[] }> {
   if (supplierIds !== null && supplierIds.length === 0) {
     return {
@@ -173,6 +176,7 @@ export async function storeBalances(
   if (options.withoutCredit !== undefined) {
     creditQuery = creditQuery.where('id', '!=', options.withoutCredit);
   }
+  const { beforeMs } = options;
   let refundQuery = qctx.db
     .selectFrom('purchasingRefunds')
     .select((eb) => ['supplierId', eb.fn.sum<number | string>('amount').as('amount')])
@@ -180,6 +184,12 @@ export async function storeBalances(
     .where('storeId', '=', qctx.storeId)
     .groupBy(['supplierId']);
   if (supplierIds !== null) refundQuery = refundQuery.where('supplierId', 'in', supplierIds);
+  if (beforeMs !== undefined) {
+    billQuery = billQuery.where('b.billedOn', '<', beforeMs);
+    paymentQuery = paymentQuery.where('createdAt', '<', beforeMs);
+    creditQuery = creditQuery.where('createdAt', '<', beforeMs);
+    refundQuery = refundQuery.where('createdAt', '<', beforeMs);
+  }
   const [billRows, paymentRows, creditRows, refundRows] = await Promise.all([
     billQuery.execute(),
     paymentQuery.execute(),
@@ -234,12 +244,13 @@ export function consignmentBalance(total: number, paid: number): ConsignmentBala
 export async function consignmentBalances(
   qctx: BalanceScope,
   supplierIds: readonly string[] | null = null,
+  options: { readonly beforeMs?: number } = {},
 ): Promise<Map<string, ConsignmentBalance>> {
   if (supplierIds !== null && supplierIds.length === 0) return new Map();
   const owed = await consignmentOwed(
     qctx.db as unknown as ReadonlyProjectionDb<InventoryDatabase>,
     { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
-    { supplierIds },
+    { supplierIds, ...options },
   );
   let query = qctx.db
     .selectFrom('purchasingPayments')
@@ -250,6 +261,7 @@ export async function consignmentBalances(
     .where('consignment', '=', 1)
     .groupBy('supplierId');
   if (supplierIds !== null) query = query.where('supplierId', 'in', supplierIds);
+  if (options.beforeMs !== undefined) query = query.where('createdAt', '<', options.beforeMs);
   const paid = new Map((await query.execute()).map((row) => [row.supplierId, Number(row.amount)]));
   const out = new Map<string, ConsignmentBalance>();
   for (const supplierId of new Set([...owed.keys(), ...paid.keys()])) {

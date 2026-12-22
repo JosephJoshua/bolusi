@@ -58,6 +58,7 @@ import {
 import { sourceKey, type ReorderSource, type ReorderSupply } from './reorder-supplies.js';
 import { SLOW_DAYS } from './slow-items.js';
 import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
+import type { WaitingBooking } from '../repair/booking-part.js';
 import { shopBarcode } from './barcode-label.js';
 import { changesHands, ownershipRefusal } from './ownership-machine.js';
 import { INVENTORY_REFUSALS } from './rules.js';
@@ -92,12 +93,15 @@ export interface DemoInventoryOptions {
   readonly searchModels?: InventoryRuntime['searchModels'];
   /** The preview's camera: a photo taken is read as the open opname's filled sheet. */
   readonly capturePhoto?: InventoryRuntime['capturePhoto'];
-  /** The demo's servisan waiting for a part they named, oldest first (repair's `waitedItems`). */
-  readonly waited?: () => readonly {
-    readonly ticketId: string;
-    readonly ticketNumber: string;
-    readonly itemId: string;
-  }[];
+  /** The demo's servisan waiting for a part, and its bookings that need one (`waitedItems`). */
+  readonly waited?: () => {
+    readonly tickets: readonly {
+      readonly ticketId: string;
+      readonly ticketNumber: string;
+      readonly itemId: string;
+    }[];
+    readonly bookings: readonly WaitingBooking[];
+  };
 }
 
 const DEMO_SCANNED_CODE = '6941059648208';
@@ -284,6 +288,8 @@ const OPENING_COST: Readonly<Record<string, number>> = {
 /** A store's shelf: screens, batteries, small parts and goods, a couple below zero to sort out. */
 /** The part a demo servisan waits for: out of stock, on no order yet. */
 export const DEMO_WAITED_PART = 'item-demo-ic-power';
+/** The part a demo booking needs, which this store does not have; Toko Jayapura restocks it. */
+export const DEMO_BOOKED_PART = 'item-demo-battery';
 
 const SEED: readonly Seed[] = [
   {
@@ -427,6 +433,14 @@ const SEED: readonly Seed[] = [
     category: null,
     name: 'IC power Redmi Note 12',
     phones: 'Xiaomi Redmi Note 12',
+    stock: 0,
+  },
+  {
+    id: DEMO_BOOKED_PART,
+    category: 'cat-bat',
+    phones: 'Xiaomi Redmi Note 12',
+    values: { q: ['Original'] },
+    code: 'BN5J',
     stock: 0,
   },
 ];
@@ -639,9 +653,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     const opening = seed.category === null ? undefined : OPENING_COST[seed.category];
     if (opening !== undefined) costs.set(received, opening);
   });
-  // iPhone 11 screens went fast this month, before the day's count: that part now runs low.
+  // iPhone 11 screens went fast this month, before the day's count: that part now runs low, even with
+  // what is ordered and asked for.
   for (let i = 0; i < 13; i += 1) {
-    record(items[3]!.id, 'taken', -1, { at: now - (2 + i * 2) * 86_400_000 });
+    record(items[3]!.id, 'taken', -2, { at: now - (2 + i * 2) * 86_400_000 });
   }
   // The owner's own "Pesan saat sisa", by part, arrival days and sources; the rest use Bolusi's
   // (reorder.ts) over the demo's supplier orders (purchasing's demo) and Kiriman on their way.
@@ -651,6 +666,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   // The universal charging port comes from Toko Jayapura: Perlu dipesan asks that store for it.
   const port = items.find((item) => item.name === 'Konektor cas micro USB universal');
   if (port !== undefined) pinnedSources.set(port.id, { kind: 'store', id: 'store-jayapura' });
+  pinnedSources.set(DEMO_BOOKED_PART, { kind: 'store', id: 'store-jayapura' });
   let orderEvery = DEFAULT_ORDER_EVERY_DAYS;
   let orderEverySet = false;
   let supplies: () => readonly ReorderSupply[] = () => [];
@@ -1039,18 +1055,22 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       ]);
     },
     waitedItems: () => {
-      const byItem = new Map<string, { ticketId: string; ticketNumber: string }[]>();
-      for (const ticket of options.waited?.() ?? []) {
-        const list = byItem.get(ticket.itemId) ?? [];
-        list.push({ ticketId: ticket.ticketId, ticketNumber: ticket.ticketNumber });
-        byItem.set(ticket.itemId, list);
-      }
+      const waited = options.waited?.() ?? { tickets: [], bookings: [] };
+      const itemIds = new Set([...waited.tickets, ...waited.bookings].map((one) => one.itemId));
       return page(
-        [...byItem.entries()].flatMap(([itemId, tickets]) => {
+        [...itemIds].flatMap((itemId) => {
           const item = items.find((p) => p.id === itemId);
+          const mine = (one: { readonly itemId: string }): boolean => one.itemId === itemId;
           return item === undefined || item.archived
             ? []
-            : [{ ...row(item), tickets, onTheWay: 0 }];
+            : [
+                {
+                  ...row(item),
+                  tickets: waited.tickets.filter(mine),
+                  bookings: waited.bookings.filter(mine),
+                  onTheWay: 0,
+                },
+              ];
         }),
       );
     },

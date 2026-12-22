@@ -36,9 +36,10 @@ import {
   type ProfitPart,
 } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
+import { groupBy } from '../group-by.js';
 import { profitStores, seesPay } from './profit.js';
 import { AGES, ageOf, customersOwing } from './reports.js';
-import { chargedShares, discountShares, groupBy } from './sales.js';
+import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { flowColumn, flowRange, itemNames } from './stock.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';

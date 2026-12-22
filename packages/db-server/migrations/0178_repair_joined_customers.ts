@@ -1,5 +1,5 @@
 // A customer recorded twice (product-scope.md, "Customers, loyalty and optional payroll extras"): the
-// record they are kept under. Mirrors client migration 122.
+// record they are kept under. Mirrors client migration 123.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

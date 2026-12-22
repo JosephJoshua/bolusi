@@ -515,6 +515,21 @@ test('an owner sees pay and kasbon recorded offline over what another device cha
   await shoot(page, 'phone-pay-offline-open');
 });
 
+test('an owner sees money recorded through an account turned off meanwhile', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  await readKind(page, 'accountClosed', 'Metode atau laci nonaktif');
+  const row = page.getByTestId('attention.accountClosed.m-closed-account');
+  await row.scrollIntoViewIfNeeded();
+  await expect(row).toContainText('Transfer BNI');
+  await expect(row).toContainText('Rp\u00a0275.000');
+  await expect(row).toContainText('benar masuk ke Transfer BNI');
+  await shoot(page, 'phone-account-closed');
+  await row.click();
+  await sheetUp(page, 'attention.accountCloseds.open');
+  await shoot(page, 'phone-account-closed-open');
+});
+
 test('an owner sees a Kiriman written off as lost and an arrival voided, and marks them checked', async ({
   page,
 }) => {

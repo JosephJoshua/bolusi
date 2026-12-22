@@ -113,8 +113,9 @@ import { salesPriceRulesMigration } from './117-sales-price-rules.js';
 import { receiptNoteMigration } from './118-receipt-note.js';
 import { salesEmptiedCartsMigration } from './119-sales-emptied-carts.js';
 import { repairBookingRequestsMigration } from './120-repair-booking-requests.js';
-import { salesExchangeMigration } from './121-sales-exchange.js';
-import { repairJoinedCustomersMigration } from './122-repair-joined-customers.js';
+import { repairBookingPartsMigration } from './121-repair-booking-parts.js';
+import { salesExchangeMigration } from './122-sales-exchange.js';
+import { repairJoinedCustomersMigration } from './123-repair-joined-customers.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -232,6 +233,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   receiptNoteMigration,
   salesEmptiedCartsMigration,
   repairBookingRequestsMigration,
+  repairBookingPartsMigration,
   salesExchangeMigration,
   repairJoinedCustomersMigration,
 ];

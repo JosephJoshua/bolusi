@@ -74,6 +74,7 @@ import type {
   bookingArrivedPayload,
   bookingDetailsPayload,
   bookingLinkSetPayload,
+  bookingPartSetPayload,
   bookingTimePayload,
   cancelFeeChangedPayload,
   changeRevertedPayload,
@@ -1567,6 +1568,13 @@ export function bookingAnsweredRule(step: 'confirm' | 'propose'): Rule {
   };
 }
 
+/** The part a booking's repair needs, as long as the customer may still bring the phone. */
+export const bookingPartSetRule: Rule = async (op, { db }) => {
+  await requireBookingStep(db, op, 'part');
+  const { part } = payloadOf<Payload<typeof bookingPartSetPayload>>(op);
+  if (part !== null) await requireListedPart(db, op, part.itemId);
+};
+
 /** A customer's request from the store's page: written only by the server, while the page is on. */
 export const bookingRequestedRule: Rule = async (op, ctx) => {
   if (ctx.bySystem !== true) {
@@ -1642,6 +1650,23 @@ export const workStartedRule: Rule = async (op, { db }) => {
   }
 };
 
+/** One of the business's parts still on its list, so the store can get it in and be told of it. */
+async function requireListedPart(db: Db, op: SignedOperation, itemId: string): Promise<void> {
+  const item = await (db as unknown as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryItems')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', itemId)
+    .where('archived', '=', 0)
+    .executeTakeFirst();
+  if (item === undefined) {
+    throw refuse('pricePartNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
+    });
+  }
+}
+
 /**
  * Waiting for parts, from received or in repair. A part it names (v2) is one of the business's parts
  * still on its list, so the store can be told when it comes in.
@@ -1650,20 +1675,7 @@ export const workPausedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'pause', ticket, op.type);
   const { part } = payloadOf<{ part?: { itemId: string } }>(op);
-  if (part === undefined) return;
-  const item = await (db as unknown as Kysely<InventoryDatabase>)
-    .selectFrom('inventoryItems')
-    .select('id')
-    .where('tenantId', '=', op.tenantId)
-    .where('id', '=', part.itemId)
-    .where('archived', '=', 0)
-    .executeTakeFirst();
-  if (item === undefined) {
-    throw refuse('pricePartNotFound', {
-      code: 'ENTITY_NOT_FOUND',
-      details: { entityType: INVENTORY_ITEM_ENTITY, entityId: part.itemId },
-    });
-  }
+  if (part !== undefined) await requireListedPart(db, op, part.itemId);
 };
 
 /**

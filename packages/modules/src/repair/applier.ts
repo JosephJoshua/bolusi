@@ -339,11 +339,13 @@ export const repairBookingsTable: ProjectionTableManifest = {
     proposed_at: 'integer',
     confirmed_by: 'text',
     confirmed_at: 'integer',
+    part_item_id: 'text',
+    part_name: 'text',
   },
   primaryKey: ['id'],
   entityType: REPAIR_BOOKING_ENTITY,
   entityIdColumn: 'id',
-  projectionVersion: 2,
+  projectionVersion: 3,
 };
 
 export const repairBookingLinksTable: ProjectionTableManifest = {
@@ -2197,6 +2199,8 @@ async function insertBooking(
       proposedAt: null,
       confirmedBy: null,
       confirmedAt: null,
+      partItemId: null,
+      partName: null,
       ...more,
     })
     .execute();
@@ -2271,6 +2275,11 @@ export const bookingConfirmedApplier: ProjectionApplier<RepairDatabase> = (db, o
     confirmedBy: op.userId,
     confirmedAt: op.timestamp,
   });
+
+export const bookingPartSetApplier: ProjectionApplier<RepairDatabase> = (db, op) => {
+  const { part } = payloadOf<{ part: { itemId: string; name: string } | null }>(op);
+  return onBooking(db, op, { partItemId: part?.itemId ?? null, partName: part?.name ?? null });
+};
 
 /** The store's booking page made, given a new address, or turned off. */
 export const bookingLinkSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {

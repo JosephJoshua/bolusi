@@ -189,7 +189,8 @@ function mismatch(field: string, issue: string): Error {
   return refuse('requestMismatch', { code: 'VALIDATION_FAILED', details: { field, issue } });
 }
 
-const stockRequestedRule: Rule = async (op, { db }) => {
+const stockRequestedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const taken = await db
     .selectFrom('inventoryStockRequests')
     .select('id')
@@ -209,7 +210,7 @@ const stockRequestedRule: Rule = async (op, { db }) => {
     });
   }
   await requireParts(
-    db,
+    ctx,
     op,
     lines.map((line) => line.itemId),
   );

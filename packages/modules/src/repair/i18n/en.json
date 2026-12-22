@@ -58,6 +58,7 @@
     "bookingRequested": "Booking asked for by the customer",
     "bookingProposed": "Another time proposed to the customer",
     "bookingConfirmed": "Booking request agreed",
+    "bookingPartSet": "Part for the booking changed",
     "bookingLinkSet": "Booking link changed"
   },
   "action": {
@@ -1344,6 +1345,11 @@
       "title": "Cash difference shrank unsettled",
       "note": "The count before it was off and not settled. Check the drawer."
     },
+    "accountClosed": {
+      "title": "Inactive method or drawer",
+      "into": "Check that the money really came into {account}.",
+      "outOf": "Check that the money really left {account}."
+    },
     "notaMismatch": {
       "title": "Costs their nota does not match",
       "total": "Nota total {amount}, {gap} apart",
@@ -2025,6 +2031,25 @@
     "declined": "Request of {name} declined.",
     "proposedBy": "Another time suggested by {name}, {time}",
     "confirmedBy": "Agreed by {name}, {time}",
+    "part": {
+      "title": "Part",
+      "none": "Not picked yet",
+      "pick": "Pick",
+      "here": "Here",
+      "hereRow": "Part is here",
+      "coming": "On its way",
+      "comingRow": "Part is on its way",
+      "drafted": "Order not sent yet",
+      "missing": "Not here",
+      "missingRow": "Part is not here",
+      "remove": "Remove part",
+      "ask": "Ask {store} for {count}",
+      "asked": "{part} asked for.",
+      "store": "the other store",
+      "hint": "It joins the next order made from \"To order\".",
+      "hintAsk": "Tell a manager, so this part is asked for from another store.",
+      "hintConsigned": "Goods on consignment. Ask their supplier for more."
+    },
     "link": {
       "title": "Booking link",
       "intro": "Customers can ask for a booking themselves with this link. A booking counts once you agree to it.",

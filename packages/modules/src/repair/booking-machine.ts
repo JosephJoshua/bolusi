@@ -85,6 +85,12 @@ export function bookingStatus(booking: BookingFacts, now: number): BookingStatus
   return now >= closingOf(booking.at) ? 'missed' : 'booked';
 }
 
+/** Whether its customer may still come, so the part its repair needs is worth getting in. */
+export function bookingExpected(booking: BookingFacts, now: number): boolean {
+  const status = bookingStatus(booking, now);
+  return status === 'booked' || (status === 'requested' && now < closingOf(booking.at));
+}
+
 /** The steps a booking's state decides. */
 export type BookingStep =
   /** Ubah janji: its details or its time; a missed one is booked again this way. */
@@ -97,6 +103,8 @@ export type BookingStep =
   | 'cancel'
   /** Ingatkan: a WhatsApp message before the day, or after a missed one. */
   | 'remind'
+  /** Sparepart: the part its repair needs, looked up before a request is agreed to as well. */
+  | 'part'
   /** Terima HP: the customer is here, agreed to or not. */
   | 'arrive';
 

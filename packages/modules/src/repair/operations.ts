@@ -20,6 +20,7 @@ import {
   bookingRequestedApplier,
   bookingProposedApplier,
   bookingConfirmedApplier,
+  bookingPartSetApplier,
   bookingLinkSetApplier,
   bookingCancelledApplier,
   bookingChangedApplier,
@@ -133,6 +134,7 @@ import {
   bookingArrivedRule,
   bookingRequestedRule,
   bookingAnsweredRule,
+  bookingPartSetRule,
   bookingLinkSetRule,
   bookingChangedRule,
   bookingMadeRule,
@@ -439,18 +441,16 @@ export const ticketClaimedPayload = z.object({ from: zUuid.nullable() }).strict(
 export const technicianAssignedPayload = z.object({ technicianId: zUuid }).strict();
 export const notePayload = z.object({ note: zLongText }).strict();
 
+/** A part from the store's Barang, by id and the name it showed when it was picked. */
+const zNeededPart = z
+  .object({ itemId: z.string().min(1), name: z.string().trim().min(1).max(MAX_PART_NAME) })
+  .strict();
+
 /**
  * `repair.work_paused` v2: what is awaited, and optionally the part from the store's Barang, by id
  * and the name it showed, so its technician is told when it comes in (owner decision 2026-12-09).
  */
-export const workPausedPayload = notePayload
-  .extend({
-    part: z
-      .object({ itemId: z.string().min(1), name: z.string().trim().min(1).max(MAX_PART_NAME) })
-      .strict()
-      .optional(),
-  })
-  .strict();
+export const workPausedPayload = notePayload.extend({ part: zNeededPart.optional() }).strict();
 /** A fee a customer can owe: integer IDR, never negative. */
 const zFee = zMoneyIdr.min(0).max(MAX_LINE_AMOUNT);
 
@@ -537,6 +537,11 @@ export type BookingDetailsPayload = z.infer<typeof bookingDetailsPayload>;
 
 /** The time the store agrees to, or asks the customer about. */
 export const bookingTimePayload = bookingDetailsPayload.pick({ at: true }).strict();
+
+/** The sparepart a booking's repair needs; null when it needs none. */
+export const bookingPartSetPayload = z
+  .object({ part: zNeededPart.extend({ itemId: zUuid }).strict().nullable() })
+  .strict();
 
 /**
  * The store's booking page made or given a new address (a new nonce and its code), or turned off
@@ -1483,6 +1488,16 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     reversal: 'Reversed by repair.booking_cancelled.',
     apply: bookingConfirmedApplier,
     rule: bookingAnsweredRule('confirm'),
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_ENTITY,
+  },
+  [REPAIR_OP.bookingPartSet]: {
+    schemaVersion: 1,
+    payload: bookingPartSetPayload,
+    reversal: 'Superseded by the next repair.booking_part_set.',
+    apply: bookingPartSetApplier,
+    rule: bookingPartSetRule,
     permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_BOOKING_ENTITY,

@@ -307,6 +307,7 @@ export const FLAGGED_KINDS = [
   'paidAfterCancel',
   'cash',
   'countRedone',
+  'accountClosed',
   'nota',
   'stock',
   'rusak',
@@ -513,6 +514,29 @@ function countRedoneRow(change: CountChange, readAt: number): FlaggedRow {
       ...row.line,
       on: on.length === 0 ? null : on.join(' · '),
       note: tn('repair.attention.countRedone.note'),
+      noteWarns: true,
+    },
+  };
+}
+
+/**
+ * Money recorded offline through an account turned off meanwhile: the record as a cash row reads it,
+ * its account with it, and that an owner checks the money really went there. A cancelled one is
+ * struck, put right already.
+ */
+function accountClosedRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  // Put right already: cancelled, or its account is on again.
+  if (change.line.voided || change.closed === null) return row;
+  const { name, into } = change.closed;
+  return {
+    ...row,
+    line: {
+      ...row.line,
+      note: tn(
+        into ? 'repair.attention.accountClosed.into' : 'repair.attention.accountClosed.outOf',
+        { account: name },
+      ),
       noteWarns: true,
     },
   };
@@ -1388,6 +1412,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     paidAfterCancel,
     cash,
     countRedone,
+    accountClosed,
     nota,
     stock,
     rusak,
@@ -1409,6 +1434,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
     readIntoRusak(rt.inventory, rt.conflicts),
@@ -1450,6 +1476,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'countRedone',
       rows: byTime((countRedone ?? []).map((change) => countRedoneRow(change, now))),
+    },
+    {
+      kind: 'accountClosed',
+      rows: byTime((accountClosed ?? []).map((change) => accountClosedRow(change, now))),
     },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     {
@@ -1993,6 +2023,7 @@ export const ATTENTION_SECTIONS = [
   'paidAfterCancel',
   'cash',
   'countRedone',
+  'accountClosed',
   'nota',
   'stock',
   'rusak',
@@ -2028,6 +2059,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
+  accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },

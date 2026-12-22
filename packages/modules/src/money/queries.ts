@@ -907,7 +907,7 @@ async function moneyPositionsHandler(
   hidden: ReadonlySet<string>,
 ): Promise<QueryPage<MoneyPositionRow>> {
   const store = storeOf(qctx);
-  const drawers = (await drawersHandler({ includeInactive: false }, qctx)).rows.filter(
+  const drawers = (await drawersHandler({ includeInactive: true }, qctx)).rows.filter(
     (row) => row.usable,
   );
   const accounts = (
@@ -958,12 +958,15 @@ async function moneyPositionsHandler(
   const flow = (ref: string) => flows.get(ref) ?? { in: 0, out: 0 };
   const rows: MoneyPositionRow[] = [];
   for (const drawer of drawers) {
+    const balance = await cashBalance(qctx, drawer.ref);
+    // A closed drawer is listed while its book still holds cash, which an owner has to find.
+    if (!drawer.active && balance === 0) continue;
     rows.push({
       ref: drawer.ref,
       kind: DRAWER_KIND,
       name: drawer.name,
       main: drawer.main,
-      balance: await cashBalance(qctx, drawer.ref),
+      balance,
       ...flow(drawer.ref),
     });
   }

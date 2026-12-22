@@ -266,6 +266,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const start = dayStart(now);
   const today = (hoursAgo: number): number =>
     Math.max(now - hoursAgo * HOUR, start + ((now - start) * (4 - hoursAgo)) / 4);
+  // The last count, always before midnight, so today's cash is still to count at any hour.
+  const lastNight = Math.min(now - 14 * HOUR, start - HOUR);
   const entries: Stored[] = [
     entry({ kind: 'cash_moved', subKind: 'float', amount: 200_000, reason: 'Modal kembalian' }),
     // A month's pay out of the drawer: Kas names it "Gaji", its amount only to whoever reads pay.
@@ -281,7 +283,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       amount: 190_000,
       // Counted again after a first check came out further off.
       firstCounted: 170_000,
-      createdAt: now - 14 * HOUR,
+      createdAt: lastNight,
     }),
     // A screen replaced in cash this morning: the drawer holds enough for a day's pay and kasbon.
     entry({
@@ -372,7 +374,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }),
   ];
   // The float came in before last night's count, which found 10.000 short.
-  entries[0] = { ...entries[0]!, createdAt: now - 20 * HOUR };
+  entries[0] = { ...entries[0]!, createdAt: lastNight - 6 * HOUR };
   if (options.debt !== undefined) {
     entries.push(
       entry({
@@ -393,10 +395,24 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       kind: 'payment_received',
       account: CASH_ACCOUNT,
       amount: 60_000,
-      createdAt: now - 18 * HOUR,
+      createdAt: lastNight - 4 * HOUR,
       ...document('t-demo-g', 'K7Q-0007'),
     }),
   );
+
+  // Paid into an account the owner had turned off, on a phone that had not heard.
+  if (accounts.some((row) => row.id === DEMO_CLOSED_ACCOUNT_ID)) {
+    entries.push(
+      entry({
+        id: DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+        kind: 'payment_received',
+        account: `account:${DEMO_CLOSED_ACCOUNT_ID}`,
+        amount: 275_000,
+        createdAt: now - 50 * HOUR,
+        ...document('t-demo-closed', 'K7Q-0003'),
+      }),
+    );
+  }
 
   const drawerRows: DrawerRow[] = [
     {
@@ -1347,7 +1363,10 @@ export function demoQris(options: {
 export const DEMO_COST_ENTRY_ID = 'm-cost';
 /** A bill the demo's counter took on a servisan its owner had already cancelled. */
 export const DEMO_PAID_AFTER_CANCEL_ID = 'm-paid-cancelled';
-/** Its nota photo; the demo draws it as a small fuel nota. */
+/** A bank account the demo's owner turned off, and a payment a phone still took through it. */
+export const DEMO_CLOSED_ACCOUNT_ID = '01920000-0000-7000-8000-00000000a004';
+export const DEMO_CLOSED_ACCOUNT_ENTRY_ID = 'm-closed-account';
+/** The cost's nota photo; the demo draws it as a small fuel nota. */
 export const DEMO_COST_NOTA_ID = '0193a000-0000-7000-8000-00000000c057';
 
 /**

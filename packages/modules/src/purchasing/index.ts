@@ -10,7 +10,7 @@ export type * from './schema.js';
 export { PURCHASING_REFUSALS, deliveryRepricedToBill, receiptMakesOrderOver } from './rules.js';
 export { purchaseReceiptSource } from './stock-source.js';
 export { settledBefore } from './returns/stock.js';
-export { landedCosts } from './bills/landed.js';
+export { landedCosts, landedTotals, type LandedLine } from './bills/landed.js';
 export { orderMessage, orderMessageUrl } from './order-message.js';
 export type { NotaReadOutcome } from './nota-match.js';
 export type { OrderDraft } from './order-form.js';
@@ -28,14 +28,7 @@ export {
   type ReceiptRow,
   type SupplierRow,
 } from './queries.js';
-export {
-  allocate,
-  consignmentBalance,
-  consignmentBalances,
-  type ConsignmentBalance,
-  type BillToPay,
-  type PaymentPart,
-} from './payments/balances.js';
+export { consignmentBalances, storeBalances } from './payments/balances.js';
 export type {
   ConsignmentItemRow,
   ConsignmentVisitRow,

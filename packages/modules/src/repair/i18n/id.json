@@ -58,6 +58,7 @@
     "bookingRequested": "Janji servis diminta pelanggan",
     "bookingProposed": "Jam lain diusulkan ke pelanggan",
     "bookingConfirmed": "Permintaan janji disetujui",
+    "bookingPartSet": "Sparepart untuk janji diubah",
     "bookingLinkSet": "Link janji diubah"
   },
   "action": {
@@ -1344,6 +1345,11 @@
       "title": "Selisih kas berkurang tanpa diselesaikan",
       "note": "Selisih hitungan sebelumnya belum diselesaikan. Periksa uang di laci."
     },
+    "accountClosed": {
+      "title": "Metode atau laci nonaktif",
+      "into": "Cek apakah uangnya benar masuk ke {account}.",
+      "outOf": "Cek apakah uangnya benar keluar dari {account}."
+    },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
       "total": "Total nota {amount}, selisih {gap}",
@@ -2025,6 +2031,25 @@
     "declined": "Permintaan {name} ditolak.",
     "proposedBy": "Jam lain diusulkan {name}, {time}",
     "confirmedBy": "Disetujui {name}, {time}",
+    "part": {
+      "title": "Sparepart",
+      "none": "Belum dipilih",
+      "pick": "Pilih",
+      "here": "Sudah ada",
+      "hereRow": "Sparepart sudah ada",
+      "coming": "Sedang ditunggu",
+      "comingRow": "Sparepart sedang ditunggu",
+      "drafted": "Pesanan belum dikirim",
+      "missing": "Belum ada",
+      "missingRow": "Sparepart belum ada",
+      "remove": "Hapus sparepart",
+      "ask": "Minta {count} ke {store}",
+      "asked": "{part} sudah diminta.",
+      "store": "toko lain",
+      "hint": "Akan ikut saat Anda membuat pesanan dari \"Perlu dipesan\".",
+      "hintAsk": "Beri tahu Manajer agar sparepart ini diminta ke toko lain.",
+      "hintConsigned": "Barang titip jual. Hubungi supplier-nya untuk menambah stok."
+    },
     "link": {
       "title": "Link janji",
       "intro": "Pelanggan dapat meminta janji servis sendiri lewat link ini. Janji baru berlaku setelah Anda setujui.",

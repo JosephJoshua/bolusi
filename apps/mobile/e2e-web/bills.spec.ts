@@ -134,7 +134,7 @@ test('voiding a bill asks why, and keeps it in the history', async ({ page }) =>
   await openBills(page);
   await showBills(page, 'all');
   await billWith(page, 'Toko Abadi').click();
-  await tap(page, 'purchasing.bill.voidBill');
+  await tap(page, 'purchasing.bill.void');
   await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidBill.reason.field').first().fill('Salah supplier');
   await shoot(page, '07-void');
@@ -181,7 +181,7 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Pembayaran dicatat.',
   );
-  await expect(page.getByTestId('purchasing.bill.settled')).toBeVisible();
+  await expect(page.getByTestId('purchasing.bill.chip')).toContainText('Lunas');
   await expect(page.getByTestId('purchasing.bill.pay')).toHaveCount(0);
   await shoot(page, '13-paid');
 

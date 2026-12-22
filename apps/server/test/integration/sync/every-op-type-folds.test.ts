@@ -1451,6 +1451,9 @@ function journey(world: ChainWorld): OpSpec[] {
     onTicket('repair.customer_waiting_set', { waiting: true }),
     onBooking(0xb01, 'repair.booking_made', booking),
     onBooking(0xb01, 'repair.booking_changed', { ...booking, problem: 'Layar pecah' }),
+    onBooking(0xb01, 'repair.booking_part_set', {
+      part: { itemId: part, name: 'LCD Samsung Galaxy A14 Original' },
+    }),
     onBooking(0xb01, 'repair.booking_reminded'),
     onBooking(0xb01, 'repair.booking_arrived', { ticketId: ticket }),
     onBooking(0xb02, 'repair.booking_made', booking),

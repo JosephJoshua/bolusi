@@ -101,6 +101,8 @@ export interface ToolOutcome {
   readonly draft?: AiDraft;
   /** The work filled in changes what was filled in earlier here, rather than adding to it. */
   readonly corrects?: boolean;
+  /** The model gave no amount at all, rather than one that cannot be used. */
+  readonly amountLeftOut?: boolean;
   /** The question reads two ways: this is asked back, with choices to tap. */
   readonly ask?: { readonly question: string; readonly choices: readonly string[] };
 }
@@ -715,7 +717,12 @@ export const ASK_TOOLS = {
       }
       const draft = draftedCost(args, person.costCategories);
       if (draft === null) throw new ToolRefusal('The cost does not fit the form.');
-      return Promise.resolve({ result: { filledIn: draft }, draft, corrects: args.corrects });
+      return Promise.resolve({
+        result: { filledIn: draft },
+        draft,
+        corrects: args.corrects,
+        amountLeftOut: args.amountRp === undefined,
+      });
     },
   }),
 

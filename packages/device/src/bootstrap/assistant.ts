@@ -21,6 +21,7 @@ import {
   reportRange,
   type ReportModel,
 } from '../models/reports/model.js';
+import { openingView, type OpeningView } from '../models/assistant/opening.js';
 import { summaryCardTitle, summaryView, type SummaryView } from '../models/assistant/summary.js';
 import {
   assistantAnswer,
@@ -76,6 +77,10 @@ export type LatestSummaryOutcome =
       readonly summary: SummaryView;
     }
   | { readonly kind: ChartsFailure };
+
+/** What Tanya AI says first. */
+export type Opening = { readonly kind: 'listed'; readonly opening: OpeningView };
+export type OpeningOutcome = Opening | { readonly kind: ChartsFailure };
 
 export type LatestSummary = Extract<LatestSummaryOutcome, { readonly kind: 'listed' }>;
 
@@ -142,6 +147,8 @@ export interface AssistantControls {
   readonly removeChart: (id: string) => Promise<RemoveChartOutcome>;
   /** The latest store day's summary (yesterday's until closing time), counted now. Never rejects. */
   readonly latestSummary: () => Promise<LatestSummaryOutcome>;
+  /** What needs a look now, counted, to say as Tanya AI opens. Never rejects. */
+  readonly opening: () => Promise<OpeningOutcome>;
 }
 
 /** Beranda's built-in cards: what an owner or Manajer opens with or without Tanya AI. */
@@ -277,6 +284,15 @@ export function createAssistantControls(deps: {
     removeChart: async (id) => {
       const actingUserId = acting();
       return actingUserId === null ? 'denied' : deps.charts.remove({ actingUserId, id });
+    },
+    opening: async () => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      const now = Date.now();
+      const outcome = await deps.charts.summary({ actingUserId, day: storeDayOf(now) });
+      return outcome.kind === 'listed'
+        ? { kind: 'listed', opening: openingView(outcome.res, now) }
+        : outcome;
     },
     latestSummary: async () => {
       const actingUserId = acting();
