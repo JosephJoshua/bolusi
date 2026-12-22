@@ -151,6 +151,7 @@ import {
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
 } from '../sales/constants.js';
+import { customerDocument } from './search.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
 import { demoOpeningSheet } from './opening-demo.js';
@@ -1827,14 +1828,7 @@ export function demoRepairRuntime(
       page(demoFindDeviceModel(String(input['brand']), String(input['model']))),
     searchCustomers: (input) => {
       const customers = people();
-      const index = new FuzzyIndex(
-        [...customers.values()].map(({ id, name, phone, createdAt }) => ({
-          id,
-          text: [name],
-          phones: [phone],
-          rank: createdAt,
-        })),
-      );
+      const index = new FuzzyIndex([...customers.values()].map(customerDocument));
       const found = index.search(String(input['text']), Number(input['limit'] ?? 10), NO_SYNONYMS);
       return page(
         keptCustomers(
@@ -3623,6 +3617,9 @@ export function demoRepairRuntime(
         hasPermission: (id) => permitted.has(id),
         limitOf: (id) => demoLimitOf(actor, permitted, id),
         item: inventory.demoItem,
+        listed: inventory.demoListed,
+        itemDocuments: inventory.demoItemDocuments,
+        userId: () => actor.userId,
         priced: inventory.demoPriced,
         isItemCategory: inventory.demoIsCategory,
         takeBack: inventory.takeBackDemoStock,
@@ -3645,7 +3642,7 @@ export function demoRepairRuntime(
             id: `m-${cart.id}`,
             document: { kind: SALES_DOCUMENT_KIND, id: cart.id, label: cart.saleNumber },
             account: ledger.qrisAccount(),
-            amount: cart.paid,
+            amount: cart.total,
             at: cart.paidAt,
             provider: 'xendit',
           });
@@ -3681,6 +3678,12 @@ export function demoRepairRuntime(
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
+        paidOn: (id) => {
+          const money = ledger.documentMoney(id);
+          return money === null
+            ? null
+            : { amount: -money.balance, since: Math.min(...money.entries.map((e) => e.createdAt)) };
+        },
         depositOf: ledger.depositOf,
         openedDeposits: () => ledger.openedDeposits(),
         openingBonCharge: ({ id, amount, cancelled }) => {

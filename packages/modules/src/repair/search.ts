@@ -86,7 +86,8 @@ function customerRows(db: ReadonlyProjectionDb<CustomersDb>, scope: SearchScope)
 
 type CustomerSearchRow = Awaited<ReturnType<ReturnType<typeof customerRows>['execute']>>[number];
 
-function customerDocument(row: CustomerSearchRow): SearchDocument {
+/** One customer as the fuzzy search sees them; the made-up store indexes its own the same way. */
+export function customerDocument(row: CustomerSearchRow): SearchDocument {
   return { id: row.id, text: [row.name], phones: [row.phone], rank: Number(row.createdAt) };
 }
 

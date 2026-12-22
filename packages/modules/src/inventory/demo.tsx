@@ -7,7 +7,7 @@
 import type { z } from 'zod';
 
 import { DEMO_SERVICE_CATEGORY } from './demo-services.js';
-import { DomainError, FuzzyIndex } from '@bolusi/core';
+import { DomainError, FuzzyIndex, type SearchDocument } from '@bolusi/core';
 import { StoreKindSchema, type MediaRef, type StoreKind } from '@bolusi/schemas';
 
 import {
@@ -537,8 +537,12 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoAddedParts: () => readonly (ItemRow & { readonly cost: number | null })[];
   /** An item's category, for its warranty; null when it has none. */
   readonly demoCategoryOf: (itemId: string) => string | null;
-  /** The categories in use, for Garansi. */
-  readonly demoCategories: () => readonly { readonly id: string; readonly name: string }[];
+  /** The categories in use, for Garansi and the price rules. */
+  readonly demoCategories: () => readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly service: boolean;
+  }[];
   /** A warranty swap: new pieces out of stock, the faulty ones into Rusak, under the claim. */
   readonly swapDemoStock: (
     itemId: string,
@@ -556,9 +560,20 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     sale: { readonly id: string; readonly label: string },
   ) => void;
   /** An item as a sale reads it; null for one the store does not have. */
-  readonly demoItem: (
-    itemId: string,
-  ) => { readonly name: string; readonly archived: boolean; readonly cost: number | null } | null;
+  readonly demoItem: (itemId: string) => {
+    readonly name: string;
+    readonly archived: boolean;
+    readonly cost: number | null;
+    readonly onHand: number;
+  } | null;
+  /** The items still on the list, by name. */
+  readonly demoListed: () => readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly categoryId: string | null;
+  }[];
+  /** Every item as the search sees it. */
+  readonly demoItemDocuments: () => readonly SearchDocument[];
   /** An item, or a product by its options: archived once none is sold; null when there is none. */
   readonly demoPriced: (id: string) => { readonly archived: boolean } | null;
   readonly demoIsCategory: (categoryId: string) => boolean;
@@ -2015,8 +2030,20 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const item = items.find((p) => p.id === itemId);
       return item === undefined
         ? null
-        : { name: item.name, archived: item.archived, cost: costed(itemId).fold.average };
+        : {
+            name: item.name,
+            archived: item.archived,
+            cost: costed(itemId).fold.average,
+            onHand: onHand(itemId),
+          };
     },
+    demoListed: () =>
+      items
+        .filter((p) => !p.archived)
+        .map(({ id, name, categoryId }) => ({ id, name, categoryId }))
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+    demoItemDocuments: () =>
+      items.map((item) => itemDocument({ ...item, fits: fitsLine(item.models) })),
     demoPriced: (id: string) => {
       const under = items.filter((p) => p.id === id || p.productId === id);
       return under.length === 0 ? null : { archived: under.every((p) => p.archived) };
@@ -2083,7 +2110,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         .map((p) => ({ ...row(p), cost: costed(p.id).fold.average })),
     demoCategoryOf: (itemId: string) => items.find((p) => p.id === itemId)?.categoryId ?? null,
     demoCategories: () =>
-      categories.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name })),
+      categories
+        .filter((c) => !c.archived)
+        .map((c) => ({ id: c.id, name: c.name, service: c.service })),
     swapDemoStock: (itemId: string, qty: number, claim: { id: string; label: string }) => {
       intoRusak.push(
         record(itemId, 'sold', qty, {
