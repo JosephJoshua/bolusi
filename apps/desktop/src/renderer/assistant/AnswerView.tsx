@@ -13,9 +13,8 @@ import type {
 } from '@bolusi/device/models/assistant/answer';
 import { t } from '@bolusi/i18n';
 import { useHeldRecords, type HeldRecords } from '@bolusi/modules/screen-kit';
-import { screenTitle, type ScreenOpener } from '@bolusi/modules/repair';
+import { screenTitle, screenTrail, type ScreenOpener } from '@bolusi/modules/repair';
 import type { ChartSpec } from '@bolusi/schemas';
-import { Button } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import { Check, ChevronDown, ChevronRight, ChevronUp, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -55,11 +54,12 @@ export function AnswerBlocks({
               </p>
             );
           case 'points': {
-            const Points = block.numbered ? 'ol' : 'ul';
+            const Points = block.start !== null ? 'ol' : 'ul';
             return (
               <Points
                 key={block.key}
-                className={`flex ${block.numbered ? 'list-decimal' : 'list-disc'} flex-col gap-1.5 pl-5 text-body text-text marker:text-primary`}
+                {...(block.start === null ? {} : { start: block.start })}
+                className={`flex ${block.start !== null ? 'list-decimal' : 'list-disc'} flex-col gap-1.5 pl-5 text-body text-text marker:text-primary`}
               >
                 {block.points.map((spans, i) => (
                   <li key={i} className="pl-1">
@@ -151,15 +151,24 @@ function SourceCard({
   if (source.kind === 'screen') {
     const { screen } = source;
     const open = screenOpener?.(screen);
+    const trail = screenTrail(screen, 'pc');
     return open === undefined ? null : (
-      <div className="flex animate-rise-in motion-reduce:animate-none">
-        <Button
-          label={t('auth.assistant.openScreen', { name: screenTitle(screen, 'pc') })}
-          variant="secondary"
-          onClick={open}
-          data-testid={`${TEST_ID}.open.${screen}`}
-        />
-      </div>
+      <button
+        type="button"
+        onClick={open}
+        className="flex w-full animate-rise-in items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-left hover:border-primary active:bg-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:animate-none"
+        data-testid={`${TEST_ID}.open.${screen}`}
+      >
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-body font-medium text-primary">
+            {t('auth.assistant.openScreen', { name: screenTitle(screen, 'pc') })}
+          </span>
+          {trail.length === 1 ? null : (
+            <span className="text-small text-text-muted">{trail.join(' \u203A ')}</span>
+          )}
+        </span>
+        <ChevronRight size={20} className="shrink-0 text-primary" aria-hidden />
+      </button>
     );
   }
   return (

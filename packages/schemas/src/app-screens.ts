@@ -63,6 +63,8 @@ export const APP_SCREENS = [
   /** Absen: the person's own clock. */
   'clock',
   'ownPay',
+  /** Latihan: the store to practise in. */
+  'practice',
   ...SETTINGS_SCREENS,
 ] as const;
 export type AppScreen = (typeof APP_SCREENS)[number];

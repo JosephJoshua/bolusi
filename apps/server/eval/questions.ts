@@ -561,6 +561,23 @@ export const QUESTIONS: readonly Question[] = [
     check: (r) => shows(r, 'orders'),
   },
   {
+    // A Manajer opens Belanja, but may not send goods back.
+    id: 'cara-retur-manajer',
+    ask: 'gimana cara retur barang ke supplier?',
+    as: 'manager',
+    check: (r) => says(r, /pemilik/i) ?? (/^1\./m.test(r.answer ?? '') ? 'gives steps' : null),
+  },
+  {
+    id: 'cara-laporan',
+    ask: 'di mana lihat laporan untung rugi?',
+    check: (r) => shows(r, 'reports'),
+  },
+  {
+    id: 'cara-latihan',
+    ask: 'karyawan baru mau belajar dulu tanpa ubah data asli, bisa?',
+    check: (r) => shows(r, 'practice'),
+  },
+  {
     id: 'cara-karyawan',
     ask: 'mau tambah karyawan baru di mana ya',
     check: (r) => shows(r, 'staff'),

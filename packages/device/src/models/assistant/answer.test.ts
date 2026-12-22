@@ -85,12 +85,25 @@ test('steps are numbered, apart from points, and a screen is a button where it i
     sources: [{ ref: 'S1', kind: 'screen', screen: 'orders' }],
   });
   expect(sources).toEqual([{ kind: 'screen', ref: 'S1', screen: 'orders' }]);
-  expect(view.blocks.map((block) => ('numbered' in block ? block.numbered : block.kind))).toEqual([
+  expect(view.blocks.map((block) => (block.kind === 'points' ? block.start : block.kind))).toEqual([
     'text',
-    true,
-    false,
+    1,
+    null,
     'source',
   ]);
+  // Steps written apart are one list, and one cut by its button goes on from its number.
+  const lists = (answer: string) =>
+    answerBlocks(answer, sources).map((block) =>
+      block.kind === 'points' ? [block.start, block.points.length] : block.kind,
+    );
+  expect(lists('1. Satu\n\n2. Dua\n\n3. Tiga')).toEqual([[1, 3]]);
+  expect(lists('1. Satu\n[[S1]]\n2. Dua')).toEqual([[1, 1], 'source', [2, 1]]);
+  expect(lists('1. Satu\n\n1. Satu lagi')).toEqual([
+    [1, 1],
+    [1, 1],
+  ]);
+  // A finished answer that is only a number keeps it.
+  expect(short(answerBlocks('Jumlah servisan:\n12.', []))).toEqual(['Jumlah servisan:\n12.']);
   // One the text names nowhere is still offered, and never folded away as data.
   const unnamed = assistantAnswer({
     answer: 'Buka **Belanja**.',
@@ -101,7 +114,7 @@ test('steps are numbered, apart from points, and a screen is a button where it i
 });
 
 test('an answer still being written shows no half marks', () => {
-  const half = (text: string) => short(answerBlocks(text, []));
+  const half = (text: string) => short(answerBlocks(text, [], true));
   expect(half('Sentani turun.\n[[S')).toEqual(['Sentani turun.']);
   expect(half('Sentani turun.\n[[S1]]\n')).toEqual(['Sentani turun.']);
   expect(half('Total **Rp 5.0')).toEqual(['Total *Rp\u00A05.0*']);

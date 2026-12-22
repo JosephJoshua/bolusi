@@ -1,11 +1,14 @@
 // How the app itself is used, for Tanya AI: where a screen is, what is written on it, and whether the
 // person may open it. The words are the screens' own (generated/screen-labels.ts), and who may open
 // what comes from the menus' own rules, so an answer names only what is there to tap.
+import { PLATFORM_PERMISSION } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 import { translateRoleKey } from '@bolusi/i18n';
+import { ROLE_ABILITIES } from '@bolusi/modules/roles';
 import { openScreens, screenTitle, screenTrail } from '@bolusi/modules/repair';
 import {
   APP_SCREENS,
+  SETTINGS_SCREENS,
   StoreKindSchema,
   type App,
   type AppScreen,
@@ -45,6 +48,7 @@ const ABOUT: Readonly<Record<AppScreen, string>> = {
   chat: 'conversations with colleagues: groups, tasks, announcements, voice, photos',
   clock: 'clock in and out for work',
   ownPay: 'the person’s own pay',
+  practice: 'practise the work with guided lessons in a pretend store, nothing real is changed',
   account: 'the person’s own PIN, approval PIN and password',
   staff: 'add and edit staff, their store and job, web log-in, leaving',
   staffPins: 'unlock or reset a colleague’s PIN',
@@ -87,8 +91,12 @@ export interface ScreenTold {
   /** "Barang > Belanja". */
   readonly where: string;
   readonly theyMayOpenIt: boolean;
-  /** The jobs that may, when the person may not. */
+  /** On the phone, what is not among the tabs opens from the menu under the person's own picture. */
+  readonly startsFrom?: string;
+  /** The jobs that may, when the person may not; none where this kind of store does not have it. */
   readonly whoMay?: readonly string[];
+  /** Work on the screen that this person may not do, as the job editor says it, with the jobs that may. */
+  readonly onlyOthersMay?: readonly string[];
   /**
    * What is written on it, one line for each part (a page, a form, a question before something):
    * `[Simpan]` is pressed, `Nama: ___` is filled in. None when they may not open it.
@@ -153,11 +161,14 @@ function labelsOf(
   return { labels, best, often };
 }
 
-/** The jobs whose holders may open a screen here. */
-async function whoMayOpen(
+/** The jobs whose holders may open a screen here, and those that hold each permission. */
+async function jobsThatMay(
   db: TenantDb,
   storeKind: StoreKind,
-): Promise<(screen: AppScreen) => string[]> {
+): Promise<{
+  readonly open: (screen: AppScreen) => string[];
+  readonly held: ReadonlyMap<string, readonly string[]>;
+}> {
   const roles = await db.selectFrom('roles').select(['id', 'name']).orderBy('name').execute();
   const grants = await db
     .selectFrom('rolePermissions')
@@ -170,8 +181,60 @@ async function whoMayOpen(
       screens: openScreens({ storeKind, hasPermission: (permission) => held.has(permission) }),
     };
   });
-  return (screen) => opened.filter((one) => one.screens.has(screen)).map((one) => one.name);
+  const held = new Map<string, string[]>();
+  for (const { id, name } of roles) {
+    for (const grant of grants) {
+      if (grant.roleId !== id || grant.permissionId === PLATFORM_PERMISSION.chatReadAll) continue;
+      held.set(grant.permissionId, [
+        ...(held.get(grant.permissionId) ?? []),
+        translateRoleKey(name),
+      ]);
+    }
+  }
+  return {
+    open: (screen) => opened.filter((one) => one.screens.has(screen)).map((one) => one.name),
+    held,
+  };
 }
+
+/** What a permission lets one do, by its switch in the job editor; one kept for owners by its name. */
+function workOf(permission: string): string {
+  const switched = ROLE_ABILITIES.find((one) => one.permissionIds.includes(permission));
+  const name: unknown =
+    switched === undefined
+      ? undefined
+      : appWords().getResource('id', 'translation', `auth.roles.ability.${switched.id}`);
+  return typeof name === 'string' ? name : permission;
+}
+
+/** What a module's work is also held to: goods returned are stock, a sale takes money. */
+const ALSO: Readonly<Record<string, readonly string[]>> = {
+  purchasing: ['inventory'],
+  sales: ['inventory', 'money'],
+  repair: ['money'],
+};
+
+/** The modules a screen's work belongs to: those whose words it is written in. */
+const modulesOf = (screen: AppScreen, app: App): ReadonlySet<string> =>
+  new Set(
+    SCREEN_LABELS[screen][app].flatMap((line) =>
+      line.split(' ').flatMap((label) => {
+        const module = label.replace(/^[!=#]/, '').split('.')[0]!;
+        return [module, ...(ALSO[module] ?? [])];
+      }),
+    ),
+  );
+
+/** On the phone these are not among the tabs. */
+const IN_OWN_MENU: ReadonlySet<AppScreen> = new Set([
+  ...SETTINGS_SCREENS,
+  'attendance',
+  'payroll',
+  'audit',
+  'clock',
+  'ownPay',
+  'practice',
+]);
 
 /** One screen by name, or the ones the words are written on; the person's own way to each. */
 export async function appHelp(
@@ -195,7 +258,15 @@ export async function appHelp(
     storeKind,
     hasPermission: (permission) => person.holds(permission, storeId),
   });
-  const whoMay = await whoMayOpen(db, storeKind);
+  const jobs = await jobsThatMay(db, storeKind);
+  const mayNot = (one: AppScreen): string[] => {
+    const modules = modulesOf(one, app);
+    return [...jobs.held].flatMap(([permission, who]) =>
+      modules.has(permission.split('.')[0]!) && !person.holds(permission, storeId)
+        ? [`${workOf(permission)}: only ${who.join(', ')}`]
+        : [],
+    );
+  };
   const told = (one: AppScreen, labels: readonly string[]): ScreenTold => {
     const open = mayOpen.has(one);
     return {
@@ -203,7 +274,10 @@ export async function appHelp(
       title: screenTitle(one, app),
       where: screenTrail(one, app).join(' > '),
       theyMayOpenIt: open,
-      ...(open ? {} : { whoMay: whoMay(one) }),
+      ...(app === 'phone' && IN_OWN_MENU.has(one)
+        ? { startsFrom: 'the menu under their own picture, top right' }
+        : {}),
+      ...(open ? { onlyOthersMay: mayNot(one) } : { whoMay: jobs.open(one) }),
       labels: open ? labels : [],
     };
   };
@@ -237,5 +311,5 @@ export async function appHelp(
 /** Whether an answer names a screen, so a button for it opens what is told of. */
 export const namesScreen = (answer: string, screen: AppScreen, app: App): boolean => {
   appWords();
-  return fold(answer).includes(fold(screenTitle(screen, app)));
+  return ` ${fold(answer)} `.includes(` ${fold(screenTitle(screen, app)).trim()} `);
 };

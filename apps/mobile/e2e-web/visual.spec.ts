@@ -1384,17 +1384,23 @@ test('Tanya AI: goods for another store are checked and sent in the chat', async
   await check(page, 'screens', 'assistant-draft-transfer-opened');
 });
 
-test('Tanya AI: how something is done opens its screen, and back returns to the answer', async ({
+test('Tanya AI: how something is done opens its screen, and back from a page returns to the answer', async ({
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner-ai');
   await page.getByTestId('beranda-sections.summary').first().click();
   await page.getByTestId('beranda-ask').click();
-  await page
-    .getByTestId('assistant-composer.field')
-    .first()
-    .fill('Bagaimana cara retur barang ke supplier?');
-  await page.getByTestId('assistant-composer.send').click();
+  const ask = async (question: string): Promise<void> => {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  await ask('Bagaimana cara ganti printer struk?');
+  await page.getByTestId('assistant-open-device').click();
+  await expect(page.getByTestId('assistant-open-device')).not.toBeVisible();
+  await check(page, 'screens', 'assistant-app-help-page');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('assistant-open-device')).toBeVisible();
+  await ask('Bagaimana cara retur barang ke supplier?');
   await expect(page.getByTestId('assistant-open-orders')).toContainText('Buka Belanja');
   await check(page, 'screens', 'assistant-app-help');
   await page.getByTestId('assistant-open-orders').click();

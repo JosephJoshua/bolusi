@@ -1634,10 +1634,16 @@ export default function App(props: AppProps): React.JSX.Element {
     });
     selectTab('repair');
   }, [askedBooking, homeTabs, selectTab]);
-  // A tapped link-order notification shows Jual, opened on the order in Pesanan.
   // The section of Jual, and of Tim, an answer of Tanya AI opens.
   const [sellOpen, setSellOpen] = useState<PlaceOpen<PlaceSections['sell']> | null>(null);
+  useEffect(() => {
+    if (sellOpen !== null) setSellOpen(null);
+  }, [sellOpen]);
   const [teamOpen, setTeamOpen] = useState<PlaceSections['team'] | null>(null);
+  useEffect(() => {
+    if (teamOpen !== null) setTeamOpen(null);
+  }, [teamOpen]);
+  // A tapped link-order notification shows Jual, opened on the order in Pesanan.
   const [quoteOpen, setQuoteOpen] = useState<{
     readonly nonce: number;
     readonly quoteId: string;
@@ -2061,6 +2067,9 @@ export default function App(props: AppProps): React.JSX.Element {
         return;
       case 'payroll':
         team('pay');
+        return;
+      case 'practice':
+        openPractice?.();
         return;
       case 'account':
       case 'device':
@@ -4099,7 +4108,6 @@ export default function App(props: AppProps): React.JSX.Element {
                 primaryText={t('core.nav.team')}
                 onPress={() => {
                   setAccountMenu(false);
-                  setTeamOpen(null);
                   leaveHome(() => setRoute('team'));
                 }}
                 testID="account-menu-team"

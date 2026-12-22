@@ -126,8 +126,8 @@ export type AnswerBlock =
   | {
       readonly kind: 'points';
       readonly key: string;
-      /** Steps to take in order, each with its number. */
-      readonly numbered: boolean;
+      /** The number of the first, where these are steps to take in order; null for plain points. */
+      readonly start: number | null;
       readonly points: readonly (readonly AnswerSpan[])[];
     }
   | { readonly kind: 'source'; readonly key: string; readonly source: AnswerSource };
@@ -139,7 +139,7 @@ const COUNTED = /(\d) (?=(?:buah|kali|hari|menit)\b)/g;
 const countsWhole = (text: string): string => keepNumbersWhole(text).replace(COUNTED, '$1\u00A0');
 
 const POINT = /^\s*[-•*]\s+/;
-const STEP = /^\s*\d{1,2}[.)]\s+/;
+const STEP = /^\s*(\d{1,2})[.)]\s+/;
 
 /** `**Rp 1.250.000**` apart from the words around it; a mark left open stresses to the line's end. */
 function spansOf(line: string): AnswerSpan[] {
@@ -153,25 +153,29 @@ function spansOf(line: string): AnswerSpan[] {
  * An answer, finished or still being written, as blocks to draw. A source stands after the lines
  * that name it, once; one that is not in `sources` (still being written, or unknown) is left out.
  */
-export function answerBlocks(answer: string, sources: readonly AnswerSource[]): AnswerBlock[] {
+export function answerBlocks(
+  answer: string,
+  sources: readonly AnswerSource[],
+  writing = false,
+): AnswerBlock[] {
   const blocks: AnswerBlock[] = [];
   const placed = new Set<string>();
   const key = () => String(blocks.length);
   let paragraph: string[] = [];
   let points: AnswerSpan[][] = [];
-  let numbered = false;
+  let start: number | null = null;
   const close = () => {
     if (paragraph.length > 0) {
       blocks.push({ kind: 'text', key: key(), spans: spansOf(paragraph.join('\n')) });
     }
-    if (points.length > 0) blocks.push({ kind: 'points', key: key(), numbered, points });
+    if (points.length > 0) blocks.push({ kind: 'points', key: key(), start, points });
     paragraph = [];
     points = [];
   };
   const text = answer
     // A mark, a point or a stress still being written at the end is not words yet.
     .replace(/\[\[?S?\d*\]?$/, '')
-    .replace(/(^|\n)\s*(?:[-•]|\d{1,2}[.)]?)\s*$/, '')
+    .replace(writing ? /(^|\n)\s*(?:[-•]|\d{1,2}[.)]?)\s*$/ : /(^|\n)\s*[-•]\s*$/, '')
     .replace(/\*\*$/, (mark, at: number, all: string) =>
       (all.slice(0, at).split('**').length - 1) % 2 === 1 ? mark : '',
     )
@@ -187,12 +191,15 @@ export function answerBlocks(answer: string, sources: readonly AnswerSource[]): 
       .replace(/^#+\s+/, '')
       .trim();
     if (line === '') {
-      if (refs.length === 0) close();
+      // Steps written apart are still one list.
+      if (refs.length === 0 && (points.length === 0 || start === null)) close();
     } else if (POINT.test(line) || STEP.test(line)) {
-      const steps = STEP.test(line);
-      if (paragraph.length > 0 || steps !== numbered) close();
-      numbered = steps;
-      points.push(spansOf(line.replace(steps ? STEP : POINT, '')));
+      const step = STEP.exec(line);
+      const next = step === null ? null : Number(step[1]);
+      const goesOn = next === (start === null ? null : start + points.length);
+      if (paragraph.length > 0 || !goesOn) close();
+      if (points.length === 0) start = next;
+      points.push(spansOf(line.replace(step === null ? POINT : STEP, '')));
     } else {
       if (points.length > 0) close();
       paragraph.push(line);

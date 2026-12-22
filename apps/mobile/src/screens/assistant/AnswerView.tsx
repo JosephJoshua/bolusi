@@ -67,8 +67,8 @@ export function AnswerBlocks({
               <View key={block.key} style={styles.points}>
                 {block.points.map((spans, i) => (
                   <View key={i} style={styles.point}>
-                    <Text style={[styles.bullet, block.numbered && styles.number]}>
-                      {block.numbered ? `${String(i + 1)}.` : '\u2022'}
+                    <Text style={[styles.bullet, block.start !== null && styles.number]}>
+                      {block.start !== null ? `${String(block.start + i)}.` : '\u2022'}
                     </Text>
                     <View style={styles.pointText}>
                       <Words spans={spans} caret={caret && i === block.points.length - 1} />

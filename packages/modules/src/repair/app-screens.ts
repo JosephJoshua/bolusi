@@ -126,7 +126,9 @@ export function openScreens(holder: ScreenHolder): ReadonlySet<AppScreen> {
     }
   }
   if (!visiting && open.has('board') && hasPermission(REPAIR_PERMISSION.intake)) open.add('intake');
-  if (opensClock(may)) open.add('clock');
+  // The practice, and the person's own clock, are at the store they work at.
+  if (!visiting) open.add('practice');
+  if (!visiting && opensClock(may)) open.add('clock');
   if (opensOwnPay({ ...may, own: true })) open.add('ownPay');
   for (const [screen, opens] of Object.entries(settings)) {
     if (opens && !(visiting && OF_TEAM.has(screen))) open.add(screen as SettingsScreen);
@@ -173,6 +175,7 @@ const TITLE: Readonly<Record<AppScreen, (app: App) => string>> = {
   chat: () => t('auth.chat.title'),
   clock: () => tpay('pay.clock.title'),
   ownPay: () => tpay('pay.own.title'),
+  practice: () => tn('repair.practice.title'),
   account: (app) => (app === 'phone' ? t('core.settings.security') : t('auth.pc.settings.account')),
   staff: () => t('auth.staff.title'),
   staffPins: () => t('auth.pin.staff.title'),
@@ -237,6 +240,7 @@ function placeOf(screen: AppScreen, app: App): readonly string[] {
     case 'kas':
     case 'chat':
     case 'clock':
+    case 'practice':
       return [];
     default:
       return [t('core.settings.title')];

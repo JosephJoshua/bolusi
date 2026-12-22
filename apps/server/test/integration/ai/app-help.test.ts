@@ -28,6 +28,8 @@ interface Told {
     readonly where: string;
     readonly theyMayOpenIt: boolean;
     readonly whoMay?: readonly string[];
+    readonly startsFrom?: string;
+    readonly onlyOthersMay?: readonly string[];
     readonly labels: readonly string[];
   }[];
 }
@@ -92,6 +94,27 @@ test('who may not open a screen is told who can, and nothing of what is on it', 
   expect(told.screens![0]!.whoMay).not.toContain('Manajer');
   expect(told.screens![0]!.whoMay!.length).toBeGreaterThan(0);
   expect(body.sources).toEqual([]);
+});
+
+test('work on an open screen that the job may not do is named, with the jobs that may', async () => {
+  const args = { screen: 'orders', words: ['retur'] };
+  const manager = (await help(args, { userId: shop.manager })).told.screens![0]!;
+  expect(manager.theyMayOpenIt).toBe(true);
+  const retur = manager.onlyOthersMay!.find((work) => work.startsWith('Retur ke supplier'))!;
+  expect(retur).toContain('Pemilik');
+  expect(retur).not.toContain('Manajer');
+  expect(manager.onlyOthersMay!.join()).not.toMatch(/Terima barang/);
+  expect((await help(args)).told.screens![0]!.onlyOthersMay).toEqual([]);
+});
+
+test('labels chosen between or made from a list are found too', async () => {
+  for (const [word, title] of [
+    ['untung rugi', 'Laporan'],
+    ['absen pulang', 'Absen'],
+  ] as const) {
+    const { told } = await help({ words: [word] });
+    expect(told.screens!.map((one) => one.where).join()).toContain(title);
+  }
 });
 
 test('that an owner can read every chat is told on neither app', async () => {

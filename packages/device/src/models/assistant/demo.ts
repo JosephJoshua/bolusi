@@ -685,6 +685,18 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/cara|di mana/i.test(question) && /printer/i.test(question)) {
+    return {
+      answer: [
+        'Printer diatur di **Pengaturan**, bagian **Printer struk**.',
+        '1. Pilih printer Anda.',
+        '2. Tekan **Cetak contoh** untuk mencoba.',
+        '[[S1]]',
+      ].join('\n'),
+      sources: [{ ref: 'S1', kind: 'screen', screen: 'device' }],
+      followUps: [],
+    };
+  }
   if (/retur/i.test(question) && /cara|di mana/i.test(question)) {
     return {
       answer: [
@@ -696,7 +708,10 @@ function demoAnswer(question: string): AskRes {
         '[[S1]]',
       ].join('\n'),
       sources: [{ ref: 'S1', kind: 'screen', screen: 'orders' }],
-      followUps: ['Retur mana yang belum diganti supplier?'],
+      followUps: [
+        'Retur mana yang belum diganti supplier?',
+        'Berapa nilai barang yang diretur bulan ini?',
+      ],
     };
   }
   if (/^\s*setiap senin/i.test(question)) {

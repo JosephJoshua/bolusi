@@ -1083,6 +1083,9 @@ function CounterPages({
       case 'ownPay':
         setOwnPayOpen(true);
         return;
+      case 'practice':
+        leave(openPractice);
+        return;
       case 'staff':
       case 'staffPins':
       case 'limits':

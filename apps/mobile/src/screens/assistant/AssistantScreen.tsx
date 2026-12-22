@@ -306,6 +306,18 @@ export function AssistantScreen({
           }),
     };
   }, [conversationId, left, records]);
+  // Back from a screen an answer opened is on that answer again.
+  const openingScreen = useMemo((): ScreenOpener | undefined => {
+    if (screenOpener === undefined) return undefined;
+    return (screen) => {
+      const open = screenOpener(screen);
+      if (open === undefined) return undefined;
+      return () => {
+        left?.keep(conversationId);
+        open();
+      };
+    };
+  }, [conversationId, left, screenOpener]);
 
   return (
     <AppShell
@@ -557,7 +569,7 @@ export function AssistantScreen({
           summaryOpening={opening === SUMMARY_OPENING}
           verdicts={verdicts}
           records={heldRecords}
-          screenOpener={screenOpener}
+          screenOpener={openingScreen}
           figureFooter={(key, spec) => (
             <SaveChart
               state={saves.state(key)}
@@ -1120,7 +1132,7 @@ function StreamingAnswer({
   return (
     <View style={styles.blocks} testID="assistant-writing">
       <AnswerBlocks
-        blocks={answerBlocks(turn.written, [])}
+        blocks={answerBlocks(turn.written, [], true)}
         writing
         records={undefined}
         screenOpener={undefined}

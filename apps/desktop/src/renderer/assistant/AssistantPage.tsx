@@ -272,6 +272,18 @@ export function AssistantPage({
           }),
     };
   }, [conversationId, left, records]);
+  // Back from a screen an answer opened is on that answer again.
+  const openingScreen = useMemo((): ScreenOpener | undefined => {
+    if (screenOpener === undefined) return undefined;
+    return (screen) => {
+      const open = screenOpener(screen);
+      if (open === undefined) return undefined;
+      return () => {
+        left?.keep(conversationId);
+        open();
+      };
+    };
+  }, [conversationId, left, screenOpener]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
@@ -400,7 +412,7 @@ export function AssistantPage({
             offline={offline}
             verdicts={verdicts}
             records={heldRecords}
-            screenOpener={screenOpener}
+            screenOpener={openingScreen}
             figureAction={(key, spec) => (
               <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
             )}
@@ -1399,7 +1411,7 @@ function Turn({
         ) : (
           <div className="flex flex-col gap-3" data-testid={`${TEST_ID}.writing`}>
             <AnswerBlocks
-              blocks={answerBlocks(turn.written, [])}
+              blocks={answerBlocks(turn.written, [], true)}
               writing
               records={undefined}
               screenOpener={undefined}

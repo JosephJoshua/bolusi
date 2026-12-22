@@ -1,12 +1,13 @@
 // The labels of every screen of the phone and the PC, read out of the screens' own source, for Tanya
 // AI to say where something is and what to tap (docs/ai.md, "Help with Bolusi"). Rewritten by
 // `i18n:gen` and compared by `i18n:check`, so what it says is what the screens say.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 import { format, resolveConfig } from 'prettier';
 
-import { REPO_ROOT } from './catalog.mjs';
+import { loadModuleCatalogs, loadReservedCatalogs, REPO_ROOT } from './catalog.mjs';
+import { flattenSource } from './gates.mjs';
 
 export const SCREENS_PATH = join(
   REPO_ROOT,
@@ -49,8 +50,19 @@ const SCREEN_FILES = {
     [`${MODULES}/sales/desktop/CustomersPage.tsx`],
   ],
   board: [
-    [`${MODULES}/repair/screens/RepairBoard.tsx`, `${MODULES}/repair/screens/TicketDetail.tsx`],
-    [`${MODULES}/repair/desktop/Board.tsx`, `${MODULES}/repair/desktop/TicketPane.tsx`],
+    [
+      `${MODULES}/repair/screens/RepairBoard.tsx`,
+      `${MODULES}/repair/screens/TicketDetail.tsx`,
+      `${MODULES}/repair/screens/Handover.tsx`,
+      `${MODULES}/repair/screens/PhoneCheck.tsx`,
+      `${MODULES}/inventory/screens/UsedParts.tsx`,
+    ],
+    [
+      `${MODULES}/repair/desktop/Board.tsx`,
+      `${MODULES}/repair/desktop/TicketPane.tsx`,
+      `${MODULES}/repair/desktop/PhoneCheck.tsx`,
+      `${MODULES}/inventory/desktop/UsedParts.tsx`,
+    ],
   ],
   intake: [
     [`${MODULES}/repair/screens/IntakeWizard.tsx`],
@@ -69,12 +81,15 @@ const SCREEN_FILES = {
       `${MODULES}/money/screens/Kas.tsx`,
       `${MODULES}/money/screens/KasSteps.tsx`,
       `${MODULES}/money/screens/KasHistory.tsx`,
+      `${MODULES}/money/screens/PaymentChecks.tsx`,
+      `${MODULES}/money/screens/Books.tsx`,
+      `${MODULES}/repair/screens/OpeningKit.tsx`,
     ],
-    [`${MODULES}/money/desktop/Kas.tsx`],
+    [`${MODULES}/money/desktop/Kas.tsx`, `${MODULES}/repair/desktop/OpeningKit.tsx`],
   ],
   stock: [
     [`${MODULES}/inventory/screens/PartsSurface.tsx`],
-    [`${MODULES}/inventory/desktop/PartsPage.tsx`],
+    [`${MODULES}/inventory/desktop/PartsPage.tsx`, `${MODULES}/inventory/desktop/PartsSection.tsx`],
   ],
   orders: [
     [`${MODULES}/purchasing/screens/PurchasingSurface.tsx`],
@@ -102,10 +117,26 @@ const SCREEN_FILES = {
   roles: [[`${PHONE}/staff/RolesScreen.tsx`], [`${PC}/settings/RolesPanel.tsx`]],
   audit: [[`${MODULES}/audit/screens/AuditLog.tsx`], [`${MODULES}/audit/desktop/AuditPage.tsx`]],
   chat: [[`${PHONE}/chat/ChatHome.tsx`], [`${PC}/chat/ChatPage.tsx`]],
-  clock: [[`${MODULES}/pay/screens/ClockAsk.tsx`], [`${MODULES}/pay/desktop/ClockAsk.tsx`]],
+  clock: [
+    [`${MODULES}/pay/screens/Attendance.tsx#ClockScreen`],
+    [`${MODULES}/pay/desktop/AttendancePage.tsx#ClockDialog`],
+  ],
   ownPay: [
     [`${MODULES}/pay/screens/PayScreens.tsx#OwnPay`],
     [`${MODULES}/pay/desktop/GajiPage.tsx#OwnPayDialog`],
+  ],
+  practice: [
+    [
+      `${MODULES}/repair/screens/Lessons.tsx`,
+      `${MODULES}/repair/screens/PracticeOffer.tsx`,
+      `${MODULES}/repair/screens/PracticeBar.tsx`,
+    ],
+    [
+      `${MODULES}/repair/desktop/Lessons.tsx`,
+      `${MODULES}/repair/desktop/PracticeOffer.tsx`,
+      `${MODULES}/repair/desktop/PracticeBar.tsx`,
+      `${MODULES}/repair/desktop/LessonCoach.tsx`,
+    ],
   ],
   account: [
     [
@@ -189,15 +220,54 @@ const SCREEN_FILES = {
       `${PC}/settings/SettingsPage.tsx#ComputerPanel`,
       `${PC}/setup/DeviceSetupPage.tsx`,
       `${PC}/SyncStatus.tsx`,
+      `${PC}/browser-push.tsx`,
+      `${MODULES}/repair/desktop/PrintSettings.tsx`,
+      `${MODULES}/sales/desktop/ReceiptPrintSettings.tsx`,
     ],
   ],
 };
 
+/** What draws labels and is no screen of its own: Tanya AI, the frame, log-in, and shared parts. */
+const NO_SCREEN = [
+  /\/screen-kit\//,
+  // The app has no Catatan in its menus.
+  /\/notes\//,
+  /DraftCard\.tsx$/,
+  /\/(?:NewServisanCard|ClockAsk|PaymentMethodField|NothingHere|EverywhereButton)\.tsx$/,
+  /screens\/(?:assistant\/(?!Beranda|Reports)|switcher|stores|enrollment)/,
+  /screens\/(?:team|sales|repair|money|inventory)\/\w*(?:Home|Staff)\.tsx$/,
+  /screens\/pin\/Pin(?:Setup)?Screen\.tsx$/,
+  /renderer\/(?:auth\/|assistant\/(?!Beranda|Reports)|setup\/PrinterReminder)/,
+  /renderer\/(?!browser-push)[\w-]+\.tsx$/,
+];
+const DRAWN = [`${MODULES}/*/{screens,desktop}/**/*.tsx`, `${PHONE}/**/*.tsx`, `${PC}/**/*.tsx`];
+
 const DECLARATION = /^(?:export )?(?:async )?(?:function|const|class) (\w+)/;
 const IMPORT = /^import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'(\.[^']+)'/gm;
 const REEXPORT = /^export\s+\{([^}]*)\}\s+from\s+'(\.[^']+)'/gm;
-/** Every translator of the app: `t`, and each module's own (`tn`, `tm`, `tsales`). */
-const LABEL = /\b(?:t|t[a-z]{1,6})\(\s*'([a-zA-Z]\w*(?:\.\w+)+)'/g;
+/** A key wherever it is written: in a translator's call, a choice between two, or a table of them. */
+const KEY = /'([a-zA-Z]\w*(?:\.\w+)+)'/g;
+/** A key made of parts, for one of each kind: "auth.reports.tab." and the report. */
+const KEYS = /`([a-zA-Z]\w*(?:\.\w+)*\.\w*)\$\{[^}`]*\}((?:\.?\w+)*)`/g;
+const CATALOG = [
+  ...new Set(
+    [...loadReservedCatalogs(), ...loadModuleCatalogs()].flatMap((source) =>
+      flattenSource(source).map(({ key }) => key),
+    ),
+  ),
+];
+const IN_CATALOG = new Set(CATALOG);
+
+/** The keys a piece of source names, with where. */
+function* keysIn(text) {
+  for (const { 1: key, index } of text.matchAll(KEY)) if (IN_CATALOG.has(key)) yield { key, index };
+  for (const { 1: start, 2: end, index } of text.matchAll(KEYS)) {
+    for (const key of CATALOG) {
+      const part = key.slice(start.length, key.length - end.length);
+      if (key.startsWith(start) && key.endsWith(end) && /^\w+$/.test(part)) yield { key, index };
+    }
+  }
+}
 /** What is pressed, and what is filled in, by the name of the part that draws it. */
 const PRESSED = /(?:Button|Link|ListRow|MenuRow|Fab|Action)$/;
 const FILLED = /(?:Field|Input|Picker|Select|Toggle|Switch|Stepper|Choice|ChoiceList|Checkbox)$/;
@@ -222,7 +292,7 @@ function kindAt(text, at) {
 
 /** What went wrong, and what a screen reader is told, is not what to tap. */
 const NOT_A_LABEL =
-  /(?:^|\.)(?:errors?|rejection|failed|a11y|loading)\b|(?:Failed|Error|Aria|A11y)$/;
+  /(?:^|\.)(?:errors?|rejection|failed|failure|problems?|a11y|loading)\b|(?:Failed|Error|Problem|Aria|A11y)$/;
 /** An owner reading the store's chats is not told to the staff, on a screen or in an answer. */
 const NOT_TOLD = /^auth\.chat\.(?:oversee|all)/;
 
@@ -274,6 +344,9 @@ function resolved(path, target) {
 const homeOf = (path) =>
   path.startsWith(MODULES) ? path.split('/').slice(0, 4).join('/') : dirname(path);
 
+/** The files some screen's labels were read from. */
+const reached = new Set();
+
 /** The keys of the labels an entry draws, file by file, in the order the screen reaches them. */
 function labelsOf(entries) {
   const own = new Set(entries.map((entry) => entry.split('#')[0]));
@@ -297,13 +370,13 @@ function labelsOf(entries) {
         continue;
       }
       const keys = labels.get(at.file) ?? new Map();
-      for (const match of text.matchAll(LABEL)) {
-        const [, key] = match;
+      for (const { key, index } of keysIn(text)) {
         if (NOT_A_LABEL.test(key) || NOT_TOLD.test(key)) continue;
-        const kind = kindAt(text, match.index);
+        const kind = kindAt(text, index);
         if (kind !== '' || !keys.has(key)) keys.set(key, kind);
       }
       labels.set(at.file, keys);
+      reached.add(at.file);
       for (const [name] of text.matchAll(/[A-Za-z_]\w*/g)) {
         if (parts.has(name)) queue.push({ file: at.file, name });
         else if (from.has(name)) queue.push(from.get(name));
@@ -324,6 +397,17 @@ export async function renderScreens() {
       { phone: labelsOf(phone), pc: labelsOf(pc) },
     ]),
   );
+  // A part drawn by no screen named here would be told of nowhere.
+  const left = globSync(DRAWN, { cwd: REPO_ROOT }).filter(
+    (path) =>
+      !reached.has(path) &&
+      !/\.test\.tsx$/.test(path) &&
+      !NO_SCREEN.some((one) => one.test(path)) &&
+      !keysIn(readFileSync(join(REPO_ROOT, path), 'utf8')).next().done,
+  );
+  if (left.length > 0) {
+    throw new Error(`name the screen these are part of in SCREEN_FILES: ${left.join(', ')}`);
+  }
   const output = `// AUTO-GENERATED from the screens' source; change a screen, then run:
 // pnpm --filter @bolusi/i18n i18n:gen
 import type { AppScreen } from '@bolusi/schemas';

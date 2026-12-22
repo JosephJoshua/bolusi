@@ -945,9 +945,8 @@ export const ASK_TOOLS = {
         person,
       );
       // Its button opens the screen asked for, or the likeliest of those the words are on.
-      const opens = help.screens.find(
-        (one) => one.theyMayOpenIt && (screen ?? one.screen) === one.screen,
-      );
+      const open = [...help.screens, ...(help.wordsAreOn ?? [])].filter((one) => one.theyMayOpenIt);
+      const opens = open.find((one) => (screen ?? one.screen) === one.screen);
       return {
         result:
           help.screens.length === 0
@@ -958,7 +957,10 @@ export const ASK_TOOLS = {
             : { ...(opens === undefined ? {} : { refOpens: opens.title }), ...help },
         ...(opens === undefined
           ? {}
-          : { source: { kind: 'screen' as const, screen: opens.screen } }),
+          : {
+              source: { kind: 'screen' as const, screen: opens.screen },
+              screens: [opens.screen, ...open.map((one) => one.screen)],
+            }),
       };
     },
   }),

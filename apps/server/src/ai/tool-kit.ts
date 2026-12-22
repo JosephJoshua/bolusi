@@ -8,6 +8,7 @@ import {
   type AskChoice,
   type AskLook,
   type AskRecordKind,
+  type AppScreen,
   type AskSource,
 } from '@bolusi/schemas';
 import { z } from 'zod';
@@ -91,6 +92,8 @@ type SourceOf<T> = T extends unknown ? Omit<T, 'ref'> : never;
 export interface ToolOutcome {
   readonly result: unknown;
   readonly source?: SourceOf<AskSource>;
+  /** With a screen as its source: every screen found that they may open, the likeliest first. */
+  readonly screens?: readonly AppScreen[];
   readonly reads?: readonly AskRead[];
   /** Work filled in: the answer is this, for the person to check. */
   readonly draft?: AiDraft;

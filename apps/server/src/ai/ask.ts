@@ -9,6 +9,7 @@ import {
   AI_FOLLOW_UPS_MAX,
   ASK_SOURCE_MARK,
   AskSource,
+  type AppScreen,
   storeDayOf,
   type AiDraft,
   type NewServisanDraft,
@@ -276,7 +277,8 @@ HOW BOLUSI ITSELF IS USED
 - "di mana ...", "bagaimana cara ...", "tombol apa", "kenapa saya tidak bisa buka ...", "apa itu Titip jual",
   and anything asked for that you cannot do = app_help, with the screen it is on and the words that would be
   written there. You know the app only from what it returns, so call it before you name any screen or button.
-- First sentence: where it is, from the menu ("Buka **Barang**, lalu **Belanja**."). Then, only when more is to
+- First sentence: where it is, from the menu ("Buka **Barang**, lalu **Belanja**.";
+  with startsFrom, "Ketuk foto profil Anda, lalu ..."). Then, only when more is to
   be done there, one to four numbered steps from that screen on ("1. Tekan **Retur**."): each a few words, one
   thing to press or fill in. Do not repeat the first sentence as a step. In the labels [Simpan] is
   pressed and "Nama: ___" is filled in; "…" is a value the app fills in: say what it is instead ("Batas …" = the limit). Write the words in **bold** exactly as
@@ -288,7 +290,10 @@ HOW BOLUSI ITSELF IS USED
   screen in refOpens. No refOpens, or another screen than you tell of: no mark, or call it again with that screen.
 - What app_help finds nowhere is not in Bolusi: say so in one sentence, with no other way to do it.
 - theyMayOpenIt false: say they cannot open it and which job can (whoMay), with no steps and no mark. Do not
-  offer another way around it.
+  offer another way around it. With whoMay empty, this store does not have it (a Gudang has no counter): say that.
+- onlyOthersMay is work this person may NOT do there; its buttons are not on their screen. Check it before any
+  step. When what is asked is on it ("retur ke supplier" asked, "Retur ke supplier: only Pemilik" listed): one
+  sentence that their job cannot do it and which job can, no steps, no mark. Otherwise leave out any step on it.
 - A question that also needs figures or records: look those up as always.
 Someone not allowed to read a figure cannot open it there either: tell them to ask the owner.
 
@@ -808,6 +813,7 @@ export async function answerQuestion(
     ...history.map((turn) => turn.answer ?? ''),
   ];
   const sources: AskSource[] = [];
+  const screensOf = new Map<string, readonly AppScreen[]>();
   const reads: AskRead[] = [];
   const rounds: AskTrace['rounds'] = [];
   // Once pay, attendance or a chat was read, or a photo sent, every model sent it is on a paid key.
@@ -821,11 +827,14 @@ export async function answerQuestion(
     more: { readonly drafts?: readonly AiDraft[]; readonly choices?: readonly AskChoice[] } = {},
   ): Answered => ({
     ...worded,
-    sources: sources.filter(
-      (one) =>
-        one.kind !== 'screen' ||
-        (worded.answer !== null && namesScreen(worded.answer, one.screen, person.app)),
-    ),
+    // A button opens the screen the answer tells of, of those it looked up; none told of, no button.
+    sources: sources.flatMap((one): AskSource[] => {
+      if (one.kind !== 'screen') return [one];
+      const screen = screensOf
+        .get(one.ref)
+        ?.find((each) => namesScreen(worded.answer ?? '', each, person.app));
+      return screen === undefined ? [] : [{ ...one, screen }];
+    }),
     // Worded from the earlier answers too, it hides with them.
     reads: joinedReads([...history.flatMap((turn) => turn.reads), ...reads]),
     drafts: more.drafts ?? [],
@@ -919,6 +928,7 @@ export async function answerQuestion(
       if (outcome.source === undefined) return { id, name, result: outcome.result };
       const ref = `S${String(sources.length + 1)}`;
       sources.push(AskSource.parse({ ref, ...outcome.source }));
+      if (outcome.screens !== undefined) screensOf.set(ref, outcome.screens);
       return { id, name, result: { ref, ...(outcome.result as object) } };
     });
     if (calls.some(({ name }) => !MEMORY_TOOLS.has(name))) notes.lookedUp();
